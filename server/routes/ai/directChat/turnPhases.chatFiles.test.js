@@ -75,11 +75,11 @@ test('agent chat: the same tools and list from the stored conversation', () => {
     assert.deepStrictEqual(none, []);
 });
 
-test('an Office file or PDF whose original was kept, earlier or in this message, offers office_inspect and office_edit', () => {
+test('an Office file or PDF whose original was kept, earlier or in this message, offers office_inspect, office_edit and show_file', () => {
     const kept = turnWith();
     kept.resolvedHistory[0].attachments.push({ name: 'Budget.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', storageKey: 'users/me/uploads/b.xlsx', format: 'xlsx', extractedText: '[Spreadsheet]', read: { state: 'read' } });
     offerChatFiles(kept, 'me');
-    assert.deepStrictEqual(names(kept), ['web_search', 'read_file', 'view_image', 'office_inspect', 'office_edit', 'extract_file_images']);
+    assert.deepStrictEqual(names(kept), ['web_search', 'read_file', 'view_image', 'office_inspect', 'office_edit', 'show_file', 'extract_file_images']);
     assert.match(kept.volatileMessage.content, /- Budget\.xlsx \(spreadsheet.*office_inspect and office_edit work on it\./);
 
     const attached = { ...turnWith(), attachments: [{ name: 'Offer.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }] };

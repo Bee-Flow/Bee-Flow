@@ -114,6 +114,9 @@ const ACKNOWLEDGE: Readonly<Partial<Record<OfficeFormat, string>>> = Object.free
     docx: '"untracked_edit" (Word with track changes on)', xlsx: '"protected_sheet" (Excel locked cells)',
 });
 
+/** Only for Word, Excel and PowerPoint: a PDF's text is not changed here at all. */
+const THEIR_FILE = 'Use this, not create_word_document / create_spreadsheet / create_presentation, whenever the person wants THEIR file changed, formatting included: never say formatting cannot be changed without trying; only a refusal from this tool is a limit, and a refusal stores nothing. ';
+
 /** office_edit for the formats present. */
 export function editTool(formats: readonly OfficeFormat[]) {
     const acks = ['"signature_removed" (a signed file loses its signature)', ...formats.map((f) => ACKNOWLEDGE[f]).filter((x): x is string => Boolean(x))];
@@ -123,9 +126,10 @@ export function editTool(formats: readonly OfficeFormat[]) {
         function: {
             name: OFFICE_EDIT_TOOL_NAME,
             description: 'Change a file the person gave this chat, in the file itself: everything not named in an operation stays exactly as it was. '
-                + 'Use this, not create_word_document / create_spreadsheet / create_presentation, whenever the person wants THEIR file changed, formatting included: never say formatting cannot be changed without trying; only a refusal from this tool is a limit, and a refusal stores nothing. '
+                + (formats.some((f) => f !== 'pdf') ? THEIR_FILE : '')
                 + 'All operations apply together or none do. The result is a new version, shown as a card with Download under your reply (write no link yourself); the original stays. A wrong operation is answered with its signature and an example: fix the call. '
-                + `Operations ("op"): ${formats.map((f) => EDIT_BLOCKS[f]).join(' ')} Every format: set_properties {title?, subject?, keywords?, category?, description?, creator?, lastModifiedBy?, company?, manager?, custom?}, remove_personal_info {keepCustom?}. `
+                + `Operations ("op"): ${formats.map((f) => EDIT_BLOCKS[f]).join(' ')} Only when the person asks to change properties or authors: set_properties, remove_personal_info. `
+                + 'A question, or a yes to "make it available", changes nothing: the card is the file. '
                 + `A refusal that names acknowledge is a question for the person: repeat with it only after they agreed: ${acks.join(', ')}.`,
             parameters: {
                 type: 'object',
@@ -134,6 +138,7 @@ export function editTool(formats: readonly OfficeFormat[]) {
                     operations: { type: 'array', minItems: 1, items: { type: 'object', properties: { op: { type: 'string' } }, required: ['op'] } },
                     saveAs: { type: 'string', description: 'Optional new file name for this version; by default the version keeps the file\'s name.' },
                     acknowledge: { type: 'array', items: { type: 'string', enum: ackValues }, description: 'Only after the person agreed to what an earlier refusal said.' },
+                    outsideSelection: { type: 'boolean', description: 'Only when the person plainly asked to change something other than their selection.' },
                 },
                 required: ['operations'],
             },

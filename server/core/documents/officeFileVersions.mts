@@ -135,6 +135,10 @@ export interface OfficeTurnFiles {
     versions: ChatFile[];
     /** Run `work` after every earlier piece of work on the same file name in this turn. */
     serialise<T>(name: string, work: () => Promise<T>): Promise<T>;
+    /** What the person selected in the file panel for this turn (set by the chat turn). */
+    selection?: () => { name: string; version: number; items: string[]; roles?: Record<string, string> } | null;
+    /** Whether this turn offers page pictures (view_file_pages); undefined when not known. */
+    pagesViewable?: () => boolean;
 }
 
 export function createOfficeTurnFiles(uploads: () => unknown = () => []): OfficeTurnFiles {

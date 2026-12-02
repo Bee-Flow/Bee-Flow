@@ -10,14 +10,14 @@ export const EXCEL_INSPECT_VIEW = 'Excel "cells": without range a summary (sheet
     + 'with range:"Data!A1:H60" or refs:["Data!B:B"] the rows as lines ("A2:D2 | "Pens" | 3 | =B2*C2 → 30", "_×3" = three empty cells); fields:["format"] adds each cell\'s look. "styles" lists cell formats.';
 
 export const EXCEL_EDIT_BLOCK = 'Excel: cells by ref: "Data!B2:D9", whole columns "Data!B:D", rows "Data!3:5"; a range may carry its sheet instead of "sheet". '
-    + 'set_cells {sheet, cells: {B2: 12.5 | "text" | {formula: "=B2*C2"} | {value, numberFormat} | {date: "2026-01-31"}}}; '
+    + 'set_cells {sheet, cells: {B2: 12.5 | "text" | {formula: "=B2*C2"} | {value, numberFormat} | {date: "2026-01-31"}}, replaceFormula?}; '
     + 'format_range {range | refs, bold?, italic?, underline?, fontName?, fontSize?, fontColor?, fill?: #hex|none, numberFormat?, horizontal?, vertical?, wrap?, border?: {style, color?, sides?: all|outline}}; '
     + 'append_rows {sheet, rows: [[v, …] | {Header: v}], table?}; append_column {sheet, header, values? | formula? (first data row, filled down), numberFormat?}; '
     + 'add_conditional_format {range, kind: dataBar|colorScale|cellIs, operator?, value?, value2?, fill?, fontColor?}; freeze_panes {sheet, rows, columns?}; autofit_columns {sheet, columns?}; '
     + 'insert_picture {sheet, anchor: "E2", image, width? (px)}. Also set_column_width, set_row_height, set_table_style, add_sheet, rename_sheet. '
     + 'How: (1) office_inspect "cells" without range for the summary, then only the rows you need; with a selection from the person, skip inspecting. '
-    + '(2) Never retype data the file holds: point at it with formulas and change only the cells that change. (3) One number format per column: format_range over the column\'s data. '
-    + '(4) ONE office_edit with every operation. The workbook is changed in place, never rebuilt.';
+    + '(2) Never retype data the file holds: point at it with formulas and change only the cells that change; never rewrite existing totals or formulas unless asked. (3) One number format per column: format_range over the column\'s data. '
+    + '(4) ONE office_edit with every operation.';
 
 type Schema = { description?: string; items?: { enum?: string[] } };
 

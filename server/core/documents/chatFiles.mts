@@ -71,6 +71,10 @@ export interface ChatFile {
     derivedFrom?: { name: string; version: number };
     /** One line about the edit that made this version ("format_text s2/2…s8/2 (7)"). */
     lastChange?: string;
+    /** A PDF made from a document of the chat: which document, at which state of its content. */
+    built?: { documentId: string; fingerprint: string };
+    /** Checkable facts about a made PDF (its check against the original, the headings per page). */
+    facts?: string;
 }
 
 interface SidecarLike {
@@ -102,6 +106,8 @@ interface OfficeOfLike {
     format?: unknown;
     packageHash?: unknown;
     lastChange?: unknown;
+    built?: { documentId?: unknown; fingerprint?: unknown } | null;
+    facts?: unknown;
 }
 
 /**
@@ -226,13 +232,19 @@ export function collectChatFiles(messages: unknown, userId: string | null | unde
             const file = chatFileOf(att, userId, trusted);
             if (file) files.push(file);
         }
-        const cards = msg && Array.isArray(msg.files) ? msg.files as Array<{ officeOf?: OfficeOfLike | null }> : [];
-        for (const card of cards) {
-            const version = card && typeof card === 'object' ? versionFileOf(card.officeOf, files, userId) : null;
-            if (version) files.push(version);
-        }
+        addCardVersions(msg, files, userId);
     }
     return files;
+}
+
+/** The versions the cards of one message stored, added to `files`. */
+function addCardVersions(msg: MessageLike | null | undefined, files: ChatFile[], userId: string | null | undefined): void {
+    const cards = msg && Array.isArray(msg.files) ? msg.files as Array<{ officeOf?: OfficeOfLike | null; source?: unknown }> : [];
+    for (const card of cards) {
+        // A card that only showed a file beside the chat (show_file) is not a new version of it.
+        const version = card && typeof card === 'object' && card.source !== 'show_file' ? versionFileOf(card.officeOf, files, userId) : null;
+        if (version) files.push(version);
+    }
 }
 
 /**
@@ -248,12 +260,17 @@ export function versionFileOf(officeOf: OfficeOfLike | null | undefined, earlier
     const file: ChatFile = { ...base, name: officeOf.name, storageKey: officeOf.storageKey, version: officeOf.version };
     delete file.derivedFrom;
     delete file.lastChange;
+    delete file.built;
+    delete file.facts;
     return Object.assign(file, versionFacts(officeOf));
 }
 
 /** What a version card says about its copy beyond name, key and number. */
-function versionFacts(officeOf: OfficeOfLike): Pick<ChatFile, 'format' | 'packageHash' | 'derivedFrom' | 'lastChange'> {
-    const out: Pick<ChatFile, 'format' | 'packageHash' | 'derivedFrom' | 'lastChange'> = {};
+function versionFacts(officeOf: OfficeOfLike): Pick<ChatFile, 'format' | 'packageHash' | 'derivedFrom' | 'lastChange' | 'built' | 'facts'> {
+    const out: Pick<ChatFile, 'format' | 'packageHash' | 'derivedFrom' | 'lastChange' | 'built' | 'facts'> = {};
+    const built = officeOf.built;
+    if (built && typeof built.documentId === 'string' && typeof built.fingerprint === 'string') out.built = { documentId: built.documentId, fingerprint: built.fingerprint };
+    if (typeof officeOf.facts === 'string' && officeOf.facts) out.facts = officeOf.facts.slice(0, 400);
     const from = officeOf.derivedFrom;
     if (typeof officeOf.format === 'string') out.format = officeOf.format;
     if (typeof officeOf.packageHash === 'string') out.packageHash = officeOf.packageHash;
