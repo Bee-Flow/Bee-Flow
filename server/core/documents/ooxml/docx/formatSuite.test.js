@@ -26,6 +26,24 @@ const text = (buffer) => {
     return out.toString('utf8').split('\r\n').join('\n').trim();
 };
 
+/**
+ * The visible words of the suite's HTML export, for documents whose plain-text export does not
+ * finish (the long fixture): the body only, tags dropped, whitespace collapsed.
+ */
+const htmlText = (buffer) => {
+    const out = convert(buffer, 'doc.docx', 'html');
+    assert.ok(out, 'the suite could not load the document');
+    const html = out.toString('utf8');
+    const body = html.slice(html.indexOf('<body'), html.lastIndexOf('</body>'));
+    let words = '';
+    let inTag = false;
+    for (const ch of body) {
+        if (ch === '<') inTag = true;
+        else if (ch === '>') { inTag = false; words += ' '; } else if (!inTag) words += ch;
+    }
+    return words.split('\n').join(' ').split('\t').join(' ').split(' ').filter(Boolean).join(' ');
+};
+
 /** Pages of the suite's PDF of the document (each page object is "/Type /Page" or "/Type/Page"). */
 const pages = (buffer) => {
     const pdf = convert(buffer, 'doc.docx', 'pdf');
@@ -50,11 +68,11 @@ const TIDY = [
     { op: 'set_page_setup', size: 'A4', margins: 2.5 },
 ];
 
-for (const [name, make] of [['messy document', () => D.messyDocx()], ['30-page document', () => D.longDocx(30)]]) {
+for (const [name, make, read] of [['messy document', () => D.messyDocx(), text], ['30-page document', () => D.longDocx(30), htmlText]]) {
     test(`tidy up (${name}): the suite loads the result, reads the same text, and the page count moves by at most one`, { skip, timeout: 600_000 }, async () => {
         const before = await make();
         const after = await edit(before, TIDY);
-        assert.equal(text(after), text(before));
+        assert.equal(read(after), read(before));
         assert.ok(Math.abs(pages(after) - pages(before)) <= 1, `pages ${pages(before)} -> ${pages(after)}`);
     });
 }
