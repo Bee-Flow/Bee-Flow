@@ -2,6 +2,7 @@ import useNow from '@/hooks/useNow';
 import AudioPlayerInline from './AudioPlayer';
 import { resolveUrl } from './messageItemHelpers';
 import { openLibraryDocument } from './openLibraryDocument';
+import { chatFileDownloadPath } from './chatFileDownload';
 import useTranslation from '@/hooks/useTranslation';
 import type { ChatMessage } from './messageTypes';
 
@@ -33,6 +34,7 @@ interface GeneratedFile {
     url?: string;
     webUrl?: string;
     documentId?: string;
+    builtVersion?: string;
     slideCount?: number;
     size?: number;
     path?: string;
@@ -182,7 +184,7 @@ export const GeneratedFiles = ({ msg }: { msg: ChatMessage }) => {
     return (
         <div className="mt-3 flex flex-col gap-2" data-testid="generated-files">
             {(msg.files as GeneratedFile[]).map((f: GeneratedFile, i: number) => {
-                const url = resolveUrl(f.url);
+                const url = resolveUrl(chatFileDownloadPath(f));
                 const kind = fileKind(f);
                 const meta = [
                     f.slideCount ? t('chat.files.slides', '{count} slides', { count: f.slideCount }) : null,

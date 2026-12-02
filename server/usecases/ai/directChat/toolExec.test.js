@@ -706,7 +706,7 @@ test('a workbook the chat built and kept in Documents joins the scope and its to
     await executeDirectChatToolCall(mkToolCall('create_spreadsheet', { title: 'Uren' }), ctx);
     assert.ok(scope.createdInChat(id), 'in this turn');
     const [entry] = ctx.collectedToolHistory;
-    assert.deepStrictEqual(entry.document, { id, name: 'Uren', kind: 'spreadsheet' });
+    assert.deepStrictEqual(entry.document, { id, name: 'Uren', kind: 'spreadsheet', tool: 'create_spreadsheet' });
     // The next turn of this conversation reads it back from the stored entry.
     const next = createDocumentScope({ history: [{ role: 'assistant', content: 'done', toolHistory: [JSON.parse(JSON.stringify(entry))] }] });
     assert.ok(next.has(id) && next.createdInChat(id));

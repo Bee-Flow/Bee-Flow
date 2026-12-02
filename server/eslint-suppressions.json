@@ -7981,7 +7981,7 @@
   },
   "routes/studioDocuments.js": {
     "complexity": {
-      "count": 4
+      "count": 3
     }
   },
   "routes/studioDocuments/sheet.js": {

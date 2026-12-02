@@ -25,7 +25,9 @@
  *
  * In a chat the file is also kept in the person's Documents (a Word file as a
  * page, a workbook as a spreadsheet: core/documents/officeFileLibrary.mts), so
- * its card has Open beside Download.
+ * its card has Open beside Download; an incognito chat keeps nothing there.
+ * The card's Download serves the file as built until that copy changes
+ * (routes/studioDocuments/chatFile.mts).
  */
 
 const crypto = require('crypto');
@@ -34,11 +36,15 @@ const { destinationPath, uploadToOneDrive } = require('./officeDestination');
 
 const FILE_TOOLS = {
     create_word_document: {
-        ext: 'docx', kind: 'word', noun: 'Word document', ncTool: 'nextcloud_create_document', changeWith: 'document_read and document_edit',
+        ext: 'docx', kind: 'word', noun: 'Word document', ncTool: 'nextcloud_create_document',
+        // What the model is told about the Documents copy.
+        copyNote: (id) => `Its copy in Documents (documentId ${id}) is what this chat changes when the user asks for a change: use document_read and document_edit on that documentId, not a new file.`,
         build: (args, ctx) => require('./wordDocumentTools').buildWordDocument(args, ctx),
     },
     create_spreadsheet: {
-        ext: 'xlsx', kind: 'spreadsheet', noun: 'Excel workbook', ncTool: 'nextcloud_create_spreadsheet', changeWith: 'document_read and document_write { documentId, tab, createTab, cells, charts }',
+        ext: 'xlsx', kind: 'spreadsheet', noun: 'Excel workbook', ncTool: 'nextcloud_create_spreadsheet',
+        // The editor has no number formats or conditional formatting, so a structural or formatting change rebuilds the file.
+        copyNote: (id) => `Its copy in Documents (documentId ${id}) is for reading and for small value changes the user asks for in the open sheet (document_read, document_write). To change this workbook (a new tab, a chart, a number format, formatting, a column), build the WHOLE workbook again with create_spreadsheet under the SAME title with every sheet and the change: that keeps the formatting, and the new card is the workbook from then on. This card's Download is this file until its copy is edited.`,
         build: (args) => require('./spreadsheetTools').buildSpreadsheetFile(args),
     },
 };
@@ -127,7 +133,7 @@ async function resolveDestinations(toolName, args, ctx, fileName) {
  *
  * @param {string} toolName  create_word_document | create_spreadsheet
  * @param {Record<string, unknown>} args      tool arguments
- * @param {{ userId?: string, orgId?: string|null, session?: object, provider?: string,
+ * @param {{ userId?: string, orgId?: string|null, session?: object, provider?: string, incognito?: boolean,
  *   nextcloudPath?: string, nextcloudError?: string, oneDrivePath?: string }} [ctx]
  */
 async function buildAndDeliver(toolName, args = {}, ctx = {}) {
@@ -143,12 +149,13 @@ async function buildAndDeliver(toolName, args = {}, ctx = {}) {
     // What the file really contains, counted from it: the model repeats this instead of guessing.
     const contents = built.summary ? ` What the file contains: ${built.summary}.` : '';
     // In a chat (a session), the file is also kept in Documents, so its card has Open: a preview without a download.
-    const kept = ctx.session ? await require('../core/documents/officeFileLibrary.mts').keepOfficeFileInLibrary({
+    // An incognito chat stores nothing of itself: no copy, and the card has Download only.
+    const kept = ctx.session && ctx.incognito !== true ? await require('../core/documents/officeFileLibrary.mts').keepOfficeFileInLibrary({
         kind: spec.kind, userId, session: ctx.session, buffer: built.buffer, filename: built.filename, contentType: built.contentType, title: built.title,
     }) : null;
     const library = kept ? { documentId: kept.documentId, documentUrl: kept.url } : {};
     // What the model changes when the person asks for a change later in the chat.
-    const keptNote = kept ? ` Its copy in Documents (documentId ${kept.documentId}) is what this chat changes when the user asks for a change: use ${spec.changeWith} on that documentId, not a new file.` : '';
+    const keptNote = kept ? ` ${spec.copyNote(kept.documentId)}` : '';
     const fileCard = (fields) => ({ kind: spec.kind, mimeType: built.contentType, size: built.buffer.length, source: toolName, ...library, ...fields });
 
     const failures = [];
@@ -213,7 +220,7 @@ async function buildAndDeliver(toolName, args = {}, ctx = {}) {
  * The dispatcher's entry: resolve where the file goes, then build and deliver it.
  * @param {string} toolName
  * @param {Record<string, any>} [args]
- * @param {{ userId?: string, orgId?: string|null, session?: object, provider?: string }} [ctx]
+ * @param {{ userId?: string, orgId?: string|null, session?: object, provider?: string, incognito?: boolean }} [ctx]
  */
 async function executeOfficeFileTool(toolName, args = {}, ctx = {}) {
     const spec = FILE_TOOLS[toolName];
@@ -236,7 +243,7 @@ module.exports = {
 
 /**
  * Who asks, and where the file should go (resolveDestinations fills the last three).
- * @typedef {{ userId?: string, orgId?: string|null, session?: Express.Session, provider?: string,
+ * @typedef {{ userId?: string, orgId?: string|null, session?: Express.Session, provider?: string, incognito?: boolean,
  *   nextcloudPath?: string, nextcloudError?: string, oneDrivePath?: string }} OfficeCtx
  * @typedef {{ buffer?: Buffer, contentType?: string, summary?: string }} BuiltFile
  */

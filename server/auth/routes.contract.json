@@ -3253,6 +3253,9 @@
     "GET /api/studio-documents/:id": {
       "gate": "auth"
     },
+    "GET /api/studio-documents/:id/chat-file": {
+      "gate": "auth"
+    },
     "GET /api/studio-documents/:id/contract": {
       "gate": "auth"
     },

@@ -737,11 +737,7 @@ router.get('/:id/pptx', requireAuth, validate({ query: VersionQuery }), async (r
         if (!doc) return res.status(404).json({ error: 'Document not found' });
         if (!isDeckDocument(doc)) return res.status(400).json({ error: 'Only a presentation can be downloaded as .pptx.', code: 'document_not_deck' });
         if (!doc.bodyHtml || !doc.bodyHtml.trim()) return res.status(400).json({ error: 'This presentation has no slides yet.', code: 'document_empty' });
-        const marking = await markingFor(req);
-        const { renderFilledDocument } = require('../core/documents/renderFilledDocument');
-        const out = await renderFilledDocument({ document: doc, values: doc.settings.sampleValues || {},
-            sectionOverrides: doc.settings.sectionOverrides || {}, orgId: orgIdOf(req), marking, format: 'pptx',
-            resolveImage: imageResolverFor(req, doc), placeholders: doc.kind === 'template' });
+        const out = await renderPptx(req, doc);
         res.set('Content-Type', out.contentType);
         res.set('Content-Disposition', `attachment; filename="${pdfFilename(doc.name, 'pptx')}"`);
         res.send(out.buffer);
@@ -750,6 +746,15 @@ router.get('/:id/pptx', requireAuth, validate({ query: VersionQuery }), async (r
         sendStoreError(res, err, 'Failed to build the presentation');
     }
 });
+
+/** A presentation document as a .pptx file (the download here and the live download of a chat card). */
+async function renderPptx(/** @type {import('express').Request} */ req, doc) {
+    const marking = await markingFor(req);
+    const { renderFilledDocument } = require('../core/documents/renderFilledDocument');
+    return renderFilledDocument({ document: doc, values: doc.settings.sampleValues || {},
+        sectionOverrides: doc.settings.sectionOverrides || {}, orgId: orgIdOf(req), marking, format: 'pptx',
+        resolveImage: imageResolverFor(req, doc), placeholders: doc.kind === 'template' });
+}
 
 /** AI Act Art. 50(2) marking for a download, or null when the org marks nothing. */
 async function markingFor(req) {
@@ -774,18 +779,8 @@ router.get('/:id/pdf', requireAuth, validate({ query: VersionQuery }), async (re
             return res.status(400).json({ error: 'This document is still empty.', code: 'document_empty' });
         }
 
-        // AI Act Art. 50(2): a document built from model output carries the
-        // visible line and the PDF metadata when the org has marking on.
-        // resolveMarking answers null when it is off, and the renderer then
-        // stamps nothing — so this is one call, not a branch.
-        let marking = null;
-        try {
-            const { resolveMarking } = require('../compliance/marking');
-            const orgId = req.session.connectorOrgId || req.session.user.organizationId || null;
-            if (orgId) marking = await resolveMarking(orgId, { provider: 'document' });
-        } catch (e) {
-            log.warn('[StudioDocuments] Marking lookup failed, rendering unmarked:', /** @type {Error} */ (e).message);
-        }
+        // AI Act Art. 50(2): a document built from model output carries the visible line and the PDF metadata when the org has marking on.
+        const marking = await markingFor(req);
 
         const { renderFilledDocument } = require('../core/documents/renderFilledDocument');
         const out = await renderFilledDocument({ document: doc, values: doc.settings.sampleValues || {},
@@ -813,7 +808,7 @@ router.get('/:id/pdf', requireAuth, validate({ query: VersionQuery }), async (re
 router.use('/:id/versions', require('./studioDocuments/versions'));
 router.use('/', require('./studioDocuments/presence'));
 router.use('/', require('./studioDocuments/stream'));
-router.use('/', require('./studioDocuments/templateValues.mts').templateValuesRouter, require('./studioDocuments/templateFile.mts').templateFileRouter, require('./studioDocuments/wordFile.mts').wordFileRouter, require('./studioDocuments/valueRequests.mts').valueRequestsRouter, require('./studioDocuments/fieldNotes.mts').fieldNotesRouter, require('./studioDocuments/libraryItems.mts').libraryItemsRouter);
+router.use('/', require('./studioDocuments/templateValues.mts').templateValuesRouter, require('./studioDocuments/templateFile.mts').templateFileRouter, require('./studioDocuments/wordFile.mts').wordFileRouter, require('./studioDocuments/chatFile.mts').makeChatFileRouter({ renderPresentation: renderPptx }), require('./studioDocuments/valueRequests.mts').valueRequestsRouter, require('./studioDocuments/fieldNotes.mts').fieldNotesRouter, require('./studioDocuments/libraryItems.mts').libraryItemsRouter);
 router.use('/', notebookLibraryRouter);
 router.use('/', sheetRouter);
 

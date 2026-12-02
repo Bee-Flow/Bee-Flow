@@ -131,8 +131,8 @@ test('a Word document and a workbook this conversation built are in its scope, a
     assert.ok(s.has(A) && s.has(B));
     assert.ok(s.createdInChat(A) && s.createdInChat(B));
     assert.deepStrictEqual(s.made(), [
-        { id: A, name: 'Urenregistratie', kind: 'spreadsheet' },
-        { id: B, name: 'Projectplan', kind: 'page' },
+        { id: A, name: 'Urenregistratie', kind: 'spreadsheet', tool: 'create_spreadsheet' },
+        { id: B, name: 'Projectplan', kind: 'page', tool: 'create_word_document' },
     ]);
 });
 
@@ -167,19 +167,19 @@ test('markCreated with what was made lists it; without, it is in scope but not l
     s.markCreated(A);
     assert.ok(s.createdInChat(A));
     assert.deepStrictEqual(s.made(), []);
-    s.markCreated(A, { id: A, name: 'Uren', kind: 'spreadsheet' });
-    assert.deepStrictEqual(s.made(), [{ id: A, name: 'Uren', kind: 'spreadsheet' }]);
+    s.markCreated(A, { id: A, name: 'Uren', kind: 'spreadsheet', tool: 'create_spreadsheet' });
+    assert.deepStrictEqual(s.made(), [{ id: A, name: 'Uren', kind: 'spreadsheet', tool: 'create_spreadsheet' }]);
     s.markCreated(A);
-    assert.deepStrictEqual(s.made(), [{ id: A, name: 'Uren', kind: 'spreadsheet' }], 'a later bare mark keeps the name');
+    assert.deepStrictEqual(s.made(), [{ id: A, name: 'Uren', kind: 'spreadsheet', tool: 'create_spreadsheet' }], 'a later bare mark keeps the name');
     s.markCreated(5);
     assert.deepStrictEqual(s.ids(), [A]);
 });
 
 test('createdDocumentOf: only a creation tool with a document id in a result that is no error', () => {
     assert.deepStrictEqual(createdDocumentOf('create_spreadsheet', { success: true, documentId: A.toUpperCase() }, { title: 'Uren\nweek 1' }),
-        { id: A, name: 'Uren week 1', kind: 'spreadsheet' });
-    assert.deepStrictEqual(createdDocumentOf('create_document', { documentId: A, name: 'Memo', docType: 'page' }), { id: A, name: 'Memo', kind: 'page' });
-    assert.deepStrictEqual(createdDocumentOf('create_word_document', { documentId: A }), { id: A, name: 'Untitled', kind: 'page' });
+        { id: A, name: 'Uren week 1', kind: 'spreadsheet', tool: 'create_spreadsheet' });
+    assert.deepStrictEqual(createdDocumentOf('create_document', { documentId: A, name: 'Memo', docType: 'page' }), { id: A, name: 'Memo', kind: 'page', tool: 'create_document' });
+    assert.deepStrictEqual(createdDocumentOf('create_word_document', { documentId: A }), { id: A, name: 'Untitled', kind: 'page', tool: 'create_word_document' });
     assert.strictEqual(createdDocumentOf('create_spreadsheet', { success: true, downloadUrl: '/x' }), null, 'not kept in Documents');
     assert.strictEqual(createdDocumentOf('create_spreadsheet', { error: 'no', documentId: A }), null);
     assert.strictEqual(createdDocumentOf('document_write', { documentId: A }), null);

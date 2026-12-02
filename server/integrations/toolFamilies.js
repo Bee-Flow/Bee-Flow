@@ -55,7 +55,8 @@ const { isMsContactsTool, executeMsContactsTool } = require('./msContactsTools')
 const { isTranscriptionTool, executeTranscriptionTool } = require('./transcriptionTools');
 const { isSupportTool, executeSupportTool } = require('./supportTools');
 const { isWebpageAutomationTool, executeWebpageAutomationTool } = require('./webpageAutomationTools');
-const { executeNextcloudFamilyTool, executeGuardedNextcloudTool, executeCheckedNextcloudTool, isNextcloudFamilyToolName } = require('./nextcloudToolFamily');
+const { executeNextcloudFamilyTool, executeGuardedNextcloudTool, isNextcloudFamilyToolName } = require('./nextcloudToolFamily');
+const { executeCreatePresentation, executeOfficeFile } = require('./documentFileFamilies.mts');
 
 /**
  * The dispatcher's context, with the fields these families read named.
@@ -71,14 +72,6 @@ const { executeNextcloudFamilyTool, executeGuardedNextcloudTool, executeCheckedN
  *   execute: (n: string, a: ToolArgs, ctx: ToolCtx) => unknown,
  *   parseName?: (n: string) => unknown, executeFamily?: unknown }} IntegrationToolFamily
  */
-
-/**
- * The org a document tool files its output under.
- * @param {ToolCtx} ctx
- */
-function documentOrgId({ orgId, session }) {
-    return orgId || session?.connectorOrgId || session?.user?.organizationId || null;
-}
 
 // ─── Custom Integrations (AI Integration Builder) ──────────────
 // Org-scoped cint_<slug>_<tool> calls go straight to the hardened runner
@@ -107,47 +100,6 @@ async function executeCustomIntegration(toolName, toolArgs, context) {
         userId: context.userId,
         unattended: context.unattended !== undefined ? !!context.unattended : !!context.autoSend,
     });
-}
-
-// ─── Presentations (.pptx) ─────────────────────────────────────
-// "Save it in Nextcloud": the same deck through the Nextcloud tool, so
-// the file lands where the user asked and the reply gets a webUrl. A
-// Nextcloud that is not connected answers with its own error, and the
-// deck is then built locally with that error alongside — never lost.
-/**
- * @param {string} toolName
- * @param {ToolArgs} toolArgs
- * @param {ToolCtx} context
- */
-async function executeCreatePresentation(toolName, toolArgs, context) {
-    const { userId, session } = context;
-    const { executePresentationTool } = require('./presentationTools');
-    const ncPath = typeof toolArgs?.nextcloudPath === 'string' ? toolArgs.nextcloudPath.trim() : '';
-    if (!ncPath) {
-        return await executePresentationTool(toolArgs, { userId, session, orgId: documentOrgId(context) });
-    }
-    const { nextcloudPath, fileName, ...rest } = toolArgs;
-    const path = /\.(pptx|odp)$/i.test(ncPath) ? ncPath : `${ncPath.replace(/\/+$/, '')}/${String(fileName || rest.title || 'presentation').replace(/\.pptx$/i, '')}.pptx`;
-    // Through the scope guard, exactly like a direct nextcloud_* call.
-    const nc = /** @type {{ error?: string } | null} */ (await executeCheckedNextcloudTool('nextcloud_create_presentation', { ...rest, path }, context));
-    if (nc && !nc.error) return nc;
-    /** @type {{ error?: string, message?: string }} */
-    const local = await executePresentationTool(toolArgs, { userId, session, orgId: documentOrgId(context) });
-    return { ...local, nextcloud: { error: (nc && nc.error) || 'Nextcloud is not available' }, message: `${local.message || ''} It could NOT be saved to Nextcloud (${(nc && nc.error) || 'not connected'}) — tell the user and give the download link.` };
-}
-
-// ─── Word (.docx) and Excel (.xlsx) files ─────────────────────
-// Built in-process, then a download link, OneDrive or Nextcloud (after its
-// scope guard): integrations/officeFileDelivery.js.
-/**
- * @param {string} toolName
-  * @param {ToolArgs} toolArgs
- * @param {ToolCtx} context
- */
-async function executeOfficeFile(toolName, toolArgs, context) {
-    const { userId, session } = context;
-    const { executeOfficeFileTool } = require('./officeFileDelivery');
-    return await executeOfficeFileTool(toolName, toolArgs, { userId, session, orgId: documentOrgId(context) });
 }
 
 // ─── n8n workflow tools ────────────────────────────────────────

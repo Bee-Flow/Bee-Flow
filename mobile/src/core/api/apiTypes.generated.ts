@@ -5697,6 +5697,7 @@ export interface ApiOperations {
         mode?: 'design' | 'content' | 'applicability';
         values?: Record<string, unknown> | null;
     }>;
+    'GET /api/studio-documents/{id}/chat-file': Op<{ id: string | number }>;
     'GET /api/studio-documents/{id}/contract': Op<{ id: string | number }, {
         versionId?: string;
     }>;

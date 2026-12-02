@@ -91,7 +91,7 @@ function matches(re, text) {
     return out;
 }
 
-/** @typedef {{ id: string, name: string, kind: string }} MadeDocument */
+/** @typedef {{ id: string, name: string, kind: string, tool: string }} MadeDocument  `tool` is the creation tool that made it */
 
 /** A single-line, capped name, or '' for anything else. @param {unknown} v */
 const oneLine = (v) => (typeof v === 'string' ? v.replace(/[\r\n\t]+/g, ' ').trim().slice(0, MAX_NAME) : '');
@@ -118,6 +118,7 @@ function createdDocumentOf(toolName, result, args) {
         id: norm(r.documentId),
         name: oneLine(r.name) || oneLine(a.title) || oneLine(a.name) || 'Untitled',
         kind: docType || CREATE_TOOL_KINDS[toolName],
+        tool: toolName,
     };
 }
 

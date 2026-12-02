@@ -141,13 +141,19 @@ test('the definitions offer oneDrivePath only while the OneDrive app is on', () 
 
 test('in a chat the file is also kept in Documents, so its card has Open; without a session, or when that fails, it is a download only', async () => {
     reset(); keptCalls.length = 0;
+    const word = await executeOfficeFileTool('create_word_document', { title: 'Offerte', markdown: 'Tekst.' }, { userId: 'u1', session: { isAuthenticated: true } });
+    assert.match(word.message, /document_read and document_edit on that documentId, not a new file/, 'a Word document is changed in its copy');
+    keptCalls.length = 0;
     const res = await executeOfficeFileTool('create_spreadsheet', SHEET, { userId: 'u1', session: { isAuthenticated: true } });
     assert.strictEqual(res.success, true);
     assert.strictEqual(res.documentId, 'doc-spreadsheet');
     assert.deepStrictEqual([res.file.documentId, res.file.documentUrl, !!res.file.url], ['doc-spreadsheet', '/app/studio/documents/doc-spreadsheet', true]);
     assert.deepStrictEqual([keptCalls[0].kind, keptCalls[0].userId, keptCalls[0].filename, Buffer.isBuffer(keptCalls[0].buffer)], ['spreadsheet', 'u1', 'Klanten.xlsx', true]);
     assert.match(res.message, /write no link there/);
-    assert.match(res.message, /Its copy in Documents \(documentId doc-spreadsheet\) is what this chat changes .*document_write \{ documentId, tab, createTab, cells, charts \}/);
+    // A workbook is rebuilt for a structural or formatting change: the editor copy cannot hold the formatting.
+    assert.match(res.message, /Its copy in Documents \(documentId doc-spreadsheet\) is for reading and for small value changes/);
+    assert.match(res.message, /build the WHOLE workbook again with create_spreadsheet under the SAME title/);
+    assert.doesNotMatch(res.message, /rebuild only when/i);
 
     keptCalls.length = 0;
     const background = await executeOfficeFileTool('create_spreadsheet', SHEET, { userId: 'u1' });
@@ -158,5 +164,22 @@ test('in a chat the file is also kept in Documents, so its card has Open; withou
     try {
         const down = await executeOfficeFileTool('create_word_document', { title: 'Offerte', markdown: 'Tekst.' }, { userId: 'u1', session: { isAuthenticated: true } });
         assert.deepStrictEqual([down.success, down.file.documentId, !!down.file.url], [true, undefined, true]);
+        assert.doesNotMatch(down.message, /copy in Documents/);
     } finally { library.down = false; }
+});
+
+test('an incognito chat keeps nothing in Documents: the card has Download only', async () => {
+    reset(); keptCalls.length = 0;
+    const session = { isAuthenticated: true };
+    for (const [tool, args] of [['create_spreadsheet', SHEET], ['create_word_document', { title: 'Offerte', markdown: 'Tekst.' }]]) {
+        const res = await executeOfficeFileTool(tool, args, { userId: 'u1', session, incognito: true });
+        assert.strictEqual(res.success, true, JSON.stringify(res));
+        assert.deepStrictEqual([res.documentId, res.file.documentId, res.file.builtVersion], [undefined, undefined, undefined]);
+        assert.doesNotMatch(res.message, /copy in Documents/);
+        assert.ok(res.file.url, 'the download stays');
+    }
+    assert.strictEqual(keptCalls.length, 0, 'no copy was made');
+    // A chat that is not incognito still keeps its copy.
+    const kept = await executeOfficeFileTool('create_spreadsheet', SHEET, { userId: 'u1', session, incognito: false });
+    assert.strictEqual(kept.file.documentId, 'doc-spreadsheet');
 });
