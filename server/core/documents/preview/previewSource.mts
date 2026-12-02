@@ -84,7 +84,7 @@ export interface PreviewHitMap {
     [key: string]: unknown;
 }
 
-export type RunHitMapJob = (request: { handler: string; buffer: Buffer }) => Promise<{ result: unknown }>;
+export type RunHitMapJob = (request: { handler: string; buffer: Buffer; args?: unknown }) => Promise<{ result: unknown }>;
 
 /** What can be selected on the pages of a file. Only a presentation has it for now. */
 export async function hitMapOf(input: { bytes: Buffer; format: string }, runJob: RunHitMapJob): Promise<PreviewHitMap> {

@@ -10,6 +10,13 @@
  *   GET  /?file=<storage key>&part=map
  *        200 the hit map (core/documents/ooxml/pptx/hitMap.mts) plus `selectable: true` for a
  *            presentation; { selectable: false, pages: [] } for every other file
+ *   GET  /?file=<storage key>&part=grid&sheet=<name>&rowsFrom=<n>&rowsTo=<n>
+ *        200 a window of rows of a workbook's sheet for the panel's own grid
+ *            (core/documents/preview/gridSource.mts; the first sheet without `sheet`; at most
+ *            FILE_PREVIEW_GRID_MAX_ROWS rows per window)
+ *        503 { code: 'grid_unavailable' }  this build cannot read a workbook into a grid
+ *        422 { code: 'grid_unreadable' }   the sheet is not there or the workbook cannot be read
+ *        415 { code: 'preview_unsupported' }  not a workbook
  *   POST /restore { file, conversationId }
  *        200 { card, message }  that version stored again as the newest, and the chat row that carries it
  *            (usecases/files/restoreFileVersion.mts)
@@ -23,19 +30,23 @@ import { createRequire } from 'node:module';
 import type { Request, RequestHandler, Response, Router } from 'express';
 import { OfficeFileUnavailable, readOwnFile, type OfficeStorage } from '../core/documents/officeFileVersions.mts';
 import { officeEditLimits } from '../core/documents/ooxml/limits.mts';
+import { gridWindowOf, GRID_FORMATS, type GridJobs } from '../core/documents/preview/gridSource.mts';
 import {
     defaultOfficeRenderer, hitMapOf, pdfPreviewOf, previewFormatOf, retryAfterMs, type OfficeRenderer, type RunHitMapJob,
 } from '../core/documents/preview/previewSource.mts';
+import { hasOoxmlJob } from '../core/documents/preview/selectionSources.mts';
+import { envInt } from '../utils/envNumber.mts';
 import { restoreFileVersion, type RestoreDeps } from '../usecases/files/restoreFileVersion.mts';
 import { ownStorageKey } from './studioDocuments/chatFile.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const express = nodeRequire('express') as typeof import('express');
-const { queryOf, bodyOf, worded, choice } = nodeRequire('../core/http/schemaParts.js') as {
+const { queryOf, bodyOf, worded, choice, wholeNumber } = nodeRequire('../core/http/schemaParts.js') as {
     queryOf: (shape: Record<string, unknown>, what: string) => import('zod').ZodType;
     bodyOf: (shape: Record<string, unknown>, what: string) => import('zod').ZodType;
     worded: (message: string) => import('zod').ZodString;
     choice: (values: string[], message: string) => import('zod').ZodType;
+    wholeNumber: (message: string, bounds?: { min?: number; max?: number }) => import('zod').ZodType;
 };
 const { validate } = nodeRequire('../core/http/validate.js') as { validate: (s: { query?: unknown; body?: unknown }) => RequestHandler };
 const { lazyGate } = nodeRequire('../auth/gateMeta.js') as { lazyGate: (load: () => RequestHandler, meta: Record<string, unknown>) => RequestHandler };
@@ -48,6 +59,8 @@ export interface FilePreviewDeps {
     storage: OfficeStorage;
     renderer: OfficeRenderer;
     runJob: RunHitMapJob;
+    /** Whether this build's worker runs a job of that name (the grid's seam). */
+    hasJob: GridJobs['hasJob'];
     limits: { maxFileBytes: number; maxVersions: number };
     /** The conversation reads and writes of a restore, for this request (its encryption key). */
     conversations: (req: Request) => Pick<RestoreDeps, 'readMessages' | 'appendRow'>;
@@ -56,8 +69,15 @@ export interface FilePreviewDeps {
 const KEY_TEXT = 'file is the storage key of one of your files.';
 const PreviewQuery = queryOf({
     file: worded(KEY_TEXT).min(1, KEY_TEXT).max(1024, KEY_TEXT),
-    part: choice(['pdf', 'map'], 'part is pdf or map.'),
+    part: choice(['pdf', 'map', 'grid'], 'part is pdf, map or grid.'),
+    sheet: worded('sheet is the name of a sheet of the workbook.').min(1, 'sheet is the name of a sheet of the workbook.').max(100, 'sheet is the name of a sheet of the workbook.').optional(),
+    rowsFrom: wholeNumber('rowsFrom is the first row to send, from 1.', { min: 1, max: 1_048_576 }).optional(),
+    rowsTo: wholeNumber('rowsTo is the last row to send, from 1.', { min: 1, max: 1_048_576 }).optional(),
 }, 'A file preview');
+
+/** Rows in one window of the grid; 0 = no limit. */
+const gridMaxRows = () => envInt('FILE_PREVIEW_GRID_MAX_ROWS', 500, { min: 0 });
+const GRID_FIRST_WINDOW = 100;
 const RestoreBody = bodyOf({
     file: worded(KEY_TEXT).min(1, KEY_TEXT).max(1024, KEY_TEXT),
     conversationId: worded('conversationId is the id of the conversation.').min(1, 'conversationId is the id of the conversation.').max(200, 'conversationId is the id of the conversation.'),
@@ -94,6 +114,7 @@ function defaults(): FilePreviewDeps {
         storage: nodeRequire('../stores/storageStore.js') as OfficeStorage,
         renderer: defaultOfficeRenderer(),
         runJob: (request) => worker.runOoxmlJob(request),
+        hasJob: hasOoxmlJob,
         limits: { maxFileBytes: limits.maxFileBytes, maxVersions: limits.maxVersions },
         conversations: realConversations,
     };
@@ -124,13 +145,32 @@ async function sendPdf(res: Response, key: string, userId: string, format: strin
     res.send(made.pdf);
 }
 
+type PreviewQueryShape = { file: string; part: 'pdf' | 'map' | 'grid'; sheet?: string; rowsFrom?: number; rowsTo?: number };
+
+/** The rows a grid window asks for, kept to FILE_PREVIEW_GRID_MAX_ROWS. */
+export function gridRows(query: Pick<PreviewQueryShape, 'rowsFrom' | 'rowsTo'>, max = gridMaxRows()): { rowsFrom: number; rowsTo: number } {
+    const rowsFrom = query.rowsFrom ?? 1;
+    const asked = Math.max(rowsFrom, query.rowsTo ?? rowsFrom + GRID_FIRST_WINDOW - 1);
+    return { rowsFrom, rowsTo: max > 0 ? Math.min(asked, rowsFrom + max - 1) : asked };
+}
+
+async function sendGrid(res: Response, file: { storageKey: string; userId: string; format: string }, query: PreviewQueryShape, deps: FilePreviewDeps): Promise<void> {
+    const { format } = file;
+    if (!GRID_FORMATS.has(format)) throw new HttpError(415, 'preview_unsupported', 'Only a workbook is shown as a grid.');
+    const answer = await gridWindowOf({ bytes: await bytesOf(file.storageKey, file.userId, deps), format, sheet: query.sheet ?? null, ...gridRows(query) }, deps);
+    if (answer.status === 'unavailable') return void res.status(503).json({ code: 'grid_unavailable', error: 'This workbook cannot be shown as a grid here.' });
+    if (answer.status === 'failed') throw new HttpError(422, 'grid_unreadable', answer.message);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(answer.grid);
+}
+
 export function makeFilePreviewsRouter(over: Partial<FilePreviewDeps> = {}): Router {
     const deps: FilePreviewDeps = { ...defaults(), ...over };
     const router = express.Router();
 
     router.get('/', deps.requireAuth, validate({ query: PreviewQuery }), async (req: Request, res: Response) => {
         const userId = String((req.session as unknown as Session).user.id);
-        const query = req.query as { file: string; part: 'pdf' | 'map' };
+        const query = req.query as unknown as PreviewQueryShape;
         const key = ownStorageKey(query.file, userId);
         if (!key) throw notFound();
         const format = previewFormatOf(key);
@@ -139,6 +179,7 @@ export function makeFilePreviewsRouter(over: Partial<FilePreviewDeps> = {}): Rou
             return void res.json(await hitMapOf({ bytes: await bytesOf(key, userId, deps), format }, deps.runJob));
         }
         if (!format) throw new HttpError(415, 'preview_unsupported', 'There is no preview for this kind of file.');
+        if (query.part === 'grid') return void await sendGrid(res, { storageKey: key, userId, format }, query, deps);
         await sendPdf(res, key, userId, format, deps);
     });
 

@@ -3,6 +3,7 @@
  * compact block resolved against the LATEST version of the file (re-read from storage, never text
  * the client sent), refs that name nothing dropped with a note, the block passed through the
  * Privacy Shield scan, and only refs plus a one-line stub kept for the stored user message.
+ * Excel cells, Word quotes (mapped to paragraphs) and PDF quotes and areas: fileSelection.formats.test.js.
  *
  * Run: cd server && node --test usecases/ai/directChat/fileSelection.test.js
  */
@@ -11,32 +12,23 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { resolveFileSelection, selectionStub } = require('./fileSelection.mts');
-const { runOoxmlJobInProcess } = require('../../../core/documents/ooxml/worker.mts');
+const { selectionDeps } = require('./fileSelection.testkit.js');
 const P = require('../../../testUtils/ooxmlPptxFixtures');
 
 const USER = 'ann';
 const deckFile = (version, key, extra = {}) => ({ name: 'Deck.pptx', kind: 'presentation', state: 'readable', storageKey: key, format: 'pptx', version, ...extra });
 const FILES = [deckFile(1, 'users/ann/uploads/Deck.pptx'), deckFile(2, 'users/ann/documents/2_Deck.pptx')];
 
-function deps({ scan = async (text) => ({ text }) } = {}) {
-    const calls = { read: [], scanned: [] };
-    return {
-        calls,
-        readBytes: async (key, userId) => { calls.read.push([key, userId]); return P.layoutDeck(); },
-        describe: async (bytes, refs, file) => (await runOoxmlJobInProcess({ handler: 'pptx.selection', buffer: bytes, args: { refs, file } })).result,
-        scan: async (text, name) => { calls.scanned.push([text, name]); return scan(text, name); },
-    };
-}
+const deps = (over = {}) => selectionDeps(() => P.layoutDeck(), over);
 
 test('the selection is resolved against the latest version, re-read from storage', async () => {
     const d = deps();
     const out = await resolveFileSelection({ name: 'deck.pptx', version: 1, items: ['s2/2', 's2/7'] }, { chatFiles: FILES, userId: USER }, d);
     assert.deepEqual(d.calls.read, [['users/ann/documents/2_Deck.pptx', USER]]);
-    assert.ok(out.block.includes('"Deck.pptx" (version 2, the latest)'));
-    assert.ok(out.block.includes('The selection was made on version 1; it is resolved against version 2.'));
+    assert.ok(out.block.includes('Made on v1; read from v2.'));
     assert.ok(out.block.includes('Selection (Deck.pptx v2 = latest;'));
-    assert.ok(out.block.includes('"This", "these" and "it" mean these objects. Change only these unless the person asks for more.'));
-    assert.ok(out.block.includes('then say in one line what you did'));
+    assert.ok(out.block.includes('"This", "these" and "it" mean these items; change only these unless asked.'));
+    assert.ok(out.block.includes('Act, then say in one line what you did.'));
     assert.deepEqual(out.stored, {
         name: 'Deck.pptx', version: 2, items: ['s2/2', 's2/7'], roles: { 's2/2': 'title', 's2/7': 'picture' },
         stub: '[Selection: Deck.pptx v2, 2 items on slide 2]',
@@ -45,10 +37,10 @@ test('the selection is resolved against the latest version, re-read from storage
 
 test('unknown refs are dropped with a note and kept out of the stored refs', async () => {
     const out = await resolveFileSelection({ name: 'Deck.pptx', version: 2, items: ['s2/2', 's2/99', 's4/bg'] }, { chatFiles: FILES, userId: USER }, deps());
-    assert.ok(out.block.includes('Not in version 2, left out: s2/99.'));
+    assert.ok(out.block.includes('Not in v2, left out: s2/99.'));
     assert.deepEqual(out.stored.items, ['s2/2', 's4/bg']);
     assert.equal(out.stored.stub, '[Selection: Deck.pptx v2, 2 items on slides 2–4]');
-    assert.ok(!out.block.includes('made on version'));
+    assert.ok(!out.block.includes('Made on'));
 });
 
 test('the block goes through the Privacy Shield scan: its text as scanned, or withheld when blocked', async () => {
@@ -69,8 +61,8 @@ test('nothing for a file that is not this conversation\'s, a key of someone else
     const d = deps();
     assert.equal(await resolveFileSelection({ name: 'Other.pptx', version: 1, items: ['s1/2'] }, { chatFiles: FILES, userId: USER }, d), null);
     assert.equal(await resolveFileSelection({ name: 'Deck.pptx', version: 1, items: ['s1/2'] }, { chatFiles: FILES, userId: 'bob' }, d), null);
-    const word = [{ name: 'Notes.docx', kind: 'document', state: 'readable', storageKey: 'users/ann/uploads/Notes.docx', format: 'docx' }];
-    assert.equal(await resolveFileSelection({ name: 'Notes.docx', version: 1, items: ['p:1'] }, { chatFiles: word, userId: USER }, d), null);
+    const text = [{ name: 'Notes.txt', kind: 'text', state: 'readable', storageKey: 'users/ann/uploads/Notes.txt', format: 'txt' }];
+    assert.equal(await resolveFileSelection({ name: 'Notes.txt', version: 1, items: ['p:1'] }, { chatFiles: text, userId: USER }, d), null);
     assert.equal(await resolveFileSelection(null, { chatFiles: FILES, userId: USER }, d), null);
     assert.deepEqual(d.calls.read, []);
 });
@@ -78,9 +70,16 @@ test('nothing for a file that is not this conversation\'s, a key of someone else
 test('no selected object left in the latest version: the model is told so, nothing is scanned', async () => {
     const d = deps();
     const out = await resolveFileSelection({ name: 'Deck.pptx', version: 2, items: ['s9/1'] }, { chatFiles: FILES, userId: USER }, d);
-    assert.ok(out.block.includes('None of the selected objects exists in the latest version'));
+    assert.ok(out.block.includes('None of the selected items exists in the latest version'));
     assert.deepEqual(d.calls.scanned, []);
     assert.deepEqual(out.stored.items, []);
+});
+
+test('the whole block for two selected titles stays under 800 characters and keeps its rules', async () => {
+    const out = await resolveFileSelection({ name: 'Deck.pptx', version: 2, items: ['s2/2', 's3/2'] }, { chatFiles: FILES, userId: USER }, deps());
+    assert.ok(out.block.length < 800, `the block is ${out.block.length} characters`);
+    assert.equal(out.block.split('Deck.pptx').length - 1, 1, 'the file is named once');
+    for (const rule of ['mean these items', 'change only these unless asked', 'Act, then say in one line what you did']) assert.ok(out.block.includes(rule), rule);
 });
 
 test('the stub counts items and names the slides', () => {

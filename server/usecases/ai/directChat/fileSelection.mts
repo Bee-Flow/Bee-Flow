@@ -1,18 +1,23 @@
 /**
  * What the person selected in the file panel beside the chat, for this turn.
  *
- * The client sends only `fileSelection: { name, version, items: [ref] }` (refs as the hit map names
- * them: "s2/7" a shape, "s4/bg" a whole slide). The server
+ * The client sends `fileSelection: { name, version, items, pageCount? }`. An item is
+ *   - a ref: "s2/7" a shape and "s4/bg" a whole slide (PowerPoint), "Sheet1!B2:D9" cells (Excel),
+ *     "p:<id>" a paragraph (Word, kept by a resent message);
+ *   - { page, quote }: text selected on a page of a Word file or a PDF;
+ *   - { page, area: [x, y, w, h] }: a rectangle dragged on a PDF page, fractions of the page.
+ * The server
  *   - finds the file by name among the conversation's own files and takes its LATEST version
  *     (a selection made on an older version is resolved against the newest, which an edit writes);
- *   - reads that version's bytes and builds the compact selection block ('pptx.selection' job);
+ *   - builds the compact selection block from that version's bytes: 'pptx.selection' for shapes,
+ *     ../../../core/documents/preview/selectionSources.mts for cells and for Word quotes (mapped to
+ *     paragraphs by a plain string match); a PDF's quotes and areas are passed on as they are;
  *     refs that name nothing there are dropped, with a note;
  *   - passes the block through the same Privacy Shield scan as a file's text (`scan`);
  *   - returns it for the per-turn (volatile) part of the prompt, with the rule that "this" means
- *     the selection, and the one-line stub plus refs the stored user message keeps.
+ *     the selection, and the one-line stub plus refs the stored user message keeps (never the text).
  *
- * Only presentations are selectable for now; any other file gives no block. Dependencies are
- * injected; the defaults read storage and run the worker job.
+ * Dependencies are injected; the defaults read storage and run the worker jobs.
  */
 import { createRequire } from 'node:module';
 import type { ChatFile } from '../../../core/documents/chatFiles.mts';
@@ -20,13 +25,22 @@ import { latestVersionOf, officeFilesOf, resolveOfficeFile, type ResolvedOfficeF
 import { readOwnFile, type OfficeStorage } from '../../../core/documents/officeFileVersions.mts';
 import { officeEditLimits } from '../../../core/documents/ooxml/limits.mts';
 import { previewFormatOf } from '../../../core/documents/preview/previewSource.mts';
+import type { DescribedSelection, QuoteSelectionInput } from '../../../core/documents/preview/selectionSources.mts';
+import { pdfSelection, selectionStub, type PdfItem } from './fileSelectionText.mts';
+
+export { selectionStub };
+export type { DescribedSelection };
 
 const nodeRequire = createRequire(import.meta.url);
+
+export type FileSelectionItem = string | { page: number; quote: string } | { page: number; area: [number, number, number, number] };
 
 export interface FileSelectionInput {
     name: string;
     version: number;
-    items: string[];
+    items: FileSelectionItem[];
+    /** Pages of the preview the selection was made on (places a quote that occurs more than once). */
+    pageCount?: number | null;
 }
 
 /** What the stored user message keeps: the refs (the chips in the history) and a one-line stub. */
@@ -34,58 +48,77 @@ export interface StoredFileSelection {
     name: string;
     version: number;
     items: string[];
-    /** Role per ref ("title", "picture", "slide"), so a chip can say what it is. */
+    /** Role per ref ("title", "picture", "slide", "cells", "paragraph", "quote", "area"), so a chip can say what it is. */
     roles: Record<string, string>;
     stub: string;
 }
 
-export interface DescribedSelection {
-    text: string;
-    known: string[];
-    unknown: string[];
-    roles: Record<string, string>;
-}
-
 export interface FileSelectionDeps {
     readBytes(key: string, userId: string): Promise<Buffer>;
+    /** A presentation's shapes and slides ('pptx.selection'). */
     describe(bytes: Buffer, refs: string[], file: string): Promise<DescribedSelection>;
+    /** A workbook's cells. */
+    describeCells(bytes: Buffer, refs: string[], file: string): Promise<DescribedSelection>;
+    /** A Word document's selected text, mapped to its paragraphs. */
+    describeQuotes(bytes: Buffer, input: QuoteSelectionInput, file: string): Promise<DescribedSelection>;
     /** The Privacy Shield scan of file text; `blocked` when the policy keeps it from the model. */
     scan(text: string, filename: string): Promise<{ text: string } | { blocked: true }>;
 }
 
-const SELECTABLE = new Set(['pptx', 'pptm']);
+type Kind = 'slides' | 'cells' | 'words' | 'pdf';
 
-/** The slide number in a ref ("s4/7", "s4/bg"), or 0. */
-function slideOf(ref: string): number {
-    if (!ref.startsWith('s')) return 0;
-    const slash = ref.indexOf('/');
-    const n = Number(ref.slice(1, slash < 0 ? undefined : slash));
-    return Number.isInteger(n) && n > 0 ? n : 0;
-}
+const KIND_OF: Readonly<Record<string, Kind>> = Object.freeze({
+    pptx: 'slides', pptm: 'slides', xlsx: 'cells', xlsm: 'cells', docx: 'words', docm: 'words', pdf: 'pdf',
+});
 
-/** "slide 3" or "slides 2–4" for the refs. */
-function slidesText(refs: readonly string[]): string {
-    const slides = [...new Set(refs.map(slideOf).filter((n) => n > 0))].sort((a, b) => a - b);
-    if (slides.length === 0) return '';
-    const first = slides[0] as number;
-    const last = slides[slides.length - 1] as number;
-    return first === last ? `slide ${first}` : `slides ${first}–${last}`;
-}
+const INSTRUCTION = '\n\n## Selected in the file panel\n"This", "these" and "it" mean these items; change only these unless asked. Act, then say in one line what you did.\n';
 
-/** The line the stored user message keeps: "[Selection: Deck.pptx v3, 3 items on slides 2–4]". */
-export function selectionStub(name: string, version: number, refs: readonly string[]): string {
-    const where = slidesText(refs);
-    const count = `${refs.length} ${refs.length === 1 ? 'item' : 'items'}`;
-    return `[Selection: ${name} v${version}, ${count}${where ? ` on ${where}` : ''}]`;
-}
-
-function instruction(name: string, version: number): string {
-    return `\n\n## Selected in the file panel\nThe person selected the objects below in "${name}" (version ${version}, the latest) and asks about them in this message. "This", "these" and "it" mean these objects. Change only these unless the person asks for more. Act right away, without first saying what you will do, then say in one line what you did.\n`;
-}
+const refsOf = (items: readonly FileSelectionItem[]) => items.filter((i): i is string => typeof i === 'string');
+const quotesOf = (items: readonly FileSelectionItem[]) => items.filter((i): i is { page: number; quote: string } => typeof i === 'object' && 'quote' in i);
 
 function fileOf(input: FileSelectionInput, files: readonly ResolvedOfficeFile[]): ResolvedOfficeFile | null {
     const found = resolveOfficeFile({ name: input.name }, files);
     return 'file' in found ? found.file : null;
+}
+
+async function describeFor(kind: Kind, input: FileSelectionInput, read: () => Promise<Buffer>, file: string, deps: FileSelectionDeps): Promise<DescribedSelection | null> {
+    if (kind === 'pdf') return pdfSelection(input.items as PdfItem[], file);
+    if (kind === 'slides') {
+        const refs = refsOf(input.items);
+        return refs.length ? deps.describe(await read(), refs, file) : null;
+    }
+    if (kind === 'cells') {
+        const refs = refsOf(input.items);
+        return refs.length ? deps.describeCells(await read(), refs, file) : null;
+    }
+    const quotes = quotesOf(input.items);
+    const refs = refsOf(input.items).filter((r) => r.startsWith('p:'));
+    if (!quotes.length && !refs.length) return null;
+    const pageCount = typeof input.pageCount === 'number' && input.pageCount > 0 ? input.pageCount : undefined;
+    return deps.describeQuotes(await read(), { quotes, refs, ...(pageCount ? { pageCount } : {}) }, file);
+}
+
+/** The conversation's file the selection names, and how it is read; null when it has none. */
+function selectedFile(input: FileSelectionInput, ctx: { chatFiles: readonly ChatFile[] | null | undefined; userId: string }) {
+    const files = officeFilesOf([...(ctx.chatFiles ?? [])], ctx.userId);
+    const file = fileOf(input, files);
+    if (!file || (file.kind !== 'office' && file.kind !== 'pdf')) return null;
+    const kind = KIND_OF[file.format || previewFormatOf(file.name) || ''];
+    return kind ? { file, kind, latest: Math.max(latestVersionOf(files, file.name), file.version) } : null;
+}
+
+/** The notes, then the selection as the Privacy Shield lets it through. */
+async function blockOf(described: DescribedSelection, input: FileSelectionInput, latest: number, name: string, scan: FileSelectionDeps['scan']): Promise<string> {
+    const notes: string[] = [];
+    if (input.version && input.version < latest) notes.push(`Made on v${input.version}; read from v${latest}.`);
+    if (described.unknown.length) notes.push(`Not in v${latest}, left out: ${described.unknown.join(', ')}.`);
+    notes.push(...(described.notes ?? []));
+    let body = 'None of the selected items exists in the latest version; ask the person to select again.';
+    if (described.known.length) {
+        const scanned = await scan(described.text, name);
+        body = 'blocked' in scanned ? 'What the selected items contain is withheld by the privacy policy; work with their refs only.' : scanned.text;
+    }
+    return `${INSTRUCTION}${[...notes, body].join('\n')}`;
 }
 
 /** The block for the volatile prompt and the stored stub, or null when there is nothing to say. */
@@ -95,39 +128,29 @@ export async function resolveFileSelection(
     deps: FileSelectionDeps,
 ): Promise<{ block: string; stored: StoredFileSelection } | null> {
     if (!input || !Array.isArray(input.items) || input.items.length === 0) return null;
-    const files = officeFilesOf([...(ctx.chatFiles ?? [])], ctx.userId);
-    const file = fileOf(input, files);
-    if (!file || file.kind !== 'office') return null;
-    const format = file.format || previewFormatOf(file.name);
-    if (!format || !SELECTABLE.has(format)) return null;
-    const latest = Math.max(latestVersionOf(files, file.name), file.version);
-    const described = await deps.describe(await deps.readBytes(file.storageKey, ctx.userId), input.items, `${file.name} v${latest} = latest`);
-    const notes: string[] = [];
-    if (input.version && input.version < latest) notes.push(`The selection was made on version ${input.version}; it is resolved against version ${latest}.`);
-    if (described.unknown.length) notes.push(`Not in version ${latest}, left out: ${described.unknown.join(', ')}.`);
+    const found = selectedFile(input, ctx);
+    if (!found) return null;
+    const { file, kind, latest } = found;
+    const described = await describeFor(kind, input, () => deps.readBytes(file.storageKey, ctx.userId), `${file.name} v${latest} = latest`, deps);
+    if (!described) return null;
     const stored: StoredFileSelection = {
         name: file.name, version: latest, items: described.known, roles: described.roles,
-        stub: selectionStub(file.name, latest, described.known),
+        stub: selectionStub(file.name, latest, described.known, described.roles),
     };
-    let body = described.text;
-    if (!described.known.length) body = 'None of the selected objects exists in the latest version; ask the person to select again.';
-    else {
-        const scanned = await deps.scan(body, file.name);
-        body = 'blocked' in scanned
-            ? 'What the selected objects contain is withheld by the privacy policy; work with their refs only.'
-            : scanned.text;
-    }
-    const block = `${instruction(file.name, latest)}${[...notes, body].join('\n')}`;
-    return { block, stored };
+    return { block: await blockOf(described, input, latest, file.name, deps.scan), stored };
 }
 
-/** Storage and the worker job; `scan` comes from the turn (it needs the turn's shield and conversation). */
+/** Storage and the worker jobs; `scan` comes from the turn (it needs the turn's shield and conversation). */
 export function defaultFileSelectionDeps(scan: FileSelectionDeps['scan']): FileSelectionDeps {
     const storage = nodeRequire('../../../stores/storageStore.js') as OfficeStorage;
     const worker = nodeRequire('../../../core/documents/ooxml/worker.mts') as typeof import('../../../core/documents/ooxml/worker.mts');
+    const sources = nodeRequire('../../../core/documents/preview/selectionSources.mts') as typeof import('../../../core/documents/preview/selectionSources.mts');
+    const jobs = sources.defaultSelectionJobs();
     return {
         readBytes: (key, userId) => readOwnFile(key, userId, storage, officeEditLimits().maxFileBytes),
         describe: async (bytes, refs, file) => (await worker.runOoxmlJob({ handler: 'pptx.selection', buffer: bytes, args: { refs, file } })).result as DescribedSelection,
+        describeCells: (bytes, refs, file) => sources.describeCells(bytes, refs, file, jobs),
+        describeQuotes: (bytes, input, file) => sources.describeQuotes(bytes, input, file, jobs),
         scan,
     };
 }
