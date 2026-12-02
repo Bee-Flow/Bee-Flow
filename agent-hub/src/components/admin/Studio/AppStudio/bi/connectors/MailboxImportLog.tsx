@@ -20,7 +20,7 @@ function reasonsOf(t: Translate): Record<string, string> {
         spreadsheet_too_large: t('studio_mail_import.why_spreadsheet_too_large', 'the spreadsheet is too large'),
         too_many_rows: t('studio_mail_import.why_too_many_rows', 'it has too many rows'),
         no_matching_columns: t('studio_mail_import.why_no_matching_columns', 'no column matches a field of the table'),
-        over_file_cap: t('studio_mail_import.why_over_file_cap', 'too many files in one sync; it comes in the next one'),
+        over_file_cap: t('studio_mail_import.why_over_file_cap', 'too many files in one sync'),
         provider_failed: t('studio_mail_import.why_provider_failed', 'the mailbox did not answer'),
         write_refused: t('studio_mail_import.why_write_refused', 'the table did not accept the rows'),
     };

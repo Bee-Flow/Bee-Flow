@@ -104,20 +104,20 @@ test('the import log is the owner\'s: anyone else, an unknown app or connector g
     assert.equal(logReads.length, before);
 });
 
-test('the owner reads the newest entries, with a default and a capped limit', async () => {
+test('the owner reads the newest entries, with a default and a limit of their own', async () => {
     const r = await get(`/${app.id}/data/connectors/${PLAIN.id}/import-log`, OWNER);
     assert.equal(r.status, 200);
     assert.equal(r.body.entries[0].file, 'o.xlsx');
     assert.deepEqual(logReads.at(-1), [app.id, PLAIN.id, 50]);
-    await get(`/${app.id}/data/connectors/${IMPORTING.id}/import-log?limit=999`, OWNER);
+    await get(`/${app.id}/data/connectors/${IMPORTING.id}/import-log?limit=200`, OWNER);
     assert.equal(logReads.at(-1)[2], 200);
     await get(`/${app.id}/data/connectors/${IMPORTING.id}/import-log?limit=5`, OWNER);
     assert.equal(logReads.at(-1)[2], 5);
 });
 
-test('a limit that is not a number, and a key the log does not take, are refused', async () => {
+test('a limit outside 1 to 200, and a key the log does not take, are refused', async () => {
     const before = logReads.length;
-    assert.equal((await get(`/${app.id}/data/connectors/${IMPORTING.id}/import-log?limit=abc`, OWNER)).status, 400);
+    for (const bad of ['abc', '0', '201', '1.5']) assert.equal((await get(`/${app.id}/data/connectors/${IMPORTING.id}/import-log?limit=${bad}`, OWNER)).status, 400, bad);
     assert.equal((await get(`/${app.id}/data/connectors/${IMPORTING.id}/import-log?offset=1`, OWNER)).status, 400);
     assert.equal(logReads.length, before);
 });

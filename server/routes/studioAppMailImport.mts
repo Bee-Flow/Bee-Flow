@@ -34,11 +34,12 @@ export type MailImportRouteDeps = {
 
 const express = nodeRequire('express') as typeof import('express');
 const { validate } = nodeRequire('../core/http/validate.js') as { validate: (schemas: Record<string, unknown>) => Handler };
-const { bodyOf, queryOf, closedObject, worded } = nodeRequire('../core/http/schemaParts.js') as {
+const { bodyOf, queryOf, closedObject, worded, wholeNumber } = nodeRequire('../core/http/schemaParts.js') as {
     bodyOf: (shape: Obj, what: string) => unknown;
     queryOf: (shape: Obj, what: string) => unknown;
     closedObject: (shape: Obj, what: string) => unknown;
-    worded: (message: string) => { max: (n: number, message: string) => { min: (n: number, message: string) => unknown; regex: (re: RegExp, message: string) => unknown } };
+    worded: (message: string) => { max: (n: number, message: string) => { min: (n: number, message: string) => unknown } };
+    wholeNumber: (message: string, range: { min: number; max: number }) => { optional: () => unknown };
 };
 
 /** Entries one answer holds at most. */
@@ -49,7 +50,7 @@ const LogParams = closedObject({
     id: worded('id is the app id.').max(200, 'id is the app id.').min(1, 'id is the app id.'),
     connectorId: worded('connectorId is the id of a mailbox connector.').max(200, 'connectorId is the id of a mailbox connector.').min(1, 'connectorId is the id of a mailbox connector.'),
 }, 'An import log address');
-const LogQuery = queryOf({ limit: (worded(LOG_LIMIT_TEXT).max(4, LOG_LIMIT_TEXT) as { regex: (re: RegExp, m: string) => { optional: () => unknown } }).regex(/^(?:[1-9]\d{0,2})$/, LOG_LIMIT_TEXT).optional() }, 'An import log');
+const LogQuery = queryOf({ limit: wholeNumber(LOG_LIMIT_TEXT, { min: 1, max: LOG_PAGE_MAX }).optional() }, 'An import log');
 
 function defaultDeps(): MailImportRouteDeps {
     return {
@@ -114,8 +115,7 @@ export function mailImportRouter({ deps = defaultDeps(), gates = defaultGates() 
                 const model = await deps.getModel(app);
                 const connector = (model?.connectors || []).find((c) => c && c.id === req.params.connectorId) || null;
                 if (!connector || connector.kind !== 'mailbox') { res.status(404).json({ error: 'Connector not found' }); return; }
-                const asked = Number((req.query as { limit?: string }).limit);
-                const limit = Number.isInteger(asked) && asked > 0 ? Math.min(asked, LOG_PAGE_MAX) : LOG_PAGE_DEFAULT;
+                const limit = (req.query as { limit?: number }).limit ?? LOG_PAGE_DEFAULT;
                 res.json({ ok: true, entries: await deps.importLog(app.id, req.params.connectorId, limit) });
             } catch (err) {
                 next(err);

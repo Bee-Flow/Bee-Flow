@@ -29,7 +29,7 @@ export function useMailFileImportLog(appId: string | null, connectorId: string, 
         queryFn: async ({ signal }) => {
             const body = await apiJson<'GET /api/studio-apps/{id}/data/connectors/{connectorId}/import-log', { entries?: MailFileImportEntry[] }>(
                 'GET /api/studio-apps/{id}/data/connectors/{connectorId}/import-log',
-                { params: { id: appId || '', connectorId }, query: { limit: String(SHOWN) }, init: { signal } },
+                { params: { id: appId || '', connectorId }, query: { limit: SHOWN }, init: { signal } },
             );
             return body?.entries ?? [];
         },

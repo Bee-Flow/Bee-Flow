@@ -5467,7 +5467,7 @@ export interface ApiOperations {
     'GET /api/studio-apps/{id}/data/connectors': Op<{ id: string | number }>;
     'GET /api/studio-apps/{id}/data/connectors/sync-status': Op<{ id: string | number }>;
     'GET /api/studio-apps/{id}/data/connectors/{connectorId}/import-log': Op<{ id: string | number; connectorId: string | number }, {
-        limit?: string;
+        limit?: number;
     }>;
     'POST /api/studio-apps/{id}/data/connectors/{connectorId}/import-preview': Op<{ id: string | number; connectorId: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/studio-apps/{id}/data/connectors/{connectorId}/inspect': Op<{ id: string | number; connectorId: string | number }, UndeclaredQuery, {

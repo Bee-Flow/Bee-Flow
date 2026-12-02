@@ -441,7 +441,7 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
-| `limit` | string |  | max length 4; pattern `^(?:[1-9]\d{0,2})$` |
+| `limit` | integer |  | min 1; max 200 |
 
 ### `POST /api/studio-apps/:id/data/connectors/:connectorId/import-preview`
 

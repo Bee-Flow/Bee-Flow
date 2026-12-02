@@ -53,7 +53,7 @@ module.exports = {
     "studio_mail_import.why_no_matching_columns": "no column matches a field of the table",
     "studio_mail_import.why_not_a_file": "it is a link or an embedded item, not a file",
     "studio_mail_import.why_not_what_it_claims": "the file is not what its name says",
-    "studio_mail_import.why_over_file_cap": "too many files in one sync; it comes in the next one",
+    "studio_mail_import.why_over_file_cap": "too many files in one sync",
     "studio_mail_import.why_provider_failed": "the mailbox did not answer",
     "studio_mail_import.why_sheet_missing": "the worksheet was not found",
     "studio_mail_import.why_spreadsheet_too_large": "the spreadsheet is too large",
