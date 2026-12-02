@@ -4,21 +4,29 @@
 // the plain card.
 import DeckSlidesCard from './DeckSlidesCard';
 import { FileCardRow, fileKind, type GeneratedFile } from './FileCard';
+import { groupFileCards, newestVersionOf, type FileCardGroup } from './fileCardGroups';
 import PdfPagesCard from './PdfPagesCard';
 import type { LoadDeckHtml } from './deckSlides';
 import type { ChatMessage } from './messageTypes';
 
 /** One card: a deck with its slides, a PDF with its pages (both need their Documents copy), else the plain card. */
-function FileCardFor({ file, loadDeckHtml }: { file: GeneratedFile; loadDeckHtml?: LoadDeckHtml }) {
+function FileCardFor({ group, newest, loadDeckHtml }: { group: FileCardGroup; newest: number | null; loadDeckHtml?: LoadDeckHtml }) {
+    const { file } = group;
     const kind = fileKind(file);
     if (kind === 'presentation' && file.documentId) return <DeckSlidesCard file={file} loadHtml={loadDeckHtml} />;
     if (kind === 'pdf' && file.documentId) return <PdfPagesCard file={file} />;
-    return <FileCardRow file={file} />;
+    return <FileCardRow file={file} changes={group.versions} newest={newest} />;
 }
 
-/** `loadDeckHtml`: where a deck's slides are read from (its preview route when left out). */
-export const GeneratedFiles = ({ msg, loadDeckHtml }: { msg: ChatMessage; loadDeckHtml?: LoadDeckHtml }) => (
+/**
+ * One card per file of the answer, its newest version (fileCardGroups.ts). `allMessages`: the whole chat, to know
+ * whether a newer version of the file exists. `loadDeckHtml`: where a deck's slides are read from (its preview
+ * route when left out).
+ */
+export const GeneratedFiles = ({ msg, allMessages, loadDeckHtml }: { msg: ChatMessage; allMessages?: readonly unknown[]; loadDeckHtml?: LoadDeckHtml }) => (
     <div className="mt-3 flex flex-col gap-2" data-testid="generated-files">
-        {(msg.files as GeneratedFile[]).map((f: GeneratedFile, i: number) => <FileCardFor key={i} file={f} loadDeckHtml={loadDeckHtml} />)}
+        {groupFileCards(msg.files as GeneratedFile[]).map((group) => (
+            <FileCardFor key={group.file.documentId || group.file.officeOf?.name || group.file.name || group.file.url} group={group} newest={newestVersionOf(group.file, allMessages)} loadDeckHtml={loadDeckHtml} />
+        ))}
     </div>
 );

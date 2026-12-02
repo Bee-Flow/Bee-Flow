@@ -24,6 +24,15 @@ describe('chatFileDownloadPath', () => {
         expect(chatFileDownloadPath({ url: '/api/documents/download/x.pdf', documentId: 'doc-1' })).toBe('/api/documents/download/x.pdf');
     });
 
+    it('the name the person should get travels with the link, for a stored file and for a document alike', () => {
+        const saved = 'Q3-sales (version 2).xlsx';
+        expect(new URLSearchParams(chatFileDownloadPath({ url: stored, documentId: 'doc-1', name: 'Q3-sales.xlsx' }, saved)!.split('?')[1]).get('name')).toBe(saved);
+        const plain = chatFileDownloadPath({ url: stored, name: 'Q3-sales.xlsx' }, saved)!;
+        expect(plain.startsWith(`${stored}?`)).toBe(true);
+        expect(new URLSearchParams(plain.split('?')[1]).get('name')).toBe(saved);
+        expect(chatFileDownloadPath({ url: '/api/documents/download/x.pdf' }, 'x.pdf')).toBe('/api/documents/download/x.pdf');
+    });
+
     it('no file, no link', () => {
         expect(chatFileDownloadPath({ documentId: 'doc-1' })).toBeUndefined();
     });

@@ -4,6 +4,8 @@
 import { resolveUrl } from './messageItemHelpers';
 import { openLibraryDocument } from './openLibraryDocument';
 import { chatFileDownloadPath } from './chatFileDownload';
+import { downloadNameFor } from './fileCardGroups';
+import { toast } from '@/components/shared/Toast';
 import { cardVersion, isPreviewableName } from '../sideFile/fileVersions';
 import { openFileBeside, useShownFile } from '../sideFile/sideFileEvents';
 import useTranslation from '@/hooks/useTranslation';
@@ -51,10 +53,11 @@ function versionLabel(f: GeneratedFile, t: TranslateFn): string | null {
     return t('office_files.version_of', 'Version {version} of {name}', { version: of.version, name: of.name || f.name || '' });
 }
 
-/** The line under the name: "Version 2 of report.xlsx · 9 slides · 2.6 MB · /Presentations". */
-export function fileMeta(f: GeneratedFile, t: TranslateFn): string {
+/** The line under the name: "Version 2 of report.xlsx · 3 changes in this answer · 9 slides · 2.6 MB · /Presentations". */
+export function fileMeta(f: GeneratedFile, t: TranslateFn, changes = 1): string {
     return [
         versionLabel(f, t),
+        changes > 1 ? t('chat_file_steps.changes_in_answer', '{count} changes in this answer', { count: changes }) : null,
         f.slideCount ? t('chat.files.slides', '{count} slides', { count: f.slideCount }) : null,
         fileSize(f.size as number) || null,
         f.path || null,
@@ -67,10 +70,15 @@ const besideName = (file: GeneratedFile): string | null => {
     return v && isPreviewableName(v.name) ? v.name : null;
 };
 
+/** The version a card is of, or null when the file has no versions. */
+const versionOfCard = (file: GeneratedFile): number | null => (typeof file.officeOf?.version === 'number' ? file.officeOf.version : null);
+
 /** Open (its copy in Documents, or the file beside the chat), Open in Nextcloud Office, Download: whichever the file has. */
-export function FileActions({ file }: { file: GeneratedFile }) {
+export function FileActions({ file, newest = null }: { file: GeneratedFile; newest?: number | null }) {
     const { t } = useTranslation();
-    const url = resolveUrl(chatFileDownloadPath(file));
+    // The person gets the file under its own name; an older version says which one it is.
+    const saveAs = downloadNameFor(file.name || '', versionOfCard(file), newest, (version) => t('chat_file_steps.version_suffix', 'version {version}', { version }));
+    const url = resolveUrl(chatFileDownloadPath(file, saveAs || undefined));
     const beside = besideName(file);
     return (
         <div className="flex items-center gap-1.5 shrink-0">
@@ -82,7 +90,8 @@ export function FileActions({ file }: { file: GeneratedFile }) {
                 </button>
             )}
             {file.documentId && (
-                <button type="button" onClick={() => openLibraryDocument(file.documentId as string)} className="px-2.5 py-1 rounded-lg text-xs font-medium text-white [background:var(--accent-primary,#123a5e)]" data-testid="generated-file-open">
+                <button type="button" onClick={() => openLibraryDocument(file.documentId as string)} aria-label={t('chat_file_steps.open_named', 'Open {name}', { name: file.name || t('chat.files.file', 'File') })}
+                    className="px-2.5 py-1 rounded-lg text-xs font-medium text-white [background:var(--accent-primary,#123a5e)]" data-testid="generated-file-open">
                     {t('chat.files.open', 'Open')}
                 </button>
             )}
@@ -92,7 +101,8 @@ export function FileActions({ file }: { file: GeneratedFile }) {
                 </a>
             )}
             {url && (
-                <a href={url} download={file.name || true} className="px-2.5 py-1 rounded-lg text-xs font-medium border border-[var(--border-subtle)] hover:bg-[var(--bg-secondary)]">
+                <a href={url} download={saveAs || true} onClick={() => toast.success(t('chat_file_steps.downloaded', 'Downloaded: {name}', { name: saveAs || t('chat.files.file', 'File') }))}
+                    className="px-2.5 py-1 rounded-lg text-xs font-medium border border-[var(--border-subtle)] hover:bg-[var(--bg-secondary)]">
                     {t('chat.download', 'Download')}
                 </a>
             )}
@@ -100,15 +110,32 @@ export function FileActions({ file }: { file: GeneratedFile }) {
     );
 }
 
-/** The plain card: an icon, the name and what it is, and the actions. */
-export function FileCardRow({ file }: { file: GeneratedFile }) {
+/** "A newer version is available": a quiet line that opens the newest version beside the chat. */
+function NewerVersion({ name }: { name: string }) {
+    const { t } = useTranslation();
+    return (
+        <button type="button" onClick={() => openFileBeside({ name, version: null })} data-testid="generated-file-newer"
+            aria-label={t('chat_file_steps.open_newest', 'Open the newest version of {name}', { name })}
+            className="text-[11px] text-[var(--text-secondary)] underline hover:text-[var(--text-primary)]">
+            {t('chat_file_steps.newer_available', 'A newer version is available')}
+        </button>
+    );
+}
+
+/**
+ * The plain card: an icon, the name and what it is, and the actions. `changes`: how many versions of the file this
+ * answer made (the card is the last one). `newest`: the newest version of the file in the whole chat.
+ */
+export function FileCardRow({ file, changes = 1, newest = null }: { file: GeneratedFile; changes?: number; newest?: number | null }) {
     const { t } = useTranslation();
     const kind = fileKind(file);
-    const meta = fileMeta(file, t);
-    // While the panel beside the chat shows this file, the card only says so.
+    const meta = fileMeta(file, t, changes);
+    // While the panel beside the chat shows this file, the newest card only says so; an older card keeps its actions.
     const shownName = useShownFile();
     const beside = besideName(file);
-    const shown = !!beside && !!shownName && shownName.toLowerCase() === beside.toLowerCase();
+    const version = versionOfCard(file);
+    const isNewest = newest === null || version === null || version >= newest;
+    const shown = isNewest && !!beside && !!shownName && shownName.toLowerCase() === beside.toLowerCase();
     return (
         <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-[var(--border-subtle)] max-w-md bg-[var(--bg-tertiary)]">
             <div className="w-9 h-9 rounded-lg flex items-center justify-center text-base shrink-0 bg-[var(--bg-secondary)]" aria-hidden="true" data-file-kind={kind}>
@@ -117,10 +144,11 @@ export function FileCardRow({ file }: { file: GeneratedFile }) {
             <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium truncate" title={file.name}>{file.name || t('chat.files.file', 'File')}</div>
                 {meta && <div className="text-[11px] text-[var(--text-secondary)] truncate">{meta}</div>}
+                {!isNewest && beside && <NewerVersion name={beside} />}
             </div>
             {shown
-                ? <span className="shrink-0 text-xs text-[var(--text-secondary)]" data-testid="generated-file-shown">{t('chat_file_viewer.shown_right', 'Shown on the right')}</span>
-                : <FileActions file={file} />}
+                ? <span className="shrink-0 text-xs text-[var(--text-secondary)]" data-testid="generated-file-shown">{t('chat_file_steps.shown_right', 'Open on the right')}</span>
+                : <FileActions file={file} newest={newest} />}
         </div>
     );
 }

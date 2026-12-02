@@ -312,7 +312,7 @@ function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, render
                         {...errorCardActions(isAssistant, p.idx, p.onRetry, onReport, p.modelTiers)}
                     />
                 )}
-                {!isUser && <GeneratedMediaBlock msg={msg} setLightboxImage={setLightboxImage} />}
+                {!isUser && <GeneratedMediaBlock msg={msg} allMessages={allMessages} setLightboxImage={setLightboxImage} />}
             </div>
 
             <ErrorPrivacyInfo msg={msg} idx={idx} allMessages={allMessages} isAssistant={isAssistant} simpleMode={simpleMode} hasPrivacyInfo={hasPrivacyInfoOf(msg)} t={t} />

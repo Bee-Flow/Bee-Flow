@@ -52,7 +52,7 @@ export default function ConversationComposer({
             <SelectionChips chips={fileChips} onRemove={(id) => sideFile?.removeRefs(id.split('\n'))} className="mx-4 mb-2" />
             <InputArea
                 {...composerProps}
-                placeholder={fileChips.length ? t('chat_file_viewer.placeholder', 'What should change?') : composerProps.placeholder}
+                placeholder={fileChips.length ? t('chat_file_steps.placeholder_pointed', 'What do you want to know or change about this?') : composerProps.placeholder}
                 onSendMessage={(text: string, attachments: ChatAttachment[]) => {
                     onSend(text, attachments);
                     // Single-shot: what was picked goes with this message; the next one starts fresh.
