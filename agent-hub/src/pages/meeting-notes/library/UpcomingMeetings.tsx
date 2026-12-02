@@ -6,6 +6,7 @@ import { openGoogleConsentPopup, openMicrosoftConsentPopup } from '@/api/oauthPo
 import TagRow from '../detail/TagRow';
 import ReconnectBanner from './ReconnectBanner';
 import TeamsAutoImportStatus from './TeamsAutoImportStatus';
+import useMeetingAppNames from '../hooks/useMeetingAppNames';
 import { setMeetingRecord, setGoogleMeetMeetingRecord, setTeamsMeetingRecord } from '@/api/transcriptionsApi';
 import { useUpcomingGmeetMeetings, useUpcomingTalkMeetings, useUpcomingTeamsMeetings } from '@/api/queries/upcomingMeetings';
 import { metaSegments, meetingTags, dateBlockParts, recordReasonHint, toggleStateLabel, attendeeNotices, autoRecordingHint } from '../lib/upcomingMeta';
@@ -155,6 +156,7 @@ function toggleErrorText(err: unknown, fallback: string): string {
 
 export default function UpcomingMeetings({ onOpenNote, onRowsChange, talkConnected }: UpcomingMeetingsProps) {
     const { t } = useTranslation();
+    const meetingApps = useMeetingAppNames();
     const [talk, setTalk, refetchTalk] = useUpcomingTalkMeetings<TalkData>(); // { recordingEnabled, recordingMode, meetings }
     const [gmeet, setGmeet, refetchGmeet] = useUpcomingGmeetMeetings<GmeetData>(); // { connection, autoImport, meetings }
     const [teams, setTeams, refetchTeams] = useUpcomingTeamsMeetings<TeamsData>(); // { connection, autoImport, autoRecordConfig, meetings }
@@ -468,7 +470,9 @@ export default function UpcomingMeetings({ onOpenNote, onRowsChange, talkConnect
                         </div>
                         <div className="text-sm font-semibold text-[var(--text-primary)]">{t('meetings.upcoming_empty_title', 'No upcoming meetings')}</div>
                         <div className="text-[11px] max-w-xs text-[var(--text-tertiary)]">
-                            {t('meetings.upcoming_empty_desc_teams', 'Meetings in your calendar with a Nextcloud Talk conversation, a Google Meet link or a Microsoft Teams link show up here.')}
+                            {meetingApps
+                                ? t('meetings.upcoming_empty_desc_apps', 'Meetings in your calendar with a {apps} link show up here.', { apps: meetingApps })
+                                : t('meetings.upcoming_empty_desc_any', 'Meetings in your calendar with an online meeting link show up here.')}
                         </div>
                     </div>
                 )}
