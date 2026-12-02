@@ -8,12 +8,13 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { officeEditLimits, OFFICE_EDIT_DEFAULTS, exceeds } = require('./limits.mts');
+const { officeEditLimits, officeFormatLimits, OFFICE_EDIT_DEFAULTS, OFFICE_FORMAT_DEFAULTS, exceeds } = require('./limits.mts');
 const { openPackage } = require('./package.mts');
 const errors = require('./errors.mts');
 const { exceljsXlsx } = require('../../../testUtils/ooxmlFixtures');
 
-const NAMES = ['OFFICE_EDIT_MAX_FILE_BYTES', 'OFFICE_EDIT_MAX_OPS', 'OFFICE_EDIT_TIMEOUT_MS', 'OFFICE_INSPECT_MAX_CHARS', 'OFFICE_INSPECT_MAX_ROWS', 'OFFICE_EDIT_MAX_VERSIONS', 'OFFICE_PACKAGE_MAX_ENTRIES'];
+const NAMES = ['OFFICE_EDIT_MAX_FILE_BYTES', 'OFFICE_EDIT_MAX_OPS', 'OFFICE_EDIT_TIMEOUT_MS', 'OFFICE_INSPECT_MAX_CHARS', 'OFFICE_INSPECT_MAX_ROWS', 'OFFICE_EDIT_MAX_VERSIONS', 'OFFICE_PACKAGE_MAX_ENTRIES',
+    'OFFICE_EDIT_MAX_TARGETS', 'OFFICE_EDIT_MAX_IMAGES', 'OFFICE_IMAGE_MAX_LONG_EDGE', 'OFFICE_IMAGE_MAX_BYTES'];
 
 async function withEnv(values, fn) {
     const saved = Object.fromEntries(NAMES.map((n) => [n, process.env[n]]));
@@ -48,6 +49,11 @@ test('each tunable is read from its variable; 0 is kept (unlimited); a bad value
     assert.equal(l.inspectMaxRows, 12);
     assert.equal(l.maxVersions, 20);
     assert.equal(l.package.maxEntries, 7);
+}));
+
+test('the caps of formatting and pictures: defaults, each from its variable, 0 kept', () => withEnv({ OFFICE_EDIT_MAX_IMAGES: '0', OFFICE_IMAGE_MAX_LONG_EDGE: '1024', OFFICE_EDIT_MAX_TARGETS: 'many' }, () => {
+    assert.deepEqual(OFFICE_FORMAT_DEFAULTS, { maxTargets: 2000, maxImages: 10, imageMaxLongEdge: 2560, imageMaxBytes: 2 * 1024 * 1024 });
+    assert.deepEqual(officeFormatLimits(), { maxTargets: 2000, maxImages: 0, imageMaxLongEdge: 1024, imageMaxBytes: 2 * 1024 * 1024 });
 }));
 
 test('exceeds: a cap of 0 is never passed', () => {
