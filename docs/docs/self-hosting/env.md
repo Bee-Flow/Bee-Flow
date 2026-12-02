@@ -167,7 +167,6 @@ Optional; empty means the default.
 | `OFFICE_EDIT_MAX_IMAGES` | `10` | Different pictures one edit may put into an Office file. `0` = unlimited. |
 | `OFFICE_IMAGE_MAX_LONG_EDGE` | `2560` | Pixels on the long side of a picture put into an Office file; a larger picture is scaled down first. `0` = unlimited. |
 | `OFFICE_IMAGE_MAX_BYTES` | `2097152` (2 MB) | Size of one such picture after it is re-encoded (and made smaller where needed). `0` = unlimited. |
-| `FILE_PREVIEW_GRID_MAX_ROWS` | `500` | Rows of a workbook the file panel beside the chat asks for at once while the person scrolls its grid. `0` = unlimited. |
 | `OFFICE_GRID_MAX_ROWS` | `200` | Rows of an Excel sheet the file panel beside the chat loads at a time; it loads more as the person scrolls. `0` = the whole sheet at once. |
 | `VIEW_PAGES_MAX_PER_CALL` | `4` | Pages of a PDF (or Office file) the AI can see as pictures in one look (`view_file_pages`, only for models that see pictures). A contact sheet of up to 9 pages counts as one picture. |
 | `VIEW_PAGES_MAX_PER_TURN` | `6` | Page pictures one answer of the AI may use in all. `0` = unlimited. |

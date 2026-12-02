@@ -9,7 +9,7 @@
 // grows from half a second and never passes three, while the panel is open), "nothing here can make
 // one" (503 renderer_unavailable, and 415 for a kind of file it never previews), or fails. part=map
 // answers the hit map; only a presentation is selectable. part=grid answers a window of rows of a
-// workbook's sheet (503 grid_unavailable: this server cannot read it into a grid).
+// workbook's sheet (a 503 is shown as "no preview").
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { apiFetch, apiJson } from '../typedRequest';
 

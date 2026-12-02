@@ -2,9 +2,9 @@
  * routes/filePreviews.mts, part=grid: a window of rows of a workbook's sheet for the panel's own grid,
  * read from the 'xlsx.grid' job's result into the wire shape (each look kept once, formulas left out).
  * Only a key under the caller's own prefix (a member of another organisation gets the same 404 as for a
- * missing file); the window is kept to FILE_PREVIEW_GRID_MAX_ROWS; a build without the 'xlsx.grid'
- * job answers 503 grid_unavailable (the GRID SEAM); a sheet that is not there is a 422; a file that is
- * not a workbook a 415.
+ * missing file); the window is kept to OFFICE_GRID_MAX_ROWS; a sheet that is not there is a 422; a
+ * file that is not a workbook a 415. The real 'xlsx.grid' job, run in process on a real workbook,
+ * gives the same wire shape.
  *
  * Run: cd server && node --test routes/filePreviews.grid.test.js
  */
@@ -15,6 +15,8 @@ const assert = require('node:assert/strict');
 const { Readable } = require('node:stream');
 const { serve } = require('../testUtils/routeHarness');
 const { makeFilePreviewsRouter, gridRows } = require('./filePreviews.mts');
+const { runOoxmlJobInProcess } = require('../core/documents/ooxml/worker.mts');
+const X = require('../testUtils/ooxmlXlsxFixtures');
 
 const ANN = { id: 'ann', organizationId: 'org-a', role: 'user' };
 const BOB = { id: 'bob', organizationId: 'org-b', role: 'user' };
@@ -58,19 +60,18 @@ function gridFixture(args) {
 }
 
 const jobs = [];
-const router = (hasGrid) => makeFilePreviewsRouter({
+const router = (runJob) => makeFilePreviewsRouter({
     requireAuth: (req, res, next) => (req.session?.user ? next() : res.status(401).json({ error: 'Not authenticated' })),
     storage,
     renderer: { renderOfficeToPdf: async () => ({ status: 'unavailable' }) },
-    hasJob: (name) => hasGrid && name === 'xlsx.grid',
-    runJob: async (request) => { jobs.push({ handler: request.handler, args: request.args }); return { result: gridFixture(request.args) }; },
+    runJob,
     limits: { maxFileBytes: 0, maxVersions: 20 },
     conversations: () => ({ readMessages: async () => null, appendRow: async () => {} }),
 });
 
-const withGrid = serve('/api/file-previews', router(true), { user: ANN });
-const without = serve('/api/file-previews', router(false), { user: ANN });
-after(() => { withGrid.close(); without.close(); });
+const withGrid = serve('/api/file-previews', router(async (request) => { jobs.push({ handler: request.handler, args: request.args }); return { result: gridFixture(request.args) }; }), { user: ANN });
+const realJob = serve('/api/file-previews', router(async (request) => runOoxmlJobInProcess({ ...request, buffer: await X.exceljsWorkbookXlsx() })), { user: ANN });
+after(() => { withGrid.close(); realJob.close(); });
 
 const grid = (api, key, query = '', user = ANN) => api.call('GET', `/api/file-previews?file=${encodeURIComponent(key)}&part=grid${query}`, { user });
 
@@ -104,12 +105,15 @@ test('a member of another organisation gets 404 for my workbook, the same as for
     assert.deepEqual(jobs, []);
 });
 
-test('without the xlsx.grid job in this build: 503 grid_unavailable, nothing run', async () => {
-    jobs.length = 0;
-    const res = await grid(without, 'users/ann/uploads/Book.xlsx');
-    assert.equal(res.status, 503);
-    assert.equal(res.body.code, 'grid_unavailable');
-    assert.deepEqual(jobs, []);
+test('the real xlsx.grid job: its result reads into the same wire shape', async () => {
+    const res = await grid(realJob, 'users/ann/uploads/Book.xlsx', '&sheet=Sales&rowsFrom=1&rowsTo=3');
+    assert.equal(res.status, 200);
+    assert.equal(res.body.sheet, 'Sales');
+    assert.ok(res.body.sheets.some((s) => s.name === 'Sales'));
+    assert.deepEqual([res.body.from, res.body.to].map(Number.isInteger), [true, true]);
+    const texts = res.body.rows.flatMap((r) => r.cells.map((c) => c.text));
+    assert.ok(texts.includes('Pens'), JSON.stringify(res.body.rows));
+    assert.ok(res.body.columns.every((c) => Number.isInteger(c.column) && c.width >= 0));
 });
 
 test('a sheet that is not there is a 422 with the job\'s sentence; a PDF is a 415; a bad row number a 400', async () => {
@@ -120,7 +124,8 @@ test('a sheet that is not there is a 422 with the job\'s sentence; a PDF is a 41
     assert.equal((await grid(withGrid, 'users/ann/uploads/Book.xlsx', '&rowsFrom=0')).status, 400);
 });
 
-test('the window is kept to the row limit; 0 is no limit', () => {
+test('the window is kept to the row limit (OFFICE_GRID_MAX_ROWS, 200 by default); 0 is no limit', () => {
+    assert.deepEqual(gridRows({ rowsFrom: 1, rowsTo: 5000 }), { rowsFrom: 1, rowsTo: 200 });
     assert.deepEqual(gridRows({ rowsFrom: 1, rowsTo: 5000 }, 500), { rowsFrom: 1, rowsTo: 500 });
     assert.deepEqual(gridRows({ rowsFrom: 1001, rowsTo: 900 }, 500), { rowsFrom: 1001, rowsTo: 1001 });
     assert.deepEqual(gridRows({}, 500), { rowsFrom: 1, rowsTo: 100 });
