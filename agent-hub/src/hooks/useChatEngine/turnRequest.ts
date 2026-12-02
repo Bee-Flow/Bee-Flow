@@ -49,6 +49,9 @@ function readWebSearchEnabled(): boolean {
     return v === null ? true : v === 'true';
 }
 
+/** The composer's Browse websites switch (InputArea/composerTools.ts); on unless it was switched off. */
+const readBrowseWebEnabled = (): boolean => scopedStorage.getItem('browseWebEnabled') !== 'false';
+
 /** The test-chat mode as the request needs it. */
 interface TurnTestChat {
     asGroup?: string;
@@ -153,6 +156,7 @@ function directPayload(input: TurnRequestInput, reasoningEffort: string | null):
         nanoBananaSettings: scopedStorage.getJSON('nanoBananaSettings', {}),
         disabledMedia: scopedStorage.getJSON('disabledMedia', {}),
         webSearchEnabled: readWebSearchEnabled(),
+        browseWebEnabled: readBrowseWebEnabled(),
         // The Image switch: told apart from the words, which stay the person's own.
         ...imageRequestField(),
         ...readStoredMemoryFlags(),

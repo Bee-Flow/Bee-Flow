@@ -155,6 +155,7 @@ const InputArea = ({
         const v = scopedStorage.getItem('webSearchEnabled');
         return v === null ? true : v === 'true';
     });
+    const [browseWebEnabled, setBrowseWebEnabled] = useState(() => scopedStorage.getItem('browseWebEnabled') !== 'false');
     // Memory mode: On (read + save), Read only (use what is remembered, save
     // nothing from this chat) or Off for this chat (neither). Stored per user;
     // the old two-state value `memoryWriteEnabled=false` reads as Read only.
@@ -185,7 +186,7 @@ const InputArea = ({
     // useAppsCatalog, which reads it through the module-cached
     // useIntegrationStatus rather than fetching it a second time.
     const {
-        orgEnabledIntegrations, hasGoogleKey, hasElevenLabsKey, hasImageGen,
+        orgEnabledIntegrations, hasGoogleKey, hasElevenLabsKey, hasImageGen, hasBrowser,
         disableSearchOnUpload: orgDisableSearchOnUpload, searchProvider: searchProviderConfig,
     } = useComposerOrgSettings();
     // Which apps exist, which are on, and how to flip one — shared with the
@@ -289,6 +290,8 @@ const InputArea = ({
     // Images are asked for in the chat itself (no settings row), so they do not open this menu.
     const canCreateMedia = showMusicGen || showElevenLabs || showVideoGen;
     const canWebSearch = externalToolsOk && searchProviderConfig !== 'disabled' && orgOn('agent-search');
+    // Browse websites: a direct chat only (an agent's tools are its own), where a browser can be opened and is allowed.
+    const canBrowseWeb = externalToolsOk && !!directMode && hasBrowser && orgOn('browser-fetch');
     const webSearchBlocked = orgDisableSearchOnUpload && attachments.length > 0;
     // `!!kbClaim` is the honesty gate, not a convenience: without the server's
     // list there is no picker to open and nothing truthful to put on a pill,
@@ -401,6 +404,7 @@ const InputArea = ({
         canPickSkills: canShowPills && canPickSkills, activeSkillCount, skillsOpen, setSkillsOpen,
         canPickApps, appsOpen, setAppsOpen, useProject: canShowPills && !incognito ? useProject : null,
         canWebSearch, webSearchEnabled, webSearchBlocked, webSearchUnavailable, setWebSearchEnabled,
+        canBrowseWeb, browseWebEnabled, setBrowseWebEnabled,
         simpleMode: false, showTierSlider,
         memoryMode, changeMemoryMode, memoryLock,
         team: teamChat ? { onMention: mention.start, toolRows: teamChat.toolRows } : null,

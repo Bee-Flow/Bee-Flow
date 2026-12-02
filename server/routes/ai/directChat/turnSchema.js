@@ -60,6 +60,8 @@ const TURN_SHAPE = {
     timezone: text('timezone', 100).nullish(),
     reasoningEffort: text('reasoningEffort', 40).nullish(),
     webSearchEnabled: onOff('webSearchEnabled').nullish(),
+    // The composer's Browse websites switch: false takes browse_web out of this turn.
+    browseWebEnabled: onOff('browseWebEnabled').nullish(),
     // The composer's Image switch: this one message asks for an image. The words stay the person's own.
     createImage: onOff('createImage').nullish(),
     memoryWriteEnabled: onOff('memoryWriteEnabled').nullish(),
