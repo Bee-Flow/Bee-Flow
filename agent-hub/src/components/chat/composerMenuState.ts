@@ -29,9 +29,27 @@ export function placeMenu(button: { top: number; bottom: number }, menuHeight: n
 }
 
 /**
+ * The part of the window the menu can be seen in: the window, cut by every box around the button that clips what
+ * overflows it (the chat's scrolling column starts under its top bar; a menu above that edge was cut off).
+ */
+export function visibleBand(el: Element, viewportHeight: number): { top: number; bottom: number } {
+    let top = 0;
+    let bottom = viewportHeight;
+    for (let box = el.parentElement; box; box = box.parentElement) {
+        const style = getComputedStyle(box);
+        if (style.overflowY === 'visible' && style.overflowX === 'visible') continue;
+        const r = box.getBoundingClientRect();
+        if (r.height <= 0) continue;
+        top = Math.max(top, r.top);
+        bottom = Math.min(bottom, r.bottom);
+    }
+    return bottom > top ? { top, bottom } : { top: 0, bottom: viewportHeight };
+}
+
+/**
  * Where the menu sits against its button: above by default, below when the
  * composer is high in the window (the welcome screen centres it), with a
- * height cap so it scrolls instead of running off the viewport.
+ * height cap so it scrolls instead of running off what can be seen.
  */
 export function useMenuPlacement(open: boolean, rowCount: number) {
     const rootRef = useRef<HTMLDivElement>(null);
@@ -42,7 +60,9 @@ export function useMenuPlacement(open: boolean, rowCount: number) {
         const root = rootRef.current;
         const panel = panelRef.current;
         if (!root || !panel) return;
-        setPlacement(placeMenu(root.getBoundingClientRect(), panel.scrollHeight, window.innerHeight));
+        const band = visibleBand(root, window.innerHeight);
+        const button = root.getBoundingClientRect();
+        setPlacement(placeMenu({ top: button.top - band.top, bottom: button.bottom - band.top }, panel.scrollHeight, band.bottom - band.top));
     }, [open, rowCount]);
     return { rootRef, panelRef, placement };
 }

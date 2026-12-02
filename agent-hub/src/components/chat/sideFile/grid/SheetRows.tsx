@@ -3,6 +3,7 @@
 // Cells are a white sheet whatever the theme: the workbook's own colours assume one.
 import type { CSSProperties } from 'react';
 import useTranslation from '@/hooks/useTranslation';
+import { onRovingKeyDown } from '@/ui/rovingFocus';
 import type { GridCell, GridStyle } from '@/api/queries/filePreviews';
 import { columnName, inRange, type CellRange, type Cell } from './cellRefs';
 import { cellCss, cellKey, HEADER_H, ROW_H, ROWNUM_W, type GridGeometry, type Merges } from './gridLayout';
@@ -89,16 +90,20 @@ export function GridRow({ look, row, cells, stickyTop }: { look: RowLook; row: n
     );
 }
 
-export function SheetTabs({ sheets, current, onSheet }: { sheets: ReadonlyArray<{ name: string; hidden?: boolean }>; current: string; onSheet: (name: string) => void }) {
+export function SheetTabs({ sheets, current, onSheet, flashed }: { sheets: ReadonlyArray<{ name: string; hidden?: boolean }>; current: string; onSheet: (name: string) => void; flashed?: ReadonlySet<string> }) {
     const { t } = useTranslation();
     const shown = sheets.filter((s) => !s.hidden);
     if (shown.length === 0) return null;
+    const names = shown.map((s) => s.name);
+    // One Tab stop (the sheet on screen); the arrow keys, Home and End move between the sheets.
     return (
         <div role="tablist" aria-label={t('chat_file_viewer.sheet_tabs', 'Sheets')}
             className="flex shrink-0 gap-1 overflow-x-auto border-t border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2 py-1 custom-scrollbar">
             {shown.map((s) => (
                 <button key={s.name} type="button" role="tab" aria-selected={s.name === current} onClick={() => onSheet(s.name)}
-                    className={`shrink-0 rounded-md px-2.5 py-1 text-xs focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] ${s.name === current ? 'bg-[var(--bg-primary)] font-semibold text-[var(--text-primary)] shadow-sm' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]'}`}>
+                    tabIndex={s.name === current ? 0 : -1} data-roving onKeyDown={(e) => onRovingKeyDown(e, names, current, onSheet)}
+                    data-flash={flashed?.has(s.name) || undefined}
+                    className={`shrink-0 rounded-md px-2.5 py-1 text-xs focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] ${s.name === current ? 'bg-[var(--bg-primary)] font-semibold text-[var(--text-primary)] shadow-sm' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]'} ${flashed?.has(s.name) ? 'outline outline-2 -outline-offset-2 outline-[#15803d] motion-safe:animate-pulse' : ''}`}>
                     {s.name}
                 </button>
             ))}
