@@ -32,6 +32,7 @@ export const NS: Readonly<Record<string, string>> = {
     wp: 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing',
     x: 'http://schemas.openxmlformats.org/spreadsheetml/2006/main',
     mc: 'http://schemas.openxmlformats.org/markup-compatibility/2006',
+    m: 'http://schemas.openxmlformats.org/officeDocument/2006/math',
 };
 
 export interface QName { prefix: string; uri: string; local: string }
@@ -207,11 +208,75 @@ const TABLE_PROPERTIES = orderTable(['w:tblPr'], [
     'w:tblLook', 'w:tblCaption', 'w:tblDescription', 'w:tblPrChange',
 ]);
 
+/** Range markup that may stand between the blocks of a body, a cell or a table (EG_RangeMarkupElements and friends). */
+const W_RANGE_MARKUP = [
+    'w:bookmarkStart', 'w:bookmarkEnd', 'w:moveFromRangeStart', 'w:moveFromRangeEnd', 'w:moveToRangeStart', 'w:moveToRangeEnd',
+    'w:commentRangeStart', 'w:commentRangeEnd', 'w:customXmlInsRangeStart', 'w:customXmlInsRangeEnd', 'w:customXmlDelRangeStart',
+    'w:customXmlDelRangeEnd', 'w:customXmlMoveFromRangeStart', 'w:customXmlMoveFromRangeEnd', 'w:customXmlMoveToRangeStart',
+    'w:customXmlMoveToRangeEnd', 'w:proofErr', 'w:permStart', 'w:permEnd', 'w:ins', 'w:del', 'w:moveFrom', 'w:moveTo',
+];
+
+/** CT_P: the properties first, then any mix of runs and inline markup (EG_PContent). */
+const W_PARAGRAPH = orderTable(['w:p'], ['w:pPr', {
+    any: [
+        ...W_RANGE_MARKUP, 'w:r', 'w:hyperlink', 'w:fldSimple', 'w:sdt', 'w:customXml', 'w:smartTag', 'w:dir', 'w:bdo', 'w:subDoc',
+        'm:oMath', 'm:oMathPara', 'mc:AlternateContent',
+    ],
+}]);
+
+/** CT_R: the properties first, then any mix of run content (EG_RunInnerContent). */
+const W_RUN = orderTable(['w:r'], ['w:rPr', {
+    any: [
+        'w:br', 'w:t', 'w:contentPart', 'w:delText', 'w:instrText', 'w:delInstrText', 'w:noBreakHyphen', 'w:softHyphen', 'w:dayShort',
+        'w:monthShort', 'w:yearShort', 'w:dayLong', 'w:monthLong', 'w:yearLong', 'w:annotationRef', 'w:footnoteRef', 'w:endnoteRef',
+        'w:separator', 'w:continuationSeparator', 'w:sym', 'w:pgNum', 'w:cr', 'w:tab', 'w:object', 'w:pict', 'w:fldChar', 'w:ruby',
+        'w:footnoteReference', 'w:endnoteReference', 'w:commentReference', 'w:drawing', 'w:ptab', 'w:lastRenderedPageBreak',
+        'mc:AlternateContent',
+    ],
+}]);
+
+/** CT_Style. */
+const W_STYLE = orderTable(['w:style'], [
+    'w:name', 'w:aliases', 'w:basedOn', 'w:next', 'w:link', 'w:autoRedefine', 'w:hidden', 'w:uiPriority', 'w:semiHidden',
+    'w:unhideWhenUsed', 'w:qFormat', 'w:locked', 'w:personal', 'w:personalCompose', 'w:personalReply', 'w:rsid', 'w:pPr', 'w:rPr',
+    'w:tblPr', 'w:trPr', 'w:tcPr', 'w:tblStylePr',
+]);
+
+/** CT_DocDefaults and its two holders. */
+const W_DOC_DEFAULTS = orderTable(['w:docDefaults'], ['w:rPrDefault', 'w:pPrDefault']);
+const W_RPR_DEFAULT = orderTable(['w:rPrDefault'], ['w:rPr']);
+const W_PPR_DEFAULT = orderTable(['w:pPrDefault'], ['w:pPr']);
+
+/**
+ * CT_Tbl: the properties, the grid, then the rows. Range markup (bookmarks, comment ranges) may stand
+ * before the properties and between rows, so it has no rank here and is stepped over.
+ */
+const W_TABLE = orderTable(['w:tbl'], ['w:tblPr', 'w:tblGrid', { any: ['w:tr', 'w:customXml', 'w:sdt'] }]);
+
+/** CT_Tc: the properties, then the cell's blocks. */
+const W_CELL = orderTable(['w:tc'], ['w:tcPr', { any: [...W_RANGE_MARKUP, 'w:p', 'w:tbl', 'w:sdt', 'w:customXml', 'w:altChunk'] }]);
+
+/** CT_TcPr. */
+const W_CELL_PROPERTIES = orderTable(['w:tcPr'], [
+    'w:cnfStyle', 'w:tcW', 'w:gridSpan', 'w:hMerge', 'w:vMerge', 'w:tcBorders', 'w:shd', 'w:noWrap', 'w:tcMar', 'w:textDirection',
+    'w:tcFitText', 'w:vAlign', 'w:hideMark', 'w:headers', 'w:cellIns', 'w:cellDel', 'w:cellMerge', 'w:tcPrChange',
+]);
+
+/** CT_TblBorders and CT_TcBorders (left/right in the transitional files Word writes, start/end in strict ones). */
+const W_TABLE_BORDERS = orderTable(['w:tblBorders'], [
+    'w:top', { any: ['w:left', 'w:start'] }, 'w:bottom', { any: ['w:right', 'w:end'] }, 'w:insideH', 'w:insideV',
+]);
+const W_CELL_BORDERS = orderTable(['w:tcBorders'], [
+    'w:top', { any: ['w:left', 'w:start'] }, 'w:bottom', { any: ['w:right', 'w:end'] }, 'w:insideH', 'w:insideV', 'w:tl2br', 'w:tr2bl',
+]);
+
 /** Every table above, by the canonical names of the elements they order. */
 export const SCHEMA_ORDERS: readonly OrderTable[] = [
     SHAPE_PROPERTIES, GROUP_SHAPE_PROPERTIES, TRANSFORM, LINE, CHARACTER, PARAGRAPH, BODY, TEXT_BODY, TEXT_PARAGRAPH,
     TEXT_RUN, TEXT_FIELD, TEXT_BREAK, BLIP_FILL, TEXT_SPACING, SOLID_FILL, COLOR_SLOT, SHAPE, PICTURE, NV_SHAPE, NV_PICTURE, COMMON_SLIDE_DATA, BACKGROUND,
     BACKGROUND_PROPERTIES, SLIDE, RUN_PROPERTIES, PARAGRAPH_PROPERTIES, SECTION_PROPERTIES, TABLE_PROPERTIES,
+    W_PARAGRAPH, W_RUN, W_STYLE, W_DOC_DEFAULTS, W_RPR_DEFAULT, W_PPR_DEFAULT, W_TABLE, W_CELL, W_CELL_PROPERTIES, W_TABLE_BORDERS,
+    W_CELL_BORDERS,
 ];
 
 /** nameKey of a parent -> its table, over `tables`. */

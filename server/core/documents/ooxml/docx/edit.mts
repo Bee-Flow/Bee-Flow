@@ -10,22 +10,32 @@
  *      | { op: 'delete_paragraph', paragraphId }
  *      | { op: 'set_table_cell', table, row, column, text }
  *      | { op: 'add_table_row', table, cells: string[] }
+ *      | formatting and pictures (./formatOps.mts; signatures in ./opArgs.mts): set_style, apply_style,
+ *        clear_direct_formatting, format_paragraph, format_runs, set_theme, set_table_style,
+ *        format_table, set_page_setup, insert_picture, replace_picture
  *
  * Every operation reads the document as it was before this edit (paragraph ids
- * from one inspect stay valid for the whole list). With track changes on, the
- * edit is refused unless acknowledge holds 'untracked_edit'; a signed file
- * needs 'signature_removed' (./signature.mts). The result is described in
- * ./editPlan.mts.
+ * from one inspect stay valid for the whole list). Changes to one element by
+ * several operations are merged and written once, in schema order. With track
+ * changes on, the edit is refused unless acknowledge holds 'untracked_edit'; a
+ * signed file needs 'signature_removed' (./signature.mts). The result is
+ * described in ./editPlan.mts; a formatting edit adds `after` and `changed`
+ * (./editReview.mts).
  */
-import { officeEditLimits } from '../limits.mts';
+import { officeEditLimits, officeFormatLimits } from '../limits.mts';
 import type { OoxmlPackage } from '../package.mts';
+import { MediaPlanner, mediaIndex } from '../pptx/media.mts';
 import type { Span } from '../xmlSpans.mts';
 import { acknowledgements, countField, EditPlan, operationsOf, textField, type EditResult } from './editPlan.mts';
-import { findParagraph, openDocx, type DocxModel, type DocxParagraph, type StoryKind } from './model.mts';
+import { reviewWordEdit, type WordReview } from './editReview.mts';
+import { newWordChanges, type WordEditContext, type WordOpResult } from './formatContext.mts';
+import { FORMAT_OPS, unknownOperation } from './formatOps.mts';
+import { findParagraph, openDocx, type DocxParagraph, type StoryKind } from './model.mts';
 import { deleteParagraph, insertParagraphAfter, resolveStyle, rewriteParagraph } from './paragraphOps.mts';
 import { replaceAcross, replaceArgs, replaceSummary } from './replaceText.mts';
 import { headingLevel } from './styles.mts';
 import { dropSignature, SIGNATURE_REMOVED, signatureState } from './signature.mts';
+import { readStyleSheet } from './styleSheet.mts';
 import { addTableRow, setTableCell } from './tableOps.mts';
 import { wChild } from './wordXml.mts';
 
@@ -37,13 +47,8 @@ const SCOPES: Readonly<Record<string, readonly StoryKind[]>> = {
     all: ['body', 'header', 'footer', 'footnotes', 'endnotes'],
 };
 
-interface Context {
-    model: DocxModel;
-    plan: EditPlan;
-    headings: boolean;
-}
-
-type Handler = (ctx: Context, op: Record<string, unknown>, i: number) => string | { error: string };
+type Context = WordEditContext;
+type Handler = (ctx: Context, op: Record<string, unknown>, i: number) => WordOpResult;
 
 function isHeading(ctx: Context, p: DocxParagraph): boolean {
     return headingLevel(ctx.model.styles, p.styleId, wChild(p.el, 'pPr')) !== null;
@@ -132,54 +137,100 @@ const addRow: Handler = (ctx, op, i) => {
     return `Added a row to table ${table}.`;
 };
 
-const HANDLERS: ReadonlyMap<string, Handler> = new Map([
+const TEXT_OPS: ReadonlyMap<string, Handler> = new Map([
     ['replace_text', replaceText], ['set_paragraph_text', setParagraphText], ['insert_paragraph_after', insertAfter],
     ['delete_paragraph', deleteOne], ['set_table_cell', setCell], ['add_table_row', addRow],
 ]);
 
 function runOperation(ctx: Context, op: Record<string, unknown>, i: number): void {
-    const handler = HANDLERS.get(String(op.op));
+    const name = String(op.op);
+    const handler = TEXT_OPS.get(name) ?? FORMAT_OPS.get(name);
     if (!handler) {
-        ctx.plan.fail(`Operation ${i}: "${String(op.op)}" is not an operation for Word documents. Use replace_text, set_paragraph_text, insert_paragraph_after, delete_paragraph, set_table_cell or add_table_row.`, i);
+        ctx.plan.fail(unknownOperation(name, i, [...TEXT_OPS.keys()]), i);
         return;
     }
     const outcome = handler(ctx, op, i);
-    if (typeof outcome === 'string') ctx.plan.applied.push({ i, op: String(op.op), summary: outcome });
-    else ctx.plan.fail(outcome.error, i);
+    if (typeof outcome === 'string') ctx.plan.applied.push({ i, op: name, summary: outcome });
+    else if ('error' in outcome) ctx.plan.fail(outcome.error, i);
+    else ctx.plan.applied.push({ i, op: name, summary: outcome.summary, ...(outcome.refs?.length ? { refs: outcome.refs.slice(0, 12) } : {}) });
 }
 
+export type DocxEditResult = EditResult & Partial<WordReview>;
+
 export interface DocxEditOutcome {
-    result: EditResult;
+    result: DocxEditResult;
     changed: boolean;
     /** Changed spans per part, as offsets into the part's original text (for tests and logs). */
     spans: Record<string, Span[]>;
 }
 
-export function applyDocxEdit(pkg: OoxmlPackage, args: unknown): DocxEditOutcome {
+export interface DocxEditOptions {
+    /** sha256 -> part of the pictures the package holds (mediaIndex), so a picture is not stored twice. */
+    media?: ReadonlyMap<string, string>;
+}
+
+function contextOf(pkg: OoxmlPackage, plan: EditPlan, options: DocxEditOptions): Context {
+    const model = openDocx(pkg);
+    return {
+        model, plan, headings: false, sheet: readStyleSheet(model), media: new MediaPlanner(pkg, plan, options.media, 'word/media/image'),
+        limits: officeFormatLimits(), changes: newWordChanges(), docs: new Map(), nextPictureId: undefined, addedStyles: new Set(),
+    };
+}
+
+/** The result with what a formatting edit did (./editReview.mts). */
+function withReview(pkg: OoxmlPackage, ctx: Context, result: DocxEditResult, formatting: boolean): DocxEditResult {
+    return formatting && result.ok ? { ...result, ...reviewWordEdit(pkg, ctx.changes) } : result;
+}
+
+/** Refusals of the whole edit before any operation runs (layout, track changes, signature). */
+function checkWhole(ctx: Context, args: unknown, signatureRefusal: string | null): void {
+    const { model, plan } = ctx;
+    if (!model.body.doc.root.prefix) plan.fail('This Word file is written in an XML layout that cannot be changed here.');
+    else if (model.trackRevisions && !acknowledgements(args).includes('untracked_edit')) plan.fail(TRACKED_REFUSAL);
+    if (signatureRefusal) plan.fail(signatureRefusal);
+}
+
+/** Warnings of an edit that passed: track changes on, headings under a table of contents. */
+function warnAfter(ctx: Context): void {
+    if (ctx.model.trackRevisions) ctx.plan.warn('Track changes is on in this document; this edit is not marked as tracked changes.');
+    if (ctx.headings && ctx.model.stories.some((s) => s.fieldTypes.includes('TOC'))) ctx.plan.warn(TOC_WARNING);
+}
+
+const refusedEdit = (plan: EditPlan): DocxEditOutcome => ({ result: plan.result(), changed: false, spans: {} });
+
+/** Plan and apply the edit (synchronous; editDocx also knows the package's pictures). */
+export function applyDocxEdit(pkg: OoxmlPackage, args: unknown, options: DocxEditOptions = {}): DocxEditOutcome {
     const plan = new EditPlan();
     const { ops, errors } = operationsOf(args, officeEditLimits().maxOps);
     if (errors.length) return { result: { ok: false, errors }, changed: false, spans: {} };
-    const model = openDocx(pkg);
+    const ctx = contextOf(pkg, plan, options);
     const signature = signatureState(pkg, acknowledgements(args));
-    if (!model.body.doc.root.prefix) plan.fail('This Word file is written in an XML layout that cannot be changed here.');
-    else if (model.trackRevisions && !acknowledgements(args).includes('untracked_edit')) plan.fail(TRACKED_REFUSAL);
-    if (signature.refusal) plan.fail(signature.refusal);
-    if (plan.errors.length) return { result: plan.result(), changed: false, spans: {} };
-    const ctx: Context = { model, plan, headings: false };
+    checkWhole(ctx, args, signature.refusal);
+    if (plan.errors.length) return refusedEdit(plan);
     ops.forEach((op, n) => runOperation(ctx, op, n + 1));
-    if (plan.errors.length) return { result: plan.result(), changed: false, spans: {} };
-    if (model.trackRevisions) plan.warn('Track changes is on in this document; this edit is not marked as tracked changes.');
-    if (ctx.headings && model.stories.some((s) => s.fieldTypes.includes('TOC'))) plan.warn(TOC_WARNING);
+    if (plan.errors.length || !plan.prepare()) return refusedEdit(plan);
+    warnAfter(ctx);
     const spans = plan.finish(pkg);
     const changed = Object.keys(spans).length > 0 || plan.actions.length > 0;
     if (changed && signature.signed) {
         dropSignature(pkg);
         plan.warn(SIGNATURE_REMOVED);
     }
-    return { result: plan.result(), changed, spans };
+    const formatting = changed && ops.some((op) => FORMAT_OPS.has(String(op.op)));
+    return { result: withReview(pkg, ctx, plan.result(), formatting), changed, spans };
 }
 
-export function run(pkg: OoxmlPackage, args: unknown): { result: EditResult; changed: boolean } {
-    const { result, changed } = applyDocxEdit(pkg, args);
+const hasImage = (args: unknown): boolean => {
+    const ops = args && typeof args === 'object' ? (args as { operations?: unknown }).operations : undefined;
+    return Array.isArray(ops) && ops.some((op) => op && typeof op === 'object' && (op as { image?: unknown }).image !== undefined);
+};
+
+/** applyDocxEdit after reading which pictures the package already holds, when the edit adds one. */
+export async function editDocx(pkg: OoxmlPackage, args: unknown): Promise<DocxEditOutcome> {
+    return applyDocxEdit(pkg, args, hasImage(args) ? { media: await mediaIndex(pkg) } : {});
+}
+
+export async function run(pkg: OoxmlPackage, args: unknown): Promise<{ result: DocxEditResult; changed: boolean }> {
+    const { result, changed } = await editDocx(pkg, args);
     return { result, changed };
 }

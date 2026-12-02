@@ -8,7 +8,8 @@
  *   MediaPlanner               one media part per distinct picture (by sha256, against the
  *                              package and the rest of the edit), a unique part name, and one
  *                              relationship per slide that shows it (reused when the slide
- *                              already has one to that part)
+ *                              already has one to that part); `stem` names the media folder
+ *                              ('word/media/image' for a Word document)
  */
 import { createHash } from 'node:crypto';
 import type { EditPlan } from '../docx/editPlan.mts';
@@ -65,18 +66,20 @@ export class MediaPlanner {
     /** "<source> <part>" -> relationship id planned in this edit. */
     readonly #rels = new Map<string, string>();
     readonly added: string[] = [];
+    readonly #stem: string;
 
-    constructor(pkg: OoxmlPackage, plan: EditPlan, existing: ReadonlyMap<string, string> = new Map()) {
+    constructor(pkg: OoxmlPackage, plan: EditPlan, existing: ReadonlyMap<string, string> = new Map(), stem = 'ppt/media/image') {
         this.#pkg = pkg;
         this.#plan = plan;
         this.#parts = new Map(existing);
+        this.#stem = stem;
     }
 
-    /** The relationship id from `source` (a slide part) to the media part of `image`, planned once per pair. */
+    /** The relationship id from `source` (a slide, document or header part) to the media part of `image`, planned once per pair. */
     relationshipFor(source: string, image: ImageData): string {
         const part = this.#parts.get(image.sha256);
         if (!part) {
-            const name = this.#plan.freePartName(this.#pkg, 'ppt/media/image', EXTENSION[image.contentType]);
+            const name = this.#plan.freePartName(this.#pkg, this.#stem, EXTENSION[image.contentType]);
             const { relationshipId } = this.#plan.addPart(this.#pkg, name, Buffer.from(image.bytes), { contentType: image.contentType, relationship: { source, type: PPTX_REL.image } });
             this.#parts.set(image.sha256, name);
             this.added.push(name);
