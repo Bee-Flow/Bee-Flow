@@ -1,4 +1,4 @@
-// The places behind "More": what is not used every day, or belongs to learning. Help is in the account menu. One list, so the menu, the
+// The places behind "More": what is not used every day, or belongs to learning. Help is a section of Settings. One list, so the menu, the
 // overview page (/app/apps) and the search always name the same places for the same person.
 import { AppWindow, ClipboardList, Globe, GraduationCap, Mic, ShieldCheck, type LucideIcon } from 'lucide-react';
 
@@ -7,8 +7,8 @@ type Translate = (key: string, fallback?: string) => string;
 export type MoreId = 'meetings' | 'apps' | 'forms' | 'webpages' | 'approvals' | 'learning';
 /** The ones that may be kept in the menu: all of them. */
 export type PinnableId = MoreId;
-/** What is on screen of More and around it: Help is not behind More (it is in the account menu), but it is a place too. */
-export type ActivePlace = MoreId | 'help' | 'overview';
+/** What is on screen of More: one of its places, or its own page. */
+export type ActivePlace = MoreId | 'overview';
 export type MoreGroup = 'work' | 'learn';
 
 /** What of More this person has: the rights, and for what colleagues publish also that there is something to open. */
@@ -119,7 +119,7 @@ export interface MoreScreen {
 const PAGE_PLACE: Readonly<Record<string, ActivePlace>> = {
     toolbox: 'overview', meetings: 'meetings', apps: 'apps', appRun: 'apps', forms: 'forms', formView: 'forms', webpages: 'webpages',
 };
-const SETTINGS_PLACE: Readonly<Record<string, ActivePlace>> = { learning: 'learning', help_support: 'help' };
+const SETTINGS_PLACE: Readonly<Record<string, ActivePlace>> = { learning: 'learning' };
 
 /** The place of More on screen ("overview" is its own page), or null. */
 export function activeMore(s: MoreScreen): ActivePlace | null {
@@ -134,6 +134,5 @@ export function activeMore(s: MoreScreen): ActivePlace | null {
  */
 export function moreLit(active: ActivePlace | null, kept: readonly MorePlace[]): { pinned: MoreId | null; more: boolean } {
     const pinned = kept.find((p) => p.id === active)?.id ?? null;
-    // Help lights its row in the account menu, not More.
-    return { pinned, more: !pinned && active !== null && active !== 'approvals' && active !== 'help' };
+    return { pinned, more: !pinned && active !== null && active !== 'approvals' };
 }

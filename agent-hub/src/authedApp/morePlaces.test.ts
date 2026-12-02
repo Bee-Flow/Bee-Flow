@@ -12,7 +12,7 @@ describe('what is behind More', () => {
         expect(ids(ALL)).toEqual(['meetings', 'apps', 'forms', 'webpages', 'approvals', 'learning']);
     });
 
-    it('holds no Help: that is in the account menu, beside Settings', () => {
+    it('holds no Help: that is a section of Settings', () => {
         expect(ids(NONE)).toEqual([]);
     });
 
@@ -55,7 +55,7 @@ describe('which of it is on screen, and what is lit', () => {
     it('tells the Learning Center and Help from the other sections of Settings', () => {
         const settings = (settingsTab: string) => activeMore({ currentPage: 'settings', showSettings: true, settingsTab });
         expect(settings('learning')).toBe('learning');
-        expect(settings('help_support')).toBe('help');
+        expect(settings('help_support')).toBeNull();
         expect(settings('memory')).toBeNull();
     });
 
@@ -67,7 +67,5 @@ describe('which of it is on screen, and what is lit', () => {
         expect(moreLit('approvals', kept)).toEqual({ pinned: 'approvals', more: false });
         expect(moreLit('approvals', [])).toEqual({ pinned: null, more: false });
         expect(moreLit(null, kept)).toEqual({ pinned: null, more: false });
-        // Help is the account's: on it, More is not lit.
-        expect(moreLit('help', kept)).toEqual({ pinned: null, more: false });
     });
 });

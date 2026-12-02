@@ -299,7 +299,7 @@ describe('Sidebar — More', () => {
         expect(screen.queryByTestId('more-panel')).toBeNull();
     });
 
-    it('is not there for someone with nothing behind it: Help is in the account menu', async () => {
+    it('is not there for someone with nothing behind it: Help is a section of Settings', async () => {
         licenseMock.hasFeature = () => false;
         entMock.can = () => false;
         renderSidebar(memberProps({ user: { id: 'm2', permissions: [] }, hasPermission: () => false }));

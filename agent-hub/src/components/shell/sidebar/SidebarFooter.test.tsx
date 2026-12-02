@@ -61,15 +61,12 @@ describe('SidebarFooter', () => {
         expect(screen.getByTestId('profile-menu-settings')).toHaveAttribute('href', '/app/settings');
     });
 
-    it('leads to Help, under Settings', async () => {
-        const onNavigate = vi.fn();
-        render(<Harness user={{ id: 'u1', displayName: 'Jan' }} onNavigate={onNavigate} />);
+    it('has no Help row: Help is a section of Settings', async () => {
+        render(<Harness user={{ id: 'u1', displayName: 'Jan' }} />);
         await userEvent.click(screen.getByTestId('sidebar-profile'));
         const rows = [...screen.getByTestId('profile-menu').querySelectorAll('a')].map((a) => a.getAttribute('data-testid'));
-        expect(rows.slice(0, 2)).toEqual(['profile-menu-settings', 'profile-menu-help']);
-        expect(screen.getByTestId('profile-menu-help')).toHaveAttribute('href', '/app/settings/help_support');
-        await userEvent.click(screen.getByTestId('profile-menu-help'));
-        expect(onNavigate).toHaveBeenCalledWith('settings/help_support');
+        expect(rows[0]).toBe('profile-menu-settings');
+        expect(screen.queryByTestId('profile-menu-help')).toBeNull();
     });
 
     it('still navigates in-app on a plain click', async () => {

@@ -1,8 +1,7 @@
-import { ChevronsUpDown, LifeBuoy, LogOut, Monitor, Moon, Settings, Shield, Sun } from 'lucide-react';
+import { ChevronsUpDown, LogOut, Monitor, Moon, Settings, Shield, Sun } from 'lucide-react';
 import React from 'react';
 import { PAGE_ROUTES } from '@/authedApp/appRoutes';
 import type { ActivePlace } from '@/authedApp/morePlaces';
-import { settingsPathForTab } from '@/authedApp/settingsRoutes';
 import { useAdminTabAccess } from '@/components/admin/dashboard/useAdminTabAccess';
 import { useTheme } from '@/components/appearance/ThemeContext';
 import { API_BASE } from '@/utils/helpers';
@@ -10,7 +9,7 @@ import { useReturnFocus } from '@/ui/useReturnFocus';
 import NavLink from '../NavLink';
 
 /* ── Account: the avatar row and the menu it opens (GUI review 2026-11-30). The menu starts with who is
-   signed in, then Settings and Help, how Bee Flow looks (Light, Dark, System), the admin dashboard for who may
+   signed in, then Settings (Help is a section of it), how Bee Flow looks (Light, Dark, System), the admin dashboard for who may
    open it, and Sign out in ordinary ink. The menu state and the outside-click ref stay in Sidebar and
    arrive here as props.
    The trigger is a disclosure (aria-expanded + aria-controls), not a menu button: the popup holds links
@@ -47,7 +46,7 @@ interface SidebarFooterProps {
     _simpleMode?: boolean;
     currentPage?: string;
     showSettings?: boolean;
-    /** The place on screen around More: the Learning Center is More's; Help is the account's. */
+    /** The place of More on screen: the Learning Center is More's, not the account's. */
     activeMore?: ActivePlace | null;
     onNavigate: (page: string) => void;
     onLogout?: React.MouseEventHandler<HTMLButtonElement>;
@@ -126,10 +125,9 @@ const SidebarFooter = ({
     // Escape inside the menu gives the focus back to the account button, not to <body>.
     useReturnFocus(showProfileMenu);
     const name = nameOf(user);
-    // Settings and Help live behind the account: there the account is where you are, no place is.
+    // Settings lives behind the account (Help is a section of it): on Settings the account is where you are, no place is.
     const onSettings = !!showSettings && activeMore === null;
-    const onAccount = onSettings || activeMore === 'help';
-    const lit = showProfileMenu || onAccount;
+    const lit = showProfileMenu || onSettings;
     const toggle = () => setShowProfileMenu((v: boolean) => !v);
     const rowClass = isOpen
         ? `flex min-w-0 flex-1 items-center gap-2.5 rounded-[var(--ui-radius-md)] px-2 h-11 ${lit ? 'bg-[var(--ui-bg-selected)]' : 'hover:bg-[var(--ui-bg-hover)]'}`
@@ -152,7 +150,7 @@ const SidebarFooter = ({
                         aria-label={t('sidebar.open_profile_menu', 'Open profile menu')}
                         aria-expanded={showProfileMenu}
                         aria-controls={showProfileMenu ? PROFILE_MENU_ID : undefined}
-                        data-selected={onAccount ? 'true' : undefined}
+                        data-selected={onSettings ? 'true' : undefined}
                         data-testid="sidebar-profile"
                         data-tour="account"
                     >
@@ -196,16 +194,6 @@ const SidebarFooter = ({
                                 >
                                     <Settings className={MENU_ICON} strokeWidth={1.75} />
                                     <span>{t('sidebar.settings')}</span>
-                                </NavLink>
-                                <NavLink
-                                    href={settingsPathForTab('help_support')}
-                                    onClick={() => setShowProfileMenu(false)}
-                                    onNavigate={() => { setShowProfileMenu(false); onNavigate('settings/help_support'); }}
-                                    className={`${MENU_ROW} ${activeMore === 'help' ? 'bg-[var(--ui-bg-selected)] font-medium' : 'hover:bg-[var(--ui-bg-hover)]'}`}
-                                    data-testid="profile-menu-help"
-                                >
-                                    <LifeBuoy className={MENU_ICON} strokeWidth={1.75} />
-                                    <span>{t('member_settings.help_title', 'Help')}</span>
                                 </NavLink>
                                 {!_simpleMode && !isMobile && canOpenDashboard && (
                                     <NavLink
