@@ -193,7 +193,7 @@ const CASES = [
         [
             "connectors[0].provider must be one of gmail, outlook",
             "connectors[0].mode must be one of personal, shared",
-            "connectors[0].folder must be a simple folder or label name",
+            "connectors[0].folder must be a folder or label name, or a path such as Inbox/Orders",
             "connectors[0].query has an unpaired quote",
             "connectors[0] (mailbox) requires a sync block naming the table to write messages into",
         ]],
@@ -288,13 +288,15 @@ const MAILBOX_CASES = [
         []],
     ['folder ok', m({ folder: 'INBOX' }),
         []],
+    ['folder display name and path', m({ folder: 'Postvak IN/Orders 2026' }),
+        []],
     ['folder traversal', m({ folder: '../x' }),
         [
-            "connectors[0].folder must be a simple folder or label name",
+            "connectors[0].folder must be a folder or label name, or a path such as Inbox/Orders",
         ]],
     ['folder number', m({ folder: 5 }),
         [
-            "connectors[0].folder must be a simple folder or label name",
+            "connectors[0].folder must be a folder or label name, or a path such as Inbox/Orders",
         ]],
     ['query number', m({ query: 5 }),
         [

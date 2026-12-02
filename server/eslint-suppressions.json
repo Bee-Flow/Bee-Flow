@@ -724,7 +724,7 @@
   },
   "appStudio/mailboxConnector.js": {
     "complexity": {
-      "count": 3
+      "count": 2
     }
   },
   "appStudio/mailboxIdentity.js": {
@@ -7936,7 +7936,7 @@
   },
   "routes/studioAppConnectors.js": {
     "complexity": {
-      "count": 3
+      "count": 2
     }
   },
   "routes/studioAppDatasets.js": {

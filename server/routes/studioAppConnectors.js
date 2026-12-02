@@ -82,6 +82,7 @@ const { resolveAudienceContext } = require('../auth/audience');
 const { connectorRunLimiter, connectorSyncLimiter } = require('../appStudio/rateLimits');
 const { requireAuth } = require('../auth/permissions');
 const { requireManageApps } = require('./studioApps/access');
+const { connectorErrorBody } = require('../appStudio/mailboxErrors.mts');
 
 // Form/params ride in the JSON body; 64KB is far above any real connector call
 // and far below the app-definition ceiling (same budget as the action bridge).
@@ -157,14 +158,11 @@ function appRef(app) {
 // connectorSync.js both throw structured errors carrying status/code; those
 // are answered here. Anything else is rethrown to the terminal error handler,
 // which logs it and answers a generic 500.
-function sendConnectorError(res, err) {
+// `owner`: the folder names of a mailbox go only to its owner (mailboxErrors.mts).
+function sendConnectorError(res, err, owner = true) {
     const status = Number.isInteger(err.status) ? err.status : 500;
     if (status >= 400 && status < 600 && status !== 500) {
-        return res.status(status).json({
-            error: err.message,
-            ...(err.code ? { code: err.code } : {}),
-            ...(typeof err.provider === 'string' && err.provider ? { provider: err.provider } : {}),
-        });
+        return res.status(status).json(connectorErrorBody(err, { owner }));
     }
     throw err;
 }
@@ -179,10 +177,12 @@ router.get('/:id/data/connectors', requireAuth, async (req, res) => {
 
 // ── POST /:id/data/connectors/:connectorId/run ──────────────────────
 router.post('/:id/data/connectors/:connectorId/run', requireAuth, connectorRunLimiter, jsonBody, bodySizeGuard, validate({ body: ParamsBody }), async (req, res) => {
+    const userId = req.session.user.id;
+    let owner = false;
     try {
-        const userId = req.session.user.id;
         const app = await loadVisibleApp(req, res);
         if (!app) return;
+        owner = app.userId === userId;
 
         const model = await loadOwnerModel(app);
         // Resolve the connector FROM THE OWNER's MODEL by id (own-property, no
@@ -205,20 +205,11 @@ router.post('/:id/data/connectors/:connectorId/run', requireAuth, connectorRunLi
         });
         return res.json({ rows: result.rows || [], ...(result.nextPage != null ? { nextPage: result.nextPage } : {}) });
     } catch (err) {
-        // connectors.js throws structured connectorError(status, message, code).
-        // Surface its status/code for known client/upstream failures; otherwise
-        // a generic 500. Never leak internals for unexpected errors. A 409
-        // `connection_required` also names the provider so the client can
-        // render "connect <app> first" for runAs:'viewer' connectors.
-        const status = Number.isInteger(err.status) ? err.status : 500;
-        if (status >= 400 && status < 600 && status !== 500) {
-            return res.status(status).json({
-                error: err.message,
-                ...(err.code ? { code: err.code } : {}),
-                ...(typeof err.provider === 'string' && err.provider ? { provider: err.provider } : {}),
-            });
-        }
-        throw err;
+        // connectors.js throws structured connectorError(status, message, code):
+        // its status/code are surfaced for known client/upstream failures, anything
+        // else is a generic 500. A 409 `connection_required` also names the provider
+        // so the client can render "connect <app> first" for runAs:'viewer' connectors.
+        return sendConnectorError(res, err, owner);
     }
 });
 
@@ -375,12 +366,7 @@ router.post('/:id/data/connectors/:connectorId/sync', requireAuth, requireManage
 });
 
 // ── POST /:id/data/connectors/:connectorId/verify ───────────────────
-// Can this connector actually reach the mailbox it names?
-//
-// A shared mailbox fails in a way nothing else surfaces: Graph answers 403 and
-// the sync just writes zero rows, forever, looking healthy. Gmail is worse —
-// sending from an unverified alias fails only at send time, long after the
-// author thought they were done. So the author gets to ask now.
+// Can this connector actually reach the mailbox and the folder it names?
 router.post('/:id/data/connectors/:connectorId/verify', requireAuth, requireManageApps, connectorSyncLimiter, jsonBody, bodySizeGuard, validate({ body: bodyOf({}, 'Verifying a connector') }), async (req, res) => {
     try {
         const loaded = await loadOwnedConnector(req, res);
@@ -390,59 +376,10 @@ router.post('/:id/data/connectors/:connectorId/verify', requireAuth, requireMana
         if (connector.kind !== 'mailbox') {
             return res.status(400).json({ error: 'Only a mailbox connector can be verified', code: 'not_verifiable' });
         }
-
-        const { resolveMailboxIdentity } = require('../appStudio/mailboxIdentity');
-        const emailFetch = require('../services/email/fetch');
-
-        let identity;
-        try {
-            // Verification always runs as the OWNER: a runAs:'viewer' mailbox
-            // has no viewer at configure time, and the owner is who has to fix
-            // a misconfiguration anyway.
-            identity = await resolveMailboxIdentity({ ...connector, runAs: 'owner' }, { app: appRef(app) });
-        } catch (err) {
-            return res.status(err.status || 409).json({
-                ok: false,
-                code: err.code || 'connection_required',
-                provider: err.provider || connector.provider,
-                error: err.message,
-            });
-        }
-
-        if (connector.mode !== 'shared') {
-            return res.json({
-                ok: true,
-                mode: 'personal',
-                mailbox: identity.mailbox.address,
-                sharedMode: identity.mailbox.sharedMode,
-            });
-        }
-
-        const probe = await emailFetch.probeSharedAccess({
-            provider: connector.provider,
-            tokens: identity.tokens,
-            onRefresh: identity.onRefresh,
-            address: connector.address,
-        });
-
-        const HINTS = {
-            shared_mailbox_denied: 'Your Microsoft administrator must give you Full Access to this mailbox, and the connection needs the Mail.Read.Shared permission — reconnect Microsoft in Settings → Connections.',
-            mailbox_not_found: 'No mailbox with that address exists in your organisation.',
-            alias_not_found: 'This address is not a send-as alias on your Gmail account. Gmail cannot open another mailbox, so the address must be delivered to yours and verified as an alias.',
-            alias_not_verified: 'This send-as alias is not verified yet — confirm it in Gmail settings first.',
-            alias_unverifiable: 'We could not check the alias automatically; sending will tell you for certain.',
-            probe_failed: 'We could not reach that mailbox. Check the address and try again.',
-            no_address: 'A shared mailbox needs an address.',
-        };
-
-        return res.json({
-            ok: probe.ok,
-            mode: 'shared',
-            mailbox: connector.address,
-            sharedMode: identity.mailbox.sharedMode,
-            reason: probe.reason || null,
-            hint: probe.reason ? (HINTS[probe.reason] || null) : null,
-        });
+        // The mailbox, and the folder or label it names (appStudio/mailboxVerify.mts).
+        const { verifyMailboxConnector } = require('../appStudio/mailboxVerify.mts');
+        const { status, body } = await verifyMailboxConnector(appRef(app), connector);
+        return res.status(status).json(body);
     } catch (err) {
         return sendConnectorError(res, err);
     }

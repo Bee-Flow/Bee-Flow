@@ -72,9 +72,10 @@ function minSyncMinutes(kind) {
 const MAILBOX_PROVIDERS = Object.freeze(['gmail', 'outlook']);
 const MAILBOX_MODES = Object.freeze(['personal', 'shared']);
 const MAILBOX_SHARED_MODES = Object.freeze(['delegated_mailbox', 'delivered_alias']);
-// `folder` and `address` become URL SEGMENTS in /users/{address}/mailFolders/{folder}.
-// These patterns are the path-traversal guard, not cosmetics.
-const MAILBOX_FOLDER_RE = /^[A-Za-z0-9_-]{1,128}$/;
+// `address` becomes a URL SEGMENT in /users/{address}/...: this pattern is the path-traversal
+// guard, not cosmetics. A `folder` is a display name ("Postvak IN", "Inbox/Orders") that is
+// looked up and sent as the provider's id, URL-encoded (services/email/mailFolders.mts).
+const MAX_MAILBOX_FOLDER_LEN = 255;
 const MAILBOX_EMAIL_RE = /^[^\s@"'<>\\]{1,64}@[a-z0-9.-]{1,255}\.[a-z]{2,24}$/i;
 const MAX_MAILBOX_QUERY_LEN = 512;
 const MAX_MAILBOX_CONNECTORS = 3;
@@ -100,7 +101,7 @@ module.exports = {
     MAILBOX_PROVIDERS,
     MAILBOX_MODES,
     MAILBOX_SHARED_MODES,
-    MAILBOX_FOLDER_RE,
+    MAX_MAILBOX_FOLDER_LEN,
     MAILBOX_EMAIL_RE,
     MAX_MAILBOX_QUERY_LEN,
     MAX_MAILBOX_CONNECTORS,

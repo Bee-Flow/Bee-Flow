@@ -28,7 +28,6 @@ const {
     minSyncMinutes,
     MAILBOX_PROVIDERS,
     MAILBOX_MODES,
-    MAILBOX_FOLDER_RE,
     MAILBOX_EMAIL_RE,
     MAX_MAILBOX_QUERY_LEN,
     MAX_MAILBOX_CONNECTORS,
@@ -37,6 +36,7 @@ const {
     MAX_MAILBOX_RETENTION_DAYS,
 } = require('./vocabulary');
 const { planOutlookQuery } = require('../../core/integrations/outlookQuery.mts');
+const { mailboxFolderErrors } = require('./mailboxFolderName.mts');
 
 // A REST url TEMPLATE: https-only, host fixed by the owner (never templated),
 // and every {placeholder} must be a declared param. Mirrors the runtime guards
@@ -488,8 +488,9 @@ function validateConnectors(model, errors) {
  * Validate a `mailbox` connector.
  *
  * Two of these rules are security, not tidiness:
- *   • folder/address must match a strict pattern — they are interpolated into
- *     a Graph URL path, so anything else is a traversal primitive;
+ *   • address must match a strict pattern — it is interpolated into a Graph
+ *     URL path, so anything else is a traversal primitive (a folder is a name
+ *     that is looked up and sent encoded, see mailboxFolderName.mts);
  *   • query may not contain a double quote — it is wrapped in Graph's
  *     $search="..." and would otherwise break out of the literal.
  * @param {string} where
@@ -543,9 +544,7 @@ function validateMailboxSource(c, where, errors) {
     if (c.sharedMode !== undefined && c.sharedMode !== null && c.sharedMode !== derived) {
         errors.push(`${where}.sharedMode is derived from the provider and must be "${derived}"`);
     }
-    if (c.folder !== undefined && (typeof c.folder !== 'string' || !MAILBOX_FOLDER_RE.test(c.folder))) {
-        errors.push(`${where}.folder must be a simple folder or label name`);
-    }
+    errors.push(...mailboxFolderErrors(c.folder, where));
 }
 
 /**

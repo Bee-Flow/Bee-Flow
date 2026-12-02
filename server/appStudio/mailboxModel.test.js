@@ -115,14 +115,16 @@ test('the sync mode and key field are pinned', () => {
 
 // ── Injection guards ─────────────────────────────────────────────────────────
 
-test('folder is a URL segment, so traversal is refused', () => {
-    for (const folder of ['../../users/ceo@acme.nl', 'in/box', 'inbox?$top=1', '']) {
+test('a folder is a name or a path; a dot segment, an empty part or a control character is refused', () => {
+    for (const folder of ['../../users/ceo@acme.nl', 'in//box', 'a\\b', 'in\nbox', '', '   ']) {
         assert.ok(
-            errorsFor([mailbox({ folder })]).some((e) => /folder must be a simple folder or label/.test(e)),
+            errorsFor([mailbox({ folder })]).some((e) => /folder must be a folder or label name/.test(e)),
             `folder ${JSON.stringify(folder)} must be rejected`,
         );
     }
-    assert.deepStrictEqual(errorsFor([mailbox({ folder: 'archive-2026' })]), []);
+    for (const folder of ['archive-2026', 'Beeflow', 'Postvak IN', 'Inbox/Beeflow']) {
+        assert.deepStrictEqual(errorsFor([mailbox({ folder })]), [], folder);
+    }
 });
 
 test('quotes in pairs are a label with a space; an odd quote and control characters are refused', () => {
