@@ -324,6 +324,7 @@ export interface ApiOperations {
         activatedSessionSkillIds?: Array<unknown> | null;
         activeSkillIds?: Array<unknown> | null;
         attachments?: Array<Record<string, unknown>> | null;
+        browseWebEnabled?: boolean | null;
         chatSignalsNotice?: string | null;
         chatSignalsOptOut?: boolean | null;
         conversationId?: string | null;
@@ -356,6 +357,7 @@ export interface ApiOperations {
     }>;
     'POST /ai/chat/notebook/stream': Op<NoParams, UndeclaredQuery, {
         attachments?: Array<Record<string, unknown>> | null;
+        browseWebEnabled?: boolean | null;
         conversationId?: string | null;
         createImage?: boolean | null;
         disabledMedia?: Record<string, unknown> | null;
@@ -410,6 +412,7 @@ export interface ApiOperations {
     }>;
     'POST /ai/chat/webpage/stream': Op<NoParams, UndeclaredQuery, {
         attachments?: Array<Record<string, unknown>> | null;
+        browseWebEnabled?: boolean | null;
         chatMode?: 'ask' | 'auto' | 'plan' | null;
         conversationId?: string | null;
         createImage?: boolean | null;

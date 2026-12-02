@@ -22,6 +22,7 @@
 import {
     AtSign, BookOpen, Brain, Ellipsis, FilePen, FolderOpen, FolderInput, FileSpreadsheet, FileText, Globe, ImagePlus, LayoutGrid, Mic, Paperclip, Presentation, Sparkles, Zap,
 } from 'lucide-react';
+import { browseRow } from './browseRow';
 
 import { nextMemoryMode } from '@/utils/memoryMode';
 import scopedStorage from '@/utils/scopedStorage';
@@ -93,6 +94,10 @@ export interface ComposerToolsProps {
     webSearchBlocked: boolean;
     webSearchUnavailable?: string | null;
     setWebSearchEnabled: (on: boolean) => void;
+    /** Browse websites: Bee may open sites in a browser (browse_web), a switch of its own beside Search the internet. */
+    canBrowseWeb?: boolean;
+    browseWebEnabled?: boolean;
+    setBrowseWebEnabled?: (on: boolean) => void;
     simpleMode?: boolean;
     showTierSlider: boolean;
     memoryMode: MemoryMode;
@@ -145,12 +150,17 @@ export function foldComposerTools(rows: readonly (ComposerTool | false)[], t: Tr
     const addFrom = ids((r) => r.group === 'add' && !kept.has(r.id));
     const create = ids((r) => r.group === 'create');
     const rare = ids((r) => r.id === 'memory');
-    const web = ids((r) => r.id === 'web-search').map((r) => ({ ...r, note: undefined }));
+    // One line a row; only when both ways onto the internet are there does each say in a few words how it differs.
+    const browse = ids((r) => r.id === 'browse-web');
+    const web = [
+        ...ids((r) => r.id === 'web-search').map((r) => ({ ...r, note: browse.length > 0 ? t('chat_state.web_search_short', 'Finds pages and reads them') : undefined })),
+        ...browse.map((r) => ({ ...r, note: t('chat_state.browse_web_short', 'Opens sites and clicks through them') })),
+    ];
     return [
         ...fold('more', 'mode', Ellipsis, t('chat_state.menu_more', 'More'), rare),
         ...web,
         // The other switches (Image) right under it, as plain as it is: the menu names them, the pill says when one is on.
-        ...ids((r) => r.group === 'mode' && r.id !== 'web-search' && r.id !== 'memory').map((r) => (r.kind === 'toggle' ? { ...r, note: undefined } : r)),
+        ...ids((r) => r.group === 'mode' && r.id !== 'web-search' && r.id !== 'browse-web' && r.id !== 'memory').map((r) => (r.kind === 'toggle' ? { ...r, note: undefined } : r)),
         ...fold('add-from', 'reach', FolderInput, t('chat_state.menu_add_from', 'Add from Bee Flow'), addFrom),
         ...fold('create', 'reach', Sparkles, t('chat_state.menu_create', 'Create'), create),
         ...ids((r) => r.group === 'reach'),
@@ -343,6 +353,7 @@ function modeRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
                 scopedStorage.setItem('webSearchEnabled', String(next));
             },
         },
+        browseRow(p),
         // Memory is a row here in every private chat; the model choice holds only the model.
         !p.simpleMode && {
             id: 'memory', group: 'mode', kind: 'toggle', icon: Brain,

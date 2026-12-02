@@ -69,13 +69,13 @@ async function runSetupPhases(turn, body) {
         message, conversationId, modelTier, history, attachments, disabledMedia, webSearchEnabled,
         notebookspaceContent, notebookspaceSelection, notebookspaceAvailable, sidePanelWebpage, sidePanelDocument,
         projectId, timezone, requestSystemPrompt, activeSkillIds, requestSessionSkills, requestActivatedSessionSkillIds,
-        requestedKbIds, webpagePlanExecution, createImage,
+        requestedKbIds, webpagePlanExecution, createImage, browseWebEnabled,
     } = body;
 
     Object.assign(turn, await assembleToolStack({
         req, send, userId, conversationId, resolvedTier: turn.resolvedTier, attachments, history, disabledMedia,
         webSearchEnabled, disableSearchOnUpload: turn.disableSearchOnUpload, message, notebookspaceContent,
-        activeSkillIds, userOrgForTiers: turn.userOrgForTiers, incognito: turn.incognito, createImage,
+        activeSkillIds, userOrgForTiers: turn.userOrgForTiers, incognito: turn.incognito, createImage, browseWebEnabled,
     }));
     turn.filesOnDemand = filesOnDemandFor(turn);
 
