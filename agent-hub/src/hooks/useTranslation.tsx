@@ -11,7 +11,7 @@ import { createContext, useContext, useState, useEffect, useEffectEvent, useCall
 import { API_BASE, authFetch } from '../utils/helpers';
 import { isPublicMarketingPath } from '../utils/cmsPublicRouting';
 import { demoLangOverride } from './demoLang';
-import { ncLanguage } from '../utils/ncLanguage';
+import { ncLanguage, startLocale } from '../utils/ncLanguage';
 import { loadEnglishDefaults } from '../i18n/loadEnglishDefaults';
 import {
     buildStampedCacheKey,
@@ -131,15 +131,7 @@ async function fetchAvailableLocaleCodes(apiBase: string): Promise<string[] | nu
 export function TranslationProvider({ children }: { children: ReactNode }) {
     const [demoLang] = useState(() => demoLangOverride(window.location.pathname, window.location.search));
     const hasStoredLocale = useRef(!demoLang && !!localStorage.getItem(STORAGE_KEY));
-    const [locale, setLocaleState] = useState(() => {
-        // A framed demo follows its page; then the person's own choice; then, inside Nextcloud, the language set there.
-        const stored = demoLang ?? localStorage.getItem(STORAGE_KEY) ?? ncLanguage();
-        if (stored) return stored;
-        // Auto-detect browser language (nl, nl-NL → nl)
-        const nav: Navigator & { userLanguage?: string } = navigator;
-        const browserLang = (nav.language || nav.userLanguage || 'en').split('-')[0].toLowerCase();
-        return browserLang || 'en';
-    });
+    const [locale, setLocaleState] = useState(() => startLocale(demoLang, localStorage.getItem(STORAGE_KEY)));
     // Server strings only — the EN catalogue is layered underneath inside t()
     // (`strings[key] ?? DEFAULTS[key]`), which makes the old `{...EN_DEFAULTS,
     // ...data}` spreads unnecessary and lets the defaults arrive at any time.

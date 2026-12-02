@@ -7,6 +7,8 @@
  * provider starts in it while the person has not picked a language in Bee Flow themselves.
  */
 
+import { logger } from './logger';
+
 const KEY = 'ncLang';
 
 let taken: string | null = null;
@@ -30,7 +32,9 @@ export function takeNcLanguage(win: Pick<Window, 'location' | 'history'> = windo
         rest.delete(KEY);
         const left = rest.toString();
         win.history.replaceState(win.history.state, '', `${pathname}${search}${left ? `#${left}` : ''}`);
-    } catch { /* the address stays; the language was read */ }
+    } catch (err) {
+        logger.debug('[ncLanguage] the address stays as it is; the language was read', err);
+    }
     return taken;
 }
 
@@ -39,3 +43,13 @@ export const ncLanguage = (): string | null => taken;
 
 /** Forget it (tests). */
 export function resetNcLanguage(): void { taken = null; }
+
+/**
+ * The language the app starts in: a framed demo follows its page (`demoLang`); then the person's own choice
+ * (`stored`); then, inside Nextcloud, the language set there; then the browser's (nl, nl-NL → nl).
+ */
+export function startLocale(demoLang: string | null, stored: string | null, nav: { language?: string; userLanguage?: string } = navigator): string {
+    const chosen = demoLang ?? stored ?? taken;
+    if (chosen) return chosen;
+    return (nav.language || nav.userLanguage || 'en').split('-')[0].toLowerCase() || 'en';
+}

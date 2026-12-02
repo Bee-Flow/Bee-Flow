@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ncLanguage, parseNcLanguage, resetNcLanguage, takeNcLanguage } from './ncLanguage';
+import { ncLanguage, parseNcLanguage, resetNcLanguage, startLocale, takeNcLanguage } from './ncLanguage';
 
 const winAt = (pathname: string, search: string, hash: string) => {
     const replaceState = vi.fn();
@@ -36,5 +36,17 @@ describe('ncLanguage', () => {
         expect(takeNcLanguage(win)).toBeNull();
         expect(replaceState).not.toHaveBeenCalled();
         expect(ncLanguage()).toBeNull();
+    });
+
+    it('the start language: the demo page, then the own choice, then Nextcloud, then the browser', () => {
+        const browser = { language: 'fr-FR' };
+        expect(startLocale(null, null, browser)).toBe('fr');
+        takeNcLanguage(winAt('/', '', '#ncLang=nl').win);
+        expect(startLocale(null, null, browser)).toBe('nl');
+        expect(startLocale(null, 'de', browser)).toBe('de');
+        expect(startLocale('en', 'de', browser)).toBe('en');
+        expect(startLocale(null, null, {})).toBe('nl');
+        resetNcLanguage();
+        expect(startLocale(null, null, {})).toBe('en');
     });
 });
