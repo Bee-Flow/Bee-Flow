@@ -105,13 +105,43 @@ export function errorOf(result: unknown, preview?: unknown): string | null {
     return null;
 }
 
-export type ToolRowStatus = 'running' | 'done' | 'failed' | 'interrupted';
+const NOTHING_FOUND = 'search returned 0 results';
+
+/** Text without any white space, for comparing JSON however it was spaced. */
+const squeezed = (text: string): string => [...text].filter((c) => c.trim() !== '').join('');
+
+/** A result that says a search ran and found nothing: that is an answer, not a failure. */
+function foundNothing(result: unknown, preview?: unknown): boolean {
+    if (isPlainObject(result)) return result.noResults === true || (str(result.error) || '').toLowerCase().startsWith(NOTHING_FOUND);
+    const text = str(result) || str(preview);
+    if (!text) return false;
+    const tight = squeezed(text);
+    return tight.startsWith(`{"error":"${squeezed('Search returned 0 results')}`) || tight.includes('"noResults":true');
+}
+
+/** Words that mark a sentence as advice to the model rather than a statement of what happened. */
+const MODEL_ADVICE = /\b(do not|don't|pass|try:|retry|you (should|must|can)|instead)\b/i;
+
+/**
+ * The part of an error a member may read: the first sentence, when it only says what happened. A first sentence
+ * that is itself advice yields null, and the row says it in its own plain words.
+ */
+function memberSafeError(error: string | null): string | null {
+    if (!error) return null;
+    const first = (error.split(/\s[—–-]\s|(?<=[.!?])\s+/)[0] ?? '').trim();
+    if (!first || MODEL_ADVICE.test(first) || first.startsWith('[') || first.length > 160) return null;
+    return first;
+}
+
+export type ToolRowStatus = 'running' | 'done' | 'failed' | 'interrupted' | 'empty';
 
 export interface ToolRow {
     title: string;
     detail: string;
     status: ToolRowStatus;
     error: string | null;
+    /** What a finished step that found nothing says instead of a tick. */
+    outcome: string | null;
     durationMs: number | null;
 }
 
@@ -125,11 +155,16 @@ export function describeTool(tool: ToolActivity, { streaming = false }: { stream
         Number.isFinite(tool.startTime) && Number.isFinite(tool.endTime)
             ? (tool.endTime as number) - (tool.startTime as number)
             : null;
-    const error = tool.status !== 'running' ? errorOf(tool.result ?? null, tool.resultPreview) : null;
+    const done = tool.status !== 'running';
+    const nothing = done && foundNothing(tool.result ?? null, tool.resultPreview);
+    const rawError = done && !nothing ? errorOf(tool.result ?? null, tool.resultPreview) : null;
+    const error = rawError ? memberSafeError(rawError) || 'This step did not work' : null;
     let status: ToolRowStatus;
     if (tool.status === 'running') status = streaming ? 'running' : 'interrupted';
+    else if (nothing) status = 'empty';
     else status = error || tool.status === 'error' ? 'failed' : 'done';
-    return { title: toolLabel(tool.name), detail: detailOf(tool.args), status, error, durationMs };
+    const outcome = status === 'empty' ? 'Nothing found' : null;
+    return { title: toolLabel(tool.name), detail: detailOf(tool.args), status, error, outcome, durationMs };
 }
 
 /** Bounded: a search result is kilobytes of JSON, and the sheet is a glance, not a viewer. */
