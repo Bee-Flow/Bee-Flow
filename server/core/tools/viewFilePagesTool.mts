@@ -171,6 +171,9 @@ function failure(err: unknown): Result {
     return { error: 'The pages of this file could not be shown.' };
 }
 
+/** An Office file waits for the converter's PDF as long as drawing pages may take (0: up to the converter's own deadline). */
+const renderWaitMs = (limits: PagePictureLimits): number => limits.timeoutMs || 120_000;
+
 const NO_VISION = 'This model cannot look at pictures, so pages cannot be shown. Use office_inspect view "layout" for the layout facts.';
 
 /** view_file_pages. Never throws. */
@@ -187,8 +190,7 @@ export async function executeViewFilePages(raw: unknown, ctx: ViewPagesContext, 
     const { pages, capped } = withinTurn(req, used, deps.limits.perTurn);
     if (!pages.length) return answer(found.file.name, { totalPages: 0, pictures: [], shown: [], notShown: [] }, req.over, capped);
     try {
-        // An Office file waits for the converter's PDF as long as drawing pages may take (0: the converter's own deadline).
-        const pdf = await pdfBytesOf(found.file, userId, { ...deps, renderWaitMs: deps.limits.timeoutMs || 120_000 }, deps.limits.maxFileBytes);
+        const pdf = await pdfBytesOf(found.file, userId, { ...deps, renderWaitMs: renderWaitMs(deps.limits) }, deps.limits.maxFileBytes);
         if ('error' in pdf) return pdf;
         const state = shieldStateOf(ctx.orgShield);
         const file = { name: found.file.name, version: found.file.version };
