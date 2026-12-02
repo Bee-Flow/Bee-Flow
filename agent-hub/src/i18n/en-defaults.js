@@ -42302,6 +42302,7 @@ const EN_DEFAULTS = {
     "documents_editor.problem.notebook_missing": "Notebook not found.",
     "documents_editor.sheet.error_no_model": "No AI model is set up yet. Ask your administrator.",
     "documents_editor.sheet.error_privacy": "This sheet holds personal data that your organisation wants checked before Bee reads it. Nothing was sent.",
+    "documents_editor.sheet.error_scan_unavailable": "The check for personal data could not run, so nothing was sent. Try again later or ask your administrator.",
     "documents_editor.sheet.error_too_many": "That would change too many cells at once. Ask for a smaller part of the sheet.",
     "documents_editor.sheet.redo": "Redo (Ctrl+Y)",
     "documents_editor.sheet.retry": "Try again",

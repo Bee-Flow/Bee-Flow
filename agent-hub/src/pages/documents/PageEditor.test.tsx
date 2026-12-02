@@ -286,4 +286,23 @@ describe('PageEditor: a new page gets a useful name', () => {
         await act(async () => { editorProps.last?.onSave?.('<h1>Plan</h1><p>one two</p>'); });
         await waitFor(() => expect(named()).toHaveLength(2));
     });
+
+    it('live in a project (no debounced save) it is named from this person\'s own typing, after the pause', async () => {
+        collab.useCollab.mockReturnValue(handle('synced'));
+        api.getDocument.mockResolvedValue({ ...PAGE, name: 'Untitled page' });
+        open({ name: 'Untitled page' });
+        const named = () => api.updateDocument.mock.calls.filter(([, patch]) => (patch as { name?: string }).name);
+        vi.useFakeTimers();
+        try {
+            // A colleague's text is theirs to name the page from, on their own client.
+            act(() => { editorProps.last?.onChange?.('<h1>Their plan</h1><p>x</p>', { remote: true }); });
+            await act(async () => { vi.advanceTimersByTime(2500); });
+            expect(named()).toHaveLength(0);
+            act(() => { editorProps.last?.onChange?.('<h1>Offer</h1><p>Dear</p>', { remote: false }); });
+            await act(async () => { vi.advanceTimersByTime(1000); });
+            expect(named()).toHaveLength(0);
+            await act(async () => { vi.advanceTimersByTime(1500); });
+        } finally { vi.useRealTimers(); }
+        await waitFor(() => expect(named()).toEqual([['pg1', expect.objectContaining({ name: 'Offer' })]]));
+    });
 });

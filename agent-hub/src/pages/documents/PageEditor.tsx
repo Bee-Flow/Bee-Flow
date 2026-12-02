@@ -173,6 +173,7 @@ export default function PageEditor({ initial, people, variant, currentUser, onBa
                             editable={!p.readOnly}
                             collab={p.live ? p.collab : null}
                             onSave={p.onSave}
+                            onChange={p.onChange}
                             onTocUpdate={onToc}
                             onUploadImage={p.uploadImage}
                             askAiEnabled={false}

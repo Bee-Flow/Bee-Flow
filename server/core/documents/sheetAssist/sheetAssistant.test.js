@@ -164,6 +164,12 @@ test('a sheet the privacy policy holds back is not sent at all', async () => {
     assert.strictEqual(calls.loops.length, 0);
 });
 
+test('a privacy scan that could not run says so, and nothing is sent', async () => {
+    const { assistant, calls } = world(async () => 'never', { privacy: async () => ({ action: 'block', scanStatus: 'failed' }) });
+    await assert.rejects(ask(assistant), (e) => e.status === 503 && e.code === 'privacy_scan_unavailable');
+    assert.strictEqual(calls.loops.length, 0);
+});
+
 test('no model configured is a 503, and a run over the change cap is refused before saving', async () => {
     const noModel = makeSheetAssistant({ resolveModel: async () => null, cells: { readSheet: async () => ({ cells: {} }) } });
     await assert.rejects(noModel.ask(DOC, { message: 'x', userId: 'u', orgId: null }), (e) => e.status === 503);

@@ -109,6 +109,24 @@ function useNameAfterFirstLine(docRef: React.RefObject<StudioDocument | null>, r
     }, [docRef, rename, t]);
 }
 
+/** The editor's own save pause (mountEditorView.ts): naming waits as long as a save would. */
+const NAME_PAUSE_MS = 2000;
+
+/**
+ * Live together the editor skips its debounced save (BeeEditor.tsx), so the
+ * page is named from the editor's change report instead: this person's own
+ * typing only (a colleague's client names it from theirs), after the same pause.
+ */
+function useNameWhileLive(live: boolean, readOnly: boolean, nameAfterFirstLine: (html: string) => void) {
+    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+    return useCallback((html: string, meta?: { remote?: boolean }) => {
+        if (!live || readOnly || meta?.remote) return;
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = setTimeout(() => { timer.current = null; nameAfterFirstLine(html); }, NAME_PAUSE_MS);
+    }, [live, readOnly, nameAfterFirstLine]);
+}
+
 export default function usePageDocument({ initial, currentUser, editorRef, onRenamed }: PageDocumentOptions) {
     const { t } = useTranslation();
     const docRef = useRef<StudioDocument | null>(initial);
@@ -148,6 +166,7 @@ export default function usePageDocument({ initial, currentUser, editorRef, onRen
         autosave.markDirty(html);
         autosave.flush().catch(() => undefined);
     }, [live, readOnly, autosave, nameAfterFirstLine]);
+    const onChange = useNameWhileLive(live, readOnly, nameAfterFirstLine);
 
     /** The newest stored state into the editor (revision mode only: live pages follow by themselves). */
     const showLatest = useCallback(async () => {
@@ -191,7 +210,7 @@ export default function usePageDocument({ initial, currentUser, editorRef, onRen
         /** The page's image uploader: the picture is carried in the page, with one cap however it is saved. */
         uploadImage: (file: File) => fitImage(file, MAX_IMAGE_BYTES),
         doc, docRef, collab, live, readOnly: readOnly || collabError || collab?.status === 'readonly' || !!recovery.reloadError,
-        autosave, onSave, rename: async (name: string) => { await rename(name); }, showLatest, downloading,
+        autosave, onSave, onChange, rename: async (name: string) => { await rename(name); }, showLatest, downloading,
         print: () => render('print'), download: (format: 'pdf' | 'docx') => render(format),
         error: error || recovery.reloadError || (autosave.error ? errorText(autosave.error) : null),
         clearError: () => { setError(null); autosave.clearError(); },
