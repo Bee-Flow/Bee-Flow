@@ -49,6 +49,10 @@ test('a PDF: the logo is kept, the signature never, the photo only when asked', 
     const out = /** @type {any} */ (await executeExtractFileImages({}, s.ctx, s.deps));
     assert.deepStrictEqual(out.images.map((/** @type {any} */ i) => [i.page, i.likely, i.widthPx, i.heightPx, i.kind, i.hasAlpha]), [[1, 'logo', 240, 96, 'raster', true]]);
     assert.match(out.images[0].ref, /^asset:img_/);
+    assert.match(out.note, /shownMm is the size the page shows each picture at/);
+    const shown = out.images[0].shownMm;
+    assert.ok(shown.w > 5 && shown.h > 2, `the size the page shows it at, in mm: ${JSON.stringify(shown)}`);
+    assert.ok(Math.abs(shown.w / shown.h - 240 / 96) < 0.1, 'in the shape of the picture');
     assert.deepStrictEqual(out.skipped.map((/** @type {any} */ x) => [x.page, x.reason.split(':')[0]]), [[1, 'looks like a signature'], [3, 'a photo, which may show a person']]);
     assert.deepStrictEqual(s.stored.map((x) => [x.mimeType, x.filename, x.owner]), [['image/png', 'quote-p1-1.png', { userId: 'u1', orgId: 'o1', conversationId: 'c1' }]]);
     assert.deepStrictEqual(s.reads, ['users/u1/uploads/quote.pdf']);
