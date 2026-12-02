@@ -239,11 +239,18 @@ export function errorOf(result: unknown, preview?: unknown) {
     return null;
 }
 
+const NOTHING_FOUND = 'search returned 0 results';
+
+/** Text without any white space, for comparing JSON however it was spaced. */
+const squeezed = (text: string): string => [...text].filter(c => c.trim() !== '').join('');
+
 /** A result that says a search ran and found nothing: that is an answer, not a failure. */
 function foundNothing(result: unknown, preview?: unknown): boolean {
-    if (isPlainObject(result)) return result.noResults === true || /^Search returned 0 results/i.test(str(result.error) || '');
+    if (isPlainObject(result)) return result.noResults === true || (str(result.error) || '').toLowerCase().startsWith(NOTHING_FOUND);
     const text = str(result) || str(preview);
-    return !!text && (/^\s*\{\s*"error"\s*:\s*"Search returned 0 results/.test(text) || /"noResults"\s*:\s*true/.test(text));
+    if (!text) return false;
+    const tight = squeezed(text);
+    return tight.startsWith(`{"error":"${squeezed('Search returned 0 results')}`) || tight.includes('"noResults":true');
 }
 
 /** Words that mark a sentence as advice to the model rather than a statement of what happened. */

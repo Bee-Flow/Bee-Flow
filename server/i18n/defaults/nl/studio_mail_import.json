@@ -54,7 +54,6 @@
     "studio_mail_import.kind_longtext": "Lange tekst",
     "studio_mail_import.kind_mailbox_desc": "Leest mail in een tabel met het account waarmee je bij Bee Flow inlogt. Je eigen inbox, of een gedeelde waar je toegang toe hebt.",
     "studio_mail_import.kind_mailbox_desc_named": "Leest mail in een tabel met het {provider}-account waarmee je bij Bee Flow inlogt. Je eigen inbox, of een gedeelde waar je toegang toe hebt.",
-    "studio_mail_import.kind_percent": "Percentage",
     "studio_mail_import.kind_text": "Tekst",
     "studio_mail_import.kind_url": "Webadres",
     "studio_mail_import.kind_whole": "Heel getal",
@@ -115,6 +114,7 @@
     "studio_mail_import.why_write_refused": "de tabel nam de rijen niet aan"
   },
   "sameAsEnglish": [
+    "studio_mail_import.kind_percent",
     "studio_mail_import.refresh_problem"
   ]
 }

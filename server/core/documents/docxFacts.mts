@@ -3,7 +3,14 @@
  * chat may state about it. The model cannot see inside the file, so the tool
  * result carries this sentence and the model repeats it instead of guessing.
  */
-import JSZip from 'jszip';
+import { createRequire } from 'node:module';
+
+interface Zip {
+    files: Record<string, unknown>;
+    file(name: string): { async(kind: 'string'): Promise<string> } | null;
+}
+const nodeRequire = createRequire(import.meta.url);
+const JSZip = nodeRequire('jszip') as { loadAsync(data: Buffer): Promise<Zip> };
 
 export interface DocxFacts {
     pageSize: string;
@@ -39,7 +46,7 @@ function describePageSize(documentXml: string): string {
     return w > h ? `${name} landscape` : name;
 }
 
-async function partsMatching(zip: JSZip, prefix: string): Promise<string[]> {
+async function partsMatching(zip: Zip, prefix: string): Promise<string[]> {
     const names = Object.keys(zip.files).filter((n) => n.startsWith(prefix) && n.endsWith('.xml'));
     return Promise.all(names.map((n) => zip.file(n)!.async('string')));
 }
