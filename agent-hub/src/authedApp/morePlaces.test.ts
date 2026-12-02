@@ -52,6 +52,11 @@ describe('which of it is on screen, and what is lit', () => {
         expect(activeMore({ currentPage })).toBeNull();
     });
 
+    it('names Approvals as the place on the Studio address of Approvals, and no place on the rest of Studio', () => {
+        expect(activeMore({ currentPage: 'studio', studioSection: 'approvals' })).toBe('approvals');
+        expect(activeMore({ currentPage: 'studio', studioSection: 'agents' })).toBeNull();
+    });
+
     it('tells the Learning Center and Help from the other sections of Settings', () => {
         const settings = (settingsTab: string) => activeMore({ currentPage: 'settings', showSettings: true, settingsTab });
         expect(settings('learning')).toBe('learning');
@@ -59,13 +64,13 @@ describe('which of it is on screen, and what is lit', () => {
         expect(settings('memory')).toBeNull();
     });
 
-    it('lights the kept row, else More; Approvals that are not kept light neither (Cowork does)', () => {
+    it('lights the kept row, else More, Approvals included', () => {
         const kept = pinnedMore(morePlaces(t, ALL), ['meetings', 'approvals']);
         expect(moreLit('meetings', kept)).toEqual({ pinned: 'meetings', more: false });
         expect(moreLit('forms', kept)).toEqual({ pinned: null, more: true });
         expect(moreLit('overview', kept)).toEqual({ pinned: null, more: true });
         expect(moreLit('approvals', kept)).toEqual({ pinned: 'approvals', more: false });
-        expect(moreLit('approvals', [])).toEqual({ pinned: null, more: false });
+        expect(moreLit('approvals', [])).toEqual({ pinned: null, more: true });
         expect(moreLit(null, kept)).toEqual({ pinned: null, more: false });
     });
 });

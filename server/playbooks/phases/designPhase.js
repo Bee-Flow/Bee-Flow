@@ -106,7 +106,7 @@ function designerPrompt(locale) {
         `Every label, screen name and note in ${lang}. Respond ONLY via the tool call.`,
         'When you are given a design you made earlier plus a change the person asks for: return the COMPLETE design again, with that change made and everything else left as it was.',
         'FOLLOW WHAT WAS ASKED. When the person\'s own words or the builder instruction say how many screens there are, or name them, design exactly those — never add a screen, and never leave one out. "One screen" means ONE screen, with everything on it. Only where nothing was said do you decide the screens yourself.',
-        'Guidelines: the first screen answers the main question at a glance (key numbers, one chart, the list). A detail screen shows one record fully — add one ONLY when the person asks for it or says nothing about screens; a SCREENS line in the brief is binding and outranks this guideline. Filters sit above the list they filter. Prefer few screens with clear purpose over many. Name the columns an element uses in its note. If the goal mentions approval or review: approvals are decided in Studio → Approvals, not in the app — the app shows each record\'s status clearly (a badge, a filter on status), nothing more.',
+        'Guidelines: the first screen answers the main question at a glance (key numbers, one chart, the list). A detail screen shows one record fully — add one ONLY when the person asks for it or says nothing about screens; a SCREENS line in the brief is binding and outranks this guideline. Filters sit above the list they filter. Prefer few screens with clear purpose over many. Name the columns an element uses in its note. If the goal mentions approval or review: approvals are decided on the Approvals page (under More), not in the app — the app shows each record\'s status clearly (a badge, a filter on status), nothing more.',
     ].join('\n');
 }
 
@@ -162,7 +162,7 @@ function designerUserMessage({ goal, table, sampleRows, approvals, locale, feedb
     } else {
         lines.push('Data: the app keeps its own records.');
     }
-    lines.push(`Approval flow later: ${approvals ? 'yes — a person approves or rejects a record in Studio → Approvals; the app only shows the status' : 'no'}.`);
+    lines.push(`Approval flow later: ${approvals ? 'yes — a person approves or rejects a record on the Approvals page (under More); the app only shows the status' : 'no'}.`);
     lines.push(`Language of the app: ${languageName(locale)}.`);
     // A revision: the design that stands, then the one thing to change.
     const recap = feedback ? designRecap(previousDesign) : '';

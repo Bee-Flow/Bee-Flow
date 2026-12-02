@@ -374,7 +374,7 @@ function judge(h, expect, drivers) {
     }
     // The last stream with a definition for a phase: `automation` is the FEEDING
     // automation (not the approval one), `approvals` is the phase of that key —
-    // an automation since 2026-09-14 (Studio → Approvals), an app_turn before.
+    // an automation since 2026-09-14 (Approvals page), an app_turn before.
     const lastStream = (pred) => [...r.streams].reverse().find((s) => s.definition && pred(s));
     const judgeWith = (label, s, exp) => {
         const driver = s.kind === 'automation' ? drivers.automation : drivers.app;

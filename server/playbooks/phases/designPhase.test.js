@@ -29,7 +29,7 @@ test('the designer never hears a tool name; the brief carries goal, columns, cou
     assert.match(msg, /"Facturen" with columns Datum \(key `datum`, date\), Totaal \(key `totaal`, number\); 32 rows today/);
     assert.match(msg, /Sample rows \(shapes, not real values[^)]*\): \[\{"datum":"2026-09-01","totaal":"1554.25"\}\]/);
     assert.doesNotMatch(msg, /secret/);
-    assert.match(msg, /Approval flow later: yes — a person approves or rejects a record in Studio → Approvals; the app only shows the status/);
+    assert.match(msg, /Approval flow later: yes — a person approves or rejects a record on the Approvals page \(under More\); the app only shows the status/);
 });
 
 test('normaliseDesign clamps: unknown element kinds become text, empty sections drop, the accent is validated, the preset falls back', () => {

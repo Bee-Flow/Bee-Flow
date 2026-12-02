@@ -142,7 +142,7 @@ const resetSidebarMocks = () => {
 
 // Studio is a line in the profile menu; the account area carries its tour anchor only for someone who has it.
 const studioLine = () => document.querySelector('[data-tour="nav-studio"]');
-// The sections someone gets, as the Studio rail lists them (Start and Approvals are not sections).
+// The sections someone gets, as the Studio rail lists them (Start is not a section).
 const railSections = () => [...document.querySelectorAll('[data-testid^="rail-"]')]
     .map((el) => el.getAttribute('data-testid').slice('rail-'.length))
     .filter((id) => /^[A-Za-z]+$/.test(id) && !['start', 'approvals', 'tooltip'].includes(id));
@@ -235,12 +235,13 @@ describe('Sidebar — Studio in the profile menu', () => {
         expect(screen.getByTestId('rail-agents').getAttribute('aria-current')).toBeNull();
     });
 
-    it('keeps the Studio rail on the Approvals slice, which the rail lists', () => {
-        // The rail has its own Approvals row: opening it from there used to
-        // swap the rail for the chat sidebar, so the page left Studio.
+    it('shows the Chat menu, not the Studio rail, on the Approvals slice', () => {
+        // Approvals is a place under More: opening it leaves Studio's rail
+        // behind and keeps the Chat side of the switch.
         renderSidebar({ currentPage: 'studio', studioRoute: { section: 'approvals', id: null } });
-        expect(screen.getByTestId('studio-rail')).toBeTruthy();
-        expect(screen.queryByTestId('sidebar')).toBeNull();
+        expect(screen.queryByTestId('studio-rail')).toBeNull();
+        expect(screen.getByTestId('sidebar')).toBeTruthy();
+        expect(screen.getByTestId('workspace-switch-chats')).toHaveAttribute('aria-current', 'page');
     });
 
     it('keeps the ordinary sidebar for someone who never had a Studio row', () => {
@@ -345,13 +346,14 @@ describe('Sidebar — Studio for a member, by the sections their role opens', ()
     });
 });
 
-// Approvals is not a sidebar row: what waits is in the Cowork count, in
-// Cowork's "Waiting for you" and in the bell. The Studio rail still lists it,
-// for someone who is part of an approval; these cases read that entry.
-describe('Sidebar — Approvals: no row here, an entry on the Studio rail', () => {
+// Approvals is not a sidebar row and not part of Studio: it is a place under More (what waits is also in the Cowork
+// count, in Cowork's "Waiting for you" and in the bell). Its page keeps the Chat menu around it.
+describe('Sidebar — Approvals: a place under More, never on the Studio rail', () => {
     beforeEach(resetSidebarMocks);
 
-    const onStudio = { currentPage: 'studio', studioRoute: { section: 'agents', id: null } };
+    const onApprovals = { currentPage: 'studio', studioRoute: { section: 'approvals', id: null } };
+    const litRows = () => [...screen.getByTestId('sidebar').querySelectorAll('[aria-current="page"]:not([data-testid^="workspace-switch-"])')]
+        .map((el) => el.getAttribute('data-testid'));
 
     it('is never a row of the sidebar, waiting or not', async () => {
         serve({ facets: { status: { pending: 3, approved: 1 } } });
@@ -360,33 +362,49 @@ describe('Sidebar — Approvals: no row here, an entry on the Studio rail', () =
         expect(screen.queryByTestId('nav-approvals')).toBeNull();
     });
 
-    it('is listed on the rail on any approval, pending or not, and navigates to the section', async () => {
+    it('is listed under More on any approval, pending or not, and navigates to its page', async () => {
         const user = userEvent.setup();
         // It must not depend on something being PENDING: the decided ones are
         // a record people go looking for.
         serve({ facets: { status: { approved: 2, rejected: 1 } } });
         const onNavigate = vi.fn();
-        renderSidebar({ onNavigate, ...onStudio });
-        const row = await screen.findByTestId('rail-approvals');
-        // Nothing waiting → no badge, but the entry is there.
-        expect(row.textContent).not.toMatch(/\d/);
-        await user.click(row);
+        renderSidebar({ onNavigate });
+        await openMore();
+        await user.click(await screen.findByTestId('more-approvals'));
         expect(onNavigate).toHaveBeenLastCalledWith('studio/approvals');
     });
 
-    it('badges what is waiting on this person', async () => {
-        serve({ facets: { status: { pending: 3, approved: 1 } } });
-        renderSidebar(onStudio);
-        const row = await screen.findByTestId('rail-approvals');
-        await waitFor(() => expect(row.textContent).toContain('3'));
+    it('has no row on the Studio rail, even where the answer is remembered', () => {
+        storeMock.data['sidebar_has_approvals'] = '1';
+        renderSidebar({ currentPage: 'studio', studioRoute: { section: 'agents', id: null } });
+        expect(screen.getByTestId('studio-rail')).toBeTruthy();
+        expect(screen.queryByTestId('rail-approvals')).toBeNull();
     });
 
-    it('stays off the rail for someone who has never been in an approval', async () => {
+    it('opened from More, keeps the Chat menu: no Studio rail, the Chat side current, More lit', () => {
+        storeMock.data['sidebar_has_approvals'] = '1';
+        renderSidebar(onApprovals);
+        expect(screen.queryByTestId('studio-rail')).toBeNull();
+        expect(screen.getByTestId('workspace-switch-chats')).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByTestId('workspace-switch-studio')).not.toHaveAttribute('aria-current');
+        expect(litRows()).toEqual(['nav-more']);
+    });
+
+    it('lights its own row instead of More when the person keeps it in the menu', () => {
+        storeMock.data['sidebar_has_approvals'] = '1';
+        storeMock.data['sidebar_more_pins'] = JSON.stringify(['approvals']);
+        renderSidebar(onApprovals);
+        expect(screen.queryByTestId('studio-rail')).toBeNull();
+        expect(litRows()).toEqual(['nav-approvals']);
+    });
+
+    it('stays away for someone who has never been in an approval', async () => {
         serve({ facets: { status: {} } });
-        renderSidebar(onStudio);
-        // Let the poll resolve — the entry must not appear afterwards either.
+        renderSidebar();
+        // Let the poll resolve: the entry must not appear afterwards either.
         await waitFor(() => expect(storeMock.data['sidebar_has_approvals']).toBe('0'));
-        expect(screen.queryByTestId('rail-approvals')).toBeNull();
+        await openMore();
+        expect(screen.queryByTestId('more-approvals')).toBeNull();
     });
 
     it('asks org-wide before taking the entry away from an org admin', async () => {
@@ -394,8 +412,9 @@ describe('Sidebar — Approvals: no row here, an entry on the Studio rail', () =
         // the whole organisation's record, and that is the entry's whole point
         // for them.
         serve({ facets: { status: {} }, orgFacets: { status: { approved: 4 } } });
-        renderSidebar({ user: { orgRole: 'org_admin', organizationId: 'org-1', permissions: [] }, ...onStudio });
-        expect(await screen.findByTestId('rail-approvals')).toBeTruthy();
+        renderSidebar({ user: { orgRole: 'org_admin', organizationId: 'org-1', permissions: [] } });
+        await openMore();
+        expect(await screen.findByTestId('more-approvals')).toBeTruthy();
     });
 
     it('does not ask org-wide for an admin without an organisation (the org scope would answer 403)', async () => {
@@ -421,29 +440,30 @@ describe('Sidebar — Approvals: no row here, an entry on the Studio rail', () =
         expect(seen.some(u => u.includes('scope=org'))).toBe(false);
     });
 
-    it('is on the rail straight away from the remembered answer, before the poll lands', () => {
+    it('is under More straight away from the remembered answer, before the poll lands', async () => {
         // No reshuffle on every load: the entry is drawn in the shape it had
         // last time and only corrected if the answer actually changed.
         storeMock.data['sidebar_has_approvals'] = '1';
-        renderSidebar(onStudio);
-        expect(screen.getByTestId('rail-approvals')).toBeTruthy();
+        renderSidebar();
+        await openMore();
+        expect(screen.getByTestId('more-approvals')).toBeTruthy();
     });
 
-    it('goes away when the org role does not grant use_approvals', () => {
+    it('goes away when the org role does not grant use_approvals', async () => {
         // The licence says this installation sells approvals; the role says
         // whether this person is one of the people who handle them.
         storeMock.data['sidebar_has_approvals'] = '1';
-        renderSidebar({ hasPermission: (p) => p !== 'use_approvals', ...onStudio });
-        expect(screen.getByTestId('studio-rail')).toBeTruthy();
-        expect(screen.queryByTestId('rail-approvals')).toBeNull();
+        renderSidebar({ hasPermission: (p) => p !== 'use_approvals' });
+        await openMore();
+        expect(screen.queryByTestId('more-approvals')).toBeNull();
     });
 
-    it('goes away without the approvals licence', () => {
+    it('goes away without the approvals licence', async () => {
         licenseMock.hasFeature = (f) => f !== 'approvals';
         storeMock.data['sidebar_has_approvals'] = '1';
-        renderSidebar(onStudio);
-        expect(screen.getByTestId('studio-rail')).toBeTruthy();
-        expect(screen.queryByTestId('rail-approvals')).toBeNull();
+        renderSidebar();
+        await openMore();
+        expect(screen.queryByTestId('more-approvals')).toBeNull();
     });
 });
 
