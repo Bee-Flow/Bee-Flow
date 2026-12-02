@@ -27,7 +27,7 @@ test('the selection is resolved against the latest version, re-read from storage
     assert.deepEqual(d.calls.read, [['users/ann/documents/2_Deck.pptx', USER]]);
     assert.ok(out.block.includes('Made on v1; read from v2.'));
     assert.ok(out.block.includes('Selection (Deck.pptx v2 = latest;'));
-    assert.ok(out.block.includes('"This", "these" and "it" mean these items; change only these unless asked.'));
+    assert.ok(out.block.includes('"This", "it" and a wish naming no place mean these items; change only these unless the person names something else (then say so).'));
     assert.ok(out.block.includes('Act, then say in one line what you did.'));
     assert.deepEqual(out.stored, {
         name: 'Deck.pptx', version: 2, items: ['s2/2', 's2/7'], roles: { 's2/2': 'title', 's2/7': 'picture' },
@@ -79,7 +79,7 @@ test('the whole block for two selected titles stays under 800 characters and kee
     const out = await resolveFileSelection({ name: 'Deck.pptx', version: 2, items: ['s2/2', 's3/2'] }, { chatFiles: FILES, userId: USER }, deps());
     assert.ok(out.block.length < 800, `the block is ${out.block.length} characters`);
     assert.equal(out.block.split('Deck.pptx').length - 1, 1, 'the file is named once');
-    for (const rule of ['mean these items', 'change only these unless asked', 'Act, then say in one line what you did']) assert.ok(out.block.includes(rule), rule);
+    for (const rule of ['mean these items', 'change only these unless the person names something else', 'Act, then say in one line what you did']) assert.ok(out.block.includes(rule), rule);
 });
 
 test('the stub counts items and names the slides', () => {

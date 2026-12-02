@@ -66,3 +66,7 @@ test('a change to the person\'s own file keeps their file: a short pointer to th
     assert.match(DEFAULT_SYSTEM_PROMPT, /`document_download` of the copy builds a file from the stored cells without the workbook's formatting/);
     assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /rebuild the WHOLE workbook \(every sheet, every row\)/, 'an uploaded workbook is never rebuilt');
 });
+
+test('the tone is informal, as the app speaks: "je", never "u"', () => {
+    assert.ok(DEFAULT_SYSTEM_PROMPT.includes('Address the person informally, as the app does: in Dutch "je" and "jij", never "u".'));
+});

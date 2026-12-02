@@ -19,15 +19,16 @@ const { encryptionOpts } = require('./shared');
 const log = require('../../../telemetry/log');
 const { fallback } = require('../../../utils/bestEffort');
 const { loadBootstrapUserContext } = require('../../../usecases/ai/directChat/bootstrapUserContext.mts');
+const { shouldBootstrapSessionSkills } = require('../../../usecases/ai/directChat/sessionBootstrapRule.mts');
 
 /** @typedef {Extract<Awaited<ReturnType<typeof import('./turnSetup').resolveTurnSetup>>, { tiers: unknown }>} TurnSetup */
 /** @typedef {Extract<Awaited<ReturnType<typeof import('./toolStackAssembly').assembleToolStack>>, { toolDisclosure: unknown }>} ToolStack */
 /** @typedef {Awaited<ReturnType<typeof import('./promptAssembly').buildPromptAndHistory>>} PromptAndHistory */
 
 /**
- * @param {{ req: import('express').Request, send: ReturnType<typeof import('../../../core/http/sseHelpers').openSse>['send'], userId: string, convId: string, config: TurnSetup['config'], clientHistoryProvided: PromptAndHistory['clientHistoryProvided'], modelId: string, disableSearchOnUpload: boolean, directChatTools: ToolStack['directChatTools'], resolvedTier: string, requestSessionSkills?: unknown, requestActivatedSessionSkillIds?: string[] | null, message?: string | null, timezone?: string | null, tier: TurnSetup['tier'], adapter: TurnSetup['adapter'], apiKey: TurnSetup['apiKey'], apiUrl: string, messages: import('../../../core/agentRuntime/chatStream/turnState').ChatMessage[], volatileMessage?: PromptAndHistory['volatileMessage'] | null }} p
+ * @param {{ req: import('express').Request, send: ReturnType<typeof import('../../../core/http/sseHelpers').openSse>['send'], userId: string, convId: string, config: TurnSetup['config'], clientHistoryProvided: PromptAndHistory['clientHistoryProvided'], modelId: string, disableSearchOnUpload: boolean, directChatTools: ToolStack['directChatTools'], resolvedTier: string, requestSessionSkills?: unknown, requestActivatedSessionSkillIds?: string[] | null, message?: string | null, timezone?: string | null, tier: TurnSetup['tier'], adapter: TurnSetup['adapter'], apiKey: TurnSetup['apiKey'], apiUrl: string, messages: import('../../../core/agentRuntime/chatStream/turnState').ChatMessage[], volatileMessage?: PromptAndHistory['volatileMessage'] | null, autoSelected?: boolean }} p
  */
-async function setupSessionSkills({ req, send, userId, convId, config, clientHistoryProvided, modelId, disableSearchOnUpload, directChatTools, resolvedTier, requestSessionSkills, requestActivatedSessionSkillIds, message, timezone, tier, adapter, apiKey, apiUrl, messages, volatileMessage = null }) {
+async function setupSessionSkills({ req, send, userId, convId, config, clientHistoryProvided, modelId, disableSearchOnUpload, directChatTools, resolvedTier, requestSessionSkills, requestActivatedSessionSkillIds, message, timezone, tier, adapter, apiKey, apiUrl, messages, volatileMessage = null, autoSelected = false }) {
         let lastResponseId = null; // OpenAI Responses API chaining
         let conversationSummary = null; // Compaction summary
         let conversationSummaryUpTo = 0; // Watermark: non-system messages already folded into the summary
@@ -42,12 +43,14 @@ async function setupSessionSkills({ req, send, userId, convId, config, clientHis
         let completedSessionSkillIds = [];
         let sessionSkillsCompletions = [];   // [{ skillId, skillName, summary, order, total, at }]
         let bootstrappedSessionSkills = false;
+        let hadEarlierMessages = false;
 
         // Load metadata from existing conversation
         if (convId) {
             try {
                 const existingConv = await agentStore.getDirectConversation(convId, userId, encryptionOpts(req));
                 if (existingConv) {
+                    hadEarlierMessages = Array.isArray(existingConv.messages) && existingConv.messages.length > 0;
                     // Load compaction summary + watermark (summaryUpTo rides
                     // along via the meta spread in getDirectConversation).
                     if (existingConv.conversationSummary) {
@@ -100,9 +103,9 @@ async function setupSessionSkills({ req, send, userId, convId, config, clientHis
             log.info(`[DirectChat] Reused ${sessionSkills.length} session skills from request payload`);
         }
 
-        // Forced bootstrap for the direct-chat-only standard tier:
-        // each conversation starts by generating its own chat-local skill set.
-        if (isStandardTier && sessionSkills.length === 0) {
+        // Forced bootstrap for the direct-chat-only standard tier: each conversation starts by
+        // generating its own chat-local skill set; Auto never starts it mid-conversation.
+        if (shouldBootstrapSessionSkills({ isStandardTier, sessionSkills: sessionSkills.length, autoSelected, hadEarlierMessages })) {
             // Tell the UI we're spending some time before the first reply
             // token arrives so it can show a "Preparing chat-local skills…"
             // status instead of looking frozen.

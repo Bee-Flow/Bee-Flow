@@ -82,7 +82,10 @@ function offerChatFiles(turn, userId) {
     const offered = new Set(turn.directChatTools.map(t => t?.function?.name));
     const tools = chatFileTools(turn.chatFiles);
     if (vision) tools.push(viewImageTool());
-    if (hasOfficeFile(turn, userId)) tools.push(...require('../../../integrations/officeFileToolDefs.mts').officeToolDefinitions(officeFormats(turn, userId)));
+    if (hasOfficeFile(turn, userId)) {
+        tools.push(...require('../../../integrations/officeFileToolDefs.mts').officeToolDefinitions(officeFormats(turn, userId)));
+        tools.push(require('../../../integrations/showFileTool.mts').showFileTool());
+    }
     tools.push(...require('../../../core/tools/viewFilePagesTool.mts').filePictureTools(turn.chatFiles, userId, { vision, attachments: turn.attachments }));
     for (const tool of tools) {
         if (!offered.has(tool.function.name)) turn.directChatTools.push(tool);
@@ -178,7 +181,7 @@ async function runSetupPhases(turn, body) {
         disableSearchOnUpload: turn.disableSearchOnUpload, directChatTools: turn.directChatTools,
         resolvedTier: turn.resolvedTier, requestSessionSkills, requestActivatedSessionSkillIds, message, timezone,
         tier: turn.tier, adapter: turn.adapter, apiKey: turn.apiKey, apiUrl: turn.apiUrl,
-        messages: turn.messages, volatileMessage: turn.volatileMessage,
+        messages: turn.messages, volatileMessage: turn.volatileMessage, autoSelected: modelTier === 'auto',
     }));
 
     // Reassigns the turn's model/adapter when a Flow stage asked for its own

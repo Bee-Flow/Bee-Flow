@@ -3,8 +3,10 @@
  *
  * Several operations of one edit may change one element (a shape's p:spPr gets a new box, a fill
  * and a line; a run's a:rPr a size and a colour). Each asks the PatchSet for the element's patch and
- * records its change; changes that agree merge, changes that contradict each other are refused
- * through the set's conflict sink (EditPlan.fail). splices() then writes:
+ * records its change; changes that agree merge. Two DIFFERENT operations (by `opName`) that change the
+ * same thing apply in the order given: the later one counts, and the set notes it once per pair
+ * (`note`). The same operation twice with different values is refused through the set's conflict
+ * sink (EditPlan.fail). splices() then writes:
  *   - a patch on an existing element (patchSet.patch): ONE splice replacing that element, its start
  *     tag changed in place (other attributes keep their text and quotes), existing children kept as
  *     written unless removed, replaced or patched, new children inserted in schema order;
@@ -87,6 +89,14 @@ export class ElementPatch {
         return false;
     }
 
+    /**
+     * True when operations a and b are different operations: they apply in order, the later counts
+     * (noted once). False when they are the same operation (or unnamed): that is a conflict.
+     */
+    #inOrder(what: string, a: number, b: number, value?: string | null): boolean {
+        return this.set.inOrder(what.startsWith('<') ? what : `${this.label.split(' of ')[0]} ${what}`, a, b, value);
+    }
+
     #conflict(what: string, a: number, b: number): false {
         const message = a === b
             ? `Operation ${a} sets ${what} of ${this.label} twice, to different values.`
@@ -100,7 +110,11 @@ export class ElementPatch {
         const q = splitName(name);
         const key = nameKey(q.uri, q.local);
         const before = this.attributes.get(key);
-        if (before) return before.value === value ? true : this.#conflict(`"${name}"`, before.i, i);
+        if (before) {
+            if (before.value === value) return true;
+            if (!this.#inOrder(`"${name}"`, before.i, i, value)) return this.#conflict(`"${name}"`, before.i, i);
+            if (i < before.i) return true;
+        }
         this.attributes.set(key, { ...q, name, value, i });
         this.mode = 'rebuild';
         return true;
@@ -131,8 +145,11 @@ export class ElementPatch {
             const m = splitName(member);
             const key = nameKey(m.uri, m.local);
             const change = this.children.get(key);
-            if (change && change.kind !== 'remove') return this.#conflict(`<${members.join('> or <')}>`, change.i, i);
-            if (!change && this.existingChild(m)) {
+            if (change && change.kind !== 'remove') {
+                if (!this.#inOrder(`<${members.join('> or <')}>`, change.i, i)) return this.#conflict(`<${members.join('> or <')}>`, change.i, i);
+                this.children.delete(key);
+            }
+            if ((!change || change.kind !== 'remove') && this.existingChild(m)) {
                 this.children.set(key, { kind: 'remove', i });
                 this.mode = 'rebuild';
             }
@@ -151,7 +168,10 @@ export class ElementPatch {
         const key = nameKey(q.uri, q.local);
         const before = this.children.get(key);
         if (before?.kind === 'patch') return this.#reuse(before.patch, name, i, options.fresh === true);
-        if (before) return this.#conflict(`<${name}>`, before.i, i) || null;
+        if (before) {
+            if (!this.#inOrder(`<${name}>`, before.i, i)) return this.#conflict(`<${name}>`, before.i, i) || null;
+            this.children.delete(key);
+        }
         if (!this.#takeChoice(name, q, i)) return null;
         const existing = this.existingChild(q);
         const patch = existing
@@ -165,7 +185,7 @@ export class ElementPatch {
     #reuse(patch: ElementPatch, name: string, i: number, fresh: boolean): ElementPatch | null {
         if (!fresh || patch.fresh !== null) return patch;
         const other = patch.firstOperationOtherThan(i);
-        if (other !== undefined) return this.#conflict(`<${name}>`, other, i) || null;
+        if (other !== undefined && !this.#inOrder(`<${name}>`, other, i)) return this.#conflict(`<${name}>`, other, i) || null;
         patch.makeFresh(i);
         return patch;
     }
@@ -195,7 +215,11 @@ export class ElementPatch {
         this.#checkName(name, q);
         const key = nameKey(q.uri, q.local);
         const before = this.children.get(key);
-        if (before) return before.kind === 'raw' && before.xml === xml ? true : this.#conflict(`<${name}>`, before.i, i);
+        if (before) {
+            if (before.kind === 'raw' && before.xml === xml) return true;
+            if (!this.#inOrder(`<${name}>`, before.i, i)) return this.#conflict(`<${name}>`, before.i, i);
+            this.children.delete(key);
+        }
         if (!this.#takeChoice(name, q, i)) return false;
         if (this.existingChild(q)) this.mode = 'rebuild';
         this.children.set(key, { kind: 'raw', name: { ...q, name }, xml, i });
@@ -207,7 +231,11 @@ export class ElementPatch {
         const q = splitName(name);
         const key = nameKey(q.uri, q.local);
         const before = this.children.get(key);
-        if (before) return before.kind === 'remove' ? true : this.#conflict(`<${name}>`, before.i, i);
+        if (before) {
+            if (before.kind === 'remove') return true;
+            if (!this.#inOrder(`<${name}>`, before.i, i)) return this.#conflict(`<${name}>`, before.i, i);
+            this.children.delete(key);
+        }
         if (!this.existingChild(q)) return true;
         this.children.set(key, { kind: 'remove', i });
         this.mode = 'rebuild';
@@ -216,26 +244,48 @@ export class ElementPatch {
 
     /** The whole content replaced by plain text (escaped when written). */
     setText(value: string, i: number): boolean {
-        if (this.text) return this.text.value === value ? true : this.#conflict('the text', this.text.i, i);
+        if (this.text && this.text.value !== value && !this.#inOrder('the text', this.text.i, i)) return this.#conflict('the text', this.text.i, i);
         const child = [...this.children.values()][0];
-        if (child) return this.#conflict('the content', child.i, i);
+        if (child) {
+            if (!this.#inOrder('the content', child.i, i)) return this.#conflict('the content', child.i, i);
+            this.children.clear();
+        }
         this.text = { value, i };
         this.mode = 'rebuild';
         return true;
     }
 }
 
+export interface PatchSetOptions {
+    /** The name of operation i ("format_text"); two different names on one property apply in order. */
+    opName?: (i: number) => string | undefined;
+    /** Told once per pair of operations that applied in order on the same property. */
+    note?: (sentence: string) => void;
+}
+
 export class PatchSet {
     readonly #sink: ConflictSink;
+    readonly #options: PatchSetOptions;
     readonly #sources = new Map<string, string>();
     readonly #patches = new Map<XmlElement, ElementPatch>();
 
-    constructor(sink: ConflictSink) {
+    constructor(sink: ConflictSink, options: PatchSetOptions = {}) {
         this.#sink = sink;
+        this.#options = options;
     }
 
     conflict(message: string, i: number): void {
         this.#sink(message, i);
+    }
+
+    /** Whether operations a and b are different operations (then the later counts, and that is noted). */
+    inOrder(what: string, a: number, b: number, value?: string | null): boolean {
+        const first = this.#options.opName?.(Math.min(a, b));
+        const later = this.#options.opName?.(Math.max(a, b));
+        if (!first || !later || first === later) return false;
+        const now = value === undefined ? '' : value === null ? ', now removed' : `, now ${value}`;
+        this.#options.note?.(`${later} after ${first} (operations ${Math.min(a, b)} and ${Math.max(a, b)}) on ${what}: applied in order, the later counts${now}.`);
+        return true;
     }
 
     #source(at: PartText): void {

@@ -98,10 +98,17 @@ export class XlsxEditContext {
         this.#workbook = null;
     }
 
-    /** A worksheet by name (any case); refuses a missing sheet or one that holds no cells. */
+    /**
+     * A worksheet by name (any case); without a name the workbook's only worksheet. Refuses a missing
+     * sheet, a missing name in a workbook of several worksheets (naming them) and a sheet without cells.
+     */
     sheet(name: unknown): SheetEntry & { part: string } {
-        if (typeof name !== 'string' || !name) throw new XlsxRefusal('Say which sheet to change.');
         const wb = this.workbook();
+        if (typeof name !== 'string' || !name) {
+            const worksheets = wb.sheets.filter((s) => s.kind === 'worksheet');
+            if (worksheets.length !== 1) throw new XlsxRefusal(`Say which sheet to change: ${worksheets.map((s) => `"${s.name}"`).join(', ')}.`);
+            return this.sheet((worksheets[0] as SheetEntry).name);
+        }
         const entry = findSheet(wb, name);
         if (!entry) throw new XlsxRefusal(`There is no sheet called "${name}". The sheets are: ${wb.sheets.map((s) => s.name).join(', ')}.`);
         if (entry.kind !== 'worksheet' || !entry.part || !this.draft.hasPart(entry.part)) {

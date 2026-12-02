@@ -16,11 +16,22 @@
  *
  * Renders are counted per document per turn (DOCUMENT_REVIEW_MAX_RENDERS): past the cap the tool says to deliver
  * what is there and name what is still off, so a review loop always ends.
+ *
+ * A document whose content did not change since its latest PDF (the same fingerprint) is not rendered again: the
+ * answer is that PDF's card, with no new name and no new version, so a question never makes a file. The result
+ * carries checkable facts (./pdfPageFacts.mts): the check as one line and the headings on each page, read from the
+ * PDF's own text; the card keeps them (`officeOf.facts`) for the files list of later turns.
+ *
+ * A document without `basedOn` in a chat that holds the person's files: the file it was made from is recognised by
+ * its facts (./documentSourceGuess.mts) and stored in the document's settings as an explicit `basedOn` is (its own
+ * branding then, unless the house style was decided), so the check and the original in the panel follow.
  */
 import { createRequire } from 'node:module';
-import type { ChatFile } from '../core/documents/chatFiles.mts';
+import { isOwnKey, latestFiles, type ChatFile } from '../core/documents/chatFiles.mts';
 import { cardCheck, checkFacts, modelCheck, withoutRepeatedLines, type FactsCheckResult } from '../core/documents/factsCheck.mts';
 import { latestVersionOf, officeFilesOf } from '../core/documents/officeFileRef.mts';
+import { recogniseBasedOn } from './documentSourceGuess.mts';
+import { checkLine, factsLine, headingLines, pageHeadings } from './pdfPageFacts.mts';
 import { filesOfTurn, readOwnFile, rememberVersion, sha256, type OfficeStorage, type OfficeTurnFiles } from '../core/documents/officeFileVersions.mts';
 import { layoutWarnings, probeLayout, rawLayoutOf, type PdfFacts, type ProbePage } from '../core/documents/render/layoutLint.mts';
 
@@ -60,6 +71,12 @@ export interface PdfDeliveryStorage {
 export interface PdfDeliveryDeps {
     render(doc: PdfDocument, orgId: string | null, inspectPage: (page: ProbePage) => Promise<unknown>): Promise<{ buffer: Buffer; inspected?: unknown }>;
     pdfFacts(pdf: Buffer): Promise<PdfFacts | null>;
+    /** Per page the headings on it, from the PDF's own text. */
+    headings(pdf: Buffer): Promise<string[][]>;
+    /** The chat file a document's text was made from, when the call did not say (null: none is clear). */
+    recognise(docText: string, ctx: PdfDeliveryCtx): Promise<BasedOn | null>;
+    /** Store a document's settings (its recognised `basedOn`). */
+    saveSettings(doc: PdfDocument, settings: Record<string, unknown>, userId: string): Promise<unknown>;
     /** The text of the original file, read again from its bytes; null when it cannot be read. */
     sourceText(basedOn: BasedOn, userId: string): Promise<string | null>;
     documentText(doc: PdfDocument): string;
@@ -101,15 +118,18 @@ async function checkAgainst(basedOn: BasedOn | null, doc: PdfDocument, ctx: PdfD
     return checkFacts(source, deps.documentText(doc), { maxChars: deps.limits().maxFactChars });
 }
 
-/** What the model is told to do next. */
-function nextStep(name: string, pages: number, left: number, check: FactsCheckResult | null, warnings: string[]): string {
+/** What the model is told to do next; `canLook` is false when this turn offers no page pictures. */
+function nextStep(name: string, made: Pick<Made, 'pages' | 'check' | 'warnings'>, left: number, canLook: boolean): string {
+    const { pages, check, warnings } = made;
     const shown = `The chat shows "${name}" (${pages} page${pages === 1 ? '' : 's'}) as a card that pages through the PDF, with Open and Download: write no link and do not send the person to Documents.`;
     const fix = (check && !check.ok) || warnings.length
         ? ' Put right what the check and layoutWarnings list (copy values verbatim from the original) with document_edit, then call document_download again: the card is replaced.'
         : '';
     if (left <= 0) return `${shown} That was the last PDF of this document in this turn: deliver it, and name what is still off.`;
-    const look = ' Look at it once (view_file_pages on this file), fix overflow, picture size or a nearly empty last page with document_edit, and download again if needed.';
-    return `${shown}${fix}${fix ? '' : look} After that, say in a few lines what improved and what was kept.`;
+    const look = canLook
+        ? ' Look at it once (view_file_pages on this file), fix overflow, picture size or a nearly empty last page with document_edit, and download again if needed.'
+        : ' Say nothing about checking its look.';
+    return `${shown}${fix}${fix ? '' : look} After that, say in a few lines what improved and what was kept; say where things are only from "headings".`;
 }
 
 /** What the render came to: the PDF, its pages, the layout warnings and the check against the original. */
@@ -120,6 +140,7 @@ interface Made {
     basedOn: BasedOn | null;
     check: FactsCheckResult | null;
     unreadable: boolean;
+    headings: string[][];
 }
 
 async function renderAndCheck(doc: PdfDocument, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps): Promise<Made | { error: string }> {
@@ -130,15 +151,23 @@ async function renderAndCheck(doc: PdfDocument, ctx: PdfDeliveryCtx, deps: PdfDe
         return { error: err instanceof Error ? err.message : 'The PDF could not be made.' };
     }
     const pdf = await deps.pdfFacts(rendered.buffer).catch(() => null);
+    const headings = await deps.headings(rendered.buffer).catch(() => []);
     const basedOn = basedOnOf(doc.settings);
     const checked = await checkAgainst(basedOn, doc, ctx, deps);
     return {
         buffer: rendered.buffer, pages: pdf?.pages ?? 0, warnings: layoutWarnings(rawLayoutOf(rendered.inspected), pdf),
-        basedOn, check: checked === 'unreadable' ? null : checked, unreadable: checked === 'unreadable',
+        basedOn, check: checked === 'unreadable' ? null : checked, unreadable: checked === 'unreadable', headings,
     };
 }
 
 interface Stored { name: string; storageKey: string; url: string; version: number; builtVersion?: string }
+
+/** The check of a made PDF as one line, or null without an original. */
+function lineOf(made: Made): string | null {
+    if (!made.basedOn) return null;
+    if (made.check) return checkLine(made.check, made.basedOn.name);
+    return made.unreadable ? `check: ${made.basedOn.name} could not be read again, so the facts were not checked` : null;
+}
 
 /** The card the chat shows under the reply (kept with the message). */
 function cardOf(made: Made, doc: PdfDocument, stored: Stored): Result {
@@ -152,15 +181,21 @@ function cardOf(made: Made, doc: PdfDocument, stored: Stored): Result {
         officeOf: {
             name: stored.name, version: stored.version, storageKey: stored.storageKey, format: 'pdf', packageHash: sha256(made.buffer),
             ...(basedOn ? { derivedFrom: { name: basedOn.name, version: basedOn.version ?? 1 } } : {}),
+            ...(stored.builtVersion ? { built: { documentId: doc.id, fingerprint: stored.builtVersion } } : {}),
+            ...(factsOf(made) ? { facts: factsOf(made) } : {}),
         },
     };
 }
 
-/** The check as the model reads it. */
-function modelCheckOf(made: Made): Result {
-    if (!made.basedOn) return {};
-    if (made.check) return { check: modelCheck(made.check, made.basedOn.name) };
-    return made.unreadable ? { check: { ok: false, summary: `${made.basedOn.name} could not be read again, so the facts were not checked.` } } : {};
+const factsOf = (made: Made): string => factsLine(lineOf(made), made.headings);
+
+/** The check and the headings per page as the model reads them. */
+function modelFactsOf(made: Made): Result {
+    const pages = headingLines(made.headings);
+    const headings = pages.length ? { headings: pages } : {};
+    if (!made.basedOn) return headings;
+    if (made.check) return { check: { ...modelCheck(made.check, made.basedOn.name), summary: lineOf(made) }, ...headings };
+    return made.unreadable ? { check: { ok: false, summary: lineOf(made) }, ...headings } : headings;
 }
 
 /**
@@ -181,10 +216,66 @@ function versionFor(ctx: PdfDeliveryCtx, name: string): number {
     return latestVersionOf(officeFilesOf(known, ctx.userId), name) + 1;
 }
 
+/** The latest PDF of the chat made from this document while it had this content, when it is its name's latest version. */
+function deliveredBefore(ctx: PdfDeliveryCtx, documentId: string, fingerprint: string): ChatFile | null {
+    const known = filesOfTurn(ctx.chatFiles, ctx.officeFiles, ctx.userId);
+    const latest = latestFiles(known);
+    for (let i = latest.length - 1; i >= 0; i -= 1) {
+        const f = latest[i] as ChatFile;
+        if (f.built?.documentId === documentId && f.built.fingerprint === fingerprint && isOwnKey(f.storageKey, ctx.userId)) return f;
+    }
+    return null;
+}
+
+/** The card of a PDF made before, as the chat shows it again. */
+function cardAgain(f: ChatFile, doc: PdfDocument, storage: PdfDeliveryStorage): Result {
+    const key = f.storageKey as string;
+    return {
+        kind: 'pdf', name: f.name, mimeType: PDF_MIME, url: storage.buildProxyUrl(key), ...(f.pages ? { pages: f.pages } : {}),
+        documentId: doc.id, builtVersion: f.built?.fingerprint, source: 'document_download',
+        officeOf: {
+            name: f.name, version: f.version ?? 1, storageKey: key, format: 'pdf', ...(f.packageHash ? { packageHash: f.packageHash } : {}),
+            ...(f.derivedFrom ? { derivedFrom: f.derivedFrom } : {}), built: f.built, ...(f.facts ? { facts: f.facts } : {}),
+        },
+    };
+}
+
+/** The answer when nothing in the document changed since its latest PDF: that PDF, no new file or version. */
+function unchanged(f: ChatFile, doc: PdfDocument, ctx: PdfDeliveryCtx, storage: PdfDeliveryStorage): Result {
+    const madeNow = (ctx.officeFiles?.versions ?? []).includes(f);
+    const name = `"${f.name}" (version ${f.version ?? 1})`;
+    return {
+        success: true, unchanged: true, pdf: { name: f.name, version: f.version ?? 1 }, ...(f.facts ? { facts: f.facts } : {}),
+        ...(madeNow ? {} : { file: cardAgain(f, doc, storage) }),
+        message: `Nothing in the document changed since ${name} was made, so no new PDF was made: point the person to its card. Answer questions about it from its facts.`,
+    };
+}
+
+/** The document with the file it was made from recognised and stored, when it names none; null when none is clear. */
+async function withRecognisedSource(doc: PdfDocument, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps): Promise<PdfDocument | null> {
+    if (basedOnOf(doc.settings)) return null;
+    const basedOn = await deps.recognise(deps.documentText(doc), ctx).catch(() => null);
+    if (!basedOn) return null;
+    const before = doc.settings ?? {};
+    const settings = { ...before, ...(before.houseStyle === undefined ? { houseStyle: false } : {}), basedOn };
+    await deps.saveSettings(doc, settings, ctx.userId);
+    return { ...doc, settings };
+}
+
+/** The document as delivered (its source recognised when it named none), its fingerprint, and its PDF when unchanged. */
+async function startOf(given: PdfDocument, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps) {
+    const recognised = await withRecognisedSource(given, ctx, deps).catch(() => null);
+    const doc = recognised ?? given;
+    const builtVersion = await deps.fingerprint(doc).catch(() => undefined);
+    return { doc, recognised: recognised !== null, builtVersion, before: builtVersion ? deliveredBefore(ctx, doc.id, builtVersion) : null };
+}
+
 /** Hand a designed document (or a page) over as a PDF card. Never throws. */
-export async function deliverDocumentPdf(doc: PdfDocument, args: { fileName?: unknown }, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps = defaultPdfDeliveryDeps()): Promise<Result> {
-    if (doc.docType === 'spreadsheet') return { error: 'A spreadsheet downloads as xlsx or csv, not as a PDF.' };
+export async function deliverDocumentPdf(given: PdfDocument, args: { fileName?: unknown }, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps = defaultPdfDeliveryDeps()): Promise<Result> {
+    if (given.docType === 'spreadsheet') return { error: 'A spreadsheet downloads as xlsx or csv, not as a PDF.' };
     if (!deps.storage.isAvailable()) return { error: 'File storage is not available on this server, so the PDF cannot be kept. Ask an administrator to configure storage.' };
+    const { doc, recognised, builtVersion, before } = await startOf(given, ctx, deps);
+    if (before) return unchanged(before, doc, ctx, deps.storage);
     const taken = takeRender(ctx, doc.id, deps.limits().maxRenders);
     if ('error' in taken) return taken;
     const made = await renderAndCheck(doc, ctx, deps);
@@ -195,16 +286,17 @@ export async function deliverDocumentPdf(doc: PdfDocument, args: { fileName?: un
     await deps.storage.uploadFile(storageKey, made.buffer, PDF_MIME);
     const version = versionFor(ctx, name);
     const known = filesOfTurn(ctx.chatFiles, ctx.officeFiles, ctx.userId);
-    const builtVersion = await deps.fingerprint(doc).catch(() => undefined);
     const file = cardOf(made, doc, { name, storageKey, url: deps.storage.buildProxyUrl(storageKey), version, ...(builtVersion ? { builtVersion } : {}) });
     rememberVersion(ctx.officeFiles, file, known, ctx.userId);
+    const source = recognised && made.basedOn ? { basedOn: `based on ${made.basedOn.name} (recognised from its content)` } : {};
     return {
         success: true,
         pdf: { name, pages: made.pages, size: made.buffer.length, version },
-        ...modelCheckOf(made),
+        ...source,
+        ...modelFactsOf(made),
         ...(made.warnings.length ? { layoutWarnings: made.warnings } : {}),
         file,
-        message: nextStep(name, made.pages, taken.left, made.check, made.warnings),
+        message: nextStep(name, made, taken.left, ctx.officeFiles?.pagesViewable?.() !== false),
     };
 }
 
@@ -250,6 +342,10 @@ export function defaultPdfDeliveryDeps(): PdfDeliveryDeps {
             const stats = await extractTextFromPDFWithStats(pdf);
             return stats.numPages > 0 ? { pages: stats.numPages, pageChars: stats.pageCharCounts } : null;
         },
+        recognise: (docText, ctx) => recogniseBasedOn(docText, ctx, { readText: (file, userId) => readSourceText({ name: file.name, storageKey: file.storageKey }, userId) }),
+        saveSettings: (doc, settings, userId) => (nodeRequire('../stores/documentStore.js') as { updateDocument(id: string, actor: string, u: Record<string, unknown>): Promise<unknown> })
+            .updateDocument(doc.id, userId, { settings, source: 'ai' }),
+        headings: async (pdf) => pageHeadings(await (nodeRequire('../core/documents/pdfPage.mts') as typeof import('../core/documents/pdfPage.mts')).readPdf(pdf)),
         sourceText: readSourceText,
         documentText: (doc) => bodyText(String(doc.bodyHtml || ''), (nodeRequire('../utils/htmlSanitizer.js') as { htmlToPlainText(h: string): string }).htmlToPlainText),
         fingerprint: (doc) => (nodeRequire('../core/documents/chatFileVersion.mts') as typeof import('../core/documents/chatFileVersion.mts')).documentFingerprint(doc),

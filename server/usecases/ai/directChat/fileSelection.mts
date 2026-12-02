@@ -75,7 +75,7 @@ const KIND_OF: Readonly<Record<string, Kind>> = Object.freeze({
     pptx: 'slides', pptm: 'slides', xlsx: 'cells', xlsm: 'cells', docx: 'words', docm: 'words', pdf: 'pdf',
 });
 
-const INSTRUCTION = '\n\n## Selected in the file panel\n"This", "these" and "it" mean these items; change only these unless asked. Act, then say in one line what you did.\n';
+const INSTRUCTION = '\n\n## Selected in the file panel\n"This", "it" and a wish naming no place mean these items; change only these unless the person names something else (then say so). Act, then say in one line what you did.\n';
 
 const refsOf = (items: readonly FileSelectionItem[]) => items.filter((i): i is string => typeof i === 'string');
 const quotesOf = (items: readonly FileSelectionItem[]) => items.filter((i): i is { page: number; quote: string } => typeof i === 'object' && 'quote' in i);
