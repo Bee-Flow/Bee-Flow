@@ -85,12 +85,17 @@ test('the new Dutch differs from the old and from the English, and keeps the pla
     }
 });
 
-test('no other catalogue of the boot ladder rewords these keys', () => {
+test('no other catalogue of the boot ladder rewords these keys, unless it runs later and takes over from this Dutch', () => {
     const { NL_TRANSLATIONS: ladder } = require('../boot/bootMigrations');
-    for (const name of ladder) {
+    const me = ladder.indexOf(ME);
+    for (const [at, name] of ladder.entries()) {
         if (name === ME) continue;
         const mod = require(`./${name}`);
-        for (const key of Object.keys(NL_REWORDED)) assert.ok(!(mod.NL_REWORDED && Object.hasOwn(mod.NL_REWORDED, key)), `${key}: ${name} rewords it too`);
+        for (const key of Object.keys(NL_REWORDED)) {
+            const other = mod.NL_REWORDED && Object.hasOwn(mod.NL_REWORDED, key) ? mod.NL_REWORDED[key] : null;
+            // A later lesson round may reword a Cowork key again, as long as it replaces exactly the Dutch shipped here.
+            assert.ok(!other || (at > me && other.was.includes(NL_REWORDED[key].now)), `${key}: ${name} rewords it too`);
+        }
     }
 });
 
