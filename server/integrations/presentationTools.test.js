@@ -46,7 +46,7 @@ installResolveStub({
     },
 });
 
-const { executePresentationTool, PRESENTATION_TOOLS, isPresentationTool, safePresentationFileName } = require('./presentationTools');
+const { executePresentationTool, PRESENTATION_TOOLS, isPresentationTool, safePresentationFileName, withoutRepeatedCover } = require('./presentationTools');
 
 test('the tool schema spreads the shared deck inputs and requires only a title', () => {
     const fn = PRESENTATION_TOOLS[0].function;
@@ -141,7 +141,7 @@ test('the deck is also kept in Studio → Documents as a presentation: the outli
         const down = await executePresentationTool({ title: 'Still', slides: [{ title: 'a' }] }, { userId: 'u1' });
         assert.strictEqual(down.success, true);
         assert.strictEqual(down.documentId, undefined);
-        assert.match(down.message, /Reply with the download link/);
+        assert.match(down.message, /the download link \[/);
     } finally { library.fail = false; console.warn = warn; }
 });
 
@@ -166,4 +166,24 @@ test('oneDrivePath: the deck also lands in the user\'s OneDrive; the download li
     const none = await executePresentationTool({ title: 'Q3', slides: [{ title: 'a' }], saveToLibrary: false }, { userId: 'u1', session: MS });
     assert.strictEqual(none.onedrive, undefined);
     assert.strictEqual(graphPuts.length, 0, 'no OneDrive without oneDrivePath');
+});
+
+test('the cover is made from the title: a first slide that only repeats it is not a second cover', async () => {
+    library.length = 0;
+    const res = await executePresentationTool({
+        title: 'Working from home',
+        slides: [{ title: 'working from home', bullets: ['More focus, less travel'] }, { title: 'For people', bullets: ['a', 'b', 'c'] }, { title: 'For the organisation', bullets: ['a', 'b', 'c'] }, { title: 'Conclusion', bullets: ['a'] }],
+    }, { userId: 'u1' });
+    assert.strictEqual(res.slideCount, 4, 'the cover and three more, as asked');
+    assert.match(library[0].bodyHtml, /^# Working from home\n/);
+    assert.doesNotMatch(library[0].bodyHtml, /## working from home/);
+    assert.match(res.message, /built with 4 slides \(the cover and 3 more\)/);
+});
+
+test('a first slide with content of its own, or another title, stays a slide', () => {
+    assert.strictEqual(withoutRepeatedCover([{ title: 'Plan', bullets: ['a', 'b'] }, { title: 'x' }], 'Plan'), null);
+    assert.strictEqual(withoutRepeatedCover([{ title: 'Plan', table: { rows: [] } }, { title: 'x' }], 'Plan'), null);
+    assert.strictEqual(withoutRepeatedCover([{ title: 'Intro' }, { title: 'x' }], 'Plan'), null);
+    assert.strictEqual(withoutRepeatedCover([{ title: 'Plan' }], 'Plan'), null, 'a deck of one slide keeps it');
+    assert.deepStrictEqual(withoutRepeatedCover([{ title: ' PLAN ', body: 'For the board' }, { title: 'x' }], 'Plan'), { slides: [{ title: 'x' }], subtitle: 'For the board' });
 });

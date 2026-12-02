@@ -12,6 +12,8 @@ function conversation() {
     return {
         sources: (list: KbSource[]) => dispatchSSEEvent(ctx, 'kb_sources', { sources: list } as SseEventData, ids),
         titles: () => (messages[0].kbSources || []).map(s => s.title),
+        file: (data: Record<string, unknown>) => dispatchSSEEvent(ctx, 'file', data as SseEventData, ids),
+        files: () => messages[0].files as { url?: string; slideCount?: number; replaces?: string }[],
     };
 }
 
@@ -48,5 +50,16 @@ describe('kb_sources — the sources of a later search in the same turn', () => 
             { title: 'Other', section: 's', content: 'legacy shape' },
         ]);
         expect(c.titles()).toEqual(['Doc', 'Row', 'Old', 'Other']);
+    });
+});
+
+describe('file — the cards of the files a turn built', () => {
+    it('a file built again takes the earlier card\'s place; another file stays beside it', () => {
+        const c = conversation();
+        c.file({ name: 'deck.pptx', url: '/f/1', slideCount: 5 });
+        c.file({ name: 'notes.docx', url: '/f/2' });
+        c.file({ name: 'deck.pptx', url: '/f/3', slideCount: 4, replaces: '/f/1' });
+        expect(c.files().map(f => f.url)).toEqual(['/f/2', '/f/3']);
+        expect(c.files()[1]).toEqual({ name: 'deck.pptx', url: '/f/3', slideCount: 4 });
     });
 });
