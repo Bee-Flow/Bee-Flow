@@ -27,7 +27,7 @@ export type AuditAction =
 /** Fields whose values may be kept: they say when and how the work runs, not what it is about. */
 const VALUE_FIELDS: readonly string[] = Object.freeze([
     'isActive', 'repeatInterval', 'daysOfWeek', 'timeOfDay', 'timezone', 'modelTier', 'agentId', 'triggerKind',
-    'nextRunAt', 'enabledApps', 'automationId', 'fingerprint', 'version', 'action', 'level', 'toUserId', 'monthlyBudget', 'kind', 'stepId', 'trusted',
+    'nextRunAt', 'enabledApps', 'automationId', 'fingerprint', 'version', 'restoredFrom', 'action', 'level', 'toUserId', 'monthlyBudget', 'kind', 'stepId', 'trusted',
     // How an automatic fix was proven: 'replay' or 'try_out'; 'none' for a plan not approved yet (it is not approved by it).
     'proof',
 ]);

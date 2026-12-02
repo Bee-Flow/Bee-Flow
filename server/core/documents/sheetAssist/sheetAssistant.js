@@ -150,7 +150,7 @@ function systemPrompt(readOnly, activeTabName) {
  * @param {(o: any) => Promise<{ modelId: string, options?: any, tier?: string } | null>} [deps.resolveModel]
  *   the chat's depth-tier resolver (projects/chatModel.js): Fast, Think, Deep
  *   Thinking … or Auto, which lets the same classifier as a chat pick one
- * @param {(o: any) => Promise<any>} [deps.privacy]   ({ text, orgId, userId, modelId, conversationId }) → { action, text, tokenMap }
+ * @param {(o: any) => Promise<any>} [deps.privacy]   ({ text, orgId, userId, modelId, conversationId }) → { action, scanStatus, text, tokenMap }
  * @param {(row: any) => Promise<void>} [deps.logUsage]
  */
 function makeSheetAssistant(deps = {}) {
@@ -218,9 +218,9 @@ function makeSheetAssistant(deps = {}) {
         const restore = (/** @type {string} */ s) => untokenise(s, tokenMap);
         const outbound = async (/** @type {string} */ text) => {
             const scanned = await privacy({ text, orgId, userId, modelId, conversationId });
-            if (!['allow', 'redact'].includes(scanned.action)) {
-                throw new HttpError(422, 'privacy_review_required', 'The privacy policy requires a review before this spreadsheet is sent to the AI.');
-            }
+            const held = !['allow', 'redact'].includes(scanned.action);
+            if (held && scanned.scanStatus === 'failed') throw new HttpError(503, 'privacy_scan_unavailable', 'The privacy scan could not run (no finding about the sheet), so it was not sent to the AI.');
+            if (held) throw new HttpError(422, 'privacy_review_required', 'The privacy policy requires a review before this spreadsheet is sent to the AI.');
             if (scanned.tokenMap) Object.assign(tokenMap, scanned.tokenMap);
             return scanned.text ?? text;
         };
@@ -416,7 +416,7 @@ async function realPrivacy({ text, orgId, userId, modelId, conversationId }) {
         orgShieldConfig: config?.enabled && !config.dlpEnabled ? { ...config, dlpEnabled: true, dlpMode: 'auto_redact', dlpScope: 'all' } : config || {},
         orgId, conversationId, providerConfig,
     });
-    return { action: scan.action, text: scan.redactedText || text, tokenMap: scan.tokenMap || null };
+    return { action: scan.action, scanStatus: scan.scanStatus, text: scan.redactedText || text, tokenMap: scan.tokenMap || null };
 }
 
 module.exports = Object.assign(makeSheetAssistant(), {

@@ -18,8 +18,8 @@
       "type": "slide",
       "id": "pill",
       "icon": "🔖",
-      "title": "The pill that says where the answer comes from",
-      "bodyMd": "In a direct chat — the one you start with **New Chat** — look at the pills beside the **+** button. One of them answers the question you cannot check yourself: what will this answer be built on.\n\n- Nothing attached: it reads **Knowledge**, and hovering says *\"What this chat is grounded on\"*.\n- Exactly one base: the pill shows **the base's own name**, so you never have to open it to learn the one thing it exists to tell you.\n- More than one: **Knowledge** with a count, and hovering spells them out — *\"Grounded on Personeelshandboek, Verlofbeleid\"*.\n\nClick it and the panel **Knowledge bases** opens — *\"Pick one or more to ground this chat.\"* Search, tick what you need, wait for **Saving…** to become a tick, then **Done**.\n\nAsk your question and the line under it reads **Preparing context…**: that is the attached bases being searched, before the model writes a word."
+      "title": "The row that says where the answer comes from",
+      "bodyMd": "In a direct chat — the one you start with **New Chat** — open the **+** menu and find **Knowledge**. That row answers the question you cannot check yourself: what will this answer be built on.\n\n- Nothing attached: it reads **Knowledge**, and hovering says *\"What this chat is grounded on\"*.\n- Exactly one base: the row shows **the base's own name**, and so does a pill under the box, so you never have to open it to learn the one thing it exists to tell you.\n- More than one: **Knowledge** with a count, and hovering spells them out — *\"Grounded on Personeelshandboek, Verlofbeleid\"*, and the pill under the box reads *\"2 knowledge bases\"*.\n\nClick the row and the panel **Knowledge bases** opens — *\"Pick one or more to ground this chat.\"* Search, tick what you need, wait for **Saving…** to become a tick, then **Done**.\n\nAsk your question and the line under it reads **Preparing context…**: that is the attached bases being searched, before the model writes a word."
     },
     {
       "type": "tour",
@@ -31,14 +31,14 @@
       "timeoutMs": 7000,
       "icon": "⌨️",
       "title": "Everything happens around this box",
-      "body": "The pills sit here, beside the + button, under the box you type in. The Knowledge pill is the one that states what this chat is grounded on."
+      "body": "The + button sits here, at the bottom of the box you type in. Its Knowledge row picks what this chat is grounded on, and once something is attached a pill under the box names it."
     },
     {
       "type": "slide",
       "id": "no-pill",
       "icon": "🔑",
-      "title": "No Knowledge pill? Where it went, and a way round it",
-      "bodyMd": "Every signed-in account gets the picker in direct chat; it is no longer an admin or beta privilege. When the pill is missing, one of two things is true.\n\n**You are talking to an agent.** An agent searches the knowledge bases its builder attached; there is nothing for you to pick.\n\n**The list did not load.** The pill stays away rather than claim \"no knowledge bases\" when it could not ask. Reload the chat.\n\n**You can ground one question without any of this.** Click **+** → **Upload files** and attach the document itself, up to 20 MB a file. That is one document for one conversation rather than a searchable library — but for \"what do our terms say about this\", often enough."
+      "title": "No Knowledge row? Where it went, and a way round it",
+      "bodyMd": "Every signed-in account gets the picker in direct chat; it is no longer an admin or beta privilege. When the row is missing, one of three things is true.\n\n**You are talking to an agent.** An agent searches the knowledge bases its builder attached; there is nothing for you to pick.\n\n**The list did not load.** The row stays away rather than claim \"no knowledge bases\" when it could not ask. Reload the chat.\n\n**There is no base for you yet.** With nothing you may use, there is nothing to offer.\n\n**You can ground one question without any of this.** Click **+** → **Upload files** and attach the document itself, up to 20 MB a file. That is one document for one conversation rather than a searchable library — but for \"what do our terms say about this\", often enough."
     },
     {
       "type": "quiz",
@@ -56,7 +56,7 @@
           "id": "b",
           "label": "Only the handbook, because attaching a knowledge base takes the chat off the web",
           "correct": false,
-          "feedback": "These are two independent switches. The Knowledge pill adds your documents; it never removes the web. To go internal-only you have to turn Web search off yourself, in the + menu."
+          "feedback": "These are two independent switches. The Knowledge row adds your documents; it never removes the web. To go internal-only you have to switch Search the internet off yourself, in the + menu."
         },
         {
           "id": "c",
@@ -71,7 +71,7 @@
           "feedback": "There is no such prompt. The chat will happily mix the two, which is exactly why it is worth deciding up front rather than after you have read the answer."
         }
       ],
-      "explanation": "Knowledge and Web search are separate switches, and here you want both: half the question is about the law, half about your own handbook. For a purely internal question, turn Web search off in the + menu — the base stays attached."
+      "explanation": "Knowledge and Web search are separate switches, and here you want both: half the question is about the law, half about your own handbook. For a purely internal question, switch Search the internet off in the + menu — the base stays attached."
     },
     {
       "type": "sim",
@@ -116,7 +116,7 @@
       "exerciseId": "ex-grounded-chat-setup",
       "title": "Your turn: set up one defensible chat",
       "instruction": "The works council has asked Saskia whether Van Dijk Groep's handbook still matches the parental-leave law that changed in January. In two or three lines, describe how you would set that single chat up: which knowledge base you would attach and how, whether Web search stays on or goes off and why, and how you would show the works council which passages of the handbook stand behind the internal half of the answer. Name the real controls rather than describing the idea in general.",
-      "placeholder": "e.g. Attach the handbook base with the Knowledge pill and click Done. Leave Web search on, because half the question is about the law itself. Then put the same question to the base in Studio → Knowledge → Test question and read the citation chips and Passages found to see which pages it leans on.",
+      "placeholder": "e.g. Attach the handbook base under + → Knowledge and click Done. Leave Web search on, because half the question is about the law itself. Then put the same question to the base in Studio → Knowledge → Test question and read the citation chips and Passages found to see which pages it leans on.",
       "passScore": 70,
       "maxAttempts": 4
     },
@@ -173,7 +173,7 @@
       "icon": "🏗️",
       "checkId": "chat-grounded-or-attached",
       "title": "Ground one chat — we will check it",
-      "instruction": "Open a new chat. Click the Knowledge pill beside the + button, tick one base you can see, and click Done — then ask it something that base should be able to answer, and wait for the reply. No Knowledge pill? Do the honest alternative: click + → Add photos & files, attach one document, and ask about that instead. Either one counts.",
+      "instruction": "Open a new chat. Open + → Knowledge, tick one base you can see, and click Done — then ask it something that base should be able to answer, and wait for the reply. No Knowledge row? Do the honest alternative: click + → Upload files, attach one document, and ask about that instead. Either one counts.",
       "launch": {
         "navigateTo": "agents",
         "label": "Open a new chat"
@@ -184,7 +184,7 @@
       "id": "wrap",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Point a chat at your own documents.** The Knowledge pill beside the + button opens *Knowledge bases*; tick, wait for the save, click **Done**. No pill? Attach the document to the message instead.\n- **Decide what the answer may look at.** Knowledge and Web search are two switches, not one. Internal question: turn Web search off. Internal plus external: leave both on and let the answer compare them.\n- **Walk a claim back to its page.** The pill states what was searched; the base's own *Test question* tab, under **Studio → Knowledge** (the page headed *Knowledge bases*), shows the citation chips and *Passages found* for that question — and a citation without a page is normal, not a fault.\n\nNext chapter: notebooks — your sources down one side, the document you are writing in the middle, and a chat grounded on exactly those sources."
+      "bodyMd": "- **Point a chat at your own documents.** + → **Knowledge** opens *Knowledge bases*; tick, wait for the save, click **Done**. No such row? Attach the document to the message instead.\n- **Decide what the answer may look at.** Knowledge and Web search are two switches, not one. Internal question: switch Search the internet off. Internal plus external: leave both on and let the answer compare them.\n- **Walk a claim back to its page.** The pill states what was searched; the base's own *Test question* tab, under **Studio → Knowledge** (the page headed *Knowledge bases*), shows the citation chips and *Passages found* for that question — and a citation without a page is normal, not a fault.\n\nNext chapter: notebooks — your sources down one side, the document you are writing in the middle, and a chat grounded on exactly those sources."
     }
   ],
   "rubrics": {
@@ -192,24 +192,24 @@
       "title": "Setting up a defensible grounded chat",
       "task": "Describe, in two or three lines, how to set up one chat that answers whether the company handbook still matches a law that changed: which knowledge base to attach and through which control, whether Web search stays on or goes off and why, and how to show which passages of the handbook stand behind the internal half of the answer.",
       "criteria": [
-        "Attaches a named internal knowledge base (the handbook) through the Knowledge pill or picker, rather than describing grounding in the abstract",
+        "Attaches a named internal knowledge base (the handbook) through + → Knowledge (the picker), rather than describing grounding in the abstract",
         "Treats the knowledge base and Web search as two independent switches, and gives a reason for leaving web search on for this particular question",
         "Names a concrete way to check the internal half — putting the question to the base in Studio → Knowledge → Test question, and reading the citation chips, Passages found or the page numbers",
         "Stays inside things that exist: one chat, real controls, no invented settings or screens"
       ],
       "passScore": 70,
-      "guidance": "Reward substance over polish: an informal three-line answer that names the pill, the two switches and a real way to check the sources passes. Do not pass an answer that says only \"ground the chat on our documents\" without naming the control or the base. Do not pass an answer claiming that attaching a base switches web search off, that a setting other than the Web search toggle locks a direct chat to internal sources, or that the assistant decides for itself which to use. Do not pass an answer that invents a citations library, a sources page or an export of references."
+      "guidance": "Reward substance over polish: an informal three-line answer that names the Knowledge control, the two switches and a real way to check the sources passes. Do not pass an answer that says only \"ground the chat on our documents\" without naming the control or the base. Do not pass an answer claiming that attaching a base switches web search off, that a setting other than the Web search toggle locks a direct chat to internal sources, or that the assistant decides for itself which to use. Do not pass an answer that invents a citations library, a sources page or an export of references."
     }
   },
   "practiceTopic": {
     "title": "Grounding a chat on your own documents",
-    "summary": "How the Knowledge pill, the picker and a base's own Test question tab let you prove an internal question was answered from internal sources.",
+    "summary": "How the Knowledge row in the + menu, the picker and a base's own Test question tab let you prove an internal question was answered from internal sources.",
     "facts": [
-      "The knowledge pill in a direct chat shows the base's own name when exactly one is attached, and the word Knowledge with a count when more than one is.",
+      "The Knowledge row in a direct chat's + menu shows the base's own name when exactly one is attached, and the word Knowledge with a count when more than one is; a pill under the box names what is attached.",
       "The picker is titled Knowledge bases with the hint \"Pick one or more to ground this chat.\"; each row shows Personal, Org or a group count, plus Empty, 1 doc or a document count.",
       "A chat can carry at most 50 knowledge bases; a longer list is refused outright with \"A chat can use at most 50 knowledge bases.\" and nothing is changed.",
-      "Attaching a knowledge base does not switch the web off: Web search is a separate row in the + menu, on by default, described as \"Let this turn look things up online\".",
-      "Every read of a conversation and every turn re-checks each attached base against your access, so a base that was unpublished or taken out of chat quietly disappears from the pill.",
+      "Attaching a knowledge base does not switch the web off: web search is a separate switch in the + menu, Search the internet, on by default, described as \"Let this turn look things up online\".",
+      "Every read of a conversation and every turn re-checks each attached base against your access, so a base that was unpublished or taken out of chat quietly disappears from the Knowledge row.",
       "A knowledge base's own Test question tab shows the citation chips first, then Passages found (n) with the document title, p. {n} where the document has pages, and a bar drawn against the best hit — never a percentage.",
       "The passage list under \"How I got this answer\" only appears when the search that ran reported it — the project-knowledge injection never does, so the pill stays the reliable statement of what was searched.",
       "A chat inside a project also searches that project's own knowledge bases, and the composer pill does not count those — it counts only the conversation's own."
@@ -220,7 +220,7 @@
       "checkId": "chat-grounded-or-attached",
       "existing": false,
       "label": "Ground a chat, or attach a document to one",
-      "hint": "In a new chat, tick a base in the Knowledge pill and click Done — or attach one file with + → Add photos & files — then ask a question and wait for the answer.",
+      "hint": "In a new chat, tick a base under + → Knowledge and click Done — or attach one file with + → Upload files — then ask a question and wait for the answer.",
       "endpoints": [
         {
           "method": "GET",
@@ -232,7 +232,7 @@
         {
           "id": "grounded",
           "label": "A recent chat is grounded on a base or carries an attachment",
-          "hint": "Tick a knowledge base in the Knowledge pill, or attach a document with + → Add photos & files.",
+          "hint": "Tick a knowledge base under + → Knowledge, or attach a document with + → Upload files.",
           "rule": "for a conversation updated since the lesson started: detail.knowledgeBaseIds.length > 0, or some entry in detail.messages has a non-empty attachments array"
         }
       ]

@@ -97,6 +97,18 @@ describe('ConnectorsManager — adding one', () => {
         expect(within(group).getByText(/signed in to Bee Flow with/i)).toBeTruthy();
     });
 
+    it('names only the mail account the person signed in with, and no app they may not have', async () => {
+        // The settings read every app picker makes; this person signed in with Microsoft.
+        asMock(authFetch).mockImplementation(async (url: unknown) => (String(url).includes('/ai/user-settings')
+            ? partial<Response>({ ok: true, status: 200, json: async () => ({ isMicrosoftUser: true, isGoogleUser: false, orgEnabledIntegrations: null }) })
+            : partial<Response>({ ok: false, status: 404, json: async () => ({}) })));
+        const { getByRole, findByText } = renderMgr([]);
+        const group = getByRole('radiogroup', { name: /where should this get its data/i });
+        expect(await findByText(/using the Microsoft account you signed in to Bee Flow with/i)).toBeTruthy();
+        expect(within(group).queryByText(/Google|Gmail|Slack/)).toBeNull();
+        expect(within(group).getByText('Pick one of the apps you use, then what it should fetch.')).toBeTruthy();
+    });
+
     it('starts on "an app you already use", and that card opens the app menu', async () => {
         const user = userEvent.setup();
         const { onChange, getByRole, findByRole } = renderMgr([]);

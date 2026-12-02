@@ -78,7 +78,7 @@ function Apps({ draft, set, id, stepApps, t }: { draft: TaskDraft; set: Set; id:
             )}
             <p className={META}>
                 {draft.apps === null
-                    ? t('cowork_task.uses.apps_default', 'It has no list of its own yet: it uses the apps that are on for you. Switch one off or on to give it its own list.')
+                    ? t('cowork_task.uses.apps_yours', 'It uses the apps that are on for you. Switch one off or on and it keeps its own list.')
                     : t('cowork_task.uses.apps_own', 'It only uses the apps that are on here.')}
             </p>
         </div>

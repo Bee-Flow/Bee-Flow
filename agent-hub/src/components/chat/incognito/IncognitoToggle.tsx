@@ -23,7 +23,7 @@ export default function IncognitoToggle({ on, onChange, locked }: IncognitoToggl
         ? t('incognito.toggle_hint_on', 'Incognito is on. Click to turn it off before you send the first message')
         : t('incognito.toggle_hint_off', 'Start an incognito chat: nothing is saved and no memory is used');
     return (
-        <Tooltip content={hint} side="bottom">
+        <Tooltip content={hint} side="bottom" align="end">
             <button
                 type="button"
                 aria-pressed={on}

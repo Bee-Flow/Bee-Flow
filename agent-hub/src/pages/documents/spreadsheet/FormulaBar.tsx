@@ -32,6 +32,8 @@ export default function FormulaBar({ grid, readOnly, onDone, locale = 'en' }: Fo
     const word = formulaDraft !== null ? /[A-Za-z][A-Za-z0-9.]*$/.exec(formulaDraft)?.[0] ?? '' : '';
     const hints = word ? functions.filter((f) => f.startsWith(word.toUpperCase()) && f !== word.toUpperCase()).slice(0, MAX_HINTS) : [];
 
+    const separatorHint = t('doc_formulas.separator_hint', 'Use ; or , between arguments; function names are English (SUM, AVERAGE).');
+
     const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.nativeEvent.isComposing) return;
         if (e.key === 'Enter') { e.preventDefault(); if (editing) actions.commit('down'); onDone(); }
@@ -61,26 +63,25 @@ export default function FormulaBar({ grid, readOnly, onDone, locale = 'en' }: Fo
                     onBlur={() => { if (editing?.origin === 'bar') actions.commit('none'); }}
                     className="flex-1 min-w-0 px-2 py-1 text-[13px] font-mono rounded border border-[var(--border-default)] bg-[var(--bg-primary)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
                 />
+                {/* In the bar's own row: the grid stays where it is while a formula is typed. */}
+                {hints.length > 0 && (
+                    <ul className="flex min-w-0 max-w-[55%] shrink-0 gap-1 overflow-hidden p-0 m-0 list-none" aria-label={t('spreadsheet.functions', 'Functions')}>
+                        {hints.map((fn) => (
+                            <li key={fn}>
+                                <button
+                                    type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(fn)}
+                                    className="px-2 py-0.5 rounded text-[11px] font-mono bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]"
+                                >
+                                    {fn}
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {typingFormula && locale === 'nl' && hints.length === 0 && (
+                    <p className="min-w-0 max-w-[45%] shrink truncate m-0 text-[11px] text-[var(--text-tertiary)]" title={separatorHint} data-testid="formula-bar-separator-hint">{separatorHint}</p>
+                )}
             </div>
-            {typingFormula && locale === 'nl' && (
-                <p className="px-3 pb-1.5 m-0 text-[11px] text-[var(--text-tertiary)]" data-testid="formula-bar-separator-hint">
-                    {t('doc_formulas.separator_hint', 'Use ; or , between arguments; function names are English (SUM, AVERAGE).')}
-                </p>
-            )}
-            {hints.length > 0 && (
-                <ul className="flex flex-wrap gap-1 px-3 pb-1.5 m-0 list-none" aria-label={t('spreadsheet.functions', 'Functions')}>
-                    {hints.map((fn) => (
-                        <li key={fn}>
-                            <button
-                                type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(fn)}
-                                className="px-2 py-0.5 rounded text-[11px] font-mono bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]"
-                            >
-                                {fn}
-                            </button>
-                        </li>
-                    ))}
-                </ul>
-            )}
         </div>
     );
 }

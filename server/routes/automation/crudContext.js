@@ -16,6 +16,8 @@
 // datatable usage index was written against no org (the INSERT's WHERE EXISTS
 // matched nothing) and its folders landed in the shared no-org bucket.
 const { resolveDatatablePrincipal } = require('../../auth/datatableAccess');
+const log = require('../../telemetry/log');
+const { isCoworkOwned } = require('../../stores/automationStore/personFacing.mts');
 const orgOf = async (req) => (await resolveDatatablePrincipal(req)).orgId;
 
 // The helpers save, activate and publish share live in automation/ so the
@@ -57,7 +59,45 @@ const automationAccess = makeAutomationAccess({ store: automationStore });
 // (the schemas themselves live with the routes that read them)
 const { worded } = require('../../core/http/schemaParts');
 
-module.exports = { orgOf, kbFindingsFor, imageModelsOf, automationAccess, worded };
+/**
+ * `managed: null | {solutionId, solutionName, stage, releaseSeq, devRef}` for
+ * an automation of a Solution stage (design 5.3); the builder shows it read-only
+ * and the client never derives it. The cached stage lookup answers the common
+ * case without a query. A failed read is null: it labels the builder, it
+ * decides nothing (the store refuses a managed write itself, 409 managed_part,
+ * which reaches the terminal handler because these routes do not catch it).
+ * @param {{ id: string, projectId?: string | null } | null} a
+ */
+async function managedOf(a) {
+    if (!a || !a.projectId) return null;
+    try {
+        if (!await require('../../stores/managedPartsDefault').managedInfo(a.projectId)) return null;
+        return await require('../../stores/solutionStageStore')
+            .managedPayloadFor({ projectId: a.projectId, kind: 'automation', entityId: a.id });
+    } catch (e) {
+        log.warn(`[automation] managed lookup failed for ${a.id}: ${/** @type {Error} */ (e).message}`);
+        return null;
+    }
+}
+
+/**
+ * The 404 GET /:id answers on the steps Cowork made for one of its items, or
+ * null for any other automation. Cowork and Automations are separate for the
+ * person: Studio opens no builder on those steps, and their owner is told which
+ * item holds them (`details.coworkItemId`); anyone else learns nothing more.
+ * @param {{ coworkScheduleId?: string | null }} a
+ * @param {{ role: string | null }} access
+ */
+function coworkOwnedAnswer(a, access) {
+    if (!isCoworkOwned(a)) return null;
+    return {
+        error: 'These are the steps of a Cowork task. Open the task to see or change them.',
+        code: 'automation_cowork_owned',
+        ...(access.role === 'owner' ? { details: { coworkItemId: a.coworkScheduleId } } : {}),
+    };
+}
+
+module.exports = { orgOf, kbFindingsFor, imageModelsOf, automationAccess, worded, managedOf, coworkOwnedAnswer };
 
 /**
  * One automation as the store hands it out (what getAutomation resolves with).

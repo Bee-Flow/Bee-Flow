@@ -10,11 +10,12 @@
  *   - For fixed steps: "Test, sends nothing" (reads real data, changes and sends nothing) and "Compare with last
  *     month" (no app at all, ./CoworkTaskReplay.tsx).
  */
-import { keptVerdict, testFailed } from './tryVerdict';
+import { keptVerdict, plainProblem, stoppedAt, testFailed } from './tryVerdict';
 import CoworkTestProgress from './CoworkTestProgress';
 import CoworkTaskFlow from './CoworkTaskFlow';
 import { Check, TriangleAlert } from 'lucide-react';
 import { triedLines } from '../coworkWiringModel';
+import { isTesting } from '@/api/coworkState';
 import { canTry } from '../coworkPlanModel';
 import { planMayDo, planSteps, runMayDo, runSteps, type MayDo, type TaskMode } from './coworkTaskModel';
 import CoworkEffectPreview from './CoworkEffectPreview';
@@ -44,24 +45,31 @@ function MayList({ may, t }: { may: MayDo; t: TranslateFn }) {
 }
 
 function leadOf(mode: TaskMode, agentName: string | null, t: TranslateFn): string {
-    if (mode === 'steps') return t('cowork_task.steps.lead_steps', 'Fixed steps, the same on every run, top to bottom.');
+    if (mode === 'steps') return t('cowork_task.steps.lead_same', 'The same steps on every run, from top to bottom.');
     if (mode === 'agent') return t('cowork_task.steps.lead_agent', "Your agent '{agent}' does this. This is what it did last time.", { agent: agentName ?? t('cowork_task.steps.an_agent', 'an agent') });
     return t('cowork_task.steps.lead_ai', 'Bee works out the steps on every run. This is what it did last time.');
 }
 
-interface Tested { line: string; ok: boolean; technical: string | null }
+interface Tested { line: string; ok: boolean; technical: string | null; why?: string }
 
-/** How it was tested: the test just made, else the last one the steps know of. */
-function testedOf(mode: TaskMode, plan: PlanState | undefined, tryOut: TryOut, t: TranslateFn): Tested | null {
+/** Where a test stopped, in a line that says the same right after it and any time later. */
+const stoppedLine = (test: PlanTryState | null, t: TranslateFn): string => {
+    const step = test ? stoppedAt(test)?.title : null;
+    return step
+        ? t('cowork_task.orb.test_failed_at', 'The test stopped at “{step}”. Nothing was changed or sent.', { step })
+        : t('cowork_task.steps.test_failed', 'The test stopped at a step. Nothing was changed or sent.');
+};
+
+/** How it was tested: the test just made (`here`, while nothing newer happened), else the last one the steps know of. */
+function testedOf({ mode, plan, tryOut, here: tryState = null, lastTest = null, t }: Pick<CoworkTaskStepsProps, 'mode' | 'plan' | 'tryOut' | 'here' | 'lastTest' | 't'>): Tested | null {
     if (mode !== 'steps' || tryOut.error) return null;
-    const tryState = tryOut.state;
     if (tryState?.done) {
         // The verdict is the server's once the plan is read again (./tryVerdict.ts).
         return testFailed(plan, tryState)
-            ? { line: t('cowork_task.steps.test_failed', 'The test stopped at a step. Nothing was changed or sent.'), ok: false, technical: tryState.error ?? keptVerdict(plan)?.problems[0] ?? null }
+            ? { line: stoppedLine(tryState, t), ok: false, why: plainProblem(keptVerdict(plan)), technical: tryState.error ?? keptVerdict(plan)?.problems[0] ?? null }
             : { line: t('cowork_task.steps.test_passed', 'Tested just now on your real data. Nothing was changed or sent.'), ok: true, technical: null };
     }
-    return lastTestOf(plan?.tried, !!plan?.upToDate, t);
+    return lastTestOf(plan?.tried, !!plan?.upToDate, lastTest, t);
 }
 
 /**
@@ -69,17 +77,18 @@ function testedOf(mode: TaskMode, plan: PlanState | undefined, tryOut: TryOut, t
  * field in backticks), so it goes under "Technical details"; the line itself is whole without it. `approved`: the
  * steps on screen are the approved ones, so nothing waits for an approval the test could hold back.
  */
-function lastTestOf(tried: PlanState['tried'], approved: boolean, t: TranslateFn): Tested | null {
+function lastTestOf(tried: PlanState['tried'], approved: boolean, test: PlanTryState | null, t: TranslateFn): Tested | null {
     const lines = triedLines(tried, t);
     if (!tried || !lines) return null;
     const technical = lines.problems.length > 0 ? lines.problems.join('\n') : null;
     if (lines.tone === 'ok') return { line: lines.line, ok: true, technical: null };
     if (!tried.current) return { line: t('cowork_task.steps.test_stale', 'The steps changed since their last test. Test them again before you approve them.'), ok: false, technical };
     if (tried.status === 'failed') {
-        const line = approved
-            ? t('cowork_task.steps.test_failed', 'The test stopped at a step. Nothing was changed or sent.')
+        const line = approved || test
+            ? stoppedLine(test, t)
             : t('cowork_task.steps.last_test_failed', 'The last test did not pass, so these steps cannot be approved yet. Nothing was changed or sent.');
-        return { line, ok: false, technical };
+        const raw = test ? stoppedAt(test)?.error : null;
+        return { line, ok: false, why: plainProblem(tried), technical: [technical, raw].filter(Boolean).join('\n') || null };
     }
     return { line: t('cowork_task.steps.not_tested', 'Not tested yet: the steps cannot run as they are.'), ok: false, technical };
 }
@@ -92,6 +101,7 @@ function TestedLine({ tested, t }: { tested: Tested; t: TranslateFn }) {
             <p className={`flex items-start gap-2 text-[14px] ${tested.ok ? 'text-[var(--success-ink)]' : 'text-[var(--warning-ink)]'}`}>
                 <Mark aria-hidden="true" size={16} className="mt-0.5 flex-shrink-0" /><span>{tested.line}</span>
             </p>
+            {tested.why && <p className="m-0 pl-6 text-[14px] text-[var(--text-primary)]" data-testid="cowork-task-tested-why">{tested.why}</p>}
             <TechnicalDetails text={tested.technical} t={t} />
         </div>
     );
@@ -111,6 +121,12 @@ interface CoworkTaskStepsProps {
     latestRun: CoworkRun | null;
     agentName: string | null;
     tryOut: TryOut;
+    /** The test this screen just made, while no run, other steps or approval came after it. */
+    here?: PlanTryState | null;
+    /** The last test of exactly these steps, where it can still be read. */
+    lastTest?: PlanTryState | null;
+    /** How many runs there are: without one there is nothing to compare with. */
+    runs?: number;
     /** Something is on the go: no new test now. */
     live: boolean;
     /** Someone else's task: the steps are shown, nothing is tested. */
@@ -121,18 +137,20 @@ interface CoworkTaskStepsProps {
     t: TranslateFn;
 }
 
-function TestAndCompare({ coworkId, plan, tryOut, live, titleOf, requested, t }: Pick<CoworkTaskStepsProps, 'requested' | 'coworkId' | 'tryOut' | 'live' | 't'> & { plan: PlanState; titleOf: (id: string) => string | null }) {
+function TestAndCompare({ coworkId, plan, tryOut, live, runs = 1, titleOf, requested, t }: Pick<CoworkTaskStepsProps, 'requested' | 'coworkId' | 'tryOut' | 'live' | 'runs' | 't'> & { plan: PlanState; titleOf: (id: string) => string | null }) {
     const { start, started, state, error } = useCoworkPlanReplay(coworkId);
     const comparing = start.isPending || (!!started && !state?.done && !error);
+    // Without a run there is nothing to compare with.
+    const comparable = requested ? requested === 'compare' : runs > 0;
     const test = <button type="button" className={BTN_QUIET} disabled={live || tryOut.starting || !canTry(plan)} onClick={tryOut.onStart}>{t('cowork_task.steps.test', 'Test, sends nothing')}</button>;
     const compare = <button type="button" className={BTN_QUIET} disabled={comparing} onClick={() => start.mutate()}>{t('cowork_task.steps.compare', 'Compare with last month')}</button>;
     return (
         <div className="flex flex-col gap-2">
             <div className={ROW_ACTIONS}>
                 {requested !== 'compare' && test}
-                {requested !== 'test' && compare}
+                {comparable && compare}
             </div>
-            {!requested && <p className={META}>{t('cowork_task.steps.both_safe', "Both are safe: a test reads real data but changes and sends nothing. A comparison runs today's steps on last month's runs and touches no app at all.")}</p>}
+            {!requested && comparable && <p className={META}>{t('cowork_task.steps.both_safe', "Both are safe: a test reads real data but changes and sends nothing. A comparison runs today's steps on last month's runs and touches no app at all.")}</p>}
             <Failure error={tryOut.error || error} t={t} />
             {state && <CoworkTaskReplay state={state} titleOf={titleOf} onClose={() => start.reset()} t={t} />}
         </div>
@@ -146,19 +164,29 @@ function NotebookRepair({ plan, live, onRebuild, t }: Pick<CoworkTaskStepsProps,
     </button>;
 }
 
-function testInProgress(tryOut: TryOut) {
-    return !tryOut.error && (tryOut.starting || (!!tryOut.state && !tryOut.state.done));
+function testInProgress(tryOut: TryOut, plan: PlanState | undefined) {
+    return !tryOut.error && (tryOut.starting || (!!tryOut.state && !tryOut.state.done) || isTesting(plan));
 }
 
-function RequestedOperation({ requested, plan, readOnly, tryOut, coworkId, live, t }: CoworkTaskStepsProps) {
+function TestRunning({ tryOut, plan, t }: Pick<CoworkTaskStepsProps, 'tryOut' | 'plan' | 't'>) {
+    return <CoworkTestProgress state={tryOut.state?.done ? null : tryOut.state} runOrder={plan?.draft?.view.runOrder} t={t} />;
+}
+
+/** What the test that was just made held back: what it would have changed or sent. */
+function HeldBack({ here, t }: Pick<CoworkTaskStepsProps, 'here' | 't'>) {
+    return here?.done ? <CoworkEffectPreview effects={here.steps.filter((s) => s.held && s.status !== 'not_reached')} t={t} /> : null;
+}
+
+function RequestedOperation(props: CoworkTaskStepsProps) {
+    const { requested, plan, readOnly, tryOut, here = null, coworkId, live, t } = props;
     if (!plan?.draft || readOnly) return <p role="status">{t('cowork_task.steps.needs_plan', 'This requires an assignment with fixed steps.')}</p>;
-    if (requested === 'test' && testInProgress(tryOut)) return <CoworkTestProgress state={tryOut.state} runOrder={plan.draft.view.runOrder} t={t}/>;
+    if (requested === 'test' && testInProgress(tryOut, plan)) return <TestRunning tryOut={tryOut} plan={plan} t={t} />;
     if (requested === 'test' && !canTry(plan)) return <p role="status">{plan.draft.findings[0]?.message ?? t('cowork_task.steps.not_tested', 'Not tested yet: the steps cannot run as they are.')}</p>;
-    const tested = requested === 'test' ? testedOf('steps', plan, tryOut, t) : null;
+    const tested = requested === 'test' ? testedOf({ ...props, mode: 'steps' }) : null;
     const steps = planSteps(plan, t);
     return <div className="grid gap-3">
         {tested && <TestedLine tested={tested} t={t}/>}
-        {requested === 'test' && tryOut.state?.done && <CoworkEffectPreview effects={tryOut.state.steps.filter(s => s.held && s.status !== 'not_reached')} t={t} />}
+        {requested === 'test' && <HeldBack here={here} t={t} />}
         <TestAndCompare requested={requested} plan={plan} coworkId={coworkId} live={live} tryOut={tryOut} titleOf={id => steps.find(step => id === step.id)?.title ?? null} t={t}/>
     </div>;
 }
@@ -167,12 +195,13 @@ export default function CoworkTaskSteps(props: CoworkTaskStepsProps) {
     return props.requested ? <RequestedOperation {...props}/> : <TaskStepsOverview {...props}/>;
 }
 
-function TaskStepsOverview({ coworkId, mode, plan, latestRun, agentName, tryOut, live, readOnly, controlsOnly, onRebuild, t }: CoworkTaskStepsProps) {
+function TaskStepsOverview(props: CoworkTaskStepsProps) {
+    const { coworkId, mode, plan, latestRun, agentName, tryOut, here = null, runs, live, readOnly, controlsOnly, onRebuild, t } = props;
     const fixed = mode === 'steps' && !!plan;
     const steps = fixed ? planSteps(plan, t) : runSteps(latestRun, t);
     const may = fixed ? planMayDo(plan, t) : runMayDo(steps);
-    if (testInProgress(tryOut)) return <CoworkTestProgress state={tryOut.state} runOrder={plan?.draft?.view.runOrder} t={t} />;
-    const tested = testedOf(mode, plan, tryOut, t);
+    if (testInProgress(tryOut, plan)) return <TestRunning tryOut={tryOut} plan={plan} t={t} />;
+    const tested = testedOf(props);
     const titleOf = (id: string) => steps.find((s) => s.id === id)?.title ?? null;
     return (
         <div className="flex flex-col gap-3" data-testid="cowork-task-steps">
@@ -180,9 +209,9 @@ function TaskStepsOverview({ coworkId, mode, plan, latestRun, agentName, tryOut,
             {steps.length ? <CoworkTaskFlow steps={steps} t={t} /> : <p className={META}>{t('cowork_task.steps.none_yet', 'It has not run yet. After its first run you see here what it did.')}</p>}</>}
             <NotebookRepair plan={plan} live={live} onRebuild={onRebuild} t={t} />
             {tested && <TestedLine tested={tested} t={t} />}
-            {tryOut.state?.done && <CoworkEffectPreview effects={tryOut.state.steps.filter((s) => s.held && s.status !== 'not_reached')} t={t} />}
+            <HeldBack here={here} t={t} />
             <MayList may={may} t={t} />
-            {fixed && !readOnly && <TestAndCompare coworkId={coworkId} plan={plan} tryOut={tryOut} live={live} titleOf={titleOf} t={t} />}
+            {fixed && !readOnly && <TestAndCompare coworkId={coworkId} plan={plan} tryOut={tryOut} live={live} runs={runs} titleOf={titleOf} t={t} />}
         </div>
     );
 }

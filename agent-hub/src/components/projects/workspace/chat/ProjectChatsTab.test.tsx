@@ -201,12 +201,61 @@ it('cancelling the question changes nothing', async () => {
     expect(server.called('POST', `${BASE}/threads`)).toHaveLength(0);
 });
 
+async function openMenu(user: ReturnType<typeof userEvent.setup>, id: string) {
+    const li = (await screen.findByTestId(`chat-row-${id}`)).closest('li') as HTMLElement;
+    await user.click(within(li).getByRole('button', { name: 'More' }));
+}
+
+it('a team chat is renamed and archived from its row; only who started it, or the owner, can delete it', async () => {
+    const user = userEvent.setup();
+    server.on('PATCH', `${BASE}/chats/c1`, ({ body }) => ({ chat: teamChat({ id: 'c1', ...(body as object) }) }));
+    renderTab();
+    await openMenu(user, 'c1');
+    expect(screen.queryByRole('menuitem', { name: 'Delete chat' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Rename' }));
+    const name = await screen.findByRole('textbox', { name: 'Name' });
+    await user.clear(name);
+    await user.type(name, 'Launch{Enter}');
+    await waitFor(() => expect(server.called('PATCH', `${BASE}/chats/c1`)[0]?.body).toEqual({ title: 'Launch' }));
+    await openMenu(user, 'c1');
+    await user.click(screen.getByRole('menuitem', { name: 'Archive' }));
+    await waitFor(() => expect(server.called('PATCH', `${BASE}/chats/c1`)[1]?.body).toEqual({ archived: true }));
+});
+
+it('a private chat of mine is renamed, moved out of the project and deleted from its row', async () => {
+    const user = userEvent.setup();
+    server.on('PATCH', '/ai/direct/conversations/d1', { ok: true }).on('PUT', `${BASE}/conversations`, { ok: true }).on('DELETE', '/ai/direct/conversations/d1', { ok: true });
+    renderTab();
+    await openMenu(user, 'd1');
+    await user.click(screen.getByRole('menuitem', { name: 'Rename' }));
+    await user.type(await screen.findByRole('textbox', { name: 'Name' }), ' v2{Enter}');
+    await waitFor(() => expect(server.called('PATCH', '/ai/direct/conversations/d1')[0]?.body).toEqual({ title: 'Private draft v2' }));
+    await openMenu(user, 'd1');
+    await user.click(screen.getByRole('menuitem', { name: 'Move out of the project' }));
+    await waitFor(() => expect(server.called('PUT', `${BASE}/conversations`)[0]?.body).toEqual({ unassign: [{ id: 'd1', type: 'direct' }] }));
+    await openMenu(user, 'd1');
+    await user.click(screen.getByRole('menuitem', { name: 'Delete chat' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(server.called('DELETE', '/ai/direct/conversations/d1')).toHaveLength(1));
+});
+
+it('shows a chat nobody named as untitled, and a preview without its markdown', async () => {
+    server.on('GET', `${BASE}/my-chats`, { chats: [{ id: 'd2', type: 'direct', title: 'New Chat', shared: false, updatedAt: recent(20) }] });
+    server.on('GET', `${BASE}/chats`, { chats: [teamChat({ id: 'c1', title: 'Kick-off', lastMessage: { authorKind: 'assistant', authorUserId: null, excerpt: '**Yes**, see `the terms`' } })], role: 'editor' });
+    renderTab();
+    expect(await screen.findByTestId('chat-row-d2')).toHaveTextContent('Untitled chat');
+    expect(await screen.findByTestId('chat-row-c1')).toHaveTextContent('Bee: Yes, see the terms');
+});
+
 it('a viewer can read and open, but gets no New chat and no way to change who reads a chat', async () => {
     const user = userEvent.setup();
     const props = renderTab({ role: 'viewer' });
     await screen.findByText('Kick-off');
     expect(screen.queryByRole('button', { name: 'New chat' })).not.toBeInTheDocument();
-    expect(within((await screen.findByTestId('chat-row-d1')).closest('li') as HTMLElement).queryByRole('button', { name: 'More' })).not.toBeInTheDocument();
+    expect(within((await screen.findByTestId('chat-row-c1')).closest('li') as HTMLElement).queryByRole('button', { name: 'More' })).not.toBeInTheDocument();
+    await openMenu(user, 'd1');
+    expect(screen.queryByRole('menuitem', { name: 'Make team chat' })).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
     await user.click(screen.getByTestId('chat-row-t1'));
     expect(props.onOpenThread).toHaveBeenCalledWith({ id: 't1', type: 'direct', agentId: null });
     await user.click(screen.getByTestId('chat-row-c1'));

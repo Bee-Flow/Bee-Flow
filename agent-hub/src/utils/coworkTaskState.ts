@@ -17,6 +17,14 @@ export function dueOnce(item: ClockItem, now = Date.now()): boolean {
         && !item.repeatInterval && !item.daysOfWeek?.length && Date.parse(item.nextRunAt ?? '') <= now;
 }
 
+/** A one-off on the clock that has had its run and has no new time: nothing is left to pause. */
+export function oneOffRan(item: Pick<CoworkItem, 'repeatInterval' | 'daysOfWeek' | 'triggerKind' | 'lastRunAt' | 'nextRunAt'>): boolean {
+    const ran = Date.parse(item.lastRunAt ?? '');
+    const next = Date.parse(item.nextRunAt ?? '');
+    return (!item.triggerKind || item.triggerKind === 'schedule') && !item.repeatInterval && !item.daysOfWeek?.length
+        && Number.isFinite(ran) && !(next > ran);
+}
+
 /** The first run of an active one-off whose planned time has arrived. */
 export function dueFirstRun(item: ClockItem & Pick<CoworkItem, 'lastRunAt' | 'runCount'>): boolean {
     return !item.lastRunAt && !item.runCount && dueOnce(item);

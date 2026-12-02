@@ -71,6 +71,8 @@ function resolveTasksDeps(deps) {
             const note = await require('../../stores/transcriptionStore').getTranscription(meetingId, userIdOf(req), await resolveAccessContext(req));
             return note && note.projectId === project.id ? note : null;
         }),
+        // Who is on the project (owner, members, group members), or null when unknown.
+        listAudience: deps.listAudience || ((project) => require('../../projects/chatAudience').listProjectAudience(project)),
         listPeople: deps.listPeople || listProjectPeople,
         emit: deps.emit
             || ((/** @type {string} */ projectId, /** @type {{ kind?: string; actorId?: string | null; targetType?: string | null; targetId?: string | null; payload?: object; }} */ event) => require('../../core/projectFeed').emitProjectEvent(projectId, event, { label: 'ProjectTasks' })),

@@ -7,6 +7,7 @@
 import type { ChatSignalsTurnSurface } from './turnEndpoint';
 import type { TurnIncognito } from './turnRequest';
 import type { ChatMessage } from './types';
+import type { QuestionKeeper } from '../../utils/questionKeeper';
 import type { MemoryLock } from '../../utils/memoryMode';
 
 /** The agent answering, as the page hands it over. */
@@ -106,4 +107,6 @@ export interface UseChatEngineOptions {
      * messages live in this hook's state only.
      */
     incognito?: TurnIncognito | null;
+    /** Where the question waits until its answer is stored; the app's own chats share one place. */
+    questionKeeper?: QuestionKeeper;
 }

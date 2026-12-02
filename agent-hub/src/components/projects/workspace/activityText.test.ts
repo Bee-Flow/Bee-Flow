@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import type { ProjectActivityItem } from '@/api/queries/projects';
-import { activityCategory, changeMeta, describeActivity, isContentChange, type ActivityNames } from './activityText';
+import { activityCategory, changeMeta, describeActivity, isContentChange, type ActivityEntry, type ActivityNames } from './activityText';
 
 // The English fallback, interpolated: what t() renders before the catalogue loads.
 const t = (_key: string, fallback: string, params?: Record<string, unknown>) =>
@@ -13,7 +12,7 @@ const names: ActivityNames = {
     currentUserId: 'me',
 };
 
-const item = (action: string, over: Partial<ProjectActivityItem> = {}): ProjectActivityItem => ({
+const item = (action: string, over: Partial<ActivityEntry> = {}): ActivityEntry => ({
     id: 'a1', action, actorId: 'u1', createdAt: '2026-09-01T10:00:00Z', ...over,
 });
 
@@ -37,7 +36,12 @@ describe('describeActivity', () => {
         ['chat.created', { targetType: 'project_chat', targetId: 'c1', details: { targetType: 'project_chat', targetId: 'c1' } }, 'Ada started a team chat'],
         ['chat.deleted', { targetType: 'project_chat', targetId: 'c1' }, 'Ada deleted a team chat'],
         ['kind_set', { details: { kind: 'solution' } }, 'Ada marked this as a Studio Solution'],
-        ['thread_shared', {}, 'Ada shared an AI chat with the project'],
+        ['thread_shared', {}, 'Ada shared a chat with Bee with the project'],
+        ['thread_shared', { title: 'Pricing' }, 'Ada shared the chat “Pricing” with the project'],
+        ['task.created', { targetType: 'project_task', targetId: 't1' }, 'Ada added a task'],
+        ['task.created', { targetType: 'project_task', targetId: 't1', title: 'Order keys' }, 'Ada added the task “Order keys”'],
+        ['comment.thread.created', { details: { itemType: 'task' } }, 'Ada commented on a task'],
+        ['comment.thread.created', { title: 'Order keys', details: { itemType: 'task' } }, 'Ada commented on “Order keys”'],
         ['kind_set', { details: { kind: 'workspace' } }, 'Ada kept this as a project'],
         ['automation.run.failed', { details: { automationTitle: 'Nightly sync' } }, 'Nightly sync failed'],
         ['approval.requested', { actorId: undefined }, 'An approval was requested'],
@@ -48,7 +52,7 @@ describe('describeActivity', () => {
         ['project_restored', {}, 'Ada restored the project from the archive'],
         ['stage_created', { targetType: 'project', targetId: 'p2', details: { stage: 'test' } }, 'Ada added a stage to this Solution'],
         ['stage_paused', {}, 'Ada paused the automations of a stage'],
-    ] as Array<[string, Partial<ProjectActivityItem>, string]>)('%s → %s', (action, over, expected) => {
+    ] as Array<[string, Partial<ActivityEntry>, string]>)('%s → %s', (action, over, expected) => {
         expect(describeActivity(item(action, over), names, t)).toBe(expected);
     });
 
@@ -62,7 +66,7 @@ describe('describeActivity', () => {
         expect(describeActivity(item('kb_added', { actorId: 'left-long-ago' }), loaded, t)).toBe('A former member linked a knowledge base');
         expect(describeActivity(item('member_removed', { targetType: 'user', targetId: 'gone' }), loaded, t)).toBe('Ada removed a former member');
         // No actor at all (the system) and a member list that has not loaded keep the plain wording.
-        expect(describeActivity(item('content.edited', { actorId: undefined, actorKind: 'system', targetType: 'document' } as Partial<ProjectActivityItem>), loaded, t)).toBe('Someone edited a document');
+        expect(describeActivity(item('content.edited', { actorId: undefined, actorKind: 'system', targetType: 'document' } as Partial<ActivityEntry>), loaded, t)).toBe('Someone edited a document');
         expect(describeActivity(item('kb_added', { actorId: 'left-long-ago' }), names, t)).toBe('Someone linked a knowledge base');
     });
 
@@ -88,7 +92,7 @@ describe('describeActivity — content changes', () => {
         ['doc.restored', { details: { itemType: 'document' } }, 'Ada restored an earlier version of a document'],
         ['content.edited', { actorId: undefined, actorKind: 'system', targetType: 'document' }, 'Someone edited a document'],
     ] as Array<[string, Record<string, unknown>, string]>)('%s → %s', (action, over, expected) => {
-        expect(describeActivity(item(action, over as Partial<ProjectActivityItem>), names, t)).toBe(expected);
+        expect(describeActivity(item(action, over as Partial<ActivityEntry>), names, t)).toBe(expected);
     });
 
     it('adds counts to an editing session, and nothing to other entries', () => {
@@ -122,7 +126,7 @@ describe('describeActivity — comments', () => {
         ['comment.mention', { details: { targetType: 'notebook', mentionedUserIds: ['u2'] } }, 'Ada mentioned someone in a comment on a notebook'],
         ['comment.thread.created', { details: {} }, 'Ada commented on an item'],
     ] as Array<[string, Record<string, unknown>, string]>)('%s → %s', (action, over, expected) => {
-        expect(describeActivity(item(action, over as Partial<ProjectActivityItem>), names, t)).toBe(expected);
+        expect(describeActivity(item(action, over as Partial<ActivityEntry>), names, t)).toBe(expected);
     });
 
     it('files comments under content, and not as changes to the content itself', () => {

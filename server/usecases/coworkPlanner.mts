@@ -3,9 +3,9 @@
  * (routes/coworkPlanRoutes.js, which checked the item is the caller's).
  *
  * A model drafts the plan with the automation builder's own tools (the flowlet agent's loop,
- * automation/flowletAgent.js, on the root graph instead of one sub-flow), so the result is an ordinary automation of
- * the owner's: validated like one, stored like one, and open in Studio for anyone who wants to refine it by hand.
- * The item then names it as its plan. Nothing is approved here, and nothing runs: making a plan reads no data and
+ * automation/flowletAgent.js, on the root graph instead of one sub-flow), so the result is an automation: validated
+ * like one and stored like one, as the item's own (`cowork_schedule_id`, stores/automationStore/personFacing.mts). It
+ * is Cowork's, not among the owner's automations, and it goes when the item goes. The item then names it as its plan. Nothing is approved here, and nothing runs: making a plan reads no data and
  * calls no app. The model sees the brief, the names of the owner's connected apps and their inputs, and the reports
  * about its own draft.
  *
@@ -30,10 +30,14 @@ import { createRequire } from 'node:module';
 import { asStartedBy } from '../core/cowork/startKinds.mts';
 import { briefForPlanner } from '../core/cowork/taskSetup.mts';
 import type { TaskSetup } from '../stores/coworkSetup.mts';
+import type { AttachOptions } from '../stores/coworkPlans.mts';
+import { briefHashOf } from '../core/cowork/plan/planBrief.mts';
+import { untriedRecord } from './coworkPlanTryOut.mts';
 import type { Definition, PlanFinding } from '../core/cowork/plan/planTypes.mts';
 import { checkPlan } from '../core/cowork/plan/planChecks.mts';
 import { draftFindings, refFindings } from './coworkPlanRefs.mts';
 import { tryAndRepair, type TriedPlan, type TryProgress, type TryRoundDeps } from './coworkPlannerTry.mts';
+import type { PlanTryRecord } from '../stores/coworkPlanTries.mts';
 import type { SourceRow } from '../core/cowork/plan/planSource.mts';
 import { toolLookups } from '../core/cowork/plan/planLookups.mts';
 import { planViewOf } from '../core/cowork/plan/planView.mts';
@@ -59,14 +63,14 @@ export const PLANNER_MAX_MS = 180_000;
 interface Item { modelTier?: string | null; id: string; userId: string; title?: string | null; prompt?: string | null; triggerKind?: string | null; planAutomationId?: string | null; monthlyBudget?: number | null; enabledApps?: string[] | null; setup?: Pick<TaskSetup, 'sendsTo'> | null }
 
 export interface PlannerDeps extends LoopDeps {
-    store: { attachPlanAutomation: (scheduleId: string, automationId: string, opts?: { onlyIfNone?: boolean; replaceId?: string }) => Promise<boolean> };
+    store: { attachPlanAutomation: (scheduleId: string, automationId: string, opts?: AttachOptions) => Promise<boolean> };
     ownerRefusal: (owner: { userId: string; organizationId?: string | null }) => Promise<'inactive' | 'not_entitled' | null>;
     /** The model the planner thinks with, or null when the workspace has none. */
     resolveModel: (who: { modelTier?: string | null; userOrgId: string | null; userId: string }) => Promise<string | null>;
     /** The owner's licence covers a step that waits for a decision (core/cowork/plan/planLicence.mts). */
     mayAsk: MayAsk;
     /** The try-out of every draft (./coworkPlannerTry.mts); without it the draft is not tried. */
-    tries?: Pick<TryRoundDeps, 'tryOut' | 'getAutomation' | 'spendLeft' | 'recordTry'>;
+    tries?: Pick<TryRoundDeps, 'tryOut' | 'getAutomation' | 'spendLeft'> & { recordTry: (scheduleId: string, record: PlanTryRecord, jobId?: string | null) => Promise<void> };
     /**
      * Cowork's own fix of the wiring of a draft it could not try because of it (./coworkPlanWiringRepair.mts): fixed,
      * stored, tried. Without it a miswired draft stays as the model left it.
@@ -102,7 +106,7 @@ export function plannerDeps(): PlannerDeps {
             tryOut: (input) => (nodeRequire('./coworkPlanTryOut.mts') as typeof import('./coworkPlanTryOut.mts')).tryDefinition(input),
             getAutomation: (id) => (nodeRequire('../stores/automationStore') as { getAutomation: (id: string) => Promise<SourceRow | null> }).getAutomation(id),
             spendLeft: (item) => (nodeRequire('../core/cowork/spendGate.mts') as typeof import('../core/cowork/spendGate.mts')).assertSpendLeft(item),
-            recordTry: (id, record) => (nodeRequire('./coworkPlanTryOut.mts') as typeof import('./coworkPlanTryOut.mts')).planTries().setPlanTry(id, record),
+            recordTry: (id, record, jobId) => (nodeRequire('./coworkPlanTryOut.mts') as typeof import('./coworkPlanTryOut.mts')).planTries().setPlanTry(id, record, { jobId }),
         },
         repairWiring: (item) => (nodeRequire('./coworkPlanWiringRepair.mts') as typeof import('./coworkPlanWiringRepair.mts')).repairQuietly(item),
     };
@@ -123,6 +127,12 @@ export interface MakeInput {
     onProgress?: (progress: PlannerProgress) => void;
     /** What the item's past runs did (usecases/coworkRoutine.mts): "make it routine". */
     hints?: string | null;
+    /** The making this is (./coworkPlanJob.mts): one that was stopped or taken over changes the item no more. */
+    jobId?: string | null;
+    /** The steps are stored and named as the item's plan. */
+    onAttached?: (automationId: string) => void;
+    /** The automation run of a try-out, as soon as it exists. */
+    onTryId?: (tryId: string) => void;
 }
 
 export interface MadePlan {
@@ -167,19 +177,26 @@ export async function readyToPlan({ item, userOrgId = null, replaceId }: Pick<Ma
     return { brief, modelId };
 }
 
-/** Store the draft as an automation of its owner's and name it as the item's plan; answers the automation's id. */
-async function storeAsPlan(item: Item, draft: DraftWrap, deps: PlannerDeps, replaceId?: string): Promise<string> {
+/** Store the draft as the item's own automation and name it as the item's plan; answers the automation's id. */
+async function storeAsPlan(item: Item, draft: DraftWrap, deps: PlannerDeps, { replaceId, jobId = null }: Pick<MakeInput, 'replaceId' | 'jobId'>): Promise<string> {
     const stored = await deps.builder.persistDraft(draft, { finalize: true });
     const automationId = stored?.id ?? draft.automationId;
     if (!automationId || stored?.error) throw new Error(`the planner could not store its draft: ${stored?.error ?? 'no automation id'}`);
     // Only onto an item that still has no plan: a second making at the same time does not replace the first.
-    if (!(await deps.store.attachPlanAutomation(item.id, automationId, replaceId ? { replaceId } : { onlyIfNone: true }))) {
-        throw new HttpError(409, 'cowork_plan_refused', 'This item got a plan while this one was being made. The new draft is kept among your automations.');
+    // Named together with what it was made from and that its test is still to come: cut off here, it cannot be approved.
+    const made: AttachOptions = { briefHash: briefHashOf(item), jobId, ...(deps.tries ? { tryRecord: { ...untriedRecord(automationId, draft.def, [], { required: true, rounds: 0 }), status: 'running' } } : {}) };
+    if (!(await deps.store.attachPlanAutomation(item.id, automationId, replaceId ? { ...made, replaceId } : { ...made, onlyIfNone: true }))) {
+        throw new HttpError(409, 'cowork_plan_refused', 'This item got a plan while this one was being made. Open the task again.');
     }
     return automationId;
 }
 
-/** Make the plan of an item from its brief, store it as an automation of its owner's, and name it as the item's plan. */
+/** What the try-outs need, each record kept only while this making is the item's running one. */
+const triesOf = (deps: PlannerDeps, tries: NonNullable<PlannerDeps['tries']>, jobId: string | null): TryRoundDeps => ({
+    ...deps, ...tries, recordTry: (id, record) => tries.recordTry(id, record, jobId),
+});
+
+/** Make the plan of an item from its brief, store it as the item's own automation, and name it as the item's plan. */
 export async function makePlan(input: MakeInput, deps: PlannerDeps = plannerDeps()): Promise<MadePlan> {
     const { item } = input;
     const userOrgId = input.userOrgId ?? null;
@@ -193,7 +210,7 @@ export async function makePlan(input: MakeInput, deps: PlannerDeps = plannerDeps
     const draft = await newDraft({
         userId: item.userId, userOrgId, catalog,
         // Its own prefix, so a plan Cowork drafted is recognisable next to the builder's `bs_` sessions.
-        sessionId: `cw_${item.id}_${deps.now().toString(36)}`,
+        sessionId: `cw_${item.id}_${deps.now().toString(36)}`, itemId: item.id,
         title: item.title || 'Cowork plan', description: 'Drafted by Cowork from the brief of this item.',
     }, deps);
     // What Cowork would not run, the licence included: what is returned and what stops a try-out. The model is also told
@@ -216,15 +233,30 @@ export async function makePlan(input: MakeInput, deps: PlannerDeps = plannerDeps
 
     const steps = planViewOf(draft.def, deps.lookups).steps;
     if (steps.length === 0) {
-        throw new HttpError(422, 'cowork_planner_empty', loop.summary ? `No plan could be made for this brief. ${loop.summary}` : 'No plan could be made for this brief. Try describing the work step by step.');
+        throw emptyPlanError(item.id, loop.summary);
     }
     input.onProgress?.({ phase: 'saving' });
-    const automationId = await storeAsPlan(item, draft, deps, input.replaceId);
+    const automationId = await storeAsPlan(item, draft, deps, input);
+    input.onAttached?.(automationId);
     log.info(`[CoworkPlanner] ${item.id}: drafted ${steps.length} step(s) in ${loop.rounds} round(s) as automation ${automationId}`);
-    const tried = deps.tries ? await tryAndRepair({ item, draft, automationId, loop: spec, blockingOf, signal: input.signal, onProgress: input.onProgress }, { ...deps, ...deps.tries }) : undefined;
+    const tried = deps.tries ? await tryAndRepair({ item, draft, automationId, loop: spec, blockingOf, signal: input.signal, onProgress: input.onProgress, onTryId: input.onTryId }, triesOf(deps, deps.tries, input.jobId ?? null)) : undefined;
     if (tried) log.info(`[CoworkPlanner] ${item.id}: ${tried.status} after ${tried.rounds} try-out(s)`);
     const outcome = await afterTries({ ...item, planAutomationId: automationId }, await blockingOf(draft.def), tried, deps);
     return { automationId, summary: loop.summary, rounds: loop.rounds, ...outcome };
+}
+
+/** The model's reason for making no plan, when it is a short sentence a person can read; raw output (markup, JSON, ids) is not. */
+function plainReason(summary: string | null | undefined): string | null {
+    const text = (summary ?? '').trim();
+    if (!text || text.length > 300 || /[{}<>`\[\]]|\bdt_|\n\s*\n/.test(text)) return null;
+    return text;
+}
+
+/** No plan came out: the model's reason when a person can read it; raw output only goes to the log. */
+function emptyPlanError(itemId: string, summary: string | null | undefined) {
+    const reason = plainReason(summary);
+    if (summary && !reason) log.info(`[CoworkPlanner] ${itemId}: no plan; the model's answer was not a reason to show`);
+    return new HttpError(422, 'cowork_planner_empty', reason ? `No plan could be made for this brief. ${reason}` : 'No plan could be made for this brief. Try describing the work step by step.');
 }
 
 /**

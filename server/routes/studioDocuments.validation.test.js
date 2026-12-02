@@ -31,7 +31,7 @@ const { db, api } = h.routeUnderTest(test, '/api/studio-documents', () => requir
 test('a list filter the library does not have is refused, not dropped', async () => {
     h.assertRefused(assert, await api.call('GET', '/api/studio-documents?docType=invoce'), 'query.docType', /document type/);
     h.assertRefused(assert, await api.call('GET', '/api/studio-documents?limit=abc'), 'query.limit', /whole number/);
-    h.assertRefused(assert, await api.call('GET', '/api/studio-documents?sort=newest'), 'query.sort', /updated or name/);
+    h.assertRefused(assert, await api.call('GET', '/api/studio-documents?sort=newest'), 'query.sort', /updated, oldest, created or name/);
     h.assertRefused(assert, await api.call('GET', '/api/studio-documents?archived=yes'), 'query.archived', /archived/);
     h.assertRefused(assert, await api.call('GET', '/api/studio-documents?knd=section'), 'query', /"knd"/);
     h.assertRefused(assert, await api.call('GET', '/api/studio-documents?visibility=public'), 'query.visibility', /restricted or organisation/);
@@ -72,7 +72,7 @@ test('a valid list reaches the store and answers as before', async () => {
     // `notebooks` / `spreadsheets`: whether this reader may have them. Notebooks
     // stay behind the beta switch, which no session passes here; spreadsheets
     // left the beta (#164) and only need the module and the licence feature.
-    assert.deepStrictEqual(res.body, { documents: [], total: 0, people: {}, notebooks: false, spreadsheets: true });
+    assert.deepStrictEqual(res.body, { documents: [], total: 0, people: {}, notebooks: false, spreadsheets: true, categories: [] });
     // The session's user, in the organisation the list scopes to.
     await insertRow(pg, 'users', { id: 'u1', username: 'u1', organizationId: 'org1' });
     await insertRow(pg, 'studio_documents', { id: 'tpl-1', user_id: 'u1', organization_id: 'org1', name: 'Mine', kind: 'template', doc_type: 'page', archived: false });

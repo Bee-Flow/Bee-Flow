@@ -88,12 +88,10 @@ interface AskMeProps {
     coworkId: string;
     mode: TaskMode;
     hasApprovedSteps: boolean;
-    /** It can reach other people; else there is no message of someone else's to show first. */
-    othersReached: boolean;
     t: TranslateFn;
 }
 
-function AskMe({ coworkId, mode, hasApprovedSteps, othersReached, t }: AskMeProps) {
+function AskMe({ coworkId, mode, hasApprovedSteps, t }: AskMeProps) {
     const { query, choose } = useCoworkIndependence(coworkId, true);
     const state = query.data;
     const now = askLevelOf(state);
@@ -103,7 +101,6 @@ function AskMe({ coworkId, mode, hasApprovedSteps, othersReached, t }: AskMeProp
         <div className={PART} role="radiogroup" aria-labelledby={`${name}-h`} data-testid="cowork-task-ask">
             <span id={`${name}-h`} className={PART_H}>{t('cowork_task.ask.heading', 'Ask me')}</span>
             {waits && <p className={META} data-testid="cowork-task-ask-why">{waits}</p>}
-            {!waits && !othersReached && <p className={META} data-testid="cowork-task-ask-why">{t('cowork_task.ask.only_you', 'It sends only to you, so there is no message to someone else to show you first.')}</p>}
             {ASK_LEVELS.map((level) => {
                 const why = state ? closedWhy(level, state, t) : null;
                 return (
@@ -124,11 +121,13 @@ function AskMe({ coworkId, mode, hasApprovedSteps, othersReached, t }: AskMeProp
 
 interface TaskSetSendsToProps extends AskMeProps {
     onEdit?: () => void;
+    /** It changes something or sends to somebody else: there is something to ask about first. */
+    asks: boolean;
     /** Who receives what it sends, in words; empty when it sends nothing. */
     recipients: string[];
 }
 
-export default function TaskSetSendsTo({ recipients, onEdit, ...ask }: TaskSetSendsToProps) {
+export default function TaskSetSendsTo({ recipients, onEdit, asks, ...ask }: TaskSetSendsToProps) {
     const { coworkId, hasApprovedSteps, t } = ask;
     const level = askLevelOf(useCoworkIndependence(coworkId, true).query.data);
     return (
@@ -140,7 +139,8 @@ export default function TaskSetSendsTo({ recipients, onEdit, ...ask }: TaskSetSe
                     : <p>{t('cowork_task.sends.nobody', 'Nobody: it sends nothing')}</p>}
                 {onEdit ? <button type="button" className="self-start underline" onClick={onEdit}>{t('cowork_task.orb.recipient', 'Change recipient')}</button> : <p className={META}>{t('cowork_task.sends.change_hint', 'To send it to someone else, say so in the sentence under What.')}</p>}
             </div>
-            <AskMe {...ask} />
+            {/* It only reads and tells its owner: there is nothing to ask them about first. */}
+            {asks && <AskMe {...ask} />}
             {hasApprovedSteps && <Trust coworkId={coworkId} ask={level !== 'on_its_own'} t={t} />}
         </>
     );

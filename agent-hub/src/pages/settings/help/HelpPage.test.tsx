@@ -6,7 +6,7 @@ import { withQueryClient } from '@/test/queryWrapper';
 import HelpPage from './HelpPage';
 
 // Help, a page of its own: the organisation's contact, or "Report a problem"
-// in that place when none is named; Learn; the Bee Flow support inbox on
+// in that place when none is named; no Learning Center (it is behind More); the Bee Flow support inbox on
 // cloud only; shortcuts; the version. The network is the seam.
 const serve = (contact: string | null) => {
     const api = makeFakeApi({
@@ -19,7 +19,7 @@ const serve = (contact: string | null) => {
 };
 
 const page = (over: Partial<React.ComponentProps<typeof HelpPage>> = {}) => (
-    <HelpPage isSelfHosted canEditContact={false} showLearn={false} onOpenLearn={vi.fn()} {...over} />
+    <HelpPage isSelfHosted canEditContact={false} {...over} />
 );
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -41,6 +41,19 @@ describe('HelpPage', () => {
         expect(await screen.findByRole('dialog')).toBeInTheDocument();
     });
 
+    it('heads that place with what it is for: not the organisation, which named nobody', async () => {
+        serve(null);
+        render(withQueryClient(page()));
+        expect(await screen.findByRole('heading', { name: 'Something not working?' })).toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: 'Ask your organisation' })).toBeNull();
+    });
+
+    it('lists the shortcuts a member can use', async () => {
+        serve('IT desk');
+        render(withQueryClient(page()));
+        expect(screen.getAllByRole('term').map((el) => el.textContent)).toEqual(['Ctrl K', 'Ctrl Enter', 'Ctrl S', 'Esc']);
+    });
+
     it('lets an organisation admin set the contact', async () => {
         const api = serve(null);
         const user = userEvent.setup();
@@ -52,15 +65,12 @@ describe('HelpPage', () => {
         expect(await screen.findByText('Ask Sam, ext. 12', { selector: '[data-testid="help-contact"]' })).toBeInTheDocument();
     });
 
-    it('opens Learn from its block, only where Learn opens', async () => {
+    it('has no Learning Center block: that is behind More', async () => {
         serve('IT desk');
-        const onOpenLearn = vi.fn();
-        const user = userEvent.setup();
-        const { rerender } = render(withQueryClient(page({ showLearn: false, onOpenLearn })));
+        render(withQueryClient(page()));
+        expect(await screen.findByTestId('help-contact')).toBeInTheDocument();
         expect(screen.queryByTestId('help-open-learning')).toBeNull();
-        rerender(withQueryClient(page({ showLearn: true, onOpenLearn })));
-        await user.click(screen.getByRole('button', { name: 'Open Learn' }));
-        expect(onOpenLearn).toHaveBeenCalledTimes(1);
+        expect(screen.queryByText('Learning Center')).toBeNull();
     });
 
     it('shows the Bee Flow support inbox on cloud only, and the shortcuts and version everywhere', async () => {

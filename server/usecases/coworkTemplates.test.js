@@ -145,7 +145,7 @@ test('using a template makes a paused item with an unapproved plan of the caller
     assert.deepStrictEqual(state.items.map((i) => [i.userId, i.title, i.prompt, i.repeatInterval, i.triggerKind]), [['bob', 'Supplier radar', 'Watch the suppliers.', 'weekly', 'schedule']]);
     assert.ok(Date.parse(state.items[0].nextRunAt) > deps.now(), 'nothing is due');
     assert.deepStrictEqual(state.paused, ['new-1']);
-    assert.deepStrictEqual(state.automations.map((a) => [a.userId, a.organizationId, a.isActive]), [['bob', 'org-a', false]]);
+    assert.deepStrictEqual(state.automations.map((a) => [a.userId, a.organizationId, a.isActive, a.coworkScheduleId]), [['bob', 'org-a', false, 'new-1']], 'the new item\'s own automation');
     assert.deepStrictEqual(state.attached, [{ scheduleId: 'new-1', automationId: 'auto-1', opts: { onlyIfNone: true } }]);
     assert.deepStrictEqual([state.runs, state.approvals], [0, 0], 'nothing ran and nothing was approved');
     assert.notStrictEqual(state.automations[0].definition, state.templates[0].definition, 'the automation has its own copy');
@@ -160,7 +160,7 @@ test('a template whose plan has findings is added without its plan; a full list 
 
     const full = world({ count: 10 });
     await savedTemplate(full.deps);
-    await assert.rejects(useTemplate('bob', 'tpl-1', full.deps), refused(400));
+    await assert.rejects(useTemplate('bob', 'tpl-1', full.deps), (e) => e.status === 400 && e.code === 'cowork_limit');
 
     const broken = world();
     await savedTemplate(broken.deps);

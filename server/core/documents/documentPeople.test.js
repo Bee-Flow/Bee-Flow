@@ -11,7 +11,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { describePeople, displayNameOf } = require('./documentPeople');
+const { describePeople, displayNameOf, readerOrgId } = require('./documentPeople');
 
 const USERS = {
     ann: { id: 'ann', organizationId: 'org1', displayName: 'Ann Smit', email: 'ann@example.test', phone: '123' },
@@ -42,4 +42,14 @@ test('the display name prefers the chosen name, then the full name, then the use
     assert.strictEqual(displayNameOf({ firstName: 'Ben', lastName: 'Bos', username: 'b' }), 'Ben Bos');
     assert.strictEqual(displayNameOf({ username: 'cas' }), 'cas');
     assert.strictEqual(displayNameOf({}), undefined);
+});
+
+test('the reader\'s organisation is the stored account\'s when the session holds none', async () => {
+    assert.strictEqual(await readerOrgId({ user: { id: 'ann' } }, deps()), 'org1');
+    assert.strictEqual(await readerOrgId({ user: { id: 'ann', organizationId: 'org9' } }, deps()), 'org9');
+    assert.strictEqual(await readerOrgId({ connectorOrgId: 'org8', user: { id: 'ann', organizationId: 'org9' } }, deps()), 'org8');
+    assert.strictEqual(await readerOrgId({ user: { id: 'ghost' } }, deps()), null);
+    const warns = [];
+    assert.strictEqual(await readerOrgId({ user: { id: 'broken' } }, deps(warns)), null);
+    assert.strictEqual(warns.length, 1);
 });

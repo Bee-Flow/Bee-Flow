@@ -30,6 +30,7 @@ function mapNotebookRow(r) {
         // project, and readable by its members.
         projectId: r.project_id || null,
         organizationId: r.organization_id || null,
+        archived: r.archived === true,
         version: typeof r.version === 'number' ? r.version : (parseInt(r.version) || 0),
         sourceCount: parseInt(r.source_count) || 0,
         // Where its owner filed it in the Documents library (notebookLibrary).

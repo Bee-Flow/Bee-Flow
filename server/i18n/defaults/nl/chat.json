@@ -2,6 +2,7 @@
   "translations": {
     "chat.code.show_less": "Minder tonen",
     "chat.code.show_more": "Meer tonen",
+    "chat.composer.tools_apps_reach_hint": "Wat deze chat mag gebruiken: je bestanden, mail en andere apps",
     "chat.composer.tools_cowork": "Aan Cowork overdragen",
     "chat.composer.tools_cowork_hint": "Bee doet het werk als opdracht, nu of volgens een schema, en laat je weten hoe het ging",
     "chat.composer.tools_kb_count": "{count} kennisbanken",

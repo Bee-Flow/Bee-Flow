@@ -78,7 +78,7 @@ describe('AppRunPage', () => {
         expect(studioAppsApi.getRuntime).toHaveBeenCalledWith('app-1', { draft: true });
     });
 
-    it('renders the friendly empty state on 404 and retries on demand', async () => {
+    it('says so on 404 and leads back; asking again could not open it', async () => {
         const user = userEvent.setup();
         const err = new Error('App not found');
         err.status = 404;
@@ -86,11 +86,40 @@ describe('AppRunPage', () => {
 
         renderWithClient(<AppRunPage appId="app-1" />);
         expect(await screen.findByText('This app is not available to you')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Try again/ })).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'Back to Bee Flow' }));
+        expect(window.location.pathname).toBe('/app/apps');
+        window.history.replaceState(null, '', '/');
+    });
+
+    it('retries on demand when the load failed for another reason', async () => {
+        const user = userEvent.setup();
+        const err = new Error('Service unavailable');
+        err.status = 503;
+        studioAppsApi.getRuntime.mockRejectedValueOnce(err);
+
+        renderWithClient(<AppRunPage appId="app-1" />);
+        expect(await screen.findByText('Could not load this app')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Back to Bee Flow' })).toBeInTheDocument();
 
         // Retry: the second call succeeds and the app renders.
         await user.click(screen.getByRole('button', { name: /Try again/ }));
         expect(await screen.findByText('Kitchen sink')).toBeInTheDocument();
         await waitFor(() => expect(studioAppsApi.getRuntime).toHaveBeenCalledTimes(2));
+    });
+
+    it('gives a way back to the list from an app that cannot be opened', async () => {
+        const user = userEvent.setup();
+        const err = new Error('App not found');
+        err.status = 404;
+        studioAppsApi.getRuntime.mockRejectedValueOnce(err);
+        window.history.replaceState(null, '', '/app/apps/app-1');
+
+        renderWithClient(<AppRunPage appId="app-1" />);
+        await screen.findByText('This app is not available to you');
+        await user.click(screen.getByRole('button', { name: 'Back to Bee Flow' }));
+        expect(window.location.pathname).toBe('/app/apps');
     });
 
     it('tells an org member outside the audience that the app is shared with specific groups', async () => {
@@ -107,7 +136,7 @@ describe('AppRunPage', () => {
         expect(await screen.findByText('This app is shared with specific groups')).toBeInTheDocument();
         expect(screen.getByText(/Ask the app’s owner or your administrator to share it with your group/)).toBeInTheDocument();
         expect(screen.queryByText('This app is not available to you')).not.toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /Try again/ })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Back to Bee Flow' })).toBeInTheDocument();
     });
 
     it('a plain 403 still reads as "not available" — only the coded refusal names groups', async () => {

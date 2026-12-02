@@ -94,7 +94,7 @@ describe('AppsHomePage', () => {
 
     it('shows the empty state when nothing is shared', async () => {
         render(<AppsHomePage />);
-        expect(await screen.findByText(/No apps have been shared with you yet/i)).toBeInTheDocument();
+        expect(await screen.findByText(/When a colleague publishes an application for you/i)).toBeInTheDocument();
     });
 
     it('surfaces a retryable error when loading fails', async () => {
@@ -142,7 +142,7 @@ describe('AppsHomePage when the directory could not be loaded', () => {
         render(<AppsHomePage />);
         await screen.findByRole('alert');
 
-        expect(screen.queryByText(/No apps have been shared with you yet/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/When a colleague publishes an application for you/i)).not.toBeInTheDocument();
     });
 
     it('gives the whole directory back once a retry succeeds', async () => {
@@ -255,7 +255,7 @@ describe('AppsHomePage category filter', () => {
 
     it('shows no pill row on the empty state', async () => {
         render(<AppsHomePage />);
-        await screen.findByText(/No apps have been shared with you yet/i);
+        await screen.findByText(/When a colleague publishes an application for you/i);
         expect(screen.queryByRole('group', { name: /filter apps by category/i })).not.toBeInTheDocument();
     });
 });
@@ -505,7 +505,7 @@ describe('AppsHomePage search', () => {
         expect(within(screen.getByTestId('apps-all')).queryAllByRole('link')).toHaveLength(0);
         // Not the "nothing has been shared with you" state: the directory is
         // full, the query is what came up empty.
-        expect(screen.queryByText(/No apps have been shared with you yet/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/When a colleague publishes an application for you/i)).not.toBeInTheDocument();
     });
 
     it('gives the whole directory back when the box is emptied', async () => {
@@ -522,7 +522,7 @@ describe('AppsHomePage search', () => {
 
     it('offers no search box when there is nothing to search', async () => {
         render(<AppsHomePage />);
-        await screen.findByText(/No apps have been shared with you yet/i);
+        await screen.findByText(/When a colleague publishes an application for you/i);
         expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
     });
 });

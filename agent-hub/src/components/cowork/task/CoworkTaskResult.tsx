@@ -10,9 +10,10 @@ import { Check } from 'lucide-react';
 import { fullTimestamp } from '../coworkFormat';
 import { SWAP } from '../coworkMotion';
 import { autoFixed } from '../coworkProposalModel';
-import { momentWords } from '../coworkTaskRowModel';
 import { wiringChangeWords } from '../coworkWiringModel';
-import { runFailed, runLine, runMarkdown } from './coworkTaskModel';
+import { endedByOwner } from '@/api/coworkState';
+import ResultActions from './ResultActions';
+import { nextMoment, runFailed, runLine, runMarkdown, runStatus, type ReadRun } from './coworkTaskModel';
 import { CARD, CARD_HEAD, Failure, META, UndoNote } from './taskUi';
 import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
 import { useCoworkProposalActions, useCoworkProposals } from '@/api/coworkProposals';
@@ -44,17 +45,19 @@ export function AutoFixNote({ coworkId, t }: { coworkId: string; t: TranslateFn 
 }
 
 /** "Done · Today 08:00", "Failed · …", "Nothing to do · …". */
-function endedWords(run: CoworkRun, t: TranslateFn): { words: string; done: boolean } {
+function endedWords(run: ReadRun, t: TranslateFn): { words: string; done: boolean } {
     const when = fullTimestamp(run.startedAt, t);
+    if (runStatus(run) === 'needs') return { words: run.ofOther ? t('cowork_task.result.waits_owner', 'Waits · {when}', { when }) : t('cowork_task.result.waits', 'Waits for you · {when}', { when }), done: false };
     if (runFailed(run)) return { words: t('cowork_task.result.failed', 'Failed · {when}', { when }), done: false };
+    if (endedByOwner(run.status)) return { words: t('cowork_task.result.stopped', 'Stopped · {when}', { when }), done: false };
     if (run.producedOutput === false) return { words: t('cowork_task.result.nothing', 'Nothing to do · {when}', { when }), done: false };
     return { words: t('cowork_task.result.done', 'Done · {when}', { when }), done: true };
 }
 
 /** "Next: Tomorrow, 08:00" while it waits for its clock, in the words of its row on the home; nothing when paused or not on a clock. */
 function nextWords(item: Pick<CoworkItem, 'isActive' | 'nextRunAt'>, t: TranslateFn, locale: string): string | null {
-    if (item.isActive === false || !item.nextRunAt || Date.parse(item.nextRunAt) <= Date.now()) return null;
-    return t('cowork_task.result.next', 'Next: {when}', { when: momentWords(new Date(item.nextRunAt), t, locale) });
+    const when = nextMoment(item, t, locale);
+    return when ? t('cowork_task.result.next', 'Next: {when}', { when }) : null;
 }
 
 /** Before a first result: Paused, or Scheduled with when it starts. */
@@ -78,10 +81,13 @@ interface CoworkTaskResultProps {
     latest: CoworkRun | null;
     /** The reader's language, for the day and time of the next run. */
     locale?: string;
+    /** The reader's own assignment: the result can be copied and its earlier runs opened from here. */
+    owned?: boolean;
+    onRuns?: () => void;
     t: TranslateFn;
 }
 
-export default function CoworkTaskResult({ item, latest, locale = 'en', t }: CoworkTaskResultProps) {
+export default function CoworkTaskResult({ item, latest, locale = 'en', owned = false, onRuns, t }: CoworkTaskResultProps) {
     if (!latest) return <section className={CARD} data-testid="cowork-task-result"><NoResultYet item={item} locale={locale} t={t} /></section>;
     const ended = endedWords(latest, t);
     const next = nextWords(item, t, locale);
@@ -94,6 +100,7 @@ export default function CoworkTaskResult({ item, latest, locale = 'en', t }: Cow
                 </div>
                 {next && <span className={META}>{next}</span>}
             </div>
+            {owned && <ResultActions markdown={markdown} onRuns={onRuns} t={t} />}
             <div key={latest.id} className={`${SWAP} min-w-0 break-words`} data-testid="cowork-task-result-text">
                 {markdown ? <MarkdownRenderer content={markdown} /> : <p className="whitespace-pre-wrap">{runLine(latest, t, markdown)}</p>}
             </div>

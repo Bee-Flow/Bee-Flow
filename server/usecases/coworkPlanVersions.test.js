@@ -70,3 +70,28 @@ test('changes the owner has not approved are not written over', async () => {
     assert.deepStrictEqual(seen.writes, []);
     await assert.rejects(approveDefinition({ item: { ...ITEM, planAutomationId: null }, definition: V1 }, deps), (e) => e.status === 409 && e.code === 'cowork_plan_refused');
 });
+
+const { briefHashOf } = require('../core/cowork/plan/planBrief.mts');
+const THEN = { prompt: 'Send me the note.', enabledApps: null, modelTier: 'thinking' };
+const NOW_ITEM = { ...ITEM, ...THEN, prompt: 'Send me the note.\n\nSend me a second note.', planBriefHash: 'x' };
+
+/** Bring version 1 back; answers what the approval was handed, and what the owner is told. */
+async function restored(version, item = NOW_ITEM) {
+    const { deps } = world();
+    const getPlanVersion = deps.store.getPlanVersion;
+    deps.store.getPlanVersion = async (id, v) => ({ ...await getPlanVersion(id, v), ...version });
+    let given;
+    deps.approve = async ({ briefHash, instructions }) => { given = { briefHash, instructions }; return {}; };
+    const state = await restoreVersion({ item, version: 1 }, deps);
+    return { ...given, said: state.instructions };
+}
+
+test('a version brought back brings the instructions it went with back', async () => {
+    assert.deepStrictEqual(await restored({ briefHash: briefHashOf(THEN), brief: THEN }), { briefHash: briefHashOf(THEN), instructions: THEN, said: 'restored' });
+    assert.strictEqual((await restored({ briefHash: null, brief: THEN }, { ...NOW_ITEM, ...THEN })).said, 'same');
+});
+
+test('an older version that kept none leaves the instructions, is in step with them from now on, and says so', async () => {
+    assert.deepStrictEqual(await restored({ briefHash: briefHashOf(THEN) }), { briefHash: briefHashOf(NOW_ITEM), instructions: undefined, said: 'kept' });
+    assert.strictEqual((await restored({ briefHash: briefHashOf(NOW_ITEM) })).said, 'same');
+});

@@ -1,5 +1,7 @@
 /**
- * Notebook chat: the tier a turn runs on is measured against the person's
+ * Notebook chat: what a turn may run on, and what it may change.
+ *
+ * The tier a turn runs on is measured against the person's
  * groups (core/llm/resolveTurnModel.js).
  *
  * A member whose group may only use `fast` POSTed `modelTier: "pro"` and the
@@ -8,7 +10,8 @@
  *   - no tier, `fast` and `standard` run on the fast model, as before;
  *   - a tier the groups leave out is a JSON 403 `tier_not_permitted` before
  *     the stream opens, and no model is resolved;
- *   - a tier the groups allow runs on that tier's model.
+ *   - a tier the groups allow runs on that tier's model;
+ *   - in the archive a notebook is only read, by its owner too: the turn is offered no tool that changes it.
  *
  * Scaffolding: notebookChat.testkit.js. Synthetic data.
  *
@@ -28,13 +31,14 @@ const {
 } = require('../../testUtils/toolPiiGateHarness');
 const { notebookChatStubs } = require('./notebookChat.testkit');
 
-const fx = gateFixture({ models: [], groups: [] });
+const fx = gateFixture({ models: [], groups: [], archived: false, offered: [] });
 
 const restore = installResolveStub(notebookChatStubs(fx, {
     '../../core/aiAgent': {
         getProviderForModel: async (modelId) => { fx.models.push(modelId); return { providerType: 'test', url: 'http://model.invalid', apiKey: 'k' }; },
     },
-    '../../core/providers': { getAdapter: () => ({ stream: async (_k, _u, _m, _msgs, _o, cb) => { cb('text', { text: 'ok' }); } }) },
+    '../../stores/notebookStore': { getNotebook: async () => ({ id: 'nb-1', name: 'Matter', role: 'owner', knowledgeBaseIds: ['kb1'], documentMd: '', archived: fx.archived }) },
+    '../../core/providers': { getAdapter: () => ({ stream: async (_k, _u, _m, _msgs, o, cb) => { fx.offered = (o.tools || []).map((t) => t.function?.name); cb('text', { text: 'ok' }); } }) },
     '../../core/llm/modelResolver': {
         getEUAwareTiers: async () => ({ fast: { modelId: 'model-fast' }, pro: { modelId: 'model-pro' } }),
     },
@@ -78,4 +82,17 @@ test('a tier the groups allow runs on its model', async () => {
     const open = await turn({ modelTier: 'pro' });
     assert.strictEqual(open.status, 200, open.body);
     assert.deepStrictEqual(fx.models, ['model-pro']);
+});
+
+test('the owner of a live notebook has it changed, of an archived one only read', async () => {
+    const offered = async (archived) => {
+        resetFixture(fx, { archived, offered: [] });
+        const res = await postJson(`${baseUrl()}/chat/notebook/stream`, { message: 'shorten it', notebookId: 'nb-1' });
+        assert.strictEqual(res.status, 200, res.body);
+        return fx.offered;
+    };
+    assert.ok((await offered(false)).includes('notebook_doc_write'));
+    const tools = await offered(true);
+    assert.ok(tools.includes('notebook_doc_read'));
+    assert.ok(!tools.some((name) => ['notebook_doc_write', 'notebook_doc_replace', 'notebook_add_source'].includes(name)), String(tools));
 });

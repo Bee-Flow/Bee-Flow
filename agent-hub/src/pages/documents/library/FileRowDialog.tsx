@@ -6,21 +6,9 @@ import useTranslation from '@/hooks/useTranslation';
 import { Dialog } from '@/ui/Dialog';
 import type { Folder, LibraryRow } from '../documentQueries';
 import { parseCategories } from './categoryFiling';
+import { folderOptions } from './folderPath';
 
 const FIELD = 'h-[var(--ui-height-control)] w-full rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] px-3 text-[var(--ui-text)]';
-
-/** A folder by its path, so two folders of one name in different places differ. */
-function pathOf(folder: Folder, folders: Folder[]): string {
-    const names = [folder.name];
-    const seen = new Set([folder.id]);
-    let parent = folders.find((x) => x.id === folder.parentId);
-    while (parent && !seen.has(parent.id)) {
-        names.unshift(parent.name);
-        seen.add(parent.id);
-        parent = folders.find((x) => x.id === parent?.parentId);
-    }
-    return names.join(' / ');
-}
 
 export interface FileRowDialogProps {
     row: LibraryRow;
@@ -36,7 +24,7 @@ export default function FileRowDialog({ row, folders, suggestions, busy, onClose
     const { t } = useTranslation();
     const [folderId, setFolderId] = useState(row.folderId || '');
     const [categories, setCategories] = useState((row.categories || []).join(', '));
-    const options = folders.map((f) => ({ id: f.id, label: pathOf(f, folders) })).sort((a, b) => a.label.localeCompare(b.label));
+    const options = folderOptions(folders);
     const save = () => onSave({ folderId: folderId || null, categories: parseCategories(categories) });
     return (
         <Dialog open onClose={onClose} title={t('doc_library.file.title', 'Folder and categories')}

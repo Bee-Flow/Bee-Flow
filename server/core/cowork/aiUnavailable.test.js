@@ -17,6 +17,9 @@ const { sendConversation } = require('../../routes/coworkConversationStream');
 test('no provider, no model for the tier, or a refused key: the AI is not available', () => {
     assert.strictEqual(isAiUnavailable(new Error('Model "x" not found in any configured provider. Check your model tier configuration.')), true);
     assert.strictEqual(isAiUnavailable(new Error('no model for tier fast')), true);
+    // What a run and an automation's AI step throw (core/aiTaskRunner.js, core/automationRunner/execAi.js).
+    assert.strictEqual(isAiUnavailable(new Error('Could not resolve model for tier: thinking')), true);
+    assert.strictEqual(isAiUnavailable(new Error('Could not resolve model for tier fast')), true);
     assert.strictEqual(isAiUnavailable(Object.assign(new Error('Unauthorized'), { status: 401 })), true);
     assert.strictEqual(isAiUnavailable(Object.assign(new Error('Overloaded'), { status: 529 })), false);
     assert.strictEqual(isAiUnavailable(new Error('socket hang up')), false);

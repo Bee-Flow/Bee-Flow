@@ -90,3 +90,18 @@ describe('ConfirmDialog', () => {
         expect(onConfirm).toHaveBeenCalledTimes(1);
     });
 });
+
+describe('ConfirmDialog buttons', () => {
+    it('is the same button as every other dialog: danger for a destructive question, primary for the rest', () => {
+        const { rerender } = render(<ConfirmDialog open title="Archive?" confirmLabel="Archive" onConfirm={() => {}} onCancel={() => {}} />);
+        const confirm = () => screen.getByTestId('confirm-dialog-confirm');
+        expect(confirm().className).toContain('var(--ui-primary)');
+        rerender(<ConfirmDialog open destructive title="Delete?" confirmLabel="Delete" onConfirm={() => {}} onCancel={() => {}} />);
+        expect(confirm().className).toContain('var(--ui-danger)');
+    });
+
+    it('has no empty band between a title and its buttons', () => {
+        render(<ConfirmDialog open title="Delete?" description="This cannot be undone." onConfirm={() => {}} onCancel={() => {}} />);
+        expect(screen.getByRole('dialog').querySelectorAll('header + footer')).toHaveLength(1);
+    });
+});

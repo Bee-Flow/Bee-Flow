@@ -68,6 +68,15 @@ export function mailProviderLabel(provider: string, t: TranslateFn): string {
     return provider === 'msgraph' ? t('cowork.mail_trigger.provider_outlook', 'Outlook') : t('cowork.mail_trigger.provider_gmail', 'Gmail');
 }
 
+/**
+ * The hint under "When a new email arrives…": the one connected mail app by name, or plain "your mail" when there
+ * are several or none known, so it never names an app this person does not have.
+ */
+export function mailOptionHint(connected: readonly string[], t: TranslateFn): string {
+    if (connected.length === 1) return t('cowork.mail_trigger.option_hint_one', '{app}, handled by the agent', { app: mailProviderLabel(connected[0], t) });
+    return t('cowork.mail_trigger.option_hint_any', 'Your mail, handled by the agent');
+}
+
 /** "On new email · Gmail" (and the shared mailbox, when there is one). */
 export function describeMailTrigger(trigger: MailTrigger, t: TranslateFn): string {
     const base = t('cowork.mail_trigger.summary', 'On new email · {provider}', { provider: mailProviderLabel(trigger.provider, t) });

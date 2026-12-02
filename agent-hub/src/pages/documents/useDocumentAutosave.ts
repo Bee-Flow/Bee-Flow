@@ -1,15 +1,18 @@
 // Saving a designed document while it is typed in: the one property the
 // editor must never fail at is not losing what somebody wrote.
 //
-// THE BASE REVISION. Every save says which revision the text in the frame
+// THE BASE REVISION. It is pinned to the revision the editor opened on, so
+// taking over a newer document (after a refused settings save, say) never
+// moves it by itself. Every save says which revision the text in the frame
 // grew from (`expectedVersionId`) and asks the server to MERGE when that is no
 // longer the newest (`merge: true`): somebody else, or the assistant, saved in
 // between. The server merges section by section; what it cannot merge comes
 // back as a conflict whose parts the person compares and chooses from. The
 // base only moves forward once the frame shows what the server holds (after a
-// plain save, or after the other side's sections were put into the frame);
-// until then the next save is merged again, so a change by somebody else can
-// never be saved over by a frame that has not seen it. A body the frame
+// plain save or a rename, or after the other side's sections were put into the
+// frame); until then the next save is merged again, from the body this editor
+// sent last (`sentVersionId`), so a change by somebody else can never be saved
+// over by a frame that has not seen it, and nobody conflicts with themselves. A body the frame
 // reported while a merged save was out was read BEFORE the others' sections
 // went in, so it is never saved on the new base: the frame is asked for its
 // body again first (`reread`), and when it cannot answer the base stays. That
@@ -100,6 +103,15 @@ function writeDraft(documentId: string, draft: Draft | null) {
 /** The revision the frame's text grew from. */
 const baseOf = (ctx: Ctx) => ctx.base.current || ctx.docRef.current?.versionId || null;
 
+/**
+ * Move the base from `from` to `to`, and only from there: when the frame's text
+ * grew from another revision (a merge it could not show), the base stays, so
+ * the next save is merged with what the frame has not seen.
+ */
+function advanceBase(ctx: Ctx, from: string | null | undefined, to: string) {
+    if (from && baseOf(ctx) === from) ctx.base.current = to;
+}
+
 /** Every write, one after another: a save never overtakes the one before it. */
 function enqueue<T>(ctx: Ctx, fn: () => Promise<T>): Promise<T> {
     const next = ctx.queue.current.catch(() => undefined).then(fn);
@@ -113,19 +125,42 @@ function adopt(ctx: Ctx, saved: StudioDocument) {
 }
 
 async function saveOnce(ctx: Ctx, html: string) {
-    // Pinned before the answer moves the document on: until the frame shows
-    // the server's state, this is the revision its text grew from.
-    const from = baseOf(ctx);
-    ctx.base.current = from;
-    const saved = await enqueue(ctx, () => updateDocument(ctx.documentId, { bodyHtml: html, expectedVersionId: from, merge: true }) as Promise<StudioDocument>);
+    const saved = await enqueue(ctx, async () => {
+        // Pinned before the answer moves the document on: until the frame shows the server's state, this
+        // is the revision its text grew from. Read in the queue: a rename ahead of this save moves it too.
+        const from = baseOf(ctx);
+        ctx.base.current = from;
+        return updateDocument(ctx.documentId, { bodyHtml: html, expectedVersionId: from, merge: true }) as Promise<StudioDocument>;
+    });
     adopt(ctx, saved);
     if (!saved.merge?.merged) { ctx.base.current = saved.versionId; return; }
+    // What was sent is a revision of its own: what is typed on grows from that, never from the one before it.
+    if (saved.merge.sentVersionId) ctx.base.current = saved.merge.sentVersionId;
     if (!await ctx.cb.current.onMerged(ctx.docRef.current!)) return;
     // The frame shows the others' sections now, but a body it reported while
     // this save was out does not: saved on the new base it would put their
     // old text back, with nothing left to merge. Read the frame again.
     if (ctx.pending.current != null && !await rereadFrame(ctx)) return;
     ctx.base.current = saved.versionId;
+}
+
+/**
+ * Rename, on the newest revision: a name is never merged, so a stale base would
+ * only be refused. The base moves along when the frame had the body of that
+ * revision (a rename leaves the body alone); when somebody else saved one the
+ * frame has not seen, it stays, so the next save is still merged with theirs.
+ */
+function renameNow(ctx: Ctx, name: string): Promise<StudioDocument> {
+    return enqueue(ctx, async () => {
+        const held = baseOf(ctx);
+        ctx.base.current = held;
+        const latest = await getDocument(ctx.documentId) as StudioDocument;
+        const saved = await updateDocument(ctx.documentId, { name, expectedVersionId: latest.versionId }) as StudioDocument;
+        advanceBase(ctx, latest.versionId, saved.versionId);
+        const followed = latest.versionId === ctx.docRef.current?.versionId;
+        adopt(ctx, { ...ctx.docRef.current!, name: saved.name, ...(followed ? { versionId: saved.versionId, updatedAt: saved.updatedAt } : {}) });
+        return ctx.docRef.current!;
+    });
 }
 
 /** A fresh body from the frame in place of the pending one; false when it did not answer. */
@@ -246,7 +281,7 @@ function useCtx(options: AutosaveOptions) {
     // renders build one that useRef ignores: a few small objects).
     const ctxRef = useRef<Ctx>({
         documentId: options.documentId, docRef: options.docRef,
-        pending: { current: null }, reported: { current: 0 }, base: { current: null }, inFlight: { current: null }, sending: { current: null }, queue: { current: Promise.resolve() },
+        pending: { current: null }, reported: { current: 0 }, base: { current: options.docRef.current?.versionId ?? null }, inFlight: { current: null }, sending: { current: null }, queue: { current: Promise.resolve() },
         cb: { current: options },
         set: { state: setSaveState, error: setError, conflict: setConflict, savedAt: setLastSavedAt },
     });
@@ -305,8 +340,11 @@ export default function useDocumentAutosave(options: AutosaveOptions) {
     return {
         saveState, lastSavedAt, error, conflict, markDirty, flush,
         enqueue: <T,>(fn: () => Promise<T>) => enqueue(ctxRef.current, fn),
+        rename: (name: string) => renameNow(ctxRef.current, name),
         /** The frame now shows exactly this revision. */
         syncedTo: (doc: StudioDocument) => { ctxRef.current.base.current = doc.versionId; },
+        /** The revision `from` became `to` without touching the body: the base follows only when it was `from`. */
+        advance: (from: string | null | undefined, to: string) => advanceBase(ctxRef.current, from, to),
         resolveConflict: (choices: Record<string, 'mine' | 'theirs'>) => (conflict ? resolveWith(ctxRef.current, conflict, choices) : Promise.resolve(null)),
         discardMine: () => { stopTimer(); return discard(ctxRef.current); },
         /**

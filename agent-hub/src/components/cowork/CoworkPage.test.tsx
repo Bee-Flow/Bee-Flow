@@ -1,5 +1,5 @@
 // The Cowork page (./CoworkPage.tsx): Bee on top (the orb with "Ask Bee") and the library of assignments under her,
-// with "Waiting for you", the filters, a running row that says its step and can be stopped; "New assignment" puts the
+// with "Needs you", the filters, a running row that says its step and can be stopped; "New assignment" puts the
 // cursor in Bee's input, and "Set it up yourself" is the three-step form that ends with a visible test result before
 // "Turn on". A page says so in the address and gives the focus back to what opened it. The introduction plays once.
 // The network is the seam (a recording fetch); no module is mocked.
@@ -26,6 +26,9 @@ const TESTED = {
     tried: { status: 'passed', current: true, required: true, blocksApproval: false, summary: { reads: [{ title: 'Meetings', items: 4 }], ai: 1, held: 1 }, problems: [], rounds: 1 },
     triedResult: { stepId: 's3', title: 'Your week', text: 'Four meetings, two decisions.' },
 };
+/** The making of the steps as the server's job has it while it goes on, and once it is over. */
+const JOB = { id: 'j1', kind: 'make', status: 'running', phase: 'thinking', steps: [], step: null, startedAt: new Date().toISOString() };
+const DONE = { ...TESTED, job: { ...JOB, status: 'done', phase: null } };
 const TEMPLATE = { id: 't1', title: 'Monday summary', brief: 'Every Monday, summarise last week’s meetings', repeatInterval: 'weekly', hasPlan: false, createdAt: null, mine: false };
 const SENTENCE = 'Every Monday at 09:00, summarise last week’s meetings and send it to me.';
 // A new assignment that waits for its steps (server usecases/coworkSetup.mts): Bee then sets them up and tests them.
@@ -38,8 +41,12 @@ interface Serve {
     homeIntent?: (body: unknown) => Response;
     /** What Bee answers about the opened assignment. */
     taskReply?: () => Response;
+    /** The plan of the assignment that is made (GET …/a1/plan), as it is then. */
+    planOf?: () => object;
+    /** What creating answers instead. */
+    createReply?: () => Response;
 }
-function serve({ items = [ITEM], needs = [], approvals = 0, decided = 0, shared = false, homeIntent, taskReply }: Serve = {}) {
+function serve({ items = [ITEM], needs = [], approvals = 0, decided = 0, shared = false, homeIntent, taskReply, planOf, createReply }: Serve = {}) {
     calls = stubRecordingFetch(({ url, method, body }) => {
         const path = new URL(url, 'http://x').pathname;
         if (path.endsWith('/my-entitlements')) return jsonResponse({ tier: 'full', effective: { core: ['automations'] } });
@@ -49,15 +56,15 @@ function serve({ items = [ITEM], needs = [], approvals = 0, decided = 0, shared 
         if (shared && path === '/api/cowork/s1/conversation') return jsonResponse({ action: 'answer', answer: 'Noor shared the current planning.' });
         if (path === '/api/cowork/w1/conversation') return taskReply?.() ?? jsonResponse({ action: 'answer', answer: 'Your digest is ready.', instruction: '' });
         if (path === '/api/cowork' && method === 'GET') return jsonResponse({ schedules: items, maxSchedules: 10 });
-        if (path === '/api/cowork' && method === 'POST') return jsonResponse(CREATED);
+        if (path === '/api/cowork' && method === 'POST') return createReply?.() ?? jsonResponse(CREATED);
         if (path === '/api/cowork/a1' && method === 'GET') return jsonResponse(CREATED);
         if (path === '/api/cowork/w1' && method === 'GET') return jsonResponse(items.find((i) => i.id === 'w1') ?? {}, items.some((i) => i.id === 'w1') ? 200 : 404);
         if (path === '/api/cowork/compose') {
             return jsonResponse({ title: 'Summarise last week’s meetings', prompt: 'Summarise last week’s meetings and send the summary to me.', repeatInterval: 'weekly',
                 daysOfWeek: ['mon'], timeOfDay: '09:00', delivery: { quote: 'send it to me', to: ['me'] } });
         }
-        if (path === '/api/cowork/a1/plan/make') return new Response('event: done\ndata: {"summary":"ok","state":{"automationId":"auto-1"}}\n\n', { headers: { 'content-type': 'text/event-stream' } });
-        if (path === '/api/cowork/a1/plan' && method === 'GET') return jsonResponse(TESTED);
+        if (path === '/api/cowork/a1/plan/make') return jsonResponse({ job: JOB });
+        if (path === '/api/cowork/a1/plan' && method === 'GET') return jsonResponse(planOf ? planOf() : TESTED);
         if (path === '/api/cowork/a1/plan/approve') return jsonResponse({ ...TESTED, upToDate: true });
         if (path === '/api/cowork/r1/runs') return jsonResponse({ runs: [{ id: 'run-9', status: 'running', startedAt: new Date().toISOString() }], total: 1 });
         if (path === '/api/cowork/r1/runs/run-9/trace') {
@@ -100,7 +107,7 @@ function renderPage(user: object | null = MEMBER, onNavigate = vi.fn(), initialC
     const view = renderWithClient(<EntitlementsProvider><CoworkPage user={user} onNavigate={onNavigate} initialCoworkId={initialCoworkId} /></EntitlementsProvider>);
     /** The router moved (a link, Back, Forward). */
     const goTo = (segment: string | null) => view.rerender(<EntitlementsProvider><CoworkPage user={user} onNavigate={onNavigate} initialCoworkId={segment} /></EntitlementsProvider>);
-    return { onNavigate, goTo, user: userEvent.setup() };
+    return { onNavigate, goTo, unmount: view.unmount, user: userEvent.setup() };
 }
 
 /** Bee's part of the home: the orb, what she shows, and her input. */
@@ -184,16 +191,32 @@ describe('the introduction', () => {
         expect(calls.some((c) => c.method === 'POST' && pathOf(c) === '/ai/user-settings')).toBe(false);
     });
 
-    it('"Default view" in the More menu opens the choice again, and stores what is chosen', async () => {
+    it('the view is two checked items of the More menu: choosing one changes it at once, and is stored', async () => {
+        serve({ items: [ITEM] });
+        const { user } = renderPage();
+        await user.type(await screen.findByTestId('cowork-brief-input'), 'Half a sentence');
+        await user.click(screen.getByRole('button', { name: 'More' }));
+        expect((await screen.findAllByRole('menuitemradio')).map((i) => [i.textContent, i.getAttribute('aria-checked')])).toEqual([['Talk to Bee', 'true'], ['Advanced', 'false']]);
+        await user.click(screen.getByRole('menuitemradio', { name: 'Advanced' }));
+        expect(screen.queryByRole('menuitemradio')).toBeNull();
+        expect(beeInput()).toHaveValue('Half a sentence');
+        // Advanced is what it promises: the assignments are on the page, under Bee.
+        expect(within(screen.getByTestId('cowork-assignments-panel')).getByRole('button', { name: 'Weekly digest' })).toBeVisible();
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(screen.queryByTestId('cowork-assignments-button')).toBeNull();
+        expect(calls.filter((c) => c.method === 'POST' && pathOf(c) === '/ai/user-settings').at(-1)?.body).toEqual({ coworkView: 'advanced' });
+        expect(localStorage.getItem('cowork.2.view.u1')).toBe('advanced');
+    });
+
+    it('the introduction can be watched again, and left again with Escape', async () => {
         serve();
         const { user } = renderPage();
         await user.click(await screen.findByRole('button', { name: 'More' }));
-        await user.click(await screen.findByRole('menuitem', { name: 'Default view' }));
-        expect(await screen.findByRole('heading', { name: 'How would you like to work with me?' })).toBeVisible();
-        await user.click(screen.getByRole('button', { name: /^Advanced/ }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Watch the intro again' }));
+        expect(await screen.findByText('Meet Bee')).toBeVisible();
+        await user.keyboard('{Escape}');
         expect(await screen.findByRole('heading', { level: 1, name: 'Cowork' })).toBeVisible();
-        expect(calls.filter((c) => c.method === 'POST' && pathOf(c) === '/ai/user-settings').at(-1)?.body).toEqual({ coworkView: 'advanced' });
-        expect(localStorage.getItem('cowork.2.view.u1')).toBe('advanced');
+        expect(localStorage.getItem('cowork.2.view.u1')).toBe('orb');
     });
 });
 
@@ -333,14 +356,161 @@ describe('Bee on the Cowork home', () => {
         expect(screen.queryByTestId('cowork-org-panel')).toBeNull();
     });
 
-    it('sets a new assignment up and tests its steps, then opens it', async () => {
-        serve({ items: [] });
-        const { user, onNavigate } = renderPage();
-        await user.type(await screen.findByTestId('cowork-brief-input'), 'Every day at 9, summarise my meetings');
+    const job = 'Every Monday at 09:00, summarise last week’s meetings and send it to me.';
+    /** Ask for it, and wait for the readback. */
+    async function ask(user: ReturnType<typeof userEvent.setup>) {
+        await user.type(await screen.findByTestId('cowork-brief-input'), job);
         await user.keyboard('{Enter}');
-        await waitFor(() => expect(posted('/api/cowork/a1/plan/make')).toBeDefined());
-        await waitFor(() => expect(onNavigate).toHaveBeenLastCalledWith('cowork/a1'));
-        expect(posted('/api/cowork')?.body).toMatchObject({ setup: { steps: true } });
+        return within(await screen.findByTestId('cowork-confirm'));
+    }
+
+    it('reads back what she understood before anything is made, then sets it up, tests its steps and opens it', async () => {
+        let plan: object = { ...NO_PLAN, job: JOB };
+        serve({ items: [], homeIntent: () => jsonResponse({ action: 'create' }), planOf: () => plan });
+        const { user, onNavigate } = renderPage();
+        const card = await ask(user);
+        expect(card.getByTestId('cowork-readback-job')).toHaveTextContent('Summarise last week’s meetings');
+        expect(card.getByTestId('cowork-readback-when')).toHaveTextContent('Every Monday at 09:00');
+        expect(card.getByTestId('cowork-readback-result')).toHaveTextContent('You');
+        expect(card.getByText(/about 1 to 2 minutes/)).toBeVisible();
+        expect(posted('/api/cowork')).toBeUndefined();
+        await user.click(card.getByRole('button', { name: 'Set up and test' }));
+        // While it works it says for what, how long, and how to stop it.
+        const setup = within(await screen.findByTestId('cowork-setup'));
+        expect(setup.getByText('Summarise last week’s meetings')).toBeVisible();
+        expect(setup.getByTestId('cowork-you-asked')).toHaveTextContent(job);
+        expect(setup.getByText(/You can leave this page/)).toBeVisible();
+        expect(setup.getByRole('button', { name: 'Stop' })).toBeEnabled();
+        expect(posted('/api/cowork')?.body).toMatchObject({ setup: { steps: true, sendsTo: ['me'] } });
+        expect(posted('/api/cowork/a1/plan/make')?.body).toEqual({ background: true });
+        plan = DONE;
+        await waitFor(() => expect(onNavigate).toHaveBeenLastCalledWith('cowork/a1'), { timeout: 4000 });
+    });
+
+    it('Escape in the open fields of When closes them, and leaves the readback standing', async () => {
+        serve({ items: [], homeIntent: () => jsonResponse({ action: 'create' }) });
+        const { user } = renderPage();
+        await ask(user);
+        await user.click(await screen.findByRole('button', { name: 'Change: When' }));
+        expect(await screen.findByRole('button', { name: 'Keep it as it was' })).toBeVisible();
+        await user.keyboard('{Escape}');
+        expect(screen.queryByRole('button', { name: 'Keep it as it was' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Change: When' })).toHaveFocus();
+        await user.click(screen.getByRole('button', { name: 'Change: Result to' }));
+        await user.keyboard('{Escape}');
+        expect(screen.getByRole('button', { name: 'Change: Result to' })).toHaveFocus();
+        expect(screen.getByTestId('cowork-readback-start')).toBeVisible();
+    });
+
+    it('"Change my request" and Escape give the sentence back, and nothing was made', async () => {
+        serve({ items: [], homeIntent: () => jsonResponse({ action: 'create' }) });
+        const { user } = renderPage();
+        const card = await ask(user);
+        await user.click(card.getByRole('button', { name: 'Change my request' }));
+        expect(screen.queryByTestId('cowork-confirm')).toBeNull();
+        expect(beeInput()).toHaveValue(job);
+        expect(beeInput()).toHaveFocus();
+        await user.keyboard('{Enter}');
+        await screen.findByTestId('cowork-confirm');
+        await user.keyboard('{Escape}');
+        expect(screen.queryByTestId('cowork-confirm')).toBeNull();
+        expect(beeInput()).toHaveValue(job);
+        expect(posted('/api/cowork')).toBeUndefined();
+    });
+
+    it('the time is corrected in the readback itself, and a moment that has passed says so', async () => {
+        serve({ items: [], homeIntent: () => jsonResponse({ action: 'create' }) });
+        const { user } = renderPage();
+        const card = await ask(user);
+        await user.click(card.getByRole('button', { name: 'Change: When' }));
+        const when = () => within(card.getByTestId('cowork-readback-when'));
+        await user.click(when().getByRole('radio', { name: 'Later' }));
+        const start = card.getByRole('button', { name: 'Set up and test' });
+        expect(start).toBeDisabled();
+        expect(card.getByText('Choose the date.')).toBeVisible();
+        const day = when().getByLabelText('Date');
+        await user.clear(day);
+        await user.type(day, '2020-01-01');
+        expect(await card.findByRole('alert')).toHaveTextContent('That moment has passed. Choose a later date or time.');
+        expect(start).toBeDisabled();
+        await user.clear(day);
+        await user.type(day, '2099-04-16');
+        expect(card.queryByRole('alert')).toBeNull();
+        await user.click(start);
+        await waitFor(() => expect(posted('/api/cowork')?.body).toMatchObject({ repeatInterval: null, nextRunAt: new Date(2099, 3, 16, 9, 0).toISOString() }));
+    });
+
+    it('a refusal to create it stays on the readback with its reason and Try again', async () => {
+        let refuse = true;
+        serve({ items: [], homeIntent: () => jsonResponse({ action: 'create' }), planOf: () => ({ ...NO_PLAN, job: JOB }),
+            createReply: () => (refuse ? jsonResponse({ error: 'Your organisation does not allow this app.', code: 'cowork_policy' }, 403) : jsonResponse(CREATED)) });
+        const { user } = renderPage();
+        const card = await ask(user);
+        await user.click(card.getByRole('button', { name: 'Set up and test' }));
+        const again = within(await screen.findByTestId('cowork-confirm'));
+        expect(await again.findByRole('alert')).toHaveTextContent('Your organisation does not allow this app.');
+        refuse = false;
+        await user.click(again.getByRole('button', { name: 'Try again' }));
+        expect(await screen.findByTestId('cowork-setup')).toBeVisible();
+    });
+
+    it('steps that could not be made: the sentence and the reason stay, and it can be tried again or reworded', async () => {
+        let plan: object = { ...NO_PLAN, job: JOB };
+        serve({ items: [], homeIntent: () => jsonResponse({ action: 'create' }), planOf: () => plan });
+        const { user } = renderPage();
+        await user.click((await ask(user)).getByRole('button', { name: 'Set up and test' }));
+        await screen.findByTestId('cowork-setup');
+        plan = { ...NO_PLAN, job: { ...JOB, status: 'failed', phase: null, error: 'It took too long. Say it in a shorter sentence.' } };
+        const ended = within(await screen.findByTestId('cowork-setup-ended', {}, { timeout: 4000 }));
+        expect(ended.getByRole('alert')).toHaveTextContent('It took too long. Say it in a shorter sentence.');
+        expect(ended.getByTestId('cowork-you-asked')).toHaveTextContent(job);
+        expect(ended.getByRole('button', { name: 'Try again' })).toBeVisible();
+        await user.click(ended.getByRole('button', { name: 'Delete it and change my request' }));
+        await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && pathOf(c) === '/api/cowork/a1')).toBe(true));
+        await waitFor(() => expect(screen.queryByTestId('cowork-setup-ended')).toBeNull());
+        expect(beeInput()).toHaveValue(job);
+    });
+
+    it('another page is open when it is ready: it stays there, and the home has it waiting', async () => {
+        let plan: object = { ...NO_PLAN, job: JOB };
+        serve({ items: [], homeIntent: () => jsonResponse({ action: 'create' }), planOf: () => plan });
+        const { user, onNavigate } = renderPage();
+        await user.click((await ask(user)).getByRole('button', { name: 'Set up and test' }));
+        await screen.findByTestId('cowork-setup');
+        await user.click(screen.getByRole('button', { name: 'More' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Cowork preferences' }));
+        await screen.findByTestId('cowork-settings-panel');
+        plan = DONE;
+        await screen.findByTestId('cowork-setup-ready', {}, { timeout: 4000 });
+        expect(onNavigate).toHaveBeenLastCalledWith('cowork/preferences');
+        await backToCowork(user);
+        await user.click(screen.getByRole('button', { name: 'Look at it' }));
+        expect(onNavigate).toHaveBeenLastCalledWith('cowork/a1');
+    });
+
+    it('while it works Bee is free for something else, and it shows as one line meanwhile', async () => {
+        const making = { ...CREATED, planJob: JOB };
+        serve({ items: [making as unknown as CoworkItem], homeIntent: () => jsonResponse({ action: 'create' }), planOf: () => ({ ...NO_PLAN, job: JOB }) });
+        const { user } = renderPage();
+        await user.click((await ask(user)).getByRole('button', { name: 'Set up and test' }));
+        await user.click(await screen.findByRole('button', { name: 'Ask something else meanwhile' }));
+        expect(screen.queryByTestId('cowork-setup')).toBeNull();
+        expect(beeInput()).toHaveFocus();
+        expect(within(screen.getByTestId('cowork-ongoing')).getByText('Making and testing the steps')).toBeVisible();
+        expect(calls.some((c) => pathOf(c).endsWith('/stop'))).toBe(false);
+    });
+
+    it('a second job while the readback is open goes back to the box, and what Bee said about it goes with the readback', async () => {
+        serve({ items: [], homeIntent: () => jsonResponse({ action: 'create' }) });
+        const { user } = renderPage();
+        const card = await ask(user);
+        await user.type(beeInput(), 'Also list my open invoices{Enter}');
+        expect(await screen.findByText(/Finish this assignment first/)).toBeVisible();
+        expect(beeInput()).toHaveValue('Also list my open invoices');
+        await user.click(card.getByRole('button', { name: 'Change my request' }));
+        expect(screen.queryByText(/Finish this assignment first/)).toBeNull();
+        // What is in the box stays; the sentence of the readback does not overwrite it.
+        expect(beeInput()).toHaveValue('Also list my open invoices');
     });
 
     it('shows what waits across assignments when Bee is asked from an opened assignment', async () => {
@@ -351,6 +521,19 @@ describe('Bee on the Cowork home', () => {
         expect(await screen.findByText('Nothing needs you right now.')).toBeVisible();
         expect(beeInput()).toBeVisible();
         expect(calls.filter((call) => call.method === 'POST').map(pathOf)).toEqual(['/api/cowork/w1/conversation']);
+    });
+
+    it('a request passed on from an assignment is shown on the home, and leaves what was being typed there alone', async () => {
+        serve({ taskReply: () => jsonResponse({ action: 'attention', answer: 'Here are your requests.' }) });
+        const { user } = renderPage();
+        await user.type(await screen.findByTestId('cowork-brief-input'), 'Half a sentence');
+        await user.click(await (await openAssignments(user)).findByRole('button', { name: 'Weekly digest' }));
+        const task = await screen.findByTestId('cowork-task-view');
+        await user.type(within(task).getByRole('textbox', { name: 'Ask Bee…' }), 'What else needs me today?{Enter}');
+        expect(await screen.findByText('Nothing needs you right now.')).toBeVisible();
+        expect(beeInput()).toHaveValue('Half a sentence');
+        // The home was asked something: the panel does not come over it.
+        expect(screen.queryByTestId('cowork-assignments-panel')).toBeNull();
     });
 
     it('retains a question sent while an assignment opens, and the follow-up being typed', async () => {
@@ -394,8 +577,9 @@ describe('the Cowork library', () => {
         await backToCowork(user);
         expect(onNavigate).toHaveBeenLastCalledWith('cowork');
         expect(screen.queryByTestId('cowork-page-frame')).toBeNull();
-        expect(await screen.findByRole('button', { name: /^Assignments/ })).toBeVisible();
-        expect(screen.queryByTestId('cowork-assignments-panel')).toBeNull();
+        // Back where it was opened from: the panel, with the row in it.
+        const panel = within(await screen.findByTestId('cowork-assignments-panel'));
+        expect(panel.getByRole('button', { name: 'Weekly digest' })).toBeVisible();
     });
 
     it('the address decides: a link opens the assignment, the browser’s Back returns to the home, Forward to the assignment', async () => {
@@ -410,26 +594,43 @@ describe('the Cowork library', () => {
         expect(await screen.findByRole('heading', { level: 1, name: 'Weekly digest' })).toBeInTheDocument();
     });
 
-    it('filters: Paused shows only what is paused, On the rest', async () => {
-        serve({ items: [ITEM, PAUSED] });
+    it('a filter is about the whole panel: its count, the list, and no cards of other assignments above it', async () => {
+        const finished = { ...ITEM, id: 'f1', title: 'One translation', repeatInterval: null, daysOfWeek: null, isActive: false, inactiveReason: 'ended' as const, nextRunAt: null };
+        serve({ items: [ITEM, { ...PAUSED, inactiveReason: 'owner' }, finished], needs: [{ kind: 'review', itemId: 'w1', title: 'Weekly digest', runId: 'run-1', since: null, reason: 'Which week?', plan: null }] });
         const { user } = renderPage();
         const panel = await openAssignments(user);
         await panel.findByText('Invoice check');
-        await user.click(panel.getByRole('button', { name: 'Paused' }));
-        expect(panel.queryByText('Weekly digest')).toBeNull();
-        expect(panel.getByText('Invoice check')).toBeVisible();
-        await user.click(panel.getByRole('button', { name: 'On' }));
-        expect(panel.getByText('Weekly digest')).toBeVisible();
-        expect(panel.queryByText('Invoice check')).toBeNull();
+        // Under All it is the card, and not a second time a row.
+        expect(panel.getByRole('heading', { name: 'Needs you (1)' })).toBeVisible();
+        expect(panel.getAllByTestId('assignment-row').map((r) => within(r).getAllByRole('button')[0].textContent)).toEqual(['Invoice check', 'One translation']);
+        const filters = within(panel.getByRole('group', { name: 'Show' }));
+        expect(filters.getAllByRole('button').map((b) => b.textContent)).toEqual(['All (3)', 'On (1)', 'Paused (1)', 'Finished (1)', 'Shared with me (0)']);
+        for (const [filter, title] of [['Paused (1)', 'Invoice check'], ['On (1)', 'Weekly digest'], ['Finished (1)', 'One translation']] as const) {
+            await user.click(filters.getByRole('button', { name: filter }));
+            expect(panel.queryByRole('heading', { name: /^Needs you/ })).toBeNull();
+            expect(panel.getAllByTestId('assignment-row').map((r) => within(r).getAllByRole('button')[0].textContent)).toEqual([title]);
+        }
+        await user.click(filters.getByRole('button', { name: 'Shared with me (0)' }));
+        expect(panel.queryByRole('heading', { name: /^Needs you/ })).toBeNull();
+        expect(panel.getByRole('heading', { name: 'Shared with me' })).toBeVisible();
     });
 
-    it('lists what waits under "Waiting for you", approvals included, with one count', async () => {
+    it('New assignment stays in reach once there are some', async () => {
+        serve();
+        const { user } = renderPage();
+        const panel = await openAssignments(user);
+        await user.click(await panel.findByRole('button', { name: 'New assignment' }));
+        await waitFor(() => expect(beeInput()).toHaveFocus());
+        expect(screen.queryByTestId('cowork-assignments-panel')).toBeNull();
+    });
+
+    it('lists what waits under "Needs you", approvals included, with one count', async () => {
         serve({ needs: [{ kind: 'review', itemId: 'w1', title: 'Weekly digest', runId: 'run-1', since: null, reason: 'Which week?', plan: null }], approvals: 2 });
         const { user } = renderPage();
         // A dot on the header's button says something waits; the details are in the panel.
         expect(await screen.findByTestId('cowork-waiting-dot')).toBeInTheDocument();
         const panel = await openAssignments(user);
-        expect(await panel.findByRole('heading', { name: 'Waiting for you (3)' })).toBeVisible();
+        expect(await panel.findByRole('heading', { name: 'Needs you (3)' })).toBeVisible();
         expect(panel.getByText('2 approvals wait for you')).toBeVisible();
     });
 
@@ -551,6 +752,112 @@ describe('New assignment', () => {
         await user.click(screen.getByRole('button', { name: 'Turn on' }));
         await waitFor(() => expect(posted('/api/cowork/a1/plan/approve')?.body).toEqual({ fingerprint: 'fp-1' }));
         await waitFor(() => expect(onNavigate).toHaveBeenLastCalledWith('cowork/a1'));
+    });
+
+    async function toTest(user: ReturnType<typeof userEvent.setup>) {
+        await user.type(await screen.findByLabelText('What should Bee do for you?'), SENTENCE);
+        await user.click(screen.getByRole('button', { name: 'Next: review' }));
+        await screen.findByTestId('assignment-review');
+        await user.click(screen.getByRole('button', { name: 'Next: test' }));
+        await user.click(await screen.findByRole('button', { name: 'Start the test' }));
+        return screen.findByTestId('assignment-test');
+    }
+
+    it('creating it is refused: the reason, the way back with what was chosen, and Try again', async () => {
+        let refuse = true;
+        serve({ createReply: () => (refuse ? jsonResponse({ error: 'You have 10 assignments, the most you can have.', code: 'cowork_limit' }, 409) : jsonResponse(CREATED)) });
+        const { user } = renderPage(MEMBER, vi.fn(), 'new');
+        await user.type(await screen.findByLabelText('What should Bee do for you?'), SENTENCE);
+        await user.click(screen.getByRole('button', { name: 'Next: review' }));
+        const name = within(await screen.findByTestId('assignment-review')).getByTestId('assignment-review-name');
+        await user.clear(name);
+        await user.type(name, 'My own name');
+        await user.click(screen.getByRole('button', { name: 'Next: test' }));
+        await user.click(await screen.findByRole('button', { name: 'Start the test' }));
+        const test = within(await screen.findByTestId('assignment-test'));
+        expect(await test.findByText('You have 10 assignments, the most you can have.')).toBeVisible();
+        expect(test.getByRole('heading', { name: 'It could not be created' })).toBeVisible();
+        await user.click(test.getByRole('button', { name: 'Back' }));
+        expect(screen.getByTestId('assignment-review-name')).toHaveValue('My own name');
+        await user.click(screen.getByRole('button', { name: 'Next: test' }));
+        refuse = false;
+        await user.click(await screen.findByRole('button', { name: 'Start the test' }));
+        expect(await screen.findByTestId('assignment-test-result')).toBeVisible();
+        expect(calls.filter((c) => c.method === 'POST' && pathOf(c) === '/api/cowork').at(-1)?.body).toMatchObject({ title: 'My own name' });
+    });
+
+    it('a test that failed never looks like one that went well: plain words, the raw lines folded away, and Try again', async () => {
+        let plan: object = { ...TESTED, triedResult: null, tried: { ...TESTED.tried, status: 'failed', blocksApproval: true, problems: ['step s2: TypeError: rows is undefined'] }, job: DONE.job };
+        serve({ planOf: () => plan });
+        const { user } = renderPage(MEMBER, vi.fn(), 'new');
+        const test = within(await toTest(user));
+        expect(await test.findByRole('heading', { name: 'The test did not work' })).toBeVisible();
+        expect(test.getByText('The test stopped at a step. Nothing was sent or changed.')).toBeVisible();
+        expect(test.queryByText(/The test went through/)).toBeNull();
+        expect(test.getByText('step s2: TypeError: rows is undefined')).not.toBeVisible();
+        expect(test.queryByRole('button', { name: 'Turn on' })).toBeNull();
+        plan = DONE;
+        await user.click(test.getByRole('button', { name: 'Try again' }));
+        expect(await test.findByTestId('assignment-test-result')).toHaveTextContent('Four meetings, two decisions.');
+        expect(calls.filter((c) => c.method === 'POST' && pathOf(c) === '/api/cowork')).toHaveLength(1);
+        expect(test.getByRole('button', { name: 'Turn on' })).toBeEnabled();
+    });
+
+    it('with another description the assignment that never ran makes place for the new one', async () => {
+        serve({ planOf: () => ({ ...NO_PLAN, job: { ...JOB, status: 'failed', phase: null, error: 'No steps came out of this.' } }) });
+        const { user } = renderPage(MEMBER, vi.fn(), 'new');
+        const test = within(await toTest(user));
+        expect(await test.findByText('No steps came out of this.')).toBeVisible();
+        await user.click(test.getByRole('button', { name: 'Change the description' }));
+        const box = await screen.findByLabelText('What should Bee do for you?');
+        expect(box).toHaveValue(SENTENCE);
+        expect(box).toHaveFocus();
+        await user.click(screen.getByRole('button', { name: 'Next: review' }));
+        await user.click(await screen.findByRole('button', { name: 'Next: test' }));
+        await user.click(await screen.findByRole('button', { name: 'Start the test' }));
+        await waitFor(() => expect(calls.filter((c) => pathOf(c) === '/api/cowork' && c.method === 'POST')).toHaveLength(2));
+        expect(calls.filter((c) => c.method === 'DELETE').map(pathOf)).toEqual(['/api/cowork/a1']);
+    });
+
+    it('a test that goes on says so and can be stopped; nothing runs then', async () => {
+        let plan: object = { ...NO_PLAN, job: { ...JOB, phase: 'trying', step: { number: 1, total: 3, title: 'Read the meetings' } } };
+        serve({ planOf: () => plan });
+        const { user } = renderPage(MEMBER, vi.fn(), 'new');
+        const test = within(await toTest(user));
+        expect(await test.findByText('Testing step 1 of 3: Read the meetings. Nothing is sent.')).toBeVisible();
+        expect(test.getByText(/You can leave this page/)).toBeVisible();
+        plan = { ...NO_PLAN, job: { ...JOB, status: 'stopped', phase: null } };
+        await user.click(test.getByRole('button', { name: 'Stop' }));
+        expect(await test.findByRole('heading', { name: 'Stopped' })).toBeVisible();
+        expect(posted('/api/cowork/a1/stop')).toBeDefined();
+    });
+
+    it('each of Bee’s questions starts with an empty answer, an answer that fails says so, and Back keeps the sentence', async () => {
+        const questions = ['Which meetings?', 'Who gets it?'];
+        serve();
+        const served = globalThis.fetch;
+        let asked = 0;
+        vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
+            if (new URL(String(args[0]), 'http://x').pathname !== '/api/cowork/compose') return served(...args);
+            return jsonResponse({ title: 'T', prompt: 'P', repeatInterval: 'daily', timeOfDay: '09:00', clarification: { question: questions[Math.min(asked++, 1)], options: [] } });
+        });
+        const { user } = renderPage(MEMBER, vi.fn(), 'new');
+        await user.type(await screen.findByLabelText('What should Bee do for you?'), 'Make an overview');
+        await user.click(screen.getByRole('button', { name: 'Next: review' }));
+        await user.type(await screen.findByRole('textbox', { name: 'Which meetings?' }), 'Those of sales');
+        await user.click(screen.getByRole('button', { name: 'Answer' }));
+        expect(await screen.findByRole('textbox', { name: 'Who gets it?' })).toHaveValue('');
+        await user.click(screen.getByRole('button', { name: 'Back' }));
+        expect(screen.getByLabelText('What should Bee do for you?')).toHaveValue('Make an overview\nWhich meetings? Those of sales');
+    });
+
+    it('the description is there again after the page was left', async () => {
+        serve();
+        const first = renderPage(MEMBER, vi.fn(), 'new');
+        await first.user.type(await screen.findByLabelText('What should Bee do for you?'), 'Half a description');
+        first.unmount();
+        renderPage(MEMBER, vi.fn(), 'new');
+        expect(await screen.findByLabelText('What should Bee do for you?')).toHaveValue('Half a description');
     });
 
     it('a sentence handed over from chat opens "Set it up yourself" at the review, already read', async () => {

@@ -63,7 +63,7 @@ function Notes({ chat }: { chat: TeamChat }) {
             {paused && (
                 <p className="m-0" data-testid="team-chat-auto-paused">
                     {t('project_participation.paused_title', 'After "Not helpful" feedback Bee stopped joining by itself here. It joins again from {time}. You can still ask it with @Bee.', {
-                        time: new Date(until).toLocaleString(locale, { weekday: 'short', hour: '2-digit', minute: '2-digit' }),
+                        time: new Date(until).toLocaleString(locale, { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
                     })}
                 </p>
             )}

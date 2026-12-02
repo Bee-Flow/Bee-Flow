@@ -62,7 +62,7 @@ export default function CoworkTaskRows({ items, cards, home, testingId, onOpen }
     return (
         <TaskList testId="cowork-tasks">
             {items.map((item, index) => {
-                const status = taskStatus(item, cards, { testing: item.id === testingId, outcome: home?.outcomes?.[item.id] });
+                const status = taskStatus(item, cards, { work: item.id === testingId ? 'testing' : null, outcome: home?.outcomes?.[item.id] });
                 const goal = home?.how?.[item.id]?.goal?.sentence;
                 const when = (
                     <>

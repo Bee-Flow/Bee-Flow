@@ -43,7 +43,9 @@ import { sidebarConversations } from './components/shell/sidebar/sidebarConversa
 import { ShellSearchContext } from './ui/shellChrome';
 import { MAIN_ID, SkipLink } from './ui/SkipLink';
 import { useHubPageTitle } from './authedApp/pageTitle';
+import { useSearchPlaces } from './components/shell/useSearchPlaces';
 import { useToolboxSearchAccess } from './components/shell/useToolboxSearch';
+import { useRestoredQuestion } from './AgentHub/useRestoredQuestion';
 
 declare global {
     interface Window {
@@ -135,6 +137,7 @@ const AgentHub = ({
     const meetingsAllowed = canOpenMeetings({ user, hasLicenseFeature, hasPermission });
     // What of the Toolbox the search may find for this person: the Toolbox's own gates.
     const toolboxSearch = useToolboxSearchAccess(user, hasPermission);
+    const searchPlaces = useSearchPlaces({ user, hasPermission, isMobile, currentPage });
     // The pages behind the sidebar, loaded once the app is idle: a first click opens them at once.
     useEffect(() => preloadPlacePages([ProjectsHome]), []);
     // Core State
@@ -249,6 +252,8 @@ const AgentHub = ({
     const activeProjectLive = !activeProject ? null
         : projectsQuery.isSuccess ? (projects.find(p => p.id === activeProject.id) || null)
             : activeProject;
+    // A question left unanswered by a reload comes back in the composer, once, in the project it was asked in.
+    useRestoredQuestion(user?.id, setChatInput, (projectId) => setActiveProject(projects.find(p => p.id === projectId) ?? { id: projectId } as Project));
 
     // The URL is the source of truth for which projects view is open. Keeping
     // these in sync one-way (route → state) means a reload, a deep link and a
@@ -304,7 +309,7 @@ const AgentHub = ({
     const { agents, agentCategories, refreshAgents } = useAgentCatalog();
     const { directChatKbs } = useHubKnowledgeBases(directChatMode);
     const {
-        conversations, directConversations, conversationLabels, allAgentConversations, modelTiers,
+        conversations, directConversations, conversationLabels, allAgentConversations, modelTiers, chatsLoading,
         setConversations, setDirectConversations, setConversationLabels, setAllAgentConversations,
         loadConversations, loadDirectConversations, loadLabels, loadModelTiers,
     } = useConversationLists({ selectedAgentId: selectedAgent?.id, directChatMode, chatHistoryMode });
@@ -333,6 +338,8 @@ const AgentHub = ({
             selectedAgent, setSelectedAgent, directChatMode, setDirectChatMode,
             currentConversation, setCurrentConversation, currentDirectConversation, setCurrentDirectConversation,
             selectedTier, setSelectedTier, activeProject: activeProjectLive, coworkMode, setCoworkMode,
+            // The projects may not have arrived yet at startup: a bare id stands in until activeProjectLive reads the row.
+            adoptProject: (projectId) => setActiveProject(projectId ? projects.find(p => p.id === projectId) ?? { id: projectId } as Project : null),
         },
         skills: {
             activeSkillIds, directSessionSkills, directActivatedSessionSkillIds,
@@ -363,6 +370,7 @@ const AgentHub = ({
         setCurrentConversation, setCurrentDirectConversation, setMessages,
         setNotebookContent, setNotebookSelection, setShowNotebook, setNotebookLinkedId,
         updateDirectChatUrl, loadDirectConversations, loadModelTiers, selectConversation,
+        showChat: () => closeAllOverlays(),
     });
 
     // Non-admins without the skills-beta feature get a filtered modelTiers
@@ -485,9 +493,11 @@ const AgentHub = ({
 
 
     // The one search: the sidebar field, Ctrl+K and the phone top bar's magnifier.
-    const openSearch = () => { closeAllOverlays({ keepPage: true }); setShowSearch(true); };
+    // The search floats above every page (Studio, Settings, a project): it closes nothing under it, so Search in
+    // Studio stays in Studio. On a phone the drawer goes, or the search would open behind it.
+    const openSearch = () => { if (isMobile) setSidebarOpen(false); setShowSearch(true); };
     const shownPage = showProjectsStore && currentPage === 'agents' ? 'projects' : currentPage;
-    useHubPageTitle({ currentPage: shownPage, showSettings, showMarketplace, studioRoute, activeProjectId, projects,
+    useHubPageTitle({ currentPage: shownPage, agentName: directChatMode ? null : selectedAgent?.name, showSettings, showMarketplace, studioRoute, activeProjectId, projects,
         chats: sidebarConversations({ chatHistoryMode, allAgentConversations, directChatMode, directConversations, groupedConversations: getGroupedConversations(), activeProject: null }), openChatId: currentDirectConversation?.id ?? currentConversation?.id ?? null }, t);
     if (designMode) {
         return (
@@ -583,6 +593,7 @@ const AgentHub = ({
                 onEditLabel={handleEditLabel}
                 chatHistoryMode={chatHistoryMode}
                 allAgentConversations={allAgentConversations}
+                chatsLoading={chatsLoading}
                 onSelectAllChatsConversation={onSelectAllChatsConversation}
             />
             {/* The page: the one main landmark, and where "Skip to content" lands. */}
@@ -635,7 +646,7 @@ const AgentHub = ({
                 isOpen={showSearch} onClose={() => setShowSearch(false)}
                 onSelectResult={handleSearchResultSelect} agents={agents} onSelectAgent={handleSelectAgent}
                 onOpenThread={openProjectThread} onNavigate={onNavigate}
-                toolbox={toolboxSearch} meetings={meetingsAllowed}
+                toolbox={toolboxSearch} places={searchPlaces}
             />
             {/* Memory Panel */}
             {

@@ -106,14 +106,14 @@ test('a colleague the owner took off the item no longer decides its questions; t
 
     const decided = await decide({ approval, run, deciderId: OWNER, decision: 'reject', reason: 'Not this week.', source: 'studio' });
     assert.strictEqual(decided.code, 200, JSON.stringify(decided).slice(0, 300));
-    assert.strictEqual((await closedRun(itemId)).status, 'error', 'the owner\'s rejection ended the run');
+    assert.strictEqual((await closedRun(itemId)).status, 'stopped', 'the owner\'s rejection ended the run');
 });
 
 test('the colleague who decides now may decide a question that waits', async () => {
     const { itemId, approval, run } = await askedOf('u-q-owner-2', 'u-q-colleague-2');
     const decided = await decide({ approval, run, deciderId: 'u-q-colleague-2', decision: 'reject', reason: 'Not now.', source: 'studio' });
     assert.strictEqual(decided.code, 200, JSON.stringify(decided).slice(0, 300));
-    assert.strictEqual((await closedRun(itemId)).status, 'error');
+    assert.strictEqual((await closedRun(itemId)).status, 'stopped');
 });
 
 test('Cowork made read-only while a run waited: the approval does not let it continue, and the run closes as failed with the reason', async () => {

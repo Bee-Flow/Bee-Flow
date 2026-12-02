@@ -17,6 +17,7 @@ from itertools import accumulate
 from app.services.pii_regex.anchors import _LINE_SPACE
 
 from .chunking import _is_word_char, _snap_start_to_word
+from .clock_times import is_clock_times
 from .types import JsonDict
 
 # ── Cell and line boundaries ────────────────────────────────────────────
@@ -261,11 +262,6 @@ _MIN_DIGITS_BY_CATEGORY = {
     "USSocialSecurityNumber": 9,
 }
 
-# A time of day is never a phone number, however Dutch "06:42" looks. Caught by
-# the digit floor too, but stated explicitly so `12:34:56` (6 digits, still a
-# clock) cannot creep back in if a minimum is ever lowered.
-_TIME_OF_DAY_RE = __import__("re").compile(r"^\s*\d{1,2}[:.]\d{2}(?::\d{2})?\s*$")
-
 # An OPAQUE IDENTIFIER: one unbroken token of letters and digits, no separator a
 # phone number is ever written with. The digit floor above does not catch these —
 # a Gmail message id is 16 hex characters and 8 of them are digits, so
@@ -319,7 +315,7 @@ def _precision_filter(entities: list[JsonDict]) -> list[JsonDict]:
         category = ent.get("category")
         word = ent.get("text") or ""
 
-        if category == "PhoneNumber" and _TIME_OF_DAY_RE.match(word):
+        if category == "PhoneNumber" and is_clock_times(word):
             continue
 
         minimum = _MIN_DIGITS_BY_CATEGORY.get(category or "")

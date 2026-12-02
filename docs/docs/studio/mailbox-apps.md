@@ -28,6 +28,61 @@ Attachments are stored as a pending descriptor: nothing is downloaded during the
 The first person who opens a file (or an AI step that reads it) fetches it, and it is
 scanned and stored in the app owner's storage like any other upload.
 
+## Attached files into a table
+
+A mailbox connector can also read the files attached to new mail into one of the app's
+tables: an order list in Excel, a price file in CSV. Switch on **Import attached files into a
+table** on the connector and pick the table. The AI builder and the Studio MCP set the same
+thing up with `app_set_mailbox_import`, and show what would come in first with
+`app_preview_mailbox_import`. Both are for the app owner only: the connector reads the
+owner's mail. A connector the builder creates reads your own mailbox or a shared one you have
+access to, in the folder it names, keeps no mail bodies and keeps the mail for 30 days.
+
+| Setting | What it does |
+|---------|--------------|
+| Rows go into | The table the rows are written to. Not the table the mail itself goes into. |
+| File types | `.xlsx`, `.xls`, `.csv`, `.tsv` and `.json` (a list of records). None ticked takes them all. |
+| Only files whose name contains | A piece of the file name, any case. |
+| Worksheet | A name, or a position from 1. Empty: the first worksheet. A CSV, TSV or JSON file has one. |
+| Header row | The row with the column names, from 1. Rows above it are ignored, empty rows skipped. |
+| Columns | A field takes the column with the same name (case, spaces and punctuation ignored). Name another column for a field where the file calls it something else. A column no field takes is ignored and listed in the preview. A field no column fills stays empty. |
+| Write the file name into | A text field that gets the name of the file each row came from. |
+
+**Preview the import** (after saving) reads the mailbox now and shows, per file, the first rows
+as they would land in the table, which column fills which field, and which columns are ignored.
+Nothing is written.
+
+How it behaves:
+
+- **Once per mail.** A mail's files are imported on the sync that finds the mail for the first
+  time, before the mail itself is written. Mail already in the connector's table is not imported
+  again. The first sync takes the mail of the lookback window (7 days by default). The connector
+  must keep its mail at least as long as it looks back, or a mail that was deleted and found again
+  would count as new.
+- **A file is all or nothing.** Its rows are written together or not at all. A cell that does not
+  fit its field (text in a number field) is left empty; numbers like `1.234,56` and day-first dates
+  like `03-04-2026` are read the way they are written in Europe.
+- **A file that cannot be imported is skipped**, and the sync summary and the preview say why:
+  not the type its name says, over the size or row cap, a malware hit, no header row, a worksheet
+  that is not there, no column that matches a field, or the table refusing the rows (a required
+  field left empty, a full quota). It is not tried again; the other files of the same sync still go in.
+- **A passing mail-provider failure** (busy, unreachable) ends the sync before anything is written,
+  so the next sync finds the same mail new and tries again. After three failed syncs in a row the
+  file is skipped like the ones above, so one stuck attachment cannot hold the mailbox back.
+- **Every file is checked like an upload** before it is read: the type by its name, the size before
+  and after the download, the bytes must be what the name says, and the malware scan. Nothing of a
+  file reaches a log; the log line holds counts and problem codes only.
+- **Access is checked at every sync.** The mailbox is read as the app owner each time; an owner who
+  lost access to a shared mailbox gets the provider's refusal, and nothing is imported.
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `STUDIO_MAIL_IMPORT_MAX_FILES` | 25 | Files one sync imports; the rest are reported and skipped |
+| `STUDIO_MAIL_IMPORT_MAX_FILE_BYTES` | 20 MB | Bytes of one file; a bigger one is not downloaded |
+| `STUDIO_MAIL_IMPORT_MAX_ROWS` | 10,000 | Rows of one file; a file with more is skipped whole |
+
+`0` means no cap of its own; the spreadsheet reader still stops at 20 MB and 10,000 rows.
+
 ## Showing a conversation
 
 The `message_thread` component is the reading pane. For a mailbox:

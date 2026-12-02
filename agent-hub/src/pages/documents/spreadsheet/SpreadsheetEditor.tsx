@@ -2,10 +2,10 @@
 // ("=SUM(A1:A5)"), shown as their results. Saved cell by cell as it is typed
 // (useSheet); a viewer reads and copies, nothing more.
 
-import { BarChart3, SquareFunction } from 'lucide-react';
 import React, { useRef, useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import type { People, StudioDocument } from '../documentQueries';
+import { focusChatComposer } from '../editor/editorBarParts';
 import SaveStatusChip from '../editor/SaveStatusChip';
 import SheetBar from './SheetBar';
 import FormulaBar from './FormulaBar';
@@ -15,9 +15,10 @@ import useSheetCharts from './useSheetCharts';
 import { chartsOnTab, type SheetChartConfig } from './sheetCharts';
 import SheetGrid from './SheetGrid';
 import SheetStatusBar from './SheetStatusBar';
+import SheetTools from './SheetTools';
 import SheetTabs from './SheetTabs';
 import SheetEditorNotices from './SheetEditorNotices';
-import { BUTTON, SheetLoadError, SheetSkeleton } from './SheetStates';
+import { SheetLoadError, SheetSkeleton } from './SheetStates';
 import { sheetErrorText } from './sheetErrorText';
 import { selectionFor } from './sheetModel';
 import useAssistantTier from './useAssistantTier';
@@ -45,8 +46,9 @@ const FORMULA_BAR_KEY = 'sheetFormulaBarVisible';
 function storedOpen(): boolean {
     try { return localStorage.getItem(OPEN_KEY) === '1'; } catch { return false; }
 }
+/** On, until the reader switches it off. */
 function storedFormulaBar(): boolean {
-    try { return localStorage.getItem(FORMULA_BAR_KEY) === '1'; } catch { return false; }
+    try { return localStorage.getItem(FORMULA_BAR_KEY) !== '0'; } catch { return true; }
 }
 
 export default function SpreadsheetEditor({ initial, variant, currentUser, onBack, onRenamed, onOpenInStudio }: SpreadsheetEditorProps) {
@@ -93,29 +95,11 @@ export default function SpreadsheetEditor({ initial, variant, currentUser, onBac
                     : <SaveStatusChip state={sheet.status} lastSavedAt={sheet.savedAt} onRetry={sheet.retry} />}
                 onLeave={() => { if (onBack) page.leave().catch(() => undefined); }}
                 onRename={(next) => { page.rename(next).catch(() => undefined); }}
-                askBee={{ onClick: toggleAssistant, pressed: assistantOpen, disabled: !ready }}
+                askBee={{ onClick: isPanel ? focusChatComposer : toggleAssistant, pressed: assistantOpen, disabled: !ready }}
                 downloading={page.downloading} onDownload={(format) => { page.download(format).catch(() => undefined); }}
                 onOpenInStudio={isPanel && onOpenInStudio ? () => { page.openIn(() => onOpenInStudio(initial.id)).catch(() => undefined); } : undefined} />
-            {/* The sheet's own tools: a row under the editor bar. */}
-            <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border-subtle)] px-4 py-1.5 sm:px-8" data-testid="sheet-tool-row">
-                <button
-                    type="button" className={BUTTON} onClick={toggleFormulaBar} aria-pressed={formulaBarVisible}
-                    title={formulaBarVisible ? t('spreadsheet.hide_formula_bar', 'Hide formula bar') : t('spreadsheet.show_formula_bar', 'Show formula bar')}
-                    aria-label={formulaBarVisible ? t('spreadsheet.hide_formula_bar', 'Hide formula bar') : t('spreadsheet.show_formula_bar', 'Show formula bar')}
-                    disabled={!ready}
-                >
-                    <SquareFunction size={14} aria-hidden="true" />
-                </button>
-                {!sheet.readOnly && (
-                    <button
-                        type="button" className={BUTTON} onClick={() => setChartCreatorOpen((o) => !o)} aria-pressed={chartCreatorOpen}
-                        title={t('spreadsheet.chart.add', 'Add chart')}
-                        disabled={!ready}
-                    >
-                        <BarChart3 size={14} aria-hidden="true" />{t('spreadsheet.chart.add', 'Add chart')}
-                    </button>
-                )}
-            </div>
+            <SheetTools sheet={sheet} grid={grid} ready={ready} formulaBar={formulaBarVisible} onFormulaBar={toggleFormulaBar}
+                chartOpen={chartCreatorOpen} onChart={() => setChartCreatorOpen((o) => !o)} onUsed={() => gridRef.current?.focus()} empty={ready && Object.keys(sheet.cells).length === 0} />
             <SheetEditorNotices
                 sheet={sheet} notice={page.notice} chartError={chartCreatorOpen ? null : charts.error}
                 limit={grid.limit} onDismissLimit={grid.clearLimit} unsaved={page.unsaved}
@@ -140,14 +124,9 @@ export default function SpreadsheetEditor({ initial, variant, currentUser, onBac
                 />
             )}
             {ready && (
-                <div className="@container/sheet relative flex-1 min-h-0 flex">
+                <div className="@container/bee relative flex-1 min-h-0 flex">
                     <div className="flex-1 min-w-0 min-h-0 flex flex-col" onBlur={onBlur}>
                         {formulaBarVisible && <FormulaBar grid={grid} readOnly={sheet.readOnly} locale={sheet.locale} onDone={() => gridRef.current?.focus()} />}
-                        {Object.keys(sheet.cells).length === 0 && !sheet.readOnly && (
-                            <p className="shrink-0 m-0 px-4 py-2 text-[13px] text-[var(--text-tertiary)]" data-testid="sheet-empty-hint">
-                                {t('spreadsheet.empty_hint', 'Type a value or a formula such as =SUM(A1:A5)')}
-                            </p>
-                        )}
                         <SheetGrid grid={grid} cells={sheet.cells} computed={sheet.computed} readOnly={sheet.readOnly} flashed={assistant.flashed} ask={ask} containerRef={gridRef} onToggleFormulaBar={toggleFormulaBar} charts={chartsOnTab(charts.charts, sheet.activeTab)} onRemoveChart={(chartId) => { charts.removeChart(chartId).catch(() => undefined); }} />
                         <SheetStatusBar range={grid.range} kind={grid.kind} computed={sheet.computed} usedRows={sheet.usedRows} usedCols={grid.usedCols} />
                         <SheetTabs

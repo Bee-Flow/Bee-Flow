@@ -5,6 +5,7 @@ import { projectKeys } from '@/api/queries/projects';
 import { testQueryClient, withQueryClient } from '@/test/queryWrapper';
 import { PhoneMenuContext, ShellSearchContext } from '@/ui/shellChrome';
 import { ProjectLiveProvider } from './ProjectLiveContext';
+import { toast } from '@/components/shared/Toast';
 import ProjectWorkspacePage from './ProjectWorkspacePage';
 import { mayNavigate } from '@/utils/unsavedNavigation';
 import type { ProjectWorkspacePageProps } from './types';
@@ -82,6 +83,37 @@ const lastPropsOf = (name: string) => [...sectionProps.mock.calls].reverse().fin
 
 beforeEach(() => { fetchMock.mockReset(); sectionProps.mockReset(); });
 
+describe('ProjectWorkspacePage — the menu of the project', () => {
+    it('deletes from its own dialog, which says what goes, and tells the host', async () => {
+        const api = serve(undefined, { 'DELETE /api/projects/p1': { success: true } });
+        const { props, user } = renderPage();
+        await user.click(await screen.findByRole('button', { name: 'More' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Delete…' }));
+        const dialog = within(await screen.findByTestId('project-delete-dialog'));
+        expect(dialog.getByText(/the tasks and their comments, the reference files, and what Bee remembers/)).toBeInTheDocument();
+        expect(dialog.queryByText(/Nothing uses this/)).toBeNull();
+        expect(screen.queryByTestId('project-settings-dialog')).toBeNull();
+        await user.type(dialog.getByRole('textbox', { name: 'Type the name to confirm.' }), 'Launch plan');
+        await user.click(dialog.getByRole('button', { name: 'Delete for good' }));
+        await waitFor(() => expect(props.onDeleted).toHaveBeenCalledWith('p1'));
+        expect(api.callsTo('DELETE', '/api/projects/p1')).toHaveLength(1);
+    });
+
+    it('says so when archiving or muting is refused', async () => {
+        const said = vi.spyOn(toast, 'error');
+        serve(undefined, { 'POST /api/projects/p1/archive': reply(500, { error: 'No archive today' }), 'PUT /api/projects/p1/mute': reply(500, { error: 'No mute today' }) });
+        const { user } = renderPage();
+        await user.click(await screen.findByRole('button', { name: 'More' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Mute notifications' }));
+        await waitFor(() => expect(said).toHaveBeenCalledWith('No mute today'));
+        await user.click(screen.getByRole('button', { name: 'More' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Archive' }));
+        await user.click(await screen.findByRole('button', { name: 'Archive' }));
+        await waitFor(() => expect(said).toHaveBeenCalledWith('No archive today'));
+        said.mockRestore();
+    });
+});
+
 describe('ProjectWorkspacePage — create mode', () => {
     it('is a dialog that asks for a name, then creates a workspace project and hands it over', async () => {
         const api = serve();
@@ -103,6 +135,22 @@ describe('ProjectWorkspacePage — create mode', () => {
         expect(api.callsTo('POST', '/api/projects')[0].body).toEqual({
             name: 'Website relaunch', description: '', icon: '🚀', color: '#14b8a6', kind: 'workspace',
         });
+    });
+
+    it('asks before throwing away what was filled in; Escape closes the icon choice first', async () => {
+        serve();
+        const { props, user } = renderPage({ projectId: '' });
+        await user.type(screen.getByTestId('project-field-name'), 'Website');
+        await user.click(screen.getByRole('button', { name: 'Change the icon and colour' }));
+        await user.keyboard('{Escape}');
+        expect(screen.queryByTestId('project-create-looks')).toBeNull();
+        expect(screen.getByTestId('project-field-name')).toHaveValue('Website');
+        await user.keyboard('{Escape}');
+        await user.click(await screen.findByRole('button', { name: 'Keep editing' }));
+        expect(props.onClose).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+        await user.click(await screen.findByRole('button', { name: 'Discard' }));
+        await waitFor(() => expect(props.onClose).toHaveBeenCalled());
     });
 
     it('shows a refused create and stays on the form', async () => {
@@ -445,7 +493,9 @@ describe('ProjectWorkspacePage — access and kind', () => {
     it('treats a missing role as the least privilege, never as owner', async () => {
         serve(makeProject({ role: undefined, permission: undefined }));
         renderPage({ user: { id: EDITOR_ID } });
-        expect(await screen.findByTestId('composer-readonly')).toBeInTheDocument();
+        // Said once: the band, and nothing in its tab that repeats it.
+        expect(await screen.findByText(/You can read everything in this project/)).toBeInTheDocument();
+        expect(screen.queryByTestId('composer-input')).toBeNull();
     });
 });
 
@@ -508,12 +558,13 @@ describe('ProjectWorkspacePage — archived', () => {
         await waitFor(() => expect(api.callsTo('POST', '/api/projects/p1/restore')).toHaveLength(1));
     });
 
-    it('gives others only the read-only note, no Restore, and a disabled composer', async () => {
+    it('gives others only the read-only note once, no Restore, and no composer', async () => {
         serve(makeProject({ role: 'editor', archivedAt: '2026-10-01T10:00:00Z', archivedBy: OWNER_ID }));
         renderPage({ user: { id: EDITOR_ID, displayName: 'Eddie' } });
         expect(await screen.findByTestId('project-archived-band')).toBeInTheDocument();
         expect(screen.queryByTestId('project-restore')).toBeNull();
-        expect(await screen.findByTestId('composer-archived')).toBeInTheDocument();
+        await screen.findByTestId('project-overview-tab');
+        expect(screen.getAllByText(/archived and read-only/)).toHaveLength(1);
         expect(screen.queryByTestId('project-composer')).toBeNull();
     });
 

@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { displayChatTitle } from '@/utils/chatTitle';
+import { useLocation } from '../router/history';
+import { settingsTabFromPath } from './settingsRoutes';
 
 /**
  * The browser tab's title per page (WCAG 2.4.2): "Projects - Bee Flow", a
@@ -14,12 +16,16 @@ export interface PageTitleInput {
     /** The page key of the address (authedApp/appRoutes PAGE_ROUTES). */
     currentPage: string;
     showSettings?: boolean;
+    /** The address, which tells the Learning Center from the sections of Settings. */
+    pathname?: string;
     /** The Agents page is open over the chat surface. */
     showMarketplace?: boolean;
     /** The section of Studio on screen ('approvals', 'agents', ...). */
     studioSection?: string | null;
     /** The open chat's title, or null on the home of a new chat. */
     chatTitle?: string | null;
+    /** The agent the chat is with, named while its chat has no title yet. */
+    agentName?: string | null;
     /** The open project's name, or null on the list of projects. */
     projectName?: string | null;
 }
@@ -32,11 +38,12 @@ const PAGES: Readonly<Record<string, Label>> = {
     meetingNotes: (t) => t('page_shell.title.meetings', 'Meetings'),
     documents: (t) => t('page_shell.title.documents', 'Documents'),
     cowork: (t) => t('page_shell.title.cowork', 'Cowork'),
-    // The Toolbox and its tabs: the place, whichever tab is open.
-    apps: (t) => t('toolbox.title', 'Apps'),
-    forms: (t) => t('toolbox.title', 'Apps'),
-    toolbox: (t) => t('toolbox.title', 'Apps'),
-    webpages: (t) => t('toolbox.title', 'Apps'),
+    // More, and the pages behind it: each by its own name.
+    toolbox: (t) => t('more_menu.title', 'More'),
+    apps: (t) => t('toolbox.tab.apps', 'Applications'),
+    forms: (t) => t('toolbox.tab.forms', 'Forms'),
+    webpages: (t) => t('toolbox.tab.webpages', 'Webpages'),
+    notFound: (t) => t('more_menu.not_found.tab', 'Page not found'),
     studio: (t) => t('page_shell.title.studio', 'Studio'),
     settings: (t) => t('page_shell.title.settings', 'Settings'),
     admin: (t) => t('page_shell.title.admin', 'Admin dashboard'),
@@ -56,20 +63,22 @@ export function pageTitle(input: PageTitleInput, t: TranslateFn): string | null 
 
 function pagePart(input: PageTitleInput, t: TranslateFn): string {
     const { currentPage } = input;
-    if (input.showSettings) return PAGES.settings(t);
+    // The Learning Center is a place of its own, though its address is under Settings.
+    if (input.showSettings) return settingsTabFromPath(input.pathname ?? null) === 'learning' ? t('more_menu.learning', 'Learning Center') : PAGES.settings(t);
     if (input.showMarketplace) return t('page_shell.title.agents', 'Agents');
     if (currentPage === 'studio' && input.studioSection === 'approvals') return t('page_shell.title.approvals', 'Approvals');
     if (currentPage === 'projects' && input.projectName) return input.projectName;
     const page = PAGES[currentPage];
     if (page) return page(t);
     // The chat surface: the open chat by its title, the home of a new chat as "New chat".
-    if (currentPage === 'agents') return input.chatTitle?.trim() || t('page_shell.title.new_chat', 'New chat');
+    if (currentPage === 'agents') return input.chatTitle?.trim() || input.agentName?.trim() || t('page_shell.title.new_chat', 'New chat');
     return '';
 }
 
 /** Keeps document.title in step with the page on screen. */
 export function usePageTitle(input: PageTitleInput, t: TranslateFn): void {
-    const title = pageTitle(input, t);
+    const { pathname } = useLocation();
+    const title = pageTitle({ pathname, ...input }, t);
     useEffect(() => {
         if (title !== null) document.title = title;
     }, [title]);

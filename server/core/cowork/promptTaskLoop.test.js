@@ -102,3 +102,16 @@ test('once the run read a web page it sends nothing to other people: the send is
     assert.deepStrictEqual(dispatched, ['outlook_compose', 'read_url', 'outlook_create_draft'], 'the first send ran: nothing outside was read yet');
     assert.match(toldTheModel.content, /no longer sends anything to other people/);
 });
+
+test('a run that ended does not make the tool call its answer asked for', async () => {
+    const dispatched = [];
+    const ended = new Error('You stopped this run.');
+    let rounds = 0;
+    await assert.rejects(runPromptToolLoop(loopOpts({
+        adapter: { chat: async () => { rounds += 1; return { content: null, toolCalls: [toolCall('outlook_send')] }; } },
+        dispatchTool: async (name) => { dispatched.push(name); return 'ok'; },
+        // It goes on when the round starts, and not any more when the answer is there.
+        mayGoOn: async () => { if (rounds > 0) throw ended; },
+    })), (err) => err === ended);
+    assert.deepStrictEqual([rounds, dispatched], [1, []]);
+});

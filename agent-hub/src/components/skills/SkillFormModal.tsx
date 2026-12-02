@@ -1,5 +1,5 @@
 import { useState, useRef, SetStateAction, RefObject, Dispatch } from 'react';
-import { Sparkles, X, Users, Lock } from 'lucide-react';
+import { Zap, X, Users, Lock } from 'lucide-react';
 import { useOrgGroupsQuery } from '../../api/queries/orgGroups';
 import { useSkillDetail } from '../../api/queries/skillDetail';
 import useTranslation from '../../hooks/useTranslation';
@@ -256,7 +256,7 @@ function SkillFormModalSection2({ setField, form, sharedTitle, t, onCancel, save
                     ? t('skill_form.saving', 'Saving…')
                     : (
                         <>
-                            <Sparkles size={14} />
+                            <Zap size={14} />
                             {skill ? t('skill_form.update', 'Update skill') : t('skill_form.create', 'Create skill')}
                         </>
                     )}

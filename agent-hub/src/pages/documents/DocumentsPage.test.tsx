@@ -1,8 +1,9 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Toaster } from '@/components/shared/Toast';
 import { setCurrentUser } from '@/utils/scopedStorage';
-import { withQueryClient } from '../../test/queryWrapper';
+import { testQueryClient, withQueryClient } from '../../test/queryWrapper';
 import { filterChoice, openFilter, rowAction, rowActions, showArchive } from './library/libraryTestKit';
 
 /**
@@ -24,7 +25,7 @@ const { api, client } = vi.hoisted(() => ({
 }));
 vi.mock('./documentsApi', () => api);
 vi.mock('../../api/client', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/client')>()), apiClient: client, default: client }));
-vi.mock('./DocumentEditor', () => ({ default: ({ documentId }: { documentId: string }) => <div data-testid="editor-stub">editor {documentId}</div> }));
+vi.mock('./DocumentEditor', () => ({ default: ({ documentId, onBack }: { documentId: string; onBack?: () => void }) => <div data-testid="editor-stub">editor {documentId}<button type="button" onClick={onBack}>editor back</button></div> }));
 vi.mock('./HouseStylePanel', () => ({ default: () => <div data-testid="house-style-stub" /> }));
 
 const { default: DocumentsPage } = await import('./DocumentsPage');
@@ -34,6 +35,8 @@ const TEMPLATE = { id: 'tpl-1', name: 'Welcome letter', docType: 'letter', kind:
 const deferred = <T,>() => { let resolve!: (v: T) => void; const promise = new Promise<T>((r) => { resolve = r; }); return { promise, resolve }; };
 
 beforeEach(() => {
+    sessionStorage.clear();
+    window.history.replaceState(null, '', '/app/documents');
     for (const fn of Object.values(api)) fn.mockReset();
     client.get.mockReset().mockImplementation(async (path: string) => (path === '/api/studio-documents'
         ? { documents: [TEMPLATE], spreadsheets: false }
@@ -67,6 +70,19 @@ describe('DocumentsPage: workspace and Studio management', () => {
         await userEvent.click(within(screen.getByTestId('library-row-b')).getByRole('button', { name: /^Doc b/ }));
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor b');
         expect(onDocumentChange).toHaveBeenCalledWith('b');
+    });
+
+    it('comes back from a document to the folder it was opened in', async () => {
+        window.history.replaceState(null, '', '/app/documents?folder=f1');
+        const onDocumentChange = vi.fn();
+        const client = testQueryClient();
+        const ui = (id: string | null) => withQueryClient(<DocumentsPage initialDocumentId={id} onDocumentChange={onDocumentChange} />, client);
+        const view = render(ui(null));
+        await screen.findByTestId('library-row-a');
+        window.history.replaceState(null, '', '/app/documents/a');
+        view.rerender(ui('a'));
+        await userEvent.click(await screen.findByRole('button', { name: 'editor back' }));
+        expect(onDocumentChange).toHaveBeenLastCalledWith(null, '?folder=f1');
     });
 
     it('offers house style in Studio and removes the panel on return to workspace mode', async () => {
@@ -131,13 +147,27 @@ describe('DocumentsPage: states', () => {
 });
 
 describe('DocumentsPage: actions that ask first', () => {
-    it('archives only after a confirmation that says what happens', async () => {
+    it('archives one\'s own private document at once, says so, and takes it back with Undo', async () => {
+        api.deleteDocument.mockResolvedValue(true);
+        api.unarchiveDocument.mockResolvedValue({ id: 'a' });
+        render(withQueryClient(<><DocumentsPage /><Toaster /></>));
+        const u = userEvent.setup();
+        await rowAction(u, 'Doc a', 'Archive');
+        await waitFor(() => expect(api.deleteDocument).toHaveBeenCalledWith('a'));
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(await screen.findByText('"Doc a" is in the archive.')).toBeInTheDocument();
+        await u.click(screen.getByRole('button', { name: 'Undo' }));
+        await waitFor(() => expect(api.unarchiveDocument).toHaveBeenCalledWith('a'));
+    });
+
+    it('archives what others can open only after a confirmation that says they lose it', async () => {
+        api.listDocumentsPage.mockResolvedValue({ documents: [row('a', { audience: 'organisation' })], total: 1, people: {} });
         api.deleteDocument.mockResolvedValue(true);
         renderPage();
         const u = userEvent.setup();
         await rowAction(u, 'Doc a', 'Archive');
         const dialog = await screen.findByRole('dialog');
-        expect(dialog).toHaveTextContent('You can restore it from Archived');
+        expect(dialog).toHaveTextContent('can no longer open it. You can restore it from Archived');
         expect(api.deleteDocument).not.toHaveBeenCalled();
         await u.click(within(dialog).getByRole('button', { name: 'Archive' }));
         await waitFor(() => expect(api.deleteDocument).toHaveBeenCalledWith('a'));
@@ -171,7 +201,7 @@ describe('DocumentsPage: actions that ask first', () => {
         expect(screen.queryByTestId('library-row-a')).not.toBeInTheDocument();
         await act(async () => { pending.resolve({ documents: [row('z')], total: 1, people: {} }); });
         expect(await screen.findByTestId('library-row-z')).toBeInTheDocument();
-        expect(await rowActions(u, 'Doc z')).toEqual(['Restore']);
+        expect(await rowActions(u, 'Doc z')).toEqual(['Restore', 'Delete for good']);
     });
 
     it('deleting a folder asks first and says its documents move up', async () => {
@@ -182,9 +212,10 @@ describe('DocumentsPage: actions that ask first', () => {
         });
         renderPage();
         const u = userEvent.setup();
-        await u.click(await screen.findByRole('button', { name: /Customers/ }));
-        await u.click(screen.getByRole('button', { name: 'Delete folder Customers' }));
-        const dialog = await screen.findByRole('dialog');
+        await u.click(await screen.findByRole('button', { name: 'Customers' }));
+        await u.click(screen.getByRole('button', { name: 'Actions for folder Customers' }));
+        await u.click(screen.getByRole('menuitem', { name: 'Delete folder' }));
+        const dialog = await screen.findByRole('alertdialog');
         expect(dialog).toHaveTextContent('move up one level');
         await u.click(within(dialog).getByRole('button', { name: 'Delete folder' }));
         await waitFor(() => expect(api.documentRequest).toHaveBeenCalledWith('/folders/f1', undefined, 'DELETE'));
@@ -277,7 +308,6 @@ describe('DocumentsPage: what each row offers', () => {
         await screen.findByTestId('library-row-a');
         await u.click(screen.getByTestId('documents-pager-next'));
         await rowAction(u, 'Doc z', 'Archive');
-        await u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Archive' }));
         expect(await screen.findByTestId('library-row-a')).toBeInTheDocument();
         expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0 }));
         expect(screen.queryByText('No documents here yet')).not.toBeInTheDocument();
@@ -291,11 +321,12 @@ describe('DocumentsPage: what each row offers', () => {
         });
         renderPage();
         const u = userEvent.setup();
-        await u.click(await screen.findByRole('button', { name: /Customers/ }));
-        await u.click(screen.getByRole('button', { name: 'Delete folder Customers' }));
-        await u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete folder' }));
+        await u.click(await screen.findByRole('button', { name: 'Customers' }));
+        await u.click(screen.getByRole('button', { name: 'Actions for folder Customers' }));
+        await u.click(screen.getByRole('menuitem', { name: 'Delete folder' }));
+        await u.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete folder' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('Folder not found');
-        expect(screen.getByRole('button', { name: 'Delete folder Customers' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Customers' })).toHaveAttribute('aria-current', 'true');
         expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ folderId: 'f1' }));
     });
 });
@@ -319,11 +350,11 @@ describe('DocumentsPage: the intro names what this reader can make', () => {
         expect(screen.queryByTestId('documents-intro')).not.toBeInTheDocument();
     });
 
-    it('calls the designed type "Customer documents" in the Kind filter, and Text for a page', async () => {
+    it('calls the designed type "Customer documents" in the Kind filter, and Pages for a page', async () => {
         renderPage();
         await screen.findByTestId('library-row-a');
         const kind = screen.getByRole('group', { name: 'Kind' });
-        expect(within(kind).getAllByRole('button').map((o) => o.textContent)).toEqual(['All kinds', 'Text', 'Customer documents', 'Presentations']);
+        expect(within(kind).getAllByRole('button').map((o) => o.textContent)).toEqual(['All kinds', 'Pages', 'Customer documents', 'Presentations']);
     });
 });
 
@@ -333,7 +364,7 @@ describe('DocumentsPage: own templates in the gallery', () => {
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
-        await u.click(screen.getByRole('button', { name: /Customers/ }));
+        await u.click(screen.getByRole('button', { name: 'Customers' }));
         await u.click(screen.getByTestId('documents-new'));
         await u.click(await screen.findByTestId('documents-new-template-tpl-1'));
         await waitFor(() => expect(api.documentRequest).toHaveBeenCalledWith('/tpl-1/duplicate', { kind: 'document', name: 'Welcome letter' }));
@@ -439,7 +470,8 @@ beforeEach(() => {
         const toolbar = screen.getByTestId('documents-toolbar');
         expect(within(toolbar).getByRole('searchbox', { name: 'Filter documents' })).toBeInTheDocument();
         // Home and sort are not in the row: they are behind the one Filter button.
-        expect(within(toolbar).queryByRole('combobox')).toBeNull();
+        // (On a narrow list the kinds are one select instead of the chips.)
+        expect(within(toolbar).getAllByRole('combobox').map((c) => c.getAttribute('aria-label'))).toEqual(['Kind of document']);
         expect(within(toolbar).getByRole('group', { name: 'Kind' })).toBeInTheDocument();
         expect(within(toolbar).getByRole('radiogroup', { name: 'Show as' })).toBeInTheDocument();
         const u = userEvent.setup();

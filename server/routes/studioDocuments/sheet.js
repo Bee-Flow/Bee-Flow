@@ -46,6 +46,7 @@ const NAME_TEXT = 'name is the spreadsheet\'s name, at most 200 characters.';
 const CreateBody = bodyOf({
     name: worded(NAME_TEXT).max(200, NAME_TEXT).optional(),
     folderId: worded('folderId is the id of one of your document folders.').max(200).nullable().optional(),
+    reuseBlank: z.boolean({ error: 'reuseBlank is true to open the one you started and never touched instead of a second one.' }).optional(),
 }, 'Starting a spreadsheet');
 const CELLS_TEXT = 'cells maps a cell such as "B3" to what is typed in it ("" clears it).';
 const DEPTHS = ['auto', 'fast', 'thinking', 'pro', 'deep_thinking'];
@@ -131,6 +132,7 @@ async function attachTab(cellsApi, documentsApi, doc, ctx, nextTabs, tableId) {
  *   checkLimits?: (orgId: string|null, userId: string) => Promise<string|null>,
  *   assistantLimiter?: import('express').RequestHandler,
  *   serverName?: (userId: string, key: string, vars: Record<string, unknown>) => Promise<string>,
+ *   untouched?: typeof import('../../usecases/untouchedDocument.mts').findUntouched,
  *   readerLocale?: (userId: string) => Promise<string> }} [deps]
  */
 function makeSheetRouter(deps = {}) {
@@ -151,6 +153,7 @@ function makeSheetRouter(deps = {}) {
     const nameFor = deps.serverName || ((/** @type {string} */ userId, /** @type {string} */ key, /** @type {Record<string, unknown>} */ vars) => require('../../core/documents/serverNames.mts').serverName(userId, key, vars));
     // The creator's language decides how a new sheet reads typed numbers (1,5 or 1.5), for every reader after.
     const readerLocale = deps.readerLocale || ((/** @type {string} */ userId) => require('../../core/documents/serverNames.mts').readerLocale(userId));
+    const untouched = deps.untouched || ((/** @type {Parameters<typeof import('../../usecases/untouchedDocument.mts').findUntouched>} */ ...args) => require('../../usecases/untouchedDocument.mts').findUntouched(...args));
     const checkLimits = deps.checkLimits || ((orgId, userId) => require('../../core/entitlements/limits').checkSubscriptionLimits(orgId, 'chat', userId));
     // An answer is several model calls; this is well above a person working
     // with the panel and still stops a runaway loop.
@@ -198,7 +201,9 @@ function makeSheetRouter(deps = {}) {
 
     router.post('/sheets', requireAuth, requireSheets, validate({ body: CreateBody }), handle(async (req, res) => {
         const name = (req.body.name || '').trim() || await nameFor(req.session.user.id, 'doc_server.untitled_spreadsheet', {});
-        res.status(201).json({ document: await startSheet(req, { name, folderId: req.body.folderId || null }) });
+        const folderId = req.body.folderId || null;
+        const blank = req.body.reuseBlank === true && await untouched({ userId: req.session.user.id, name, folderId, projectId: null }, 'spreadsheet');
+        res.status(blank ? 200 : 201).json({ document: blank || await startSheet(req, { name, folderId }) });
     }));
 
     router.get('/:id/sheet', requireAuth, handle(async (req, res) => {

@@ -16,3 +16,34 @@ test('a mail task without an agent can be changed while it runs as its steps, an
     assert.equal((await update({planId: 'plan-1', setup: null}, {title: 'Renamed'})).kind, 'app_event');
     await assert.rejects(update({setup: {steps: 'ai'}}, {title: 'Renamed'}), /agentId is required/);
 });
+
+const updateOf = (existing, body, resolvedAgentId = undefined) => planTriggerUpdate({existing: {id: 'c', userId: 'owner', triggerKind: 'schedule', isActive: false, ...existing}, body, userId: 'owner', resolvedAgentId, session: {}, resolveAgentId: async () => null});
+const AHEAD = new Date(Date.now() + 86_400_000).toISOString();
+const PAST = new Date(Date.now() - 86_400_000).toISOString();
+
+test('a new time on a one-off that is over switches it on again; a pause its owner chose stays', async () => {
+    assert.equal((await updateOf({inactiveReason: 'ended'}, {nextRunAt: AHEAD})).patch.isActive, true);
+    assert.equal((await updateOf({inactiveReason: 'owner'}, {nextRunAt: AHEAD})).patch.isActive, undefined);
+});
+
+test('resuming through a save never runs a moment that passed', async () => {
+    await assert.rejects(updateOf({nextRunAt: PAST}, {isActive: true}), {code: 'cowork_time_passed'});
+    assert.equal((await updateOf({nextRunAt: PAST}, {isActive: true, nextRunAt: AHEAD})).patch.isActive, true);
+    assert.equal((await updateOf({isActive: true, nextRunAt: PAST}, {isActive: false})).patch.isActive, false);
+});
+
+test('resuming through a save what already ran is refused; with a new time it goes on', async () => {
+    const ran = {inactiveReason: 'owner', nextRunAt: PAST, lastRunAt: new Date().toISOString()};
+    await assert.rejects(updateOf(ran, {isActive: true}), {code: 'cowork_time_passed', message: /ran already/});
+    assert.equal((await updateOf(ran, {isActive: true, nextRunAt: AHEAD})).patch.isActive, true);
+});
+
+test('only pausing it says that its owner did; a save that leaves it off keeps why it is', async () => {
+    assert.equal((await updateOf({isActive: true, nextRunAt: AHEAD}, {isActive: false})).patch.inactiveReason, 'owner');
+    assert.equal((await updateOf({inactiveReason: 'review', nextRunAt: AHEAD}, {isActive: false})).patch.inactiveReason, 'review');
+});
+
+test('the agent stays on a task that starts on an event and has no steps', async () => {
+    await assert.rejects(updateOf({triggerKind: 'webhook', agentId: 'a1'}, {agentId: null}, null), {code: 'cowork_needs_steps'});
+    assert.equal((await updateOf({triggerKind: 'webhook', agentId: 'a1', planId: 'p1'}, {agentId: null}, null)).kind, 'webhook');
+});

@@ -24,7 +24,9 @@ test('every key exists in English, and every key of this round has Dutch (or is 
     const keys = [...Object.keys(NL_TRANSLATIONS), ...SAME_AS_ENGLISH];
     assert.deepStrictEqual(keys.filter((k) => !(k in GUI_DEFAULTS)), []);
     const same = new Set(SAME_AS_ENGLISH);
-    const untranslated = Object.keys(GUI_DEFAULTS).filter((k) => OWNED(k) && !(k in NL_TRANSLATIONS) && !same.has(k));
+    // A key added later has its Dutch in the namespace file (i18n/defaults/nl/cowork.json) instead of this round's data.
+    const later = require('../i18n/defaults/nl/cowork.json').translations;
+    const untranslated = Object.keys(GUI_DEFAULTS).filter((k) => OWNED(k) && !(k in NL_TRANSLATIONS) && !same.has(k) && !(k in later));
     assert.deepStrictEqual(untranslated, []);
 });
 

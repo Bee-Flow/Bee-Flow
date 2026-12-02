@@ -8,6 +8,8 @@ import { useRuntimeStudioApps } from '@/moduleRuntime/registry';
 import { useEntitlements } from '../../licensing/EntitlementsContext';
 import { useLicenseContext } from '../../licensing/LicenseContext';
 import { useShellProps } from '@/authedApp/useShellProps';
+import { Button } from '@/ui/Button';
+import { EmptyState } from '@/ui/EmptyState';
 
 // Unified Studio: a single shell hosting Agents, Skills, Knowledge Bases, and
 // AI Tasks. All sections share a sidebar-list + editor-right split layout.
@@ -28,21 +30,34 @@ function StudioSectionLoading() {
     );
 }
 
+/** Where the things of a section are to be used, for someone the section itself is not open to. */
+const USED_AT: Record<string, { page: string; label: readonly [key: string, en: string] }> = {
+    forms: { page: 'forms', label: ['toolbox.tab.forms', 'Forms'] },
+    apps: { page: 'apps', label: ['toolbox.tab.apps', 'Applications'] },
+    webpages: { page: 'webpages', label: ['toolbox.tab.webpages', 'Webpages'] },
+    agents: { page: '/app/agents', label: ['shell.places.agents', 'Agents'] },
+    skills: { page: '/app/agents', label: ['shell.places.agents', 'Agents'] },
+    knowledge: { page: 'documents', label: ['shell.places.documents', 'Documents'] },
+    documents: { page: 'documents', label: ['shell.places.documents', 'Documents'] },
+};
+
 // A direct URL to a section this person's role does not open, with nowhere of
-// their own to send them instead.
-function StudioNoAccess() {
+// their own to send them instead: what to do, and where the things of the section are to be used.
+function StudioNoAccess({ section, onNavigate }: { section: string; onNavigate?: (target: string) => void }) {
     const { t } = useTranslation();
+    const used = USED_AT[section];
     return (
-        <div className="flex items-center justify-center w-full h-full p-6" data-testid="studio-no-access">
-            <div className="max-w-sm text-center rounded-2xl border border-[var(--border-default)] bg-[var(--bg-secondary)] p-8">
-                <Lock className="w-6 h-6 mx-auto mb-3 text-[var(--text-tertiary)]" strokeWidth={1.75} aria-hidden="true" />
-                <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">
-                    {t('studio.no_access.title', 'This part of Studio is not open to you')}
-                </h3>
-                <p className="mt-1 text-[13px] text-[var(--text-tertiary)]">
-                    {t('studio.no_access.desc', 'Your role does not include it. An administrator can change that under Roles.')}
-                </p>
-            </div>
+        <div className="h-full overflow-y-auto" data-testid="studio-no-access">
+            <EmptyState
+                icon={Lock}
+                title={t('more_menu.no_access_title', 'This page is not open to you')}
+                message={t('more_menu.no_access_text', 'It is for people who build in Bee Flow. Ask your administrator if you need it.')}
+                action={onNavigate && (
+                    <Button variant="primary" onClick={() => onNavigate(used ? used.page : 'agents')} data-testid="studio-no-access-go">
+                        {used ? t('more_menu.go_to', 'Go to {place}', { place: t(...used.label) }) : t('more_menu.not_found.home', 'Go to the start')}
+                    </Button>
+                )}
+            />
         </div>
     );
 }
@@ -189,7 +204,7 @@ export default function Studio({
                 app sidebar's Studio group. */}
             <div className="flex-1 min-h-0">
                 {!access.allowed && (
-                    (entitlementsLoading || redirectTo) ? <StudioSectionLoading /> : <StudioNoAccess />
+                    (entitlementsLoading || redirectTo) ? <StudioSectionLoading /> : <StudioNoAccess section={section} onNavigate={onNavigate} />
                 )}
                 {activeApp && (
                     <Suspense fallback={<StudioSectionLoading />}>

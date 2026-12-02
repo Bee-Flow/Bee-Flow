@@ -5,7 +5,8 @@
  * that says why, with a way back and a retry. Loading, failed and "not
  * found" are three different screens.
  */
-import { AlertCircle, ArrowLeft, RefreshCw } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
+import LoadProblem from '../../editor/LoadProblem';
 import useTranslation from '@/hooks/useTranslation';
 
 function Bar({ className }: { className: string }) {
@@ -52,32 +53,12 @@ export function NotebookLoadError({ status, message, onBack, onRetry }: { status
     const { t } = useTranslation();
     const missing = status === 404;
     return (
-        <div className="h-full flex items-center justify-center bg-[var(--bg-primary)] p-6" data-testid="notebook-load-error">
-            <div role="alert" className="max-w-md w-full text-center rounded-2xl border border-[var(--border-default)] bg-[var(--bg-secondary)] p-8 space-y-3">
-                <AlertCircle className="w-8 h-8 mx-auto text-[var(--error)]" aria-hidden="true" />
-                <h2 className="m-0 text-base font-semibold text-[var(--text-primary)]">
-                    {missing
-                        ? t('notebooks.not_found_title', 'This notebook is not available')
-                        : t('notebooks.load_failed_title', 'The notebook could not be opened')}
-                </h2>
-                <p className="m-0 text-[13px] text-[var(--text-secondary)]">
-                    {missing
-                        ? t('doc_archive.notebook_not_found_body', 'It may have been archived or deleted, or it is no longer shared with you.')
-                        : (message || t('notebooks.load_failed_body', 'Check your connection and try again.'))}
-                </p>
-                <div className="flex justify-center gap-2 pt-1">
-                    {onBack && (
-                        <button type="button" onClick={onBack} className="px-3 py-1.5 rounded-lg text-[13px] font-medium border border-[var(--border-default)] text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]">
-                            {t('notebooks.back_to_notebooks', 'Back to notebooks')}
-                        </button>
-                    )}
-                    {!missing && onRetry && (
-                        <button type="button" onClick={onRetry} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-semibold bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]">
-                            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />{t('notebooks.try_again', 'Try again')}
-                        </button>
-                    )}
-                </div>
-            </div>
-        </div>
+        <LoadProblem missing={missing} onBack={onBack} onRetry={onRetry} testId="notebook-load-error"
+            title={missing
+                ? t('documents_editor.problem.notebook_missing', 'Notebook not found.')
+                : t('notebooks.load_failed_title', 'The notebook could not be opened')}
+            detail={missing
+                ? t('doc_archive.notebook_not_found_body', 'It may have been archived or deleted, or it is no longer shared with you.')
+                : (message || t('notebooks.load_failed_body', 'Check your connection and try again.'))} />
     );
 }

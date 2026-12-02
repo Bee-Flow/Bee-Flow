@@ -471,7 +471,7 @@ export const STUDIO_SECTIONS: StudioSectionDescriptor[] = [
             mode: 'studio',
             user,
             initialDocumentId,
-            onDocumentChange: (id: string | null) => onNavigate && onNavigate(id ? `studio/documents/${id}` : 'studio/documents'),
+            onDocumentChange: (id: string | null, search = '') => onNavigate && onNavigate(id ? `studio/documents/${id}` : `studio/documents${search}`),
         }),
     },
     // Security Scan is no longer a built-in Studio app: it ships as a

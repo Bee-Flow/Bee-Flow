@@ -64,12 +64,13 @@ it('a row says Shared for some people and Organisation for everyone, from the au
     expect(screen.getByTestId('library-row-c')).not.toHaveTextContent(/Shared|Organisation/);
 });
 
-it('a row is the standard list row: its name opens it, Share shows beside it, and the selection box is there for bulk actions', async () => {
+it('a row is the standard list row: its name opens it, its menu shares it, and the selection box is there for bulk actions', async () => {
     const p = { ...props([free]), onShare: vi.fn() };
     render(<LibraryList {...p} />);
     await userEvent.click(screen.getByRole('button', { name: 'Own offer' }));
     expect(p.onOpen).toHaveBeenCalledWith(free);
-    await userEvent.click(screen.getByRole('button', { name: 'Share Own offer' }));
-    expect(p.onShare).toHaveBeenCalledWith(free);
     expect(await menuOf('Own offer')).toEqual(['Share', 'Make a copy', 'Archive']);
+    await userEvent.click(screen.getByRole('button', { name: 'Actions for Own offer' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Share' }));
+    expect(p.onShare).toHaveBeenCalledWith(free);
 });

@@ -169,10 +169,14 @@ async function keepDeckInLibrary({ userId, deck, title = '', theme = null, house
     }
 }
 
-/** What the viewer shows for a presentation without slides yet. */
-function emptyDeckHtml() {
+/**
+ * What the viewer shows for a presentation without slides yet, in the reader's language.
+ * @param {string} userId  the reader
+ */
+async function emptyDeckHtml(userId) {
+    const text = await require('./serverNames.mts').serverName(userId, 'documents_editor.deck.empty');
     return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Presentation</title><style>html{background:#23262b}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font:14px/1.5 system-ui,sans-serif;color:rgba(255,255,255,.6)}</style></head>'
-        + '<body><p data-deck-empty="1">No slides yet — write the outline: one "## " heading per slide.</p></body></html>';
+        + '<body><p data-deck-empty="1">' + text.replaceAll('&', '&amp;').replaceAll('<', '&lt;') + '</p></body></html>';
 }
 
 /**

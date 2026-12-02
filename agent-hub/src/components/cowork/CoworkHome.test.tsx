@@ -1,7 +1,7 @@
 // The Cowork home (./CoworkHome.tsx): the composer first, the notices only when they hold, Needs you at most three
 // with the rest behind "Show N more", Your tasks with their status and next run, Shared with you only when it has
 // something, and Teamwork always, as one quiet row. The network is the seam (a recording fetch); no module is mocked.
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderWithClient } from '@/test/render';
@@ -18,8 +18,8 @@ const ITEMS: CoworkItem[] = [
 ];
 const need = (kind: CoworkNeed['kind'], itemId: string, over: Partial<CoworkNeed> = {}): CoworkNeed => ({ kind, itemId, title: itemId, runId: `r-${kind}-${itemId}`, since: null, reason: null, plan: null, ...over });
 
-interface Serve { needs?: CoworkNeed[]; budget?: number | null; readOnly?: boolean; shared?: unknown[]; desks?: unknown[]; outcomes?: Record<string, string> }
-function serve({ needs = [], budget = null, readOnly = false, shared = [], desks = [], outcomes = {} }: Serve = {}) {
+interface Serve { needs?: CoworkNeed[]; budget?: number | null; readOnly?: boolean; shared?: unknown[]; desks?: unknown[]; outcomes?: Record<string, string>; mailProviders?: string[] }
+function serve({ needs = [], budget = null, readOnly = false, shared = [], desks = [], outcomes = {}, mailProviders = [] }: Serve = {}) {
     return stubRecordingFetch(({ url }) => {
         const path = new URL(url, 'http://x').pathname;
         if (path === '/api/cowork') return jsonResponse({ schedules: ITEMS, maxSchedules: 10 });
@@ -28,11 +28,12 @@ function serve({ needs = [], budget = null, readOnly = false, shared = [], desks
         if (path === '/api/cowork/policy/mine') return jsonResponse({ ceiling: 'on_its_own', readOnly, unattendedApps: null });
         if (path === '/api/cowork/shared') return jsonResponse({ items: shared });
         if (path === '/api/cowork/desks') return jsonResponse({ desks });
+        if (path === '/api/cowork/mail-providers') return jsonResponse({ providers: mailProviders });
         if (path.startsWith('/api/cowork/desks/')) return jsonResponse({ desk: { id: 'd1', name: 'Supplier desk', isOwner: true, ownerName: 'Ann' }, members: [], roles: [], colleagues: [] });
         return jsonResponse({});
     });
 }
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); });
 
 const home = (onOpenTask = vi.fn(), onOpenPanel = vi.fn()) => {
     renderWithClient(<CoworkHome onOpenTask={onOpenTask} onOpenPanel={onOpenPanel} />);
@@ -43,14 +44,14 @@ describe('CoworkHome', () => {
     it('does not navigate away from an unfinished sentence when the task finishes setup', async () => {
         const open = vi.fn();
         const ask = vi.fn();
-        const trial = new TransformStream();
-        const writer = trial.writable.getWriter();
+        let job = { id: 'j1', kind: 'make', status: 'running', phase: 'thinking', steps: [], step: null, startedAt: new Date().toISOString() };
         stubRecordingFetch(({url, method}) => {
             const path = new URL(url, 'http://x').pathname;
             if (path === '/api/cowork' && method === 'GET') return jsonResponse({schedules: [], maxSchedules: 10});
             if (path === '/api/cowork/compose') return jsonResponse({title: 'Inbox', repeatInterval: 'daily', timeOfDay: '09:00'});
             if (path === '/api/cowork' && method === 'POST') return jsonResponse({id: 'new', title: 'Inbox', setup: {steps: 'wanted'}});
-            if (path === '/api/cowork/new/plan/make') return new Response(trial.readable, {headers: {'content-type': 'text/event-stream'}});
+            if (path === '/api/cowork/new/plan/make') return jsonResponse({job});
+            if (path === '/api/cowork/new/plan') return jsonResponse({automationId: 'auto-1', draft: null, approved: null, widens: [], upToDate: false, job});
             return jsonResponse({});
         });
         renderWithClient(<CoworkHome guided onOpenTask={open} onOpenPanel={() => {}} onAskTask={ask} />);
@@ -60,11 +61,8 @@ describe('CoworkHome', () => {
         await user.click(await screen.findByRole('button', {name: 'Start'}));
         await screen.findByTestId('cowork-setup');
         await user.type(composer, 'How many messages');
-        await act(async () => {
-            await writer.write(new TextEncoder().encode('event: done\ndata: {"summary":"ok","state":{"automationId":"auto-1"}}\n\n'));
-            await writer.close();
-        });
-        await screen.findByText('Your next message will go to “Inbox”.');
+        job = { ...job, status: 'done' };
+        await screen.findByText('Your next message will go to “Inbox”.', {}, { timeout: 4000 });
         expect(composer).toHaveValue('How many messages');
         expect(open).not.toHaveBeenCalled();
         await user.type(composer, ' did you read?{Enter}');
@@ -72,10 +70,10 @@ describe('CoworkHome', () => {
     });
 
     it('your tasks: title, status and the next run; a row opens the task', async () => {
-        serve({ outcomes: { w1: 'nothing_to_do' } });
+        serve();
         const { onOpenTask } = home();
         const rows = await screen.findAllByTestId('cowork-task-row');
-        expect(rows.map((r) => within(r).getByTestId('cowork-status').dataset.status)).toEqual(['nothing', 'failed', 'paused']);
+        expect(rows.map((r) => within(r).getByTestId('cowork-status').dataset.status)).toEqual(['scheduled', 'failed', 'paused']);
         expect(rows[0]).toHaveTextContent('Target: Every meeting in it');
         expect(rows[0]).toHaveTextContent(/Next: (Today|Tomorrow), /);
         await userEvent.setup().click(rows[1]);
@@ -89,6 +87,19 @@ describe('CoworkHome', () => {
         for (const id of ['cowork-today', 'cowork-cost-month', 'cowork-habits', 'cowork-running-count', 'cowork-explainer', 'cowork-desks-setup']) expect(screen.queryByTestId(id)).toBeNull();
         expect(screen.queryByText(/AI this month/)).toBeNull();
         expect(screen.queryByRole('heading', { name: 'Shared with you' })).toBeNull();
+    });
+
+    it('mail drafts, which are saved in Outlook, are offered only to someone with Outlook connected', async () => {
+        serve({ mailProviders: ['gmail'] });
+        home();
+        await screen.findByText('Team meeting overview');
+        expect(screen.queryByTestId('cowork-mail-drafts')).toBeNull();
+        expect(screen.queryByText(/Outlook/)).toBeNull();
+        vi.unstubAllGlobals();
+
+        serve({ mailProviders: ['msgraph'] });
+        home();
+        expect(await screen.findByTestId('cowork-mail-drafts')).toHaveTextContent('Outlook');
     });
 
     it('teamwork is always there: for someone on no desk it says what it is for, and it opens the Teamwork page', async () => {

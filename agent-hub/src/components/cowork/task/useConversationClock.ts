@@ -3,6 +3,7 @@ import type { CoworkItem } from '@/api/cowork.types';
 import type { ClockProposal } from '@/api/coworkProposals';
 import type { useCoworkItemActions } from '@/api/coworkTask';
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { midSentence } from '../coworkFormat';
 import { cadenceLine } from '../coworkSchedule';
 
 function currentClock(item: CoworkItem) {
@@ -24,7 +25,7 @@ export default function useConversationClock(item: CoworkItem, live: boolean, up
         }
         update.mutate(draft.schedule, { onSuccess: () => {
             cancel();
-            setReply(t('cowork_task.edit.saved', 'Saved') + ' · ' + cadenceLine(draft.schedule, t) + ' · ' + draft.schedule.timezone);
+            setReply(t('cowork_task.talk.clock_saved', 'Saved. From now on it runs {when}.', { when: midSentence(cadenceLine(draft.schedule, t)) }));
         } });
     };
     return { schedule: draft?.schedule, propose, cancel, confirm, disabled: live || update.isPending };

@@ -4,6 +4,10 @@ import { useSidebarFlyouts } from './sidebar/useSidebarFlyouts';
 import useOutsideDismiss from '../../hooks/useOutsideDismiss';
 import { useStudioMenuHidden } from '../../hooks/useStudioChrome';
 import { useTranslation } from '../../hooks/useTranslation';
+import { useLocation } from '../../router/history';
+import { settingsTabFromPath } from '../../authedApp/settingsRoutes';
+import { activeMore, moreLit, morePlaces, pinnedMore } from '../../authedApp/morePlaces';
+import { useMorePins } from './sidebar/useMorePins';
 import { useTheme } from '../appearance/ThemeContext';
 import { useWorkCounts } from '../cowork/workCounts';
 import { usePinnedPlaces } from './sidebar/usePinnedPlaces';
@@ -22,7 +26,7 @@ export function useSidebarState(p: ResolvedSidebarProps) {
     const access = useSidebarAccess({ user: p.user, isMobile: p.isMobile, currentPage: p.currentPage, hasPermissionProp: p.hasPermission });
     const profileRef = useRef<HTMLDivElement>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
-    // Studio + Apps flyout panels — state, grace timers and dismissal all live
+    // Flyout panels — state, grace timers and dismissal all live
     // in useSidebarFlyouts (called here so the state stays on Sidebar's fiber).
     const flyouts = useSidebarFlyouts(scrollRef);
     // A panel belongs to the sidebar as it was when it opened: collapsing it,
@@ -45,15 +49,24 @@ export function useSidebarState(p: ResolvedSidebarProps) {
     // Pinned projects (the person's own pins, read only where Projects is a
     // place) and favourite agents: the top of the Pinned section.
     const pinned = usePinnedPlaces({ t, projects: p.projects, favorites: p.favorites, agents: p.agents, showProjects });
+    // More: what this person has behind it, what they keep in the menu, and which of it is on screen. Settings is
+    // one page; the address says whether it is the Learning Center or Help.
+    const settingsTab = settingsTabFromPath(useLocation().pathname);
+    const { pins, toggle: togglePin } = useMorePins();
+    const places = morePlaces(t, access.more);
+    const kept = pinnedMore(places, pins);
+    const active = activeMore({ currentPage: p.currentPage, showSettings: p.showSettings, settingsTab, studioSection: p.studioRoute?.section });
+    const more = { places, pins, togglePin, kept, active, lit: moreLit(active, kept) };
     // The refs travel apart from the rest, which render reads freely.
     const s = {
         t, locale, showProfileMenu, setShowProfileMenu, studioMenuHidden, access,
         flyouts,
         workCounts,
         pinned,
+        more,
         showProjects,
         // The person's own Simple Mode (until it is removed) hides Projects
-        // and Meetings. A phone is not Simple Mode: its drawer has exactly
+        // (and Meetings, under More). A phone is not Simple Mode: its drawer has exactly
         // the desktop places (proposal 4.8).
         simpleMode,
     };
@@ -70,6 +83,8 @@ export interface SidebarPanelProps {
     scrollRef: React.RefObject<HTMLDivElement | null>;
     /** The menu was just opened from its collapsed state: it slides in. */
     slideIn: boolean;
+    /** The slide-in has played: it does not play again when the panel mounts again (Studio back to Chat). */
+    onSlidIn?: () => void;
 }
 
 /** Pinned (when something is pinned) and the recent chats, which scroll. */

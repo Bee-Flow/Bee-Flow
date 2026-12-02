@@ -272,6 +272,7 @@ const RECONCILER_CALLERS = [
 ];
 const AUTOMATION_PURGE_CALLERS = [
     'jobs/automationTrashPurge.js',   // an automation leaves the trash for good (handoff 5)
+    'stores/coworkStore.js',          // an assignment is deleted: the automations Cowork made for it go with it
 ];
 
 test('niets anders roept de app-reconciler aan zonder hier te staan', () => {

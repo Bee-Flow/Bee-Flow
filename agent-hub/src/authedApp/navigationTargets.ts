@@ -141,6 +141,8 @@ const RESOLVERS: readonly Resolver[] = [
     (page, replace) => (page === 'orgSettings' || page.startsWith('org-settings')
         ? target(`/app/${page === 'orgSettings' ? 'org-settings' : page}`, { page: 'orgSettings' }, replace)
         : null),
+    // The library at a place in it: 'documents?folder=<id>' (pages/documents/library/libraryPlace).
+    (page, replace) => (page.startsWith('documents?') ? target(`/app/${page}`, { page: 'documents' }, replace) : null),
     (page, replace) => (isPage(page, 'documents') ? target(documentRoutePath(idOf(page, 'documents')), { page: 'documents' }, replace) : null),
     // 'notebooks' opens the library in Studio → Documents; 'notebooks/<id>' that notebook.
     (page, replace) => {

@@ -20,6 +20,8 @@ const log = require('../../telemetry/log');
 const { bestEffort, fallback } = require('../../utils/bestEffort');
 const { runMaxMs } = require('./runDeadline.mts');
 const { isRepeating } = require('./runShared.mts');
+const { RunCodeError } = require('./runCodes.mts');
+const { withHeartbeat } = require('./runHeartbeat.mts');
 const { heldForSetup, briefWithRecipients } = require('./taskSetup.mts');
 
 const RUNNER_INTERVAL_MS = 60_000;
@@ -30,16 +32,16 @@ const MAX_CONCURRENT = 5;
  * the owner sees why. A mail run already holds its row (`runId`).
  * @param {Parameters<typeof executeTask>[0]} task
  * @param {string} reason
- * @param {{ manual: boolean, due: boolean, runId: string | null, quiet?: boolean }} opts
+ * @param {{ manual: boolean, due: boolean, runId: string | null, quiet?: boolean, code?: import('./runCodes.mts').RunCode }} opts
  */
-async function refuseTask(task, reason, { manual, due, runId, quiet = false }) {
+async function refuseTask(task, reason, { manual, due, runId, quiet = false, code = 'policy' }) {
     // A run that holds its own row (a mail, an event, a follow-up) is not the item's moment: refusing it neither moves
     // the clock nor switches a one-off item off. Already told this month: its row closes without a second notice.
-    if (runId && quiet) return coworkStore.markError(task.id, reason, { runId });
-    const attempt = runId ? { runId } : await claimAttempt(coworkStore, task, { manual, due });
+    if (runId && quiet) return coworkStore.markError(task.id, reason, { runId, outcome: { kind: code } });
+    const attempt = await claimAttempt(coworkStore, task, { manual, due, runId });
     // failRun is untyped JavaScript; this is the shape its `close` option takes.
     const fail = /** @type {(t: typeof task, e: Error, o: { manual: boolean, store: typeof coworkStore, close: { runId: string | null } }) => Promise<unknown>} */ (/** @type {unknown} */ (failRun));
-    if (attempt) await fail(task, new Error(reason), { manual: manual || !!runId, store: coworkStore, close: { runId: attempt.runId } });
+    if (attempt) await fail(task, new RunCodeError(code, reason), { manual: manual || !!runId, store: coworkStore, close: { runId: attempt.runId } });
 }
 
 /**
@@ -52,26 +54,30 @@ async function refuseTask(task, reason, { manual, due, runId, quiet = false }) {
  * the item pauses itself).
  * @param {Parameters<typeof executeTask>[0]} schedule
  * @param {StartDeps} deps
- * @returns {Promise<{ ownerPolicy: import('../entitlements/coworkPolicy.mts').CoworkPolicy, refusal: string | null, quiet: boolean }>}
+ * @returns {Promise<{ ownerPolicy: import('../entitlements/coworkPolicy.mts').CoworkPolicy, refusal: string | null, quiet: boolean, code: import('./runCodes.mts').RunCode }>}
  */
 async function startRefusal(schedule, deps) {
     const policy = require('../entitlements/coworkPolicy.mts');
     const ownerPolicy = await (deps.policyOf || policy.policyOfOwner)(schedule.userId);
     const policyRefusal = policy.runRefusalOf(ownerPolicy);
-    if (policyRefusal) return { ownerPolicy, refusal: policyRefusal, quiet: false };
+    if (policyRefusal) return { ownerPolicy, refusal: policyRefusal, quiet: false, code: 'policy' };
     const org = await (deps.orgRefusal || require('./orgBudget.mts').orgBudgetRefusal)(schedule, ownerPolicy.monthlyBudget ?? null);
-    if (org) return { ownerPolicy, refusal: org.reason, quiet: org.quiet };
-    return { ownerPolicy, refusal: await (deps.budgetRefusal || require('./runBudget.mts').budgetRefusal)(schedule), quiet: false };
+    if (org) return { ownerPolicy, refusal: org.reason, quiet: org.quiet, code: 'budget' };
+    return { ownerPolicy, refusal: await (deps.budgetRefusal || require('./runBudget.mts').budgetRefusal)(schedule), quiet: false, code: 'budget' };
 }
 
 /**
- * Say that a run ended (./runEnded.mts): the items that start after this one hear it (./afterCowork.mts).
+ * Say that a run ended (./runEnded.mts): the items that start after this one hear it (./afterCowork.mts). The run is the
+ * row its lease claimed: the item's newest row may be another run of it. A run whose row was taken from it says nothing;
+ * one without a row (a store that keeps none) names the item's newest.
  * @param {Parameters<typeof executeTask>[0]} schedule
+ * @param {{ runId: string | null, takenOver: boolean }} held
  */
-async function announceEnd(schedule) {
+async function announceEnd(schedule, held) {
+    if (held.takenOver) return;
     const starts = require('../../stores/coworkStarts.mts').coworkStarts();
-    const latest = await starts.latestRunId(schedule.id).catch((/** @type {unknown} */ e) => fallback('core/cowork/coworkRunner:latestRunId', e, null));
-    require('./runEnded.mts').runEnded(schedule, latest);
+    const ended = held.runId ?? await starts.latestRunId(schedule.id).catch((/** @type {unknown} */ e) => fallback('core/cowork/coworkRunner:latestRunId', e, null));
+    require('./runEnded.mts').runEnded(schedule, ended);
 }
 
 /**
@@ -95,15 +101,15 @@ async function holdForSetup(schedule, { due, runId }) {
  * `trigger`: a run a new mail started (./mailTriggerRun.mts) or a review's
  * follow-up, which holds its row. Every start goes through here, so the
  * organisation's policy and budgets are asked first (./startRefusal above).
- * A refusal the owner already heard this month lets a due moment move on
+ * `claimed`: the row Run now opened before it answered (`runNow`). A refusal the owner already heard this month lets a due moment move on
  * without a failed run.
  * @param {Parameters<typeof executeTask>[0]} schedule
- * @param {{ manual?: boolean, due?: boolean, trigger?: any }} [opts]
+ * @param {{ manual?: boolean, due?: boolean, trigger?: any, claimed?: string | null }} [opts]
  * @param {StartDeps} [deps]
  */
-async function executeCowork(schedule, { manual = false, due = false, trigger = null } = {}, deps = {}) {
+async function executeCowork(schedule, { manual = false, due = false, trigger = null, claimed = null } = {}, deps = {}) {
     if (!manual && heldForSetup(schedule)) return holdForSetup(schedule, { due, runId: runIdOf(trigger) });
-    return startCowork(schedule, { manual, due, trigger }, deps);
+    return startCowork(schedule, { manual, due, trigger, claimed }, deps);
 }
 
 /** The row a start holds for itself (an event, a follow-up), or null. @param {{ runId?: string | null } | null} trigger */
@@ -123,16 +129,38 @@ function taskOfRun(schedule, ownerPolicy) {
 /**
  * Start a schedule that does not wait for its owner: the policy and the budgets first, then the run.
  * @param {Parameters<typeof executeTask>[0]} schedule
- * @param {{ manual: boolean, due: boolean, trigger: any }} how
+ * @param {{ manual: boolean, due: boolean, trigger: any, claimed: string | null }} how
  * @param {StartDeps} deps
  */
-async function startCowork(schedule, { manual, due, trigger }, deps) {
-    const { ownerPolicy, refusal, quiet } = await startRefusal(schedule, deps);
+async function startCowork(schedule, { manual, due, trigger, claimed }, deps) {
+    const { ownerPolicy, refusal, quiet, code } = await startRefusal(schedule, deps);
     const silent = quiet && due && !trigger && isRepeating(schedule);
     if (silent) return coworkStore.advanceSchedule(schedule.id, schedule.nextRunAt, schedule.repeatInterval, schedule.daysOfWeek);
-    if (refusal) return refuseTask(schedule, refusal, { manual, due, runId: trigger?.runId ?? null, quiet });
-    await (deps.executeTask || executeTask)(taskOfRun(schedule, ownerPolicy), { manual, due, store: coworkStore, ...(trigger ? { trigger } : {}) });
-    await announceEnd(schedule);
+    if (refusal) return refuseTask(schedule, refusal, { manual, due, runId: runIdOf(trigger) ?? claimed, quiet, code });
+    const held = await withHeartbeat(schedule.id, async (lease) => {
+        await (deps.executeTask || executeTask)(taskOfRun(schedule, ownerPolicy), { manual, due, store: coworkStore, lease, ...(claimed ? { claimed } : {}), ...(trigger ? { trigger } : {}) });
+        return lease.held();
+    });
+    await announceEnd(schedule, held);
+}
+
+/**
+ * Run now: the row is claimed before the press is answered, so the item runs from then on (a second press is refused,
+ * and Stop has a run to stop), and the run follows in the background. Answers whether it was claimed. A start that
+ * broke off before its run gives the claim back.
+ * @param {Parameters<typeof executeTask>[0]} schedule
+ * @param {StartDeps} [deps]
+ */
+async function runNow(schedule, deps) {
+    const attempt = await claimAttempt(coworkStore, schedule, { manual: true });
+    if (!attempt) return false;
+    setImmediate(() => {
+        executeCowork(schedule, { manual: true, claimed: attempt.runId }, deps).catch(async (/** @type {Error} */ err) => {
+            log.error(`[CoworkRunner] Run-now failed for ${schedule.id}:`, err.message);
+            await coworkStore.releaseRun(schedule.id, attempt.runId);
+        }).catch((/** @type {unknown} */ e) => bestEffort('core/cowork/coworkRunner:runNow', e));
+    });
+    return true;
 }
 
 /**
@@ -151,7 +179,11 @@ async function processDueCowork() {
         // an open history row behind, and getDueSchedules skips 'running' — so
         // without this sweep that schedule never runs again. Reaping before
         // the query means a wedged item recovers on the very next tick.
-        await coworkStore.reapStaleRuns({ olderThanMs: staleAfterMs() }).catch((e) => bestEffort('core/cowork/coworkRunner:processDueCowork', e));
+        await coworkStore.reapStaleRuns({ olderThanMs: staleAfterMs(), fence: require('./runFence.mts').cancelEngineRun }).catch((e) => bestEffort('core/cowork/coworkRunner:processDueCowork', e));
+
+        // Makings of steps whose server stopped are closed, so their task says so instead of "being set up" (stores/coworkPlanJobs.mts).
+        // Beside the tick, never in front of it: what is due does not wait for it.
+        require('../../stores/coworkPlanJobs.mts').coworkPlanJobs().closeSilent().catch((/** @type {unknown} */ e) => bestEffort('core/cowork/coworkRunner:planJobs', e));
 
         const due = await coworkStore.getDueSchedules();
         if (due.length === 0) return;
@@ -255,6 +287,7 @@ function stop() {
 module.exports = {
     processDueCowork,
     executeCowork,
+    runNow,
     pruneOldRuns,
     staleAfterMs,
     start,

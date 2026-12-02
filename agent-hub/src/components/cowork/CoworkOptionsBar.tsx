@@ -14,7 +14,7 @@ import useOutsideDismiss from '../../hooks/useOutsideDismiss';
 import useTranslation from '../../hooks/useTranslation';
 import Modal from '../shared/Modal';
 import MailTriggerPanel, { FirstConnectedMailApp } from './MailTriggerPanel';
-import { defaultMailTrigger, describeMailTrigger } from './mailTrigger';
+import { defaultMailTrigger, describeMailTrigger, mailOptionHint } from './mailTrigger';
 import {
     WHEN_PRESETS, COWORK_REPEAT_OPTIONS,
     resolveWhen, describeMoment, repeatLabel,
@@ -228,12 +228,12 @@ function RepeatChip({ open, onToggle, onClose, isMobile, repeatInterval, onRepea
                     ))}
                     {open && canOfferMailTrigger && (
                         <FirstConnectedMailApp>
-                            {(first) => (
+                            {(first, connected) => (
                                 <SheetOption
                                     selected={!!mailTrigger}
                                     icon={Mail}
                                     label={t('cowork.mail_trigger.option', 'When a new email arrives…')}
-                                    hint={t('cowork.mail_trigger.option_hint', 'Gmail or Outlook, handled by the agent')}
+                                    hint={mailOptionHint(connected, t)}
                                     onClick={() => { if (!mailTrigger) onMailTriggerChange?.(defaultMailTrigger(first)); }}
                                 />
                             )}

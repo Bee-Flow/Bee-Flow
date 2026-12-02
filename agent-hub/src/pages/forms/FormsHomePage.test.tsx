@@ -2,6 +2,8 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
+import { SessionProvider } from '@/authedApp/SessionContext';
+
 /**
  * The forms directory at /app/forms — every form published in the
  * organisation, as a grid of tiles.
@@ -143,25 +145,25 @@ describe('FormsHomePage — the organisation\'s forms', () => {
         expect(recents.rememberFormOpened).toHaveBeenCalledWith('a'.repeat(48));
     });
 
-    it('warns on the tile when the automation behind a form is paused or still a draft', async () => {
-        serve([form({ id: 'live', title: 'Live form' }), form({ id: 'dead', title: 'Paused form', live: false })]);
+    it('lists no form that would not open: shared with others, or its automation paused or still a draft', async () => {
+        serve([form({ id: 'live', title: 'Live form' }), form({ id: 'dead', title: 'Paused form', live: false }), form({ id: 'others', title: 'For the board', canOpen: false })]);
         render(<FormsHomePage />);
         await screen.findByText('Live form');
-
-        const pills = screen.getAllByText('Not live — the automation is paused or still a draft');
-        expect(pills).toHaveLength(1);
-        // Only the broken half is labelled: a working form gets no "Live" pill.
-        // wart: FRM-02 wants a status pill on both — Live (green) and Draft
-        // (grey) — and every string here is hard-coded English (FRM-16).
-        expect(pills[0].closest('a')!.getAttribute('href')).toBe('/app/forms/dead');
+        expect(screen.getAllByRole('link')).toHaveLength(1);
     });
 
-    it('tells an organisation with no forms how one gets here', async () => {
+    it('tells a member how a form gets here, without sending them to Studio', async () => {
         serve([]);
         render(<FormsHomePage />);
         expect(await screen.findByText('No forms yet')).toBeTruthy();
-        expect(screen.getByText(/the colleagues it is shared with can fill in/)).toBeTruthy();
+        expect(screen.getByText('When a colleague shares a form with you, it appears here.')).toBeTruthy();
         expect(screen.queryAllByRole('link')).toHaveLength(0);
+    });
+
+    it('tells someone who builds where one is made', async () => {
+        serve([]);
+        render(<SessionProvider user={{ id: 'b1', permissions: ['manage_agents'] } as never}><FormsHomePage /></SessionProvider>);
+        expect(await screen.findByText(/Build one in Studio/)).toBeTruthy();
     });
 
     it('treats a response without a forms array as an empty directory rather than crashing', async () => {

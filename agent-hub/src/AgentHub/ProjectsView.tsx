@@ -3,6 +3,7 @@ import { useProjectsQuery, type Project } from '../api/queries/projects';
 import type ProjectsHomePage from '../components/projects/ProjectsHome';
 import type { AppUserLike, OpenThreadTarget, StartChat } from '../components/projects/workspace/types';
 import type WorkspacePage from '../components/projects/workspace/ProjectWorkspacePage';
+import { MY_TASKS_TAB } from '../utils/projectRoutes';
 import { lazy, preloadableLazy, type PreloadableComponent } from '../utils/lazyWithReload';
 
 // Both pages are lazy: most sessions never open a project, and the workspace
@@ -97,6 +98,8 @@ export default function ProjectsView({
             onCreateProject={() => onGoToProject('')}
             onClose={onClose}
             onOpenProjectTab={(p, tab, sub) => onGoToProject(p.id, tab, sub)}
+            myTasks={projectId === null && route.tab === MY_TASKS_TAB ? route.sub ?? '' : null}
+            onMyTasks={(sub) => onGoToProject(null, sub === null ? null : MY_TASKS_TAB, sub || null)}
         />
     ) : null;
     return (

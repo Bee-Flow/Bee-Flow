@@ -30,20 +30,20 @@
       "id": "tab",
       "icon": "🗂️",
       "title": "What is on Settings → Account → Sign-in and security",
-      "bodyMd": "Settings opens on **Account**, and further down it sits the part headed **Sign-in and security**, with one line of purpose: *\"Add a second factor to protect your account at sign-in.\"*\n\nIn it there are two cards that matter here:\n\n- **Two-factor authentication** — off by default, with a short line: *\"Use an authenticator app for an extra layer of security.\"* and an **Enable** button.\n- **Change password** — the fields **Current password**, **New password**, **Confirm new password** and the button **Update password**.\n\nThe second card is not always there. It appears only for accounts that actually have a password in Bee Flow. Sign in with Google or Microsoft and there is nothing for Bee Flow to change — your password lives with that provider."
+      "bodyMd": "Settings opens on **Account**, and further down it sits the part headed **Sign-in and security**, with one line of purpose: *\"Add a second factor to protect your account at sign-in.\"*\n\nIn it there are two cards that matter here:\n\n- **Two-factor authentication** — off by default, with a short line: *\"Use an authenticator app for an extra layer of security.\"* and an **Enable** button.\n- **Change password** — the fields **Current password**, **New password**, **Confirm new password** and the button **Update password**.\n\nThe second card is not always there. It appears only for accounts that actually have a password in Bee Flow. Sign in through your organisation's single sign-on and there is nothing for Bee Flow to change — your password lives with that sign-in provider."
     },
     {
       "type": "quiz",
       "id": "q-nopw",
-      "question": "Bilal at Van Dijk Groep signs in with his Microsoft account. He opens Sign-in and security in Settings → Account to change his password and only sees the two-factor card. Why?",
+      "question": "Bilal at Van Dijk Groep signs in with his work account through single sign-on. He opens Sign-in and security in Settings → Account to change his password and only sees the two-factor card. Why?",
       "multi": false,
       "choices": [
-        { "id": "a", "label": "The Change password card is only shown for accounts that have a password in Bee Flow; his password is held by Microsoft.", "correct": true },
+        { "id": "a", "label": "The Change password card is only shown for accounts that have a password in Bee Flow; his password is held by his sign-in provider.", "correct": true },
         { "id": "b", "label": "His organisation role is too low to change his own password.", "correct": false, "feedback": "Changing your own password is not permission-gated — everybody who has one may change it. The card is hidden because his account has no Bee Flow password at all." },
-        { "id": "c", "label": "He has to enable two-factor authentication first; the password card unlocks afterwards.", "correct": false, "feedback": "The two cards are independent. Enabling a second factor never makes a password appear on an account that signs in through Microsoft." },
+        { "id": "c", "label": "He has to enable two-factor authentication first; the password card unlocks afterwards.", "correct": false, "feedback": "The two cards are independent. Enabling a second factor never makes a password appear on an account that signs in through single sign-on." },
         { "id": "d", "label": "An administrator switched password changes off for the whole organisation.", "correct": false, "feedback": "There is no such organisation switch on this screen. What decides it is simply whether the account carries a password of its own." }
       ],
-      "explanation": "Bee Flow shows the Change password card only when the account has a password to change. Single sign-on accounts change their password at Microsoft or Google instead — but they can still turn on Bee Flow's own second factor."
+      "explanation": "Bee Flow shows the Change password card only when the account has a password to change. Single sign-on accounts change their password with their sign-in provider instead — but they can still turn on Bee Flow's own second factor."
     },
     {
       "type": "slide",

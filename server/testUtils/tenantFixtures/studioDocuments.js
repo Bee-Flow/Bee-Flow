@@ -54,6 +54,8 @@ const FIXTURES = [
             'PUT /api/studio-documents/:id/values',
             // The document as a .bftemplate file.
             'GET /api/studio-documents/:id/export',
+            // The document as a Word file: a letter is refused (400) for its owner.
+            'GET /api/studio-documents/:id/docx',
             // Asking colleagues in a project for a filled-in template's fields, and closing that request.
             'POST /api/studio-documents/:id/value-requests', 'POST /api/studio-documents/:id/value-requests/:requestId/close',
             // The assistant's final check of what is filled in, and the notes people leave each other at the fields.
@@ -107,7 +109,7 @@ const FIXTURES = [
             await documentStore.deleteDocument(doc.id, { userId, isAdmin: false });
             return doc.id;
         },
-        routes: ['POST /api/studio-documents/:id/unarchive'],
+        routes: ['POST /api/studio-documents/:id/unarchive', 'DELETE /api/studio-documents/:id/permanently'],
     },
     {
         // A spreadsheet of org B: its cells sit in a sheet table of the owner, the document is its door.
@@ -137,7 +139,7 @@ const FIXTURES = [
         },
     },
     {
-        // A library folder of user B: folders are their owner's, so a member of org A deletes nothing.
+        // A library folder of user B: folders are their owner's, so a member of org A renames and deletes nothing.
         kind: 'studioDocumentFolder',
         mount: '/api/studio-documents',
         router: () => require('../../routes/studioDocuments'),
@@ -146,7 +148,8 @@ const FIXTURES = [
             const folder = await documentStore.createFolder(userId, `Folder ${index}`, null);
             return folder.id;
         },
-        routes: ['DELETE /api/studio-documents/folders/:folderId'],
+        routes: ['PATCH /api/studio-documents/folders/:folderId', 'DELETE /api/studio-documents/folders/:folderId'],
+        bodies: { 'PATCH /api/studio-documents/folders/:folderId': { name: 'Matrix folder' } },
     },
 ];
 

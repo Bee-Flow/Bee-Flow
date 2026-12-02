@@ -166,6 +166,8 @@ async function persistDraft(draftWrap, { finalize = false } = {}) {
             scheduleCron,
             scheduleTz,
             createdFromChatId: draftWrap.builderSessionId,
+            // A draft Cowork makes for one of its items is that item's, not the person's (stores/automationStore/personFacing.mts).
+            coworkScheduleId: draftWrap.coworkScheduleId || null,
         });
         draftWrap.automationId = a.id;
         // The builder writes datatable steps like any other author, and this is

@@ -12,6 +12,13 @@ describe('workspaceUi buttons', () => {
         expect(b.querySelector('svg')).not.toBeNull();
         expect(b).toHaveAttribute('type', 'button');
     });
+    it('fills with the primary-button colours, the same as Button, never the grey accent that reads as disabled in Dark', () => {
+        render(<PrimaryButton testId="new-thing">New</PrimaryButton>);
+        const { className } = screen.getByTestId('new-thing');
+        expect(className).toContain('bg-[var(--button-primary-bg)]');
+        expect(className).toContain('text-[var(--button-primary-fg)]');
+        expect(className).not.toContain('bg-[var(--accent-primary)]');
+    });
     it('secondary accepts the same props', async () => {
         const onClick = vi.fn();
         render(<SecondaryButton icon={Plus} onClick={onClick}>Add</SecondaryButton>);
@@ -63,5 +70,14 @@ describe('Skeleton', () => {
         const s = screen.getByRole('status', { name: 'Loading tasks' });
         expect(s.querySelectorAll('[aria-hidden="true"]')).toHaveLength(4);
         expect(s.textContent).toBe('');
+    });
+});
+
+describe('SelectField', () => {
+    it('has no arrow when it is plain text that nobody may change', () => {
+        const { container, rerender } = render(<SelectField bare aria-label="Status"><option>To do</option></SelectField>);
+        expect(container.querySelector('svg')).not.toBeNull();
+        rerender(<SelectField bare disabled aria-label="Status"><option>To do</option></SelectField>);
+        expect(container.querySelector('svg')).toBeNull();
     });
 });

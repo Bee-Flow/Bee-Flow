@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import InputArea from './InputArea';
+import { takeImageRequest } from '../../hooks/useChatEngine/imageRequest';
 import { invalidateShieldStatus } from '../../hooks/useShieldStatus';
 import { queryWrapper } from '../../test/queryWrapper';
 
@@ -48,9 +49,12 @@ vi.mock('./Voice/VoiceInlinePanel', () => ({
 /** Whatever GET /api/privacy/shield-status should answer for this test. */
 let shieldBody = { enabled: false, source: 'off', action: null, failMode: 'fail_closed', guardReachable: false, euMode: false, coworkEnabled: false };
 let shieldOk = true;
+/** Whether this organisation can make images (the Image switch is offered only then). */
+let imageGen = false;
 
 beforeEach(() => {
     shieldOk = true;
+    imageGen = false;
     shieldBody = { enabled: false, source: 'off', action: null, failMode: 'fail_closed', guardReachable: false, euMode: false, coworkEnabled: false };
     // The hook memoises its answer module-wide for 25s and shares it between
     // instances — exactly what we want on a screen, and exactly what would
@@ -62,7 +66,7 @@ beforeEach(() => {
             return { ok: shieldOk, status: shieldOk ? 200 : 401, json: async () => shieldBody, text: async () => '' };
         }
         const body = href.includes('/ai/user-settings')
-            ? { isGoogleUser: true, enabledApps: null, orgEnabledIntegrations: null }
+            ? { isGoogleUser: true, enabledApps: null, orgEnabledIntegrations: null, hasImageGen: imageGen }
             // One skill to offer: the Skills row is there only when there is something to pick.
             : href.includes('/api/skills') ? [{ id: 's1', name: 'Plain language' }] : {};
         return { ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }), json: async () => body, text: async () => '' };
@@ -536,5 +540,44 @@ describe('InputArea — Enter and the input method editor', () => {
         await user.keyboard('{Enter}');
         expect(onSendMessage).toHaveBeenCalledTimes(1);
         expect(onSendMessage.mock.calls[0][0]).toBe('こんにち');
+    });
+
+    it('Image is a switch for one message: the words go out as typed, the request is marked, and it switches off', async () => {
+        imageGen = true;
+        const user = userEvent.setup();
+        const onSendMessage = vi.fn();
+        render(<Harness onSendMessage={onSendMessage} />);
+        await user.click(await screen.findByTestId('composer-tools-button'));
+        // A switch like Search the internet, right under it at the top of the menu (not inside Create).
+        const panel = screen.getByTestId('composer-tools-panel');
+        const order = [...panel.querySelectorAll('[data-testid^="composer-tool-"]')].map((e) => e.getAttribute('data-testid'));
+        expect(order.indexOf('composer-tool-create-image')).toBe(order.indexOf('composer-tool-web-search') + 1);
+        await user.click(await screen.findByTestId('composer-tool-create-image'));
+        const box = screen.getByRole('textbox');
+        expect(box).toHaveValue('');
+        expect(box).toHaveAttribute('placeholder', 'Describe the image you want');
+        const pill = await screen.findByTestId('composer-pill-image');
+        // In colour, with the image's own icon: a switch that is on, not a grey label.
+        expect(pill.querySelector('svg.lucide-image-plus')).toBeTruthy();
+        await user.type(box, 'a bee on a sunflower{Enter}');
+        // Nothing is added to what the person wrote; the request is told apart (turnRequest takes the mark).
+        expect(onSendMessage).toHaveBeenCalledWith('a bee on a sunflower', [], undefined);
+        expect(takeImageRequest()).toBe(true);
+        // One message: the next question is a question again.
+        expect(screen.queryByTestId('composer-pill-image')).toBeNull();
+    });
+
+    it('a pill click switches Image off again, and nothing is marked for the next message', async () => {
+        imageGen = true;
+        const user = userEvent.setup();
+        const onSendMessage = vi.fn();
+        render(<Harness onSendMessage={onSendMessage} />);
+        await user.click(await screen.findByTestId('composer-tools-button'));
+        await user.click(await screen.findByTestId('composer-tool-create-image'));
+        await user.click(await screen.findByTestId('composer-pill-image'));
+        expect(screen.queryByTestId('composer-pill-image')).toBeNull();
+        await user.type(screen.getByRole('textbox'), 'what is in these files?{Enter}');
+        expect(onSendMessage).toHaveBeenCalledWith('what is in these files?', [], undefined);
+        expect(takeImageRequest()).toBe(false);
     });
 });

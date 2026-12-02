@@ -8,7 +8,7 @@ const log = require('../../telemetry/log');
 const router = express.Router();
 // The caller's organisation (see crudContext.js for why it is async and read
 // fresh), the knowledge-base findings and the one access answer.
-const { orgOf, kbFindingsFor, imageModelsOf, automationAccess, worded } = require('./crudContext');
+const { orgOf, kbFindingsFor, imageModelsOf, automationAccess, worded, managedOf, coworkOwnedAnswer } = require('./crudContext');
 const { registerFolderRoutes, folderIdForUpdate } = require('./folders');
 const { registerFormRoutes } = require('./forms');
 const { registerTemplateAndImportRoutes, registerExportRoute } = require('./importExport');
@@ -334,31 +334,14 @@ registerTemplateAndImportRoutes(router);
 // The caller's trash (handoff 5). A literal, so it sits above GET /:id.
 router.get('/_trash', (req, res) => trashHandlers.listTrash(req, res));
 
-/**
- * `managed: null | {solutionId, solutionName, stage, releaseSeq, devRef}` for
- * an automation of a Solution stage (design 5.3); the builder shows it read-only
- * and the client never derives it. The cached stage lookup answers the common
- * case without a query. A failed read is null: it labels the builder, it
- * decides nothing (the store refuses a managed write itself, 409 managed_part,
- * which reaches the terminal handler because these routes do not catch it).
- */
-async function managedOf(a) {
-    if (!a || !a.projectId) return null;
-    try {
-        if (!await require('../../stores/managedPartsDefault').managedInfo(a.projectId)) return null;
-        return await require('../../stores/solutionStageStore')
-            .managedPayloadFor({ projectId: a.projectId, kind: 'automation', entityId: a.id });
-    } catch (e) {
-        log.warn(`[automation] managed lookup failed for ${a.id}: ${/** @type {Error} */ (e).message}`);
-        return null;
-    }
-}
-
 router.get('/:id', async (req, res) => {
     const a = await automationStore.getAutomation(req.params.id);
     if (!a) return res.status(404).json({ error: 'Not found' });
     const access = await automationAccess.guard(req, res, a, 'run');
     if (!access) return;
+    // The steps Cowork made for one of its items open in that item, never in a builder.
+    const coworkOwned = coworkOwnedAnswer(a, access);
+    if (coworkOwned) return res.status(404).json(coworkOwned);
     // A run-only caller gets the triggers and no steps, so no summary either.
     const summary = access.role === 'run' ? null : summariseDefinition(a.definition || {}).summary;
     res.json({ automation: projectForViewer(a, access), summary, managed: await managedOf(a) });

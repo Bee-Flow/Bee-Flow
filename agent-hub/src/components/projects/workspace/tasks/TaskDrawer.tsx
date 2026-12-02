@@ -20,11 +20,14 @@ import {
 import type { ProjectRole } from '@/api/queries/projects';
 import CommentsPanel from '@/components/comments/CommentsPanel';
 import useTranslation from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
 import { IconButton } from '@/ui/IconButton';
 import { Menu } from '@/ui/Menu';
 import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { useChatPeople } from '../chat/chatPeople';
+import { draftKey } from '../chat/drafts';
 import { isImeEnter } from '../chat/ime';
+import { useTextDraft } from '../chat/useTextDraft';
 import { useItemPin, type ItemPin } from '../../frame/useItemPin';
 import { projectErrorText } from '../projectErrorText';
 import type { WorkspaceUser } from '../types';
@@ -52,6 +55,8 @@ export interface NewTaskStart {
     description?: string;
     itemType?: WorkItemType;
     parentTaskId?: string | null;
+    /** Who has it from the start (a task of my own, made in "My tasks"). */
+    assigneeIds?: string[];
 }
 
 export interface TaskDrawerProps {
@@ -107,11 +112,12 @@ function onTitleEnter(event: React.KeyboardEvent<HTMLTextAreaElement>, then: (fi
 }
 
 /** The one field of a task that does not exist yet. */
-function NewTask({ projectId, start, onCreated, onClose }: Pick<TaskDrawerProps, 'projectId' | 'start' | 'onCreated' | 'onClose'>) {
+function NewTask({ projectId, currentUser, start, onCreated, onClose }: Pick<TaskDrawerProps, 'projectId' | 'currentUser' | 'start' | 'onCreated' | 'onClose'>) {
     const { t } = useTranslation();
     const advanced = useAdvancedPlanning();
     const create = useCreateTask(projectId);
-    const [title, setTitle] = useState(start?.title ?? '');
+    // A title somebody started is there again the next time; one that came from a chat belongs to that chat.
+    const [title, setTitle] = useTextDraft(start?.title ? undefined : draftKey(currentUser?.id, `new-task:${projectId}`), start?.title ?? '');
     const [error, setError] = useState<string | null>(null);
     const ref = useAutoGrow(title);
     useEffect(() => { ref.current?.focus(); }, [ref]);
@@ -119,9 +125,9 @@ function NewTask({ projectId, start, onCreated, onClose }: Pick<TaskDrawerProps,
         const clean = title.trim();
         if (!clean || create.isPending) return;
         setError(null);
-        const input: TaskInput = { title: clean, description: start?.description || undefined, links: start?.links?.length ? start.links : undefined };
+        const input: TaskInput = { title: clean, description: start?.description || undefined, links: start?.links?.length ? start.links : undefined, assigneeIds: start?.assigneeIds };
         if (advanced) Object.assign(input, { itemType: start?.itemType, parentTaskId: start?.parentTaskId || undefined });
-        create.mutate(input, { onSuccess: onCreated, onError: failure => setError(projectErrorText(t, failure)) });
+        create.mutate(input, { onSuccess: (task) => { setTitle(''); onCreated(task); }, onError: failure => setError(projectErrorText(t, failure)) });
     };
     return (
         <>
@@ -130,10 +136,17 @@ function NewTask({ projectId, start, onCreated, onClose }: Pick<TaskDrawerProps,
                 <label htmlFor="new-task-title" className="sr-only">{t('project_tasks.title_label', 'What needs to be done?')}</label>
                 <textarea id="new-task-title" ref={ref} rows={1} value={title} maxLength={MAX_TITLE} disabled={create.isPending}
                     placeholder={t('project_tasks.title_placeholder', 'Task title')}
-                    onKeyDown={event => onTitleEnter(event, submit)}
+                    onKeyDown={event => {
+                        // Away from it, as with Close: what was typed is kept for the next time.
+                        if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.stopPropagation(); onClose(); return; }
+                        onTitleEnter(event, submit);
+                    }}
                     onChange={event => setTitle(event.target.value.replace(/\n/g, ' '))}
                     className={TITLE_CLASS} data-testid="new-task-title" />
-                <p className={cx('m-0 mt-2 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('project_work.tasks.new_hint', 'Type what needs doing and press Enter. You can add who, when and the details after that.')}</p>
+                <p className={cx('m-0 mt-2 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('project_flow.tasks.new_hint', 'You can add who, when and the details after that.')}</p>
+                <Button variant="primary" size="sm" className="mt-3" onClick={submit} disabled={!title.trim()} busy={create.isPending} data-testid="new-task-create">
+                    {t('project_flow.tasks.create', 'Create task')}
+                </Button>
                 {error && <p role="alert" className={cx('m-0 mt-2 text-[var(--ui-danger)]', TEXT_SM)}>{error}</p>}
             </div>
         </>
@@ -319,7 +332,7 @@ export default function TaskDrawer(props: TaskDrawerProps) {
         <section className="flex h-full min-h-0 flex-col bg-[var(--ui-bg-surface)] text-[var(--ui-text)]" aria-label={task ? t('project_tasks.edit_title', 'Task') : t('project_tasks.new_title', 'New task')} data-testid="task-drawer">
             {task
                 ? <EditTask key={task.id} {...props} task={task} />
-                : <NewTask projectId={props.projectId} start={props.start} onCreated={props.onCreated} onClose={props.onClose} />}
+                : <NewTask projectId={props.projectId} currentUser={props.currentUser} start={props.start} onCreated={props.onCreated} onClose={props.onClose} />}
         </section>
     );
 }

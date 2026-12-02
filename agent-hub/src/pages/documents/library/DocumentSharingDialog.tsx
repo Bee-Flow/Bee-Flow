@@ -12,7 +12,7 @@ interface Sharing { audience: 'private' | 'organisation' | 'restricted'; sharedG
 const CONTROL = 'rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-3 py-2 text-sm';
 const needsRecipient = (value: Sharing | undefined) => value?.audience === 'restricted' && !value.sharedGroups.length && !value.sharedUserIds.length;
 
-export default function DocumentSharingDialog({ row, onClose }: { row: LibraryRow; onClose: () => void }) {
+export default function DocumentSharingDialog({ row, onClose }: { row: Pick<LibraryRow, 'id' | 'name' | 'docType'> & { userId?: string }; onClose: () => void }) {
     const { t } = useTranslation();
     const qc = useQueryClient();
     const base = `${isNotebookRow(row) ? '/notebooks' : ''}/${encodeURIComponent(row.id)}/sharing`;
@@ -47,8 +47,8 @@ export default function DocumentSharingDialog({ row, onClose }: { row: LibraryRo
                             <option value="restricted" disabled={!value.organizationId}>{t('documents.sharing.restricted', 'Specific users and groups')}</option>
                         </select>
                     </label>
-                    {!isNotebookRow(row) && <label className="block text-sm">{t('documents.sharing.access', 'Their role')}
-                        <select className={`${CONTROL} block mt-1 w-full`} value={value.access || 'view'} disabled={save.isPending || value.audience === 'private'} onChange={(e) => change({ access: e.target.value as 'view' | 'edit' })}>
+                    {!isNotebookRow(row) && value.audience !== 'private' && <label className="block text-sm">{t('documents.sharing.access', 'Their role')}
+                        <select className={`${CONTROL} block mt-1 w-full`} value={value.access || 'view'} disabled={save.isPending} onChange={(e) => change({ access: e.target.value as 'view' | 'edit' })}>
                             <option value="view">{t('documents.sharing.access_view', 'Viewer')}</option>
                             <option value="edit">{t('documents.sharing.access_edit', 'Editor')}</option>
                         </select>

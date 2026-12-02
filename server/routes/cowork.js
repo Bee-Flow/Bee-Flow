@@ -9,6 +9,7 @@
  * DELETE /:id           → delete (its history cascades)
  * POST   /:id/toggle    → pause / resume
  * POST   /:id/run-now   → force an immediate run
+ * POST   /:id/stop      → stop what is on the go: the making of its steps, their test, or its run
  * GET    /:id/runs      → execution history, newest first
  * PUT    /:id/setup     → let the AI work it out every run, or back to the steps it had (./coworkSetupRoutes.js)
  * GET    /:id/stats     → the aggregate behind the figure cards
@@ -61,14 +62,13 @@
  */
 
 const express = require('express');
-const log = require('../telemetry/log');
 const { HttpError } = require('../core/http/errors');
 const router = express.Router();
 const { validate } = require('../core/http/validate');
 const coworkStore = require('../stores/coworkStore');
 const agentStore = require('../stores/agentStore');
 const configStore = require('../stores/configStore');
-const { executeCowork } = require('../core/cowork/coworkRunner');
+const { runNow } = require('../core/cowork/coworkRunner');
 const { userHasBetaFeature } = require('../core/entitlements/betaFeatures');
 const { requireAuth } = require('../auth/permissions');
 const { bestEffort, fallback } = require('../utils/bestEffort');
@@ -76,8 +76,13 @@ const { CreateBody, UpdateBody, NoBody, ComposeBody, RunsQuery, isKnownTimezone 
 const { mountReviewRoutes, withReviewCounts, reviewCountOf } = require('./coworkReviewRoutes');
 const { mountPlanRoutes } = require('./coworkPlanRoutes');
 const { mountPlannerRoutes } = require('./coworkPlannerRoutes');
-const { mailTriggers, assertTriggerUsable, newItemFields, syncNewEventItem, planTriggerUpdate, startNowRun } = require('../usecases/coworkTrigger');
+const { mailTriggers, assertTriggerUsable, newItemFields, syncNewEventItem, planTriggerUpdate, moveOnBeforeResume, startNowRun } = require('../usecases/coworkTrigger');
 const { heldForSetup } = require('../core/cowork/taskSetup.mts');
+const { limitText } = require('../usecases/coworkTexts');
+const { isRunning } = require('../core/cowork/runState.mts');
+const { toggled } = require('../usecases/coworkPause.mts');
+const { stopWork } = require('../usecases/coworkStop.mts');
+const { withPlanJobs, planJobOf } = require('../usecases/coworkItemState.mts');
 
 const DEFAULT_MAX_SCHEDULES = 10;
 
@@ -133,6 +138,7 @@ function fail(res, err, _label) {
  */
 function withCurrentRun(schedule, startedAt) {
     schedule.currentRunStartedAt = startedAt || null;
+    schedule.running = isRunning(schedule); // the one answer to "is it on the go" (core/cowork/runState.mts)
     return schedule;
 }
 
@@ -166,6 +172,7 @@ router.get('/', async (req, res) => {
         // One query for all open runs of this user, not one query per row.
         const openRuns = await coworkStore.getOpenRunStarts(userId).catch((e) => fallback('routes/cowork:anon#2', e, {}));
         for (const s of schedules) withCurrentRun(s, openRuns[s.id]);
+        await withPlanJobs(schedules, userId); // the steps of which of them are being made
         await withReviewCounts(schedules, userId); // the same for the runs that wait for review
 
         const { planStepTypes } = require('../core/cowork/plan/coworkStepList.mts');
@@ -190,9 +197,7 @@ router.post('/', validate({ body: CreateBody }), async (req, res) => {
 
         const max = await getMaxSchedules();
         if (await coworkStore.getScheduleCount(userId) >= max) {
-            return res.status(400).json({
-                error: `Maximum number of cowork schedules reached (${max}). Delete or pause one to create another.`,
-            });
+            throw new HttpError(400, 'cowork_limit', limitText(max));
         }
 
         const setup = await require('../usecases/coworkSetup.mts').initialSetup({ userId, organizationId: req.session.user.organizationId ?? null }, norm.setup);
@@ -212,13 +217,14 @@ router.put('/:id', validate({ body: UpdateBody }), async (req, res) => {
         const userId = req.session.user.id;
         const existing = await loadOwned(req.params.id, userId);
 
-        const { title, prompt, modelTier, isActive, agentId } = req.body;
+        const { title, prompt, modelTier, agentId } = req.body;
         const norm = req.body;
         const resolvedAgentId = await resolveAgentId(agentId, userId, req.session);
         const plan = await planTriggerUpdate({ existing, body: norm, resolvedAgentId, userId, session: req.session, resolveAgentId });
 
+        await moveOnBeforeResume(existing, norm);
         const ok = await coworkStore.updateSchedule(req.params.id, {
-            title, prompt, modelTier, isActive,
+            title, prompt, modelTier,
             timezone: norm.timezone,
             enabledApps: norm.enabledApps, monthlyBudget: norm.monthlyBudget,
             ...(resolvedAgentId !== undefined ? { agentId: resolvedAgentId } : {}),
@@ -245,7 +251,7 @@ router.get('/:id', async (req, res) => {
     try {
         const schedule = await loadOwned(req.params.id, req.session.user.id);
         const startedAt = await coworkStore.getOpenRunStart(req.params.id).catch((e) => fallback('routes/cowork:anon#3', e, null));
-        res.json({ ...withCurrentRun(schedule, startedAt), openReviewCount: await reviewCountOf(req.params.id) });
+        res.json({ ...withCurrentRun(schedule, startedAt), planJob: await planJobOf(schedule), openReviewCount: await reviewCountOf(req.params.id) });
     } catch (err) {
         fail(res, err, 'Get');
     }
@@ -273,10 +279,10 @@ router.post('/:id/toggle', validate({ body: NoBody }), async (req, res) => {
         const isEvent = existing.triggerKind === 'app_event';
         // Resuming needs the mailbox connected; pausing never does.
         if (isEvent && next && existing.trigger) await assertTriggerUsable(userId, { ...existing.trigger, filter: existing.trigger.filter ?? null });
-        const ok = await coworkStore.updateSchedule(req.params.id, { isActive: next });
+        const now = await toggled(existing);
         // Pause deletes the subscription (a mail's, with the Graph one; a folder's), resume makes a fresh one.
-        if (isEvent || existing.triggerKind === 'file') await mailTriggers().syncCoworkMailTrigger({ ...existing, isActive: next });
-        res.json({ success: ok, isActive: next });
+        if (isEvent || existing.triggerKind === 'file') await mailTriggers().syncCoworkMailTrigger({ ...existing, isActive: now.isActive });
+        res.json({ success: true, ...now });
     } catch (err) {
         fail(res, err, 'Toggle');
     }
@@ -289,22 +295,14 @@ router.post('/:id/run-now', validate({ body: NoBody }), async (req, res) => {
         const existing = await loadOwned(req.params.id, userId);
         // A mail trigger runs on a mail; without one the agent has nothing to read.
         if (existing.triggerKind === 'app_event') {
-            throw new HttpError(400, 'run_now_not_supported', 'A mail trigger runs when new mail arrives; it cannot be started by hand.');
+            throw new HttpError(400, 'run_now_not_supported', 'This assignment runs when new mail arrives; it cannot be started by hand.');
         }
-        if (existing.lastStatus === 'running') {
-            return res.status(400).json({ error: 'This cowork is already running' });
-        }
+        if (isRunning(existing)) throw new HttpError(400, 'cowork_running', 'This assignment is running already.');
         // Its steps are not approved and its owner did not say the AI may do it: nothing runs for real yet.
-        if (heldForSetup(existing)) throw new HttpError(409, 'cowork_waits_for_steps', 'This task waits for you: approve its steps first, or let the AI work it out every run.');
+        if (heldForSetup(existing)) throw new HttpError(409, 'cowork_waits_for_steps', 'This assignment waits for you: approve its steps first, or let Bee work it out every run.');
 
-        // Don't block the response on a run that can take minutes.
-        setImmediate(async () => {
-            try {
-                await executeCowork(existing, { manual: true });
-            } catch (err) {
-                log.error(`[Cowork] Run-now failed for ${req.params.id}:`, /** @type {Error} */ (err).message);
-            }
-        });
+        // Claimed before the answer, run in the background: a run can take minutes.
+        if (!await runNow(existing)) throw new HttpError(400, 'cowork_running', 'This assignment is running already.');
 
         res.json({ success: true, message: 'Cowork started. The result arrives in your notifications.' });
     } catch (err) {
@@ -312,16 +310,11 @@ router.post('/:id/run-now', validate({ body: NoBody }), async (req, res) => {
     }
 });
 
-// POST /:id/stop — stop the run that is on the go now. Only a run in this server process can be reached; another one
-// (fixed steps, another replica) ends by itself at its time limit, and the answer says so.
+// POST /:id/stop — stop what is on the go now (usecases/coworkStop.mts).
 router.post('/:id/stop', validate({ body: NoBody }), async (req, res) => {
     try {
         const existing = await loadOwned(req.params.id, req.session.user.id);
-        if (existing.lastStatus !== 'running') throw new HttpError(409, 'cowork_not_running', 'Nothing of this assignment is running now.');
-        if (!require('../core/cowork/runDeadline.mts').stopLiveRun(existing.id)) {
-            throw new HttpError(409, 'cowork_not_stoppable', 'This run cannot be stopped from here. It ends by itself at its time limit.');
-        }
-        res.json({ stopped: true });
+        res.json(await stopWork(existing));
     } catch (err) {
         fail(res, err, 'Stop');
     }
@@ -382,7 +375,8 @@ router.get('/:id/runs', validate({ query: RunsQuery }), async (req, res) => {
         const costed = await require('../usecases/coworkCosts.mts').withRunCosts(req.params.id, runs, coworkStore);
         // `plain`: how each run ended in its owner's words (the step and the cause); the raw error stays beside it.
         const words = require('../usecases/coworkRunWords.mts');
-        res.json({ runs: await words.withPlainWords(req.params.id, words.withToolWords(costed)), total });
+        const locale = await require('../core/cowork/failureNotice.mts').localeOfUser(userId);
+        res.json({ runs: await words.withPlainWords(req.params.id, words.withToolWords(costed), { locale }), total });
     } catch (err) {
         fail(res, err, 'Runs');
     }

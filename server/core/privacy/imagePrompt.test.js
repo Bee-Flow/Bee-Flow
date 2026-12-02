@@ -28,3 +28,12 @@ test('the image tool keeps the placeholders in its arguments (the real values ar
 test('the image provider is outside Bee Flow: the "Outside tools" rules apply to the image prompt', () => {
     assert.equal(classifyToolClass('generate_image', {}), 'external');
 });
+
+test('no placeholder reaches the image either: the model would draw it as text, and nothing real goes in its place', () => {
+    const { imagePromptForProvider } = require('./imagePrompt.mts');
+    const maps = { '[organization_6]': 'Wmo', ...map };
+    assert.equal(imagePromptForProvider('Infographic titled "[organization_6]-dossier in beeld", 2026', 'c1', () => maps), 'Infographic titled "dossier in beeld", 2026');
+    assert.equal(imagePromptForProvider('A dossier-[organization_6] cover', 'c1', () => maps), 'A dossier cover');
+    assert.equal(imagePromptForProvider('A portrait of Jan de Vries next to [person_1]', 'c1', () => map), 'A portrait of next to');
+    assert.equal(imagePromptForProvider('A cat on a mat [not a token]', null, () => map), 'A cat on a mat [not a token]');
+});

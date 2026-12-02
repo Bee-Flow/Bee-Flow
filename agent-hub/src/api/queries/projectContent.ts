@@ -3,8 +3,8 @@
 // What is already filed in a project comes from GET /api/projects/:id/resources
 // (useProjectResourcesQuery in projects.ts), and filing an item in or out is
 // useAttachResource there too. This module adds what those two do not cover:
-// creating a document or notebook straight inside a project, the project's own
-// files, and the caller's own items for the "add existing" pickers.
+// creating a document or notebook straight inside a project, and the project's own
+// files. The caller's own items, for the "add existing" pickers, are in projectPickers.ts.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { API_BASE, authFetch } from '../../utils/helpers';
@@ -95,49 +95,6 @@ export interface ProjectFiles {
     kbId: string | null;
 }
 
-/** One of the caller's documents, as the document library lists it. */
-export interface MyDocument {
-    id: string;
-    name: string;
-    docType?: string;
-    userId?: string;
-    projectId?: string | null;
-    updatedAt?: string;
-}
-
-/** One of the caller's notebooks, as the notebook library lists it. */
-export interface MyNotebook {
-    id: string;
-    name: string;
-    projectId?: string | null;
-    lastActivityAt?: string | null;
-    updatedAt?: string;
-}
-
-/** A meeting the caller may read; only `isOwner` ones can be filed. */
-export interface MyMeeting {
-    id: string;
-    title?: string;
-    isOwner?: boolean;
-    projectId?: string | null;
-    status?: string;
-    durationSeconds?: number | null;
-    createdAt?: string;
-    /** Published to the organisation or to groups, or shared with people: it cannot be filed in a project. */
-    isPublished?: boolean;
-    sharedGroups?: string[];
-    sharedWith?: string[];
-}
-
-/** A knowledge base the caller may read (raw row from GET /api/kb). */
-export interface ReadableKnowledgeBase {
-    id: string;
-    name: string;
-    description?: string | null;
-    organization_id?: string | null;
-    source_kind?: string | null;
-}
-
 /** Content sections of GET /api/projects/:id/resources. */
 export type ContentSection = 'documents' | 'notebooks' | 'meetings' | 'knowledgeBases';
 
@@ -145,10 +102,6 @@ export type ContentSection = 'documents' | 'notebooks' | 'meetings' | 'knowledge
 export const MAX_PROJECT_FILE_BYTES = 20 * 1024 * 1024;
 
 const enc = encodeURIComponent;
-
-const contentKeys = {
-    mine: (what: 'documents' | 'notebooks' | 'meetings' | 'knowledge-bases' | 'templates') => ['project-content', 'mine', what] as const,
-};
 
 // ── What is filed in the project ────────────────────────────────────────────
 
@@ -188,7 +141,7 @@ function useInvalidateContent(projectId: string) {
     };
 }
 
-export interface NewDocumentVars { name: string; docType?: string; starterId?: string; templateId?: string; locale?: string }
+export interface NewDocumentVars { name: string; docType?: string; starterId?: string; templateId?: string; locale?: string; /** Open the one started here before and never touched, instead of a second one. */ reuseBlank?: boolean }
 
 export function useCreateProjectDocument(projectId: string) {
     const invalidate = useInvalidateContent(projectId);
@@ -292,85 +245,6 @@ export function useDeleteProjectFile(projectId: string) {
         onSuccess: () => {
             qc.invalidateQueries({ queryKey: projectKeys.files(projectId) });
             qc.invalidateQueries({ queryKey: projectKeys.activity(projectId) });
-        },
-    });
-}
-
-// ── The caller's own items, for the "add existing" pickers ──────────────────
-
-export function useMyDocumentsQuery(enabled: boolean) {
-    return useQuery<MyDocument[], Error>({
-        queryKey: contentKeys.mine('documents'),
-        enabled,
-        queryFn: async ({ signal }) => {
-            const body = await apiClient.get<{ documents?: MyDocument[] }>('/api/studio-documents', {
-                signal, query: { kind: 'document', sort: 'updated', limit: 100 },
-            });
-            return Array.isArray(body?.documents) ? body!.documents! : [];
-        },
-    });
-}
-
-/** One of the caller's own (or team) document templates. */
-export interface MyTemplate { id: string; name: string; docType?: string }
-
-export interface MyTemplates {
-    templates: MyTemplate[];
-    /** Whether the reader may make a spreadsheet at all (the server says). */
-    spreadsheets: boolean;
-}
-
-/** The caller's templates, with what the same answer says about spreadsheets. A spreadsheet is no template to copy. */
-export function useMyTemplatesQuery(enabled: boolean) {
-    return useQuery<MyTemplates, Error>({
-        queryKey: contentKeys.mine('templates'),
-        enabled,
-        queryFn: async ({ signal }) => {
-            const body = await apiClient.get<{ documents?: MyTemplate[]; spreadsheets?: boolean }>('/api/studio-documents', {
-                signal, query: { kind: 'template', sort: 'updated', limit: 100 },
-            });
-            const rows = Array.isArray(body?.documents) ? body!.documents! : [];
-            return { templates: rows.filter(d => d.docType !== 'spreadsheet'), spreadsheets: body?.spreadsheets === true };
-        },
-    });
-}
-
-export function useMyNotebooksQuery(enabled: boolean) {
-    return useQuery<MyNotebook[], Error>({
-        queryKey: contentKeys.mine('notebooks'),
-        enabled,
-        queryFn: async ({ signal }) => {
-            const body = await apiClient.get<{ notebooks?: MyNotebook[] }>('/api/notebooks', {
-                signal, query: { sort: 'activity', limit: 60 },
-            });
-            return Array.isArray(body?.notebooks) ? body!.notebooks! : [];
-        },
-    });
-}
-
-/** Only the caller's OWN meetings: a meeting someone published to the org
- *  can be read, but only its owner may file it into a project. */
-export function useMyMeetingsQuery(enabled: boolean) {
-    return useQuery<MyMeeting[], Error>({
-        queryKey: contentKeys.mine('meetings'),
-        enabled,
-        queryFn: async ({ signal }) => {
-            const body = await apiClient.get<{ transcriptions?: MyMeeting[] }>('/api/transcriptions', {
-                signal, query: { limit: 100 },
-            });
-            const rows = Array.isArray(body?.transcriptions) ? body!.transcriptions! : [];
-            return rows.filter(m => m.isOwner !== false);
-        },
-    });
-}
-
-export function useReadableKnowledgeBasesQuery(enabled: boolean) {
-    return useQuery<ReadableKnowledgeBase[], Error>({
-        queryKey: contentKeys.mine('knowledge-bases'),
-        enabled,
-        queryFn: async ({ signal }) => {
-            const rows = await apiClient.get<ReadableKnowledgeBase[]>('/api/kb', { signal });
-            return Array.isArray(rows) ? rows : [];
         },
     });
 }

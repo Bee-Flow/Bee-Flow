@@ -72,6 +72,15 @@ describe('CoworkOptionsBar: when a new email arrives', () => {
         });
     });
 
+    it('names only the mail app this person connected in the option hint', async () => {
+        const user = userEvent.setup();
+        setup({ agentId: 'a1' });
+        stubMailProviders(['msgraph']);
+        await user.click(screen.getByTestId('cowork-repeat-chip'));
+        await waitFor(() => expect(screen.getByText('Outlook, handled by the agent')).toBeTruthy());
+        expect(screen.queryByText(/Gmail/)).toBeNull();
+    });
+
     it('drops the trigger again when a clock option is picked', async () => {
         const user = userEvent.setup();
         const props = setup({ agentId: 'a1', mailTrigger: defaultMailTrigger('gmail') });
@@ -104,6 +113,8 @@ describe('MailTriggerPanel', () => {
         stubMailProviders([]);
         render(withQueryClient(<MailTriggerPanel value={defaultMailTrigger('gmail')} onChange={vi.fn()} />));
         await waitFor(() => expect(screen.getByTestId('mail-trigger-none')).toBeTruthy());
+        // Nothing is connected, so there is no app to name: a person in a one-suite organisation reads no other suite.
+        expect(screen.getByTestId('mail-trigger-none').textContent).not.toMatch(/Gmail|Outlook/);
     });
 
     it('moves to Outlook when only Outlook is connected, and never shows the Gmail fields', async () => {

@@ -112,8 +112,8 @@ type Autosave = ReturnType<typeof useDocumentAutosave>;
  * a stale base would only be refused). When it fails anyway, the name field
  * goes back to the saved name (`nameKey`) and the reason is said plainly.
  */
-function useRename({ id, docRef, autosave, apply, onRenamed, setError, errorText }: {
-    id: string; docRef: React.MutableRefObject<StudioDocument | null>; autosave: Autosave; apply: (d: StudioDocument) => void;
+function useRename({ docRef, autosave, onRenamed, setError, errorText }: {
+    docRef: React.MutableRefObject<StudioDocument | null>; autosave: Autosave;
     onRenamed?: (doc: StudioDocument) => void; setError: (e: string | null) => void; errorText: (e: unknown) => string;
 }) {
     const { t } = useTranslation();
@@ -122,23 +122,15 @@ function useRename({ id, docRef, autosave, apply, onRenamed, setError, errorText
         const trimmed = name.trim();
         if (!trimmed || trimmed === docRef.current?.name) { setNameKey((k) => k + 1); return; }
         try {
-            // Read in the save queue: a body save still out would otherwise make "newest" stale at once.
-            const { latest, saved } = await autosave.enqueue(async () => {
-                const newest = await getDocument(id) as StudioDocument;
-                return { latest: newest, saved: await updateDocument(id, { name: trimmed, expectedVersionId: newest.versionId }) as StudioDocument };
-            });
-            // Somebody else saved meanwhile: keep the revision this editor has
-            // seen, so its next save is still merged with theirs, never over it.
-            const behind = latest.versionId !== docRef.current?.versionId;
-            apply({ ...docRef.current!, name: saved.name, ...(behind ? {} : { versionId: saved.versionId, updatedAt: saved.updatedAt }) });
-            onRenamed?.(docRef.current!);
+            const renamed = await autosave.rename(trimmed);
+            onRenamed?.(renamed);
         } catch (e) {
             setNameKey((k) => k + 1);
             setError(errorStatus(e) === 409
                 ? t('doc_editor.rename_conflict', 'Rename failed: the document changed meanwhile. Try again.')
                 : t('doc_editor.rename_failed', 'Rename failed: {reason}', { reason: errorText(e) }));
         }
-    }, [id, docRef, autosave, apply, onRenamed, setError, errorText, t]);
+    }, [docRef, autosave, onRenamed, setError, errorText, t]);
     return { rename, nameKey };
 }
 
@@ -146,7 +138,7 @@ interface FillSyncOptions {
     id: string;
     docRef: React.RefObject<StudioDocument | null>;
     apply: (next: StudioDocument) => void;
-    syncedTo: (doc: StudioDocument) => void;
+    advance: (from: string | null | undefined, to: string) => void;
 }
 
 /** How long after the form's last save the editor catches up: once per pause in typing, not per keystroke. */
@@ -160,12 +152,13 @@ const FILL_SYNC_MS = 400;
  * settings, or of the sheet) is made on that revision and with those values.
  *
  * Only when the SHEET did not change with it: the form's routes never touch
- * the body, so then the frame still shows that revision and nothing has to be
- * redrawn (a redraw would throw the cursor out of the sheet). When somebody
- * else changed the sheet as well, nothing is taken over here: the next save
- * finds the newer revision and merges, as it always did.
+ * the body, so nothing has to be redrawn (a redraw would throw the cursor out
+ * of the sheet). When somebody else changed the sheet as well, nothing is
+ * taken over here: the next save finds the newer revision and merges, as it
+ * always did. The base follows only when it was the revision held: after a
+ * merge the frame could not show, it stays where the frame's text grew from.
  */
-function useFillSync({ id, docRef, apply, syncedTo }: FillSyncOptions) {
+function useFillSync({ id, docRef, apply, advance }: FillSyncOptions) {
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
     useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
     return useCallback((out: { versionId?: string | null }) => {
@@ -179,13 +172,13 @@ function useFillSync({ id, docRef, apply, syncedTo }: FillSyncOptions) {
                 if (!held || docRef.current !== held) return;
                 if (latest.bodyHtml !== held.bodyHtml || latest.css !== held.css) return;
                 apply({ ...held, ...latest });
-                syncedTo(latest);
+                advance(held.versionId, latest.versionId);
             } catch (err) {
                 // The form's own save succeeded; the editor catches up on its next save or reload.
                 logger.debug('the editor did not take over what the form saved', err);
             }
         }, FILL_SYNC_MS);
-    }, [id, docRef, apply, syncedTo]);
+    }, [id, docRef, apply, advance]);
 }
 
 export default function useDesignedDocument({ initial, canvasRef, workspaceRef, onRenamed }: DesignedDocumentOptions) {
@@ -256,17 +249,22 @@ export default function useDesignedDocument({ initial, canvasRef, workspaceRef, 
         const { expectedVersionId: pinned, ...changes } = patch;
         await flushEditor().catch(() => undefined);
         try {
-            const saved = await autosave.enqueue(() => updateDocument(initial.id, { ...changes, expectedVersionId: pinned || docRef.current?.versionId }) as Promise<StudioDocument>);
+            let from: string | undefined;
+            const saved = await autosave.enqueue(() => {
+                from = pinned || docRef.current?.versionId;
+                return updateDocument(initial.id, { ...changes, expectedVersionId: from }) as Promise<StudioDocument>;
+            });
             apply({ ...docRef.current, ...saved });
             if (['bodyHtml', 'css', 'settings'].some((k) => Object.hasOwn(patch, k))) {
                 canvasRef.current?.invalidate();
                 autosave.syncedTo(saved);
                 setReloadKey((k) => k + 1);
-            }
+            } else autosave.advance(from, saved.versionId);
             return docRef.current!;
         } catch (e: any) {
             // Somebody else saved first: take their state, so the next try is
-            // made on it, and say so (settings are never merged).
+            // made on it, and say so (settings are never merged). The frame
+            // still shows the revision before it: the autosave base stays there.
             if (e?.status === 409) {
                 const latest = await getDocument(initial.id).catch(() => null) as StudioDocument | null;
                 if (latest) { apply({ ...docRef.current, ...latest }); setPanelEpoch((k) => k + 1); }
@@ -277,9 +275,9 @@ export default function useDesignedDocument({ initial, canvasRef, workspaceRef, 
         }
     }, [flushEditor, autosave, initial.id, apply, canvasRef, t]);
 
-    const fillSynced = useFillSync({ id: initial.id, docRef, apply, syncedTo: autosave.syncedTo });
+    const fillSynced = useFillSync({ id: initial.id, docRef, apply, advance: autosave.advance });
 
-    const { rename, nameKey } = useRename({ id: initial.id, docRef, autosave, apply, onRenamed, setError, errorText });
+    const { rename, nameKey } = useRename({ docRef, autosave, onRenamed, setError, errorText });
 
     const toggleHouseStyle = useCallback(async () => {
         const settings = docRef.current?.settings || {};

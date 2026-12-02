@@ -181,12 +181,12 @@ describe('inline ask: working, result, errors', () => {
     });
 
     it('shows an error inside the same box and keeps the question for another try', async () => {
-        assistantApi.askSheetAssistant.mockRejectedValueOnce(new Error('Usage limit reached'));
+        assistantApi.askSheetAssistant.mockRejectedValueOnce(new Error('Internal server error'));
         const { user, cell } = await open();
         await user.click(cell('A1'));
         await user.keyboard('{Control>}k{/Control}');
         await user.type(screen.getByRole('textbox', { name: INPUT }), 'try this{Enter}');
-        expect(await screen.findByRole('alert')).toHaveTextContent('Usage limit reached');
+        expect(await screen.findByRole('alert')).toHaveTextContent('Bee could not answer.');
         expect(screen.getByRole('textbox', { name: INPUT })).toHaveValue('try this');
         await user.type(screen.getByRole('textbox', { name: INPUT }), '{Enter}');
         expect(await screen.findByRole('status', { name: 'Bee’s answer' })).toHaveTextContent('Done.');

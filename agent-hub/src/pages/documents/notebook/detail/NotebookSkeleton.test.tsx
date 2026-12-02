@@ -10,7 +10,7 @@ import { NotebookLoadError } from './NotebookSkeleton';
 
 it('a notebook that is not there names archiving among the reasons, without a retry', () => {
     render(<NotebookLoadError status={404} onBack={() => undefined} onRetry={() => undefined} />);
-    expect(screen.getByText('This notebook is not available')).toBeInTheDocument();
+    expect(screen.getByText('Notebook not found.')).toBeInTheDocument();
     expect(screen.getByText('It may have been archived or deleted, or it is no longer shared with you.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
 });

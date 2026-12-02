@@ -216,8 +216,8 @@ function applyListConnectors(draftWrap) {
     return {
         connectors: list,
         note: list.length
-            ? "Bind one into a component's data prop with { kind:\"connector\", connectorId, params? }. You wire existing connectors — the owner authors credentials in the Connectors tab."
-            : 'No connectors yet — the app owner adds them in the Connectors tab; you cannot create them.',
+            ? "Bind one into a component's data prop with { kind:\"connector\", connectorId, params? }. You wire existing connectors — the owner authors credentials in the Connectors tab. A mailbox connector can also read its mail's attached spreadsheets into a table: app_set_mailbox_import."
+            : 'No connectors yet — the app owner adds them in the Connectors tab. The one kind you can create is a mailbox that reads attached spreadsheets into a table (app_set_mailbox_import, owner only).',
     };
 }
 

@@ -30,8 +30,10 @@ test('why a waiting task has no steps to look at: it failed, or it never ended; 
     assert.strictEqual(setupProblemOf({ setup: { steps: 'failed', cause: 'no_model', since: ago(1000) } }, NOW), 'no_model');
     assert.strictEqual(setupProblemOf({ setup: { steps: 'failed', cause: null, since: null } }, NOW), 'failed');
     assert.strictEqual(setupProblemOf({ setup: { steps: 'wanted', cause: null, since: ago(5_000) } }, NOW), null, 'the set-up is on the go');
-    assert.strictEqual(setupProblemOf({ setup: { steps: 'wanted', cause: null, since: ago(SETUP_GRACE_MS + 1) } }, NOW), 'left', 'it never ended');
-    assert.strictEqual(setupProblemOf({ setup: { steps: 'wanted', cause: null, since: null } }, NOW), 'left');
+    assert.strictEqual(setupProblemOf({ setup: { steps: 'wanted', cause: null, since: ago(SETUP_GRACE_MS + 1) } }, NOW), 'interrupted', 'it never ended');
+    assert.strictEqual(setupProblemOf({ setup: { steps: 'wanted', cause: null, since: ago(30_000) } }, NOW), 'interrupted', 'its making never started: it says so within half a minute');
+    assert.strictEqual(setupProblemOf({ setup: { steps: 'wanted', cause: null, since: ago(600_000) }, planJob: { status: 'running' } }, NOW), null, 'it is being made');
+    assert.strictEqual(setupProblemOf({ setup: { steps: 'wanted', cause: null, since: null } }, NOW), 'interrupted');
     assert.strictEqual(setupProblemOf({ setup: { steps: 'failed', cause: 'timeout', since: null }, planAutomationId: 'auto-1' }, NOW), null, 'its plan card asks for it');
     assert.strictEqual(setupProblemOf({ setup: { steps: 'ai', cause: null, since: null } }, NOW), null);
 });
@@ -63,14 +65,14 @@ test('the recipients reach whoever does the work as the last line of the brief; 
     assert.strictEqual(briefWithRecipients('Summarise.', { sendsTo: null }), 'Summarise.');
 });
 
-test('what ended a set-up, as a class: the planner\'s own refusals by their code, a caller that left, else just failed', () => {
+test('what ended a set-up, as a class: the planner\'s own refusals by their code, its owner\'s stop, else just failed', () => {
     assert.strictEqual(causeOf({ code: 'cowork_planner_no_model', status: 409 }), 'no_model');
     assert.strictEqual(causeOf({ code: 'cowork_planner_timeout', status: 504 }), 'timeout');
     assert.strictEqual(causeOf({ code: 'cowork_planner_empty', status: 422 }), 'unclear');
     assert.strictEqual(causeOf({ code: 'cowork_budget_used', status: 409 }), 'budget');
     assert.strictEqual(causeOf({ code: 'cowork_plan_refused', status: 403 }), 'not_available');
     assert.strictEqual(causeOf(new Error('connect ECONNREFUSED')), 'failed');
-    assert.strictEqual(causeOf(Object.assign(new Error('stopped'), { name: 'AbortError' })), 'left');
-    assert.strictEqual(causeOf(new Error('anything'), true), 'left');
+    assert.strictEqual(causeOf(Object.assign(new Error('stopped'), { name: 'AbortError' })), 'stopped');
+    assert.strictEqual(causeOf(new Error('anything'), true), 'stopped');
     assert.strictEqual(causeOf(null), 'failed');
 });

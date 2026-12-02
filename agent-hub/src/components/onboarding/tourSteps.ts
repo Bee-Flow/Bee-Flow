@@ -6,7 +6,13 @@
 //   navigateTo     — page key passed to App's navigateToPage() before highlight.
 //   placement      — right | left | top | bottom | center (clamped to viewport).
 //   optional       — skip the step if the target never appears (vs centered card).
-//   requiresStudio — only for users who can reach Studio / create agents.
+//                    Every spotlight step of the intro tour is optional: a step
+//                    whose element this person does not have is left out.
+//   requiresStudio — only for users who can reach Studio (not on a phone, not in
+//                    simple mode).
+//   requiresAgentBuild — only for users who may make agents.
+//   requiresFeature / unlessFeature — only where the organisation has (or has
+//                    not) this capability; a pair of steps says one thing two ways.
 //   ensureSidebarOpen — engine dispatches `beeflow:tour-ensure-sidebar-open`
 //                    first so sidebar anchors render (the rail auto-collapses).
 //   timeoutMs      — per-step resolve timeout override (lazy panels need longer).
@@ -43,6 +49,7 @@ export const TOUR_STEPS: LessonStep[] = [
         id: 'chat',
         target: '[data-tour="nav-new-chat"]',
         placement: 'right',
+        optional: true,
         ensureSidebarOpen: true,
         icon: '💬',
         titleKey: 'tour.chat.title',
@@ -67,6 +74,7 @@ export const TOUR_STEPS: LessonStep[] = [
         id: 'marketplace',
         target: '[data-tour="nav-agents"]',
         placement: 'right',
+        optional: true,
         ensureSidebarOpen: true,
         icon: '✨',
         titleKey: 'tour.marketplace.title',
@@ -91,6 +99,7 @@ export const TOUR_STEPS: LessonStep[] = [
         id: 'account',
         target: '[data-tour="account"]',
         placement: 'right',
+        optional: true,
         ensureSidebarOpen: true,
         icon: '👤',
         titleKey: 'tour.account.title',
@@ -103,6 +112,7 @@ export const TOUR_STEPS: LessonStep[] = [
         target: '[data-testid="settings-nav-preferences"]',
         navigateTo: 'settings/preferences',
         placement: 'right',
+        optional: true,
         timeoutMs: 6000,
         icon: '⚙️',
         titleKey: 'tour.preferences.title',
@@ -116,6 +126,7 @@ export const TOUR_STEPS: LessonStep[] = [
         id: 'createIntro',
         placement: 'center',
         requiresStudio: true,
+        requiresAgentBuild: true,
         icon: '🤖',
         titleKey: 'tour.create_intro.title',
         titleFallback: 'Create your first agent',
@@ -128,6 +139,7 @@ export const TOUR_STEPS: LessonStep[] = [
         target: '[data-tour="agent-wizard-prompt"]',
         placement: 'bottom',
         requiresStudio: true,
+        requiresAgentBuild: true,
         optional: true,
         interactive: true,
         timeoutMs: 8000,
@@ -147,6 +159,7 @@ export const TOUR_STEPS: LessonStep[] = [
         target: '[data-tour="agent-wizard-prompt"]',
         placement: 'bottom',
         requiresStudio: true,
+        requiresAgentBuild: true,
         optional: true,
         interactive: true,
         advanceOn: { targetGone: true, timeoutMs: 30000 },
@@ -162,6 +175,7 @@ export const TOUR_STEPS: LessonStep[] = [
         id: 'createDone',
         placement: 'center',
         requiresStudio: true,
+        requiresAgentBuild: true,
         requiresAgentCreated: true,
         icon: '🎉',
         titleKey: 'tour.create_done.title',
@@ -173,11 +187,23 @@ export const TOUR_STEPS: LessonStep[] = [
     {
         id: 'done',
         placement: 'center',
+        requiresFeature: 'learning_center',
         icon: '🐝',
         titleKey: 'tour.done.title',
         titleFallback: "You're all set",
-        bodyKey: 'tour.done.body',
-        bodyFallback: 'That covers the basics — and it counts as your first lesson. Keep going in Settings → Learning Center: short hands-on courses with badges and certificates.',
+        bodyKey: 'more_menu.tour_done',
+        bodyFallback: 'That covers the basics, and it counts as your first lesson. Keep going under More → Learning Center: short hands-on courses with badges and certificates.',
+    },
+    {
+        // The same ending for an organisation without the Learning Center: it names no place this person lacks.
+        id: 'donePlain',
+        placement: 'center',
+        unlessFeature: 'learning_center',
+        icon: '🐝',
+        titleKey: 'tour.done.title',
+        titleFallback: "You're all set",
+        bodyKey: 'more_menu.tour_done_plain',
+        bodyFallback: 'That covers the basics. Ask Bee in a chat whenever you want to know how something works.',
     },
 ];
 
@@ -187,23 +213,51 @@ export const TOUR_STEPS: LessonStep[] = [
 // registry. These steps walk through building agents and skills, so a member
 // who has Studio only for a section their role opens (Meeting Notes, say)
 // must not be sent there, nor asked to create an agent they cannot create.
-function canUseStudio(user: LessonUser | null | undefined): boolean {
+// Simple mode has no Studio at all (authedApp/useStudioPage), whatever the role.
+function isAdminLike(user: LessonUser | null | undefined): boolean {
     const perms = user?.permissions || [];
-    return (
-        !!user?.isAdmin ||
-        perms.includes('all') ||
-        perms.includes('manage_agents') ||
-        perms.includes('manage_skills') ||
-        user?.orgRole === 'admin' ||
-        user?.orgRole === 'org_admin'
-    );
+    return !!user?.isAdmin || perms.includes('all') || user?.orgRole === 'admin' || user?.orgRole === 'org_admin';
 }
 
-// Drops Studio-gated steps (e.g. the create-an-agent sequence) for members who
-// can't reach Studio. Shared by the intro tour and every Learning Center lesson
-// (see lessons.js) so step-level gating stays in one place.
-export function filterStepsForUser<T extends { requiresStudio?: boolean }>(steps: T[] | null | undefined, user: LessonUser | null | undefined): T[] {
-    return (steps || []).filter((s: T) => !(s.requiresStudio && !canUseStudio(user)));
+function canUseStudio(user: LessonUser | null | undefined): boolean {
+    if (user?.simpleMode) return false;
+    const perms = user?.permissions || [];
+    return isAdminLike(user) || ['create_agents', 'manage_agents', 'manage_skills'].some((p) => perms.includes(p));
+}
+
+// The agent builder's own rule (utils/agentRights): create_agents or manage_agents.
+function canBuildAgents(user: LessonUser | null | undefined): boolean {
+    const perms = user?.permissions || [];
+    return isAdminLike(user) || perms.includes('create_agents') || perms.includes('manage_agents');
+}
+
+type GatedStep = { requiresStudio?: boolean; requiresAgentBuild?: boolean; requiresFeature?: string; unlessFeature?: string };
+
+// Drops the steps this person's role cannot follow: Studio for someone without
+// it, the create-an-agent sequence for someone who may not make agents. Shared
+// by the intro tour and every Learning Center lesson (see lessons.js) so
+// step-level gating stays in one place.
+export function filterStepsForUser<T extends GatedStep>(steps: T[] | null | undefined, user: LessonUser | null | undefined): T[] {
+    return (steps || []).filter((s: T) => !(s.requiresStudio && !canUseStudio(user)) && !(s.requiresAgentBuild && !canBuildAgents(user)));
+}
+
+/** Where the tour runs: a phone has no Studio; `can` answers the organisation's capabilities (absent: not known yet). */
+export interface TourAudience {
+    isMobile?: boolean;
+    can?: (capability: string) => boolean;
+}
+
+// The role filter above, plus what the screen and the organisation decide. An
+// unknown capability keeps a `requiresFeature` step and drops its
+// `unlessFeature` twin, so exactly one of a pair is shown.
+export function filterStepsForAudience<T extends GatedStep>(steps: T[] | null | undefined, user: LessonUser | null | undefined, audience: TourAudience = {}): T[] {
+    const { isMobile = false, can } = audience;
+    return filterStepsForUser(steps, user).filter((s: T) => {
+        if (s.requiresStudio && isMobile) return false;
+        if (s.requiresFeature && can && !can(s.requiresFeature)) return false;
+        if (s.unlessFeature && (!can || can(s.unlessFeature))) return false;
+        return true;
+    });
 }
 
 // Steps actually shown to this user for the intro tour.

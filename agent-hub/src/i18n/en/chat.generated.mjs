@@ -136,6 +136,7 @@ export default {
     "chat.composer.thread_fallback": "Thread",
     "chat.composer.tools_apps": "Apps",
     "chat.composer.tools_apps_hint": "What this chat may reach — Drive, Gmail, and the rest",
+    "chat.composer.tools_apps_reach_hint": "What this chat may reach: your files, mail and other apps",
     "chat.composer.tools_attach": "Add photos & files",
     "chat.composer.tools_media": "Create image, music, video",
     "chat.memory.used": "Used 1 memory",

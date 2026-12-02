@@ -24,6 +24,8 @@ import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
 import { cx, PAGE_COLUMN } from '@/ui/cx';
 import toast from '../../shared/Toast';
 import useConfirm from '../../shared/useConfirm';
+import DeleteProjectDialog from '../workspace/DeleteProjectDialog';
+import { projectErrorText } from '../workspace/projectErrorText';
 import { FrameItemHeaderSlot, InProjectFrame } from '../workspace/frameContext';
 import { useProjectUnread } from '../workspace/useProjectUnread';
 import { FRAME_TABS, useFrameCounts, type FrameOverlay, type FrameTabId } from './frameTabs';
@@ -44,20 +46,21 @@ function useTabLabels(): Record<FrameTabId, string> {
 }
 
 /** Project settings, Activity, Mute notifications, Archive, Delete (and Members on a phone, where the avatars are hidden). */
-function useMoreItems(project: Project, role: ProjectRole, onOverlay: (o: FrameOverlay) => void, phone: boolean) {
+function useMoreItems(project: Project, role: ProjectRole, onOverlay: (o: FrameOverlay) => void, phone: boolean, onDelete: () => void) {
     const { t } = useTranslation();
     const mute = useSetProjectMute(project.id);
     const archive = useArchiveProject(project.id);
     const pin = useProjectPinItem(project.id);
     const { confirm, confirmDialog } = useConfirm();
     const muted = project.muted === true;
+    const onError = (failure: Error) => toast.error(projectErrorText(t, failure));
     const onArchive = async () => {
         const ok = await confirm({
             title: t('project_home.archive.confirm_title', 'Archive this project?'),
             description: t('project_home.archive.confirm_body', 'Everybody keeps read access, but nothing can be added or changed until you restore it. It disappears from the sidebar.'),
             confirmLabel: t('project_home.archive.confirm', 'Archive'),
         });
-        if (ok) archive.mutate(undefined, { onSuccess: () => toast.success(t('project_home.archive.done', 'Project archived.')) });
+        if (ok) archive.mutate(undefined, { onError, onSuccess: () => toast.success(t('project_home.archive.done', 'Project archived.')) });
     };
     const items = [
         ...(phone ? [{ id: 'members', label: t('project_frame.menu.members', 'Members'), icon: Users, onSelect: () => onOverlay('share') }] : []),
@@ -69,14 +72,14 @@ function useMoreItems(project: Project, role: ProjectRole, onOverlay: (o: FrameO
             id: 'mute', icon: muted ? Bell : BellOff,
             label: muted ? t('project_frame.menu.unmute', 'Turn notifications back on') : t('project_frame.menu.mute', 'Mute notifications'),
             onSelect: () => mute.mutate(!muted, {
+                onError,
                 onSuccess: () => toast.success(!muted
                     ? t('project_collab.mute.done_muted', 'Project muted. You get no bell or e-mail for it.')
                     : t('project_collab.mute.done_unmuted', 'Project unmuted.')),
             }),
         },
         ...(role === 'owner' && !project.archivedAt ? [{ id: 'archive', label: t('project_frame.menu.archive', 'Archive'), icon: Archive, onSelect: () => void onArchive() }] : []),
-        // Deleting asks for the project's name; that lives at the bottom of Project settings.
-        ...(role === 'owner' ? [{ id: 'delete', label: t('project_frame.menu.delete', 'Delete…'), icon: Trash2, danger: true, onSelect: () => onOverlay('settings') }] : []),
+        ...(role === 'owner' ? [{ id: 'delete', label: t('project_frame.menu.delete', 'Delete…'), icon: Trash2, danger: true, onSelect: onDelete }] : []),
     ];
     return { items, confirmDialog };
 }
@@ -96,6 +99,8 @@ export interface ProjectFrameProps {
     tab: FrameTabId;
     onSelectTab: (tab: FrameTabId) => void;
     onOverlay: (overlay: FrameOverlay) => void;
+    /** The project is gone: its owner deleted it here. */
+    onDeleted?: (projectId: string) => void;
     /** The Projects crumb. */
     onBack: () => void;
     /** Another project, from the switcher next to the name. Absent: no switcher. */
@@ -117,14 +122,15 @@ export interface ProjectFrameProps {
 }
 
 export default function ProjectFrame({
-    project, role, currentUserId, tab, onSelectTab, onOverlay, onBack, onSwitchProject, hidden = [], fill, bands, addMenu, itemOpen = false, children,
+    project, role, currentUserId, tab, onSelectTab, onOverlay, onDeleted, onBack, onSwitchProject, hidden = [], fill, bands, addMenu, itemOpen = false, children,
 }: ProjectFrameProps) {
     const [itemSlot, setItemSlot] = useState<HTMLElement | null>(null);
     const { t } = useTranslation();
     const { isMobile } = useViewport();
     const labels = useTabLabels();
     const counts = useFrameCounts(project.id);
-    const more = useMoreItems(project, role, onOverlay, isMobile);
+    const [deleting, setDeleting] = useState(false);
+    const more = useMoreItems(project, role, onOverlay, isMobile, () => setDeleting(true));
     const share = () => onOverlay('share');
     const changed = useChangedTabs(project.id);
     const newChanges = t('project_reach.tab.new_changes', 'New changes');
@@ -189,6 +195,7 @@ export default function ProjectFrame({
                     <ItemPage header={header} tabs={tabs}>{panel}</ItemPage>
                 )}
                 {more.confirmDialog}
+                {deleting && <DeleteProjectDialog project={project} currentUserId={currentUserId} onClose={() => setDeleting(false)} onDeleted={onDeleted} />}
             </div>
             </FrameItemHeaderSlot.Provider>
         </InProjectFrame.Provider>

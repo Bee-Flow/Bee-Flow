@@ -70,10 +70,10 @@ export const SEARCH_GROUPS: readonly SearchGroupDef[] = [
     // Apps (the Toolbox until 2026-11-29): what was made to be used. An app opens to run (its Studio row, for a builder, opens to edit).
     group({ key: 'toolboxApps', sources: [{ kind: 'toolboxApps' }], scope: 'toolbox', labelKey: 'toolbox.tab.apps', label: 'Applications', Icon: AppWindow, listPage: 'apps' }),
     group({ key: 'forms', sources: [{ kind: 'forms' }], scope: 'toolbox', labelKey: 'toolbox.tab.forms', label: 'Forms', Icon: ClipboardList, listPage: 'forms' }),
-    group({ key: 'webpages', sources: [{ kind: 'webpages' }], scope: 'toolbox', labelKey: 'search.group.webpages', label: 'Web pages', Icon: Globe, listPage: 'webpages' }),
+    group({ key: 'webpages', sources: [{ kind: 'webpages' }], scope: 'toolbox', labelKey: 'toolbox.tab.webpages', label: 'Webpages', Icon: Globe, listPage: 'webpages' }),
     studioGroup('automations', 'search.group.automations', 'Automations', Workflow),
-    studioGroup('datatables', 'search.group.datatables', 'Tables', Table2),
-    studioGroup('apps', 'search.group.apps', 'Apps', AppWindow),
+    studioGroup('datatables', 'studio.tab.datatables', 'Datatables', Table2),
+    studioGroup('apps', 'more_menu.search_studio_apps', 'Apps in Studio', AppWindow),
     studioGroup('skills', 'search.group.skills', 'Skills', Sparkles),
     studioGroup('knowledge', 'search.group.knowledge', 'Knowledge bases', BookOpen),
     studioGroup('solutions', 'search.group.solutions', 'Solutions', Package),
@@ -93,22 +93,30 @@ export const SEARCH_SCOPES: ReadonlyArray<{ key: SearchScopeKey; labelKey: strin
 export const EXTRA_SCOPES: ReadonlyArray<{ key: Exclude<SearchFilterKey, SearchScopeKey>; labelKey: string; label: string }> = [
     { key: 'agents', labelKey: 'search.group.agents', label: 'Agents' },
     { key: 'assignments', labelKey: 'find.group.assignments', label: 'Assignments' },
-    { key: 'toolbox', labelKey: 'toolbox.title', label: 'Apps' },
+    { key: 'toolbox', labelKey: 'more_menu.search_apps_forms', label: 'Apps and forms' },
     { key: 'studio', labelKey: 'find.scope.studio', label: 'Studio' },
 ];
 
 const NO_COUNTS: ScopeCounts = { all: 0, chats: 0, meetings: 0, documents: 0, projects: 0, tasks: 0 };
 
-/** The chip counts of an answer: the server's six, and Agents, Assignments, Toolbox and Studio counted from the rows; zeros while there is none. */
+/** The kinds that are matched here in the browser: the server's All does not count them. */
+const MATCHED_HERE: ReadonlySet<string> = new Set(['toolboxApps', 'forms']);
+
+/**
+ * The chip counts of an answer: the server's six, and Agents, Assignments, Toolbox and Studio counted from the rows;
+ * zeros while there is none. All is everything the list under it shows.
+ */
 export const scopeCounts = (answer: SearchAnswer | null, extraChats: SearchHit[] = []): FilterCounts => {
     const base = answer?.scopes || NO_COUNTS;
-    const six = extraChats.length ? { ...base, all: base.all + extraChats.length, chats: base.chats + extraChats.length } : base;
     const counted = { agents: 0, assignments: 0, toolbox: 0, studio: 0 };
+    let here = 0;
     for (const view of buildGroups(answer)) {
+        if (MATCHED_HERE.has(view.def['key'])) here += view.rows.length;
         const { scope } = view.def;
         if (scope === 'agents' || scope === 'assignments' || scope === 'toolbox' || scope === 'studio') counted[scope] += view.rows.length;
     }
-    return { ...six, ...counted };
+    const all = base.all + extraChats.length + here;
+    return { ...base, all, chats: base.chats + extraChats.length, ...counted };
 };
 
 /** A scope a result page address may name. */
@@ -163,10 +171,19 @@ function rowsOf(def: SearchGroupDef, results: Record<string, SearchHit[]>, extra
 }
 
 /** The sections the answer searched (for "Searched: …"), and the ones that failed. */
-export function groupKeys(kinds: string[] | undefined): string[] {
+export function groupKeys(kinds: string[] | undefined, openable: (group: SearchGroupDef) => boolean = () => true): string[] {
     const keys = new Set<string>();
     for (const kind of kinds || []) for (const g of groupsOfKind(kind)) keys.add(g.key);
-    return SEARCH_GROUPS.filter((g) => keys.has(g.key)).map((g) => g.key);
+    return SEARCH_GROUPS.filter((g) => keys.has(g.key) && openable(g)).map((g) => g.key);
+}
+
+/**
+ * Whether the person has anywhere to open a section: the Studio sections need Studio, Webpages the place behind More.
+ * What they cannot open is not named when the search says what it looked in.
+ */
+export function openableGroups(places: ReadonlyArray<{ id: string }>): (group: SearchGroupDef) => boolean {
+    const has = (id: string) => places.some((p) => p.id === id);
+    return (group) => (group.scope === 'studio' ? has('studio') : group.key === 'webpages' ? has('webpages') : true);
 }
 
 const ITEM_TAB: Record<string, string> = { task: 'tasks', document: 'documents', notebook: 'notebooks', meeting: 'meetings', file: 'knowledge' };

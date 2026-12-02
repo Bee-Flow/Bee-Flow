@@ -1,16 +1,23 @@
-// The outline of a presentation, as text.
+// The outline of a presentation: as slides to fill in (DeckSlidesForm), or as
+// the text it is stored as.
 //
 // A presentation keeps its slides as the deck grammar (server:
 // core/documents/deckModel.js): one "## " per slide, bullets, "### " cards,
-// ```chart / ```stats blocks. This is where a person types it; the slides are
+// ```chart / ```stats blocks. Both ways edit that one text; the slides are
 // drawn beside it by the canvas from the server's own renderer, and the slide
-// the caret is on is scrolled into view there (`onCaret`).
+// the person is at is scrolled into view there (`onCaret`).
 //
 // The parent owns persistence and the live preview; this component only
 // reports text and where the caret is.
 
 import React, { useState } from 'react';
 import useTranslation from '../../hooks/useTranslation';
+import { SegmentedControl } from '../../ui/SegmentedControl';
+import scopedStorage from '../../utils/scopedStorage';
+import DeckSlidesForm from './editor/DeckSlidesForm';
+
+type OutlineMode = 'slides' | 'text';
+const MODE_ID = 'deckOutlineMode';
 
 export interface DeckOutlineEditorProps {
     value: string;
@@ -18,6 +25,8 @@ export interface DeckOutlineEditorProps {
     epoch?: string | number;
     onChange?: (text: string) => void;
     onCaret?: (text: string, caret: number) => void;
+    /** The title was written in its own field. */
+    onTitle?: (title: string) => void;
     disabled?: boolean;
 }
 
@@ -39,21 +48,13 @@ function useGrammarRows(): Array<[string, string]> {
     ];
 }
 
-export default function DeckOutlineEditor({ value, epoch = 0, onChange, onCaret, disabled = false }: DeckOutlineEditorProps) {
+/** The outline as text, with the grammar it is written in. */
+function OutlineText({ text, disabled, onText, onCaret }: { text: string; disabled: boolean; onText: (text: string) => void; onCaret: (text: string, caret: number) => void }) {
     const { t } = useTranslation();
     const rows = useGrammarRows();
-    const [text, setText] = useState(value || '');
-    // Adopt an outside change only when `epoch` moves, never on `value` alone:
-    // every autosave echoes the outline back, and adopting that echo would
-    // overwrite whatever was typed since.
-    const [seenEpoch, setSeenEpoch] = useState(epoch);
-    if (seenEpoch !== epoch) {
-        setSeenEpoch(epoch);
-        setText(value || '');
-    }
-    const caret = (el: HTMLTextAreaElement) => onCaret?.(el.value, el.selectionStart || 0);
+    const caret = (el: HTMLTextAreaElement) => onCaret(el.value, el.selectionStart || 0);
     return (
-        <div className="flex flex-col h-full min-h-0" data-testid="deck-outline-editor">
+        <>
             <details className="shrink-0 px-3 py-2 text-xs border-b border-[var(--border-subtle)] text-[var(--text-tertiary)]">
                 <summary className="cursor-pointer select-none">{t('documents.deck.how_to', 'How to write slides')}</summary>
                 <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 mt-2">
@@ -72,10 +73,37 @@ export default function DeckOutlineEditor({ value, epoch = 0, onChange, onCaret,
                 spellCheck={false}
                 aria-label={t('documents.deck.outline_label', 'Slide outline')}
                 placeholder={`# ${t('documents.deck.placeholder_title', 'Title')}\n\n## ${t('documents.deck.placeholder_slide', 'First slide')}\n- ${t('documents.deck.placeholder_point', 'a point')}\n`}
-                onChange={(e) => { setText(e.target.value); onChange?.(e.target.value); caret(e.target); }}
+                onChange={(e) => { onText(e.target.value); caret(e.target); }}
                 onSelect={(e) => caret(e.currentTarget)}
                 data-testid="deck-outline"
             />
+        </>
+    );
+}
+
+export default function DeckOutlineEditor({ value, epoch = 0, onChange, onCaret, onTitle, disabled = false }: DeckOutlineEditorProps) {
+    const { t } = useTranslation();
+    const [mode, setMode] = useState<OutlineMode>(() => (scopedStorage.getItem(MODE_ID) === 'text' ? 'text' : 'slides'));
+    const show = (next: OutlineMode) => { setMode(next); scopedStorage.setItem(MODE_ID, next); };
+    const [text, setText] = useState(value || '');
+    // Adopt an outside change only when `epoch` moves, never on `value` alone:
+    // every autosave echoes the outline back, and adopting that echo would
+    // overwrite whatever was typed since.
+    const [seenEpoch, setSeenEpoch] = useState(epoch);
+    if (seenEpoch !== epoch) {
+        setSeenEpoch(epoch);
+        setText(value || '');
+    }
+    const write = (next: string) => { setText(next); onChange?.(next); };
+    return (
+        <div className="flex flex-col h-full min-h-0" data-testid="deck-outline-editor">
+            <div className="flex shrink-0 items-center border-b border-[var(--border-subtle)] px-3 py-2">
+                <SegmentedControl<OutlineMode> value={mode} onChange={show} label={t('documents_editor.deck.mode', 'How to edit the slides')}
+                    options={[{ id: 'slides', label: t('documents_editor.deck.mode_slides', 'Slides') }, { id: 'text', label: t('documents_editor.deck.mode_text', 'Text') }]} />
+            </div>
+            {mode === 'slides'
+                ? <DeckSlidesForm text={text} disabled={disabled} onText={write} onCaret={(all, caret) => onCaret?.(all, caret)} onTitle={onTitle} onShowText={() => show('text')} />
+                : <OutlineText text={text} disabled={disabled} onText={write} onCaret={(all, caret) => onCaret?.(all, caret)} />}
         </div>
     );
 }

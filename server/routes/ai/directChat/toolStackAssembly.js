@@ -23,7 +23,7 @@ const log = require('../../../telemetry/log');
 const { fallback } = require('../../../utils/bestEffort');
 const { withholdIncognitoTools } = require('../../../core/conversation/incognito.mts');
 
-async function assembleToolStack({ req, send, userId, conversationId, resolvedTier, attachments, history, disabledMedia, webSearchEnabled, disableSearchOnUpload, message, notebookspaceContent, activeSkillIds, userOrgForTiers, incognito = false }) {
+async function assembleToolStack({ req, send, userId, conversationId, resolvedTier, attachments, history, disabledMedia, webSearchEnabled, disableSearchOnUpload, message, notebookspaceContent, activeSkillIds, userOrgForTiers, incognito = false, createImage = /** @type {boolean | null} */ (null), browseWebEnabled = /** @type {boolean | null | undefined} */ (null) }) {
         // ─── Progressive tool disclosure: prior activations ─────────────
         // Which heavy integration groups has this conversation already
         // expanded? Those keep their full schemas (eager) instead of being
@@ -235,6 +235,13 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
             }
         }
 
+        // The composer's Image switch was off for this message: no image is made that the person did not switch on.
+        const imageSwitchedOff = createImage === false && directChatTools.some(t => t.function.name === 'generate_image');
+        if (imageSwitchedOff) directChatTools = directChatTools.filter(t => t.function.name !== 'generate_image');
+
+        // The composer's Browse websites switch was off: no browser this turn (Search the internet is its own switch).
+        if (browseWebEnabled === false) directChatTools = directChatTools.filter(t => t.function.name !== 'browse_web');
+
         // Filter out web search tool if user disabled it
         if (webSearchEnabled === false) {
             directChatTools = directChatTools.filter(t => t.function.name !== 'agent_search' && t.function.name !== 'read_url');
@@ -316,7 +323,7 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
             log.warn('[DirectChat] Tool disclosure failed (sending full toolset):', /** @type {Error} */ (discErr).message);
         }
         // Incognito offers no notebook tools, so the prompt must not announce them either.
-        return { toolDisclosure, activatedToolGroups, disclosureLazyByGroup, activatedLibrarySkillIds, skillApps, directChatTools, baseDirectToolNames, n8nOrgId, notebooksEnabled, canUseNotebooks: canUseNotebooks && !incognito, toolCatalogText, notebookWriteGate };
+        return { imageSwitchedOff, toolDisclosure, activatedToolGroups, disclosureLazyByGroup, activatedLibrarySkillIds, skillApps, directChatTools, baseDirectToolNames, n8nOrgId, notebooksEnabled, canUseNotebooks: canUseNotebooks && !incognito, toolCatalogText, notebookWriteGate };
 }
 
 module.exports = { assembleToolStack };

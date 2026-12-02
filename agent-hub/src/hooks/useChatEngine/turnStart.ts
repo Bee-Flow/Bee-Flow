@@ -4,6 +4,8 @@
  */
 import type { Dispatch, SetStateAction } from 'react';
 import { generateMessageId } from '../../utils/helpers';
+import type { QuestionKeeper } from '../../utils/questionKeeper';
+import { forgetUnsentQuestion, rememberUnsentQuestion } from '../../utils/unsentQuestion';
 import { createContentFlusher } from './contentFlusher';
 import type { ChatAttachment } from './historyAttachment';
 import type { ChatTurn } from './turnStream';
@@ -11,6 +13,9 @@ import type { ChatMessage } from './types';
 
 /** Slack before a turn's start when the chip asks what the turn saved. */
 const MEMORY_SINCE_SLACK_MS = 3000;
+
+/** The app's own chats: the question waits for the tab, whichever chat it was in. */
+export const TAB_QUESTION: QuestionKeeper = { remember: rememberUnsentQuestion, forget: () => forgetUnsentQuestion() };
 
 export interface TurnTarget {
     /** Registry key: the conversation, else a fresh pending key. */
@@ -46,6 +51,10 @@ export interface OpenTurnInput {
     attachments: ChatAttachment[];
     isHidden: boolean;
     isDirectMode: boolean;
+    /** Keeps the question until the answer is done; absent for a turn that keeps none. */
+    keeper?: QuestionKeeper | null;
+    /** The project this turn is filed in, kept with the question. */
+    projectId?: string | null;
     agent?: { id?: string; name?: string; avatar?: string } | null;
     conversationId: string | undefined;
     /** Server clock minus browser clock, as learned from the last turn. */
@@ -63,8 +72,9 @@ export interface OpenTurnInput {
  * corrects the skew (`noteServerClock`), so a badly set clock cannot shift
  * the window.
  */
-export function openTurn({ text, attachments, isHidden, isDirectMode, agent, conversationId, serverSkewMs, setMessages }: OpenTurnInput): ChatTurn {
+export function openTurn({ text, attachments, isHidden, isDirectMode, keeper, projectId, agent, conversationId, serverSkewMs, setMessages }: OpenTurnInput): ChatTurn {
     const turnStartMs = Date.now();
+    keeper?.remember(text, projectId);
     const userMsgId = generateMessageId();
     const newMessage = {
         id: userMsgId,
@@ -106,6 +116,8 @@ export function openTurn({ text, attachments, isHidden, isDirectMode, agent, con
         workRef: { current: null },
         producedWork: false,
         sawDone: false,
+        keeper,
+        answered: keeper?.answering?.(),
         conversationId,
         startedAt: new Date(turnStartMs - MEMORY_SINCE_SLACK_MS).toISOString(),
     };

@@ -83,6 +83,46 @@ const PLAN_DDL = Object.freeze([
     // `setup_json`: who it sends to and whether its owner sees each message first, as chosen on the confirmation.
     `ALTER TABLE cowork_schedules ADD COLUMN IF NOT EXISTS setup_state TEXT`,
     `ALTER TABLE cowork_schedules ADD COLUMN IF NOT EXISTS setup_json TEXT`,
+    // One statement list, in one go:
+    //   - plan_brief_hash, brief_hash: which instructions the plan was made from, as a hash (core/cowork/plan/planBrief.mts).
+    //     A plan made from older instructions than the saved ones is not approved. NULL: not known (named by hand, from a
+    //     template, an older one).
+    //   - brief_json: the instructions an approved version goes with (stores/coworkBrief.mts): bringing the version back
+    //     brings them back. NULL: not kept (an older version).
+    //   - inactive_reason: why the item is off: 'owner' (paused), 'ended' (its one run is over), 'review' and 'choose_time'
+    //     (it waits for its owner's first look, the second also for a moment), 'budget', 'sign_in'. NULL while it is on.
+    //   - anchor_day: the day of the month a monthly, quarterly or yearly item was set to: February does not move the 31st.
+    //   - heartbeat_at, stop_requested: a run on the go says so now and then (core/cowork/runHeartbeat.mts): one that
+    //     stopped saying so is over, and its owner's Stop reaches it on whichever server it runs.
+    //   - cowork_plan_jobs: making the steps of an item, or changing them, as a job that outlives the request
+    //     (stores/coworkPlanJobs.mts): the last one per item. Titles of the plan's steps and codes only; never a value a
+    //     step read.
+    `ALTER TABLE cowork_schedules ADD COLUMN IF NOT EXISTS plan_brief_hash TEXT;
+     ALTER TABLE cowork_schedules ADD COLUMN IF NOT EXISTS inactive_reason TEXT;
+     ALTER TABLE cowork_schedules ADD COLUMN IF NOT EXISTS anchor_day INTEGER;
+     ALTER TABLE cowork_plans ADD COLUMN IF NOT EXISTS brief_hash TEXT;
+     ALTER TABLE cowork_plans ADD COLUMN IF NOT EXISTS brief_json TEXT;
+     ALTER TABLE cowork_runs ADD COLUMN IF NOT EXISTS heartbeat_at TIMESTAMPTZ;
+     ALTER TABLE cowork_runs ADD COLUMN IF NOT EXISTS stop_requested BOOLEAN NOT NULL DEFAULT FALSE;
+     CREATE TABLE IF NOT EXISTS cowork_plan_jobs (
+        schedule_id TEXT PRIMARY KEY REFERENCES cowork_schedules(id) ON DELETE CASCADE,
+        job_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        status TEXT NOT NULL,
+        phase TEXT,
+        progress_json TEXT,
+        brief_hash TEXT,
+        automation_id TEXT,
+        try_id TEXT,
+        error_code TEXT,
+        error_text TEXT,
+        summary TEXT,
+        cancel_requested BOOLEAN NOT NULL DEFAULT FALSE,
+        started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        heartbeat_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        finished_at TIMESTAMPTZ
+     );
+     CREATE INDEX IF NOT EXISTS idx_cowork_plan_jobs_running ON cowork_plan_jobs (heartbeat_at) WHERE status = 'running'`,
 ]);
 
 module.exports = { PLAN_DDL };

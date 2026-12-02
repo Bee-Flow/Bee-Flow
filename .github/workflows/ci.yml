@@ -205,7 +205,7 @@ jobs:
               # required by server/telemetry/log.js (log-safe stand-ins for user content)
               - 'server/telemetry/logSafe.js'
               - 'server/shared/appDefinition/{sectionStyle,ids,variables}.mjs'
-              - 'server/stores/agent/{agentTools,directConversations,initSchema,initSchema.base,initSchema.agents}.js'
+              - 'server/stores/agent/{agentTools,directConversationList,initSchema,initSchema.base,initSchema.agents}.js'
               - 'server/stores/automationStore/rowMappers.js'
               - 'server/stores/document/rowMappers.js'
               - 'server/automation/goLive.js'

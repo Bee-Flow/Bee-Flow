@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Button } from '@/ui/Button';
 import { Video, Loader2, RefreshCw, Download, Check, Clock } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import CaptureControls from './CaptureControls';
@@ -42,7 +43,6 @@ function fmtDuration(start: string | null, end: string | null): string {
 
 const PANEL = 'rounded-xl border bg-[var(--bg-secondary)] border-[var(--border-default)]';
 const TEAMS_TILE = `flex items-center justify-center ${RECONNECT_TILE.teams}`;
-const PRIMARY_BTN = 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium disabled:opacity-50 bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]';
 const ERROR_BOX = 'flex flex-col gap-2 px-3 py-3 rounded-xl border text-xs bg-[color-mix(in_srgb,var(--error)_8%,var(--bg-secondary))] border-[var(--error)] text-[var(--text-primary)]';
 
 interface ImportOutcome { ok?: boolean; pending?: boolean }
@@ -189,10 +189,9 @@ export default function TeamsImportPanel({ onComplete }: { onComplete?: () => vo
                                         <Clock className="w-3.5 h-3.5" /> {t('meetings.teams_pending', 'Waiting for Teams')}
                                     </span>
                                 ) : importable ? (
-                                    <button type="button" onClick={() => handleImport(item)} disabled={uploading} className={`${PRIMARY_BTN} flex-shrink-0`}>
-                                        {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                                    <Button variant="primary" size="sm" icon={Download} busy={busy} onClick={() => handleImport(item)} disabled={uploading}>
                                         {busy ? t('meetings.transcribing', 'Transcribing…') : t('meetings.transcribe', 'Transcribe')}
-                                    </button>
+                                    </Button>
                                 ) : item.recordingState === 'processing' ? (
                                     <span className="flex items-center gap-1 text-xs flex-shrink-0 text-[var(--text-muted)]">
                                         <Clock className="w-3.5 h-3.5" /> {t('meetings.teams_recording_processing', 'Recording still processing, check again later')}

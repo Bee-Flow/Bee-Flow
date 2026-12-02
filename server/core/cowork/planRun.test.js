@@ -318,3 +318,25 @@ test('"nothing to do" over a list that resolved and was empty is a success', asy
     assert.deepStrictEqual(close, { runId: 'run-1', waiting: false, outcome: { kind: 'nothing_to_do' } });
     assert.strictEqual(h.seen.failed.length, 0);
 });
+
+test('a run its owner stopped ends as stopped, one that took too long as that: a code each, not a step that failed', async () => {
+    const stopped = harness({ run: { id: 'arun-1', status: 'cancelled', error: 'Run cancelled' } });
+    await executePlanRun(task, { store: stopped.store, due: true }, stopped.deps);
+    assert.strictEqual(stopped.seen.failed[0].err.runCode, 'stopped');
+    const slow = harness({ run: { id: 'arun-1', status: 'error', error: 'Run hard timeout' } });
+    await executePlanRun(task, { store: slow.store, due: true }, slow.deps);
+    assert.strictEqual(slow.seen.failed[0].err.runCode, 'deadline');
+    const gone = harness({ plan: null });
+    await executePlanRun(task, { store: gone.store, due: true }, gone.deps);
+    assert.strictEqual(gone.seen.failed[0].err.runCode, 'plan_refused');
+});
+
+test('an engine run that could not be linked is cancelled: nobody could stop it', async () => {
+    const h = harness();
+    const cancelled = [];
+    h.store.linkPlanRun = async (_id, link) => { if (link.automationRunId) throw new Error('the database is away'); };
+    h.deps.cancelRun = async (id) => { cancelled.push(id); };
+    h.deps.executeAutomation = async (_a, opts) => { await opts.onRunCreated({ id: 'arun-1' }).catch(() => {}); return { id: 'arun-1', status: 'cancelled' }; };
+    await executePlanRun(task, { store: h.store, manual: true }, h.deps);
+    assert.deepStrictEqual(cancelled, ['arun-1']);
+});

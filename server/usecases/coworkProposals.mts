@@ -24,7 +24,10 @@ import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
 import type { Definition, PlanPermissions, ToolLookups } from '../core/cowork/plan/planTypes.mts';
 import type { CoworkProposalsStore, Proposal, ProposalKind } from '../stores/coworkProposals.mts';
-import type { PlanDraft, PlanState } from './coworkPlan.mts';
+import type { Item as PlanItem, PlanDraft, PlanState } from './coworkPlan.mts';
+import { jobDeps, type JobDeps, type JobHandle } from './coworkPlanJob.mts';
+import { instructionsWith, notWorkedOut } from './coworkChangeWords.mts';
+import { localeOfUser } from '../core/cowork/failureNotice.mts';
 import type { AmendFacts, AmendInput, Amended } from './coworkPlanAmend.mts';
 import type { ReplayOptions, ReplayState } from './coworkReplay.mts';
 import type { RepairTrigger } from '../core/cowork/repairs/repairTriggers.mts';
@@ -49,7 +52,7 @@ export const SAME_SHARE = 0.95;
 /** ...out of at least this many past runs replayed. */
 export const MIN_REPLAYED = 10;
 
-interface Item { id: string; userId: string; title?: string | null; triggerKind?: string | null; planAutomationId?: string | null; planId?: string | null }
+export interface Item extends PlanItem { title?: string | null }
 interface Approved { id: string; version: number; definition: unknown; permissions: unknown; fingerprint: string }
 
 export interface ProposalDeps {
@@ -68,7 +71,13 @@ export interface ProposalDeps {
     amend: (input: AmendInput) => Promise<Amended>;
     /** Replay a definition on the past runs and wait until it is done; the state of an earlier replay. */
     replay: { run: (input: { item: Item } & ReplayOptions) => Promise<ReplayState>; stateOf: (item: Item, replayId: string) => Promise<ReplayState | null> };
-    approveDefinition: (input: { item: Item; definition: Definition }) => Promise<PlanState>;
+    approveDefinition: (input: { item: Item; definition: Definition; briefHash?: string | null; brief?: string | null }) => Promise<PlanState>;
+    /** A change its owner asks for is a job that outlives the request (./coworkPlanJob.mts); without it, it is worked out in it. */
+    jobs?: JobDeps;
+    /** The organisation of the item's owner: the model and tiers a change is worked out with. */
+    orgOf?: (userId: string) => Promise<string | null>;
+    /** A sentence of the instructions, in the owner's language. */
+    say?: (userId: string, key: string, vars: Record<string, string>) => Promise<string>;
     lookups: ToolLookups;
 }
 
@@ -108,6 +117,9 @@ export function proposalDeps(): ProposalDeps {
             run: replayAndWait,
             stateOf: (item, replayId) => replay().replayStateOf({ item, replayId }).catch(() => null),
         },
+        jobs: jobDeps(),
+        orgOf: orgOfOwner,
+        say: async (userId, key, vars) => (nodeRequire('../i18n/translate.js') as typeof import('../i18n/translate.js')).translate(await localeOfUser(userId), key, vars),
         approveDefinition: (input) => (nodeRequire('./coworkPlanVersions.mts') as typeof import('./coworkPlanVersions.mts')).approveDefinition(input),
         lookups,
     };
@@ -126,6 +138,10 @@ export interface ProposalRequest {
     facts: AmendFacts;
     userOrgId?: string | null;
     bookOn?: string | null;
+    /** The job it is worked out in: its stop, and who hears how it goes. */
+    job?: Pick<JobHandle, 'signal' | 'onProgress' | 'onTryId'>;
+    /** What approving it adds to the item's instructions, so they say what the item does. */
+    briefAddition?: string | null;
 }
 
 export type ProposeOutcome = 'proposed' | 'no_plan' | 'failed' | 'unchanged' | 'not_fixed' | 'findings' | 'below_threshold' | 'open_exists';
@@ -151,34 +167,59 @@ function scopedInstruction(approved: Approved, request: ProposalRequest, deps: P
     return 'Apply the requested change to these selected steps. Preserve unrelated steps. ' + JSON.stringify({ steps, instruction: request.remove ? 'Remove all listed steps. Repair only the inputs that depended on them.' : request.ownerRequest });
 }
 
+/** A change its owner asked for: they hear in words why it is not offered, where anything else is dropped. */
+const forOwner = (request: ProposalRequest): boolean => request.reasonCode === 'owner_request';
+
+/** The approved definition with the change: one value of a step, steps left out, or what the amend mode works out. */
+async function changedDefinition(item: Item, approved: Definition, request: ProposalRequest, deps: ProposalDeps): Promise<Definition | 'unchanged' | 'failed'> {
+    const { job } = request;
+    const amend = async () => (await deps.amend({
+        item, approved, facts: request.facts, ownerRequest: request.ownerRequest,
+        userOrgId: request.userOrgId ?? null, bookOn: request.bookOn ?? null, signal: job?.signal,
+    })).definition;
+    try {
+        if (request.parameter) return changeParameter(approved, request.parameter) ?? 'unchanged';
+        return request.remove ? await removePlanSteps(approved, request.remove.stepIds, amend) : await amend();
+    } catch (e) {
+        log.warn(`[Cowork] no ${request.kind} could be worked out for ${item.id}: ${(e as Error).message}`);
+        if (forOwner(request)) throw job?.signal.aborted ? e : notWorkedOut(e);
+        return 'failed';
+    }
+}
+
+/** A change its owner asked for is tested before it is offered; throws what made the test fail, in words. */
+async function assertTestPasses(item: Item, automation: SourceRow, definition: Definition, { job }: ProposalRequest, deps: ProposalDeps): Promise<void> {
+    job?.onProgress({ phase: 'trying', round: 1 });
+    const tried = await deps.tryDefinition({ item, automation, definition, onRunCreated: job?.onTryId });
+    job?.signal.throwIfAborted();
+    if (!tried.passed) throw new HttpError(422, 'cowork_change_test_failed', ['The changed steps did not pass their test.', ...tried.problems.slice(0, 2)].join(' '));
+    job?.onProgress({ phase: 'replaying' });
+}
+
+/** The replay of a change on past runs; a fixed step only on runs of the approved plan. Null when there was nothing to replay. */
+async function replayOf(item: Item, approved: Approved, definition: Definition, request: ProposalRequest, deps: ProposalDeps): Promise<ReplayState | null> {
+    const fixed = request.kind === 'fixed_step' && request.stepId ? { onlyPlan: approved.fingerprint, outputOnly: [request.stepId] } : {};
+    return deps.replay.run({ item, definition, ...fixed }).catch((e: Error) => {
+        log.info(`[Cowork] the ${request.kind} of ${item.id} was not replayed: ${e.message}`);
+        return null;
+    });
+}
+
 /** The change worked out, and judged as approval would judge it; null with the reason it is not offered. */
 async function workedOut(item: Item, approved: Approved, automation: SourceRow, request: ProposalRequest, deps: ProposalDeps): Promise<{ definition: Definition; draft: PlanDraft } | ProposeOutcome> {
-    let definition: Definition;
     const ownerRequest = scopedInstruction(approved, request, deps);
     if (request.remove && planFingerprint(automation.definition as Definition) !== approved.fingerprint) {
         throw new HttpError(409, 'cowork_steps_changed', 'The steps have changed. Select them again.');
     }
-    try {
-        if (request.parameter) {
-            const changed = changeParameter(approved.definition as Definition, request.parameter);
-            if (!changed) return 'unchanged';
-            definition = changed;
-        } else {
-            const amend = async () => (await deps.amend({
-                item, approved: approved.definition as Definition, facts: request.facts, ownerRequest,
-                userOrgId: request.userOrgId ?? null, bookOn: request.bookOn ?? null,
-            })).definition;
-            definition = request.remove ? await removePlanSteps(approved.definition as Definition, request.remove.stepIds, amend) : await amend();
-        }
-    } catch (e) {
-        log.warn(`[Cowork] no ${request.kind} could be worked out for ${item.id}: ${(e as Error).message}`);
-        return 'failed';
-    }
+    const definition = await changedDefinition(item, approved.definition as Definition, { ...request, ownerRequest }, deps);
+    if (typeof definition === 'string') return definition;
     if (planFingerprint(definition) === approved.fingerprint) return 'unchanged';
     if (request.kind === 'fixed_step' && !onlyStepMadeFixed(approved.definition as Definition, definition, request.stepId ?? '', deps.lookups)) return 'not_fixed';
     const draft = await deps.judge({ ...automation, definition }, item);
     // A proposal with findings is dropped, never shown.
-    return draft.findings.length > 0 ? 'findings' : { definition, draft };
+    if (draft.findings.length === 0) return { definition, draft };
+    if (forOwner(request)) throw new HttpError(422, 'cowork_change_not_allowed', `This change cannot be made: ${draft.findings[0]?.message ?? ''}`);
+    return 'findings';
 }
 
 /** Work out, judge, replay and keep a proposal for this item. Changes nothing of the item or its plan. */
@@ -188,32 +229,16 @@ export async function propose(item: Item, request: ProposalRequest, deps: Propos
     if (!approved || !automation) return 'no_plan';
     const made = await workedOut(item, approved, automation, request, deps);
     if (typeof made === 'string') return made;
-    if (request.reasonCode === 'owner_request') {
-        const tried = await deps.tryDefinition({ item, automation, definition: made.definition });
-        if (!tried.passed) throw new HttpError(422, 'cowork_change_test_failed', tried.problems.join(' ') || 'The changed steps did not pass their test.');
-    }
-    const fixed = request.kind === 'fixed_step' && request.stepId ? { onlyPlan: approved.fingerprint, outputOnly: [request.stepId] } : {};
-    const replay = await deps.replay.run({ item, definition: made.definition, ...fixed }).catch((e: Error) => {
-        log.info(`[Cowork] the ${request.kind} of ${item.id} was not replayed: ${e.message}`);
-        return null;
-    });
+    if (forOwner(request)) await assertTestPasses(item, automation, made.definition, request, deps);
+    const replay = await replayOf(item, approved, made.definition, request, deps);
     if (request.kind === 'fixed_step' && !replayPasses(replay)) return 'below_threshold';
     const stored = await deps.store.createProposal({
         id: randomUUID(), scheduleId: item.id, userId: item.userId, kind: request.kind, reasonCode: request.reasonCode,
         stepId: request.stepId, stepTitle: request.stepTitle, baseFingerprint: approved.fingerprint, definition: made.definition,
         fingerprint: made.draft.fingerprint, widens: widens(made.draft.permissions, approved.permissions as PlanPermissions), replayId: replay?.replayId ?? null,
+        ownerBrief: request.briefAddition ?? null,
     });
     return stored ? 'proposed' : 'open_exists';
-}
-
-/** A request from the authenticated task owner, tested on a copy before it is offered. */
-export async function requestChange(item: Item, edit: { instruction?: string; scope?: ProposalRequest['scope']; remove?: ProposalRequest['remove']; parameter?: ParameterEdit }, deps: ProposalDeps = proposalDeps()) {
-    const existing = await deps.store.openProposalOf(item.id, 'repair');
-    if (existing) throw new HttpError(409, 'cowork_open_change', 'Review the open change first.');
-    const outcome = await propose(item, { kind: 'repair', reasonCode: 'owner_request', stepId: null, stepTitle: null,
-        facts: { kind: 'owner_request' }, ownerRequest: edit.instruction, scope: edit.scope, remove: edit.remove, parameter: edit.parameter, userOrgId: await orgOfOwner(item.userId) }, deps);
-    if (outcome !== 'proposed') throw new HttpError(409, 'cowork_change_unavailable', outcome === 'unchanged' ? 'The requested change produced the same steps.' : 'No tested change is available. Review the current steps and try again.');
-    return proposalsOf(item, deps);
 }
 
 /** One proposal as its owner sees it. */
@@ -314,7 +339,7 @@ async function openOne(item: Item, proposalId: string, deps: ProposalDeps): Prom
 }
 
 /** Approve the proposal the caller looked at (`fingerprint`): its plan becomes the approved one, through every check. */
-export async function approveProposal({ item, proposalId, fingerprint }: { item: Item; proposalId: string; fingerprint: string }, deps: ProposalDeps = proposalDeps()): Promise<{ proposals: ProposalView[] }> {
+export async function approveProposal({ item, proposalId, fingerprint }: { item: Item; proposalId: string; fingerprint: string }, deps: ProposalDeps = proposalDeps()): Promise<{ proposals: ProposalView[]; approved?: { version: number; fingerprint: string }; briefChanged?: boolean }> {
     const p = await openOne(item, proposalId, deps);
     if (p.fingerprint !== fingerprint) throw new HttpError(409, 'cowork_proposal_changed', 'This is not the proposal you looked at. Look at it again.');
     const approved = await deps.plans.getApprovedPlan(item.id);
@@ -322,9 +347,11 @@ export async function approveProposal({ item, proposalId, fingerprint }: { item:
         await deps.store.decideProposal(item.id, p.id, 'stale');
         throw new HttpError(409, 'cowork_proposal_stale', 'The plan changed since this was proposed, so the proposal no longer fits it.');
     }
-    await deps.approveDefinition({ item, definition: p.definition as Definition });
+    const brief = instructionsWith(item, p);
+    const state = await deps.approveDefinition({ item, definition: p.definition as Definition, ...brief });
     await deps.store.decideProposal(item.id, p.id, 'approved');
-    return proposalsOf(item, deps);
+    const now = state?.approved ? { approved: { version: state.approved.version, fingerprint: state.approved.fingerprint } } : {};
+    return { ...await proposalsOf(item, deps), ...now, ...(brief.brief ? { briefChanged: true } : {}) };
 }
 
 /** Not now: the proposal is put aside, and the plan stays as it is. */

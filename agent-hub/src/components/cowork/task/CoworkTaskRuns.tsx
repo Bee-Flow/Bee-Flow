@@ -17,8 +17,9 @@ import { Expand, TINT } from '../coworkMotion';
 import { FOCUS_INSET } from '../coworkUi';
 import { taskStatusLabel } from '../coworkTaskStatus';
 import { runFailed, runLine, runMarkdown, runReason, runStatus } from './coworkTaskModel';
+import ResultActions from './ResultActions';
 import { TechnicalDetails } from './taskRows';
-import { BTN_LINK, Chevron, LABEL, ReceiptMark, ROW_ACTIONS, TAG_OK } from './taskUi';
+import { BTN_LINK, Chevron, LABEL, META, ReceiptMark, ROW_ACTIONS, TAG_OK } from './taskUi';
 import { plainStepTitle, scriptSummary } from '../coworkOverviewModel';
 import { useCoworkRunTrace } from '@/api/queries/coworkPlan';
 import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
@@ -31,7 +32,7 @@ const SHOWN = 10;
 function Receipt({ coworkId, runId, t }: { coworkId: string; runId: string; t: TranslateFn }) {
     const receipt = useRunReceipt(coworkId, runId, true).data;
     const chain = useReceipts(coworkId).data;
-    if (!receipt || typeof receipt.seq !== 'number') return null;
+    if (!receipt || typeof receipt.seq !== 'number') return <span className={META}>{t('cowork_task.receipts.none', 'No receipts yet')}</span>;
     const checked = receipt.signed && !!chain?.verdict.ok;
     return (
         <span className={ROW_ACTIONS}>
@@ -64,6 +65,11 @@ function RunSteps({ coworkId, runId, t }: { coworkId: string; runId: string; t: 
     })}</ol>;
 }
 
+/** What came of it in one line; whole once its row is open. */
+const LineOf = ({ line, whole }: { line: string; whole: boolean }) => (
+    <span className={`col-span-full row-start-2 sm:col-span-1 sm:row-start-auto min-w-0 text-[var(--text-secondary)] ${whole ? 'break-words' : 'truncate'}`} data-testid="cowork-task-run-line">{line}</span>
+);
+
 function RunRow({ run, coworkId, open, onToggle, withReceipts, onSteps, t }: { run: CoworkRun; coworkId: string; open: boolean; onToggle: () => void; withReceipts: boolean; onSteps?: () => void; t: TranslateFn }) {
     const status = runStatus(run);
     const bodyId = useId();
@@ -81,18 +87,18 @@ function RunRow({ run, coworkId, open, onToggle, withReceipts, onSteps, t }: { r
             >
                 <span className="text-[var(--text-secondary)] tabular-nums">{fullTimestamp(run.startedAt, t)}</span>
                 <span className="font-medium text-[var(--text-primary)]" data-status={status}>{taskStatusLabel(status, t)}</span>
-                <span className="col-span-full row-start-2 sm:col-span-1 sm:row-start-auto min-w-0 truncate text-[var(--text-secondary)]" data-testid="cowork-task-run-line">{line}</span>
+                <LineOf line={line} whole={open} />
                 <span className="col-start-3 row-start-1 sm:col-start-4"><Chevron open={open} /></span>
             </button>
             <Expand open={open} id={bodyId} className="pb-3.5 flex flex-col gap-2 text-[14px] leading-5 text-[var(--text-primary)]">
                 {reason !== line && reason !== markdown.trim() && <span className="whitespace-pre-wrap break-words" data-testid="cowork-task-run-detail">{reason}</span>}
                 {markdown && <MarkdownRenderer content={markdown} className="min-w-0 break-words" />}
-                <TechnicalDetails text={run.error} t={t} />
+                {markdown && withReceipts && <ResultActions markdown={markdown} t={t} />}
                 {withReceipts && open && run.planId && <RunSteps coworkId={coworkId} runId={run.id} t={t} />}
                 {open && run.planId && runFailed(run) && onSteps && <button type="button" className={BTN_LINK} onClick={onSteps}>
                     {t('cowork_task.trace.review', 'Review and test the steps')}
                 </button>}
-                {withReceipts && <Receipt coworkId={coworkId} runId={run.id} t={t} />}
+                <TechnicalDetails text={run.error} t={t} more={withReceipts && open ? <Receipt coworkId={coworkId} runId={run.id} t={t} /> : undefined} />
             </Expand>
         </li>
     );
@@ -106,8 +112,8 @@ interface CoworkTaskRunsProps {
     total?: number;
     /** Read each run's receipt when opened: only for the owner's own task. */
     withReceipts: boolean;
-    /** What the list is called where it is shown. */
-    heading: string;
+    /** What the list is called where it is shown; left out where the page's own heading says it. */
+    heading?: string;
     onSteps?: () => void;
     t: TranslateFn;
 }
@@ -150,7 +156,7 @@ export default function CoworkTaskRuns({ coworkId, runs, total, withReceipts, he
     };
     return (
         <div className="flex flex-col gap-1" data-testid="cowork-task-runs">
-            <span className={LABEL}>{heading}</span>
+            {heading && <span className={LABEL}>{heading}</span>}
             {runs.length > 0 && done.length === 0 && <p role="status">{t('cowork_task.runs.in_progress', 'The current run is still in progress.')}</p>}
             {runs.length === 0 && <p className="text-[14px] text-[var(--text-secondary)]">{t('cowork_task.runs.none', 'It has not run yet.')}</p>}
             <ul className="list-none m-0 p-0">

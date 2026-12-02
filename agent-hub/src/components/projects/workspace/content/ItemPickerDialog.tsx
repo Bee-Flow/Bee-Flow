@@ -9,6 +9,7 @@ import React, { useMemo, useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { projectErrorText } from '../projectErrorText';
 import Modal from '@/components/shared/Modal';
+import { Button } from '@/ui/Button';
 import { GhostButton, Notice } from '../workspaceUi';
 
 export interface PickerItem {
@@ -16,6 +17,8 @@ export interface PickerItem {
     label: string;
     /** A short second line: a date, a type, "in another project". */
     meta?: string;
+    /** What adding it changes elsewhere (it leaves another project): asked before it happens. */
+    confirm?: string;
     /** Why this one cannot be added, when it cannot; the row says so instead of offering Add. */
     blocked?: string;
 }
@@ -37,6 +40,8 @@ export interface ItemPickerDialogProps {
     emptyText: string;
     /** The item moves into the project (its one home): the row says "Move here", not "Add". */
     move?: boolean;
+    /** The list is searched and paged by the server: what was typed goes there, and "Show more" asks for the rest. */
+    server?: { onQuery: (query: string) => void; hasMore: boolean; loadingMore: boolean; onMore: () => void };
 }
 
 interface RowProps {
@@ -51,6 +56,20 @@ interface RowProps {
 
 function PickerRow({ item, added, busy, disabled, error, onAdd, move = false }: RowProps) {
     const { t } = useTranslation();
+    const [asking, setAsking] = useState(false);
+    if (asking && !added) {
+        return (
+            <li className="flex flex-col gap-2 border-b border-[var(--border-subtle)] px-3 py-2 last:border-b-0" data-testid={`picker-confirm-${item.id}`}>
+                <div className="text-[13px] font-medium text-[var(--text-primary)]">{item.label}</div>
+                <div className="text-[12px] text-[var(--text-secondary)]">{item.confirm}</div>
+                {error && <div role="alert" className="text-[11px] text-[var(--error)]">{error}</div>}
+                <div className="flex gap-2">
+                    <Button size="sm" variant="primary" busy={busy} disabled={disabled} onClick={onAdd}>{t('documents_library.picker.move_anyway', 'Move it here')}</Button>
+                    <Button size="sm" variant="secondary" disabled={disabled} onClick={() => setAsking(false)}>{t('documents.cancel', 'Cancel')}</Button>
+                </div>
+            </li>
+        );
+    }
     return (
         <li className="flex items-center gap-3 px-3 py-2 border-b border-[var(--border-subtle)] last:border-b-0">
             <div className="flex-1 min-w-0">
@@ -67,7 +86,7 @@ function PickerRow({ item, added, busy, disabled, error, onAdd, move = false }: 
             ) : (
                 <button
                     type="button"
-                    onClick={onAdd}
+                    onClick={() => (item.confirm ? setAsking(true) : onAdd())}
                     disabled={disabled || !!item.blocked}
                     aria-label={move ? t('project_frame.move.picker_move_named', 'Move {name} here', { name: item.label }) : t('project_content.picker_add_named', 'Add {name}', { name: item.label })}
                     className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg text-[12px] font-medium border border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--item-hover-bg)] disabled:opacity-50"
@@ -117,14 +136,15 @@ function PickerBody({ loading, error, onRetry, rows, emptyText, children }: {
     return <>{children}</>;
 }
 
-export default function ItemPickerDialog({ open, onClose, title, description, loading, error, onRetry, items, alreadyIn, onPick, emptyText, move }: ItemPickerDialogProps) {
+export default function ItemPickerDialog({ open, onClose, title, description, loading, error, onRetry, items, alreadyIn, onPick, emptyText, move, server }: ItemPickerDialogProps) {
     const { t } = useTranslation();
     const [query, setQuery] = useState('');
     const { pendingId, added, errors, pick } = usePicking(onPick);
     const visible = useMemo(() => {
         const q = query.trim().toLowerCase();
-        return q ? items.filter(i => i.label.toLowerCase().includes(q)) : items;
-    }, [items, query]);
+        return q && !server ? items.filter(i => i.label.toLowerCase().includes(q)) : items;
+    }, [items, query, server]);
+    const search = (next: string) => { setQuery(next); server?.onQuery(next.trim()); };
 
     const footer = (
         <button type="button" onClick={onClose} className="h-8 px-3 rounded-lg text-[13px] border border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--item-hover-bg)]">
@@ -139,13 +159,13 @@ export default function ItemPickerDialog({ open, onClose, title, description, lo
                 <input
                     type="search"
                     value={query}
-                    onChange={(e) => setQuery(e.target.value)}
+                    onChange={(e) => search(e.target.value)}
                     aria-label={t('project_content.picker_search', 'Search')}
                     placeholder={t('project_content.picker_search', 'Search')}
                     className="w-full pl-8 pr-2 py-1.5 rounded-lg text-sm border border-[var(--border-default)] bg-[var(--bg-primary)] text-[var(--text-primary)]"
                 />
             </label>
-            <PickerBody loading={loading} error={error} onRetry={onRetry} rows={visible.length} emptyText={emptyText}>
+            <PickerBody loading={loading} error={error} onRetry={onRetry} rows={visible.length} emptyText={query.trim() ? t('documents_library.picker.no_match', 'Nothing with that name.') : emptyText}>
                 <ul className="max-h-[360px] overflow-y-auto custom-scrollbar rounded-lg border border-[var(--border-subtle)]" data-testid="item-picker-list">
                     {visible.map(item => (
                         <PickerRow
@@ -160,6 +180,11 @@ export default function ItemPickerDialog({ open, onClose, title, description, lo
                         />
                     ))}
                 </ul>
+                {server?.hasMore && (
+                    <div className="pt-2 text-center">
+                        <GhostButton onClick={server.onMore} disabled={server.loadingMore}>{t('documents_library.picker.more', 'Show more')}</GhostButton>
+                    </div>
+                )}
             </PickerBody>
         </Modal>
     );

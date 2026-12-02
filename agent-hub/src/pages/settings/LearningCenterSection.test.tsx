@@ -1,9 +1,9 @@
 /**
- * Render smoke for the redesigned Learning Center (handoff "Learning
- * Center.dc.html"): the shell mounts with the rail, the hero and the
- * curriculum map; a course opens as its own screen with a lessons table; the
- * Review and Achievements tabs render; "Play" dispatches the player event
- * with the course id and "Beside the app" adds the docked layout.
+ * Render smoke for the Learning Center: the product's page header with its
+ * parts as tabs (no second sidebar), the hero and the curriculum map; a course
+ * opens as a page with an address of its own; the Review and Achievements tabs
+ * render; the search narrows the map; "Play" dispatches the player event with
+ * the course id and "Beside the app" adds the docked layout.
  *
  * Network is stubbed at authFetch: /ai/user-settings answers with a progress
  * blob (one lesson mastered), the catalog and achievements answer empty so
@@ -50,6 +50,7 @@ function jsonResponse(body: unknown) {
 
 beforeEach(() => {
     window.localStorage.clear();
+    window.history.replaceState(null, '', '/app/settings/learning');
     (authFetch as Mock).mockReset();
     (authFetch as Mock).mockImplementation(async (url) => {
         if (String(url).includes('/ai/user-settings')) {
@@ -65,9 +66,10 @@ beforeEach(() => {
 });
 
 describe('LearningCenterSection — redesigned shell', () => {
-    it('mounts the rail, the hero and the curriculum map', async () => {
+    it('mounts the header, the hero and the curriculum map, and no list of courses beside them', async () => {
         render(withQueryClient(<LearningCenterSection user={USER} />));
-        expect(screen.getByTestId('learning-rail')).toBeTruthy();
+        expect(screen.getByRole('heading', { level: 1, name: 'Learning Center' })).toBeTruthy();
+        expect(screen.queryByRole('complementary')).toBeNull();
         expect(await screen.findByTestId('learning-hero')).toBeTruthy();
         expect(screen.getByTestId('curriculum-map')).toBeTruthy();
         // One column per learning path (plus a trailing column for any course no
@@ -118,8 +120,10 @@ describe('LearningCenterSection — redesigned shell', () => {
         expect(screen.queryByTestId('lesson-steps')).toBeNull();
         await user.click(screen.getAllByLabelText('Lesson details')[0]);
         expect(screen.getByTestId('lesson-steps')).toBeTruthy();
-        await user.click(screen.getByLabelText('Back to the overview'));
+        expect(window.location.pathname).toMatch(/^\/app\/settings\/learning\/course-/);
+        await user.click(screen.getAllByRole('button', { name: 'Learning Center' })[0]);
         expect(await screen.findByTestId('curriculum-map')).toBeTruthy();
+        expect(window.location.pathname).toBe('/app/settings/learning');
     });
 
     it('the curriculum map opens as category tiles: one path expanded, the rest behind their tile (BFSF-473)', async () => {
@@ -144,17 +148,38 @@ describe('LearningCenterSection — redesigned shell', () => {
         expect(within(firstCol).queryByTestId('course-station')).toBeNull();
     });
 
-    it('the Review and Achievements tabs render from the rail', async () => {
+    it('the Review and Achievements tabs render, each at its own address', async () => {
         const user = userEvent.setup();
         render(withQueryClient(<LearningCenterSection user={USER} />));
         await screen.findByTestId('learning-hero');
-        const rail = screen.getByTestId('learning-rail');
-        await user.click(within(rail).getByText('Achievements'));
+        await user.click(screen.getByRole('tab', { name: 'Achievements' }));
         expect(await screen.findByTestId('achievements-view')).toBeTruthy();
+        expect(window.location.pathname).toBe('/app/settings/learning/achievements');
         // Every badge is a row here — one per course the learner can see.
         expect(screen.getAllByTestId('badge-row').length).toBeGreaterThanOrEqual(9);
         expect(screen.getAllByTestId('certificate-row').length).toBe(3);
-        await user.click(within(rail).getByText('Review'));
+        await user.click(screen.getByRole('tab', { name: /^Review/ }));
         expect(await screen.findByTestId('review-view')).toBeTruthy();
+    });
+
+    it('opens the part the address names, so a link and a reload land there', async () => {
+        window.history.replaceState(null, '', '/app/settings/learning/achievements');
+        render(withQueryClient(<LearningCenterSection user={USER} />));
+        expect(await screen.findByTestId('achievements-view')).toBeTruthy();
+    });
+
+    it('searches courses by name, badge or lesson, and narrows to what can be started', async () => {
+        const user = userEvent.setup();
+        render(withQueryClient(<LearningCenterSection user={USER} />));
+        await screen.findByTestId('learning-hero');
+        await user.type(screen.getByRole('searchbox'), 'prompt engineering');
+        expect(screen.queryByTestId('curriculum-map')).toBeNull();
+        expect(within(screen.getByTestId('curriculum-found')).getByText('Prompt Engineering')).toBeTruthy();
+        await user.clear(screen.getByRole('searchbox'));
+        await user.type(screen.getByRole('searchbox'), 'zzzz');
+        expect(screen.getByText('No course matches.')).toBeTruthy();
+        await user.clear(screen.getByRole('searchbox'));
+        await user.click(screen.getByRole('button', { name: 'Available' }));
+        expect(within(screen.getByTestId('curriculum-found')).getAllByTestId('course-station').every((row) => row.dataset.state !== 'locked')).toBe(true);
     });
 });

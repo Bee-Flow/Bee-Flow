@@ -3915,3 +3915,4 @@ project_work.knowledge.memory_count_other
 project_work.knowledge.files_empty_editor
 apps.access_hint
 apps.footnote
+documents_editor.bee.designed_intro

@@ -5,21 +5,22 @@ import type { CSSProperties, MouseEvent } from 'react';
 import { useLocaleFormat } from '@/hooks/useLocaleFormat';
 import useTranslation from '@/hooks/useTranslation';
 import MarkdownRenderer from '../../renderers/MarkdownRenderer';
+import useCoworkList from '@/components/cowork/useCoworkList';
+import { plainPreview } from './notificationText';
 import type { AppNotification } from './useNotifications';
 
 const CATEGORY_CONFIG = {
-    info: { icon: Info, color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.08)', label: 'Info' },
-    heads_up: { icon: AlertTriangle, color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.08)', label: 'Heads Up' },
-    urgent: { icon: AlertCircle, color: '#ef4444', bg: 'rgba(239, 68, 68, 0.08)', label: 'Urgent' },
-    ai_task: { icon: Bot, color: '#0f172a', bg: 'rgba(15, 23, 42, 0.06)', label: 'Automation' },
-    // Cowork results used to arrive under the 'ai_task' category and were
-    // therefore labelled "Automation" — the name of a different feature, in a
-    // different part of the app, that the user had never opened.
-    cowork: { icon: Handshake, color: '#0f172a', bg: 'rgba(15, 23, 42, 0.06)', label: 'Cowork' },
+    info: { icon: Info, color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.08)', label: ['cowork_home_flow.notice.info', 'Info'] },
+    heads_up: { icon: AlertTriangle, color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.08)', label: ['cowork_home_flow.notice.heads_up', 'Heads up'] },
+    urgent: { icon: AlertCircle, color: '#ef4444', bg: 'rgba(239, 68, 68, 0.08)', label: ['cowork_home_flow.notice.urgent', 'Urgent'] },
+    ai_task: { icon: Bot, color: '#0f172a', bg: 'rgba(15, 23, 42, 0.06)', label: ['cowork_home_flow.notice.automation', 'Automation'] },
+    // A Cowork result is Cowork's, never "Automation": that is another feature, in a part of the app the member may
+    // never have opened.
+    cowork: { icon: Handshake, color: '#0f172a', bg: 'rgba(15, 23, 42, 0.06)', label: ['sidebar.cowork', 'Cowork'] },
     // Learning Center nudges (v2) — the review reminder navigates via `link`,
     // so it stays out of RESULT_CATEGORIES.
-    learning: { icon: GraduationCap, color: '#ca8a04', bg: 'rgba(202, 138, 4, 0.08)', label: 'Learning' },
-};
+    learning: { icon: GraduationCap, color: '#ca8a04', bg: 'rgba(202, 138, 4, 0.08)', label: ['cowork_home_flow.notice.learning', 'Learning'] },
+} as const;
 
 type Category = (typeof CATEGORY_CONFIG)[keyof typeof CATEGORY_CONFIG];
 
@@ -30,21 +31,14 @@ const categoryOf = (n: AppNotification): Category =>
 // modal; only the wording around it differs.
 const RESULT_CATEGORIES = new Set(['ai_task', 'cowork']);
 
-export const isResult = (n: AppNotification) => RESULT_CATEGORIES.has(n.category || '');
-
-function timeAgo(dateStr: string | null | undefined): string {
-    if (!dateStr) return '';
-    const diff = Date.now() - new Date(dateStr).getTime();
-    const mins = Math.floor(diff / 60000);
-    if (mins < 1) return 'just now';
-    if (mins < 60) return `${mins}m ago`;
-    const hrs = Math.floor(mins / 60);
-    if (hrs < 24) return `${hrs}h ago`;
-    const days = Math.floor(hrs / 24);
-    if (days < 7) return `${days}d ago`;
-    const weeks = Math.floor(days / 7);
-    return `${weeks}w ago`;
+/** Where a Cowork result lives: its link, else the assignment it is about; null for anything else. */
+function coworkPage(n: AppNotification): string | null {
+    if (n.category !== 'cowork') return null;
+    const item = n.task_id || n.taskId;
+    return n.link || (item ? `/app/cowork/${encodeURIComponent(item)}` : null);
 }
+
+export const isResult = (n: AppNotification) => RESULT_CATEGORIES.has(n.category || '');
 
 /**
  * Automation credentials expired/revoked notifications carry a deep-link
@@ -127,6 +121,7 @@ export default function NotificationRow({ n, index, isExpanded, actions }: {
 
 /** The dot, title, age and (folded) first line of a row. */
 function RowSummary({ n, cat, isExpanded }: { n: AppNotification; cat: Category; isExpanded: boolean }) {
+    const { relative } = useLocaleFormat();
     const titleStyle: CSSProperties = {
         fontSize: 13,
         fontWeight: n.read ? 400 : 600,
@@ -154,12 +149,12 @@ function RowSummary({ n, cat, isExpanded }: { n: AppNotification; cat: Category;
                     {isExpanded && isResult(n) ? '' : n.title}
                 </span>
                 <span className="[font-size:10px] [color:var(--text-muted,#94a3b8)] [flex-shrink:0] [font-weight:500]">
-                    {timeAgo(n.created_at)}
+                    {relative(n.created_at)}
                 </span>
             </div>
             {n.message && !isExpanded && (
                 <p className={`[font-size:12px] [margin:0] [line-height:1.45] [overflow:hidden] [text-overflow:ellipsis] [white-space:nowrap] ${n.read ? '[color:var(--text-muted,_#94a3b8)]' : '[color:var(--text-secondary,_#64748b)]'}`}>
-                    {n.message}
+                    {plainPreview(n.message)}
                 </p>
             )}
         </div>
@@ -206,14 +201,23 @@ function NotificationDetail({ n, cat, actions }: { n: AppNotification; cat: Cate
                     fontSize: 10, padding: '2px 8px', borderRadius: 6,
                     background: cat.bg, color: cat.color, fontWeight: 600,
                 }}>
-                    {cat.label}
+                    {t(cat.label[0], cat.label[1])}
                 </span>
+                <AssignmentName n={n} />
                 <span className="[font-size:11px] [color:var(--text-muted,#94a3b8)]">
                     {fmt.dateTime(n.created_at)}
                 </span>
             </div>
         </div>
     );
+}
+
+/** Which assignment a Cowork result is of: its title is the result's own, not the assignment's. */
+function AssignmentName({ n }: { n: AppNotification }) {
+    const id = n.category === 'cowork' ? coworkPage(n)?.split('/').pop() : undefined;
+    const title = useCoworkList().data?.items.find((item) => encodeURIComponent(item.id) === id)?.title;
+    if (!title || title === n.title) return null;
+    return <span className="[font-size:11px] [color:var(--text-muted,#94a3b8)] min-w-[0] truncate">{title}</span>;
 }
 
 /**
@@ -225,11 +229,12 @@ function ResultActions({ n, body, actions }: { n: AppNotification; body: string;
     const { t } = useTranslation();
     // A Cowork run that links to its item opens THERE: its conversation, what it
     // used and a review it asked for live in Cowork, not in the chat history.
-    const inCowork = n.category === 'cowork' && !!n.link;
+    const page = coworkPage(n);
+    const inCowork = !!page;
     return (
         <div className="[display:flex] [align-items:center] [gap:10px] [margin-bottom:10px] [flex-wrap:wrap]">
             <button
-                onClick={stop(() => (inCowork ? actions.onNavigateLink(n) : actions.onOpenResultInChat(n, body)))}
+                onClick={stop(() => (page ? actions.onNavigateLink({ ...n, link: page }) : actions.onOpenResultInChat(n, body)))}
                 data-testid={inCowork ? 'notif-open-in-cowork' : 'notif-open-in-chat'}
                 className="[display:inline-flex] [align-items:center] [gap:6px] [padding:8px_16px] [border-radius:9px] [font-size:12.5px] [font-weight:600] [border:none] [cursor:pointer] [flex-shrink:0] [background:var(--text-primary,#0f172a)] [color:var(--bg-primary,#fff)]"
             >
@@ -247,32 +252,34 @@ function ResultActions({ n, body, actions }: { n: AppNotification; body: string;
 
 /** A result that saved no text: say so, and offer the run itself. */
 function EmptyResult({ n, actions }: { n: AppNotification; actions: NotificationRowActions }) {
+    const { t } = useTranslation();
     const cowork = n.category === 'cowork';
+    const page = coworkPage(n);
     return (
         <div className="[margin-bottom:10px]">
             <p className="[font-size:13px] [color:var(--text-secondary,#64748b)] [margin:0_0_8px_0] [line-height:1.6]">
                 {cowork
-                    ? 'This ran, but produced no text to show. Open it to see the run.'
-                    : 'This automation ran, but no text result was saved. Open the chat to see the run.'}
+                    ? t('cowork_home_flow.notice.empty_cowork', 'This ran, but produced no text to show. Open it to see the run.')
+                    : t('cowork_home_flow.notice.empty_automation', 'This automation ran, but no text result was saved. Open the chat to see the run.')}
             </p>
             <button
                 onClick={stop(() => {
                     // A cowork run has no chat thread to continue — its
                     // history pane is where the run lives.
-                    if (cowork && n.link) actions.onNavigateLink(n);
+                    if (page) actions.onNavigateLink({ ...n, link: page });
                     else actions.onOpenInDirectChat(n.title, '', n.id);
                 })}
                 className="[display:flex] [align-items:center] [gap:5px] [padding:6px_14px] [border-radius:8px] [font-size:12px] [font-weight:600] [border:none] [cursor:pointer] [background:var(--bg-secondary,rgba(0,0,0,0.04))] [color:var(--text-primary,#0f172a)]"
             >
-                {cowork ? 'Open in Cowork' : 'Open chat'}
+                {cowork ? t('cowork_review.notification.open_in_cowork', 'Open in Cowork') : t('cowork_home_flow.notice.open_chat', 'Open chat')}
             </button>
         </div>
     );
 }
 
-/** The message itself: Markdown for an automation result, plain text otherwise. */
+/** The message itself: Markdown for a result, plain text otherwise. */
 function DetailBody({ n, body, reauth }: { n: AppNotification; body: string; reauth: boolean }) {
-    if (n.category === 'ai_task' && !reauth) {
+    if (isResult(n) && !reauth) {
         return (
             <div className="[font-size:13px] [color:var(--text-primary,#0f172a)] [line-height:1.6] [word-break:break-word] max-h-[600px] [overflow-y:auto]">
                 <MarkdownRenderer content={body} />

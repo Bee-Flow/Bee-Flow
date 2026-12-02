@@ -17,6 +17,7 @@ import type { CommentAnchor } from '../../api/queries/comments';
 import {
     useDocumentSuggestions, useResolveSuggestions, type ResolveResult, type Suggestion, type SuggestionTarget,
 } from '../../api/queries/suggestions';
+import { suggestionTitle } from './suggestionTitle';
 import { hunkWords, type Hunk } from '../../editor/suggest';
 import { useTranslation } from '../../hooks/useTranslation';
 import { LoadingRow, Notice } from '../projects/workspace/workspaceUi';
@@ -84,7 +85,7 @@ function SuggestionCard({ s, focused, stale, canEdit, busy, onFocus, onResolve }
             className={`rounded-lg border p-2.5 ${focused ? 'border-[var(--accent-primary)] bg-[var(--bg-tertiary)]' : 'border-[var(--border-subtle)] bg-[var(--bg-secondary)]'}`}
         >
             <button type="button" onClick={onFocus} className="block w-full text-left text-xs font-medium text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]">
-                {s.summary}
+                {suggestionTitle(t, s)}
             </button>
             {stale
                 ? <p className="mt-1.5 text-xs text-[var(--text-tertiary)]" data-testid="suggestion-stale">{t('suggestions.stale', 'The text changed since; this suggestion no longer fits.')}</p>
@@ -237,7 +238,7 @@ export default function SuggestionsPanel(props: SuggestionsPanelProps) {
                             {done.map(s => (
                                 <li key={s.id} data-testid="suggestion-handled">
                                     <span className="font-medium">{s.status === 'accepted' ? t('suggestions.resolved_accepted', 'Accepted') : s.status === 'rejected' ? t('suggestions.resolved_rejected', 'Rejected') : t('suggestions.resolved_stale', 'No longer fits')}</span>
-                                    {': '}{s.summary}
+                                    {': '}{suggestionTitle(t, s)}
                                 </li>
                             ))}
                         </ul>

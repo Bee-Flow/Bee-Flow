@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { queryWrapper } from '@/test/queryWrapper';
+import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
 import type { CoworkItem } from '@/api/cowork.types';
 import AssignmentRow from './AssignmentRow';
 
@@ -28,9 +29,39 @@ describe('AssignmentRow: the next thing to do beside the status', () => {
         expect(onOpen).toHaveBeenCalledWith('review');
     });
 
+    it('one that goes on running by itself offers the result of its last run', async () => {
+        const { onOpen, user } = row({ status: 'scheduled' });
+        await user.click(screen.getByTestId('assignment-view-result'));
+        expect(onOpen).toHaveBeenCalledWith('result');
+    });
+
+    it('one its owner stopped says so, in the word of its page', () => {
+        row({ status: 'stopped', item: { ...ITEM, lastStatus: 'stopped' } });
+        expect(screen.getByText('Stopped')).toBeVisible();
+    });
+
     it('a task that has not run yet offers neither', () => {
-        row({ status: 'scheduled' });
+        row({ status: 'scheduled', item: { ...ITEM, runCount: 0, lastRunAt: null, lastStatus: null } });
         expect(screen.queryByTestId('assignment-view-result')).toBeNull();
         expect(screen.queryByTestId('assignment-review-change')).toBeNull();
+    });
+
+    it('one that comes back offers the result of its last run and says when that was, while its status is On', () => {
+        row({ status: 'scheduled', showLast: true });
+        expect(screen.getByTestId('assignment-view-result')).toBeVisible();
+        expect(screen.getByTestId('assignment-row')).toHaveTextContent(/Last run: /);
+        expect(screen.queryByTestId('cowork-status')).toBeNull();
+    });
+});
+
+describe('AssignmentRow: its steps are being made', () => {
+    it('says Testing with the step, and can be stopped from the row', async () => {
+        const calls = stubRecordingFetch(() => jsonResponse({ stopped: true, what: 'making' }));
+        const planJob = { id: 'j', kind: 'make', status: 'running', phase: 'trying', step: { number: 2, total: 4, title: 'Read the mail' } } as CoworkItem['planJob'];
+        const { user } = row({ status: 'testing', item: { ...ITEM, planJob } });
+        expect(screen.getByTestId('cowork-status')).toHaveTextContent('Testing · step 2 of 4');
+        await user.click(screen.getByRole('button', { name: 'Stop “Meeting checklist”' }));
+        expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/api/cowork/w1/stop'))).toBe(true);
+        vi.unstubAllGlobals();
     });
 });

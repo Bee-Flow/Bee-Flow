@@ -3,9 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // The Studio screen lost its tab bar: its sections open from a flyout panel
-// beside the sidebar's Studio entry (in the footer, beside the account; from
-// the same studioApps.jsx registry, gates included), and published App Studio
-// apps open from the Apps row the same way. This file covers that sidebar side; Studio.registry.test.jsx
+// beside the sidebar's Studio entry (the switch in the header; from the same
+// studioApps.jsx registry, gates included), and published App Studio apps are
+// found under More. This file covers that sidebar side; Studio.registry.test.jsx
 // covers the shell side.
 
 // Controllable licence gate, fetch and storage, shared with the hoisted
@@ -147,6 +147,8 @@ const railSections = () => [...document.querySelectorAll('[data-testid^="rail-"]
     .map((el) => el.getAttribute('data-testid').slice('rail-'.length))
     .filter((id) => /^[A-Za-z]+$/.test(id) && !['start', 'approvals', 'tooltip'].includes(id));
 
+const openMore = () => userEvent.click(screen.getByTestId('nav-more'));
+
 describe('Sidebar — member documents', () => {
     beforeEach(resetSidebarMocks);
 
@@ -270,10 +272,12 @@ describe('Sidebar — Studio for a member, by the sections their role opens', ()
         user: { id: 'm', orgRole: 'member', permissions: perms, canUseFeature: ALL_ON },
         hasPermission: holds(perms),
     });
-    it('use_meeting_notes (Meeting Notes on for them): Meetings among the places of the one menu, and no Studio', () => {
+    it('use_meeting_notes (Meeting Notes on for them): Meetings under More, and no Studio', async () => {
         renderSidebar({ ...member(['page_chat', 'use_meeting_notes']), currentPage: 'meetings' });
         expect(studioLine()).toBeNull();
-        expect(screen.getByTestId('nav-meetings')).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByTestId('nav-more')).toHaveAttribute('aria-current', 'page');
+        await openMore();
+        expect(screen.getByTestId('more-meetings')).toHaveAttribute('aria-current', 'page');
         expect(screen.queryByTestId('workspace-switch')).toBeNull();
     });
 
@@ -443,7 +447,7 @@ describe('Sidebar — Approvals: no row here, an entry on the Studio rail', () =
     });
 });
 
-describe('Sidebar — published apps on the Apps side', () => {
+describe('Sidebar — published apps under More', () => {
     beforeEach(() => {
         resetSidebarMocks();
         studioAppsApi.listAccessible.mockResolvedValue({
@@ -455,87 +459,98 @@ describe('Sidebar — published apps on the Apps side', () => {
         });
     });
 
-    it('gives the Apps side an Applications section, lit on a running app; the apps themselves are on the page', async () => {
+    it('lists Applications under More, marked on a running app; the apps themselves are on the page', async () => {
         renderSidebar({ currentPage: 'appRun' });
         await waitFor(() => expect(storeMock.data['sidebar_has_apps']).toBe('1'));
-        expect(screen.getByTestId('nav-toolbox-apps')).toHaveAttribute('aria-current', 'page');
-        expect(screen.queryByTestId('nav-app-a1')).toBeNull();
+        expect(screen.getByTestId('nav-more')).toHaveAttribute('aria-current', 'page');
+        await openMore();
+        expect(screen.getByTestId('more-apps')).toHaveAttribute('aria-current', 'page');
+        expect(screen.queryByText('Quote intake')).toBeNull();
     });
 
-    it('opens the directory from its section', async () => {
-        const user = userEvent.setup();
+    it('opens the directory from its line', async () => {
         const onNavigate = vi.fn();
         renderSidebar({ onNavigate, currentPage: 'forms' });
-        await user.click(await screen.findByTestId('nav-toolbox-apps'));
+        await openMore();
+        await userEvent.click(await screen.findByTestId('more-apps'));
         expect(onNavigate).toHaveBeenLastCalledWith('apps');
     });
 
     it('goes away when the org role does not grant use_apps', async () => {
         renderSidebar({ hasPermission: (p) => p !== 'use_apps', currentPage: 'apps' });
         expect(studioAppsApi.listAccessible).not.toHaveBeenCalled();
-        expect(screen.queryByTestId('nav-toolbox-apps')).toBeNull();
+        await openMore();
+        expect(screen.queryByTestId('more-apps')).toBeNull();
     });
 
     it('is not listed at all when nothing is published for this person', async () => {
-        // Drafts do not count — the row IS the published-apps directory, and a
+        // Drafts do not count — the line IS the published-apps directory, and a
         // builder still reaches App Studio through Studio → Apps.
         studioAppsApi.listAccessible.mockResolvedValue({ apps: [{ id: 'a3', name: 'Draft thing', isPublished: false }] });
         studioAppsApi.listMine.mockResolvedValue({ apps: [] });
         renderSidebar({ currentPage: 'apps' });
         await waitFor(() => expect(storeMock.data['sidebar_has_apps']).toBe('0'));
-        expect(screen.queryByTestId('nav-toolbox-apps')).toBeNull();
+        await openMore();
+        expect(screen.queryByTestId('more-apps')).toBeNull();
     });
 
-    it('keeps the row through a failed load rather than emptying the menu', async () => {
+    it('keeps the line through a failed load rather than emptying the menu', async () => {
         storeMock.data['sidebar_has_apps'] = '1';
         studioAppsApi.listAccessible.mockRejectedValue(new Error('offline'));
         studioAppsApi.listMine.mockRejectedValue(new Error('offline'));
         renderSidebar({ currentPage: 'apps' });
-        expect(screen.getByTestId('nav-toolbox-apps')).toBeTruthy();
-        await waitFor(() => expect(storeMock.data['sidebar_has_apps']).toBe('1'));
-        expect(screen.getByTestId('nav-toolbox-apps')).toBeTruthy();
+        await openMore();
+        expect(screen.getByTestId('more-apps')).toBeTruthy();
+        await waitFor(() => expect(studioAppsApi.listAccessible).toHaveBeenCalled());
+        expect(storeMock.data['sidebar_has_apps']).toBe('1');
+        expect(screen.getByTestId('more-apps')).toBeTruthy();
     });
 });
 
-// Forms is a section of the Apps side (and a tab of the Apps page). Sidebar.forms.test.jsx covers what it lists.
-describe('Sidebar — forms on the Apps side', () => {
+// Forms is a line of More. Sidebar.forms.test.jsx covers which forms count.
+describe('Sidebar — forms under More', () => {
     beforeEach(resetSidebarMocks);
 
-    it('gives someone with only forms the Apps side, with a Forms section', async () => {
+    it('gives someone with only forms a Forms line, and no Applications', async () => {
         serve({ forms: [{ id: 'f1', title: 'Leave request', description: 'Ask for time off', live: true }] });
         renderSidebar({ currentPage: 'forms' });
         await waitFor(() => expect(storeMock.data['sidebar_has_forms']).toBe('1'));
-        expect(screen.getByTestId('nav-toolbox-forms')).toBeTruthy();
-        expect(screen.queryByTestId('nav-toolbox-apps')).toBeNull();
+        await openMore();
+        expect(screen.getByTestId('more-forms')).toBeTruthy();
+        expect(screen.queryByTestId('more-apps')).toBeNull();
     });
 
-    it('puts Start first on the Apps side, then Applications before Forms', async () => {
+    it('lists Meetings, Applications, Forms in that order, then Learning Center (Help is in the account menu)', async () => {
         serve({ forms: [{ id: 'f1', title: 'Leave request', live: true }] });
         studioAppsApi.listAccessible.mockResolvedValue({ apps: [{ id: 'a1', name: 'Quote intake', isPublished: true }] });
-        renderSidebar({ currentPage: 'apps' });
+        renderSidebar();
         await waitFor(() => expect(storeMock.data['sidebar_has_forms']).toBe('1'));
         await waitFor(() => expect(storeMock.data['sidebar_has_apps']).toBe('1'));
-        const rows = [...screen.getByTestId('main-navigation').querySelectorAll('[data-testid^="nav-toolbox-"]')].map((el) => el.getAttribute('data-testid'));
-        expect(rows.slice(0, 3)).toEqual(['nav-toolbox-start', 'nav-toolbox-apps', 'nav-toolbox-forms']);
+        await openMore();
+        const rows = [...screen.getByTestId('more-panel').querySelectorAll('a')].map((el) => el.getAttribute('data-testid'));
+        expect(rows).toEqual(['more-meetings', 'more-apps', 'more-forms', 'more-learning', 'more-all']);
     });
 
-    it('is lit on the forms pages too', async () => {
+    it('is marked on the forms pages', async () => {
         storeMock.data['sidebar_has_forms'] = '1';
         renderSidebar({ currentPage: 'forms' });
-        expect(screen.getByTestId('nav-toolbox-forms')).toHaveAttribute('aria-current', 'page');
+        await openMore();
+        expect(screen.getByTestId('more-forms')).toHaveAttribute('aria-current', 'page');
     });
 
     it('goes away when the org role does not grant use_forms', async () => {
         serve({ forms: [{ id: 'f1', title: 'Leave request', live: true }] });
         renderSidebar({ hasPermission: (p) => p !== 'use_forms', currentPage: 'forms' });
-        expect(screen.queryByTestId('nav-toolbox-forms')).toBeNull();
+        await openMore();
+        expect(screen.queryByTestId('more-forms')).toBeNull();
     });
 
     it('stays out of the menu when the organisation has published none', async () => {
         serve({ forms: [] });
         renderSidebar({ currentPage: 'forms' });
         await waitFor(() => expect(storeMock.data['sidebar_has_forms']).toBe('0'));
-        expect(screen.queryByTestId('nav-toolbox-forms')).toBeNull();
+        await openMore();
+        expect(screen.queryByTestId('more-forms')).toBeNull();
     });
 });
 
@@ -559,7 +574,7 @@ describe('Sidebar — the Studio entry', () => {
     it('is not listed when the org role grants no Studio section', () => {
         // A Member: no builder permission, so every section's gate says no even
         // on a full licence, and a row opening an empty panel is worse than no
-        // row. Their Apps row is unaffected.
+        // row. Their More is unaffected.
         renderSidebar({
             user: { orgRole: 'member', permissions: ['use_notebooks', 'use_datatables', 'use_approvals'] },
             hasPermission: (p) => ['use_notebooks', 'use_datatables', 'use_approvals'].includes(p),

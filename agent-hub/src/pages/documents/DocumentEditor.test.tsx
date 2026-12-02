@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '../../test/queryWrapper';
+import { announceMoved } from './documentEvents';
 
 /**
  * The designed-document editor as a person meets it: always editable for an
@@ -111,6 +112,19 @@ describe('DocumentEditor: opening', () => {
     it('hands a page to the page editor', async () => {
         open({ docType: 'page', name: 'Minutes' });
         expect(await screen.findByTestId('page-editor-stub')).toHaveTextContent('page Minutes');
+    });
+});
+
+describe('DocumentEditor: moved into or out of a project', () => {
+    it('reads the open document again, so what it says about its home and who may change it is today\'s', async () => {
+        open();
+        await screen.findByTestId('fake-canvas');
+        expect(screen.getByTestId('home-chip')).toHaveTextContent('Private');
+        api.getDocumentView.mockResolvedValue({ document: { ...DOC, projectId: 'p1' }, people: {} });
+        await act(async () => { announceMoved('other'); });
+        expect(screen.getByTestId('home-chip')).toHaveTextContent('Private');
+        await act(async () => { announceMoved('d1'); });
+        await waitFor(() => expect(screen.getByTestId('home-chip')).toHaveTextContent('In a project'));
     });
 });
 
@@ -241,12 +255,18 @@ describe('DocumentEditor: panels and keys', () => {
     });
 });
 
+/** The outline as text: the slides form is what opens first. */
+async function outlineText(u: ReturnType<typeof user>) {
+    await u.click(await screen.findByRole('radio', { name: 'Text' }));
+    return screen.findByTestId('deck-outline');
+}
+
 describe('DocumentEditor: a presentation', () => {
     it('opens a blank one straight into its outline; typing redraws the slides as a draft and saves the outline', async () => {
         api.previewDeckDraft.mockResolvedValue('<html>slides</html>');
         open({ docType: 'presentation', bodyHtml: '' });
         const u = user();
-        const outline = await screen.findByTestId('deck-outline');
+        const outline = await outlineText(u);
         await u.type(outline, '# Kick-off');
         await act(async () => { await vi.advanceTimersByTimeAsync(1600); });
         await waitFor(() => expect(canvas.setDraft).toHaveBeenCalledWith('<html>slides</html>'));
@@ -254,10 +274,44 @@ describe('DocumentEditor: a presentation', () => {
         expect(api.updateDocument).toHaveBeenLastCalledWith('d1', expect.objectContaining({ bodyHtml: '# Kick-off' }));
     });
 
+    it('is written slide by slide, saved as the same outline, shows the slide at hand and takes its title as its name', async () => {
+        api.previewDeckDraft.mockResolvedValue('<html>slides</html>');
+        const deck = { ...DOC, name: 'Untitled presentation', docType: 'presentation', bodyHtml: '' };
+        api.getDocument.mockResolvedValue(deck);
+        api.updateDocument.mockImplementation(async (_id: string, patch: Record<string, unknown>) => ({ ...deck, ...patch, versionId: 'v2' }));
+        open({ docType: 'presentation', bodyHtml: '', name: 'Untitled presentation' });
+        const u = user();
+        await u.type(await screen.findByLabelText('Title of the presentation'), 'Kick-off');
+        await u.click(screen.getByRole('button', { name: 'Add slide' }));
+        await waitFor(() => expect(api.updateDocument).toHaveBeenCalledWith('d1', expect.objectContaining({ name: 'Kick-off' })));
+        await u.type(screen.getByLabelText('Title of slide 1'), 'Why{Enter}');
+        await u.keyboard('Faster{Enter}Cheaper');
+        await act(async () => { await vi.advanceTimersByTimeAsync(1600); });
+        expect(api.updateDocument).toHaveBeenLastCalledWith('d1', expect.objectContaining({ bodyHtml: '# Kick-off\n\n## Why\n- Faster\n- Cheaper\n' }));
+        expect(canvas.goto).toHaveBeenLastCalledWith(1);
+        await u.click(screen.getByRole('radio', { name: 'Text' }));
+        expect(await screen.findByTestId('deck-outline')).toHaveValue('# Kick-off\n\n## Why\n- Faster\n- Cheaper\n');
+    });
+
+    it('shows the words of a slide without their marks, and keeps the marks when they are edited', async () => {
+        const deck = { ...DOC, docType: 'presentation', bodyHtml: '# Plan\n\n## Why\n- **Faster**: ten days\n' };
+        api.getDocument.mockResolvedValue(deck);
+        api.previewDeckDraft.mockResolvedValue('<html>slides</html>');
+        open({ docType: 'presentation', bodyHtml: deck.bodyHtml });
+        const u = user();
+        await u.click(await screen.findByRole('button', { name: 'Edit slides' }));
+        await u.click(await screen.findByRole('radio', { name: 'Slides' }));
+        const point = await screen.findByLabelText('Slide 1, point 1');
+        expect(point).toHaveValue('Faster: ten days');
+        await u.type(point, '!');
+        await act(async () => { await vi.advanceTimersByTimeAsync(1600); });
+        expect(api.updateDocument).toHaveBeenLastCalledWith('d1', expect.objectContaining({ bodyHtml: '# Plan\n\n## Why\n- **Faster**: ten days!\n' }));
+    });
+
     it('moving the caret in the outline shows its slide', async () => {
         open({ docType: 'presentation', bodyHtml: '' });
         const u = user();
-        const outline = await screen.findByTestId('deck-outline');
+        const outline = await outlineText(u);
         await u.type(outline, '# Deck{Enter}## One{Enter}## Two');
         expect(canvas.goto).toHaveBeenLastCalledWith(2);
     });
@@ -428,7 +482,7 @@ describe('DesignedEditor', () => {
             api.previewDeckDraft.mockResolvedValue('<html>old</html>');
             show({ docType: 'presentation', bodyHtml: '' });
             const u = user();
-            await u.type(await screen.findByTestId('deck-outline'), '# Old');
+            await u.type(await outlineText(u), '# Old');
             await act(async () => { window.dispatchEvent(new CustomEvent('beeflow:document-updated', { detail: { documentId: 'd1' } })); });
             await waitFor(() => expect(api.getDocument).toHaveBeenCalled());
             await act(async () => { await vi.advanceTimersByTimeAsync(1000); });

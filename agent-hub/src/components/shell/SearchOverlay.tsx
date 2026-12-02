@@ -3,14 +3,13 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { loadRecent, loadRecentItems, saveRecent, saveRecentItem, type RecentItem } from './searchRecents';
 import { matchPlaces, searchPlaces, startPlaces, type SearchPlace } from './searchPlaces';
 import { PlaceRows, SearchStart } from './SearchStart';
-import { isStudioBuilder } from '../admin/Studio/studioNav';
-import { useOptionalSession } from '@/authedApp/SessionContext';
 import useTranslation from '../../hooks/useTranslation';
 import type { TranslateFn } from '../../hooks/useTranslation';
 import type { ChatScope, SearchAnswer } from '../../api/queries/shellSearch';
 import type { SearchOverlayProps, EmptyStateProps } from './SearchOverlay.types';
 import { ResultRow } from './ResultRow';
-import { buildGroups, groupKeys, scopeCounts, SEARCH_GROUPS, targetOf } from './searchGroups';
+import { buildGroups, groupKeys, openableGroups, scopeCounts, SEARCH_GROUPS, targetOf } from './searchGroups';
+import type { SearchGroupDef } from './searchGroups';
 import type { SearchFilterKey, SearchGroupView, SearchRow, SearchTarget } from './searchGroups';
 import { MIN_QUERY_LENGTH, useSearch } from './useSearch';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
@@ -43,15 +42,17 @@ import { openSearchTarget } from '../search/openTarget';
 /** A list of section names in the reader's language. */
 const groupNames = (keys: string[], t: TranslateFn) => SEARCH_GROUPS.filter((g) => keys.includes(g.key)).map((g) => t(g.labelKey, g.label)).join(', ');
 
-export function SearchStatus({ t, failed, answer, loading, empty, query }: {
+export function SearchStatus({ t, failed, answer, loading, empty, query, openable }: {
     t: TranslateFn; failed: boolean; answer: SearchAnswer | null; loading: boolean; empty: boolean; query: string;
+    /** The sections this person can open; the others are not named. Every section without it. */
+    openable?: (group: SearchGroupDef) => boolean;
 }) {
     if (failed) {
         return (
             <Notice testId="search-failed" icon>{t('search.failed', 'Search is not available right now. This is not an empty result: try again in a moment.')}</Notice>
         );
     }
-    const failedGroups = groupKeys(answer?.errors);
+    const failedGroups = groupKeys(answer?.errors, openable);
     return (
         <>
             {failedGroups.length > 0 && (
@@ -61,7 +62,7 @@ export function SearchStatus({ t, failed, answer, loading, empty, query }: {
             {query.length >= MIN_QUERY_LENGTH && loading && !answer && <Notice testId="search-loading">{t('search.loading', 'Searching…')}</Notice>}
             {empty && (
                 <EmptyState title={t('search.empty', 'Nothing found for "{q}"', { q: query })}>
-                    <span data-testid="search-empty-where">{t('search.empty_where', 'Searched: {groups}.', { groups: groupNames(groupKeys(answer?.searched), t) })}</span>
+                    <span data-testid="search-empty-where">{t('search.empty_where', 'Searched: {groups}.', { groups: groupNames(groupKeys(answer?.searched, openable), t) })}</span>
                 </EmptyState>
             )}
         </>
@@ -183,12 +184,10 @@ function useWhere(isOpen: boolean) {
 /** Under "All" a section shows this many rows, so every section is in sight; "Show all" opens its scope. */
 const GROUP_CAP = 4;
 
-/** The places of the menu this person has, named in their language. */
-function usePlaces<A extends { id: string }>({ toolbox, meetings }: SearchOverlayProps<A>) {
+/** The places the hub names for this person; in a host that names none, what everyone has. */
+function usePlaces<A extends { id: string }>({ places }: SearchOverlayProps<A>) {
     const { t } = useTranslation();
-    const user = useOptionalSession()?.user;
-    const studio = isStudioBuilder(user);
-    return useMemo(() => searchPlaces(t, { apps: !!toolbox?.apps, forms: !!toolbox?.forms, meetings: !!meetings, studio }), [t, toolbox?.apps, toolbox?.forms, meetings, studio]);
+    return useMemo(() => places ?? searchPlaces(t), [places, t]);
 }
 
 /** The overlay's own state: the words, the chosen row and scope, the recent searches. */
@@ -340,7 +339,7 @@ function OverlayResults({ t, state, search, groups, rows, searched, inputRef, ac
         <>
             <PlaceRows t={t} places={placeHits} selectedIdx={state.selectedIdx} onGo={actions.go} onHover={state.setSelectedIdx} />
             {/* A place found is an answer: "Nothing found" under it would contradict it. */}
-            <SearchStatus t={t} failed={search.failed} answer={search.answer} loading={search.loading} empty={searched && rows.length === 0 && offset === 0} query={state.trimmed} />
+            <SearchStatus t={t} failed={search.failed} answer={search.answer} loading={search.loading} empty={searched && rows.length === 0 && offset === 0} query={state.trimmed} openable={openableGroups(places)} />
             {!search.failed && rows.length > 0 && (
                 <div className="p-2 space-y-0.5">
                     {groups.map((view) => (

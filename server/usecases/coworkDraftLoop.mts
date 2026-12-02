@@ -33,6 +33,8 @@ export interface DraftWrap {
     orgId: string | null;
     automationId: string | null;
     builderSessionId: string;
+    /** The Cowork item the draft is made for: the automation it is stored as is that item's (stores/automationStore/personFacing.mts). */
+    coworkScheduleId: string;
     title: string;
     description: string;
     def: Definition;
@@ -117,7 +119,7 @@ export type DraftProgress =
 
 const TITLE_MAX = 120;
 
-export interface DraftSpec { userId: string; userOrgId: string | null; catalog: Catalog; sessionId: string; title: string; description: string }
+export interface DraftSpec { userId: string; userOrgId: string | null; catalog: Catalog; sessionId: string; title: string; description: string; itemId: string }
 
 /** An empty draft of the owner's, with their tables, tools and model tiers. */
 export async function newDraft(spec: DraftSpec, deps: Pick<LoopDeps, 'tiersFor' | 'builder'>): Promise<DraftWrap> {
@@ -135,6 +137,7 @@ export async function newDraft(spec: DraftSpec, deps: Pick<LoopDeps, 'tiersFor' 
         orgId: userOrgId,
         automationId: null,
         builderSessionId: spec.sessionId,
+        coworkScheduleId: spec.itemId,
         title: spec.title.slice(0, TITLE_MAX),
         description: spec.description,
         def: deps.builder.emptyDefinition(),
@@ -260,7 +263,10 @@ function limited(signal: AbortSignal | null | undefined, maxMs: number): AbortSi
 export async function draftWithin(loop: LoopInput, callerSignal: AbortSignal | null | undefined, tooLong: { code: string; message: string }, deps: LoopDeps): Promise<LoopResult> {
     const signal = limited(callerSignal, deps.maxMs);
     try {
-        return await draftLoop({ ...loop, signal }, deps);
+        const done = await draftLoop({ ...loop, signal }, deps);
+        // Stopped while the last answer was on its way: what comes after the loop (storing the steps) does not happen.
+        callerSignal?.throwIfAborted();
+        return done;
     } catch (e) {
         if (signal.aborted && !callerSignal?.aborted) throw new HttpError(504, tooLong.code, tooLong.message);
         throw e;

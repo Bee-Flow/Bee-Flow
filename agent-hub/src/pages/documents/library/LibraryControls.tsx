@@ -6,6 +6,7 @@
 
 import { LayoutGrid, List, SlidersHorizontal } from 'lucide-react';
 import { useRef, useState } from 'react';
+import type React from 'react';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import useOutsideDismiss from '@/hooks/useOutsideDismiss';
 import useTranslation from '@/hooks/useTranslation';
@@ -20,7 +21,8 @@ import scopedStorage from '@/utils/scopedStorage';
 import type { Folder } from '../documentQueries';
 import { parseCategories } from './categoryFiling';
 import { formatLook } from './docTypeLook';
-import { formatApplies, type LibraryFormat, type LibraryTab, type useLibraryFilters } from './useLibrary';
+import { folderOptions } from './folderPath';
+import { formatApplies, type LibraryFormat, type LibrarySort, type LibraryTab, type useLibraryFilters } from './useLibrary';
 
 const BUTTON = 'inline-flex items-center gap-1.5 h-9 px-3 rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] text-[length:var(--ui-text-sm)] font-medium text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)] disabled:opacity-50';
 
@@ -32,7 +34,7 @@ function useKinds(f: ReturnType<typeof useLibraryFilters>, notebooks: boolean, s
     const { t } = useTranslation();
     const kinds: Array<{ value: LibraryFormat; label: string }> = [
         { value: '', label: t('doc_redesign.filter.kind_all', 'All kinds') },
-        { value: 'page', label: t('doc_redesign.filter.kind_text', 'Text') },
+        { value: 'page', label: t('documents_library.kind.pages', 'Pages') },
         ...(spreadsheets ? [{ value: 'spreadsheet' as const, label: t('documents.sheet.type_filter', 'Spreadsheets') }] : []),
         { value: 'designed', label: t('doc_gallery.type_filter_customer', 'Customer documents') },
         { value: 'presentation', label: t('documents.library.type_presentations', 'Presentations') },
@@ -44,24 +46,11 @@ function useKinds(f: ReturnType<typeof useLibraryFilters>, notebooks: boolean, s
 /** The folder select's value for "not in a folder" (the filter's own value for it is ''). */
 const ROOT_FOLDER = 'root';
 
-/** A folder by its path, so two folders of one name in different places differ. */
-function folderPath(folder: Folder, folders: Folder[]): string {
-    const names = [folder.name];
-    const seen = new Set([folder.id]);
-    let parent = folders.find((x) => x.id === folder.parentId);
-    while (parent && !seen.has(parent.id)) {
-        names.unshift(parent.name);
-        seen.add(parent.id);
-        parent = folders.find((x) => x.id === parent?.parentId);
-    }
-    return names.join(' / ');
-}
-
 /** The folder as a choice of the toolbar: every folder, not in a folder, or all. */
 function FolderField({ f, folders }: { f: ReturnType<typeof useLibraryFilters>; folders: Folder[] }) {
     const { t } = useTranslation();
     const value = f.folderId === undefined ? '' : f.folderId === '' ? ROOT_FOLDER : f.folderId;
-    const options = folders.map((folder) => ({ id: folder.id, label: folderPath(folder, folders) })).sort((a, b) => a.label.localeCompare(b.label));
+    const options = folderOptions(folders);
     return (
         <Select value={value} aria-label={t('doc_library.folder_filter', 'Folder')}
             onChange={(e) => f.setFolderId(e.target.value === '' ? undefined : e.target.value === ROOT_FOLDER ? '' : e.target.value)}>
@@ -87,6 +76,16 @@ function CategoryField({ f, categories, idPrefix }: { f: ReturnType<typeof useLi
     );
 }
 
+/** One choice of the Filter panel under its own words; the field itself carries the name for a screen reader. */
+function Labelled({ label, children }: { label: string; children: React.ReactNode }) {
+    return (
+        <div className="flex flex-col gap-1 [&>*]:w-full">
+            <span aria-hidden="true" className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{label}</span>
+            {children}
+        </div>
+    );
+}
+
 /** Kind, Home, sort, category and (on the Templates tab) folder: in the row on a wide screen, in the Filter drawer on a phone. */
 function FilterFields({ f, tab, notebooks, spreadsheets, folders, categories, idPrefix, kindSelect = true }: { f: ReturnType<typeof useLibraryFilters>; tab: LibraryTab; notebooks: boolean; spreadsheets: boolean; folders?: Folder[]; categories?: string[]; idPrefix: string; /** The kind as a select (the phone's drawer); on a wide screen it is the row of type chips. */ kindSelect?: boolean }) {
     const { t } = useTranslation();
@@ -101,11 +100,11 @@ function FilterFields({ f, tab, notebooks, spreadsheets, folders, categories, id
         <>
             {documents && (
                 <>
-                    {kindSelect && <Select id={`${idPrefix}-kind`} value={formatApplies(f.format, f.kind, f.archived) ? f.format : ''} onChange={(e) => f.setFormat(e.target.value as LibraryFormat)}
+                    {kindSelect && <Labelled label={t('doc_redesign.filter.kind', 'Kind')}><Select id={`${idPrefix}-kind`} value={formatApplies(f.format, f.kind, f.archived) ? f.format : ''} onChange={(e) => f.setFormat(e.target.value as LibraryFormat)}
                         aria-label={t('doc_redesign.filter.kind', 'Kind')} data-testid={`${idPrefix}-kind`}>
                         {kinds.map((k) => <option key={k.value || 'all'} value={k.value}>{k.label}</option>)}
-                    </Select>}
-                    <Select value={home} onChange={(e) => onHome(e.target.value)} aria-label={t('doc_redesign.filter.home', 'Home')} data-testid={`${idPrefix}-home`}>
+                    </Select></Labelled>}
+                    <Labelled label={t('documents_library.filter.where', 'Where it lives')}><Select value={home} onChange={(e) => onHome(e.target.value)} aria-label={t('doc_redesign.filter.home', 'Home')} data-testid={`${idPrefix}-home`}>
                         <option value="">{t('doc_gallery.visibility_all', 'Private and shared')}</option>
                         <option value="private">{t('documents.library.visibility_private', 'Private')}</option>
                         {/* The server's "team" is every shared document: with some people or with everyone. */}
@@ -113,15 +112,17 @@ function FilterFields({ f, tab, notebooks, spreadsheets, folders, categories, id
                         <option value="restricted">{t('doc_followups.visibility_restricted', 'Shared with people')}</option>
                         <option value="organisation">{t('doc_followups.visibility_organisation', 'Whole organisation')}</option>
                         <option value={ARCHIVED_HOME}>{t('documents.library.archived', 'Archived')}</option>
-                    </Select>
-                    <Select value={f.sort} onChange={(e) => f.setSort(e.target.value as 'updated' | 'name')} aria-label={t('documents.library.sort', 'Sort')}>
-                        <option value="updated">{t('documents.library.sort_updated', 'Recently updated')}</option>
+                    </Select></Labelled>
+                    <Labelled label={t('documents.library.sort', 'Sort')}><Select value={f.sort} onChange={(e) => f.setSort(e.target.value as LibrarySort)} aria-label={t('documents.library.sort', 'Sort')}>
+                        <option value="updated">{t('documents_library.sort.updated', 'Changed last')}</option>
+                        <option value="oldest">{t('documents_library.sort.oldest', 'Changed longest ago')}</option>
+                        <option value="created">{t('documents_library.sort.created', 'Newest')}</option>
                         <option value="name">{t('documents.library.sort_name', 'Name')}</option>
-                    </Select>
+                    </Select></Labelled>
                 </>
             )}
-            <CategoryField f={f} categories={categories || []} idPrefix={idPrefix} />
-            {!!folders?.length && <FolderField f={f} folders={folders} />}
+            <Labelled label={t('documents.library.category', 'Category')}><CategoryField f={f} categories={categories || []} idPrefix={idPrefix} /></Labelled>
+            {!!folders?.length && <Labelled label={t('doc_library.folder_filter', 'Folder')}><FolderField f={f} folders={folders} /></Labelled>}
         </>
     );
 }
@@ -144,7 +145,7 @@ function TypeChips({ f, notebooks, spreadsheets }: { f: ReturnType<typeof useLib
     const kinds = useKinds(f, notebooks, spreadsheets);
     const current = formatApplies(f.format, f.kind, f.archived) ? f.format : '';
     return (
-        <div role="group" aria-label={t('doc_redesign.filter.kind', 'Kind')} className="hidden min-w-0 flex-1 flex-wrap items-center gap-1 sm:flex" data-testid="documents-type-chips">
+        <div role="group" aria-label={t('doc_redesign.filter.kind', 'Kind')} className="hidden min-w-0 flex-1 items-center gap-1 @[1080px]:flex" data-testid="documents-type-chips">
             {kinds.map((k) => {
                 const look = formatLook(k.value);
                 const Icon = look?.icon;
@@ -162,6 +163,20 @@ function TypeChips({ f, notebooks, spreadsheets }: { f: ReturnType<typeof useLib
     );
 }
 
+/** The kinds as one select, where the row of chips does not fit on one line. */
+function TypeSelect({ f, notebooks, spreadsheets }: { f: ReturnType<typeof useLibraryFilters>; notebooks: boolean; spreadsheets: boolean }) {
+    const { t } = useTranslation();
+    const kinds = useKinds(f, notebooks, spreadsheets);
+    return (
+        <div className="hidden min-w-0 flex-1 sm:flex @[1080px]:hidden">
+            <Select value={formatApplies(f.format, f.kind, f.archived) ? f.format : ''} onChange={(e) => f.setFormat(e.target.value as LibraryFormat)}
+                aria-label={t('documents_library.kind.choose', 'Kind of document')} data-testid="documents-type-select" className="h-8">
+                {kinds.map((k) => <option key={k.value || 'all'} value={k.value}>{k.label}</option>)}
+            </Select>
+        </div>
+    );
+}
+
 type ToolbarFilters = ReturnType<typeof useLibraryFilters>;
 
 /** On the Templates tab: whole templates, or text blocks (the pieces reused inside documents and templates). */
@@ -172,7 +187,7 @@ function TemplateKindChips({ f }: { f: ToolbarFilters }) {
         { kind: 'section' as const, label: t('doc_redesign.text_blocks', 'Text blocks') },
     ];
     // Another kind is another list: the folder and category of the one do not carry over.
-    const choose = (kind: 'template' | 'section') => { f.setFolderId(undefined); f.setCategory(''); f.setKind(kind); };
+    const choose = (kind: 'template' | 'section') => { f.setCategory(''); f.setPlace({ kind, folderId: undefined }); };
     return (
         <div role="group" aria-label={t('doc_library.template_kind', 'Templates or text blocks')} className="flex min-w-0 flex-1 flex-wrap items-center gap-1" data-testid="documents-template-kinds">
             {kinds.map(({ kind, label }) => <FilterChip key={kind} label={label} selected={f.kind === kind} onChange={() => choose(kind)} />)}
@@ -242,16 +257,21 @@ export function LibraryToolbar({ f, tab, notebooks, spreadsheets, folders, categ
 }) {
     const { t } = useTranslation();
     return (
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-2" data-testid="documents-toolbar">
+        <div className="@container w-full min-w-0"><div className="flex w-full min-w-0 items-center gap-2" data-testid="documents-toolbar">
             <SearchField value={f.query} onChange={f.setQuery} label={t('find.filter.documents', 'Filter documents')}
                 placeholder={t('doc_redesign.filter.placeholder', 'Filter by title…')} wrapperClassName="min-w-0 flex-1 sm:w-[200px] sm:flex-none" />
-            {tab === 'documents' ? <TypeChips f={f} notebooks={notebooks} spreadsheets={spreadsheets} /> : <TemplateKindChips f={f} />}
+            {tab === 'documents' ? (
+                <>
+                    <TypeChips f={f} notebooks={notebooks} spreadsheets={spreadsheets} />
+                    <TypeSelect f={f} notebooks={notebooks} spreadsheets={spreadsheets} />
+                </>
+            ) : <TemplateKindChips f={f} />}
             <FilterButton f={f} tab={tab} notebooks={notebooks} spreadsheets={spreadsheets} folders={folders} categories={categories} />
             {layout && onLayout && (
                 <SegmentedControl iconOnly className="hidden shrink-0 sm:inline-flex" label={t('doc_library.layout', 'Show as')} value={layout} onChange={onLayout}
                     options={[{ id: 'grid', label: t('doc_library.layout_grid', 'Cards'), icon: LayoutGrid }, { id: 'list', label: t('doc_library.layout_list', 'List'), icon: List }]} />
             )}
-        </div>
+        </div></div>
     );
 }
 
@@ -278,8 +298,10 @@ function ClearCategories({ count, busy, onClear }: { count: number; busy: boolea
     );
 }
 
-export function BulkBar({ count, folders, busy, onMove, onAddCategories, onClearCategories, onClear }: {
+export function BulkBar({ count, folders, busy, onMove, onArchive, onAddCategories, onClearCategories, onClear }: {
     count: number; folders: Folder[]; busy: boolean;
+    /** Archives every selected document. */
+    onArchive: () => void;
     onMove: (folderId: string | null) => void;
     /** Adds to each document's own categories; never replaces them. */
     onAddCategories: (categories: string[]) => void;
@@ -296,11 +318,12 @@ export function BulkBar({ count, folders, busy, onMove, onAddCategories, onClear
             <Select value="" disabled={busy} aria-label={t('documents.library.move', 'Move to folder')} onChange={(e) => { if (e.target.value) onMove(e.target.value === 'root' ? null : e.target.value); }}>
                 <option value="">{t('documents.library.move_to', 'Move to…')}</option>
                 <option value="root">{t('documents.library.root', 'Not in a folder')}</option>
-                {folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+                {folderOptions(folders).map((folder) => <option key={folder.id} value={folder.id}>{folder.label}</option>)}
             </Select>
             <input className={`${FIELD} w-56`} value={categories} onChange={(e) => setCategories(e.target.value)} placeholder={t('documents.library.categories_placeholder', 'Categories, separated by commas')} aria-label={t('documents.library.categories', 'Categories')} />
             <button type="button" className={BUTTON} disabled={busy || !added.length} onClick={() => { onAddCategories(added); setCategories(''); }}>{t('doc_gallery.add_categories', 'Add categories')}</button>
             <ClearCategories count={count} busy={busy} onClear={onClearCategories} />
+            <button type="button" className={BUTTON} disabled={busy} onClick={onArchive}>{t('documents.library.archive_confirm', 'Archive')}</button>
             <button type="button" className="text-xs underline ml-auto text-[var(--text-secondary)]" onClick={onClear}>{t('documents.library.clear_selection', 'Clear selection')}</button>
         </div>
     );

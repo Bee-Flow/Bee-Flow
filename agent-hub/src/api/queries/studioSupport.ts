@@ -3,6 +3,7 @@
 // as an exception, exactly like the effects they replace.
 
 import { keepPreviousData, useInfiniteQuery, type InfiniteData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMayListAgents } from '@/authedApp/useMayListAgents';
 import { API_BASE, authFetch } from '../../utils/helpers';
 
 const supportKeys = {
@@ -39,7 +40,7 @@ const field = <T>(body: unknown, name: string): T[] => {
 const NONE: never[] = [];
 
 export function useSupportAgents<T>(): T[] {
-    return useSoftRead<T[]>(supportKeys.soft('agents'), `${API_BASE}/agents/all`, asArray<T>, NONE);
+    return useSoftRead<T[]>(supportKeys.soft('agents'), `${API_BASE}/agents/all`, asArray<T>, NONE, useMayListAgents());
 }
 
 export function useSupportKbs<T>(): T[] {

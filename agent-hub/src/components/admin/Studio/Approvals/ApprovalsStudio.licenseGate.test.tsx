@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ReactNode, ComponentProps } from 'react';
 import { partial } from '@/test/mocks';
@@ -55,6 +55,12 @@ describe('ApprovalsStudio licence gate', () => {
         render(<ApprovalsStudio user={partial<ComponentProps<typeof ApprovalsStudio>['user']>({ id: 'u1' })} />);
         expect(screen.queryByTestId('upgrade-prompt')).toBeNull();
         expect(screen.getByTestId('approvals-search')).toBeTruthy();
+    });
+
+    it('has the product\'s page header, as every other page', () => {
+        granted.add('approvals');
+        render(<ApprovalsStudio user={partial<ComponentProps<typeof ApprovalsStudio>['user']>({ id: 'u1' })} />);
+        expect(within(screen.getByTestId('page-header')).getByRole('heading', { level: 1, name: 'Approvals' })).toBeTruthy();
     });
 
     it('DRAIN EXEMPTION: a deep link to one approval opens WITHOUT the capability', () => {

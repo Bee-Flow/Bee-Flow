@@ -57,6 +57,8 @@ No request schema.
 | `timezone` | string or null |  |  |
 | `reasoningEffort` | string or null |  |  |
 | `webSearchEnabled` | boolean or null |  |  |
+| `browseWebEnabled` | boolean or null |  |  |
+| `createImage` | boolean or null |  |  |
 | `memoryWriteEnabled` | boolean or null |  |  |
 | `memoryReadEnabled` | boolean or null |  |  |
 | `disabledMedia` | object or null |  |  |
@@ -103,6 +105,8 @@ No request schema.
 | `timezone` | string or null |  |  |
 | `reasoningEffort` | string or null |  |  |
 | `webSearchEnabled` | boolean or null |  |  |
+| `browseWebEnabled` | boolean or null |  |  |
+| `createImage` | boolean or null |  |  |
 | `memoryWriteEnabled` | boolean or null |  |  |
 | `memoryReadEnabled` | boolean or null |  |  |
 | `disabledMedia` | object or null |  |  |
@@ -166,6 +170,8 @@ No request schema.
 | `timezone` | string or null |  |  |
 | `reasoningEffort` | string or null |  |  |
 | `webSearchEnabled` | boolean or null |  |  |
+| `browseWebEnabled` | boolean or null |  |  |
+| `createImage` | boolean or null |  |  |
 | `memoryWriteEnabled` | boolean or null |  |  |
 | `memoryReadEnabled` | boolean or null |  |  |
 | `disabledMedia` | object or null |  |  |
@@ -1430,6 +1436,7 @@ No request schema.
 | `lastUsedChat` | object |  | no other keys |
 | `lastUsedChat.mode` | one of `"direct-chat"`, `"agent"` | yes |  |
 | `lastUsedChat.agentId` | string or null |  |  |
+| `menuPins` | array of one of `"meetings"`, `"apps"`, `"forms"`, `"webpages"`, `"approvals"`, `"learning"` |  | max items 6 |
 | `learningProgress` | object or null |  |  |
 | `learningProgressReset` | boolean |  |  |
 | `learningPath` | one of `"everyday"`, `"builder"`, `"admin"`, `"skipped"`, `""` |  |  |

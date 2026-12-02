@@ -7,6 +7,8 @@ export interface LessonUser extends PermissionUser {
     orgRole?: string | null;
     organizationId?: string | number | null;
     orgId?: string | number | null;
+    /** Simple mode: the person chose the plain interface, which has no Studio. */
+    simpleMode?: boolean;
 }
 
 /** License feature probe; undefined where no license provider exists (feature gates then pass). */
@@ -104,6 +106,12 @@ export interface LessonStep {
     navigateTo?: string;
     optional?: boolean;
     requiresStudio?: boolean;
+    /** Only for someone who may make agents (create_agents or manage_agents). */
+    requiresAgentBuild?: boolean;
+    /** Only where the organisation has this capability. */
+    requiresFeature?: string;
+    /** Only where the organisation does NOT have this capability (the other half of a pair). */
+    unlessFeature?: string;
     requiresAgentCreated?: boolean;
     ensureSidebarOpen?: boolean;
     timeoutMs?: number;
@@ -293,6 +301,8 @@ export interface SurfaceGate {
 
 export interface TourAnchor {
     selector: string;
+    /** Used when nothing on screen carries the selector. */
+    elsewhere?: string;
     owner: string;
     reveal: { sidebar?: boolean; designerSection?: string };
     ephemeral?: boolean;

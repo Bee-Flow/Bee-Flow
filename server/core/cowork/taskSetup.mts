@@ -16,10 +16,10 @@
 import type { SendsTo, SetupCause, TaskSetup } from '../../stores/coworkSetup.mts';
 import { isAiUnavailable } from './aiUnavailable.mts';
 
-interface SetupItem { planId?: string | null; planAutomationId?: string | null; setup?: Pick<TaskSetup, 'steps' | 'cause' | 'since'> | null }
+interface SetupItem { planId?: string | null; planAutomationId?: string | null; setup?: Pick<TaskSetup, 'steps' | 'cause' | 'since'> | null; planJob?: { status: string } | null }
 
-/** A set-up that neither ended nor failed after this long was cut off (the server stopped, the request was lost). */
-export const SETUP_GRACE_MS = 240_000;
+/** A task that was made to get steps, and whose making was never started (the request was lost), after this long: the making is a job from its first moment, so it is only the way of the second request. */
+export const SETUP_GRACE_MS = 20_000;
 
 /** The most addresses one task sends to, and the longest one. */
 export const MAX_RECIPIENTS = 20;
@@ -38,8 +38,9 @@ export function heldForSetup(item: SetupItem): boolean {
 export function setupProblemOf(item: SetupItem, now: Date = new Date()): SetupCause | null {
     if (!heldForSetup(item) || item.planAutomationId) return null;
     if (item.setup?.steps === 'failed') return item.setup.cause ?? 'failed';
+    if (item.planJob?.status === 'running') return null;
     const since = Date.parse(item.setup?.since ?? '');
-    return Number.isFinite(since) && now.getTime() - since < SETUP_GRACE_MS ? null : 'left';
+    return Number.isFinite(since) && now.getTime() - since < SETUP_GRACE_MS ? null : 'interrupted';
 }
 
 /** An e-mail address, by plain string checks (never a pattern on text a person typed): one @, a dotted host, no blanks. */
@@ -96,11 +97,11 @@ const CAUSE_OF_CODE: Readonly<Record<string, SetupCause>> = {
     cowork_budget_used: 'budget',
 };
 
-/** The class of what ended a set-up: the planner's own refusals by their code, a caller that left, else just "failed". */
-export function causeOf(err: unknown, left = false): SetupCause {
-    if (left) return 'left';
+/** The class of what ended a set-up: the planner's own refusals by their code, its owner's stop, else just "failed". */
+export function causeOf(err: unknown, stopped = false): SetupCause {
+    if (stopped) return 'stopped';
     const e = (err && typeof err === 'object' ? err : {}) as { code?: unknown; status?: unknown; name?: unknown };
-    if (e.name === 'AbortError') return 'left';
+    if (e.name === 'AbortError') return 'stopped';
     const known = typeof e.code === 'string' ? CAUSE_OF_CODE[e.code] : undefined;
     if (known) return known;
     // No model or provider for it: the same class as no model at all, which asks the administrator.

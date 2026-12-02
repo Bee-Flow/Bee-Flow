@@ -93,8 +93,8 @@ describe('StudioSectionHeader — the responsive fold stays wired', () => {
         expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
         expect(src).not.toMatch(/background:\s*'var\(--text-primary\)'/);
         // The recipe callers must use for a filled primary action.
-        expect(src).toMatch(/background: 'var\(--accent-primary\)'/);
-        expect(src).toMatch(/color: 'var\(--accent-primary-fg\)'/);
+        expect(src).toMatch(/background: 'var\(--button-primary-bg\)'/);
+        expect(src).toMatch(/color: 'var\(--button-primary-fg\)'/);
         expect(src).not.toMatch(/window\.(confirm|alert)/);
     });
 });

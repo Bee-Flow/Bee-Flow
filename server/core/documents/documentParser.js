@@ -51,16 +51,42 @@ async function parseDocument(buffer, mimeType, filename, options = {}) {
 }
 
 /**
+ * A Word or PDF file as the body of a page (./filePage.mts), read and measured
+ * in a worker like any other parse: what comes back is within `maxBytes` and
+ * safe to hand to an HTML parser. A parse that is cut off is an unreadable file.
+ *
+ * @param {Buffer} buffer
+ * @param {string} mimeType
+ * @param {string} filename
+ * @param {{ maxBytes: number }} limits
+ * @returns {Promise<import('./filePage.mts').FilePage>}
+ */
+async function parseAsPage(buffer, mimeType, filename, { maxBytes }) {
+    const { parseTimeoutMs, parseInWorker } = require('./documentParsePool');
+    const options = { page: { maxBytes } };
+    try {
+        return JSON.parse(await (parseTimeoutMs() === 0 ? parseInProcess(buffer, mimeType, filename, options) : parseInWorker({ buffer, mimeType, filename, options })));
+    } catch (err) {
+        log.error(`[DocumentParser] Could not read "${log.nameForLog(filename)}" as a page:`, /** @type {Error} */ (err).message);
+        return { problem: 'unreadable' };
+    }
+}
+
+/**
  * The parsers themselves, on the calling thread. parseDocument runs this in a
  * worker; the worker (./documentParseWorker.js) calls it directly.
  * @param {Buffer} buffer
  * @param {string} mimeType
  * @param {string} filename
- * @param {{ returnHtml?: boolean }} [options]
+ * @param {{ returnHtml?: boolean, page?: { maxBytes: number } }} [options]
  * @returns {Promise<string>}
  */
 async function parseInProcess(buffer, mimeType, filename, options = {}) {
     const type = (mimeType || '').toLowerCase();
+    if (options.page) {
+        const word = type !== 'application/pdf';
+        return JSON.stringify(await require('./filePage.mts').fileAsPage(buffer, filename, word, options.page.maxBytes));
+    }
 
     // ── DOCX ──
     if (
@@ -298,6 +324,7 @@ function isSupportedDocument(mimeType, filename) {
 
 module.exports = {
     parseDocument,
+    parseAsPage,
     parseInProcess,
     isSupportedDocument,
 };

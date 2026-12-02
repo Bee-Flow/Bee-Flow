@@ -1,3 +1,5 @@
+import { intlLocale } from '@/hooks/useLocaleFormat';
+
 /**
  * Dates on the meeting screens in the interface's own format: "27 Nov" in a
  * list (the year only when it is not this one), "27 Nov 2026" on the meeting
@@ -9,7 +11,7 @@ export function meetingDate(value: unknown, locale: string | undefined, withYear
     if (Number.isNaN(d.getTime())) return '';
     const year = withYear === 'always' || d.getFullYear() !== new Date().getFullYear();
     try {
-        return new Intl.DateTimeFormat(locale || undefined, year ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' }).format(d);
+        return new Intl.DateTimeFormat(intlLocale(locale), year ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' }).format(d);
     } catch {
         return d.toDateString();
     }

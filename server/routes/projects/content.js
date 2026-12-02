@@ -71,6 +71,7 @@ const { bestEffort } = require('../../utils/bestEffort');
  *   membership?: typeof import('../../projects/membership'), // projects/membership surface ({ isAllowedIn })
  *   changeFeed?: typeof import('../../core/projectContent/changeFeed'), // core/projectContent/changeFeed surface ({ recordItemCreated })
  *   projectOrg?: typeof import('../../projects/projectOrg'), // projects/projectOrg surface
+ *   untouched?: typeof import('../../usecases/untouchedDocument.mts').findUntouched, // the creator's own untouched document in this place
  *   createLimiter?: import('express').RequestHandler, // rate-limit middleware for the two creates
  *   requireNotebooks?: import('express').RequestHandler }} [deps]  requireNotebooks: the notebooks gates (notebookGate.makeNotebookGate())
  */
@@ -87,6 +88,7 @@ function makeContentRouter(deps = {}) {
     const starters = (/** @type {string | undefined} */ locale) => (deps.starters || require('../../core/documents/documentStarters').starters)(locale);
     const membership = () => deps.membership || require('../../projects/membership');
     const orgOf = () => deps.projectOrg || require('../../projects/projectOrg');
+    const untouched = () => deps.untouched || require('../../usecases/untouchedDocument.mts').findUntouched;
     const changeFeed = () => deps.changeFeed || require('../../core/projectContent/changeFeed');
 
     // Creating is cheap per call but not free (a document composes its house
@@ -167,7 +169,7 @@ function makeContentRouter(deps = {}) {
 
     router.post('/:id/documents', requireRole('editor'), createLimiter, validate({ body: S.NewDocumentBody }), async (/** @type {import('express').Request<{ id: string }>} */ req, res) => {
         const userId = userIdOf(req);
-        const { name, docType, starterId, templateId, locale } = req.body;
+        const { name, docType, starterId, templateId, locale, reuseBlank } = req.body;
         const isSheet = docType === 'spreadsheet';
         if (templateId && starterId) throw badRequest('bad_request', 'Pass either templateId or starterId, not both.');
         if (isSheet && (templateId || starterId)) throw badRequest('bad_request', 'A spreadsheet cannot be made from a template or a starter.');
@@ -183,6 +185,11 @@ function makeContentRouter(deps = {}) {
         // sharing are the library's business, not the project's.
         // loadTarget has checked the creator belongs to the project's organisation.
         const base = { userId, name, kind: 'document', visibility: 'private', projectId: project.id, projectOrgChecked: true };
+        // "New page" again, while the one started before is still empty: that one, not a second "Untitled page".
+        if (reuseBlank && !starterId && !templateId) {
+            const blank = await untouched()(base, docType);
+            if (blank) return void res.status(200).json({ document: blank });
+        }
 
         let document;
         if (isSheet) {

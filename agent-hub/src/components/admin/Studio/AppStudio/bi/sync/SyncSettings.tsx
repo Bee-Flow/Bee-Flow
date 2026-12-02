@@ -133,19 +133,36 @@ function lastRunText(saved: boolean | undefined, status: SyncStatus | null, t: R
         : t('studio_apps_bi.sync.last_refreshed', 'Last refreshed {when}.', { when: relative(status.lastRunAt, t) });
 }
 
+/** What a mailbox's file import did in this refresh, and why a file was skipped. */
+function FileImportOutcome({ result }: { result: NonNullable<RunResult['fileImport']> }) {
+    const { t } = useTranslation();
+    if (!result.files) return null;
+    return (
+        <div className="flex flex-col gap-0.5 text-xs text-[var(--text-secondary)]">
+            <span>{t('studio_mail_import.refresh_files', 'Attached files: {imported} of {files} imported ({rows} rows).', { imported: result.imported, files: result.files, rows: result.rows })}</span>
+            {(result.problems || []).map((p, i) => (
+                <span key={`${p.file}-${i}`} className="text-[var(--warning)]">{t('studio_mail_import.refresh_problem', '{file}: {message}', { file: p.file, message: p.message })}</span>
+            ))}
+        </div>
+    );
+}
+
 function RunOutcome({ runResult }: { runResult: RunResult }) {
     const { t } = useTranslation();
     return (
-        <p className="flex items-start gap-1.5 text-xs [color:#10b981]!">
-            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>
-                {runResult.alreadyRunning
-                    ? t('studio_apps_bi.sync.already_running', 'A refresh was already running — it will finish shortly.')
-                    : (runResult.skipped
-                        ? t('studio_apps_bi.sync.done_skipped', 'Done — {inserted} added, {updated} updated, {skipped} unchanged.', { inserted: runResult.inserted, updated: runResult.updated, skipped: runResult.skipped })
-                        : t('studio_apps_bi.sync.done', 'Done — {inserted} added, {updated} updated.', { inserted: runResult.inserted, updated: runResult.updated }))}
-            </span>
-        </p>
+        <>
+            <p className="flex items-start gap-1.5 text-xs [color:#10b981]!">
+                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                    {runResult.alreadyRunning
+                        ? t('studio_apps_bi.sync.already_running', 'A refresh was already running — it will finish shortly.')
+                        : (runResult.skipped
+                            ? t('studio_apps_bi.sync.done_skipped', 'Done — {inserted} added, {updated} updated, {skipped} unchanged.', { inserted: runResult.inserted, updated: runResult.updated, skipped: runResult.skipped })
+                            : t('studio_apps_bi.sync.done', 'Done — {inserted} added, {updated} updated.', { inserted: runResult.inserted, updated: runResult.updated }))}
+                </span>
+            </p>
+            {runResult.fileImport ? <FileImportOutcome result={runResult.fileImport} /> : null}
+        </>
     );
 }
 

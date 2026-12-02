@@ -2,10 +2,13 @@ import { CheckCircle2, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { postConnector } from '@/api/connectorHttp';
 import { TextField } from './ConnectorFields';
+import MailboxFileImportFields from './MailboxFileImportFields';
 import MailboxHookFields from './MailboxHookFields';
 import MailboxRetention from './MailboxRetention';
 import type { ModelTable } from '../../tables/tablesManagerModel';
 import type { HookAction } from './mailboxHook';
+import { providerOptions } from './mailboxFileImport';
+import type { MailAccounts } from './mailboxFileImport';
 import { INPUT, LABEL, mailboxProviderFields } from './connectorModel';
 import type { Connector } from './connectorModel';
 import useTranslation from '@/hooks/useTranslation';
@@ -71,7 +74,7 @@ function VerifyAccess({ connector, disabled, state }: { connector: Connector; di
     );
 }
 
-interface MailboxFieldsProps {
+export interface MailboxFieldsProps {
     connector: Connector;
     setOpt: SetOpt;
     /** Several keys in one edit; `undefined` removes a key. */
@@ -81,16 +84,48 @@ interface MailboxFieldsProps {
     saved?: boolean;
     /** The app's actions, for the "when new mail arrives" picker. */
     actions?: Record<string, HookAction> | null;
-    /** The app's tables, for the retention date column. */
+    /** The app's tables, for the retention date column and the file import. */
     tables?: ModelTable[];
+    /** The mail accounts the person may be shown (useAvailableProviders); null lists none but the stored one. */
+    mailAccounts?: MailAccounts | null;
+}
+
+const PROVIDER_LABEL: Readonly<Record<string, string>> = Object.freeze({ gmail: 'Gmail', outlook: 'Outlook' });
+
+/** "Uses the … account": the account the connector reads, or no name at all before one is chosen. */
+function accountSentence(provider: string | undefined, t: ReturnType<typeof useTranslation>['t']): string {
+    if (provider === 'gmail' || provider === 'outlook') {
+        return t('studio_apps_bi.connectors.mailbox_uses_account', 'Uses the {provider} account you signed in to Bee Flow with — there is no separate sign-in here.', { provider: provider === 'gmail' ? 'Google' : 'Microsoft' });
+    }
+    return t('studio_mail_import.uses_signed_in_account', 'Uses the account you signed in to Bee Flow with — there is no separate sign-in here.');
+}
+
+/** The mail provider: only the accounts the person has, and the one the connector already reads. */
+function ProviderSelect({ connector, patch, disabled, mailAccounts }: { connector: Connector; patch: MailboxFieldsProps['patch']; disabled?: boolean; mailAccounts: MailAccounts | null }) {
+    const { t } = useTranslation();
+    return (
+        <label className="flex flex-col gap-1">
+            <span className={LABEL}>{t('studio_apps_bi.connectors.mail_provider', 'Mail provider')}</span>
+            <select
+                className={INPUT}
+                value={connector.provider || ''}
+                onChange={(e) => { const provider = e.target.value || undefined; patch({ provider, ...mailboxProviderFields(provider) }); }}
+                disabled={disabled}
+                aria-label={t('studio_apps_bi.connectors.mail_provider', 'Mail provider')}
+            >
+                <option value="">{t('studio_apps_bi.connectors.choose', 'Choose…')}</option>
+                {providerOptions(mailAccounts, connector.provider).map((p) => <option key={p} value={p}>{PROVIDER_LABEL[p]}</option>)}
+            </select>
+        </label>
+    );
 }
 
 /**
  * Mailbox settings.
  *
  * The point this panel has to make, because it is the thing people ask about:
- * there is NO separate sign-in here. It reads mail with the Google or Microsoft
- * account you already used to sign in to Bee Flow.
+ * there is NO separate sign-in here. It reads mail with the account you already
+ * used to sign in to Bee Flow, and it names only the accounts the person has.
  *
  * "Shared" means different things per provider and we say so out loud rather
  * than letting someone discover it at send time: Outlook can open a real shared
@@ -98,7 +133,7 @@ interface MailboxFieldsProps {
  * else's mailbox at all, so there it means mail delivered to a team address
  * inside your own.
  */
-export default function MailboxFields({ connector, setOpt, patch, disabled, appId, saved, actions, tables = [] }: MailboxFieldsProps) {
+export default function MailboxFields({ connector, setOpt, patch, disabled, appId, saved, actions, tables = [], mailAccounts = null }: MailboxFieldsProps) {
     const { t } = useTranslation();
     const shared = connector.mode === 'shared';
     const isGmail = connector.provider === 'gmail';
@@ -107,20 +142,7 @@ export default function MailboxFields({ connector, setOpt, patch, disabled, appI
     return (
         <div className="flex flex-col gap-3">
             <div className="grid grid-cols-2 gap-2">
-                <label className="flex flex-col gap-1">
-                    <span className={LABEL}>{t('studio_apps_bi.connectors.mail_provider', 'Mail provider')}</span>
-                    <select
-                        className={INPUT}
-                        value={connector.provider || ''}
-                        onChange={(e) => { const provider = e.target.value || undefined; patch({ provider, ...mailboxProviderFields(provider) }); }}
-                        disabled={disabled}
-                        aria-label={t('studio_apps_bi.connectors.mail_provider', 'Mail provider')}
-                    >
-                        <option value="">{t('studio_apps_bi.connectors.choose', 'Choose…')}</option>
-                        <option value="gmail">Gmail</option>
-                        <option value="outlook">Outlook</option>
-                    </select>
-                </label>
+                <ProviderSelect connector={connector} patch={patch} disabled={disabled} mailAccounts={mailAccounts} />
                 <label className="flex flex-col gap-1">
                     <span className={LABEL}>{t('studio_apps_bi.connectors.which_mailbox', 'Which mailbox')}</span>
                     <select
@@ -137,7 +159,7 @@ export default function MailboxFields({ connector, setOpt, patch, disabled, appI
             </div>
 
             <p className="-mt-1 text-xs text-[var(--text-tertiary)]">
-                {t('studio_apps_bi.connectors.mailbox_uses_account', 'Uses the {provider} account you signed in to Bee Flow with — there is no separate sign-in here.', { provider: isGmail ? 'Google' : connector.provider === 'outlook' ? 'Microsoft' : t('studio_apps_bi.connectors.google_or_microsoft', 'Google or Microsoft') })}
+                {accountSentence(connector.provider, t)}
             </p>
 
             {shared ? (
@@ -180,6 +202,8 @@ export default function MailboxFields({ connector, setOpt, patch, disabled, appI
             <MailboxHookFields connector={connector} actions={actions} patch={patch} disabled={disabled} />
 
             <MailboxRetention connector={connector} tables={tables} patch={patch} disabled={disabled} />
+
+            <MailboxFileImportFields connector={connector} tables={tables} patch={patch} disabled={disabled} appId={appId} saved={saved} />
 
             {saved ? <VerifyAccess connector={connector} disabled={disabled} state={verifyState} /> : null}
         </div>

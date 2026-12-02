@@ -316,12 +316,13 @@ describe('OnboardingTour: spotlight and placement', () => {
         expect(dialog).toHaveStyle({ top: '279px', left: '342px' });
     });
 
-    it('skips an optional step whose target never shows', async () => {
-        resolveLessonSteps.mockReturnValue([step('a', { target: sel('missing'), timeoutMs: 80, optional: true }), step('b')]);
+    it('skips an optional step whose target never shows, and stops counting it', async () => {
+        resolveLessonSteps.mockReturnValue([step('a', { target: sel('missing'), timeoutMs: 80, optional: true }), step('b'), step('c')]);
         renderTour();
         startTour();
         await screen.findByRole('dialog');
         await waitFor(() => expect(screen.getByText('Body b')).toBeInTheDocument());
+        expect(screen.getByText('Step 1 of 2')).toBeInTheDocument();
     });
 
     it('follows the target when the window scrolls', async () => {
@@ -371,7 +372,16 @@ describe('OnboardingTour: step set-up', () => {
         startTour();
         await screen.findByRole('dialog');
         await waitFor(() => expect(screen.getByText('Body b')).toBeInTheDocument());
-        expect(screen.getByText('Step 2 of 2')).toBeInTheDocument();
+        // The skipped step is no longer part of the tour: the count covers only what this person gets.
+        expect(screen.getByText('Step 1 of 1')).toBeInTheDocument();
+    });
+
+    it('leaves out a step this person cannot reach before it starts, and counts only the rest', async () => {
+        resolveLessonSteps.mockReturnValue([step('a'), step('b', { requiresStudio: true }), step('c', { requiresAgentBuild: true }), step('d')]);
+        renderTour();
+        startTour();
+        await screen.findByRole('dialog');
+        expect(screen.getByText('Step 1 of 2')).toBeInTheDocument();
     });
 });
 

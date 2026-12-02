@@ -25,6 +25,8 @@ export interface ComposerOrgSettings {
     /** The user's image limits and what is used; null without a limit. */
     imageQuota: ImageQuota | null;
     hasElevenLabsKey: boolean;
+    /** The server can open a browser (browse_web); whether the organisation allows it is `orgEnabledIntegrations`. */
+    hasBrowser: boolean;
     disableSearchOnUpload: boolean;
     searchProvider: string;
 }
@@ -38,6 +40,7 @@ const DEFAULTS: ComposerOrgSettings = {
     imageModels: null,
     imageQuota: null,
     hasElevenLabsKey: false,
+    hasBrowser: false,
     disableSearchOnUpload: false,
     searchProvider: 'agent-search',
 };
@@ -69,6 +72,7 @@ export function useComposerOrgSettings(): ComposerOrgSettings {
                     imageModels: toImageModels(d.imageModels),
                     imageQuota: toImageQuota(d.imageQuota),
                     hasElevenLabsKey: d.hasElevenLabsKey !== undefined ? d.hasElevenLabsKey : DEFAULTS.hasElevenLabsKey,
+                    hasBrowser: !!d.hasBrowser,
                     disableSearchOnUpload: !!d.disableSearchOnUpload,
                     searchProvider: d.searchProvider || DEFAULTS.searchProvider,
                 };

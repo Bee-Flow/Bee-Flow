@@ -70,6 +70,8 @@ describe('chat signals: who can send the marker', () => {
             // The builder's test chat (Test tab): an ephemeral test turn, passes no marker getter.
             'components/agents/AgentWizard/builderSplit/BuilderTabPanels.tsx',
             'pages/TemplatesPage.tsx',
+            // Ask Bee beside an open document: shows no notice, passes no marker getter.
+            'pages/documents/editor/useDocumentChat.ts',
             'pages/documents/notebook/detail/useNotebookChat.ts',
             'pages/meeting-notes/detail/AssistantSidebar.tsx',
             'pages/webpages/hooks/useWebpageChat.ts',

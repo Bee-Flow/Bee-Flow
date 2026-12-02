@@ -14,7 +14,7 @@ const app = express();
 app.use(express.json());
 app.use((req, res, next) => { req.session = { user: { id: req.headers['x-user'] || 'editor' } }; next(); });
 const box = { sealContent: (a,b,s) => Buffer.from(s).toString('base64'), openContent: (a,b,s) => Buffer.from(s,'base64').toString(), sealTitle: (id,s) => `encrypted:${s}` };
-app.use('/api/projects', makeBoardRouter({ boards, crypto: { forProject: async () => box }, emit: async () => {}, audit: async () => {}, getProject: async id => ['p1','p2'].includes(id) ? { id } : null, requireProjectRole: fakeRequireProjectRole({ p1: { editor: 'editor', viewer: 'viewer' }, p2: { editor: 'editor' } }) }));
+app.use('/api/projects', makeBoardRouter({ boards, crypto: { forProject: async () => box }, emit: async () => {}, audit: async () => {}, listAudience: async p => (p.id === 'p2' ? ['editor'] : ['editor', 'viewer']), getProject: async id => ['p1','p2'].includes(id) ? { id } : null, requireProjectRole: fakeRequireProjectRole({ p1: { editor: 'editor', viewer: 'viewer' }, p2: { editor: 'editor' } }) }));
 app.use(terminalErrorHandler);
 let server;
 before(async () => { await createProjectScopedSchema(pg, DDL + ';' + TASK_DDL); server = app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening',r)); });
@@ -55,6 +55,13 @@ test('quick add and moves atomically preserve column, position, semantic status 
     assert.equal((await tasks.getTask('p1',first)).status,'done');
     const config=(await call()).body;
     assert.equal((await call('', 'PUT',{version:config.version,columns:config.columns.filter(c=>c.id!=='review')})).status,409);
+});
+test('a quick-add by somebody alone in the project is theirs; with colleagues it starts unassigned', async () => {
+    const tasks = makeProjectTaskStore(db);
+    const alone = (await call('/tasks', 'POST', { columnId: 'todo', title: 'Mine' }, 'editor', 'p2')).body.id;
+    const shared = (await call('/tasks', 'POST', { columnId: 'todo', title: 'Ours' })).body.id;
+    assert.deepEqual((await tasks.getTask('p2', alone)).assigneeIds, ['editor']);
+    assert.deepEqual((await tasks.getTask('p1', shared)).assigneeIds, []);
 });
 test('a rejected quick-add creates neither a task nor a board row', async()=>{
     assert.equal((await call('/tasks','POST',{columnId:'missing',title:'Draft'})).status,404);

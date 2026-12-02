@@ -174,6 +174,8 @@ export default function useSheet(id: string) {
         retry: () => { flush().catch(() => undefined); },
         undo: history.undo,
         redo: history.redo,
+        canUndo: history.canUndo,
+        canRedo: history.canRedo,
         setActiveTab,
         ...tabOps,
     };

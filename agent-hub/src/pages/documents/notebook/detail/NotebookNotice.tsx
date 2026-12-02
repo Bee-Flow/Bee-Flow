@@ -3,7 +3,7 @@
  * the user asked for is reported: an export that failed, a file saved to
  * Nextcloud (with its folder), a live session that needs rejoining. One
  * component instead of a banner here, a toast there and a custom strip for
- * Nextcloud. Dismissible; never a modal.
+ * Nextcloud. Dismissible, unless it says how the notebook IS (archived); never a modal.
  */
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
@@ -13,7 +13,7 @@ export interface NoticeWithAction extends Notice {
     action?: { label: string; onClick: () => void } | null;
 }
 
-export default function NotebookNotice({ notice, onDismiss }: { notice: NoticeWithAction | null; onDismiss: () => void }) {
+export default function NotebookNotice({ notice, onDismiss }: { notice: NoticeWithAction | null; onDismiss?: () => void }) {
     const { t } = useTranslation();
     if (!notice) return null;
     const error = notice.kind === 'error';
@@ -35,9 +35,11 @@ export default function NotebookNotice({ notice, onDismiss }: { notice: NoticeWi
             {notice.action && (
                 <button type="button" onClick={notice.action.onClick} className="shrink-0 underline font-medium">{notice.action.label}</button>
             )}
-            <button type="button" onClick={onDismiss} className="shrink-0 p-0.5 rounded hover:bg-[var(--bg-tertiary)]" aria-label={t('notebooks.dismiss', 'Dismiss')}>
-                <X className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
+            {onDismiss && (
+                <button type="button" onClick={onDismiss} className="shrink-0 p-0.5 rounded hover:bg-[var(--bg-tertiary)]" aria-label={t('notebooks.dismiss', 'Dismiss')}>
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+            )}
         </div>
     );
 }

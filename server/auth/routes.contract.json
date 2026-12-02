@@ -498,6 +498,9 @@
     "DELETE /api/studio-documents/:id/field-notes/:noteId": {
       "gate": "auth"
     },
+    "DELETE /api/studio-documents/:id/permanently": {
+      "gate": "auth"
+    },
     "DELETE /api/studio-documents/:id/sheet/tabs/:tabId": {
       "gate": "handler",
       "via": "route"
@@ -3246,6 +3249,9 @@
     "GET /api/studio-documents/:id/contract": {
       "gate": "auth"
     },
+    "GET /api/studio-documents/:id/docx": {
+      "gate": "auth"
+    },
     "GET /api/studio-documents/:id/export": {
       "gate": "auth"
     },
@@ -4531,6 +4537,9 @@
     "PATCH /api/studio-documents/:id/sheet/tabs/:tabId": {
       "gate": "handler",
       "via": "route"
+    },
+    "PATCH /api/studio-documents/folders/:folderId": {
+      "gate": "auth"
     },
     "PATCH /api/studio-documents/notebooks/:id/filing": {
       "gate": "middleware",
@@ -6763,6 +6772,13 @@
         "use_apps"
       ]
     },
+    "POST /api/studio-apps/:id/data/connectors/:connectorId/import-preview": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "POST /api/studio-apps/:id/data/connectors/:connectorId/inspect": {
       "gate": "permission",
       "anyOf": [
@@ -7004,6 +7020,9 @@
       "gate": "auth"
     },
     "POST /api/studio-documents/import": {
+      "gate": "auth"
+    },
+    "POST /api/studio-documents/import-file": {
       "gate": "auth"
     },
     "POST /api/studio-documents/notebooks/:id/archive": {

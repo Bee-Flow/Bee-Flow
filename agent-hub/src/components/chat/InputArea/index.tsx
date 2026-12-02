@@ -1,8 +1,8 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { markImageRequest } from '@/hooks/useChatEngine/imageRequest';
 
 import { AppDef, seedTextForApp } from '../../apps/appCatalog';
 import CoworkComposer from '../../cowork/CoworkComposer';
-import ActiveSkillChips from '../../skills/ActiveSkillChips';
 import useDictation from '../useDictation';
 
 import AttachmentTray from './AttachmentTray';
@@ -155,6 +155,7 @@ const InputArea = ({
         const v = scopedStorage.getItem('webSearchEnabled');
         return v === null ? true : v === 'true';
     });
+    const [browseWebEnabled, setBrowseWebEnabled] = useState(() => scopedStorage.getItem('browseWebEnabled') !== 'false');
     // Memory mode: On (read + save), Read only (use what is remembered, save
     // nothing from this chat) or Off for this chat (neither). Stored per user;
     // the old two-state value `memoryWriteEnabled=false` reads as Read only.
@@ -185,7 +186,7 @@ const InputArea = ({
     // useAppsCatalog, which reads it through the module-cached
     // useIntegrationStatus rather than fetching it a second time.
     const {
-        orgEnabledIntegrations, hasGoogleKey, hasElevenLabsKey, hasImageGen,
+        orgEnabledIntegrations, hasGoogleKey, hasElevenLabsKey, hasImageGen, hasBrowser,
         disableSearchOnUpload: orgDisableSearchOnUpload, searchProvider: searchProviderConfig,
     } = useComposerOrgSettings();
     // Which apps exist, which are on, and how to flip one — shared with the
@@ -247,6 +248,9 @@ const InputArea = ({
             return;
         }
         if ((!input.trim() && attachments.length === 0) || isLoading) return;
+        // Image on: the words go out as typed, and the request says separately that they describe an image. For this
+        // one message: the switch goes off after it, so a later question is never turned into a picture.
+        if (imageOn && input.trim()) { markImageRequest(); setImageMode(false); }
         onSendMessage(input, attachments, activeThreadParent);
         setInput('');
         setAttachments([]);
@@ -278,9 +282,16 @@ const InputArea = ({
     const showMusicGen = externalToolsOk && orgOn('music-gen') && hasGoogleKey;
     const showElevenLabs = externalToolsOk && orgOn('elevenlabs') && hasElevenLabsKey;
     const showVideoGen = externalToolsOk && orgOn('video-gen') && hasGoogleKey;
+    // Image as a switch (the "+" menu, the Image pill, the starter chip): what is typed is the image's description.
+    // On only while images can be made here (another agent may not allow them).
+    const [imageMode, setImageMode] = useState(false);
+    const canCreateImage = !!user && !incognito && externalToolsOk && orgOn('image-gen') && hasImageGen;
+    const imageOn = imageMode && canCreateImage;
     // Images are asked for in the chat itself (no settings row), so they do not open this menu.
     const canCreateMedia = showMusicGen || showElevenLabs || showVideoGen;
     const canWebSearch = externalToolsOk && searchProviderConfig !== 'disabled' && orgOn('agent-search');
+    // Browse websites: a direct chat only (an agent's tools are its own), where a browser can be opened and is allowed.
+    const canBrowseWeb = externalToolsOk && !!directMode && hasBrowser && orgOn('browser-fetch');
     const webSearchBlocked = orgDisableSearchOnUpload && attachments.length > 0;
     // `!!kbClaim` is the honesty gate, not a convenience: without the server's
     // list there is no picker to open and nothing truthful to put on a pill,
@@ -335,7 +346,7 @@ const InputArea = ({
     // "Ask about your sources" would contradict the "Replying to…" above it.
     // (The rest of this file's English is still hard-coded — see C12; these
     // three moved because NB-8 had to touch the expression anyway.)
-    const composerPlaceholder = composerPlaceholderOf({
+    const composerPlaceholder = imageOn ? t('chat_state.image_placeholder', 'Describe the image you want') : composerPlaceholderOf({
         t, inThread: !!activeThreadParent, placeholder, directMode: !!directMode,
         started: !!messages && messages.length > 0, agentName: selectedAgent?.name,
     });
@@ -373,7 +384,7 @@ const InputArea = ({
     const openFilePicker = () => { if (!incognito) fileInputRef.current?.click(); };
     const fill = useTemplateFill({ t, directMode, simpleMode: false, signedIn: !!user, incognito, isLoading, send: (text) => onSendMessage(text, [], activeThreadParent) });
     const { seed, meetingPickerOpen, openMeetingPicker, closeMeetingPicker, plusOpenRequest, openPlus } = useComposerHandle({
-        handleRef, textareaRef, setInput, openFilePicker, incognito, fill,
+        handleRef, textareaRef, setInput, openFilePicker, incognito, fill, startImage: () => setImageMode(true),
     });
     const canCreate = !!user && !incognito;
     const composerTools = buildComposerTools({
@@ -384,7 +395,7 @@ const InputArea = ({
             onOpenChange: (next: boolean) => (next ? openMeetingPicker() : closeMeetingPicker()),
             node: <AddMeetingPicker open={meetingPickerOpen} onClose={closeMeetingPicker} onFile={(file) => { void processFiles([file]); }} />,
         } : null,
-        canCreateImage: canCreate && externalToolsOk && orgOn('image-gen') && hasImageGen,
+        canCreateImage, imageMode: imageOn, setImageMode,
         canCreateFiles: canCreate && !!directMode, onSeed: seed,
         canCreateMedia, mediaMenuOpen, setMediaMenuOpen, ...fill,
         canPickKBs: canShowPills && canPickKBs, kbStatementOnly: canShowPills && kbStatementOnly,
@@ -393,6 +404,7 @@ const InputArea = ({
         canPickSkills: canShowPills && canPickSkills, activeSkillCount, skillsOpen, setSkillsOpen,
         canPickApps, appsOpen, setAppsOpen, useProject: canShowPills && !incognito ? useProject : null,
         canWebSearch, webSearchEnabled, webSearchBlocked, webSearchUnavailable, setWebSearchEnabled,
+        canBrowseWeb, browseWebEnabled, setBrowseWebEnabled,
         simpleMode: false, showTierSlider,
         memoryMode, changeMemoryMode, memoryLock,
         team: teamChat ? { onMention: mention.start, toolRows: teamChat.toolRows } : null,
@@ -472,14 +484,6 @@ const InputArea = ({
                         hasThreadBanner={!!activeThreadParent}
                     />
 
-                    {/* Active Skills Preview — shows which skills apply to the next send */}
-                    <ActiveSkillChips
-                        activeSkillIds={activeSkillIds}
-                        attachedSkillIds={agentAttachedSkillIds}
-                        onToggleSkill={onToggleSkill}
-                        hasThreadBanner={!!activeThreadParent}
-                        hasAttachments={attachments.length > 0}
-                    />
                     {inCoworkMode ? (
                         /* Cowork mode hands the whole box to the shared
                            composer — the same component /app/cowork renders, so

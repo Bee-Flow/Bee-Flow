@@ -11,7 +11,7 @@ import type { CoworkPayload } from '@/api/cowork.types';
 import CoworkTimeField from '../CoworkTimeField';
 import { UsesRow } from '../CoworkConfirmRows';
 import {
-    dayWords, hasTimeOfDay, isAddress, isClockPayload, schedulePartOf, WEEK_DAYS, withDay, withoutRecipient, withRecipient, withTime,
+    dayWords, hasTimeOfDay, isAddress, isClockPayload, schedulePartOf, timeOf, WEEK_DAYS, withDay, withoutRecipient, withRecipient, withTime,
     type ConfirmChoices, type ConfirmView, type DayChoice,
 } from '../coworkConfirmModel';
 import { FIELD, LINK, MUTED, PANEL } from './assignmentUi';
@@ -28,9 +28,9 @@ export interface AssignmentReviewProps {
     onChoose: (change: Partial<ConfirmChoices>) => void;
     /** Back to the description. */
     onEditDescription: () => void;
+    /** The description could not be read: what is open here is asked, and nothing is said to be missing in it. Read it again. */
+    unread?: { busy: boolean; onRetry: () => void };
 }
-
-const timeOf = (payload: CoworkPayload): string => payload.timeOfDay || new Date(payload.nextRunAt).toTimeString().slice(0, 5);
 
 function dayChoiceOf(payload: CoworkPayload): DayChoice | '' {
     const days = payload.daysOfWeek ?? [];
@@ -52,7 +52,7 @@ function dayOptions(t: TranslateFn, locale: string): Array<{ value: DayChoice; l
     ];
 }
 
-function WhenRow({ view, asksWhen, onChoose }: Pick<AssignmentReviewProps, 'view' | 'asksWhen' | 'onChoose'>) {
+function WhenRow({ view, asksWhen, unread, onChoose }: Pick<AssignmentReviewProps, 'view' | 'asksWhen' | 'unread' | 'onChoose'>) {
     const { t, locale } = useTranslation();
     const [editing, setEditing] = useState(asksWhen);
     const selectId = useId();
@@ -62,17 +62,21 @@ function WhenRow({ view, asksWhen, onChoose }: Pick<AssignmentReviewProps, 'view
     const time = timeOf(payload);
     const choice = dayChoiceOf(payload);
     const showTime = hasTimeOfDay(payload);
+    // Right away has no time of day to say.
+    const saysTime = showTime && !(payload.startNow && !payload.repeatInterval && !payload.daysOfWeek?.length);
     if (!editing) {
         return (
             <span className="flex flex-wrap items-center gap-2">
-                <span data-testid="assignment-review-when">{dayWords(payload, t)}{showTime ? ` ${t('assignments.when.at', 'at {time}', { time })}` : ''}</span>
+                <span data-testid="assignment-review-when">{dayWords(payload, t)}{saysTime ? ` ${t('assignments.when.at', 'at {time}', { time })}` : ''}</span>
                 <button type="button" className={LINK} onClick={() => setEditing(true)}>{t('assignments.review.change', 'Change')}</button>
             </span>
         );
     }
     return (
         <span className="flex flex-col gap-2">
-            {asksWhen && <span className={MUTED}>{t('assignments.when.ask', 'Your description does not say when. Choose when Bee does it.')}</span>}
+            {asksWhen && <span className={MUTED}>{unread
+                ? t('cowork_home_flow.review.unread_when', 'Bee could not read when. Choose it here.')
+                : t('assignments.when.ask', 'Your description does not say when. Choose when Bee does it.')}</span>}
             <span className="flex flex-wrap items-center gap-2">
                 <label htmlFor={selectId} className="sr-only">{t('assignments.when.label', 'When')}</label>
                 <select id={selectId} className={`${FIELD} w-auto`} value={choice} data-testid="assignment-review-day"
@@ -113,15 +117,16 @@ function AddressField({ onAdd }: { onAdd: (address: string) => void }) {
     );
 }
 
-function SendsRow({ view, steps, asksRecipient, onChoose }: Pick<AssignmentReviewProps, 'view' | 'steps' | 'asksRecipient' | 'onChoose'>) {
+function SendsRow({ view, steps, asksRecipient, unread, onChoose }: Pick<AssignmentReviewProps, 'view' | 'steps' | 'asksRecipient' | 'unread' | 'onChoose'>) {
     const { t } = useTranslation();
     const approvalId = useId();
     const { payload, recipients } = view;
     if (!isClockPayload(payload)) return <span>{t('assignments.review.sends_mail_draft', 'A draft reply to the sender of each e-mail. Nothing is sent without you.')}</span>;
-    if (!view.deliveryRequested) return <span>{t('assignments.review.sends_nothing', 'Nothing leaves Bee Flow. You find the result in this assignment.')}</span>;
+    if (!view.deliveryRequested && !unread) return <span>{t('assignments.review.sends_nothing', 'Nothing leaves Bee Flow. You find the result in this assignment.')}</span>;
     const names = [...(recipients.me ? [t('assignments.review.you', 'You')] : []), ...recipients.others];
     return (
         <span className="flex flex-col gap-2">
+            {unread && !view.deliveryRequested && <span className={MUTED}>{t('cowork_home_flow.review.unread_who', 'Bee could not read who gets the result. Choose it here, or leave it: you then find it in this assignment.')}</span>}
             {asksRecipient && <span className={MUTED}>{t('assignments.review.ask_recipient', 'Who should get the result?')}</span>}
             {names.length > 0 && <span data-testid="assignment-review-sends">{t('assignments.review.sends_to', 'Sends the result to {who}', { who: names.join(', ') })}</span>}
             <span className="flex flex-wrap gap-2">
@@ -138,7 +143,7 @@ function SendsRow({ view, steps, asksRecipient, onChoose }: Pick<AssignmentRevie
                         aria-describedby={`${approvalId}-hint`} data-testid="assignment-review-approval" />
                     <span>
                         <label htmlFor={approvalId} className="font-medium">{t('assignments.review.approval', 'Needs your approval each time')}</label>
-                        <span id={`${approvalId}-hint`} className={`block ${MUTED}`}>{t('assignments.review.approval_hint', 'Bee shows you each message before it goes to someone else, under Waiting for you.')}</span>
+                        <span id={`${approvalId}-hint`} className={`block ${MUTED}`}>{t('cowork_home_flow.review.approval_hint', 'Bee shows you each message before it goes to someone else, under Needs you.')}</span>
                     </span>
                 </span>
             ) : <span className={MUTED}>{t('assignments.review.approval_ai', 'Without fixed steps Bee cannot ask you first: what it writes is sent as it is.')}</span>)}
@@ -151,12 +156,19 @@ const VALUE = 'm-0 mb-3 min-w-0 text-[var(--ui-text)] sm:mb-0';
 
 export default function AssignmentReview(props: AssignmentReviewProps) {
     const { t } = useTranslation();
-    const { view, onChoose } = props;
+    const { view, unread, onChoose } = props;
     const nameId = useId();
     return (
         <section className={`${PANEL} p-4 sm:p-6`} aria-labelledby="assignment-review-heading" data-testid="assignment-review" data-tour="cowork-options">
-            <h2 id="assignment-review-heading" className="m-0 mb-1 text-[length:var(--ui-text-lg)] font-semibold">{t('assignments.review.heading', 'This is what Bee will do')}</h2>
-            <p className={`${MUTED} mb-4`}>{t('assignments.review.intro', 'Check it once. You can change anything here before the test.')}</p>
+            <h2 id="assignment-review-heading" tabIndex={-1} className="m-0 mb-1 text-[length:var(--ui-text-lg)] font-semibold outline-none">
+                {unread ? t('cowork_home_flow.review.unread_heading', 'Fill in the rest yourself') : t('assignments.review.heading', 'This is what Bee will do')}
+            </h2>
+            {unread ? (
+                <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2" role="status" data-testid="assignment-review-unread">
+                    <p className={`m-0 ${MUTED}`}>{t('cowork_home_flow.review.unread', 'Bee could not read your description just now. Fill in what is open here, or try again.')}</p>
+                    <Button size="sm" variant="secondary" busy={unread.busy} onClick={unread.onRetry}>{t('cowork_task.retry', 'Try again')}</Button>
+                </div>
+            ) : <p className={`${MUTED} mb-4`}>{t('assignments.review.intro', 'Check it once. You can change anything here before the test.')}</p>}
             <dl className="m-0 grid grid-cols-1 items-start gap-x-6 gap-y-1 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-y-4">
                 <dt className={LABEL}><label htmlFor={nameId}>{t('assignments.review.name', 'Name')}</label></dt>
                 <dd className={VALUE}><input id={nameId} type="text" maxLength={500} className={FIELD} value={view.title} onChange={(e) => onChoose({ title: e.target.value })} data-testid="assignment-review-name" /></dd>
@@ -166,7 +178,7 @@ export default function AssignmentReview(props: AssignmentReviewProps) {
                     <button type="button" className={`${LINK} mt-1`} onClick={props.onEditDescription}>{t('assignments.review.edit_description', 'Change the description')}</button>
                 </dd>
                 <dt className={LABEL}>{t('assignments.when.label', 'When')}</dt>
-                <dd className={VALUE}><WhenRow view={view} asksWhen={props.asksWhen} onChoose={onChoose} /></dd>
+                <dd className={VALUE}><WhenRow view={view} asksWhen={props.asksWhen} unread={props.unread} onChoose={onChoose} /></dd>
                 <dt className={LABEL}>{t('assignments.review.reads', 'What it reads')}</dt>
                 <dd className={VALUE}>
                     <ReadsRow view={view} catalogue={props.catalogue} />
@@ -176,7 +188,7 @@ export default function AssignmentReview(props: AssignmentReviewProps) {
                     </details>
                 </dd>
                 <dt className={LABEL}>{t('assignments.review.sends', 'What it sends or changes')}</dt>
-                <dd className={VALUE}><SendsRow view={view} steps={props.steps} asksRecipient={props.asksRecipient} onChoose={onChoose} /></dd>
+                <dd className={VALUE}><SendsRow view={view} steps={props.steps} asksRecipient={props.asksRecipient} unread={props.unread} onChoose={onChoose} /></dd>
             </dl>
             <p className={`${MUTED} mt-4`}>
                 {props.steps

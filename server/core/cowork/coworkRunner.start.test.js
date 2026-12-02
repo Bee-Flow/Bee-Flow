@@ -106,7 +106,7 @@ test('the reaper waits ten minutes longer than a run may take, and never less th
         delete process.env.COWORK_RUN_MAX_MINUTES;
     }
 
-    assert.deepEqual(windows, [{ olderThanMs: 30 * 60_000 }, { olderThanMs: 55 * 60_000 }]);
+    assert.deepEqual(windows.map((w) => /** @type {{ olderThanMs: number }} */ (w).olderThanMs), [30 * 60_000, 55 * 60_000]);
 });
 
 test('while the organisation has made Cowork read-only, a start runs nothing: the run closes as failed, with the reason', async () => {

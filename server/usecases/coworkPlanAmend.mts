@@ -76,7 +76,7 @@ export async function amendPlan(input: AmendInput, deps: AmendDeps = amendDeps()
     const catalog = await deps.builder.catalogFor(item.userId, null);
     const draft = await newDraft({
         userId: item.userId, userOrgId, catalog,
-        sessionId: `cwa_${item.id}_${deps.now().toString(36)}`,
+        sessionId: `cwa_${item.id}_${deps.now().toString(36)}`, itemId: item.id,
         title: item.title || 'Cowork plan', description: 'A change Cowork proposes to the approved plan of this item.',
     }, deps);
     // A COPY: the builder's tools change this one only.
