@@ -208,6 +208,14 @@ describe('looking into and changing a file the person gave the chat', () => {
         expect(describeChatTool(entry('office_edit', { status: 'running', args: { file: { name: 'budget.xlsx' } } }), { streaming: true }).title).toBe('Changing budget.xlsx');
         expect(describeChatTool(entry('office_inspect', { args: { view: 'overview' } })).title).toBe('Looked into a file');
     });
+    it('says when an edit only restyles the file, or puts a picture in it', () => {
+        const restyle = { file: { name: 'Historie.pptx' }, operations: [{ op: 'format_text' }, { op: 'copy_geometry' }, { op: 'set_background', fill: '#000000' }] };
+        expect(describeChatTool(entry('office_edit', { args: restyle })).title).toBe('Restyled Historie.pptx');
+        expect(describeChatTool(entry('office_edit', { status: 'running', args: restyle }), { streaming: true }).title).toBe('Restyling Historie.pptx');
+        const picture = { file: { name: 'Historie.pptx' }, operations: [{ op: 'set_background', image: 'asset:img_1' }] };
+        expect(describeChatTool(entry('office_edit', { args: picture })).title).toBe('Put a picture in Historie.pptx');
+        expect(describeChatTool(entry('office_edit', { args: { file: { name: 'Historie.pptx' }, operations: [{ op: 'format_text' }, { op: 'set_shape_text' }] } })).title).toBe('Changed Historie.pptx');
+    });
     it('a refusal shows as a failed step with its first sentence', () => {
         const row = describeChatTool(entry('office_edit', { args: { file: { name: 'a.docx' } } }), { result: { error: 'This file is digitally signed, and changing it removes the signature. Ask the person whether that is fine.' } });
         expect(row).toMatchObject({ status: 'failed', error: 'This file is digitally signed, and changing it removes the signature.' });

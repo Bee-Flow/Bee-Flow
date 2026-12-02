@@ -8,6 +8,11 @@ module.exports = {
     "office_files.step_inspect_doing": "Looking into {name}",
     "office_files.step_edit_done": "Changed {name}",
     "office_files.step_edit_doing": "Changing {name}",
+    // The same row when the change is only formatting (fonts, colours, positions, backgrounds), or puts a picture into the file.
+    "office_files.step_format_done": "Restyled {name}",
+    "office_files.step_format_doing": "Restyling {name}",
+    "office_files.step_picture_done": "Put a picture in {name}",
+    "office_files.step_picture_doing": "Putting a picture in {name}",
     "office_files.a_file": "a file",
     // The line under the name on the card of a changed copy.
     "office_files.version_of": "Version {version} of {name}",

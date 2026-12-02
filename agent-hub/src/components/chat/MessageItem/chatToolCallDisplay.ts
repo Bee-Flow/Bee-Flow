@@ -110,10 +110,30 @@ const OFFICE_STEPS: Record<string, [done: string, doneFallback: string, doing: s
 };
 const isOfficeStep = (name: string) => Object.hasOwn(OFFICE_STEPS, name);
 
+/** An edit that only changes the look, or one that puts a picture in, says so (server core/documents/ooxml/pptx/edit.mts). */
+const FORMAT_OPS = new Set([
+    'format_text', 'set_fill_line', 'set_geometry', 'copy_geometry', 'align', 'distribute', 'add_shape', 'set_background',
+    'set_slide_layout', 'set_theme', 'format_range', 'set_column_width', 'set_row_height',
+]);
+const PICTURE_OPS = new Set(['replace_picture', 'add_picture']);
+const OFFICE_EDIT_KINDS = {
+    format: ['office_files.step_format_done', 'Restyled {name}', 'office_files.step_format_doing', 'Restyling {name}'],
+    picture: ['office_files.step_picture_done', 'Put a picture in {name}', 'office_files.step_picture_doing', 'Putting a picture in {name}'],
+} as const;
+
+function officeEditKind(args: Record<string, unknown>): keyof typeof OFFICE_EDIT_KINDS | null {
+    const ops = Array.isArray(args.operations) ? args.operations.filter(isPlainObject) : [];
+    if (!ops.length) return null;
+    const names = ops.map((op) => str(op.op) ?? '');
+    if (names.some((n) => PICTURE_OPS.has(n)) || ops.some((op) => op.image !== undefined && op.image !== null)) return 'picture';
+    return names.every((n) => FORMAT_OPS.has(n)) ? 'format' : null;
+}
+
 function officeStepRow(name: string, args: unknown, t: TranslateFn | null, running: boolean): { title: string; detail: string } {
     const a = isPlainObject(args) ? args : {};
     const file = (isPlainObject(a.file) ? str(a.file.name) : str(a.file)) || (t ? t('office_files.a_file', 'a file') : 'a file');
-    const [done, doneFallback, doing, doingFallback] = OFFICE_STEPS[name];
+    const kind = name === 'office_edit' ? officeEditKind(a) : null;
+    const [done, doneFallback, doing, doingFallback] = kind ? OFFICE_EDIT_KINDS[kind] : OFFICE_STEPS[name];
     const [key, fallback] = running ? [doing, doingFallback] : [done, doneFallback];
     return { title: t ? t(key, fallback, { name: file }) : fallback.split('{name}').join(file), detail: '' };
 }

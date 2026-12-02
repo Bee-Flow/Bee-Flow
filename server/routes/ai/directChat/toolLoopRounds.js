@@ -113,6 +113,8 @@ async function executeToolRound(turn, loop, toolCalls, { streamed }) {
     // Strip internal fields before pushing to messages
     if (streamed) turn.messages.push(...toolResults.map(({ _toolResult, _toolName, ...rest }) => rest));
     else turn.messages.push(...toolResults.map(({ _toolResult, ...rest }) => rest));
+    // A file changed by office_edit: what this turn read of it before is stale.
+    require('../../../core/documents/chatFilesPrompt.mts').collapseAfterOfficeEdits(turn.messages, toolResults);
 }
 
 /**

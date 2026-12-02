@@ -5,7 +5,12 @@
  *   - `filesManifest`: one block, "Files in this conversation", in the turn's
  *     volatile system block. Built from the conversation's own rows, so it is
  *     the same text every turn until a file is added: deterministic order,
- *     no clock, no counts that move.
+ *     no clock, no counts that move. A file changed in this chat says what its
+ *     last change was; the latest images made in the conversation are listed
+ *     with their refs, so a later turn can put one into a file.
+ *   - `collapseEarlierOfficeReads`: after office_edit stored a new version, the
+ *     office_inspect results of that file earlier in the same turn become a
+ *     one-line note (they describe the version before).
  *   - `historyStub`: the one line that stands where a file was attached.
  *   - `collapseEarlierFileReads`: an earlier read_file / view_image result in
  *     a stored agent history becomes a short note (direct chat never replays
@@ -54,23 +59,37 @@ function officeNote(f: ChatFile): string {
     if (!f.storageKey) return '';
     if (f.kind === 'pdf') return ` Its properties can be read and changed with ${OFFICE_INSPECT_TOOL_NAME} and ${OFFICE_EDIT_TOOL_NAME}.`;
     if (f.version && f.version > 1) {
-        return ` Latest version: ${f.version}, changed in this chat (${OFFICE_INSPECT_TOOL_NAME} reads it; ${READ_FILE_TOOL_NAME} gives the text of the upload). Change it further with ${OFFICE_EDIT_TOOL_NAME}.`;
+        const last = f.lastChange ? ` Last change (v${f.version}): ${f.lastChange}.` : '';
+        return ` Latest version: ${f.version}, changed in this chat (${OFFICE_INSPECT_TOOL_NAME} reads it; ${READ_FILE_TOOL_NAME} gives the text of the upload). Change it further with ${OFFICE_EDIT_TOOL_NAME}.${last}`;
     }
     return ` The file itself is kept: ${OFFICE_INSPECT_TOOL_NAME} and ${OFFICE_EDIT_TOOL_NAME} work on it.`;
+}
+
+/** An image made in the conversation (generate_image, crop_image) with the ref a tool takes. */
+export interface MadeImage { ref: string; name?: string }
+
+/** Images listed in the files block, at most. */
+export const MADE_IMAGES_LISTED = 5;
+
+function madeImagesLine(images: readonly MadeImage[]): string {
+    const latest = images.slice(-MADE_IMAGES_LISTED);
+    if (!latest.length) return '';
+    const list = latest.map((img) => `${img.ref}${img.name ? ` (${img.name.slice(0, 80)})` : ''}`).join(', ');
+    return `\nImages made in this conversation (newest last; pass the ref as "image" to ${OFFICE_EDIT_TOOL_NAME}, or to crop_image): ${list}.`;
 }
 
 /**
  * The block that lists the earlier files and says how to read them, or ''
  * when there are none.
  */
-export function filesManifest(files: ChatFile[], { vision = false }: { vision?: boolean } = {}): string {
+export function filesManifest(files: ChatFile[], { vision = false, images = [] }: { vision?: boolean; images?: readonly MadeImage[] } = {}): string {
     const latest = latestFiles(files);
     if (latest.length === 0) return '';
     const lines = latest.map(f => manifestLine(f, vision));
     const howTo = [`Their content is not repeated in the messages. When a question needs one, call ${READ_FILE_TOOL_NAME} with its name: \`pages\` for a page range such as "3-5", \`query\` for the pages about a subject, or neither for the start.`];
     if (vision && latest.some(f => f.kind === 'image' && f.state === 'readable')) howTo.push(`Call ${VIEW_IMAGE_TOOL_NAME} to look at an image again.`);
     howTo.push('Never ask the person to upload these files again; say so plainly when one is unavailable.');
-    return `\n\n${MANIFEST_TITLE} (attached in earlier turns):\n${lines.join('\n')}\n${howTo.join(' ')}`;
+    return `\n\n${MANIFEST_TITLE} (attached in earlier turns):\n${lines.join('\n')}\n${howTo.join(' ')}${madeImagesLine(images)}`;
 }
 
 /** The line that stands where a file was attached in an earlier turn. */
@@ -180,4 +199,50 @@ export function modelTakesTools(providerType: unknown, modelId: unknown): boolea
         if (type === 'mistral' && model) return (nodeRequire('../providers/mistralModels') as { describeMistralModel: (m: string) => { tools?: boolean } }).describeMistralModel(model).tools !== false;
     } catch { return true; }
     return true;
+}
+
+/**
+ * After office_edit stored a new version of a file, the office_inspect results of that file
+ * earlier in `messages` (this turn's prompt copy) become a one-line note: they describe the
+ * version before. An inspect without a file name means the only file. Slots get new objects.
+ */
+export function collapseEarlierOfficeReads(messages: unknown[], name: string): number {
+    const calls = new Map<string, Record<string, unknown>>();
+    let collapsed = 0;
+    for (let i = 0; i < messages.length; i++) {
+        const msg = messages[i] as HistoryMessageLike | null;
+        if (!msg || typeof msg !== 'object') continue;
+        if (msg.role === 'assistant') noteInspectCalls(msg, calls);
+        const args = msg.role === 'tool' && typeof msg.tool_call_id === 'string' ? calls.get(msg.tool_call_id) : undefined;
+        if (!args || !readsFile(args, name) || (typeof msg.content === 'string' && msg.content.startsWith('[Earlier:'))) continue;
+        const view = typeof args.view === 'string' ? args.view : 'overview';
+        messages[i] = { ...msg, content: `[Earlier: looked into ${name} (view ${view}). The file has changed since; call ${OFFICE_INSPECT_TOOL_NAME} again if you need it.]` };
+        collapsed++;
+    }
+    return collapsed;
+}
+
+/** Remember the office_inspect calls of one assistant message, by call id. */
+function noteInspectCalls(msg: HistoryMessageLike, calls: Map<string, Record<string, unknown>>): void {
+    for (const tc of (Array.isArray(msg.tool_calls) ? msg.tool_calls : []) as ToolCallLike[]) {
+        if (typeof tc?.id === 'string' && tc.function?.name === OFFICE_INSPECT_TOOL_NAME) calls.set(tc.id, argsOf(tc.function.arguments));
+    }
+}
+
+/** Whether an office_inspect call read the file `name` (a call without a name means the only file). */
+function readsFile(args: Record<string, unknown>, name: string): boolean {
+    const file = args.file as { name?: unknown } | string | undefined;
+    const fileName = typeof file === 'string' ? file : typeof file?.name === 'string' ? file.name : '';
+    return !fileName || fileName.toLowerCase() === name.toLowerCase();
+}
+
+/** collapseEarlierOfficeReads for every office_edit of a tool round that stored a version. */
+export function collapseAfterOfficeEdits(messages: unknown[], results: ReadonlyArray<{ _toolName?: unknown; _toolResult?: unknown }>): number {
+    let collapsed = 0;
+    for (const r of results) {
+        const card = r._toolName === OFFICE_EDIT_TOOL_NAME && r._toolResult && typeof r._toolResult === 'object' ? (r._toolResult as { file?: { officeOf?: { name?: unknown } } }).file : undefined;
+        const name = card?.officeOf?.name;
+        if (typeof name === 'string' && name) collapsed += collapseEarlierOfficeReads(messages, name);
+    }
+    return collapsed;
 }
