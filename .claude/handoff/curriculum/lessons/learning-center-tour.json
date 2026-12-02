@@ -12,12 +12,12 @@
       "id": "layers",
       "icon": "🗺️",
       "title": "Two weeks from now, half of this is gone",
-      "bodyMd": "In this course Sanne made Bee Flow hers: she set her startup screen, connected her own Drive account, and started using a colleague's agent instead of writing the same brief herself.\n\nBy next Friday she will have forgotten a fair slice of *how* she did it. That is not carelessness, it is how memory works — and it is the reason the third week is where new tools quietly get abandoned.\n\nThe Learning Center is built for that week. Its rail has three entries:\n\n- **Overview** — what to learn next.\n- **Review** — what is slipping, brought back to you.\n- **Achievements** — the badges and certificate progress you have earned.\n\nThis chapter is about the middle one, because ten minutes there beats re-reading a course you already finished."
+      "bodyMd": "In this course Sanne made Bee Flow hers: she set her startup screen, connected her own file storage, and started using a colleague's agent instead of writing the same brief herself.\n\nBy next Friday she will have forgotten a fair slice of *how* she did it. That is not carelessness, it is how memory works — and it is the reason the third week is where new tools quietly get abandoned.\n\nThe Learning Center is built for that week. It has three tabs:\n\n- **Overview** — what to learn next.\n- **Review** — what is slipping, brought back to you.\n- **Achievements** — the badges and certificate progress you have earned.\n\nThis chapter is about the middle one, because ten minutes there beats re-reading a course you already finished."
     },
     {
       "type": "quiz",
       "id": "q-review",
-      "question": "Three weeks from now Sanne's Drive connection stops working and she cannot remember what she learned about fixing it. She opens Review. What does the Academy put in front of her?",
+      "question": "Three weeks from now Sanne's file storage connection stops working and she cannot remember what she learned about fixing it. She opens Review. What does the Academy put in front of her?",
       "multi": false,
       "choices": [
         {
@@ -39,7 +39,7 @@
         },
         {
           "id": "d",
-          "label": "Anything Drive-related the Academy can find in her own chats and files",
+          "label": "Anything about file storage the Academy can find in her own chats and files",
           "correct": false,
           "feedback": "The Academy never reads your workspace — a deliberate choice in a privacy product. Everything in Review comes from your lesson history alone."
         }
@@ -190,7 +190,7 @@
       "exerciseId": "ex-learning-center-tour-plan",
       "title": "Your turn: make this course survive the month",
       "instruction": "Name one thing you actually set up in this course — a preference you changed, an account you connected, a colleague's agent you started using — and write three or four sentences on how you will keep it from fading. Give a concrete moment you will open Review (a day or a slot, not \"regularly\"), say what you expect the queue to hold for you and why, and say what you will do the next time an exercise refuses to pass. Strong answers use the real mechanics: your own wrong answers, lessons going stale after fourteen days, a first-try clean run, the hint before the skip.",
-      "placeholder": "e.g. I connected my own Drive account this week. Friday after the team call I open Review — it should hold the two questions I got wrong in the connections chapter, plus anything I finished a fortnight ago and never mastered, because…",
+      "placeholder": "e.g. I connected my own file storage this week. Friday after the team call I open Review — it should hold the two questions I got wrong in the connections chapter, plus anything I finished a fortnight ago and never mastered, because…",
       "passScore": 70,
       "maxAttempts": 4
     },
@@ -221,7 +221,7 @@
     "title": "How the Academy works",
     "summary": "Complete versus mastered; how review sessions and AI practice are assembled; the tutor's hint-first rule and the soft gate on exercises.",
     "facts": [
-      "The Learning Center rail holds Overview, Review and Achievements; it is a desktop-only screen and is not rendered on a phone.",
+      "The Learning Center, opened from More, has three tabs: Overview, Review and Achievements; it is a desktop-only screen and is not rendered on a phone.",
       "Review is built from the learner's own mistakes — a failed quiz, a quiz passed only after a wrong try, a revealed simulation — plus lessons completed more than fourteen days ago.",
       "A review session is at most six items: mistakes first, then one item per stale lesson oldest first, then fresh AI-generated questions; a first-try right answer clears the mistake.",
       "Mastered means every quiz and simulation in the lesson was right on the first try with nothing revealed; mastered lessons never go stale, and a clean first-try run in review can re-stamp mastery.",

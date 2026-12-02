@@ -38,7 +38,7 @@
       "timeoutMs": 7000,
       "icon": "✍️",
       "title": "One sentence starts everything",
-      "body": "The whole landing is a heading, this one box, and three templates underneath. Type what the agent should do and press Enter (Shift+Enter makes a newline); the selector inside the box picks the model tier and starts on **Fast**, which is right for a first agent."
+      "body": "The whole landing is a heading, this one box, and a few templates underneath. Type what the agent should do and press Enter (Shift+Enter makes a newline); the selector inside the box picks the model tier and starts on **Fast**, which is right for a first agent."
     },
     {
       "type": "slide",
@@ -179,7 +179,7 @@
       "id": "other-doors",
       "icon": "🚪",
       "title": "Two other ways in",
-      "bodyMd": "The sentence box is not the only door.\n\n**Or start from a template** sits underneath it with three rows: **Teamchat Q&A**, **Morning Planner** and **Bug Triage**. Clicking one simply sends its title and subtitle — *\"Answer questions in team chat using your documentation\"*, for instance — as your sentence. Same instant create, same editor.\n\n**Create empty agent**, in the bar above, skips the AI entirely and opens the editor on an empty draft. That one has no row yet: the header shows a plain **Save** button until you make it real. Use it when you already know the instructions and would only be correcting a draft you did not need."
+      "bodyMd": "The sentence box is not the only door.\n\n**Or start from a template** sits underneath it with a few ready-made starts: answering questions from your documentation, sorting incoming bug reports, and, for someone who works with a calendar and mail in Bee Flow, planning the day. Clicking one simply sends its title and subtitle — *\"Answer questions using your documentation\"*, for instance — as your sentence. Same instant create, same editor.\n\n**Create empty agent**, in the bar above, skips the AI entirely and opens the editor on an empty draft. That one has no row yet: the header shows a plain **Save** button until you make it real. Use it when you already know the instructions and would only be correcting a draft you did not need."
     },
     {
       "type": "quiz",
@@ -266,7 +266,7 @@
       "The description counter in the editor reads \"{count}/300 · Shown in the agent picker\" and the field is hard-capped at 300 characters.",
       "An uploaded avatar image must be under 512 KB, otherwise the picker refuses it.",
       "The editor autosaves shortly after you stop typing and shows Saving… then Saved; the header's \"Saved · v1\" chip appears only after a version has been published, never as v0.",
-      "The landing also offers three templates — Teamchat Q&A, Morning Planner and Bug Triage — plus a \"Create empty agent\" button in the bar above the landing, which skips the AI and opens an unsaved draft."
+      "The landing also offers a few templates (questions from your documentation, bug triage, and a day planner for someone who works with a calendar and mail) plus a \"Create empty agent\" button in the bar above the landing, which skips the AI and opens an unsaved draft."
     ]
   },
   "actionChecks": []

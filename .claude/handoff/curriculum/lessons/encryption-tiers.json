@@ -26,7 +26,7 @@
       "timeoutMs": 7000,
       "icon": "🧭",
       "title": "Where the choice lives",
-      "body": "Open Settings from here, then the Organisation section in the left menu, then Encryption. That section only appears for organisation admins, and it is a desktop screen — it is hidden on phones."
+      "body": "Open the Admin dashboard from here, then Encryption under Security & access in its menu. That section only appears for organisation admins, and it is a desktop screen — it is hidden on phones."
     },
     {
       "type": "slide",
