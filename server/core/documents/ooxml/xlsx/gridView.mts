@@ -2,47 +2,39 @@
  * The 'xlsx.grid' worker job: one sheet of a workbook as plain data for the file panel's
  * read-only grid, a window of rows at a time (shape in OFFICE-FILES-XLSX-API.md "xlsx.grid").
  *
- *   run(pkg, { sheet?, rowsFrom?, rowsTo? }) -> { result: GridResult }
+ *   run(pkg, { sheet?, rowsFrom?, rowsTo?, locale? }) -> { result: GridResult }
  *
- * Every cell with a value or a visible look (fill, border) in the window: its displayed text
- * (./displayValue.mts), formula, font, colours, alignment (General resolved: numbers and dates
- * right, booleans and errors centred), wrapping and borders; column widths and row heights in
- * pixels, frozen panes, merges and tables. At most OFFICE_GRID_MAX_ROWS rows per page.
+ * Every cell with a value or a visible look (fill, border) in the window (./gridCells.mts): its
+ * displayed text (./displayValue.mts, in the reader's language when `locale` is given), formula,
+ * font, colours, alignment (General resolved: numbers and dates right, booleans and errors
+ * centred), wrapping, borders and what the sheet's conditional formatting adds (colours, fills,
+ * data bars); a formula without a stored result computed, or shown as its formula (`pending`);
+ * column widths and row heights in pixels, frozen panes, merges and tables. At most
+ * OFFICE_GRID_MAX_ROWS rows per page.
  *
  * Pixels are what Excel shows at 100 %: a column width in characters times the default font's
  * digit width (7 px at 11 pt) plus padding, the default width rounded up to 8 px; heights in
- * points × 96/72. Row and column default styles, conditional formats, pictures and charts are
- * not drawn.
+ * points × 96/72. Row and column default styles, pictures and charts are not drawn.
  */
 import { rangesOverlap, rangeName, type CellRange } from './cellRef.mts';
-import { rawValue, readCell } from './cellRead.mts';
-import type { Edge, Look } from './cellLook.mts';
-import { displayText } from './displayValue.mts';
+import { readRules } from './conditionalRules.mts';
+import { ConditionalLooks } from './conditionalLooks.mts';
+import { displayLocale } from './displayLocale.mts';
+import { FormulaModel, type EvalValue } from './formulaEval.mts';
+import { gridCell, type GridCell } from './gridCells.mts';
 import { XlsxDraft } from './draft.mts';
 import { frozenPanes } from './inspectSheet.mts';
 import { officeGridMaxRows } from '../limits.mts';
 import type { OoxmlPackage } from '../package.mts';
 import { WorkbookReader, type Worksheet } from './reader.mts';
 import { mergedRanges } from './sheetFacts.mts';
-import { scanSheet, type CellInfo, type SheetScan } from './sheetScan.mts';
+import { scanSheet, type SheetScan } from './sheetScan.mts';
 import { sheetTables } from './tables.mts';
+import { readThemeColors } from './themeColors.mts';
 import type { SheetEntry } from './workbook.mts';
 import { attributeValue, childElements, firstChild } from '../xmlSpans.mts';
 
-export interface GridCell {
-    r: number;
-    c: number;
-    text: string;
-    formula?: string;
-    bold?: true; italic?: true; underline?: true; strike?: true;
-    font?: string; size?: number;
-    color?: string; fill?: string;
-    align?: 'center' | 'right' | 'justify';
-    vAlign?: 'top' | 'center';
-    wrap?: true;
-    indent?: number;
-    border?: Partial<Record<'top' | 'right' | 'bottom' | 'left', Edge>>;
-}
+export type { GridCell } from './gridCells.mts';
 
 export interface GridSheet {
     name: string;
@@ -72,6 +64,8 @@ export interface GridArgs {
     sheet?: unknown;
     rowsFrom?: unknown;
     rowsTo?: unknown;
+    /** The reader's language ('nl', 'en-GB'): values shown with its separators and dates. Without it, en-US. */
+    locale?: unknown;
 }
 
 /** The pixel width of a stored column width (characters, padding included) at digit width `mdw`. */
@@ -94,41 +88,6 @@ function windowOf(args: GridArgs, cap: number): { from: number; to: number } {
     const asked = Number.isInteger(Number(args.rowsTo)) && Number(args.rowsTo) >= from ? Number(args.rowsTo) : Number.POSITIVE_INFINITY;
     const capped = cap > 0 ? from + cap - 1 : Number.POSITIVE_INFINITY;
     return { from, to: Math.min(asked, capped) };
-}
-
-function alignOf(look: Look, kind: string): GridCell['align'] | undefined {
-    const h = look.horizontal;
-    if (h === 'center' || h === 'centerContinuous') return 'center';
-    if (h === 'right') return 'right';
-    if (h === 'justify' || h === 'distributed') return 'justify';
-    if (h) return undefined;
-    if (kind === 'number' || kind === 'date') return 'right';
-    return kind === 'boolean' || kind === 'error' ? 'center' : undefined;
-}
-
-function gridCell(cell: CellInfo, reader: WorkbookReader, env: ReturnType<WorkbookReader['envOf']>): GridCell | null {
-    const look = reader.looks.of(cell.style);
-    const raw = rawValue(cell, env);
-    const text = displayText(raw, look, reader.wb.date1904);
-    const hasFormula = Boolean(firstChild(cell.el, 'f'));
-    if (!text && !look.fill && !look.border && !hasFormula) return null;
-    const out: GridCell = { r: cell.row, c: cell.col, text };
-    if (hasFormula) {
-        const formula = readCell(cell, env).formula;
-        if (formula) out.formula = `=${formula}`;
-    }
-    return withLook(out, look, alignOf(look, raw.kind));
-}
-
-/** The cell with the parts of its look the grid draws. */
-function withLook(out: GridCell, look: Look, align: GridCell['align'] | undefined): GridCell {
-    for (const key of ['bold', 'italic', 'underline', 'strike', 'wrap'] as const) if (look[key]) out[key] = true;
-    const extra: Partial<GridCell> = {
-        font: look.font, size: look.size, color: look.color, fill: look.fill, align,
-        vAlign: look.vertical === 'top' || look.vertical === 'center' ? look.vertical : undefined, indent: look.indent, border: look.border,
-    };
-    for (const [key, value] of Object.entries(extra)) if (value !== undefined) (out as unknown as Record<string, unknown>)[key] = value;
-    return out;
 }
 
 function sizes(scan: SheetScan, reader: WorkbookReader, cols: number): Pick<GridSheet, 'defaultColWidth' | 'defaultRowHeight' | 'colWidths'> {
@@ -169,6 +128,19 @@ function sheetGrid(reader: WorkbookReader, entry: Worksheet, args: GridArgs): Gr
     const { rows, cols } = extentOf(scan, merges);
     const to = Math.min(win.to, Math.max(rows, win.from));
     const env = reader.envOf(scan);
+    let model: FormulaModel | null = null;
+    const modelOf = (): FormulaModel => (model ??= new FormulaModel(reader));
+    const rangeValues = (ranges: readonly CellRange[]): EvalValue[] | null => {
+        const out: EvalValue[] = [];
+        for (const r of ranges) {
+            const values = modelOf().valuesIn(entry.part, r);
+            if (!values) return null;
+            out.push(...values);
+        }
+        return out;
+    };
+    const cf = new ConditionalLooks(readRules(scan.root, reader.styles, readThemeColors(reader.draft, reader.wb)), rangeValues);
+    const ctx = { reader, env, part: entry.part, loc: args.locale === undefined ? undefined : displayLocale(args.locale), model: modelOf, cf };
     const cells: GridCell[] = [];
     const rowHeights: Record<string, number> = {};
     const dims = sizes(scan, reader, cols);
@@ -180,7 +152,7 @@ function sheetGrid(reader: WorkbookReader, entry: Worksheet, args: GridArgs): Gr
         const px = hidden ? 0 : ht > 0 ? pointsToPx(ht) : dims.defaultRowHeight;
         if (px !== dims.defaultRowHeight) rowHeights[String(r)] = px;
         for (const cell of row.cells) {
-            const out = gridCell(cell, reader, env);
+            const out = gridCell(cell, ctx);
             if (out) cells.push(out);
         }
     }

@@ -77,7 +77,7 @@ test('frozen panes, merges, tables, hidden rows and columns, dates, errors and f
     assert.ok(secret.error.startsWith('There is no sheet called "Nope"'));
     const hours = (await grid(await fx.spreadsheetToolXlsx(), { sheet: 'Hours' })).sheet;
     assert.equal(cellAt(hours, 2, 3).text, '€ 40.00');
-    assert.deepEqual(cellAt(hours, 2, 4), { r: 2, c: 4, text: '', formula: '=B2*C2' }, 'a formula without a stored result is still a cell');
+    assert.deepEqual(cellAt(hours, 2, 4), { r: 2, c: 4, text: '€ 480.00', formula: '=B2*C2', align: 'right' }, 'a formula without a stored result is computed');
 });
 
 test('windows of rows: the default cap, nextRowsFrom, OFFICE_GRID_MAX_ROWS', async (t) => {
