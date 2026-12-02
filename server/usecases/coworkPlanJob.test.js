@@ -71,6 +71,20 @@ test('stopped in this process it does not wait for its next word', async () => {
     assert.strictEqual(deps.rows.get('s1').status, 'stopped');
 });
 
+test('stopped while a model call does not hear the signal, it ends at once and what the call still does stores nothing', async () => {
+    const deps = { ...memoryJobs(), beatEveryMs: 60_000 };
+    /** @type {(value: unknown) => void} */
+    let answer = () => {};
+    const deaf = new Promise((resolve) => { answer = resolve; });
+    const { job } = await start(deps, { work: async () => { await deaf; return { summary: 'Too late.' }; } });
+    stopLocalJob(job.jobId);
+    await jobDone(job.jobId);
+    assert.deepStrictEqual([deps.rows.get('s1').status, deps.rows.get('s1').errorCode], ['stopped', 'stopped']);
+    answer(undefined);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.strictEqual(deps.rows.get('s1').status, 'stopped', 'the late answer does not turn it into done');
+});
+
 test('one that was taken over says nothing about the item any more', async () => {
     const deps = memoryJobs();
     const ended = /** @type {any[]} */ ([]);

@@ -264,6 +264,14 @@ test('a caller that left ends the work at once, as itself and not as a time-out'
     assert.deepStrictEqual([seen.persisted.length, seen.attached.length], [0, 0]);
 });
 
+test('stopped while the last answer was on its way (a model that does not hear the signal), the steps are not stored', async () => {
+    const stop = new AbortController();
+    const last = ({ options: _options }) => { stop.abort(new Error('You stopped this.')); return DONE; };
+    const { deps, seen, input } = world({ script: [INSPECT, calls(['builder_add_steps', { steps: BATCH }]), last] });
+    await assert.rejects(makePlan(input({ signal: stop.signal }), deps), /You stopped this/);
+    assert.deepStrictEqual([seen.persisted.length, seen.attached.length], [0, 0]);
+});
+
 test('a draft that could not be stored is an error, and the item gets no plan', async () => {
     for (const stored of [{ error: 'the store refused the write' }, null, {}]) {
         const { deps, seen, input } = world({ stored });

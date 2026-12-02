@@ -144,6 +144,17 @@ function endOf(err: unknown, job: PlanJob): JobEnd {
     return { status: code === 'stopped' ? 'stopped' : 'failed', errorCode: code, errorText: error };
 }
 
+/** The work's own end, once Stop already ended the job: nothing is left to say about it. */
+const settledAfterStop = (): void => undefined;
+
+/** Rejects with the reason the signal aborts with. */
+function abortOf(signal: AbortSignal): Promise<never> {
+    return new Promise((_resolve, reject) => {
+        if (signal.aborted) reject(signal.reason);
+        else signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    });
+}
+
 /** Run the job to its end, and keep how it ended. Never throws. */
 async function run(job: PlanJob, input: StartInput, listeners: Set<(p: JobProgress) => void>, control: AbortController, deps: JobDeps): Promise<void> {
     const writer = progressWriter(job.scheduleId, job.jobId, deps);
@@ -153,12 +164,16 @@ async function run(job: PlanJob, input: StartInput, listeners: Set<(p: JobProgre
     // The test that is on the go ends with the job.
     control.signal.addEventListener('abort', () => { if (tryId) void deps.cancelRun(tryId); }, { once: true });
     try {
-        const done = await input.work({
+        const work = input.work({
             jobId: job.jobId, signal: control.signal,
             onProgress: (p) => { writer.write(p); for (const tell of listeners) tell(p); },
             onAttached: (id) => { automationId = id; writer.note({ automationId: id }); },
             onTryId: (id) => { tryId = id; writer.note({ tryId: id }); },
         });
+        // Stop ends the job at once: a model call that does not hear the signal may take minutes more, and its owner
+        // waits for none of it. What the work still does after that stores nothing (draftWithin checks the signal).
+        work.catch(settledAfterStop);
+        const done = await Promise.race([work, abortOf(control.signal)]);
         await writer.settled();
         await deps.jobs.finish(job.scheduleId, job.jobId, { status: 'done', summary: done.summary ?? null });
     } catch (caught) {
