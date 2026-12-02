@@ -18,6 +18,9 @@
 #                hardware. Works CPU-only; add a GPU for usable speed. The
 #                server auto-registers it via OLLAMA_URL, so its models show up
 #                in the model tier picker with no configuration.
+#   office     — The document converter (LibreOffice, headless): previews of
+#                Word, Excel and PowerPoint files as PDF. Idle it is one small
+#                Node process; an office process runs only while a file converts.
 # ══════════════════════════════════════════════════════════════════
 
 services:
@@ -234,6 +237,20 @@ services:
       # (http://classify-service:8300) when that profile is up.
       - CLASSIFY_SERVICE_URL=${CLASSIFY_SERVICE_URL:-}
       - CLASSIFY_SERVICE_API_KEY=${CLASSIFY_SERVICE_API_KEY:-}
+      # Document converter for Office previews. Empty by default for the same
+      # reason: office-render lives in the `office` profile, and selfhost.sh
+      # sets http://office-render:8400 only when that profile is up. Empty
+      # means "no converter": previews say so instead of failing. The key is the
+      # one the converter below requires (SERVICES_API_KEY unless set apart).
+      - OFFICE_RENDER_URL=${OFFICE_RENDER_URL:-}
+      - OFFICE_RENDER_API_KEY=${OFFICE_RENDER_API_KEY:-${SERVICES_API_KEY:-}}
+      - OFFICE_PREVIEW_CONCURRENCY=${OFFICE_PREVIEW_CONCURRENCY:-}
+      - OFFICE_PREVIEW_QUEUE_MAX=${OFFICE_PREVIEW_QUEUE_MAX:-}
+      - OFFICE_PREVIEW_PER_USER_MAX=${OFFICE_PREVIEW_PER_USER_MAX:-}
+      - OFFICE_PREVIEW_MAX_INPUT_BYTES=${OFFICE_PREVIEW_MAX_INPUT_BYTES:-}
+      - OFFICE_PREVIEW_TIMEOUT_MS=${OFFICE_PREVIEW_TIMEOUT_MS:-}
+      - OFFICE_PREVIEW_TTL_DAYS=${OFFICE_PREVIEW_TTL_DAYS:-}
+      - OFFICE_PREVIEW_FAILED_RETRY_MS=${OFFICE_PREVIEW_FAILED_RETRY_MS:-}
       # Self-hosted LLM runtimes. Any of these that is set auto-registers as a
       # provider on boot (server/core/aiAgent.js → ensureLocalProviders), so its
       # models are selectable under Admin → AI → Chat Models without touching a
@@ -349,6 +366,7 @@ services:
     networks:
       - beeflow-network
       - beeflow-browser-network
+      - beeflow-office-network
     restart: unless-stopped
     # The graceful shutdown may take up to about 40 s (25 s for running
     # automations, then the flushes). Docker's default of 10 s would end it
@@ -681,6 +699,61 @@ services:
       start_period: 120s
       retries: 3
 
+  # ════════════════════════════════════════════════════════════════
+  # DOCUMENT CONVERTER (profile: office)
+  # ════════════════════════════════════════════════════════════════
+  #
+  # Turns Word, Excel and PowerPoint files into PDF for the preview beside the
+  # chat (LibreOffice headless, Debian packages, no Java, no Python). At rest
+  # only its small Node wrapper runs; each conversion starts one office
+  # process with a fresh copy of a hardened profile (macros, active content and
+  # link updates off) and ends it. It reads untrusted files, so it is locked
+  # down: on its own network shared only with the server and marked
+  # `internal` (no way out), no published port, a read-only root with tmpfs
+  # for the job files, no capabilities, a process and memory cap. One per
+  # stack: never shared between stacks (it would see every stack's files).
+  # Wire the server with OFFICE_RENDER_URL=http://office-render:8400
+  # (selfhost.sh does).
+  office-render:
+    image: ${REGISTRY:-ghcr.io/bee-flow}/office-render:${TAG:-latest}
+    container_name: ${STACK_NAME:-beeflow}-office-render
+    profiles: [ "office" ]
+    environment:
+      - OFFICE_RENDER_CONCURRENCY=${OFFICE_RENDER_CONCURRENCY:-1}
+      - OFFICE_RENDER_QUEUE_MAX=${OFFICE_RENDER_QUEUE_MAX:-8}
+      - OFFICE_RENDER_TIMEOUT_MS=${OFFICE_RENDER_TIMEOUT_MS:-60000}
+      - OFFICE_RENDER_MAX_INPUT_BYTES=${OFFICE_RENDER_MAX_INPUT_BYTES:-52428800}
+      - OFFICE_RENDER_MAX_OUTPUT_BYTES=${OFFICE_RENDER_MAX_OUTPUT_BYTES:-104857600}
+      - OFFICE_RENDER_NICE=${OFFICE_RENDER_NICE:-10}
+      - OFFICE_RENDER_API_KEY=${OFFICE_RENDER_API_KEY:-${SERVICES_API_KEY:-}}
+    # Sized for one conversion at a time (measured: 200-270 MB per office
+    # process for ordinary files, about 60 MB for the idle wrapper). Raise both
+    # with OFFICE_RENDER_CONCURRENCY.
+    mem_limit: ${OFFICE_RENDER_MEM:-1g}
+    mem_reservation: 96m
+    cpus: ${OFFICE_RENDER_CPUS:-1}
+    pids_limit: 256
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=${OFFICE_RENDER_TMP_SIZE:-512m}
+    cap_drop: [ ALL ]
+    security_opt: [ "no-new-privileges:true" ]
+    networks:
+      - beeflow-office-network
+    restart: unless-stopped
+    healthcheck:
+      test: [ "CMD", "node", "-e", "fetch('http://127.0.0.1:8400/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" ]
+      interval: 60s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   # ── Umami — self-hosted website analytics (profile: analytics) ──
   #
   # Backs the admin "Website analytics" tab. Opt-in: add `analytics` to
@@ -772,3 +845,8 @@ networks:
   # Only the server and the browser sidecar. See the `browser` service.
   beeflow-browser-network:
     name: ${STACK_NAME:-beeflow}-browser-network
+  # Only the server and the document converter, and no route out of it. See
+  # the `office-render` service.
+  beeflow-office-network:
+    name: ${STACK_NAME:-beeflow}-office-network
+    internal: true

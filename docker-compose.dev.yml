@@ -136,6 +136,11 @@ services:
       # GUARD_SERVICE_URL above is legacy and read by nothing. This dev file
       # runs no guard container — point it at wherever yours runs.
       - PII_SERVICE_URL=${PII_SERVICE_URL:-}
+      # Document converter (office-render service below, `office` profile).
+      # Empty = no converter; set OFFICE_RENDER_URL=http://office-render:8400
+      # when you run that profile.
+      - OFFICE_RENDER_URL=${OFFICE_RENDER_URL:-}
+      - OFFICE_RENDER_API_KEY=${OFFICE_RENDER_API_KEY:-${SERVICES_API_KEY:-}}
       # Module Hub (license-server service below, `hub` profile). Without these
       # the product defaults to https://hub.beeflow.nl — unreachable from the
       # local stack, so Admin ▸ Modules ▸ Marketplace shows "Could not reach the
@@ -166,6 +171,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
     networks:
       - beeflow-network
+      - beeflow-office-network
     depends_on:
       postgres:
         condition: service_healthy
@@ -292,6 +298,29 @@ services:
       start_period: 40s
       retries: 3
 
+  # ── Document converter (opt-in) ────────────────────────────────
+  # Enable with: docker compose -f docker-compose.dev.yml --profile office up
+  # and OFFICE_RENDER_URL=http://office-render:8400 for the server. Pulls the
+  # image CI builds (office-render/); it is never built by this file.
+  office-render:
+    image: ${REGISTRY:-ghcr.io/bee-flow}/office-render:${OFFICE_RENDER_TAG:-dev}
+    container_name: beeflow-office-render-dev
+    profiles: [office]
+    environment:
+      - OFFICE_RENDER_API_KEY=${OFFICE_RENDER_API_KEY:-${SERVICES_API_KEY:-}}
+    mem_limit: 1g
+    cpus: 1
+    pids_limit: 256
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m
+    cap_drop: [ ALL ]
+    security_opt: [ "no-new-privileges:true" ]
+    networks:
+      - beeflow-office-network
+    restart: unless-stopped
+
 volumes:
   beeflow-pgdata-dev:
   rustfs-data-dev:
@@ -304,3 +333,6 @@ volumes:
 networks:
   beeflow-network:
     driver: bridge
+  # Only the server and the document converter, with no route out.
+  beeflow-office-network:
+    internal: true

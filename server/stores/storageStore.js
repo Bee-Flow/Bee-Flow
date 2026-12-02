@@ -773,7 +773,7 @@ module.exports = {
     deleteFile,
     // The store's live state goes along at call time (stores/storage/prefixErasure.js).
     deletePrefix: (/** @type {string} */ prefix) => require('./storage/prefixErasure').deletePrefix(prefix, { mode, localPathFor, listKeys, s3, bucket: BUCKET }),
-    listKeys,
-    copyObject,
+    listKeys, copyObject,
+    ...require('./storage/datedListing.mts').storeListings(() => ({ mode, localPathFor, s3, bucket: BUCKET })), // listChildPrefixes, listDated
     BUCKET,
 };

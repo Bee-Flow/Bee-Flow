@@ -81,6 +81,9 @@ Install
   --version TAG           BEEFLOW_VERSION            default: the newest production release
   --sidecars | --no-sidecars
                           BEEFLOW_SIDECARS=1|0       the PII guard and the topic classifier (default 1)
+  --office | --no-office  BEEFLOW_OFFICE=1|0         the document converter for Word, Excel and PowerPoint
+                                                     previews (default 1; up to about 1 GB of memory
+                                                     while a file converts, very little otherwise)
   --private-nextcloud | --public-nextcloud
                           BEEFLOW_PRIVATE_NEXTCLOUD=1|0
                                                      the Nextcloud is on a private address (default 1)
@@ -596,8 +599,12 @@ install_answers() {
     ORGANISATION="$BEEFLOW_ORGANISATION"
     SERVER_URL="http://$HOST:$SERVER_PORT"
     WEB_URL="http://$HOST:$CLIENT_PORT"
+    # The document converter is part of a new install unless it is turned off; it is not asked about.
+    check_yes_no "$(trim "${BEEFLOW_OFFICE:-1}")" || die "BEEFLOW_OFFICE: $PROBLEM"
+    BEEFLOW_OFFICE="$CLEAN"
     PROFILES='core'
     if [ "$BEEFLOW_SIDECARS" = 1 ]; then PROFILES='core guard classify'; fi
+    if [ "$BEEFLOW_OFFICE" = 1 ]; then PROFILES="$PROFILES office"; fi
 }
 
 install_summary() {
@@ -911,6 +918,8 @@ while [ "$#" -gt 0 ]; do
         --stack-name) option_value "$1" "$#"; BEEFLOW_STACK_NAME="$2"; shift ;;
         --sidecars) BEEFLOW_SIDECARS=1 ;;
         --no-sidecars) BEEFLOW_SIDECARS=0 ;;
+        --office) BEEFLOW_OFFICE=1 ;;
+        --no-office) BEEFLOW_OFFICE=0 ;;
         --private-nextcloud) BEEFLOW_PRIVATE_NEXTCLOUD=1 ;;
         --public-nextcloud) BEEFLOW_PRIVATE_NEXTCLOUD=0 ;;
         --nextcloud-host) option_value "$1" "$#"; BEEFLOW_NEXTCLOUD_HOST="$2"; shift ;;

@@ -52,6 +52,21 @@ Then set `OLLAMA_URL=http://ollama:11434` in `.env`, restart, and download a mod
 from **Admin dashboard → Whole server → AI configuration → Providers** (the Local group). Full guide:
 [Local models](../admin/local-models.md).
 
+The `office` profile starts the document converter: previews of Word, Excel and PowerPoint
+files beside the chat, as the file really looks (LibreOffice without a screen, turning each file
+into a PDF). A new install gets it by default (`PROFILES="core office"`); an install from before
+keeps the profiles it saved, so add it yourself:
+
+```bash
+PROFILES="core office" ./selfhost.sh   # plus any profiles you already run, e.g. "core guard office"
+```
+
+At rest it is one small process (about 60 MB); an office process starts for each file and is
+gone when the PDF is made. It sits on a network of its own with the server, with no way out, a
+read-only file system and no privileges. Without it, a preview says that this server has no
+document converter and the file can still be downloaded. Its settings are under
+[Office previews](env.md#office-previews-the-document-converter).
+
 The `analytics` profile starts Umami for the product website's visitor statistics. In the
 default cookieless mode visits are counted without cookies, and the session hash uses a daily
 salt (`SALT_ROTATION=day`), so a visitor cannot be followed across days.
@@ -329,6 +344,7 @@ Bee Flow sets no memory limit on the server or on PostgreSQL, so a bigger machin
 | Browser sidecar | up to 1 GB | 1 GB (its limit, `BROWSER_MEMORY_LIMIT`) |
 | PII guard (`guard` profile) | about 2.5 GB | up to 4 GB on very large documents |
 | Classifier (`classify` profile) | 1.7 to 2.2 GB | 3 GB (its limit, `CLASSIFY_MEM`) |
+| Document converter (`office` profile) | about 60 MB at rest | 200 to 300 MB more per file while it converts; 1 GB (its limit, `OFFICE_RENDER_MEM`) |
 
 ### Recommended setup for a 16 GB host
 

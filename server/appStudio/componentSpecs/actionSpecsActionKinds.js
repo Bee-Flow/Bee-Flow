@@ -100,8 +100,8 @@ const AI_EXTRACT_FIELDS = require('./aiWebSearchField').withAiWebSearch(require(
     writeTo: { type: 'aiWriteTo' },                  // optional: insert each extracted row into a table
     // 'summary' keeps the extracted rows OUT of the step result, the way
     // file_intake's own resultDetail does. A step that both extracts 163 rows
-    // and writes them would otherwise ship them back as well and trip the 64KB
-    // body cap — and the caller already has them, in the table.
+    // and writes them would otherwise ship them back as well, into every later
+    // step that reads the result — and the caller already has them, in the table.
     resultDetail: { type: 'enum', values: ['full', 'summary'], default: 'full' },
     resultVar: { type: 'string', maxLen: 60 },
 }));
@@ -347,11 +347,11 @@ const FILE_INTAKE_FIELDS = {
      * other per-file arrays and keeps the counts.
      *
      * Not a nicety: a step's result variable travels back to the browser and
-     * then rides in the BODY of every later step of the same action. `pairs`
-     * holds two file descriptors per part, so a 243-file order pushed that body
-     * past the 64 kB request ceiling and every step after the intake answered
-     * 413. A caller that loops over the written rows instead of over `pairs`
-     * asks for 'summary' and stops carrying the order around.
+     * rides in the BODY of every later step that reads it. `pairs` holds two
+     * file descriptors per part, so a large order makes that body large, up to
+     * the action body limit (appStudio/runBodyLimit.mts). A caller that loops
+     * over the written rows instead of over `pairs` asks for 'summary' and
+     * stops carrying the order around.
      */
     resultDetail: { type: 'enum', values: ['full', 'summary'], default: 'full' },
     writeTo: { type: 'aiWriteTo' },                // one row per CAD/drawing pair
@@ -380,8 +380,8 @@ const FILE_INTAKE_FIELDS = {
  * chrom, pos, id, ref, alt, qual, filter, info (JSON text), plus `gene` /
  * `region` stamped from the query itself.
  *
- * `resultDetail:'summary'` drops `rows` and keeps counts — the same 64 kB
- * step-body lesson file_intake documents above.
+ * `resultDetail:'summary'` drops `rows` and keeps counts — the same
+ * step-body reason file_intake documents above.
  */
 const DATASET_QUERY_FIELDS = {
     dataset: { type: 'binding', required: true },
