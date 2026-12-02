@@ -2,7 +2,7 @@ import { CodeXml, MessageSquare, PanelLeftOpen } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
 import beeFlowIcon from '@/assets/BeeFlow-logo-Icon-2026.svg';
 import RailTooltip from './RailTooltip';
-import { RAIL_ITEM, RAIL_ITEM_ACTIVE, RAIL_ITEM_IDLE } from './sidebarTokens';
+import { RAIL_ITEM, RAIL_ITEM_IDLE } from './sidebarTokens';
 
 type Translate = (key: string, fallback?: string) => string;
 
@@ -59,19 +59,22 @@ function BrandMark({ t, brand, className = '' }: { t: Translate; brand: { logoUr
 }
 
 const SEGMENT = 'flex h-7 min-w-0 flex-1 items-center justify-center rounded-[var(--ui-radius-sm)] px-3 text-[length:var(--ui-text-sm)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]';
+/** One half of the upright switch on the rail: the same track and lit half as in the header, as icons. */
+const RAIL_SEGMENT = 'group grid size-9 place-items-center rounded-[var(--ui-radius-sm)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)]';
+const LIT_HALF = 'bg-[var(--ui-bg-surface)] font-medium text-[var(--ui-text)] shadow-[0_0_0_1px_var(--ui-border)]';
 
 /**
  * The switch between using Bee Flow and building in it, for someone who builds. In the header of the open menu it
- * is two words, in place of the name; on the rail of the shut menu two icons stand upright. One side draws no switch.
+ * is two words, in place of the name; on the rail of the shut menu, at its top, the same track stands upright with
+ * two icons, so it reads as one switch and not as two more places. One side draws no switch.
  */
 export function WorkspaceSwitch({ t, value, sides, layout }: { t: Translate; value: Workspace; sides: readonly WorkspaceSide[]; layout: 'header' | 'rail' }) {
     if (sides.length < 2) return null;
     const header = layout === 'header';
-    const lit = header ? 'bg-[var(--ui-bg-surface)] font-medium text-[var(--ui-text)] shadow-[0_0_0_1px_var(--ui-border)]' : RAIL_ITEM_ACTIVE;
-    const idle = header ? 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]' : RAIL_ITEM_IDLE;
+    const idle = 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]';
     return (
         <div role="group" aria-label={t('more_menu.modes', 'Chat and Studio')} data-testid="workspace-switch" data-layout={layout}
-            className={header ? 'flex min-w-0 flex-1 items-center gap-0.5 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-hover)] p-0.5' : 'flex flex-col items-center gap-1'}>
+            className={`flex gap-0.5 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-hover)] p-0.5 ${header ? 'min-w-0 flex-1 items-center' : 'flex-col items-center'}`}>
             {sides.map(({ key: side, onSelect }) => {
                 const { Icon } = SIDE[side];
                 const on = value === side;
@@ -83,7 +86,7 @@ export function WorkspaceSwitch({ t, value, sides, layout }: { t: Translate; val
                         onClick={on ? undefined : onSelect}
                         aria-current={on ? 'page' : undefined}
                         aria-label={label}
-                        className={`${header ? SEGMENT : RAIL_ITEM} ${on ? lit : idle}`}
+                        className={`${header ? SEGMENT : RAIL_SEGMENT} ${on ? LIT_HALF : idle}`}
                         data-testid={`workspace-switch-${side}`}
                         data-tour={TOUR_ANCHOR[side]}
                     >
@@ -101,8 +104,8 @@ export function WorkspaceSwitch({ t, value, sides, layout }: { t: Translate; val
 }
 
 /**
- * The narrow icon rail at the far left: what is left when the menu is shut. The logo, expand, New chat and Search,
- * the places and More, the switch for someone who builds, and at the bottom the bell and the account. The middle
+ * The narrow icon rail at the far left: what is left when the menu is shut. The logo, the switch for someone who
+ * builds, expand, New chat and Search, the places and More, and at the bottom the bell and the account. The middle
  * scrolls on a low screen. No line at its edge: the menu is one tone.
  */
 export default function ShellRail({ t, value, sides, actions, places, brand, onExpand, bell, account }: ShellRailProps) {
@@ -114,6 +117,7 @@ export default function ShellRail({ t, value, sides, actions, places, brand, onE
             data-testid="shell-rail"
         >
             <BrandMark t={t} brand={brand} className="mb-2" />
+            {sides.length > 1 && <div className="mb-2 shrink-0"><WorkspaceSwitch t={t} value={value} sides={sides} layout="rail" /></div>}
             <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto [scrollbar-width:none]" data-testid="shell-rail-middle">
                 {onExpand && (
                     <button type="button" onClick={onExpand} className={`${RAIL_ITEM} ${RAIL_ITEM_IDLE}`}
@@ -124,7 +128,6 @@ export default function ShellRail({ t, value, sides, actions, places, brand, onE
                 )}
                 {actions}
                 {places && <div className="mt-2 flex flex-col items-center gap-1" data-testid="shell-rail-places">{places}</div>}
-                {sides.length > 1 && <div className="mt-2"><WorkspaceSwitch t={t} value={value} sides={sides} layout="rail" /></div>}
             </div>
             <div className="mt-1 flex shrink-0 flex-col items-center gap-1">
                 {bell}
