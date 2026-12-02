@@ -26,7 +26,7 @@ const DATA_FILE = path.join(__dirname, 'data', 'learn-dictation-2026-12-nl.json'
  * and knows nothing about the data file; pinning the data's hash here makes every data change a change to this file.
  * The test fails until it is updated.
  */
-const DATA_SHA256 = 'ba0bc50101dbe7aa80e9833393981d305ec72e35e82a2caa5a7b095765479de0';
+const DATA_SHA256 = '7ce7426c70ab31ce5ec54756425623b08ef6ae3df18f4c8913c5c6522bcf6249';
 
 /** @returns {string} hex sha256 of the data file */
 function dataHash() {
