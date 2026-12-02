@@ -1,0 +1,9 @@
+{
+  "translations": {
+    "automation_cowork_owned.back": "Terug naar automatiseringen",
+    "automation_cowork_owned.open_task": "Open de opdracht",
+    "automation_cowork_owned.text": "Cowork heeft ze voor een van zijn opdrachten gemaakt, dus ze staan niet bij je automatiseringen. Je bekijkt en wijzigt ze in de opdracht.",
+    "automation_cowork_owned.title": "Deze stappen horen bij een Cowork-opdracht"
+  },
+  "sameAsEnglish": ["automation_cowork_owned.run_badge"]
+}

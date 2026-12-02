@@ -80,3 +80,13 @@ describe('ExecutionRow — which runs are called a dry run', () => {
         expect(screen.queryByTestId('run-test-chip')).toBeNull();
     });
 });
+
+describe('ExecutionRow — the run of a Cowork task\'s steps', () => {
+    it('is labelled as Cowork\'s in the log; an ordinary run is not', () => {
+        renderRow(run({ status: 'success', automationTitle: 'Supplier radar', automationCoworkOwned: true }));
+        expect(screen.getByTestId('run-cowork-chip').textContent).toBe('Cowork');
+        cleanup();
+        renderRow(run({ status: 'success', automationTitle: 'Mine' }));
+        expect(screen.queryByTestId('run-cowork-chip')).toBeNull();
+    });
+});
