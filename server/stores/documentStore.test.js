@@ -306,6 +306,15 @@ test('a stale save that touched other sections merges, and says which sections c
     assert.notStrictEqual(merged.versionId, other.versionId);
 });
 
+test('a merge whose result is not what was sent always says others are in it', async () => {
+    const doc = await make('ann', { bodyHtml: '<p>one</p>' });
+    await store.updateDocument(doc.id, 'ann', { bodyHtml: '<p>one by ben</p>', expectedVersionId: doc.versionId });
+    const unlisted = () => ({ html: '<p>one by ben</p><p>two</p>', conflicts: 0, fromOthers: [], othersOutsideSections: false });
+    const saved = await store.updateDocument(doc.id, 'ann', { bodyHtml: '<p>one</p><p>two</p>', expectedVersionId: doc.versionId, mergeWith: unlisted });
+    assert.strictEqual(saved.merge?.merged, true);
+    assert.strictEqual(saved.merge.othersOutsideSections, true);
+});
+
 test('a save from before a rename is a plain save: the writer alone is never merged with themselves', async () => {
     const doc = await make('ann', { bodyHtml: '<p>one</p>' });
     const renamed = await store.updateDocument(doc.id, 'ann', { name: 'Renamed', expectedVersionId: doc.versionId });

@@ -38,7 +38,10 @@ export function makeStaleMerge({ failure, contentKeys, sanitizePageBody, pageDoc
      * function (the routes pass core/documents/sectionMerge.mergeBodies; the
      * store does not reach into the feature layer by itself). Anything else is
      * the plain 409. `merge` is null when nothing of others is in the result:
-     * only the name or the settings moved on, so it is a plain save.
+     * only the name or the settings moved on, so it is a plain save. A result
+     * other than the body sent always holds others' work: when the merge named
+     * none of it, it is reported as outside the sections, which the editor
+     * cannot put in place by itself.
      */
     async function mergeStale(client: Client, current: Doc, updates: Stale): Promise<{ bodyHtml: string; merge: MergeAnswer | null }> {
         const conflict = (extra = {}) => Object.assign(
@@ -55,8 +58,9 @@ export function makeStaleMerge({ failure, contentKeys, sanitizePageBody, pageDoc
             throw conflict({ conflict: { currentVersionId: current.versionId, parts: result.parts } });
         }
         const fromOthers = Array.isArray(result.fromOthers) && result.fromOthers.length > 0;
-        const othersOutsideSections = result.othersOutsideSections === true;
-        return { bodyHtml: result.html, merge: fromOthers || othersOutsideSections ? { merged: true, fromOthers: result.fromOthers, othersOutsideSections } : null };
+        const unlisted = !fromOthers && result.html !== updates.bodyHtml;
+        const othersOutsideSections = result.othersOutsideSections === true || unlisted;
+        return { bodyHtml: result.html, merge: fromOthers || othersOutsideSections ? { merged: true, fromOthers: result.fromOthers ?? [], othersOutsideSections } : null };
     }
 
     /**
