@@ -102,6 +102,7 @@ function rowToRunWithAutomation(r) {
         automationKind: r.automation_kind || 'automation',
         automationIcon: r.automation_icon || null,
         automationTriggerType: r.automation_trigger_type || null,
+        automationCoworkOwned: !!r.automation_cowork_owned, // a Cowork item's steps: the organisation's log labels the run
         rootTriggerLabel: r.root_trigger_label || null,
     };
     // A journey's head row is finished the moment it hands off to the run that
@@ -190,7 +191,7 @@ async function listRunsScoped(scope, filters = {}, project = rowToRunWithAutomat
 
     const rows = await getAll(
         `SELECT r.*, a.title AS automation_title, a.kind AS automation_kind,
-                a.icon AS automation_icon, a.trigger_type AS automation_trigger_type,
+                a.icon AS automation_icon, a.trigger_type AS automation_trigger_type, (a.cowork_schedule_id IS NOT NULL) AS automation_cowork_owned,
                 -- The ADDITIONAL trigger a multi-trigger run entered through, by
                 -- its node label (falling back to its event or kind). NULL for
                 -- primary-trigger runs and legacy rows; read off the CURRENT

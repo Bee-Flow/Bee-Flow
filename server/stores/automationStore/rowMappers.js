@@ -64,6 +64,10 @@ function rowToAutomation(r) {
         runTimeoutMs: r.run_timeout_ms ?? null,
         builderSession: typeof r.builder_session === 'string' ? safeParse(r.builder_session, null) : (r.builder_session ?? null),
         createdFromChatId: r.created_from_chat_id,
+        // The Cowork item this automation belongs to (its plan, a goal's check):
+        // Cowork's, not the person's, so it is in none of their lists. null = an
+        // ordinary automation (migrations/automation-cowork-owned-2026-12.js).
+        coworkScheduleId: r.cowork_schedule_id ?? null,
         createdAt: r.created_at ? new Date(r.created_at).toISOString() : null,
         updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : null,
         ...liveFields(r),

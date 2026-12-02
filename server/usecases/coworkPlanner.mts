@@ -3,9 +3,9 @@
  * (routes/coworkPlanRoutes.js, which checked the item is the caller's).
  *
  * A model drafts the plan with the automation builder's own tools (the flowlet agent's loop,
- * automation/flowletAgent.js, on the root graph instead of one sub-flow), so the result is an ordinary automation of
- * the owner's: validated like one, stored like one, and open in Studio for anyone who wants to refine it by hand.
- * The item then names it as its plan. Nothing is approved here, and nothing runs: making a plan reads no data and
+ * automation/flowletAgent.js, on the root graph instead of one sub-flow), so the result is an automation: validated
+ * like one and stored like one, as the item's own (`cowork_schedule_id`, stores/automationStore/personFacing.mts). It
+ * is Cowork's, not among the owner's automations, and it goes when the item goes. The item then names it as its plan. Nothing is approved here, and nothing runs: making a plan reads no data and
  * calls no app. The model sees the brief, the names of the owner's connected apps and their inputs, and the reports
  * about its own draft.
  *
@@ -177,7 +177,7 @@ export async function readyToPlan({ item, userOrgId = null, replaceId }: Pick<Ma
     return { brief, modelId };
 }
 
-/** Store the draft as an automation of its owner's and name it as the item's plan; answers the automation's id. */
+/** Store the draft as the item's own automation and name it as the item's plan; answers the automation's id. */
 async function storeAsPlan(item: Item, draft: DraftWrap, deps: PlannerDeps, { replaceId, jobId = null }: Pick<MakeInput, 'replaceId' | 'jobId'>): Promise<string> {
     const stored = await deps.builder.persistDraft(draft, { finalize: true });
     const automationId = stored?.id ?? draft.automationId;
@@ -186,7 +186,7 @@ async function storeAsPlan(item: Item, draft: DraftWrap, deps: PlannerDeps, { re
     // Named together with what it was made from and that its test is still to come: cut off here, it cannot be approved.
     const made: AttachOptions = { briefHash: briefHashOf(item), jobId, ...(deps.tries ? { tryRecord: { ...untriedRecord(automationId, draft.def, [], { required: true, rounds: 0 }), status: 'running' } } : {}) };
     if (!(await deps.store.attachPlanAutomation(item.id, automationId, replaceId ? { ...made, replaceId } : { ...made, onlyIfNone: true }))) {
-        throw new HttpError(409, 'cowork_plan_refused', 'This item got a plan while this one was being made. The new draft is kept among your automations.');
+        throw new HttpError(409, 'cowork_plan_refused', 'This item got a plan while this one was being made. Open the task again.');
     }
     return automationId;
 }
@@ -196,7 +196,7 @@ const triesOf = (deps: PlannerDeps, tries: NonNullable<PlannerDeps['tries']>, jo
     ...deps, ...tries, recordTry: (id, record) => tries.recordTry(id, record, jobId),
 });
 
-/** Make the plan of an item from its brief, store it as an automation of its owner's, and name it as the item's plan. */
+/** Make the plan of an item from its brief, store it as the item's own automation, and name it as the item's plan. */
 export async function makePlan(input: MakeInput, deps: PlannerDeps = plannerDeps()): Promise<MadePlan> {
     const { item } = input;
     const userOrgId = input.userOrgId ?? null;
@@ -210,7 +210,7 @@ export async function makePlan(input: MakeInput, deps: PlannerDeps = plannerDeps
     const draft = await newDraft({
         userId: item.userId, userOrgId, catalog,
         // Its own prefix, so a plan Cowork drafted is recognisable next to the builder's `bs_` sessions.
-        sessionId: `cw_${item.id}_${deps.now().toString(36)}`,
+        sessionId: `cw_${item.id}_${deps.now().toString(36)}`, itemId: item.id,
         title: item.title || 'Cowork plan', description: 'Drafted by Cowork from the brief of this item.',
     }, deps);
     // What Cowork would not run, the licence included: what is returned and what stops a try-out. The model is also told

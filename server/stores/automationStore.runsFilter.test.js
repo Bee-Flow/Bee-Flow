@@ -146,3 +146,20 @@ test('only journey heads are listed, whatever else is filtered, in both scopes',
         }
     }
 });
+
+test('the runs of Cowork\'s own steps: not in the person\'s list, labelled in the organisation\'s log', async () => {
+    await pg.exec(`
+        INSERT INTO users (id, username, "organizationId") VALUES ('u-cw', 'u-cw', 'org-cw');
+        INSERT INTO cowork_schedules (id, user_id, title, prompt, next_run_at) VALUES ('item-cw', 'u-cw', 'Item', 'p', NOW());
+        INSERT INTO automations (id, user_id, title, definition_json, organization_id, cowork_schedule_id) VALUES
+            ('a-cw-mine', 'u-cw', 'Mine', '{}', 'org-cw', NULL),
+            ('a-cw-steps', 'u-cw', 'Steps', '{}', 'org-cw', 'item-cw');
+        INSERT INTO automation_runs (id, automation_id, version, user_id, trigger_kind, mode, status, started_at) VALUES
+            ('r-cw-mine', 'a-cw-mine', 1, 'u-cw', 'manual', 'live', 'success', '2026-06-27T10:00:00Z'),
+            ('r-cw-steps', 'a-cw-steps', 1, 'u-cw', 'manual', 'live', 'success', '2026-06-27T11:00:00Z');
+    `);
+    assert.deepStrictEqual(ids(await store.listRunsForUser('u-cw', {})), ['r-cw-mine']);
+    const org = await store.listRunsForOrg('org-cw', {});
+    assert.deepStrictEqual(org.runs.map((r) => [r.id, r.automationCoworkOwned]).sort(), [['r-cw-mine', false], ['r-cw-steps', true]]);
+    assert.deepStrictEqual(ids(await store.listRunsForAutomation('a-cw-steps', {})), ['r-cw-steps'], 'by its own id, as Cowork reads it, the run is there');
+});

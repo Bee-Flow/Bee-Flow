@@ -71,6 +71,7 @@ const {
     appAuthoringGate, solutionsGate, visibleKnowledgeBasesFor, visibleSolutionsFor,
 } = require('./shared');
 const log = require('../../telemetry/log');
+const { personFacingSql } = require('../../stores/automationStore/personFacing.mts');
 
 const CACHE_TTL_MS = 60_000;
 const CACHE_MAX_ENTRIES = 5000;
@@ -149,16 +150,14 @@ function ownerOf(row) {
 /** @type {CountKind[]} */
 const KINDS = [
     {
-        // routes/automation/crud.js GET / → automationStore.getAutomationsForUser
-        // (`WHERE user_id = $1 AND kind = 'automation'`). A COUNT over the
-        // same predicate on the same (tasks-DB) pool: the list selects the
-        // definition JSON of every automation, which is the one column a count
-        // never needs.
+        // routes/automation/crud.js GET / → automationStore.getAutomationsForUser (own, kind 'automation', not
+        // Cowork's steps). A COUNT over the same predicate on the same (tasks-DB) pool: the list selects the
+        // definition JSON of every automation, which is the one column a count never needs.
         key: 'automations',
         gate: async (req, d) => (await moduleActive(d, 'automation')) && (await licenceAllows(d, req, 'automations')),
         count: async (req, d) => {
             const row = await d.automationCore.getOne(
-                `SELECT COUNT(*)::int AS n FROM automations WHERE user_id = $1 AND kind = 'automation' AND deleted_at IS NULL`,
+                `SELECT COUNT(*)::int AS n FROM automations WHERE user_id = $1 AND kind = 'automation' AND deleted_at IS NULL AND ${personFacingSql('')}`,
                 [userIdOf(req)],
             );
             const n = Number(row?.n) || 0;

@@ -163,6 +163,10 @@ const MIGRATIONS = [
     // another workflow tool (Windmill), with the dry-run mark and the
     // acknowledged checklist items the activation gate reads. Starts empty.
     'automation-imports-2026-11',
+    // cowork_schedule_id: the Cowork item an automation belongs to (its plan, a
+    // goal's check). Such an automation stays out of the person's lists and goes
+    // with its item (FK ON DELETE CASCADE). Applies the cowork DDL first.
+    'automation-cowork-owned-2026-12',
 ];
 
 const initDB = makeStoreInit('AutomationStore', _initDB);

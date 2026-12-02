@@ -787,6 +787,7 @@ declare namespace DbRow {
         attempts: number;
         builder_session: Json | null;
         category: string | null;
+        cowork_schedule_id: string | null;
         created_at: Date;
         created_from_chat_id: string | null;
         definition_json: Json;

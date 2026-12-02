@@ -71,6 +71,7 @@ before(async () => {
             schedule_tz TEXT NOT NULL DEFAULT 'Europe/Amsterdam',
             next_run_at TIMESTAMPTZ,
             run_timeout_ms INTEGER,
+            cowork_schedule_id TEXT,
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
@@ -183,6 +184,13 @@ test('shared with me: a view share beside a run share keeps the right to start',
     const viewOnly = (await store.listAutomationsSharedWithUser('vera', { orgId: 'org1', groupIds: [] })).find(r => r.id === 's7-both');
     assert.strictEqual(viewOnly.myRole, 'view');
     assert.ok(!viewOnly.runShare, 'a view share alone does not start runs');
+});
+
+test('shared with me: Cowork\'s own steps are not among them', async () => {
+    await seedAutomation('s8-cowork', { updatedAt: '2026-09-06' });
+    await pg.query(`UPDATE automations SET cowork_schedule_id = 'item-1' WHERE id = 's8-cowork'`);
+    await store.replaceSharesForAutomation('s8-cowork', [{ principalType: 'user', principalId: 'cora', role: 'view' }], 'owner');
+    assert.deepStrictEqual(await store.listAutomationsSharedWithUser('cora', { orgId: 'org1' }), []);
 });
 
 test('an org-less automation counts in its owner\'s organisation', async () => {
