@@ -6,8 +6,10 @@
  *     volatile system block. Built from the conversation's own rows, so it is
  *     the same text every turn until a file is added: deterministic order,
  *     no clock, no counts that move. A file changed in this chat says what its
- *     last change was; the latest images made in the conversation are listed
- *     with their refs, so a later turn can put one into a file.
+ *     last change was, a PDF made in it its checkable facts; the latest images
+ *     made in the conversation are listed with their refs, so a later turn can
+ *     put one into a file. Questions about a file's state are answered from
+ *     these lines, a tool result or a fresh look, never from memory.
  *   - `collapseEarlierOfficeReads`: after office_edit stored a new version, the
  *     office_inspect results of that file earlier in the same turn become a
  *     one-line note (they describe the version before); so do its page pictures
@@ -59,7 +61,11 @@ function manifestLine(f: ChatFile, vision: boolean): string {
 /** For a file whose own bytes are kept: that it can be looked into and changed as itself, and which version is the latest. */
 function officeNote(f: ChatFile): string {
     if (!f.storageKey) return '';
-    if (f.kind === 'pdf') return ` Its properties can be read and changed with ${OFFICE_INSPECT_TOOL_NAME} and ${OFFICE_EDIT_TOOL_NAME}.`;
+    if (f.kind === 'pdf') {
+        const made = f.version && f.version > 1 ? ` Latest version: ${f.version}.` : '';
+        const facts = f.facts ? ` Facts (v${f.version ?? 1}): ${f.facts}.` : '';
+        return ` Its properties can be read and changed with ${OFFICE_INSPECT_TOOL_NAME} and ${OFFICE_EDIT_TOOL_NAME}.${made}${facts}`;
+    }
     if (f.version && f.version > 1) {
         const last = f.lastChange ? ` Last change (v${f.version}): ${f.lastChange}.` : '';
         return ` Latest version: ${f.version}, changed in this chat (${OFFICE_INSPECT_TOOL_NAME} reads it; ${READ_FILE_TOOL_NAME} gives the text of the upload). Change it further with ${OFFICE_EDIT_TOOL_NAME}.${last}`;
@@ -91,6 +97,7 @@ export function filesManifest(files: ChatFile[], { vision = false, images = [] }
     const howTo = [`Their content is not repeated in the messages. When a question needs one, call ${READ_FILE_TOOL_NAME} with its name: \`pages\` for a page range such as "3-5", \`query\` for the pages about a subject, or neither for the start.`];
     if (vision && latest.some(f => f.kind === 'image' && f.state === 'readable')) howTo.push(`Call ${VIEW_IMAGE_TOOL_NAME} to look at an image again.`);
     howTo.push('Never ask the person to upload these files again; say so plainly when one is unavailable.');
+    howTo.push('Answer what a file now holds or whether it matches only from these lines, a tool result or a fresh look; when they do not cover it, look, or say you did not check.');
     return `\n\n${MANIFEST_TITLE} (attached in earlier turns):\n${lines.join('\n')}\n${howTo.join(' ')}${madeImagesLine(images)}`;
 }
 
