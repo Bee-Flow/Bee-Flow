@@ -218,11 +218,9 @@ function makeSheetAssistant(deps = {}) {
         const restore = (/** @type {string} */ s) => untokenise(s, tokenMap);
         const outbound = async (/** @type {string} */ text) => {
             const scanned = await privacy({ text, orgId, userId, modelId, conversationId });
-            if (!['allow', 'redact'].includes(scanned.action)) {
-                // The scan itself could not run (the guard service is down or not installed): not a finding about the sheet.
-                if (scanned.scanStatus === 'failed') throw new HttpError(503, 'privacy_scan_unavailable', 'The privacy scan could not run, so this spreadsheet was not sent to the AI.');
-                throw new HttpError(422, 'privacy_review_required', 'The privacy policy requires a review before this spreadsheet is sent to the AI.');
-            }
+            const held = !['allow', 'redact'].includes(scanned.action);
+            if (held && scanned.scanStatus === 'failed') throw new HttpError(503, 'privacy_scan_unavailable', 'The privacy scan could not run (no finding about the sheet), so it was not sent to the AI.');
+            if (held) throw new HttpError(422, 'privacy_review_required', 'The privacy policy requires a review before this spreadsheet is sent to the AI.');
             if (scanned.tokenMap) Object.assign(tokenMap, scanned.tokenMap);
             return scanned.text ?? text;
         };
