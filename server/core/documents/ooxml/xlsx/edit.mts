@@ -99,8 +99,8 @@ export function applyXlsxEdits(pkg: OoxmlPackage, args: XlsxEditArgs = {}, optio
             return refused([{ i, message: refusalMessage(i, opName(list[n]), err) }]);
         }
     }
-    ctx.finish();
-    const review = reviewXlsxEdit(ctx.draft, outcomes);
+    const recalculated = ctx.finish();
+    const review = reviewXlsxEdit(ctx.draft, outcomes, recalculated);
     const spans = ctx.draft.spans();
     ctx.draft.commit();
     return {

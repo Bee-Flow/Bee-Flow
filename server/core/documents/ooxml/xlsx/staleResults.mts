@@ -1,24 +1,20 @@
 /**
- * Cached formula results that an edit made stale are removed, so every office suite
- * shows computed values when it opens the file. Excel recalculates the whole workbook
- * anyway (fullCalcOnLoad), but LibreOffice and the editors built on it keep a cached
- * result as it is and compute only formulas that have none.
+ * Which sheets hold formula results that an edit made stale. Excel recalculates the whole
+ * workbook anyway (fullCalcOnLoad), but LibreOffice and the editors built on it keep a
+ * stored result as it is and compute only formulas that have none, so the results on these
+ * sheets are written again or removed (./cachedResults.mts).
  *
- * Which results are stale is decided per sheet: a sheet whose values changed, and every
- * sheet with a formula that reads such a sheet (directly, through a defined name or a
- * table, or through a function that can read anywhere such as INDIRECT), until nothing
- * more is reached. On those sheets the cached result of every formula cell (and of every
- * cell an array formula spills into) is removed; the formulas themselves stay.
+ * Decided per sheet: a sheet whose values changed, and every sheet with a formula that reads
+ * such a sheet (directly, through a defined name or a table, or through a function that can
+ * read anywhere such as INDIRECT), until nothing more is reached.
  *
- *   clearStaleResults(draft, wb, changedParts)   the worksheet parts it changed
+ *   staleSheetParts(draft, wb, changedParts)   the worksheet parts it changed -> the stale parts
  */
 import type { XlsxDraft } from './draft.mts';
-import { parseRange, inRange, type CellRange } from './cellRef.mts';
 import { FormulaSyntaxError, tokenizeFormula, type FormulaToken } from './formulaLexer.mts';
 import { allTables } from './tables.mts';
 import type { WorkbookInfo } from './workbook.mts';
-import { attributeValue, decodeXmlText, walkXml, type XmlElement } from '../xmlSpans.mts';
-import { deleteSpan, type Splice } from '../xmlEdit.mts';
+import { decodeXmlText, walkXml } from '../xmlSpans.mts';
 
 /** Marks a formula that can read any sheet. */
 const ANY = '*';
@@ -80,68 +76,30 @@ function nameIndex(draft: XlsxDraft, wb: WorkbookInfo): NameIndex {
     return index;
 }
 
-interface SheetFormulas {
-    reads: Set<string>;
-    /** Splices that remove the cached results. */
-    clear: Splice[];
+/** The sheets (lower case) the formulas of one worksheet read; stops at the first formula that can read anywhere. */
+function readsOf(source: string, own: string, index: NameIndex): Set<string> {
+    const reads = new Set<string>();
+    walkXml(source, {
+        close: (el) => {
+            if (reads.has(ANY) || el.depth !== 4 || el.local !== 'f' || el.selfClosing) return;
+            for (const s of sheetsRead(decodeXmlText(source.slice(el.inner.start, el.inner.end)), own, index)) reads.add(s);
+        },
+    });
+    return reads;
 }
 
 /**
- * One walk of a worksheet: the cached results to remove and, when `needReads` (a sheet the
- * edit did not change itself), the sheets its formulas read; reading stops at the first
- * formula that can read anywhere.
+ * The worksheet parts whose formula results the edit made stale: the parts it changed, and
+ * every sheet whose formulas read one of those, until nothing more is reached.
  */
-function readSheet(source: string, own: string, index: NameIndex, needReads: boolean): SheetFormulas {
-    const reads = new Set<string>();
-    const clear: Splice[] = [];
-    const arrays: CellRange[] = [];
-    let cell: { el: XmlElement; v: XmlElement | null; f: boolean; row: number; col: number } | null = null;
-    walkXml(source, {
-        open: (el) => {
-            if (el.local === 'c' && el.depth === 3) {
-                const ref = parseRange(attributeValue(el, 'r') ?? '');
-                cell = { el, v: null, f: false, row: ref?.top ?? 0, col: ref?.left ?? 0 };
-            }
-            if (cell && el.depth === 4 && el.local === 'f') {
-                cell.f = true;
-                const ref = attributeValue(el, 't') === 'array' ? parseRange(attributeValue(el, 'ref') ?? '') : null;
-                if (ref) arrays.push(ref);
-            }
-        },
-        close: (el) => {
-            if (!cell) return;
-            if (el.depth === 4 && el.local === 'v') cell.v = el;
-            if (needReads && !reads.has(ANY) && el.depth === 4 && el.local === 'f' && !el.selfClosing) {
-                for (const s of sheetsRead(decodeXmlText(source.slice(el.inner.start, el.inner.end)), own, index)) reads.add(s);
-            }
-            if (el.depth !== 3) return;
-            const spilled = !cell.f && arrays.some((a) => inRange(a, cell?.row ?? 0, cell?.col ?? 0));
-            if ((cell.f || spilled) && cell.v) clear.push(...clearSplices(cell.el, cell.v));
-            cell = null;
-        },
-    });
-    return { reads, clear };
-}
-
-/** The <v> removed, and a t attribute that only described the cached result. */
-function clearSplices(c: XmlElement, v: XmlElement): Splice[] {
-    const out: Splice[] = [deleteSpan(v.span)];
-    const t = c.attributes.find((a) => a.name === 't');
-    if (t && (t.value === 'str' || t.value === 'b' || t.value === 'e' || t.value === 'n')) {
-        const before = c.attributes[c.attributes.indexOf(t) - 1];
-        out.push(deleteSpan({ start: before ? before.span.end : c.openTag.start + 1 + c.name.length, end: t.span.end }));
-    }
-    return out;
-}
-
-export function clearStaleResults(draft: XlsxDraft, wb: WorkbookInfo, changedParts: ReadonlySet<string>): string[] {
+export function staleSheetParts(draft: XlsxDraft, wb: WorkbookInfo, changedParts: ReadonlySet<string>): Set<string> {
     const index = nameIndex(draft, wb);
     const sheets = wb.sheets.filter((s) => s.kind === 'worksheet' && s.part && draft.hasPart(s.part));
     const facts = new Map(sheets.map((s) => {
         const part = s.part as string;
-        return [part, { name: s.name.toLowerCase(), ...readSheet(draft.text(part), s.name, index, !changedParts.has(part)) }];
+        return [part, { name: s.name.toLowerCase(), reads: changedParts.has(part) ? new Set<string>() : readsOf(draft.text(part), s.name, index) }];
     }));
-    const stale = new Set<string>(changedParts);
+    const stale = new Set<string>([...changedParts].filter((p) => facts.has(p)));
     let grew = true;
     while (grew) {
         grew = false;
@@ -154,12 +112,5 @@ export function clearStaleResults(draft: XlsxDraft, wb: WorkbookInfo, changedPar
             }
         }
     }
-    const changed: string[] = [];
-    for (const part of stale) {
-        const clear = facts.get(part)?.clear ?? [];
-        if (!clear.length) continue;
-        draft.splice(part, clear);
-        changed.push(part);
-    }
-    return changed;
+    return stale;
 }

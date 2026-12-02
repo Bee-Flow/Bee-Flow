@@ -5,7 +5,7 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { GRID_WINDOW_ROWS, useFileGridWindows, type GridWindow } from '@/api/queries/filePreviews';
 import type { SelectedItem } from '../fileSelection';
 import SheetGrid from './SheetGrid';
-import { cellsByRow } from './gridLayout';
+import { cellsByRow, heightsByRow } from './gridLayout';
 
 interface SheetPanelProps {
     fileKey: string;
@@ -44,8 +44,9 @@ export default function SheetPanel(p: SheetPanelProps) {
     const head = queries[0];
     if (head?.isError) return <>{p.failedView}</>;
     if (head?.data?.kind === 'unavailable') return <>{p.unavailableView}</>;
-    const meta = grids[0] as GridWindow | undefined;
-    if (!meta) return <>{p.loadingView}</>;
+    const firstWindow = grids[0] as GridWindow | undefined;
+    if (!firstWindow) return <>{p.loadingView}</>;
+    const meta = { ...firstWindow, heights: heightsByRow(grids) };
     return (
         <SheetGrid meta={meta} cells={cells} selected={p.selected} flash={p.flash} selectable={p.selectable}
             onSelect={p.onSelect} onAsk={p.onAsk} onRows={onRows} onSheet={p.onSheet} floatingAsk={p.floatingAsk} />
