@@ -59,6 +59,9 @@ export interface ComposerToolsProps {
     meetingPicker?: ComposerPicker | null;
     /** "Create": an image, a document, a spreadsheet, a presentation — each starts the request in the box. */
     canCreateImage?: boolean;
+    /** Image as a switch: on, what is typed is sent as the description of an image (the box stays empty). */
+    imageMode?: boolean;
+    setImageMode?: ((on: boolean) => void) | null;
     canCreateFiles?: boolean;
     onSeed?: ((text: string) => void) | null;
     canCreateMedia: boolean;
@@ -235,11 +238,24 @@ function seedRow(p: ComposerToolsProps, id: string, icon: ComponentType<{ size?:
     return !!onSeed && { id, group: 'create', kind: 'action', icon, label, onSelect: () => onSeed(seed) };
 }
 
+/** Image: a switch where the composer offers one (what is typed becomes the image's description), else a start of the request. */
+function imageRow(p: ComposerToolsProps): ComposerTool | false {
+    const { t, imageMode = false, setImageMode } = p;
+    if (!setImageMode) return seedRow(p, 'create-image', ImagePlus, t('chat_state.create_image', 'Image'), t('chat_state.seed_image', 'Create an image of '));
+    return {
+        id: 'create-image', group: 'create', kind: 'toggle', icon: ImagePlus,
+        label: t('chat_state.create_image', 'Image'),
+        on: imageMode,
+        note: t('chat_state.image_note', 'Bee makes an image of what you type.'),
+        onSelect: () => setImageMode(!imageMode),
+    };
+}
+
 /** The "Create" group. */
 function createRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
     const { t } = p;
     return [
-        !!p.canCreateImage && seedRow(p, 'create-image', ImagePlus, t('chat_state.create_image', 'Image'), t('chat_state.seed_image', 'Create an image of ')),
+        !!p.canCreateImage && imageRow(p),
         !!p.canCreateFiles && seedRow(p, 'create-document', FileText, t('chat_state.create_document', 'Document'), t('chat_state.seed_document', 'Write a document about ')),
         !!p.canCreateFiles && seedRow(p, 'create-spreadsheet', FileSpreadsheet, t('chat_state.create_spreadsheet', 'Spreadsheet'), t('chat_state.seed_spreadsheet', 'Make a spreadsheet of ')),
         !!p.canCreateFiles && seedRow(p, 'create-presentation', Presentation, t('chat_state.create_presentation', 'Presentation'), t('chat_state.seed_presentation', 'Make a presentation about ')),

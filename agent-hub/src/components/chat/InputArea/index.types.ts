@@ -42,6 +42,8 @@ export interface ComposerHandle {
     openMeetingPicker: () => void;
     /** Put the start of a request in the box and the cursor after it. */
     seed: (text: string) => void;
+    /** Switch Image on: what is typed next becomes the image's description. */
+    startImage: () => void;
     /** Whether "Fill in a template" is offered here. */
     canFillTemplate: boolean;
 }
