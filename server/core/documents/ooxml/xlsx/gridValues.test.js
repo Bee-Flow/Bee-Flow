@@ -34,7 +34,7 @@ function scenario() {
         { op: 'format_range', sheet: 'Q3', range: 'A1:G1', bold: true, fill: '#1F3864', fontColor: '#FFFFFF' },
         { op: 'freeze_panes', sheet: 'Q3', rows: 1 },
         { op: 'add_conditional_format', sheet: 'Q3', range: 'G2:G41', kind: 'cellIs', operator: 'greaterThan', value: 2000 },
-        { op: 'set_cells', sheet: 'Q3', cells },
+        { op: 'set_cells', sheet: 'Q3', cells, replaceFormula: true },
     ];
 }
 
