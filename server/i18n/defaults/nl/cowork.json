@@ -105,7 +105,10 @@
     "cowork.mail_selection.folder_name": "Naam van de map in Outlook (bovenaan of onder Postvak IN)",
     "cowork.mail_selection.label": "Welke mails",
     "cowork.mail_selection.summary_category": "categorie \"{name}\"",
-    "cowork.mail_selection.summary_folder": "map \"{name}\""
+    "cowork.mail_selection.summary_folder": "map \"{name}\"",
+    "cowork.mail_trigger.option_hint_one": "{app}, afgehandeld door de agent",
+    "cowork.mail_trigger.option_hint_any": "Je mail, afgehandeld door de agent",
+    "cowork.mail_trigger.none_connected_any": "Koppel eerst je mail in Instellingen → Koppelingen."
   },
   "sameAsEnglish": [
     "cowork.how.ai",
