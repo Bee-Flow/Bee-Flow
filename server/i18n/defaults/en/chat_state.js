@@ -102,6 +102,7 @@ module.exports = {
     "chat_state.browse_web": "Browse websites",
     "chat_state.browse_web_short": "Opens sites and clicks through them",
     "chat_state.browse_web_hint": "Bee may open websites in a browser, for pages a search cannot read",
+    "chat_state.browse_web_needs_search": "Needs Search the internet on",
     "chat_state.image_chip": "Image on",
     "chat_state.image_chip_hint": "Bee makes an image of what you type. Click to turn it off.",
     "chat_state.image_placeholder": "Describe the image you want",

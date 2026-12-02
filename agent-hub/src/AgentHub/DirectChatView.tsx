@@ -31,6 +31,7 @@ import type { ChatMessage } from '../components/chat/MessageItem/messageTypes';
 import type { RetryModelTiers } from '../components/chat/MessageItem/MessageActionsRow';
 import type { SkillSummary } from '../hooks/useChatEngine/types';
 import type { ChatAttachment } from '../hooks/useChatEngine/historyAttachment';
+import type { ResendOptions } from '../hooks/useChatEngine/imageRequest';
 import type { PreviewSelection } from '../pages/webpages/preview/usePreviewToken';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import type { HubUser, IdRef } from './useAgentHubData';
@@ -96,8 +97,8 @@ interface DirectChatViewProps {
     clearWebpageSelection: React.MouseEventHandler<HTMLButtonElement>;
     attachedWebpageSelection: PreviewSelection | null;
     setAttachedWebpageSelection: (value: null) => void;
-    retryMessage: (idx: number, tierKey?: string) => void;
-    editAndRegenerate: ((idx: number, text: string) => void) | null;
+    retryMessage: (idx: number, tierKey?: string, options?: ResendOptions) => void;
+    editAndRegenerate: ((idx: number, text: string, options?: ResendOptions) => void) | null;
     renderSidePanels: (mode: 'agent' | 'direct') => ReactNode;
     activeProject?: ProjectContextPillProject | null;
     onOpenActiveProject?: (project: { id: string }) => void;
@@ -200,6 +201,10 @@ const DirectChatView = ({
         } else if (chip === 'template') composer.openTemplates();
         else composer.startImage();
     };
+    // The Image switch: one for the home and the conversation composers, so it stays on past the first message, and
+    // a regenerate or an edit while it is on asks for an image too.
+    const [imageOn, setImageOn] = useState(false);
+    const resend: ResendOptions = { createImage: imageOn && !incognito };
     // The empty state and the conversation render the same composer; only how
     // a send ends (the conversation also drops a picked webpage selection) and
     // the empty state's Shield note differ, so those two stay on the elements.
@@ -207,6 +212,7 @@ const DirectChatView = ({
         onStopGenerating: stopGenerating,
         isLoading,
         directMode: true,
+        imageSwitch: { on: imageOn, onChange: setImageOn },
         modelTiers: tiers,
         selectedTier,
         onTierChange: setSelectedTier,
@@ -314,9 +320,9 @@ const DirectChatView = ({
                                                     liveActivatedSkillIds={directActivatedSessionSkillIds}
                                                     liveCompletedSkillIds={directCompletedSessionSkillIds}
                                                     chatSource="direct"
-                                                    onRetry={retryMessage}
+                                                    onRetry={(i: number, tier?: string) => retryMessage(i, tier, resend)}
                                                     onContinue={() => sendMessage(t('chat_flow.continue_prompt', 'Please continue where you stopped.'), [])}
-                                                    onEditMessage={editAndRegenerate}
+                                                    onEditMessage={editAndRegenerate && ((i: number, text: string) => editAndRegenerate(i, text, resend))}
                                                     modelTiers={tiers}
                                                     incognito={incognito}
                                                     onOpenSource={openSources}

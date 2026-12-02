@@ -120,7 +120,7 @@ const InputArea = ({
     // The source bar above the box (every file of this chat and its state),
     // what a chip opens, the page's own "Add" rows, and the handle the page
     // uses to reach the box (a starter chip, "Add again").
-    sources = null, onOpenSources = null, addRows = [], handleRef, teamChat = null, useProject = null, onMentionDocument = null,
+    sources = null, onOpenSources = null, addRows = [], handleRef, teamChat = null, useProject = null, onMentionDocument = null, imageSwitch = null,
 }: InputAreaProps) => {
     const { t } = useTranslation();
     // Voice chat has no way in any more (the composer's one mic dictates); its panel stays wired for when it returns.
@@ -248,9 +248,9 @@ const InputArea = ({
             return;
         }
         if ((!input.trim() && attachments.length === 0) || isLoading) return;
-        // Image on: the words go out as typed, and the request says separately that they describe an image. For this
-        // one message: the switch goes off after it, so a later question is never turned into a picture.
-        if (imageOn && input.trim()) { markImageRequest(); setImageMode(false); }
+        // Image on: the words go out as typed, and the request says separately that they describe an image. The switch
+        // stays on (the pill says so) until the person switches it off.
+        if (imageOn) markImageRequest();
         onSendMessage(input, attachments, activeThreadParent);
         setInput('');
         setAttachments([]);
@@ -283,10 +283,9 @@ const InputArea = ({
     const showElevenLabs = externalToolsOk && orgOn('elevenlabs') && hasElevenLabsKey;
     const showVideoGen = externalToolsOk && orgOn('video-gen') && hasGoogleKey;
     // Image as a switch (the "+" menu, the Image pill, the starter chip): what is typed is the image's description.
-    // On only while images can be made here (another agent may not allow them).
-    const [imageMode, setImageMode] = useState(false);
+    // The page owns it (its chat reads it); on only while images can be made here (another agent may not allow them).
     const canCreateImage = !!user && !incognito && externalToolsOk && orgOn('image-gen') && hasImageGen;
-    const imageOn = imageMode && canCreateImage;
+    const imageOn = !!imageSwitch?.on && canCreateImage;
     // Images are asked for in the chat itself (no settings row), so they do not open this menu.
     const canCreateMedia = showMusicGen || showElevenLabs || showVideoGen;
     const canWebSearch = externalToolsOk && searchProviderConfig !== 'disabled' && orgOn('agent-search');
@@ -384,7 +383,8 @@ const InputArea = ({
     const openFilePicker = () => { if (!incognito) fileInputRef.current?.click(); };
     const fill = useTemplateFill({ t, directMode, simpleMode: false, signedIn: !!user, incognito, isLoading, send: (text) => onSendMessage(text, [], activeThreadParent) });
     const { seed, meetingPickerOpen, openMeetingPicker, closeMeetingPicker, plusOpenRequest, openPlus } = useComposerHandle({
-        handleRef, textareaRef, setInput, openFilePicker, incognito, fill, startImage: () => setImageMode(true),
+        handleRef, textareaRef, setInput, openFilePicker, incognito, fill,
+        startImage: () => (imageSwitch ? imageSwitch.onChange(true) : setInput(t('chat_state.seed_image', 'Create an image of '))),
     });
     const canCreate = !!user && !incognito;
     const composerTools = buildComposerTools({
@@ -395,7 +395,7 @@ const InputArea = ({
             onOpenChange: (next: boolean) => (next ? openMeetingPicker() : closeMeetingPicker()),
             node: <AddMeetingPicker open={meetingPickerOpen} onClose={closeMeetingPicker} onFile={(file) => { void processFiles([file]); }} />,
         } : null,
-        canCreateImage, imageMode: imageOn, setImageMode,
+        canCreateImage, imageMode: imageOn, setImageMode: imageSwitch?.onChange ?? null,
         canCreateFiles: canCreate && !!directMode, onSeed: seed,
         canCreateMedia, mediaMenuOpen, setMediaMenuOpen, ...fill,
         canPickKBs: canShowPills && canPickKBs, kbStatementOnly: canShowPills && kbStatementOnly,

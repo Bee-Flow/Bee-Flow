@@ -558,3 +558,14 @@ test('Image on asks for an image for this one message; off says where to switch 
     const none = promptText(await runTurn({ createImage: null }));
     assert.doesNotMatch(none, /Image is switched off|switched on Image/);
 });
+
+test('Image off: the note asks for one practical line in the person\'s language, never a refusal, and only when they asked', async () => {
+    reset();
+    const off = promptText(await runTurn({ createImage: false }));
+    const note = off.slice(off.indexOf('Image is switched off for this message'));
+    assert.match(note, /Only if the user asks for an image/);
+    assert.match(note, /in the user's language/);
+    assert.match(note, /under \+ in the message box/);
+    assert.match(note, /not as a refusal/);
+    assert.doesNotMatch(note, /cannot/, 'what to do, not what is impossible');
+});

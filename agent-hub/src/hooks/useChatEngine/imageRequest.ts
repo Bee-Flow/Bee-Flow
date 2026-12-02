@@ -1,8 +1,8 @@
 /**
- * The composer's Image switch, for the one message it is sending: the composer marks it right before it hands the
- * words to the chat engine, and the request that carries them takes it (turnRequest.ts), so the person's words go
- * out unchanged and the server is told separately (`createImage`). A mark that no request took within a few seconds
- * (the send was refused) is dropped, so it never lands on a later message.
+ * The composer's Image switch, for the message being sent: the composer (or a regenerate) marks it right before it
+ * hands the words to the chat engine, and the turn that carries them takes it (useChatEngine.sendMessage), so the
+ * person's words go out unchanged and the server is told separately (`createImage`). A mark that no turn took within a
+ * few seconds (the send was refused) is dropped, so it never lands on a later message.
  */
 const FRESH_MS = 5000;
 
@@ -20,10 +20,16 @@ export function takeImageRequest(now = Date.now()): boolean {
     return fresh;
 }
 
+
+/** How a regenerate or an edit is resent: `createImage` when the composer's Image switch is on at that moment. */
+export interface ResendOptions {
+    createImage?: boolean;
+}
+
 /**
- * The request's field for it: `createImage: true` for the marked message, `false` for every other one. Off is said out
- * loud, so the server offers no image tool then: an image is only made when the switch was on.
+ * A regenerate or an edit asks for an image when the message it resends did (it was sent with Image on), or when the
+ * switch is on at that moment: the pill tells the truth about every send, not only the typed one.
  */
-export function imageRequestField(now = Date.now()): { createImage: boolean } {
-    return { createImage: takeImageRequest(now) };
+export function markResendImage(message: { createImage?: boolean }, options?: ResendOptions, now = Date.now()): void {
+    if (message.createImage === true || options?.createImage === true) markImageRequest(now);
 }
