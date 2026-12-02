@@ -122,9 +122,6 @@
     },
     "exceljs": {
       "uuid": "^11.1.1"
-    },
-    "node-gyp": {
-      "tar": "^8.0.5"
     }
   },
   "homepage": "https://beeflow.nl",
