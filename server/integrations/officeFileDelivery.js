@@ -236,5 +236,5 @@ module.exports = {
  * Who asks, and where the file should go (resolveDestinations fills the last three).
  * @typedef {{ userId?: string, orgId?: string|null, session?: Express.Session, provider?: string,
  *   nextcloudPath?: string, nextcloudError?: string, oneDrivePath?: string }} OfficeCtx
- * @typedef {{ buffer?: Buffer, contentType?: string }} BuiltFile
+ * @typedef {{ buffer?: Buffer, contentType?: string, summary?: string }} BuiltFile
  */

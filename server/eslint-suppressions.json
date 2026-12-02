@@ -6067,11 +6067,6 @@
       "count": 1
     }
   },
-  "integrations/spreadsheetTools.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "integrations/transcription/audioAttachment.mts": {
     "complexity": {
       "count": 1
