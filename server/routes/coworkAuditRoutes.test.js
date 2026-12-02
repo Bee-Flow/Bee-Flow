@@ -82,7 +82,7 @@ test('an approval is written with the version it made, and bringing an earlier v
     await settled();
     assert.deepStrictEqual(written.map(([action, id, , fields]) => [action, id, fields]), [
         ['cowork.plan_approved', 'cw-1', { fingerprint: SEEN, version: 3 }],
-        ['cowork.plan_approved', 'cw-1', { version: 4, fingerprint: EARLIER }],
+        ['cowork.plan_approved', 'cw-1', { version: 4, fingerprint: EARLIER, restoredFrom: 1 }],
     ]);
 });
 

@@ -10,6 +10,8 @@ describe('trailLine', () => {
     it('says who did what, in words', () => {
         expect(trailLine(entry({ action: 'cowork.created' }), t)).toBe('You created this task');
         expect(trailLine(entry({ action: 'cowork.plan_approved', byYou: false }), t)).toBe('Someone else approved the steps');
+        // Bringing an earlier version back is an approval too, and the trail says which one came back.
+        expect(trailLine(entry({ action: 'cowork.plan_approved', values: { version: 4, restoredFrom: 1 } }), t)).toBe('You brought back the steps of version 1');
         expect(trailLine(entry({ action: 'cowork.toggled', values: { isActive: false } }), t)).toBe('You switched it off');
         expect(trailLine(entry({ action: 'cowork.toggled', values: { isActive: true } }), t)).toBe('You switched it on');
         // Pausing saved as a change of one field is the same act, said the same way.
