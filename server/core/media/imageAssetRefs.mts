@@ -25,7 +25,7 @@ interface Sharp {
     (input: Buffer, options?: Record<string, unknown>): SharpPipe;
 }
 interface SharpPipe {
-    metadata(): Promise<{ width?: number; height?: number; hasAlpha?: boolean; format?: string }>;
+    metadata(): Promise<{ width?: number; height?: number; hasAlpha?: boolean; format?: string; orientation?: number }>;
     rotate(): SharpPipe;
     resize(o: Record<string, unknown>): SharpPipe;
     flatten(o: Record<string, unknown>): SharpPipe;
@@ -110,25 +110,31 @@ function loadSharp(): Sharp | null {
 }
 
 /**
- * How a picture is embedded. A PHOTO becomes JPEG (WebP with transparency): small, and its softness does not show.
+ * How a picture is embedded. Whatever it is, it goes in as it is when it fits the limits in bytes and pixels (no second
+ * compression, its own pixels). Else a PHOTO becomes JPEG (WebP with transparency): small, and its softness does not show.
  * A GRAPHIC (transparency, or few colours: a logo, an icon, a chart) is never JPEG, whose ringing blurs hard edges:
- * as it is when it is already lossless and fits, else lossless WebP, and only when that cannot fit, WebP at high quality.
+ * lossless WebP, and only when that cannot fit, WebP at high quality. A picture of a few pixels (a logo with a gradient
+ * has many colours, but is no photo) is first tried lossless at its own size before anything lossy.
  */
 export type EmbedProfile = 'photo' | 'graphic';
-export interface PictureFacts { hasAlpha: boolean; colours: number; bytes: number; width: number; height: number; format?: string }
+export interface PictureFacts { hasAlpha: boolean; colours: number; bytes: number; width: number; height: number; format?: string; orientation?: number }
 
 /** Distinct colours up to which a picture counts as a graphic (counted on a small nearest-neighbour sample). */
 export const GRAPHIC_MAX_COLOURS = 256;
 const SAMPLE_PX = 96;
-const LOSSLESS_FORMATS = new Set(['png', 'webp', 'gif']);
+/** Formats that are embedded as they are when they fit: the lossless ones, and JPEG (no second generation of loss). */
+const AS_IS_FORMATS = new Set(['png', 'webp', 'gif', 'jpeg']);
+/** A picture up to this many pixels is tried lossless at its own size when it is too heavy as it is (a logo, not a photo). */
+const NATIVE_LOSSLESS_PX = 1_500_000;
 
 export function embedProfileOf(facts: PictureFacts): EmbedProfile {
     return facts.hasAlpha || facts.colours <= GRAPHIC_MAX_COLOURS ? 'graphic' : 'photo';
 }
 
-/** Whether a graphic goes in exactly as it is: already lossless, and within the limit in bytes and pixels. */
+/** Whether a picture goes in exactly as it is: a format kept as it is, within the limit in bytes and pixels, upright. */
 export function keepsAsIs(facts: PictureFacts, { maxDim, maxBytes }: EmbedLimit): boolean {
-    return !!facts.format && LOSSLESS_FORMATS.has(facts.format) && facts.bytes <= maxBytes && Math.max(facts.width, facts.height) <= maxDim;
+    const upright = facts.format !== 'jpeg' || !facts.orientation || facts.orientation === 1;
+    return !!facts.format && AS_IS_FORMATS.has(facts.format) && upright && facts.bytes <= maxBytes && Math.max(facts.width, facts.height) <= maxDim;
 }
 
 /** Distinct colours of a small sample of the picture, counted up to one past GRAPHIC_MAX_COLOURS. */
@@ -151,9 +157,8 @@ export async function pictureColours(input: Buffer): Promise<number> {
 
 const asDataUrl = (type: string, bytes: Buffer): string => `data:${type};base64,${bytes.toString('base64')}`;
 
-/** A graphic within the limit: as it is, lossless WebP, or (when nothing lossless fits) WebP at high quality. */
-async function embedGraphic(sharp: Sharp, input: Buffer, facts: PictureFacts, limit: EmbedLimit): Promise<string | null> {
-    if (keepsAsIs(facts, limit)) return asDataUrl(`image/${facts.format}`, input);
+/** A graphic within the limit: lossless WebP, or (when nothing lossless fits) WebP at high quality. */
+async function embedGraphic(sharp: Sharp, input: Buffer, limit: EmbedLimit): Promise<string | null> {
     for (const options of [{ lossless: true }, { quality: 92, alphaQuality: 100, smartSubsample: true }]) {
         for (let dim = limit.maxDim; dim >= 300; dim = Math.floor(dim * 0.7)) {
             const out = await sharp(input, { failOn: 'none' }).rotate().resize({ width: dim, height: dim, fit: 'inside', withoutEnlargement: true }).webp(options).toBuffer();
@@ -163,27 +168,47 @@ async function embedGraphic(sharp: Sharp, input: Buffer, facts: PictureFacts, li
     return null;
 }
 
+/** A picture of up to NATIVE_LOSSLESS_PX pixels, within `maxDim`, as lossless WebP at its own size when that fits; else null. */
+async function ownSizeLossless(sharp: Sharp, input: Buffer, facts: PictureFacts, limit: EmbedLimit): Promise<string | null> {
+    if (facts.width * facts.height > NATIVE_LOSSLESS_PX || Math.max(facts.width, facts.height) > limit.maxDim) return null;
+    const out = await sharp(input, { failOn: 'none' }).rotate().webp({ lossless: true }).toBuffer();
+    return out.length <= limit.maxBytes ? asDataUrl('image/webp', out) : null;
+}
+
+/** A photo made smaller in steps until it fits: JPEG, or WebP when it has transparency; null when it does not fit at 300 pixels. */
+async function embedPhoto(sharp: Sharp, input: Buffer, alpha: boolean, { maxDim, maxBytes }: EmbedLimit): Promise<string | null> {
+    for (let dim = maxDim; dim >= 300; dim = Math.floor(dim * 0.7)) {
+        let pipe = sharp(input, { failOn: 'none' }).rotate().resize({ width: dim, height: dim, fit: 'inside', withoutEnlargement: true });
+        pipe = alpha ? pipe.webp({ quality: 80 }) : pipe.flatten({ background: '#ffffff' }).jpeg({ quality: 80 });
+        const out = await pipe.toBuffer();
+        if (out.length <= maxBytes) return `data:${alpha ? 'image/webp' : 'image/jpeg'};base64,${out.toString('base64')}`;
+    }
+    return null;
+}
+
+/** What is known of a picture before it is embedded. */
+async function factsOf(sharp: Sharp, input: Buffer): Promise<PictureFacts> {
+    const meta = await sharp(input, { failOn: 'none' }).metadata();
+    const facts: PictureFacts = { hasAlpha: meta.hasAlpha === true, colours: await colourCount(sharp, input), bytes: input.length, width: meta.width ?? 0, height: meta.height ?? 0 };
+    if (meta.format) facts.format = meta.format;
+    if (meta.orientation) facts.orientation = meta.orientation;
+    return facts;
+}
+
 /**
- * The picture at most `maxDim` pixels on its longest side and `maxBytes` large: a graphic without loss where it
- * fits (embedProfileOf), a photo as JPEG, or WebP when it has transparency. Smaller steps until it fits; null
+ * The picture at most `maxDim` pixels on its longest side and `maxBytes` large: as it is when it fits, else a graphic
+ * without loss (embedProfileOf), a photo as JPEG, or WebP when it has transparency. Smaller steps until it fits; null
  * when it does not fit at 300 pixels, or cannot be read.
  */
-export async function shrinkDataUrl(dataUrl: string, { maxDim, maxBytes }: EmbedLimit): Promise<string | null> {
+export async function shrinkDataUrl(dataUrl: string, limit: EmbedLimit): Promise<string | null> {
     const sharp = loadSharp();
     const input = Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
-    if (!sharp) return input.length <= maxBytes ? dataUrl : null;
+    if (!sharp) return input.length <= limit.maxBytes ? dataUrl : null;
     try {
-        const meta = await sharp(input, { failOn: 'none' }).metadata();
-        const alpha = meta.hasAlpha === true;
-        const facts: PictureFacts = { hasAlpha: alpha, colours: await colourCount(sharp, input), bytes: input.length, width: meta.width ?? 0, height: meta.height ?? 0 };
-        if (meta.format) facts.format = meta.format;
-        if (embedProfileOf(facts) === 'graphic') return await embedGraphic(sharp, input, facts, { maxDim, maxBytes });
-        for (let dim = maxDim; dim >= 300; dim = Math.floor(dim * 0.7)) {
-            let pipe = sharp(input, { failOn: 'none' }).rotate().resize({ width: dim, height: dim, fit: 'inside', withoutEnlargement: true });
-            pipe = alpha ? pipe.webp({ quality: 80 }) : pipe.flatten({ background: '#ffffff' }).jpeg({ quality: 80 });
-            const out = await pipe.toBuffer();
-            if (out.length <= maxBytes) return `data:${alpha ? 'image/webp' : 'image/jpeg'};base64,${out.toString('base64')}`;
-        }
+        const facts = await factsOf(sharp, input);
+        if (keepsAsIs(facts, limit)) return asDataUrl(`image/${facts.format}`, input);
+        if (embedProfileOf(facts) === 'graphic') return await embedGraphic(sharp, input, limit);
+        return (await ownSizeLossless(sharp, input, facts, limit)) ?? await embedPhoto(sharp, input, facts.hasAlpha, limit);
     } catch (e) {
         log().warn('[ImageRefs] picture could not be made smaller:', e instanceof Error ? e.message : String(e));
     }

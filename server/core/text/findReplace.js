@@ -59,6 +59,31 @@ function normalizeWhitespace(s) {
     return (s || '').replace(/\s+/g, ' ').trim();
 }
 
+/** Characters CSS does not need a space beside: `.a{b:c;d:e}` and `.a { b: c; d: e }` are the same rule. */
+const CSS_PUNCTUATION = new Set(['{', '}', ':', ';', ',']);
+
+/**
+ * The text with every run of whitespace as one space (none beside CSS punctuation when `css`), trimmed,
+ * and for each kept character the offset it came from in `text`.
+ * @param {string} text
+ * @param {boolean} css
+ */
+function squash(text, css) {
+    let out = '';
+    /** @type {number[]} */
+    const map = [];
+    let spaceAt = -1;
+    for (let i = 0; i < text.length; i++) {
+        const c = /** @type {string} */ (text[i]);
+        if (c.trim() === '') { if (out && spaceAt < 0) spaceAt = i; continue; }
+        const tight = css && (CSS_PUNCTUATION.has(c) || CSS_PUNCTUATION.has(out.slice(-1)));
+        if (spaceAt >= 0 && !tight) { out += ' '; map.push(spaceAt); }
+        spaceAt = -1;
+        out += c; map.push(i);
+    }
+    return { text: out, map };
+}
+
 /**
  * Find every occurrence of `needle` in `haystack`. Returns an array of
  * `{ start, end, line }`. Empty needle returns []. Overlap is not supported —
@@ -93,81 +118,108 @@ function lineNumberForOffset(text, offset) {
 }
 
 /**
- * Locate the byte-range in `original` whose normalized form matches the
- * normalized form of `needle`. Returns { start, end } or null.
+ * Locate the byte-range in `original` whose squashed form (see `squash`) matches the squashed form of
+ * `needle`. Returns { start, end } or null.
  *
  * Used as a fallback when the snippet exists in the file modulo whitespace
  * differences (e.g. the model passed copy-pasted text with collapsed
  * whitespace, but the file has the same characters separated by newlines).
+ * With `css`, whitespace beside `{ } : ; ,` does not count either.
  * @param {string} original
  * @param {string} needle
+ * @param {boolean} [css]
  */
-function locateOriginalRange(original, needle) {
-    const normNeedle = normalizeWhitespace(needle);
-    if (!normNeedle) return null;
-
-    let normalized = '';
-    /** @type {number[]} */
-    const idxMap = []; // normalized-position → original-position
-    let lastWasSpace = false;
-    for (let i = 0; i < original.length; i++) {
-        const c = original[i];
-        if (/\s/.test(c)) {
-            if (!lastWasSpace && normalized.length > 0) {
-                normalized += ' ';
-                idxMap.push(i);
-                lastWasSpace = true;
-            }
-        } else {
-            normalized += c;
-            idxMap.push(i);
-            lastWasSpace = false;
-        }
-    }
-    const trimmedStart = normalized.length - normalized.trimStart().length;
-    normalized = normalized.trim();
-
-    const hit = normalized.indexOf(normNeedle);
+function locateOriginalRange(original, needle, css = false) {
+    const want = squash(needle, css).text;
+    if (!want) return null;
+    const have = squash(original, css);
+    const hit = have.text.indexOf(want);
     if (hit < 0) return null;
-
-    const startNorm = hit + trimmedStart;
-    const endNorm = startNorm + normNeedle.length;
-    if (endNorm > idxMap.length) return null;
-    const startOrig = idxMap[startNorm];
-    const endOrig = endNorm < idxMap.length ? idxMap[endNorm] : original.length;
-    return { start: startOrig, end: endOrig };
+    const last = hit + want.length - 1;
+    return { start: /** @type {number} */ (have.map[hit]), end: /** @type {number} */ (have.map[last]) + 1 };
 }
 
 /**
- * When the snippet doesn't match, surface a short diff-style hint so the model
- * can retry with something better than the same string again.
+ * The words of a text, lower case: runs of letters, digits, `-` and `_`.
+ * @param {string} text
+ * @returns {Set<string>}
+ */
+function wordsOf(text) {
+    const words = new Set();
+    let word = '';
+    for (const c of text.toLowerCase()) {
+        const part = c === '-' || c === '_' || /[\p{L}\p{N}]/u.test(c);
+        if (part) { word += c; continue; }
+        if (word) words.add(word);
+        word = '';
+    }
+    if (word) words.add(word);
+    return words;
+}
+
+/** A line longer than this is cut after each `}` so a minified stylesheet still has pieces to compare. */
+const LONG_LINE = 300;
+/** A block opened on the nearest line is shown up to its closing line, at most this many lines. */
+const BLOCK_LINES = 8;
+const MAX_LINES = 20000;
+/** How alike (0..1) a line must be to the searched words before it counts as the nearest. */
+const NEAR_SHARE = 0.4;
+
+/**
+ * The lines of `text`; a long line is cut after each `}`. `line` is the 1-based line number.
+ * @param {string} text
+ */
+function linesOf(text) {
+    /** @type {{ line: number, text: string }[]} */
+    const rows = [];
+    text.split('\n', MAX_LINES).forEach((line, i) => {
+        if (line.length <= LONG_LINE) rows.push({ line: i + 1, text: line });
+        else for (const part of line.split('}')) rows.push({ line: i + 1, text: part + '}' });
+    });
+    return rows;
+}
+
+/** Opening minus closing braces of a text. */
+const depthOf = (/** @type {string} */ text) => text.split('{').length - text.split('}').length;
+
+/**
+ * The line of `current` most like `findText` (shared words, as a Dice share), and, when that line opens a block,
+ * the block up to its closing line. Null when nothing is alike enough.
+ * @param {string} current
+ * @param {string} findText
+ */
+function nearestPiece(current, findText) {
+    const wanted = wordsOf(findText);
+    if (wanted.size === 0) return null;
+    const rows = linesOf(current);
+    let best = -1;
+    let bestShare = 0;
+    rows.forEach((row, i) => {
+        const have = wordsOf(row.text);
+        let shared = 0;
+        for (const w of wanted) if (have.has(w)) shared++;
+        const share = (2 * shared) / (wanted.size + have.size || 1);
+        if (share > bestShare) { best = i; bestShare = share; }
+    });
+    if (best < 0 || bestShare < NEAR_SHARE) return null;
+    let text = /** @type {{ text: string }} */ (rows[best]).text;
+    for (let n = 1; depthOf(text) > 0 && n < BLOCK_LINES && best + n < rows.length; n++) text += '\n' + /** @type {{ text: string }} */ (rows[best + n]).text;
+    return { line: /** @type {{ line: number }} */ (rows[best]).line, text };
+}
+
+/**
+ * When the snippet doesn't match, say what was searched and show the nearest thing in the slot, so the
+ * model can correct find_text in one step instead of searching blind.
  *
  * @param {string} current  the slot's text
  * @param {string} findText what the model looked for
  * @param {string} readHint what to tell it to call to see the real content
  */
 function buildNearestMatchHint(current, findText, readHint) {
-    const norm = normalizeWhitespace(findText);
-    if (!norm) return ` ${readHint} first to see the exact current content, then retry.`;
-
-    const words = norm.split(' ').filter(Boolean);
-    if (words.length === 0) return '';
-
-    const probe = words.slice(0, Math.min(4, words.length)).join(' ').toLowerCase();
-    const lc = current.toLowerCase();
-    const idx = lc.indexOf(probe);
-    if (idx < 0) {
-        return ` No similar snippet found. ${readHint} and copy the exact text into find_text.`;
-    }
-
-    // Build a 3-line diff-style preview around the nearest hit.
-    const previewStart = Math.max(0, current.lastIndexOf('\n', idx) + 1);
-    const previewEnd = current.indexOf('\n', idx + Math.min(160, findText.length));
-    const realEnd = previewEnd < 0 ? Math.min(current.length, idx + 200) : previewEnd;
-    const actualSlice = current.slice(previewStart, realEnd);
-    const line = lineNumberForOffset(current, idx);
-
-    return ` The closest match is at line ${line}. Whitespace likely differs. Diff:\n- ${truncate(findText.replace(/\n/g, '⏎'), 160)}\n+ ${truncate(actualSlice.replace(/\n/g, '⏎'), 160)}\nUse the "+" line verbatim as your next find_text.`;
+    if (!normalizeWhitespace(findText)) return ` ${readHint} first to see the exact current content, then retry.`;
+    const near = nearestPiece(current, findText);
+    if (!near) return ` Searched for: "${truncate(findText.replace(/\n/g, '⏎'), 160)}". No similar snippet found. ${readHint} and copy the exact text into find_text.`;
+    return ` The closest match is at line ${near.line}. Diff:\n- ${truncate(findText.replace(/\n/g, '⏎'), 160)}\n+ ${truncate(near.text.trim().replace(/\n/g, '⏎'), 240)}\nUse the "+" line (or the part of it you mean) verbatim as your next find_text.`;
 }
 
 /**
@@ -177,11 +229,11 @@ function buildNearestMatchHint(current, findText, readHint) {
  *
  * @param {string} current            the slot's current text
  * @param {{ findText: string, replaceText?: string, replaceAll?: boolean, label: string,
- *   readHint: string }} opts
+ *   readHint: string, css?: boolean }} opts
  *   `replaceText`: '' deletes; `label`: what to call the slot in messages; `readHint`: e.g. 'Call
- *   document_read({ documentId })'
+ *   document_read({ documentId })'; `css`: the slot is a stylesheet (whitespace beside `{ } : ; ,` is no difference)
  */
-function applyFindReplace(current, { findText, replaceText = '', replaceAll = false, label, readHint }) {
+function applyFindReplace(current, { findText, replaceText = '', replaceAll = false, label, readHint, css = false }) {
     if (!findText) return { error: 'find_text is required.' };
     if (!current) {
         return { error: `${label} is empty — there is nothing to replace. Write it first.` };
@@ -219,7 +271,7 @@ function applyFindReplace(current, { findText, replaceText = '', replaceAll = fa
 
     // Whitespace-normalised fallback. Single replacement only: the normalised
     // mapping is order-dependent, so replace_all here would be ambiguous.
-    const range = locateOriginalRange(current, findText);
+    const range = locateOriginalRange(current, findText, css);
     if (range) {
         const line = lineNumberForOffset(current, range.start);
         return {
@@ -244,4 +296,5 @@ module.exports = {
     lineNumberForOffset,
     locateOriginalRange,
     buildNearestMatchHint,
+    nearestPiece,
 };
