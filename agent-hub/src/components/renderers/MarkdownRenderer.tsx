@@ -27,6 +27,7 @@ import { PreContext, CodeRenderer } from './CodeRenderer';
 import WebpageLinkCard from '../webpages/WebpageLinkCard';
 import DocumentLinkCard from '../documents/DocumentLinkCard';
 import { guardedImage } from './remoteImages';
+import { normalizeMath } from './normalizeMath';
 import { DOCUMENT_CARD, WEBPAGE_CARD, WRAPPING_FENCE_CLOSE, WRAPPING_FENCE_OPEN, anchorKey, headingSlug, stripDirectiveBlocks } from './markdownRules';
 
 // Register languages
@@ -144,7 +145,9 @@ const MarkdownRenderer = ({ content, className = '', isLoading = false, inline =
     };
 
     // :::directive blocks (e.g. :::writing Title) from newer GPT models are stripped by markdownRules.
-    const cleanContent = stripDirectiveBlocks(stripWrappingCodeBlock(textContent as string));
+    const stripped = stripDirectiveBlocks(stripWrappingCodeBlock(textContent as string));
+    // Inline renderers have no math plugin, so only the full renderer rewrites formulas.
+    const cleanContent = inline ? stripped : normalizeMath(stripped);
 
     const unclosedBlock = detectUnclosedCodeBlock(cleanContent);
 
