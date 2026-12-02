@@ -15,6 +15,7 @@
  */
 import { OFFICE_EDIT_TOOL_NAME, OFFICE_INSPECT_TOOL_NAME } from '../core/documents/officeFileRef.mts';
 import { addExcelInspectProperties, EXCEL_EDIT_BLOCK, EXCEL_INSPECT_VIEW } from './officeExcelGuide.mts';
+import { WORD_EDIT_BLOCK, WORD_INSPECT_VIEW, wordInspectProps } from './officeWordGuidance.mts';
 
 export type OfficeFormat = 'docx' | 'xlsx' | 'pptx' | 'pdf';
 export const FORMAT_ORDER: readonly OfficeFormat[] = ['docx', 'xlsx', 'pptx', 'pdf'];
@@ -52,24 +53,27 @@ const FILE_REF = {
 };
 
 const INSPECT_VIEWS: Readonly<Record<OfficeFormat, string>> = Object.freeze({
-    docx: 'Word "outline" (paragraphs with ids, tables).',
+    docx: WORD_INSPECT_VIEW,
     xlsx: EXCEL_INSPECT_VIEW,
     pptx: 'PowerPoint "slides" (shapes with ids and text, notes) and "layout": without slides/refs a summary (size, theme, backgrounds, roles per slide, where each role sits, warnings); with slides:"2-4" or refs:["s2/7"] one line per shape (ref, role, text, box x,y,w,h in % of the slide, font key, fill, picture); fields: text, box, format, notes.',
     pdf: '',
 });
 
-const VIEW_NAMES: Readonly<Record<OfficeFormat, string[]>> = Object.freeze({ docx: ['outline'], xlsx: ['cells', 'styles'], pptx: ['slides', 'layout'], pdf: [] });
+const VIEW_NAMES: Readonly<Record<OfficeFormat, string[]>> = Object.freeze({ docx: ['outline', 'styles'], xlsx: ['cells', 'styles'], pptx: ['slides', 'layout'], pdf: [] });
 
 function inspectProperties(formats: readonly OfficeFormat[]): Record<string, unknown> {
-    const views = ['overview', ...formats.flatMap((f) => VIEW_NAMES[f]), 'metadata'];
+    const views = [...new Set(['overview', ...formats.flatMap((f) => VIEW_NAMES[f]), 'metadata'])];
     const props: Record<string, unknown> = { file: FILE_REF, view: { type: 'string', enum: views } };
-    if (formats.includes('docx')) props.from = { type: 'string', description: 'Word: the paragraph id to start the outline at.' };
     if (formats.includes('pptx')) {
         props.slides = { type: 'string', description: 'PowerPoint: slides such as "1-5" or "2,4".' };
         props.refs = { type: 'array', items: { type: 'string' }, description: 'PowerPoint layout view: shapes such as "s2/7".' };
         props.fields = { type: 'array', items: { type: 'string', enum: ['text', 'box', 'format', 'notes'] }, description: 'PowerPoint layout view: what each shape line holds (default box and format).' };
     }
     if (formats.includes('xlsx')) addExcelInspectProperties(props);
+    if (formats.includes('docx')) {
+        props.from = { type: 'string', description: 'Word: the paragraph id to start the outline or the styles lines at.' };
+        Object.assign(props, wordInspectProps(props));
+    }
     props.cursor = { type: 'string', description: 'Where to continue, from an earlier result.' };
     return props;
 }
@@ -90,7 +94,7 @@ export function inspectTool(formats: readonly OfficeFormat[]) {
 }
 
 const EDIT_BLOCKS: Readonly<Record<OfficeFormat, string>> = Object.freeze({
-    docx: 'Word (paragraph ids from view "outline"): replace_text {find, replace, matchCase?, wholeWord?, scope?}, set_paragraph_text {paragraphId, text}, insert_paragraph_after {paragraphId, text, style?}, delete_paragraph {paragraphId}, set_table_cell {table, row, column, text}, add_table_row {table, cells}.',
+    docx: WORD_EDIT_BLOCK,
     xlsx: EXCEL_EDIT_BLOCK,
     pptx: 'PowerPoint: positions and sizes, fonts, sizes, colours, bold, alignment, spacing, bullets, fills and lines, backgrounds, pictures, slide layouts, theme colours and fonts, and small added shapes or text boxes are all changed HERE. '
         + 'Name shapes by ref ("s2/7" = slide 2, shape id 7, as view "layout" prints them): refs:["s2/7"], or many at once: slides:"2-8"|"all" + match:{role:"title"|"body"|"picture"|…}. Boxes are x,y,w,h in % of the slide. '

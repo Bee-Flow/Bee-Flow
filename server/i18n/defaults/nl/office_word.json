@@ -1,0 +1,11 @@
+{
+  "translations": {
+    "office_word.step_tidy_done": "{name} opgeruimd",
+    "office_word.step_tidy_doing": "{name} opruimen",
+    "office_word.step_page_done": "Pagina-instelling van {name} aangepast",
+    "office_word.step_page_doing": "Pagina-instelling van {name} aanpassen",
+    "office_word.step_tables_done": "Tabellen in {name} opgemaakt",
+    "office_word.step_tables_doing": "Tabellen in {name} opmaken"
+  },
+  "sameAsEnglish": []
+}

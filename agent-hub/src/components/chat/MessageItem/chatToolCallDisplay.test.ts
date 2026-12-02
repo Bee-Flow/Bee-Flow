@@ -224,6 +224,16 @@ describe('looking into and changing a file the person gave the chat', () => {
         expect(describeChatTool(entry('office_edit', { args: book(['insert_picture']) })).title).toBe('Put a picture in Budget.xlsx');
         expect(describeChatTool(entry('office_edit', { args: book(['set_cells', 'format_range']) })).title).toBe('Changed Budget.xlsx');
     });
+    it('names what a Word restyle does: tidying up, the page setup, the tables; a picture is a picture', () => {
+        const word = (ops: string[], extra: Record<string, unknown> = {}) => ({ file: { name: 'report.docx' }, operations: ops.map((op) => ({ op, ...extra })) });
+        expect(describeChatTool(entry('office_edit', { args: word(['set_style', 'clear_direct_formatting', 'set_page_setup']) })).title).toBe('Tidied up report.docx');
+        expect(describeChatTool(entry('office_edit', { status: 'running', args: word(['clear_direct_formatting']) }), { streaming: true }).title).toBe('Tidying up report.docx');
+        expect(describeChatTool(entry('office_edit', { args: word(['set_page_setup']) })).title).toBe('Changed the page setup of report.docx');
+        expect(describeChatTool(entry('office_edit', { args: word(['set_table_style', 'format_table']) })).title).toBe('Restyled the tables in report.docx');
+        expect(describeChatTool(entry('office_edit', { args: word(['format_paragraph', 'format_table']) })).title).toBe('Restyled report.docx');
+        expect(describeChatTool(entry('office_edit', { args: word(['insert_picture']) })).title).toBe('Put a picture in report.docx');
+        expect(describeChatTool(entry('office_edit', { args: word(['set_style', 'replace_text']) })).title).toBe('Changed report.docx');
+    });
     it('a refusal shows as a failed step with its first sentence', () => {
         const row = describeChatTool(entry('office_edit', { args: { file: { name: 'a.docx' } } }), { result: { error: 'This file is digitally signed, and changing it removes the signature. Ask the person whether that is fine.' } });
         expect(row).toMatchObject({ status: 'failed', error: 'This file is digitally signed, and changing it removes the signature.' });

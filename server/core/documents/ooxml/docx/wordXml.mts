@@ -65,3 +65,10 @@ export function wAncestor(el: XmlElement, local: string): XmlElement | null {
 export function wName(el: XmlElement, local: string): string {
     return el.prefix ? `${el.prefix}:${local}` : local;
 }
+
+/** True when `ancestor` holds `el` (at any depth). */
+export function isInside(el: XmlElement, ancestor: XmlElement | undefined): boolean {
+    if (!ancestor) return false;
+    for (let at = el.parent; at; at = at.parent) if (at === ancestor) return true;
+    return false;
+}
