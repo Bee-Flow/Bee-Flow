@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { ShieldCheck, X } from 'lucide-react';
 import { useProjectFileContent, useProjectPins, useSetProjectPin, type ProjectItem } from '@/api/queries/projectDiscovery';
 import useTranslation from '@/hooks/useTranslation';
 import { canEditProject, type WorkspaceTabProps, type OpenThreadTarget } from './types';
@@ -24,6 +24,10 @@ export function FileContent({ projectId, fileId, onClose }: { projectId: string;
         {!query.isError && query.data && <>
             <p className="text-xs text-[var(--text-secondary)]">{t('project_content.source_text', 'Text available to AI')} · {query.data.file.status}</p>
             {query.data.file.statusReason && <ErrorText>{query.data.file.statusReason}</ErrorText>}
+            {query.data.file.redacted && query.data.available && <p className="m-0 flex items-start gap-1.5 text-xs text-[var(--text-secondary)]" data-testid="file-redacted-note">
+                <ShieldCheck className="w-3.5 h-3.5 mt-px shrink-0" aria-hidden="true" />
+                {t('project_content.file_redacted_hint', 'Personal data in this file was replaced by placeholders before it was stored, as your organisation’s privacy policy asks. Chats answer from the version with placeholders.')}
+            </p>}
             {query.data.available ? <><SecondaryButton onClick={download}>{t('project_content.download_text', 'Download text')}</SecondaryButton><pre className="whitespace-pre-wrap break-words text-sm max-h-[55vh] overflow-auto">{query.data.content}</pre></> : <p className="text-sm">{t('project_content.source_unavailable', 'No processed text is available for this file yet.')}</p>}
         </>}
     </section>;
