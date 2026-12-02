@@ -67,7 +67,7 @@ test('set_shape_text names a shape by id or a unique name, and refuses tables, c
         [{ slide: 1, shape: 'Logo' }, 'Slide 1 has no shape "Logo". Its shapes: "Text 1" (id 2), "Text 1" (id 3).'],
         [{ slide: 3, shape: 'Table 0' }, 'Shape "Table 0" on slide 3 is a table; table data cannot be changed here yet. Use replace_text to change words in it.'],
         [{ slide: 2, shape: 'Chart 0' }, 'Shape "Chart 0" on slide 2 is a chart; chart data cannot be changed here.'],
-        [{ slide: 2, shape: 'image 0' }, 'Shape "Image 0" on slide 2 is a picture or media clip; it cannot be replaced here yet.'],
+        [{ slide: 2, shape: 'image 0' }, 'Shape "Image 0" on slide 2 is a picture; use replace_picture to change it.'],
         [{ slide: 7, shape: '2' }, 'There is no slide 7; this presentation has 3 slides.'],
     ];
     for (const [where, message] of cases) {
@@ -116,12 +116,15 @@ test('a reordered slide list: slide numbers follow the list, not the part names'
     assert.equal((await slides(r.out, '2'))[0].shapes[0].paragraphs[0], 'Retitled');
 });
 
-test('slide, picture, chart, table, master and layout operations are refused plainly; nothing is written', async () => {
-    const r = await edit(base, [{ op: 'replace_text', find: 'Acme', replace: 'x' }, { op: 'delete_slide', slide: 2 }, { op: 'set_font' }]);
-    assert.deepEqual(r.result.errors, [
-        { i: 2, message: 'Operation 2: delete_slide is not possible here. Slides cannot be added, duplicated, deleted or reordered, and pictures, charts, tables, masters and layouts cannot be changed; text in shapes and speaker notes can.' },
-        { i: 3, message: 'Operation 3: "set_font" is not an operation for PowerPoint files. Use replace_text, set_shape_text or set_notes.' },
+test('slide, chart, table, master and layout operations are refused plainly; a near name points to the operation; nothing is written', async () => {
+    const r = await edit(base, [{ op: 'replace_text', find: 'Acme', replace: 'x' }, { op: 'delete_slide', slide: 2 }, { op: 'set_font' }, { op: 'edit_master' }, { op: 'paint' }]);
+    assert.deepEqual(r.result.errors.slice(0, 1), [
+        { i: 2, message: 'Operation 2: delete_slide is not possible here. Slides cannot be added, duplicated, deleted or reordered, and chart and table data cannot be changed; text, formatting, positions and pictures of shapes can.' },
     ]);
+    assert.ok(r.result.errors[1].message.startsWith('Operation 3: "set_font" is not an operation for PowerPoint files; use format_text: format_text {'), r.result.errors[1].message);
+    assert.ok(r.result.errors[1].message.includes('Example: {"op":"format_text"'));
+    assert.ok(r.result.errors[2].message.includes('slide masters and layouts are not changed in this round'), r.result.errors[2].message);
+    assert.ok(r.result.errors[3].message.includes('The operations: replace_text, set_shape_text, set_notes, format_text,'), r.result.errors[3].message);
     assert.equal(r.out, null);
     const conflict = await edit(base, [{ op: 'replace_text', find: 'grew', replace: 'rose' }, { op: 'set_shape_text', slide: 1, shape: '3', paragraphs: ['x'] }]);
     assert.equal(conflict.result.errors[0].message, 'Operations 1 and 2 both change slide 1, shape "Text 1". Make that change in one operation, or in two separate edits.');

@@ -27,12 +27,26 @@ import type { ResolvedOfficeFile } from './officeFileRef.mts';
 export const META_OPERATIONS: ReadonlySet<string> = new Set(['set_properties', 'remove_personal_info']);
 
 export type Operation = Record<string, unknown> & { op: string };
-export interface Applied { i: number; op: string; summary: string }
+export interface Applied { i: number; op: string; summary: string; refs?: string[] }
 export interface EditError { i?: number; message: string }
+/** A finding about the changed file (PowerPoint: a new overlap, off-slide shape, likely overflow, low contrast). */
+export interface EditIssue { ref: string; kind: string; detail: string }
 
-export type EditOutcome =
-    | { ok: true; bytes: Buffer | null; format: string; applied: Applied[]; warnings: string[]; notChanged: unknown[] }
-    | { ok: false; errors: EditError[] };
+export interface EditDone {
+    ok: true;
+    bytes: Buffer | null;
+    format: string;
+    applied: Applied[];
+    warnings: string[];
+    notChanged: unknown[];
+    /** Lines of the changed objects, as the format's layout view writes them. */
+    after: string[];
+    issues: EditIssue[];
+    /** Refs of the changed objects (the client highlights them). */
+    changed: string[];
+}
+
+export type EditOutcome = EditDone | { ok: false; errors: EditError[] };
 
 export interface EditDeps {
     runJob(request: OoxmlJobRequest): Promise<OoxmlJobResult>;
@@ -74,10 +88,14 @@ function groupsOf(ops: Operation[]): Group[] {
 }
 
 class Working {
-    changed = false;
+    /** True once an operation produced new bytes. */
+    updated = false;
     readonly applied: Applied[] = [];
     readonly warnings: string[] = [];
     readonly notChanged: unknown[] = [];
+    readonly after: string[] = [];
+    readonly issues: EditIssue[] = [];
+    readonly changed: string[] = [];
 
     bytes: Buffer;
 
@@ -88,7 +106,7 @@ class Working {
     take(output: Buffer | null): void {
         if (!output) return;
         this.bytes = output;
-        this.changed = true;
+        this.updated = true;
     }
 
     warn(sentences: readonly string[]): void {
@@ -110,6 +128,9 @@ interface FormatResult {
     warnings?: string[];
     notChanged?: Array<{ i?: number }>;
     recalcOnOpen?: boolean;
+    after?: string[];
+    issues?: EditIssue[];
+    changed?: string[];
 }
 
 export const RECALC_ON_OPEN = 'Excel recalculates the formulas when the file is opened; until then the changed formulas have no stored result.';
@@ -131,6 +152,9 @@ async function runFormatGroup(group: Group, handler: string, acknowledge: string
     for (const a of r.applied ?? []) w.applied.push({ ...a, i: at(a.i) as number });
     for (const n of r.notChanged ?? []) w.notChanged.push({ ...n, i: at(n.i) });
     w.warn(r.warnings ?? []);
+    w.after.push(...(r.after ?? []));
+    w.issues.push(...(r.issues ?? []));
+    w.changed.push(...(r.changed ?? []));
     if (r.recalcOnOpen) w.warn([RECALC_ON_OPEN]);
     w.take(output);
     return [];
@@ -168,8 +192,8 @@ async function applyPackage(bytes: Buffer, ops: Operation[], acknowledge: string
             : await runFormatGroup(group, `${family}.edit`, acknowledge, w, deps);
         if (errors.length) return { ok: false, errors };
     }
-    if (w.changed && probe.signed) w.warn([SIGNATURE_REMOVED]);
-    return { ok: true, bytes: w.changed ? w.bytes : null, format: probe.format, applied: w.applied, warnings: w.warnings, notChanged: w.notChanged };
+    if (w.updated && probe.signed) w.warn([SIGNATURE_REMOVED]);
+    return done(w, probe.format);
 }
 
 async function applyPdfOp(op: Operation, i: number, w: Working, deps: EditDeps): Promise<EditError[]> {
@@ -204,7 +228,14 @@ async function applyPdf(bytes: Buffer, ops: Operation[], deps: EditDeps): Promis
         }
         if (errors.length) return { ok: false, errors };
     }
-    return { ok: true, bytes: w.changed ? w.bytes : null, format: 'pdf', applied: w.applied, warnings: w.warnings, notChanged: w.notChanged };
+    return done(w, 'pdf');
+}
+
+function done(w: Working, format: string): EditDone {
+    return {
+        ok: true, bytes: w.updated ? w.bytes : null, format, applied: w.applied, warnings: w.warnings, notChanged: w.notChanged,
+        after: w.after, issues: w.issues, changed: w.changed,
+    };
 }
 
 /** Apply the operations to a file's bytes; the new bytes (null when nothing changed) or the refusals. */

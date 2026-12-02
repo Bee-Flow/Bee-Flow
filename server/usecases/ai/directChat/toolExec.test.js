@@ -575,6 +575,12 @@ test('compactToolResultForLLM: workspace_update + nbWriteFailed shapes', () => {
     );
 });
 
+test('compactToolResultForLLM: office_edit\'s version card stays with the chat, the model reads the rest', () => {
+    const card = { kind: 'presentation', url: '/api/storage/file/x', officeOf: { name: 'a.pptx', version: 2, packageHash: 'f'.repeat(64) } };
+    assert.deepStrictEqual(compactToolResultForLLM({ file: card, version: 2, madeFrom: 'a.pptx v1', applied: [] }), { version: 2, madeFrom: 'a.pptx v1', applied: [] });
+    assert.deepStrictEqual(compactToolResultForLLM({ file: { url: '/x' }, ok: 1 }), { file: { url: '/x' }, ok: 1 }, 'other tools\' files stay');
+});
+
 // ── Audio carries the tool that made it, on both branches ───────────
 // The chat titles a clip from its source: a name containing 'tts' is speech,
 // 'sfx' is a sound effect, anything else is music. A missing source therefore
