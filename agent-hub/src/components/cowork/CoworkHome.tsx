@@ -19,7 +19,7 @@ import { ChevronRight, Users } from 'lucide-react';
 import CoworkHomeComposer from './CoworkHomeComposer';
 import CoworkHomeNotices from './CoworkHomeNotices';
 import CoworkNeedCard from './CoworkNeedCard';
-import MailDraftsEntry from './MailDraftsEntry';
+import MailDraftsEntry, { useMailDraftsOffered } from './MailDraftsEntry';
 import { NeedsOverview, type TaskFocus } from './CoworkNeedFrame';
 import CoworkTaskRows, { CoworkSharedRows } from './CoworkTaskRows';
 import { ENTER, LEAVE, useLeave } from './coworkMotion';
@@ -255,15 +255,16 @@ interface HomeSectionsProps extends Pick<TasksSectionProps, 'list' | 'cards' | '
 /** The whole column under the form: notices, what needs the member, their tasks, shared ones, mail drafts, Teamwork. */
 function HomeSections({ flash, needs, list, items, cards, home, sharedRows, onOpenTask, onOpenPanel }: HomeSectionsProps) {
     const { t } = useTranslation();
+    const mailDrafts = useMailDraftsOffered(items);
     return <div className="cowork-home-sections flex flex-col gap-9">
         <FlashLine flash={flash} />
         <CoworkHomeNotices budgetPercent={home?.budget?.percent} />
         {needs}
         <TasksSection list={list} items={items} cards={cards} home={home} testingId={null} onOpen={(id) => onOpenTask(id)} />
         {sharedRows && <Section id="shared" heading={t('cowork_home.shared.heading', 'Shared with you')}>{sharedRows}</Section>}
-        <Section id="mail-drafts" heading={t('cowork.mail_drafts.heading', 'Mail drafts')}>
+        {mailDrafts && <Section id="mail-drafts" heading={t('cowork.mail_drafts.heading', 'Mail drafts')}>
             <MailDraftsEntry items={items} onOpenTask={(id) => onOpenTask(id)} />
-        </Section>
+        </Section>}
         <TeamworkEntry onOpen={() => onOpenPanel({ kind: 'teamwork' })} />
     </div>;
 }
