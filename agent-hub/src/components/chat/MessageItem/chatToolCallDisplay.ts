@@ -118,6 +118,31 @@ function documentStepTitle(name: string, t: TranslateFn | null): string | null {
     return t ? t(key, fallback) : fallback;
 }
 
+/**
+ * The steps a chat takes most, as a plain sentence in the reader's language instead of the tool's own name
+ * ("Agent Search", "Create Word Document"): what was done, and what is being done while it runs.
+ */
+const PLAIN_STEPS: Record<string, [done: string, doneFallback: string, doing: string, doingFallback: string]> = {
+    agent_search: ['chat_steps.did.search', 'Searched the internet', 'chat_steps.doing.search', 'Searching the internet'],
+    read_url: ['chat_steps.did.read_url', 'Read a web page', 'chat_steps.doing.read_url', 'Reading a web page'],
+    browse_web: ['chat_steps.did.browse', 'Opened a website', 'chat_steps.doing.browse', 'Opening a website'],
+    create_word_document: ['chat_steps.did.word', 'Made a Word document', 'chat_steps.doing.word', 'Making a Word document'],
+    create_spreadsheet: ['chat_steps.did.excel', 'Made an Excel file', 'chat_steps.doing.excel', 'Making an Excel file'],
+    create_presentation: ['chat_steps.did.slides', 'Made a presentation', 'chat_steps.doing.slides', 'Making a presentation'],
+    create_document: ['chat_steps.did.document', 'Made a document', 'chat_steps.doing.document', 'Making a document'],
+    generate_image: ['chat_steps.did.image', 'Made an image', 'chat_steps.doing.image', 'Making an image'],
+    memory_search: ['chat_steps.did.memory_search', 'Looked in memory', 'chat_steps.doing.memory_search', 'Looking in memory'],
+    memory_remember: ['chat_steps.did.memory_remember', 'Remembered this', 'chat_steps.doing.memory_remember', 'Remembering this'],
+};
+
+/** A plain sentence for a common step, or null for a tool that keeps its own name. `running`: said as going on. */
+export function plainStepTitle(name: string | null | undefined, t: TranslateFn | null, running = false): string | null {
+    if (!name || !Object.hasOwn(PLAIN_STEPS, name)) return null;
+    const [done, doneFallback, doing, doingFallback] = PLAIN_STEPS[name];
+    const [key, fallback] = running ? [doing, doingFallback] : [done, doneFallback];
+    return t ? t(key, fallback) : fallback;
+}
+
 const SESSION_SKILL_TOOL_NAMES = new Set<string | undefined>(['activate_session_skill', 'activate_skill']);
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -246,7 +271,8 @@ export function describeChatTool(entry: ToolEntry | null | undefined, { t = null
     const displayArgs = fileStepArgs(name, entry?.args, result, entry?.filename);
     const step = isFillStep(name) ? fillStepRow(name, entry?.args, t)
         : isFileStep(name) ? fileStepRow(name, displayArgs, t) : null;
-    const title = step?.title || skillAwareLabel(t, entry || {}, sessionSkills) || documentStepTitle(name, t) || getToolLabel(name);
+    const title = step?.title || skillAwareLabel(t, entry || {}, sessionSkills) || documentStepTitle(name, t)
+        || plainStepTitle(name, t, entry?.status === 'running' && streaming) || getToolLabel(name);
     const detail = step ? step.detail : (imageStepDetail(name, entry, result) ?? detailOf(displayArgs));
     const durationMs = (Number.isFinite(entry?.startTime) && Number.isFinite(entry?.endTime))
         ? (entry as ToolTimes).endTime - (entry as ToolTimes).startTime

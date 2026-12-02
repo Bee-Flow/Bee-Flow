@@ -1,5 +1,9 @@
 {
   "translations": {
+    "chat.activity.taking_long": "Dit duurt langer dan normaal. Bee is nog bezig; je kunt wachten, of stoppen en minder tegelijk vragen.",
+    "chat.activity.thinking_long": "Nog bezig. Een lang antwoord of een bestand duurt iets langer.",
+    "chat.activity.writing": "Het antwoord schrijven…",
+    "chat.activity.writing_long": "Het antwoord schrijven. Een lang antwoord of een bestand duurt iets langer.",
     "chat.code.show_less": "Minder tonen",
     "chat.code.show_more": "Meer tonen",
     "chat.composer.tools_apps_reach_hint": "Wat deze chat mag gebruiken: je bestanden, mail en andere apps",
