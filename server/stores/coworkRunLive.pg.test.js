@@ -146,3 +146,66 @@ test('linking the engine run hears a stop that came before it, and that the row 
     await store.markError(r.id, new Error('x'), { runId: r.runId });
     assert.strictEqual((await store.linkPlanRun(r.runId, { planId: 'p1' })).ours, false);
 });
+
+// ── A cut-off run of the clock that changed nothing may start again (./coworkRunRestart.mts holds what is known) ──
+
+const restart = require('./coworkRunRestart.mts').makeCoworkRunRestart({ db: require('../db') });
+const planOf = (/** @type {string} */ id, /** @type {string} */ scheduleId) => pg.query(
+    `INSERT INTO cowork_plans (id, schedule_id, automation_id, version, definition_json, permissions_json, fingerprint, approved_by)
+     VALUES ($1, $2, 'a-1', 1, '{"steps":[{"id":"read","type":"ai_step"}]}', '{}', 'f', 'u-live')`, [id, scheduleId]);
+/** Says yes like core/cowork/runRestart.mts does for a plan that only reads: when the store has facts and no earlier cut-off. */
+const onceAMoment = async (/** @type {{ id: string }} */ run) => { const facts = await restart.restartFactsOf(run.id); return !!facts && facts.cutOffBefore === 0; };
+const isDue = async (/** @type {string} */ id) => (await store.getDueSchedules()).some((/** @type {any} */ s) => s.id === id);
+const cutOff = async (/** @type {{ id: string, runId: string }} */ r) => { await store.beat(r.runId); await silence(r.id); };
+
+test('a cut-off run that may start again keeps its moment: the item is due again, once', async () => {
+    const r = await daily();
+    await planOf('p-again', r.id);
+    await store.linkPlanRun(r.runId, { planId: 'p-again' });
+    assert.deepStrictEqual(await restart.restartFactsOf(r.runId), { definition: { steps: [{ id: 'read', type: 'ai_step' }] }, cutOffBefore: 0 });
+    const moment = (await itemOf(r.id)).nextRunAt;
+    await cutOff(r);
+    await store.reapStaleRuns({ startsAgain: onceAMoment });
+    assert.deepStrictEqual([(await runOf(r.id)).status, JSON.parse((await runOf(r.id)).outcome_json).kind], ['error', 'interrupted'], 'the run itself is closed');
+    assert.deepStrictEqual([(await itemOf(r.id)).nextRunAt, await isDue(r.id)], [moment, true]);
+
+    const second = /** @type {string} */ (await store.markRunning(r.id, { due: true }));
+    assert.ok(second, 'the tick starts the same moment again');
+    await store.linkPlanRun(second, { planId: 'p-again' });
+    assert.strictEqual((await restart.restartFactsOf(second))?.cutOffBefore, 1);
+    await cutOff({ id: r.id, runId: second });
+    await store.reapStaleRuns({ startsAgain: onceAMoment });
+    assert.strictEqual(await isDue(r.id), false, 'a second cut-off of that moment ends it');
+    assert.ok(new Date((await itemOf(r.id)).nextRunAt) > new Date());
+});
+
+test('nothing is known to say for a run without a plan, a run by hand, and a moment that is not due', async () => {
+    const plain = await daily();
+    assert.strictEqual(await restart.restartFactsOf(plain.runId), null, 'no plan');
+    const byHand = await running();
+    await planOf('p-hand', byHand.id);
+    await store.linkPlanRun(byHand.runId, { planId: 'p-hand' });
+    assert.strictEqual(await restart.restartFactsOf(byHand.runId), null, 'its owner started it, and its moment is ahead');
+    const other = await daily();
+    await planOf('p-other', plain.id);
+    await store.linkPlanRun(other.runId, { planId: 'p-other' });
+    assert.strictEqual(await restart.restartFactsOf(other.runId), null, 'a plan of another item');
+});
+
+test('a sweep that is told no, or whose question fails, ends the moment as before', async () => {
+    for (const startsAgain of [async () => false, async () => { throw new Error('down'); }]) {
+        const r = await daily();
+        await cutOff(r);
+        await store.reapStaleRuns({ startsAgain });
+        assert.strictEqual(await isDue(r.id), false);
+    }
+});
+
+test('Stop on a run whose server is gone ends the moment, whatever the run did', async () => {
+    const r = await daily();
+    await planOf('p-stop', r.id);
+    await store.linkPlanRun(r.runId, { planId: 'p-stop' });
+    await cutOff(r);
+    assert.strictEqual(await store.releaseSilent(r.id), 1);
+    assert.strictEqual(await isDue(r.id), false);
+});

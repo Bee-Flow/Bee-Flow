@@ -121,7 +121,7 @@
   "course": "course-foundations",
   "severity": "medium",
   "missing": [
-   "Voice mode (beta) — 'Talk with your assistant instead of typing' — and the mic button ('Dictate — speak your instruction' / 'Stop recording and insert the text'), including that an empty box turns Send into Voice Chat."
+   "The mic button ('Dictate — speak your instruction' / 'Stop recording and insert the text'): one take, appended text, the two-minute cap."
   ],
   "area": "Chat — voice mode and dictation"
  },

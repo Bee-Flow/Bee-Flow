@@ -6,7 +6,8 @@
  * A run is its ROW: a row that is closed is taken from whoever runs it, who hears so on its next word and stops before
  * its next step (core/cowork/runLease.mts). So before a silent run is closed, what could still act for it is stopped
  * (its run of the automation engine), and the moment it was started for is over: what it may have done is never done a
- * second time by itself.
+ * second time by itself. The one exception is a run of the clock that is known to have changed and sent nothing
+ * (`startsAgain`, core/cowork/runRestart.mts): its moment stands, so the next tick starts it again.
  */
 
 import { createRequire } from 'node:module';
@@ -22,9 +23,13 @@ export const INTERRUPTED_TEXT = 'This run was interrupted — the server stopped
 /** The open runs an item has, as Stop reads them. */
 export interface OpenRun { id: string; automationRunId: string | null; silent: boolean }
 /** A run that cannot be on the go any more, before it is closed. */
-export interface StaleRun { id: string; scheduleId: string; automationRunId: string | null; triggerKind: string }
+export interface StaleRun { id: string; scheduleId: string; automationRunId: string | null; triggerKind: string; planId: string | null }
 /** Stop what could still act for a run that is about to be closed (its run of the automation engine). */
 export type Fence = (run: StaleRun) => Promise<unknown>;
+/** Whether a run of the clock that is about to be closed changed and sent nothing, so its moment may be run again. */
+export type StartsAgain = (run: StaleRun) => Promise<boolean>;
+/** What a sweep is handed: the fence, and who says that a moment may be run again (nobody: never). */
+export interface CloseHow { fence?: Fence | undefined; startsAgain?: StartsAgain | undefined }
 
 const text = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
 
@@ -88,10 +93,19 @@ export function makeCoworkRunLive({ db = nodeRequire('../db.js') as Db, ready = 
         await c.query(FREE_SQL('id = $2'), [INTERRUPTED_TEXT, scheduleId]);
     }
 
+    /** The moment of a run of the clock is over, unless the run is known to have changed and sent nothing. */
+    async function settleMoment(run: StaleRun, startsAgain: StartsAgain | undefined): Promise<void> {
+        if (run.triggerKind !== 'schedule') return;
+        // Asked while the run is still open and after the fence, so the answer is about a run nothing acts for any more.
+        // No answer is a no: the moment is over.
+        const again = startsAgain ? await startsAgain(run).catch((e: unknown) => { bestEffort('stores/coworkRunLive:startsAgain', e); return false; }) : false;
+        if (!again) await passMoment(run.scheduleId);
+    }
+
     /** Close one run that is (still) stale, and free its item when no other run of it is open. Answers whether it was. */
-    async function closeStale(run: StaleRun, which: string, params: unknown[], fence: Fence | undefined): Promise<boolean> {
+    async function closeStale(run: StaleRun, which: string, params: unknown[], { fence, startsAgain }: CloseHow): Promise<boolean> {
         await fence?.(run);
-        if (run.triggerKind === 'schedule') await passMoment(run.scheduleId);
+        await settleMoment(run, startsAgain);
         return db.withTransaction(async (c) => {
             const closed = rowsOf(await c.query(closeSql(`id = $4 AND (${which})`), [INTERRUPTED_TEXT, RUN_SILENT_MS, ...params, run.id]));
             if (closed.length === 0) return false;
@@ -101,26 +115,29 @@ export function makeCoworkRunLive({ db = nodeRequire('../db.js') as Db, ready = 
     }
 
     /** Close the open runs that match. `which` reads $2 (silent after) and $3. Answers how many. */
-    async function closeAll(which: string, param: unknown, fence: Fence | undefined): Promise<number> {
+    async function closeAll(which: string, param: unknown, how: CloseHow): Promise<number> {
         const rows = await db.getAll(
-            `SELECT id, schedule_id, automation_run_id, trigger_kind FROM cowork_runs WHERE $1::text IS NOT NULL AND finished_at IS NULL AND (${which})`,
+            `SELECT id, schedule_id, automation_run_id, trigger_kind, plan_id FROM cowork_runs WHERE $1::text IS NOT NULL AND finished_at IS NULL AND (${which})`,
             [INTERRUPTED_TEXT, RUN_SILENT_MS, param],
         );
         let closed = 0;
         let failed: unknown = null;
         for (const r of rows) {
-            const run = { id: String(r.id), scheduleId: String(r.schedule_id), automationRunId: text(r.automation_run_id), triggerKind: String(r.trigger_kind) };
+            const run = { id: String(r.id), scheduleId: String(r.schedule_id), automationRunId: text(r.automation_run_id), triggerKind: String(r.trigger_kind), planId: text(r.plan_id) };
             // One that cannot be closed now stays open for the next sweep; it never keeps the others waiting.
-            if (await closeStale(run, which, [param], fence).catch((e: unknown) => { failed = e; return false; })) closed += 1;
+            if (await closeStale(run, which, [param], how).catch((e: unknown) => { failed = e; return false; })) closed += 1;
         }
         if (failed) throw failed;
         return closed;
     }
 
-    /** The item's runs whose server is gone are closed now, and the item is free again. Answers how many. */
+    /**
+     * The item's runs whose server is gone are closed now, and the item is free again. Answers how many. Its owner asked
+     * for this (Stop), so the moment is over whatever the run did.
+     */
     async function releaseSilent(scheduleId: string, { fence }: { fence?: Fence } = {}): Promise<number> {
         await ready();
-        const closed = await closeAll(`schedule_id = $3::text AND ${SILENT}`, scheduleId, fence);
+        const closed = await closeAll(`schedule_id = $3::text AND ${SILENT}`, scheduleId, { fence });
         await db.withTransaction((c) => freeItem(c, scheduleId));
         return closed;
     }
@@ -130,16 +147,17 @@ export function makeCoworkRunLive({ db = nodeRequire('../db.js') as Db, ready = 
      * and has been silent since (a restart, an out-of-memory kill), and one that never said so and has been open
      * `olderThanMs` (a run from an older server, an early return). One that still says so is on the go, however long it
      * takes: a step that waits may take hours, and every run has its own time limit. `getDueSchedules` leaves 'running' out, so without
-     * this that schedule would silently never run again. Called from the runner tick, before it asks what is due.
+     * this that schedule would silently never run again. Called from the runner tick, before it asks what is due: a run
+     * `startsAgain` says yes to is closed with its moment standing, so that same tick finds it due.
      */
-    async function reapStaleRuns({ olderThanMs = 30 * 60 * 1000, fence }: { olderThanMs?: number; fence?: Fence } = {}): Promise<number> {
+    async function reapStaleRuns({ olderThanMs = 30 * 60 * 1000, fence, startsAgain }: { olderThanMs?: number } & CloseHow = {}): Promise<number> {
         await ready();
         const age = Math.max(60_000, Math.round(Number(olderThanMs) || 0));
         await db.withTransaction(async (c) => {
             await c.query(LOCK_WEDGED);
             await c.query(FREE_SQL('TRUE'), [INTERRUPTED_TEXT]);
         }).catch((e: unknown) => bestEffort('stores/coworkRunLive:free', e));
-        return closeAll(`(${SILENT}) OR (heartbeat_at IS NULL AND started_at < NOW() - ($3::bigint * INTERVAL '1 millisecond'))`, age, fence);
+        return closeAll(`(${SILENT}) OR (heartbeat_at IS NULL AND started_at < NOW() - ($3::bigint * INTERVAL '1 millisecond'))`, age, { fence, startsAgain });
     }
 
     return { beat, requestStop, releaseSilent, reapStaleRuns };

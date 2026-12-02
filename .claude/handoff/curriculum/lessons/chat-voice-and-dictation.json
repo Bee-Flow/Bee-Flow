@@ -3,16 +3,16 @@
   "icon": "🎙️",
   "estMinutes": 7,
   "title": "Speak instead of type",
-  "desc": "The mic button dictates into the box; voice mode holds the conversation out loud — two controls, and two different journeys for your voice.",
+  "desc": "The mic button turns what you say into text in the message box: you read it back, fix it, and press Enter yourself.",
   "gate": {},
-  "learningGoal": "After this lesson the learner can dictate a message with the mic button, start and leave voice mode, say where their voice is processed in each case, and work out why either control is missing.",
+  "learningGoal": "After this lesson the learner can dictate a message with the mic button, say where the recording is processed and what happens to the text, and work out why the microphone is missing or fails.",
   "steps": [
     {
       "type": "slide",
       "id": "why",
       "icon": "🚐",
       "title": "Ninety seconds in the car park",
-      "bodyMd": "Ruben from Van Dijk Groep has just walked out of a customer site in Apeldoorn. Everything that matters is still in his head: what was agreed, which profile they want, when the fitter can come. In ten minutes on the motorway it will be half gone.\n\nHe does not want to thumb it into a phone. He wants to say it.\n\nBee Flow gives him two ways to use his voice, and they are not the same thing:\n\n- **the mic button** — you speak, the words land in the message box as text, you read them and press Enter;\n- **voice mode (Beta)** — you and the assistant talk, out loud, back and forth.\n\nThis lesson is about telling the two apart and knowing which one to reach for."
+      "bodyMd": "Ruben from Van Dijk Groep has just walked out of a customer site in Apeldoorn. Everything that matters is still in his head: what was agreed, which profile they want, when the fitter can come. In ten minutes on the motorway it will be half gone.\n\nHe does not want to thumb it into a phone. He wants to say it.\n\nBee Flow has a button for exactly this: the **mic button** beside the message box. You speak, the words land in the box as text, you read them and press Enter.\n\nThis lesson is about using it well: what it does with what you already typed, how long a take can be, where your voice goes, and what to check when the button is not there."
     },
     {
       "type": "tour",
@@ -23,8 +23,8 @@
       "optional": true,
       "timeoutMs": 7000,
       "icon": "⌨️",
-      "title": "Both of them live here",
-      "body": "This is the composer. At its right-hand end sit the microphone and the round Send button — that small corner is where everything in this lesson happens. If you cannot see a microphone there, do not worry: a later card explains the four reasons it can be missing."
+      "title": "The mic lives here",
+      "body": "This is the composer. At its right-hand end, beside the round Send button, sits the microphone — that small corner is where everything in this lesson happens. If you cannot see a microphone there, do not worry: a later card explains the two reasons it can be missing."
     },
     {
       "type": "slide",
@@ -67,7 +67,7 @@
           "id": "d",
           "label": "Nothing at all — the mic only works when the box is empty",
           "correct": false,
-          "feedback": "An empty box changes what the Send button does, not whether the mic works. You can dictate into a half-written message any time."
+          "feedback": "The mic does not care what is in the box. You can dictate into an empty box or into a half-written message at any time."
         }
       ],
       "explanation": "The transcript is appended after whatever is already in the box, separated by a space — including anything you typed while the recording was still being transcribed."
@@ -76,51 +76,44 @@
       "type": "sim",
       "id": "pick",
       "icon": "🧩",
-      "title": "Which control for which moment?",
-      "instruction": "Four moments from Ruben's week. Match each one to the control it calls for.",
+      "title": "What does dictation do when?",
+      "instruction": "Four moments from Ruben's week with the mic. Match each one to what dictation does.",
       "sim": {
         "kind": "match",
         "pairs": [
           {
             "id": "p1",
-            "left": "A visit report he wants to read over and correct before anything is sent",
-            "right": "The mic button",
-            "note": "Dictation puts text in the box and stops there, which is exactly the pause he wants."
+            "left": "He has typed a heading and now dictates the body",
+            "right": "The transcript is added after his text",
+            "note": "Dictation never overwrites. It adds a space and the new words after what is already in the box."
           },
           {
             "id": "p2",
-            "left": "Hands busy unpacking samples, wanting to ask something and hear the answer",
-            "right": "Voice mode (Beta)",
-            "note": "Voice mode is a spoken conversation: it listens, answers out loud, and keeps going."
+            "left": "He keeps talking and the counter reaches 02:00",
+            "right": "The take stops itself",
+            "note": "One take is capped at two minutes. At 02:00 it stops and transcribes what it has."
           },
           {
             "id": "p3",
-            "left": "Starting a spoken conversation without opening any menu",
-            "right": "An empty box turns Send into a mic",
-            "note": "With nothing typed and nothing attached, the round Send button becomes a microphone."
+            "left": "The transcript has just landed in the box",
+            "right": "Read it back and fix misheard names",
+            "note": "Nothing has been sent. The words are ordinary composer text: correct them, then press Enter."
           },
           {
             "id": "p4",
-            "left": "A twenty-minute customer meeting he wants written up in full",
-            "right": "Neither — a take stops at two minutes",
-            "note": "Dictation is built for a paragraph, not a meeting. It cuts itself off at 02:00."
+            "left": "He wonders where his recording is turned into text",
+            "right": "On his own Bee Flow server",
+            "note": "The audio goes to your own server and a speech model there recognises it. It does not leave the installation to be recognised."
           }
         ]
       }
     },
     {
       "type": "slide",
-      "id": "voice",
-      "icon": "☎️",
-      "title": "Voice mode: the conversation itself",
-      "bodyMd": "There are two ways into it from the composer. Open the **+** button (**Message tools**) and pick **Voice mode**, marked **beta**, hinted *\"Talk with your assistant instead of typing\"*. Or simply leave the box empty with nothing attached: the round Send button turns into a microphone reading **\"Voice Chat (Beta) — talk with your assistant\"**. Start typing and it turns back into Send.\n\nThe composer is then replaced by a panel headed **Beta · Voice mode · live · using chat history**. There is no press-to-talk: *\"The mic stays on. Just start speaking — I'll pick it up automatically.\"*\n\nA status line tells you where you are — **\"Listening — just start speaking.\"**, **\"Hearing you…\"**, **\"Thinking…\"**, **\"Speaking — just start talking to interrupt.\"** Finished turns appear in the thread as ordinary chat bubbles. The hang-up icon, **Exit voice mode**, puts you back.\n\nOne difference from dictation worth carrying with you: voice mode runs on an external speech service. It only appears once an administrator has set a Mistral API key on the server, and that is where the spoken half of the conversation is handled — not on your own machine, the way dictation is."
-    },
-    {
-      "type": "slide",
       "id": "gates",
       "icon": "🚦",
-      "title": "Three reasons a mic is not there",
-      "bodyMd": "**Voice mode is not switched on for you.** It is a beta feature: it has to be switched on for your account, the licence has to include it, and an administrator has to have set a Mistral API key on the server. Miss any one and **Voice mode** is simply absent from the composer's **Tools** menu and Send stays an arrow.\n\n**You are on an insecure page.** Browsers only hand a microphone to a page served over HTTPS or on localhost. Opened over a plain address on the office network, the mic button does not render — it is not a permission you can grant.\n\n**You are in a chat that cannot hold it.** An incognito chat and a team chat in a project have no voice mode: voice runs a session of its own, which those chats do not keep."
+      "title": "Two reasons a mic is not there",
+      "bodyMd": "**You are on an insecure page.** Browsers only hand a microphone to a page served over HTTPS or on localhost. Opened over a plain address on the office network, the mic button does not render — it is not a permission you can grant.\n\n**Your browser cannot record audio.** The mic button is drawn only when the browser offers the microphone and audio recording at all. An older or very restricted browser does not, and Bee Flow then leaves the button out rather than show one that cannot work."
     },
     {
       "type": "quiz",
@@ -135,9 +128,9 @@
         },
         {
           "id": "b",
-          "label": "He has not been given the voice chat beta feature",
+          "label": "He has refused the microphone for this site in his browser",
           "correct": false,
-          "feedback": "That gate governs voice mode, not dictation. It would also take the control away on his laptop, and it does not."
+          "feedback": "That would leave the button in place and show \"Microphone access was blocked. Allow it in your browser settings.\" when he taps it. Here the button is not drawn at all."
         },
         {
           "id": "c",
@@ -159,7 +152,7 @@
       "id": "trouble",
       "icon": "🩺",
       "title": "When dictation says no",
-      "bodyMd": "A failure shows up as a small line of text beside the mic. Click it to dismiss it. The wording tells you who has to fix it:\n\n- **\"No speech detected.\"** — the recording held nothing recognisable. Muted input, or too far from the microphone.\n- **\"Microphone access was blocked. Allow it in your browser settings.\"** — you refused the browser's prompt once. Bee Flow cannot ask again; change it in the browser's settings for this site.\n- **\"Speech recognition is not available on this server right now.\"** — your server's speech model is not answering. One for whoever runs your Bee Flow.\n- **\"That recording is too large (max 25 MB). Dictate in shorter bursts.\"** — split it into takes.\n\nAnd if there is no microphone to click at all, that is not a failure message but one of the three reasons on the previous card — the beta, the address, or the kind of chat."
+      "bodyMd": "A failure shows up as a small line of text beside the mic. Click it to dismiss it. The wording tells you who has to fix it:\n\n- **\"No speech detected.\"** — the recording held nothing recognisable. Muted input, or too far from the microphone.\n- **\"Microphone access was blocked. Allow it in your browser settings.\"** — you refused the browser's prompt once. Bee Flow cannot ask again; change it in the browser's settings for this site.\n- **\"Could not transcribe that recording.\"** — your server's speech model failed on this take. Try once more; if it keeps happening, it is one for whoever runs your Bee Flow.\n- **\"That recording is too large (max 25 MB). Dictate in shorter bursts.\"** — split it into takes.\n\nAnd if there is no microphone to click at all, that is not a failure message but one of the two reasons on the previous card — the address, or a browser that cannot record."
     },
     {
       "type": "quiz",
@@ -210,7 +203,7 @@
       "icon": "🏗️",
       "checkId": "chat-spoken",
       "title": "Dictate one real message",
-      "instruction": "Open a new chat, click the microphone, and speak a real question you have today instead of typing it. Click the stop square, read what landed in the box and correct anything it misheard, then press Enter and let the answer finish. If your composer has no microphone, work back through the four reasons card first.",
+      "instruction": "Open a new chat, click the microphone, and speak a real question you have today instead of typing it. Click the stop square, read what landed in the box and correct anything it misheard, then press Enter and let the answer finish. If your composer has no microphone, work back through the two reasons card first.",
       "launch": {
         "navigateTo": "agents",
         "label": "Open a new chat"
@@ -221,7 +214,7 @@
       "id": "now",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Dictate a message.** Mic, speak up to two minutes, stop, read it back, press Enter. It adds to the box rather than replacing it, and it never sends on your behalf.\n- **Hold a spoken conversation.** The **+** menu's **Voice mode**, or an empty box where Send has turned into a microphone. The mic stays on, you interrupt by talking, and the hang-up icon gets you out.\n- **Explain the difference to a colleague.** Dictation is transcribed on your own server; voice mode is handled by an external speech service, so it stays off until an administrator has set a Mistral API key and the beta is switched on for you.\n\nAnd when the microphone is not there at all, you now know where to look first: the screen width, then the address, then the beta."
+      "bodyMd": "- **Dictate a message.** Mic, speak up to two minutes, stop, read it back, press Enter. It adds to the box rather than replacing it, and it never sends on your behalf.\n- **Say where your voice goes.** The recording is transcribed on your own Bee Flow server; the text is then checked by the Privacy Shield when you press Enter, like anything you typed.\n- **Work out a missing or failing mic.** No microphone at all means an insecure address or a browser that cannot record; a line of text beside the mic names anything else.\n\nAnd when the microphone is not there, you now know where to look first: the address, then the browser."
     }
   ],
   "rubrics": {
@@ -239,17 +232,15 @@
     }
   },
   "practiceTopic": {
-    "title": "Voice and dictation in chat",
-    "summary": "The mic button dictates text into the composer; voice mode is a spoken conversation, and each sends your voice somewhere different.",
+    "title": "Dictation in chat",
+    "summary": "The mic button turns your voice into text in the composer; you read it back and press Enter yourself.",
     "facts": [
       "The mic button reads 'Dictate — speak your instruction', and while recording it reads 'Stop recording and insert the text' with a counter beside it.",
       "One dictation take is capped at two minutes; the recording stops itself at 02:00 and the transcript is added after whatever is already in the box.",
       "Dictation audio is transcribed on your own Bee Flow server; the resulting text is then checked by the Privacy Shield when you press Enter, like any typed message.",
-      "Voice mode is opened from the + menu (Message tools) row 'Voice mode', badged beta, hinted 'Talk with your assistant instead of typing'.",
-      "With an empty box and no attachment, the Send button becomes a microphone titled 'Voice Chat (Beta) — talk with your assistant'; typing turns it back into Send.",
-      "The voice panel shows Beta, 'Voice mode', '· live · using chat history', status lines such as 'Hearing you…' and 'Speaking — just start talking to interrupt.', and an Exit voice mode button.",
-      "Voice mode needs the voice chat beta feature, a licence that includes it, and a Mistral API key configured on the server; otherwise the row is absent.",
-      "An incognito chat and a team chat in a project have no voice mode."
+      "A dictated transcript is added after whatever is already typed in the box, separated by a space; nothing is sent until you press Enter.",
+      "The mic button is only drawn on a secure page (HTTPS or localhost) in a browser that can record audio; otherwise there is no microphone in the composer.",
+      "A failure shows as a line of text beside the mic, such as 'No speech detected.' or 'Microphone access was blocked. Allow it in your browser settings.'; click it to dismiss it."
     ]
   },
   "actionChecks": [

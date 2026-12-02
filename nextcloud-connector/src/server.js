@@ -267,6 +267,13 @@ app.get(['/js/embed', '/js/embed.js'], (_req, res) => {
             iframe.src += '?ncPath=' + encodeURIComponent(want);
         }
     } catch (e) { /* no deep link: land on the home screen */ }
+    // The language this person set in Nextcloud, as this page says it (<html lang>): the web app starts in it
+    // (agent-hub utils/ncLanguage.ts reads it once). It goes after the '#', the part of an address a browser
+    // keeps to itself, so it reaches the web app in this browser and no server.
+    try {
+        var lang = String((document.documentElement && document.documentElement.lang) || '').split(/[-_]/)[0].toLowerCase();
+        if (/^[a-z]{2,3}$/.test(lang)) iframe.src += '#ncLang=' + lang;
+    } catch (e) { /* no language: the web app picks its own */ }
     // Height was hardcoded to calc(100vh - 50px), i.e. an assumption that
     // Nextcloud's chrome above #content is exactly 50px. It is not, and the
     // difference is paid by the BOTTOM of the frame — which is where the chat

@@ -52,6 +52,12 @@ access to, in the folder it names, keeps no mail bodies and keeps the mail for 3
 as they would land in the table, which column fills which field, and which columns are ignored.
 Nothing is written.
 
+**Recent files** (after saving) lists the newest files the import handled, scheduled syncs
+included: a file that came in with its row count, or a file that was skipped with the reason.
+So a list that never arrived does not go unnoticed. The AI builder sees the same list in the
+answer of `app_preview_mailbox_import`. Per connector the newest 200 are kept
+(`STUDIO_MAIL_IMPORT_LOG_KEEP`); the list goes with the connector and with the app.
+
 How it behaves:
 
 - **Once per mail.** A mail's files are imported on the sync that finds the mail for the first
@@ -78,6 +84,7 @@ How it behaves:
 | Variable | Default | Meaning |
 |----------|---------|---------|
 | `STUDIO_MAIL_IMPORT_MAX_FILES` | 25 | Files one sync imports; the rest are reported and skipped |
+| `STUDIO_MAIL_IMPORT_LOG_KEEP` | 200 | Files per connector the import log keeps; `0` keeps all |
 | `STUDIO_MAIL_IMPORT_MAX_FILE_BYTES` | 20 MB | Bytes of one file; a bigger one is not downloaded |
 | `STUDIO_MAIL_IMPORT_MAX_ROWS` | 10,000 | Rows of one file; a file with more is skipped whole |
 

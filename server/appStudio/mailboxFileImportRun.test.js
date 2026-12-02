@@ -53,7 +53,7 @@ function mailbox(fileImport = {}) {
 
 /** The seams: `stored` message ids already in the messages table, `failing` tokens the provider refuses. */
 function deps({ stored = [], failing = {}, env = {} } = {}) {
-    const log = { writes: [], fetched: [], scanned: 0, identities: 0 };
+    const log = { writes: [], fetched: [], scanned: 0, identities: 0, logged: [] };
     return {
         log,
         resolveMailboxIdentity: async (connector, { viewerId }) => {
@@ -72,6 +72,7 @@ function deps({ stored = [], failing = {}, env = {} } = {}) {
         writeRecordBatch: async (_a, _m, table, rows) => { log.writes.push({ table: table.id, rows }); return rows.map((_, i) => `rec_${i}`); },
         compileKeyIndex: (_t, column, keys) => { assert.equal(column, 'provider_message_id'); return { sql: 'SELECT', params: keys }; },
         query: async (_o, _a, _s, keys) => ({ rows: keys.filter((k) => stored.includes(k)).map((k) => ({ id: `rec_${k}`, k })) }),
+        recordFileImports: async (a, connectorId, entries) => { log.logged.push({ appId: a.id, connectorId, entries }); },
         env,
     };
 }
@@ -112,6 +113,26 @@ test('a file that will never import is reported and skipped; the other files sti
         ['colours.csv', 'no_matching_columns'],
     ]);
     assert.deepEqual(d.log.writes.map((w) => w.rows.length), [1], 'nothing of a refused file is written');
+});
+
+test('every file of the run is recorded in the import log, imported or skipped with its reason', async () => {
+    const d = deps();
+    await runFileImport({ app, model: MODEL, connector: mailbox(), deps: d },
+        grains(att('m1', 'fake.xlsx', 'tok-fake'), att('m2', 'prices.csv', 'tok-csv')));
+    assert.equal(d.log.logged.length, 1);
+    const { appId, connectorId, entries } = d.log.logged[0];
+    assert.deepEqual([appId, connectorId], [app.id, 'conn_aa11bb']);
+    assert.deepEqual(entries.map((e) => [e.file, e.outcome, e.rows, e.code ?? null]), [
+        ['prices.csv', 'imported', 1, null],
+        ['fake.xlsx', 'skipped', 0, 'not_what_it_claims'],
+    ]);
+});
+
+test('a log that cannot be written never fails the import', async () => {
+    const d = deps();
+    d.recordFileImports = async () => { throw new Error('db away: secret-file-name.xlsx'); };
+    const summary = await runFileImport({ app, model: MODEL, connector: mailbox(), deps: d }, grains(att('m1', 'prices.csv', 'tok-csv')));
+    assert.equal(summary.imported, 1);
 });
 
 test('a file over the size cap is refused before it is downloaded', async () => {

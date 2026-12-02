@@ -11,6 +11,7 @@ import { createContext, useContext, useState, useEffect, useEffectEvent, useCall
 import { API_BASE, authFetch } from '../utils/helpers';
 import { isPublicMarketingPath } from '../utils/cmsPublicRouting';
 import { demoLangOverride } from './demoLang';
+import { ncLanguage, startLocale } from '../utils/ncLanguage';
 import { loadEnglishDefaults } from '../i18n/loadEnglishDefaults';
 import {
     buildStampedCacheKey,
@@ -130,14 +131,7 @@ async function fetchAvailableLocaleCodes(apiBase: string): Promise<string[] | nu
 export function TranslationProvider({ children }: { children: ReactNode }) {
     const [demoLang] = useState(() => demoLangOverride(window.location.pathname, window.location.search));
     const hasStoredLocale = useRef(!demoLang && !!localStorage.getItem(STORAGE_KEY));
-    const [locale, setLocaleState] = useState(() => {
-        const stored = demoLang ?? localStorage.getItem(STORAGE_KEY); // a framed demo follows its page
-        if (stored) return stored;
-        // Auto-detect browser language (nl, nl-NL → nl)
-        const nav: Navigator & { userLanguage?: string } = navigator;
-        const browserLang = (nav.language || nav.userLanguage || 'en').split('-')[0].toLowerCase();
-        return browserLang || 'en';
-    });
+    const [locale, setLocaleState] = useState(() => startLocale(demoLang, localStorage.getItem(STORAGE_KEY)));
     // Server strings only — the EN catalogue is layered underneath inside t()
     // (`strings[key] ?? DEFAULTS[key]`), which makes the old `{...EN_DEFAULTS,
     // ...data}` spreads unnecessary and lets the defaults arrive at any time.
@@ -251,7 +245,8 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
 
     // Post-auth: check for org default locale
     const runDemoLangEffect = useEffectEvent(() => {
-        if (!hasStoredLocale.current && !demoLang) {
+        // The language a person set in Nextcloud is their own choice: the organisation's default does not replace it.
+        if (!hasStoredLocale.current && !demoLang && !ncLanguage()) {
             authFetch(`${API_BASE}/api/languages/user/locales`)
                 .then(r => r.json())
                 .then(data => {

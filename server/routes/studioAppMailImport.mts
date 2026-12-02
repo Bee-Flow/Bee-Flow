@@ -3,12 +3,15 @@
  * to the connectors router (index.js).
  *
  *   POST /:id/data/connectors/:connectorId/import-preview
+ *   GET  /:id/data/connectors/:connectorId/import-log
  *
- * Which attached files the next sync would import from the SAVED connector, and their first rows
- * as they would land in the table (appStudio/mailboxFileImportRun.mts). Nothing is written.
+ * The preview shows which attached files the next sync would import from the SAVED connector, and
+ * their first rows as they would land in the table (appStudio/mailboxFileImportRun.mts). Nothing
+ * is written. The log lists the files earlier syncs handled, newest first, imported or skipped
+ * with the reason (stores/studioAppData/mailFileImports.mts).
  *
- * Owner only, like the connectors router's /verify and /inspect: it reads the owner's mailbox and
- * downloads files with the owner's credentials. Anyone else gets the uniform 404, so ownership
+ * Owner only, like the connectors router's /verify and /inspect: the preview reads the owner's mailbox and
+ * downloads files with the owner's credentials, and the log names the files of that mailbox. Anyone else gets the uniform 404, so ownership
  * cannot be probed; manage_apps is asked as for every authoring route of a connector.
  */
 
@@ -26,11 +29,28 @@ export type MailImportRouteDeps = {
     getApp: (id: string) => Promise<App | null>;
     getModel: (app: App) => Promise<Model | null>;
     preview: (app: App, model: Model, connector: Obj) => Promise<Obj>;
+    importLog: (appId: string, connectorId: string, limit: number) => Promise<unknown[]>;
 };
 
 const express = nodeRequire('express') as typeof import('express');
 const { validate } = nodeRequire('../core/http/validate.js') as { validate: (schemas: Record<string, unknown>) => Handler };
-const { bodyOf } = nodeRequire('../core/http/schemaParts.js') as { bodyOf: (shape: Obj, what: string) => unknown };
+const { bodyOf, queryOf, closedObject, worded, wholeNumber } = nodeRequire('../core/http/schemaParts.js') as {
+    bodyOf: (shape: Obj, what: string) => unknown;
+    queryOf: (shape: Obj, what: string) => unknown;
+    closedObject: (shape: Obj, what: string) => unknown;
+    worded: (message: string) => { max: (n: number, message: string) => { min: (n: number, message: string) => unknown } };
+    wholeNumber: (message: string, range: { min: number; max: number }) => { optional: () => unknown };
+};
+
+/** Entries one answer holds at most. */
+const LOG_PAGE_MAX = 200;
+const LOG_PAGE_DEFAULT = 50;
+const LOG_LIMIT_TEXT = `limit is a whole number from 1 to ${LOG_PAGE_MAX}.`;
+const LogParams = closedObject({
+    id: worded('id is the app id.').max(200, 'id is the app id.').min(1, 'id is the app id.'),
+    connectorId: worded('connectorId is the id of a mailbox connector.').max(200, 'connectorId is the id of a mailbox connector.').min(1, 'connectorId is the id of a mailbox connector.'),
+}, 'An import log address');
+const LogQuery = queryOf({ limit: wholeNumber(LOG_LIMIT_TEXT, { min: 1, max: LOG_PAGE_MAX }).optional() }, 'An import log');
 
 function defaultDeps(): MailImportRouteDeps {
     return {
@@ -41,6 +61,7 @@ function defaultDeps(): MailImportRouteDeps {
             const { previewFileImport } = nodeRequire('../appStudio/mailboxFileImportRun.mts');
             return previewFileImport(app, model, connector, { writeRecordBatch: sync.writeRecordBatch, compileKeyIndex: sync.compileKeyIndex, query: sync.query });
         },
+        importLog: (appId, connectorId, limit) => nodeRequire('../stores/studioAppData/mailFileImports.mts').mailFileImportStore().list(appId, connectorId, limit),
     };
 }
 
@@ -83,6 +104,21 @@ export function mailImportRouter({ deps = defaultDeps(), gates = defaultGates() 
                 res.json({ ok: true, ...preview });
             } catch (err) {
                 sendFailure(res, next, err);
+            }
+        });
+    router.get('/:id/data/connectors/:connectorId/import-log', ...gates, validate({ params: LogParams, query: LogQuery }),
+        async (req: Request<{ id: string; connectorId: string }>, res: Response, next: NextFunction) => {
+            try {
+                const userId = (req.session as unknown as { user?: { id?: string } })?.user?.id;
+                const app = await deps.getApp(req.params.id);
+                if (!app || app.userId !== userId) { res.status(404).json({ error: 'App not found' }); return; }
+                const model = await deps.getModel(app);
+                const connector = (model?.connectors || []).find((c) => c && c.id === req.params.connectorId) || null;
+                if (!connector || connector.kind !== 'mailbox') { res.status(404).json({ error: 'Connector not found' }); return; }
+                const limit = (req.query as { limit?: number }).limit ?? LOG_PAGE_DEFAULT;
+                res.json({ ok: true, entries: await deps.importLog(app.id, req.params.connectorId, limit) });
+            } catch (err) {
+                next(err);
             }
         });
     return router;

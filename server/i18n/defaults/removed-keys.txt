@@ -3916,3 +3916,5 @@ project_work.knowledge.files_empty_editor
 apps.access_hint
 apps.footnote
 documents_editor.bee.designed_intro
+learn.chat-voice-and-dictation.voice.title
+learn.chat-voice-and-dictation.voice.body

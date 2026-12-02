@@ -2157,17 +2157,15 @@ const PRACTICE_TOPICS = {
         ]
     },
     "chat-voice-and-dictation": {
-        "title": "Voice and dictation in chat",
-        "summary": "The mic button dictates text into the composer; voice mode is a spoken conversation, and each sends your voice somewhere different.",
+        "title": "Dictation in chat",
+        "summary": "The mic button turns your voice into text in the composer; you read it back and press Enter yourself.",
         "facts": [
             "The mic button reads 'Dictate — speak your instruction', and while recording it reads 'Stop recording and insert the text' with a counter beside it.",
             "One dictation take is capped at two minutes; the recording stops itself at 02:00 and the transcript is added after whatever is already in the box.",
             "Dictation audio is transcribed on your own Bee Flow server; the resulting text is then checked by the Privacy Shield when you press Enter, like any typed message.",
-            "Voice mode is opened from the + menu (Message tools) row 'Voice mode', badged beta, hinted 'Talk with your assistant instead of typing'.",
-            "With an empty box and no attachment, the Send button becomes a microphone titled 'Voice Chat (Beta) — talk with your assistant'; typing turns it back into Send.",
-            "The voice panel shows Beta, 'Voice mode', '· live · using chat history', status lines such as 'Hearing you…' and 'Speaking — just start talking to interrupt.', and an Exit voice mode button.",
-            "Voice mode needs the voice chat beta feature, a licence that includes it, and a Mistral API key configured on the server; otherwise the row is absent.",
-            "An incognito chat and a team chat in a project have no voice mode."
+            "A dictated transcript is added after whatever is already typed in the box, separated by a space; nothing is sent until you press Enter.",
+            "The mic button is only drawn on a secure page (HTTPS or localhost) in a browser that can record audio; otherwise there is no microphone in the composer.",
+            "A failure shows as a line of text beside the mic, such as 'No speech detected.' or 'Microphone access was blocked. Allow it in your browser settings.'; click it to dismiss it."
         ]
     },
     "prompt-basics": {

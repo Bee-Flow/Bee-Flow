@@ -412,14 +412,14 @@
         {
           "id": "chat-voice-and-dictation",
           "title": "Speak instead of type",
-          "desc": "The mic button dictates into the box; voice mode holds the conversation out loud — two controls, and two different journeys for your voice.",
+          "desc": "The mic button turns what you say into text in the message box: you read it back, fix it, and press Enter yourself.",
           "icon": "🎙️",
           "estMinutes": 7,
           "areas": [
             "chat-basics"
           ],
           "gate": {},
-          "learningGoal": "After this lesson the learner can dictate a message with the mic button, start and leave voice mode, say where their voice is processed in each case, and work out why either control is missing.",
+          "learningGoal": "After this lesson the learner can dictate a message with the mic button, say where the recording is processed and what happens to the text, and work out why the microphone is missing or fails.",
           "stepOutline": [
             {
               "kind": "slide",

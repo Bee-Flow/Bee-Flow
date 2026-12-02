@@ -122,6 +122,26 @@ async function _initDB() {
             ON studio_app_connector_sync(next_run_at) WHERE next_run_at IS NOT NULL;
     `);
 
+    // The files a mailbox connector's file import handled, one row per file: what arrived and
+    // what was skipped and why (appStudio/mailboxFileImportRun.mts). Bounded per connector by
+    // the store (connectorSync.js).
+    await exec(`
+        CREATE TABLE IF NOT EXISTS studio_app_mail_file_imports (
+            id BIGSERIAL PRIMARY KEY,
+            app_id TEXT NOT NULL REFERENCES studio_apps(id) ON DELETE CASCADE,
+            connector_id TEXT NOT NULL,
+            owner_user_id TEXT NOT NULL,
+            file_name TEXT NOT NULL,
+            outcome TEXT NOT NULL,
+            rows_written INTEGER NOT NULL DEFAULT 0,
+            problem_code TEXT,
+            problem_message TEXT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE INDEX IF NOT EXISTS idx_studio_app_mail_file_imports_connector
+            ON studio_app_mail_file_imports(app_id, connector_id, id DESC);
+    `);
+
     // Outbound e-mail ledger. An app that can send mail from a real person's
     // mailbox needs a record of what left and on whose authority — with a lend
     // grant the sender and the mailbox owner are different people, so both are
