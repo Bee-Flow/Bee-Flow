@@ -68,12 +68,11 @@ test('format html is the on-screen viewer: one framed card per slide, the footer
     assert.strictEqual(out.slideCount, 4);
     assert.strictEqual((out.html.match(/class="deck-frame"/g) || []).length, 4, 'cover + three slides');
     assert.match(out.html, /Hello ACME/);
-    assert.strictEqual((out.html.match(/class="deck-footer"/g) || []).length, 4, 'the footer line sits on every slide, not once on the viewport');
-    assert.match(out.html, /class="deck-number">2</);
-    assert.doesNotMatch(out.html, /class="deck-number">1</, 'the cover carries no number');
+    assert.strictEqual((out.html.match(/ deck-footer"/g) || []).length, 4, 'the footer line sits on every slide, not once on the viewport');
+    const numbers = [...out.html.matchAll(/ deck-number"[^>]*><div class="db-in"><p[^>]*>(\d+)<\/p>/g)].map((m) => m[1]);
+    assert.deepStrictEqual(numbers, ['2', '3'], 'the cover and the closing slide wear the cover master: no number, as in the .pptx');
     assert.match(out.html, /__beeflowDeckReady/);
-    assert.match(out.html, /position: fixed/, 'the print rules are still there…');
-    assert.match(out.html, /\.deck-footer, \.deck-logo, \.ai-mark \{ position: absolute; \}/, '…and overridden for the screen');
+    assert.match(out.html, /querySelectorAll\('\[data-fit\]'\)/, 'text shrinks to fit its box, as in the .pptx');
     assert.ok(out.fill && out.fill.valid);
 });
 

@@ -303,7 +303,7 @@ async function renderPresentation({
         // The viewer: no bytes, the same slides. Notes are not shown (a viewer
         // is not a presenter view) and the marking rides in the footer line.
         const { deckToSlidesHtml } = require('../core/documents/render/documentRenderer');
-        const html = deckToSlidesHtml(normalized, { theme, marking, date, title: coverTitle, mode: 'screen' });
+        const html = deckToSlidesHtml(normalized, { theme, marking, date, author, title: coverTitle, mode: 'screen' });
         return {
             html, contentType: 'text/html; charset=utf-8', format: 'html', extension: 'html',
             slideCount: normalized.slides.length + 1, warnings, degraded: false,
@@ -312,7 +312,7 @@ async function renderPresentation({
     }
     if (fmt === 'pdf') {
         const { renderDeckPdf } = require('../core/documents/render/documentRenderer');
-        const out = await renderDeckPdf({ deck: normalized, theme, title: coverTitle, marking, date });
+        const out = await renderDeckPdf({ deck: normalized, theme, title: coverTitle, marking, date, author });
         return {
             ...out, slideCount: normalized.slides.length + 1, warnings,
             houseStyle: !!theme.enabled, template, deck: normalized,
