@@ -10,7 +10,7 @@
  */
 
 import { createRequire } from 'node:module';
-import type { CoworkDb as Db, Row } from './lib/coworkDb.mts';
+import type { Client, CoworkDb as Db, Row } from './lib/coworkDb.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { bestEffort } = nodeRequire('../utils/bestEffort.js') as { bestEffort: (label: string, err: unknown) => void };
@@ -33,25 +33,26 @@ const rowsOf = (res: unknown): Row[] => {
     return Array.isArray(rows) ? rows as Row[] : [];
 };
 
-/** Close open runs as interrupted, and release the items they kept running. One statement: a closed run never leaves its item claiming to run. */
+/** Close open runs as interrupted. */
 const closeSql = (which: string) => `
-    WITH r AS (
-        UPDATE cowork_runs
-           SET status = 'error', error = $1, produced_output = FALSE, finished_at = NOW(),
-               outcome_json = COALESCE(outcome_json, '{"kind":"interrupted"}'),
-               duration_ms = GREATEST(0, EXTRACT(EPOCH FROM (NOW() - started_at)) * 1000)::int
-         WHERE finished_at IS NULL AND (${which})
-         RETURNING id, schedule_id
-    ), s AS (
-        UPDATE cowork_schedules SET last_status = 'error', last_result = $1
-         WHERE id IN (SELECT schedule_id FROM r) AND last_status = 'running'
-           AND NOT EXISTS (SELECT 1 FROM cowork_runs o WHERE o.schedule_id = cowork_schedules.id AND o.finished_at IS NULL AND o.id NOT IN (SELECT id FROM r))
-    )
-    SELECT schedule_id FROM r`;
+    UPDATE cowork_runs
+       SET status = 'error', error = $1, produced_output = FALSE, finished_at = NOW(),
+           outcome_json = COALESCE(outcome_json, '{"kind":"interrupted"}'),
+           duration_ms = GREATEST(0, EXTRACT(EPOCH FROM (NOW() - started_at)) * 1000)::int
+     WHERE finished_at IS NULL AND (${which})
+     RETURNING id`;
 
-/** An item that says it runs while no run of it is open (its server stopped between the two writes) is free again. */
-const FREE_SQL = (which: string) => `UPDATE cowork_schedules SET last_status = 'error', last_result = $1
-    WHERE last_status = 'running' AND ${which} AND NOT EXISTS (SELECT 1 FROM cowork_runs r WHERE r.schedule_id = cowork_schedules.id AND r.finished_at IS NULL)`;
+/**
+ * An item that says it runs while no run of it is open is free again. Read in a statement of its own once the item's
+ * lock is held: a run of it that closed or opened meanwhile is then seen, where a wait for the lock inside this
+ * statement would leave its read of the runs as it was before the wait. One item is locked whatever it says (a run of it
+ * that is closing now holds it, and says 'running' while this run looked open); the sweep over all of them locks the
+ * ones that look wedged, and what it misses now it frees on the next tick.
+ */
+const WEDGED = (which: string) => `last_status = 'running' AND ${which} AND NOT EXISTS (SELECT 1 FROM cowork_runs r WHERE r.schedule_id = cowork_schedules.id AND r.finished_at IS NULL)`;
+const LOCK_ITEM = 'SELECT id FROM cowork_schedules WHERE id = $1 FOR UPDATE';
+const LOCK_WEDGED = `SELECT id FROM cowork_schedules WHERE ${WEDGED('TRUE')} ORDER BY id FOR UPDATE`;
+const FREE_SQL = (which: string) => `UPDATE cowork_schedules SET last_status = 'error', last_result = $1 WHERE ${WEDGED(which)}`;
 
 const SILENT = `heartbeat_at IS NOT NULL AND heartbeat_at < NOW() - ($2::bigint * INTERVAL '1 millisecond')`;
 
@@ -81,11 +82,22 @@ export function makeCoworkRunLive({ db = nodeRequire('../db.js') as Db, ready = 
         return rows.map((r) => ({ id: String(r.id), automationRunId: text(r.automation_run_id), silent: r.silent === true }));
     }
 
-    /** Close one run that is (still) stale. Answers whether it was. */
+    /** Free the item when no run of it is open: its lock first, then the read of its runs. */
+    async function freeItem(c: Client, scheduleId: string): Promise<void> {
+        await c.query(LOCK_ITEM, [scheduleId]);
+        await c.query(FREE_SQL('id = $2'), [INTERRUPTED_TEXT, scheduleId]);
+    }
+
+    /** Close one run that is (still) stale, and free its item when no other run of it is open. Answers whether it was. */
     async function closeStale(run: StaleRun, which: string, params: unknown[], fence: Fence | undefined): Promise<boolean> {
         await fence?.(run);
         if (run.triggerKind === 'schedule') await passMoment(run.scheduleId);
-        return rowsOf(await db.run(closeSql(`id = $4 AND (${which})`), [INTERRUPTED_TEXT, RUN_SILENT_MS, ...params, run.id])).length > 0;
+        return db.withTransaction(async (c) => {
+            const closed = rowsOf(await c.query(closeSql(`id = $4 AND (${which})`), [INTERRUPTED_TEXT, RUN_SILENT_MS, ...params, run.id]));
+            if (closed.length === 0) return false;
+            await freeItem(c, run.scheduleId);
+            return true;
+        });
     }
 
     /** Close the open runs that match. `which` reads $2 (silent after) and $3. Answers how many. */
@@ -109,7 +121,7 @@ export function makeCoworkRunLive({ db = nodeRequire('../db.js') as Db, ready = 
     async function releaseSilent(scheduleId: string, { fence }: { fence?: Fence } = {}): Promise<number> {
         await ready();
         const closed = await closeAll(`schedule_id = $3::text AND ${SILENT}`, scheduleId, fence);
-        await db.run(FREE_SQL('id = $2'), [INTERRUPTED_TEXT, scheduleId]);
+        await db.withTransaction((c) => freeItem(c, scheduleId));
         return closed;
     }
 
@@ -123,7 +135,10 @@ export function makeCoworkRunLive({ db = nodeRequire('../db.js') as Db, ready = 
     async function reapStaleRuns({ olderThanMs = 30 * 60 * 1000, fence }: { olderThanMs?: number; fence?: Fence } = {}): Promise<number> {
         await ready();
         const age = Math.max(60_000, Math.round(Number(olderThanMs) || 0));
-        await db.run(FREE_SQL('TRUE'), [INTERRUPTED_TEXT]).catch((e: unknown) => bestEffort('stores/coworkRunLive:free', e));
+        await db.withTransaction(async (c) => {
+            await c.query(LOCK_WEDGED);
+            await c.query(FREE_SQL('TRUE'), [INTERRUPTED_TEXT]);
+        }).catch((e: unknown) => bestEffort('stores/coworkRunLive:free', e));
         return closeAll(`(${SILENT}) OR (heartbeat_at IS NULL AND started_at < NOW() - ($3::bigint * INTERVAL '1 millisecond'))`, age, fence);
     }
 

@@ -12,6 +12,10 @@
  *    row with the outcome. Needs Postgres; skips cleanly when it is absent so
  *    a machine without a local DB doesn't false-fail.
  *
+ * 3. Runs of one item that end, or open, at the same moment, in two sessions
+ *    (PGlite has one): the item never says it runs while no run of it is open,
+ *    nor stops saying so while one is (./coworkRunClose.mts, ./coworkRunLive.mts).
+ *
  * Run: node --test stores/coworkStore.test.js
  */
 const { test } = require('node:test');
@@ -254,6 +258,114 @@ test('closing with no open run is a no-op, not a crash', async (t) => {
         const after = await coworkStore.getSchedule(schedule.id);
         assert.strictEqual(after.lastStatus, 'success', 'the schedule state is still updated');
     } finally {
+        await coworkStore.deleteSchedule(schedule.id);
+    }
+});
+
+// ── 3. Two sessions: runs of one item that end, or open, at the same moment ──
+
+/** Wait until `n` backends wait for a lock (bounded: a wait that never comes fails the test). @param {number} n */
+async function lockWaiters(n) {
+    const { pool } = require('../db');
+    for (let i = 0; i < 250; i += 1) {
+        const { rows } = await pool.query(`SELECT COUNT(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`);
+        if (rows[0].n >= n) return;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error(`fewer than ${n} sessions came to wait for a lock`);
+}
+
+/** An item with two open runs (two events of it run side by side). */
+async function itemWithTwoRuns(title) {
+    const { pool } = require('../db');
+    const userId = `tu_${crypto.randomBytes(4).toString('hex')}`;
+    const schedule = await coworkStore.createSchedule({ userId, title, prompt: 'do the thing', nextRunAt: new Date().toISOString() });
+    const a = await coworkStore.markRunning(schedule.id, { triggerKind: 'manual' });
+    const b = crypto.randomUUID();
+    await pool.query(`INSERT INTO cowork_runs (id, schedule_id, user_id, status, trigger_kind) VALUES ($1, $2, $3, 'running', 'webhook')`, [b, schedule.id, userId]);
+    return { schedule, a, b, userId };
+}
+
+test('two runs of one item that end at the same moment leave it saying how the last one went', async (t) => {
+    const skip = await pgUnavailable();
+    if (skip) return t.skip(skip);
+    const { pool } = require('../db');
+    const { schedule, a, b } = await itemWithTwoRuns('closing together');
+    const holder = await pool.connect();
+    try {
+        // A third session holds the item, so both closes have closed their own row before either writes the item.
+        await holder.query('BEGIN');
+        await holder.query('SELECT id FROM cowork_schedules WHERE id = $1 FOR UPDATE', [schedule.id]);
+        const closing = Promise.all([
+            coworkStore.markCompleted(schedule.id, 'first', { runId: a }),
+            coworkStore.markCompleted(schedule.id, 'second', { runId: b }),
+        ]);
+        await lockWaiters(2);
+        await holder.query('COMMIT');
+        assert.deepStrictEqual(await closing, [true, true]);
+
+        const after = await coworkStore.getSchedule(schedule.id);
+        assert.strictEqual(after.lastStatus, 'success', 'no run is open, so the item does not say it runs');
+        assert.strictEqual(after.runCount, 2);
+        assert.strictEqual((await coworkStore.listRuns(schedule.id)).filter((r) => r.finishedAt === null).length, 0);
+    } finally {
+        await holder.query('ROLLBACK').catch(() => {});
+        holder.release();
+        await coworkStore.deleteSchedule(schedule.id);
+    }
+});
+
+test('a run that ends while another run of the item opens leaves the item running', async (t) => {
+    const skip = await pgUnavailable();
+    if (skip) return t.skip(skip);
+    const { pool } = require('../db');
+    const { schedule, a, b, userId } = await itemWithTwoRuns('closing while one opens');
+    await pool.query('DELETE FROM cowork_runs WHERE id = $1', [b]);
+    const opener = await pool.connect();
+    try {
+        // An event opens its run the way the claim does: the row and the item's 'running' in one statement.
+        await opener.query('BEGIN');
+        await opener.query(
+            `WITH r AS (INSERT INTO cowork_runs (id, schedule_id, user_id, status, trigger_kind) VALUES ($1, $2, $3, 'running', 'webhook') RETURNING schedule_id)
+             UPDATE cowork_schedules SET last_status = 'running' WHERE id IN (SELECT schedule_id FROM r)`,
+            [b, schedule.id, userId],
+        );
+        const closing = coworkStore.markCompleted(schedule.id, 'done', { runId: a });
+        await lockWaiters(1);
+        await opener.query('COMMIT');
+        assert.strictEqual(await closing, true);
+
+        assert.strictEqual((await coworkStore.getSchedule(schedule.id)).lastStatus, 'running', 'the run that opened is still on the go');
+    } finally {
+        await opener.query('ROLLBACK').catch(() => {});
+        opener.release();
+        await coworkStore.deleteSchedule(schedule.id);
+    }
+});
+
+test('a run that ends while the reaper closes a silent run of the item never leaves the item running', async (t) => {
+    const skip = await pgUnavailable();
+    if (skip) return t.skip(skip);
+    const { pool } = require('../db');
+    const { schedule, a, b } = await itemWithTwoRuns('closing beside the reaper');
+    await pool.query(`UPDATE cowork_runs SET heartbeat_at = NOW() - INTERVAL '10 minutes' WHERE id = $1`, [b]);
+    const holder = await pool.connect();
+    try {
+        // The reaper has read the silent run and waits to close it; meanwhile the other run ends, while that one is still open.
+        await holder.query('BEGIN');
+        await holder.query('SELECT id FROM cowork_runs WHERE id = $1 FOR UPDATE', [b]);
+        const reaping = coworkStore.reapStaleRuns({});
+        await lockWaiters(1);
+        assert.strictEqual(await coworkStore.markCompleted(schedule.id, 'done', { runId: a }), true);
+        assert.strictEqual((await coworkStore.getSchedule(schedule.id)).lastStatus, 'running', 'the silent run is still open');
+        await holder.query('COMMIT');
+        await reaping;
+
+        assert.strictEqual((await coworkStore.listRuns(schedule.id)).filter((r) => r.finishedAt === null).length, 0);
+        assert.strictEqual((await coworkStore.getSchedule(schedule.id)).lastStatus, 'error', 'the last run to end was the one that was cut off');
+    } finally {
+        await holder.query('ROLLBACK').catch(() => {});
+        holder.release();
         await coworkStore.deleteSchedule(schedule.id);
     }
 });
