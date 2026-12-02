@@ -37,3 +37,16 @@ export function pagesShownRow(state: ShieldState, filename: string, p: { shown: 
         pagesShown: [...p.shown], pagesNotShown: p.notShown,
     };
 }
+
+/**
+ * Keeps the rows of a `file_pictures` event with the turn's attachment rows, so the stored answer
+ * carries them (usecases/ai/directChat/finalizeRows.js puts those rows in its tokenisationInfo) and
+ * the trust row is there again after a reload. Any other event is left alone.
+ */
+export function keepPageRows(turn: { _turnAttachmentSummaries?: unknown[] | null }, event: string, data: unknown): void {
+    if (event !== FILE_PICTURES_EVENT) return;
+    const rows = (data && typeof data === 'object' ? (data as { rows?: unknown }).rows : null);
+    const pageRows = Array.isArray(rows) ? rows.filter((r) => !!r && typeof r === 'object' && (r as { reason?: unknown }).reason === PAGES_COVERED) : [];
+    if (!pageRows.length) return;
+    turn._turnAttachmentSummaries = [...(Array.isArray(turn._turnAttachmentSummaries) ? turn._turnAttachmentSummaries : []), ...pageRows];
+}
