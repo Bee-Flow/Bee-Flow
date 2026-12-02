@@ -69,7 +69,7 @@ function flattenSteps(steps, out = []) {
 
 /**
  * Hygiene on client-supplied form/var bags: a plain object, capped field count
- * and key length. The 64KB body guard already bounds total size; this bounds
+ * and key length. The action body limit (runBodyLimit.mts) bounds total size; this bounds
  * fan-out. Values pass through as-is (multiselect arrays / file descriptors are
  * legal record values — the query compiler validates + coerces per field).
  *

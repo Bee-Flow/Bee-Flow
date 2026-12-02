@@ -25,6 +25,7 @@ import { createRequire } from 'node:module';
 import { stepPaths } from '../sequenceWalk.mts';
 import type { StepPath, StepResult } from '../sequenceWalk.mts';
 import { MOCKABLE_KINDS } from '../mcpRunActionPolicy.mts';
+import { formatBytes, scopeBodyLimit } from '../runBodyLimit.mts';
 import { mockDecision } from './mockDecision.mts';
 
 export { defaultMockOf } from './mockDecision.mts';
@@ -42,7 +43,6 @@ export type MockHelpers = {
 };
 
 export const MAX_MOCKS = 50;
-export const MAX_MOCK_BYTES = 64 * 1024;
 const MAX_MOCK_ERROR_CHARS = 300;
 const MAX_LISTED_PATHS = 30;
 
@@ -159,7 +159,9 @@ export function checkMock(raw: unknown, action: unknown, opts: CallOpts = {}): {
     if (!isObject(raw)) return { error: 'mock must be an object { "<step path>": <answer> }.', _fixHint: hint };
     const keys = Object.keys(raw);
     if (keys.length > MAX_MOCKS) return { error: `mock names ${keys.length} steps; at most ${MAX_MOCKS}.`, _fixHint: hint };
-    if ((JSON.stringify(raw) ?? '').length > MAX_MOCK_BYTES) return { error: `mock is larger than ${MAX_MOCK_BYTES / 1024} KB.`, _fixHint: hint };
+    const size = Buffer.byteLength(JSON.stringify(raw) ?? '', 'utf8');
+    const max = scopeBodyLimit(); // a mocked answer stands in for a step result, which a click may carry back
+    if (size > max) return { error: `mock is ${formatBytes(size)}; at most ${formatBytes(max)} (STUDIO_APP_RUN_BODY_BYTES).`, _fixHint: hint };
     const known = new Set(paths.map((p) => p.path));
     const bad = keys.filter((k) => !known.has(k));
     if (bad.length) {

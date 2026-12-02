@@ -749,16 +749,7 @@ test('usage is logged under the OWNER with source studio_app_action', async () =
 
 // ── Body cap ────────────────────────────────────────────────────────────────
 
-test('parsed body above 64KB answers 413', async () => {
-    const app = makeApp({ actionsPub: { act1: RUN_ACTION } });
-    const r = await dispatch({
-        url: `/${app.id}/actions/act1/run`,
-        orgIds: [ORG],
-        body: { formValues: { big: 'x'.repeat(70 * 1024) } },
-    });
-    assert.strictEqual(r.statusCode, 413);
-    assert.strictEqual(runnerCalls.length, 0);
-});
+// The body limit itself (default, raised, 0, the named refusal): studioAppsRun.bodyLimit.test.js.
 
 // ── Run polling ─────────────────────────────────────────────────────────────
 
@@ -996,15 +987,12 @@ test('step: a handled failure comes back as { ok:false }', async () => {
     assert.strictEqual(r.body.error, 'Record not found');
 });
 
-test('step: form values above 64KB answer 413, executor never called', async () => {
+test('step: an older client that sends every variable still runs when the body fits', async () => {
     const app = makeApp({ actionsPub: { seq: SEQ_ACTION } });
-    const r = await dispatch({
-        url: `/${app.id}/actions/seq/step`,
-        orgIds: [ORG],
-        body: { stepIndex: 1, formValues: { big: 'x'.repeat(70 * 1024) } },
-    });
-    assert.strictEqual(r.statusCode, 413);
-    assert.strictEqual(stepCalls.length, 0);
+    const vars = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`v${i}`, 'x'.repeat(4 * 1024)]));
+    const r = await dispatch({ url: `/${app.id}/actions/seq/step`, orgIds: [ORG], body: { stepIndex: 1, formValues: {}, vars } });
+    assert.strictEqual(r.statusCode, 200);
+    assert.strictEqual(r.body.ok, true);
 });
 
 // The usage row of a step and the attribution of its AI calls: studioAppsRun.usage.test.js.

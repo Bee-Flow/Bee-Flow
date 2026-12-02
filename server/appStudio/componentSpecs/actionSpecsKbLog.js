@@ -6,7 +6,7 @@
  * Both need a knowledge base the app OWNER and the VIEWER manage; a public app never runs them.
  * filters is { from, to, userId, channel, outcome, status }, each a binding (empty = no filter).
  * resultDetail 'summary' (the default) carries no question, passage, answer or note; 'full' returns the
- * decrypted text (keep the result variable small: the 64 kB step-body lesson of file_intake).
+ * decrypted text (keep the result variable small: a later step that reads it carries it in its request).
  */
 const KB_LOG_QUERY_FIELDS = {
     kbId: { type: 'binding', required: true },

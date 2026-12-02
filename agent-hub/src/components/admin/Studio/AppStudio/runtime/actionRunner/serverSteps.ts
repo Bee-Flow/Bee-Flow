@@ -10,6 +10,7 @@ import type { RunnerContext } from './runnerContext';
 import type { BrowseEvent } from '../BrowserRunContext';
 import { errorName } from '@/utils/caughtError';
 import type { RunTrack } from './runEnd';
+import { BODY_TOO_LARGE, bodyTooLargeText } from './bodyTooLarge';
 
 /**
  * A step the SERVER answered with a failure (ok:false, or a non-2xx status).
@@ -79,7 +80,8 @@ export interface SeqState {
  * The body both step endpoints take: the ordinal plus the scope roots the server declares.
  * `kind` (the step's kind) rides along only for an action that holds a step kind of the
  * registry, where the server asks for it: every other action posts what it always did.
- * `wide` is what ./wideScope adds for an app with the wide server scope ({} for every other app).
+ * `wide` is what ./scopeVars adds: the variables the step reads (in place of `st.vars`) and, for
+ * an app with the wide server scope, the roots it names (./wideScope).
  */
 function stepBody(stepIndex: number | undefined, st: SeqState, kind?: string, wide: Record<string, unknown> = {}): Record<string, unknown> {
     const body: Record<string, unknown> = { stepIndex, formValues: st.formValues || {}, vars: st.vars || {}, ...wide };
@@ -123,10 +125,13 @@ async function postStep(url: string, body: Record<string, unknown>, deadlineMs: 
  * whether a retry can help (the server's flag; for a bare status only a 5xx
  * other than 501).
  */
-function throwOnFailure(res: Response, payload: Record<string, unknown> | null, tr: Translate): void {
+function throwOnFailure(res: Response, payload: Record<string, unknown> | null, tr: Translate, forOwner: boolean): void {
     // A quota rejection (409 body or ok:false step result) gets its
     // own actionable copy instead of the raw server error.
     if (payload?.code === 'quota_exceeded') throw stepFailure(quotaToast(tr), { code: 'quota_exceeded', retryable: false, status: res.status });
+    // Too much to send: what is too big, both sizes, and (in Studio) how to build it differently.
+    const tooLarge = bodyTooLargeText(payload, tr, forOwner);
+    if (tooLarge) throw stepFailure(tooLarge, { code: BODY_TOO_LARGE, retryable: false, status: res.status });
     if (!res.ok) {
         throw stepFailure((payload?.error as string) || tr('studio_apps_runtime.actions.step_failed_status', 'The step failed ({status})', { status: res.status }), {
             code: payload?.code, retryable: payload?.retryable === false ? false : res.status >= 500 && res.status !== 501, status: res.status,
@@ -153,7 +158,7 @@ export async function dispatchServerStep(ctx: RunnerContext, stepIndex: number |
         () => tr('studio_apps_runtime.actions.step_too_long', 'That took too long and was stopped. Try again, or with fewer documents.'),
     );
     const payload = await readJson(res);
-    throwOnFailure(res, payload, tr);
+    throwOnFailure(res, payload, tr, draft);
     return payload && payload.result !== undefined ? payload.result : payload;
 }
 
@@ -195,7 +200,7 @@ export async function dispatchBrowseStep(ctx: RunnerContext, stepIndex: number |
     );
     if (!res.ok || !res.body) {
         const payload = await readJson(res);
-        throw new Error((payload?.error as string) || tr('studio_apps_runtime.actions.browse_failed_status', 'The browse step failed ({status})', { status: res.status }));
+        throw new Error(bodyTooLargeText(payload, tr, draft) || (payload?.error as string) || tr('studio_apps_runtime.actions.browse_failed_status', 'The browse step failed ({status})', { status: res.status }));
     }
     return readBrowseStream(res, actionId, publish, tr);
 }
