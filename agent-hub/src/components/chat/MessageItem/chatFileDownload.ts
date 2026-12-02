@@ -16,13 +16,19 @@ export interface DownloadableFile {
     builtVersion?: string;
 }
 
-/** The path (starting with /api/) a card's Download link points at, or undefined when the card has no file. */
-export function chatFileDownloadPath(file: DownloadableFile): string | undefined {
+const STORED_FILE = '/api/storage/file/';
+
+/**
+ * The path (starting with /api/) a card's Download link points at, or undefined when the card has no file.
+ * `saveAs` is the name the person gets (the file's name, or with its version when it is not the newest); the
+ * server answers with it instead of the stamped name the file has in storage.
+ */
+export function chatFileDownloadPath(file: DownloadableFile, saveAs?: string): string | undefined {
     if (!file.url) return undefined;
     const key = file.documentId ? storageKeyOfUrl(file.url) : '';
-    if (!key) return file.url;
+    if (!key) return saveAs && file.url.startsWith(STORED_FILE) && !file.url.includes('?') ? `${file.url}?${new URLSearchParams({ name: saveAs }).toString()}` : file.url;
     const query = new URLSearchParams({ file: key });
-    if (file.name) query.set('name', file.name);
+    if (saveAs || file.name) query.set('name', saveAs || (file.name as string));
     if (file.builtVersion) query.set('built', file.builtVersion);
     return `/api/studio-documents/${encodeURIComponent(file.documentId as string)}/chat-file?${query.toString()}`;
 }
