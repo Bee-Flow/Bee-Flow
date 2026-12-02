@@ -132,7 +132,7 @@ describe('Sidebar — one shell: New chat, Search, the places', () => {
         expect(screen.getByTestId('workspace-switch-chats')).toHaveAttribute('aria-current', 'page');
     });
 
-    it.each([['/app/settings/learning', true], ['/app/settings/help_support', true], ['/app/settings/memory', false]])('on %s lights More or the account, never both', (path, more) => {
+    it.each([['/app/settings/learning', true], ['/app/settings/help_support', false], ['/app/settings/memory', false]])('on %s lights More or the account, never both', (path, more) => {
         window.history.replaceState(null, '', path);
         renderSidebar({ showSettings: true, currentPage: 'settings' });
         expect(screen.getByTestId('nav-more').getAttribute('aria-current')).toBe(more ? 'page' : null);
@@ -292,19 +292,19 @@ describe('Sidebar — More', () => {
         expect(screen.queryByTestId('more-panel')).toBeNull();
         const more = await openMore();
         expect(screen.getByTestId('nav-more')).toHaveAttribute('aria-expanded', 'true');
-        expect(lines()).toEqual(['more-meetings', 'more-learning', 'more-help', 'more-all']);
+        expect(lines()).toEqual(['more-meetings', 'more-learning', 'more-all']);
         expect(more.getByTestId('more-meetings')).toHaveAttribute('href', '/app/meetings');
         await userEvent.click(more.getByTestId('more-meetings'));
         expect(onNavigate).toHaveBeenCalledWith('meetings');
         expect(screen.queryByTestId('more-panel')).toBeNull();
     });
 
-    it('holds at least Help, so it is there for someone with nothing else', async () => {
+    it('is not there for someone with nothing behind it: Help is in the account menu', async () => {
         licenseMock.hasFeature = () => false;
         entMock.can = () => false;
         renderSidebar(memberProps({ user: { id: 'm2', permissions: [] }, hasPermission: () => false }));
-        await openMore();
-        expect(lines()).toEqual(['more-help', 'more-all']);
+        expect(await screen.findByTestId('sidebar-new-chat')).toBeInTheDocument();
+        expect(screen.queryByTestId('nav-more')).toBeNull();
     });
 
     it('closes on Escape and gives the focus back, without closing what is under it', async () => {
@@ -342,7 +342,7 @@ describe('Sidebar — More', () => {
         document.body.append(main);
         renderSidebar({ onNavigate: vi.fn() });
         const more = await openMore();
-        await userEvent.click(more.getByTestId('more-help'));
+        await userEvent.click(more.getByTestId('more-learning'));
         await waitFor(() => expect(main).toHaveFocus());
         main.remove();
     });

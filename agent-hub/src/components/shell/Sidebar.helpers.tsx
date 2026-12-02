@@ -121,8 +121,9 @@ export function menuRows(p: ResolvedSidebarProps, s: SidebarState): React.ReactN
     return (
         <>
             {sidebarNav(p, s).map(navRowRenderer(p, s))}
-            <MoreMenu t={s.t} places={places} pins={pins} onTogglePin={togglePin} onNavigate={p.onNavigate}
-                lit={lit.more} active={active} isOpen={p.isOpen} isMobile={p.isMobile} />
+            {/* Nothing behind it (Help is in the account menu): no More. */}
+            {places.length > 0 && <MoreMenu t={s.t} places={places} pins={pins} onTogglePin={togglePin} onNavigate={p.onNavigate}
+                lit={lit.more} active={active} isOpen={p.isOpen} isMobile={p.isMobile} />}
         </>
     );
 }

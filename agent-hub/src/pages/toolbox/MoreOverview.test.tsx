@@ -20,7 +20,7 @@ describe('MoreOverview', () => {
     it('is headed More and lists what this person has, with their account under it', () => {
         renderOverview();
         expect(screen.getByRole('heading', { level: 1, name: 'More' })).toBeTruthy();
-        expect(tiles()).toEqual(['meetings', 'forms', 'learning', 'help', 'settings']);
+        expect(tiles()).toEqual(['meetings', 'forms', 'learning', 'settings', 'help']);
         expect(screen.getByTestId('more-tile-forms')).toHaveTextContent('Forms to fill in');
         // Nothing opened yet: no empty "Recently used".
         expect(screen.queryByTestId('more-recent')).toBeNull();
@@ -29,7 +29,7 @@ describe('MoreOverview', () => {
     it('names the same places as the menu and the search', () => {
         const places = morePlaces(t, ACCESS);
         renderOverview({ places });
-        const onPage = tiles().filter((id) => id !== 'settings');
+        const onPage = tiles().filter((id) => id !== 'settings' && id !== 'help');
         expect(onPage).toEqual(places.map((p) => p.id));
         const inSearch = searchPlaces(t, { more: ACCESS }).filter((p) => p.where === 'More').map((p) => p.id);
         expect(inSearch).toEqual(onPage);
@@ -42,25 +42,25 @@ describe('MoreOverview', () => {
         expect(onNavigate).toHaveBeenCalledWith('meetings');
     });
 
-    it('keeps a place in the menu; Help has no pin', async () => {
+    it('keeps a place in the menu; Help, under the account, has no pin', async () => {
         const onTogglePin = vi.fn();
         renderOverview({ onTogglePin });
         await userEvent.click(screen.getByRole('button', { name: 'Keep Meetings in the menu' }));
         expect(onTogglePin).toHaveBeenCalledWith('meetings');
-        expect(within(screen.getByTestId('more-section-learn')).queryByTestId('more-pin-help')).toBeNull();
+        expect(within(screen.getByTestId('more-section-account')).queryByTestId('more-pin-help')).toBeNull();
     });
 
     it('with nothing published says when something appears, and still has Help and the account', () => {
         renderOverview({ places: morePlaces(t, NOTHING) });
         expect(screen.getByTestId('more-nothing-yet')).toBeTruthy();
         expect(screen.queryByTestId('more-section-work')).toBeNull();
-        expect(tiles()).toEqual(['help', 'settings']);
+        expect(tiles()).toEqual(['settings', 'help']);
     });
 
     it('shows Studio and the admin dashboard to who has them', async () => {
         const onNavigate = vi.fn();
         renderOverview({ studioPage: 'studio/start', admin: true, onNavigate });
-        expect(tiles().slice(-3)).toEqual(['settings', 'studio', 'admin']);
+        expect(tiles().slice(-4)).toEqual(['settings', 'help', 'studio', 'admin']);
         await userEvent.click(screen.getByTestId('more-tile-studio'));
         expect(onNavigate).toHaveBeenCalledWith('studio/start');
     });

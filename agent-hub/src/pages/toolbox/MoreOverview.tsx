@@ -1,7 +1,7 @@
 // More as a page (/app/apps): everything behind the More row, what this person opened last, and their account. It is
 // the same list as the menu's panel (authedApp/morePlaces), so a tile never leads to an empty page. On a phone this
 // page is what More opens.
-import { CodeXml, Settings, Shield, type LucideIcon } from 'lucide-react';
+import { CodeXml, LifeBuoy, Settings, Shield, type LucideIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { usePublishedStudioApps, type AppDirectoryScope } from '@/api/queries/publishedStudioApps';
 import { moreGroups, type MorePlace, type PinnableId } from '@/authedApp/morePlaces';
@@ -110,6 +110,7 @@ export default function MoreOverview({ places, pins, onTogglePin, scope, studioP
                 ))}
                 <Section id="account" label={t('more_menu.account', 'Your account')}>
                     <Tile id="settings" label={t('sidebar.settings', 'Settings')} line={t('more_menu.settings_line', 'Your profile, how Bee Flow looks, and your connections.')} Icon={Settings} onOpen={() => onNavigate('settings')} />
+                    <Tile id="help" label={t('member_settings.help_title', 'Help')} line={t('more_menu.help_line', 'Guides, shortcuts and contact.')} Icon={LifeBuoy} onOpen={() => onNavigate('settings/help_support')} />
                     {studioPage && <Tile id="studio" label={t('studio.sidebar_link', 'Studio')} line={t('more_menu.studio_line', 'Build agents, automations, apps and forms.')} Icon={CodeXml} onOpen={() => onNavigate(studioPage)} />}
                     {admin && <Tile id="admin" label={t('sidebar.admin_dashboard', 'Admin dashboard')} line={t('more_menu.admin_line', 'People, security and settings of your organisation.')} Icon={Shield} onOpen={() => onNavigate('admin')} />}
                 </Section>

@@ -1,7 +1,7 @@
 import { ChevronsUpDown, LifeBuoy, LogOut, Monitor, Moon, Settings, Shield, Sun } from 'lucide-react';
 import React from 'react';
 import { PAGE_ROUTES } from '@/authedApp/appRoutes';
-import type { MoreId } from '@/authedApp/morePlaces';
+import type { ActivePlace } from '@/authedApp/morePlaces';
 import { settingsPathForTab } from '@/authedApp/settingsRoutes';
 import { useAdminTabAccess } from '@/components/admin/dashboard/useAdminTabAccess';
 import { useTheme } from '@/components/appearance/ThemeContext';
@@ -47,8 +47,8 @@ interface SidebarFooterProps {
     _simpleMode?: boolean;
     currentPage?: string;
     showSettings?: boolean;
-    /** The place of More on screen: the Learning Center and Help are theirs, not the account's. */
-    activeMore?: MoreId | 'overview' | null;
+    /** The place on screen around More: the Learning Center is More's; Help is the account's. */
+    activeMore?: ActivePlace | null;
     onNavigate: (page: string) => void;
     onLogout?: React.MouseEventHandler<HTMLButtonElement>;
     /** Beside the account row in the open panel: the bell. */
@@ -126,9 +126,10 @@ const SidebarFooter = ({
     // Escape inside the menu gives the focus back to the account button, not to <body>.
     useReturnFocus(showProfileMenu);
     const name = nameOf(user);
-    // Settings lives behind the account: on Settings the account is where you are, no place is.
+    // Settings and Help live behind the account: there the account is where you are, no place is.
     const onSettings = !!showSettings && activeMore === null;
-    const lit = showProfileMenu || onSettings;
+    const onAccount = onSettings || activeMore === 'help';
+    const lit = showProfileMenu || onAccount;
     const toggle = () => setShowProfileMenu((v: boolean) => !v);
     const rowClass = isOpen
         ? `flex min-w-0 flex-1 items-center gap-2.5 rounded-[var(--ui-radius-md)] px-2 h-11 ${lit ? 'bg-[var(--ui-bg-selected)]' : 'hover:bg-[var(--ui-bg-hover)]'}`
@@ -151,7 +152,7 @@ const SidebarFooter = ({
                         aria-label={t('sidebar.open_profile_menu', 'Open profile menu')}
                         aria-expanded={showProfileMenu}
                         aria-controls={showProfileMenu ? PROFILE_MENU_ID : undefined}
-                        data-selected={onSettings ? 'true' : undefined}
+                        data-selected={onAccount ? 'true' : undefined}
                         data-testid="sidebar-profile"
                         data-tour="account"
                     >

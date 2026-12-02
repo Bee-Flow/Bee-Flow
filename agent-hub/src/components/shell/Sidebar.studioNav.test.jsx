@@ -520,7 +520,7 @@ describe('Sidebar — forms under More', () => {
         expect(screen.queryByTestId('more-apps')).toBeNull();
     });
 
-    it('lists Meetings, Applications, Forms in that order, then Learning Center and Help', async () => {
+    it('lists Meetings, Applications, Forms in that order, then Learning Center (Help is in the account menu)', async () => {
         serve({ forms: [{ id: 'f1', title: 'Leave request', live: true }] });
         studioAppsApi.listAccessible.mockResolvedValue({ apps: [{ id: 'a1', name: 'Quote intake', isPublished: true }] });
         renderSidebar();
@@ -528,7 +528,7 @@ describe('Sidebar — forms under More', () => {
         await waitFor(() => expect(storeMock.data['sidebar_has_apps']).toBe('1'));
         await openMore();
         const rows = [...screen.getByTestId('more-panel').querySelectorAll('a')].map((el) => el.getAttribute('data-testid'));
-        expect(rows).toEqual(['more-meetings', 'more-apps', 'more-forms', 'more-learning', 'more-help', 'more-all']);
+        expect(rows).toEqual(['more-meetings', 'more-apps', 'more-forms', 'more-learning', 'more-all']);
     });
 
     it('is marked on the forms pages', async () => {

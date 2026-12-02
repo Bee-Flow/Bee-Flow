@@ -6,7 +6,7 @@ import type { RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { PAGE_ROUTES } from '@/authedApp/appRoutes';
 import { MAIN_ID } from '@/ui/SkipLink';
-import { moreGroups, type MoreId, type MorePlace, type PinnableId } from '@/authedApp/morePlaces';
+import { moreGroups, type ActivePlace, type MorePlace, type PinnableId } from '@/authedApp/morePlaces';
 import NavLink from '../NavLink';
 import RailTooltip from './RailTooltip';
 import { RAIL_ITEM, RAIL_ITEM_ACTIVE, RAIL_ITEM_IDLE, ROW, ROW_ACTIVE, ROW_IDLE, SECTION_LBL } from './sidebarTokens';
@@ -24,7 +24,7 @@ export interface MoreMenuProps {
     /** More is where you are: a place behind it that is not kept in the menu, or its own page. */
     lit: boolean;
     /** The place on screen, marked in the panel. */
-    active: MoreId | 'overview' | null;
+    active: ActivePlace | null;
     /** In the open menu (a row); false on the rail (an icon). */
     isOpen: boolean;
     /** A phone has no room beside the menu: More opens its page. */
