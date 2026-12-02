@@ -60,6 +60,9 @@ export default function useFileIntake({ attachments = [], setAttachments, setIsD
         const files = Array.from(e.target.files || []);
         await processFiles(files);
         if (fileInputRef.current) fileInputRef.current.value = '';
+        // The picker closed: the person types the question about the file next (the focus was on the menu row,
+        // gone with the menu).
+        dropZoneRef.current?.querySelector('textarea')?.focus();
     };
 
     // ---- Drag & Drop ----

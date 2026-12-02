@@ -600,7 +600,7 @@ const AgentHub = ({
                 onSelectAllChatsConversation={onSelectAllChatsConversation}
             />
             {/* The page: the one main landmark, and where "Skip to content" lands. */}
-            <main id={MAIN_ID} tabIndex={-1} className="flex-1 flex flex-col min-w-0 relative outline-none">
+            <main id={MAIN_ID} tabIndex={-1} className="flex-1 flex flex-col min-w-0 relative outline-none focus-visible:[outline:var(--ui-focus-width)_solid_var(--ui-focus)] focus-visible:[outline-offset:calc(-1*var(--ui-focus-width))]">
                 <PhoneMenuContext.Provider value={openPhoneMenu}>
                 <ShellSearchContext.Provider value={openSearch}>
                 {/* The page's own boundary: a page still loading never takes the sidebar with it. */}

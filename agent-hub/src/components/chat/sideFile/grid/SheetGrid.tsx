@@ -2,9 +2,10 @@
 // the cells' text with their formatting, merges, frozen panes, column widths), drawn only for the
 // rows on screen, with the sheet tabs at the bottom. Selecting (gridSelection.ts): click a cell,
 // drag a range, click a column or row header; Shift extends, Ctrl / Cmd adds. The grid is a Tab
-// stop: the arrow keys move (Shift extends), Enter asks for a change; Escape is the panel's.
-// "Ask for a change" sits under the last selected block; the ranges a change touched are outlined.
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+// stop (Tab leaves it): the arrow keys move (Shift extends), Enter asks for a change; Escape is the panel's.
+// "Ask for a change" sits under the last selected block; the ranges a change touched are outlined, the grid
+// scrolls to the first of them, and a sheet changed as a whole (or a change on another sheet) outlines its tab.
+import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { Sparkles } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import type { GridCell } from '@/api/queries/filePreviews';
@@ -12,8 +13,9 @@ import type { SelectedItem } from '../fileSelection';
 import { ASK_BUTTON_CLASS } from '../overlayParts';
 import { parseCellRef, type Cell, type CellRange } from './cellRefs';
 import { arrowKey, clickCell, clickColumn, clickRow, dragTo, itemsOf, rangesOf, type GridSel, type Mods } from './gridSelection';
-import { geometryOf, HEADER_H, mergesOf, ROW_H, ROWNUM_W, visibleRows, type GridGeometry, type GridMeta } from './gridLayout';
+import { geometryOf, HEADER_H, mergesOf, ROWNUM_W, visibleRows, type GridGeometry, type GridMeta } from './gridLayout';
 import { GridRow, HeaderRow, SheetTabs, type RowLook } from './SheetRows';
+import { flashedSheets, keyScrollTop, scrollToBlock } from './gridFlash';
 
 export interface SheetGridProps {
     meta: GridMeta;
@@ -49,7 +51,7 @@ function askPosition(g: GridGeometry, r: CellRange | undefined): CSSProperties |
     const right = Math.min(r.right, g.columns);
     const bottom = Math.min(r.bottom, g.rows);
     const edge = (g.lefts[right] ?? ROWNUM_W) + (g.widths[right] ?? 0);
-    return askAt(Math.max(ROWNUM_W, edge - ASK_W), HEADER_H + bottom * ROW_H + 4);
+    return askAt(Math.max(ROWNUM_W, edge - ASK_W), HEADER_H + g.top(bottom + 1) + 4);
 }
 
 /** The pointer: pressing picks, moving with the button down drags a block. */
@@ -78,11 +80,25 @@ function usePointer(apply: (fn: (sel: GridSel) => GridSel) => void) {
     return { down, move };
 }
 
+/** After a change, the first changed block on this sheet is scrolled into view. */
+function useScrollToChange(scroller: RefObject<HTMLDivElement | null>, g: GridGeometry, first: CellRange | undefined) {
+    const go = useEffectEvent(() => {
+        const el = scroller.current;
+        if (!el || !first) return;
+        const to = scrollToBlock(g, first, { top: el.scrollTop, left: el.scrollLeft, height: el.clientHeight, width: el.clientWidth });
+        if (to) el.scrollTo?.(to);
+    });
+    const key = first ? `${first.top}:${first.left}` : '';
+    useEffect(() => { if (key) go(); }, [key]);
+}
+
 export default function SheetGrid(p: SheetGridProps) {
     const { t } = useTranslation();
     const { meta } = p;
     const g = geometryOf(meta);
     const scroller = useRef<HTMLDivElement>(null);
+    const flash = rangesOf(meta.sheet, p.flash);
+    useScrollToChange(scroller, g, flash[0]);
     const [scroll, setScroll] = useState({ top: 0, height: 0 });
     const [cursor, setCursor] = useState<{ anchor: Cell | null; active: Cell | null }>({ anchor: null, active: null });
     const ranges = rangesOf(meta.sheet, p.selected.map((i) => i.ref));
@@ -109,10 +125,10 @@ export default function SheetGrid(p: SheetGridProps) {
         apply(() => next);
         const row = next.active?.row ?? 1;
         const el = scroller.current;
-        const y = HEADER_H + (row - 1) * ROW_H;
-        if (el && (y < el.scrollTop + HEADER_H + g.frozenRows * ROW_H || y + ROW_H > el.scrollTop + el.clientHeight)) el.scrollTo?.({ top: Math.max(0, y - el.clientHeight / 2) });
+        const top = el ? keyScrollTop(g, row, { top: el.scrollTop, height: el.clientHeight }) : null;
+        if (el && top !== null) el.scrollTo?.({ top });
     };
-    const look: RowLook = { g, merges: mergesOf(meta.merges), styles: meta.styles, ranges, flash: rangesOf(meta.sheet, p.flash), active: cursor.active };
+    const look: RowLook = { g, merges: mergesOf(meta.merges), styles: meta.styles, ranges, flash, active: cursor.active };
     const frozen = Array.from({ length: g.frozenRows }, (_, i) => i + 1);
     const body = Array.from({ length: last - first + 1 }, (_, i) => first + i);
     const ask = p.floatingAsk !== false && p.selected.length > 0 ? askPosition(g, ranges[ranges.length - 1]) : null;
@@ -123,10 +139,10 @@ export default function SheetGrid(p: SheetGridProps) {
                 className="relative min-h-0 flex-1 select-none overflow-auto bg-[#ffffff] text-[12px] text-[#111827] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1d4ed8] custom-scrollbar"
                 onScroll={(e) => setScroll({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })}
                 onPointerDown={(e) => pointer.down(e, scroller.current)} onPointerMove={pointer.move} onKeyDown={onKeyDown}>
-                <div className="relative" style={box(g.totalWidth, HEADER_H + g.rows * ROW_H)}>
+                <div className="relative" style={box(g.totalWidth, HEADER_H + g.top(g.rows + 1))}>
                     <HeaderRow look={look} />
-                    {frozen.map((row, i) => <GridRow key={row} look={look} row={row} cells={p.cells.get(row)} stickyTop={HEADER_H + i * ROW_H} />)}
-                    <div aria-hidden="true" style={box(1, (first - g.frozenRows - 1) * ROW_H)} />
+                    {frozen.map((row) => <GridRow key={row} look={look} row={row} cells={p.cells.get(row)} stickyTop={HEADER_H + g.top(row)} />)}
+                    <div aria-hidden="true" style={box(1, g.top(first) - g.top(g.frozenRows + 1))} />
                     {body.map((row) => <GridRow key={row} look={look} row={row} cells={p.cells.get(row)} stickyTop={null} />)}
                     {ask && (
                         <button type="button" className={ASK_BUTTON_CLASS} style={ask} data-testid="ask-for-change"
@@ -137,7 +153,7 @@ export default function SheetGrid(p: SheetGridProps) {
                     )}
                 </div>
             </div>
-            <SheetTabs sheets={meta.sheets} current={meta.sheet} onSheet={p.onSheet} />
+            <SheetTabs sheets={meta.sheets} current={meta.sheet} onSheet={p.onSheet} flashed={flashedSheets(meta.sheet, p.flash)} />
         </div>
     );
 }

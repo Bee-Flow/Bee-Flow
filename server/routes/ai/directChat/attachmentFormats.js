@@ -17,7 +17,7 @@
 
 const configStore = require('../../../stores/configStore');
 const log = require('../../../telemetry/log');
-const { importUploadedSpreadsheet, isSpreadsheetUpload } = require('./spreadsheetImportIntake');
+const { importUploadedSpreadsheet, isSpreadsheetUpload, opensInFilePanel } = require('./spreadsheetImportIntake');
 const { base64Of, safeName, uniquePrefix, uploadOriginal } = require('../../../usecases/ai/directChat/attachmentUpload');
 const { readState, pushScanPages, pushUnreadable, handleExtractable, handleStoredSidecar, isStoredSidecar } = require('../../../usecases/ai/directChat/attachmentReading');
 
@@ -311,8 +311,9 @@ async function handleSpreadsheet(att, ctx) {
         const sheetProxyUrl = stored ? stored.url : null;
         const original = await officeOriginal(spreadsheetBuffer, stored);
 
-        // Also open it as a spreadsheet document next to the chat (when the person has them)
-        const { base: importedBase, note: importedNote } = await importUploadedSpreadsheet({ req, send, userId, buffer: spreadsheetBuffer, att, documentScope });
+        // Also imported as a spreadsheet document: beside the chat only when the file itself cannot be shown (spreadsheetImportIntake.js)
+        const beside = !opensInFilePanel(original.kept);
+        const { base: importedBase, note: importedNote } = await importUploadedSpreadsheet({ req, send, userId, buffer: spreadsheetBuffer, att, documentScope, beside });
 
         if (sheetText && !sheetText.startsWith('[Spreadsheet:')) {
             const safeSheetText = await scan(`${sheetText}${original.line}`, undefined, att.name);

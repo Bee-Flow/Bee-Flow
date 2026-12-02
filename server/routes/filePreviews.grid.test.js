@@ -14,7 +14,7 @@ const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { Readable } = require('node:stream');
 const { serve } = require('../testUtils/routeHarness');
-const { makeFilePreviewsRouter, gridRows } = require('./filePreviews.mts');
+const { makeFilePreviewsRouter, gridRows, personLocale } = require('./filePreviews.mts');
 const { runOoxmlJobInProcess } = require('../core/documents/ooxml/worker.mts');
 const X = require('../testUtils/ooxmlXlsxFixtures');
 
@@ -67,6 +67,7 @@ const router = (runJob) => makeFilePreviewsRouter({
     runJob,
     limits: { maxFileBytes: 0, maxVersions: 20 },
     conversations: () => ({ readMessages: async () => null, appendRow: async () => {} }),
+    localeOf: async () => 'nl-NL',
 });
 
 const withGrid = serve('/api/file-previews', router(async (request) => { jobs.push({ handler: request.handler, args: request.args }); return { result: gridFixture(request.args) }; }), { user: ANN });
@@ -79,7 +80,7 @@ test('a window of my workbook: the job is asked for that sheet and those rows, t
     jobs.length = 0;
     const res = await grid(withGrid, 'users/ann/uploads/Book.xlsx', '&sheet=Data&rowsFrom=1&rowsTo=50');
     assert.equal(res.status, 200);
-    assert.deepEqual(jobs, [{ handler: 'xlsx.grid', args: { sheet: 'Data', rowsFrom: 1, rowsTo: 50 } }]);
+    assert.deepEqual(jobs, [{ handler: 'xlsx.grid', args: { sheet: 'Data', rowsFrom: 1, rowsTo: 50, locale: 'nl-NL' } }]);
     assert.equal(res.body.sheet, 'Data');
     assert.deepEqual(res.body.sheets, [{ name: 'Data' }, { name: 'Notes', hidden: true }]);
     assert.deepEqual(res.body.size, { rows: 3, columns: 3 });
@@ -130,4 +131,15 @@ test('the window is kept to the row limit (OFFICE_GRID_MAX_ROWS, 200 by default)
     assert.deepEqual(gridRows({ rowsFrom: 1001, rowsTo: 900 }, 500), { rowsFrom: 1001, rowsTo: 1001 });
     assert.deepEqual(gridRows({}, 500), { rowsFrom: 1, rowsTo: 100 });
     assert.deepEqual(gridRows({ rowsFrom: 1, rowsTo: 5000 }, 0), { rowsFrom: 1, rowsTo: 5000 });
+});
+
+test('the grid is in the person\'s language: their preferred locale, else the request\'s, else English; the real job writes Dutch', async () => {
+    const req = (header) => ({ acceptsLanguages: () => (header ? [header] : ['*']) });
+    assert.equal(await personLocale(req('en-GB'), 'ann', async () => ({ preferredLocale: 'nl' })), 'nl');
+    assert.equal(await personLocale(req('de-DE'), 'ann', async () => ({ preferredLocale: null })), 'de-DE');
+    assert.equal(await personLocale(req(null), 'ann', async () => { throw new Error('no database'); }), 'en');
+    const res = await grid(realJob, 'users/ann/uploads/Book.xlsx', '&sheet=Calc&rowsFrom=1&rowsTo=5');
+    assert.equal(res.status, 200);
+    const texts = res.body.rows.flatMap((r) => r.cells.map((c) => c.text));
+    assert.ok(texts.includes('WAAR') && texts.includes('#N/B'), JSON.stringify(texts));
 });

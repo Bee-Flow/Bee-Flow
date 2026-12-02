@@ -19,6 +19,7 @@ function sideFile(items: SelectedItem[]): SideFileState {
     return {
         file: { name: 'Deck.pptx', version: null }, selection: items.length ? { name: 'Deck.pptx', version: 3, items } : null,
         open: vi.fn(), close: vi.fn(), dismiss: vi.fn(), showVersion: vi.fn(), setSelection: vi.fn(), removeRefs: vi.fn(), clearSelection: vi.fn(),
+        claimFocus: () => false, opener: () => null, sent: vi.fn(),
     };
 }
 
@@ -34,7 +35,7 @@ describe('DirectChatView: a selection in the file beside the chat', () => {
         renderView({ sideFile: state });
         const chips = screen.getAllByText(/^Slide \d/);
         expect(chips.map((c) => c.textContent)).toEqual(['Slide 3 · Title', 'Slide 4']);
-        expect(screen.getByPlaceholderText('What should change?')).toBeInTheDocument();
+        expect(screen.getByPlaceholderText('What do you want to know or change about this?')).toBeInTheDocument();
         await userEvent.setup().click(screen.getByRole('button', { name: 'Remove Slide 4' }));
         expect(state.removeRefs).toHaveBeenCalledWith(['s4/bg']);
     });
@@ -76,7 +77,7 @@ describe('DirectChatView: a selection in the file beside the chat', () => {
             sideFile: sideFile([]), sidePanelWebpageId: 'w1',
             attachedWebpageSelection: { text: 'Welcome to our shop', tagName: 'h1' } as DirectChatViewProps['attachedWebpageSelection'],
         });
-        expect(screen.queryByPlaceholderText('What should change?')).toBeNull();
+        expect(screen.queryByPlaceholderText('What do you want to know or change about this?')).toBeNull();
         expect(screen.getByText('Selection from page · <h1>')).toBeInTheDocument();
         expect(screen.getByText('Welcome to our shop')).toBeInTheDocument();
         expect(screen.getByTitle('Remove selection')).toBeInTheDocument();

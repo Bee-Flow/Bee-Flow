@@ -20,6 +20,9 @@ function createToolContextFactory(turn) {
     // What this turn adds to the conversation's files for office_inspect / office_edit: its own uploads
     // (kept once the attachments are read) and the versions it stores (core/documents/officeFileVersions.mts).
     const officeFiles = require('../../../core/documents/officeFileVersions.mts').createOfficeTurnFiles(() => turn.persistedAttachments);
+    // The selection an edit must change (integrations/officeEditGuards.mts), and whether pages can be looked at.
+    officeFiles.selection = () => turn.fileSelectionRow ?? null;
+    officeFiles.pagesViewable = () => (turn.directChatTools || []).some((t) => t?.function?.name === 'view_file_pages');
     // PDFs made per document this turn (document_download pdf, DOCUMENT_REVIEW_MAX_RENDERS).
     const documentRenders = new Map();
     /** @param {{ userAuth: Awaited<ReturnType<typeof import('../../../utils/routeHelpers').getUserAuth>>, streamed: boolean }} opts */

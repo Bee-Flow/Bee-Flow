@@ -4,7 +4,8 @@
 // /api/file-previews (api/queries/filePreviews.ts). How a file is shown depends on its kind
 // (panelModeOf): a presentation's objects, a Word file's or a PDF's text (and a PDF's areas), a
 // workbook's cells. A new version of the file arrives with the refs it changed, which are outlined
-// for about two seconds. On a phone it is a full-screen viewer (`fullScreen`).
+// for about two seconds. On a phone it is a full-screen viewer (`fullScreen`). A file still in the composer is
+// shown from its own bytes (LocalFilePanel) until the message is sent.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { filePreviewKeys, restoreFileVersion, useFileGridWindows, useFileHitMap, useFilePreview, useWordParagraphs } from '@/api/queries/filePreviews';
@@ -17,6 +18,8 @@ import { focusComposer, setShownFile } from './sideFileEvents';
 import SideFileView, { Failed, NoPreview, Preparing, type PreviewView } from './SideFileView';
 import type { PagesPlace, PagesScroll } from './FilePages';
 import SheetPanel from './grid/SheetPanel';
+import LocalFilePanel from './LocalFilePanel';
+import usePanelFocus from './usePanelFocus';
 import useChangeFlash, { NO_REFS } from './useChangeFlash';
 import type { SelectedItem } from './fileSelection';
 
@@ -131,8 +134,15 @@ function useFlashParagraphs(mode: PanelMode | null, latestKey: string | null, fl
     return useWordParagraphs(mode === 'words' ? latestKey : null, flash).data;
 }
 
-export default function SideFilePanel({ state, messages, conversationId, onRestored, fullScreen = false, openPdf }: SideFilePanelProps) {
+export default function SideFilePanel(props: SideFilePanelProps) {
+    const local = props.state.file?.local;
+    if (local) return <LocalFilePanel state={props.state} blob={local} fullScreen={props.fullScreen} openPdf={props.openPdf} />;
+    return <SentFilePanel {...props} />;
+}
+
+function SentFilePanel({ state, messages, conversationId, onRestored, fullScreen = false, openPdf }: SideFilePanelProps) {
     const { name, versions, latest, shown, isLatest } = useShownVersion(state.file, messages);
+    const focus = usePanelFocus(state);
     const mode = panelModeOf(name);
     const fileKey = shown ? shown.key : null;
     const [sheet, setSheet] = useSheet(name);
@@ -173,11 +183,11 @@ export default function SideFilePanel({ state, messages, conversationId, onResto
     return (
         <SideFileView
             name={name} mode={mode ?? 'objects'} grid={grid} scroll={scroll} onPageCount={setPageCount}
-            versions={versions.map((v) => v.version)} shown={shown ? shown.version : null} isLatest={isLatest} shownKey={fileKey}
+            versions={versions.map((v) => v.version)} steps={versions} shown={shown ? shown.version : null} isLatest={isLatest} shownKey={fileKey}
             preview={file.view} map={file.map} selectable={selectable} selected={selected} flash={shownFlash} flashParagraphs={flashParagraphs} onSelect={select}
             onStep={(v) => state.showVersion(latest && v === latest.version ? null : v)}
             onRestore={() => { void restore.restore(); }} restoring={restore.restoring} restoreFailed={restore.failed}
-            onRetry={retry} onClose={state.close} onAsk={ask} downloadUrl={downloadUrl} fullScreen={fullScreen} openPdf={openPdf}
+            onRetry={retry} onClose={focus.close} onBack={focus.back} headingRef={focus.headingRef} onAsk={ask} downloadUrl={downloadUrl} fullScreen={fullScreen} openPdf={openPdf}
             hintSeen={hintSeen} onHintSeen={() => setHintSeen(true)}
         />
     );

@@ -15,6 +15,7 @@
  */
 import { OFFICE_EDIT_TOOL_NAME, OFFICE_INSPECT_TOOL_NAME } from '../core/documents/officeFileRef.mts';
 import { addExcelInspectProperties, EXCEL_EDIT_BLOCK, EXCEL_INSPECT_VIEW } from './officeExcelGuide.mts';
+import { EXCEL_ROUTE_RULE } from './officeWorkbookRoute.mts';
 import { WORD_EDIT_BLOCK, WORD_INSPECT_VIEW, wordInspectProps } from './officeWordGuidance.mts';
 
 export type OfficeFormat = 'docx' | 'xlsx' | 'pptx' | 'pdf';
@@ -95,7 +96,7 @@ export function inspectTool(formats: readonly OfficeFormat[]) {
 
 const EDIT_BLOCKS: Readonly<Record<OfficeFormat, string>> = Object.freeze({
     docx: WORD_EDIT_BLOCK,
-    xlsx: EXCEL_EDIT_BLOCK,
+    xlsx: `${EXCEL_EDIT_BLOCK} ${EXCEL_ROUTE_RULE}`,
     pptx: 'PowerPoint: positions and sizes, fonts, sizes, colours, bold, alignment, spacing, bullets, fills and lines, backgrounds, pictures, slide layouts, theme colours and fonts, and small added shapes or text boxes are all changed HERE. '
         + 'Name shapes by ref ("s2/7" = slide 2, shape id 7, as view "layout" prints them): refs:["s2/7"], or many at once: slides:"2-8"|"all" + match:{role:"title"|"body"|"picture"|…}. Boxes are x,y,w,h in % of the slide. '
         + 'format_text {refs|slides+match, size?, color? (#hex, or accent1..6/tx1/bg1 to follow the theme), bold?, italic?, font?, align?: left|center|right, spaceBefore?, spaceAfter?, lineSpacing?, bullet?: none|char|number, paragraphs?:[n]}; '
@@ -114,6 +115,9 @@ const ACKNOWLEDGE: Readonly<Partial<Record<OfficeFormat, string>>> = Object.free
     docx: '"untracked_edit" (Word with track changes on)', xlsx: '"protected_sheet" (Excel locked cells)',
 });
 
+/** Only for Word, Excel and PowerPoint: a PDF's text is not changed here at all. */
+const THEIR_FILE = 'Use this, not create_word_document / create_spreadsheet / create_presentation, whenever the person wants THEIR file changed, formatting included: never say formatting cannot be changed without trying; only a refusal from this tool is a limit, and a refusal stores nothing. ';
+
 /** office_edit for the formats present. */
 export function editTool(formats: readonly OfficeFormat[]) {
     const acks = ['"signature_removed" (a signed file loses its signature)', ...formats.map((f) => ACKNOWLEDGE[f]).filter((x): x is string => Boolean(x))];
@@ -123,9 +127,10 @@ export function editTool(formats: readonly OfficeFormat[]) {
         function: {
             name: OFFICE_EDIT_TOOL_NAME,
             description: 'Change a file the person gave this chat, in the file itself: everything not named in an operation stays exactly as it was. '
-                + 'Use this, not create_word_document / create_spreadsheet / create_presentation, whenever the person wants THEIR file changed, formatting included: never say formatting cannot be changed without trying; only a refusal from this tool is a limit, and a refusal stores nothing. '
+                + (formats.some((f) => f !== 'pdf') ? THEIR_FILE : '')
                 + 'All operations apply together or none do. The result is a new version, shown as a card with Download under your reply (write no link yourself); the original stays. A wrong operation is answered with its signature and an example: fix the call. '
-                + `Operations ("op"): ${formats.map((f) => EDIT_BLOCKS[f]).join(' ')} Every format: set_properties {title?, subject?, keywords?, category?, description?, creator?, lastModifiedBy?, company?, manager?, custom?}, remove_personal_info {keepCustom?}. `
+                + `Operations ("op"): ${formats.map((f) => EDIT_BLOCKS[f]).join(' ')} Only when the person asks to change properties or authors: set_properties, remove_personal_info. `
+                + 'A question, or a yes to "make it available", changes nothing: the card is the file. '
                 + `A refusal that names acknowledge is a question for the person: repeat with it only after they agreed: ${acks.join(', ')}.`,
             parameters: {
                 type: 'object',
@@ -134,6 +139,7 @@ export function editTool(formats: readonly OfficeFormat[]) {
                     operations: { type: 'array', minItems: 1, items: { type: 'object', properties: { op: { type: 'string' } }, required: ['op'] } },
                     saveAs: { type: 'string', description: 'Optional new file name for this version; by default the version keeps the file\'s name.' },
                     acknowledge: { type: 'array', items: { type: 'string', enum: ackValues }, description: 'Only after the person agreed to what an earlier refusal said.' },
+                    outsideSelection: { type: 'boolean', description: 'Only when the person plainly asked to change something other than their selection.' },
                 },
                 required: ['operations'],
             },

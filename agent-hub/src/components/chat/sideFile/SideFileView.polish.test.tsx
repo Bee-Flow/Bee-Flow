@@ -178,6 +178,6 @@ describe('SideFileView: slides, keyboard and polish', () => {
         const bar = screen.getByTestId('file-panel-bar');
         expect(within(bar).queryByRole('button', { name: 'Previous version' })).toBeNull();
         expect(within(bar).getByTestId('file-panel-version')).toHaveTextContent('Version 2');
-        expect(within(bar).getByRole('link', { name: 'Download' })).toBeInTheDocument();
+        expect(within(bar).getByRole('link', { name: 'Download version 2' })).toBeInTheDocument();
     });
 });

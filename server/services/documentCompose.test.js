@@ -247,3 +247,12 @@ test('the house style overrides the base tokens rather than sitting beside them'
     assert.ok(baseAccent > -1 && houseAccent > baseAccent,
         'the org value comes later in the cascade and therefore wins');
 });
+
+test('page defaults: a totals row prints once, a signature block stays whole and takes what is before it along', () => {
+    const { BASE_CSS } = require('./documentCompose');
+    assert.match(BASE_CSS, /\ntfoot \{ display: table-row-group; \}/, 'tfoot does not repeat on every page');
+    assert.match(BASE_CSS, /table\.repeat-foot tfoot \{ display: table-footer-group; \}/, 'repeat-foot opts back in');
+    assert.match(BASE_CSS, /\.doc-signature, \.signature, \.signature-block, \.sign, [^{]*\{ break-inside: avoid;/);
+    assert.match(BASE_CSS, /:has\(\+ :is\([^)]*\.sign[^)]*\)\) \{ break-after: avoid;/);
+    assert.match(BASE_CSS, /thead \{ display: table-header-group; \}/, 'the header row still repeats');
+});

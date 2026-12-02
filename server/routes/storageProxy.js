@@ -36,6 +36,7 @@ const { HttpError } = require('../core/http/errors');
 const router = express.Router();
 const storageStore = require('../stores/storageStore');
 const { hasTraversal, verifyTempSignature } = require('../utils/tempDownloadUrl');
+const { chosenDownloadName } = require('../core/http/downloadName.mts');
 
 // GET /api/storage/tmp/:token — unauthenticated, HMAC-verified temp download
 router.get('/tmp/:token', async (/** @type {import('express').Request<{ token: string }, any, any, { key?: string, expires?: string }>} */ req, res) => {
@@ -143,9 +144,10 @@ router.get('/file/{*fileKey}', async (req, res) => {
         res.setHeader('X-Content-Type-Options', 'nosniff');
         const inline = (/^image\//.test(mime) && mime !== 'image/svg+xml') || mime === 'application/pdf';
         // Attachments carry their file name so a generated .pptx/.docx saves
-        // under the name the assistant quoted, not the storage stamp. ASCII
-        // only in the plain parameter; the RFC 5987 form carries the rest.
-        const base = key.split('/').pop() || '';
+        // under the name the person knows (the one asked for with ?name=, else the
+        // stored name without its stamp). ASCII only in the plain parameter; the
+        // RFC 5987 form carries the rest.
+        const base = chosenDownloadName(req.query.name, key.split('/').pop() || '');
         const asciiName = base.replace(/[^\x20-\x7e]/g, '').replace(/["\\]/g, '');
         res.setHeader('Content-Disposition', inline
             ? 'inline'

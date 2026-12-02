@@ -87,6 +87,25 @@ export function detailOf(args: unknown): string {
     return line.length > DETAIL_MAX ? `${line.slice(0, DETAIL_MAX - 1)}…` : line;
 }
 
+/** The value of `"error":"…"` at the start of a (possibly cut) JSON text, escaped quotes included, or null. */
+function errorInJson(text: string): string | null {
+    const tight = [...text.slice(0, 40)].filter((c) => c.trim() !== '').join('');
+    if (!tight.startsWith('{"error":"')) return null;
+    const open = text.indexOf('"', text.indexOf('"error"') + 7);
+    let out = '';
+    for (let i = open + 1; i < text.length; i += 1) {
+        const c = text[i] as string;
+        if (c === '\\' && i + 1 < text.length) {
+            out += text[i + 1] === 'n' ? ' ' : (text[i + 1] as string);
+            i += 1;
+            continue;
+        }
+        if (c === '"') break;
+        out += c;
+    }
+    return out;
+}
+
 /** Did the tool fail? The reason, or null for a result that reads as success. */
 export function errorOf(result: unknown, preview?: unknown): string | null {
     if (isPlainObject(result)) {
@@ -95,14 +114,15 @@ export function errorOf(result: unknown, preview?: unknown): string | null {
         if (result.ok === false) return str(result.message) || str(result.reason) || JSON.stringify(result).slice(0, 120);
         return null;
     }
-    // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- every regex below is anchored at ^ and each \s* is followed by a literal it cannot match, so matching is linear in the text
     const text = str(result) || str(preview);
     if (!text) return null;
-    if (/^\[Tool (input )?blocked/i.test(text)) return text.replace(/^\[|\]$/g, '');
-    if (/^Error:/i.test(text)) return text;
-    const m = /^\s*\{\s*"error"\s*:\s*"([^"]*)"/.exec(text);
-    if (m) return m[1] ?? null;
-    return null;
+    const lower = text.toLowerCase();
+    // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- anchored brackets: linear
+    if (lower.startsWith('[tool blocked') || lower.startsWith('[tool input blocked')) return text.replace(/^\[|\]$/g, '');
+    if (lower.startsWith('error:')) return text;
+    const reason = errorInJson(text);
+    if (reason !== null) return reason;
+    return [...text].filter((c) => c.trim() !== '').join('').startsWith('{"ok":false') ? text.slice(0, 120) : null;
 }
 
 const NOTHING_FOUND = 'search returned 0 results';
@@ -122,14 +142,27 @@ function foundNothing(result: unknown, preview?: unknown): boolean {
 /** Words that mark a sentence as advice to the model rather than a statement of what happened. */
 const MODEL_ADVICE = /\b(do not|don't|pass|try:|retry|you (should|must|can)|instead)\b/i;
 
+/** A sentence that opens with an instruction to the model ("Say which file: …", "Name the pages …"). */
+const COMMAND_OPENERS = new Set(['say', 'name', 'use', 'choose', 'call', 'leave', 'ask', 'pick', 'give', 'try', 'check', 'send', 'repeat', 'start', 'make', 'put', 'read', 'look']);
+
+/** Text only an engine writes: markup, ids, argument names, numbered operations. */
+function soundsLikeEngine(sentence: string): boolean {
+    if ([...sentence].some((c) => '<>{}@`[]'.includes(c))) return true;
+    if (sentence.split(' ').some((w) => w.length > 2 && w.includes('_') && !w.startsWith('_'))) return true;
+    const words = sentence.toLowerCase().split(' ');
+    const second = words[1] ?? '';
+    if ((words[0] === 'operation' || words[0] === 'operations') && second >= '0' && second[0] !== undefined && second[0] <= '9') return true;
+    return COMMAND_OPENERS.has((words[0] ?? '').replace(/[^a-z]/g, ''));
+}
+
 /**
  * The part of an error a member may read: the first sentence, when it only says what happened. A first sentence
- * that is itself advice yields null, and the row says it in its own plain words.
+ * that is itself advice, or that an engine wrote, yields null, and the row says it in its own plain words.
  */
 function memberSafeError(error: string | null): string | null {
     if (!error) return null;
     const first = (error.split(/\s[—–-]\s|(?<=[.!?])\s+/)[0] ?? '').trim();
-    if (!first || MODEL_ADVICE.test(first) || first.startsWith('[') || first.length > 160) return null;
+    if (!first || MODEL_ADVICE.test(first) || first.startsWith('[') || first.length > 160 || soundsLikeEngine(first)) return null;
     return first;
 }
 
@@ -149,8 +182,9 @@ export interface ToolRow {
 function endOf(tool: ToolActivity, streaming: boolean): Pick<ToolRow, 'status' | 'error' | 'outcome'> {
     if (tool.status === 'running') return { status: streaming ? 'running' : 'interrupted', error: null, outcome: null };
     if (foundNothing(tool.result ?? null, tool.resultPreview)) return { status: 'empty', error: null, outcome: 'Nothing found' };
-    const rawError = errorOf(tool.result ?? null, tool.resultPreview);
-    const error = rawError ? memberSafeError(rawError) || 'This step did not work' : null;
+    // The server's verdict on a saved row stands when its cut-off preview no longer shows the error.
+    const rawError = errorOf(tool.result ?? null, tool.resultPreview) ?? (tool.failed === true ? '' : null);
+    const error = rawError !== null ? memberSafeError(rawError) || 'This step did not work' : null;
     return { status: error || tool.status === 'error' ? 'failed' : 'done', error, outcome: null };
 }
 

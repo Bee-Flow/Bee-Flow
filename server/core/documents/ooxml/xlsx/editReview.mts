@@ -5,7 +5,8 @@
  *   after    at most 20 compact lines of what changed: written cells as row lines
  *            ("Data!A5:C5 | "Pens" | 3 | 1.5"), read back here; the other operations' own
  *            lines (a formatted range with its look: "Data!A1:D1 → bold fill#DDEBF7")
- *   changed  the refs the operations changed ("Data!B2:D9"), for the version card
+ *   changed  the refs the operations changed ("Data!B2:D9") and the formula results that moved
+ *            with them, in sheet order (./orderedRefs), for the version card
  *   issues   numbers the edit wrote as text, as { ref, kind: 'text-number', detail }
  *
  * One streaming pass per changed sheet, keeping only the rows the lines need.
@@ -20,6 +21,7 @@ import type { OpOutcome, XlsxIssue } from './editContext.mts';
 import { WorkbookReader, type Worksheet } from './reader.mts';
 import { parseSheetRef, quoteSheet, sheetRef } from './sheetRef.mts';
 import { scanSheet, type RowInfo } from './sheetScan.mts';
+import { findSheet, type WorkbookInfo } from './workbook.mts';
 
 const MAX_AFTER = 20;
 /** Rows shown per written range: the first ones and the last. */
@@ -109,8 +111,28 @@ function wantedOf(review: Review, outcomes: readonly OpOutcome[]): Map<string, W
     return perSheet;
 }
 
-/** The lines, refs and issues of an edit's outcomes, read from its draft. */
-export function reviewXlsxEdit(draft: XlsxDraft, outcomes: readonly OpOutcome[]): { after: string[]; changed: string[]; issues: XlsxIssue[] } {
+/**
+ * The changed refs in sheet order (the workbook's tab order, then top to bottom, left to right),
+ * each once; a range inside another range of the same sheet is left out. A whole sheet ("Data")
+ * stays a whole sheet and comes first on its sheet. Refs to a sheet the workbook no longer has
+ * go last, as they are.
+ */
+export function orderedRefs(wb: WorkbookInfo, refs: readonly string[]): string[] {
+    const parsed = [...new Set(refs)].map((ref) => {
+        const p = parseSheetRef(ref);
+        const sheet = p?.sheet ? findSheet(wb, p.sheet) : undefined;
+        return { ref, index: sheet ? sheet.index : Number.MAX_SAFE_INTEGER, range: p?.range ?? null };
+    });
+    const inside = (a: CellRange, b: CellRange): boolean => a.top >= b.top && a.bottom <= b.bottom && a.left >= b.left && a.right <= b.right;
+    const kept = parsed.filter((x, i) => !x.range || !parsed.some((y, j) => j !== i && y.index === x.index && y.range
+        && inside(x.range as CellRange, y.range) && (!inside(y.range, x.range as CellRange) || j < i)));
+    const top = (r: CellRange | null): number => r?.top ?? 0;
+    const left = (r: CellRange | null): number => r?.left ?? 0;
+    return kept.sort((a, b) => a.index - b.index || top(a.range) - top(b.range) || left(a.range) - left(b.range)).map((x) => x.ref);
+}
+
+/** The lines, refs and issues of an edit's outcomes, read from its draft; `recalculated`: the cells whose formula result changed. */
+export function reviewXlsxEdit(draft: XlsxDraft, outcomes: readonly OpOutcome[], recalculated: readonly string[] = []): { after: string[]; changed: string[]; issues: XlsxIssue[] } {
     const review = new Review(draft);
     for (const [part, wanted] of wantedOf(review, outcomes)) review.sheetLines(part, wanted);
     const after: string[] = [];
@@ -119,5 +141,6 @@ export function reviewXlsxEdit(draft: XlsxDraft, outcomes: readonly OpOutcome[])
         after.push(...lines.slice(0, Math.max(0, MAX_AFTER - after.length)));
         review.issues.push(...(o.issues ?? []));
     }
-    return { after, changed: [...new Set(outcomes.flatMap((o) => o.refs ?? []))], issues: review.issues.slice(0, 20) };
+    const changed = orderedRefs(review.reader.wb, [...outcomes.flatMap((o) => o.refs ?? []), ...recalculated]);
+    return { after, changed, issues: review.issues.slice(0, 20) };
 }

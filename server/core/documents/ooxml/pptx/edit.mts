@@ -69,6 +69,7 @@ function refusalFor(name: string, i: number): string {
 
 function runOperation(ctx: PptxEditContext, op: Record<string, unknown>, i: number): void {
     const name = String(op.op);
+    ctx.plan.opNames.set(i, name);
     const handler = TEXT_OPS.get(name) ?? FORMAT_OPS.get(name);
     if (!handler) {
         ctx.plan.fail(refusalFor(name, i), i);
