@@ -83,6 +83,7 @@ function offerChatFiles(turn, userId) {
     const tools = chatFileTools(turn.chatFiles);
     if (vision) tools.push(viewImageTool());
     if (hasOfficeFile(turn, userId)) tools.push(...require('../../../integrations/officeFileToolDefs.mts').officeToolDefinitions(officeFormats(turn, userId)));
+    tools.push(...require('../../../core/tools/viewFilePagesTool.mts').filePictureTools(turn.chatFiles, userId, { vision, attachments: turn.attachments }));
     for (const tool of tools) {
         if (!offered.has(tool.function.name)) turn.directChatTools.push(tool);
     }

@@ -40,7 +40,8 @@ export const IMAGE_ASSETS_DDL: readonly string[] = Object.freeze([
     `CREATE INDEX IF NOT EXISTS idx_image_assets_conversation ON image_assets (conversation_id) WHERE conversation_id IS NOT NULL`,
 ]);
 
-export type ImageOrigin = 'generated' | 'uploaded';
+/** extracted: taken out of a file the person gave the chat (core/tools/extractFileImagesTool.mts). */
+export type ImageOrigin = 'generated' | 'uploaded' | 'extracted';
 
 export interface ImageAsset {
     id: string;
@@ -111,7 +112,7 @@ function toAsset(row: Record<string, unknown>): ImageAsset {
         userId: String(row.user_id),
         organizationId: textOrNull(row.organization_id),
         conversationId: textOrNull(row.conversation_id),
-        origin: row.origin === 'uploaded' ? 'uploaded' : 'generated',
+        origin: row.origin === 'uploaded' || row.origin === 'extracted' ? row.origin : 'generated',
         rights: 'owner',
         storageKey: String(row.storage_key),
         mimeType: textOrNull(row.mime_type),
