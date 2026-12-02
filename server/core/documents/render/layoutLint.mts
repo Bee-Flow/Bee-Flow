@@ -16,7 +16,8 @@
 export interface LayoutItem { what: string }
 export interface OverflowItem extends LayoutItem { by: number }
 export interface ImageItem extends LayoutItem { width: number; natural: number }
-export interface RowItem extends LayoutItem { top: number; bottom: number; avoid: boolean }
+/** A table row; `lineH` is the line height of its first cell (px), 0 when unknown. */
+export interface RowItem extends LayoutItem { top: number; bottom: number; avoid: boolean; lineH?: number }
 
 export interface RawLayout {
     /** The content box of a page, in CSS pixels. */
@@ -92,7 +93,11 @@ export const MEASURE_SCRIPT = `(() => {
       const hides = ['hidden', 'clip'].includes(cs.overflowY) || ['hidden', 'clip'].includes(cs.overflowX);
       if (hides && (el.scrollHeight > el.clientHeight + 2 || el.scrollWidth > el.clientWidth + 2) && out.clipped.length < ${MAX_ITEMS}) out.clipped.push({ what: label(el) });
       if (el.tagName === 'IMG' && out.images.length < ${MAX_ITEMS}) out.images.push({ what: label(el), width: Math.round(r.width), natural: el.naturalWidth || 0 });
-      if (el.tagName === 'TR' && out.rows.length < ${MAX_ITEMS}) out.rows.push({ what: label(el), top: r.top - base.top, bottom: r.bottom - base.top, avoid: cs.breakInside === 'avoid' || cs.pageBreakInside === 'avoid' });
+      if (el.tagName === 'TR' && out.rows.length < ${MAX_ITEMS}) {
+        const cell = el.cells && el.cells[0] ? getComputedStyle(el.cells[0]) : cs;
+        const lineH = parseFloat(cell.lineHeight) || (parseFloat(cell.fontSize) || 16) * 1.2;
+        out.rows.push({ what: label(el), top: r.top - base.top, bottom: r.bottom - base.top, avoid: cs.breakInside === 'avoid' || cs.pageBreakInside === 'avoid', lineH });
+      }
       if (['page', 'always', 'left', 'right'].includes(cs.breakBefore) || ['page', 'always'].includes(cs.pageBreakBefore)) out.breaks.push(r.top - base.top);
       if (['page', 'always', 'left', 'right'].includes(cs.breakAfter) || ['page', 'always'].includes(cs.pageBreakAfter)) out.breaks.push(r.bottom - base.top);
     }
@@ -114,7 +119,7 @@ export function rawLayoutOf(value: unknown): RawLayout | null {
         overflow: list(v.overflow).map((o) => ({ what: text(o.what), by: num(o.by) })),
         clipped: list(v.clipped).map((o) => ({ what: text(o.what) })),
         images: list(v.images).map((o) => ({ what: text(o.what), width: num(o.width), natural: num(o.natural) })),
-        rows: list(v.rows).map((o) => ({ what: text(o.what), top: num(o.top), bottom: num(o.bottom), avoid: o.avoid === true })),
+        rows: list(v.rows).map((o) => ({ what: text(o.what), top: num(o.top), bottom: num(o.bottom), avoid: o.avoid === true, lineH: num(o.lineH) })),
         breaks: Array.isArray(v.breaks) ? v.breaks.slice(0, MAX_ITEMS).map(num) : [],
     };
 }
@@ -167,8 +172,11 @@ function rowWarnings(raw: RawLayout): string[] {
     const out: string[] = [];
     for (const row of raw.rows) {
         const crossing = starts.findIndex((s) => row.top < s - 1 && row.bottom > s + 1);
-        const tooTall = row.bottom - row.top > raw.contentH;
-        if (crossing < 0 || (row.avoid && !tooTall)) continue;
+        const tall = row.bottom - row.top;
+        const tooTall = tall > raw.contentH;
+        // A row of one line is never split: the renderer moves it to the next page whole.
+        const oneLine = (row.lineH ?? 0) > 0 && tall < 2 * (row.lineH ?? 0);
+        if (crossing < 0 || oneLine || (row.avoid && !tooTall)) continue;
         out.push(`Table row split over the break from page ${crossing + 1} to ${crossing + 2}: ${row.what}. Keep rows whole (tr { break-inside: avoid }) or move the break.`);
         if (out.length >= 2) break;
     }

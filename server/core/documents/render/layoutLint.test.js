@@ -30,6 +30,16 @@ test('a table row across a page break is named; a row kept whole is not', () => 
     assert.ok(lines[0].includes('tr "Beltrafo 1"') && lines[0].includes('page 1 to 2'));
 });
 
+test('a row of one line is moved to the next page whole, so it is never named', () => {
+    const rows = [
+        { what: 'tr "Fase 28"', top: 985, bottom: 1015, avoid: false, lineH: 20 },
+        { what: 'tr "Twee regels"', top: 980, bottom: 1030, avoid: false, lineH: 20 },
+    ];
+    const lines = layoutWarnings(raw({ rows }), null);
+    assert.deepStrictEqual(lines.length, 1);
+    assert.ok(lines[0].includes('tr "Twee regels"'));
+});
+
 test('too wide, cut off, a picture wider than the page and a logo shown larger than its pixels', () => {
     const lines = layoutWarnings(raw({
         overflow: [{ what: 'table.lines "Omschrijving"', by: 42 }],
@@ -56,6 +66,7 @@ test('what the page answers is checked field by field', () => {
     assert.strictEqual(rawLayoutOf({ contentW: 0, contentH: 10 }), null);
     const out = rawLayoutOf({ contentW: 600, contentH: 900, height: 'x', overflow: [{ what: 5, by: 'y' }, null], rows: 'no', breaks: [1, 'b'] });
     assert.deepStrictEqual(out, { contentW: 600, contentH: 900, height: 0, overflow: [{ what: '', by: 0 }], clipped: [], images: [], rows: [], breaks: [1, 0] });
+    assert.deepStrictEqual(rawLayoutOf({ contentW: 600, contentH: 900, rows: [{ what: 'tr', top: 1, bottom: 2, lineH: 'x' }] }).rows, [{ what: 'tr', top: 1, bottom: 2, avoid: false, lineH: 0 }]);
 });
 
 test('the probe asks for print media and runs one script; a page that fails gives no measurements', async () => {
