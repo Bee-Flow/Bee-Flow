@@ -162,6 +162,15 @@ async function imageAspect(dataUrl) {
 }
 
 /**
+ * Where a resolved picture is stored, kept beside its bytes: the outline of the deck names the file instead of
+ * holding the picture itself (deckModel.mdImageRef).
+ * @param {{ storageKey?: unknown }} image
+ */
+function storedRef(image) {
+    return image && typeof image.storageKey === 'string' && image.storageKey ? { storageKey: image.storageKey } : {};
+}
+
+/**
  * Resolve every slide image — and every card picture — to a PNG/JPEG data:
  * URL, degrading what cannot be had; rasterise the icons cards and tiles
  * name (for pptxgenjs; the PDF draws them as SVG from the same names).
@@ -176,7 +185,7 @@ async function resolveDeckImages(deck, resolveImage, warnings, theme = null) {
             let url = c.image.dataUrl || null;
             if (!url && typeof resolveImage === 'function') { try { url = await resolveImage(c.image); } catch { url = null; } }
             const ready = url ? await toPptxImage(url, { maxEdge: 1200 }) : null;
-            if (ready) c.image = { dataUrl: ready, alt: c.image.alt || '', aspect: await imageAspect(ready) };
+            if (ready) c.image = { ...storedRef(c.image), dataUrl: ready, alt: c.image.alt || '', aspect: await imageAspect(ready) };
             else { warnings.push(`slide ${i + 1}: a card picture could not be resolved and was left out`); c.image = null; }
         }
         if (!s.image) continue;
@@ -186,7 +195,7 @@ async function resolveDeckImages(deck, resolveImage, warnings, theme = null) {
         }
         const ready = dataUrl ? await toPptxImage(dataUrl) : null;
         if (ready) {
-            s.image = { dataUrl: ready, alt: s.image.alt || '', aspect: await imageAspect(ready) };
+            s.image = { ...storedRef(s.image), dataUrl: ready, alt: s.image.alt || '', aspect: await imageAspect(ready) };
         } else {
             if (dataUrl === null || dataUrl === undefined) warnings.push(`slide ${i + 1}: the image could not be resolved and was left out`);
             else warnings.push(`slide ${i + 1}: the image format is not supported on a slide and was left out`);
