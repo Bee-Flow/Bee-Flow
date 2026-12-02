@@ -205,4 +205,17 @@ describe('nginx: /index.html reaches the renderer', () => {
         expect(tryFiles.at(-1)).toBe('@render');
         expect(tryFiles.slice(0, -1).some((a) => a === '$uri' || a === '/index.html')).toBe(false);
     });
+
+    it("gives the server's own shell fetch the file from disk, everyone else the renderer", () => {
+        // A rendered page taken as the shell nests one more page head into
+        // every later render (server/core/seo/shell.js).
+        const exact = locations.find((l) => l.args[0] === '=' && l.args[1] === '/index.html')!;
+        const target = directives(exact, 'try_files')[0].args[0];
+        const map = maps.find((m) => m.args[0] === '$http_x_beeflow_internal' && m.args[1] === target);
+        expect(map, `a map from X-Beeflow-Internal to ${target}`).toBeDefined();
+        const entries = Object.fromEntries(map!.children.map((c) => [c.name, c.args[0]]));
+        expect(entries['seo-shell']).toBe('/index.html');
+        expect(entries.default).not.toBe('/index.html');
+        expect(entries.default).not.toBe('$uri');
+    });
 });

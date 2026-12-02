@@ -1,6 +1,6 @@
 {
   "_comment": "Highest counts this repository is allowed to carry, and the critical/high advisory ids it carries per target. Lower both by fixing advisories and re-running `node scripts/audit-ratchet.mjs --update`; raising a count or adding an id is a deliberate edit that belongs in a commit message with a reason. A new advisory that cannot be fixed yet goes in `accepted` as { id } or { package, range } with a reason and an expires date (YYYY-MM-DD).",
-  "_generated": "2026-11-03",
+  "_generated": "2026-12-02",
   "targets": {
     "server": {
       "why": "the API — every request goes through it",
@@ -73,8 +73,8 @@
   },
   "counts": {
     "server": {
-      "critical": 1,
-      "high": 7
+      "critical": 0,
+      "high": 0
     },
     "agent-hub": {
       "critical": 0,
@@ -82,7 +82,7 @@
     },
     "nextcloud-connector": {
       "critical": 0,
-      "high": 3
+      "high": 0
     },
     "desktop": {
       "critical": 0,
@@ -90,7 +90,7 @@
     },
     "mobile": {
       "critical": 1,
-      "high": 54
+      "high": 0
     },
     ".": {
       "critical": 0,
@@ -134,11 +134,11 @@
     },
     "hub-module-sdk/modules/security_scan/frontend": {
       "critical": 0,
-      "high": 4
+      "high": 0
     },
     "docs": {
       "critical": 1,
-      "high": 34
+      "high": 0
     }
   },
   "advisories": {
