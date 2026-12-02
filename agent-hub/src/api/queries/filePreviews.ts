@@ -129,6 +129,8 @@ export interface GridWindow {
     sheet: string;
     size: { rows: number; columns: number };
     frozen: { rows: number; columns: number } | null;
+    /** CSS px of a column not in `columns`. */
+    defaultWidth?: number;
     columns: Array<{ column: number; width: number }>;
     merges: string[];
     styles: GridStyle[];

@@ -29,6 +29,9 @@ const ROLE_WORDS: Readonly<Record<string, [string, string]>> = Object.freeze({
     graphic: ['chat_file_viewer.role_graphic', 'Graphic'],
 });
 
+/** Roles of cells of a workbook (the panel's own, and what the server's Excel selection calls them). */
+const CELL_ROLES = new Set(['cells', 'range', 'columns', 'rows', 'sheet']);
+
 /** Roles of things on a page of a Word file or a PDF (their chips count pages, not slides). */
 const PAGE_ROLES = new Set(['quote', 'area', 'paragraph']);
 
@@ -66,9 +69,10 @@ function pageItemLabel(item: SelectedItem, t: T): string {
 
 /** "Slide 3 · Title", "Slide 4", "Sheet1 · B2:D9", "“Payment within 30…”", "Page 1 · area". */
 function itemLabel(item: SelectedItem, t: T): string {
-    if (item.role === 'cells') {
-        const [sheet, range] = splitCellRef(item.ref) ?? ['', item.ref];
-        return t('chat_file_viewer.chip_cells', '{sheet} · {range}', { sheet, range });
+    if (CELL_ROLES.has(item.role)) {
+        const split = splitCellRef(item.ref);
+        // A whole sheet is its name alone.
+        return split ? t('chat_file_viewer.chip_cells', '{sheet} · {range}', { sheet: split[0], range: split[1] }) : item.ref;
     }
     if (PAGE_ROLES.has(item.role)) return pageItemLabel(item, t);
     if (item.role === 'slide') return t('chat_file_viewer.chip_slide', 'Slide {slide}', { slide: item.slide });
@@ -85,7 +89,7 @@ export interface Chip {
 function collapsedLabel(items: readonly SelectedItem[], t: T): string {
     const count = items.length;
     const places = items.map((i) => i.slide).filter((n) => n > 0);
-    if (!places.length || items.some((i) => i.role === 'cells')) return t('chat_file_viewer.chip_many_plain', '{count} items', { count });
+    if (!places.length || items.some((i) => CELL_ROLES.has(i.role))) return t('chat_file_viewer.chip_many_plain', '{count} items', { count });
     const from = Math.min(...places);
     const to = Math.max(...places);
     if (items.every((i) => PAGE_ROLES.has(i.role))) {
