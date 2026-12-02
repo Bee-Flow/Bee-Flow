@@ -7,7 +7,7 @@ import { finishPermissionDenied, finishStreamEnd, finishWithError, httpTurnError
 import type { UseChatEngineOptions } from './useChatEngine/options';
 import { buildTurnRequest } from './useChatEngine/turnRequest';
 import { noteServerClock, openTurn, TAB_QUESTION, turnTarget } from './useChatEngine/turnStart';
-import { readTurnStream } from './useChatEngine/turnStream';
+import { closeTurn, readTurnStream } from './useChatEngine/turnStream';
 import useTurnOwner from './useChatEngine/turnOwner';
 import type { ChatMessage, SseDispatchIds, SseEventData } from './useChatEngine/types';
 import useTranslation from './useTranslation';
@@ -335,7 +335,7 @@ export default function useChatEngine({
             releaseStream(streamKey, controller);
             // Drop the flusher reference (guard against a newer concurrent stream
             // having replaced it) so stopGenerating can't act on a dead stream.
-            turn.flusher.cancel();
+            closeTurn(turn);
             if (activeFlusherRef.current === turn.flusher) activeFlusherRef.current = null;
         }
         // Deliberately NOT in deps: `messages` (read via messagesRef), `handleSSEEvent`

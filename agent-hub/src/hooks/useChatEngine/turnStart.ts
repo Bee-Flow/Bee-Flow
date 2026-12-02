@@ -117,6 +117,7 @@ export function openTurn({ text, attachments, isHidden, isDirectMode, keeper, pr
         producedWork: false,
         sawDone: false,
         keeper,
+        answered: keeper?.answering?.(),
         conversationId,
         startedAt: new Date(turnStartMs - MEMORY_SINCE_SLACK_MS).toISOString(),
     };
