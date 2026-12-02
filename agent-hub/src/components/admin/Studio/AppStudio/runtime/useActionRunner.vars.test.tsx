@@ -64,7 +64,7 @@ describe('useActionRunner — lifted vars', () => {
     it('sequences START from hook vars: setVar feeds a later server-step body', async () => {
         asMock(authFetch).mockResolvedValue(resp(200, { ok: true, result: { id: 'rec_1' } }));
         const definition = def({
-            seq: { kind: 'sequence', steps: [{ kind: 'create_record', tableId: 't', values: {} }] },
+            seq: { kind: 'sequence', steps: [{ kind: 'create_record', tableId: 't', values: { p: { kind: 'formula', expr: 'vars.priority' } } }] },
         });
         const { result } = renderHook(() => useActionRunner('app1', stub<Parameters<typeof useActionRunner>[1]>(definition), {}));
 

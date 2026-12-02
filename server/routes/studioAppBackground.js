@@ -41,7 +41,7 @@ const { HttpError } = require('../core/http/errors');
 const backgroundRun = () => require('../appStudio/backgroundRun.mts');
 
 /**
- * The scope roots a start or a step carries (bounded by the 64KB body guard).
+ * The scope roots a start or a step carries (bounded by the action body limit, appStudio/runBodyLimit.mts).
  * The form values go without the fields the viewer's role does not see (studioAppRunGate).
  * @param {import('express').Request} req
  * @param {{ def: RunDef | null, actionId: string, role: string | null }} gate

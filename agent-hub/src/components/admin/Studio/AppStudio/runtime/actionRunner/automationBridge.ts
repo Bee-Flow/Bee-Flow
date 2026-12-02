@@ -10,6 +10,7 @@ import {
 } from './core';
 import type { RunOpts, RunnableAction } from './core';
 import type { RunnerContext } from './runnerContext';
+import { bodyTooLargeText } from './bodyTooLarge';
 
 type RunBody = Record<string, unknown> | null;
 
@@ -43,7 +44,7 @@ async function settleRunResponse(ctx: RunnerContext, res: Response, initial: Run
         if (accepted === 'pending') return 'pending';
         body = accepted;
     } else if (!res.ok) {
-        throw new Error(errorTextOf(body, tr('studio_apps_runtime.actions.failed_status', 'The action failed ({status})', { status: res.status })));
+        throw new Error(bodyTooLargeText(body, tr, ctx.draft) || errorTextOf(body, tr('studio_apps_runtime.actions.failed_status', 'The action failed ({status})', { status: res.status })));
     }
     if (body?.status === 'error') {
         throw new Error((body?.error as string) || tr('studio_apps_runtime.actions.failed', 'The action failed.'));

@@ -593,7 +593,8 @@ test('the validation types in the catalog are the ones the tool surface declares
 // 2026-11-10, the prompt diet (reset once, by its one writer): rare material on request, the
 // statements MAP 6.4 lists said one way, nested list shapes shown — 44_990 chars.
 // 2026-11-25, typed array items in AI output schemas — 45_288 chars.
-const FULL_CATALOG_SHA256_BEFORE_REFACTOR = 'a1ba8f6be8b4ee1f5f2e47665c645ef16a6da4cca6f1fb84e866814af8adff2c';
+// 2026-12-02, variables: a server step carries the ones it reads, long lists live in tables — 45_542 chars.
+const FULL_CATALOG_SHA256_BEFORE_REFACTOR = '25b5cdbe6710d1fe29aabeed41eec5de889c9e7e3dcb4365f488c89ebc0f970f';
 
 test('renderCatalogText is byte-identical after the section refactor (stored digest)', () => {
     const text = renderCatalogText();

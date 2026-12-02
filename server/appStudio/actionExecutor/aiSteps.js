@@ -390,9 +390,9 @@ async function aiExtractStep(app, model, step, ctx) {
         unmatched = out.unmatched;
         replaced = out.replaced;
     }
-    // `summary` keeps the rows out of the step body. A 163-line purchase order
-    // that also WRITES its rows would otherwise ship them back as well and trip
-    // the 64KB body cap — the same reason file_intake grew this knob first.
+    // `summary` keeps the rows out of the step result. A 163-line purchase order that also
+    // WRITES its rows would otherwise ship them back as well, into every later step that
+    // reads the result (appStudio/runBodyLimit.mts) — the same reason file_intake has this knob.
     const summary = step.resultDetail === 'summary';
     const notes = notesWith(report.notes, tierNote);
     return {
