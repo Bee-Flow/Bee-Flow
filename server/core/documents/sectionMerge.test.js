@@ -66,6 +66,18 @@ test('a section deleted on one side and edited on the other is a conflict', () =
     assert.strictEqual(r.conflicts, 1);
 });
 
+test('a colleague\'s change to a section\'s own tag, while I edit inside it, is kept and counts as theirs', () => {
+    const base = '<section data-doc-section="a"><p>x</p><p>y</p></section><p>z</p>';
+    const mine = '<section data-doc-section="a"><p>x mine</p><p>y</p></section><p>z</p>';
+    const theirs = '<section data-doc-section="a" class="wide"><p>x</p><p>y</p></section><p>z</p>';
+    const r = mergeBodies(base, mine, theirs);
+    assert.strictEqual(r.conflicts, 0);
+    assert.strictEqual(r.html, '<section data-doc-section="a" class="wide"><p>x mine</p><p>y</p></section><p>z</p>');
+    assert.deepStrictEqual(r.fromOthers, ['a']);
+    // Putting a section's contents into the frame does not change its tag: the frame cannot show this.
+    assert.strictEqual(r.othersOutsideSections, true);
+});
+
 test('a body without sections merges by paragraph, and reports changes outside sections', () => {
     const r = mergeBodies('<p>1</p><p>2</p><p>3</p>', '<p>1x</p><p>2</p><p>3</p>', '<p>1</p><p>2</p><p>3y</p>');
     assert.strictEqual(r.conflicts, 0);
