@@ -233,9 +233,7 @@ export async function makePlan(input: MakeInput, deps: PlannerDeps = plannerDeps
 
     const steps = planViewOf(draft.def, deps.lookups).steps;
     if (steps.length === 0) {
-        const reason = plainReason(loop.summary);
-        if (loop.summary && !reason) log.info(`[CoworkPlanner] ${item.id}: no plan; the model's answer was not a reason to show`);
-        throw new HttpError(422, 'cowork_planner_empty', reason ? `No plan could be made for this brief. ${reason}` : 'No plan could be made for this brief. Try describing the work step by step.');
+        throw emptyPlanError(item.id, loop.summary);
     }
     input.onProgress?.({ phase: 'saving' });
     const automationId = await storeAsPlan(item, draft, deps, input);
@@ -252,6 +250,13 @@ function plainReason(summary: string | null | undefined): string | null {
     const text = (summary ?? '').trim();
     if (!text || text.length > 300 || /[{}<>`\[\]]|\bdt_|\n\s*\n/.test(text)) return null;
     return text;
+}
+
+/** No plan came out: the model's reason when a person can read it; raw output only goes to the log. */
+function emptyPlanError(itemId: string, summary: string | null | undefined) {
+    const reason = plainReason(summary);
+    if (summary && !reason) log.info(`[CoworkPlanner] ${itemId}: no plan; the model's answer was not a reason to show`);
+    return new HttpError(422, 'cowork_planner_empty', reason ? `No plan could be made for this brief. ${reason}` : 'No plan could be made for this brief. Try describing the work step by step.');
 }
 
 /**

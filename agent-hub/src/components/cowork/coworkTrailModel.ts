@@ -82,21 +82,29 @@ export function changedWords(changed: string[], t: TranslateFn): string {
     return words.length > 0 ? words.join(', ') : t('cowork_trail.part.something', 'something');
 }
 
-/** One entry as a sentence. */
-export function trailLine(entry: TrailEntry, t: TranslateFn): string {
-    const who = entry.byCowork ? t('cowork_trail.cowork', 'Cowork') : entry.byYou ? t('cowork_trail.you', 'You') : t('cowork_trail.someone', 'Someone else');
-    const fallback = ACTION_FALLBACK[entry.action] ?? entry.action.replace(/^cowork\./, '').replaceAll('_', ' ');
-    const state = entry.values.isActive === false ? t('cowork_trail.off', 'off') : t('cowork_trail.on', 'on');
-    const level = typeof entry.values.level === 'string' ? t(`cowork_trail.asks.${entry.values.level}`, LEVEL_FALLBACK[entry.values.level] ?? entry.values.level) : '';
+/** The entries that read as one act whatever fields they carry; null for the rest. */
+function actLine(entry: TrailEntry, t: TranslateFn): string | null {
     // A switch recorded without where it ended (the request that flips it carries no state): say so, rather than "on" for a pause.
-    if (entry.action === 'cowork.toggled' && typeof entry.values.isActive !== 'boolean') return `${who} ${t('cowork_trail.did.toggled_either', 'paused or resumed it')}`;
+    if (entry.action === 'cowork.toggled' && typeof entry.values.isActive !== 'boolean') return t('cowork_trail.did.toggled_either', 'paused or resumed it');
+    // Bringing an earlier version back is an approval of a new one: the trail says which came back.
     if (entry.action === 'cowork.plan_approved' && typeof entry.values.restoredFrom === 'number') {
-        return `${who} ${t('cowork_trail.did.plan_restored', 'brought back the steps of version {version}', { version: entry.values.restoredFrom })}`;
+        return t('cowork_trail.did.plan_restored', 'brought back the steps of version {version}', { version: entry.values.restoredFrom });
     }
     // Pausing and resuming are saved as a change of "is it on": one act, said one way wherever it was done.
     if (entry.action === 'cowork.updated' && entry.changed.length === 1 && entry.changed[0] === 'isActive' && typeof entry.values.isActive === 'boolean') {
-        return `${who} ${entry.values.isActive ? t('cowork_task.changes.resumed', 'resumed it') : t('cowork_task.changes.paused', 'paused it')}`;
+        return entry.values.isActive ? t('cowork_task.changes.resumed', 'resumed it') : t('cowork_task.changes.paused', 'paused it');
     }
+    return null;
+}
+
+/** One entry as a sentence. */
+export function trailLine(entry: TrailEntry, t: TranslateFn): string {
+    const who = entry.byCowork ? t('cowork_trail.cowork', 'Cowork') : entry.byYou ? t('cowork_trail.you', 'You') : t('cowork_trail.someone', 'Someone else');
+    const act = actLine(entry, t);
+    if (act) return `${who} ${act}`;
+    const fallback = ACTION_FALLBACK[entry.action] ?? entry.action.replace(/^cowork\./, '').replaceAll('_', ' ');
+    const state = entry.values.isActive === false ? t('cowork_trail.off', 'off') : t('cowork_trail.on', 'on');
+    const level = typeof entry.values.level === 'string' ? t(`cowork_trail.asks.${entry.values.level}`, LEVEL_FALLBACK[entry.values.level] ?? entry.values.level) : '';
     const what = t(`cowork_trail.did.${entry.action.replace(/^cowork\./, '')}`, fallback, { what: changedWords(entry.changed, t), state, level });
     return `${who} ${what}`;
 }
