@@ -118,10 +118,6 @@ async function prepareToolLoop(turn, { notebookspaceContent, armInterruptedTurnH
     turn.onSkillsActivated = /** @param {string[]} justActivatedIds */ (justActivatedIds) => onSkillsActivated(turn, justActivatedIds);
 
     addTokenPreservationAddendum(turn);
-    // Image on: said again beside the person's message (usecases/ai/directChat/imageSwitchReminder.mts), when the tool is there to call.
-    if (turn.directChatTools.some(t => (t.function?.name || t.name) === 'generate_image')) {
-        require('../../../usecases/ai/directChat/imageSwitchReminder.mts').remindImageOn(turn.messages, turn.createImage);
-    }
 
     // Streamed text passes through the PII un-tokeniser before it reaches
     // the user; see ./streamCallbacks.js.

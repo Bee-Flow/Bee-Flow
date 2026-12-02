@@ -61,6 +61,41 @@ test('chaining sends ONLY the last user message — hydrated history is dropped'
     assert.strictEqual(result.responseId, 'resp_new');
 });
 
+test('chaining sends the per-turn system block that sits before the last user message, not the system prompt', async () => {
+    const provider = new OpenAIProvider();
+    const captured = {};
+    provider.createClient = () => fakeClient(captured);
+
+    await provider.chat('k', null, REASONING_MODEL, [
+        { role: 'system', content: 'STABLE-PROMPT' },
+        { role: 'user', content: 'draw a beehive' },
+        { role: 'assistant', content: 'Tip: switch Image on.' },
+        { role: 'system', content: 'Now: 12:00 IMAGE-IS-ON-FOR-THIS-MESSAGE' },
+        { role: 'user', content: 'draw a beehive again' },
+    ], { previousResponseId: 'resp_prev' });
+
+    const input = captured.params.input;
+    assert.strictEqual(input.length, 2);
+    assert.strictEqual(input[0].role, 'developer');
+    assert.ok(JSON.stringify(input[0]).includes('IMAGE-IS-ON-FOR-THIS-MESSAGE'), 'the block of this turn is transmitted');
+    assert.strictEqual(input[1].role, 'user');
+    const flat = JSON.stringify(input);
+    assert.ok(!flat.includes('STABLE-PROMPT'), 'the system prompt is not sent again');
+    assert.ok(!flat.includes('Tip: switch Image on.'), 'earlier turns are not sent again');
+});
+
+test('chaining with only a system prompt before the user message sends the user message alone', async () => {
+    const provider = new OpenAIProvider();
+    const captured = {};
+    provider.createClient = () => fakeClient(captured);
+    await provider.chat('k', null, REASONING_MODEL, [
+        { role: 'system', content: 'STABLE-PROMPT' },
+        { role: 'user', content: 'hello' },
+    ], { previousResponseId: 'resp_prev' });
+    assert.strictEqual(captured.params.input.length, 1);
+    assert.ok(!JSON.stringify(captured.params.input).includes('STABLE-PROMPT'));
+});
+
 test('without previousResponseId the full hydrated history is transmitted', async () => {
     const provider = new OpenAIProvider();
     const captured = {};

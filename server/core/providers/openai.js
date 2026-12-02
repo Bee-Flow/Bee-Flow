@@ -369,7 +369,12 @@ class OpenAIProvider extends BaseProvider {
             // AND any tool results that followed it. Sending only the user
             // message drops the tool output the model is waiting for.
             const lastUserIdx = messages.map(m => m.role).lastIndexOf('user');
-            const newMessages = lastUserIdx >= 0 ? messages.slice(lastUserIdx) : messages;
+            // The per-turn system block sits right before that message (the time, the switches the person set for
+            // this message, what was remembered). It goes along: the stored response only knows the block of the
+            // turn it was made in. The system prompt at index 0 stays out; the stored response holds it.
+            let from = lastUserIdx;
+            while (from > 1 && messages[from - 1]?.role === 'system') from -= 1;
+            const newMessages = lastUserIdx >= 0 ? messages.slice(from) : messages;
             // A chained request carries no stable prefix of its own — the cached
             // prefix lives in the stored response.
             params.input = this.toResponsesInput(newMessages, { cacheBreakpoint: false });
