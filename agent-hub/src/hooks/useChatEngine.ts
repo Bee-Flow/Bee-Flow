@@ -276,6 +276,7 @@ export default function useChatEngine({
             setMessages,
         });
         activeFlusherRef.current = turn.flusher;
+        const answered = turn.keeper?.answering?.();
         const endDeps: TurnEndDeps = {
             setMessages,
             setIsLoading,
@@ -333,6 +334,7 @@ export default function useChatEngine({
             if (abortControllerRef.current === controller) abortControllerRef.current = null;
             // The stream is over (success, error or abort): it no longer needs to survive an unmount.
             releaseStream(streamKey, controller);
+            answered?.();
             // Drop the flusher reference (guard against a newer concurrent stream
             // having replaced it) so stopGenerating can't act on a dead stream.
             turn.flusher.cancel();
