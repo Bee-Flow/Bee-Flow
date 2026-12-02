@@ -79,6 +79,7 @@ export function defaultOfficeToolDeps(): OfficeToolDeps {
         readImageFacts: (bytes, options) => exif.readImageFacts(bytes, options),
         setPdfProperties: (bytes, args) => pdf.setPdfProperties(bytes, args),
         removePdfPersonalInfo: (bytes) => pdf.removePdfPersonalInfo(bytes),
+        pdfLayout: async (bytes) => String(await (await import('../core/documents/pagePictures/job.mts')).runPagePicturesJob('pages.layout', bytes)),
         storage: nodeRequire('../stores/storageStore') as OfficeStorage,
         scan: (bytes) => (nodeRequire('../middleware/uploadGuard') as { scanBuffer: OfficeToolDeps['scan'] }).scanBuffer(bytes),
         limits,

@@ -10,7 +10,8 @@
  *     with their refs, so a later turn can put one into a file.
  *   - `collapseEarlierOfficeReads`: after office_edit stored a new version, the
  *     office_inspect results of that file earlier in the same turn become a
- *     one-line note (they describe the version before).
+ *     one-line note (they describe the version before); so do its page pictures
+ *     (pagePictures/promptPictures.mts).
  *   - `historyStub`: the one line that stands where a file was attached.
  *   - `collapseEarlierFileReads`: an earlier read_file / view_image result in
  *     a stored agent history becomes a short note (direct chat never replays
@@ -24,6 +25,7 @@
 import { createRequire } from 'node:module';
 import { latestFiles, type ChatFile, type ImagePart, READ_FILE_TOOL_NAME, VIEW_IMAGE_TOOL_NAME, LEGACY_READ_TOOL_NAME } from './chatFiles.mts';
 import { OFFICE_EDIT_TOOL_NAME, OFFICE_INSPECT_TOOL_NAME } from './officeFileRef.mts';
+import { collapseEarlierPagePictures } from './pagePictures/promptPictures.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -242,7 +244,7 @@ export function collapseAfterOfficeEdits(messages: unknown[], results: ReadonlyA
     for (const r of results) {
         const card = r._toolName === OFFICE_EDIT_TOOL_NAME && r._toolResult && typeof r._toolResult === 'object' ? (r._toolResult as { file?: { officeOf?: { name?: unknown } } }).file : undefined;
         const name = card?.officeOf?.name;
-        if (typeof name === 'string' && name) collapsed += collapseEarlierOfficeReads(messages, name);
+        if (typeof name === 'string' && name) collapsed += collapseEarlierOfficeReads(messages, name) + collapseEarlierPagePictures(messages, name);
     }
     return collapsed;
 }
