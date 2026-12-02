@@ -92,6 +92,16 @@ describe('GeneratedFiles', () => {
         });
         const files = (...v: number[]) => v.map((n) => stored('Brief-netjes.docx', n));
 
+        it('a stored answer that kept a show_file card draws no card for it, and nothing at all when that is its only card', () => {
+            const shown = { ...stored('Brief-netjes.docx', 3), source: 'show_file' };
+            const { container, unmount } = render(<GeneratedFiles msg={partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: [shown] })} />);
+            expect(container.querySelector('[data-testid="generated-files"]')).toBeNull();
+            unmount();
+            render(<GeneratedFiles msg={partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: [...files(2), shown] })} />);
+            expect(screen.getAllByText('Brief-netjes.docx')).toHaveLength(1);
+            expect(screen.queryByText(/Version 3/)).toBeNull();
+        });
+
         it('shows the newest version once, with its version and how many changes went into it', () => {
             render(<GeneratedFiles msg={partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: files(2, 3, 4, 5) })} />);
             expect(screen.getAllByText('Brief-netjes.docx')).toHaveLength(1);

@@ -18,6 +18,12 @@ describe('groupFileCards', () => {
         const groups = groupFileCards([card('a.docx', 2), card('b.xlsx', 2), card('a.docx', 3)]);
         expect(groups.map((g) => [g.file.name, g.file.officeOf?.version, g.versions])).toEqual([['a.docx', 3, 2], ['b.xlsx', 2, 1]]);
     });
+    it('draws no card for a show_file card: it only opened a version that is already there', () => {
+        const shown = card('Brief.docx', 2, { source: 'show_file' });
+        expect(groupFileCards([shown])).toEqual([]);
+        const groups = groupFileCards([card('Brief.docx', 2), card('Brief.docx', 3, { source: 'show_file' })]);
+        expect(groups.map((g) => [g.file.officeOf?.version, g.versions])).toEqual([[2, 1]]);
+    });
     it('treats names that differ in case as one file', () => {
         expect(groupFileCards([card('Brief.docx', 2), card('brief.DOCX', 3)])).toHaveLength(1);
     });

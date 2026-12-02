@@ -3,6 +3,7 @@
  * several times in a turn leaves a card per change in the message; the person wants the file once, as it ended up,
  * and the number of changes that went into it says why the version jumped (3 → 5).
  */
+import { isShowFileCard } from '@/hooks/useChatEngine/sse/showFile';
 import { fileVersionsOf } from '../sideFile/fileVersions';
 import type { GeneratedFile } from './FileCard';
 
@@ -18,11 +19,11 @@ const identityOf = (f: GeneratedFile): string => (f.documentId ? `doc:${f.docume
 
 const versionOf = (f: GeneratedFile): number => (typeof f.officeOf?.version === 'number' ? f.officeOf.version : -1);
 
-/** The cards grouped by file, in the order each file first appears, each showing its newest card. */
+/** The cards grouped by file, in the order each file first appears, each showing its newest card; a show_file card is none. */
 export function groupFileCards(files: readonly GeneratedFile[]): FileCardGroup[] {
     const groups = new Map<string, { file: GeneratedFile; seen: Set<number>; count: number }>();
     for (const f of files) {
-        if (!f) continue;
+        if (!f || isShowFileCard(f)) continue;
         const key = identityOf(f);
         const group = groups.get(key);
         if (!group) { groups.set(key, { file: f, seen: new Set([versionOf(f)]), count: 1 }); continue; }
