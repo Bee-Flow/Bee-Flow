@@ -14,7 +14,9 @@
  * several paragraphs covers each of them. Several matches: the ones whose place in the body falls on
  * or next to the quote's page, else the first with a note. No match: whole lines of the quote are
  * tried (a list number or bullet in front of a line is dropped); still none leaves `refs` empty, and
- * the caller passes the quote on as an area of that page.
+ * the caller passes the quote on as an area of that page. A hyphen at the end of a line is the
+ * page's hyphenation, not the document's text: when the quote as it is matches nothing, it is
+ * tried again without those hyphens ("Arbeids-" + "ongeschiktheids-" → "Arbeidsongeschiktheids").
  *
  * Paragraph refs are "p:<id>" with the id of ../ooxml/docx/model.mts.
  */
@@ -111,29 +113,52 @@ function pickMatches(index: Indexed, starts: number[], q: QuoteInput, pageCount:
     return { starts: [starts[0] as number], note: `This text appears ${starts.length} times; the first is used.` };
 }
 
-/** The lines of a quote worth matching on their own, each also without a leading list mark. */
+const LINE_END_HYPHENS = ['-', '\u2010', '\u2011'];
+
+/** A line without the hyphen the page put at its end when it broke a word there (null when it has none). */
+function unhyphenated(line: string): string | null {
+    const trimmed = line.trimEnd();
+    const last = trimmed.slice(-1);
+    return trimmed.length > 1 && LINE_END_HYPHENS.includes(last) ? trimmed.slice(0, -1) : null;
+}
+
+/** The quote with every line-end hyphen dropped, or null when no line ends in one. */
+function withoutLineEndHyphens(quote: string): string | null {
+    const lines = quote.split('\n');
+    const cut = lines.map((l) => unhyphenated(l));
+    return cut.some((c) => c !== null) ? lines.map((l, i) => cut[i] ?? l).join('\n') : null;
+}
+
+/** The lines of a quote worth matching on their own, each also without a leading list mark or a line-end hyphen. */
 function lineCandidates(quote: string): string[] {
     const out: string[] = [];
     for (const line of quote.split('\n')) {
         const trimmed = line.trim();
         if (!trimmed) continue;
         out.push(trimmed);
+        const cut = unhyphenated(trimmed);
+        if (cut) out.push(cut);
         const space = trimmed.indexOf(' ');
         if (space > 0 && space <= 4) out.push(trimmed.slice(space + 1));
     }
     return out;
 }
 
+/** The match of the whole quote (folded), or null. */
+function wholeMatch(index: Indexed, quote: string, q: QuoteInput, pageCount: number | undefined): QuoteMatch | null {
+    const whole = fold(quote);
+    if (whole.length < MIN_FOLDED) return null;
+    const found = allIndexes(index.text, whole);
+    if (!found.length) return null;
+    const picked = pickMatches(index, found, q, pageCount);
+    const refs = [...new Set(picked.starts.flatMap((s) => refsAt(index, s, whole.length)))];
+    return picked.note ? { page: q.page, refs, note: picked.note } : { page: q.page, refs };
+}
+
 function matchOne(index: Indexed, q: QuoteInput, pageCount: number | undefined): QuoteMatch {
-    const whole = fold(q.quote);
-    if (whole.length >= MIN_FOLDED) {
-        const found = allIndexes(index.text, whole);
-        if (found.length) {
-            const picked = pickMatches(index, found, q, pageCount);
-            const refs = [...new Set(picked.starts.flatMap((s) => refsAt(index, s, whole.length)))];
-            return picked.note ? { page: q.page, refs, note: picked.note } : { page: q.page, refs };
-        }
-    }
+    const joined = withoutLineEndHyphens(q.quote);
+    const whole = wholeMatch(index, q.quote, q, pageCount) ?? (joined === null ? null : wholeMatch(index, joined, q, pageCount));
+    if (whole) return whole;
     const refs = new Set<string>();
     for (const line of lineCandidates(q.quote)) {
         const folded = fold(line);
