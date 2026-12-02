@@ -393,7 +393,7 @@ describe('Sidebar — More', () => {
         expect(storeMock.data.sidebar_more_pins).toBe('["meetings"]');
     });
 
-    it('Approvals light Cowork, or their own row once kept', () => {
+    it('Approvals light More, or their own row once kept, and never Cowork', () => {
         fetchMock.answers['/api/automation/approvals/facets'] = { facets: { status: { approved: 1 } } };
         storeMock.data.sidebar_has_approvals = '1';
         const member = memberProps({
@@ -401,11 +401,13 @@ describe('Sidebar — More', () => {
             currentPage: 'studio', studioRoute: { section: 'approvals' },
         });
         const { unmount } = renderSidebar(member);
-        expect(screen.getByTestId('nav-cowork')).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByTestId('nav-more')).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByTestId('nav-cowork')).not.toHaveAttribute('aria-current');
         unmount();
         storeMock.data.sidebar_more_pins = '["approvals"]';
         renderSidebar(member);
         expect(screen.getByTestId('nav-approvals')).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByTestId('nav-more')).not.toHaveAttribute('aria-current');
         expect(screen.getByTestId('nav-cowork')).not.toHaveAttribute('aria-current');
     });
 

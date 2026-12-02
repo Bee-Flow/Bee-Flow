@@ -70,12 +70,12 @@ export function useSidebarAccess({ user, isMobile, currentPage, hasPermissionPro
     const studioSections = studioNavSections([...STUDIO_APPS, ...data.runtimeStudioApps], gateCtx);
     const canSeeStudio = studioSurface && canSeeStudioFor({ user, sections: studioSections });
 
-    const { access: more, pendingApprovalCount } = useMoreAccess({ user, hasPermission, isMobile, currentPage });
+    const { access: more } = useMoreAccess({ user, hasPermission, isMobile, currentPage });
 
     return {
         hasLicenseFeature, deploymentMode, hasPermission, canUseCapability,
         studioSections, canSeeStudio, data,
-        /** What of More this person has, and how many approvals wait for them. */
-        more, pendingApprovalCount,
+        /** What of More this person has. */
+        more,
     };
 }

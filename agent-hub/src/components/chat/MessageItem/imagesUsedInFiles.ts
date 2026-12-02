@@ -62,11 +62,24 @@ function namesOf(img: GeneratedImage): string[] {
 
 const historyOf = (msg: TurnMessage): Record<string, unknown>[] => (Array.isArray(msg.toolHistory) ? msg.toolHistory.filter(isObject) : []);
 
-/** The images a crop was cut from, for the crops among `used`: [output file name, source name] per crop. */
+/**
+ * The images a crop was cut from: [output file name, source name] per crop. A crop that names no source (the
+ * tool then takes the only image there is) was cut from the image made last before it.
+ */
 function cropSources(msg: TurnMessage): Array<[string, string]> {
-    return historyOf(msg)
-        .filter((e) => e.name === CROP && typeof e.filename === 'string' && isObject(e.args) && typeof e.args.image === 'string')
-        .map((e) => [normalised(e.filename as string), normalised((e.args as Record<string, unknown>).image as string)]);
+    const pairs: Array<[string, string]> = [];
+    let lastMade: string | null = null;
+    for (const e of historyOf(msg)) {
+        const filename = typeof e.filename === 'string' ? normalised(e.filename) : null;
+        if (e.name !== CROP) {
+            if (e.name === 'generate_image' && filename) lastMade = filename;
+            continue;
+        }
+        const named = isObject(e.args) && typeof e.args.image === 'string' ? normalised(e.args.image) : null;
+        const source = named || lastMade;
+        if (filename && source) pairs.push([filename, source]);
+    }
+    return pairs;
 }
 
 /** Mark as used every image a used crop was cut from (a crop of a crop as well). */

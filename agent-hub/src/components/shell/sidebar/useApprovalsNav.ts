@@ -3,9 +3,9 @@ import { useApprovalsNavQuery } from '@/api/queries/shellReads';
 import { readNavHas, writeNavHas } from './sidebarTokens';
 
 /**
- * State for the Approvals entry of the Studio rail (the sidebar itself has no
+ * State for the Approvals entry of More (the sidebar itself has no
  * Approvals row: what waits is in the Cowork count and in the bell): how many
- * decisions are waiting on this person (the badge), and whether the entry
+ * decisions are waiting on this person, and whether the entry
  * belongs in the menu at all.
  *
  * `pendingCount` is the personal queue, unchanged - the badge has always meant

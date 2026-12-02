@@ -9,6 +9,9 @@ this invoice, send this quote, publish this page, grant this access. Bee Flow tu
 that into a durable, auditable record: who was asked, who decided, when, why, and
 what they were looking at when they did.
 
+Open it from **More → Approvals** (pin it there to keep it in the menu). It is a page
+for deciding, not for building, so it opens with the Chat menu around it, not Studio's.
+
 URL: `/app/studio/approvals` · every approval also has its own page at
 `/app/studio/approvals/:id`, which is where a notification takes you.
 

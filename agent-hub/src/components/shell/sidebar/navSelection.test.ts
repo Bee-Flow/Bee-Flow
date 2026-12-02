@@ -20,9 +20,8 @@ describe('which sidebar place is selected', () => {
         expect(selectedPlace({ ...home, currentPage: 'apps' })).toBeNull();
     });
 
-    it('Approvals selects Cowork, where what waits for a decision is listed', () => {
-        expect(selectedPlace({ ...home, currentPage: 'studio', studioRoute: { section: 'approvals' } })).toBe('cowork');
-        expect(selectedPlace({ ...home, currentPage: 'studio', studioRoute: { section: 'agents' } })).toBeNull();
+    it('Approvals is a place under More: it selects none of the places', () => {
+        expect(selectedPlace({ ...home, currentPage: 'studio' })).toBeNull();
     });
 
     it('the Agents page selects Agents', () => {

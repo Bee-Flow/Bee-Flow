@@ -67,7 +67,7 @@ export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, profileR
  * altogether). `slots`: the account for its foot.
  *
  * On /app/studio* the panel is Studio's own (H1). Three conditions, each load-bearing:
- *   usesStudioRail(page, section) — the page IS Studio (the Approvals slice included: the panel lists it).
+ *   usesStudioRail(page, section) — the page IS Studio (the Approvals slice is not: it is a place under More).
  *   !isMobile — a phone keeps the ordinary panel (canSeeStudio is false there anyway).
  *   canSeeStudio — someone who never had Studio does not get its panel either; a deep link to a section they may
  *     open still renders it, with the panel they know beside it.
@@ -84,10 +84,6 @@ export function studioPanel(p: ResolvedSidebarProps, s: SidebarState, slots: { f
             onNavigate={p.onNavigate}
             // The pill and Ctrl+K open the one search the hub shows everywhere.
             onOpenSearch={p.onOpenSearch}
-            // Approvals is not a Studio section (hiddenFromNav), so it goes over as its own pair: the panel lists it
-            // for someone who is part of an approval, not for everyone who may browse the queue.
-            canBrowseApprovals={access.more.approvals}
-            pendingApprovalCount={access.pendingApprovalCount}
             // Start is a builder's dashboard; someone who has Studio for a section or two gets just those.
             showStart={isStudioBuilder(p.user)}
             onCollapse={p.isMobile ? p.onClose : p.toggleSidebar}
@@ -100,7 +96,7 @@ export function studioPanel(p: ResolvedSidebarProps, s: SidebarState, slots: { f
 /**
  * The nav rows, as data (sidebar/sidebarNav.tsx): the places (Agents, Cowork, Documents, Projects) and what this
  * person keeps of More. The same for everyone; exactly one is lit, or More (MoreMenu, which follows them). Approvals
- * are no place of their own: Cowork's count includes what waits there, and it is lit unless Approvals is kept.
+ * is a place under More: lit as its own row when kept, else as More. Cowork's count includes what waits there.
  */
 function sidebarNav(p: ResolvedSidebarProps, s: SidebarState): NavRowItem[] {
     const { kept, lit } = s.more;
