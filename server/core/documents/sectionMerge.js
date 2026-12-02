@@ -262,7 +262,7 @@ function mergeLevel(baseHtml, mineHtml, theirsHtml, depth, path, sectionLabel = 
  *
  * @param {Block} b
  * @param {Block} t
- * @param {any} shell  the tag the merge keeps
+ * @param {Block['node']} shell  the tag the merge keeps
  */
 function tagChangedByOthers(b, t, shell) {
     return shell === t.node && attrsOf(t.node) !== attrsOf(b.node);
