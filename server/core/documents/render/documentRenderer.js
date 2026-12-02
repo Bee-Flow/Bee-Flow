@@ -40,6 +40,7 @@
 
 const { sanitizeContentForExport, escapeHtml } = require('../../../templates/exportTemplate');
 const log = require('../../../telemetry/log');
+const { documentPageSize } = require('./pageSize.mts');
 const { AI_MARK_SUBJECT, AI_MARK_PRODUCER, markingText, markingFooterHtml, markingKeywords } = require('./documentMarking');
 const { deckThemeCss, slidesCss } = require('./deckThemeCss');
 const { buildSlidesHtml, deckToSlidesHtml, deckToPlainText, toHtml } = require('./deckHtml');
@@ -130,10 +131,12 @@ function buildPrintHtml(bodyHtml, { title = '', author = '', date = '', marking 
  * @param {DocxOptionsArgs} [param0]
  */
 function docxOptions({ title = '', marking = null, style = null } = {}) {
+    const pageSize = documentPageSize();
     const opts = {
         table: { row: { cantSplit: true } },
         footer: true,
         pageNumber: true,
+        pageSize: { width: pageSize.width, height: pageSize.height },
         // House style (core/documents/docxHouseStyle.js): margin, font,
         // fontSize, header/footer HTML. The marking keys below always win.
         ...(style && typeof style === 'object' ? style : {}),

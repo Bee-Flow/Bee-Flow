@@ -26,6 +26,7 @@
 
 const complianceStore = require('../stores/complianceStore');
 const { bestEffort } = require('../utils/bestEffort');
+const { realOrgName } = require('../utils/displayNames.mts');
 
 const MEMO_MS = Number(process.env.COMPLIANCE_MARKING_MEMO_MS) > 0 ? Number(process.env.COMPLIANCE_MARKING_MEMO_MS) : 60_000;
 const FOOTER_KEY = 'compliance.marking_footer';
@@ -47,10 +48,10 @@ async function _orgName(orgId) {
     try {
         const userStore = require('../stores/userStore');
         const org = typeof userStore.getOrganization === 'function' ? await userStore.getOrganization(orgId) : null;
-        const name = org && typeof org.name === 'string' ? org.name.trim() : '';
-        return name || String(orgId);
+        // An instance label is no organisation name: the marking then names nobody.
+        return realOrgName(org && org.name, orgId);
     } catch {
-        return String(orgId);
+        return '';
     }
 }
 
@@ -104,7 +105,10 @@ async function _context(orgId) {
  * @param {string} orgName
  */
 function _render(template, orgName) {
-    const text = String(template || '').replace(/\{\s*org\s*\}/g, orgName || '').replace(/\s+/g, ' ').trim();
+    let source = String(template || '');
+    // Without an organisation name the separator in front of it goes too.
+    if (!orgName) source = source.replace(/\s*[—–:,|·-]\s*\{\s*org\s*\}/g, '');
+    const text = source.replace(/\{\s*org\s*\}/g, orgName || '').replace(/\s+/g, ' ').trim();
     return text.slice(0, MAX_FOOTER);
 }
 

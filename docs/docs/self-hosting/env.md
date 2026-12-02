@@ -109,6 +109,12 @@ Each limit is in bytes, has a generous default, and `0` means no limit. They kee
 | `AUTOMATION_NC_MAIL_POLL_LIMIT` | `25` | Newest messages that poll reads per mailbox (at most 100). More new mail than this between two polls starts the automation for the newest ones only. |
 | `ATTACHMENT_MAX_BYTES` | `26214400` (25 MB) | Largest single attachment the Email Sender component adds, a file or a downloaded http(s) URL. Files come only from `ATTACHMENTS_DIR` (created when missing; default `beeflow-attachments` in the temp directory). |
 
+## Documents
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `DOCUMENT_PAGE_SIZE` | `A4` | Paper size of the Word and PDF documents the chat and automations write: `A4` (210 x 297 mm) or `Letter`. Any other value means A4. |
+
 ## Inbound and integration limits
 
 Optional; empty means the default.
