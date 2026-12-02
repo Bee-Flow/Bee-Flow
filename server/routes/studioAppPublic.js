@@ -132,25 +132,11 @@ const readDescriptorLimiter = perUserRateLimit({
     costFn: (/** @type {import('express').Request} */ req) => (Array.isArray(req.body && req.body.reads) ? req.body.reads.length : 1),
 });
 
-const MAX_BODY_BYTES = 64 * 1024;
-const jsonBody = express.json({ limit: MAX_BODY_BYTES });
+// The public page's body limit (appStudio/runBodyLimit.mts, STUDIO_APP_PUBLIC_RUN_BODY_BYTES, never
+// above the signed-in one). The guard measures what arrived: the app-level 20 MB parser runs first.
+const runBodyLimit = require('../appStudio/runBodyLimit.mts');
+const { jsonBody, guard: bodySizeGuard } = runBodyLimit.bodyLimit(runBodyLimit.publicRunBodyLimit);
 const guard = uploadGuard({ maxBytes: DATA_LIMITS.MAX_ATTACHMENT_BYTES });
-
-// A global bodyParser.json({limit:'20mb'}) runs in index.js before this router,
-// so a route-local limit would never fire — measure what actually arrived.
-/**
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
- */
-function bodySizeGuard(req, res, next) {
-    if (req.body && typeof req.body === 'object') {
-        let bytes = 0;
-        try { bytes = Buffer.byteLength(JSON.stringify(req.body), 'utf8'); } catch { bytes = MAX_BODY_BYTES + 1; }
-        if (bytes > MAX_BODY_BYTES) return res.status(413).json({ error: 'Request body too large (max 64KB)' });
-    }
-    next();
-}
 
 /**
  * No caching, no indexing — a public app URL is a credential.

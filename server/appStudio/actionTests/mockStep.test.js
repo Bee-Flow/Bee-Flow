@@ -88,7 +88,18 @@ test('checkMock: keys must be mockable walker paths of the action', () => {
     assert.match(bad._fixHint, /steps\[1\]\.steps\[0\] \(ai_generate\)/);
     const tooMany = Object.fromEntries(Array.from({ length: MAX_MOCKS + 1 }, (_, i) => [`k${i}`, 1]));
     assert.match(checkMock(tooMany, action).error, /at most 50/);
-    assert.match(checkMock({ 'steps[1].steps[0]': 'x'.repeat(70 * 1024) }, action).error, /larger than 64 KB/);
+    // A mock may be as large as what a click may send: 1 MB by default, STUDIO_APP_RUN_BODY_BYTES otherwise.
+    assert.equal(checkMock({ 'steps[1].steps[0]': 'x'.repeat(70 * 1024) }, action).error, undefined);
+    assert.match(checkMock({ 'steps[1].steps[0]': 'x'.repeat(1024 * 1024) }, action).error, /mock is 1 MB; at most 1 MB/);
+    const was = process.env.STUDIO_APP_RUN_BODY_BYTES;
+    try {
+        process.env.STUDIO_APP_RUN_BODY_BYTES = String(64 * 1024);
+        assert.match(checkMock({ 'steps[1].steps[0]': 'x'.repeat(70 * 1024) }, action).error, /mock is 70 KB; at most 64 KB/);
+        process.env.STUDIO_APP_RUN_BODY_BYTES = '0';
+        assert.equal(checkMock({ 'steps[1].steps[0]': 'x'.repeat(1024 * 1024) }, action).error, undefined);
+    } finally {
+        if (was === undefined) delete process.env.STUDIO_APP_RUN_BODY_BYTES; else process.env.STUDIO_APP_RUN_BODY_BYTES = was;
+    }
     assert.match(checkMock('x', action).error, /must be an object/);
 });
 

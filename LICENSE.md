@@ -15,6 +15,7 @@ The full text of that license is in [server/LICENSE.md](server/LICENSE.md) (iden
 | [nextcloud-connector/](nextcloud-connector/) | AGPL-3.0-or-later | Required by the Nextcloud App Store for ExApps. The connector is a separate program that communicates with `server/` over HTTP/JWT only — see [NOTICE.md](NOTICE.md) for the AGPL-isolation argument. |
 | [components/](components/) | Sustainable Use License v1.0 | n8n-compatible component nodes shipped by Bee Flow. |
 | [guard-service/](guard-service/), [classify-service/](classify-service/) | Sustainable Use License v1.0 | Optional Python sidecar services. |
+| [office-render/](office-render/) | Sustainable Use License v1.0 | Optional document converter sidecar (the wrapper; LibreOffice and the fonts in its image keep their own licences, see [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md)). |
 
 ## Plain English summary of the Sustainable Use License
 

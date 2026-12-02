@@ -3,7 +3,7 @@
     "roles": {
         "service": "ships to customers as a server-side image",
         "client": "ships to customers as an app the user runs",
-        "sidecar": "Python service next to the server",
+        "sidecar": "service next to the server (Python, or Node for the document converter)",
         "satellite": "separate artefact built from this repo (connector, SDK, components)",
         "tooling": "build, test or docs tooling that ships nowhere"
     },
@@ -62,6 +62,14 @@
             "lockfile": "none",
             "dependabot": "none",
             "reason": "vendored CommonJS port of decode-uri-component 0.5.1 (override for query-string 7 under expo-router 57); no dependencies; removed with the Expo SDK 58 upgrade"
+        },
+        {
+            "dir": "office-render",
+            "ecosystem": "npm",
+            "role": "sidecar",
+            "lockfile": "none",
+            "dependabot": "none",
+            "reason": "the document converter's wrapper has no npm dependencies (node: modules only); its base image moves with the docker entry of .github/dependabot.yml and its Debian packages with the dated OS upgrade of every build"
         },
         {
             "dir": "classify-service/eval",

@@ -115,6 +115,44 @@ Each limit is in bytes, has a generous default, and `0` means no limit. They kee
 |----------|---------|---------|
 | `DOCUMENT_PAGE_SIZE` | `A4` | Paper size of the Word and PDF documents the chat and automations write: `A4` (210 x 297 mm) or `Letter`. Any other value means A4. |
 
+### Office previews (the document converter)
+
+Previews of Word, Excel and PowerPoint files are PDFs made by the document converter, the
+`office-render` container of the `office` profile (LibreOffice without a screen). Without it a
+preview says that this server has no converter, and the file can still be downloaded. The server
+never waits for a conversion: the first request starts it and answers that it is on its way. Each
+PDF is stored once per file and converter version under the owner's own storage prefix
+(`users/<id>/previews/`).
+
+On the server:
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `OFFICE_RENDER_URL` | (none) | Base URL of the converter, e.g. `http://office-render:8400`. `./selfhost.sh` sets it only when the `office` profile runs. Empty = no converter. |
+| `OFFICE_RENDER_API_KEY` | `SERVICES_API_KEY` in the compose files | Sent as a bearer token to the converter; must match the converter's own `OFFICE_RENDER_API_KEY`. |
+| `OFFICE_PREVIEW_CONCURRENCY` | `2` | Conversions one server replica has in flight at once. |
+| `OFFICE_PREVIEW_QUEUE_MAX` | `20` | Conversions waiting on one replica; past that a preview answers "busy, try again shortly". `0` = none wait. |
+| `OFFICE_PREVIEW_PER_USER_MAX` | `3` | Conversions one person has queued or running at once. `0` = no cap. |
+| `OFFICE_PREVIEW_MAX_INPUT_BYTES` | `52428800` (50 MB) | Largest file sent for a preview. |
+| `OFFICE_PREVIEW_TIMEOUT_MS` | `120000` (2 min) | One request to the converter, its own queue included. |
+| `OFFICE_PREVIEW_TTL_DAYS` | `30` | Stored previews older than this are deleted once a day and made again on their next view. `0` = keep. |
+| `OFFICE_PREVIEW_FAILED_RETRY_MS` | `120000` (2 min) | A file the converter could not convert is not sent again for this long. |
+
+In the `office-render` container (the compose files pass these through):
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `OFFICE_RENDER_CONCURRENCY` | `1` | Conversions at once. Each is one office process of about 200-300 MB for ordinary files; raise `OFFICE_RENDER_MEM` with it. |
+| `OFFICE_RENDER_QUEUE_MAX` | `8` | Conversions waiting; the next one is answered `429`. `0` = none wait. |
+| `OFFICE_RENDER_TIMEOUT_MS` | `60000` | One conversion; past it the office process and everything it started is killed. |
+| `OFFICE_RENDER_MAX_INPUT_BYTES` | `52428800` (50 MB) | Largest file accepted. |
+| `OFFICE_RENDER_MAX_OUTPUT_BYTES` | `104857600` (100 MB) | Largest PDF handed back. |
+| `OFFICE_RENDER_NICE` | `10` | CPU priority of the office process (0-19; 0 = normal), so a conversion yields to the rest of the machine. |
+| `OFFICE_RENDER_API_KEY` | `SERVICES_API_KEY` in the compose files | When set, every conversion must carry it. |
+| `OFFICE_RENDER_MEM` | `1g` | Compose only: the container's memory limit. |
+| `OFFICE_RENDER_CPUS` | `1` | Compose only: the container's CPU limit. |
+| `OFFICE_RENDER_TMP_SIZE` | `512m` | Compose only: the size of the in-memory `/tmp` the job files live in. |
+
 ## Inbound and integration limits
 
 Optional; empty means the default.
@@ -122,6 +160,8 @@ Optional; empty means the default.
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `AUTOMATION_WEBHOOK_RPM_PER_SLUG` | `120` | Requests one automation webhook address takes per minute. `0` = unlimited. |
+| `STUDIO_APP_RUN_BODY_BYTES` | `1048576` (1 MB) | Largest request an App Studio action sends when someone signs in and clicks: a server step, a background start, a browse step. The app sends a step only the variables it reads; this bounds a long list kept in a variable, a large form field or a big row. A refusal names the part that is too big. The same limit applies to the scope and mocked answers of an MCP test run and a saved test. `0` = no limit of its own (the server's 20 MB JSON limit still applies). |
+| `STUDIO_APP_PUBLIC_RUN_BODY_BYTES` | `262144` (256 KB) | The same for a request of a public app page (no sign-in): a step or a data read. Never above `STUDIO_APP_RUN_BODY_BYTES`. `0` = the signed-in limit. |
 | `AUTOMATION_WEBHOOK_RPM_PER_IP` | `300` | Requests one sender address may send to automation webhooks per minute. `0` = unlimited. |
 | `AUTOMATION_EVENTS_RPM_PER_IP` | `600` | Provider event pushes (Nextcloud, Microsoft Graph, GitHub, Gmail) one address may send per minute. `0` = unlimited. |
 | `AUTOMATION_WEBHOOK_ROTATION_OVERLAP_SECONDS` | `3600` | How long the previous secret of an automation webhook still signs after its secret is rotated. `0` = it stops at once. |

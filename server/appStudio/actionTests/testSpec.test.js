@@ -58,9 +58,17 @@ test('expect: 1-50 items, a known path, a known op, a value unless unary, values
     assert.match(check(['nope']).error, /must be an object/);
 });
 
-test('the whole spec is capped at 128 KB', () => {
+test('the whole spec is capped at twice the action body limit plus 128 KB, and follows STUDIO_APP_RUN_BODY_BYTES', () => {
     const scope = { vars: { a: 'x'.repeat(60 * 1024) } };
     const mock = { 'steps[0]': { rows: [{ customer: 'y'.repeat(60 * 1024) }] } };
-    const expect = Array.from({ length: 5 }, () => ({ path: 'vars.who', op: 'is', value: 'z'.repeat(3 * 1024) }));
-    assert.match(normaliseTestSpec({ name: 't', scope, mock, expect }, ACTION, 'a').error, /larger than 128 KB/);
+    const expect = Array.from({ length: 40 }, () => ({ path: 'vars.who', op: 'is', value: 'z'.repeat(3500) }));
+    const was = process.env.STUDIO_APP_RUN_BODY_BYTES;
+    try {
+        process.env.STUDIO_APP_RUN_BODY_BYTES = String(64 * 1024);
+        assert.match(normaliseTestSpec({ name: 't', scope, mock, expect }, ACTION, 'a').error, /larger than 256 KB/);
+        delete process.env.STUDIO_APP_RUN_BODY_BYTES;
+        assert.equal(normaliseTestSpec({ name: 't', scope, mock, expect }, ACTION, 'a').error, undefined);
+    } finally {
+        if (was === undefined) delete process.env.STUDIO_APP_RUN_BODY_BYTES; else process.env.STUDIO_APP_RUN_BODY_BYTES = was;
+    }
 });

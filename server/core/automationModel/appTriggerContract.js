@@ -53,8 +53,8 @@ const APP_REF_NODE_ID_RE = /^(scr|sec|cmp|act)_[a-z0-9]{4,12}$/;
 
 const MAX_PARAMS = 50;
 const MAX_DESCRIPTION_LEN = 500;
-// Per-value caps. The route's 64KB body cap bounds the total; the per-value
-// cap exists to fail with a per-param message before the blunt 413.
+// Per-value caps. The route's body limit (STUDIO_APP_RUN_BODY_BYTES) bounds the total; the
+// per-value cap fails with a per-param message before a 413.
 const MAX_JSON_VALUE_BYTES = 32 * 1024;
 // Mirrors appStudio LIMITS.MAX_STRING — kept local so the dependency direction
 // stays automation ← appStudio (never the reverse).

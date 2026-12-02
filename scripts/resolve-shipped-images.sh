@@ -11,7 +11,7 @@
 #
 # Needs crane on PATH, IMAGE_PREFIX (ghcr.io/bee-flow) and a clone with the history of the
 # commit. server, agent-hub and pwt-runner must be found and server and pwt-runner must come
-# from the same commit (the Playwright lockstep); guard and classify ship when they were built.
+# from the same commit (the Playwright lockstep); guard, classify and office-render ship when they were built.
 set -euo pipefail
 
 SHA="${1:?usage: resolve-shipped-images.sh <commit> <plan file>}"
@@ -25,7 +25,7 @@ trap 'rm -rf "$WORK"' EXIT
 git rev-list --first-parent --max-count=500 "$SHA" > "$WORK/commits.txt"
 
 REQUIRED="server agent-hub pwt-runner"
-SERVICES="server agent-hub pwt-runner guard classify"
+SERVICES="server agent-hub pwt-runner guard classify office-render"
 : > "$PLAN"
 for svc in $SERVICES; do
   if ! crane ls "${IMAGE_PREFIX}/${svc}" > "$WORK/tags.txt" 2>/dev/null; then

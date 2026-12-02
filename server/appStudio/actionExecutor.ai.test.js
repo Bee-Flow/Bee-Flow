@@ -771,8 +771,8 @@ test('modelTier: a tier name written in the step behaves as before (no note)', a
 });
 
 test('ai_extract: resultDetail summary keeps the rows out of the step body', async () => {
-    // A 163-line purchase order that also WRITES its rows shipped them back as
-    // well and tripped the 64KB body cap.
+    // A 163-line purchase order that also WRITES its rows would ship them back
+    // as well, into the request of every later step that reads the result.
     const step = {
         kind: 'ai_extract',
         source: { kind: 'static', value: { kind: 'studio_attachment', fileId: 'f-1', name: 'x.pdf' } },

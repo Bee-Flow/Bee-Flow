@@ -54,6 +54,7 @@ What is shared and why that is safe:
 | Ollama | optional | Keeps no prompts. One copy of each model in memory. |
 | PostgreSQL, object storage | **no** | Each stack's data, each stack's keys. |
 | Browser sidecar | **no** | Holds session state and a per-stack secret path. |
+| Document converter (`office`) | **no** | It reads the stack's own documents. Each stack runs its own (`PROFILES="core office"`); `SHARED_SIDECARS=office` is refused. |
 | Redis session cache (`REDIS_URL`) | **no** | Leave it empty (sessions live in PostgreSQL) or give a stack its own Redis. |
 
 ## Step by step

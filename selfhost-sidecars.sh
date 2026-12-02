@@ -31,6 +31,7 @@
 # Profiles (which sidecars run), saved as PROFILES= in .env.sidecars; an
 # explicit value on the command line wins and is re-saved:
 #   PROFILES="guard classify local-llm" ./selfhost-sidecars.sh
+# The document converter (office) is never shared: each stack runs its own.
 #
 # SIDECAR_STACKS is saved the same way. Adding a stack later: re-run with the
 # longer list; the new network is created and the sidecars join it. Removing
@@ -105,7 +106,11 @@ check_stacks() {
         valid_stack_name "$s" || err "SIDECAR_STACKS: \"$s\" is not a stack name (lowercase letters, digits, dashes)"
     done
     for s in $PROFILES; do
-        case "$s" in guard|classify|local-llm) ;; *) err "PROFILES: unknown sidecar \"$s\" (guard, classify, local-llm)" ;; esac
+        case "$s" in
+            guard|classify|local-llm) ;;
+            office) err "PROFILES: the document converter (office) is not shared: one converter would see every stack's documents. Run it in each stack (PROFILES=\"core office\" ./selfhost.sh)." ;;
+            *) err "PROFILES: unknown sidecar \"$s\" (guard, classify, local-llm)" ;;
+        esac
     done
 }
 
