@@ -2,8 +2,8 @@
  * Store the result of a find/replace on one slot of a document (document_edit).
  *
  * The snippet is the guard: when the version moved on meanwhile (a second edit in the same round, a person
- * typing), the snippet is applied once more to the newer text and stored on top of it. Only when it no longer
- * matches there does the caller hear about it, with the nearest text (core/text/findReplace.js).
+ * typing), the snippet is applied once more to the newer text and stored on top of it. Only when it does not
+ * match there does the caller hear about it, with the nearest text (core/text/findReplace.js).
  */
 
 interface Doc { versionId?: string | null; bodyHtml?: string | null; css?: string | null }
