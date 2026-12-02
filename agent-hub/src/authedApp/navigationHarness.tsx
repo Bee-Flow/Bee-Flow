@@ -160,6 +160,12 @@ export type Shows =
 export const HOME: Shows = { testId: 'chat-input-form' };
 
 export const WAIT = { timeout: 10_000 };
+/**
+ * The first load of a page family in a worker also compiles its modules (vite transform plus
+ * coverage instrumentation). When nothing ran before it in a CI shard, that alone can outlast
+ * WAIT on a two-core runner; the check stays the same, the page must still appear.
+ */
+export const COLD = { timeout: 45_000 };
 /** For a check that is expected to fail: its page never arrives, so the full wait is only time. */
 export const QUICK = { timeout: 1_500 };
 
