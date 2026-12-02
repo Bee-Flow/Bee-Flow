@@ -42,7 +42,7 @@ export function PinButton({ t, place, pinned, onToggle, className = '' }: { t: T
             aria-label={label}
             title={label}
             data-testid={`more-pin-${place.id}`}
-            className={`grid size-7 shrink-0 place-items-center rounded-[var(--ui-radius-sm)] text-[var(--ui-text-subtle)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)] focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] pointer-coarse:opacity-100 ${pinned ? '' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'} ${className}`}
+            className={`grid size-7 shrink-0 place-items-center rounded-[var(--ui-radius-sm)] text-[var(--ui-text-subtle)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)] focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] pointer-coarse:opacity-100 ${pinned ? '' : 'opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100'} ${className}`}
         >
             <Icon className="size-4" strokeWidth={1.75} aria-hidden="true" />
         </button>
@@ -129,7 +129,7 @@ function useHandBack(panel: RefObject<HTMLElement | null>, anchor: RefObject<HTM
     }, [panel, anchor, close]);
 }
 
-function Panel({ anchor, close, ...p }: MoreMenuProps & { anchor: RefObject<HTMLButtonElement | null>; close: () => void }) {
+function Panel({ anchor, close, byKeyboard, ...p }: MoreMenuProps & { anchor: RefObject<HTMLButtonElement | null>; close: () => void; byKeyboard: boolean }) {
     const { t, places, pins, active, onTogglePin, onNavigate } = p;
     const ref = useRef<HTMLDivElement>(null);
     useDismiss(ref, anchor, close);
@@ -143,8 +143,13 @@ function Panel({ anchor, close, ...p }: MoreMenuProps & { anchor: RefObject<HTML
         window.addEventListener('resize', keep);
         return () => window.removeEventListener('resize', keep);
     }, [anchor]);
-    // The panel hangs at the end of the document: the focus goes in, so Tab walks its lines.
-    useEffect(() => { ref.current?.querySelector<HTMLElement>('a')?.focus(); }, []);
+    // The panel hangs at the end of the document: the focus goes in, so Tab walks its lines. Opened from the keyboard
+    // it lands on the first line; opened with the mouse on the panel itself, so no line looks chosen (and keeps a pin).
+    useEffect(() => {
+        const panel = ref.current;
+        if (byKeyboard) panel?.querySelector<HTMLElement>('a')?.focus();
+        else panel?.focus({ preventScroll: true });
+    }, [byKeyboard]);
     // The page that opens takes the focus (its main), not the panel that is gone.
     const open = (page: string) => {
         close();
@@ -158,8 +163,9 @@ function Panel({ anchor, close, ...p }: MoreMenuProps & { anchor: RefObject<HTML
             role="group"
             aria-label={t('more_menu.title', 'More')}
             data-testid="more-panel"
+            tabIndex={-1}
             data-surface="opaque"
-            className="fixed z-50 flex max-h-[calc(100vh-16px)] w-80 flex-col overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] shadow-[var(--ui-shadow-float)] [animation:sidebarMenuIn_var(--ui-motion-base)_var(--ui-ease)]"
+            className="fixed z-50 flex max-h-[calc(100vh-16px)] w-80 flex-col outline-none overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] shadow-[var(--ui-shadow-float)] [animation:sidebarMenuIn_var(--ui-motion-base)_var(--ui-ease)]"
         >
             <div className="min-h-0 flex-1 overflow-y-auto p-1.5 custom-scrollbar">
                 {moreGroups(t, places).map((group, i) => (
@@ -189,6 +195,8 @@ function Panel({ anchor, close, ...p }: MoreMenuProps & { anchor: RefObject<HTML
 export default function MoreMenu(props: MoreMenuProps) {
     const { t, isOpen, isMobile, lit, onNavigate } = props;
     const [open, setOpen] = useState(false);
+    // Enter or Space on the button: a click without a pointer (detail 0).
+    const [byKeyboard, setByKeyboard] = useState(false);
     const [close] = useState(() => () => setOpen(false));
     const anchor = useRef<HTMLButtonElement>(null);
     const label = t('more_menu.title', 'More');
@@ -198,7 +206,7 @@ export default function MoreMenu(props: MoreMenuProps) {
             <button
                 ref={anchor}
                 type="button"
-                onClick={() => (isMobile ? onNavigate('toolbox') : setOpen((v) => !v))}
+                onClick={(e) => { if (isMobile) { onNavigate('toolbox'); return; } setByKeyboard(e.detail === 0); setOpen((v) => !v); }}
                 className={isOpen ? `group ${ROW} ${on ? ROW_ACTIVE : ROW_IDLE}` : `${RAIL_ITEM} ${on ? RAIL_ITEM_ACTIVE : RAIL_ITEM_IDLE}`}
                 aria-label={label}
                 aria-current={lit ? 'page' : undefined}
@@ -215,7 +223,7 @@ export default function MoreMenu(props: MoreMenuProps) {
                     </>
                 ) : !open && <RailTooltip label={label} />}
             </button>
-            {open && <Panel {...props} anchor={anchor} close={close} />}
+            {open && <Panel {...props} anchor={anchor} close={close} byKeyboard={byKeyboard} />}
         </>
     );
 }
