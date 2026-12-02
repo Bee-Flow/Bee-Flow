@@ -24,14 +24,14 @@
       "timeoutMs": 7000,
       "icon": "📍",
       "title": "Your chat history lives here",
-      "body": "**Chats** in the sidebar opens every conversation you have had, grouped as Pinned, Today, Yesterday, Last 30 Days and Older. Below the places, the sidebar itself keeps your **Pinned** chats and a short list of **Recent chats**, with **All chats** under it. Everything in this lesson happens in those lists."
+      "body": "Below the places, the sidebar keeps every conversation you have had: your **Pinned** chats on top, then **Chats**, grouped as Today, Yesterday, Previous 7 days, Previous 30 days and then by month. Older chats load as you scroll down. Everything in this lesson happens in those lists."
     },
     {
       "type": "slide",
       "id": "menu",
       "icon": "⋯",
       "title": "The ⋯ menu on every chat",
-      "bodyMd": "Hover a chat under **Pinned** or **Recent chats** in the sidebar and a **⋯** appears on the row. Four entries matter today:\n\n- **Pin to top** — the chat moves into **Pinned**, at the top of the sidebar and of the Chats page. **Unpin** puts it back where it belongs by date.\n- **Rename** — the title turns into a text box. Type, press Enter.\n- **Labels** — click a label to apply it and a tick appears beside it. The first one applied shows on the row as a small coloured name pill; any extras become coloured dots. With no labels yet the list reads *No labels yet*; **New label** sits under it either way, and asks for a name and a colour.\n- **Delete** — we come back to that at the end."
+      "bodyMd": "Hover a chat under **Pinned** or **Chats** in the sidebar and a **⋯** appears on the row. Four entries matter today:\n\n- **Pin to top** — the chat moves into **Pinned**, at the top of the sidebar. **Unpin** puts it back where it belongs by date.\n- **Rename** — the title turns into a text box. Type, press Enter.\n- **Labels** — click a label to apply it and a tick appears beside it. The first one applied shows on the row as a small coloured name pill; any extras become coloured dots. With no labels yet the list reads *No labels yet*; **New label** sits under it either way, and asks for a name and a colour.\n- **Delete** — we come back to that at the end."
     },
     {
       "type": "exercise",
@@ -149,7 +149,7 @@
             "id": "pin",
             "left": "The De Boer Bouw quotation chat has to stay at the top of the list until the deal closes next month",
             "right": "Pin to top",
-            "note": "Pinning lifts the chat into Pinned, at the top of the sidebar and of the Chats page, and keeps it there whatever comes in after it."
+            "note": "Pinning lifts the chat into Pinned, at the top of the sidebar, and keeps it there whatever comes in after it."
           },
           {
             "id": "rename",
@@ -211,7 +211,7 @@
       "icon": "🏗️",
       "checkId": "chat-organised",
       "title": "Tidy your own list — we will check it",
-      "instruction": "In the sidebar, hover a chat under Pinned or Recent chats — one you started with New chat — that you will need again this week. Use ⋯ → Pin to top. Then open ⋯ on a different chat, choose New label, type a name, pick a colour and add it, then click that label so a tick appears beside it. Rename any chat whose title no longer says what it became while you are in there.",
+      "instruction": "In the sidebar, hover a chat under Pinned or Chats — one you started with New chat — that you will need again this week. Use ⋯ → Pin to top. Then open ⋯ on a different chat, choose New label, type a name, pick a colour and add it, then click that label so a tick appears beside it. Rename any chat whose title no longer says what it became while you are in there.",
       "launch": {
         "navigateTo": "agents",
         "label": "Open my chats"
@@ -248,10 +248,10 @@
   },
   "practiceTopic": {
     "title": "Keeping chat history findable",
-    "summary": "How Bee Flow titles, pins, labels, searches and deletes your conversations, in the sidebar and on the Chats page.",
+    "summary": "How Bee Flow titles, pins, labels, searches and deletes your conversations, in the sidebar.",
     "facts": [
       "In a direct chat Bee Flow writes the title once, as soon as the first answer is complete, keeps it to about five words (40 characters at most) and never regenerates it; an agent chat is titled after the second exchange.",
-      "The sidebar keeps Pinned chats and a short list of Recent chats with All chats under it; Chats in the sidebar opens every conversation, grouped as Pinned, Today, Yesterday, Last 30 Days and Older.",
+      "The sidebar keeps Pinned chats on top and, under Chats, every other conversation, grouped as Today, Yesterday, Previous 7 days, Previous 30 days and then by month; older chats load as you scroll.",
       "The ⋯ menu on a chat in the sidebar holds Pin to top / Unpin, Rename, Labels with New label, and Delete.",
       "Search opens from the top of the sidebar or with Ctrl+K (Cmd+K); it needs at least two characters, fires about a quarter of a second after you stop typing, reads the words inside chats, meetings, documents, projects and tasks, and only reaches what the signed-in person may open.",
       "The Where to look chips are All, Chats, Meetings, Documents, Projects and Tasks; changing one re-runs the search without retyping.",
@@ -265,7 +265,7 @@
       "checkId": "chat-organised",
       "existing": false,
       "label": "Organise your chat history",
-      "hint": "In the sidebar, hover a chat under Pinned or Recent chats and open the ⋯ menu: Pin to top for one chat, then New label on another and click the label so a tick appears.",
+      "hint": "In the sidebar, hover a chat under Pinned or Chats and open the ⋯ menu: Pin to top for one chat, then New label on another and click the label so a tick appears.",
       "endpoints": [
         {
           "method": "GET",

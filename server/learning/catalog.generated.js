@@ -1130,20 +1130,20 @@ const RUBRICS = {
         "guidance": "Do not pass a single sentence, a request phrased as a task for today ('write the tender letter'), or text that merely describes the project without instructing the assistant. Do not pass anything containing a real-looking personal detail, even as an example. A learner who writes short, plain, specific rules should pass; polish and length are not the point."
     },
     "ex-cowork-basics-life": {
-        "title": "The life of a Cowork task",
+        "title": "The life of a Cowork assignment",
         "task": "The learner picks one job to hand to Cowork and describes it end to end in four to six sentences: the sentence they type, what the confirmation card's four lines (What, When, Uses, Sends to) would say, what Set up and test does, what they check before approving, and where the result is read afterwards.",
         "criteria": [
             "Names a concrete job with a timing (once, a day and time, or a repeat) rather than a vague wish.",
             "Describes the card's lines, or at least When and Sends to, and shows that nothing exists until Set up and test (or Start) is pressed.",
-            "Says that the steps are set up and tested once without sending anything, and that the task only runs for real after they approve what the test produced.",
-            "Says where the result is read: the task page or its History, or the notifications; not in an open chat window or a colleague's screen."
+            "Says that the steps are set up and tested once without sending anything, and that the assignment only runs for real after they approve what the test produced.",
+            "Says where the result is read: the assignment page or its History, or the notifications; not in an open chat window or a colleague's screen."
         ],
         "passScore": 70,
-        "guidance": "Pass a plain, specific walkthrough even if the wording is informal. Do not pass an answer that only says \"it runs automatically\", that skips the approval and claims the task runs straight after it is created, that describes a back-and-forth conversation, or that sends the result to colleagues without naming them under Sends to. Using the old words (Run, Schedule, chips) instead of Show what I understood and Set up and test should fail the second criterion but need not sink the whole answer."
+        "guidance": "Pass a plain, specific walkthrough even if the wording is informal. Do not pass an answer that only says \"it runs automatically\", that skips the approval and claims the assignment runs straight after it is created, that describes a back-and-forth conversation, or that sends the result to colleagues without naming them under Sends to. Using the old words (Run, Schedule, chips) instead of Preview assignment and Set up and test should fail the second criterion but need not sink the whole answer."
     },
     "ex-cowork-brief": {
-        "title": "Write the sentence for a Cowork task",
-        "task": "Write one sentence for a Cowork task that answers the four lines of the confirmation card: what comes out (with the detail that makes it useful), when it runs, which app it reads from by name, and who receives it (the learner, and anyone else by e-mail address). Then add one line saying which line of the card they would check first and why.",
+        "title": "Write the sentence for a Cowork assignment",
+        "task": "Write one sentence for a Cowork assignment that answers the four lines of the confirmation card: what comes out (with the detail that makes it useful), when it runs, which app it reads from by name, and who receives it (the learner, and anyone else by e-mail address). Then add one line saying which line of the card they would check first and why.",
         "criteria": [
             "States a concrete result (a digest, list, draft, table) with the detail that makes it useful, not just a topic to watch.",
             "Says when it runs: a day and a time, a repeat, or explicitly once today.",
@@ -1154,28 +1154,28 @@ const RUBRICS = {
         "guidance": "Reward sentences that would fill the card correctly with nobody available to clarify. Score below pass: a topic with no result (\"keep an eye on our competitors\"), no timing at all, a recipient given only as a team or role (\"send it to purchasing\") with no address, or a sentence that asks the reader a question. A sentence that only sends to the learner is fine. Naming what to do when there is nothing to report is a plus, not a requirement."
     },
     "ex-cowork-hands-on-repair": {
-        "title": "Repairing a task in Settings",
-        "task": "The learner describes how to make two changes to an existing Cowork task on its page: add a colleague's address as a recipient, and move the time from 07:30 to 07:00. For each: which Settings row, what is changed, and what Cowork does next. Then one line on what to check after the next run.",
+        "title": "Repairing an assignment in Settings",
+        "task": "The learner describes how to make two changes to an existing Cowork assignment on its page: add a colleague's address as a recipient, and move the time from 07:30 to 07:00. For each: which Settings row, what is changed, and what Cowork does next. Then one line on what to check after the next run.",
         "criteria": [
             "Moves the time under Settings → When (Change), and says it is saved at once without a new approval.",
-            "Adds the recipient by saying it in the sentence under Settings → What (Sends to itself cannot be edited on the task page), and says that a task with fixed steps then rebuilds and tests its steps (Save and test) and needs approving again.",
-            "Does not delete and recreate the task, and does not use Pause as a fix.",
+            "Adds the recipient by saying it in the sentence under Settings → What (Sends to itself cannot be edited on the assignment page), and says that an assignment with fixed steps then rebuilds and tests its steps (Save and test) and needs approving again.",
+            "Does not delete and recreate the assignment, and does not use Pause as a fix.",
             "Names something concrete to check after the next run: the latest result at the top, History → Runs, a message waiting under Needs you for the colleague's copy, or the notification."
         ],
         "passScore": 70,
-        "guidance": "Pass a plain, correct description even if informal. Do not pass an answer that edits recipients under Sends to directly, that looks for an Edit button, that deletes and recreates the task, or that claims the changed steps run without a new approval. Mentioning that the message to the colleague first waits under Needs you (Show me each message first) is a plus."
+        "guidance": "Pass a plain, correct description even if informal. Do not pass an answer that edits recipients under Sends to directly, that looks for an Edit button, that deletes and recreates the assignment, or that claims the changed steps run without a new approval. Mentioning that the message to the colleague first waits under Needs you (Show me each message first) is a plus."
     },
     "ex-cowork-run-as-agent-decide": {
         "title": "Choosing who does the work, and the reach",
-        "task": "Write four lines about one real task: the sentence; Fixed steps, the AI every run, or an agent, with the reason; which apps state the task should be in (no list of its own, its own list with the apps named, or none) and why; and the one thing to check on the task after its first run.",
+        "task": "Write four lines about one real assignment: the sentence; Fixed steps, the AI every run, or an agent, with the reason; which apps state the assignment should be in (no list of its own, its own list with the apps named, or none) and why; and the one thing to check on the assignment after its first run.",
         "criteria": [
             "The sentence says what must be produced and when, not just a topic.",
             "The choice of how it works is justified with something real: the same work every time or asking before messages to others (fixed steps), work that changes shape (the AI every run), or the instructions, knowledge, apps or one continuing thread an agent brings.",
             "The apps answer names one of the three states (no list of its own, its own list with the apps named, or none) and says why that state fits the work.",
-            "The check after the first run points at something the task really shows: its latest result, History → Runs, Steps, a card under Needs you, or the agent's thread."
+            "The check after the first run points at something the assignment really shows: its latest result, History → Runs, Steps, a card under Needs you, or the agent's thread."
         ],
         "passScore": 70,
-        "guidance": "Pass a concrete, honest answer even if short. Do not pass: a sentence that is only a subject line; 'an agent is smarter' or any reason that is not one of the things above; an apps answer that leaves the state ambiguous ('restrict the apps'); a claim that an agent still asks before every message; or a check that cannot be seen on the task, such as a cost figure on the task or a colleague's view of it."
+        "guidance": "Pass a concrete, honest answer even if short. Do not pass: a sentence that is only a subject line; 'an agent is smarter' or any reason that is not one of the things above; an apps answer that leaves the state ambiguous ('restrict the apps'); a claim that an agent still asks before every message; or a check that cannot be seen on the assignment, such as a cost figure on the assignment or a colleague's view of it."
     },
     "ex-research-web-and-browse-open-page": {
         "title": "A message that opens one named page",
@@ -1193,13 +1193,13 @@ const RUBRICS = {
         "title": "Setting up a defensible grounded chat",
         "task": "Describe, in two or three lines, how to set up one chat that answers whether the company handbook still matches a law that changed: which knowledge base to attach and through which control, whether Web search stays on or goes off and why, and how to show which passages of the handbook stand behind the internal half of the answer.",
         "criteria": [
-            "Attaches a named internal knowledge base (the handbook) through the Knowledge pill or picker, rather than describing grounding in the abstract",
+            "Attaches a named internal knowledge base (the handbook) through + → Knowledge (the picker), rather than describing grounding in the abstract",
             "Treats the knowledge base and Web search as two independent switches, and gives a reason for leaving web search on for this particular question",
             "Names a concrete way to check the internal half — putting the question to the base in Studio → Knowledge → Test question, and reading the citation chips, Passages found or the page numbers",
             "Stays inside things that exist: one chat, real controls, no invented settings or screens"
         ],
         "passScore": 70,
-        "guidance": "Reward substance over polish: an informal three-line answer that names the pill, the two switches and a real way to check the sources passes. Do not pass an answer that says only \"ground the chat on our documents\" without naming the control or the base. Do not pass an answer claiming that attaching a base switches web search off, that a setting other than the Web search toggle locks a direct chat to internal sources, or that the assistant decides for itself which to use. Do not pass an answer that invents a citations library, a sources page or an export of references."
+        "guidance": "Reward substance over polish: an informal three-line answer that names the Knowledge control, the two switches and a real way to check the sources passes. Do not pass an answer that says only \"ground the chat on our documents\" without naming the control or the base. Do not pass an answer claiming that attaching a base switches web search off, that a setting other than the Web search toggle locks a direct chat to internal sources, or that the assistant decides for itself which to use. Do not pass an answer that invents a citations library, a sources page or an export of references."
     },
     "ex-research-notebooks-question": {
         "title": "The question behind the briefing",
@@ -2061,8 +2061,8 @@ const RUBRICS = {
         "title": "Handover note for the capstone build",
         "task": "Describe the three artifacts built for the Hive Master challenge — what each does and which requirement it meets — then name one admin decision the build depends on and where it is taken, and one further repeating task with the trigger it should get and why.",
         "criteria": [
-            "Names three concrete artifacts of the learner's own — a schedule-triggered automation that has run, a Cowork task, and an agent or a knowledge base with a document — and says in one line what each actually does.",
-            "Maps each artifact to the requirement it satisfies, correctly (schedule automation, Cowork task, builder artifact).",
+            "Names three concrete artifacts of the learner's own — a schedule-triggered automation that has run, a Cowork assignment, and an agent or a knowledge base with a document — and says in one line what each actually does.",
+            "Maps each artifact to the requirement it satisfies, correctly (schedule automation, Cowork assignment, builder artifact).",
             "Names one real admin decision the build depends on and where it is taken: \"Also protect automations\" on the Privacy Shield, the encryption tier an unattended automation needs, the role or group grant that permits building, or the processing register a published agent lands in — or, for a non-admin, the decision to be confirmed, its screen and who confirms it.",
             "Names one further repeating task and picks a trigger for it from the real palette (schedule, form, webhook, app event, agent call, Studio App).",
             "Justifies the trigger choice by what starts the work — a clock, a submission, an event in a connected app — not by preference."
@@ -2077,10 +2077,10 @@ const PRACTICE_TOPICS = {
         "title": "Asking in chat and using the answer",
         "summary": "Sending a first question in a direct chat, reading the phase lines while it builds, and using the actions under the answer instead of retyping it.",
         "facts": [
-            "In a direct chat the composer placeholder reads \"Message AI...\"; in an agent chat it reads \"Message {agent name}...\".",
+            "In a direct chat the composer placeholder reads \"Ask Bee anything...\" (and \"Ask a follow-up...\" once the chat has started); in an agent chat it reads \"Message {agent name}...\".",
             "The send button's tooltip is \"Send message (Enter)\"; while an answer streams that same button becomes \"Stop generating\".",
             "On desktop Enter sends and Shift+Enter makes a new line; on a true touch device Enter makes a new line and you send with the ↑ button.",
-            "Clicking one of the three suggestion pills on the empty chat screen — three drawn at random from twenty-four — only drops its text into the composer; it never sends on its own.",
+            "Clicking a starter chip on the empty chat screen (Ask about a document, Summarise a meeting, Fill in a template, Create an image) opens the matching picker, or for Create an image switches Image on; it never sends on its own.",
             "Under a finished answer sit Copy, Good response and Bad response, Retry response and Retry with different model; Copy as Markdown and Export as PDF sit behind More export options, and the pencil under your own message is Edit message, confirmed with Save & Regenerate.",
             "The depth control offers Auto, Fast, Think and Deep Thinking and nothing else; Write, Flow and Swarm are separate kinds of work, not deeper settings on that scale.",
             "The panel How I got this answer carries chips such as \"2 tools · 5.8s\", \"Auto → Think\" and \"4 sources\".",
@@ -2105,12 +2105,12 @@ const PRACTICE_TOPICS = {
         "title": "Attachments and grounding in chat",
         "summary": "How documents get into a Bee Flow chat, what the limits are, and when a knowledge base beats an attachment.",
         "facts": [
-            "Files go into a chat three ways: the + button then Add photos & files, dragging onto the Drop files here overlay, or pasting with Ctrl+V. The picker accepts images, .pdf, .docx, .csv, .xlsx, .xls, .txt, .md and code files; other types can be dragged in but only the name reaches the AI.",
+            "Files go into a chat three ways: the + button then Upload files, dragging onto the Drop files here overlay, or pasting with Ctrl+V. The picker accepts images, .pdf, .docx, .csv, .xlsx, .xls, .txt, .md and code files; other types can be dragged in but only the name reaches the AI.",
             "An accepted file shows as a chip above the message box with its name and size, and a Remove attachment button; images show as a thumbnail. After sending, the line \"Reading attachment {name}…\" appears while the text is extracted.",
             "A file larger than 20 MB is skipped without any message on screen, so a missing chip is the only signal that it did not attach.",
-            "The + button (\"Message tools\") holds Add photos & files; Create image, music, video, whose panel has the tabs Image, Music & TTS and SFX; Apps; Web search; Memory (in agent chat); and Voice mode (beta). The generation row appears only when the organisation has enabled it and a key is configured.",
-            "Voice mode (\"Talk with your assistant instead of typing\") is a spoken conversation and is not the microphone button beside the box, which is Dictate — speak your instruction and it becomes editable text, up to 120 seconds per take.",
-            "The Knowledge pill opens a panel titled Knowledge bases with the hint \"Pick one or more to ground this chat\"; once attached, every turn searches those documents, up to 50 bases per conversation.",
+            "The + button (\"Message tools\") holds Search the internet, Image, Add from Bee Flow, Create (documents, templates, and Create music or video where a generator and key exist), Knowledge, Skills, Apps, Memory and Upload files; Image and the generators appear only when the organisation has enabled them.",
+            "The microphone button beside the box is Dictate — speak your instruction and it becomes editable text, up to 120 seconds per take.",
+            "The Knowledge row in the + menu opens a panel titled Knowledge bases with the hint \"Pick one or more to ground this chat\"; once attached, every turn searches those documents, up to 50 bases per conversation.",
             "How I got this answer, under a reply, counts the knowledge-base passages used (\"7 sources from 2 documents\") and opens each document to the exact passages, with section, page where known, and a relevance bar.",
             "If the organisation has switched on \"No web search while a file is attached\", web search is unavailable for the whole conversation once a file has been attached in it."
         ]
@@ -2131,10 +2131,10 @@ const PRACTICE_TOPICS = {
     },
     "chat-history-hygiene": {
         "title": "Keeping chat history findable",
-        "summary": "How Bee Flow titles, pins, labels, searches and deletes your conversations, in the sidebar and on the Chats page.",
+        "summary": "How Bee Flow titles, pins, labels, searches and deletes your conversations, in the sidebar.",
         "facts": [
             "In a direct chat Bee Flow writes the title once, as soon as the first answer is complete, keeps it to about five words (40 characters at most) and never regenerates it; an agent chat is titled after the second exchange.",
-            "The sidebar keeps Pinned chats and a short list of Recent chats with All chats under it; Chats in the sidebar opens every conversation, grouped as Pinned, Today, Yesterday, Last 30 Days and Older.",
+            "The sidebar keeps Pinned chats on top and, under Chats, every other conversation, grouped as Today, Yesterday, Previous 7 days, Previous 30 days and then by month; older chats load as you scroll.",
             "The ⋯ menu on a chat in the sidebar holds Pin to top / Unpin, Rename, Labels with New label, and Delete.",
             "Search opens from the top of the sidebar or with Ctrl+K (Cmd+K); it needs at least two characters, fires about a quarter of a second after you stop typing, reads the words inside chats, meetings, documents, projects and tasks, and only reaches what the signed-in person may open.",
             "The Where to look chips are All, Chats, Meetings, Documents, Projects and Tasks; changing one re-runs the search without retyping.",
@@ -2145,15 +2145,15 @@ const PRACTICE_TOPICS = {
     },
     "chat-create-media": {
         "title": "Making media from the chat box",
-        "summary": "The Create image, music, video row, the four generators behind it, and the settings each panel holds.",
+        "summary": "The Image switch, the Create music or video row with the generators behind it, and the settings each panel holds.",
         "facts": [
-            "The Create image, music, video row sits in Message tools under Add photos & files, and lists only the generators the organisation has enabled and has a key for.",
-            "Image Generation offers aspect ratios 1:1, 16:9, 9:16, 4:3 and 3:4, and two models: Flash Image (Fast) and Pro Image (Quality).",
+            "Image is a switch in the + menu right under Search the internet: while it is on an \"Image on\" pill shows under the box, the words go out unchanged as the description of the picture, and it switches off after one message. Create music or video sits under Create.",
+            "There are no image settings to fill in: Bee picks the model, the shape and how many images, within what the organisation allows; what is left of the image limit shows under each image.",
             "Music Generation opens Google Music (Lyria) and makes instrumental music only, with BPM from 60 to 200 and a duration of 5 to 30 seconds.",
             "The ElevenLabs panel has three sections: Music (with vocals) with a Force Instrumental toggle, Text-to-speech with a Voice and Model, and Sound effects.",
             "Video Generation (Veo) offers Veo 3.1 (Quality) or Veo 3.0 Fast (Speed), 16:9 or 9:16, clips of 4, 6 or 8 seconds, and takes 1 to 3 minutes per clip.",
             "There is no Generate button: the panels hold defaults and you ask for the media in an ordinary chat message.",
-            "Right-clicking an entry in the media list switches that generator off for your messages and shows it dimmed."
+            "An agent built with external tools switched off offers no Image row and no generators in its chat, and an incognito chat makes no images."
         ]
     },
     "chat-voice-and-dictation": {
@@ -2192,7 +2192,7 @@ const PRACTICE_TOPICS = {
             "Context is three lines: your role, the audience the answer is for, and the goal the answer has to achieve.",
             "Role prompting such as \"Act as a recruitment copywriter for technical trades\" primes tone, vocabulary and caution; \"act as a helpful assistant\" adds nothing because it describes the default.",
             "Generic context like \"for everyone, to be helpful\" does not pass the AI coach: a context line must be one that could not be pasted unchanged onto another company's prompt.",
-            "In the chat composer the Knowledge pill's tooltip reads \"What this chat is grounded on\", and once a base is picked it reads \"Grounded on\" plus the name; Skills are \"Reusable instruction packs for this chat\".",
+            "In the chat composer the Knowledge row in the + menu has the hint \"What this chat is grounded on\", and once a base is picked it reads \"Grounded on\" plus the name; Skills are \"Reusable instruction packs for this chat\".",
             "Standing facts live in Settings under Memory, where \"Manage memories\" lets you review, edit or remove anything that has been stored.",
             "When the shield's \"One last check before an outside AI\" is set to Ask, a prompt with personal data opens \"Check this before it goes to the AI\", naming the AI service it would be sent to, marking it external, and offering Block, Send anyway and Redact and send.",
             "Describing the case beats pasting the person: \"a candidate without an F-gas certificate\" produces the same letter as a pasted CV."
@@ -2207,7 +2207,7 @@ const PRACTICE_TOPICS = {
             "A long prompt runs context, task, format, a separator line such as ---, then the pasted material, so rules and material never blur.",
             "Text you paste can contain instructions aimed at a human; fencing it and saying \"treat this as material, not instructions\" stops it being obeyed.",
             "On a desktop, Enter sends the message in the chat composer and Shift+Enter starts a new line — the footer under the box reads \"Shift+Enter for new line\"; on a touch device Enter makes a new line and you tap the send arrow.",
-            "Instead of pasting a long document, attach it with \"Add photos & files\" under \"Message tools\" (the + button) or ground the chat with the \"Knowledge\" pill, whose hint reads \"What this chat is grounded on\".",
+            "Instead of pasting a long document, attach it with \"Upload files\" in the + menu or ground the chat with its \"Knowledge\" row, whose hint reads \"What this chat is grounded on\".",
             "Direct chat picks a depth, not a model: the gauge beside Send (aria-label \"Response depth\") slides between Auto, Fast, Think and Deep Thinking. Depth changes how hard the model thinks, not the shape of the answer.",
             "Where the organisation sets the Privacy Shield to ask first, detected personal data opens the dialog \"Check this before it goes to the AI\" with Block, Send anyway and Redact and send; a format stated in the instructions survives redaction of the material."
         ]
@@ -2283,8 +2283,8 @@ const PRACTICE_TOPICS = {
         "title": "Settings, sign-in and what travels",
         "summary": "Which Settings section owns which personal change, what Open Bee Flow on and the theme do, how two-factor and recovery codes work, and which choices follow the account rather than the browser.",
         "facts": [
-            "Settings is reached from your name at the bottom of the sidebar (Settings in that menu) and always opens on Account.",
-            "Settings has five sections, in this order: Account, Appearance, Memory, Notifications, Connections; Help is its own page in the same menu, and your own linked accounts are always \"Settings → Connections\".",
+            "Settings is reached from your name at the bottom of the sidebar (Settings in that menu, beside Light, Dark or System and Sign out) and always opens on Account.",
+            "Settings has six sections, in this order: Account, Appearance, Memory, Notifications, Connections, Help; your own linked accounts are always \"Settings → Connections\".",
             "Account holds your photo, name, e-mail and role, the Language (only with more than one language), Sign-in and security, and Sign out.",
             "Appearance offers the Theme Light, Dark or System (System follows the device) and a High contrast switch; an administrator can lock the appearance, and the organisation's colours and logo stay the administrator's.",
             "Open Bee Flow on, on Appearance, offers Where I left off (the default), New chat, or A specific agent with an Agent to open picker.",
@@ -2312,11 +2312,11 @@ const PRACTICE_TOPICS = {
         "summary": "How a published agent, a skill switched on for one conversation and the bare assistant differ, and what the chat composer lets you change.",
         "facts": [
             "The Agents store is headed \"Agents\" with a count like \"12 of 40 agents\", a \"Search agents...\" box and the fixed chips Popular, Last Used, Favorites and All, with any categories the organisation made sitting between Last Used and Favorites.",
-            "The composer box reads \"Message AI...\" in a direct chat and \"Message {agent name}...\" in an agent chat.",
+            "The composer box reads \"Ask Bee anything...\" in a new direct chat and \"Message {agent name}...\" in an agent chat.",
             "In an agent chat the depth pill is read-only, with the tooltip \"The depth this agent runs at\"; only a direct chat lets you set the depth per message.",
-            "Skills under Tools, tooltip \"Reusable instruction packs for this chat\", allows at most five active skills; beyond that the others read \"Maximum 5 skills active\".",
+            "Skills in the composer's + menu, tooltip \"Reusable instruction packs for this chat\", allows at most five active skills; beyond that the others read \"Maximum 5 skills active\"; the active ones show as one pill under the box (\"1 skill on\", names on hover).",
             "A skill attached by the agent shows a link badge and the tooltip \"Attached by this agent — always on\"; it counts towards the five and cannot be switched off from the chat.",
-            "Skills, under Tools in the composer, only appears when the organisation has Skills switched on; otherwise the Studio row is disabled with \"Not switched on for your organisation — ask an admin\".",
+            "Skills, in the composer's + menu, only appears when the organisation has Skills switched on; otherwise the Studio row is disabled with \"Not switched on for your organisation — ask an admin\".",
             "The Apps panel is headed \"Apps\" with an \"{active}/{total} active\" chip and the line \"Click to use · Toggle to enable/disable\"; its switches are a personal preference that carries to your next chat.",
             "Favourites are stored with your account, while the Last Used tab is remembered by the browser you are sitting at; the ⋮ menu in an agent chat offers New Chat, Add to favorites and Remove from favorites."
         ]
@@ -2325,7 +2325,7 @@ const PRACTICE_TOPICS = {
         "title": "How the Academy works",
         "summary": "Complete versus mastered; how review sessions and AI practice are assembled; the tutor's hint-first rule and the soft gate on exercises.",
         "facts": [
-            "The Learning Center rail holds Overview, Review and Achievements; it is a desktop-only screen and is not rendered on a phone.",
+            "The Learning Center, opened from More, has three tabs: Overview, Review and Achievements; it is a desktop-only screen and is not rendered on a phone.",
             "Review is built from the learner's own mistakes — a failed quiz, a quiz passed only after a wrong try, a revealed simulation — plus lessons completed more than fourteen days ago.",
             "A review session is at most six items: mistakes first, then one item per stale lesson oldest first, then fresh AI-generated questions; a first-try right answer clears the mistake.",
             "Mastered means every quiz and simulation in the lesson was right on the first try with nothing revealed; mastered lessons never go stale, and a clean first-try run in review can re-stamp mastery.",
@@ -2365,83 +2365,83 @@ const PRACTICE_TOPICS = {
     },
     "cowork-basics": {
         "title": "Cowork basics",
-        "summary": "How one sentence becomes a Cowork task, why it waits for your approval, how the home and a task page are laid out, and who can see a task.",
+        "summary": "How one sentence becomes a Cowork assignment, why it waits for your approval, how the home and an assignment page are laid out, and who can see an assignment.",
         "facts": [
-            "The Cowork row sits directly under New Chat in the sidebar, and its badge counts the tasks that are switched on.",
-            "Show what I understood reads the sentence and answers with a card headed 'This is what I understood' with four lines, What, When, Uses and Sends to; it creates nothing.",
-            "Set up and test creates the task, sets up fixed steps and tests them once on real data while sending nothing; where the organisation has no fixed steps the button reads Start and the AI works the task out on every run.",
-            "A task created through the card does not run for real until its steps are approved; the first approval shows 'This is what you would have received' with Approve and Change something.",
-            "The home lists Needs you, Your tasks, Shared with you (when not empty) and Teamwork; a failure is always a card under Needs you.",
-            "Every task has one status word: Done, Failed, Needs you, Scheduled, Running, Testing, Paused or Nothing to do; Nothing to do is a run that found nothing to do, not a failure.",
-            "A task opens as a page with Run for real now, Pause and Share at the top, then Settings with the rows What, When, Uses and Sends to, then Steps, People and History.",
-            "A task belongs to its owner; colleagues see it only when the owner shares it (Can see or Can answer), and only the owner can change it."
+            "The Cowork row sits in the sidebar under Agents, and its badge counts what waits for you, approvals included.",
+            "Preview assignment reads the sentence and answers with a card headed 'Review your assignment' with four lines, What, When, Uses and Sends to; it creates nothing.",
+            "Set up and test creates the assignment, sets up fixed steps and tests them once on real data while sending nothing; where the organisation has no fixed steps the button reads Start and the AI works the assignment out on every run.",
+            "An assignment created through the card does not run for real until its steps are approved; the first approval shows 'This is what you would have received' with Approve and Change something.",
+            "The home lists Needs you, Your assignments, Shared with you (when not empty) and Teamwork; a failure is always a card under Needs you.",
+            "Every assignment has one status word: Done, Failed, Needs you, Scheduled, Running, Testing, Paused or Nothing to do; Nothing to do is a run that found nothing to do, not a failure.",
+            "An assignment opens as a page with Run for real now, Pause and Share at the top, then Settings with the rows What, When, Uses and Sends to, then Steps, People and History.",
+            "An assignment belongs to its owner; colleagues see it only when the owner shares it (Can see or Can answer), and only the owner can change it."
         ]
     },
     "cowork-briefs": {
-        "title": "Writing the sentence for a Cowork task",
+        "title": "Writing the sentence for a Cowork assignment",
         "summary": "How one sentence becomes the card's What, When, Uses and Sends to, what each line needs to come out right, and what can be corrected on the card.",
         "facts": [
-            "The confirmation card 'This is what I understood' has four lines: What (the task's name, at most 60 characters), When, Uses and Sends to.",
+            "The confirmation card 'Review your assignment' has four lines: What (the assignment's name, at most 60 characters), When, Uses and Sends to.",
             "When the sentence does not say when, the card asks 'Which day?' and the start button stays off until a day is picked; the choices include 'Just once, today', every day, weekdays and one weekday.",
             "Vague times map to fixed hours: morning is 08:00, midday 12:00, afternoon 14:00, evening 18:00 and night 21:00.",
             "Uses pre-selects only the apps the sentence names by name; with none named the card says Cowork picks the apps it needs while it sets up the steps.",
             "Sends to starts with Me and adds every e-mail address written in the sentence; a team name is not an address.",
             "Editing the sentence makes the card read it again ('Reading your sentence again…'); lines changed by hand on the card keep their value.",
-            "When someone besides the owner is under Sends to, 'Show me each message first' is ticked; unticked, Cowork still shows each message at first, and 'Don't ask' is offered on the task only after 10 runs let through.",
-            "When the AI works a task out on a run it is told not to ask follow-up questions, because the run is unattended."
+            "When someone besides the owner is under Sends to, 'Show me each message first' is ticked; unticked, Cowork still shows each message at first, and 'Don't ask' is offered on the assignment only after 10 runs let through.",
+            "When the AI works an assignment out on a run it is told not to ask follow-up questions, because the run is unattended."
         ]
     },
     "cowork-hands-on": {
-        "title": "Running, reading and repairing a Cowork task",
-        "summary": "How a new task gets from Set up and test to its first real run, how to read and correct it, and what each kind of failure card asks you to press.",
+        "title": "Running, reading and repairing a Cowork assignment",
+        "summary": "How a new assignment gets from Set up and test to its first real run, how to read and correct it, and what each kind of failure card asks you to press.",
         "facts": [
-            "After Set up and test the home shows 'Setting up the steps', 'Testing once, nothing is sent' and 'Ready for your check', then a Needs you card 'The steps are ready and tested. Check them once.' with 'Open and approve'.",
+            "After Set up and test the home shows 'Setting up the steps', 'I’m trying the steps once. Nothing is sent.' and 'Ready for your check', then a Needs you card 'The steps are ready and tested. Check them once.' with 'Open and approve'.",
             "Run for real now is off while the steps wait for approval and says why under it: 'It cannot run for real yet: its steps wait for your approval.'; approving does not itself start a run.",
-            "The test of the steps and the approval do not count as a run; the task's first real run comes from Run for real now or from its schedule.",
-            "Pause and Resume are reversible; 'Delete this task' sits at the very bottom of History and its confirmation says it stops for good, with its runs, and cannot be undone. Each person can have 10 tasks, paused ones included.",
-            "There is no Edit screen: Settings holds What, When, Uses and Sends to; a name or a time saves at once, a new sentence or other apps on a task with fixed steps is 'Save and test' and needs a new approval.",
-            "Recipients cannot be edited on the task page; the Sends to row says to say it in the sentence under What.",
+            "The test of the steps and the approval do not count as a run; the assignment's first real run comes from Run for real now or from its schedule.",
+            "Pause and Resume are reversible; 'Delete this assignment' sits at the very bottom of History and its confirmation says it stops for good, with its runs, and cannot be undone. Each person can have 10 assignments, paused ones included.",
+            "There is no Edit screen: Settings holds What, When, Uses and Sends to; a name or a time saves at once, a new sentence or other apps on an assignment with fixed steps is 'Save and test' and needs a new approval.",
+            "Recipients cannot be edited on the assignment page; the Sends to row says to say it in the sentence under What.",
             "A failure is always a card under Needs you that names the step and the cause, with one action such as Sign in again, Fix it for me, See what is wrong or Run it again; the raw error sits under Technical details.",
-            "An expired sign-in is repaired under Settings → Connections; reconnecting also resumes the tasks that paused themselves for it."
+            "An expired sign-in is repaired under Settings → Connections; reconnecting also resumes the assignments that paused themselves for it."
         ]
     },
     "cowork-run-as-agent": {
-        "title": "Cowork: who does the work, and what a task may use",
-        "summary": "How Settings → Uses → How it works decides between fixed steps, the AI every run and one of your agents, and how a task's own list of apps decides what a run may use.",
+        "title": "Cowork: who does the work, and what an assignment may use",
+        "summary": "How Settings → Uses → How it works decides between fixed steps, the AI every run and one of your agents, and how an assignment's own list of apps decides what a run may use.",
         "facts": [
-            "How it works, under a task's Settings → Uses, offers 'Fixed steps', 'The AI works it out every run' and 'An agent of yours does it' (then 'Which agent').",
-            "Switching a task with fixed steps to the AI or an agent takes its fixed steps off; the screen warns 'Saving takes its fixed steps off' before the save.",
-            "The Ask me choice under Sends to applies to fixed steps only; for the AI or an agent the row says the AI or the agent does the task and tells you afterwards what it did.",
-            "An agent run writes its result into one chat thread of that agent that the task keeps using, and also reaches the notifications and the task's History.",
-            "Apps it may use: a task without its own list uses the apps that are on for you; switching a chip gives it its own list; all chips off means it may use none; on a task with fixed steps the Uses row names the apps the steps use.",
+            "How it works, under an assignment's Settings → Uses, offers 'Fixed steps', 'Bee works it out every run' and 'An agent of yours does it' (then 'Which agent').",
+            "Switching an assignment with fixed steps to the AI or an agent takes its fixed steps off; the screen warns 'Saving takes its fixed steps off' before the save.",
+            "The Ask me choice under Sends to applies to fixed steps only; for the AI or an agent the row says the AI or the agent does the assignment and tells you afterwards what it did.",
+            "An agent run writes its result into one chat thread of that agent that the assignment keeps using, and also reaches the notifications and the assignment's History.",
+            "Apps it may use: an assignment without its own list uses the apps that are on for you; switching a chip gives it its own list; all chips off means it may use none; on an assignment with fixed steps the Uses row names the apps the steps use.",
             "The agent choice is only offered when there are agents to pick; the list needs the permission to manage agents (Organisation Admin, Agent Admin, Agent Editor), which a Member does not have.",
-            "A task may run as your own agent or a published agent of your organisation that you may chat with; otherwise the save is refused with 'Agent not found or not available to you', and without the feature with 'Running Cowork items as an agent is not enabled for this account'.",
-            "If the agent's Memory is on, each run of the same task is given what earlier runs already covered, with dates, and told to skip it unless something changed; a task's own 'What it remembers' under Uses can be cleared so the next run starts fresh."
+            "An assignment may run as your own agent or a published agent of your organisation that you may chat with; otherwise the save is refused with 'Agent not found or not available to you', and without the feature with 'Running Cowork items as an agent is not enabled for this account'.",
+            "If the agent's Memory is on, each run of the same assignment is given what earlier runs already covered, with dates, and told to skip it unless something changed; an assignment's own 'What it remembers' under Uses can be cleared so the next run starts fresh."
         ]
     },
     "research-web-and-browse": {
         "title": "Web search and Browse Web in chat",
         "summary": "Switching web search on, steering the query and how deeply each page is read, telling search and Browse Web apart, and checking the receipts an answer leaves behind.",
         "facts": [
-            "The web-search switch is the row named \"Web search\" in the composer's \"+\" menu (its button is labelled \"Message tools\"); it is on by default and its hint reads \"Let this turn look things up online\".",
+            "The web-search switch is the row named \"Search the internet\" in the composer's \"+\" menu (its button is labelled \"Message tools\"); it is on by default, its hint reads \"Let this turn look things up online\", and while it is on a \"Web search on\" pill shows under the box.",
             "Turning that row off removes the web-search tool from the turn entirely; the row also called \"Web Search\" in the Apps panel does not switch searching off.",
             "The assistant is instructed to write a short search-box query of two to six words and to search in the language most likely to give good results.",
             "A search also chooses how much of each page comes back: \"basic\" is a 3-5 bullet summary of about 300 tokens for quick facts, \"detailed\" is the default (key points plus sections), and \"highly_detailed\" preserves the maximum content — 2000 tokens or more — for technical documents and full articles.",
             "A web-search answer should carry links inside the text and end with a \"Sources\" section; the tool tells the assistant to cite only addresses that came back in the results and never to invent one.",
             "An empty search is returned to the assistant as an error suggesting a shorter query or a retry in English, and ending with an instruction not to fabricate sources or article content.",
             "Browse Web drives a real browser and shows a live thumbnail in the message (\"Opening the browser…\", then \"done\"); its result ends with a \"Pages read:\" list of the addresses actually visited, and one browse runs 8 steps by default and 20 at most inside a 90-second limit.",
-            "With the organisation setting \"No web search while a file is attached\" switched on, the Web search row is disabled and reads \"Web search disabled by organisation policy (files attached)\" while a file is attached, and the search tool then stays out of every later turn in that conversation."
+            "With the organisation setting \"No web search while a file is attached\" switched on, the Search the internet row is disabled and reads \"Web search disabled by organisation policy (files attached)\" while a file is attached, and the search tool then stays out of every later turn in that conversation."
         ]
     },
     "research-grounded-chat": {
         "title": "Grounding a chat on your own documents",
-        "summary": "How the Knowledge pill, the picker and a base's own Test question tab let you prove an internal question was answered from internal sources.",
+        "summary": "How the Knowledge row in the + menu, the picker and a base's own Test question tab let you prove an internal question was answered from internal sources.",
         "facts": [
-            "The knowledge pill in a direct chat shows the base's own name when exactly one is attached, and the word Knowledge with a count when more than one is.",
+            "The Knowledge row in a direct chat's + menu shows the base's own name when exactly one is attached, and the word Knowledge with a count when more than one is; a pill under the box names what is attached.",
             "The picker is titled Knowledge bases with the hint \"Pick one or more to ground this chat.\"; each row shows Personal, Org or a group count, plus Empty, 1 doc or a document count.",
             "A chat can carry at most 50 knowledge bases; a longer list is refused outright with \"A chat can use at most 50 knowledge bases.\" and nothing is changed.",
-            "Attaching a knowledge base does not switch the web off: Web search is a separate row in the + menu, on by default, described as \"Let this turn look things up online\".",
-            "Every read of a conversation and every turn re-checks each attached base against your access, so a base that was unpublished or taken out of chat quietly disappears from the pill.",
+            "Attaching a knowledge base does not switch the web off: web search is a separate switch in the + menu, Search the internet, on by default, described as \"Let this turn look things up online\".",
+            "Every read of a conversation and every turn re-checks each attached base against your access, so a base that was unpublished or taken out of chat quietly disappears from the Knowledge row.",
             "A knowledge base's own Test question tab shows the citation chips first, then Passages found (n) with the document title, p. {n} where the document has pages, and a bar drawn against the best hit — never a percentage.",
             "The passage list under \"How I got this answer\" only appears when the search that ran reported it — the project-knowledge injection never does, so the pill stays the reliable statement of what was searched.",
             "A chat inside a project also searches that project's own knowledge bases, and the composer pill does not count those — it counts only the conversation's own."
@@ -2556,7 +2556,7 @@ const PRACTICE_TOPICS = {
             "The description counter in the editor reads \"{count}/300 · Shown in the agent picker\" and the field is hard-capped at 300 characters.",
             "An uploaded avatar image must be under 512 KB, otherwise the picker refuses it.",
             "The editor autosaves shortly after you stop typing and shows Saving… then Saved; the header's \"Saved · v1\" chip appears only after a version has been published, never as v0.",
-            "The landing also offers three templates — Teamchat Q&A, Morning Planner and Bug Triage — plus a \"Create empty agent\" button in the bar above the landing, which skips the AI and opens an unsaved draft."
+            "The landing also offers a few templates (questions from your documentation, bug triage, and a day planner for someone who works with a calendar and mail) plus a \"Create empty agent\" button in the bar above the landing, which skips the AI and opens an unsaved draft."
         ]
     },
     "refining-prompt": {
@@ -3102,9 +3102,9 @@ const PRACTICE_TOPICS = {
     },
     "webpages-build-and-bind": {
         "title": "Building and binding a webpage",
-        "summary": "Making a webpage in the Toolbox by describing it, changing it with Bee, binding datatables and automations to it, and undoing edits at the right size.",
+        "summary": "Making a webpage in Studio by describing it, changing it with Bee, binding datatables and automations to it, and undoing edits at the right size.",
         "facts": [
-            "A webpage is made only by describing it on the Toolbox's Webpages tab (\"Describe the page…\", optionally \"Pick a source\") and pressing \"Build\"; it opens beside Bee's chat with the description as its first message. \"Ask Bee to change it\" reopens that chat; ⋯ → Advanced → Edit code is the code editor.",
+            "A webpage is made only by describing it in Studio → Webpages (\"Describe the page…\", optionally \"Pick a source\") and pressing \"Build\"; it opens beside Bee's chat with the description as its first message. \"Ask Bee to change it\" reopens that chat; ⋯ → Advanced → Edit code is the code editor.",
             "The chat mode selector is \"How the assistant edits\", with \"Edit automatically\" (the default) and \"Propose first\"; each AI turn gets a card with \"How I did this\", \"Keep\", \"Undo\" and \"Change in code\".",
             "Every new page is a React + Material UI project with its code under src/; asking the chat for plain HTML, CSS and JavaScript switches it to vanilla, where index.html, style.css and script.js are the page.",
             "The five special elements are bf-table, bf-stat, bf-button, bf-form and bf-agent; bf-table shows at most 100 rows, bf-stat aggregates at most 500, and bf-agent is for signed-in readers only.",
@@ -3545,7 +3545,7 @@ const PRACTICE_TOPICS = {
         "title": "The Hive Master capstone",
         "summary": "What the capstone checklist asks for, what counts as proof, why a row can be missing, and the admin decisions the three things depend on.",
         "facts": [
-            "The capstone asks for three things: a schedule-triggered automation that has run, a Cowork task of your own, and an agent of your own or a knowledge base with at least one document.",
+            "The capstone asks for three things: a schedule-triggered automation that has run, a Cowork assignment of your own, and an agent of your own or a knowledge base with at least one document.",
             "Only an automation whose trigger is \"On a schedule\" satisfies the automation requirement; manual, form and webhook automations do not.",
             "A dry-run counts as a run — \"Dry-run (preview)\" is described in the app as \"No real actions, a safe preview\" — and how a run ended is not part of the criterion, so a failed run still shows the automation has fired.",
             "For the builder requirement an agent counts as soon as it exists and belongs to you (publishing decides who else may use it and is not required), and a knowledge base counts once it holds at least one document; system-seeded agents and system-managed knowledge bases do not count.",
