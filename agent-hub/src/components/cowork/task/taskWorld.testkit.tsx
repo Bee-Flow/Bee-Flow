@@ -10,6 +10,8 @@ import { renderWithClient } from '@/test/render';
 import { jsonResponse, stubRecordingFetch, type RecordedCall } from '@/test/recordingFetch';
 import CoworkTaskView from './CoworkTaskView';
 import CoworkTaskShared from './CoworkTaskShared';
+import { SessionProvider } from '@/authedApp/SessionContext';
+import type { AuthedUser } from '@/AuthedApp.types';
 import EntitlementsContext, { useEntitlements } from '../../licensing/EntitlementsContext';
 import { DisplayMode, type CoworkMode } from '../coworkDisplayMode';
 import type { CoworkSheetPanel, CoworkSheetPanelProps } from '../coworkSheetPanels';
@@ -91,6 +93,8 @@ export interface World {
     trace?: unknown;
     /** Open it again in the same visit: what was typed and said before is still there. */
     sameVisit?: boolean;
+    /** The signed-in person, as the shell provides it (none: no session in context). */
+    sessionUser?: object;
 }
 
 /** What the world answers to a read of one task's own data, by the path after its id. */
@@ -202,7 +206,8 @@ function openTaskAs(mode: CoworkMode, world: World = {}, panel: CoworkSheetPanel
     const open = vi.fn();
     const fillComposer = vi.fn();
     const props: CoworkSheetPanelProps = { panel, user: null, close, open, fillComposer };
-    const page = panel.kind === 'shared' ? <CoworkTaskShared {...props} /> : <CoworkTaskView {...props} />;
+    const view = panel.kind === 'shared' ? <CoworkTaskShared {...props} /> : <CoworkTaskView {...props} />;
+    const page = world.sessionUser ? <SessionProvider user={world.sessionUser as AuthedUser}>{view}</SessionProvider> : view;
     const draft = createPendingBeeDraft();
     const { unmount } = renderWithClient(<DisplayMode.Provider value={mode}>
         <PendingBeeDraft.Provider value={draft}>{world.automations ? <WithAutomations>{page}</WithAutomations> : page}</PendingBeeDraft.Provider>

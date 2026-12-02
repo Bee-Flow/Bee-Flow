@@ -121,18 +121,27 @@ describe('CoworkTaskSettings', () => {
     });
 
     it('When: every start is offered, a mail start says it only drafts, and a webhook is "Save and test" through the start route', async () => {
-        const { user, sent } = await openAdvancedTask();
+        const { user, sent } = await openAdvancedTask({ sessionUser: { id: 'u1', provider: 'nextcloud' } });
         const when = await openRow(user, 'when');
         const kinds = within(when).getByLabelText('It starts');
-        expect(within(kinds).getAllByRole('option').map((o) => o.textContent)).toEqual([
+        await waitFor(() => expect(within(kinds).getAllByRole('option').map((o) => o.textContent)).toEqual([
             'On a schedule', 'When a new e-mail arrives', 'After another assignment finishes', 'When a table gets a new row', 'When a new file lands in a folder', 'When another system calls it (webhook)',
-        ]);
+        ]));
         await user.selectOptions(kinds, 'email');
         expect(when).toHaveTextContent('An assignment that starts from a mail only drafts its reply');
         await user.selectOptions(kinds, 'webhook');
         await user.click(within(when).getByRole('button', { name: 'Save and test' }));
         await waitFor(() => expect(sent('PUT', `${TASK}/start`)?.body).toEqual({ kind: 'webhook' }));
         expect(sent('PUT', TASK)).toBeUndefined();
+    });
+
+    it('When: a new file in a folder, which watches a Nextcloud folder, is not offered to someone without Nextcloud', async () => {
+        const { user } = await openAdvancedTask();
+        const when = await openRow(user, 'when');
+        const kinds = within(when).getByLabelText('It starts');
+        await waitFor(() => expect(within(kinds).getAllByRole('option')).toHaveLength(5));
+        expect(within(kinds).queryByRole('option', { name: 'When a new file lands in a folder' })).toBeNull();
+        expect(when).not.toHaveTextContent('Nextcloud');
     });
 
     it('Uses: the apps are chips, and switching one on saves the assignment\'s own list as enabledApps', async () => {
