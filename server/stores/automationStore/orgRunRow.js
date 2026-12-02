@@ -59,6 +59,7 @@ function projectOrgRun(full, viewerUserId = null) {
         automationKind: full.automationKind,
         automationIcon: full.automationIcon,
         automationTriggerType: full.automationTriggerType,
+        automationCoworkOwned: !!full.automationCoworkOwned,
         rootStepId: full.rootStepId,
         rootTriggerLabel: full.rootTriggerLabel,
         triggerKind: full.triggerKind,

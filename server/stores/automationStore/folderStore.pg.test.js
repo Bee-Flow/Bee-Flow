@@ -26,7 +26,7 @@ before(async () => {
         CREATE UNIQUE INDEX idx_automation_folders_name_parent
             ON automation_folders(COALESCE(organization_id, ''), COALESCE(parent_id, ''), LOWER(name));
         CREATE TABLE automations (
-            id TEXT PRIMARY KEY, user_id TEXT, kind TEXT DEFAULT 'automation', folder_id TEXT, deleted_at TIMESTAMPTZ
+            id TEXT PRIMARY KEY, user_id TEXT, kind TEXT DEFAULT 'automation', folder_id TEXT, deleted_at TIMESTAMPTZ, cowork_schedule_id TEXT
         );
     `);
 });
@@ -46,6 +46,13 @@ describe('create', () => {
         assert.equal(b.parentId, a.id);
         const list = await store.listFolders('o1', 'u1');
         assert.deepEqual(list.map((f) => [f.name, f.parentId]), [['A', null], ['B', a.id]]);
+    });
+
+    test('counts the person\'s own automations in a folder, not Cowork\'s steps', async () => {
+        const a = await mk('A');
+        await pg.query(`INSERT INTO automations (id, user_id, folder_id, cowork_schedule_id) VALUES ('mine','u1',$1,NULL),('steps','u1',$1,'item-1')`, [a.id]);
+        const [folder] = await store.listFolders('o1', 'u1');
+        assert.equal(folder.automationCount, 1);
     });
 
     test('a parent of another organisation, or one that does not exist, is not found', async () => {

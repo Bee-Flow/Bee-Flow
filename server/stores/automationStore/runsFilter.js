@@ -1,5 +1,7 @@
 // @typecheck
 
+const { PERSON_FACING_SQL } = require('./personFacing.mts');
+
 /**
  * The JOURNEY join: for a run row `r`, the newest run that shares its root.
  *
@@ -121,6 +123,10 @@ function buildRunFilterWhere(scope, filters = {}, startIdx = 1) {
     // its runs (kept only for a restore). The one-automation scope is reached
     // through getAutomation, which already answers 404 for a trashed one.
     if ((userId || orgId) && !automationScopeId && !(userId && orgId)) clauses.push('a.deleted_at IS NULL');
+    // The runs of Cowork's own steps are a Cowork item's runs, shown there: not in
+    // the person's run lists, counts and attention. The organisation's log keeps
+    // them for support, labelled (automationCoworkOwned).
+    if (userId && !orgId && !automationScopeId) clauses.push(PERSON_FACING_SQL);
     // Everything below NARROWS. Each clause is ANDed onto the scope above, so a
     // filter can only ever shrink what the caller was already allowed to see —
     // `automationId` in particular is a filter, never an alternative scope.

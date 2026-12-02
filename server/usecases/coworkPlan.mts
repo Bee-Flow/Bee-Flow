@@ -319,7 +319,9 @@ export async function planStateOf(item: Item, deps: Deps = defaultDeps()): Promi
 export async function attachPlan({ item, automationId }: { item: Item; automationId: string }, deps: Deps = defaultDeps()): Promise<PlanState> {
     // An item that starts on a new mail may carry a plan too: it drafts its replies, never sends them (decision 0044).
     const automation = await ownAutomation(automationId, item.userId, deps);
-    if (!automation) throw new HttpError(404, 'cowork_plan_refused', 'That automation does not exist.');
+    // The steps Cowork made for another item are that item's: they are not among the person's automations to choose.
+    const otherItems = typeof automation?.coworkScheduleId === 'string' && automation.coworkScheduleId !== item.id;
+    if (!automation || otherItems) throw new HttpError(404, 'cowork_plan_refused', 'That automation does not exist.');
     await assertNotMaking(item, deps);
     await deps.store.attachPlanAutomation(item.id, automation.id);
     return planStateOf({ ...item, planAutomationId: automation.id, planBriefHash: null }, deps);

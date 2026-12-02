@@ -38,7 +38,7 @@ export interface HandOverDeps {
         attachPlanAutomation: (scheduleId: string, automationId: string) => Promise<unknown>;
     };
     getAutomation: (id: string) => Promise<{ userId?: string; definition?: unknown } | null>;
-    createAutomation: (input: { userId: string; organizationId: string | null; title: string; definition: unknown; triggerType: string }) => Promise<{ id: string }>;
+    createAutomation: (input: { userId: string; organizationId: string | null; title: string; definition: unknown; triggerType: string; coworkScheduleId: string }) => Promise<{ id: string }>;
     notify: (n: { userId: string; category: string; title: string; message: string; link: string }) => Promise<unknown>;
 }
 
@@ -111,7 +111,8 @@ async function newItemFor(item: Item, to: Person, definition: unknown, deps: Han
         // A start on an event stays with the old owner's things, so the new owner chooses when it starts.
         await deps.store.updateSchedule(created.id, { isActive: false, inactiveReason: dropsStart(item) ? 'choose_time' : 'review', ...(item.monthlyBudget ? { monthlyBudget: item.monthlyBudget } : {}) });
         if (definition) {
-            const automation = await deps.createAutomation({ userId: to.id, organizationId: to.organizationId ?? null, title: item.title || 'Cowork plan', definition, triggerType: 'manual' });
+            // The new item's steps: Cowork's, not among the new owner's automations, and deleted with the item.
+            const automation = await deps.createAutomation({ userId: to.id, organizationId: to.organizationId ?? null, title: item.title || 'Cowork plan', definition, triggerType: 'manual', coworkScheduleId: created.id });
             await deps.store.attachPlanAutomation(created.id, automation.id);
         }
     } catch (e) {

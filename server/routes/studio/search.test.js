@@ -321,6 +321,16 @@ test('LIKE wildcards in the query are escaped, so "100%" searches for "100%"', a
     assert.deepStrictEqual((await (await get('a_b')).json()).results.automations.map((r) => r.name), ['A_B plan']);
 });
 
+test('the steps Cowork made for an item are not found among the person\'s automations', async () => {
+    await resetTables();
+    await insertRow(pg, 'cowork_schedules', { id: 'item-search', user_id: 'u1', title: 'Item', prompt: 'p', next_run_at: new Date().toISOString() });
+    const mine = await automation('Invoice digest');
+    await automation('Invoice digest plan', { cowork_schedule_id: 'item-search' });
+    await listen(mount(realDeps()));
+    const body = await (await get('invoice')).json();
+    assert.deepStrictEqual(ids(body.results.automations), [mine.id]);
+});
+
 test('an over-long query is truncated rather than sent on', async () => {
     await resetTables();
     const exact = await automation('x'.repeat(MAX_QUERY_LENGTH));

@@ -42,7 +42,7 @@ function scripted(script, { stored = { id: 'auto-check' }, setCheck = true } = {
             ...builderPort(),
             catalogFor: async () => ({ apps: [{ id: 'outlook', name: 'Outlook', available: true, actions: [{ name: 'outlook_search', description: 'Search mail', inputSchema: INPUTS }] }], toolNames: new Set(['outlook_search']) }),
             datatablesFor: async () => [],
-            persistDraft: async (draft, opts) => { seen.persisted.push({ def: structuredClone(draft.def), title: draft.title, opts }); return stored; },
+            persistDraft: async (draft, opts) => { seen.persisted.push({ def: structuredClone(draft.def), title: draft.title, itemId: draft.coworkScheduleId, opts }); return stored; },
         },
         lookups: fakeLookups(),
         now: () => 1_795_000_000_000,
@@ -59,6 +59,7 @@ test('from a goal to a check: read, count, stored as an automation and named as 
     assert.deepStrictEqual([drafted.automationId, drafted.findings, drafted.rounds], ['auto-check', [], 3]);
     assert.deepStrictEqual(seen.persisted[0].def.steps.map((s) => s.type), ['integration_action', 'set']);
     assert.strictEqual(seen.persisted[0].title, 'Goal check: Supplier radar');
+    assert.strictEqual(seen.persisted[0].itemId, 'cw-goal', 'stored as the item\'s own automation, not among the owner\'s');
     assert.deepStrictEqual(seen.checks, [['cw-goal', 'auto-check']]);
     const system = seen.chats[0].messages[0].content;
     assert.ok(system.includes(GOAL.sentence) && system.includes('Target: 95%') && system.includes('workdaysBetween'));
