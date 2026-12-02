@@ -10,7 +10,9 @@
  *   OFFICE_EDIT_MAX_VERSIONS     20                stored versions per file per conversation
  *
  * Formatting and pictures (officeFormatLimits):
- *   OFFICE_EDIT_MAX_TARGETS      2000              shape changes of one edit after slides + match are expanded
+ *   OFFICE_EDIT_MAX_TARGETS      2000              objects one operation changes after its target is expanded:
+ *                                                  shapes (PowerPoint slides + match), paragraphs (Word match);
+ *                                                  Excel ranges are not counted
  *   OFFICE_EDIT_MAX_IMAGES       10                pictures one edit puts into a file
  *   OFFICE_IMAGE_MAX_LONG_EDGE   2560              pixels on the long edge of a picture put into a file
  *   OFFICE_IMAGE_MAX_BYTES       2097152 (2 MB)    bytes of one such picture after re-encoding
