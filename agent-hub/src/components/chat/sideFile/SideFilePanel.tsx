@@ -126,6 +126,11 @@ function useShownFile(mode: PanelMode | null, fileKey: string | null, shown: Fil
     return { view, map: map.data ?? null, visible };
 }
 
+/** A Word file's changed paragraphs with their text, so they are found on its pages and outlined. */
+function useFlashParagraphs(mode: PanelMode | null, latestKey: string | null, flash: readonly string[]) {
+    return useWordParagraphs(mode === 'words' ? latestKey : null, flash).data;
+}
+
 export default function SideFilePanel({ state, messages, conversationId, onRestored, fullScreen = false, openPdf }: SideFilePanelProps) {
     const { name, versions, latest, shown, isLatest } = useShownVersion(state.file, messages);
     const mode = panelModeOf(name);
@@ -133,8 +138,7 @@ export default function SideFilePanel({ state, messages, conversationId, onResto
     const [sheet, setSheet] = useSheet(name);
     const file = useShownFile(mode, fileKey, shown, sheet);
     const flash = useChangeFlash(shown, state.file, file.visible);
-    // A Word file's changed paragraphs are found on its pages by their text.
-    const flashParagraphs = useWordParagraphs(mode === 'words' && isLatest ? fileKey : null, flash).data;
+    const flashParagraphs = useFlashParagraphs(mode, isLatest ? fileKey : null, flash);
     const queryClient = useQueryClient();
     const restore = useRestore(shown, conversationId, (message) => { onRestored?.(message); state.showVersion(null); });
     const scroll = useScrollMemory(name);
