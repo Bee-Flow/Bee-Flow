@@ -10,6 +10,7 @@ import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { canApprove } from '@/api/coworkState';
 import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
+import { keepLineBreaks } from '../task/coworkTaskModel';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import CoworkEffectPreview from '../task/CoworkEffectPreview';
 import { recipientWord } from '../task/coworkTaskSendsModel';
@@ -89,7 +90,7 @@ function ResultText({ title, text }: { title?: string | null; text: string }) {
     return (
         <div className="flex flex-col gap-1.5 rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-bg-app)] px-3 py-2.5" data-testid="assignment-test-result">
             {title && <span className="font-semibold break-words">{title}</span>}
-            <div className="min-w-0 break-words"><MarkdownRenderer content={text} /></div>
+            <div className="min-w-0 break-words"><MarkdownRenderer content={keepLineBreaks(text)} /></div>
         </div>
     );
 }

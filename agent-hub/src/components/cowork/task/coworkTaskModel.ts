@@ -213,9 +213,20 @@ export type ReadRun = CoworkRun & { ofOther?: boolean };
 const withoutText = (run: CoworkRun): boolean =>
     runFailed(run) || UNDECIDED.has(run.status) || (endedByOwner(run.status) && run.producedOutput !== true);
 
+/** A run writes plain lines as often as Markdown: a single line break stays one (a hard break), outside code fences. */
+export function keepLineBreaks(md: string): string {
+    const lines = md.split('\n');
+    let fenced = false;
+    return lines.map((line, i) => {
+        if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+        const joinsNext = !fenced && line.trim() !== '' && (lines[i + 1] ?? '').trim() !== '' && !/^\s*(```|~~~)/.test(line);
+        return joinsNext && !line.endsWith('  ') ? `${line}  ` : line;
+    }).join('\n');
+}
+
 export function runMarkdown(run: CoworkRun): string {
     if (withoutText(run) || !run.result?.trim()) return '';
-    return resultMarkdown(run.result);
+    return keepLineBreaks(resultMarkdown(run.result));
 }
 
 const WAITING: ReadonlySet<string> = new Set([...UNDECIDED, 'needs_review']);

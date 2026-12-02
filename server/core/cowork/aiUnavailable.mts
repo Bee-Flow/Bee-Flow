@@ -14,8 +14,8 @@ const { HttpError } = nodeRequire('../http/errors.js') as { HttpError: new (...a
 
 export const AI_UNAVAILABLE_TEXT = 'The AI is not available right now, so Bee cannot do this. Ask your administrator to check the AI set-up.';
 
-/** The messages of the model and provider resolution (core/llm/modelCache.js, core/cowork/coworkCompose.js). */
-const UNAVAILABLE_MESSAGES = ['not found in any configured provider', 'no model for tier', 'adapter has no chat()'];
+/** The messages of the model and provider resolution (core/llm/modelCache.js, core/cowork/coworkCompose.js, core/aiTaskRunner.js, core/automationRunner/execAi.js). */
+const UNAVAILABLE_MESSAGES = ['not found in any configured provider', 'no model for tier', 'Could not resolve model for tier', 'adapter has no chat()'];
 
 /** An error's text says that the AI is not available: what a run kept of it (a step's, or its own). */
 export const saysAiUnavailable = (text: string): boolean => UNAVAILABLE_MESSAGES.some((part) => text.includes(part));
