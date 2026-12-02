@@ -9,8 +9,9 @@
 //   the shown file                               which file the panel shows, so its card in the chat
 //                                                can shrink to "Shown on the right"
 import { useSyncExternalStore } from 'react';
+import { OPEN_FILE_SIDE_EVENT } from '@/hooks/useChatEngine/sse/showFile';
 
-export const OPEN_FILE_SIDE_EVENT = 'beeflow:open-file-side';
+export { OPEN_FILE_SIDE_EVENT };
 export const COMPOSER_FOCUS_EVENT = 'beeflow:composer-focus';
 
 export interface OpenFileDetail {
@@ -21,6 +22,8 @@ export interface OpenFileDetail {
     arrived?: number;
     /** A file still in the composer, not sent yet: its own bytes, shown until the sent copy is there. */
     local?: Blob;
+    /** Opened for the person without a click of theirs (the AI's show_file): the focus stays where it is. */
+    quiet?: boolean;
 }
 
 /** Ask the chat shell to show a file beside the chat. True when something took it. */

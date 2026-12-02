@@ -57,7 +57,7 @@ export default function useSideFileState(closeOthers: () => void): SideFileState
 
     const open = useCallback((detail: OpenFileDetail) => {
         if (!detail?.name) return;
-        if (typeof detail.arrived !== 'number') {
+        if (typeof detail.arrived !== 'number' && !detail.quiet) {
             focusWanted.current = true;
             openerRef.current = focusedOutsidePanel();
         }
