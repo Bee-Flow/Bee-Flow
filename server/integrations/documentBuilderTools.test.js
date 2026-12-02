@@ -109,12 +109,12 @@ test('the dispatcher answers an unknown name and a missing user', async () => {
     assert.deepStrictEqual(await executeDocumentTool('document_read', { documentId: 'x' }, {}), { error: 'No user context for document tools.' });
 });
 
-test('document_download: scope first, unknown ids, and spreadsheets only', async () => {
+test('document_download: scope first, unknown ids, and xlsx for spreadsheets only', async () => {
     const { documentId } = await executeDocumentTool('create_document', { name: 'Letter', docType: 'letter' }, CTX);
     const closed = { has: (id) => id === documentId };
     assert.match((await executeDocumentTool('document_download', { documentId: 'other' }, { userId: 'u1', documentScope: closed })).error, /not been shared/);
     assert.match((await executeDocumentTool('document_download', { documentId: 'other' }, { userId: 'u1' })).error, /not been shared/);
-    assert.match((await executeDocumentTool('document_download', { documentId }, { userId: 'u1', documentScope: closed })).error, /for spreadsheets/);
+    assert.match((await executeDocumentTool('document_download', { documentId, format: 'xlsx' }, { userId: 'u1', documentScope: closed })).error, /for spreadsheets/);
     assert.strictEqual((await executeDocumentTool('document_download', { documentId: 'doc_999' }, CTX)).error, 'Document not found.');
 });
 
@@ -178,6 +178,17 @@ test('an opted-out document is told nothing about the letterhead', async () => {
     const out = await executeDocumentTool('create_document', { name: 'X', useHouseStyle: false }, { ...CTX, orgId: 'org1' });
     assert.strictEqual(out.houseStyle, null);
     assert.ok(!/var\(--doc-accent\)/.test(out.message));
+});
+
+test('a document made from a file of the chat keeps it in its settings and its own branding', async () => {
+    resetStore();
+    store.house = { enabled: true, companyName: 'Van Dijk Groep' };
+    const chatFiles = [{ name: 'Offerte.pdf', kind: 'pdf', state: 'readable', storageKey: 'users/u1/uploads/Offerte.pdf', packageHash: 'h1' }];
+    const out = await executeDocumentTool('create_document', { name: 'Offerte', docType: 'quote', basedOn: { name: 'Offerte.pdf' } }, { ...CTX, orgId: 'org1', chatFiles });
+    assert.deepStrictEqual(store.calls[0].settings, { houseStyle: false, basedOn: { name: 'Offerte.pdf', version: 1, storageKey: 'users/u1/uploads/Offerte.pdf', sha256: 'h1' } });
+    assert.strictEqual(out.houseStyle, null);
+    assert.match(out.message, /Made from "Offerte.pdf".*document_download/);
+    assert.match((await executeDocumentTool('create_document', { name: 'X', basedOn: { name: 'Nope.pdf' } }, { ...CTX, chatFiles })).error, /^basedOn: There is no file/);
 });
 
 // ── document_read ────────────────────────────────────────────────────

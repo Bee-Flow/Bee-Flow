@@ -11,7 +11,7 @@
  *     finished, core/documents/chatFileVersion.mts): a workbook's file has number formats and conditional formatting
  *     that an export from the editor cannot carry;
  *   - the export of the document as it currently stands otherwise, through the exporters of the download routes of the document
- *     (docx, sheet.xlsx, pptx), under the name on the card;
+ *     (docx, sheet.xlsx, pptx; a PDF card of document_download a fresh PDF), under the name on the card;
  *   - the stored file again when the document is gone, cannot be read by this person or cannot be exported.
  *
  * The document is read with the caller's own access, so a document of somebody else exports nothing; the stored file
@@ -43,6 +43,8 @@ export type ChatFileDeps = {
     renderWorkbook?: (doc: ChatFileDoc) => Promise<Exported>,
     /** A deck as a PowerPoint file; the request carries the reader the images are resolved for. */
     renderPresentation?: (req: Request, doc: ChatFileDoc) => Promise<Exported>,
+    /** A designed document or a page as a PDF (the card of document_download format "pdf"). */
+    renderPdf?: (doc: ChatFileDoc, orgId: string | null) => Promise<Exported>,
     storage?: { isAvailable: () => boolean, streamFile: (key: string) => Promise<StoredFile> },
 };
 
@@ -66,6 +68,16 @@ export function downloadName(raw: unknown, extension: string, fallback: string):
     return name.toLowerCase().endsWith(`.${extension}`) ? name : `${name.replace(/\.[A-Za-z0-9]{1,5}$/, '')}.${extension}`;
 }
 
+/** A PDF card is served as a PDF of the document, whatever kind of document it is (a spreadsheet has none). */
+const wantsPdf = (key: string, doc: ChatFileDoc): boolean => key.toLowerCase().endsWith('.pdf') && doc.docType !== 'spreadsheet';
+
+async function realPdf(doc: ChatFileDoc, orgId: string | null): Promise<Exported> {
+    const { renderFilledDocument } = nodeRequire('../../core/documents/renderFilledDocument.js') as {
+        renderFilledDocument(a: Record<string, unknown>): Promise<Exported>;
+    };
+    return renderFilledDocument({ document: doc, orgId, format: 'pdf' });
+}
+
 function realFingerprint(doc: ChatFileDoc): Promise<string> {
     return (nodeRequire('../../core/documents/chatFileVersion.mts') as typeof import('../../core/documents/chatFileVersion.mts')).documentFingerprint(doc);
 }
@@ -79,13 +91,16 @@ export function makeChatFileRouter(deps: ChatFileDeps = {}): Router {
     const renderPage = deps.renderPage || ((doc, orgId) => (nodeRequire('./wordFile.mts') as typeof import('./wordFile.mts')).renderPageAsWord(doc as never, orgId));
     const renderWorkbook = deps.renderWorkbook || ((doc) => (nodeRequire('../../core/documents/sheetExport.js') as { buildSheetWorkbook: (d: unknown) => Promise<Exported> }).buildSheetWorkbook(doc));
     const renderPresentation = deps.renderPresentation;
+    const renderPdf = deps.renderPdf || realPdf;
 
     /** The document as a file of its kind, or null when it has no export (another kind, an empty deck, a sheet without tabs). */
-    async function exportOf(req: Request, doc: ChatFileDoc): Promise<{ out: Exported, extension: string } | null> {
+    async function exportOf(req: Request, doc: ChatFileDoc, key: string): Promise<{ out: Exported, extension: string } | null> {
         const session = req.session as unknown as Session;
+        const orgId = session.connectorOrgId || session.user.organizationId || null;
+        if (wantsPdf(key, doc)) return { out: await renderPdf(doc, orgId), extension: 'pdf' };
         const extension = EXTENSIONS[doc.docType];
         if (!extension) return null;
-        if (doc.docType === 'page') return { out: await renderPage(doc, session.connectorOrgId || session.user.organizationId || null), extension };
+        if (doc.docType === 'page') return { out: await renderPage(doc, orgId), extension };
         if (doc.docType === 'spreadsheet') return { out: await renderWorkbook(doc), extension };
         if (!renderPresentation || !doc.bodyHtml || !doc.bodyHtml.trim()) return null;
         return { out: await renderPresentation(req, doc), extension };
@@ -118,7 +133,7 @@ export function makeChatFileRouter(deps: ChatFileDeps = {}): Router {
         // Changed since (or old card without a fingerprint): the document as it currently stands.
         if (doc) {
             try {
-                const made = await exportOf(req, doc);
+                const made = await exportOf(req, doc, key);
                 if (made) {
                     res.set('Content-Type', made.out.contentType);
                     res.set('Content-Disposition', contentDisposition(downloadName(req.query.name, made.extension, doc.name)));

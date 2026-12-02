@@ -182,7 +182,11 @@ function proposeWebpagePlan(toolArgs, ctx) {
  */
 async function runDocumentTool(toolName, toolArgs, ctx) {
     // orgId decides which letterhead a new document is handed.
-    const toolResult = await executeDocumentTool(toolName, toolArgs, { userId: ctx.userId, orgId: ctx.userOrgId || null, conversationId: /** @type {string | undefined} */ (/** @type {unknown} */ (ctx.convId || null)), documentScope: ctx.documentScope });
+    const toolResult = await executeDocumentTool(toolName, toolArgs, {
+        userId: ctx.userId, orgId: ctx.userOrgId || null, conversationId: /** @type {string | undefined} */ (/** @type {unknown} */ (ctx.convId || null)), documentScope: ctx.documentScope,
+        // The chat's files (create_document basedOn, document_download pdf) and the PDFs made this turn.
+        chatFiles: ctx.chatFiles, officeFiles: ctx.officeFiles, documentRenders: ctx.documentRenders,
+    });
     if (toolResult && toolResult.suggested > 0 && toolResult.batchId && !toolResult.error) {
         ctx.send('document_suggestions', { documentId: toolResult.documentId, batchId: toolResult.batchId, count: toolResult.suggested });
     }
