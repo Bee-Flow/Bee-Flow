@@ -265,7 +265,7 @@ function flattenMarking(marking) {
  *   resolveImage?: ((imageRef: unknown) => Promise<string | null>) | null }} [args]
  * @returns {Promise<{buffer?:Buffer, html?:string, contentType:string, format:string, extension:string, slideCount:number,
  *   warnings:string[], degraded?:boolean, marking:null|{visible:boolean,metadata:boolean}, houseStyle:boolean,
- *   deck:ReturnType<typeof normalizeDeck>}>}
+ *   template:string|null, deck:ReturnType<typeof normalizeDeck>}>}
  */
 async function renderPresentation({
     deck = null, content = null, format = 'pptx', title = '', author = '', date = '',
@@ -287,6 +287,8 @@ async function renderPresentation({
     await resolveDeckImages(normalized, resolveImage, warnings, theme);
     const flat = flattenMarking(marking);
     const coverTitle = String(title || normalized.title || '').trim();
+    // Which look the deck got, for the caller to say: the template deck's name, or null.
+    const template = theme.template ? (String(theme.template.name || '').trim() || 'template deck') : null;
 
     if (fmt === 'html') {
         // The viewer: no bytes, the same slides. Notes are not shown (a viewer
@@ -296,7 +298,7 @@ async function renderPresentation({
         return {
             html, contentType: 'text/html; charset=utf-8', format: 'html', extension: 'html',
             slideCount: normalized.slides.length + 1, warnings, degraded: false,
-            marking: flat ? { visible: true, metadata: false } : null, houseStyle: !!theme.enabled, deck: normalized,
+            marking: flat ? { visible: true, metadata: false } : null, houseStyle: !!theme.enabled, template, deck: normalized,
         };
     }
     if (fmt === 'pdf') {
@@ -304,7 +306,7 @@ async function renderPresentation({
         const out = await renderDeckPdf({ deck: normalized, theme, title: coverTitle, marking, date });
         return {
             ...out, slideCount: normalized.slides.length + 1, warnings,
-            houseStyle: !!theme.enabled, deck: normalized,
+            houseStyle: !!theme.enabled, template, deck: normalized,
         };
     }
 
@@ -315,6 +317,7 @@ async function renderPresentation({
         slideCount: out.slideCount, warnings, degraded: false,
         marking: flat ? { visible: true, metadata: true } : null,
         houseStyle: !!theme.enabled,
+        template,
         // The normalised deck, so a caller can keep the outline (deckToMarkdown).
         deck: normalized,
     };

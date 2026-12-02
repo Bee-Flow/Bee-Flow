@@ -1,6 +1,7 @@
 // @typecheck
 const { SLIDE_W, BAND_H, BODY_BOTTOM, pptxHex, assertDataImage, cardFill, fitBox, bulletRuns, addBulletsBody } = require('./officegenPptxBase');
 const { readableOn, mix: mixHex } = require('../deckThemeOptions');
+const { numericColumns } = require('../deckNumbers');
 
 /** The title of a content slide, set the way the preset says. */
 function addTitle(slide, title, th) {
@@ -12,10 +13,11 @@ function addTitle(slide, title, th) {
         });
         return;
     }
-    // A template's corner logo pushes the title to its right.
+    // A template's corner logo pushes the title to its right, or ends it before a logo on the right.
     const x = Math.max(0.5, th.titleInset * SLIDE_W + 0.25);
+    const right = Math.min(9.5, SLIDE_W - th.titleRightInset * SLIDE_W - 0.2);
     slide.addText(title, {
-        x, y: 0.3, w: 9.5 - x, h: 0.8,
+        x, y: 0.3, w: right - x, h: 0.8,
         fontSize: 26, bold: true, color: th.titleColor, fontFace: th.titleFont, valign: 'middle', fit: 'shrink',
     });
     if (th.titleStyle === 'rule') {
@@ -30,9 +32,9 @@ function addCover(pptx, deck, th, /** @type {{ title?: string, author?: string |
     const light = !templ && th.coverStyle === 'light';
     // On a template's picture the words wear the text colour resolved
     // against it; the preset's accent block/light/split does not apply.
-    const titleColor = templ ? th.text : (light ? th.accentOnSlide : (split ? th.accentOnSlide : th.onAccent));
-    const subColor = templ ? th.text : (light || split ? th.text : th.onAccent);
-    const metaColor = templ ? th.muted : (light || split ? th.muted : th.onAccent);
+    const titleColor = templ ? th.coverText : (light ? th.accentOnSlide : (split ? th.accentOnSlide : th.onAccent));
+    const subColor = templ ? th.coverText : (light || split ? th.text : th.onAccent);
+    const metaColor = templ ? th.coverMuted : (light || split ? th.muted : th.onAccent);
     const x = split ? 4.0 : 0.6;
     const w = split ? 5.6 : 8.8;
     slide.addText(title || deck.title || 'Presentation', {
@@ -69,10 +71,12 @@ function tableCellOptions(th, { header = false, rowIndex = 0, numeric = false } 
 function addTableSlide(slide, s, th, top) {
     const t = s.table;
     const cols = t.columns.length;
-    const header = t.columns.map((c) => ({ text: String(c), options: tableCellOptions(th, { header: true }) }));
-    const rows = t.rows.map((r, ri) => r.map((v) => ({
+    // A column of numbers ("25.000", "94%", "€ 8,40") is right-aligned, its header too, as on the PDF deck.
+    const numeric = numericColumns(t);
+    const header = t.columns.map((c, ci) => ({ text: String(c), options: tableCellOptions(th, { header: true, numeric: numeric[ci] }) }));
+    const rows = t.rows.map((r, ri) => r.map((v, ci) => ({
         text: typeof v === 'number' ? String(v) : String(v ?? ''),
-        options: tableCellOptions(th, { rowIndex: ri, numeric: typeof v === 'number' }),
+        options: tableCellOptions(th, { rowIndex: ri, numeric: numeric[ci] }),
     })));
     const bodyH = BODY_BOTTOM - top;
     const tableH = s.bullets.length || s.body ? Math.min(2.4, bodyH) : bodyH;
@@ -101,8 +105,7 @@ function addImageSlide(slide, s, th, top) {
 function addQuoteSlide(slide, s, th, top) {
     // A large quote mark in the accent tint sets the tone; the words stay in
     // the text colour and read on their own.
-    if (th.glass) slide.addShape('roundRect', { x: 0.5, y: top + 0.15, w: 9, h: 3.4, rectRadius: 0.1, fill: cardFill(th), line: { color: th.statFill, width: 0, transparency: 100 } });
-    slide.addText('“', { x: 0.6, y: top - 0.1, w: 1.2, h: 1.2, fontSize: 96, bold: true, color: th.glass ? th.text : th.statFill, transparency: th.glass ? 60 : 0, fontFace: th.titleFont, valign: 'top', margin: 0 });
+    slide.addText('“', { x: 0.6, y: top - 0.1, w: 1.2, h: 1.2, fontSize: 96, bold: true, color: th.statFill, fontFace: th.titleFont, valign: 'top', margin: 0 });
     slide.addText(s.quote.text, {
         x: 1.2, y: top + 0.5, w: 7.8, h: 2.4, fontSize: 26, italic: true, color: th.text, fontFace: th.titleFont, valign: 'middle', fit: 'shrink',
     });
@@ -135,9 +138,10 @@ function addTwoColumnSlide(slide, s, th, top) {
 
 function addSectionSlide(pptx, s, th) {
     const slide = pptx.addSlide({ masterName: 'BF_SECTION' });
-    slide.addText(s.title || '', { x: 0.6, y: 1.7, w: 8.8, h: 1.15, fontSize: 32, bold: true, color: th.accentOnSlide, fontFace: th.titleFont, valign: 'bottom', fit: 'shrink' });
+    // A template's section slide is its picture without a panel: the words wear the picture's colours.
+    slide.addText(s.title || '', { x: 0.6, y: 1.7, w: 8.8, h: 1.15, fontSize: 32, bold: true, color: th.template ? th.pictureText : th.accentOnSlide, fontFace: th.titleFont, valign: 'bottom', fit: 'shrink' });
     const sub = s.body || s.bullets.map((b) => b.text).join('  ·  ');
-    if (sub) slide.addText(sub, { x: 0.6, y: 3.15, w: 8.8, h: 1.0, fontSize: 16, color: th.muted, fontFace: th.bodyFont, valign: 'top', fit: 'shrink' });
+    if (sub) slide.addText(sub, { x: 0.6, y: 3.15, w: 8.8, h: 1.0, fontSize: 16, color: th.template ? th.pictureText : th.muted, fontFace: th.bodyFont, valign: 'top', fit: 'shrink' });
     return slide;
 }
 
@@ -187,9 +191,8 @@ function addChartSlide(pptx, slide, s, th, top) {
         ...box,
         chartColors: colours,
         displayBlanksAs: 'gap',
-        // On a template's picture the chart has no plate of its own.
-        chartArea: { ...(th.template ? {} : { fill: { color: th.background } }), roundedCorners: false },
-        plotArea: th.template ? {} : { fill: { color: th.background } },
+        chartArea: { fill: { color: th.background }, roundedCorners: false },
+        plotArea: { fill: { color: th.background } },
         showLegend: c.series.length > 1 || circular,
         legendPos: circular ? 'r' : 'b', legendColor: th.muted, legendFontFace: font, legendFontSize: 10,
         showTitle: !!c.title, title: c.title || undefined, titleColor: th.text, titleFontFace: font, titleFontSize: 13,

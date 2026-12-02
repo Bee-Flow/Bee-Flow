@@ -1,5 +1,5 @@
 // @typecheck
-const { resolveDeckTheme, slideVariant } = require('../deckThemeOptions');
+const { resolveDeckTheme, slideVariant, templatePanelTop } = require('../deckThemeOptions');
 
 const NEUTRAL_DECK_THEME = Object.freeze(resolveDeckTheme(null));
 
@@ -83,8 +83,12 @@ function deckThemeCss(theme) {
         variant: t.variant === 'accent' || t.variant === 'dark' ? t.variant : null,
         template: t.template && typeof t.template === 'object' && t.template.cover && t.template.content ? t.template : null,
         titleInset: Math.min(Math.max(Number(t.titleInset) || 0, 0), 0.5),
+        titleRightInset: Math.min(Math.max(Number(t.titleRightInset) || 0, 0), 0.45),
         bodyInset: Math.min(Math.max(Number(t.bodyInset) || 0, 0), 0.45),
-        glass: !!t.glass,
+        // The words on a template's pictures; the slide's own colours without one.
+        pictureText: cssHex(t.pictureText, hex('text')),
+        coverText: cssHex(t.coverText, hex('text')),
+        coverMuted: cssHex(t.coverMuted, hex('muted')),
         brandName: String(t.brandName || '').slice(0, 80),
         footerText: String(t.footerText || '').slice(0, 200),
     };
@@ -97,12 +101,38 @@ function slideVariantStyle(theme, style) {
     return ` style="--deck-bg:${v.background};--deck-ink:${v.text};--deck-muted:${v.muted};--deck-title:${v.titleColor};--deck-accent-on-slide:${v.accentOnSlide};--deck-band:transparent;--deck-line:${v.tableLine};--deck-stat:${v.statFill};--deck-th-fill:${v.tableHeaderFill};--deck-th-text:${v.tableHeaderText};--deck-band-row:${v.tableBand}"`;
 }
 
+/**
+ * A template deck: its pictures under every slide, its overlays (a logo) in
+ * place. A content slide's body is a plain panel (the theme's background,
+ * templatePanel) below the title strip, so no line of the picture runs
+ * through a table or a sentence; the title strip, the cover and a section
+ * slide show the picture, their words in its colours.
+ * @param {ReturnType<typeof deckThemeCss>} t
+ */
+function templateCss(t) {
+    const tpl = /** @type {{ cover: { image?: string }, content: { image?: string } }} */ (t.template);
+    const left = t.titleInset ? `max(14mm, ${(t.titleInset * 100 + 2).toFixed(1)}%)` : '14mm';
+    const right = t.titleRightInset ? `max(14mm, ${(t.titleRightInset * 100 + 2).toFixed(1)}%)` : '14mm';
+    return `
+  .slide, .cover { background-image: url("${tpl.content.image}"); background-size: 100% 100%; background-repeat: no-repeat; }
+  .cover { background-image: url("${tpl.cover.image || tpl.content.image}"); --deck-muted: ${t.coverMuted}; }
+  .slide { display: flex; flex-direction: column; }
+  .slide > .slide-body { flex: 1 1 auto; background: var(--deck-bg); }
+  .slide-section > .slide-body { background: transparent; }
+  .slide-section { --deck-accent-on-slide: ${t.pictureText}; --deck-muted: ${t.pictureText}; }
+  .band { background: transparent; padding: 10mm ${right} 2mm ${left};${t.bodyInset ? ` min-height: ${(t.bodyInset * 206).toFixed(1)}mm; box-sizing: border-box;` : ''} }
+  .band-title::after { display: none; }
+  .brand { display: none; }
+  .deck-overlay { position: absolute; object-fit: contain; }
+  .cover .cover-logo { display: none; }`;
+}
+
 function slidesCss(theme) {
     const t = deckThemeCss(theme);
     const bandTitle = t.titleStyle === 'band';
     const coverBg = t.template ? t.background : (t.coverStyle === 'accent' ? t.accent : t.background);
-    const coverTitle = t.template ? t.text : (t.coverStyle === 'accent' ? t.onAccent : t.accentOnSlide);
-    const coverText = t.template ? t.text : (t.coverStyle === 'accent' ? t.onAccent : t.text);
+    const coverTitle = t.template ? t.coverText : (t.coverStyle === 'accent' ? t.onAccent : t.accentOnSlide);
+    const coverText = t.template ? t.coverText : (t.coverStyle === 'accent' ? t.onAccent : t.text);
     const tableCss = t.tableStyle === 'banded'
         ? `  th { background: var(--deck-th-fill); color: var(--deck-th-text); }
   th, td { border: 1px solid var(--deck-line); }
@@ -207,19 +237,7 @@ ${tableCss}
   .deck-step-title { font-family: ${t.titleFontStack}; font-weight: 700; font-size: 11pt; margin-top: 3mm; }
   .deck-step-text { font-size: 9pt; color: var(--deck-muted); margin-top: 1.5mm; }
   .slide-accent .band, .slide-dark .band { background: transparent; padding: 10mm 14mm 2mm; }
-  ${t.template ? `
-  /* A template deck: its pictures under every slide, its overlays (a logo) in place. */
-  .slide, .cover { background-image: url("${t.template.content.image}"); background-size: 100% 100%; background-repeat: no-repeat; }
-  .cover { background-image: url("${t.template.cover.image || t.template.content.image}"); }
-  .band { background: transparent; padding: 10mm 14mm 2mm ${t.titleInset ? `max(14mm, ${(t.titleInset * 100 + 2).toFixed(1)}%)` : '14mm'};${t.bodyInset ? ` min-height: ${(t.bodyInset * 206).toFixed(1)}mm; box-sizing: border-box;` : ''} }
-  .band-title::after { display: none; }
-  .brand { display: none; }
-  .deck-overlay { position: absolute; object-fit: contain; }
-  .cover .cover-logo { display: none; }` : ''}
-  ${t.glass ? `
-  .deck-stat, .deck-columns > div, .deck-card { background: color-mix(in srgb, var(--deck-ink) 16%, transparent); }
-  .deck-timeline::before { border-top-color: color-mix(in srgb, var(--deck-ink) 30%, transparent); }
-  .deck-quote-mark { color: color-mix(in srgb, var(--deck-ink) 45%, transparent); }` : ''}
+  ${t.template ? templateCss(t) : ''}
   .slide-accent .band-title::after, .slide-dark .band-title::after { display: none; }
   .slide-accent .brand, .slide-dark .brand { color: var(--deck-muted); }
   .deck-footer { position: fixed; right: 14mm; bottom: 5mm; font-size: 8pt; color: var(--deck-muted); }
@@ -258,7 +276,27 @@ function deckPageCss(theme) {
   .deck-text-large li { margin-bottom: 6pt; }
   .deck-text-medium { font-size: 15pt; line-height: 1.45; }
   .deck-text-medium li { margin-bottom: 5pt; }
-  ${t.bodyInset ? `.band { min-height: ${(t.bodyInset * h).toFixed(1)}mm; }` : ''}
+  ${t.template ? `.slide:not(.cover) > .band { height: ${(templatePanelTop(t.bodyInset) / 5.625 * h).toFixed(1)}mm; min-height: 0; box-sizing: border-box; overflow: hidden; flex: none; }` : ''}
+  /* The slide stacks its title and its body; a body of KPI tiles alone centres them, as the .pptx does. */
+  .slide:not(.cover) { display: flex; flex-direction: column; }
+  .slide:not(.cover) > .slide-body { flex: 1 1 auto; }
+  .slide-body:has(> .deck-stats-solo) { display: flex; flex-direction: column; justify-content: center; }
+  /* KPI tiles and tables at the sizes the .pptx sets them in (its 10-inch slide is this page's 297 mm). */
+  .deck-stats { gap: 7mm; }
+  .deck-stat { padding: 9mm 7mm 9mm 11mm; display: flex; flex-direction: column; justify-content: center; }
+  .deck-stat::before { top: 9mm; bottom: 9mm; }
+  .deck-stats-solo .deck-stat { min-height: 60mm; box-sizing: border-box; }
+  .deck-stat-value { font-size: 36pt; }
+  .deck-stats-4 .deck-stat-value { font-size: 30pt; }
+  .deck-stat-label, .deck-stat-delta { font-size: 12.5pt; }
+  .deck-stat-label { margin-top: 2.5mm; }
+  table.deck-table { font-size: 13pt; }
+  table.deck-table.deck-table-dense { font-size: 11pt; }
+  .deck-table th, .deck-table td { padding: 5pt 8pt; vertical-align: middle; }
+  .deck-table td:not(:first-child), .deck-table th:not(:first-child) { text-align: left; }
+  .deck-table td.num, .deck-table th.num { text-align: right; }
+  .deck-columns { font-size: 14pt; }
+  .deck-columns h3 { font-size: 17pt; }
   .deck-footer { position: absolute; left: 14mm; right: auto; bottom: 4mm; max-width: 200mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .deck-logo { position: absolute; ${t.logoPlacement === 'corner' ? corner : 'left: 14mm; bottom: 3.5mm;'} height: 7mm; width: auto; }
   .deck-number { position: absolute; right: 14mm; bottom: 4mm; font-size: 8pt; color: var(--deck-muted); }

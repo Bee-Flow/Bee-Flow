@@ -5,6 +5,7 @@ const { ensureResolvedTheme, deckThemeCss, slideVariantStyle, slidesCss, deckPag
 const { resolveDeckTheme, slideVariant } = require('../deckThemeOptions');
 const { chartSvg } = require('../deckChartSvg');
 const { iconSvg } = require('../deckIcons');
+const { numericColumns } = require('../deckNumbers');
 
 /** A template's overlay pictures, positioned by their slide fractions. */
 function templateOverlaysHtml(side) {
@@ -127,7 +128,9 @@ function deckSlideBodyHtml(s, theme = null) {
     if (s.layout === 'stats' && s.stats) {
         const sth = ensureResolvedTheme(theme) || resolveDeckTheme(null);
         const sAccent = (s.style ? slideVariant(sth, s.style) : sth).accentOnSlide;
-        parts.push(`<div class="deck-stats">${s.stats.map((t) => `<div class="deck-stat">${t.icon ? `<div class="deck-stat-icon">${iconSvg(t.icon, sAccent, { size: 22 })}</div>` : ''}<div class="deck-stat-value">${escapeHtml(t.value)}</div>`
+        // Tiles alone on a slide stand in its middle, as in the .pptx.
+        const solo = !body && !(s.bullets && s.bullets.length);
+        parts.push(`<div class="deck-stats deck-stats-${s.stats.length}${solo ? ' deck-stats-solo' : ''}">${s.stats.map((t) => `<div class="deck-stat">${t.icon ? `<div class="deck-stat-icon">${iconSvg(t.icon, sAccent, { size: 22 })}</div>` : ''}<div class="deck-stat-value">${escapeHtml(t.value)}</div>`
             + `${t.label ? `<div class="deck-stat-label">${escapeHtml(t.label)}</div>` : ''}${t.delta ? `<div class="deck-stat-delta">${escapeHtml(t.delta)}</div>` : ''}</div>`).join('')}</div>`);
         if (body) parts.push(body);
         parts.push(bullets(s.bullets));
@@ -159,8 +162,11 @@ function deckSlideBodyHtml(s, theme = null) {
     }
     if (s.table) {
         const t = s.table;
-        parts.push(`<table><thead><tr>${t.columns.map((c) => `<th>${escapeHtml(String(c))}</th>`).join('')}</tr></thead>`
-            + `<tbody>${t.rows.map((r) => `<tr>${r.map((v) => `<td>${escapeHtml(String(v ?? ''))}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+        // A column of numbers is right-aligned, its header too, as in the .pptx.
+        const numeric = numericColumns(t);
+        const cls = (/** @type {number} */ i) => (numeric[i] ? ' class="num"' : '');
+        parts.push(`<table class="deck-table${t.rows.length > 8 ? ' deck-table-dense' : ''}"><thead><tr>${t.columns.map((c, i) => `<th${cls(i)}>${escapeHtml(String(c))}</th>`).join('')}</tr></thead>`
+            + `<tbody>${t.rows.map((r) => `<tr>${r.map((v, i) => `<td${cls(i)}>${escapeHtml(String(v ?? ''))}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
     }
     // Only inline bytes survive: the sanitiser blanks every remote src, and
     // the deck model has already refused http(s) references.
@@ -264,7 +270,8 @@ function slideChromeHtml(theme, marking, index, isCover) {
     const parts = [];
     const logo = !isCover && !t.template && !!t.logoDataUrl && (t.logoPlacement === 'footer' || t.logoPlacement === 'corner');
     if (logo) parts.push(`<img class="deck-logo" src="${t.logoDataUrl}" alt="">`);
-    const line = [t.footerText || t.brandName, markingText(marking)].filter(Boolean).join('  ·  ');
+    // A footer text somebody wrote, and the AI marking; never the company name by itself.
+    const line = [t.footerText, markingText(marking)].filter(Boolean).join('  ·  ');
     // The footer line starts after the logo when the logo sits in the footer:
     // its width follows from its aspect (7mm high), 2.5:1 when unmeasured.
     const left = logo && t.logoPlacement === 'footer' ? `left:${(14 + 7 * (t.logoAspect || 2.5) + 3).toFixed(1)}mm;` : '';

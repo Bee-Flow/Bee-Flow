@@ -25,6 +25,8 @@ const storage = {
     uploadFile: async (key, buffer, contentType) => { uploads.push({ key, size: buffer.length, contentType }); },
 };
 const library = [];
+/** @type {Record<string, string>} */
+const houseStyles = {};
 // OneDrive (officeFileDelivery → msGraphClient): one Graph PUT, or a refusal.
 const graphPuts = [];
 const graph = { status: 201 };
@@ -39,7 +41,8 @@ const msGraph = {
 installResolveStub({
     '../stores/storageStore': storage,
     './msGraphClient': msGraph,
-    '../../stores/configStore': { getConfig: async () => null, setConfig: async () => {} },
+    // The organisation's house style (core/documents/documentHouseStyle.js), per org id.
+    '../../stores/configStore': { getConfig: async (key) => houseStyles[key] || null, setConfig: async () => {} },
     // The library the deck is also kept in (core/documents/deckDocument.js).
     '../../stores/documentStore': {
         createDocument: async (input) => { if (library.fail) throw new Error('library down'); library.push(input); return { id: `doc-${library.length}`, name: input.name, versionId: 'v1' }; },
@@ -177,7 +180,7 @@ test('the cover is made from the title: a first slide that only repeats it is no
     assert.strictEqual(res.slideCount, 4, 'the cover and three more, as asked');
     assert.match(library[0].bodyHtml, /^# Working from home\n/);
     assert.doesNotMatch(library[0].bodyHtml, /## working from home/);
-    assert.match(res.message, /built with 4 slides \(the cover and 3 more\)/);
+    assert.match(res.message, /built: 4 slides \(the cover and 3 more\)/);
 });
 
 test('a first slide with content of its own, or another title, stays a slide', () => {
@@ -185,5 +188,57 @@ test('a first slide with content of its own, or another title, stays a slide', (
     assert.strictEqual(withoutRepeatedCover([{ title: 'Plan', table: { rows: [] } }, { title: 'x' }], 'Plan'), null);
     assert.strictEqual(withoutRepeatedCover([{ title: 'Intro' }, { title: 'x' }], 'Plan'), null);
     assert.strictEqual(withoutRepeatedCover([{ title: 'Plan' }], 'Plan'), null, 'a deck of one slide keeps it');
-    assert.deepStrictEqual(withoutRepeatedCover([{ title: ' PLAN ', body: 'For the board' }, { title: 'x' }], 'Plan'), { slides: [{ title: 'x' }], subtitle: 'For the board' });
+    assert.deepStrictEqual(withoutRepeatedCover([{ title: ' PLAN ', body: 'For the board' }, { title: 'x' }], 'Plan'), { slides: [{ title: 'x' }], subtitle: 'For the board', coverNotes: null });
+});
+
+test('speaker notes: the cover takes `coverNotes`, every slide its own, into the .pptx and the deck kept in Documents; the message says which slides have them', async () => {
+    const JSZip = require('jszip');
+    uploads.length = 0; library.length = 0;
+    const bytes = [];
+    const upload = storage.uploadFile;
+    storage.uploadFile = async (key, buffer, contentType) => { bytes.push(buffer); return upload(key, buffer, contentType); };
+    try {
+        const res = await executePresentationTool({
+            title: 'Nova Logistics', coverNotes: 'Welcome everyone.',
+            slides: [{ title: 'Q3', bullets: ['a'], notes: 'Say a.' }, { title: 'Next', bullets: ['b'], notes: 'Say b.' }],
+        }, { userId: 'u1' });
+        assert.match(res.message, /built: 3 slides \(the cover and 2 more\)\. Every slide has speaker notes, the cover included\. Look: the neutral theme\./);
+        const zip = await JSZip.loadAsync(bytes[0]);
+        const cover = await zip.file('ppt/notesSlides/notesSlide1.xml').async('string');
+        assert.match(cover, /Welcome everyone\./, 'the cover slide carries its notes in the file');
+        assert.match(library[0].bodyHtml, /^# Nova Logistics\n\n<!-- notes: Welcome everyone\. -->/, 'and in the outline the editor opens');
+        const { normalizeDeck } = require('../core/documents/deckModel');
+        assert.strictEqual(normalizeDeck(library[0].bodyHtml).coverNotes, 'Welcome everyone.', 'the outline reads back with the cover notes');
+
+        const missing = await executePresentationTool({ title: 'Nova Logistics', slides: [{ title: 'Q3', bullets: ['a'], notes: 'Say a.' }, { title: 'Next', bullets: ['b'] }] }, { userId: 'u1' });
+        assert.match(missing.message, /Speaker notes on slide 2; none on slides 1, 3 \(1 is the cover\)\. If the user asked for speaker notes, build the deck again/);
+    } finally {
+        storage.uploadFile = upload;
+    }
+});
+
+test('a first slide that repeats the title hands its notes to the cover', () => {
+    assert.deepStrictEqual(withoutRepeatedCover([{ title: 'Plan', notes: ' Hello. ' }, { title: 'x' }], 'Plan'), { slides: [{ title: 'x' }], subtitle: null, coverNotes: 'Hello.' });
+});
+
+test('the look: the neutral theme without a house style, the organisation\'s template deck only when it set one, and the message says which', async () => {
+    const { normaliseDeckStyle } = require('../core/documents/deckThemeOptions');
+    const sharp = require('sharp');
+    const jpeg = `data:image/jpeg;base64,${(await sharp({ create: { width: 32, height: 18, channels: 3, background: '#1E86DA' } }).jpeg().toBuffer()).toString('base64')}`;
+    const deck = { title: 'Nova', slides: [{ title: 'A', bullets: ['a'] }] };
+
+    const plain = await executePresentationTool(deck, { userId: 'u1', orgId: 'org-plain' });
+    assert.match(plain.message, /Look: the neutral theme\./, 'an organisation without a house style gets the neutral theme');
+
+    houseStyles['org_document_style_org-house'] = JSON.stringify({ enabled: true, accent: '#123A5E', companyName: 'Example Org B.V.' });
+    const house = await executePresentationTool(deck, { userId: 'u1', orgId: 'org-house' });
+    assert.match(house.message, /Look: the organisation's house style\./);
+
+    const template = { name: 'Conference', background: '#1E86DA', text: '#FFFFFF', cover: { image: jpeg, overlays: [] }, content: { image: jpeg, overlays: [] } };
+    assert.ok(normaliseDeckStyle({ template }).template, 'a valid template');
+    houseStyles['org_document_style_org-template'] = JSON.stringify({ enabled: true, accent: '#123A5E', deck: { template } });
+    const templated = await executePresentationTool(deck, { userId: 'u1', orgId: 'org-template' });
+    assert.match(templated.message, /Look: the template deck "Conference"\./, 'the template the organisation set as its default');
+    const opted = await executePresentationTool({ ...deck, theme: { template: 'none' } }, { userId: 'u1', orgId: 'org-template' });
+    assert.match(opted.message, /Look: the organisation's house style\./, '"none" leaves it off for one deck');
 });

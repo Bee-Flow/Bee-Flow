@@ -131,7 +131,7 @@ const NEXTCLOUD_TOOLS = [
                 properties: {
                     path: { type: 'string', description: 'Destination path including filename, e.g. "/Presentations/q3-review.pptx". ".pptx" is appended when missing.' },
                     ...DECK_INPUT_PROPERTIES,
-                    templatePath: { type: 'string', description: 'Optional: a .pptx in Nextcloud whose first two slides carry a design (a conference or client template) — the deck is built on its backgrounds and logo.' },
+                    templatePath: { type: 'string', description: 'Optional: a .pptx in Nextcloud whose first two slides carry a design (a conference or client template) — the deck is built on its backgrounds and logo. ONLY when the user names that template deck; never pick one yourself because it is in a folder.' },
                     houseStyle: { type: 'boolean', description: "Defaults to TRUE — the organisation's colours, font, logo and footer. Pass false ONLY when the user explicitly asks for another brand or an unbranded deck." },
                     saveToLibrary: { type: 'boolean', description: 'Defaults to TRUE: the deck is also kept in Studio → Documents as an editable presentation (the result has documentUrl, which opens the slides in Bee Flow).' },
                     theme: DECK_THEME_INPUT_SCHEMA
