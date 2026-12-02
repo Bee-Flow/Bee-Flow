@@ -1113,6 +1113,60 @@
       "references": [
         "https://github.com/isaacs/node-tar/security/advisories"
       ]
+    },
+    {
+      "id": "CVE-2026-107494",
+      "images": [
+        "guard"
+      ],
+      "packages": [
+        "libssl3t64",
+        "openssl",
+        "openssl-provider-legacy"
+      ],
+      "versions": [
+        "3.5.9-1~deb13u1"
+      ],
+      "requiredUser": "app",
+      "debianTracker": {
+        "source": "openssl",
+        "release": "trixie"
+      },
+      "reviewedAt": "2026-12-02",
+      "expires": "2026-12-09",
+      "reason": "OpenSSL rates this QUIC denial-of-service issue Low. A peer can make the QUIC stack queue frames without limit. Debian trixie has no fixed package and postponed it as of the review date.",
+      "reachability": "Exposure requires a QUIC connection through the system libssl. The image starts one process, uvicorn app.main:app, which serves HTTP over TCP port 8100; uvicorn has no QUIC or HTTP/3 support and Python's ssl module exposes none. The service code opens no UDP socket and starts no subprocess, so the openssl command is never run. The process runs as the app user (UID 1000).",
+      "references": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-107494",
+        "https://openssl-library.org/news/secadv/20261124.txt"
+      ]
+    },
+    {
+      "id": "CVE-2026-124709",
+      "images": [
+        "guard"
+      ],
+      "packages": [
+        "libssl3t64",
+        "openssl",
+        "openssl-provider-legacy"
+      ],
+      "versions": [
+        "3.5.9-1~deb13u1"
+      ],
+      "requiredUser": "app",
+      "debianTracker": {
+        "source": "openssl",
+        "release": "trixie"
+      },
+      "reviewedAt": "2026-12-02",
+      "expires": "2026-12-23",
+      "reason": "OpenSSL rates this QUIC denial-of-service issue Low. A QUIC server can retain the state of rejected streams. Debian trixie has no fixed package and postponed it as of the review date.",
+      "reachability": "Exposure requires a QUIC connection through the system libssl. The image starts one process, uvicorn app.main:app, which serves HTTP over TCP port 8100; uvicorn has no QUIC or HTTP/3 support and Python's ssl module exposes none. The service code opens no UDP socket and starts no subprocess, so the openssl command is never run. The process runs as the app user (UID 1000).",
+      "references": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-124709",
+        "https://openssl-library.org/news/secadv/20261117.txt"
+      ]
     }
   ]
 }
