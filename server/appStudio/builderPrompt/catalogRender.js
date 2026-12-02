@@ -401,7 +401,7 @@ function buildCatalogSections() {
         `  { "name", "label"?, "type": ${VARIABLE_TYPES.join('|')}, "default"?, "description"? }`,
         `name: one word a formula can read as vars.<name> — /${VARIABLE_NAME_RE.source}/. Max ${LIMITS.MAX_VARIABLES} per app.`,
         `Reserved: ${RESERVED_VARIABLE_NAMES.join(', ')}. "filters" belongs to the filter_bar component (vars.filters.<field>).`,
-        `Formulas READ them as vars.<name>; set_variable steps and a server step's resultVar WRITE them. Declared defaults are seeded before anything runs — on the client AND the server — so a records filter bound to vars.<name> filters on the FIRST paint instead of being dropped for having no value. Declare a variable BEFORE the formula that reads it.`,
+        `Formulas READ them as vars.<name>; set_variable steps and a server step's resultVar WRITE them. Declared defaults are seeded before anything runs — on the client AND the server — so a records filter bound to vars.<name> filters on the FIRST paint instead of being dropped for having no value. Declare a variable BEFORE the formula that reads it.\nA server step carries the variables it reads in its request (at most 1 MB by default): keep long lists in a table (writeTo, resultDetail:"summary") and read them in the step that needs them, never as a variable, and keep photos and files as attachments.`,
     ].join('\n');
 
     const dataModel = [

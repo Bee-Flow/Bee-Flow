@@ -61,7 +61,7 @@ test('every brief stays under the cap, names the REAL table and keys, and never 
     assert.match(briefs.app, /### Screen "Factuur"\n- A `record_detail`/);
     assert.match(briefs.app, /Finish with `app_finalize`/);
     // Approvals: writable re-link, the literal stage shape with the owner's id, the list screen.
-    // The approval flow is a AUTOMATION on Studio → Approvals — the app is never touched.
+    // The approval flow is a AUTOMATION on the Approvals page — the app is never touched.
     assert.match(briefs.approvals, /^## Build an automation "Facturen goedkeuren"\nI start it by hand: manual trigger/);
     assert.match(briefs.approvals, /find_rows` in the EXISTING datatable \*\*"Facturen"\*\* \(id `tbl_ac8bd9ea1182`, key `facturen`\): where status equals "open", sort datum ascending, limit 1/);
     assert.match(briefs.approvals, /set status to "in_beoordeling"/);

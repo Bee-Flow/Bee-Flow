@@ -91,4 +91,4 @@ address of the run you are looking at.
 
 - [Features → Automations](../features/automations.md) — the automations that produce
   these runs.
-- [Studio → Approvals](approvals.md) — the decisions a paused run is waiting on.
+- [Approvals](approvals.md) — the decisions a paused run is waiting on.

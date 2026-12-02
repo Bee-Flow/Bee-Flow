@@ -77,6 +77,20 @@ test('toPptxImage: png passes through, svg/webp are rasterised to png, anything 
     assert.strictEqual(await toPptxImage('https://example.com/a.png'), null);
 });
 
+test('the outline of a rendered deck names the stored picture instead of holding its bytes', async () => {
+    const out = await renderPresentation({
+        deck: { title: 'T', slides: [
+            { title: 'picture', image: { url: '/api/storage/file/users/u1/images/ok.png' } },
+            { title: 'cards', cards: [{ title: 'one', text: 'x', image: { url: 'users/u1/images/ok.png' } }, { title: 'two', text: 'y' }] },
+        ] },
+        resolveImage: async (ref) => (ref.storageKey === 'users/u1/images/ok.png' ? PNG : null),
+    });
+    assert.strictEqual(out.deck.slides[0].image.storageKey, 'users/u1/images/ok.png');
+    const outline = require('../core/documents/deckModel').deckToMarkdown(out.deck);
+    assert.match(outline, /!\[[^\]]*\]\(users\/u1\/images\/ok\.png\)/);
+    assert.doesNotMatch(outline, /data:image/, 'no picture bytes in the outline');
+});
+
 test('slide images go through the injected resolver; a null answer degrades the slide with a warning', async () => {
     const calls = [];
     const resolveImage = async (ref) => { calls.push(ref); return ref.storageKey === 'users/u1/images/ok.png' ? PNG : null; };

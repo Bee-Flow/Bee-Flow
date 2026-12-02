@@ -11,7 +11,7 @@
  * All three are VIEWER INPUT, at the trust level of `form`, `vars`, `item` and `value`: they reach formulas
  * and nothing else. Who the viewer is (ctx.viewerId, ctx.role, ctx.viewer), the row rules and every table
  * or field name come from the session and the definition, never from here. Each bag is bounded in fan-out
- * here; the 64KB body guard of the step routes bounds the bytes.
+ * here; the body limit of the step routes (appStudio/runBodyLimit.mts) bounds the bytes.
  *
  * A definition without the flag gets NO key from wideScopeInput, so its ctx and its scope are what they were.
  */

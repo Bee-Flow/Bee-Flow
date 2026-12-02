@@ -130,9 +130,8 @@ export function activeMore(s: MoreScreen): ActivePlace | null {
 
 /**
  * What is lit in the menu for it, exactly one thing: the place's own row when it is kept there, otherwise More.
- * Approvals that are not kept in the menu light Cowork, where what waits is counted.
  */
 export function moreLit(active: ActivePlace | null, kept: readonly MorePlace[]): { pinned: MoreId | null; more: boolean } {
     const pinned = kept.find((p) => p.id === active)?.id ?? null;
-    return { pinned, more: !pinned && active !== null && active !== 'approvals' };
+    return { pinned, more: !pinned && active !== null };
 }

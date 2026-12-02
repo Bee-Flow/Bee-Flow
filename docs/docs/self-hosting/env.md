@@ -122,6 +122,8 @@ Optional; empty means the default.
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `AUTOMATION_WEBHOOK_RPM_PER_SLUG` | `120` | Requests one automation webhook address takes per minute. `0` = unlimited. |
+| `STUDIO_APP_RUN_BODY_BYTES` | `1048576` (1 MB) | Largest request an App Studio action sends when someone signs in and clicks: a server step, a background start, a browse step. The app sends a step only the variables it reads; this bounds a long list kept in a variable, a large form field or a big row. A refusal names the part that is too big. The same limit applies to the scope and mocked answers of an MCP test run and a saved test. `0` = no limit of its own (the server's 20 MB JSON limit still applies). |
+| `STUDIO_APP_PUBLIC_RUN_BODY_BYTES` | `262144` (256 KB) | The same for a request of a public app page (no sign-in): a step or a data read. Never above `STUDIO_APP_RUN_BODY_BYTES`. `0` = the signed-in limit. |
 | `AUTOMATION_WEBHOOK_RPM_PER_IP` | `300` | Requests one sender address may send to automation webhooks per minute. `0` = unlimited. |
 | `AUTOMATION_EVENTS_RPM_PER_IP` | `600` | Provider event pushes (Nextcloud, Microsoft Graph, GitHub, Gmail) one address may send per minute. `0` = unlimited. |
 | `AUTOMATION_WEBHOOK_ROTATION_OVERLAP_SECONDS` | `3600` | How long the previous secret of an automation webhook still signs after its secret is rotated. `0` = it stops at once. |

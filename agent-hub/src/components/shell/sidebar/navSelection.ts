@@ -23,8 +23,6 @@ export interface NavSelectionInput {
     currentDirectConversation?: { id: string | null } | null;
     /** The project the chat on screen belongs to (its chat context). */
     activeProject?: { id: string } | null;
-    /** The section of Studio on screen: Approvals belongs to Cowork. */
-    studioRoute?: { section?: string | null } | null;
 }
 
 /** The chat (a new one, a direct chat or an agent chat) holds the main column, with no page or panel over it. */
@@ -48,7 +46,7 @@ const PAGE_PLACES: Readonly<Record<string, Place>> = {
 /** The pages of More: drawn above the Agents page too, so it must not stay lit under one. */
 const ABOVE_OVERLAYS: ReadonlySet<string> = new Set(['toolbox', 'meetings', 'apps', 'forms', 'formView', 'webpages']);
 
-/** The one selected place, or null (the home of a new chat, Settings, Studio, a place behind More). */
+/** The one selected place, or null (the home of a new chat, Settings, Studio, a place behind More, Approvals). */
 export function selectedPlace(p: NavSelectionInput): Place | null {
     if (p.showSettings) return null;
     // The page on screen wins: Documents opened after the Agents page leaves the marketplace flag set
@@ -57,8 +55,6 @@ export function selectedPlace(p: NavSelectionInput): Place | null {
     const onPage = PAGE_PLACES[p.currentPage];
     if (onPage && !(p.showMarketplace && p.currentPage === 'projects')) return onPage;
     if (p.showMarketplace && !ABOVE_OVERLAYS.has(p.currentPage)) return 'agents';
-    // Approvals keeps its Studio address, but what waits there is Cowork's ("Waiting for you").
-    if (p.currentPage === 'studio' && p.studioRoute?.section === 'approvals') return 'cowork';
     if (!chatSurfaceActive(p) || !chatIsOpen(p)) return null;
     return p.activeProject ? 'projects' : null;
 }

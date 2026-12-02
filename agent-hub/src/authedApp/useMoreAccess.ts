@@ -45,7 +45,7 @@ function useRefreshOnReturn(enabled: boolean, currentPage: string | undefined, o
     }, [enabled, currentPage, ownPage, refetch]);
 }
 
-/** What of More this person has, and what their approvals are: one answer for the menu, the overview page and the search. */
+/** What of More this person has: one answer for the menu, the overview page and the search. */
 export function useMoreAccess({ user, hasPermission, isMobile, currentPage }: Args) {
     const { hasFeature: hasLicenseFeature } = useLicenseContext();
     const { can, orgHas } = useEntitlements();
@@ -66,7 +66,7 @@ export function useMoreAccess({ user, hasPermission, isMobile, currentPage }: Ar
 
     // Someone handles approvals by licence and role, not by building anything: an assignee often builds nothing.
     const canBrowseApprovals = hasLicenseFeature('approvals') && hasPermission('use_approvals');
-    const { pendingCount, hasApprovals } = useApprovalsNav({
+    const { hasApprovals } = useApprovalsNav({
         canBrowseApprovals,
         // The org scope needs an organisation: an admin without one would only collect a 403 on every poll.
         isOrgAdmin: isOrgAdminLike(user) && !!user?.organizationId,
@@ -82,5 +82,5 @@ export function useMoreAccess({ user, hasPermission, isMobile, currentPage }: Ar
         simpleMode: !!user?.simpleMode,
         isMobile,
     };
-    return { access, pendingApprovalCount: pendingCount };
+    return { access };
 }

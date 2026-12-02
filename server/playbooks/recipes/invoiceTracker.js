@@ -219,7 +219,7 @@ function approvalsText(v, pack, title) {
         '',
         `1. \`datatable find_rows\` in the EXISTING datatable **"${v.name}"** (id \`${v.id}\`, key \`${v.key}\`): where ${status} equals "${pack.status.open}", sort ${v.f('datum')} ascending, limit 1 — the oldest open invoice.`,
         `2. \`datatable update_rows\` on that same table where id equals the found row's id: set ${status} to "${pack.status.review}".`,
-        `3. \`builder_add_approval\` with assignee ${v.approver}, expiresInHours 168, prompt "${prompt}" (use step 1's real id). The person decides in Studio → Approvals.`,
+        `3. \`builder_add_approval\` with assignee ${v.approver}, expiresInHours 168, prompt "${prompt}" (use step 1's real id). The person decides on the Approvals page (under More).`,
         `4. \`datatable update_rows\` where id equals the found row's id: set ${status} to "${pack.status.approved}". (A rejection ends the run; the row stays "${pack.status.review}".)`,
         '',
         `**Rules:** do not create a table or columns. Title "${title}".`,

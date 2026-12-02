@@ -72,7 +72,7 @@ const RECIPE_TOOL = {
                             kind: { type: 'string', enum: PROPOSABLE_KINDS },
                             label: { type: 'string', description: 'Short label, in the language the system prompt asks for' },
                             brief: { type: 'string', description: 'automation/app/app_turn only: the instruction the builder gets, written as MARKDOWN (a ## heading, one numbered step per line, `backticks` round tool names and ids), ≤ 1100 characters, with {{placeholders}}.' },
-                            requires: { type: 'string', enum: ['approvals'], description: 'Set on the AUTOMATION that asks for approval in Studio → Approvals (needs the Enterprise capability).' },
+                            requires: { type: 'string', enum: ['approvals'], description: 'Set on the AUTOMATION that asks for approval on the Approvals page under More (needs the Enterprise capability).' },
                             requiresRole: { type: 'string', description: 'A table column key this phase writes (e.g. status) — the phase is skipped when an existing table lacks it.' },
                             goal: { type: 'string', description: 'design only: what the app is for, in plain words (screens a person needs, what they look up, what they decide).' },
                         },

@@ -100,7 +100,7 @@ describe('useActionRunner — v2 sequence coordinator', () => {
                 kind: 'sequence',
                 steps: [
                     { kind: 'set_variable', name: 'priority', value: { kind: 'static', value: 5 } },
-                    { kind: 'create_record', tableId: 't', values: {} },
+                    { kind: 'create_record', tableId: 't', values: { p: { kind: 'formula', expr: 'vars.priority' } } },
                 ],
             },
         });
@@ -382,9 +382,9 @@ describe('useActionRunner — step error handling', () => {
             seq: { kind: 'sequence', steps: [
                 { kind: 'ai_generate', prompt: 'x', resultVar: 'draft', onError: { steps: [
                     { kind: 'set_variable', name: 'fallback', value: { kind: 'formula', expr: 'error.message' } },
-                    { kind: 'create_record', tableId: 't', values: {} },
+                    { kind: 'create_record', tableId: 't', values: { note: { kind: 'formula', expr: 'vars.fallback' } } },
                 ] } },
-                { kind: 'create_record', tableId: 't', values: {} },
+                { kind: 'create_record', tableId: 't', values: { note: { kind: 'formula', expr: 'vars.fallback' } } },
             ] },
         });
         expect(stepPosts(authFetch)).toHaveLength(3);
@@ -481,7 +481,7 @@ describe('useActionRunner — step error handling', () => {
             .mockResolvedValueOnce(resp(200, { ok: true, result: null }));
         await runSeq({ seq: { kind: 'sequence', steps: [
             { kind: 'transaction', steps: [{ kind: 'create_record', tableId: 't', values: {}, resultVar: 'order' }] },
-            { kind: 'create_record', tableId: 'lines', values: {} },
+            { kind: 'create_record', tableId: 'lines', values: { orderId: { kind: 'formula', expr: 'vars.order.id' } } },
         ] } });
         expect(bodyOfCall(1).vars.order).toEqual({ id: 'ord_1', created: true });
         // The transaction's children take no ordinal: the step after it is 1.
@@ -835,5 +835,68 @@ describe('the wide server scope (serverScope: "wide")', () => {
         expect(second.actionResults).toEqual({ seq: { status: 'running', result: { id: 'rec_new' }, error: null } });
         const [, quiet] = await post([WRITE, reading('actions.other_action.result')]);
         expect(quiet.actionResults).toBeUndefined();
+    });
+});
+
+// ── What a request carries, and a body that is too large ─────────────────────
+// A server step carries only the variables it reads (actionRunner/scopeVars.ts); a 413
+// body_too_large says which part is too big and both sizes, and in Studio how to build it.
+
+const toastTexts = (fn: unknown) => asMock(fn).mock.calls.map((c) => c[0]);
+
+describe('useActionRunner — variables per request and the body limit', () => {
+    beforeEach(() => {
+        asMock(authFetch).mockReset();
+        for (const fn of [toast.success, toast.error, toast.info]) asMock(fn).mockReset();
+        vi.spyOn(backgroundTiming, 'wait').mockResolvedValue(undefined);
+    });
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    const ROWS = Array.from({ length: 500 }, (_, i) => ({ sku: `SKU-${i}`, name: `Article ${i}`, price: i }));
+
+    it('a server step carries the variables it reads, not a list held in another variable', async () => {
+        asMock(authFetch).mockResolvedValue(resp(200, { ok: true, result: { id: 'rec_1' } }));
+        const definition = def({ seq: { kind: 'sequence', steps: [
+            { kind: 'set_variable', name: 'priceList', value: { kind: 'static', value: ROWS } },
+            { kind: 'set_variable', name: 'note', value: { kind: 'static', value: 'Check the second group' } },
+            { kind: 'create_record', tableId: 't', values: { note: { kind: 'formula', expr: 'vars.note' } } },
+        ] } });
+        const { result } = renderHook(() => useActionRunner('app1', stub<Parameters<typeof useActionRunner>[1]>(definition), {}));
+        await act(async () => { await result.current.runAction('seq'); });
+        expect(bodyOfCall(0).vars).toEqual({ note: 'Check the second group' });
+        expect(result.current.vars.priceList).toHaveLength(500);
+    });
+
+    it('a background start carries the variables its steps read', async () => {
+        asMock(authFetch)
+            .mockResolvedValueOnce(resp(202, { jobId: JOB, status: 'running' }))
+            .mockResolvedValueOnce(resp(200, { jobId: JOB, actionId: 'act_bg', status: 'success', progress: progress(), result: 1 }));
+        const action = { kind: 'sequence', background: true, steps: [{ kind: 'ai_generate', prompt: 'Summarise {{vars.note}}' }] };
+        const { result } = renderHook(() => useActionRunner('app1', bgDefinition(action), {}));
+        act(() => { result.current.setVar('priceList', ROWS); result.current.setVar('note', 'short'); });
+        await act(async () => { await result.current.runAction('act_bg'); });
+        expect(JSON.parse(asMock(authFetch).mock.calls[0][1].body).vars).toEqual({ note: 'short' });
+    });
+
+    it('a 413 names the variable and both sizes; in Studio it adds how to build it differently', async () => {
+        const TOO_LARGE = { error: 'The variable "rows" is 2.1 MB; an action can send at most 1 MB.', code: 'body_too_large', part: 'vars', name: 'rows', bytes: 2_202_010, total: 2_202_100, limit: 1_048_576 };
+        const definition = def({ seq: { kind: 'sequence', steps: [{ kind: 'create_record', tableId: 't', values: { a: { kind: 'formula', expr: 'vars.rows' } } }] } });
+        asMock(authFetch).mockResolvedValue(resp(413, TOO_LARGE));
+        const viewer = renderHook(() => useActionRunner('app1', stub<Parameters<typeof useActionRunner>[1]>(definition), {}));
+        await act(async () => { await viewer.result.current.runAction('seq'); });
+        expect(toastTexts(toast.error)).toContain('The variable “rows” is 2.1 MB; an action can send at most 1 MB.');
+
+        asMock(toast.error).mockReset();
+        const owner = renderHook(() => useActionRunner('app1', stub<Parameters<typeof useActionRunner>[1]>(definition), { draft: true }));
+        await act(async () => { await owner.result.current.runAction('seq'); });
+        expect(toastTexts(toast.error)[0]).toMatch(/^The variable “rows” is 2\.1 MB; an action can send at most 1 MB\. Load long lists inside the action with a query step/);
+        expect(toastTexts(toast.error).join(' ')).not.toMatch(/Request body too large/);
+    });
+
+    it('a background start refused as too large says what, in the same words', async () => {
+        asMock(authFetch).mockResolvedValueOnce(resp(413, { error: 'x', code: 'body_too_large', part: 'formValues', name: 'notes', bytes: 300 * 1024, total: 301 * 1024, limit: 256 * 1024 }));
+        const { result } = renderHook(() => useActionRunner('app1', bgDefinition(), {}));
+        await act(async () => { await result.current.runAction('act_bg'); });
+        expect(result.current.actionState.act_bg?.error).toBe('The form field “notes” is 300 KB; an action can send at most 256 KB.');
     });
 });

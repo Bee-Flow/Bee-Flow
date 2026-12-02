@@ -14,7 +14,7 @@ const MAX_BRIEF_CHARS = 1200;
 const PHASE_KEYS = Object.freeze(['table', 'automation', 'fill', 'design', 'app', 'approvals']);
 
 // The five phase kinds, in order. `approvals` is a SECOND automation: the person
-// decides in Studio → Approvals, the automation parks the invoice and writes the
+// decides on the Approvals page (under More), the automation parks the invoice and writes the
 // outcome back. The app is not touched (measured 2026-09-14: an approval turn
 // on the app rebuilt screens the person never asked for).
 /** @type {ReadonlyArray<{ key: 'table'|'automation'|'fill'|'design'|'app'|'approvals', kind: string, requires?: string, requiresRole?: string }>} */

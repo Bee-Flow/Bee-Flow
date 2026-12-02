@@ -59,8 +59,10 @@ const { sessionUser } = require('../core/http/sessionUser');
 // The run log of a browser run (package 8).
 const { loggedSignedInStep } = require('../appStudio/runLog/clickRuns.mts');
 
-const MAX_BODY_BYTES = 64 * 1024;
-const jsonBody = express.json({ limit: MAX_BODY_BYTES });
+// The action routes' body limit (appStudio/runBodyLimit.mts, STUDIO_APP_RUN_BODY_BYTES).
+const { bodyLimit, runBodyLimit, oversize, oversizeBody } = require('../appStudio/runBodyLimit.mts');
+const browseBody = bodyLimit(runBodyLimit);
+const jsonBody = browseBody.jsonBody;
 // A browse holds a browser slot up to 90 s + up to 45 s queue wait; the hard
 // server cap is above that sum so a real browse finishes and only a hang is cut.
 const BROWSE_HARD_MS = parseInt(String(process.env.STUDIO_APP_BROWSE_HARD_MS), 10)
@@ -107,7 +109,7 @@ const BrowseBody = partOf({
     formValues: z.record(z.string(), z.unknown(), { error: typeError({ invalid: BAG_TEXT('formValues') }) }).nullish(),
     vars: z.record(z.string(), z.unknown(), { error: typeError({ invalid: BAG_TEXT('vars') }) }).nullish(),
     // The loop's row, its position and the trigger's value: client-supplied
-    // scope roots, bounded by the 64KB body cap like everything else here.
+    // scope roots, bounded by the action body limit like everything else here.
     item: z.unknown().optional(),
     index: z.number({ error: typeError({ invalid: 'index is the loop position (0, 1, 2, …).' }) })
         .int('index is the loop position (0, 1, 2, …).').min(0, 'index is the loop position (0, 1, 2, …).').optional(),
@@ -128,12 +130,9 @@ const BrowseBody = partOf({
 });
 
 router.post('/:id/actions/:actionId/step/stream', requireAuth, jsonBody, validate({ query: BrowseQuery, body: BrowseBody }), async (/** @type {import('express').Request<{ id: string, actionId: string }>} */ req, /** @type {import('express').Response} */ res, /** @type {import('express').NextFunction} */ next) => {
-    // Body cap (mirrors bodySizeGuard) before anything else.
-    try {
-        if (req.body && typeof req.body === 'object' && Buffer.byteLength(JSON.stringify(req.body), 'utf8') > MAX_BODY_BYTES) {
-            return res.status(413).json({ error: 'Request body too large (max 64KB)' });
-        }
-    } catch { return res.status(413).json({ error: 'Request body too large (max 64KB)' }); }
+    // Body limit (the same guard as the other action routes) before anything else.
+    const tooLarge = oversize(req.body, runBodyLimit());
+    if (tooLarge) return res.status(413).json(oversizeBody(tooLarge));
 
     // Rate limits: the tight browse bucket + the shared AI-step bucket (a browse
     // is a model-driven agent loop).
@@ -236,7 +235,7 @@ router.use((/** @type {Error & { type?: string, status?: number, statusCode?: nu
     // answers it with those details instead of this generic sentence.
     if (err instanceof HttpError) return next(err);
     if (err?.type === 'entity.too.large' || err?.status === 413 || err?.statusCode === 413) {
-        return res.status(413).json({ error: 'Request body too large (max 64KB)' });
+        return res.status(413).json(browseBody.parserRefusal(/** @type {{ length?: unknown, limit?: unknown }} */ (/** @type {unknown} */ (err))));
     }
     log.error(`[StudioAppBrowse] body parse error: ${err?.message}`);
     return res.status(400).json({ error: 'Invalid request body' });

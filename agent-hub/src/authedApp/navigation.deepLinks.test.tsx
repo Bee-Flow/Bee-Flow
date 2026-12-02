@@ -85,6 +85,14 @@ describe('the edges', () => {
         await expectAt('/x/y?page=settings');
     });
 
+    it('an approval at its address shows the Chat menu around it, never the Studio rail', async () => {
+        await bootAt('/app/studio/approvals/apr1', { text: 'All approvals' });
+        await expectAt('/app/studio/approvals/apr1');
+        expect(screen.queryByTestId('studio-rail')).toBeNull();
+        expect(screen.getByTestId('workspace-switch-chats')).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByTestId('workspace-switch-studio')).not.toHaveAttribute('aria-current');
+    });
+
     describe('a member (no admin rights)', () => {
         const member = { user: MEMBER };
         it('on an admin dashboard address sees the access-denied page, at the same address', async () => {

@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import type { Decision } from './sequenceWalk.mts';
 import { FLOW_KINDS } from './sequenceWalkFlow.mts';
 import { readMockTrigger } from './triggers/mockTriggerScope.mts';
+import { formatBytes, scopeBodyLimit } from './runBodyLimit.mts';
 
 export type { Decision };
 
@@ -44,7 +45,6 @@ export const MAX_LOOP_ITERATIONS = 200;
 export const MAX_REPORT_STEPS = 300;
 export const MAX_RESULT_CHARS = 3000;
 export const MAX_ERROR_CHARS = 300;
-export const MAX_SCOPE_BYTES = 64 * 1024;
 const SECRET_KEY_RE = /token|secret|password|passwd|authorization|api[_-]?key|credential|cookie/i;
 
 export const isObject = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -197,7 +197,7 @@ export function limitText(limits: RunLimits, key: keyof RunLimits): string {
  */
 export type RunScope = { vars: Obj; form: Obj; item: unknown; params?: Obj; trigger?: Obj };
 
-/** What a click would have in scope: { vars?, form?, item?, params?, trigger? }, at most MAX_SCOPE_BYTES. */
+/** What a click would have in scope: { vars?, form?, item?, params?, trigger? }, at most what a click may send (runBodyLimit.mts). */
 export function readScope(raw: unknown): RunScope | { error: string } {
     if (raw === undefined || raw === null) return { vars: {}, form: {}, item: undefined };
     if (!isObject(raw)) return { error: 'scope must be an object { vars?, form?, item?, params? }.' };
@@ -214,7 +214,9 @@ export function readScope(raw: unknown): RunScope | { error: string } {
     if (typeof params === 'string') return { error: params };
     const trigger = readMockTrigger(raw.trigger);
     if (trigger && 'error' in trigger) return { error: trigger.error as string };
-    if (JSON.stringify(raw).length > MAX_SCOPE_BYTES) return { error: `scope is larger than ${MAX_SCOPE_BYTES / 1024} KB.` };
+    const size = Buffer.byteLength(JSON.stringify(raw), 'utf8');
+    const max = scopeBodyLimit();
+    if (size > max) return { error: `scope is ${formatBytes(size)}; a click can send at most ${formatBytes(max)} (STUDIO_APP_RUN_BODY_BYTES).` };
     // params and trigger only when given: a saved test without them keeps its stored shape.
     return {
         vars: { ...vars }, form: { ...form }, item: raw.item,
