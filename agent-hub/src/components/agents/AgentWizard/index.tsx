@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowUp, MessageCircle, Calendar, Tag } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
+import { useAvailableProviders } from '@/hooks/useAvailableProviders';
 import ModelTierSelector from '../../licensing/ModelTierSelector';
 import beeFlowIcon from '@/assets/BeeFlow-logo-Icon-2026.svg';
 import BuilderSplit from './BuilderSplit';
@@ -27,10 +28,13 @@ const EMPTY_TIERS: ModelTierMap = {};
 
 export default function AgentWizard({ user, onClose, onPublished, onSwitchToManual }: AgentWizardProps) {
     const { t, locale } = useTranslation();
+    // The templates promise no app this person lacks: no chat app or tracker by name, and the day planner, which
+    // reads a calendar and mail, only for someone who works in a suite that has them.
+    const hasCalendar = useAvailableProviders().inUse.some((p) => p === 'microsoft' || p === 'google' || p === 'nextcloud');
     const examples = [
-        { icon: <MessageCircle size={16} />, title: t('agent_wizard.example_qna_title'), sub: t('agent_wizard.example_qna_sub') },
-        { icon: <Calendar size={16} />, title: t('agent_wizard.example_planner_title'), sub: t('agent_wizard.example_planner_sub') },
-        { icon: <Tag size={16} />, title: t('agent_wizard.example_bug_title'), sub: t('agent_wizard.example_bug_sub') },
+        { icon: <MessageCircle size={16} />, title: t('agent_wizard.example_qna_title'), sub: t('agent_wizard.example_docs_sub', 'Answer questions using your documentation') },
+        ...(hasCalendar ? [{ icon: <Calendar size={16} />, title: t('agent_wizard.example_planner_title'), sub: t('agent_wizard.example_planner_mail_sub', 'Plan my day from my calendar and my mail') }] : []),
+        { icon: <Tag size={16} />, title: t('agent_wizard.example_bug_title'), sub: t('agent_wizard.example_bug_list_sub', 'Score incoming bugs, set priorities and list what to fix first') },
     ];
     const [stage, setStage] = useState('landing'); // landing | builder
     const [prompt, setPrompt] = useState('');
@@ -110,7 +114,7 @@ export default function AgentWizard({ user, onClose, onPublished, onSwitchToManu
                             tiers={tiers}
                             tier={tier}
                             onTierChange={setTier}
-                            placeholder={t('agent_wizard.placeholder_initial')}
+                            placeholder={t('agent_wizard.placeholder_docs', 'Build an agent that answers questions based on the documentation I provide.')}
                             noBorder
                         />
                     </div>
