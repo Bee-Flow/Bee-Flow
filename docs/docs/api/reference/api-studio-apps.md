@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/studio-apps`
 
-94 routes, 62 with a request schema. Back to the [endpoint reference](../reference.md).
+95 routes, 63 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -425,6 +425,12 @@ No request schema.
 **Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`
 
 No request schema.
+
+### `POST /api/studio-apps/:id/data/connectors/:connectorId/import-preview`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Body:** object (no other keys)
 
 ### `POST /api/studio-apps/:id/data/connectors/:connectorId/inspect`
 

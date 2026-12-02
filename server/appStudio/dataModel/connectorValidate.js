@@ -384,8 +384,8 @@ function validateRestConnector(c, where, declaredKeys, errors) {
 }
 
 /**
- * The per-kind required fields, one entry per CONNECTOR_KINDS member.
- * @type {Record<string, (c: any, where: string, declaredKeys: Set<string>, errors: string[]) => void>}
+ * The per-kind required fields, one entry per CONNECTOR_KINDS member; a mailbox's include its file import (mailboxFileImport.mts).
+ * @type {Record<string, (c: any, where: string, declaredKeys: Set<string>, errors: string[], tablesById: Map<string, any>) => void>}
  */
 const KIND_RULES = {
     integration_tool: (c, where, _declared, errors) => validateToolConnector(c, where, errors),
@@ -393,7 +393,7 @@ const KIND_RULES = {
         if (typeof c.automationId !== 'string' || !c.automationId) errors.push(`${where} (automation) requires an automationId`);
     },
     rest: validateRestConnector,
-    mailbox: (c, where, _declared, errors) => validateMailboxConnector(c, where, errors),
+    mailbox: (c, where, _declared, errors, tablesById) => { validateMailboxConnector(c, where, errors); errors.push(...require('../mailboxFileImport.mts').fileImportErrors(c, where, tablesById)); },
 };
 
 /**
@@ -424,7 +424,7 @@ function validateKnownConnector(model, c, where, { tableIds, tablesById }, error
     if (c.kind !== 'rest' && (c.method !== undefined || c.body !== undefined)) {
         errors.push(`${where}.method and .body are only supported for rest connectors`);
     }
-    KIND_RULES[c.kind](c, where, declaredKeys, errors);
+    KIND_RULES[c.kind](c, where, declaredKeys, errors, tablesById);
 }
 
 /**

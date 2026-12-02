@@ -9,6 +9,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { TranslateFn, TranslateParams } from '@/hooks/useTranslation';
 import { missingRequiredParams as missingRequiredParamsJs } from '../ActionParamsForm';
 import type { SyncBlock } from '../sync/syncModel';
+import type { FileImportSetting } from './mailboxFileImport';
 
 /** One viewer param a connector declares. */
 export interface ConnectorParam {
@@ -48,6 +49,8 @@ export interface Connector {
     groupIntoThreads?: boolean;
     /** Mailbox only: the app action run for each new conversation or incoming message. */
     onNewRecord?: { actionId?: string; target?: string } | null;
+    /** Mailbox only: the attached spreadsheets of new mail go into this table (mailboxFileImport.ts). */
+    fileImport?: FileImportSetting | null;
     sync?: SyncBlock | null;
     [key: string]: unknown;
 }
@@ -95,12 +98,19 @@ export interface KindOption {
     badge?: string;
 }
 
-export const kinds = (t: TranslateFn): KindOption[] => [
+/**
+ * The four kinds. A sentence names a mail account only when the person uses exactly that
+ * one (`mailAccount`, from useAvailableProviders); otherwise it says "the account", so
+ * nobody is shown a provider they do not have.
+ */
+export const kinds = (t: TranslateFn, { mailAccount = null }: { mailAccount?: string | null } = {}): KindOption[] => [
     {
         value: 'mailbox',
         tag: t('studio_apps_bi.connectors.kind_mailbox_tag', 'Mailbox'),
         label: t('studio_apps_bi.connectors.kind_mailbox_label', 'My mailbox'),
-        description: t('studio_apps_bi.connectors.kind_mailbox_desc', 'Reads mail into a table using the Google or Microsoft account you signed in to Bee Flow with. Your own inbox, or a shared one you have access to.'),
+        description: mailAccount
+            ? t('studio_mail_import.kind_mailbox_desc_named', 'Reads mail into a table using the {provider} account you signed in to Bee Flow with. Your own inbox, or a shared one you have access to.', { provider: mailAccount })
+            : t('studio_mail_import.kind_mailbox_desc', 'Reads mail into a table using the account you signed in to Bee Flow with. Your own inbox, or a shared one you have access to.'),
         Icon: Mail,
         badge: t('studio_apps_bi.connectors.kind_mailbox_badge', 'For inboxes'),
     },
@@ -108,7 +118,7 @@ export const kinds = (t: TranslateFn): KindOption[] => [
         value: 'integration_tool',
         tag: t('studio_apps_bi.connectors.kind_app_tag', 'App'),
         label: t('studio_apps_bi.connectors.kind_app_label', 'An app you already use'),
-        description: t('studio_apps_bi.connectors.kind_app_desc', 'Gmail, Slack, Google Sheets… — pick the app, then what it should fetch.'),
+        description: t('studio_mail_import.kind_app_desc', 'Pick one of the apps you use, then what it should fetch.'),
         Icon: AppWindow,
         badge: t('studio_apps_bi.connectors.kind_app_badge', 'Easiest'),
     },
@@ -184,9 +194,10 @@ export function connectorProblem(connector: Connector | null | undefined, action
     if (connector.kind === 'integration_tool' && !connector.tool) return t('studio_apps_bi.connectors.problem_tool', 'still needs an app and an action');
     if (connector.kind === 'automation' && !connector.automationId) return t('studio_apps_bi.connectors.problem_automation', 'still needs the automation it runs');
     if (connector.kind === 'mailbox') {
-        if (!connector.provider) return t('studio_apps_bi.connectors.problem_provider', 'still needs to know whether it reads Gmail or Outlook');
+        if (!connector.provider) return t('studio_mail_import.problem_provider', 'still needs the mail account it reads');
         if (connector.mode === 'shared' && !connector.address) return t('studio_apps_bi.connectors.problem_address', 'still needs the address of the shared mailbox');
         if (!connector.sync?.tableId) return t('studio_apps_bi.connectors.problem_table', 'still needs the table it writes messages into');
+        if (connector.fileImport && !connector.fileImport.tableId) return t('studio_mail_import.problem_table', 'still needs the table the file rows go into');
     }
     if (connector.kind === 'integration_tool' && action) {
         const missing = missingRequiredParams(action, connector);

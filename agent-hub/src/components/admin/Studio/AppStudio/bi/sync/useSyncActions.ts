@@ -33,6 +33,8 @@ export interface RunResult {
     inserted?: number;
     updated?: number;
     skipped?: number;
+    /** A mailbox that imports attached files: what this refresh imported, and the files it skipped. */
+    fileImport?: { files: number; imported: number; rows: number; problems?: Array<{ file: string; code: string; message: string }> };
 }
 
 export interface SyncCallbacks {

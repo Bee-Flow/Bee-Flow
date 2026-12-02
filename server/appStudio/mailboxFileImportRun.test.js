@@ -1,0 +1,220 @@
+'use strict';
+
+/**
+ * A mailbox connector's file import against real files: an .xlsx made with the
+ * spreadsheet library the server reads with, and plain CSV / JSON bytes. The mailbox,
+ * the malware scan and the table write are the injected seams; the format checks,
+ * the reader and the column mapping are the real ones.
+ *
+ * Run: cd server && node --test appStudio/mailboxFileImportRun.test.js
+ */
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const XLSX = require('@e965/xlsx');
+
+const { runFileImport, previewFileImport, importCaps, GIVE_UP_AFTER } = require('./mailboxFileImportRun.mts');
+
+const app = { id: 'app-1', userId: 'owner-1', organizationId: 'org-1' };
+const MESSAGES = { id: 'tbl_msgs01', key: 'messages', fields: [{ key: 'provider_message_id', type: 'text', unique: true }] };
+const ORDERS = { id: 'tbl_ordr01', key: 'orders', name: 'Orders', fields: [
+    { key: 'article', name: 'Article', type: 'text' },
+    { key: 'quantity', name: 'Quantity', type: 'number' },
+    { key: 'source', name: 'Source file', type: 'text' },
+] };
+const MODEL = { tables: [MESSAGES, ORDERS] };
+
+function xlsx(rows, sheetName = 'Sheet1') {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), sheetName);
+    return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+}
+
+const FILES = {
+    'tok-xlsx': xlsx([['Article', 'Quantity', 'Remarks'], ['A-100', 12, 'rush'], ['B-200', 3, '']]),
+    'tok-csv': Buffer.from('Article;Quantity\nC-300;7\n'),
+    'tok-json': Buffer.from(JSON.stringify({ lines: [{ Article: 'D-400', Quantity: 2 }] })),
+    'tok-fake': Buffer.from('not a workbook at all'),
+    'tok-nomatch': Buffer.from('Colour;Size\nred;L\n'),
+};
+
+/** @param {string} messageId @param {string} name @param {string} token */
+const att = (messageId, name, token, size = 100) => ({
+    provider_message_id: messageId, filename: name, size, file: { messageId, attachmentId: token },
+});
+
+function mailbox(fileImport = {}) {
+    return {
+        id: 'conn_aa11bb', kind: 'mailbox', provider: 'outlook',
+        sync: { tableId: MESSAGES.id, mode: 'upsert', keyField: 'provider_message_id', retentionDays: 30 },
+        fileImport: { tableId: ORDERS.id, fileNameField: 'source', ...fileImport },
+    };
+}
+
+/** The seams: `stored` message ids already in the messages table, `failing` tokens the provider refuses. */
+function deps({ stored = [], failing = {}, env = {} } = {}) {
+    const log = { writes: [], fetched: [], scanned: 0, identities: 0 };
+    return {
+        log,
+        resolveMailboxIdentity: async (connector, { viewerId }) => {
+            log.identities += 1;
+            assert.equal(viewerId, app.userId, 'the import reads the mailbox as the owner, like the sync');
+            return { provider: connector.provider, tokens: {}, onRefresh: null, mailbox: { address: 'orders@example.test' } };
+        },
+        getAttachmentBytes: async ({ attachmentId, maxBytes }) => {
+            log.fetched.push(attachmentId);
+            if (failing[attachmentId]) throw failing[attachmentId];
+            const buffer = FILES[attachmentId];
+            if (buffer.length > maxBytes) throw Object.assign(new Error('too big'), { status: 413 });
+            return { buffer };
+        },
+        scanBuffer: async (buffer) => { log.scanned += 1; return { clean: !buffer.toString('latin1').includes('EICAR') }; },
+        writeRecordBatch: async (_a, _m, table, rows) => { log.writes.push({ table: table.id, rows }); return rows.map((_, i) => `rec_${i}`); },
+        compileKeyIndex: (_t, column, keys) => { assert.equal(column, 'provider_message_id'); return { sql: 'SELECT', params: keys }; },
+        query: async (_o, _a, _s, keys) => ({ rows: keys.filter((k) => stored.includes(k)).map((k) => ({ id: `rec_${k}`, k })) }),
+        env,
+    };
+}
+
+const grains = (...attachments) => [{ rows: [] }, { rows: attachments }];
+
+test('the files of new mail land in the table, mapped by name, with the file name beside each row', async () => {
+    const d = deps();
+    const summary = await runFileImport({ app, model: MODEL, connector: mailbox(), deps: d },
+        grains(att('m1', 'Orders.xlsx', 'tok-xlsx'), att('m2', 'prices.csv', 'tok-csv'), att('m3', 'lines.json', 'tok-json')));
+    assert.deepEqual(summary, { files: 3, imported: 3, rows: 4, problems: [] });
+    assert.deepEqual(d.log.writes.map((w) => w.table), [ORDERS.id, ORDERS.id, ORDERS.id]);
+    assert.deepEqual(d.log.writes.flatMap((w) => w.rows), [
+        { source: 'Orders.xlsx', article: 'A-100', quantity: 12 },
+        { source: 'Orders.xlsx', article: 'B-200', quantity: 3 },
+        { source: 'prices.csv', article: 'C-300', quantity: 7 },
+        { source: 'lines.json', article: 'D-400', quantity: 2 },
+    ]);
+    assert.equal(d.log.scanned, 3, 'every file is scanned before it is read');
+    assert.equal(d.log.identities, 1);
+});
+
+test('mail that is already in the messages table is not imported again', async () => {
+    const d = deps({ stored: ['m1'] });
+    const summary = await runFileImport({ app, model: MODEL, connector: mailbox(), deps: d },
+        grains(att('m1', 'Orders.xlsx', 'tok-xlsx'), att('m2', 'prices.csv', 'tok-csv')));
+    assert.deepEqual(summary, { files: 1, imported: 1, rows: 1, problems: [] });
+    assert.deepEqual(d.log.fetched, ['tok-csv']);
+});
+
+test('a file that will never import is reported and skipped; the other files still go in', async () => {
+    const d = deps();
+    const summary = await runFileImport({ app, model: MODEL, connector: mailbox(), deps: d },
+        grains(att('m1', 'fake.xlsx', 'tok-fake'), att('m2', 'colours.csv', 'tok-nomatch'), att('m3', 'prices.csv', 'tok-csv')));
+    assert.equal(summary.imported, 1);
+    assert.deepEqual(summary.problems.map((p) => [p.file, p.code]), [
+        ['fake.xlsx', 'not_what_it_claims'],
+        ['colours.csv', 'no_matching_columns'],
+    ]);
+    assert.deepEqual(d.log.writes.map((w) => w.rows.length), [1], 'nothing of a refused file is written');
+});
+
+test('a file over the size cap is refused before it is downloaded', async () => {
+    const d = deps({ env: { STUDIO_MAIL_IMPORT_MAX_FILE_BYTES: '50' } });
+    const summary = await runFileImport({ app, model: MODEL, connector: mailbox(), deps: d }, grains(att('m1', 'Orders.xlsx', 'tok-xlsx', 5000)));
+    assert.deepEqual(summary.problems.map((p) => p.code), ['too_large']);
+    assert.deepEqual(d.log.fetched, []);
+});
+
+test('a file with more rows than the cap imports nothing of it', async () => {
+    const d = deps({ env: { STUDIO_MAIL_IMPORT_MAX_ROWS: '1' } });
+    const summary = await runFileImport({ app, model: MODEL, connector: mailbox(), deps: d }, grains(att('m1', 'Orders.xlsx', 'tok-xlsx')));
+    assert.deepEqual(summary.problems.map((p) => p.code), ['too_many_rows']);
+    assert.equal(d.log.writes.length, 0);
+});
+
+test('files past the per-sync cap are reported, not silently dropped', async () => {
+    const d = deps({ env: { STUDIO_MAIL_IMPORT_MAX_FILES: '1' } });
+    const summary = await runFileImport({ app, model: MODEL, connector: mailbox(), deps: d },
+        grains(att('m1', 'prices.csv', 'tok-csv'), att('m2', 'Orders.xlsx', 'tok-xlsx')));
+    assert.equal(summary.imported, 1);
+    assert.deepEqual(summary.problems.map((p) => [p.file, p.code]), [['Orders.xlsx', 'over_file_cap']]);
+});
+
+test('a passing provider failure ends the sync to try again; after repeated failures the file is reported', async () => {
+    const busy = Object.assign(new Error('throttled'), { status: 429 });
+    const connector = mailbox();
+    await assert.rejects(
+        runFileImport({ app, model: MODEL, connector, deps: deps({ failing: { 'tok-csv': busy } }) }, grains(att('m1', 'prices.csv', 'tok-csv'))),
+        /throttled/,
+    );
+    const summary = await runFileImport({ app, model: MODEL, connector, claim: { consecutiveErrors: GIVE_UP_AFTER - 1 }, deps: deps({ failing: { 'tok-csv': busy } }) },
+        grains(att('m1', 'prices.csv', 'tok-csv')));
+    assert.deepEqual(summary.problems.map((p) => p.code), ['provider_failed']);
+});
+
+test('the attachment the provider no longer has, and a refused table write, are the file\'s problems', async () => {
+    const gone = Object.assign(new Error('gone'), { status: 404 });
+    const d = deps({ failing: { 'tok-xlsx': gone } });
+    d.writeRecordBatch = async () => { throw Object.assign(new Error('Storage quota exceeded'), { status: 409, code: 'quota_exceeded' }); };
+    const summary = await runFileImport({ app, model: MODEL, connector: mailbox(), deps: d },
+        grains(att('m1', 'Orders.xlsx', 'tok-xlsx'), att('m2', 'prices.csv', 'tok-csv')));
+    assert.deepEqual(summary.problems.map((p) => p.code), ['attachment_gone', 'write_refused']);
+});
+
+test('the malware scan stops a file', async () => {
+    FILES['tok-eicar'] = Buffer.from('Article;Quantity\nEICAR;1\n');
+    const summary = await runFileImport({ app, model: MODEL, connector: mailbox(), deps: deps() }, grains(att('m1', 'bad.csv', 'tok-eicar')));
+    assert.deepEqual(summary.problems.map((p) => p.code), ['malware']);
+});
+
+test('a sheet is picked by name or by position, and the header row may sit lower', async () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Cover']]), 'Cover');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Order 7'], ['Article', 'Quantity'], ['E-500', 9]]), 'Lines');
+    FILES['tok-two'] = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    for (const sheet of ['Lines', 2]) {
+        const d = deps();
+        const summary = await runFileImport({ app, model: MODEL, connector: mailbox({ sheet, headerRow: 2, fileNameField: undefined }), deps: d }, grains(att('m1', 'o.xlsx', 'tok-two')));
+        assert.deepEqual(summary.problems, []);
+        assert.deepEqual(d.log.writes[0].rows, [{ article: 'E-500', quantity: 9 }]);
+    }
+    const missing = await runFileImport({ app, model: MODEL, connector: mailbox({ sheet: 'Nope' }), deps: deps() }, grains(att('m1', 'o.xlsx', 'tok-two')));
+    assert.deepEqual(missing.problems.map((p) => p.code), ['sheet_missing']);
+});
+
+test('no file import, or nothing new: nothing is asked of the mailbox', async () => {
+    const d = deps();
+    assert.equal(await runFileImport({ app, model: MODEL, connector: { ...mailbox(), fileImport: undefined }, deps: d }, grains(att('m1', 'prices.csv', 'tok-csv'))), null);
+    assert.deepEqual(await runFileImport({ app, model: MODEL, connector: mailbox(), deps: d }, grains()), { files: 0, imported: 0, rows: 0, problems: [] });
+    assert.equal(d.log.identities, 0);
+});
+
+test('the caps: 0 means no cap of our own, and never past the reader\'s ceilings', () => {
+    assert.deepEqual(importCaps({}), { maxFiles: 25, maxBytes: 20 * 1024 * 1024, maxRows: 10_000 });
+    assert.deepEqual(importCaps({ STUDIO_MAIL_IMPORT_MAX_FILES: '0', STUDIO_MAIL_IMPORT_MAX_FILE_BYTES: '0', STUDIO_MAIL_IMPORT_MAX_ROWS: '50000' }),
+        { maxFiles: 0, maxBytes: 20 * 1024 * 1024, maxRows: 10_000 });
+});
+
+test('the preview reads the mailbox and shows the rows, the mapping and the ignored columns, and writes nothing', async () => {
+    const d = deps({ stored: ['m0'] });
+    let ran = null;
+    d.runConnector = async (connector, ctx) => {
+        ran = { connector, ctx };
+        return { grains: grains(att('m0', 'old.csv', 'tok-csv'), att('m1', 'Orders.xlsx', 'tok-xlsx'), att('m2', 'fake.xlsx', 'tok-fake')), meta: { mailbox: 'orders@example.test' } };
+    };
+    const preview = await previewFileImport(app, MODEL, mailbox(), d);
+    assert.equal(ran.ctx.viewerId, app.userId);
+    assert.deepEqual(ran.ctx.systemArgs, {}, 'no watermark: the whole look-back window');
+    assert.equal(d.log.writes.length, 0);
+    assert.deepEqual({ ...preview, files: undefined }, {
+        mailbox: 'orders@example.test', table: ORDERS.id, filesFound: 3, alreadyImported: 1, wouldImport: 2, files: undefined, notShown: 0,
+    });
+    assert.deepEqual(preview.files[0], {
+        file: 'Orders.xlsx', sheet: 'Sheet1', totalRows: 2,
+        rows: [{ source: 'Orders.xlsx', article: 'A-100', quantity: 12 }, { source: 'Orders.xlsx', article: 'B-200', quantity: 3 }],
+        mapping: [{ field: 'article', column: 'Article' }, { field: 'quantity', column: 'Quantity' }],
+        ignoredColumns: ['Remarks'], missingColumns: [], unreadableCells: 0,
+    });
+    assert.deepEqual(preview.files[1].problem.code, 'not_what_it_claims');
+});
+
+test('the preview refuses a connector without an import or with a missing table', async () => {
+    await assert.rejects(previewFileImport(app, MODEL, { ...mailbox(), fileImport: undefined }, deps()), (e) => e.code === 'no_file_import');
+    await assert.rejects(previewFileImport(app, MODEL, mailbox({ tableId: 'tbl_gone00' }), deps()), (e) => e.code === 'table_missing');
+});
