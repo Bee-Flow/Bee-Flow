@@ -17,6 +17,7 @@ import type { ToolTimes } from '../answerTrace.types';
 import type { SkillSummary } from '@/hooks/useChatEngine/types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { getToolLabel } from '@/utils/helpers';
+import { pdfDownloadStep } from './pdfDownloadStep';
 
 /** One tool call of a turn, as `toolHistory` records it. */
 export interface ToolEntry {
@@ -339,7 +340,8 @@ export function describeChatTool(entry: ToolEntry | null | undefined, { t = null
     const displayArgs = fileStepArgs(name, entry?.args, result, entry?.filename);
     const step = isFillStep(name) ? fillStepRow(name, entry?.args, t)
         : isFileStep(name) ? fileStepRow(name, displayArgs, t)
-            : isOfficeStep(name) ? officeStepRow(name, entry?.args, t, entry?.status === 'running' && streaming) : null;
+            : isOfficeStep(name) ? officeStepRow(name, entry?.args, t, entry?.status === 'running' && streaming)
+                : pdfDownloadStep(name, entry?.args, t, entry?.status === 'running' && streaming);
     const title = step?.title || skillAwareLabel(t, entry || {}, sessionSkills) || documentStepTitle(name, t)
         || plainStepTitle(name, t, entry?.status === 'running' && streaming) || getToolLabel(name);
     const detail = step ? step.detail : (imageStepDetail(name, entry, result) ?? detailOf(displayArgs));
