@@ -39,6 +39,13 @@ interface HowIGotThisAnswerProps {
     showSources?: boolean;
 }
 
+/** The model's own name from its id: the last part of a host/vendor/model path ("vendor/model-1" → "model-1"). */
+export function modelNameOf(modelId: unknown): string {
+    if (typeof modelId !== 'string') return '';
+    const name = modelId.slice(modelId.lastIndexOf('/') + 1).trim();
+    return name.length > 40 ? `${name.slice(0, 39)}…` : name;
+}
+
 const HowIGotThisAnswer = ({ msg, idx, allMessages, hasPrivacyInfo, t: tProp, showSources = false }: HowIGotThisAnswerProps) => {
     // The caller passes `t` on. A caller that does not do so gets the hook, so that a panel never shows raw keys
     // or untranslatable English because one prop was forgotten.
@@ -79,30 +86,31 @@ const HowIGotThisAnswer = ({ msg, idx, allMessages, hasPrivacyInfo, t: tProp, sh
                             {depthName(msg.modelTier)}
                         </span>
                     ) : null}
+                    {/* The model that answered, by name: the depth says how hard it thought, not which model it was. */}
+                    {modelNameOf(msg.modelId) && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-[var(--bg-tertiary)] text-[var(--text-secondary)]" title={t('chat_flow.answered_by', 'The AI model that wrote this answer')} data-testid="answer-model">
+                            {modelNameOf(msg.modelId)}
+                        </span>
+                    )}
                     {(msg.tokenisationInfo?.count as number) > 0 && (() => {
-                        const _act = (msg.tokenisationInfo as TokenisationInfo).action;
-                        const _noun = t(
-                            _act === 'restore' ? 'chat_flow.tok_noun_restored'
-                                : _act === 'protected' ? 'chat_flow.tok_noun_protected'
-                                    : 'chat_flow.tok_noun_redacted',
-                            _act === 'restore' ? 'restored' : _act === 'protected' ? 'protected' : 'redacted',
-                        );
-                        const _title = t(
-                            _act === 'restore' ? 'chat_flow.tok_hint_restored'
-                                : _act === 'protected' ? 'chat_flow.tok_hint_protected'
-                                    : 'chat_flow.tok_hint_redacted',
-                            _act === 'restore'
-                                ? 'Tokens from earlier turns appeared in this reply and were restored to real values before display'
-                                : _act === 'protected'
-                                    ? 'Privacy is active for this conversation — tokens from earlier turns are protected in the vault'
-                                    : 'Sensitive data was tokenised on the outbound prompt and restored on the response',
-                        );
+                        // In plain words: how many personal details the AI model saw only as a placeholder
+                        // (this turn or earlier ones), or how many placeholders were put back in this answer.
+                        const info = msg.tokenisationInfo as TokenisationInfo;
+                        const label = info.action === 'restore'
+                            ? t('chat_flow.tok_label_put_back', '{count} put back', { count: info.count })
+                            : t('chat_flow.tok_label_hidden', '{count} hidden from the AI', { count: info.count });
+                        const why = info.action === 'restore'
+                            ? t('chat_flow.tok_why_restored', 'The AI model wrote placeholders in this answer. Bee put the real values back before showing it.')
+                            : info.action === 'protected'
+                                ? t('chat_flow.tok_why_protected', 'This chat holds personal details, such as a name, that the AI model only sees as a placeholder. You always see the real value.')
+                                : t('chat_flow.tok_why_redacted', 'Bee replaced personal details in your message with a placeholder before it went to the AI model, and put the real value back in the answer.');
                         return (
                             <span
                                 className="px-1.5 py-0.5 rounded-full font-medium inline-flex items-center gap-1 [background:rgba(59,130,246,0.10)] [color:rgb(29,78,216)]"
-                                title={_title}
+                                title={why}
+                                data-testid="answer-privacy-chip"
                             >
-                                🔒 {(msg.tokenisationInfo as TokenisationInfo).count} {_noun}
+                                🔒 {label}
                             </span>
                         );
                     })()}
