@@ -85,7 +85,7 @@ export interface TurnRequestInput {
         modelTier?: string;
         customEndpoint?: string;
         systemPrompt?: string;
-        getExtraPayload?: () => Record<string, unknown>;
+        getExtraPayload?: (resent?: ChatMessage | null) => Record<string, unknown>;
     } | null;
     agentId?: string;
     conversationId?: string | null;
@@ -99,6 +99,8 @@ export interface TurnRequestInput {
     incognito?: TurnIncognito | null;
     /** The composer's Image switch was on for this message (imageRequest.ts). */
     createImage?: boolean;
+    /** The user message an edit or a retry sends again: what it was first sent with (a file selection) goes again. */
+    resent?: ChatMessage | null;
 }
 
 export interface TurnRequest {
@@ -167,7 +169,7 @@ function directPayload(input: TurnRequestInput, reasoningEffort: string | null):
         ...readStoredMemoryFlags(),
         ...(chatProjectId ? { projectId: chatProjectId } : {}),
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        ...(typeof directMode?.getExtraPayload === 'function' ? directMode.getExtraPayload() : {}),
+        ...(typeof directMode?.getExtraPayload === 'function' ? directMode.getExtraPayload(input.resent) : {}),
         ...(Array.isArray(activeSkillIds) && activeSkillIds.length > 0 ? { activeSkillIds } : {}),
         ...(reasoningEffort ? { reasoningEffort } : {}),
         ...(incognito ? incognitoFields(incognito, true) : {}),

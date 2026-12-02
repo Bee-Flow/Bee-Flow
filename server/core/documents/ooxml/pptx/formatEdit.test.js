@@ -87,6 +87,8 @@ test('AT-2 on the layout fixture: titles at one place (a placeholder gets its ow
     assert.ok(edit.result.applied.find((a) => a.op === 'copy_geometry').summary.endsWith('2 were placeholders; their boxes are now set on the slide.'), edit.result.applied[1].summary);
     const group = deck.slides[1].shapes.find((s) => s.id === '6');
     assert.deepEqual(group.box.slice(0, 2).map((v) => Math.round(v * 100)), [8, 30], 'the group\'s members moved with it');
+    assert.ok(edit.result.changed.includes('s2/6') && edit.result.changed.includes('s2/7'), `the members of the moved group are what the preview outlines: ${edit.result.changed}`);
+    assert.ok(!edit.result.changed.includes('s2/5'), 'the group itself is no object of the hit map');
     assert.ok(partText(edit.out, 'ppt/slides/slide2.xml').includes('<a:chOff x="0" y="0"/><a:chExt cx="2000000" cy="1000000"/>'), 'the child frame is untouched');
     assert.deepEqual(edit.result.issues.filter((w) => w.kind === 'overlap'), []);
     assert.ok(layoutView(deck, {}).text.includes('title 1 box'), 'the layout view reads one title box');

@@ -129,7 +129,7 @@ function alignClientToDb(clientHistory = [], dbMessages = []) {
 function mergeAttachmentSidecars(clientHistory = [], dbMessages = []) {
     return alignClientToDb(clientHistory, dbMessages).map(({ client, dbMatch }) => {
         if (!client || !dbMatch) return client;
-        return withStoredOfficeCards(withStoredToolHistory(withStoredImageRefs(mergeOneSidecar(client, dbMatch), dbMatch), dbMatch), dbMatch);
+        return withStoredFileSelection(withStoredOfficeCards(withStoredToolHistory(withStoredImageRefs(mergeOneSidecar(client, dbMatch), dbMatch), dbMatch), dbMatch), dbMatch);
     });
 }
 
@@ -178,6 +178,21 @@ function withStoredOfficeCards(merged, dbMatch) {
     if (stored.length === 0) return merged;
     const own = Array.isArray(merged.files) ? merged.files.filter((f) => !isOfficeCard(f)) : [];
     return { ...merged, files: [...own, ...stored] };
+}
+
+/**
+ * What a user message kept of a selection in the file panel (refs and its one-line stub,
+ * usecases/ai/directChat/fileSelection.mts), so an edited or regenerated turn still replays the stub
+ * after that message and the rewritten conversation keeps it. Only the stored copy is taken, never
+ * the client's.
+ * @param {HistoryMessage} merged @param {HistoryMessage} dbMatch
+ * @returns {HistoryMessage}
+ */
+function withStoredFileSelection(merged, dbMatch) {
+    if (merged.role !== 'user') return merged;
+    const { fileSelection: _client, ...rest } = merged;
+    const stored = dbMatch.fileSelection;
+    return stored && typeof stored === 'object' ? { ...rest, fileSelection: stored } : rest;
 }
 
 /**

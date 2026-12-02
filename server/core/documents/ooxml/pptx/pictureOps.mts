@@ -21,7 +21,7 @@ import { P_NS, partsBelow, type PptxShape, type PptxSlide } from './model.mts';
 import type { Crop } from './shapeProps.mts';
 import { OpArgs } from './opArgs.mts';
 import { insertShape } from './shapeOps.mts';
-import { slidesOf, targetsOf, type Target } from './targets.mts';
+import { opSlides, targetsOf, type Target } from './targets.mts';
 
 /** The image of an operation, refusing through `a` when there is none. */
 export function imageArg(a: OpArgs): ImageData | undefined {
@@ -132,7 +132,7 @@ function readNewPicture(ctx: PptxEditContext, a: OpArgs): NewPicture | undefined
 
 export const addPicture: OpHandler = (ctx, op, i) => {
     const a = new OpArgs(op, i);
-    const slides = slidesOf(ctx, op.slides ?? op.slide, a);
+    const slides = opSlides(ctx, a);
     const pic = slides ? readNewPicture(ctx, a) : undefined;
     if (a.error || !slides || !pic) return { error: a.error as string };
     const { image, box, crop, z } = pic;

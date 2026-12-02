@@ -6,6 +6,8 @@ import { OPEN_FILE_SIDE_EVENT, type OpenFileDetail } from '../components/chat/si
 export interface SideFileTarget {
     name: string;
     version: number | null;
+    /** The version whose arrival in the chat opened the panel: its changed objects are outlined once. */
+    arrived?: number;
 }
 
 /** The file panel's state as the hub passes it around: one object, so it travels as one prop. */
@@ -39,7 +41,10 @@ export default function useSideFileState(closeOthers: () => void): SideFileState
         if (!detail?.name) return;
         setFile((prev) => {
             if (!prev || prev.name.toLowerCase() !== detail.name.toLowerCase()) setSelection(null);
-            return { name: detail.name, version: typeof detail.version === 'number' ? detail.version : null };
+            return {
+                name: detail.name, version: typeof detail.version === 'number' ? detail.version : null,
+                ...(typeof detail.arrived === 'number' ? { arrived: detail.arrived } : {}),
+            };
         });
         closeOthers();
     }, [closeOthers]);

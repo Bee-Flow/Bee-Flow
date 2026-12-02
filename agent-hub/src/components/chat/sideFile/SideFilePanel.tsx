@@ -6,7 +6,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { filePreviewKeys, restoreFileVersion, useFileHitMap, useFilePreview } from '@/api/queries/filePreviews';
-import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { useStoredSwitch } from '@/hooks/useStoredSwitch';
 import type { OpenPdf } from '@/components/shared/pdf/usePdfDocument';
 import type { SideFileState, SideFileTarget } from '@/AgentHub/useSideFileState';
@@ -14,10 +13,9 @@ import { resolveUrl } from '../MessageItem/messageItemHelpers';
 import { fileVersionsOf, isSelectableName, storageFileUrl, type FileVersion } from './fileVersions';
 import { focusComposer, setShownFile } from './sideFileEvents';
 import SideFileView, { type PreviewView } from './SideFileView';
+import useChangeFlash, { NO_REFS } from './useChangeFlash';
 import type { SelectedItem } from './fileSelection';
 
-const FLASH_MS = 2000;
-const NO_REFS: readonly string[] = [];
 
 interface SideFilePanelProps {
     state: SideFileState;
@@ -47,21 +45,6 @@ function useShownVersion(file: SideFileTarget | null, messages: readonly unknown
     return { name, versions, latest, shown, isLatest: !!shown && shown === latest };
 }
 
-/** The refs a newer version changed, outlined for a moment after it arrives. */
-function useFlash(shown: FileVersion | null): readonly string[] {
-    const [flash, setFlash] = useState<readonly string[]>(NO_REFS);
-    const version = shown ? shown.version : null;
-    useAdjustOnChange([version], ([before]) => {
-        if (typeof before === 'number' && shown && shown.version > before && shown.changed.length) setFlash([...shown.changed]);
-    });
-    useEffect(() => {
-        if (!flash.length) return undefined;
-        const timer = setTimeout(() => setFlash(NO_REFS), FLASH_MS);
-        return () => clearTimeout(timer);
-    }, [flash]);
-    return flash;
-}
-
 /** "Restore this version": the server stores it as the newest and puts it in the chat. */
 function useRestore(shown: FileVersion | null, conversationId: string | null, onDone: (message: Record<string, unknown>) => void) {
     const [restoring, setRestoring] = useState(false);
@@ -87,7 +70,8 @@ export default function SideFilePanel({ state, messages, conversationId, onResto
     const key = shown ? shown.key : null;
     const preview = useFilePreview(key);
     const map = useFileHitMap(key, selectableName);
-    const flash = useFlash(shown);
+    const previewView = previewOf(preview, shown);
+    const flash = useChangeFlash(shown, state.file, previewView.status === 'ready' ? map.data : undefined);
     const queryClient = useQueryClient();
     const restore = useRestore(shown, conversationId, (message) => { onRestored?.(message); state.showVersion(null); });
     // The one-time hint, kept per person in this browser.
@@ -114,7 +98,7 @@ export default function SideFilePanel({ state, messages, conversationId, onResto
             shown={shown ? shown.version : null}
             isLatest={isLatest}
             shownKey={key}
-            preview={previewOf(preview, shown)}
+            preview={previewView}
             map={map.data ?? null}
             selectable={selectableName && isLatest && map.data?.selectable === true}
             selected={selected}

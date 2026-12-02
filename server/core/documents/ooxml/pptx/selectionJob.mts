@@ -36,6 +36,15 @@ function slideLine(deck: Deck, n: number): string {
     return `s${n} whole slide${title ? ` "${clipText(title, 60)}"` : ''}${slide.hidden ? ' (hidden)' : ''}: background, layout and everything on it`;
 }
 
+/**
+ * How to edit selected whole slides, in the grammar the edit engine reads (./targets.mts opSlides):
+ * slide operations take "slides" (or the "s4/bg" refs themselves), shapes on them a match or refs.
+ */
+function wholeSlideHint(slides: readonly number[]): string {
+    const spec = JSON.stringify(slides.join(','));
+    return `Edit whole slides with slides:${spec} (set_background, add_shape, add_picture, set_slide_layout); shapes on them with slides:${spec} and match:{role}, or their refs.`;
+}
+
 /** The selection block for `refs` in `deck`, with which refs it found. */
 export function selectionOf(deck: Deck, refs: readonly string[], file?: string): SelectionJobResult {
     const known: string[] = [];
@@ -64,7 +73,7 @@ export function selectionOf(deck: Deck, refs: readonly string[], file?: string):
     const slideBlock = slideNumbers.length ? [
         shapeBlock ? '' : `Selection (${file ? `${clipText(file, 80)}; ` : ''}whole slides):`,
         ...slideNumbers.map((n) => slideLine(deck, n)),
-        `Edit a whole slide with target {slides:"${slideNumbers.join(',')}"}.`,
+        wholeSlideHint(slideNumbers),
     ].filter(Boolean).join('\n') : '';
     const text = [shapeBlock, slideBlock].filter(Boolean).join('\n');
     return { text, known, unknown, roles };

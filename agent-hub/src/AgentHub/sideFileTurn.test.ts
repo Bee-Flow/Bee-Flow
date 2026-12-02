@@ -23,6 +23,17 @@ describe('file selection in a turn', () => {
         expect(result.current.selection).toBeNull();
     });
 
+    it('an edit or a retry sends the selection its message was sent with, not what the panel holds now', () => {
+        const { result } = renderHook(() => useSideFileState(() => {}));
+        act(() => result.current.open({ name: 'Deck.pptx' }));
+        act(() => result.current.setSelection({ name: 'Deck.pptx', version: 4, items: [{ ref: 's1/2', slide: 1, role: 'title' }] }));
+        const stored = { role: 'user', content: 'bigger', fileSelection: { name: 'Deck.pptx', version: 3, items: ['s3/2', 's4/bg'], roles: { 's3/2': 'title' }, stub: '[Selection: Deck.pptx v3, 2 items on slides 3–4]' } };
+        expect(fileSelectionPayload(result.current, stored)).toEqual({ fileSelection: { name: 'Deck.pptx', version: 3, items: ['s3/2', 's4/bg'] } });
+        expect(fileSelectionExtras(result.current, stored)).toEqual({ fileSelection: { name: 'Deck.pptx', version: 3, items: ['s3/2', 's4/bg'], roles: { 's3/2': 'title', 's4/bg': 'slide' } } });
+        expect(fileSelectionPayload(result.current, { role: 'user', content: 'no selection' })).toEqual({});
+        expect(fileSelectionPayload(result.current)).toEqual({ fileSelection: { name: 'Deck.pptx', version: 4, items: ['s1/2'] } });
+    });
+
     it('a card’s Open is claimed and opens the panel, closing the other occupants; another version clears the selection', () => {
         const closeOthers = vi.fn();
         const { result } = renderHook(() => useSideFileState(closeOthers));
@@ -54,7 +65,7 @@ describe('file selection in a turn', () => {
         second.rerender({ chat: 'c2', messages: [card('Deck.pptx', 4)] });
         expect(free.open).not.toHaveBeenCalled();
         second.rerender({ chat: 'c2', messages: [card('Deck.pptx', 4), card('Deck.pptx', 5)] });
-        expect(free.open).toHaveBeenCalledWith({ name: 'Deck.pptx' });
+        expect(free.open).toHaveBeenCalledWith({ name: 'Deck.pptx', arrived: 5 });
 
         const busy = state(null);
         const third = renderHook(({ messages }) => useFollowFileVersions('c1', messages, busy, true), { initialProps: { messages: [] as unknown[] } });

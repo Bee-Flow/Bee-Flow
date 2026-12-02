@@ -27,7 +27,7 @@ test('a whole-slide ref is a slide line with its own edit target', async () => {
     assert.deepEqual(out.roles, { 's4/bg': 'slide' });
     assert.ok(out.text.startsWith('Selection (whole slides):'));
     assert.ok(out.text.includes('s4 whole slide "Een foto als achtergrond": background, layout and everything on it'));
-    assert.ok(out.text.endsWith('Edit a whole slide with target {slides:"4"}.'));
+    assert.ok(out.text.endsWith('Edit whole slides with slides:"4" (set_background, add_shape, add_picture, set_slide_layout); shapes on them with slides:"4" and match:{role}, or their refs.'), out.text);
 });
 
 test('refs that name nothing are kept apart and out of the block', async () => {
