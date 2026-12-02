@@ -4216,10 +4216,7 @@
   },
   "core/documents/office/officegenPptxBase.js": {
     "complexity": {
-      "count": 2
-    },
-    "max-params": {
-      "count": 2
+      "count": 1
     }
   },
   "core/documents/office/officegenPptxSlides.js": {
@@ -4275,7 +4272,7 @@
   },
   "core/documents/render/deckHtml.js": {
     "complexity": {
-      "count": 3
+      "count": 2
     }
   },
   "core/documents/render/deckThemeCss.js": {

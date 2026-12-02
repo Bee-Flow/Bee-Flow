@@ -1,5 +1,5 @@
 // @typecheck
-const { resolveDeckTheme, slideVariant, templatePanelTop } = require('../deckThemeOptions');
+const { resolveDeckTheme, slideVariant } = require('../deckThemeOptions');
 
 const NEUTRAL_DECK_THEME = Object.freeze(resolveDeckTheme(null));
 
@@ -87,6 +87,7 @@ function deckThemeCss(theme) {
         bodyInset: Math.min(Math.max(Number(t.bodyInset) || 0, 0), 0.45),
         // The words on a template's pictures; the slide's own colours without one.
         pictureText: cssHex(t.pictureText, hex('text')),
+        pictureMuted: cssHex(t.pictureMuted, hex('muted')),
         coverText: cssHex(t.coverText, hex('text')),
         coverMuted: cssHex(t.coverMuted, hex('muted')),
         brandName: String(t.brandName || '').slice(0, 80),
@@ -250,57 +251,4 @@ ${tableCss}
 /** A deck page: 16:9 like the .pptx (10 × 5.625 in) and the editor preview, 297 mm wide. */
 const DECK_PAGE_MM = Object.freeze({ w: 297, h: 167.0625 });
 
-/**
- * The page rules a NORMALISED deck adds on top of slidesCss (print and
- * viewer alike): a fixed 16:9 slide that clips rather than spills onto a
- * second page, the chrome placed inside each slide (see deckHtml
- * slideChromeHtml), and the cover and visuals scaled to the shorter page.
- * The markdown "slides" layout keeps the A4 flow, where a long section may
- * run over.
- */
-function deckPageCss(theme) {
-    const t = deckThemeCss(theme);
-    const { w, h } = DECK_PAGE_MM;
-    // A corner logo sits below a title band, as the .pptx places it.
-    const corner = t.titleStyle === 'band' ? 'right: 14mm; top: 25mm;' : 'right: 14mm; top: 5mm;';
-    return `
-  @page { size: ${w}mm ${h}mm; margin: 0; }
-  .slide, .cover { width: ${w}mm; height: ${h}mm; min-height: 0; overflow: hidden; box-sizing: border-box; }
-  .cover-canvas { height: 95mm; }
-  .cover-block { bottom: 18mm; }
-  .deck-chart { height: 100mm; }
-  .deck-image { max-height: 110mm; }
-  .slide-body { padding-bottom: 12mm; }
-  /* A slide of words only: the size its amount of text leaves room for (deckHtml textSizeOf). */
-  .deck-text-large { font-size: 20pt; line-height: 1.4; }
-  .deck-text-large li { margin-bottom: 6pt; }
-  .deck-text-medium { font-size: 15pt; line-height: 1.45; }
-  .deck-text-medium li { margin-bottom: 5pt; }
-  ${t.template ? `.slide:not(.cover) > .band { height: ${(templatePanelTop(t.bodyInset) / 5.625 * h).toFixed(1)}mm; min-height: 0; box-sizing: border-box; overflow: hidden; flex: none; }` : ''}
-  /* The slide stacks its title and its body; a body of KPI tiles alone centres them, as the .pptx does. */
-  .slide:not(.cover) { display: flex; flex-direction: column; }
-  .slide:not(.cover) > .slide-body { flex: 1 1 auto; }
-  .slide-body:has(> .deck-stats-solo) { display: flex; flex-direction: column; justify-content: center; }
-  /* KPI tiles and tables at the sizes the .pptx sets them in (its 10-inch slide is this page's 297 mm). */
-  .deck-stats { gap: 7mm; }
-  .deck-stat { padding: 9mm 7mm 9mm 11mm; display: flex; flex-direction: column; justify-content: center; }
-  .deck-stat::before { top: 9mm; bottom: 9mm; }
-  .deck-stats-solo .deck-stat { min-height: 60mm; box-sizing: border-box; }
-  .deck-stat-value { font-size: 36pt; }
-  .deck-stats-4 .deck-stat-value { font-size: 30pt; }
-  .deck-stat-label, .deck-stat-delta { font-size: 12.5pt; }
-  .deck-stat-label { margin-top: 2.5mm; }
-  table.deck-table { font-size: 13pt; }
-  table.deck-table.deck-table-dense { font-size: 11pt; }
-  .deck-table th, .deck-table td { padding: 5pt 8pt; vertical-align: middle; }
-  .deck-table td:not(:first-child), .deck-table th:not(:first-child) { text-align: left; }
-  .deck-table td.num, .deck-table th.num { text-align: right; }
-  .deck-columns { font-size: 14pt; }
-  .deck-columns h3 { font-size: 17pt; }
-  .deck-footer { position: absolute; left: 14mm; right: auto; bottom: 4mm; max-width: 200mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .deck-logo { position: absolute; ${t.logoPlacement === 'corner' ? corner : 'left: 14mm; bottom: 3.5mm;'} height: 7mm; width: auto; }
-  .deck-number { position: absolute; right: 14mm; bottom: 4mm; font-size: 8pt; color: var(--deck-muted); }
-`;
-}
-
-module.exports = { ensureResolvedTheme, deckThemeCss, slideVariantStyle, slidesCss, deckPageCss, DECK_PAGE_MM };
+module.exports = { ensureResolvedTheme, deckThemeCss, slideVariantStyle, slidesCss, DECK_PAGE_MM };

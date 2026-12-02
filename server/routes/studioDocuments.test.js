@@ -17,6 +17,7 @@ const byId = { [doc.id]: doc, [deck.id]: deck, [offer.id]: offer };
 let renderCalls = [];
 let rendererUnavailable = false;
 let requestedVersion;
+let markingNow = null;
 const restore = installResolveStub({
     '../auth/permissions': {
         requireAuth:(req,res,next)=>req.session?.user ? next() : res.status(401).json({error:'Not authenticated'}),
@@ -46,13 +47,13 @@ const restore = installResolveStub({
     // neutral theme); the browser is absent, which the html format never needs.
     '../../../services/browserProvider': { withContext: async () => { throw new Error('no browser in this test'); } },
     '../../stores/configStore': { getConfig: async () => null, setConfig: async () => {} },
-    '../compliance/marking': {resolveMarking:async()=>null},
+    '../compliance/marking': {resolveMarking:async()=>markingNow},
 });
 test.after(restore);
 const router = require('./studioDocuments');
-function dispatch(method,url,{body={},query={},user='owner'}={}) {
+function dispatch(method,url,{body={},query={},user='owner',org=null}={}) {
     return new Promise((resolve,reject)=>{
-        const req={method,url,body,query,headers:{},session:user?{user:{id:user}}:null};
+        const req={method,url,body,query,headers:{},session:user?{user:{id:user,...(org?{organizationId:org}:{})}}:null};
         const res={statusCode:200,headers:{},status(code){this.statusCode=code;return this;},set(k,v){this.headers[k]=v;return this;},json(data){this.body=data;resolve(this);return this;},send(data){this.body=data;resolve(this);return this;}};
         router(req,res,e=>reject(e || new Error('Route not found')));
     });
@@ -99,6 +100,16 @@ test('a presentation previews as the slide viewer, and a draft (outline + look) 
     assert.equal(empty.statusCode,200);assert.match(empty.body,/data-deck-empty="1">No slides yet\.</);
     assert.equal((await dispatch('POST','/security/preview',{body:{bodyHtml:'x'}})).statusCode,400,'a page has no draft preview');
     assert.equal((await dispatch('GET','/deck/preview',{user:'outsider'})).statusCode,404);
+});
+
+test('the slide viewer shows the AI marking the download carries, in the footer line of every slide',async()=>{
+    markingNow={enabled:true,footer_text:'Generated with AI'};
+    try{
+        const marked=await dispatch('GET','/deck/preview',{org:'org-1'});
+        assert.equal((marked.body.match(/ deck-footer"[^>]*><div class="db-in"><p[^>]*>Generated with AI<\/p>/g) || []).length,3,'the cover, the slide and the closing slide');
+    }finally{markingNow=null;}
+    const plain=await dispatch('GET','/deck/preview',{org:'org-1'});
+    assert.doesNotMatch(plain.body,/Generated with AI/,'an organisation that marks nothing shows no line');
 });
 
 test('a presentation with fields shows its values in the viewer, and a value still needed as [Label]',async()=>{

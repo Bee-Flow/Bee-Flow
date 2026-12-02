@@ -128,9 +128,9 @@ test('a deck built on a template carries its pictures in the masters and the log
     assert.match(chart, new RegExp(`<c:spPr><a:solidFill><a:srgbClr val="${theme.background.slice(1).toUpperCase()}"`), 'the chart sits on the panel colour');
     const { _test: dr } = require('./render/documentRenderer');
     const html = dr.deckToSlidesHtml(deck, { theme });
-    assert.match(html, /\.slide, \.cover \{ background-image: url\("data:image\/jpeg/);
+    assert.match(html, /\.slide \{ background-image: url\("data:image\/jpeg/);
     assert.strictEqual((html.match(/class="deck-overlay"/g) || []).length, 4, 'cover + three slides carry the overlay');
-    assert.match(html, /\.slide > \.slide-body \{ flex: 1 1 auto; background: var\(--deck-bg\); \}/, 'the PDF deck paints the same panel under the body');
+    assert.strictEqual((html.match(/class="db-fill deck-panel" style="[^"]*background:var\(--deck-bg\)"/g) || []).length, 3, 'the PDF deck paints the same panel under the body of every content slide');
 });
 
 test('refusals: not a deck, a deck without pictures, too large', async () => {

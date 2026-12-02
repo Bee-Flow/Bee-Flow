@@ -99,7 +99,16 @@ test('a theme logo lands on the cover and the footer text on every page', () => 
     assert.match(html, /class="deck-footer">Vertrouwelijk</);
 });
 
-test('deckToSlidesHtml renders a normalised deck with the same band contract', () => {
+/**
+ * The text of each box with `cls` in `html`, in order.
+ * @param {string} html
+ * @param {string} cls
+ */
+function boxTexts(html, cls) {
+    return [...html.matchAll(new RegExp(` ${cls}"[^>]*><div class="db-in">([\\s\\S]*?)</div></div>`, 'g'))].map((m) => m[1].replace(/<[^>]+>/g, ''));
+}
+
+test('deckToSlidesHtml renders a normalised deck: a section per slide, the title in its box, every layout drawn', () => {
     const { normalizeDeck } = require('../deckModel');
     const deck = normalizeDeck({ title: 'Deck', subtitle: 'Sub', slides: [
         { title: 'Bullets', bullets: ['a', '  b'] },
@@ -110,15 +119,17 @@ test('deckToSlidesHtml renders a normalised deck with the same band contract', (
         { title: 'Bye', layout: 'closing', body: 'mail@example.test' },
     ] });
     const html = _test.deckToSlidesHtml(deck, { theme: { brandName: 'Bee', accent: '#112233' }, title: '' });
-    assert.match(html, /class="cover-title">Deck</);
-    assert.match(html, /class="cover-sub">Sub</);
-    assert.strictEqual((html.match(/class="band-title">/g) || []).length, 4, 'bullets, table, quote, cols');
-    assert.match(html, /<li>a<\/li><li style="margin-left:6mm">b<\/li>/);
+    assert.deepStrictEqual(boxTexts(html, 'cover-title'), ['Deck', 'Bye']);
+    assert.deepStrictEqual(boxTexts(html, 'cover-sub'), ['Sub', 'mail@example.test']);
+    assert.deepStrictEqual(boxTexts(html, 'band-title'), ['Bullets', 'Table', 'Quote', 'Cols']);
+    assert.match(html, /<ul class="db-list"><li style="[^"]*">a<\/li><li class="sub" style="[^"]*">b<\/li><\/ul>/);
     assert.match(html, /<th class="num">x<\/th><th class="num">y<\/th>/, 'a column of numbers is right-aligned, its header too');
-    assert.match(html, /class="deck-quote-mark">“<\/div><blockquote class="deck-quote">q</);
-    assert.match(html, /class="deck-columns"/);
-    assert.match(html, /Break/);
-    assert.strictEqual((html.match(/class="slide cover"/g) || []).length, 2, 'the cover and the closing slide');
+    assert.deepStrictEqual(boxTexts(html, 'deck-quote'), ['q']);
+    assert.deepStrictEqual(boxTexts(html, 'deck-quote-by'), ['me']);
+    assert.strictEqual((html.match(/deck-column"/g) || []).length, 2);
+    assert.deepStrictEqual(boxTexts(html, 'section-title'), ['Break']);
+    assert.strictEqual((html.match(/<section class="slide cover"/g) || []).length, 2, 'the cover and the closing slide');
+    assert.strictEqual((html.match(/<section /g) || []).length, 7);
 });
 
 test('landscape geometry: zero page margin and a page break per slide', () => {
@@ -139,13 +150,13 @@ test('deck visuals in the PDF deck: an inline SVG chart beside the text, KPI til
         { title: 'Key', style: 'accent', bullets: ['one & two'] },
     ] });
     const html = _test.deckToSlidesHtml(deck, { theme });
-    assert.match(html, /<div class="deck-split"><div class="deck-side"><ul><li>groei<\/li><\/ul><\/div><figure class="deck-chart"><svg /);
+    assert.match(html, /<li style="[^"]*">groei<\/li>[\s\S]*?<figure class="db-chart deck-chart" style="[^"]*"><svg /, 'the text, then the chart beside it');
     assert.match(html, new RegExp(`fill="${theme.chartColors[0]}"`), 'the chart uses the theme palette');
-    assert.match(html, /<div class="deck-stats deck-stats-1 deck-stats-solo"><div class="deck-stat"><div class="deck-stat-value">€ 1,2M<\/div><div class="deck-stat-label">Omzet<\/div><div class="deck-stat-delta">\+12%<\/div>/);
-    assert.match(html, /<ol class="deck-timeline"><li><span class="deck-step-n">1<\/span><div class="deck-step-title">Kick-off<\/div><div class="deck-step-text">start<\/div><\/li>/);
+    assert.match(html, /deck-stat-value" style="[^"]*">€ 1,2M<\/p><p class="deck-stat-label" style="[^"]*">Omzet<\/p><p class="b deck-stat-delta" style="[^"]*">\+12%<\/p>/);
+    assert.deepStrictEqual(boxTexts(html, 'band-title'), ['Omzet', 'KPI', 'Plan', 'Key']);
+    assert.match(html, /<p class="b tf" style="[^"]*">Kick-off<\/p>[\s\S]*?>start<\/p>/);
     assert.match(html, /<section class="slide slide-accent" style="--deck-bg:#F5A623;--deck-ink:#1A1D21;/);
     assert.match(html, /one &amp; two/);
-    assert.doesNotMatch(html, /<script/);
     assert.match(_test.deckToPlainText(deck), /Chart \(column\):\nOmzet: Q1 = 10, Q2 = 20/);
     assert.match(_test.deckToPlainText(deck), /€ 1,2M Omzet \(\+12%\)/);
     assert.match(_test.deckToPlainText(deck), /1\. Kick-off — start/);
@@ -159,33 +170,33 @@ test('the PDF deck: 16:9 pages that clip, a number and the footer line inside ev
     const deck = normalizeDeck({ title: 'D', slides: [{ title: 'One', bullets: ['a'] }, { title: 'Part two', layout: 'section' }] });
     const html = _test.deckToSlidesHtml(deck, { theme });
     assert.match(html, /@page \{ size: 297mm 167\.0625mm; margin: 0; \}/);
-    assert.match(html, /\.slide, \.cover \{ width: 297mm; height: 167\.0625mm; min-height: 0; overflow: hidden;/);
+    assert.match(html, /\.slide \{ position: relative; width: 297mm; height: 167\.0625mm; overflow: hidden;/);
     const sections = html.split('<section').slice(1);
     assert.strictEqual(sections.length, 3);
-    assert.ok(sections.every((x) => !x.includes('class="deck-footer"')), 'no footer text: the company name does not stand in for it');
+    assert.ok(sections.every((x) => !x.includes(' deck-footer"')), 'no footer text: the company name does not stand in for it');
     const withFooter = _test.deckToSlidesHtml(deck, { theme: { ...theme, footerText: 'Vertrouwelijk' } }).split('<section').slice(1);
-    assert.ok(withFooter.every((x) => x.includes('>Vertrouwelijk</div>')), 'a footer text somebody wrote is on every page');
+    assert.ok(withFooter.every((x) => x.includes('>Vertrouwelijk</p>')), 'a footer text somebody wrote is on every page');
     assert.doesNotMatch(sections[0], /deck-logo|deck-number/, 'the cover has its own logo and no number');
-    assert.match(sections[1], /class="deck-number">2</);
-    assert.match(sections[2], /class="deck-number">3</);
-    assert.match(sections[1], /class="deck-logo"/);
-    assert.doesNotMatch(sections[1], /class="brand"/, 'a corner logo replaces the brand on a band-less slide');
-    assert.match(sections[2], /color:var\(--deck-accent-on-slide\)/, 'the section title is not painted in the accent on an accent slide');
+    assert.deepStrictEqual(boxTexts(sections[1], 'deck-number'), ['2']);
+    assert.deepStrictEqual(boxTexts(sections[2], 'deck-number'), ['3']);
+    assert.match(sections[1], /class="db-img deck-logo"/);
+    assert.doesNotMatch(sections[1], / brand"/, 'a corner logo replaces the brand on a band-less slide');
+    assert.match(sections[2], /section-title"[^>]*color:var\(--deck-accent-on-slide\)/, 'the section title is not painted in the accent on an accent slide');
     assert.strictEqual(theme.accentOnSlide, theme.text);
 });
 
-test('a slide of words only is set in the size its text leaves room for; a full one keeps the document size', () => {
+test('a slide of words only starts at the .pptx sizes and shrinks to fit, as the .pptx does', () => {
     const { normalizeDeck } = require('../deckModel');
-    const few = ['Less travel between home and the office.', 'More say over the working day.', 'A quiet place helps to concentrate.'];
     const many = Array.from({ length: 10 }, (_, i) => `Point ${i + 1} of a slide that is really a page of text and not a slide.`);
-    const deck = normalizeDeck({ title: 'D', slides: [{ title: 'Few', bullets: few }, { title: 'More', bullets: [...few, ...few, 'One more.'] }, { title: 'Many', bullets: many }, { title: 'Table', bullets: ['a'], table: { columns: ['x'], rows: [[1]] } }] });
+    const deck = normalizeDeck({ title: 'D', slides: [{ title: 'Many', body: 'Intro', bullets: [...many, '  sub'] }] });
     const html = _test.deckToSlidesHtml(deck, { theme: null });
-    const bodies = html.split('<div class="slide-body">').slice(1);
-    assert.match(bodies[0], /^<div class="deck-text deck-text-large"><ul><li>Less travel/);
-    assert.match(bodies[1], /^<div class="deck-text deck-text-medium">/);
-    assert.doesNotMatch(bodies[2], /deck-text/);
-    assert.doesNotMatch(bodies[3], /deck-text/, 'a slide with a table keeps its own layout');
-    assert.match(html, /\.deck-text-large \{ font-size: 20pt;/);
+    // 20 pt bullets, a 16 pt paragraph and 16 pt sub-points on the 10-inch slide, on a 297 mm page.
+    const size = (/** @type {number} */ points) => `calc(var(--fit, 1) * ${(points / 72 * 29.7).toFixed(2)}mm)`;
+    assert.ok(html.includes(`<li style="font-size:${size(20)};`));
+    assert.ok(html.includes(`<li class="sub" style="font-size:${size(16)};`));
+    assert.ok(html.includes(`<p class="pre" style="font-size:${size(16)};`));
+    assert.match(html, /class="db v-top deck-text" data-fit /, 'the body box shrinks its words until they fit');
+    assert.match(html, /<script>\(function\(\)\{\n {2}var boxes = document\.querySelectorAll\('\[data-fit\]'\)/);
 });
 
 test('a template with a logo in the corner: the title starts beside it and the body below it, in the file and on the page', () => {
@@ -202,5 +213,7 @@ test('a template with a logo in the corner: the title starts beside it and the b
     assert.strictEqual(bodyTop(deckTheme(resolveDeckTheme(null, {}))), 1.1, 'without a template: under the band, as before');
     const { normalizeDeck } = require('../deckModel');
     const html = _test.deckToSlidesHtml(normalizeDeck({ title: 'D', slides: [{ title: 'One', bullets: ['a'] }] }), { theme });
-    assert.match(html, /\.slide:not\(\.cover\) > \.band \{ height: 59\.8mm;/, 'the title strip ends where the .pptx starts its panel');
+    const top = ((0.34 * 5.625 + 0.1) / 5.625 * 100).toFixed(3);
+    assert.match(html, new RegExp(`class="db-fill deck-panel" style="left:0\\.000%;top:${top}%;`), 'the panel starts where the .pptx starts its panel');
+    assert.match(html, /band-title"[^>]*style="left:16\.500%;/, 'the title starts beside the corner logo, at the .pptx inset');
 });
