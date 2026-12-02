@@ -281,7 +281,7 @@ const InputArea = ({
     // Image as a switch (the "+" menu, the Image pill, the starter chip): what is typed is the image's description.
     // On only while images can be made here (another agent may not allow them).
     const [imageMode, setImageMode] = useState(false);
-    const canCreateImage = !!user && !incognito && externalToolsOk && orgOn('image-gen') && !!hasImageGen;
+    const canCreateImage = !!user && !incognito && externalToolsOk && orgOn('image-gen') && hasImageGen;
     const imageOn = imageMode && canCreateImage;
     // Images are asked for in the chat itself (no settings row), so they do not open this menu.
     const canCreateMedia = showMusicGen || showElevenLabs || showVideoGen;
