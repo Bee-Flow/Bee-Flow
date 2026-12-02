@@ -46,7 +46,7 @@
       "id": "starters",
       "icon": "✨",
       "title": "The chips only prepare the question",
-      "bodyMd": "Click **New chat** at the top of the sidebar and Bee greets you by the time of day — *\"Good morning, Sanne.\"* — with up to four chips under the composer, **Start with**: **Ask about a document**, **Summarise a meeting**, **Fill in a template** and **Create an image** — the last two only where there is a template to fill in and images can be made. They are the same on every visit, so you learn where they are.\n\nClicking a chip **opens the matching picker and stops there**: a file to ask about, a meeting, a template — or, for **Create an image**, it switches **Image** on, so what you type next becomes a picture. Nothing is sent. For anything else Sanne simply types her own question about order 4412, and only then presses Enter."
+      "bodyMd": "Click **New chat** at the top of the sidebar and Bee greets you by the time of day — *\"Good morning, Sanne.\"* — with up to four chips under the composer, **Start with**: **Ask about a document**, **Summarise a meeting**, **Fill in a template** and **Create an image** — the last two only where there is a template to fill in and images can be made. They are the same on every visit, so you learn where they are.\n\nClicking a chip **opens the matching picker and stops there**: a file to ask about, a meeting, a template — or, for **Create an image**, it switches **Image** on, so a message that asks for a picture gets one. Nothing is sent. For anything else Sanne simply types her own question about order 4412, and only then presses Enter."
     },
     {
       "type": "slide",
