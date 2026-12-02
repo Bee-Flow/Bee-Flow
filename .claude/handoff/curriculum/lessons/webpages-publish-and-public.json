@@ -120,8 +120,8 @@
       "icon": "🏗️",
       "checkId": "webpage-published",
       "title": "Publish one of your pages — we'll verify it",
-      "instruction": "Open one of your own webpages from the Toolbox, press Share and choose Whole organisation (or add a group you belong to), then confirm. The chip next to the title should now say who can open it. Come back and run the check.",
-      "launch": { "navigateTo": "webpages", "label": "Open Webpages" }
+      "instruction": "Open one of your own webpages in Studio → Webpages, press Share and choose Whole organisation (or add a group you belong to), then confirm. The chip next to the title should now say who can open it. Come back and run the check.",
+      "launch": { "navigateTo": "studio/webpages", "label": "Open Webpages" }
     },
     {
       "type": "slide",
@@ -171,12 +171,12 @@
       "checkId": "webpage-published",
       "existing": false,
       "label": "Publish a webpage",
-      "hint": "From the Toolbox, open one of your pages, press Share and choose Whole organisation or a group.",
+      "hint": "In Studio → Webpages, open one of your pages, press Share and choose Whole organisation or a group.",
       "endpoints": [
         { "method": "GET", "path": "/api/webpages", "returns": "{ webpages: [ { id, userId, name, isPublished, publishedVersionId, sharedGroups, slug, … } ] } — up to 50 rows the learner can access, newest first" }
       ],
       "criteria": [
-        { "id": "owned", "label": "You own at least one webpage", "hint": "Make one in the Toolbox (the Webpages tab) if the list is empty.", "rule": "webpages[] contains at least one row whose userId equals the learner's user id", "endpoint": "/api/webpages", "expect": { "kind": "rows", "field": "webpages" } },
+        { "id": "owned", "label": "You own at least one webpage", "hint": "Make one in Studio → Webpages if the list is empty.", "rule": "webpages[] contains at least one row whose userId equals the learner's user id", "endpoint": "/api/webpages", "expect": { "kind": "rows", "field": "webpages" } },
         { "id": "published", "label": "One of your pages is published", "hint": "Press Share in the page's header and choose Whole organisation or a group.", "rule": "at least one of those owned rows has isPublished === true" },
         { "id": "pinned", "label": "A version is really pinned for readers", "hint": "If this stays red, press Publish changes — the publish could not freeze a snapshot.", "rule": "that same owned, published row has a non-null publishedVersionId" }
       ]

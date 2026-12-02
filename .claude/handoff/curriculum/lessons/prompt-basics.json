@@ -149,7 +149,7 @@
       "id": "composer",
       "icon": "💬",
       "title": "Context you do not have to type",
-      "bodyMd": "In Bee Flow your prompt is more than the words in the box. The chat composer can attach context for you — which of these you see depends on what your organisation has switched on for your account:\n\n- **Knowledge** — \"What this chat is grounded on\". Pick a knowledge base and the composer reads \"Grounded on …\", so the answer comes from your own documents.\n- **Skills** — \"Reusable instruction packs for this chat\", for a prompt shape you keep retyping.\n- **Add photos & files** — the quote or report itself, instead of a paraphrase.\n- **The depth control** — \"The depth the next answer runs at\": **Fast** for quick answers, **Think** for complex problems.\n\nEvery one of these is context you did not have to type."
+      "bodyMd": "In Bee Flow your prompt is more than the words in the box. The chat composer can attach context for you — which of these you see depends on what your organisation has switched on for your account:\n\n- **Knowledge** — \"What this chat is grounded on\". Pick a knowledge base and the composer reads \"Grounded on …\", so the answer comes from your own documents.\n- **Skills** — \"Reusable instruction packs for this chat\", for a prompt shape you keep retyping.\n- **Upload files** — the quote or report itself, instead of a paraphrase.\n- **The depth control** — \"The depth the next answer runs at\": **Fast** for quick answers, **Think** for complex problems.\n\nEvery one of these is context you did not have to type."
     },
     {
       "type": "slide",

@@ -7,8 +7,8 @@ export const GENERATED_ACTION_CHECKS = {
                 "id": "conversation",
                 "labelKey": "learn.check.chat-first.conversation.label",
                 "labelFallback": "You have a direct conversation of your own",
-                "hintKey": "more_menu.lesson.first_chat_hint",
-                "hintFallback": "Click New chat in the sidebar and send a message; the chat then appears there under Today.",
+                "hintKey": "learn.check.chat-first.conversation.hint",
+                "hintFallback": "Click New chat in the sidebar and send a message; the chat then appears in the sidebar under Chats.",
                 "endpoint": "/ai/direct/conversations",
                 "expect": {
                     "kind": "rows"
@@ -282,9 +282,9 @@ export const GENERATED_ACTION_CHECKS = {
             {
                 "id": "own-list",
                 "labelKey": "learn.check.cowork-apps-scoped.own-list.label",
-                "labelFallback": "A Cowork task of your own exists",
+                "labelFallback": "A Cowork assignment of your own exists",
                 "hintKey": "learn.check.cowork-apps-scoped.own-list.hint",
-                "hintFallback": "Open Cowork and make one with a one-line sentence if Your tasks is empty. The task's own list of apps is saved inside the task, where this check cannot look: the chips under Apps it may use are your proof.",
+                "hintFallback": "Open Cowork and make one with a one-line sentence if Your assignments is empty. The assignment's own list of apps is saved inside the assignment, where this check cannot look: the chips under Apps it may use are your proof.",
                 "endpoint": "/api/cowork",
                 "expect": {
                     "kind": "rows",
@@ -300,7 +300,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.web-cited.web-turn.label",
                 "labelFallback": "A chat turn where web search or Browse Web ran",
                 "hintKey": "learn.check.web-cited.web-turn.hint",
-                "hintFallback": "Check Web search is on in the + menu, then ask something that needs current information — or paste an address and ask for it to be opened.",
+                "hintFallback": "Check that Search the internet is on in the + menu, then ask something that needs current information — or paste an address and ask for it to be opened.",
                 "endpoint": "/ai/direct/conversations"
             }
         ]
@@ -312,7 +312,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.chat-grounded-or-attached.grounded.label",
                 "labelFallback": "A recent chat is grounded on a base or carries an attachment",
                 "hintKey": "learn.check.chat-grounded-or-attached.grounded.hint",
-                "hintFallback": "Tick a knowledge base in the Knowledge pill, or attach a document with + → Add photos & files.",
+                "hintFallback": "Tick a knowledge base under + → Knowledge, or attach a document with + → Upload files.",
                 "endpoint": "/ai/direct/conversations"
             }
         ]
@@ -1006,7 +1006,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.webpage-created.page.label",
                 "labelFallback": "A webpage you own exists",
                 "hintKey": "learn.check.webpage-created.page.hint",
-                "hintFallback": "Apps → Webpages → describe the page → \"Build\".",
+                "hintFallback": "Studio → Webpages → describe the page → \"Build\".",
                 "endpoint": "/api/webpages",
                 "expect": {
                     "kind": "rows",
@@ -1030,7 +1030,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.webpage-published.owned.label",
                 "labelFallback": "You own at least one webpage",
                 "hintKey": "learn.check.webpage-published.owned.hint",
-                "hintFallback": "Make one in Apps (the Webpages tab) if the list is empty.",
+                "hintFallback": "Make one in Studio → Webpages if the list is empty.",
                 "endpoint": "/api/webpages",
                 "expect": {
                     "kind": "rows",
@@ -1078,7 +1078,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.webpage-external-link.owned.label",
                 "labelFallback": "You own at least one webpage",
                 "hintKey": "learn.check.webpage-external-link.owned.hint",
-                "hintFallback": "Make one in Apps (the Webpages tab) first if the list is empty. The link you mint is stored beside the page, where this check cannot look — the banner with the URL is your proof.",
+                "hintFallback": "Make one in Studio → Webpages first if the list is empty. The link you mint is stored beside the page, where this check cannot look — the banner with the URL is your proof.",
                 "endpoint": "/api/webpages",
                 "expect": {
                     "kind": "rows",

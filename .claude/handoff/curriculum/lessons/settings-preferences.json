@@ -3,7 +3,7 @@
   "icon": "⚙️",
   "estMinutes": 11,
   "title": "Make it behave the way you work",
-  "desc": "Account, Appearance, Memory, Notifications and Connections — the five Settings sections that decide how your day in Bee Flow starts.",
+  "desc": "Account, Appearance, Memory, Notifications and Connections — the Settings sections that decide how your day in Bee Flow starts.",
   "gate": {},
   "learningGoal": "After this lesson you can decide which startup and history settings suit your working day, find the Settings row that owns any other personal change, and say which of your choices follow your account to another machine.",
   "steps": [
@@ -23,14 +23,14 @@
       "optional": true,
       "timeoutMs": 7000,
       "title": "Your name is the way in",
-      "body": "The row at the bottom of the sidebar shows your avatar, your name and a chevron. Click it for **Settings**, **Help**, **Report a problem** and **Sign out** — plus **Admin dashboard** for anyone who administers the organisation. A builder also finds a small **Studio** entry beside this row. This is the way into Settings from anywhere in the app."
+      "body": "The row at the bottom of the sidebar shows your avatar, your name and a chevron. Click it for **Settings**, a quick choice between **Light**, **Dark** and **System** (unless your organisation fixed the look), and **Sign out** — plus **Admin dashboard** for anyone who administers the organisation. This is the way into Settings from anywhere in the app."
     },
     {
       "type": "sim",
       "id": "which-row",
       "icon": "🗂️",
       "title": "Which Settings row owns this?",
-      "instruction": "Six colleagues at Van Dijk Groep want something changed. Send each to the place that owns it. Settings has five sections, always in this order: Account, Appearance, Memory, Notifications, Connections. Help is a page of its own, in the same menu as Settings.",
+      "instruction": "Six colleagues at Van Dijk Groep want something changed. Send each to the place that owns it. Settings has six sections, always in this order: Account, Appearance, Memory, Notifications, Connections, Help.",
       "sim": {
         "kind": "match",
         "pairs": [
@@ -68,7 +68,7 @@
             "id": "p6",
             "left": "\"I think I have found a bug and I want to tell someone about it.\"",
             "right": "Help",
-            "note": "Help, in the menu under your name, names the contact your organisation set for questions and offers **Report a problem**. It also holds the keyboard shortcuts and the way into Learn."
+            "note": "Help, the last section of Settings, names the contact your organisation set for questions; while nobody is named there it offers **Report a problem**. It also holds the keyboard shortcuts."
           }
         ]
       }
@@ -78,7 +78,7 @@
       "id": "start-page",
       "icon": "🔻",
       "title": "Open Bee Flow on: what you see first",
-      "bodyMd": "On **Appearance**, below the theme, sits **Open Bee Flow on**. It decides what you land on when you start Bee Flow, and it has three answers:\n\n- **Where I left off** — the default: you come back to the page you had open.\n- **New chat** — an empty chat with Bee, ready for the day's first question.\n- **A specific agent** — one agent every morning. Pick it under **Agent to open**; until you do, it reads *Choose an agent*.\n\nThere is no save button. The choice counts from the next time you open Bee Flow.\n\nYour chats need no setting at all. The sidebar keeps **Pinned** chats and your **Recent chats** at hand, and **All chats** opens the Chats page with everything, grouped by date."
+      "bodyMd": "On **Appearance**, below the theme, sits **Open Bee Flow on**. It decides what you land on when you start Bee Flow, and it has three answers:\n\n- **Where I left off** — the default: you come back to the page you had open.\n- **New chat** — an empty chat with Bee, ready for the day's first question.\n- **A specific agent** — one agent every morning. Pick it under **Agent to open**; until you do, it reads *Choose an agent*.\n\nThere is no save button. The choice counts from the next time you open Bee Flow.\n\nYour chats need no setting at all. The sidebar keeps your **Pinned** chats on top and, under **Chats**, every other conversation, grouped by date."
     },
     {
       "type": "quiz",
@@ -232,7 +232,7 @@
       "id": "recap",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Shape your own morning.** Open Bee Flow on decides what opens first, and you have now said out loud which choice fits the way your day starts. It sits on Appearance, and nothing needs saving.\n- **Route any other personal change.** Account for your profile, language and Sign-in and security, Appearance for the screen, Memory for what Bee remembers about you, Notifications for what reaches you, Connections for your own linked accounts — and Help, in the same menu, when something is wrong.\n- **Pick a look that works.** Light, Dark or System, and High contrast when readability matters more than taste.\n- **Know what travels.** Your theme follows your account to any machine. Language and Open Bee Flow on stay in the browser you set them in, which is why a shared machine never behaves like your own."
+      "bodyMd": "- **Shape your own morning.** Open Bee Flow on decides what opens first, and you have now said out loud which choice fits the way your day starts. It sits on Appearance, and nothing needs saving.\n- **Route any other personal change.** Account for your profile, language and Sign-in and security, Appearance for the screen, Memory for what Bee remembers about you, Notifications for what reaches you, Connections for your own linked accounts — and Help, the last section, when something is wrong.\n- **Pick a look that works.** Light, Dark or System, and High contrast when readability matters more than taste.\n- **Know what travels.** Your theme follows your account to any machine. Language and Open Bee Flow on stay in the browser you set them in, which is why a shared machine never behaves like your own."
     }
   ],
   "rubrics": {
@@ -264,8 +264,8 @@
     "title": "Settings, sign-in and what travels",
     "summary": "Which Settings section owns which personal change, what Open Bee Flow on and the theme do, how two-factor and recovery codes work, and which choices follow the account rather than the browser.",
     "facts": [
-      "Settings is reached from your name at the bottom of the sidebar (Settings in that menu) and always opens on Account.",
-      "Settings has five sections, in this order: Account, Appearance, Memory, Notifications, Connections; Help is its own page in the same menu, and your own linked accounts are always \"Settings → Connections\".",
+      "Settings is reached from your name at the bottom of the sidebar (Settings in that menu, beside Light, Dark or System and Sign out) and always opens on Account.",
+      "Settings has six sections, in this order: Account, Appearance, Memory, Notifications, Connections, Help; your own linked accounts are always \"Settings → Connections\".",
       "Account holds your photo, name, e-mail and role, the Language (only with more than one language), Sign-in and security, and Sign out.",
       "Appearance offers the Theme Light, Dark or System (System follows the device) and a High contrast switch; an administrator can lock the appearance, and the organisation's colours and logo stay the administrator's.",
       "Open Bee Flow on, on Appearance, offers Where I left off (the default), New chat, or A specific agent with an Agent to open picker.",

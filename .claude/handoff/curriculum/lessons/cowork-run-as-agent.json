@@ -3,23 +3,23 @@
   "icon": "🤝",
   "estMinutes": 11,
   "title": "Who does the work, and what it may touch",
-  "desc": "Settings → Uses: fixed steps, the AI every run, or one of your agents, and the task's own list of apps.",
+  "desc": "Settings → Uses: fixed steps, the AI every run, or one of your agents, and the assignment's own list of apps.",
   "gate": {},
-  "learningGoal": "After this lesson you can choose under Settings → Uses whether a Cowork task works as fixed steps, as the AI every run, or as one of your agents, switch it afterwards knowing what that changes, and give the task its own list of apps.",
+  "learningGoal": "After this lesson you can choose under Settings → Uses whether a Cowork assignment works as fixed steps, as the AI every run, or as one of your agents, switch it afterwards knowing what that changes, and give the assignment its own list of apps.",
   "steps": [
     {
       "type": "slide",
       "id": "open",
       "icon": "🧭",
       "title": "Two answers to one question",
-      "bodyMd": "Two people at Van Dijk Groep hand over work on the same morning.\n\nBart, who buys materials, wants a supplier digest at 07:30: read the new mail, group it per supplier, name the order number and the amount. The same work every day, plainly described.\n\nSaskia in HR wants a monthly progress report that sounds like the ones before it and quotes the staff handbook correctly. Her sentence cannot carry all of that, but her HR agent already knows the handbook.\n\nSame Cowork, different answer to one question: **who does the work?** On a task that question lives in one place: **Settings → Uses**, under **How it works**. Beside it sits **Apps it may use**. This chapter is about those two."
+      "bodyMd": "Two people at Van Dijk Groep hand over work on the same morning.\n\nBart, who buys materials, wants a supplier digest at 07:30: read the new mail, group it per supplier, name the order number and the amount. The same work every day, plainly described.\n\nSaskia in HR wants a monthly progress report that sounds like the ones before it and quotes the staff handbook correctly. Her sentence cannot carry all of that, but her HR agent already knows the handbook.\n\nSame Cowork, different answer to one question: **who does the work?** On an assignment that question lives in one place: **Settings → Uses**, under **How it works**. Beside it sits **Apps it may use**. This chapter is about those two."
     },
     {
       "type": "slide",
       "id": "three-ways",
       "icon": "🔀",
       "title": "How it works: three ways",
-      "bodyMd": "Open a task, find **Uses** under Settings and choose **Change**. **How it works** offers:\n\n- **Fixed steps**: *the same steps every run, with AI only where something must be written or judged. Fastest and cheapest.* A task made with Set up and test starts this way, where your organisation has fixed steps.\n- **The AI works it out every run**: *it reads your sentence and works out the steps on every run. Most flexible, a bit slower.*\n- **An agent of yours does it**: *one of your own agents runs it, with its own instructions and apps.* Pick it under **Which agent**.\n\nThe Uses row shows the choice while it is closed, for example *No apps · Fixed steps*, or *Your agent 'Inkoop' does it*."
+      "bodyMd": "Open an assignment, find **Uses** under Settings and choose **Change**. **How it works** offers:\n\n- **Fixed steps**: *the same steps every run, with AI only where something must be written or judged. Fastest and cheapest.* An assignment made with Set up and test starts this way, where your organisation has fixed steps.\n- **Bee works it out every run**: *it reads your sentence and works out the steps on every run. Most flexible, a bit slower.*\n- **An agent of yours does it**: *one of your own agents runs it, with its own instructions and apps.* Pick it under **Which agent**.\n\nThe Uses row shows the choice while it is closed, for example *No apps · Fixed steps*, or *Your agent 'Inkoop' does it*."
     },
     {
       "type": "sim",
@@ -33,7 +33,7 @@
           {
             "id": "brief",
             "left": "\"A progress report over last month, with the open actions per employee\"",
-            "right": "The task's sentence, under What",
+            "right": "The assignment's sentence, under What",
             "note": "What to produce is always yours to say. An agent changes who does the work, never what was asked for."
           },
           {
@@ -46,7 +46,7 @@
             "id": "kb",
             "left": "The wording has to follow the staff handbook",
             "right": "A knowledge base attached to the agent",
-            "note": "Something the run must look things up in is knowledge, and knowledge is attached to the agent, not to the task."
+            "note": "Something the run must look things up in is knowledge, and knowledge is attached to the agent, not to the assignment."
           },
           {
             "id": "apps",
@@ -58,7 +58,7 @@
             "id": "thread",
             "left": "Afterwards she wants to ask follow-up questions about this month's report",
             "right": "The agent's chat thread",
-            "note": "An agent's run also writes its result into one chat thread that the task keeps using, so she can talk about it there."
+            "note": "An agent's run also writes its result into one chat thread that the assignment keeps using, so she can talk about it there."
           }
         ]
       }
@@ -72,43 +72,43 @@
       "choices": [
         {
           "id": "a",
-          "label": "One thread the task keeps using, with each run's result written into it; every run also reached his notifications and the task's History.",
+          "label": "One thread the assignment keeps using, with each run's result written into it; every run also reached his notifications and the assignment's History.",
           "correct": true
         },
         {
           "id": "b",
           "label": "A separate new thread for every run, because each run is its own conversation.",
           "correct": false,
-          "feedback": "The task remembers the thread its first agent run opened and keeps writing into that one, so the series reads as one conversation."
+          "feedback": "The assignment remembers the thread its first agent run opened and keeps writing into that one, so the series reads as one conversation."
         },
         {
           "id": "c",
           "label": "Nothing: with an agent, results only go to the agent's chat and no longer to notifications.",
           "correct": false,
-          "feedback": "Nothing is taken away. The notification and the task's own History still hold every run; the agent's thread is an extra copy you can talk in."
+          "feedback": "Nothing is taken away. The notification and the assignment's own History still hold every run; the agent's thread is an extra copy you can talk in."
         }
       ],
-      "explanation": "An agent task keeps one thread of its own. That is a practical reason to choose an agent even for simple work: the results collect somewhere you can question them."
+      "explanation": "An agent assignment keeps one thread of its own. That is a practical reason to choose an agent even for simple work: the results collect somewhere you can question them."
     },
     {
       "type": "slide",
       "id": "memory",
       "icon": "🧠",
       "title": "Two kinds of remembering",
-      "bodyMd": "Do not mix these up.\n\n- **What it remembers**, under the task's **Uses**: what this task keeps from one run to the next. You can read it there, and **Clear what it remembers** so the next run starts fresh.\n- **The agent's Memory**, switched on in the agent's own settings: when it is on and the agent does a Cowork task, every run of that task is given the things earlier runs already covered, each with the date, and told to skip them unless something changed. A new agent has it off.\n\nFor a daily digest that is the difference between \"here are the five suppliers again\" and \"one of the five moved\"."
+      "bodyMd": "Do not mix these up.\n\n- **What it remembers**, under the assignment's **Uses**: what this assignment keeps from one run to the next. You can read it there, and **Clear what it remembers** so the next run starts fresh.\n- **The agent's Memory**, switched on in the agent's own settings: when it is on and the agent does a Cowork assignment, every run of that assignment is given the things earlier runs already covered, each with the date, and told to skip them unless something changed. A new agent has it off.\n\nFor a daily digest that is the difference between \"here are the five suppliers again\" and \"one of the five moved\"."
     },
     {
       "type": "sim",
       "id": "link-later",
       "icon": "🪜",
-      "title": "Handing a task you already have to an agent",
+      "title": "Handing an assignment you already have to an agent",
       "instruction": "Bart's supplier digest runs as fixed steps. From tomorrow he wants his purchasing agent to do it. Put his moves in the order the screen allows.",
       "sim": {
         "kind": "order",
         "items": [
           {
             "id": "open",
-            "label": "Open the digest from Your tasks"
+            "label": "Open the digest from Your assignments"
           },
           {
             "id": "change",
@@ -134,7 +134,7 @@
           "save",
           "run"
         ],
-        "feedback": "Everything about one task is changed on that task, in its Settings, and nothing is written until you save. Going back is the same path: choose Fixed steps again, and Cowork makes and tests new steps that you approve."
+        "feedback": "Everything about one assignment is changed on that assignment, in its Settings, and nothing is written until you save. Going back is the same path: choose Fixed steps again, and Cowork makes and tests new steps that you approve."
       }
     },
     {
@@ -142,7 +142,7 @@
       "id": "trade",
       "icon": "⚖️",
       "title": "What you give up when an agent does it",
-      "bodyMd": "Switching a task with fixed steps to an agent (or to the AI every run) is a trade, and the screen says so before you save: *Saving takes its fixed steps off: from then on the task is worked out again on every run.*\n\nWith the steps go two other things:\n\n- **Ask me**, under Sends to, no longer applies: *This applies to fixed steps. Here the AI or your agent does the task and tells you afterwards what it did.*\n- **Steps** shows what the agent did last time, instead of the same steps every run.\n\nSo for work that sends messages to other people, fixed steps keep you in the loop; an agent brings knowledge and a thread, and reports afterwards."
+      "bodyMd": "Switching an assignment with fixed steps to an agent (or to the AI every run) is a trade, and the screen says so before you save: *Saving takes its fixed steps off: from then on the assignment is worked out again on every run.*\n\nWith the steps go two other things:\n\n- **Ask me**, under Sends to, no longer applies: *This applies to fixed steps. Here Bee or your agent does the assignment and tells you afterwards what it did.*\n- **Steps** shows what the agent did last time, instead of the same steps every run.\n\nSo for work that sends messages to other people, fixed steps keep you in the loop; an agent brings knowledge and a thread, and reports afterwards."
     },
     {
       "type": "quiz",
@@ -153,14 +153,14 @@
       "choices": [
         {
           "id": "a",
-          "label": "The Ask me choice no longer applies: the agent does the task and tells her afterwards what it did.",
+          "label": "The Ask me choice no longer applies: the agent does the assignment and tells her afterwards what it did.",
           "correct": true
         },
         {
           "id": "b",
           "label": "It still waits for her under Needs you, because she chose Show me each message first.",
           "correct": false,
-          "feedback": "That is what the earlier choice suggests, but it belongs to fixed steps. The Sends to row says so once the agent does the task."
+          "feedback": "That is what the earlier choice suggests, but it belongs to fixed steps. The Sends to row says so once the agent does the assignment."
         },
         {
           "id": "c",
@@ -176,7 +176,7 @@
       "id": "apps",
       "icon": "🔌",
       "title": "Apps it may use",
-      "bodyMd": "Under **Uses** the task's apps sit as chips you switch on or off.\n\n- **No list of its own**: how a task without chosen apps starts. *It uses the apps that are on for you.*\n- **Its own list**: the moment you switch one chip off or on. *It only uses the apps that are on here.*\n- **All off**: that is an answer, not a blank: this task may use none.\n\nOn a task with fixed steps, the line under the chips says what the steps themselves use (*Its fixed steps use: …*), and the closed Uses row names those apps. Other apps there means **Save and test**: the steps are made again for those apps, tested, and approved by you.\n\nOne rule sits above all of it: if your organisation's **Admin rules** list the apps tasks may use without asking, other apps are left out of every run, whoever does the work."
+      "bodyMd": "Under **Uses** the assignment's apps sit as chips you switch on or off.\n\n- **No list of its own**: how an assignment without chosen apps starts. *It uses the apps that are on for you.*\n- **Its own list**: the moment you switch one chip off or on. *It only uses the apps that are on here.*\n- **All off**: that is an answer, not a blank: this assignment may use none.\n\nOn an assignment with fixed steps, the line under the chips says what the steps themselves use (*Its fixed steps use: …*), and the closed Uses row names those apps. Other apps there means **Save and test**: the steps are made again for those apps, tested, and approved by you.\n\nOne rule sits above all of it: if your organisation's **Admin rules** list the apps assignments may use without asking, other apps are left out of every run, whoever does the work."
     },
     {
       "type": "quiz",
@@ -187,38 +187,38 @@
       "choices": [
         {
           "id": "a",
-          "label": "That this task may use no apps at all, on every run, until she switches one on again.",
+          "label": "That this assignment may use no apps at all, on every run, until she switches one on again.",
           "correct": true
         },
         {
           "id": "b",
-          "label": "Nothing: an empty list counts as no choice, so the task falls back to the apps that are on for her.",
+          "label": "Nothing: an empty list counts as no choice, so the assignment falls back to the apps that are on for her.",
           "correct": false,
-          "feedback": "Those are two different states. No list of its own is how a task starts; switching every chip off is a list with nothing in it, and the run honours it."
+          "feedback": "Those are two different states. No list of its own is how an assignment starts; switching every chip off is a list with nothing in it, and the run honours it."
         },
         {
           "id": "c",
-          "label": "That the task may use every app, since a filter with nothing in it filters nothing out.",
+          "label": "That the assignment may use every app, since a filter with nothing in it filters nothing out.",
           "correct": false,
           "feedback": "The chips are what it may use: only what is on is available to the run. With nothing on, nothing is."
         }
       ],
-      "explanation": "Empty and absent are different answers. Absent means the apps that are on for you; empty means none, the strictest thing you can say about a task."
+      "explanation": "Empty and absent are different answers. Absent means the apps that are on for you; empty means none, the strictest thing you can say about an assignment."
     },
     {
       "type": "slide",
       "id": "nochip",
       "icon": "🚫",
       "title": "An agent of yours does it is not offered. Why?",
-      "bodyMd": "The choice is only listed when there is an agent to pick, so its absence has causes rather than being a fault.\n\n- **No agents to offer you.** Nothing to choose.\n- **Your role may not manage agents.** The list behind the choice is read with the permission that lets someone build agents: Organisation Admin, Agent Admin and Agent Editor have it, a Member does not.\n- **The feature is not on for your account.** A save is refused with *Running Cowork items as an agent is not enabled for this account*.\n- **You may not use that agent.** A task may run as your own agent, or as a published agent of your organisation that you may chat with; anything else is refused with *Agent not found or not available to you*.\n\nNone of this stops the task. Fixed steps or the AI every run still work."
+      "bodyMd": "The choice is only listed when there is an agent to pick, so its absence has causes rather than being a fault.\n\n- **No agents to offer you.** Nothing to choose.\n- **Your role may not manage agents.** The list behind the choice is read with the permission that lets someone build agents: Organisation Admin, Agent Admin and Agent Editor have it, a Member does not.\n- **The feature is not on for your account.** A save is refused with *Running Cowork items as an agent is not enabled for this account*.\n- **You may not use that agent.** An assignment may run as your own agent, or as a published agent of your organisation that you may chat with; anything else is refused with *Agent not found or not available to you*.\n\nNone of this stops the assignment. Fixed steps or the AI every run still work."
     },
     {
       "type": "action",
       "id": "do",
       "icon": "🏗️",
       "checkId": "cowork-apps-scoped",
-      "title": "Give one task its own list of apps",
-      "instruction": "Open Cowork and open a task of your own from Your tasks, or make one with a one-line sentence first. Under Settings, choose Change on the Uses row, switch at least one app chip off under Apps it may use, and save (on a task with fixed steps that is Save and test). We then check that the task is in your own list; the chips under Apps it may use, which now show the task's own list, are your proof.",
+      "title": "Give one assignment its own list of apps",
+      "instruction": "Open Cowork and open an assignment of your own from Your assignments, or make one with a one-line sentence first. Under Settings, choose Change on the Uses row, switch at least one app chip off under Apps it may use, and save (on an assignment with fixed steps that is Save and test). We then check that the assignment is in your own list; the chips under Apps it may use, which now show the assignment's own list, are your proof.",
       "launch": {
         "navigateTo": "cowork",
         "label": "Open Cowork"
@@ -229,7 +229,7 @@
       "id": "wrong",
       "icon": "⚠️",
       "title": "What breaks once an agent is in the picture",
-      "bodyMd": "An agent task has failure modes a fixed-steps task does not, and they all surface the same way: the task reads **Failed** and a card under **Needs you** says what happened.\n\n- **The agent was deleted.** Every task pointing at it fails on its next run.\n- **You may no longer use it.** Access is checked again at every run: an agent that was unpublished, or moved out of your groups, stops the task.\n- **The feature was switched off** for your organisation.\n- **A sign-in ran out.** With an agent, the broken connection may be one the agent reaches for rather than one your sentence mentions. **Sign in again** opens Settings → Connections.\n\nA repeating task keeps its schedule after any of these; the next run tries again."
+      "bodyMd": "An agent assignment has failure modes a fixed-steps assignment does not, and they all surface the same way: the assignment reads **Failed** and a card under **Needs you** says what happened.\n\n- **The agent was deleted.** Every assignment pointing at it fails on its next run.\n- **You may no longer use it.** Access is checked again at every run: an agent that was unpublished, or moved out of your groups, stops the assignment.\n- **The feature was switched off** for your organisation.\n- **A sign-in ran out.** With an agent, the broken connection may be one the agent reaches for rather than one your sentence mentions. **Sign in again** opens Settings → Connections.\n\nA repeating assignment keeps its schedule after any of these; the next run tries again."
     },
     {
       "type": "quiz",
@@ -251,7 +251,7 @@
         },
         {
           "id": "c",
-          "label": "Nothing: the task picks the next available agent on its own.",
+          "label": "Nothing: the assignment picks the next available agent on its own.",
           "correct": false,
           "feedback": "Cowork never chooses an agent for you. Who does the work is changed under Uses, by you."
         }
@@ -264,8 +264,8 @@
       "icon": "🎯",
       "exerciseId": "ex-cowork-run-as-agent-decide",
       "title": "Your turn: decide who does the work",
-      "instruction": "Take one piece of work you would hand over this month, yours or one of the Van Dijk Groep examples. Write four short lines: (1) the sentence for the task; (2) Fixed steps, The AI works it out every run, or An agent of yours does it, and why, in the terms of this lesson (the same work every time, knowledge or a thread an agent brings, asking before messages to others); (3) its apps: no list of its own, its own list (name the apps), or none at all, and why; (4) the one thing you will check on the task after its first run to know the choice was right.",
-      "placeholder": "e.g. (1) Every weekday at 07:30, summarise new supplier mail in Outlook per supplier with order number, amount and reply-by date, and send it to me. (2) Fixed steps, because… (3) Its own list: only Outlook, because… (4) After the first run I open…",
+      "instruction": "Take one piece of work you would hand over this month, yours or one of the Van Dijk Groep examples. Write four short lines: (1) the sentence for the assignment; (2) Fixed steps, Bee works it out every run, or An agent of yours does it, and why, in the terms of this lesson (the same work every time, knowledge or a thread an agent brings, asking before messages to others); (3) its apps: no list of its own, its own list (name the apps), or none at all, and why; (4) the one thing you will check on the assignment after its first run to know the choice was right.",
+      "placeholder": "e.g. (1) Every weekday at 07:30, summarise new supplier mail in [my mail app] per supplier with order number, amount and reply-by date, and send it to me. (2) Fixed steps, because… (3) Its own list: only my mail app, because… (4) After the first run I open…",
       "passScore": 70,
       "maxAttempts": 4
     },
@@ -274,55 +274,55 @@
       "id": "recap",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Choose who does the work on purpose**, under Settings → Uses → How it works. Fixed steps for the same work every time, and for asking before messages to others; the AI every run for work that changes shape; an agent for its instructions, knowledge, apps and one thread where results collect.\n- **Say what a task may reach**: no list of its own, its own list, or no apps at all. Your organisation's Admin rules sit above every task.\n- **Repair who, not what.** A deleted agent, an agent you may no longer use or a switched-off feature is fixed under Uses, then proved with Run for real now.\n\nAnd if the agent choice is missing: that is a role or a feature, not a fault. The task still runs."
+      "bodyMd": "- **Choose who does the work on purpose**, under Settings → Uses → How it works. Fixed steps for the same work every time, and for asking before messages to others; the AI every run for work that changes shape; an agent for its instructions, knowledge, apps and one thread where results collect.\n- **Say what an assignment may reach**: no list of its own, its own list, or no apps at all. Your organisation's Admin rules sit above every assignment.\n- **Repair who, not what.** A deleted agent, an agent you may no longer use or a switched-off feature is fixed under Uses, then proved with Run for real now.\n\nAnd if the agent choice is missing: that is a role or a feature, not a fault. The assignment still runs."
     }
   ],
   "rubrics": {
     "ex-cowork-run-as-agent-decide": {
       "title": "Choosing who does the work, and the reach",
-      "task": "Write four lines about one real task: the sentence; Fixed steps, the AI every run, or an agent, with the reason; which apps state the task should be in (no list of its own, its own list with the apps named, or none) and why; and the one thing to check on the task after its first run.",
+      "task": "Write four lines about one real assignment: the sentence; Fixed steps, the AI every run, or an agent, with the reason; which apps state the assignment should be in (no list of its own, its own list with the apps named, or none) and why; and the one thing to check on the assignment after its first run.",
       "criteria": [
         "The sentence says what must be produced and when, not just a topic.",
         "The choice of how it works is justified with something real: the same work every time or asking before messages to others (fixed steps), work that changes shape (the AI every run), or the instructions, knowledge, apps or one continuing thread an agent brings.",
         "The apps answer names one of the three states (no list of its own, its own list with the apps named, or none) and says why that state fits the work.",
-        "The check after the first run points at something the task really shows: its latest result, History → Runs, Steps, a card under Needs you, or the agent's thread."
+        "The check after the first run points at something the assignment really shows: its latest result, History → Runs, Steps, a card under Needs you, or the agent's thread."
       ],
       "passScore": 70,
-      "guidance": "Pass a concrete, honest answer even if short. Do not pass: a sentence that is only a subject line; 'an agent is smarter' or any reason that is not one of the things above; an apps answer that leaves the state ambiguous ('restrict the apps'); a claim that an agent still asks before every message; or a check that cannot be seen on the task, such as a cost figure on the task or a colleague's view of it."
+      "guidance": "Pass a concrete, honest answer even if short. Do not pass: a sentence that is only a subject line; 'an agent is smarter' or any reason that is not one of the things above; an apps answer that leaves the state ambiguous ('restrict the apps'); a claim that an agent still asks before every message; or a check that cannot be seen on the assignment, such as a cost figure on the assignment or a colleague's view of it."
     }
   },
   "practiceTopic": {
-    "title": "Cowork: who does the work, and what a task may use",
-    "summary": "How Settings → Uses → How it works decides between fixed steps, the AI every run and one of your agents, and how a task's own list of apps decides what a run may use.",
+    "title": "Cowork: who does the work, and what an assignment may use",
+    "summary": "How Settings → Uses → How it works decides between fixed steps, the AI every run and one of your agents, and how an assignment's own list of apps decides what a run may use.",
     "facts": [
-      "How it works, under a task's Settings → Uses, offers 'Fixed steps', 'The AI works it out every run' and 'An agent of yours does it' (then 'Which agent').",
-      "Switching a task with fixed steps to the AI or an agent takes its fixed steps off; the screen warns 'Saving takes its fixed steps off' before the save.",
-      "The Ask me choice under Sends to applies to fixed steps only; for the AI or an agent the row says the AI or the agent does the task and tells you afterwards what it did.",
-      "An agent run writes its result into one chat thread of that agent that the task keeps using, and also reaches the notifications and the task's History.",
-      "Apps it may use: a task without its own list uses the apps that are on for you; switching a chip gives it its own list; all chips off means it may use none; on a task with fixed steps the Uses row names the apps the steps use.",
+      "How it works, under an assignment's Settings → Uses, offers 'Fixed steps', 'Bee works it out every run' and 'An agent of yours does it' (then 'Which agent').",
+      "Switching an assignment with fixed steps to the AI or an agent takes its fixed steps off; the screen warns 'Saving takes its fixed steps off' before the save.",
+      "The Ask me choice under Sends to applies to fixed steps only; for the AI or an agent the row says the AI or the agent does the assignment and tells you afterwards what it did.",
+      "An agent run writes its result into one chat thread of that agent that the assignment keeps using, and also reaches the notifications and the assignment's History.",
+      "Apps it may use: an assignment without its own list uses the apps that are on for you; switching a chip gives it its own list; all chips off means it may use none; on an assignment with fixed steps the Uses row names the apps the steps use.",
       "The agent choice is only offered when there are agents to pick; the list needs the permission to manage agents (Organisation Admin, Agent Admin, Agent Editor), which a Member does not have.",
-      "A task may run as your own agent or a published agent of your organisation that you may chat with; otherwise the save is refused with 'Agent not found or not available to you', and without the feature with 'Running Cowork items as an agent is not enabled for this account'.",
-      "If the agent's Memory is on, each run of the same task is given what earlier runs already covered, with dates, and told to skip it unless something changed; a task's own 'What it remembers' under Uses can be cleared so the next run starts fresh."
+      "An assignment may run as your own agent or a published agent of your organisation that you may chat with; otherwise the save is refused with 'Agent not found or not available to you', and without the feature with 'Running Cowork items as an agent is not enabled for this account'.",
+      "If the agent's Memory is on, each run of the same assignment is given what earlier runs already covered, with dates, and told to skip it unless something changed; an assignment's own 'What it remembers' under Uses can be cleared so the next run starts fresh."
     ]
   },
   "actionChecks": [
     {
       "checkId": "cowork-apps-scoped",
       "existing": false,
-      "label": "A Cowork task with its own list of apps",
-      "hint": "Open a task, choose Change on Settings → Uses, switch at least one app chip off under 'Apps it may use', and save. The chips then show the task's own list.",
+      "label": "A Cowork assignment with its own list of apps",
+      "hint": "Open an assignment, choose Change on Settings → Uses, switch at least one app chip off under 'Apps it may use', and save. The chips then show the assignment's own list.",
       "endpoints": [
         {
           "method": "GET",
           "path": "/api/cowork",
-          "returns": "{ schedules: [...], maxSchedules } — rows scoped to the signed-in user, each with id, userId (owner), title, enabledApps (array of app ids, or null when the task has no list of its own) and agentId"
+          "returns": "{ schedules: [...], maxSchedules } — rows scoped to the signed-in user, each with id, userId (owner), title, enabledApps (array of app ids, or null when the assignment has no list of its own) and agentId"
         }
       ],
       "criteria": [
         {
           "id": "own-list",
-          "label": "A Cowork task of your own exists",
-          "hint": "Open Cowork and make one with a one-line sentence if Your tasks is empty. The task's own list of apps is saved inside the task, where this check cannot look: the chips under Apps it may use are your proof.",
+          "label": "A Cowork assignment of your own exists",
+          "hint": "Open Cowork and make one with a one-line sentence if Your assignments is empty. The assignment's own list of apps is saved inside the assignment, where this check cannot look: the chips under Apps it may use are your proof.",
           "rule": "GET /api/cowork → schedules[] holds a row whose userId is the learner (enabledApps itself is not readable by the runtime)",
           "endpoint": "/api/cowork",
           "expect": {

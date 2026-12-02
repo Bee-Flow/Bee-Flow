@@ -51,7 +51,7 @@ export const NAV_SURFACE_GATES: Record<string, SurfaceGate> = {
     'documents':                               { feat: [], permView: [], permWrite: [] },
     'cowork':                                  { feat: [], permView: [], permWrite: [] },
     'forms':                                   { feat: [], permView: [], permWrite: [] },
-    // The Toolbox (apps, forms, webpages) and its Webpages tab: reading needs the licence, making use_webpages.
+    // More's overview (apps, forms, webpages) and its Webpages place: reading needs the licence.
     'toolbox':                                 { feat: [], permView: [], permWrite: [] },
     'webpages':                                { feat: ['webpages'], permView: [], permWrite: ['use_webpages'] },
     'settings/appearance':                     { feat: [], permView: [], permWrite: [] },
@@ -95,8 +95,9 @@ export const NAV_SURFACE_GATES: Record<string, SurfaceGate> = {
     'studio/runs':                             { feat: ['automations'], permView: [], permWrite: [] },
     'studio/skills':                           { feat: ['skills'], permView: [], permWrite: ['manage_skills'] },
     'studio/solutions':                        { feat: ['projects'], permView: [], permWrite: [] },
-    // Webpages left Studio for the Toolbox ('webpages' above); the old target still lands there.
-    'studio/webpages':                         { feat: ['webpages'], permView: [], permWrite: [] },
+    // Making and changing webpages is Studio's (Admin/Studio/studioSections.ts gates the section on use_webpages);
+    // 'webpages' above is the same pages under More, to open only.
+    'studio/webpages':                         { feat: ['webpages'], permView: ['use_webpages'], permWrite: ['use_webpages'] },
 };
 
 /** API path prefix → the gate the product puts on that route (longest prefix wins). */
