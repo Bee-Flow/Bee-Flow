@@ -1,5 +1,6 @@
 /**
- * routes/filePreviews.mts, part=grid: a window of rows of a workbook's sheet for the panel's own grid.
+ * routes/filePreviews.mts, part=grid: a window of rows of a workbook's sheet for the panel's own grid,
+ * read from the 'xlsx.grid' job's result into the wire shape (each look kept once, formulas left out).
  * Only a key under the caller's own prefix (a member of another organisation gets the same 404 as for a
  * missing file); the window is kept to FILE_PREVIEW_GRID_MAX_ROWS; a build without the 'xlsx.grid'
  * job answers 503 grid_unavailable (the GRID SEAM); a sheet that is not there is a 422; a file that is
@@ -31,16 +32,28 @@ const storage = {
     },
 };
 
-/** The documented wire shape (core/documents/preview/gridSource.mts), as the 'xlsx.grid' job gives it. */
+/** A result of the 'xlsx.grid' job as its API note documents it (OFFICE-FILES-XLSX-API "Worker job xlsx.grid"). */
 function gridFixture(args) {
-    if (args.sheet && args.sheet !== 'Data') return { error: 'There is no sheet "Nope"; the sheets are Data, Notes.' };
+    if (args.sheet && args.sheet !== 'Data') return { error: 'There is no sheet called "Nope".' };
     return {
-        sheets: [{ name: 'Data' }, { name: 'Notes', hidden: true }],
-        sheet: 'Data', size: { rows: 3, columns: 3 }, frozen: { rows: 1, columns: 0 },
-        columns: [{ column: 1, width: 120 }], merges: ['A1:C1'],
-        styles: [{}, { bold: true, fill: '#FFEEAA', horizontal: 'center' }],
-        from: args.rowsFrom, to: args.rowsTo,
-        rows: [{ row: 1, cells: [{ column: 1, text: 'Prices', style: 1 }] }, { row: 2, cells: [{ column: 1, text: 'Pens' }, { column: 3, text: '€ 1,50' }] }],
+        packageHash: 'abc',
+        sheets: [
+            { name: 'Data', index: 0, state: 'visible', kind: 'worksheet' },
+            { name: 'Notes', index: 1, state: 'hidden', kind: 'worksheet' },
+            { name: 'Chart1', index: 2, state: 'visible', kind: 'chartsheet' },
+        ],
+        sheet: {
+            name: 'Data', index: 0, rows: 3, cols: 3, defaultColWidth: 64, defaultRowHeight: 20,
+            colWidths: [120, 64, 0], rowHeights: {}, frozen: { rows: 1, cols: 0 },
+            merges: [{ ref: 'A1:C1', r: 1, c: 1, rows: 1, cols: 3 }], tables: [],
+            window: { rowsFrom: args.rowsFrom, rowsTo: args.rowsTo },
+            cells: [
+                { r: 1, c: 1, text: 'Prices', bold: true, fill: '#FFEEAA', align: 'center' },
+                { r: 2, c: 1, text: 'Pens' },
+                { r: 2, c: 3, text: '€ 1,50', formula: '=B2*2', align: 'right' },
+                { r: 3, c: 3, text: '€ 2,00', align: 'right' },
+            ],
+        },
     };
 }
 
@@ -68,8 +81,18 @@ test('a window of my workbook: the job is asked for that sheet and those rows, t
     assert.deepEqual(jobs, [{ handler: 'xlsx.grid', args: { sheet: 'Data', rowsFrom: 1, rowsTo: 50 } }]);
     assert.equal(res.body.sheet, 'Data');
     assert.deepEqual(res.body.sheets, [{ name: 'Data' }, { name: 'Notes', hidden: true }]);
-    assert.deepEqual(res.body.rows[1], { row: 2, cells: [{ column: 1, text: 'Pens' }, { column: 3, text: '€ 1,50' }] });
-    assert.deepEqual(res.body.styles[1], { bold: true, fill: '#FFEEAA', horizontal: 'center' });
+    assert.deepEqual(res.body.size, { rows: 3, columns: 3 });
+    assert.deepEqual(res.body.frozen, { rows: 1, columns: 0 });
+    assert.equal(res.body.defaultWidth, 64);
+    assert.deepEqual(res.body.columns, [{ column: 1, width: 120 }, { column: 2, width: 64 }, { column: 3, width: 0 }]);
+    assert.deepEqual(res.body.merges, ['A1:C1']);
+    assert.deepEqual([res.body.from, res.body.to], [1, 50]);
+    assert.deepEqual(res.body.styles, [{ bold: true, fill: '#FFEEAA', horizontal: 'center' }, { horizontal: 'right' }]);
+    assert.deepEqual(res.body.rows, [
+        { row: 1, cells: [{ column: 1, text: 'Prices', style: 0 }] },
+        { row: 2, cells: [{ column: 1, text: 'Pens' }, { column: 3, text: '€ 1,50', style: 1 }] },
+        { row: 3, cells: [{ column: 3, text: '€ 2,00', style: 1 }] },
+    ]);
 });
 
 test('a member of another organisation gets 404 for my workbook, the same as for a missing one', async () => {

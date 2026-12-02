@@ -3,25 +3,29 @@
  * grid, sent a window of rows at a time. Pure apart from the job runner it is given.
  *
  *   gridWindowOf({ bytes, format, sheet?, rowsFrom, rowsTo }, jobs)
- *       { status: 'ready', grid } | { status: 'unavailable' }
+ *       { status: 'ready', grid } | { status: 'unavailable' } | { status: 'failed', message }
  *
  * The grid on the wire (what the client draws, agent-hub api/queries/filePreviews.ts):
  *   {
- *     sheets:  [{ name, hidden? }]                 the tabs, in workbook order
+ *     sheets:  [{ name, hidden? }]                 the tabs, in workbook order (worksheets only)
  *     sheet:   "Sheet1"                            the sheet of this window
  *     size:    { rows, columns }                   the used part (last row and column, 1-based)
  *     frozen:  { rows, columns } | null
- *     columns: [{ column, width }]                 widths in CSS px where not the default
+ *     defaultWidth                                 CSS px of a column not listed
+ *     columns: [{ column, width }]                 CSS px per column of the used part (0: hidden)
  *     merges:  ["A1:C1"]
  *     styles:  [{ bold?, italic?, underline?, color?, fill?, horizontal?, vertical?, wrap? }]
  *     from, to                                     the rows of this window (1-based, inclusive)
- *     rows:    [{ row, cells: [{ column, text, style? }] }]   only rows and cells with text
+ *     rows:    [{ row, cells: [{ column, text, style? }] }]   only rows and cells with something to show
  *   }
- * `text` is the cell as a person reads it (number format applied); colours are "#RRGGBB".
+ * `text` is the cell as a person reads it (number format applied); colours are "#RRGGBB"; `style`
+ * indexes `styles`, which holds each look once.
  *
- * GRID SEAM: the 'xlsx.grid' worker job makes the window (args { sheet?, rowsFrom, rowsTo }). When
- * this build's worker has no such job the answer is `unavailable` and the panel says it has no
- * preview. `gridOfJob` is where the job's result is read into the wire shape above.
+ * GRID SEAM: the 'xlsx.grid' worker job reads the window (args { sheet?, rowsFrom, rowsTo } →
+ * { sheets, sheet: { name, rows, cols, defaultColWidth, colWidths, frozen: { rows, cols }, merges:
+ * [{ ref }], window: { rowsFrom, rowsTo }, cells: [{ r, c, text, bold?, … align?, vAlign? }] } | null,
+ * note?, error? }). When this build's worker has no such job the answer is `unavailable` and the
+ * panel says it has no preview. `gridOfJob` is the one place that reads the job's result.
  */
 
 export interface GridStyle {
@@ -40,6 +44,7 @@ export interface GridWindow {
     sheet: string;
     size: { rows: number; columns: number };
     frozen: { rows: number; columns: number } | null;
+    defaultWidth?: number;
     columns: Array<{ column: number; width: number }>;
     merges: string[];
     styles: GridStyle[];
@@ -58,53 +63,68 @@ export interface GridJobs {
 export const GRID_JOB = 'xlsx.grid';
 export const GRID_FORMATS: ReadonlySet<string> = new Set(['xlsx', 'xlsm']);
 
-const posInt = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : fallback);
+const count = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : fallback);
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
 
-function styleOf(raw: unknown): GridStyle {
-    const s = obj(raw);
+/** A cell's look in the wire's terms (left and bottom, the defaults, are left out). */
+function styleOf(cell: Record<string, unknown>): GridStyle {
     const out: GridStyle = {};
-    for (const k of ['bold', 'italic', 'underline', 'wrap'] as const) if (s[k] === true) out[k] = true;
-    for (const k of ['color', 'fill', 'horizontal', 'vertical'] as const) if (typeof s[k] === 'string' && s[k]) out[k] = s[k] as string;
+    for (const k of ['bold', 'italic', 'underline', 'wrap'] as const) if (cell[k] === true) out[k] = true;
+    for (const k of ['color', 'fill'] as const) if (typeof cell[k] === 'string' && cell[k]) out[k] = cell[k] as string;
+    if (typeof cell.align === 'string' && cell.align) out.horizontal = cell.align;
+    if (typeof cell.vAlign === 'string' && cell.vAlign) out.vertical = cell.vAlign;
     return out;
 }
 
-function rowOf(raw: unknown): GridWindow['rows'][number] | null {
-    const r = obj(raw);
-    const row = posInt(r.row, 0);
-    if (!row) return null;
-    const cells = list(r.cells).map((c) => {
-        const cell = obj(c);
-        const column = posInt(cell.column, 0);
-        if (!column) return null;
-        const style = posInt(cell.style, -1);
-        return style >= 0 ? { column, text: str(cell.text), style } : { column, text: str(cell.text) };
-    }).filter((c): c is NonNullable<typeof c> => c !== null);
-    return { row, cells };
+/** The cells, grouped by row, each look kept once in `styles`. */
+function rowsOf(cells: unknown[]): { rows: GridWindow['rows']; styles: GridStyle[] } {
+    const styles: GridStyle[] = [];
+    const known = new Map<string, number>();
+    const byRow = new Map<number, GridWindow['rows'][number]>();
+    for (const raw of cells) {
+        const cell = obj(raw);
+        const row = count(cell.r, 0);
+        const column = count(cell.c, 0);
+        if (!row || !column) continue;
+        const look = styleOf(cell);
+        const key = JSON.stringify(look);
+        let style = known.get(key);
+        if (style === undefined && key !== '{}') {
+            style = styles.length;
+            styles.push(look);
+            known.set(key, style);
+        }
+        const entry = byRow.get(row) ?? { row, cells: [] };
+        entry.cells.push(style === undefined ? { column, text: str(cell.text) } : { column, text: str(cell.text), style });
+        byRow.set(row, entry);
+    }
+    return { rows: [...byRow.values()].sort((a, b) => a.row - b.row), styles };
 }
 
-/** The job's result read into the wire shape; anything that does not fit is dropped, never guessed. */
+/** The 'xlsx.grid' result read into the wire shape; null when it holds no sheet. Anything that does not fit is dropped. */
 export function gridOfJob(result: unknown): GridWindow | null {
     const r = obj(result);
-    const sheet = str(r.sheet);
-    if (!sheet) return null;
-    const frozen = obj(r.frozen);
-    const size = obj(r.size);
+    const sheet = obj(r.sheet);
+    const name = str(sheet.name);
+    if (!name) return null;
+    const frozen = sheet.frozen ? obj(sheet.frozen) : null;
+    const window = obj(sheet.window);
+    const { rows, styles } = rowsOf(list(sheet.cells));
     return {
-        sheets: list(r.sheets).map((s) => obj(s)).filter((s) => str(s.name))
-            .map((s) => (s.hidden === true ? { name: str(s.name), hidden: true } : { name: str(s.name) })),
-        sheet,
-        size: { rows: posInt(size.rows, 0), columns: posInt(size.columns, 0) },
-        frozen: r.frozen ? { rows: posInt(frozen.rows, 0), columns: posInt(frozen.columns, 0) } : null,
-        columns: list(r.columns).map((c) => obj(c)).filter((c) => posInt(c.column, 0) > 0 && typeof c.width === 'number' && c.width >= 0)
-            .map((c) => ({ column: c.column as number, width: c.width as number })),
-        merges: list(r.merges).filter((m): m is string => typeof m === 'string'),
-        styles: list(r.styles).map(styleOf),
-        from: posInt(r.from, 1),
-        to: posInt(r.to, 0),
-        rows: list(r.rows).map(rowOf).filter((x): x is GridWindow['rows'][number] => x !== null),
+        sheets: list(r.sheets).map(obj).filter((s) => str(s.name) && (s.kind === undefined || s.kind === 'worksheet'))
+            .map((s) => (s.state && s.state !== 'visible' ? { name: str(s.name), hidden: true } : { name: str(s.name) })),
+        sheet: name,
+        size: { rows: count(sheet.rows, 0), columns: count(sheet.cols, 0) },
+        frozen: frozen ? { rows: count(frozen.rows, 0), columns: count(frozen.cols, 0) } : null,
+        ...(typeof sheet.defaultColWidth === 'number' ? { defaultWidth: count(sheet.defaultColWidth, 64) } : {}),
+        columns: list(sheet.colWidths).map((w, i) => ({ column: i + 1, width: count(w, -1) })).filter((c) => c.width >= 0),
+        merges: list(sheet.merges).map((m) => str(obj(m).ref)).filter(Boolean),
+        styles,
+        from: count(window.rowsFrom, 1),
+        to: count(window.rowsTo, 0),
+        rows,
     };
 }
 
@@ -116,8 +136,9 @@ export async function gridWindowOf(
     if (!GRID_FORMATS.has(input.format) || !jobs.hasJob(GRID_JOB)) return { status: 'unavailable' };
     const args = { ...(input.sheet ? { sheet: input.sheet } : {}), rowsFrom: input.rowsFrom, rowsTo: input.rowsTo };
     const { result } = await jobs.runJob({ handler: GRID_JOB, buffer: input.bytes, args });
-    const error = obj(result).error;
-    if (typeof error === 'string') return { status: 'failed', message: error };
+    const r = obj(result);
+    if (typeof r.error === 'string') return { status: 'failed', message: r.error };
     const grid = gridOfJob(result);
-    return grid ? { status: 'ready', grid } : { status: 'failed', message: 'The workbook could not be read.' };
+    if (grid) return { status: 'ready', grid };
+    return { status: 'failed', message: typeof r.note === 'string' && r.note ? r.note : 'The workbook could not be read.' };
 }

@@ -20,6 +20,8 @@ describe('selection chips', () => {
 
     it('name cells, Word quotes, PDF quotes and areas, and paragraphs kept by a stored message', () => {
         expect(selectionChips([cells('Sheet1!B2:D9'), cells("'Q1 2026'!C:C")], t).map((c) => c.label)).toEqual(['Sheet1 · B2:D9', 'Q1 2026 · C:C']);
+        // The roles the server's Excel selection stores: ranges, columns, rows, a whole sheet.
+        expect(selectionChips([{ ref: 'Data!B:D', slide: 0, role: 'columns' }, { ref: 'Data', slide: 0, role: 'sheet' }], t).map((c) => c.label)).toEqual(['Data · B:D', 'Data']);
         expect(selectionChips([quote(1, 'Betaling binnen 30 dagen')], t)[0]?.label).toBe('“Betaling binnen 30…”');
         expect(selectionChips([quote(2, 'Totaal € 1.975,30', true)], t)[0]?.label).toBe('Page 2 · “Totaal € 1.975,30”');
         const area: SelectedItem = { ref: 'page:1/area:0.1,0.1,0.2,0.2', slide: 1, role: 'area', area: [0.1, 0.1, 0.2, 0.2] };

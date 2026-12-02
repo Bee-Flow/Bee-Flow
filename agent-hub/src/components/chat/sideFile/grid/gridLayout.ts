@@ -43,7 +43,7 @@ export function geometryOf(meta: GridMeta): GridGeometry {
     const lefts = [0];
     let x = ROWNUM_W;
     for (let c = 1; c <= columns; c += 1) {
-        const w = set.get(c) ?? DEFAULT_COL_W;
+        const w = set.get(c) ?? meta.defaultWidth ?? DEFAULT_COL_W;
         widths.push(w);
         lefts.push(x);
         x += w;
