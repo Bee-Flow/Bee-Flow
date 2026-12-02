@@ -43,7 +43,7 @@ before(async () => {
             ('r5', 'a2', 'new-owner', 'ron', NULL),
             ('r6', 'a3', 'new-owner', 'ron', NULL);
         -- The automations the lists join for title/kind; a3 sits in the trash.
-        CREATE TABLE automations (id TEXT PRIMARY KEY, deleted_at TIMESTAMPTZ);
+        CREATE TABLE automations (id TEXT PRIMARY KEY, deleted_at TIMESTAMPTZ, cowork_schedule_id TEXT);
         INSERT INTO automations (id, deleted_at) VALUES ('a1', NULL), ('a2', NULL), ('a3', NOW());
     `);
 });

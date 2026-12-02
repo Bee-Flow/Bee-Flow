@@ -12,6 +12,7 @@ const { planVersionWrite } = require('../../automation/diffSummary');
 // Handoff 5: every read carries pendingChanges, trashed rows are excluded, and
 // a working-copy write never moves the live copy (see lifecycle.js).
 const { AUTOMATION_SELECT, LIVE_INVARIANT_SQL, stripLiveFollowingFields } = require('./lifecycle');
+const { PERSON_FACING_SQL } = require('./personFacing.mts');
 const { reapStuckRuns } = require('./runReaper');
 
 /** @typedef {{ definition?: Record<string, unknown>, projectId?: string | null, [key: string]: unknown }} AutomationUpdates */
@@ -55,10 +56,12 @@ function suppliedOf(updates) {
  * `client`: a caller's open transaction (an import writes its report row in the
  * same one). The two inserts then run on it, nothing is committed here, and the
  * row is read back through it; without one the store opens its own.
- * @param {{ userId: string, organizationId?: string | null, title: string, description?: string, definition: Record<string, unknown>, triggerType: string, scheduleCron?: string | null, scheduleTz?: string, nextRunAt?: string | null, createdFromChatId?: string | null, versionMeta?: VersionMeta | null }} automation
+ * `coworkScheduleId`: the Cowork item this automation is made for (its plan, a goal's check). It is then Cowork's,
+ * not the person's: in none of their lists, and deleted with the item (FK ON DELETE CASCADE).
+ * @param {{ userId: string, organizationId?: string | null, title: string, description?: string, definition: Record<string, unknown>, triggerType: string, scheduleCron?: string | null, scheduleTz?: string, nextRunAt?: string | null, createdFromChatId?: string | null, versionMeta?: VersionMeta | null, coworkScheduleId?: string | null }} automation
  * @param {{ client?: { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[] }> } | null }} [opts]
  */
-async function createAutomation({ userId, organizationId = null, title, description = '', definition, triggerType, scheduleCron = null, scheduleTz = 'Europe/Amsterdam', nextRunAt = null, createdFromChatId = null, versionMeta = null }, { client: callerClient = null } = {}) {
+async function createAutomation({ userId, organizationId = null, title, description = '', definition, triggerType, scheduleCron = null, scheduleTz = 'Europe/Amsterdam', nextRunAt = null, createdFromChatId = null, versionMeta = null, coworkScheduleId = null }, { client: callerClient = null } = {}) {
     await initDB();
     const id = crypto.randomUUID();
     // The row and its v1 version commit together: a row without v1 would show
@@ -69,10 +72,10 @@ async function createAutomation({ userId, organizationId = null, title, descript
         // automation; the `kind` column's default covers it.
         await client.query(
             `INSERT INTO automations (id, user_id, organization_id, title, description, definition_json,
-                version, is_active, is_draft, needs_first_run_confirm, trigger_type, schedule_cron, schedule_tz, next_run_at, created_from_chat_id)
-             VALUES ($1,$2,$3,$4,$5,$6,1,FALSE,TRUE,TRUE,$7,$8,$9,$10,$11)`,
+                version, is_active, is_draft, needs_first_run_confirm, trigger_type, schedule_cron, schedule_tz, next_run_at, created_from_chat_id, cowork_schedule_id)
+             VALUES ($1,$2,$3,$4,$5,$6,1,FALSE,TRUE,TRUE,$7,$8,$9,$10,$11,$12)`,
             [id, userId, organizationId, title, description, JSON.stringify(definition || {}),
-                triggerType, scheduleCron, scheduleTz, nextRunAt, createdFromChatId],
+                triggerType, scheduleCron, scheduleTz, nextRunAt, createdFromChatId, coworkScheduleId],
         );
         // The v1 snapshot lets run history render the flow as it was at run
         // time (updateAutomation inserts a version row only on later changes).
@@ -118,22 +121,17 @@ async function getAutomation(id, { includeDeleted = false } = {}) {
 /** @param {string} userId */
 async function getAutomationsForUser(userId) {
     await initDB();
-    // Layers live in their own library — keep them out of the main list.
+    // Layers live in their own library, Cowork's own steps in their item (PERSON_FACING_SQL): neither is in this list.
     const rows = await getAll(
-        `${AUTOMATION_SELECT} WHERE a.user_id = $1 AND a.kind = 'automation' AND a.deleted_at IS NULL ORDER BY a.updated_at DESC`,
+        `${AUTOMATION_SELECT} WHERE a.user_id = $1 AND a.kind = 'automation' AND a.deleted_at IS NULL AND ${PERSON_FACING_SQL} ORDER BY a.updated_at DESC`,
         [userId],
     );
     return rows.map(rowToAutomation);
 }
 
 /**
- * Automations filed into a project.
- *
- * The column this reads comes from migrations/automation-project-id-2026-07.js;
- * this is its read side.
- */
-/**
- * Automations filed into a project.
+ * Automations filed into a project (the read side of the column from
+ * migrations/automation-project-id-2026-07.js).
  *
  * `kinds` defaults to the top-level automations alone, which is what the
  * project's Content list means by "the automations in here" — a reusable Step

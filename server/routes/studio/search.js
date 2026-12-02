@@ -75,6 +75,7 @@ const {
     appAuthoringGate, solutionsGate, visibleKnowledgeBasesFor, visibleSolutionsFor,
 } = require('./shared');
 const log = require('../../telemetry/log');
+const { personFacingSql } = require('../../stores/automationStore/personFacing.mts');
 
 /** Per kind. Nine kinds × 8 is the whole response; the rail lists a few. */
 const MAX_PER_KIND = 8;
@@ -210,7 +211,7 @@ function rankAndCap(rows, needle) {
 const KINDS = [
     {
         // routes/automation/crud.js GET / → automationStore.getAutomationsForUser
-        // (`WHERE user_id = $1 AND kind = 'automation'`). Same predicate, plus
+        // (own, kind 'automation', not Cowork's steps). Same predicate, plus
         // the title filter, and only the two columns a hit needs — the list
         // selects every automation's definition JSON, which a name search never
         // reads.
@@ -218,7 +219,7 @@ const KINDS = [
         gate: async (req, d) => (await moduleActive(d, 'automation')) && (await licenceAllows(d, req, 'automations')),
         search: async (req, d, q) => d.automationCore.getAll(
             `SELECT id, title FROM automations
-              WHERE user_id = $1 AND kind = 'automation' AND deleted_at IS NULL AND title ILIKE $2 ESCAPE '\\'
+              WHERE user_id = $1 AND kind = 'automation' AND deleted_at IS NULL AND ${personFacingSql('')} AND title ILIKE $2 ESCAPE '\\'
               ORDER BY updated_at DESC LIMIT $3`,
             [userIdOf(req), likePattern(q), MAX_PER_KIND],
         ),

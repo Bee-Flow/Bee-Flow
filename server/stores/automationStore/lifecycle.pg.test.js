@@ -72,6 +72,7 @@ before(async () => {
             schedule_tz TEXT NOT NULL DEFAULT 'Europe/Amsterdam',
             next_run_at TIMESTAMPTZ,
             run_timeout_ms INTEGER,
+            cowork_schedule_id TEXT,
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
@@ -214,6 +215,10 @@ test('trash: switched off, hidden from reads, runs kept; restore comes back paus
     assert.ok(hit);
     assert.strictEqual(new Date(hit.purgeAt).getTime() - new Date(hit.deletedAt).getTime(), TRASH_RETENTION_DAYS * 86_400_000);
     assert.strictEqual((await store.listTrash('someone-else')).length, 0);
+    // Cowork's own steps in the trash are not in the person's trash list.
+    await seed('t-cowork');
+    await pg.query(`UPDATE automations SET cowork_schedule_id = 'item-1', deleted_at = NOW() WHERE id = 't-cowork'`);
+    assert.ok(!(await store.listTrash('u1')).some(a => a.id === 't-cowork'));
 
     const restored = await store.restoreAutomation('t1');
     assert.strictEqual(restored.deletedAt, null);
