@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import InputArea from './InputArea';
+import { takeImageRequest } from '../../hooks/useChatEngine/imageRequest';
 import { invalidateShieldStatus } from '../../hooks/useShieldStatus';
 import { queryWrapper } from '../../test/queryWrapper';
 
@@ -541,7 +542,7 @@ describe('InputArea — Enter and the input method editor', () => {
         expect(onSendMessage.mock.calls[0][0]).toBe('こんにち');
     });
 
-    it('Image is a switch: on, the box stays empty and asks for a description; what is typed is sent as an image request', async () => {
+    it('Image is a switch for one message: the words go out as typed, the request is marked, and it switches off', async () => {
         imageGen = true;
         const user = userEvent.setup();
         const onSendMessage = vi.fn();
@@ -559,9 +560,24 @@ describe('InputArea — Enter and the input method editor', () => {
         // In colour, with the image's own icon: a switch that is on, not a grey label.
         expect(pill.querySelector('svg.lucide-image-plus')).toBeTruthy();
         await user.type(box, 'a bee on a sunflower{Enter}');
-        expect(onSendMessage).toHaveBeenCalledWith('Create an image of a bee on a sunflower', [], undefined);
-        // One click on the pill turns it off again.
-        await user.click(pill);
+        // Nothing is added to what the person wrote; the request is told apart (turnRequest takes the mark).
+        expect(onSendMessage).toHaveBeenCalledWith('a bee on a sunflower', [], undefined);
+        expect(takeImageRequest()).toBe(true);
+        // One message: the next question is a question again.
         expect(screen.queryByTestId('composer-pill-image')).toBeNull();
+    });
+
+    it('a pill click switches Image off again, and nothing is marked for the next message', async () => {
+        imageGen = true;
+        const user = userEvent.setup();
+        const onSendMessage = vi.fn();
+        render(<Harness onSendMessage={onSendMessage} />);
+        await user.click(await screen.findByTestId('composer-tools-button'));
+        await user.click(await screen.findByTestId('composer-tool-create-image'));
+        await user.click(await screen.findByTestId('composer-pill-image'));
+        expect(screen.queryByTestId('composer-pill-image')).toBeNull();
+        await user.type(screen.getByRole('textbox'), 'what is in these files?{Enter}');
+        expect(onSendMessage).toHaveBeenCalledWith('what is in these files?', [], undefined);
+        expect(takeImageRequest()).toBe(false);
     });
 });

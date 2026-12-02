@@ -69,7 +69,7 @@ async function runSetupPhases(turn, body) {
         message, conversationId, modelTier, history, attachments, disabledMedia, webSearchEnabled,
         notebookspaceContent, notebookspaceSelection, notebookspaceAvailable, sidePanelWebpage, sidePanelDocument,
         projectId, timezone, requestSystemPrompt, activeSkillIds, requestSessionSkills, requestActivatedSessionSkillIds,
-        requestedKbIds, webpagePlanExecution,
+        requestedKbIds, webpagePlanExecution, createImage,
     } = body;
 
     Object.assign(turn, await assembleToolStack({
@@ -85,7 +85,7 @@ async function runSetupPhases(turn, body) {
     Object.assign(turn, await buildPromptAndHistory({
         req, send, userId, message, conversationId, history, timezone, requestSystemPrompt, activeSkillIds,
         requestedKbIds, projectId, notebookspaceAvailable, notebookspaceContent, notebookspaceSelection,
-        sidePanelWebpage, sidePanelDocument, webpagePlanExecution, userOrgForTiers: turn.userOrgForTiers,
+        sidePanelWebpage, sidePanelDocument, webpagePlanExecution, createImage, userOrgForTiers: turn.userOrgForTiers,
         orgIdsForTiers: turn.orgIdsForTiers, notebooksEnabled: turn.notebooksEnabled,
         canUseNotebooks: turn.canUseNotebooks, toolCatalogText: turn.toolCatalogText,
         directChatTools: turn.directChatTools, filesOnDemand: turn.filesOnDemand,

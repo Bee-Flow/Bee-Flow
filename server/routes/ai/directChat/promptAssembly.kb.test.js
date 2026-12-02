@@ -542,3 +542,14 @@ test('memory read off: no memory_used event and an empty list', async () => {
     assert.ok(!events.some(([t]) => t === 'memory_used'));
     assert.deepStrictEqual(state.memoryUsed, []);
 });
+
+// ═══ The composer's Image switch ═════════════════════════════════
+
+test('Image on asks for an image for this one message; off, the prompt says nothing about it', async () => {
+    reset();
+    const on = promptText(await runTurn({ createImage: true }));
+    assert.match(on, /switched on Image for this message: make one image with the image tool/);
+    reset();
+    const off = promptText(await runTurn({ createImage: false }));
+    assert.doesNotMatch(off, /switched on Image/);
+});

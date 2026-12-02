@@ -60,6 +60,17 @@ function planExecutionNote(webpagePlanExecution) {
 }
 
 /**
+ * The composer's Image switch was on for this message: what the person typed describes the image to make. One turn
+ * only, on the volatile block like the plan note. Off, nothing is said and Bee makes an image only when asked to.
+ * @param {boolean | undefined} createImage
+ * @returns {string}
+ */
+function imageRequestNote(createImage) {
+    if (createImage !== true) return '';
+    return '\n\nThe user switched on Image for this message: make one image with the image tool, using their message as the description (and any attached files as material). Answer with the image and at most a short line about it.';
+}
+
+/**
  * Build the two system messages and the history.
  *
  * The system prompt is split into two messages so per-provider caching can
@@ -92,9 +103,9 @@ function planExecutionNote(webpagePlanExecution) {
  * super admin and let any base through).
  * `filesOnDemand`: earlier files are listed and read with read_file instead
  * of replayed (promptHistory.js, core/documents/chatFiles.mts).
- * @param {{ req: import('express').Request, send: ReturnType<typeof import('../../../core/http/sseHelpers').openSse>['send'], userId: string, message: string, conversationId?: string | null, history?: Parameters<typeof resolveHistory>[0]['history'], timezone?: Parameters<typeof formatLocalNow>[0], requestSystemPrompt?: string | null, activeSkillIds?: string[] | null, requestedKbIds?: string[] | null, projectId?: string | null, notebookspaceAvailable?: boolean | null, notebookspaceContent?: string | null, notebookspaceSelection?: string | null, sidePanelWebpage?: Parameters<typeof sidePanelContext>[0]['sidePanelWebpage'], sidePanelDocument?: Parameters<typeof sidePanelContext>[0]['sidePanelDocument'], webpagePlanExecution?: Parameters<typeof planExecutionNote>[0], userOrgForTiers?: string | null, orgIdsForTiers?: Parameters<typeof attachedKbContext>[0]['orgIdsForTiers'], notebooksEnabled?: boolean, canUseNotebooks?: boolean, toolCatalogText: string, directChatTools: Parameters<typeof capabilityContextFor>[0], filesOnDemand?: boolean }} p
+ * @param {{ req: import('express').Request, send: ReturnType<typeof import('../../../core/http/sseHelpers').openSse>['send'], userId: string, message: string, conversationId?: string | null, history?: Parameters<typeof resolveHistory>[0]['history'], timezone?: Parameters<typeof formatLocalNow>[0], requestSystemPrompt?: string | null, activeSkillIds?: string[] | null, requestedKbIds?: string[] | null, projectId?: string | null, notebookspaceAvailable?: boolean | null, notebookspaceContent?: string | null, notebookspaceSelection?: string | null, sidePanelWebpage?: Parameters<typeof sidePanelContext>[0]['sidePanelWebpage'], sidePanelDocument?: Parameters<typeof sidePanelContext>[0]['sidePanelDocument'], webpagePlanExecution?: Parameters<typeof planExecutionNote>[0], createImage?: boolean, userOrgForTiers?: string | null, orgIdsForTiers?: Parameters<typeof attachedKbContext>[0]['orgIdsForTiers'], notebooksEnabled?: boolean, canUseNotebooks?: boolean, toolCatalogText: string, directChatTools: Parameters<typeof capabilityContextFor>[0], filesOnDemand?: boolean }} p
  */
-async function buildPromptAndHistory({ req, send, userId, message, conversationId, history, timezone, requestSystemPrompt, activeSkillIds, requestedKbIds, projectId, notebookspaceAvailable, notebookspaceContent, notebookspaceSelection, sidePanelWebpage, sidePanelDocument, webpagePlanExecution, userOrgForTiers, orgIdsForTiers, notebooksEnabled, canUseNotebooks, toolCatalogText, directChatTools, filesOnDemand = false }) {
+async function buildPromptAndHistory({ req, send, userId, message, conversationId, history, timezone, requestSystemPrompt, activeSkillIds, requestedKbIds, projectId, notebookspaceAvailable, notebookspaceContent, notebookspaceSelection, sidePanelWebpage, sidePanelDocument, webpagePlanExecution, createImage = false, userOrgForTiers, orgIdsForTiers, notebooksEnabled, canUseNotebooks, toolCatalogText, directChatTools, filesOnDemand = false }) {
     emitPhase(send, 'building_prompt');
     const _spT = Date.now();
     const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
@@ -144,7 +155,7 @@ async function buildPromptAndHistory({ req, send, userId, message, conversationI
         { role: 'system', content: basePrompt + toolHint + houseStyleContext + notebook.stable + project.stable + skillsContext + capabilityContext },
         volatileMessage,
     ];
-    volatileMessage.content += planExecutionNote(webpagePlanExecution);
+    volatileMessage.content += planExecutionNote(webpagePlanExecution) + imageRequestNote(createImage);
 
     const { resolvedHistory, clientHistoryProvided } = await resolveHistory({ req, userId, conversationId, history });
     await appendHistory(messages, resolvedHistory, userId, { filesOnDemand });
