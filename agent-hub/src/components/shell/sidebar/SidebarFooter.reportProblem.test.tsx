@@ -21,11 +21,10 @@ function Harness() {
 }
 
 describe('SidebarFooter: Help and Report a problem', () => {
-    it('offer a plain member Help, where a problem is reported', async () => {
+    it('offer a plain member Settings (Help, where a problem is reported, is a section of it)', async () => {
         render(<Harness />);
         await userEvent.click(screen.getByTestId('sidebar-profile'));
         expect(screen.getByTestId('profile-menu-settings')).toBeInTheDocument();
-        expect(screen.getByTestId('profile-menu-help')).toBeInTheDocument();
         expect(screen.queryByTestId('profile-menu-report-problem')).not.toBeInTheDocument();
     });
 });

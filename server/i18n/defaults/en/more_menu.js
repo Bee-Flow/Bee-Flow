@@ -18,7 +18,6 @@ module.exports = {
     "more_menu.approvals_line": "What you decided and what waits for you.",
     "more_menu.empty": "When colleagues publish a form or an application for you, it appears here.",
     "more_menu.settings_line": "Your profile, how Bee Flow looks, and your connections.",
-    "more_menu.help_line": "Guides, shortcuts and contact.",
     "more_menu.studio_line": "Build agents, automations, apps and forms.",
     "more_menu.admin_line": "People, security and settings of your organisation.",
     "more_menu.search_apps_forms": "Apps and forms",
