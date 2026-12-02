@@ -2,7 +2,7 @@
  * The 'docx.inspect' worker job: what a Word document holds, so an edit can
  * name what it changes. Nothing is changed.
  *
- *   args { view?: 'overview' | 'outline', cursor?: string, from?: string }
+ *   args { view?: 'overview' | 'outline' | 'styles', cursor?: string, from?: string, refs?: string[], fields?: string[] }
  *   overview  headings, tables (size and first row), headers and footers per
  *             section with their paragraph ids, fields, table of contents,
  *             comments, tracked changes, content controls, notes, paragraph
@@ -10,6 +10,7 @@
  *   outline   the body in order: paragraphs (id, style, heading level, text) and
  *             tables (cell text), one page at a time; `from` starts the page at a
  *             paragraph id, `cursor` continues where the last page stopped
+ *   styles    compact text: styles in use, page setup, direct formatting (./stylesView.mts)
  *
  * Pages are capped by OFFICE_INSPECT_MAX_ROWS and OFFICE_INSPECT_MAX_CHARS.
  */
@@ -18,6 +19,7 @@ import { childElements, descendants, type XmlElement } from '../xmlSpans.mts';
 import { openDocx, type DocxModel, type DocxParagraph } from './model.mts';
 import { clip, cursorIndex, inspectCaps, takePage, type PageCaps } from './paging.mts';
 import { headingLevel } from './styles.mts';
+import { stylesView } from './stylesView.mts';
 import { columnCount, rowCells, tableRows } from './tableGrid.mts';
 import { W_NS, wAttr, wChild } from './wordXml.mts';
 
@@ -181,13 +183,16 @@ function outline(model: DocxModel, args: { cursor?: unknown; from?: unknown }, c
 }
 
 export interface DocxInspectArgs {
-    view?: 'overview' | 'outline';
+    view?: 'overview' | 'outline' | 'styles';
     cursor?: string;
     from?: string;
+    refs?: unknown;
+    fields?: unknown;
 }
 
 export function inspectDocx(pkg: OoxmlPackage, args: DocxInspectArgs = {}): Record<string, unknown> {
     const model = openDocx(pkg);
+    if (args.view === 'styles') return stylesView(model, args) as unknown as Record<string, unknown>;
     const caps = inspectCaps();
     return args.view === 'outline' ? outline(model, args, caps) : overview(model, caps);
 }
