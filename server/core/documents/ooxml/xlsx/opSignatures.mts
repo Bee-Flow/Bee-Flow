@@ -10,7 +10,7 @@ const TARGET = 'sheet, range ("B2:D9", or "Data!B2:D9" without sheet)';
 
 export const SIGNATURES: Readonly<Record<string, { sig: string; example: string }>> = Object.freeze({
     set_cells: {
-        sig: 'set_cells {sheet, cells: {"B2": value | {formula:"=B2*C2"} | {value, numberFormat} | {date:"2026-01-31"}}}',
+        sig: 'set_cells {sheet, cells: {"B2": value | {formula:"=B2*C2"} | {value, numberFormat} | {date:"2026-01-31"}}, replaceFormula? (true only when the person asked to change existing formulas or totals)}',
         example: '{"op":"set_cells","sheet":"Data","cells":{"B2":12.5,"D2":{"formula":"=B2*C2"}}}',
     },
     format_range: {

@@ -31,6 +31,8 @@ export interface CellInfo {
     style: number | null;
     type: string | null;
     hasData: boolean;
+    /** The cell holds a formula. */
+    hasFormula?: boolean;
 }
 
 export interface RowInfo {
@@ -66,6 +68,8 @@ export interface SheetScan {
     arrays: CellRange[];
     shared: Map<string, SharedGroup>;
     hasFormulas: boolean;
+    /** Columns (1-based) with at least one formula anywhere on the sheet. */
+    formulaColumns: Set<number>;
 }
 
 export interface ScanOptions {
@@ -104,6 +108,7 @@ class SheetWalker {
     used: CellRange | null = null;
     data: CellRange | null = null;
     hasFormulas = false;
+    readonly formulaColumns = new Set<number>();
     rowNumber = 0;
     rowHasData = false;
     colNumber = 0;
@@ -185,6 +190,8 @@ class SheetWalker {
         if (el.local !== 'f') return;
         cell.hasData = true;
         this.hasFormulas = true;
+        this.formulaColumns.add(cell.col);
+        if (cell.info) cell.info.hasFormula = true;
         const t = attributeValue(el, 't');
         const ref = attributeValue(el, 'ref');
         if (t === 'array' && ref) {
@@ -257,6 +264,6 @@ export function scanSheet(source: string, options: ScanOptions = {}): SheetScan 
     if (!walker.sheetData) throw new Error('worksheet without sheetData');
     return {
         source, root, sheetData: walker.sheetData, rows: walker.rows, rowIndex: walker.rowIndex, used: walker.used,
-        data: walker.data, arrays: walker.arrays, shared: walker.shared, hasFormulas: walker.hasFormulas,
+        data: walker.data, arrays: walker.arrays, shared: walker.shared, hasFormulas: walker.hasFormulas, formulaColumns: walker.formulaColumns,
     };
 }

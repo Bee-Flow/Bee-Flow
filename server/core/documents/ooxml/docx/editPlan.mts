@@ -57,8 +57,10 @@ export class EditPlan {
      * relationships planned with addPart / addRelationship come first, so an id they hold stays theirs.
      */
     readonly actions: Array<(pkg: OoxmlPackage) => void> = [];
-    /** Element patches of this edit; a contradiction fails the edit. */
-    readonly patches = new PatchSet((message, i) => this.fail(message, i));
+    /** The name of each operation by number: two different operations on one property apply in order. */
+    readonly opNames = new Map<number, string>();
+    /** Element patches of this edit; the same operation contradicting itself fails the edit. */
+    readonly patches = new PatchSet((message, i) => this.fail(message, i), { opName: (i) => this.opNames.get(i), note: (sentence) => this.warn(sentence) });
     readonly #reservedIds = new Map<string, Set<string>>();
     readonly #plannedParts = new Set<string>();
     #planned = 0;
