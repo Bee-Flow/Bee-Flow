@@ -1,7 +1,11 @@
 {
   "translations": {
     "agent_wizard.skills.empty_above": "Nog geen skills. Maak er hierboven een aan.",
-    "agent_wizard.knowledge.no_kbs_action": "Nog geen kennisbanken. Voeg er een toe met ‘{action}’."
+    "agent_wizard.knowledge.no_kbs_action": "Nog geen kennisbanken. Voeg er een toe met ‘{action}’.",
+    "agent_wizard.example_bug_list_sub": "Beoordeel binnenkomende bugs, bepaal prioriteiten en zet op een rij wat eerst moet",
+    "agent_wizard.example_planner_mail_sub": "Plan mijn dag vanuit mijn agenda en mijn mail",
+    "agent_wizard.example_docs_sub": "Beantwoord vragen met behulp van je documentatie",
+    "agent_wizard.placeholder_docs": "Bouw een agent die vragen beantwoordt op basis van de documentatie die ik aanlever."
   },
   "sameAsEnglish": []
 }
