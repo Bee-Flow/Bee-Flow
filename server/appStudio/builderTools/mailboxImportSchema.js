@@ -21,7 +21,7 @@ const MAILBOX_IMPORT_SCHEMA = {
         tableId: { type: 'string', description: 'The app table (tbl_…) the rows of the files go into.' },
         fileTypes: { type: 'array', items: { type: 'string', enum: ['xlsx', 'xls', 'csv', 'tsv', 'json'] }, description: 'Which files to read. Default all of them.' },
         nameContains: { type: 'string', description: 'Only files whose name contains this text (any case). Optional.' },
-        sheet: { type: ['string', 'integer'], description: 'The worksheet: its name, or its position from 1. Default the first.' },
+        sheet: { type: 'string', description: 'The worksheet: its name, or its position from 1 written as digits ("2"). Default the first.' },
         headerRow: { type: 'integer', description: 'The row that holds the column names, from 1. Default 1.' },
         columns: { type: 'object', description: '{ "<field key>": "<column name in the file>" } for fields whose column has another name. Other fields match a column by name.' },
         fileNameField: { type: 'string', description: 'A text field of the table that gets the attachment\'s file name. Optional.' },

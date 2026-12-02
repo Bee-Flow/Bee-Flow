@@ -27,10 +27,10 @@
 /** The providers the member interface names. */
 export type ProviderId = 'google' | 'microsoft' | 'nextcloud' | 'fireflies';
 
-export const PROVIDER_IDS: readonly ProviderId[] = Object.freeze(['microsoft', 'google', 'nextcloud', 'fireflies']);
+const PROVIDER_IDS: readonly ProviderId[] = Object.freeze(['microsoft', 'google', 'nextcloud', 'fireflies']);
 
 /** The catalogue apps of each provider, as the organisation allow-list names them. */
-export const PROVIDER_APP_IDS: Readonly<Record<ProviderId, readonly string[]>> = Object.freeze({
+const PROVIDER_APP_IDS: Readonly<Record<ProviderId, readonly string[]>> = Object.freeze({
     google: Object.freeze([
         'gmail', 'google-calendar', 'google-drive', 'google-docs', 'google-sheets', 'google-slides',
         'google-contacts', 'google-keep', 'google-groups',

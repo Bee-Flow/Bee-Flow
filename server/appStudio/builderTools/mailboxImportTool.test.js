@@ -84,7 +84,7 @@ test('an owner with both accounts, or none, is asked which one', async () => {
 
 test('an existing mailbox gets the import, a new folder, and can switch it off again', async () => {
     const d = deps();
-    const on = await applySetMailboxImport(draft(OWNER, [EXISTING]), { connectorId: EXISTING.id, tableId: ORDERS.id, mailbox: { folder: 'Orders' }, sheet: 2 }, d);
+    const on = await applySetMailboxImport(draft(OWNER, [EXISTING]), { connectorId: EXISTING.id, tableId: ORDERS.id, mailbox: { folder: 'Orders' }, sheet: '2' }, d);
     assert.equal(on.created, false);
     const saved = d.log.persisted[0].next.connectors[0];
     assert.equal(saved.folder, 'Orders');
