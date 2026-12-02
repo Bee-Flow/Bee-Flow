@@ -124,3 +124,17 @@ test('an Office file: refused while no renderer is connected, drawn from the ren
     assert.deepStrictEqual(out.shown, [{ page: 1, covered: 3 }]);
     assert.deepStrictEqual(asked, ['users/u1/']);
 });
+
+test('an Office file whose PDF is still being made: asked again until it is there; a file the converter cannot read is said', async () => {
+    const fixture = await quotePdf();
+    const s = setup(fixture.bytes);
+    s.ctx.chatFiles = [{ name: 'Offer.docx', kind: 'document', state: 'readable', storageKey: 'users/u1/uploads/deck.docx', format: 'docx' }];
+    let asked = 0;
+    s.deps.renderer = { renderOfficeToPdf: async () => { asked += 1; return asked < 3 ? { status: 'rendering', retryAfterMs: 150 } : { status: 'ready', pdf: fixture.bytes }; } };
+    s.deps.limits = { ...s.deps.limits, timeoutMs: 5000 };
+    const out = await executeViewFilePages({ pages: '1' }, s.ctx, s.deps);
+    assert.deepStrictEqual(out.shown, [{ page: 1, covered: 3 }]);
+    assert.strictEqual(asked, 3);
+    s.deps.renderer = { renderOfficeToPdf: async () => ({ status: 'failed', retryAfterMs: 1000 }) };
+    assert.match((await executeViewFilePages({ pages: '1' }, s.ctx, s.deps)).error, /could not be drawn/);
+});

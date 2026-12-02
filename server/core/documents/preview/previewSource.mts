@@ -53,9 +53,14 @@ export function defaultOfficeRenderer(): OfficeRenderer {
     };
 }
 
-/** Whether a renderer can make a PDF of an Office file here (it is not the stand-in that answers `unavailable`). */
-export function canRenderOffice(renderer: OfficeRenderer = defaultOfficeRenderer()): boolean {
-    return renderer !== UNAVAILABLE;
+/**
+ * Whether a PDF of an Office file can be made here: a converter is configured (OFFICE_RENDER_URL,
+ * core/documents/officeRender/service.mts), or the caller brings its own renderer.
+ */
+export function canRenderOffice(renderer?: OfficeRenderer): boolean {
+    if (renderer) return true;
+    const service = nodeRequire('../officeRender/service.mts') as typeof import('../officeRender/service.mts');
+    return service.officePreviewConfigured();
 }
 
 /** Office formats a renderer may be asked for. */
@@ -82,6 +87,9 @@ export function previewFormatOf(name: string, contentType?: string | null): stri
     return hit ? hit[1] : null;
 }
 
+/** Workbooks: the panel shows its own grid, so a new version is not converted ahead (Calc is the converter's slowest part). */
+const GRID_ONLY: ReadonlySet<string> = new Set(['xlsx', 'xlsm']);
+
 /**
  * Start making the picture of a file that was just stored, without waiting for it: the panel beside
  * the chat asks for it moments later and finds it ready, or further along. Only Office formats; a
@@ -92,7 +100,7 @@ export function warmPreview(
     renderer: OfficeRenderer = defaultOfficeRenderer(),
     onError: (err: unknown) => void = () => {},
 ): void {
-    if (!OFFICE_PREVIEW_FORMATS.has(input.format)) return;
+    if (!OFFICE_PREVIEW_FORMATS.has(input.format) || GRID_ONLY.has(input.format)) return;
     Promise.resolve().then(() => renderer.renderOfficeToPdf(input)).catch(onError);
 }
 
@@ -111,6 +119,33 @@ export async function pdfPreviewOf(
     if (input.format === 'pdf') return { status: 'ready', pdf: input.bytes };
     if (!OFFICE_PREVIEW_FORMATS.has(input.format)) return { status: 'unavailable' };
     return renderer.renderOfficeToPdf(input);
+}
+
+const WAITING: ReadonlySet<RenderResult['status']> = new Set(['queued', 'rendering', 'busy']);
+const POLL_MIN_MS = 150;
+const POLL_MAX_MS = 1000;
+
+/**
+ * The PDF of a file for a caller that needs it now (view_file_pages): the renderer never waits for a
+ * conversion, so it is asked again while the picture is on its way, up to `waitMs` (a conversion
+ * takes about half a second; the converter's own deadline ends a stuck one). Whatever is not ready by
+ * then is returned as the renderer said it.
+ */
+export async function pdfPreviewWithin(
+    input: { bytes: Buffer; format: string; ownerPrefix: string },
+    renderer: OfficeRenderer,
+    { waitMs, sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }), now = Date.now }:
+        { waitMs: number; sleep?: (ms: number) => Promise<void>; now?: () => number },
+): Promise<RenderResult> {
+    const started = now();
+    for (;;) {
+        const made = await pdfPreviewOf(input, renderer);
+        if (!WAITING.has(made.status)) return made;
+        const left = waitMs - (now() - started);
+        if (left <= 0) return made;
+        const hint = 'retryAfterMs' in made && typeof made.retryAfterMs === 'number' ? made.retryAfterMs : POLL_MAX_MS;
+        await sleep(Math.max(POLL_MIN_MS, Math.min(left, POLL_MAX_MS, hint)));
+    }
 }
 
 export interface PreviewHitMap {

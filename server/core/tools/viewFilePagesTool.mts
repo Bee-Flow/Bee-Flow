@@ -187,7 +187,8 @@ export async function executeViewFilePages(raw: unknown, ctx: ViewPagesContext, 
     const { pages, capped } = withinTurn(req, used, deps.limits.perTurn);
     if (!pages.length) return answer(found.file.name, { totalPages: 0, pictures: [], shown: [], notShown: [] }, req.over, capped);
     try {
-        const pdf = await pdfBytesOf(found.file, userId, deps, deps.limits.maxFileBytes);
+        // An Office file waits for the converter's PDF as long as drawing pages may take (0: the converter's own deadline).
+        const pdf = await pdfBytesOf(found.file, userId, { ...deps, renderWaitMs: deps.limits.timeoutMs || 120_000 }, deps.limits.maxFileBytes);
         if ('error' in pdf) return pdf;
         const state = shieldStateOf(ctx.orgShield);
         const file = { name: found.file.name, version: found.file.version };

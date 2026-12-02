@@ -16,7 +16,7 @@ import { createRequire } from 'node:module';
 import type { ChatFile } from '../chatFiles.mts';
 import { isOfficeCandidateName, officeFilesOf, resolveOfficeFile, type ResolvedOfficeFile } from '../officeFileRef.mts';
 import { filesOfTurn, readOwnFile, type OfficeStorage, type OfficeTurnFiles } from '../officeFileVersions.mts';
-import { defaultOfficeRenderer, pdfPreviewOf, previewFormatOf, type OfficeRenderer } from '../preview/previewSource.mts';
+import { defaultOfficeRenderer, pdfPreviewWithin, previewFormatOf, type OfficeRenderer } from '../preview/previewSource.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -30,6 +30,8 @@ export interface PictureFileContext {
 export interface PictureFileDeps {
     storage: OfficeStorage;
     renderer: OfficeRenderer;
+    /** How long to wait for the converter's PDF of an Office file; default 30 s. */
+    renderWaitMs?: number;
 }
 
 export function defaultPictureFileDeps(): PictureFileDeps {
@@ -49,6 +51,9 @@ export function pictureFileFor(ref: unknown, ctx: PictureFileContext): { file: R
     return resolveOfficeFile(ref, files);
 }
 
+/** The wait for an Office file's PDF when the caller sets none (the deadline of drawing pages, VIEW_PAGES_TIMEOUT_MS). */
+const DEFAULT_RENDER_WAIT_MS = 30_000;
+
 export const NO_OFFICE_RENDERER = 'Pages of Word, Excel and PowerPoint files cannot be drawn on this server. Use office_inspect (views "overview" and "layout") for how the file is built.';
 
 /** The file as a PDF, or why there is none. */
@@ -57,9 +62,11 @@ export async function pdfBytesOf(file: ResolvedOfficeFile, userId: string, deps:
     if (file.kind === 'pdf') return { bytes };
     const format = file.format ?? previewFormatOf(file.name);
     if (!format) return { error: NO_OFFICE_RENDERER };
-    const r = await pdfPreviewOf({ bytes, format, ownerPrefix: `users/${userId}/` }, deps.renderer);
+    const r = await pdfPreviewWithin({ bytes, format, ownerPrefix: `users/${userId}/` }, deps.renderer, { waitMs: deps.renderWaitMs ?? DEFAULT_RENDER_WAIT_MS });
     if (r.status === 'ready') return { bytes: r.pdf };
     if (r.status === 'unavailable') return { error: NO_OFFICE_RENDERER };
+    if (r.status === 'failed') return { error: 'The pages of this file could not be drawn (the converter could not read it). Use office_inspect for how it is built.' };
+    if (r.status === 'unsupported') return { error: 'This file is too large to draw its pages. Use office_inspect for how it is built.' };
     return { error: 'This file is still being prepared for pictures. Try again in a moment, or continue without pictures.' };
 }
 
