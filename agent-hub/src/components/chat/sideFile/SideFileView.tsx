@@ -1,7 +1,7 @@
 // What the file panel shows, from what it is given: the bar, the banner of an older version, the
 // pages with their selection layer, and the states before there are pages. SideFilePanel connects
 // it to the server and the chat; tests render it with a stand-in PDF engine.
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import type { OpenPdf } from '@/components/shared/pdf/usePdfDocument';
 import FilePages, { type PagesScroll } from './FilePages';
@@ -9,12 +9,16 @@ import type { WordParagraph } from '@/api/queries/filePreviews';
 import FileVersionBar from './FileVersionBar';
 import type { HitMap, SelectedItem } from './fileSelection';
 import type { PanelMode } from './fileVersions';
+import { PANEL_SHORTCUT_LABEL } from './panelShortcut';
+import useFocusKept from './useFocusKept';
 
 export type PreviewView =
     | { status: 'loading' }
     | { status: 'ready'; blob: Blob }
     | { status: 'unavailable' }
-    | { status: 'failed' };
+    | { status: 'failed' }
+    /** A file still in the composer whose picture the server makes once it is sent. */
+    | { status: 'unsent' };
 
 export interface SideFileViewProps {
     name: string;
@@ -53,6 +57,10 @@ export interface SideFileViewProps {
     /** Whether the one-time hint was seen before (read once, outside). */
     hintSeen: boolean;
     onHintSeen: () => void;
+    /** The panel lies over the chat: "Back to the chat" (the selection stays). */
+    onBack?: (() => void) | null;
+    /** The panel's heading (the file's name): the focus goes there when the panel opens. */
+    headingRef?: RefObject<HTMLHeadingElement | null>;
 }
 
 const SLOW_MS = 10_000;
@@ -100,15 +108,34 @@ export function Failed({ onRetry }: { onRetry: () => void }) {
     );
 }
 
+/** A Word, Excel or PowerPoint file still in the composer: its picture is made once it is sent. */
+function Unsent() {
+    const { t } = useTranslation();
+    return <Centered><div>{t('chat_file_panel.unsent', 'This file shows here once your message is sent.')}</div></Centered>;
+}
+
 function OlderBanner({ version, onRestore, restoring, failed }: { version: number; onRestore: () => void; restoring: boolean; failed: boolean }) {
     const { t } = useTranslation();
     return (
         <div className="flex shrink-0 items-center gap-3 border-b border-[var(--warning)]/40 bg-[var(--warning)]/10 px-4 py-2 text-[13px]" role="status" data-testid="file-panel-older">
             <span className="flex-1">{failed ? t('chat_file_viewer.restore_failed', 'This version could not be restored. Try again.') : t('chat_file_viewer.older_banner', 'You are looking at version {version}.', { version })}</span>
-            <button type="button" onClick={onRestore} disabled={restoring}
-                className="rounded-md bg-[var(--text-primary)] px-2.5 py-1 text-xs font-medium text-[var(--bg-primary)] disabled:opacity-60">
+            {/* Never `disabled` while restoring: that would drop the focus. */}
+            <button type="button" onClick={() => { if (!restoring) onRestore(); }} aria-disabled={restoring || undefined}
+                className="rounded-md bg-[var(--text-primary)] px-2.5 py-1 text-xs font-medium text-[var(--bg-primary)] aria-disabled:opacity-60">
                 {restoring ? t('chat_file_viewer.restoring', 'Restoring…') : t('chat_file_viewer.restore', 'Restore this version')}
             </button>
+        </div>
+    );
+}
+
+/** The one-time hint under the pages; on a presentation it also says that Shift-click adds. */
+function Hint({ mode }: { mode: PanelMode }) {
+    const { t } = useTranslation();
+    return (
+        <div className="shrink-0 border-t border-[var(--border-subtle)] px-4 py-2.5 text-center text-xs text-[var(--text-secondary)]" data-testid="file-panel-hint">
+            {mode === 'objects'
+                ? t('chat_file_panel.hint_more', 'Click something in the file to ask for a change. Shift-click adds more.')
+                : t('chat_file_viewer.hint', 'Select something in the file to ask for a change.')}
         </div>
     );
 }
@@ -138,6 +165,7 @@ function PanelPages(p: SideFileViewProps) {
     const { preview, mode = 'objects', fullScreen = false } = p;
     if (preview.status === 'loading') return <Preparing shownKey={p.shownKey} />;
     if (preview.status === 'unavailable') return <NoPreview downloadUrl={p.downloadUrl} name={p.name} />;
+    if (preview.status === 'unsent') return <Unsent />;
     if (preview.status === 'failed' || mode === 'grid') return <Failed onRetry={p.onRetry} />;
     return (
         <FilePages blob={preview.blob} openPdf={p.openPdf} mode={mode} map={p.map} selectable={p.selectable} selected={p.selected} flash={p.flash}
@@ -150,14 +178,21 @@ export default function SideFileView(p: SideFileViewProps) {
     const { t } = useTranslation();
     const { preview, selected, selectable, fullScreen = false } = p;
     const keysRef = useSelectionKeys(selected, p.onSelect, p.onAsk);
+    const ownHeading = useRef<HTMLHeadingElement>(null);
+    const headingRef = p.headingRef ?? ownHeading;
+    useFocusKept(keysRef, headingRef);
+    const ids = useId();
     const select = (items: SelectedItem[]) => { if (items.length && !p.hintSeen) p.onHintSeen(); p.onSelect(items); };
     const showHint = selectable && !p.hintSeen && preview.status === 'ready' && !selected.length;
     const frame = fullScreen ? 'fixed inset-0 z-50' : 'h-full';
     return (
         <section className={`${frame} flex min-w-0 flex-col bg-[var(--bg-primary)] outline-none`} ref={keysRef} tabIndex={-1}
-            aria-label={t('chat_file_viewer.panel_label', 'File preview')} data-testid="side-file-panel">
+            aria-label={t('chat_file_viewer.panel_label', 'File preview')} aria-describedby={`${ids}-keys`} data-testid="side-file-panel">
+            <span id={`${ids}-keys`} className="sr-only">
+                {t('chat_file_panel.shortcut_hint', '{keys} moves between the chat and the file.', { keys: PANEL_SHORTCUT_LABEL })}
+            </span>
             <FileVersionBar name={p.name} versions={p.versions} shown={p.shown} onStep={p.onStep} downloadUrl={p.downloadUrl} onClose={p.onClose}
-                stepping={preview.status !== 'unavailable' || !p.isLatest} />
+                stepping={preview.status !== 'unavailable' || !p.isLatest} onBack={p.onBack} headingRef={headingRef} headingId={`${ids}-name`} />
             {!p.isLatest && p.shown !== null && <OlderBanner version={p.shown} onRestore={p.onRestore} restoring={p.restoring} failed={p.restoreFailed} />}
             {p.grid ?? <PanelPages {...p} onSelect={select} />}
             {fullScreen && selected.length > 0 && (
@@ -168,9 +203,7 @@ export default function SideFileView(p: SideFileViewProps) {
                 </div>
             )}
             {showHint && (
-                <div className="shrink-0 border-t border-[var(--border-subtle)] px-4 py-2.5 text-center text-xs text-[var(--text-secondary)]" data-testid="file-panel-hint">
-                    {t('chat_file_viewer.hint', 'Select something in the file to ask for a change.')}
-                </div>
+                <Hint mode={p.mode ?? 'objects'} />
             )}
         </section>
     );

@@ -19,6 +19,7 @@ function sideFile(items: SelectedItem[]): SideFileState {
     return {
         file: { name: 'Deck.pptx', version: null }, selection: items.length ? { name: 'Deck.pptx', version: 3, items } : null,
         open: vi.fn(), close: vi.fn(), dismiss: vi.fn(), showVersion: vi.fn(), setSelection: vi.fn(), removeRefs: vi.fn(), clearSelection: vi.fn(),
+        claimFocus: () => false, opener: () => null, sent: vi.fn(),
     };
 }
 

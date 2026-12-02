@@ -57,6 +57,7 @@ describe('file selection in a turn', () => {
     it('a new version in the chat steps the panel to it, or opens it when the side is free; opening a chat does neither', () => {
         const state = (file: SideFileState['file']): SideFileState => ({
             file, selection: null, open: vi.fn(), close: vi.fn(), dismiss: vi.fn(), showVersion: vi.fn(), setSelection: vi.fn(), removeRefs: vi.fn(), clearSelection: vi.fn(),
+            claimFocus: () => false, opener: () => null, sent: vi.fn(),
         });
         const shown = state({ name: 'Deck.pptx', version: 2 });
         const { rerender } = renderHook(({ chat, messages }) => useFollowFileVersions(chat, messages, shown, false), { initialProps: { chat: 'c1', messages: [card('Deck.pptx', 2)] } });
