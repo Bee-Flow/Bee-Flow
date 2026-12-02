@@ -13,9 +13,9 @@ import type { SelectedItem } from '../fileSelection';
 import { ASK_BUTTON_CLASS } from '../overlayParts';
 import { parseCellRef, type Cell, type CellRange } from './cellRefs';
 import { arrowKey, clickCell, clickColumn, clickRow, dragTo, itemsOf, rangesOf, type GridSel, type Mods } from './gridSelection';
-import { geometryOf, HEADER_H, mergesOf, ROW_H, ROWNUM_W, visibleRows, type GridGeometry, type GridMeta } from './gridLayout';
+import { geometryOf, HEADER_H, mergesOf, ROWNUM_W, visibleRows, type GridGeometry, type GridMeta } from './gridLayout';
 import { GridRow, HeaderRow, SheetTabs, type RowLook } from './SheetRows';
-import { flashedSheets, scrollToBlock } from './gridFlash';
+import { flashedSheets, keyScrollTop, scrollToBlock } from './gridFlash';
 
 export interface SheetGridProps {
     meta: GridMeta;
@@ -125,8 +125,8 @@ export default function SheetGrid(p: SheetGridProps) {
         apply(() => next);
         const row = next.active?.row ?? 1;
         const el = scroller.current;
-        const y = HEADER_H + (row - 1) * ROW_H;
-        if (el && (y < el.scrollTop + HEADER_H + g.frozenRows * ROW_H || y + ROW_H > el.scrollTop + el.clientHeight)) el.scrollTo?.({ top: Math.max(0, y - el.clientHeight / 2) });
+        const top = el ? keyScrollTop(g, row, { top: el.scrollTop, height: el.clientHeight }) : null;
+        if (el && top !== null) el.scrollTo?.({ top });
     };
     const look: RowLook = { g, merges: mergesOf(meta.merges), styles: meta.styles, ranges, flash, active: cursor.active };
     const frozen = Array.from({ length: g.frozenRows }, (_, i) => i + 1);

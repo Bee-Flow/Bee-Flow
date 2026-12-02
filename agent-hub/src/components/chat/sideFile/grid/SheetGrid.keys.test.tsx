@@ -5,8 +5,8 @@ import { useState } from 'react';
 import type { GridCell, GridWindow } from '@/api/queries/filePreviews';
 import type { SelectedItem } from '../fileSelection';
 import SheetGrid, { type SheetGridProps } from './SheetGrid';
-import { cellsByRow, geometryOf } from './gridLayout';
-import { flashedSheets, scrollToBlock } from './gridFlash';
+import { cellsByRow, geometryOf, HEADER_H } from './gridLayout';
+import { flashedSheets, keyScrollTop, scrollToBlock } from './gridFlash';
 
 /**
  * The keyboard in the panel's grid and what a change shows (user test): Tab leaves the grid in one step (the sheet tabs
@@ -37,6 +37,19 @@ describe('gridFlash', () => {
     it('scrolls a changed block below the screen into view, with a row above it; one in view stays put', () => {
         expect(scrollToBlock(g, { top: 120, bottom: 125, left: 1, right: 2 }, { top: 0, left: 0, height: 300, width: 400 })).toEqual({ top: (120 - 1 - 1) * 22 - 22, left: 0 });
         expect(scrollToBlock(g, { top: 3, bottom: 3, left: 1, right: 1 }, { top: 0, left: 0, height: 300, width: 400 })).toBeNull();
+    });
+
+    it('rows of their own height: a block and a key move scroll by the rows as drawn, not by 22 px rows', () => {
+        // Rows 2..41 are 66 px tall (three times the row): row 10 starts at 8 × 66 below the frozen row.
+        const heights = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [i + 2, 60]));
+        const tall = geometryOf({ ...WINDOW, defaultHeight: 20, heights });
+        expect(tall.height(10)).toBe(66);
+        expect(scrollToBlock(tall, { top: 10, bottom: 10, left: 1, right: 1 }, { top: 0, left: 0, height: 300, width: 400 })).toEqual({ top: 7 * 66, left: 0 });
+        expect(scrollToBlock(tall, { top: 4, bottom: 4, left: 1, right: 1 }, { top: 0, left: 0, height: 300, width: 400 })).toBeNull();
+        // A key move to row 5: in 22 px rows it would be in view; drawn 66 px tall it is below a 300 px view.
+        expect(keyScrollTop(tall, 5, { top: 0, height: 300 })).toBe(HEADER_H + tall.top(5) - 150);
+        expect(keyScrollTop(tall, 3, { top: 0, height: 300 })).toBeNull();
+        expect(keyScrollTop(tall, 1, { top: 2000, height: 300 })).toBeNull();
     });
 
     it('outlines the tab of a sheet changed as a whole, and of a change on another sheet', () => {
