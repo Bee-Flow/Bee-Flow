@@ -5,9 +5,12 @@
  * prepared here, so the engine gets plain data and never a ref, a user or storage:
  *
  *   - re-encoded with sharp: turned upright, metadata stripped, at most OFFICE_IMAGE_MAX_LONG_EDGE
- *     pixels on the long edge; PNG when the picture has transparency, else JPEG at quality 82 (never
- *     WebP: older Office versions cannot open it); smaller again until it is at most
- *     OFFICE_IMAGE_MAX_BYTES;
+ *     pixels on the long edge, at most OFFICE_IMAGE_MAX_BYTES (smaller again until it fits);
+ *   - one rule for Word, Excel and PowerPoint (officeImageKind): PNG for a picture with transparency
+ *     or few colours (a logo, an icon, a chart: JPEG's ringing would blur its edges), and for any
+ *     lossless source (PNG, GIF) that fits the caps as PNG; JPEG at quality 82 only for a photo
+ *     without transparency that came as JPEG (or another lossy format) or is too large as PNG.
+ *     Never WebP: older Office versions cannot open it;
  *   - a small pixel sample for the contrast check;
  *   - at most OFFICE_EDIT_MAX_IMAGES distinct pictures per edit.
  *
@@ -18,6 +21,7 @@ import { createRequire } from 'node:module';
 import { exceeds, officeFormatLimits, type OfficeFormatLimits } from '../core/documents/ooxml/limits.mts';
 import type { ImageData } from '../core/documents/ooxml/pptx/media.mts';
 import { resolveChatImage, type ChatImage, type ImageCaller } from '../core/media/chatImageSource.mts';
+import { embedProfileOf, pictureColours } from '../core/media/imageAssetRefs.mts';
 import { ImageCropError } from '../core/media/imageCrop.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -34,10 +38,12 @@ export interface OfficeImageDeps {
 type Sharp = typeof import('sharp').default;
 const sharpOf = (): Sharp => nodeRequire('sharp') as Sharp;
 
-async function encode(bytes: Buffer, edge: number, alpha: boolean, quality: number): Promise<{ data: Buffer; width: number; height: number }> {
+type Encoded = { data: Buffer; width: number; height: number };
+
+async function encode(bytes: Buffer, edge: number, png: boolean, quality: number): Promise<Encoded> {
     const pipeline = sharpOf()(bytes, { failOn: 'error' }).rotate();
     const sized = edge > 0 ? pipeline.resize({ width: edge, height: edge, fit: 'inside', withoutEnlargement: true }) : pipeline;
-    const out = alpha ? sized.png({ compressionLevel: 9 }) : sized.flatten({ background: '#FFFFFF' }).jpeg({ quality, mozjpeg: true });
+    const out = png ? sized.png({ compressionLevel: 9 }) : sized.flatten({ background: '#FFFFFF' }).jpeg({ quality, mozjpeg: true });
     const { data, info } = await out.toBuffer({ resolveWithObject: true });
     return { data, width: info.width, height: info.height };
 }
@@ -47,24 +53,59 @@ async function sampleOf(bytes: Buffer): Promise<ImageData['sample']> {
     return { width: info.width, height: info.height, rgba: new Uint8Array(data) };
 }
 
-/** Re-encode a chat image for a file: PNG with transparency, else JPEG q82; within the caps. */
-export async function prepareOfficeImage(image: ChatImage, caps: OfficeFormatLimits): Promise<ImageData> {
-    const meta = await sharpOf()(image.bytes).metadata();
-    const alpha = Boolean(meta.hasAlpha);
+/** Source formats that lose nothing: a picture that came as one of these stays PNG when it fits. */
+const LOSSLESS_SOURCES: ReadonlySet<string> = new Set(['png', 'gif']);
+
+/**
+ * How a picture goes into an Office file, the same for every format: `png` always (transparency or
+ * few colours), `png-if-it-fits` (a photo that came lossless: PNG when it fits the caps, else JPEG),
+ * or `jpeg` (a photo that came lossy).
+ */
+export function officeImageKind(facts: { hasAlpha: boolean; colours: number; format?: string | undefined }): 'png' | 'png-if-it-fits' | 'jpeg' {
+    if (embedProfileOf({ hasAlpha: facts.hasAlpha, colours: facts.colours, bytes: 0, width: 0, height: 0 }) === 'graphic') return 'png';
+    return facts.format && LOSSLESS_SOURCES.has(facts.format) ? 'png-if-it-fits' : 'jpeg';
+}
+
+/** A PNG within the caps, its long edge stepped down until it fits (null when it never does). */
+async function pngWithin(bytes: Buffer, caps: OfficeFormatLimits, steps: number): Promise<Encoded | null> {
+    let edge = caps.imageMaxLongEdge;
+    let encoded = await encode(bytes, edge, true, 0);
+    for (let round = 0; round < steps && exceeds(encoded.data.length, caps.imageMaxBytes); round += 1) {
+        edge = Math.max(320, Math.round(Math.max(encoded.width, encoded.height) * 0.75));
+        encoded = await encode(bytes, edge, true, 0);
+    }
+    return exceeds(encoded.data.length, caps.imageMaxBytes) ? null : encoded;
+}
+
+/** A JPEG within the caps: quality 82 down to 62 first, then a smaller long edge. */
+async function jpegWithin(bytes: Buffer, caps: OfficeFormatLimits): Promise<Encoded | null> {
     let edge = caps.imageMaxLongEdge;
     let quality = 82;
-    let encoded = await encode(image.bytes, edge, alpha, quality);
+    let encoded = await encode(bytes, edge, false, quality);
     for (let round = 0; round < 6 && exceeds(encoded.data.length, caps.imageMaxBytes); round += 1) {
-        if (!alpha && quality > 62) quality -= 10;
+        if (quality > 62) quality -= 10;
         else edge = Math.max(320, Math.round(Math.max(encoded.width, encoded.height) * 0.75));
-        encoded = await encode(image.bytes, edge, alpha, quality);
+        encoded = await encode(bytes, edge, false, quality);
     }
-    if (exceeds(encoded.data.length, caps.imageMaxBytes)) throw new Error('too large');
+    return exceeds(encoded.data.length, caps.imageMaxBytes) ? null : encoded;
+}
+
+/** Re-encode a chat image for a file (officeImageKind), within the caps. */
+export async function prepareOfficeImage(image: ChatImage, caps: OfficeFormatLimits): Promise<ImageData> {
+    const meta = await sharpOf()(image.bytes).metadata();
+    const kind = officeImageKind({ hasAlpha: Boolean(meta.hasAlpha), colours: await pictureColours(image.bytes), format: meta.format });
+    let png = kind !== 'jpeg';
+    let encoded = kind === 'png' ? await pngWithin(image.bytes, caps, 6) : kind === 'png-if-it-fits' ? await pngWithin(image.bytes, caps, 0) : null;
+    if (!encoded && kind !== 'png') {
+        png = false;
+        encoded = await jpegWithin(image.bytes, caps);
+    }
+    if (!encoded) throw new Error('too large');
     const dot = image.filename.lastIndexOf('.');
     const base = (dot > 0 ? image.filename.slice(0, dot) : image.filename) || 'picture';
     return {
-        bytes: encoded.data, contentType: alpha ? 'image/png' : 'image/jpeg', widthPx: encoded.width, heightPx: encoded.height,
-        sha256: createHash('sha256').update(encoded.data).digest('hex'), name: `${base}.${alpha ? 'png' : 'jpeg'}`, sample: await sampleOf(encoded.data),
+        bytes: encoded.data, contentType: png ? 'image/png' : 'image/jpeg', widthPx: encoded.width, heightPx: encoded.height,
+        sha256: createHash('sha256').update(encoded.data).digest('hex'), name: `${base}.${png ? 'png' : 'jpeg'}`, sample: await sampleOf(encoded.data),
     };
 }
 
