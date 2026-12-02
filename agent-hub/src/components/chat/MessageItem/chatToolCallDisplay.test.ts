@@ -90,7 +90,7 @@ describe('resultFor', () => {
 describe('describeChatTool', () => {
     it('names the tool, shows the query, measures the duration', () => {
         const row = describeChatTool(entry('agent_search', { args: { query: 'bee flow' } }));
-        expect(row).toEqual({ title: 'Searched the internet', detail: 'bee flow', status: 'done', error: null, durationMs: 840 });
+        expect(row).toEqual({ title: 'Searched the internet', detail: 'bee flow', status: 'done', error: null, outcome: null, durationMs: 840 });
     });
     it('a common step is a plain sentence, said as going on while it runs; another tool keeps its own name', () => {
         const running = entry('create_word_document', { status: 'running', endTime: undefined, args: { title: 'Offerte' } });
@@ -120,7 +120,7 @@ describe('describeChatTool', () => {
     });
     it('shows image filenames in live and reloaded steps without surfacing asset references', () => {
         const crop = entry('crop_image', { args: { image: 'asset:img_abcd' } });
-        expect(describeChatTool(crop)).toMatchObject({ title: 'Crop Image', detail: '' });
+        expect(describeChatTool(crop)).toMatchObject({ title: 'Cropped an image', detail: '' });
         expect(describeChatTool(crop, { result: { filename: 'cosmic-horse-cropped.webp' } }).detail).toBe('cosmic-horse-cropped.webp');
         expect(describeChatTool({ ...crop, filename: 'cosmic-horse-cropped.webp' }).detail).toBe('cosmic-horse-cropped.webp');
         const view = entry('view_image', { args: { name: 'asset:img_abcd' }, filename: 'cosmic-horse.png' });
@@ -165,5 +165,37 @@ describe('detailPayload', () => {
         expect(detailPayload(entry('x'), onlySide).result).toEqual(onlySide);
         expect(detailPayload(entry('x'), 'text').result).toBe('text');
         expect(detailPayload(entry('x'), [1, 2]).result).toEqual([1, 2]);
+    });
+});
+
+describe('a step that failed or found nothing reads as a sentence', () => {
+    const done = (name: string) => ({ name, status: 'done', args: { query: 'x' } });
+
+    it('a search with no hits is a step that found nothing, not a failure', () => {
+        const row = describeChatTool(done('agent_search'), { result: { error: 'Search returned 0 results for "x".', noResults: true, hint: 'Do NOT fabricate sources.' } });
+        expect(row.status).toBe('empty');
+        expect(row.error).toBeNull();
+        expect(row.outcome).toBe('Nothing found');
+    });
+
+    it('an old stored result with the mixed text still reads as nothing found', () => {
+        const row = describeChatTool({ ...done('agent_search'), resultPreview: '{"error":"Search returned 0 results for \\"x\\". Try: (1) a shorter' }, { result: null });
+        expect(row.status).toBe('empty');
+    });
+
+    it('cuts advice to the model off a failure', () => {
+        const row = describeChatTool(done('document_write'), { result: { error: 'A page has no stylesheet — pass bodyHtml.' } });
+        expect(row.status).toBe('failed');
+        expect(row.error).toBe('A page has no stylesheet');
+    });
+
+    it('falls back to a plain line when the whole error is advice', () => {
+        const row = describeChatTool(done('document_write'), { result: { error: 'Do NOT fabricate sources.' } });
+        expect(row.error).toBe('This step did not work');
+    });
+
+    it('keeps the model hint out of the technical view', () => {
+        const { result } = detailPayload(done('agent_search'), { error: 'e', hint: 'Do NOT fabricate sources.' });
+        expect(JSON.stringify(result)).not.toContain('fabricate');
     });
 });

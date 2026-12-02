@@ -56,6 +56,9 @@ const FIXTURES = [
             'GET /api/studio-documents/:id/export',
             // The document as a Word file: a letter is refused (400) for its owner.
             'GET /api/studio-documents/:id/docx',
+            // The Download of a chat file card: the document's export, or the caller's own stored file; no file named, so
+            // org A gets the 404 and the owner of a letter (no export) gets it too.
+            'GET /api/studio-documents/:id/chat-file',
             // Asking colleagues in a project for a filled-in template's fields, and closing that request.
             'POST /api/studio-documents/:id/value-requests', 'POST /api/studio-documents/:id/value-requests/:requestId/close',
             // The assistant's final check of what is filled in, and the notes people leave each other at the fields.

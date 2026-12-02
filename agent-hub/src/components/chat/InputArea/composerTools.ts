@@ -154,7 +154,7 @@ export function foldComposerTools(rows: readonly (ComposerTool | false)[], t: Tr
     const browse = ids((r) => r.id === 'browse-web');
     const web = [
         ...ids((r) => r.id === 'web-search').map((r) => ({ ...r, note: browse.length > 0 ? t('chat_state.web_search_short', 'Finds pages and reads them') : undefined })),
-        ...browse.map((r) => ({ ...r, note: t('chat_state.browse_web_short', 'Opens sites and clicks through them') })),
+        ...browse.map((r) => ({ ...r, note: r.note ?? t('chat_state.browse_web_short', 'Opens sites and clicks through them') })),
     ];
     return [
         ...fold('more', 'mode', Ellipsis, t('chat_state.menu_more', 'More'), rare),

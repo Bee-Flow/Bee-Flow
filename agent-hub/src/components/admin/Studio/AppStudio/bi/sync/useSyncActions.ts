@@ -10,6 +10,7 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 import { studioAppsApi } from '../../studioAppsApi';
 import { getSyncStatus, postConnector } from '@/api/connectorHttp';
 import { messageOf } from '@/utils/caughtError';
+import { looksRaw, mailboxFailureText } from '../connectors/mailboxErrors';
 
 /** The connector as the sync panel reads it. */
 export interface SyncConnector {
@@ -95,7 +96,8 @@ export function useSyncActions({ connector, appId, tables, t, onCreateTable, onC
                 } else if (res.status === 404) {
                     setError(t('studio_apps_bi.sync.err_save_first', 'Save your changes first — this always runs the last saved version of the connector.'));
                 } else {
-                    setError(body?.error || t('studio_apps_bi.sync.err_failed', 'It did not work ({status}).', { status: res.status }));
+                    setError(mailboxFailureText(body, t) || (body?.error && !looksRaw(body.error) ? body.error : null)
+                        || t('studio_apps_bi.sync.err_failed', 'It did not work ({status}).', { status: res.status }));
                 }
                 return null;
             }

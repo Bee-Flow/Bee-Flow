@@ -3,6 +3,7 @@
 const { featureModule } = require('../../featureModules');
 const { escapeHtml } = require('../../../templates/exportTemplate');
 const log = require('../../../telemetry/log');
+const { documentPageSize } = require('./pageSize.mts');
 const { blockContextNetwork } = require('../../http/browserRouteGuard');
 const { AI_MARK_SUBJECT, AI_MARK_PRODUCER, markingText, markingKeywords } = require('./documentMarking');
 const { deckToSlidesHtml, deckToPlainText } = require('./deckHtml');
@@ -140,7 +141,7 @@ async function renderPdfViaBrowser(html, { timeoutMs = 60_000, layout = 'documen
             });
         }
         return page.pdf({
-            format: 'A4',
+            format: documentPageSize().name,
             margin: { top: '20mm', right: '18mm', bottom: '20mm', left: '18mm' },
             printBackground: true,
             displayHeaderFooter: true,
@@ -252,7 +253,7 @@ function renderPdfViaPdfkit(text, { title = '', marking = null } = {}) {
             info.Subject = AI_MARK_SUBJECT;
             info.Keywords = markingKeywords(marking).join('; ');
         }
-        const doc = new PDFDocument({ size: 'A4', margin: 56, info });
+        const doc = new PDFDocument({ size: documentPageSize().name.toUpperCase(), margin: 56, info });
         if (marking) {
             doc.info.AIGenerated = 'true';
             doc.info.AIProvider = String(marking.provider || 'unknown');

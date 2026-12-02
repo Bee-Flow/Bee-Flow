@@ -318,7 +318,9 @@ async function executeNodeSearchTool(toolName, args) {
     }
     if (results.length === 0) {
         return {
-            error: `Search returned 0 results for "${query}". Try a shorter or differently-worded query, or report that current information could not be retrieved. Do NOT fabricate sources.`,
+            error: `Search returned 0 results for "${query}".`,
+            noResults: true,
+            hint: 'Try a shorter or differently-worded query, or report that current information could not be retrieved. Do NOT fabricate sources.',
             results_count: 0,
             query,
             mode_used: searchMode,

@@ -59,6 +59,8 @@ export interface OpenTurnInput {
     conversationId: string | undefined;
     /** Server clock minus browser clock, as learned from the last turn. */
     serverSkewMs: number;
+    /** The message asks for an image (the composer's Image switch); kept on it, so a regenerate asks again. */
+    createImage?: boolean;
     setMessages: Dispatch<SetStateAction<ChatMessage[]>>;
 }
 
@@ -72,7 +74,7 @@ export interface OpenTurnInput {
  * corrects the skew (`noteServerClock`), so a badly set clock cannot shift
  * the window.
  */
-export function openTurn({ text, attachments, isHidden, isDirectMode, keeper, projectId, agent, conversationId, serverSkewMs, setMessages }: OpenTurnInput): ChatTurn {
+export function openTurn({ text, attachments, isHidden, isDirectMode, keeper, projectId, agent, conversationId, serverSkewMs, createImage = false, setMessages }: OpenTurnInput): ChatTurn {
     const turnStartMs = Date.now();
     keeper?.remember(text, projectId);
     const userMsgId = generateMessageId();
@@ -83,6 +85,7 @@ export function openTurn({ text, attachments, isHidden, isDirectMode, keeper, pr
         attachments,
         timestamp: new Date().toISOString(),
         isHidden,
+        ...(createImage ? { createImage: true } : {}),
     };
 
     // A new turn closes the previous turn's chip window: its polling stops and

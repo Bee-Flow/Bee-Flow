@@ -6,6 +6,7 @@ import { AvatarDisplay } from '../AdvancedSettings';
 import type { PreferencesUser } from './PreferencesSection.types';
 import { ApiError } from '../../api/mutate';
 import { type ApiBody, apiRequest } from '@/api/typedRequest';
+import AvatarGenerator, { type GenerateAvatar } from './AvatarGenerator';
 
 // ── Emoji picker data ────────────────────────────────────────────────────────
 const EMOJI_CATEGORIES = [
@@ -17,21 +18,27 @@ const EMOJI_CATEGORIES = [
     { label: '🍎', emojis: ['🍎', '🍊', '🍋', '🍇', '🍓', '🫐', '🍒', '🍑', '🥭', '🍍', '🥥', '🥝', '🍅', '🫒', '🥑', '🍆', '🥦', '🌽', '🥕', '🧄', '🧅', '🫘', '🥜', '🌰', '🍞', '🥐', '🥖', '🧀', '🍔', '🍕'] },
 ];
 
+const POPOVER = 'absolute left-0 top-[72px] z-50 rounded-xl w-[300px] [background:var(--bg-card)] [border:1px_solid_var(--border-default)] [box-shadow:var(--shadow-lg)]';
+
 interface AvatarPickerProps {
     user: PreferencesUser;
     onSaved: (avatar: string | null, avatarType: string | null) => void;
+    /** Offered only when image generation is available to this person. */
+    generateAvatar?: GenerateAvatar | null;
 }
 
-const AvatarPicker = ({ user, onSaved }: AvatarPickerProps) => {
+const AvatarPicker = ({ user, onSaved, generateAvatar = null }: AvatarPickerProps) => {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const [tab, setTab] = useState(0);
     const [saving, setSaving] = useState(false);
     const [customEmoji, setCustomEmoji] = useState('');
+    const [generating, setGenerating] = useState(false);
     const fileRef = useRef<HTMLInputElement>(null);
     const popoverRef = useRef<HTMLDivElement>(null);
 
-    useOutsideDismiss(popoverRef, () => setOpen(false), { enabled: open, escape: false, defer: false });
+    const close = useCallback(() => { setOpen(false); setGenerating(false); }, []);
+    useOutsideDismiss(popoverRef, close, { enabled: open, escape: false, defer: false });
 
     // One save path for the three actions. The new avatar is applied (and the
     // picker closed) only once the server stored it; a refusal or a network
@@ -46,13 +53,13 @@ const AvatarPicker = ({ user, onSaved }: AvatarPickerProps) => {
                 throw new Error(`HTTP ${err.status}`);
             }
             onSaved(avatar, avatarType);
-            setOpen(false);
+            close();
         } catch {
             toast.error(t('common.save_failed', 'Save failed'));
         } finally {
             setSaving(false);
         }
-    }, [onSaved, t]);
+    }, [onSaved, t, close]);
 
     const pickEmoji = (emoji: string) => save(emoji, 'emoji');
 
@@ -70,7 +77,7 @@ const AvatarPicker = ({ user, onSaved }: AvatarPickerProps) => {
     return (
         <div className="relative" ref={popoverRef}>
             <button
-                onClick={(e) => { e.stopPropagation(); setOpen(v => !v); }}
+                onClick={(e) => { e.stopPropagation(); if (open) close(); else setOpen(true); }}
                 className="relative group cursor-pointer"
                 type="button"
                 aria-label={t('settings.avatar_alt', 'Avatar')}
@@ -86,9 +93,12 @@ const AvatarPicker = ({ user, onSaved }: AvatarPickerProps) => {
 
             {open && (
                 <div
-                    className="absolute left-0 top-[72px] z-50 rounded-xl w-[300px] [background:var(--bg-card)] [border:1px_solid_var(--border-default)] [box-shadow:var(--shadow-lg)]"
+                    className={POPOVER}
                     onClick={e => e.stopPropagation()}
                 >
+                    {generating && generateAvatar ? (
+                        <AvatarGenerator generate={generateAvatar} saving={saving} onUse={(image) => save(image, 'url')} onCancel={() => setGenerating(false)} />
+                    ) : (<>
                     <div className="flex items-center px-2 pt-2 pb-1 gap-0.5 [border-bottom:1px_solid_var(--border-subtle)]">
                         {EMOJI_CATEGORIES.map((cat, i) => (
                             <button key={i} onClick={() => setTab(i)} type="button"
@@ -116,6 +126,10 @@ const AvatarPicker = ({ user, onSaved }: AvatarPickerProps) => {
                                 disabled={!customEmoji.trim() || saving}
                                 className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-white disabled:opacity-40 bg-[var(--accent-primary)]">{t('settings.avatar.use', 'Use')}</button>
                         </div>
+                        {generateAvatar && (
+                            <button onClick={() => setGenerating(true)} type="button"
+                                className="text-xs px-2.5 py-1.5 rounded-md transition-colors text-left bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">{t('avatar_gen.open', '✨ Generate with AI')}</button>
+                        )}
                         <div className="flex items-center justify-between">
                             <div className="flex gap-1.5">
                                 <button onClick={() => fileRef.current?.click()} type="button"
@@ -125,11 +139,12 @@ const AvatarPicker = ({ user, onSaved }: AvatarPickerProps) => {
                                         className="text-xs px-2.5 py-1 rounded-md transition-colors hover:bg-red-500/10 [color:#f87171]!">{t('settings.avatar.remove', 'Remove')}</button>
                                 )}
                             </div>
-                            <button onClick={() => setOpen(false)} type="button"
+                            <button onClick={close} type="button"
                                 className="text-xs px-2.5 py-1 rounded-md hover:bg-[var(--bg-tertiary)] transition-colors text-[var(--text-muted)]">{t('settings.avatar.done', 'Done')}</button>
                         </div>
                         <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleImage} />
                     </div>
+                    </>)}
                 </div>
             )}
         </div>

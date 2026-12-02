@@ -197,3 +197,42 @@ test('placeTurnRows with a mark: past the turns asked earlier, whole turns, stop
     assert.deepStrictEqual(placeTurnRows([{ id: 'h' }, { id: 'x' }, ...base.slice(1)], rows, 'h', { turnId: 't9', askedAt: Date.parse(at(9)) }).map(m => m.id).slice(0, 3),
         ['h', 'q2', 'a2']);
 });
+
+test('edit/retry prefix: the documents the earlier turns made are grafted back from the stored tool history', () => {
+    const { createDocumentScope } = require('../documents/aiDocumentScope');
+    const A = '11111111-2222-4333-8444-555555555555';
+    const B = '66666666-7777-4888-8999-aaaaaaaaaaaa';
+    const stored = [
+        { role: 'user', content: 'maak een urenregistratie' },
+        { role: 'assistant', content: 'Klaar.', toolHistory: [
+            { name: 'create_spreadsheet', args: { title: 'Uren', sheets: [{ rows: ['a lot of rows'] }] }, document: { id: A, name: 'Uren', kind: 'spreadsheet' }, resultPreview: '{"success":true}' },
+            { name: 'kb_search', args: { q: 'x' }, resultPreview: '{"results":[]}' },
+        ] },
+        { role: 'user', content: 'en een plan' },
+        { role: 'assistant', content: 'Plan.', toolHistory: [{ name: 'create_presentation', args: {}, resultPreview: `{"documentId":"${B}","name":"Plan"}` }] },
+    ];
+    // What the browser sends on an edit: no tool history, and the last turn cut off.
+    const client = [
+        { role: 'user', content: 'maak een urenregistratie' },
+        { role: 'assistant', content: 'Klaar.' },
+        { role: 'user', content: 'en een plan, anders' },
+    ];
+    const merged = mergeAttachmentSidecars(client, stored);
+    assert.deepStrictEqual(merged[1].toolHistory, [{ name: 'create_spreadsheet', document: { id: A, name: 'Uren', kind: 'spreadsheet' }, resultPreview: '{"success":true}' }], 'only the call that made a document, without its arguments');
+    assert.strictEqual(merged[0].toolHistory, undefined);
+    assert.strictEqual(merged[2].toolHistory, undefined, 'a user message');
+    assert.deepStrictEqual(createDocumentScope({ history: merged, message: 'maak de titel blauw' }).made().map((d) => d.id), [A]);
+    // Without the graft the scope is empty: the bug.
+    assert.deepStrictEqual(createDocumentScope({ history: client }).made(), []);
+});
+
+test('a tool history the client did send is the client\'s; a stored one without documents grafts nothing', () => {
+    const client = [{ role: 'assistant', content: 'a', toolHistory: [{ name: 'create_spreadsheet' }] }, { role: 'assistant', content: 'b' }];
+    const stored = [
+        { role: 'assistant', content: 'a', toolHistory: [{ name: 'create_spreadsheet', document: { id: 'x' } }] },
+        { role: 'assistant', content: 'b', toolHistory: [{ name: 'kb_search', resultPreview: '{"results":[]}' }] },
+    ];
+    const merged = mergeAttachmentSidecars(client, stored);
+    assert.deepStrictEqual(merged[0].toolHistory, [{ name: 'create_spreadsheet' }]);
+    assert.strictEqual(merged[1].toolHistory, undefined);
+});

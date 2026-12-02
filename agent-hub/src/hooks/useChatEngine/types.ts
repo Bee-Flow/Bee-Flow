@@ -90,6 +90,8 @@ export interface ChatMessage {
     isStreaming?: boolean;
     /** The person stopped this answer while it was being written. */
     stopped?: boolean;
+    /** A user message sent with the composer's Image switch on: a regenerate or an edit of it asks for an image again. */
+    createImage?: boolean;
     isError?: boolean;
     modelId?: string;
     modelTier?: string;

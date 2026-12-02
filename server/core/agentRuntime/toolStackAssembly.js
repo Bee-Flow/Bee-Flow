@@ -33,6 +33,20 @@ const { applyToolCeiling, noteOfferedTools, coworkRunOf } = require('../cowork/r
 const { addReviewTool } = require('../cowork/reviewTool.mts');
 const { addOutcomeTool } = require('../cowork/outcomeTool.mts');
 
+/** What the composer's Search the internet switch off takes out of a turn: the search, reading a page, the browser. */
+const INTERNET_TOOLS = new Set(['agent_search', 'read_url', 'browse_web']);
+
+/**
+ * @template {{ function?: { name?: string } }} T
+ * @param {T[]} tools
+ * @param {import('./chatStream/turnState').MessageMetadata} messageMetadata
+ * @returns {T[]}
+ */
+function withholdInternetTools(tools, messageMetadata) {
+    if (messageMetadata?.webSearchEnabled !== false) return tools;
+    return tools.filter(t => !INTERNET_TOOLS.has(String(t?.function?.name)));
+}
+
 /**
  * The agent fields tool assembly reads.
  * @typedef {{ config?: { disableExternalTools?: boolean, attachedSkillIds?: string[], tools?: unknown } | null, model?: string | null, owner_id?: string | null }} AssemblyAgent
@@ -139,12 +153,6 @@ async function assembleToolStack({ agent, agentId, userId, userAuth, messageMeta
         // Also strip web search when external tools are disabled
         tools = tools.filter(t => t.function?.name !== 'agent_search');
         log.info(`[AgentRuntime] External tools disabled for agent ${agentId} — skipping integrations and web search`);
-    }
-
-    // Per-turn user toggle: strip agent_search when the composer's web-search switch is off
-    if (messageMetadata?.webSearchEnabled === false) {
-        tools = tools.filter(t => t.function?.name !== 'agent_search');
-        log.info(`[AgentRuntime] Web search disabled by user for agent ${agentId} — stripped agent_search`);
     }
 
     // ── Built-in: set_reminder tool (always available) ────────────
@@ -300,6 +308,9 @@ function narrowToolsForTurn({ tools, agent, agentId, messageMetadata }) {
 
     // ── Incognito: no memory and no notebook tools (core/conversation/incognito.mts) ──
     out = withholdIncognitoTools(out, messageMetadata?.incognito === true);
+
+    // ── The composer's Search the internet switch off: no internet this turn, the browser included ──
+    out = withholdInternetTools(out, messageMetadata);
 
     // ── Test run: the narrower drop ──────────────────────────────────
     // A test set replays somebody's questions through the REAL runtime, so it

@@ -30,6 +30,7 @@ stub('../../utils/emailProviderClients', {
                 { sendAsEmail: 'support@acme.nl', verificationStatus: 'accepted' },
                 { sendAsEmail: 'nieuw@acme.nl', verificationStatus: 'pending' },
             ] } }) } },
+            labels: { list: async () => ({ data: { labels: [{ id: 'INBOX', name: 'INBOX', type: 'system' }, { id: 'Label_7', name: 'Beeflow', type: 'user' }] } }) },
             messages: {
                 list: async (p) => { gmailListCalls.push(p); return gmailListResult; },
                 get: async (p) => { gmailGetCalls.push(p); return gmailGetResult; },
@@ -89,6 +90,19 @@ test('gmail personal reads the INBOX label; shared reads the whole mailbox by qu
     assert.strictEqual(gmailListCalls[0].labelIds, undefined,
         'a delivered alias is not confined to INBOX');
     assert.match(gmailListCalls[0].q, /deliveredto:support@acme\.nl/);
+});
+
+test('gmail personal: a label given by name is listed by its label id', async () => {
+    await fetchLayer.listMessages({ provider: 'gmail', tokens: TOKENS, mailbox: PERSONAL, folder: 'Beeflow' });
+    assert.deepStrictEqual(gmailListCalls[0].labelIds, ['Label_7']);
+});
+
+test('gmail personal: a label that does not exist is a folder_not_found, not a provider error', async () => {
+    await assert.rejects(
+        fetchLayer.listMessages({ provider: 'gmail', tokens: TOKENS, mailbox: PERSONAL, folder: 'Facturen' }),
+        (err) => err.code === 'folder_not_found' && err.folders.includes('Beeflow'),
+    );
+    assert.strictEqual(gmailListCalls.length, 0);
 });
 
 test('gmail personal with an explicit query drops the folder pin', async () => {
@@ -268,6 +282,20 @@ test('graph list: personal uses /me, shared uses /users/{address}', async () => 
     graphPaths = [];
     await fetchLayer.listMessages({ provider: 'outlook', tokens: TOKENS, mailbox: SHARED, folder: 'inbox' });
     assert.match(graphPaths[0], /^\/users\/support%40acme\.nl\/mailFolders\/inbox\/messages\?/);
+});
+
+test('graph list: a shared mailbox with a folder given by name lists that folder by its id', async () => {
+    // Reproduces "Graph API 400 ErrorInvalidIdMalformed": the display name went into the path as an id.
+    graphHandler = (path) => {
+        if (path.startsWith('/users/support%40acme.nl/mailFolders?')) {
+            return { value: [{ id: 'AAinbox', displayName: 'Postvak IN' }, { id: 'AAbee=', displayName: 'Beeflow' }] };
+        }
+        if (path.startsWith('/users/support%40acme.nl/mailFolders/AAbee%3D/messages?')) return { value: [GRAPH_MSG] };
+        throw Object.assign(new Error('Graph API 400: {"error":{"code":"ErrorInvalidIdMalformed"}}'), { status: 400, graphCode: 'ErrorInvalidIdMalformed' });
+    };
+    const res = await fetchLayer.listMessages({ provider: 'outlook', tokens: TOKENS, mailbox: SHARED, folder: 'Beeflow' });
+    assert.strictEqual(res.messages.length, 1);
+    assert.ok(graphPaths.every((p) => !p.startsWith('/me')), 'the lookup runs in the shared mailbox, not the signed-in user\'s');
 });
 
 test('graph list: a watermark becomes a lastModifiedDateTime filter with the overlap', async () => {

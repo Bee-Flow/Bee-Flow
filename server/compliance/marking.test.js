@@ -67,13 +67,13 @@ test('the dictionary key compliance.marking_footer wins over the hardcoded fallb
     state.gui = {};
 });
 
-test('English default locale and a missing organisation row fall back to EN copy and the org id', async () => {
+test('English default locale and a missing organisation row fall back to EN copy without an organisation', async () => {
     state.settings = { ai_content_marking_enabled: true };
     state.locales = [{ code: 'en', isDefault: true }];
     const m = await marking.resolveMarking('org-unknown', { provider: null });
     assert.strictEqual(m.locale, 'en');
-    assert.strictEqual(m.org_name, 'org-unknown');
-    assert.strictEqual(m.footer_text, 'Generated with AI — org-unknown');
+    assert.strictEqual(m.org_name, '');
+    assert.strictEqual(m.footer_text, 'Generated with AI');
     assert.strictEqual(m.provider, null);
     assert.strictEqual(m.automation_id, null);
     assert.deepStrictEqual(m.ai_step_ids, []);
@@ -104,4 +104,29 @@ test('a throwing settings read is treated as marking off, never as a render fail
     }
     assert.strictEqual(marking.FOOTER_KEY, 'compliance.marking_footer');
     assert.strictEqual(marking.FOOTER_DEFAULTS.en, 'Generated with AI — {org}');
+});
+
+test('an organisation named after its Nextcloud instance is left out of the line (EN and NL)', async () => {
+    state.settings = { ai_content_marking_enabled: true, ai_content_marking_footer: '' };
+    state.locales = [{ code: 'nl', name: 'Nederlands', isDefault: true }, { code: 'en', name: 'English' }];
+    state.org = { id: 'org-1', name: 'Nextcloud (bee-flow-nc-sandbox)' };
+    let m = await marking.resolveMarking('org-1');
+    assert.strictEqual(m.footer_text, 'Gegenereerd met AI');
+    assert.strictEqual(m.org_name, '');
+    marking.invalidate();
+    state.locales = [{ code: 'en', name: 'English', isDefault: true }];
+    m = await marking.resolveMarking('org-1');
+    assert.strictEqual(m.footer_text, 'Generated with AI');
+    state.locales = [{ code: 'nl', name: 'Nederlands', isDefault: true }, { code: 'en', name: 'English' }];
+});
+
+test('an organisation with its own name keeps it, also when a host label hangs on it', async () => {
+    state.settings = { ai_content_marking_enabled: true, ai_content_marking_footer: '' };
+    state.locales = [{ code: 'nl', name: 'Nederlands', isDefault: true }];
+    state.org = { id: 'org-1', name: 'Acme BV' };
+    assert.strictEqual((await marking.resolveMarking('org-1')).footer_text, 'Gegenereerd met AI — Acme BV');
+    marking.invalidate();
+    state.org = { id: 'org-1', name: 'Acme Cloud (nc.acme.nl)' };
+    assert.strictEqual((await marking.resolveMarking('org-1')).footer_text, 'Gegenereerd met AI — Acme Cloud');
+    state.org = { id: 'org-1', name: 'Acme BV' };
 });

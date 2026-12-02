@@ -27,6 +27,8 @@ let base;
 const previews = [];
 const logReads = [];
 let previewImpl = async () => ({ wouldImport: 0, files: [] });
+const samples = [];
+let sampleImpl = async () => ({ messages: [] });
 
 before(async () => {
     const web = express();
@@ -38,6 +40,8 @@ before(async () => {
             getModel: async () => model,
             preview: async (...args) => { previews.push(args); return previewImpl(...args); },
             importLog: async (...args) => { logReads.push(args); return [{ id: '1', file: 'o.xlsx', outcome: 'imported', rows: 2, code: null, message: null, at: null }]; },
+            mailSample: async (...args) => { samples.push(['mail', ...args]); return sampleImpl(...args); },
+            fileSample: async (...args) => { samples.push(['file', ...args]); return sampleImpl(...args); },
         },
     }));
     web.use(require('../core/http/terminalErrorHandler').terminalErrorHandler);
@@ -120,4 +124,42 @@ test('a limit outside 1 to 200, and a key the log does not take, are refused', a
     for (const bad of ['abc', '0', '201', '1.5']) assert.equal((await get(`/${app.id}/data/connectors/${IMPORTING.id}/import-log?limit=${bad}`, OWNER)).status, 400, bad);
     assert.equal((await get(`/${app.id}/data/connectors/${IMPORTING.id}/import-log?offset=1`, OWNER)).status, 400);
     assert.equal(logReads.length, before);
+});
+
+// ── The samples ("Test it", and the newest file) ────────────────────────────
+
+test('the samples are the owner\'s: anyone else, an unknown app or connector get the 404 and nothing is read', async () => {
+    for (const tail of ['mail-sample', 'file-sample']) {
+        assert.equal((await post(`/${app.id}/data/connectors/${PLAIN.id}/${tail}`, 'someone-else')).status, 404);
+        assert.equal((await post(`/app-nope/data/connectors/${PLAIN.id}/${tail}`, OWNER)).status, 404);
+        assert.equal((await post(`/${app.id}/data/connectors/conn_nope00/${tail}`, OWNER)).status, 404);
+    }
+    assert.equal(samples.length, 0);
+});
+
+test('Test it: the owner gets the newest messages of the saved connector', async () => {
+    sampleImpl = async () => ({ mailbox: 'team@example.test', messages: [{ subject: 'Order', attachments: [] }] });
+    const r = await post(`/${app.id}/data/connectors/${PLAIN.id}/mail-sample`, OWNER);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.messages[0].subject, 'Order');
+    assert.deepEqual(samples.at(-1).slice(0, 3), ['mail', app, PLAIN]);
+    assert.equal((await post(`/${app.id}/data/connectors/${PLAIN.id}/mail-sample`, OWNER, { folder: 'x' })).status, 400);
+});
+
+test('the file sample takes the settings being edited, before the import has a table', async () => {
+    sampleImpl = async () => ({ file: { name: 'o.xlsx' }, proposal: { name: 'O', fields: [] } });
+    const settings = { fileTypes: ['xlsx'], nameContains: 'order', sheet: 2, headerRow: 3, columns: { qty: 'Quantity' }, fields: [{ key: 'qty', type: 'number' }] };
+    const r = await post(`/${app.id}/data/connectors/${PLAIN.id}/file-sample`, OWNER, settings);
+    assert.equal(r.status, 200);
+    assert.deepEqual(samples.at(-1)[3], settings);
+    for (const bad of [{ fileTypes: ['exe'] }, { headerRow: 0 }, { sheet: '' }, { tableId: 'x' }, { fields: [{ key: 'a' }] }]) {
+        assert.equal((await post(`/${app.id}/data/connectors/${PLAIN.id}/file-sample`, OWNER, bad)).status, 400, JSON.stringify(bad));
+    }
+});
+
+test('a mailbox refusal reaches the owner as a sentence, a code and the folders that do exist', async () => {
+    sampleImpl = async () => { throw Object.assign(new Error('There is no folder called "X" in this mailbox. Folders there: Inbox.'), { status: 404, code: 'folder_not_found', folder: 'X', folders: ['Inbox'], providerCode: null }); };
+    const r = await post(`/${app.id}/data/connectors/${PLAIN.id}/mail-sample`, OWNER);
+    assert.equal(r.status, 404);
+    assert.deepEqual([r.body.code, r.body.folder, r.body.folders], ['folder_not_found', 'X', ['Inbox']]);
 });

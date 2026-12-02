@@ -137,3 +137,11 @@ test('rows: cells are read for their field type; a cell that does not fit stays 
     ]);
     assert.equal(unreadableCells, 1);
 });
+
+test('rows: a value that is not an e-mail address stays out of an e-mail field instead of refusing the file', () => {
+    const table = { id: 't', key: 'people', fields: [{ key: 'name', type: 'text' }, { key: 'email', type: 'text', format: 'email' }] };
+    const plan = planColumns(['name', 'email'], table, undefined);
+    const { values, unreadableCells } = mapRows([['Ann', 'ann@acme.nl'], ['Bob', 'n.v.t.']], table, plan);
+    assert.deepEqual(values, [{ name: 'Ann', email: 'ann@acme.nl' }, { name: 'Bob' }]);
+    assert.equal(unreadableCells, 1);
+});

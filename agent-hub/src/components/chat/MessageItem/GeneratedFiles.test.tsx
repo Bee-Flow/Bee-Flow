@@ -1,7 +1,7 @@
 import { render, screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { GeneratedFiles } from './GeneratedMedia';
+import { GeneratedFiles } from './GeneratedFiles';
 import type { ComponentProps } from 'react';
 import { partial } from '@/test/mocks';
 
@@ -40,7 +40,7 @@ describe('GeneratedFiles', () => {
         const user = userEvent.setup();
         render(<GeneratedFiles msg={partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: [
             { kind: 'presentation', name: 'Kick-off.pptx', slideCount: 5, url: '/api/storage/file/users/u1/presentations/k.pptx', documentId: 'doc-9', documentUrl: '/app/studio/documents/doc-9' },
-        ] })} />);
+        ] })} loadDeckHtml={() => new Promise(() => {})} />);
         const open = screen.getByTestId('generated-file-open');
         expect(open.textContent).toBe('Open');
         // Claimed by the shell: no navigation.
@@ -60,5 +60,15 @@ describe('GeneratedFiles', () => {
         window.removeEventListener('beeflow:open-document-side', spy);
         push.mockRestore();
         expect(screen.getByText('Download')).toBeTruthy();
+    });
+
+    it('the Download of a file with a copy in Documents asks for the document as it is now, under the name on the card', () => {
+        render(<GeneratedFiles msg={partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: [
+            { kind: 'spreadsheet', name: 'Q3-sales.xlsx', url: '/api/storage/file/users/u1/documents/1_Q3-sales.xlsx', documentId: 'doc-3', builtVersion: 'fp1' },
+        ] })} />);
+        const href = screen.getByText('Download').closest('a')!.getAttribute('href')!;
+        expect(href).toMatch(/\/api\/studio-documents\/doc-3\/chat-file\?/);
+        const params = new URLSearchParams(href.split('?')[1]);
+        expect([params.get('file'), params.get('name'), params.get('built')]).toEqual(['users/u1/documents/1_Q3-sales.xlsx', 'Q3-sales.xlsx', 'fp1']);
     });
 });

@@ -2,8 +2,9 @@
 /**
  * read_url in the direct-chat tool stack: offered wherever agent_search is,
  * removed together with it when the user turned web search off or the
- * disableSearchOnUpload policy applies. And generate_image and browse_web,
- * taken out for a message the composer's Image or Browse switch was off for.
+ * disableSearchOnUpload policy applies; browse_web leaves with them (it is a
+ * deeper way onto the internet). And generate_image and browse_web, taken out
+ * for a message the composer's Image or Browse switch was off for.
  */
 
 const test = require('node:test');
@@ -81,10 +82,21 @@ test('generate_image is taken out when the Image switch was off, and the turn kn
     assert.ok(out.directChatTools.some(t => t.function?.name === 'agent_search'), 'only the image tool goes');
 });
 
-test('browse_web has its own switch: off takes only the browser out, web search off leaves it', async () => {
+test('browse_web has its own switch: off takes only the browser out', async () => {
     const off = await names({ browseWebEnabled: false });
     assert.ok(!off.includes('browse_web'));
     assert.ok(off.includes('agent_search') && off.includes('read_url'));
-    assert.ok((await names({ webSearchEnabled: false })).includes('browse_web'));
     assert.ok((await names()).includes('browse_web'), 'a client without the switch keeps it');
+});
+
+test('web search off means no internet: browse_web goes too, whatever the client says about Browse', async () => {
+    const n = await names({ webSearchEnabled: false, browseWebEnabled: true });
+    assert.ok(!n.includes('browse_web'));
+    assert.ok(!n.includes('agent_search') && !n.includes('read_url'));
+});
+
+test('the files-attached search policy takes browse_web out with web search', async () => {
+    const n = await names({ disableSearchOnUpload: true, attachments: [{ name: 'a.pdf' }], browseWebEnabled: true });
+    assert.ok(!n.includes('browse_web'));
+    assert.ok((await names({ disableSearchOnUpload: true })).includes('browse_web'), 'no file in the conversation: nothing changes');
 });

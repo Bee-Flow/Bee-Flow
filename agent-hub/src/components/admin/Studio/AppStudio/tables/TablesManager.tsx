@@ -235,6 +235,7 @@ export default function TablesManager(props: TablesManagerProps) {
                         tables={tables}
                         actions={props.definition?.actions as Record<string, HookAction> | undefined}
                         onCreateTable={data.createTableForConnector}
+                        onCreateImportTable={data.createImportTable}
                         // /inspect, /sync and "Test it" all read the LAST SAVED
                         // model. Rather than going grey until the draft is clean,
                         // the read-only ones save first (see bi/saveGate.js) —

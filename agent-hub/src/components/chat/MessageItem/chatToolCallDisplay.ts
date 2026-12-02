@@ -131,6 +131,7 @@ const PLAIN_STEPS: Record<string, [done: string, doneFallback: string, doing: st
     create_presentation: ['chat_steps.did.slides', 'Made a presentation', 'chat_steps.doing.slides', 'Making a presentation'],
     create_document: ['chat_steps.did.document', 'Made a document', 'chat_steps.doing.document', 'Making a document'],
     generate_image: ['chat_steps.did.image', 'Made an image', 'chat_steps.doing.image', 'Making an image'],
+    crop_image: ['chat_gallery.step_crop_done', 'Cropped an image', 'chat_gallery.step_crop_doing', 'Cropping an image'],
     memory_search: ['chat_steps.did.memory_search', 'Looked in memory', 'chat_steps.doing.memory_search', 'Looking in memory'],
     memory_remember: ['chat_steps.did.memory_remember', 'Remembered this', 'chat_steps.doing.memory_remember', 'Remembering this'],
 };
@@ -239,6 +240,35 @@ export function errorOf(result: unknown, preview?: unknown) {
     return null;
 }
 
+const NOTHING_FOUND = 'search returned 0 results';
+
+/** Text without any white space, for comparing JSON however it was spaced. */
+const squeezed = (text: string): string => [...text].filter(c => c.trim() !== '').join('');
+
+/** A result that says a search ran and found nothing: that is an answer, not a failure. */
+function foundNothing(result: unknown, preview?: unknown): boolean {
+    if (isPlainObject(result)) return result.noResults === true || (str(result.error) || '').toLowerCase().startsWith(NOTHING_FOUND);
+    const text = str(result) || str(preview);
+    if (!text) return false;
+    const tight = squeezed(text);
+    return tight.startsWith(`{"error":"${squeezed('Search returned 0 results')}`) || tight.includes('"noResults":true');
+}
+
+/** Words that mark a sentence as advice to the model rather than a statement of what happened. */
+const MODEL_ADVICE = /\b(do not|don't|pass|try:|retry|you (should|must|can)|instead)\b/i;
+
+/**
+ * The part of an error a member may read: the first sentence, when it only says what happened. Results stored
+ * before the advice moved to its own field still carry it behind the first sentence or a dash; a first sentence
+ * that is itself advice yields null, and the caller says it in its own plain words.
+ */
+function memberSafeError(error: string | null): string | null {
+    if (!error) return null;
+    const first = error.split(/\s[—–-]\s|(?<=[.!?])\s+/)[0].trim();
+    if (!first || MODEL_ADVICE.test(first) || first.startsWith('[') || first.length > 160) return null;
+    return first;
+}
+
 /**
  * The full result for the i-th history entry, when the message still has it.
  * `toolResults` is a flat list in call order with the tool's name on each
@@ -277,11 +307,16 @@ export function describeChatTool(entry: ToolEntry | null | undefined, { t = null
     const durationMs = (Number.isFinite(entry?.startTime) && Number.isFinite(entry?.endTime))
         ? (entry as ToolTimes).endTime - (entry as ToolTimes).startTime
         : null;
-    const error = entry?.status === 'done' ? errorOf(result, entry?.resultPreview) : null;
-    let status: 'running' | 'interrupted' | 'failed' | 'done';
+    const done = entry?.status === 'done';
+    const nothing = done && foundNothing(result, entry?.resultPreview);
+    const rawError = done && !nothing ? errorOf(result, entry?.resultPreview) : null;
+    const error = rawError ? (memberSafeError(rawError) || (t ? t('chat_steps.failed_line', 'This step did not work') : 'This step did not work')) : null;
+    let status: 'running' | 'interrupted' | 'failed' | 'empty' | 'done';
     if (entry?.status === 'running') status = streaming ? 'running' : 'interrupted';
+    else if (nothing) status = 'empty';
     else status = error ? 'failed' : 'done';
-    return { title, detail, status, error, durationMs };
+    const outcome = status === 'empty' ? (t ? t('chat_steps.nothing_found', 'Nothing found') : 'Nothing found') : null;
+    return { title, detail, status, error, outcome, durationMs };
 }
 
 /**
@@ -307,6 +342,7 @@ function withoutUnderscoreKeys(value: Record<string, unknown>) {
 
 function modelFacing(result: NonNullable<unknown>): NonNullable<unknown> {
     if (!isPlainObject(result)) return result;
-    const kept = withoutUnderscoreKeys(result);
+    // `hint` is the guidance a tool gives the model; the person never reads it, not even here.
+    const kept = Object.fromEntries(Object.entries(withoutUnderscoreKeys(result)).filter(([k]) => k !== 'hint'));
     return Object.keys(kept).length > 0 ? kept : result;
 }

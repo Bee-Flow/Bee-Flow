@@ -64,3 +64,22 @@ describe('MessageContentBody — error after completed actions', () => {
         expect(screen.getByText(PREFILL_400)).toBeInTheDocument();
     });
 });
+
+/** T10: a message typed with line breaks (Shift+Enter, pasted code) keeps them in the person's own bubble. */
+describe('MessageContentBody — the person\'s own message', () => {
+    const CODE = 'Fix this:\nfunction a() {\n    return 1;\n}';
+
+    it('keeps line breaks and leading spaces, and wraps long lines', () => {
+        render(<MessageContentBody msg={{ id: 'u-1', role: 'user', content: CODE }} reasoningVisible={false} sessionSkills={[]} />);
+        const el = screen.getByTestId('user-message-text');
+        expect(el.textContent).toBe(CODE);
+        expect(el.className).toContain('whitespace-pre-wrap');
+        expect(el.className).toContain('break-words');
+    });
+
+    it('does not turn the person\'s text into markdown', () => {
+        render(<MessageContentBody msg={{ id: 'u-2', role: 'user', content: '- one\n- two' }} reasoningVisible={false} sessionSkills={[]} />);
+        expect(screen.getByTestId('user-message-text').textContent).toBe('- one\n- two');
+        expect(document.querySelector('li')).toBeNull();
+    });
+});

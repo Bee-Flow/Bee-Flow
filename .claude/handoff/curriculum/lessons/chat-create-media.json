@@ -38,7 +38,7 @@
    "id": "no-button",
    "icon": "✍️",
    "title": "There is no Generate button",
-   "bodyMd": "Switch **Image** on and nothing visible happens except a pill under the box: **Image on**. That is the whole control. Now type what you want in the ordinary message box and press Enter, for example *\"Maak een banner voor onze open dag: het terrein, blauwe lucht, geen mensen in beeld.\"* Your words go out exactly as you typed them, as the description of the picture, and Image switches itself off after that one message, so your next question stays a question. With Image off, Bee makes no picture: it answers in one line that Image can be switched on under +.\n\nThe music, voice and video entries work the same way: their panels hold settings, not a Generate button. Set them, close the panel, and ask in your message; the assistant reaches for the matching tool by itself.\n\nAnd when a generator is not available, the assistant says so plainly instead of drawing you something in code."
+   "bodyMd": "Switch **Image** on and nothing visible happens except a pill under the box: **Image on**. That is the whole control. Now type what you want in the ordinary message box and press Enter, for example *\"Maak een banner voor onze open dag: het terrein, blauwe lucht, geen mensen in beeld.\"* Your words go out exactly as you typed them, as the description of the picture, and Image stays on until you switch it off. A message that is clearly about something else still gets a normal answer. With Image off, Bee makes no picture: when you ask for one, it answers with a short tip to switch Image on under + and send again.\n\nThe music, voice and video entries work the same way: their panels hold settings, not a Generate button. Set them, close the panel, and ask in your message; the assistant reaches for the matching tool by itself.\n\nAnd when a generator is not available, the assistant says so plainly instead of drawing you something in code."
   },
   {
    "type": "quiz",
@@ -55,7 +55,7 @@
      "id": "b",
      "label": "Press Enter on the empty box; the switch has queued the job.",
      "correct": false,
-     "feedback": "An empty box sends nothing. The switch only says that the next message describes a picture — the description itself is still a sentence you have to write."
+     "feedback": "An empty box sends nothing. The switch only says that a message asking for a picture gets one — the description itself is still a sentence you have to write."
     },
     {
      "id": "c",
@@ -77,7 +77,7 @@
    "id": "image-panel",
    "icon": "🖼️",
    "title": "What Bee decides for you",
-   "bodyMd": "There are no image settings to fill in. Bee picks the model, the shape and how many pictures to make, within what your organisation allows — so say it in your sentence when it matters: *\"een brede banner\"* for the invitation, *\"staand, voor een story\"* for social media.\n\nWhat is left of your image limit shows under each image Bee makes.\n\nA picture already on screen stays as it is. *\"Zelfde banner, maar liggend\"* is a new request: switch Image on again before you send it."
+   "bodyMd": "There are no image settings to fill in. Bee picks the model, the shape and how many pictures to make, within what your organisation allows — so say it in your sentence when it matters: *\"een brede banner\"* for the invitation, *\"staand, voor een story\"* for social media.\n\nWhat is left of your image limit shows under each image Bee makes.\n\nA picture already on screen stays as it is. *\"Zelfde banner, maar liggend\"* is a new request: with Image still on, just send it."
   },
   {
    "type": "slide",
@@ -230,7 +230,7 @@
   "title": "Making media from the chat box",
   "summary": "The Image switch, the Create music or video row with the generators behind it, and the settings each panel holds.",
   "facts": [
-   "Image is a switch in the + menu under Search the internet: while it is on an \"Image on\" pill shows under the box, the words go out unchanged as the description of the picture, and it switches off after one message. Create music or video sits under Create.",
+   "Image is a switch in the + menu under Search the internet: while it is on an \"Image on\" pill shows under the box, a message that asks for a picture gets one, and it stays on until you switch it off. Create music or video sits under Create.",
    "There are no image settings to fill in: Bee picks the model, the shape and how many images, within what the organisation allows; what is left of the image limit shows under each image.",
    "Music Generation opens Google Music (Lyria) and makes instrumental music only, with BPM from 60 to 200 and a duration of 5 to 30 seconds.",
    "The ElevenLabs panel has three sections: Music (with vocals) with a Force Instrumental toggle, Text-to-speech with a Voice and Model, and Sound effects.",

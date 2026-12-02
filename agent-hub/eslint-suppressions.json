@@ -7278,13 +7278,7 @@
     }
   },
   "src/components/chat/MessageItem/GeneratedMedia.tsx": {
-    "jsx-a11y/click-events-have-key-events": {
-      "count": 1
-    },
     "jsx-a11y/media-has-caption": {
-      "count": 1
-    },
-    "jsx-a11y/no-noninteractive-element-interactions": {
       "count": 1
     }
   },
@@ -9647,14 +9641,6 @@
   },
   "src/pages/documents/notebook/CitationChips.tsx": {
     "jsx-a11y/no-interactive-element-to-noninteractive-role": {
-      "count": 1
-    }
-  },
-  "src/pages/documents/notebook/ExportMenu.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },

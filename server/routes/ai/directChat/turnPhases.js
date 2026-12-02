@@ -63,6 +63,18 @@ function offerChatFiles(turn, userId) {
     if (manifest && turn.volatileMessage && typeof turn.volatileMessage.content === 'string') turn.volatileMessage.content += manifest;
 }
 
+/**
+ * The documents this conversation made, with the tools that change them, in
+ * the volatile system block (core/documents/madeDocumentsPrompt.mts), so a
+ * follow-up changes the same document.
+ * @param {{ documentScope: { made(): import('../../../core/documents/madeDocumentsPrompt.mts').MadeDocument[] }, volatileMessage?: { content?: unknown } | null }} turn
+ */
+function noteMadeDocuments(turn) {
+    const { madeDocumentsNote } = require('../../../core/documents/madeDocumentsPrompt.mts');
+    const note = madeDocumentsNote(turn.documentScope.made());
+    if (note && turn.volatileMessage && typeof turn.volatileMessage.content === 'string') turn.volatileMessage.content += note;
+}
+
 async function runSetupPhases(turn, body) {
     const { req, send, userId } = turn;
     const {
@@ -96,6 +108,7 @@ async function runSetupPhases(turn, body) {
     turn.documentScope = require('../../../core/documents/aiDocumentScope').createDocumentScope({
         sidePanelDocument, history: turn.resolvedHistory, message,
     });
+    noteMadeDocuments(turn);
     offerChatFiles(turn, userId);
     announceChatSources(turn, userId);
 
@@ -137,4 +150,4 @@ async function runSetupPhases(turn, body) {
     return true;
 }
 
-module.exports = { runSetupPhases, offerChatFiles, announceChatSources, filesOnDemandFor };
+module.exports = { runSetupPhases, offerChatFiles, announceChatSources, filesOnDemandFor, noteMadeDocuments };

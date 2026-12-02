@@ -215,12 +215,14 @@ function deckFromJson(obj, warnings) {
         date: d.date ? String(d.date).trim().slice(0, 40) : null,
         slides: [],
     };
+    // The cover slide's speaker notes (the cover is made from title and subtitle, so its notes ride on the deck).
+    if (typeof d.coverNotes === 'string' && d.coverNotes.trim()) deck.coverNotes = d.coverNotes.trim();
     if (typeof d.markdown === 'string' && d.markdown.trim() && !slidesIn.length) {
         const fromMd = deckFromMarkdown(d.markdown, warnings);
         deck.slides = fromMd.slides;
         if (!deck.title) deck.title = fromMd.title;
         if (!deck.subtitle) deck.subtitle = fromMd.subtitle;
-        if (fromMd.coverNotes) deck.coverNotes = fromMd.coverNotes;
+        if (fromMd.coverNotes && !deck.coverNotes) deck.coverNotes = fromMd.coverNotes;
         return deck;
     }
     for (const s of slidesIn) {

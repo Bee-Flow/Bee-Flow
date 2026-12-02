@@ -62,6 +62,11 @@ const MessageContentBody = ({ msg, reasoningVisible, sessionSkills, onRetry = nu
             </>
         );
     }
+    // The person's own words are shown as typed: line breaks and indentation kept, long lines wrapped.
+    // Text with an image in it keeps the rendered path, which is what shows the image.
+    if (!errorCard && msg.role === 'user' && msg.content && !errText.includes('![')) {
+        return <div className="whitespace-pre-wrap break-words" data-testid="user-message-text">{errText.trim()}</div>;
+    }
     return errorCard || (msg.content ? (
         <MarkdownRenderer content={Number(msg.images?.length) > 0 ? errText.replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim() : errText} isLoading={msg.isStreaming} allowRemoteImages={msg.role === 'user'} />
     ) : msg.isStreaming && (!msg.thinking || !reasoningVisible) ? (

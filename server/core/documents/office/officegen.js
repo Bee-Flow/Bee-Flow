@@ -20,6 +20,7 @@
  */
 
 const JSZip = require('jszip');
+const { documentPageSize } = require('../render/pageSize.mts');
 const { coerceCell, rowsToMatrix } = require('./rowsMatrix');
 const { xmlEscape, colLetter, sanitizeSheetName, buildXlsxWorkbook } = require('./xlsxWorkbook');
 const { FOOTER_Y, BODY_BOTTOM, pptxHex, ensureResolvedTheme, deckTheme, fitBox, bodyTop, addBulletsBody, footerLineFor, chromeObjects, defineMasters } = require('./officegenPptxBase');
@@ -61,7 +62,8 @@ async function buildDocx(content, title) {
         else children.push(new Paragraph({ children: [new TextRun(b.text)] }));
     }
     if (!children.length) children.push(new Paragraph({}));
-    const doc = new Document({ sections: [{ children }] });
+    const { width, height } = documentPageSize();
+    const doc = new Document({ sections: [{ properties: { page: { size: { width, height } } }, children }] });
     return Packer.toBuffer(doc);
 }
 

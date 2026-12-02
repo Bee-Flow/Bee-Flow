@@ -10,6 +10,8 @@ import type { TranslateFn, TranslateParams } from '@/hooks/useTranslation';
 import { missingRequiredParams as missingRequiredParamsJs } from '../ActionParamsForm';
 import type { SyncBlock } from '../sync/syncModel';
 import type { FileImportSetting } from './mailboxFileImport';
+import { looksRaw, mailboxFailureText } from './mailboxErrors';
+import type { MailboxFailure } from './mailboxErrors';
 
 /** One viewer param a connector declares. */
 export interface ConnectorParam {
@@ -195,9 +197,9 @@ export function connectorProblem(connector: Connector | null | undefined, action
     if (connector.kind === 'automation' && !connector.automationId) return t('studio_apps_bi.connectors.problem_automation', 'still needs the automation it runs');
     if (connector.kind === 'mailbox') {
         if (!connector.provider) return t('studio_mail_import.problem_provider', 'still needs the mail account it reads');
+        // No messages table and no table for the file rows yet are not problems: saving adds the
+        // messages table, and an import without a table waits for one (tables/mailboxSave.ts).
         if (connector.mode === 'shared' && !connector.address) return t('studio_apps_bi.connectors.problem_address', 'still needs the address of the shared mailbox');
-        if (!connector.sync?.tableId) return t('studio_apps_bi.connectors.problem_table', 'still needs the table it writes messages into');
-        if (connector.fileImport && !connector.fileImport.tableId) return t('studio_mail_import.problem_table', 'still needs the table the file rows go into');
     }
     if (connector.kind === 'integration_tool' && action) {
         const missing = missingRequiredParams(action, connector);
@@ -251,15 +253,21 @@ export function previewGrid(rows: unknown[]): { columns: string[]; cells: Array<
     return { columns, cells: objects.map((r) => Object.fromEntries(columns.map((c) => [c, cellText(r[c])]))) };
 }
 
-/** What the server's failure means for the person who pressed the button. */
-export function testFailureMessage(status: number, body: { code?: string; provider?: string; error?: string } | null, t: TranslateFn): string {
+/**
+ * What the server's failure means for the person who pressed the button: a mailbox failure by its
+ * code (mailboxErrors.ts), never a provider's raw answer.
+ */
+export function testFailureMessage(status: number, body: MailboxFailure | null, t: TranslateFn): string {
+    const mailbox = mailboxFailureText(body, t);
+    if (mailbox) return mailbox;
     if (status === 404) return t('studio_apps_bi.connectors.test_save_first', 'Save your changes first — a test always runs the last saved version of this connector.');
     if (body?.code === 'connection_required') {
         const app = body.provider || t('studio_apps_bi.sync.err_connect_that_app', 'that app');
         return t('studio_apps_bi.connectors.test_connect_first', 'Connect {app} to your account first (Settings → Connections), then test again.', { app });
     }
     if (status === 429) return t('studio_apps_bi.connectors.test_rate_limited', 'That is a lot of tests in one minute. Wait a moment and try again.');
-    return body?.error || t('studio_apps_bi.sync.err_failed', 'It did not work ({status}).', { status });
+    if (body?.error && !looksRaw(body.error)) return body.error;
+    return t('studio_apps_bi.sync.err_failed', 'It did not work ({status}).', { status });
 }
 
 /** The first object row in an output sample: an array of rows, or an object holding one. */

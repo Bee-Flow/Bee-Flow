@@ -78,26 +78,72 @@ function cellXml(val, open, formulas, ri) {
 }
 
 /**
+ * The style attribute of cell (ri, ci): per cell for a sheet with a `look`, else per row.
+ * @param {import('./xlsxSheetLook.mts').ResolvedLook | null} look
+ * @param {number} rowS  the row's style (rowStyle)
+ * @param {number} ri
+ * @param {number} ci
+ */
+function cellStyleAttr(look, rowS, ri, ci) {
+    const s = look ? look.styleAt(ri, ci) : rowS;
+    return s ? ` s="${s}"` : '';
+}
+
+/**
  * @param {unknown[][]} matrix
  * @param {boolean} formulas
  * @param {boolean} hasDrawing
  * @param {{ header?: boolean, highlightRows?: Iterable<number> } | null} [style]  a bold, frozen
  *   header row and/or rows (matrix indices) with a highlight fill
+ * @param {import('./xlsxSheetLook.mts').ResolvedLook | null} [look]  per-cell styles, column
+ *   widths and conditional formatting (create_spreadsheet)
  */
-function xlsxSheetXml(matrix, formulas, hasDrawing, style = null) {
+function xlsxSheetXml(matrix, formulas, hasDrawing, style = null, look = null) {
     const highlighted = style && style.highlightRows ? new Set(style.highlightRows) : null;
     const rowsXml = matrix.map((row, ri) => {
         const s = rowStyle(style, highlighted, ri);
-        const sa = s ? ` s="${s}"` : '';
         const cells = row.map((val, ci) => {
             if (val === null || val === undefined || val === '') return '';
-            return cellXml(val, `<c r="${colLetter(ci)}${ri + 1}"${sa}`, formulas, ri);
+            return cellXml(val, `<c r="${colLetter(ci)}${ri + 1}"${cellStyleAttr(look, s, ri, ci)}`, formulas, ri);
         }).join('');
-        return `<row r="${ri + 1}"${s === CELL_STYLE.highlight ? `${sa} customFormat="1"` : ''}>${cells}</row>`;
+        return `<row r="${ri + 1}"${s === CELL_STYLE.highlight ? ` s="${s}" customFormat="1"` : ''}>${cells}</row>`;
     }).join('');
+    const frozen = (style && style.header && matrix.length > 1) || (look && look.frozenHeader);
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
         '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-        `${style && style.header && matrix.length > 1 ? FROZEN_HEADER : ''}<sheetData>${rowsXml}</sheetData>${hasDrawing ? '<drawing r:id="rId1"/>' : ''}</worksheet>`;
+        `${frozen ? FROZEN_HEADER : ''}${look ? look.cols : ''}<sheetData>${rowsXml}</sheetData>${look ? look.conditional : ''}${hasDrawing ? '<drawing r:id="rId1"/>' : ''}</worksheet>`;
+}
+
+/**
+ * The final sheet names: sanitised (sanitizeSheetName) and unique, any case
+ * (Excel rejects duplicates).
+ * @param {{ name?: string }[]} list
+ */
+function workbookSheetNames(list) {
+    const used = new Set();
+    return list.map((sh, i) => {
+        const base = sanitizeSheetName(sh.name || `Sheet${i + 1}`);
+        let n = base;
+        for (let k = 2; used.has(n.toLowerCase()); k++) n = `${base.slice(0, 31 - String(k).length - 1).replace(/'+$/, '')}_${k}`;
+        used.add(n.toLowerCase());
+        return n;
+    });
+}
+
+/**
+ * The styles part and each sheet's resolved look: a style book when a sheet
+ * has a `look`, the fixed styles when a sheet has only a `style`, else none.
+ * @param {any[]} list
+ */
+function stylesFor(list) {
+    if (list.some((sh) => !!sh.look)) {
+        const { createStyleBook } = require('./xlsxStyles.mts');
+        const { resolveLook } = require('./xlsxSheetLook.mts');
+        const book = createStyleBook();
+        const looks = list.map((sh) => (sh.look ? resolveLook(Array.isArray(sh.matrix) ? sh.matrix : [], sh.look, book) : null));
+        return { xml: book.xml(), looks };
+    }
+    return { xml: list.some((sh) => !!sh.style) ? STYLES_XML : '', looks: list.map(() => null) };
 }
 
 /**
@@ -107,27 +153,23 @@ function xlsxSheetXml(matrix, formulas, hasDrawing, style = null) {
  * starting with "=" stays text) and a plain decimal string below the header row
  * a number. A sheet may carry
  * `charts` (+ `values`, its computed cells): they become native Excel charts
- * (xlsxCharts.js), and a `style` { header, highlightRows }: a bold, frozen
- * header row and highlighted rows (matrix indices).
+ * (xlsxCharts.js; a chart with `sheet` reads that sheet's cells), a `style`
+ * { header, highlightRows }: a bold, frozen header row and highlighted rows
+ * (matrix indices), and a `look` (xlsxSheetLook.mts): number formats, a styled
+ * header, column widths and conditional formatting.
  */
 async function buildXlsxWorkbook(sheets, opts = {}) {
     const list = Array.isArray(sheets) && sheets.length ? sheets : [{ name: 'Sheet1', matrix: [] }];
-    const used = new Set();
-    const names = list.map((sh, i) => {
-        const base = sanitizeSheetName(sh.name || `Sheet${i + 1}`);
-        let n = base;
-        for (let k = 2; used.has(n.toLowerCase()); k++) n = `${base.slice(0, 31 - String(k).length - 1).replace(/'+$/, '')}_${k}`;
-        used.add(n.toLowerCase());
-        return n;
-    });
+    const names = workbookSheetNames(list);
     const zip = new JSZip();
     const charted = chartPartsFor(list.map((sh, i) => ({ name: names[i], charts: sh.charts, values: sh.values })));
-    // The styles part only when a sheet is styled (write_table): the other
-    // workbooks stay byte-for-byte what they were.
-    const styled = list.some((sh) => !!sh.style);
+    // The styles part only when a sheet is styled (write_table) or has a look
+    // (create_spreadsheet): the other workbooks stay byte-for-byte what they were.
+    const styles = stylesFor(list);
+    const styled = !!styles.xml;
     const stylesType = styled ? '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' : '';
     const stylesRel = styled ? `<Relationship Id="rId${list.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` : '';
-    if (styled) zip.file('xl/styles.xml', STYLES_XML);
+    if (styled) zip.file('xl/styles.xml', styles.xml);
     zip.file('[Content_Types].xml',
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
         '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
@@ -152,11 +194,11 @@ async function buildXlsxWorkbook(sheets, opts = {}) {
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
         list.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') +
         stylesRel + '</Relationships>');
-    list.forEach((sh, i) => zip.file(`xl/worksheets/sheet${i + 1}.xml`, xlsxSheetXml(Array.isArray(sh.matrix) ? sh.matrix : [], opts.formulas, i in charted.sheetRels, sh.style || null)));
+    list.forEach((sh, i) => zip.file(`xl/worksheets/sheet${i + 1}.xml`, xlsxSheetXml(Array.isArray(sh.matrix) ? sh.matrix : [], opts.formulas, i in charted.sheetRels, sh.style || null, styles.looks[i])));
     for (const [path, xml] of Object.entries(charted.files)) zip.file(path, xml);
     return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }
 
-module.exports = { buildXlsxWorkbook, xmlEscape, isNumericCell, colLetter, sanitizeSheetName };
+module.exports = { buildXlsxWorkbook, workbookSheetNames, xmlEscape, isNumericCell, colLetter, sanitizeSheetName };
 
 /** @typedef {Parameters<typeof import('./rowsMatrix').coerceCell>[0]} CellValue */

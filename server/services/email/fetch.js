@@ -29,6 +29,9 @@ const {
 const { gmailClientFromTokens, graphFetchFromTokens } = require('../../utils/emailProviderClients');
 const { fetchOutlookAttachment, listOutlookAttachments } = require('./outlookAttachment.mts');
 const { outlookListQuery } = require('../../core/integrations/outlookQuery.mts');
+const { resolveOutlookFolder, resolveGmailLabel, mailboxBase: graphBase } = require('./mailFolders.mts');
+// "Check access": the shared-mailbox probe, the Gmail aliases and the folder lookup.
+const { probeSharedAccess, listSendAsAliases, resolveFolder } = require('./mailboxAccess.mts');
 const crypto = require('crypto');
 
 /**
@@ -201,12 +204,6 @@ function gmailAttachments(payload) {
 
 // ── Graph ────────────────────────────────────────────────────────────────────
 
-function graphBase(mailbox) {
-    return mailbox.mode === 'shared' && mailbox.address
-        ? `/users/${encodeURIComponent(mailbox.address)}`
-        : '/me';
-}
-
 function normalizeGraph(msg, { mailbox, includeBody }) {
     const fromEmail = String(msg.from?.emailAddress?.address || '').toLowerCase();
     const recipients = (list) => (list || []).map((r) => r.emailAddress?.address).filter(Boolean).join(', ');
@@ -278,7 +275,8 @@ async function listMessages({
         // `label:intake`) is its own boundary, and ANDing INBOX onto it made
         // the standard Gmail-filter setup — apply label + "Skip the Inbox" —
         // sync exactly nothing, while archiving a handled thread hid it too.
-        if (mailbox.mode !== 'shared' && folder && !query) listParams.labelIds = [String(folder).toUpperCase()];
+        // A label is given by name ("Beeflow", "Clients/Open") and looked up (mailFolders.mts).
+        if (mailbox.mode !== 'shared' && folder && !query && !pageToken) listParams.labelIds = [await resolveGmailLabel(gmail, folder)];
 
         const list = await gmail.users.messages.list(listParams);
         const ids = (list.data.messages || []).map((m) => m.id);
@@ -296,8 +294,11 @@ async function listMessages({
         // `since` is on lastModifiedDateTime (outlookQuery.mts); Gmail's `after:` is the message date, so a late label on an old mail is missed there.
         const sinceIso = since ? new Date(new Date(since).getTime() - MAILBOX_OVERLAP_MS).toISOString() : null;
         const { qs, matches } = outlookListQuery({ query, sinceIso, select: includeBody ? `${GRAPH_SELECT},body` : GRAPH_SELECT, top: Math.min(max, 100) });
-        // Graph hands back an absolute @odata.nextLink for the next page.
-        const path = pageToken || `${graphBase(mailbox)}/mailFolders/${encodeURIComponent(folder)}/messages?${qs}`;
+        // Graph hands back an absolute @odata.nextLink for the next page. A folder is
+        // given by name and looked up in THIS mailbox (mailFolders.mts): Graph reads a
+        // display name in the path as a malformed id.
+        const path = pageToken || `${graphBase(mailbox)}/mailFolders/${encodeURIComponent(
+            await resolveOutlookFolder((p) => graphFetchFromTokens(tokens, onRefresh, p), graphBase(mailbox), folder))}/messages?${qs}`;
         const res = await graphFetchFromTokens(tokens, onRefresh, path);
         const messages = (res.value || []).map((m) => normalizeGraph(m, { mailbox, includeBody }))
             .filter((m) => matches(m.labels));
@@ -448,57 +449,6 @@ async function resolveMailboxAddress({ provider, tokens, onRefresh }) {
     throw new Error(`Unknown provider: ${provider}`);
 }
 
-/**
- * Can this token actually reach `address` as a shared mailbox? Called when a
- * connector is saved so a misconfiguration fails loudly at configure time
- * instead of silently producing an empty sync forever.
- */
-async function probeSharedAccess({ provider, tokens, onRefresh, address }) {
-    if (!address) return { ok: false, reason: 'no_address' };
-
-    if (provider === 'outlook') {
-        try {
-            await graphFetchFromTokens(tokens, onRefresh,
-                `/users/${encodeURIComponent(address)}/mailFolders/inbox?$select=id`);
-            return { ok: true, reason: null };
-        } catch (err) {
-            if (err.status === 403) return { ok: false, reason: 'shared_mailbox_denied' };
-            if (err.status === 404) return { ok: false, reason: 'mailbox_not_found' };
-            return { ok: false, reason: 'probe_failed' };
-        }
-    }
-
-    if (provider === 'gmail') {
-        // Gmail cannot delegate. The only thing that makes a "shared" Gmail
-        // mailbox work is a VERIFIED send-as alias on this account, so that is
-        // what we check.
-        try {
-            const aliases = await listSendAsAliases({ tokens, onRefresh });
-            const hit = aliases.find((a) => a.email === String(address).toLowerCase());
-            if (!hit) return { ok: false, reason: 'alias_not_found' };
-            if (!hit.verified) return { ok: false, reason: 'alias_not_verified' };
-            return { ok: true, reason: null };
-        } catch {
-            // gmail.settings.basic is not in our scope set, so this lookup may
-            // legitimately fail. Don't block the save on it — the send itself
-            // will report a bad From.
-            return { ok: true, reason: 'alias_unverifiable' };
-        }
-    }
-
-    throw new Error(`Unknown provider: ${provider}`);
-}
-
-/** Gmail send-as aliases. Needs the gmail.settings.basic scope. */
-async function listSendAsAliases({ tokens, onRefresh }) {
-    const gmail = await gmailClientFromTokens(tokens, onRefresh);
-    const res = await gmail.users.settings.sendAs.list({ userId: 'me' });
-    return (res.data.sendAs || []).map((a) => ({
-        email: String(a.sendAsEmail || '').toLowerCase(),
-        verified: a.verificationStatus === 'accepted' || Boolean(a.isPrimary),
-        isPrimary: Boolean(a.isPrimary),
-    }));
-}
 module.exports = {
     listMessages,
     getMessage,
@@ -507,6 +457,7 @@ module.exports = {
     getAttachmentBytes,
     resolveMailboxAddress,
     probeSharedAccess,
+    resolveFolder,
     listSendAsAliases,
     computeThreadKey,
     MAILBOX_OVERLAP_MS,

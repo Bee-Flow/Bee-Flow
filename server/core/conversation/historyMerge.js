@@ -129,8 +129,24 @@ function alignClientToDb(clientHistory = [], dbMessages = []) {
 function mergeAttachmentSidecars(clientHistory = [], dbMessages = []) {
     return alignClientToDb(clientHistory, dbMessages).map(({ client, dbMatch }) => {
         if (!client || !dbMatch) return client;
-        return withStoredImageRefs(mergeOneSidecar(client, dbMatch), dbMatch);
+        return withStoredToolHistory(withStoredImageRefs(mergeOneSidecar(client, dbMatch), dbMatch), dbMatch);
     });
+}
+
+/**
+ * The tool calls of an assistant message that made a document (what the stored row's `toolHistory` records), so an
+ * edited or regenerated turn still knows the documents the earlier turns of the conversation made
+ * (core/documents/aiDocumentScope.js): the browser's copy of a message has no tool history. Only the name, the document
+ * and the short result preview are taken; the prompt never reads them.
+ * @param {HistoryMessage} merged @param {HistoryMessage} dbMatch
+ * @returns {HistoryMessage}
+ */
+function withStoredToolHistory(merged, dbMatch) {
+    if (merged.role !== 'assistant' || Array.isArray(merged.toolHistory) || !Array.isArray(dbMatch.toolHistory)) return merged;
+    const made = /** @type {Array<{ name?: unknown, document?: unknown, resultPreview?: unknown }>} */ (dbMatch.toolHistory)
+        .filter((t) => t && typeof t === 'object' && typeof t.name === 'string' && (t.document || (typeof t.resultPreview === 'string' && t.resultPreview.includes('"documentId"'))))
+        .map((t) => ({ name: t.name, ...(t.document ? { document: t.document } : {}), ...(typeof t.resultPreview === 'string' ? { resultPreview: t.resultPreview.slice(0, 300) } : {}) }));
+    return made.length > 0 ? { ...merged, toolHistory: made } : merged;
 }
 
 /**

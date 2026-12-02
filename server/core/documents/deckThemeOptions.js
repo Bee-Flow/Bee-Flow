@@ -157,6 +157,9 @@ function normaliseTemplate(input) {
     };
 }
 
+/** An overlay that starts in the title strip (the top 28% of the slide); any other one would sit in the body. */
+const inTitleStrip = (/** @type {{ y: number }} */ o) => o.y < 0.28;
+
 /**
  * Where a content slide's title may start so it clears the template's
  * overlays (a logo in the top-left corner): the right edge of every overlay
@@ -166,24 +169,112 @@ function templateTitleInset(template) {
     if (!template) return 0;
     let inset = 0;
     for (const o of template.content.overlays) {
-        if (o.y < 0.28 && o.x < 0.5) inset = Math.max(inset, o.x + o.w);
+        if (inTitleStrip(o) && o.x < 0.5) inset = Math.max(inset, o.x + o.w);
     }
     return Math.min(inset, 0.5);
 }
 
 /**
- * How far down a content slide's body must start so it clears those same
- * overlays: the lowest edge of every overlay in the title strip, as a fraction
- * of the slide height. A logo with a line of text under it reaches below the
- * title: a body that starts at the usual height is written across it.
+ * Where a content slide's title must END so it clears an overlay in the top-right corner: the distance from the
+ * slide's right edge to the left edge of every such overlay, as a fraction of the slide width.
+ */
+function templateTitleRightInset(template) {
+    if (!template) return 0;
+    let inset = 0;
+    for (const o of template.content.overlays) {
+        if (inTitleStrip(o) && o.x >= 0.5) inset = Math.max(inset, 1 - o.x);
+    }
+    return Math.min(inset, 0.45);
+}
+
+/**
+ * How far down a content slide's body must start so it clears the overlays in
+ * the title strip, left or right: the lowest edge of every such overlay, as a
+ * fraction of the slide height. A logo with a line of text under it reaches
+ * below the title: a body that starts at the usual height is written across it.
  */
 function templateBodyInset(template) {
     if (!template) return 0;
     let inset = 0;
     for (const o of template.content.overlays) {
-        if (o.y < 0.28 && o.x < 0.5) inset = Math.max(inset, o.y + o.h);
+        if (inTitleStrip(o)) inset = Math.max(inset, o.y + o.h);
     }
     return Math.min(inset, 0.45);
+}
+
+/**
+ * Where a template's body panel starts on a content slide, in inches of the
+ * 5.625-inch-high slide: under the title strip and below the overlays (a
+ * corner logo) that sit in it. The .pptx and the PDF deck both place it here.
+ * @param {number} bodyInset  templateBodyInset, a fraction of the slide height
+ */
+function templatePanelTop(bodyInset) {
+    return Math.max(1.15, (Number(bodyInset) || 0) * 5.625 + 0.1);
+}
+
+/**
+ * The template as content slides use it: an overlay that starts below the
+ * title strip would sit on the table or the text, so it stays on the cover only.
+ */
+function contentSlideTemplate(template) {
+    if (!template) return null;
+    return { ...template, content: { ...template.content, overlays: template.content.overlays.filter(inTitleStrip) } };
+}
+
+/**
+ * The words on a template's picture (the cover, a section slide, a content
+ * slide's title strip): the deck's or the template's own text colour when it
+ * reads, else the one the picture asks for. Slide titles are large, so the
+ * 3:1 bar is the honest one there.
+ * @param {string} picture  the picture's mean colour
+ */
+function wordsOnPicture(picture, d, template) {
+    return readableOn(picture, d.text || template.text || null, 3);
+}
+
+/**
+ * What a template adds to the theme: the colours of the words on its pictures
+ * (a section slide and a content slide's title on the content picture, the
+ * cover on its own) and the room its overlays take. Without a template the
+ * words keep the slide's own colours.
+ * @param {string} text
+ * @param {string} muted
+ */
+function templateFields(template, d, text, muted) {
+    if (!template) {
+        return { template: null, titleInset: 0, titleRightInset: 0, bodyInset: 0, pictureText: text, pictureMuted: muted, coverText: text, coverMuted: muted };
+    }
+    const pictureText = wordsOnPicture(template.background, d, template);
+    const coverText = wordsOnPicture(template.coverBackground, d, template);
+    return {
+        template,
+        titleInset: templateTitleInset(template),
+        titleRightInset: templateTitleRightInset(template),
+        bodyInset: templateBodyInset(template),
+        pictureText,
+        pictureMuted: mutedOn(template.background, pictureText),
+        coverText,
+        coverMuted: mutedOn(template.coverBackground, coverText),
+    };
+}
+
+/**
+ * The calm surface the body of a template's content slide sits on. A template
+ * paints its look with a picture (a gradient, light streaks, a pattern), and
+ * text, tables and tiles drawn straight on it have lines running through them.
+ * The body gets a plain panel in the template's own colour instead: a deep
+ * shade of it when the template writes light text, a pale tint when it writes
+ * dark text, so the deck still reads as the template's.
+ * @param {string} picture  the template picture's mean colour
+ * @param {string} ink  the text colour the template writes in on that picture
+ */
+function templatePanel(picture, ink) {
+    if (isDark(ink)) return mix(picture, '#FFFFFF', 0.92);
+    for (const amount of [0.45, 0.6, 0.75]) {
+        const panel = mix(picture, '#0E1116', amount);
+        if (contrastRatio(ink, panel) >= 7) return panel;
+    }
+    return mix(picture, '#0E1116', 0.85);
 }
 
 const { normHex, luminance, contrastRatio, isDark, mix, rotateHue, SAFE_DARK, SAFE_LIGHT, readableOn, oklch, snapToBand } = require('./deckColour');
@@ -357,23 +448,22 @@ function resolveDeckTheme(base, deck = null, overrides = null) {
     const d = { ...normaliseDeckStyle(deck || {}), ...(overrides || {}) };
     const preset = DECK_PRESETS[d.preset] || DECK_PRESETS.band;
 
-    // A template deck paints the slides with its own pictures: the surface
-    // is then the picture's mean colour, the title never sits in a band, and
-    // the template's logo replaces the letterhead's.
-    const template = d.template === 'none' ? null : (d.template && typeof d.template === 'object' ? d.template : null);
+    // A template deck paints the slides with its own pictures: a content
+    // slide's body sits on a panel in the picture's colour (templatePanel),
+    // the title never sits in a band, and the template's logo replaces the
+    // letterhead's.
+    const template = contentSlideTemplate(d.template === 'none' ? null : (d.template && typeof d.template === 'object' ? d.template : null));
 
     // Under a template the template's brand colour is the accent, unless the
     // deck (or its house-style deck settings) chose one.
     const accent = d.accent || (template && template.accent) || (enabled ? normHex(style.accent, '#123A5E') : '#123A5E');
-    const background = template ? template.background : (d.background || (preset.background === 'accent' ? accent : preset.background));
+    // A content slide's body sits on a plain panel, never on the picture.
+    const background = template ? templatePanel(template.background, wordsOnPicture(template.background, d, template)) : (d.background || (preset.background === 'accent' ? accent : preset.background));
     const onAccent = readableOn(accent);
-    // Body text: the deck's own choice, else the document ink — but only if it
-    // reads; a near-white ink on a white slide is exactly what this refuses.
-    // On a template's picture the template's own text colour comes first —
-    // slide text is large, so the 3:1 bar is the honest one there.
-    const text = template
-        ? readableOn(background, d.text || template.text || null, 3)
-        : readableOn(background, d.text || (enabled ? style.ink : null));
+    // Body text: the deck's own choice, else the document ink (the template's
+    // text colour under a template) — but only if it reads; a near-white ink
+    // on a white slide is exactly what this refuses.
+    const text = readableOn(background, d.text || (template ? template.text : null) || (enabled && !template ? style.ink : null));
     const muted = mutedOn(background, text);
 
     const titleStyle = template ? 'plain' : preset.titleStyle;
@@ -382,11 +472,13 @@ function resolveDeckTheme(base, deck = null, overrides = null) {
     const accentIsSurface = contrastRatio(accent, background) < 1.5;
     const bandColor = titleStyle === 'band' ? (accentIsSurface ? mix(background, text, 0.18) : accent) : null;
     // A title in a band reads on the band; a plain/rule title reads on the slide
-    // and prefers the accent, unless the slide IS the accent.
+    // and prefers the accent, unless the slide IS the accent. A template's
+    // title sits on its picture.
     /** @type {string} */
     let titleColor;
     if (titleStyle === 'band') titleColor = readableOn(bandColor);
-    else if (!template && preset.titleColor === 'accent' && contrastRatio(accent, background) >= 3) titleColor = accent;
+    else if (template) titleColor = wordsOnPicture(template.background, d, template);
+    else if (preset.titleColor === 'accent' && contrastRatio(accent, background) >= 3) titleColor = accent;
     else titleColor = text;
     const accentOnSlide = contrastRatio(accent, background) >= 3 ? accent : text;
 
@@ -432,12 +524,10 @@ function resolveDeckTheme(base, deck = null, overrides = null) {
         titleFontStack: FACE_TO_STACK[titleFont] || FACE_TO_STACK.Calibri,
         coverStyle: d.coverStyle,
         tableStyle: d.tableStyle,
-        // On a template's picture the table is frosted like the cards: a
-        // header in the text tint, never a solid block of the brand colour.
-        tableHeaderFill: template ? mix(background, text, 0.24) : (accentIsSurface ? mix(background, text, 0.18) : accent),
-        tableHeaderText: template || accentIsSurface ? text : onAccent,
-        tableBand: template ? mix(background, text, 0.08) : mix(background, accent, isDark(background) ? 0.18 : 0.08),
-        tableLine: template ? mix(background, text, 0.3) : mix(background, text, 0.18),
+        tableHeaderFill: accentIsSurface ? mix(background, text, 0.18) : accent,
+        tableHeaderText: accentIsSurface ? text : onAccent,
+        tableBand: mix(background, accent, isDark(background) ? 0.18 : 0.08),
+        tableLine: mix(background, text, 0.18),
         logoPlacement: hasLogo ? d.logoPlacement : 'none',
         logoDataUrl,
         logoRef,
@@ -446,13 +536,12 @@ function resolveDeckTheme(base, deck = null, overrides = null) {
         statFill: mix(background, accent, isDark(background) ? 0.22 : 0.09),
         slideNumbers: d.slideNumbers,
         brandOnSlides: template ? false : d.brandOnSlides,
-        template,
-        titleInset: templateTitleInset(template),
-        bodyInset: templateBodyInset(template),
-        // Cards on a picture are frosted (translucent), not flat patches.
-        glass: !!template,
+        ...templateFields(template, d, text, muted),
         brandName: enabled ? String(style.companyName || '') : '',
         tagline: enabled ? String(style.companyTagline || '') : '',
+        // Only a footer line somebody wrote: the deck's own, the house style's
+        // deck footer, or the letterhead's. The company name is never put
+        // there by itself; a deck is often about somebody else.
         footerText: d.footerText || (enabled ? String(style.footerText || '') : ''),
     };
 }
@@ -506,7 +595,7 @@ const DECK_THEME_INPUT_SCHEMA = Object.freeze({
         logo: { type: 'string', description: 'A logo for this deck: a Bee Flow storage URL or data: URL, or "none" to leave the house-style logo off.' },
         template: { type: 'string', enum: ['none'], description: '"none" builds this deck without the house-style template deck (plain slides).' },
         logoPlacement: { type: 'string', enum: Object.keys(LOGO_PLACEMENTS) },
-        footerText: { type: 'string', description: 'A line in every slide footer (e.g. "Vertrouwelijk · Q3 2026").' },
+        footerText: { type: 'string', description: 'A line in every slide footer (e.g. "Vertrouwelijk · Q3 2026"), only when the user asks for one. Without it the footer carries no company name.' },
     },
 });
 
@@ -536,6 +625,9 @@ module.exports = {
     normaliseTemplate,
     templateTitleInset,
     templateBodyInset,
+    templateTitleRightInset,
+    templatePanel,
+    templatePanelTop,
     resolveDeckTheme,
     slideVariant,
     chartColorsFor,

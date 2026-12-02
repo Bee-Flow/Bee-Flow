@@ -15,6 +15,7 @@
 'use strict';
 
 const { fallback } = require('../../utils/bestEffort');
+const { realOrgName, realPersonName } = require('../../utils/displayNames.mts');
 const TAG_OPEN = '<about_the_user>';
 const TAG_CLOSE = '</about_the_user>';
 
@@ -24,14 +25,14 @@ function clean(v) {
 
 /**
  * @param {{ displayName?: any, email?: any, firstName?: any, lastName?: any, orgRole?: any }|null} user  a users row (displayName, firstName, lastName, email, orgRole)
- * @param {{ name?: any }|null} org   an organizations row (name)
+ * @param {{ name?: any, id?: any }|null} org   an organizations row (name)
  * @returns {{ text: string, knownEntities: Array<{ text: string, category: string, role: string }> }}
  */
 function buildUserIdentity(user, org = null) {
     if (!user) return { text: '', knownEntities: [] };
-    const name = clean(user.displayName) || clean([user.firstName, user.lastName].filter(Boolean).join(' '));
+    const name = realPersonName(clean(user.displayName)) || realPersonName(clean([user.firstName, user.lastName].filter(Boolean).join(' ')));
     const email = clean(user.email);
-    const orgName = clean(org?.name);
+    const orgName = realOrgName(org?.name, org?.id);
     const role = clean(user.orgRole);
 
     const lines = [];

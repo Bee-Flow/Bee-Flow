@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import scopedStorage from '@/utils/scopedStorage';
-import { markImageRequest } from './imageRequest';
 import { buildTurnRequest, toHistory, type TurnRequestInput } from './turnRequest';
 import type { ChatMessage } from './types';
 
@@ -172,12 +171,21 @@ describe('the Browse websites switch on a direct turn', () => {
             stored.mockRestore();
         }
     });
+
+    it('is off whenever Search the internet is off, whatever Browse was set to', () => {
+        const stored = vi.spyOn(scopedStorage, 'getItem').mockImplementation((key) => (key === 'webSearchEnabled' ? 'false' : key === 'browseWebEnabled' ? 'true' : null));
+        try {
+            const { payload } = buildTurnRequest(base({ text: 'news', isDirectMode: true, directMode: {} }));
+            expect(payload).toMatchObject({ webSearchEnabled: false, browseWebEnabled: false });
+        } finally {
+            stored.mockRestore();
+        }
+    });
 });
 
 describe('the Image switch on a direct turn', () => {
-    it('is sent as its own flag, the words unchanged: on for the marked message, off for every other one', () => {
-        markImageRequest();
-        const marked = buildTurnRequest(base({ text: 'a bee on a sunflower', isDirectMode: true, directMode: {} })).payload;
+    it('is sent as its own flag, the words unchanged: on for the message that asked, off for every other one', () => {
+        const marked = buildTurnRequest(base({ text: 'a bee on a sunflower', isDirectMode: true, directMode: {}, createImage: true })).payload;
         expect(marked).toMatchObject({ message: 'a bee on a sunflower', createImage: true });
         expect(buildTurnRequest(base({ text: 'and now a question', isDirectMode: true, directMode: {} })).payload).toMatchObject({ createImage: false });
     });

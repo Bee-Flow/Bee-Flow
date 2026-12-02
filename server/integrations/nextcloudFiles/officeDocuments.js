@@ -19,6 +19,7 @@ const JSZip = require('jszip');
 const officegen = require('../../core/documents/office/officegen');
 const { joinDavPath, uploadBinaryFile } = require('./webdav');
 const log = require('../../telemetry/log');
+const { deckBuildSummary } = require('../presentationSummary.mts');
 const { toolFileMaxBytes, readBytesBounded, fileTooLargeMessage } = require('../../core/http/httpResponseLimits');
 
 const IF_EXISTS_MODES = ['overwrite', 'append'];
@@ -256,8 +257,8 @@ function presentationAnswer({ up, out, path, webUrl, fileId, kept }) {
         // writes, the person sees where the deck went.
         file: { kind: 'presentation', name: path.split('/').pop(), mimeType: out.contentType, size: out.buffer.length, slideCount: out.slideCount, path, webUrl, source: 'nextcloud_create_presentation', ...library },
         message: (webUrl
-            ? `Saved ${path} (${out.slideCount} slides). Tell the user: [Open in Nextcloud Office](${webUrl}).`
-            : `Saved ${path} (${out.slideCount} slides) to Nextcloud.`)
+            ? `Saved ${path}: ${deckBuildSummary(out)} Tell the user: [Open in Nextcloud Office](${webUrl}).`
+            : `Saved ${path} to Nextcloud: ${deckBuildSummary(out)}`)
             + (kept ? ` It is also in Studio → Documents: [${kept.name}](${kept.url}) opens the slides in Bee Flow.` : '') + warn,
     };
 }
@@ -279,7 +280,7 @@ async function createPresentation(args, ctx) {
     let out;
     try {
         out = await renderPresentation({
-            deck: hasSlides ? { title, subtitle: args.subtitle, slides: args.slides } : { title, subtitle: args.subtitle, markdown: args.markdown },
+            deck: { title, subtitle: args.subtitle, coverNotes: args.coverNotes, ...(hasSlides ? { slides: args.slides } : { markdown: args.markdown }) },
             title,
             orgId: ctx.orgId || null,
             houseStyle: args.houseStyle !== false,

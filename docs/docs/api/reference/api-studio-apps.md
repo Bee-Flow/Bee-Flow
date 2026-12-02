@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/studio-apps`
 
-96 routes, 64 with a request schema. Back to the [endpoint reference](../reference.md).
+98 routes, 66 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -426,6 +426,32 @@ No request schema.
 
 No request schema.
 
+### `POST /api/studio-apps/:id/data/connectors/:connectorId/file-sample`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `connectorId` | string | yes | min length 1; max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `fileTypes` | array of one of `"xlsx"`, `"xls"`, `"csv"`, `"tsv"`, `"json"` |  | max items 5 |
+| `nameContains` | string |  | min length 1; max length 100 |
+| `sheet` | string or integer |  |  |
+| `headerRow` | integer |  | min 1; max 50 |
+| `columns` | object |  |  |
+| `fields` | array of object |  | max items 200 |
+| `fields[].key` | string | yes | min length 1; max length 63 |
+| `fields[].name` | string |  | min length 1; max length 200 |
+| `fields[].type` | string | yes | min length 1; max length 20 |
+| `fields[].format` | string |  | min length 1; max length 10 |
+
 ### `GET /api/studio-apps/:id/data/connectors/:connectorId/import-log`
 
 **Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
@@ -447,6 +473,13 @@ No request schema.
 
 **Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
 
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `connectorId` | string | yes | min length 1; max length 200 |
+
 **Body:** object (no other keys)
 
 ### `POST /api/studio-apps/:id/data/connectors/:connectorId/inspect`
@@ -458,6 +491,19 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `params` | object or null |  |  |
+
+### `POST /api/studio-apps/:id/data/connectors/:connectorId/mail-sample`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `connectorId` | string | yes | min length 1; max length 200 |
+
+**Body:** object (no other keys)
 
 ### `POST /api/studio-apps/:id/data/connectors/:connectorId/run`
 

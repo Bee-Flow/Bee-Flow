@@ -154,13 +154,13 @@ async function executeDirectChatToolCall(toolCall, ctx) {
 
     ctx.send('tool_end', { name: toolName, result: toolResult });
 
-    // Track tool call for conversation persistence
+    // Track tool call for conversation persistence; a document it made joins this chat's scope (this turn and the next).
+    const madeDocument = require('../../../core/documents/aiDocumentScope').recordMadeDocument(ctx.documentScope, toolName, toolResult, toolArgs);
     ctx.collectedToolHistory.push({
-        name: toolName,
-        args: toolArgs,
-        status: 'done',
+        name: toolName, args: toolArgs, status: 'done',
         ...((toolName === 'crop_image' || toolName === 'generate_image' || toolName === 'view_image') && typeof toolResult?.filename === 'string' ? { filename: toolResult.filename } : {}),
         resultPreview: (typeof toolResult === 'string' ? toolResult : JSON.stringify(toolResult || '')).slice(0, 200),
+        ...madeDocument,
     });
 
     // Log tool usage

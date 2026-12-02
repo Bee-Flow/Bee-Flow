@@ -5,6 +5,7 @@ import useTranslation from '@/hooks/useTranslation';
 import { messageOf } from '@/utils/caughtError';
 import type { ModelTable } from '../../tables/tablesManagerModel';
 import MailboxImportLog from './MailboxImportLog';
+import FileSamplePanel from './FileSamplePanel';
 import { INPUT, LABEL, previewGrid, testFailureMessage } from './connectorModel';
 import type { Connector } from './connectorModel';
 import {
@@ -189,6 +190,10 @@ interface MailboxFileImportFieldsProps {
     disabled?: boolean;
     appId: string | null;
     saved?: boolean;
+    /** Saves the draft; "Show the newest file" saves first (saveGate.ts). */
+    onSave?: (() => unknown) | null;
+    /** Adds a table made from an attached file and points the import at it. */
+    onCreateTable?: ((table: ModelTable, columns: Record<string, string>) => void) | null;
 }
 
 /**
@@ -196,7 +201,7 @@ interface MailboxFileImportFieldsProps {
  * app table. Off by default; switching it on starts an empty setting the problem note
  * then asks to complete (the table).
  */
-export default function MailboxFileImportFields({ connector, tables, patch, disabled, appId, saved }: MailboxFileImportFieldsProps) {
+export default function MailboxFileImportFields({ connector, tables, patch, disabled, appId, saved, onSave, onCreateTable }: MailboxFileImportFieldsProps) {
     const { t } = useTranslation();
     const setting = (connector.fileImport || null) as FileImportSetting | null;
     const update: Update = (key, value) => patch({ fileImport: withImportKey(setting || {}, key, value) });
@@ -213,10 +218,17 @@ export default function MailboxFileImportFields({ connector, tables, patch, disa
             {setting ? (
                 <>
                     <TargetFields connector={connector} setting={setting} tables={tables} update={update} disabled={disabled} />
+                    {table ? null : (
+                        <p className="text-xs text-[var(--text-secondary)]">
+                            {t('studio_mail_import.no_table_yet', 'Choose a table, or show the newest file and create a table from it. Until there is a table, no files are imported.')}
+                        </p>
+                    )}
                     <SheetFields setting={setting} update={update} disabled={disabled} />
                     <ColumnFields setting={setting} table={table} update={update} disabled={disabled} />
-                    {saved && appId ? <MailboxImportLog appId={appId} connectorId={connector.id} /> : null}
-                    {saved ? <ImportPreview connector={connector} appId={appId} disabled={disabled} /> : null}
+                    <FileSamplePanel connector={connector} setting={setting} table={table} tables={tables} appId={appId} saved={saved} onSave={onSave}
+                        onSheet={(sheet) => update('sheet', sheet)} onCreateTable={onCreateTable} disabled={disabled} />
+                    {saved && appId && table ? <MailboxImportLog appId={appId} connectorId={connector.id} /> : null}
+                    {saved && table ? <ImportPreview connector={connector} appId={appId} disabled={disabled} /> : null}
                 </>
             ) : null}
         </div>

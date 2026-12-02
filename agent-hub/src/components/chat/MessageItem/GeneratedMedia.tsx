@@ -1,13 +1,10 @@
 import useNow from '@/hooks/useNow';
 import AudioPlayerInline from './AudioPlayer';
 import { resolveUrl } from './messageItemHelpers';
-import { openLibraryDocument } from './openLibraryDocument';
 import useTranslation from '@/hooks/useTranslation';
+import ImageGallery from './ImageGallery';
+import type { GeneratedImage, ImagesLeft } from './imageGallery';
 import type { ChatMessage } from './messageTypes';
-
-interface ImagesLeft { window?: string; limit?: number; left?: number }
-const IMAGE_EXTENSIONS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
-interface GeneratedImage { url?: string; data?: string; mimeType?: string; filename?: string; remaining?: ImagesLeft | null }
 
 /** One sentence per window, so a language can word "today" and "this week" its own way. */
 const LEFT_LINES: Record<string, { key: string; en: string }> = {
@@ -27,16 +24,6 @@ function imagesLeftOf(images: GeneratedImage[]): ImagesLeft | null {
 }
 interface GeneratedAudioFile { url?: string; data?: string; mimeType?: string; source?: string }
 interface GeneratedVideoFile { url?: string }
-interface GeneratedFile {
-    kind?: string;
-    name?: string;
-    url?: string;
-    webUrl?: string;
-    documentId?: string;
-    slideCount?: number;
-    size?: number;
-    path?: string;
-}
 
 /**
  * The generated-media strips rendered underneath an assistant message's text:
@@ -45,37 +32,14 @@ interface GeneratedFile {
  */
 
 // AI Generated Images — rendered after text (skip if album art for audio)
-export const GeneratedImages = ({ msg, setLightboxImage }: { msg: ChatMessage; setLightboxImage: (img: string) => void }) => {
+/** The images of an answer (`images`: the ones to show here, all of them when left out) and what is left of the limit. */
+export const GeneratedImages = ({ msg, images, setLightboxImage }: { msg: ChatMessage; images?: GeneratedImage[]; setLightboxImage: (img: string) => void }) => {
     const { t } = useTranslation();
     const left = imagesLeftOf(msg.images as GeneratedImage[]);
     const line = left ? LEFT_LINES[String(left.window)] : null;
     return (
     <>
-    <div className="mt-3 flex flex-wrap gap-2">
-        {(msg.images as GeneratedImage[]).map((img: GeneratedImage, i: number) => {
-            const imgSrc = resolveUrl(img.url) || (img.data ? `data:${img.mimeType};base64,${img.data}` : null);
-            if (!imgSrc) return null;
-            return (
-            <div key={i} className="relative rounded-xl overflow-hidden border border-[var(--border-subtle)] shadow-lg group/img max-w-md">
-                <img
-                    src={imgSrc}
-                    alt={img.filename || t('chat.media.image_alt', 'AI generated image')}
-                    className="w-full h-auto object-contain cursor-pointer hover:opacity-95 transition-opacity [background:var(--bg-tertiary)] max-h-[400px]"
-                    onClick={() => setLightboxImage(imgSrc)}
-                />
-                <div className="absolute bottom-2 right-2 opacity-0 group-hover/img:opacity-100 transition-opacity">
-                    <a
-                        href={imgSrc}
-                        download={img.filename || `ai-image-${i + 1}.${IMAGE_EXTENSIONS[img.mimeType || ''] || 'png'}`}
-                        className="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-medium text-white bg-black/60 backdrop-blur-sm hover:bg-black/80 transition-colors"
-                    >
-                        ⬇ {t('chat.download', 'Download')}
-                    </a>
-                </div>
-            </div>
-            );
-        })}
-    </div>
+    <ImageGallery images={images ?? (msg.images as GeneratedImage[])} setLightboxImage={setLightboxImage} />
     {left && line && (
         <p className="mt-1 text-[11px] text-[var(--text-muted)]">{t(line.key, line.en, { left: left.left, limit: left.limit })}</p>
     )}
@@ -163,61 +127,3 @@ export const GeneratedVideos = ({ msg }: { msg: ChatMessage }) => {
 };
 
 
-// Files a tool built (a presentation): one card per file with the two
-// actions that matter — open where it lives (Nextcloud Office) or download.
-// Rendered from the tool RESULT, not from the model's text, so a deck is
-// never lost because the reply forgot the link.
-const fileSize = (n: number) => (Number(n) > 0 ? (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`) : '');
-/** A deck, a Word document, an Excel workbook (create_spreadsheet) or any other file. */
-function fileKind(f: GeneratedFile) {
-    if (f.kind === 'presentation' || /\.pptx$/i.test(f.name || '')) return 'presentation';
-    if (f.kind === 'word' || /\.docx$/i.test(f.name || '')) return 'word';
-    if (f.kind === 'spreadsheet' || /\.xlsx$/i.test(f.name || '')) return 'spreadsheet';
-    return 'file';
-}
-const FILE_KIND_ICON = { presentation: '📊', word: '📝', spreadsheet: '📗', file: '📄' };
-
-export const GeneratedFiles = ({ msg }: { msg: ChatMessage }) => {
-    const { t } = useTranslation();
-    return (
-        <div className="mt-3 flex flex-col gap-2" data-testid="generated-files">
-            {(msg.files as GeneratedFile[]).map((f: GeneratedFile, i: number) => {
-                const url = resolveUrl(f.url);
-                const kind = fileKind(f);
-                const meta = [
-                    f.slideCount ? t('chat.files.slides', '{count} slides', { count: f.slideCount }) : null,
-                    fileSize(f.size as number) || null,
-                    f.path || null,
-                ].filter(Boolean).join(' · ');
-                return (
-                    <div key={i} className="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-[var(--border-subtle)] max-w-md bg-[var(--bg-tertiary)]">
-                        <div className="w-9 h-9 rounded-lg flex items-center justify-center text-base shrink-0 bg-[var(--bg-secondary)]" aria-hidden="true" data-file-kind={kind}>
-                            {FILE_KIND_ICON[kind]}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                            <div className="text-sm font-medium truncate" title={f.name}>{f.name || t('chat.files.file', 'File')}</div>
-                            {meta && <div className="text-[11px] text-[var(--text-secondary)] truncate">{meta}</div>}
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                            {f.documentId && (
-                                <button type="button" onClick={() => openLibraryDocument(f.documentId as string)} className="px-2.5 py-1 rounded-lg text-xs font-medium text-white [background:var(--accent-primary,#123a5e)]" data-testid="generated-file-open">
-                                    {t('chat.files.open', 'Open')}
-                                </button>
-                            )}
-                            {f.webUrl && (
-                                <a href={f.webUrl} target="_blank" rel="noopener noreferrer" className="px-2.5 py-1 rounded-lg text-xs font-medium text-white [background:var(--accent-primary,#123a5e)]">
-                                    {t('chat.files.open_nextcloud', 'Open in Nextcloud Office')}
-                                </a>
-                            )}
-                            {url && (
-                                <a href={url} download={f.name || true} className="px-2.5 py-1 rounded-lg text-xs font-medium border border-[var(--border-subtle)] hover:bg-[var(--bg-secondary)]">
-                                    {t('chat.download', 'Download')}
-                                </a>
-                            )}
-                        </div>
-                    </div>
-                );
-            })}
-        </div>
-    );
-};

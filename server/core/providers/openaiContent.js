@@ -169,7 +169,24 @@ function _completionsPart(part, role) {
     return _drop(part, 'Chat Completions');
 }
 
-module.exports = { toResponsesPart, toCompletionsContent };
+/**
+ * What a request that continues a stored response sends: the last user message and everything after it (the tool
+ * results the model waits for), with the per-turn system block that sits right before that message (the time, the
+ * switches the person set for this message, what was remembered). The stored response only knows the block of the
+ * turn it was made in. The system prompt at index 0 stays out; the stored response holds it.
+ * @template {{ role?: string }} M
+ * @param {M[]} messages
+ * @returns {M[]}
+ */
+function chainedTail(messages) {
+    const lastUserIdx = messages.map(m => m.role).lastIndexOf('user');
+    if (lastUserIdx < 0) return messages;
+    let from = lastUserIdx;
+    while (from > 1 && messages[from - 1]?.role === 'system') from -= 1;
+    return messages.slice(from);
+}
+
+module.exports = { toResponsesPart, toCompletionsContent, chainedTail };
 
 /**
  * A content part in any of the shapes a history can carry (OpenAI Chat,

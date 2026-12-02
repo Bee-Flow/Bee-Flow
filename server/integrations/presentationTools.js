@@ -32,13 +32,14 @@ const crypto = require('crypto');
 const { DECK_INPUT_PROPERTIES } = require('../core/documents/deckModel');
 const { DECK_THEME_INPUT_SCHEMA } = require('../core/documents/deckThemeOptions');
 const log = require('../telemetry/log');
+const { deckBuildSummary } = require('./presentationSummary.mts');
 
 const PRESENTATION_TOOLS = [
     {
         type: 'function',
         function: {
             name: 'create_presentation',
-            description: 'Build a REAL PowerPoint deck (.pptx) in the organisation\'s house style — it opens in PowerPoint, Keynote, LibreOffice and Nextcloud Office. Use it whenever the user wants "a presentation", "slides", "a deck", "a pitch". Give the content as `slides` (structured, preferred: 3–6 bullets per slide plus speaker notes) or as `markdown` (an outline: "# " title once, "## " per slide, "- " bullets). THE COVER SLIDE IS MADE FROM `title` AND `subtitle`: never put a title slide in `slides`; the deck has slides.length + 1 slides, so "4 slides with a title slide" is `title` + 3 entries. Returns { downloadUrl, filename, slideCount }: check slideCount against what was asked; a second call with the same title replaces the first deck. A chat shows the deck as a card with Open and Download by itself. WHEN THE USER WANTS THE DECK IN NEXTCLOUD (names Nextcloud or a folder like /Presentations): pass `nextcloudPath` — the deck is saved THERE (parent folders are created; do not create them yourself) and the result has `webUrl` to give as "Open in Nextcloud Office". IN ONEDRIVE: pass `oneDrivePath`; the result then has `onedrive.webUrl` to give as "Open in OneDrive". If the user did not say where they want it, never ask first: build the download, and say in one short sentence that you can also save it to OneDrive or Nextcloud when you have those tools. Do NOT call create_presentation without nextcloudPath and then look for the file in Nextcloud. Images: only a Bee Flow storage URL (e.g. the imageUrl from generate_image) or a data: URL can be placed on a slide; remote pictures are not fetched. Cards: `cards` ({title, text, icon?} × 2–6; icons are Lucide names such as shield, users, workflow, chart-line, lock, cloud-off, rocket). Visuals: a slide may carry a `chart` (bar/column/line/area/pie/donut from labels + series, or rows), `stats` (up to four KPI tiles), `steps` (a timeline) or `style:"accent"` for an emphasis slide; `theme` sets the look (preset, colours, font, logo, footer) only when the user asks for another brand.',
+            description: 'Build a REAL PowerPoint deck (.pptx) in the organisation\'s house style — it opens in PowerPoint, Keynote, LibreOffice and Nextcloud Office. Use it whenever the user wants "a presentation", "slides", "a deck", "a pitch". Give the content as `slides` (structured, preferred: 3–6 bullets per slide plus speaker notes) or as `markdown` (an outline: "# " title once, "## " per slide, "- " bullets). THE COVER SLIDE IS MADE FROM `title` AND `subtitle`: never put a title slide in `slides`; the deck has slides.length + 1 slides, so "4 slides with a title slide" is `title` + 3 entries. SPEAKER NOTES: the `notes` of every slide, and the notes of the cover in `coverNotes`; when the user asks for notes, give them for every slide, the cover included. Returns { downloadUrl, filename, slideCount } and a message that says which slides have notes and which look was used: check both against what was asked; a second call with the same title replaces the first deck. A chat shows the deck as a card with Open and Download by itself. WHEN THE USER WANTS THE DECK IN NEXTCLOUD (names Nextcloud or a folder like /Presentations): pass `nextcloudPath` — the deck is saved THERE (parent folders are created; do not create them yourself) and the result has `webUrl` to give as "Open in Nextcloud Office". IN ONEDRIVE: pass `oneDrivePath`; the result then has `onedrive.webUrl` to give as "Open in OneDrive". If the user did not say where they want it, never ask first: build the download, and say in one short sentence that you can also save it to OneDrive or Nextcloud when you have those tools. Do NOT call create_presentation without nextcloudPath and then look for the file in Nextcloud. Images: only a Bee Flow storage URL (e.g. the imageUrl from generate_image) or a data: URL can be placed on a slide; remote pictures are not fetched. Cards: `cards` ({title, text, icon?} × 2–6; icons are Lucide names such as shield, users, workflow, chart-line, lock, cloud-off, rocket). Visuals: a slide may carry a `chart` (bar/column/line/area/pie/donut from labels + series, or rows), `stats` (up to four KPI tiles), `steps` (a timeline) or `style:"accent"` for an emphasis slide; `theme` sets the look (preset, colours, font, logo, footer) only when the user asks for another brand. Without a request the deck takes the organisation\'s house style (its template deck when it set one), else a neutral theme.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -46,7 +47,7 @@ const PRESENTATION_TOOLS = [
                     fileName: { type: 'string', description: 'Optional file name, e.g. "q3-review.pptx". Derived from the title when omitted.' },
                     nextcloudPath: { type: 'string', description: 'Save into the user\'s Nextcloud at this path — a folder ("/Presentations") or a file path ("/Presentations/q3-review.pptx"). Use it whenever the user mentions Nextcloud or a folder.' },
                     oneDrivePath: { type: 'string', description: 'Also save into the user\'s own OneDrive at this path — a folder ("/Presentations") or a file path. Only when the user asked for OneDrive.' },
-                    templatePath: { type: 'string', description: 'With nextcloudPath: a .pptx in Nextcloud whose first two slides carry a design (a conference or client template) — the deck is built on its backgrounds and logo.' },
+                    templatePath: { type: 'string', description: 'With nextcloudPath: a .pptx in Nextcloud whose first two slides carry a design (a conference or client template) — the deck is built on its backgrounds and logo. ONLY when the user names that template deck; never pick one yourself because it is in a folder.' },
                     houseStyle: { type: 'boolean', description: "Defaults to TRUE — the organisation's colours, font, logo and footer. Pass false ONLY when the user explicitly asks for another brand or an unbranded deck." },
                     saveToLibrary: { type: 'boolean', description: 'Defaults to TRUE: the deck is also kept in Studio → Documents as an editable presentation the user can open in Bee Flow (the result has documentUrl). Pass false only when the user asks for a throwaway file.' },
                     theme: DECK_THEME_INPUT_SCHEMA,
@@ -118,7 +119,7 @@ const sameWords = (/** @type {unknown} */ a, /** @type {unknown} */ b) => String
  * and its line becomes the subtitle when the deck has none.
  * @param {Record<string, unknown>[]} slides
  * @param {string} title
- * @returns {{ slides: Record<string, unknown>[], subtitle: string | null } | null}
+ * @returns {{ slides: Record<string, unknown>[], subtitle: string | null, coverNotes: string | null } | null}
  */
 function withoutRepeatedCover(slides, title) {
     const first = slides[0];
@@ -126,11 +127,13 @@ function withoutRepeatedCover(slides, title) {
     const bullets = Array.isArray(first.bullets) ? first.bullets : [];
     if (bullets.length > 1 || VISUAL_KEYS.some((k) => first[k])) return null;
     const line = bullets.length === 1 ? String(bullets[0]).trim() : (typeof first.body === 'string' ? first.body.trim() : '');
-    return { slides: slides.slice(1), subtitle: line ? line.slice(0, 200) : null };
+    // Its speaker notes are the cover's.
+    const notes = typeof first.notes === 'string' && first.notes.trim() ? first.notes.trim() : null;
+    return { slides: slides.slice(1), subtitle: line ? line.slice(0, 200) : null, coverNotes: notes };
 }
 
 /**
- * @param {{ slides?: object[], markdown?: string, title?: string, subtitle?: string, houseStyle?: boolean, theme?: object|null, fileName?: string, saveToLibrary?: boolean, oneDrivePath?: string }} args   tool arguments
+ * @param {{ slides?: object[], markdown?: string, title?: string, subtitle?: string, coverNotes?: string, houseStyle?: boolean, theme?: object|null, fileName?: string, saveToLibrary?: boolean, oneDrivePath?: string }} args   tool arguments
  * @param {{ userId?: string, orgId?: string|null, session?: Express.Session, provider?: string }} ctx
  */
 async function executePresentationTool(args = {}, ctx = {}) {
@@ -144,7 +147,7 @@ async function executePresentationTool(args = {}, ctx = {}) {
     }
     const title = typeof args.title === 'string' ? args.title.trim().slice(0, 200) : '';
     const cover = hasSlides ? withoutRepeatedCover(/** @type {Record<string, unknown>[]} */ (args.slides), title) : null;
-    if (cover) args = { ...args, slides: cover.slides, subtitle: args.subtitle || cover.subtitle || undefined };
+    if (cover) args = { ...args, slides: cover.slides, subtitle: args.subtitle || cover.subtitle || undefined, coverNotes: args.coverNotes || cover.coverNotes || undefined };
 
     const storageStore = require('../stores/storageStore');
     if (typeof storageStore.isAvailable === 'function' && !storageStore.isAvailable()) {
@@ -165,7 +168,7 @@ async function executePresentationTool(args = {}, ctx = {}) {
     let out;
     try {
         out = await renderPresentation({
-            deck: hasSlides ? { title, subtitle: args.subtitle, slides: args.slides } : { title, subtitle: args.subtitle, markdown: args.markdown },
+            deck: { title, subtitle: args.subtitle, coverNotes: args.coverNotes, ...(hasSlides ? { slides: args.slides } : { markdown: args.markdown }) },
             title,
             orgId: ctx.orgId || null,
             houseStyle: args.houseStyle !== false,
@@ -206,7 +209,7 @@ async function executePresentationTool(args = {}, ctx = {}) {
         ...(onedrive ? { onedrive } : {}),
         // The card the chat shows under the reply, whatever the model writes.
         file: { kind: 'presentation', name: filename, mimeType: out.contentType, size: out.buffer.length, slideCount: out.slideCount, url: downloadUrl, source: 'create_presentation', ...(kept ? { documentId: kept.documentId, documentUrl: kept.url } : {}) },
-        message: `Presentation "${title || filename}" built with ${out.slideCount} slides (the cover and ${out.slideCount - 1} more).${kept ? ' It is also in Studio → Documents.' : ''} A chat shows it as a card with ${kept ? 'Open and ' : ''}Download, so write no link there; elsewhere give ${kept ? `[${kept.name}](${kept.url}) (the slides in Bee Flow) and ` : ''}the download link [${filename}](${downloadUrl}).${warn}${onedriveNote(onedrive)}`,
+        message: `Presentation "${title || filename}" built: ${deckBuildSummary(out)}${kept ? ' It is also in Studio → Documents.' : ''} A chat shows it as a card with ${kept ? 'Open and ' : ''}Download, so write no link there; elsewhere give ${kept ? `[${kept.name}](${kept.url}) (the slides in Bee Flow) and ` : ''}the download link [${filename}](${downloadUrl}).${warn}${onedriveNote(onedrive)}`,
     };
 }
 

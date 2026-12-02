@@ -221,7 +221,8 @@ test('buildPresentation — the neutral theme when none is given, colours normal
     assert.strictEqual(t.text, '1A1D21', 'an unreadable ink is replaced by a readable one');
     assert.strictEqual(t.titleStyle, 'band', 'a bare palette resolves to the default preset');
     assert.strictEqual(office._internal.pptxHex('#123a5e', 'X'), '123A5E');
-    assert.strictEqual(office._internal.footerLineFor({ footerText: '', brandName: 'Bee' }, null), 'Bee');
+    assert.strictEqual(office._internal.footerLineFor({ footerText: '', brandName: 'Bee' }, null), '', 'the company name never stands in for a footer text');
+    assert.strictEqual(office._internal.footerLineFor({ footerText: 'Vertrouwelijk', brandName: 'Bee' }, { footerLine: 'Made with AI' }), 'Vertrouwelijk  ·  Made with AI');
     const out = await office.buildPresentation({ deck: sampleDeck() });
     const layout = await layoutNamed(await JSZip.loadAsync(out.buffer), 'BF_CONTENT');
     assert.match(layout, /123A5E/);
@@ -358,4 +359,14 @@ test('buildPresentation — a gap in a chart stays a gap (no zero, dispBlanksAs 
     assert.match(line, /<c:pt idx="1"><c:v><\/c:v><\/c:pt>/, 'the missing value is empty, not 0');
     const pie = await zip.file(charts[1]).async('string');
     assert.doesNotMatch(pie, /<c:v>-2<\/c:v>/);
+});
+
+test('buildPresentation — a table column of numbers written as text ("25.000", "94%", "€ 8,40") is right-aligned, header included, as on the PDF deck', async () => {
+    const { normalizeDeck } = require('../deckModel');
+    const deck = normalizeDeck({ title: 'T', slides: [{ title: 'KPI', table: { columns: ['KPI', 'Q3'], rows: [['Zendingen', '25.000'], ['Op tijd', '94%'], ['Kosten', '€ 8,40']] } }] });
+    const out = await office.buildPresentation({ deck });
+    const xml = await (await JSZip.loadAsync(out.buffer)).file('ppt/slides/slide2.xml').async('string');
+    const cells = [...xml.matchAll(/<a:tc>[\s\S]*?<\/a:tc>/g)].map((m) => m[0]);
+    const align = (text) => { const c = cells.find((x) => x.includes(`>${text}<`)); return c && /algn="r"/.test(c) ? 'r' : 'l'; };
+    assert.deepStrictEqual(['KPI', 'Q3', 'Zendingen', '25.000', '94%', '€ 8,40'].map(align), ['l', 'r', 'l', 'r', 'r', 'r']);
 });

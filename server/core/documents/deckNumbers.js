@@ -109,6 +109,19 @@ function isNumeric(value) {
 }
 
 /**
+ * Which columns of a slide table hold numbers: every filled cell reads as one.
+ * Both renderers right-align those columns, header included, and only those.
+ * @param {{ columns: unknown[], rows: unknown[][] }} table
+ * @returns {boolean[]}
+ */
+function numericColumns(table) {
+    return table.columns.map((_, i) => {
+        const cells = table.rows.map((r) => r[i]).filter((v) => v !== null && v !== undefined && String(v).trim() !== '');
+        return cells.length > 0 && cells.every(isNumeric);
+    });
+}
+
+/**
  * @param {string} text
  */
 function splitList(text) {
@@ -150,4 +163,4 @@ function splitCells(text, { numbers = false, expected = null } = {}) {
     return cells;
 }
 
-module.exports = { NUMBER_SUFFIX, parseNumber, decimalComma, isNumeric, splitList, splitCells };
+module.exports = { NUMBER_SUFFIX, parseNumber, decimalComma, isNumeric, numericColumns, splitList, splitCells };

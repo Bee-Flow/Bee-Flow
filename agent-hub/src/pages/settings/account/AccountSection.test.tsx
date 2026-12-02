@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeFakeApi } from '@/components/projects/workspace/workspaceTestApi';
@@ -10,13 +10,16 @@ import AccountSection from './AccountSection';
 // behaviour is pinned by SecuritySection.test.tsx.
 const MEMBER = { displayName: 'Lid Testkantoor', email: 'lid@testkantoor.test', orgRole: 'member' };
 
-beforeEach(() => {
+function serve(userSettings?: Record<string, unknown>) {
     const api = makeFakeApi({
         'GET /api/languages/user/locales': [{ code: 'en', name: 'English' }, { code: 'nl', name: 'Nederlands' }],
         'GET /auth/mfa/status': { enabled: false, hasPassword: true },
+        ...(userSettings ? { 'GET /ai/user-settings': userSettings } : {}),
     });
     vi.stubGlobal('fetch', vi.fn(api.fetchImpl));
-});
+    return api;
+}
+beforeEach(() => { serve(); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('AccountSection', () => {
@@ -40,5 +43,22 @@ describe('AccountSection', () => {
         renderWithClient(<AccountSection user={MEMBER} onLogout={onLogout} />);
         await userEvent.setup().click(screen.getByRole('button', { name: 'Sign out' }));
         expect(onLogout).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers a generated avatar where the chat offers image generation, and not otherwise', async () => {
+        serve({ hasImageGen: true, orgEnabledIntegrations: ['image-gen'] });
+        const ui = userEvent.setup();
+        const first = renderWithClient(<AccountSection user={MEMBER} />);
+        await ui.click(screen.getByRole('button', { name: 'Avatar' }));
+        expect(await screen.findByRole('button', { name: '✨ Generate with AI' })).toBeInTheDocument();
+        first.unmount();
+
+        const api = serve({ hasImageGen: true, orgEnabledIntegrations: ['agent-search'] });
+        renderWithClient(<AccountSection user={MEMBER} />);
+        await waitFor(() => expect(api.callsTo('GET', '/ai/user-settings')).toHaveLength(1));
+        await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+        await ui.click(screen.getByRole('button', { name: 'Avatar' }));
+        await screen.findByPlaceholderText('Paste any emoji…');
+        expect(screen.queryByRole('button', { name: '✨ Generate with AI' })).toBeNull();
     });
 });
