@@ -28,6 +28,8 @@ export interface GeneratedFile {
     check?: PdfCheck;
     /** A changed copy of a file the person gave the chat: its version and what it was made from. */
     officeOf?: { name?: string; version?: number; derivedFrom?: { name?: string; version?: number }; storageKey?: string; changed?: unknown };
+    /** The tool that made the card; `show_file` only opened a version beside the chat and draws no card. */
+    source?: string;
 }
 
 export const fileSize = (n: number) => (Number(n) > 0 ? (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`) : '');

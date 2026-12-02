@@ -23,10 +23,14 @@ function FileCardFor({ group, newest, loadDeckHtml }: { group: FileCardGroup; ne
  * whether a newer version of the file exists. `loadDeckHtml`: where a deck's slides are read from (its preview
  * route when left out).
  */
-export const GeneratedFiles = ({ msg, allMessages, loadDeckHtml }: { msg: ChatMessage; allMessages?: readonly unknown[]; loadDeckHtml?: LoadDeckHtml }) => (
-    <div className="mt-3 flex flex-col gap-2" data-testid="generated-files">
-        {groupFileCards(msg.files as GeneratedFile[]).map((group) => (
-            <FileCardFor key={group.file.documentId || group.file.officeOf?.name || group.file.name || group.file.url} group={group} newest={newestVersionOf(group.file, allMessages)} loadDeckHtml={loadDeckHtml} />
-        ))}
-    </div>
-);
+export function GeneratedFiles({ msg, allMessages, loadDeckHtml }: { msg: ChatMessage; allMessages?: readonly unknown[]; loadDeckHtml?: LoadDeckHtml }) {
+    const groups = groupFileCards(msg.files as GeneratedFile[]);
+    if (!groups.length) return null;
+    return (
+        <div className="mt-3 flex flex-col gap-2" data-testid="generated-files">
+            {groups.map((group) => (
+                <FileCardFor key={group.file.documentId || group.file.officeOf?.name || group.file.name || group.file.url} group={group} newest={newestVersionOf(group.file, allMessages)} loadDeckHtml={loadDeckHtml} />
+            ))}
+        </div>
+    );
+}
