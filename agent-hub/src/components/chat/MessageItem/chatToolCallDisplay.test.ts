@@ -90,7 +90,16 @@ describe('resultFor', () => {
 describe('describeChatTool', () => {
     it('names the tool, shows the query, measures the duration', () => {
         const row = describeChatTool(entry('agent_search', { args: { query: 'bee flow' } }));
-        expect(row).toEqual({ title: 'Agent Search', detail: 'bee flow', status: 'done', error: null, durationMs: 840 });
+        expect(row).toEqual({ title: 'Searched the internet', detail: 'bee flow', status: 'done', error: null, durationMs: 840 });
+    });
+    it('a common step is a plain sentence, said as going on while it runs; another tool keeps its own name', () => {
+        const running = entry('create_word_document', { status: 'running', endTime: undefined, args: { title: 'Offerte' } });
+        expect(describeChatTool(running, { streaming: true }).title).toBe('Making a Word document');
+        expect(describeChatTool(running, { streaming: false }).title).toBe('Made a Word document');
+        expect(describeChatTool(entry('browse_web', { args: { url: 'https://example.test' } })).title).toBe('Opened a website');
+        const nl = (key: string, fallback?: unknown) => (key === 'chat_steps.did.excel' ? 'Een Excel-bestand gemaakt' : String(fallback));
+        expect(describeChatTool(entry('create_spreadsheet', {}), { t: nl as never }).title).toBe('Een Excel-bestand gemaakt');
+        expect(describeChatTool(entry('crm_lookup', {})).title).toBe('Crm Lookup');
     });
     it('a live row spins only while the stream is live; afterwards it is interrupted, never ticked', () => {
         const live = entry('file_read', { status: 'running', endTime: undefined });
