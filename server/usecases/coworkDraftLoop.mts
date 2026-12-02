@@ -263,7 +263,10 @@ function limited(signal: AbortSignal | null | undefined, maxMs: number): AbortSi
 export async function draftWithin(loop: LoopInput, callerSignal: AbortSignal | null | undefined, tooLong: { code: string; message: string }, deps: LoopDeps): Promise<LoopResult> {
     const signal = limited(callerSignal, deps.maxMs);
     try {
-        return await draftLoop({ ...loop, signal }, deps);
+        const done = await draftLoop({ ...loop, signal }, deps);
+        // Stopped while the last answer was on its way: what comes after the loop (storing the steps) does not happen.
+        callerSignal?.throwIfAborted();
+        return done;
     } catch (e) {
         if (signal.aborted && !callerSignal?.aborted) throw new HttpError(504, tooLong.code, tooLong.message);
         throw e;
