@@ -13,7 +13,7 @@ import { insertInOrder, WORKBOOK_ORDER } from './xmlOrder.mts';
 import { XlsxDraft } from './draft.mts';
 import { SharedStringsWriter } from './sharedStrings.mts';
 import { scanSheet, type ScanOptions, type SheetScan } from './sheetScan.mts';
-import { clearStaleResults } from './staleResults.mts';
+import { writeCachedResults } from './cachedResults.mts';
 import { StylesBook } from './styles.mts';
 import { findSheet, readWorkbook, type SheetEntry, type WorkbookInfo } from './workbook.mts';
 import { attributeValue, firstChild, setAttribute, walkXml } from '../xmlSpans.mts';
@@ -159,14 +159,17 @@ export class XlsxEditContext {
     }
 
     /**
-     * Pending shared strings written; when formulas have to be recalculated, the cached
-     * results the edit made stale removed (./staleResults.mts) and Excel told to recalculate.
+     * Pending shared strings written; when formulas have to be recalculated, the results the
+     * edit made stale written again where the product can compute them, removed elsewhere
+     * (./cachedResults.mts), and Excel told to recalculate. Returns the refs of the cells
+     * whose stored result changed.
      */
-    finish(): void {
+    finish(): string[] {
         this.#strings?.flush();
-        if (!this.recalc) return;
-        clearStaleResults(this.draft, this.workbook(), this.#changedSheets);
+        if (!this.recalc) return [];
+        const moved = writeCachedResults(this.draft, this.workbook(), this.#changedSheets);
         this.#markRecalc();
+        return moved;
     }
 
     /** calcChain removed (Excel rebuilds it) and fullCalcOnLoad set on calcPr. */

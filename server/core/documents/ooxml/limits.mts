@@ -20,6 +20,10 @@
  * The file panel (officeGridMaxRows):
  *   OFFICE_GRID_MAX_ROWS         200               rows of one page of an Excel sheet's grid
  *
+ * Formula results (officeFormulaEvalMaxCells):
+ *   OFFICE_FORMULA_EVAL_MAX_CELLS 200000          cells of one sheet up to which the product computes
+ *                                                  formula results (grid display, results stored by an edit)
+ *
  * The package guards (entries, unpacked bytes, bytes per part) are the shared
  * OFFICE_PACKAGE_* caps of core/documents/zipGuard.js.
  */
@@ -108,4 +112,9 @@ export function officeFormatLimits(): OfficeFormatLimits {
 /** Rows of one page of the file panel's Excel grid (xlsx.grid); 0 = the whole sheet at once. */
 export function officeGridMaxRows(): number {
     return envInt('OFFICE_GRID_MAX_ROWS', 200, { min: 0 });
+}
+
+/** Cells of one sheet up to which formula results are computed (0 = unlimited). */
+export function officeFormulaEvalMaxCells(): number {
+    return envInt('OFFICE_FORMULA_EVAL_MAX_CELLS', 200_000, { min: 0 });
 }
