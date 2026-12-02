@@ -18,7 +18,9 @@ _TIME_OF_DAY_RE = re.compile(r"^\s*\d{1,2}[:.]\d{2}(?::\d{2})?\s*$")
 # of any other shape beside the times ("8:30 of 06-12345678") keeps the span.
 # Dotted times count only when something other than a space joins them: "06.12
 # 10.20" may be a number in pairs, "06.12 - 10.20" is a range.
-_CLOCK_RE = re.compile(r"(?<![\d.:])(?:[01]?\d|2[0-4])([:.])[0-5]\d(?::[0-5]\d)?(?![\d:]|\.\d)")
+_CLOCK_RE = re.compile(
+    r"(?<![\d.:])(?:[01]?\d|2[0-4])([:.])[0-5]\d(?::[0-5]\d)?(?![\d:]|\.\d)"
+)
 _CLOCK_WORD_RE = re.compile(r"[^\W\d_]+")
 _CLOCK_WORDS = frozenset(
     "to till until and or from between am pm a m h hrs hours o clock"
@@ -43,5 +45,8 @@ def is_clock_times(word: str) -> bool:
     if any(w.lower() not in _CLOCK_WORDS for w in _CLOCK_WORD_RE.findall(rest)):
         return False
     if len(clocks) > 1 and any(m.group(1) == "." for m in clocks):
-        return all(word[a.end() : b.start()].strip() for a, b in zip(clocks, clocks[1:], strict=False))
+        return all(
+            word[a.end() : b.start()].strip()
+            for a, b in zip(clocks, clocks[1:], strict=False)
+        )
     return True

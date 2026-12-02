@@ -51,9 +51,16 @@ function isRich(body: string[]): boolean {
     return false;
 }
 
+/** A slide heading without its one or two leading '#' and the space after them (plain string work: no regex on the text). */
+function withoutHashes(head: string): string {
+    let i = 0;
+    while (i < 2 && head[i] === '#') i += 1;
+    return i ? head.slice(i).trimStart() : head;
+}
+
 function blockOf(head: string, body: string[]): Block {
     const rich = isRich(body);
-    const heading = RULE.test(head) ? '' : head.replace(/^#{1,2}\s*/, '');
+    const heading = RULE.test(head) ? '' : withoutHashes(head);
     return { head, body, title: heading, rich, points: rich ? [] : body.map(pointOf).filter((p): p is OutlinePoint => !!p) };
 }
 
