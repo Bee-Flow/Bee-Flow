@@ -252,7 +252,7 @@ async function readDocument(args, ctx, userId) {
  */
 async function writePage({ existing, updates, args, ctx, userId, documentId }) {
     delete updates.css;
-    if (Object.keys(updates).length === 0) return { error: 'A page has no stylesheet — pass bodyHtml.' };
+    if (Object.keys(updates).length === 0) return { error: 'A page has no stylesheet to change.', hint: 'Pass bodyHtml.' };
     const live = await documentFeed.liveCollabFor(existing);
     // Not the AI's own private page: the body becomes suggestions.
     if (mustSuggest(existing, ctx, live)) {
@@ -308,7 +308,7 @@ async function writeDocument(args, ctx, userId) {
     const deck = existing.docType === 'presentation';
     const updates = writeUpdates(args, deck);
     if (Object.keys(updates).length === 0) {
-        return { error: deck ? 'Nothing to write — pass bodyHtml (the slide outline). A presentation has no css.' : 'Nothing to write — pass bodyHtml, css, or both.' };
+        return { error: 'Nothing to write.', hint: deck ? 'Pass bodyHtml (the slide outline). A presentation has no css.' : 'Pass bodyHtml, css, or both.' };
     }
     if (existing.docType === 'page') {
         const pageOut = await writePage({ existing, updates, args, ctx, userId, documentId });
@@ -332,7 +332,7 @@ async function writeDocument(args, ctx, userId) {
 function editRefusal(doc, slot, args) {
     if (readOnlyFor(doc)) return READ_ONLY;
     if (doc.docType === 'spreadsheet') return sheetTools().SHEET_EDIT_REFUSAL;
-    if (slot === 'css' && doc.docType === 'presentation') return { error: 'A presentation has no stylesheet — edit slot "body" (the slide outline); its look is settings.deck.' };
+    if (slot === 'css' && doc.docType === 'presentation') return { error: 'A presentation has no stylesheet.', hint: 'Edit slot "body" (the slide outline); its look is settings.deck.' };
     if (doc.versionId && !args.expectedVersionId) return NEEDS_VERSION;
     return null;
 }

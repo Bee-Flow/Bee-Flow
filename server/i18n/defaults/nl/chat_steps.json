@@ -33,6 +33,8 @@
     "chat_steps.doing.search": "Op internet zoeken",
     "chat_steps.doing.slides": "Een presentatie maken",
     "chat_steps.doing.word": "Een Word-document maken",
+    "chat_steps.failed_line": "Deze stap is niet gelukt",
+    "chat_steps.nothing_found": "Niets gevonden",
     "chat_steps.technical": "Technische details",
     "chat_steps.title": "Genomen stappen"
   },

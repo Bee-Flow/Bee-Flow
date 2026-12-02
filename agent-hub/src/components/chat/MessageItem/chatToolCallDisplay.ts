@@ -239,6 +239,28 @@ export function errorOf(result: unknown, preview?: unknown) {
     return null;
 }
 
+/** A result that says a search ran and found nothing: that is an answer, not a failure. */
+export function foundNothing(result: unknown, preview?: unknown): boolean {
+    if (isPlainObject(result)) return result.noResults === true || /^Search returned 0 results/i.test(str(result.error) || '');
+    const text = str(result) || str(preview);
+    return !!text && (/^\s*\{\s*"error"\s*:\s*"Search returned 0 results/.test(text) || /"noResults"\s*:\s*true/.test(text));
+}
+
+/** Words that mark a sentence as advice to the model rather than a statement of what happened. */
+const MODEL_ADVICE = /\b(do not|don't|pass|try:|retry|you (should|must|can)|instead)\b/i;
+
+/**
+ * The part of an error a member may read: the first sentence, when it only says what happened. Results stored
+ * before the advice moved to its own field still carry it behind the first sentence or a dash; a first sentence
+ * that is itself advice yields null, and the caller says it in its own plain words.
+ */
+export function memberSafeError(error: string | null): string | null {
+    if (!error) return null;
+    const first = error.split(/\s[—–-]\s|(?<=[.!?])\s+/)[0].trim();
+    if (!first || MODEL_ADVICE.test(first) || first.startsWith('[') || first.length > 160) return null;
+    return first;
+}
+
 /**
  * The full result for the i-th history entry, when the message still has it.
  * `toolResults` is a flat list in call order with the tool's name on each
@@ -277,11 +299,16 @@ export function describeChatTool(entry: ToolEntry | null | undefined, { t = null
     const durationMs = (Number.isFinite(entry?.startTime) && Number.isFinite(entry?.endTime))
         ? (entry as ToolTimes).endTime - (entry as ToolTimes).startTime
         : null;
-    const error = entry?.status === 'done' ? errorOf(result, entry?.resultPreview) : null;
-    let status: 'running' | 'interrupted' | 'failed' | 'done';
+    const done = entry?.status === 'done';
+    const nothing = done && foundNothing(result, entry?.resultPreview);
+    const rawError = done && !nothing ? errorOf(result, entry?.resultPreview) : null;
+    const error = rawError ? (memberSafeError(rawError) || (t ? t('chat_steps.failed_line', 'This step did not work') : 'This step did not work')) : null;
+    let status: 'running' | 'interrupted' | 'failed' | 'empty' | 'done';
     if (entry?.status === 'running') status = streaming ? 'running' : 'interrupted';
+    else if (nothing) status = 'empty';
     else status = error ? 'failed' : 'done';
-    return { title, detail, status, error, durationMs };
+    const outcome = status === 'empty' ? (t ? t('chat_steps.nothing_found', 'Nothing found') : 'Nothing found') : null;
+    return { title, detail, status, error, outcome, durationMs };
 }
 
 /**
@@ -307,6 +334,7 @@ function withoutUnderscoreKeys(value: Record<string, unknown>) {
 
 function modelFacing(result: NonNullable<unknown>): NonNullable<unknown> {
     if (!isPlainObject(result)) return result;
-    const kept = withoutUnderscoreKeys(result);
+    // `hint` is the guidance a tool gives the model; the person never reads it, not even here.
+    const kept = Object.fromEntries(Object.entries(withoutUnderscoreKeys(result)).filter(([k]) => k !== 'hint'));
     return Object.keys(kept).length > 0 ? kept : result;
 }

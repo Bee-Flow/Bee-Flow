@@ -173,7 +173,7 @@ interface StatusGlyphProps {
 function StatusGlyph({ status }: StatusGlyphProps) {
     if (status === 'running') return <Loader2 size={12} className="flex-shrink-0 animate-spin motion-reduce:animate-none text-[var(--accent-primary)]" />;
     if (status === 'failed') return <TriangleAlert size={12} className="flex-shrink-0 [color:var(--warning)]" />;
-    if (status === 'interrupted') return <Minus size={12} className="flex-shrink-0 text-[var(--text-tertiary)]" />;
+    if (status === 'interrupted' || status === 'empty') return <Minus size={12} className="flex-shrink-0 text-[var(--text-tertiary)]" />;
     return <Check size={12} className="flex-shrink-0 text-emerald-500" />;
 }
 
@@ -215,6 +215,7 @@ function ActivityRow({ row, entry, result, t }: ActivityRowProps) {
                     {row.detail && (
                         <span className="min-w-0 truncate text-[var(--ui-text-subtle)]" title={row.detail}>{row.detail}</span>
                     )}
+                    {row.outcome && <span className="whitespace-nowrap text-[var(--ui-text-subtle)]">{row.outcome}</span>}
                 </span>
                 <DurationPill ms={row.durationMs} />
                 <StatusGlyph status={row.status} />

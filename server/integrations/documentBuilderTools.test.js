@@ -374,7 +374,7 @@ test('a presentation: create explains the outline (no css), read returns it as `
     const viaOutline = await executeDocumentTool('document_write', { documentId: created.documentId, outline: '# Kick-off\n\n## Goals\n- b', expectedVersionId: read.versionId }, CTX);
     assert.deepStrictEqual(viaOutline.wrote, ['bodyHtml']);
     const nothing = await executeDocumentTool('document_write', { documentId: created.documentId, css: 'x', expectedVersionId: read.versionId }, CTX);
-    assert.match(nothing.error, /no css/);
+    assert.match(nothing.hint, /no css/);
 
     const refused = await executeDocumentTool('document_edit', { documentId: created.documentId, slot: 'css', find_text: 'a', replace_text: 'b', expectedVersionId: read.versionId }, CTX);
     assert.match(refused.error, /no stylesheet/);
@@ -644,4 +644,12 @@ test('a missing version id names every result that carries one, not only documen
     const def = (name) => DOCUMENT_TOOLS.find((t) => t.function.name === name).function;
     assert.match(def('document_write').parameters.properties.expectedVersionId.description, /document_write or document_edit/);
     assert.doesNotMatch(def('document_edit').description, /document_read` FIRST/);
+});
+
+test('a write with nothing to write says what happened in `error` and keeps the advice in `hint`', async () => {
+    resetStore();
+    const { documentId } = await executeDocumentTool('create_document', { name: 'X' }, CTX);
+    const out = await executeDocumentTool('document_write', { documentId }, CTX);
+    assert.doesNotMatch(out.error, /bodyHtml/);
+    assert.match(out.hint, /bodyHtml/);
 });
