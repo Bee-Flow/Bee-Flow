@@ -21,6 +21,33 @@ test('the default prompt names the assistant Bee and says it is an AI assistant'
     assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /BeeFlow/);
 });
 
+test('the prompt carries the rules for complete, well finished answers', () => {
+    const rules = {
+        'answer first': 'the first sentence answers the question',
+        'tables only for comparisons': 'a table only for a real comparison',
+        'false premise': 'A question built on something untrue: correct it',
+        'wrong correction': 'say what their number would mean',
+        'no invented sources': 'Never invent a source or a quote',
+        'labelled alternative source': 'offer a close real source as a labelled alternative',
+        'safety questions': 'add the warning signs that need urgent help',
+        'one follow-up question': 'ask the one follow-up question that would change the advice',
+        'math only between dollars': 'LaTeX only between dollar signs',
+        'no bracket LaTeX': 'never in \\[ \\], \\( \\) or bare brackets',
+        'money calculation': 'give the formula, the filled-in numbers, then the result',
+        'file description from the result': 'Describe a built file only by what the tool result reports',
+        'signature placeholder': '"[your name]", "[je naam]"',
+        'no account or role as signature': 'never an account name, role, server or product name',
+        'no invented recipient': 'never inventions',
+    };
+    for (const [rule, text] of Object.entries(rules)) {
+        assert.ok(DEFAULT_SYSTEM_PROMPT.includes(text), rule);
+    }
+});
+
+test('files are still built at once, without asking first', () => {
+    assert.ok(DEFAULT_SYSTEM_PROMPT.includes('NEVER a question first'));
+});
+
 test('the rest of the prompt is still there', () => {
     for (const heading of ['## Core Principles', '## Formatting & Rich Output']) {
         assert.ok(DEFAULT_SYSTEM_PROMPT.includes(heading), heading);
