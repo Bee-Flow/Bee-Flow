@@ -1,7 +1,8 @@
 // How the chat's cards and chips reach the file panel beside the chat, and how the panel reaches the
 // composer, without props through every layer in between:
 //
-//   beeflow:open-file-side  { name, version? }   a card's or an attachment chip's Open; the chat shell
+//   beeflow:open-file-side  { name, version?, local? }  a card's or an attachment chip's Open (a file still in
+//                                                the composer brings its own bytes, `local`); the chat shell
 //                                                claims it (preventDefault) and opens the panel
 //   beeflow:composer-focus  { typed }            "Ask for a change", or typing while something is
 //                                                selected: the composer takes the cursor (and the key)
@@ -18,6 +19,8 @@ export interface OpenFileDetail {
     version?: number | null;
     /** The panel opens by itself because this version just arrived in the chat (its changes are outlined). */
     arrived?: number;
+    /** A file still in the composer, not sent yet: its own bytes, shown until the sent copy is there. */
+    local?: Blob;
 }
 
 /** Ask the chat shell to show a file beside the chat. True when something took it. */

@@ -55,6 +55,8 @@ export default function ConversationComposer({
                 placeholder={fileChips.length ? t('chat_file_viewer.placeholder', 'What should change?') : composerProps.placeholder}
                 onSendMessage={(text: string, attachments: ChatAttachment[]) => {
                     onSend(text, attachments);
+                    // A file shown beside the chat from the composer: from now on its sent copy.
+                    sideFile?.sent();
                     // Single-shot: what was picked goes with this message; the next one starts fresh.
                     if (attachedWebpageSelection) clearWebpageSelection();
                     if (fileItems.length) sideFile?.clearSelection();

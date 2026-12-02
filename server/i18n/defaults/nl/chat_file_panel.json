@@ -1,0 +1,12 @@
+{
+  "translations": {
+    "chat_file_panel.back_to_chat": "Terug naar de chat",
+    "chat_file_panel.download_version": "Versie {version} downloaden",
+    "chat_file_panel.downloading": "{name} wordt gedownload",
+    "chat_file_panel.downloading_version": "Versie {version} van {name} wordt gedownload",
+    "chat_file_panel.shortcut_hint": "{keys} wisselt tussen de chat en het bestand.",
+    "chat_file_panel.unsent": "Je ziet dit bestand hier zodra je bericht is verstuurd.",
+    "chat_file_panel.hint_more": "Klik iets aan in het bestand om een wijziging te vragen. Met Shift-klik kies je er meer."
+  },
+  "sameAsEnglish": []
+}

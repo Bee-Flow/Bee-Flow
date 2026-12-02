@@ -83,7 +83,7 @@ describe('SideFileView', () => {
         expect(within(bar).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Previous version', 'Next version', 'Close']);
         await userEvent.setup().click(within(bar).getByRole('button', { name: 'Previous version' }));
         expect(p.onStep).toHaveBeenCalledWith(1);
-        expect(screen.getByTestId('file-panel-hint')).toHaveTextContent('Select something in the file to ask for a change.');
+        expect(screen.getByTestId('file-panel-hint')).toHaveTextContent('Click something in the file to ask for a change. Shift-click adds more.');
     });
 
     it('draws every page with its layer; a click selects the object, Shift-click adds, empty space is the slide', async () => {
