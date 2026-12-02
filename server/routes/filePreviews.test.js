@@ -2,8 +2,9 @@
  * routes/filePreviews.mts — the file panel beside the chat: GET /api/file-previews (part=pdf|map) and
  * POST /api/file-previews/restore. Only keys under the caller's own prefix: a member of another
  * organisation asking for somebody else's file gets the same 404 as for a file that does not exist.
- * The renderer is injected (it answers ready, queued or unavailable); the hit map is the real worker
- * job run in process.
+ * The renderer is injected (each of its answers: ready, queued, rendering, busy, failed, unsupported,
+ * unavailable); the hit map is the real worker job run in process. The real renderer (the seam) is
+ * checked in core/documents/preview/previewSource.test.js.
  *
  * Run: cd server && node --test routes/filePreviews.test.js
  */
@@ -115,6 +116,25 @@ test('an Office file without a renderer: 503 renderer_unavailable; with one: 202
     const ready = await preview('users/ann/uploads/notes.docx', 'pdf');
     assert.equal(ready.status, 200);
     assert.equal(ready.text, PDF.toString());
+});
+
+test('every answer of the converter has its own: busy waits like queued, a refused file 422, too large or another format 415', async () => {
+    renderAnswer = { status: 'rendering', position: 0, retryAfterMs: 1000 };
+    const rendering = await preview('users/ann/uploads/Deck.pptx', 'pdf');
+    assert.deepEqual([rendering.status, rendering.body], [202, { status: 'rendering', position: 0, retryAfterMs: 1000 }]);
+    renderAnswer = { status: 'busy', retryAfterMs: 5000 };
+    const busy = await preview('users/ann/uploads/Deck.pptx', 'pdf');
+    assert.deepEqual([busy.status, busy.body], [202, { status: 'busy', position: null, retryAfterMs: 5000 }]);
+    renderAnswer = { status: 'failed', retryAfterMs: 90000 };
+    const failed = await preview('users/ann/uploads/Deck.pptx', 'pdf');
+    assert.equal(failed.status, 422);
+    assert.deepEqual(failed.body, { code: 'preview_failed', error: 'The preview could not be made.', retryAfterMs: 90000 });
+    renderAnswer = { status: 'unsupported', reason: 'too_large' };
+    const large = await preview('users/ann/uploads/Deck.pptx', 'pdf');
+    assert.deepEqual([large.status, large.body.code], [415, 'preview_too_large']);
+    renderAnswer = { status: 'unsupported', reason: 'format' };
+    const format = await preview('users/ann/uploads/Deck.pptx', 'pdf');
+    assert.deepEqual([format.status, format.body.code], [415, 'preview_unsupported']);
 });
 
 test('a picture or a query it does not take: 415 and 400', async () => {
