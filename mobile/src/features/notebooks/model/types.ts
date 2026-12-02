@@ -53,6 +53,8 @@ export interface Notebook {
     /** Where it is filed in the Documents library (a notebook is a document type). */
     folderId: string | null;
     categories: string[];
+    /** In the archive: it opens read-only until it is restored. */
+    archived: boolean;
     /** Who last changed the document, and when (null until someone does). */
     lastEditedBy: string | null;
     lastEditedAt: string | null;

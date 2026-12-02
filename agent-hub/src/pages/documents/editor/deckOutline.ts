@@ -51,6 +51,12 @@ function isRich(body: string[]): boolean {
     return false;
 }
 
+/** A horizontal rule (three or more of one of - * _), in plain string work: the same test as RULE, without a regex on the text. */
+function isRuleLine(line: string): boolean {
+    const text = line.trim();
+    return text.length >= 3 && ['-', '*', '_'].includes(text[0]) && [...text].every((c) => c === text[0]);
+}
+
 /** A slide heading without its one or two leading '#' and the space after them (plain string work: no regex on the text). */
 function withoutHashes(head: string): string {
     let i = 0;
@@ -60,7 +66,7 @@ function withoutHashes(head: string): string {
 
 function blockOf(head: string, body: string[]): Block {
     const rich = isRich(body);
-    const heading = RULE.test(head) ? '' : withoutHashes(head);
+    const heading = isRuleLine(head) ? '' : withoutHashes(head);
     return { head, body, title: heading, rich, points: rich ? [] : body.map(pointOf).filter((p): p is OutlinePoint => !!p) };
 }
 

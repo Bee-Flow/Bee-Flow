@@ -42,6 +42,7 @@ const notebook = (over: Partial<Notebook> = {}): Notebook => ({
     sourceCount: 0,
     folderId: null,
     categories: [],
+    archived: false,
     lastEditedBy: null,
     lastEditedAt: null,
     createdAt: null,
