@@ -215,6 +215,14 @@ describe('looking into and changing a file the person gave the chat', () => {
         const picture = { file: { name: 'Historie.pptx' }, operations: [{ op: 'set_background', image: 'asset:img_1' }] };
         expect(describeChatTool(entry('office_edit', { args: picture })).title).toBe('Put a picture in Historie.pptx');
         expect(describeChatTool(entry('office_edit', { args: { file: { name: 'Historie.pptx' }, operations: [{ op: 'format_text' }, { op: 'set_shape_text' }] } })).title).toBe('Changed Historie.pptx');
+        const book = (ops: string[]) => ({ file: { name: 'Budget.xlsx' }, operations: ops.map((op) => ({ op })) });
+        expect(describeChatTool(entry('office_edit', { args: book(['set_cells']) })).title).toBe('Filled in cells in Budget.xlsx');
+        expect(describeChatTool(entry('office_edit', { status: 'running', args: book(['append_rows', 'append_column']) }), { streaming: true }).title).toBe('Adding rows to Budget.xlsx');
+        expect(describeChatTool(entry('office_edit', { args: book(['add_sheet', 'rename_sheet']) })).title).toBe('Updated the sheets of Budget.xlsx');
+        expect(describeChatTool(entry('office_edit', { args: book(['add_conditional_format']) })).title).toBe('Highlighted values in Budget.xlsx');
+        expect(describeChatTool(entry('office_edit', { args: book(['freeze_panes', 'autofit_columns', 'format_range']) })).title).toBe('Restyled Budget.xlsx');
+        expect(describeChatTool(entry('office_edit', { args: book(['insert_picture']) })).title).toBe('Put a picture in Budget.xlsx');
+        expect(describeChatTool(entry('office_edit', { args: book(['set_cells', 'format_range']) })).title).toBe('Changed Budget.xlsx');
     });
     it('a refusal shows as a failed step with its first sentence', () => {
         const row = describeChatTool(entry('office_edit', { args: { file: { name: 'a.docx' } } }), { result: { error: 'This file is digitally signed, and changing it removes the signature. Ask the person whether that is fine.' } });
