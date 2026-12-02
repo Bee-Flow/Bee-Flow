@@ -48,7 +48,8 @@ describe('mailbox retention fields', () => {
 
     it('offers no way to switch deletion off: a mailbox always has a retention (the server requires it)', () => {
         renderFields(connector(), [flatTable]);
-        expect(screen.queryByRole('checkbox')).toBeNull();
+        // The panel's one checkbox is the file import's switch; none of them turns deletion off.
+        expect(screen.getAllByRole('checkbox').map((c) => c.closest('label')?.textContent)).toEqual(['Import attached files into a table']);
     });
 
     it('saves a new number of days', async () => {

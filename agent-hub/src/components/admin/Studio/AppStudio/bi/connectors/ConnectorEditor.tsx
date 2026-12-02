@@ -5,7 +5,9 @@ import { INPUT, LABEL, availableFieldsOf, chainSuggestionsOf, connectorProblem, 
 import type { Connector, InspectResult, IntegrationCatalog } from './connectorModel';
 import { AppToolFields, RestFields } from './KindFields';
 import MailboxFields from './MailboxFields';
+import type { MailboxFieldsProps } from './MailboxFields';
 import type { HookAction } from './mailboxHook';
+import { useMailAccounts } from './mailboxAccounts';
 import TestPanel from './TestPanel';
 import useTranslation from '@/hooks/useTranslation';
 import Disclosure from '@/components/shared/Disclosure';
@@ -124,6 +126,11 @@ function RawFields({ connector, set, setOpt, disabled }: { connector: Connector;
  * action first → whose connection → should it fill a table → does it work →
  * the raw escape hatches.
  */
+/** The mailbox fields with the mail accounts this person may be shown (read only where a mailbox is edited). */
+function PersonMailboxFields(props: Omit<MailboxFieldsProps, 'mailAccounts'>) {
+    return <MailboxFields {...props} mailAccounts={useMailAccounts()} />;
+}
+
 export default function ConnectorEditor({ connector, onChange, disabled, appId, tables, onCreateTable, saved, onSave, catalog, actions }: ConnectorEditorProps) {
     const { t } = useTranslation();
     const { set, setOpt, patch } = connectorWriters(connector, onChange);
@@ -156,7 +163,7 @@ export default function ConnectorEditor({ connector, onChange, disabled, appId, 
             ) : null}
 
             {connector.kind === 'mailbox' ? (
-                <MailboxFields connector={connector} setOpt={setOpt} patch={patch} disabled={disabled} appId={appId} saved={saved} actions={actions} tables={tables} />
+                <PersonMailboxFields connector={connector} setOpt={setOpt} patch={patch} disabled={disabled} appId={appId} saved={saved} actions={actions} tables={tables} />
             ) : null}
 
             {connector.kind === 'rest' ? <RestFields connector={connector} setOpt={setOpt} patch={patch} disabled={disabled} /> : null}
