@@ -79,7 +79,7 @@ test('an Office file or PDF whose original was kept, earlier or in this message,
     const kept = turnWith();
     kept.resolvedHistory[0].attachments.push({ name: 'Budget.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', storageKey: 'users/me/uploads/b.xlsx', format: 'xlsx', extractedText: '[Spreadsheet]', read: { state: 'read' } });
     offerChatFiles(kept, 'me');
-    assert.deepStrictEqual(names(kept), ['web_search', 'read_file', 'view_image', 'office_inspect', 'office_edit']);
+    assert.deepStrictEqual(names(kept), ['web_search', 'read_file', 'view_image', 'office_inspect', 'office_edit', 'extract_file_images']);
     assert.match(kept.volatileMessage.content, /- Budget\.xlsx \(spreadsheet.*office_inspect and office_edit work on it\./);
 
     const attached = { ...turnWith(), attachments: [{ name: 'Offer.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }] };

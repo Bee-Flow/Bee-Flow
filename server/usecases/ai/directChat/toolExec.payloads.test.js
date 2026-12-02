@@ -60,7 +60,7 @@ test('dispatcher options: the full surface, timezone default, tier overrides', a
     assert.deepStrictEqual(Object.keys(opts), [
         'userId', 'session', 'userAuth', 'fixedParams', 'agentId', 'conversationId', 'orgId', 'send', 'incognito',
         'nanoBananaSettings', 'req', 'attachments', 'sessionSkills', 'activatedSessionSkillIds', 'completedSessionSkillIds',
-        'roundsInCurrentStep', 'timezone', 'onImageGenerated', 'onSkillsActivated', 'chatFiles', 'onViewImage',
+        'roundsInCurrentStep', 'timezone', 'onImageGenerated', 'onSkillsActivated', 'chatFiles', 'onViewImage', 'orgShield',
     ]);
     const { send, onImageGenerated, onSkillsActivated, ...plain } = opts;
     assert.deepStrictEqual(plain, {
@@ -70,6 +70,8 @@ test('dispatcher options: the full surface, timezone default, tier overrides', a
         roundsInCurrentStep: 4, timezone: 'Europe/Amsterdam',
         // read_file / view_image read the conversation's files from here (none in this context).
         chatFiles: [], onViewImage: null,
+        // view_file_pages covers what the turn's shield would replace (none resolved in this context).
+        orgShield: undefined,
     });
     assert.strictEqual(send, ctx.send);
     assert.strictEqual(onImageGenerated, ctx.onImageGenerated);

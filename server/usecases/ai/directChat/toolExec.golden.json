@@ -6859,7 +6859,21 @@
      "roundsInCurrentStep": 3,
      "timezone": "Europe/Amsterdam",
      "chatFiles": [],
-     "onViewImage": null
+     "onViewImage": null,
+     "orgShield": {
+      "enabled": true,
+      "privacyAction": "redact",
+      "toolPiiPolicy": {
+       "external": {
+        "blockCategories": []
+       },
+       "internal": {
+        "blockCategories": [
+         "Email"
+        ]
+       }
+      }
+     }
     }
    }
   ],
@@ -7016,7 +7030,21 @@
      "roundsInCurrentStep": 3,
      "timezone": "Europe/Amsterdam",
      "chatFiles": [],
-     "onViewImage": null
+     "onViewImage": null,
+     "orgShield": {
+      "enabled": true,
+      "privacyAction": "redact",
+      "toolPiiPolicy": {
+       "external": {
+        "blockCategories": []
+       },
+       "internal": {
+        "blockCategories": [
+         "Email"
+        ]
+       }
+      }
+     }
     }
    }
   ],

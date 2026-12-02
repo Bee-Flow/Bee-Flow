@@ -38,6 +38,11 @@ export function defaultOfficeRenderer(): OfficeRenderer {
     return UNAVAILABLE;
 }
 
+/** Whether a renderer can make a PDF of an Office file here (it is not the stand-in that answers `unavailable`). */
+export function canRenderOffice(renderer: OfficeRenderer = defaultOfficeRenderer()): boolean {
+    return renderer !== UNAVAILABLE;
+}
+
 /** Office formats a renderer may be asked for. */
 export const OFFICE_PREVIEW_FORMATS: ReadonlySet<string> = new Set(['docx', 'docm', 'xlsx', 'xlsm', 'pptx', 'pptm']);
 
