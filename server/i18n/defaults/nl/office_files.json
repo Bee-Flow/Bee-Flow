@@ -4,6 +4,10 @@
     "office_files.step_inspect_doing": "{name} bekijken",
     "office_files.step_edit_done": "{name} aangepast",
     "office_files.step_edit_doing": "{name} aanpassen",
+    "office_files.step_format_done": "Opmaak van {name} verbeterd",
+    "office_files.step_format_doing": "Opmaak van {name} verbeteren",
+    "office_files.step_picture_done": "Afbeelding in {name} gezet",
+    "office_files.step_picture_doing": "Afbeelding in {name} zetten",
     "office_files.a_file": "een bestand",
     "office_files.version_of": "Versie {version} van {name}",
     "office_files.made_from": "Gemaakt van {name} (versie {version})"
