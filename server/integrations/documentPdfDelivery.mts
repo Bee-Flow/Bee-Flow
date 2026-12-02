@@ -163,6 +163,24 @@ function modelCheckOf(made: Made): Result {
     return made.unreadable ? { check: { ok: false, summary: `${made.basedOn.name} could not be read again, so the facts were not checked.` } } : {};
 }
 
+/**
+ * The version of a PDF the chat delivers: the next after the deliveries of EARLIER turns. A PDF of
+ * the same name made earlier in this turn is replaced (its card too, by addGeneratedFile), so the new
+ * one takes its number and its place in the turn's files: the panel never shows "Version 2" of a
+ * file whose version 1 the person never got.
+ */
+function versionFor(ctx: PdfDeliveryCtx, name: string): number {
+    const wanted = name.toLowerCase();
+    const turn = ctx.officeFiles;
+    const sameTurn = turn ? turn.versions.filter((v) => v.name.toLowerCase() === wanted) : [];
+    if (turn && sameTurn.length) {
+        turn.versions = turn.versions.filter((v) => !sameTurn.includes(v));
+        return Math.min(...sameTurn.map((v) => (typeof v.version === 'number' ? v.version : 1)));
+    }
+    const known = filesOfTurn(ctx.chatFiles, ctx.officeFiles, ctx.userId);
+    return latestVersionOf(officeFilesOf(known, ctx.userId), name) + 1;
+}
+
 /** Hand a designed document (or a page) over as a PDF card. Never throws. */
 export async function deliverDocumentPdf(doc: PdfDocument, args: { fileName?: unknown }, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps = defaultPdfDeliveryDeps()): Promise<Result> {
     if (doc.docType === 'spreadsheet') return { error: 'A spreadsheet downloads as xlsx or csv, not as a PDF.' };
@@ -175,8 +193,8 @@ export async function deliverDocumentPdf(doc: PdfDocument, args: { fileName?: un
     const name = deps.fileName(args.fileName || doc.name, 'document');
     const storageKey = deps.storage.buildKey(ctx.userId, 'documents', `${deps.stamp()}_${name}`);
     await deps.storage.uploadFile(storageKey, made.buffer, PDF_MIME);
+    const version = versionFor(ctx, name);
     const known = filesOfTurn(ctx.chatFiles, ctx.officeFiles, ctx.userId);
-    const version = latestVersionOf(officeFilesOf(known, ctx.userId), name) + 1;
     const builtVersion = await deps.fingerprint(doc).catch(() => undefined);
     const file = cardOf(made, doc, { name, storageKey, url: deps.storage.buildProxyUrl(storageKey), version, ...(builtVersion ? { builtVersion } : {}) });
     rememberVersion(ctx.officeFiles, file, known, ctx.userId);
