@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
+import { withQueryClient } from '@/test/queryWrapper';
 import MailboxFileImportFields from './MailboxFileImportFields';
 import type { Connector } from './connectorModel';
 
@@ -44,30 +45,54 @@ describe('MailboxFileImportFields', () => {
     });
 
     it('previews the saved import and shows the rows, the skipped columns and a file it cannot read', async () => {
-        const calls = stubRecordingFetch(() => jsonResponse({
+        const calls = stubRecordingFetch((call) => (call.url.includes('/import-log') ? jsonResponse({ entries: [] }) : jsonResponse({
             ok: true, wouldImport: 2, alreadyImported: 1, notShown: 0,
             files: [
                 { file: 'orders.xlsx', totalRows: 2, rows: [{ article: 'A-100', quantity: 12 }], ignoredColumns: ['Remarks'], missingColumns: [] },
                 { file: 'fake.xlsx', problem: { code: 'not_what_it_claims', message: 'The file is not what its name says it is.' } },
             ],
-        }));
+        })));
         const connector = { ...base, fileImport: { tableId: 'tbl_orders' } } as Connector;
-        render(<MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" saved />);
+        render(withQueryClient(<MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" saved />));
         await userEvent.click(screen.getByRole('button', { name: 'Preview the import' }));
 
         expect(await screen.findByText('Files that would be imported: 2. Already imported: 1.')).toBeTruthy();
-        expect(calls[0].method).toBe('POST');
-        expect(calls[0].url).toContain('/api/studio-apps/app1/data/connectors/conn_1/import-preview');
+        const post = calls.find((c) => c.method === 'POST');
+        expect(post?.url).toContain('/api/studio-apps/app1/data/connectors/conn_1/import-preview');
         expect(screen.getByText('A-100')).toBeTruthy();
         expect(screen.getByText('Ignored columns: Remarks')).toBeTruthy();
         expect(screen.getByText('The file is not what its name says it is.')).toBeTruthy();
     });
 
     it('asks to save first when the preview finds no saved connector', async () => {
-        stubRecordingFetch(() => jsonResponse({ error: 'Connector not found' }, 404));
+        stubRecordingFetch((call) => (call.url.includes('/import-log') ? jsonResponse({ entries: [] }) : jsonResponse({ error: 'Connector not found' }, 404)));
         const connector = { ...base, fileImport: { tableId: 'tbl_orders' } } as Connector;
-        render(<MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" saved />);
+        render(withQueryClient(<MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" saved />));
         await userEvent.click(screen.getByRole('button', { name: 'Preview the import' }));
         expect((await screen.findByRole('alert')).textContent).toMatch(/Save your changes first/);
+    });
+
+    it('lists the recent files: imported ones with their rows, skipped ones with the reason, and says so when none came in', async () => {
+        const entries = [
+            { id: '2', file: 'prices.xlsx', outcome: 'skipped', rows: 0, code: 'header_missing', message: 'x', at: new Date().toISOString() },
+            { id: '1', file: 'orders.xlsx', outcome: 'imported', rows: 12, code: null, message: null, at: new Date().toISOString() },
+        ];
+        const connector = { ...base, fileImport: { tableId: 'tbl_orders' } } as Connector;
+        stubRecordingFetch(() => jsonResponse({ ok: true, entries }));
+        const { unmount } = render(withQueryClient(<MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" saved />));
+        expect(await screen.findByText('Skipped: no header row found')).toBeTruthy();
+        expect(screen.getByText('12 rows imported')).toBeTruthy();
+        expect(screen.getByText('prices.xlsx')).toBeTruthy();
+        unmount();
+
+        stubRecordingFetch(() => jsonResponse({ ok: true, entries: [] }));
+        render(withQueryClient(<MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" saved />));
+        expect(await screen.findByText('No file has come in yet.')).toBeTruthy();
+    });
+
+    it('shows no list before the connector is saved', () => {
+        const connector = { ...base, fileImport: { tableId: 'tbl_orders' } } as Connector;
+        render(withQueryClient(<MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" />));
+        expect(screen.queryByText('Recent files')).toBeNull();
     });
 });

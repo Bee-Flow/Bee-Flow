@@ -169,6 +169,7 @@ const FIXTURES = [
         },
         routes: [
             'GET /api/studio-apps/:id', 'GET /api/studio-apps/:id/data/connectors',
+            'GET /api/studio-apps/:id/data/connectors/:connectorId/import-log',
             'GET /api/studio-apps/:id/data/connectors/sync-status', 'GET /api/studio-apps/:id/documents',
             'GET /api/studio-apps/:id/documents/:docId', 'GET /api/studio-apps/:id/documents/:docId/versions',
             'GET /api/studio-apps/:id/large-datasets', 'GET /api/studio-apps/:id/large-datasets/:datasetId',

@@ -1,0 +1,163 @@
+{
+    "reworded": {
+        "learn.chat-voice-and-dictation.desc": {
+            "nl": "De microfoonknop zet wat je zegt om in tekst in het berichtenvak: je leest het na, verbetert het en drukt zelf op Enter.",
+            "was": [
+                "De microfoonknop dicteert in het vak; voice mode voert het gesprek hardop — twee knoppen, en twee verschillende reizen voor je stem."
+            ]
+        },
+        "learn.chat-voice-and-dictation.why.body": {
+            "nl": "Ruben van Van Dijk Groep is net weggelopen bij een klant in Apeldoorn. Alles wat ertoe doet zit nog in zijn hoofd: wat is afgesproken, welk profiel ze willen, wanneer de monteur kan komen. Over tien minuten op de snelweg is de helft weg.\n\nHij wil het niet met zijn duimen in een telefoon tikken. Hij wil het zeggen.\n\nBee Flow heeft daar een knop voor: de **microfoonknop** naast het berichtenvak. Je spreekt, de woorden komen als tekst in het vak, je leest ze na en drukt op Enter.\n\nDeze les gaat over goed gebruik: wat de knop doet met wat je al hebt getypt, hoe lang een opname mag duren, waar je stem naartoe gaat en wat je controleert als de knop er niet is.",
+            "was": [
+                "Ruben van Van Dijk Groep is net weggelopen bij een klant in Apeldoorn. Alles wat ertoe doet zit nog in zijn hoofd: wat is afgesproken, welk profiel ze willen, wanneer de monteur kan komen. Over tien minuten op de snelweg is de helft weg.\n\nHij wil het niet in een telefoon thumbsen. Hij wil het zeggen.\n\nBee Flow geeft hem twee manieren om zijn stem te gebruiken, en het is niet hetzelfde:\n\n- **de microfoonknop** — je spreekt, de woorden landen als tekst in het berichtenvak, je leest ze na en drukt op Enter;\n- **voice mode (Beta)** — jij en de assistent praten, hardop, heen en weer.\n\nDeze les gaat over die twee uit elkaar houden en weten welke je pakt."
+            ]
+        },
+        "learn.chat-voice-and-dictation.where.title": {
+            "nl": "Hier zit de microfoon",
+            "was": [
+                "Allebei wonen ze hier"
+            ]
+        },
+        "learn.chat-voice-and-dictation.where.body": {
+            "nl": "Dit is het invoervak. Aan het rechteruiteinde, naast de ronde verzendknop, zit de microfoon — in dat kleine hoekje gebeurt alles in deze les. Zie je daar geen microfoon, geen zorgen: een latere kaart legt de twee redenen uit waarom die kan ontbreken.",
+            "was": [
+                "Dit is het invoervak. Aan het rechteruiteinde zitten de microfoon en de ronde verzendknop — dat kleine hoekje is waar alles in deze les gebeurt. Zie je daar geen microfoon, geen zorgen: een latere kaart legt de vier redenen uit waarom die kan ontbreken."
+            ]
+        },
+        "learn.chat-voice-and-dictation.q-append.choice.d.feedback": {
+            "nl": "De microfoon maakt niet uit wat er in het vak staat. Je kunt dicteren in een leeg vak of in een half geschreven bericht, wanneer je wilt.",
+            "was": [
+                "Een leeg vak verandert wat de verzendknop doet, niet of de microfoon werkt. Je kunt altijd in een halfgeschreven bericht dicteren."
+            ]
+        },
+        "learn.chat-voice-and-dictation.pick.title": {
+            "nl": "Wat doet dicteren wanneer?",
+            "was": [
+                "Welke knop voor welk moment?"
+            ]
+        },
+        "learn.chat-voice-and-dictation.pick.instruction": {
+            "nl": "Vier momenten uit Rubens week met de microfoon. Koppel elk moment aan wat dicteren dan doet.",
+            "was": [
+                "Vier momenten uit Rubens week. Koppel elk moment aan de knop die erom vraagt."
+            ]
+        },
+        "learn.chat-voice-and-dictation.pick.pair.p1.left": {
+            "nl": "Hij heeft een kop getypt en dicteert nu de rest",
+            "was": [
+                "Een bezoekverslag dat hij wil overlezen en corrigeren voordat er iets verstuurd wordt"
+            ]
+        },
+        "learn.chat-voice-and-dictation.pick.pair.p1.right": {
+            "nl": "De tekst komt achter wat hij typte",
+            "was": [
+                "De microfoonknop"
+            ]
+        },
+        "learn.chat-voice-and-dictation.pick.pair.p1.note": {
+            "nl": "Dicteren overschrijft nooit. Het zet een spatie en de nieuwe woorden achter wat al in het vak staat.",
+            "was": [
+                "Dicteren zet tekst in het vak en stopt daar, en dat is precies de pauze die hij wil."
+            ]
+        },
+        "learn.chat-voice-and-dictation.pick.pair.p2.left": {
+            "nl": "Hij blijft praten en de teller bereikt 02:00",
+            "was": [
+                "Handen vol met het uitpakken van monsters, iets willen vragen en het antwoord horen"
+            ]
+        },
+        "learn.chat-voice-and-dictation.pick.pair.p2.right": {
+            "nl": "De opname stopt vanzelf",
+            "was": [
+                "Spraakmodus (bèta)"
+            ]
+        },
+        "learn.chat-voice-and-dictation.pick.pair.p2.note": {
+            "nl": "Eén opname duurt maximaal twee minuten. Bij 02:00 stopt hij en wordt omgezet wat er is opgenomen.",
+            "was": [
+                "Voice mode is een gesproken gesprek: het luistert, antwoordt hardop en gaat door."
+            ]
+        },
+        "learn.chat-voice-and-dictation.pick.pair.p3.left": {
+            "nl": "De tekst is zojuist in het vak verschenen",
+            "was": [
+                "Een gesproken gesprek beginnen zonder een menu te openen"
+            ]
+        },
+        "learn.chat-voice-and-dictation.pick.pair.p3.right": {
+            "nl": "Nalezen en verkeerd verstane namen herstellen",
+            "was": [
+                "Een leeg vak verandert Verzenden in een microfoon"
+            ]
+        },
+        "learn.chat-voice-and-dictation.pick.pair.p3.note": {
+            "nl": "Er is niets verstuurd. De woorden zijn gewone tekst in het invoervak: verbeter ze en druk dan op Enter.",
+            "was": [
+                "Met niets getypt en niets bijgevoegd wordt de ronde verzendknop een microfoon."
+            ]
+        },
+        "learn.chat-voice-and-dictation.pick.pair.p4.left": {
+            "nl": "Hij vraagt zich af waar zijn opname in tekst wordt omgezet",
+            "was": [
+                "Een klantgesprek van twintig minuten dat hij volledig uitgeschreven wil hebben"
+            ]
+        },
+        "learn.chat-voice-and-dictation.pick.pair.p4.right": {
+            "nl": "Op zijn eigen Bee Flow-server",
+            "was": [
+                "Geen van beide — een take stopt bij twee minuten"
+            ]
+        },
+        "learn.chat-voice-and-dictation.pick.pair.p4.note": {
+            "nl": "De audio gaat naar je eigen server en een spraakmodel daar herkent hem. Hij verlaat de installatie niet om herkend te worden.",
+            "was": [
+                "Dicteren is gebouwd voor een alinea, niet voor een vergadering. Het breekt zichzelf af bij 02:00."
+            ]
+        },
+        "learn.chat-voice-and-dictation.gates.title": {
+            "nl": "Twee redenen waarom er geen microfoon is",
+            "was": [
+                "Vier redenen dat er geen microfoon is",
+                "Drie redenen waarom er geen microfoon is"
+            ]
+        },
+        "learn.chat-voice-and-dictation.gates.body": {
+            "nl": "**Je bent op een onbeveiligde pagina.** Browsers geven een microfoon alleen aan een pagina die via HTTPS of op localhost wordt geladen. Geopend via een gewoon adres op het kantoornetwerk verschijnt de microfoonknop niet — het is geen toestemming die je kunt verlenen.\n\n**Je browser kan geen audio opnemen.** De microfoonknop verschijnt alleen als de browser de microfoon en audio-opname aanbiedt. Een oudere of sterk beperkte browser doet dat niet, en dan laat Bee Flow de knop weg in plaats van een knop te tonen die niet kan werken.",
+            "was": [
+                "**Voice mode is voor jou niet aangezet.** Het is een bètafunctie: het moet voor je account zijn aangezet, de licentie moet het bevatten, en een beheerder moet een Mistral-API-sleutel op de server hebben gezet. Mis er een en de rij ontbreekt simpelweg in het **+**-menu en Verzenden blijft een pijl.\n\n**Je bent op een onbeveiligde pagina.** Browsers geven een microfoon alleen aan een pagina die via HTTPS of op localhost wordt geserveerd. Geopend via een gewoon adres op het kantoornetwerk rendert de microfoonknop niet — het is geen toestemming die je kunt verlenen.\n\n**Simple Mode staat aan.** Die strooit het invoervak terug tot bijlagen en webzoeken, en verstopt microfoon en spraak daarmee.\n\n**Je bent op een telefoon.** Simple Mode is gedwongen op elk scherm smaller dan 768 pixels, wat je instelling ook zegt.",
+                "**Spraakmodus is voor jou niet aangezet.** Het is een bètafunctie: het moet voor je account zijn aangezet, de licentie moet het bevatten, en een beheerder moet een Mistral-API-sleutel op de server hebben gezet. Mis er een en **Spraakmodus** ontbreekt simpelweg in het menu **Hulpmiddelen** van het invoervak en Verzenden blijft een pijl.\n\n**Je bent op een onbeveiligde pagina.** Browsers geven een microfoon alleen aan een pagina die via HTTPS of op localhost wordt geladen. Geopend via een gewoon adres op het kantoornetwerk verschijnt de microfoonknop niet — het is geen toestemming die je kunt verlenen.\n\n**Je zit in een chat die het niet kan.** Een incognitochat en een teamchat in een project hebben geen spraakmodus: spraak draait een eigen sessie, en die bewaren zulke chats niet."
+            ]
+        },
+        "learn.chat-voice-and-dictation.q-nomic.choice.b.label": {
+            "nl": "Hij heeft de microfoon voor deze site in zijn browser geweigerd",
+            "was": [
+                "Hij heeft de bètafunctie voor voice chat niet gekregen"
+            ]
+        },
+        "learn.chat-voice-and-dictation.q-nomic.choice.b.feedback": {
+            "nl": "Dan blijft de knop staan en verschijnt na een tik \"Microphone access was blocked. Allow it in your browser settings.\" Hier wordt de knop helemaal niet getekend.",
+            "was": [
+                "Die poort regelt voice mode, niet dicteren. Die zou de knop ook op zijn laptop wegnemen, en dat doet hij niet."
+            ]
+        },
+        "learn.chat-voice-and-dictation.trouble.body": {
+            "nl": "Als het misgaat, verschijnt er een klein regeltje tekst naast de microfoon. Klik erop om het te sluiten. De tekst vertelt wie het moet oplossen:\n\n- **\"No speech detected.\"** — de opname bevatte niets herkenbaars. Gedempte invoer, of te ver van de microfoon.\n- **\"Microphone access was blocked. Allow it in your browser settings.\"** — je hebt de vraag van de browser een keer geweigerd. Bee Flow kan het niet opnieuw vragen; pas het aan in de instellingen van je browser voor deze site.\n- **\"Could not transcribe that recording.\"** — het spraakmodel op je server kon deze opname niet omzetten. Probeer het nog een keer; blijft het gebeuren, dan is het iets voor wie jouw Bee Flow beheert.\n- **\"That recording is too large (max 25 MB). Dictate in shorter bursts.\"** — dicteer in kortere stukken.\n\nEn is er helemaal geen microfoon om op te klikken, dan is dat geen foutmelding maar een van de twee redenen op de vorige kaart — het adres, of een browser die niet kan opnemen.",
+            "was": [
+                "Een mislukking toont als een klein regeltje tekst naast de microfoon. Klik erop om het weg te klikken. De formulering vertelt wie het moet herstellen:\n\n- **\"No speech detected.\"** — de opname bevatte niets herkenbaars. Gedempte invoer, of te ver van de microfoon.\n- **\"Microphone access was blocked. Allow it in your browser settings.\"** — je weigerde ooit de browserprompt. Bee Flow kan niet opnieuw vragen; verander het in de instellingen van je browser voor deze site.\n- **\"Speech recognition is not available on this server right now.\"** — het spraakmodel van je server antwoordt niet. Eentje voor wie jouw Bee Flow beheert.\n- **\"That recording is too large (max 25 MB). Dictate in shorter bursts.\"** — splits het in takes.\n\nEn is er helemaal geen microfoon om op te klikken, dan is dat geen foutmelding maar een van de vier redenen op de vorige kaart — het adres, Simple Mode, de schermbreedte, of de bèta.",
+                "Een mislukking toont als een klein regeltje tekst naast de microfoon. Klik erop om het weg te klikken. De formulering vertelt wie het moet herstellen:\n\n- **\"No speech detected.\"** — de opname bevatte niets herkenbaars. Gedempte invoer, of te ver van de microfoon.\n- **\"Microphone access was blocked. Allow it in your browser settings.\"** — je weigerde ooit de browserprompt. Bee Flow kan niet opnieuw vragen; verander het in de instellingen van je browser voor deze site.\n- **\"Speech recognition is not available on this server right now.\"** — het spraakmodel van je server antwoordt niet. Eentje voor wie jouw Bee Flow beheert.\n- **\"That recording is too large (max 25 MB). Dictate in shorter bursts.\"** — splits het in takes.\n\nEn is er helemaal geen microfoon om op te klikken, dan is dat geen foutmelding maar een van de drie redenen op de vorige kaart — de bèta, het adres, of het soort chat."
+            ]
+        },
+        "learn.chat-voice-and-dictation.do.instruction": {
+            "nl": "Open een nieuwe chat, klik op de microfoon en spreek een echte vraag in die je vandaag hebt in plaats van hem te typen. Klik op het stopvierkant, lees wat er in het vak staat en verbeter wat verkeerd is verstaan, druk dan op Enter en wacht het antwoord af. Heeft jouw invoervak geen microfoon, kijk dan eerst terug naar de kaart met de twee redenen.",
+            "was": [
+                "Open een nieuwe chat, klik op de microfoon en spreek een echte vraag in die je vandaag hebt in plaats van hem te typen. Klik op het stopvierkant, lees wat er in het vak landde en corrigeer wat het verkeerd verstond, druk dan op Enter en laat het antwoord afkomen. Heeft jouw invoervak geen microfoon, werk dan eerst de kaart met de vier redenen terug."
+            ]
+        },
+        "learn.chat-voice-and-dictation.now.body": {
+            "nl": "- **Een bericht dicteren.** Microfoon, spreek tot twee minuten, stop, lees het na, druk op Enter. Het vult het vak aan in plaats van het te vervangen, en het verstuurt nooit namens jou.\n- **Zeggen waar je stem naartoe gaat.** De opname wordt op je eigen Bee Flow-server omgezet in tekst; daarna controleert de Privacy Shield die tekst als je op Enter drukt, net als alles wat je typt.\n- **Uitzoeken waarom de microfoon ontbreekt of faalt.** Helemaal geen microfoon betekent een onbeveiligd adres of een browser die niet kan opnemen; een regeltje tekst naast de microfoon benoemt de rest.\n\nEn als de microfoon er niet is, weet je nu waar je eerst kijkt: het adres, dan de browser.",
+            "was": [
+                "- **Een bericht dicteren.** Microfoon, spreek tot twee minuten, stop, lees het na, druk op Enter. Het vult het vak aan in plaats van het te vervangen, en het verstuurt nooit namens jou.\n- **Een gesproken gesprek voeren.** De **Voice mode** van het +-menu, of een leeg vak waar Verzenden in een microfoon is veranderd. De microfoon blijft aan, je onderbreekt door te praten, en het ophangpictogram haalt je eruit.\n- **Het verschil aan een collega uitleggen.** Dicteren wordt op je eigen server getranscribeerd; voice mode wordt door een externe spraakdienst verwerkt, dus het blijft uit tot een beheerder een Mistral-API-sleutel heeft gezet en de bèta voor jou is aangezet.\n\nEn als de microfoon er helemaal niet is, weet je nu waar je eerst kijkt: de schermbreedte, dan het adres, dan de bèta."
+            ]
+        }
+    }
+}

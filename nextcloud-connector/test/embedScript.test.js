@@ -155,12 +155,12 @@ test('the Bee Flow page frames the SPA, whatever path it was reached on', () => 
 
 // ── Deep link: ?path=/app/... on the Nextcloud page reaches the SPA as ?ncPath= ──
 
-function frameSrcFor(search) {
+function frameSrcFor(search, lang) {
     const body = embedRoute.slice(embedRoute.indexOf('(function()'), embedRoute.lastIndexOf('})();') + 5);
     const script = body.replace(/\$\{config\.appId\}/g, 'bee_flow').replace(/\$\{framePath\}/g, '/frame/');
     const iframe = { style: { cssText: '', height: '' }, getBoundingClientRect: () => ({ top: 50 }) };
     new Function('document', 'OC', 'window', 'setTimeout', 'ResizeObserver', script)(
-        { getElementById: () => ({ innerHTML: '', appendChild() {} }), createElement: () => iframe },
+        { getElementById: () => ({ innerHTML: '', appendChild() {} }), createElement: () => iframe, ...(lang === undefined ? {} : { documentElement: { lang } }) },
         { generateUrl: (p) => p },
         { innerHeight: 900, location: { search }, addEventListener() {} },
         () => {}, undefined,
@@ -180,4 +180,22 @@ test('anything but a relative in-app path is dropped', () => {
         assert.equal(frameSrcFor('?path=' + encodeURIComponent(bad)), '/frame/', bad);
     }
     assert.equal(frameSrcFor(''), '/frame/');
+});
+
+// ── Language: the one this person set in Nextcloud starts the web app, and stays in the browser ──
+
+test('the language of the Nextcloud page is handed to the frame after the #', () => {
+    assert.equal(frameSrcFor('', 'nl'), '/frame/#ncLang=nl');
+    assert.equal(frameSrcFor('', 'de-DE'), '/frame/#ncLang=de');
+    assert.equal(frameSrcFor('', 'pt_BR'), '/frame/#ncLang=pt');
+    assert.equal(
+        frameSrcFor('?path=' + encodeURIComponent('/app/cowork'), 'nl'),
+        '/frame/?ncPath=' + encodeURIComponent('/app/cowork') + '#ncLang=nl',
+    );
+});
+
+test('a page without a usable language hands none on', () => {
+    for (const none of [undefined, '', 'x', 'nl"><script>', '12']) {
+        assert.equal(frameSrcFor('', none), '/frame/', String(none));
+    }
 });

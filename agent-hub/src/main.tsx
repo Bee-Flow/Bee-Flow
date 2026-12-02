@@ -13,13 +13,16 @@ import { Toaster } from './components/shared/Toast'
 import { drainErrorQueue } from './utils/clientErrorReporter'
 import { sealDemoBeforeBoot } from './utils/helpers'
 import { applyNcDeepLink } from './utils/ncDeepLink'
+import { takeNcLanguage } from './utils/ncLanguage'
 import { reportWebVitals } from './utils/webVitalsReporter'
 import { initOpenObserve } from './telemetry/openobserve'
 import { queryClient } from './api/queryClient'
 import './index.css'
 import { ensureAppUtilities } from './styles/appUtilities'
 
-// Nextcloud embed deep link (?ncPath=): must run before anything reads the URL.
+// Nextcloud embed: the language it hands over (#ncLang=) first, as the deep link (?ncPath=) swaps the whole
+// address; both must run before anything reads the URL.
+takeNcLanguage()
 applyNcDeepLink()
 
 // Embed route — `/chat/<id>` is mounted before LicenseProvider runs and would

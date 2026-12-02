@@ -3005,6 +3005,13 @@
         "use_apps"
       ]
     },
+    "GET /api/studio-apps/:id/data/connectors/:connectorId/import-log": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "GET /api/studio-apps/:id/data/connectors/sync-status": {
       "gate": "permission",
       "anyOf": [

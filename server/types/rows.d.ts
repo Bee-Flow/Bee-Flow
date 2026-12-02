@@ -3647,6 +3647,19 @@ declare namespace DbRow {
         to_masked: string | null;
         viewer_user_id: string | null;
     }
+    /** Row of `studio_app_mail_file_imports`. */
+    interface StudioAppMailFileImports {
+        app_id: string;
+        connector_id: string;
+        created_at: Date;
+        file_name: string;
+        id: string;
+        outcome: string;
+        owner_user_id: string;
+        problem_code: string | null;
+        problem_message: string | null;
+        rows_written: number;
+    }
     /** Row of `studio_app_members`. */
     interface StudioAppMembers {
         app_id: string;

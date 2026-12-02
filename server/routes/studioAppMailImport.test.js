@@ -25,6 +25,7 @@ const model = { tables: [{ id: 'tbl_orders', key: 'orders' }], connectors: [IMPO
 let server;
 let base;
 const previews = [];
+const logReads = [];
 let previewImpl = async () => ({ wouldImport: 0, files: [] });
 
 before(async () => {
@@ -36,6 +37,7 @@ before(async () => {
             getApp: async (id) => (id === app.id ? app : null),
             getModel: async () => model,
             preview: async (...args) => { previews.push(args); return previewImpl(...args); },
+            importLog: async (...args) => { logReads.push(args); return [{ id: '1', file: 'o.xlsx', outcome: 'imported', rows: 2, code: null, message: null, at: null }]; },
         },
     }));
     web.use(require('../core/http/terminalErrorHandler').terminalErrorHandler);
@@ -86,4 +88,36 @@ test('a mailbox refusal is answered with its status and code; anything else is a
     const crashed = await post(`/${app.id}/data/connectors/${IMPORTING.id}/import-preview`, OWNER);
     assert.equal(crashed.status, 500);
     assert.doesNotMatch(JSON.stringify(crashed.body), /secret/);
+});
+
+/** @param {string} path @param {string} user */
+async function get(path, user) {
+    const res = await fetch(`${base}${path}`, { headers: { 'x-user': user } });
+    return { status: res.status, body: await res.json() };
+}
+
+test('the import log is the owner\'s: anyone else, an unknown app or connector get the 404', async () => {
+    const before = logReads.length;
+    assert.equal((await get(`/${app.id}/data/connectors/${IMPORTING.id}/import-log`, 'someone-else')).status, 404);
+    assert.equal((await get(`/app-nope/data/connectors/${IMPORTING.id}/import-log`, OWNER)).status, 404);
+    assert.equal((await get(`/${app.id}/data/connectors/conn_nope00/import-log`, OWNER)).status, 404);
+    assert.equal(logReads.length, before);
+});
+
+test('the owner reads the newest entries, with a default and a limit of their own', async () => {
+    const r = await get(`/${app.id}/data/connectors/${PLAIN.id}/import-log`, OWNER);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.entries[0].file, 'o.xlsx');
+    assert.deepEqual(logReads.at(-1), [app.id, PLAIN.id, 50]);
+    await get(`/${app.id}/data/connectors/${IMPORTING.id}/import-log?limit=200`, OWNER);
+    assert.equal(logReads.at(-1)[2], 200);
+    await get(`/${app.id}/data/connectors/${IMPORTING.id}/import-log?limit=5`, OWNER);
+    assert.equal(logReads.at(-1)[2], 5);
+});
+
+test('a limit outside 1 to 200, and a key the log does not take, are refused', async () => {
+    const before = logReads.length;
+    for (const bad of ['abc', '0', '201', '1.5']) assert.equal((await get(`/${app.id}/data/connectors/${IMPORTING.id}/import-log?limit=${bad}`, OWNER)).status, 400, bad);
+    assert.equal((await get(`/${app.id}/data/connectors/${IMPORTING.id}/import-log?offset=1`, OWNER)).status, 400);
+    assert.equal(logReads.length, before);
 });

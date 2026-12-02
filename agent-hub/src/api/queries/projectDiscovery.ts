@@ -34,6 +34,6 @@ export function useSetProjectPin(id: string) {
 }
 export function useProjectFileContent(projectId: string, fileId: string) {
     return useQuery({ queryKey: [...projectKeys.detail(projectId), 'file-content', fileId],
-        queryFn: ({ signal }) => apiClient.get<{ file: { name: string; status: string; statusReason?: string }; content: string; available: boolean }>(`${base(projectId)}/files/${encodeURIComponent(fileId)}/content`, { signal }),
+        queryFn: ({ signal }) => apiClient.get<{ file: { name: string; status: string; statusReason?: string; redacted?: boolean }; content: string; available: boolean }>(`${base(projectId)}/files/${encodeURIComponent(fileId)}/content`, { signal }),
     });
 }

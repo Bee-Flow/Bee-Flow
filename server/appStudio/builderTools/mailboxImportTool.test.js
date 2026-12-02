@@ -32,7 +32,7 @@ function draft(userId = OWNER, connectors = []) {
     return { appId: app.id, userId, dataModel: { modelVersion: 1, tables: [ORDERS, MESSAGES], roles: [], connectors }, dataModelVersion: 3 };
 }
 
-function deps({ provider = 'outlook', preview } = {}) {
+function deps({ provider = 'outlook', preview, importLog } = {}) {
     const log = { persisted: [], previews: [] };
     return {
         log,
@@ -40,6 +40,7 @@ function deps({ provider = 'outlook', preview } = {}) {
         canWrite: () => true,
         providerOfOwner: async (userId) => { assert.equal(userId, OWNER); return provider; },
         preview: preview || (async (a, model, connector) => { log.previews.push({ a, model, connector }); return { wouldImport: 1, files: [{ file: 'o.xlsx', rows: [{ article: 'A' }] }] }; }),
+        importLog: importLog || (async () => []),
         persist: async (draftWrap, next, rebase) => { log.persisted.push({ next, rebase }); draftWrap.dataModelVersion = 4; return { ok: true }; },
     };
 }
@@ -127,4 +128,17 @@ test('a preview that cannot reach the mailbox says what the owner must do', asyn
     assert.match(res.error, /could not read the mailbox/);
     assert.equal(res.code, 'connection_required');
     assert.match(res._fixHint, /Settings → Connections/);
+});
+
+test('the preview carries the newest import log entries of the connector, and survives an unreadable log', async () => {
+    const asked = [];
+    const entries = [{ file: 'o.xlsx', outcome: 'skipped', rows: 0, code: 'header_missing', message: 'No header row.', at: '2026-12-01T10:00:00.000Z' }];
+    const withLog = await applyPreviewMailboxImport(draft(OWNER, [EXISTING]), { connectorId: EXISTING.id, tableId: ORDERS.id },
+        deps({ importLog: async (appId, connectorId, limit) => { asked.push([appId, connectorId, limit]); return entries; } }));
+    assert.deepEqual(withLog.recentImports, entries);
+    assert.deepEqual(asked, [[app.id, EXISTING.id, 20]]);
+    const broken = await applyPreviewMailboxImport(draft(OWNER, [EXISTING]), { connectorId: EXISTING.id, tableId: ORDERS.id },
+        deps({ importLog: async () => { throw new Error('db away'); } }));
+    assert.equal(broken.ok, true);
+    assert.equal('recentImports' in broken, false);
 });

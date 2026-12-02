@@ -4,6 +4,7 @@ import { postConnector } from '@/api/connectorHttp';
 import useTranslation from '@/hooks/useTranslation';
 import { messageOf } from '@/utils/caughtError';
 import type { ModelTable } from '../../tables/tablesManagerModel';
+import MailboxImportLog from './MailboxImportLog';
 import { INPUT, LABEL, previewGrid, testFailureMessage } from './connectorModel';
 import type { Connector } from './connectorModel';
 import {
@@ -214,6 +215,7 @@ export default function MailboxFileImportFields({ connector, tables, patch, disa
                     <TargetFields connector={connector} setting={setting} tables={tables} update={update} disabled={disabled} />
                     <SheetFields setting={setting} update={update} disabled={disabled} />
                     <ColumnFields setting={setting} table={table} update={update} disabled={disabled} />
+                    {saved && appId ? <MailboxImportLog appId={appId} connectorId={connector.id} /> : null}
                     {saved ? <ImportPreview connector={connector} appId={appId} disabled={disabled} /> : null}
                 </>
             ) : null}

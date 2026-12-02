@@ -28,6 +28,7 @@ export type MailImportDeps = {
     canWrite: (app: App, userId: string) => boolean;
     providerOfOwner: (userId: string) => Promise<'gmail' | 'outlook' | null>;
     preview: (app: App, model: Model, connector: Obj) => Promise<Obj>;
+    importLog: (appId: string, connectorId: string, limit: number) => Promise<unknown[]>;
     persist: (draftWrap: Draft, next: Model, rebase: (m: Model) => Model) => Promise<Obj>;
 };
 
@@ -56,6 +57,7 @@ export function defaultDeps(): MailImportDeps {
             const { previewFileImport } = nodeRequire('../mailboxFileImportRun.mts');
             return previewFileImport(app, model, connector, { writeRecordBatch: sync.writeRecordBatch, compileKeyIndex: sync.compileKeyIndex, query: sync.query });
         },
+        importLog: (appId, connectorId, limit) => nodeRequire('../../stores/studioAppData/mailFileImports.mts').mailFileImportStore().list(appId, connectorId, limit),
         persist: (draftWrap, next, rebase) => shared.persistDataModel(draftWrap, next, { rebase }).then((res: Obj) => shared.dataModelPersistError(res) || res),
     };
 }
@@ -196,13 +198,27 @@ function previewFailure(err: unknown): Obj {
     };
 }
 
+const LOG_ENTRIES = 20;
+
+/** The newest entries of the connector's import log; an unreadable log is an empty one, never a failed preview. */
+async function recentImports(app: App, connector: Obj, deps: MailImportDeps): Promise<unknown[]> {
+    if (typeof connector.id !== 'string') return [];
+    try {
+        return await deps.importLog(app.id, connector.id, LOG_ENTRIES);
+    } catch {
+        return [];
+    }
+}
+
 export async function applyPreviewMailboxImport(draftWrap: Draft, args: Obj, deps: MailImportDeps = defaultDeps()): Promise<Obj> {
     const ready = await prepare(draftWrap, { ...args, off: undefined }, deps, 'app_preview_mailbox_import');
     if ('refusal' in ready) return ready.refusal;
     try {
         const preview = await deps.preview(ready.app, ready.plan.model, ready.plan.connector);
+        const recent = await recentImports(ready.app, ready.plan.connector, deps);
         return {
             ok: true, dryRun: true, ...preview,
+            ...(recent.length ? { recentImports: recent } : {}),
             note: 'Nothing was saved or written. These are the files the first sync would import (mail of the last 7 days that is not in the app yet) and their first rows as they would land in the table. Save it with app_set_mailbox_import.',
         };
     } catch (e) {
