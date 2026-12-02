@@ -16,6 +16,9 @@ const { handleSessionSkillCompleteResult } = require('../../../usecases/ai/direc
 /** @param {ReturnType<typeof import('./turnState').createTurnState>} turn */
 function createToolContextFactory(turn) {
     const getTierToolParams = makeTierToolParamsGetter(configStore);
+    // What this turn adds to the conversation's files for office_inspect / office_edit: its own uploads
+    // (kept once the attachments are read) and the versions it stores (core/documents/officeFileVersions.mts).
+    const officeFiles = require('../../../core/documents/officeFileVersions.mts').createOfficeTurnFiles(() => turn.persistedAttachments);
     /** @param {{ userAuth: Awaited<ReturnType<typeof import('../../../utils/routeHelpers').getUserAuth>>, streamed: boolean }} opts */
     return ({ userAuth, streamed }) => ({
         streamed, userAuth,
@@ -32,6 +35,7 @@ function createToolContextFactory(turn) {
         // The earlier files of this conversation (read_file / view_image); view_image's
         // picture goes on this turn's own messages, never on a stored row.
         chatFiles: turn.chatFiles,
+        officeFiles,
         onViewImage: turn.adapter?.supportsVision?.(turn.modelId) ? /** @param {import('../../../core/documents/chatFiles.mts').ImagePart} part @param {string} name */ (part, name) => {
             require('../../../core/documents/chatFilesPrompt.mts').addImageToLatestUserMessage(turn.messages, part, name);
         } : null,

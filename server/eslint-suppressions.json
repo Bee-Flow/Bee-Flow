@@ -4186,7 +4186,7 @@
   },
   "core/documents/documentParser.js": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "core/documents/documentSections.js": {

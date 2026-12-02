@@ -31,6 +31,7 @@ test('an allowed import marks the scope, sends document_open and returns the not
     assert.deepStrictEqual(marked, [result.documentId]);
     assert.deepStrictEqual(events, [['document_open', { documentId: result.documentId, name: 'Budget', docType: 'spreadsheet', filename: 'Budget.xlsx' }]]);
     assert.match(out.note, /imported as document 11111111-2222-3333-4444-555555555555 and opened in the side panel/);
+    assert.match(out.note, /without the workbook's formatting\. To change the person's workbook itself and give it back, use office_inspect and office_edit on the upload/);
     assert.match(out.note, /mode: "outline"[\s\S]*document_write\(\{ documentId, tab, cells, charts \}\)/);
     assert.match(out.note, /5 row\(s\) past row 2000 and 1 column\(s\) past column Z/);
     assert.match(out.note, /XLOOKUP/);

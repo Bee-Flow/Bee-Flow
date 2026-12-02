@@ -1,0 +1,215 @@
+/**
+ * office_edit's work on the bytes: every operation of one call applied in order on one working
+ * copy, all or nothing.
+ *
+ *   set_properties, remove_personal_info   the metadata handler 'meta.edit' (one operation per job);
+ *                                          on a PDF setPdfProperties / removePdfPersonalInfo
+ *   any other operation                    the format's own edit handler `<family>.edit`; a run of
+ *                                          such operations goes to it as one list, untouched
+ *
+ * Signed files, one rule for every format: an edit of a signed package is refused unless
+ * `acknowledge` holds "signature_removed"; with it the signature parts are dropped first
+ * ('package.signature'), so the format handlers see an unsigned package and never apply their
+ * own copy of the rule, and the result says once that the copy is no longer signed. A signed PDF
+ * is refused by the PDF writer itself.
+ *
+ * Refusals are result data ({ ok: false, errors: [{ i?, message }] }, i counting operations from
+ * 1). Nothing is returned to store when any operation refused.
+ */
+import { findMaskedToken } from '../privacy/maskedTokens.mts';
+import { SIGNATURE_REMOVED, SIGNED_REFUSAL } from './ooxml/docx/signature.mts';
+import { isOfficeFileError } from './ooxml/errors.mts';
+import { exceeds } from './ooxml/limits.mts';
+import type { OoxmlJobRequest, OoxmlJobResult } from './ooxml/worker.mts';
+import { handlerFamily, notRegisteredSentence } from './officeInspect.mts';
+import type { ResolvedOfficeFile } from './officeFileRef.mts';
+
+export const META_OPERATIONS: ReadonlySet<string> = new Set(['set_properties', 'remove_personal_info']);
+
+export type Operation = Record<string, unknown> & { op: string };
+export interface Applied { i: number; op: string; summary: string }
+export interface EditError { i?: number; message: string }
+
+export type EditOutcome =
+    | { ok: true; bytes: Buffer | null; format: string; applied: Applied[]; warnings: string[]; notChanged: unknown[] }
+    | { ok: false; errors: EditError[] };
+
+export interface EditDeps {
+    runJob(request: OoxmlJobRequest): Promise<OoxmlJobResult>;
+    hasHandler(name: string): boolean;
+    setPdfProperties(bytes: Buffer, args: unknown): Promise<{ bytes: Buffer; summary: string[]; warnings: string[] }>;
+    removePdfPersonalInfo(bytes: Buffer): Promise<{ bytes: Buffer; removed: string[]; left: string[] }>;
+}
+
+/** The operations of a call, checked for shape, count and unresolved privacy placeholders. */
+export function checkOperations(raw: unknown, maxOps: number): { ops: Operation[] } | { error: string } {
+    if (!Array.isArray(raw) || raw.length === 0) return { error: 'The edit needs "operations": a list of at least one operation, each with an "op".' };
+    if (exceeds(raw.length, maxOps)) return { error: `One edit can hold at most ${maxOps} operations; this one has ${raw.length}. Split it into smaller edits.` };
+    const ops: Operation[] = [];
+    for (const [n, op] of raw.entries()) {
+        if (!op || typeof op !== 'object' || Array.isArray(op) || typeof (op as { op?: unknown }).op !== 'string') {
+            return { error: `Operation ${n + 1} needs an "op" naming what to do.` };
+        }
+        const token = findMaskedToken(op);
+        if (token) {
+            return { error: `Operation ${n + 1} still holds the privacy placeholder ${token}. Its real value is not known in this conversation, so it is not written into the file. Use the real value, or ask the person for it.` };
+        }
+        ops.push(op as Operation);
+    }
+    return { ops };
+}
+
+interface Group { start: number; meta: boolean; ops: Operation[] }
+
+/** Consecutive operations of the same kind (metadata or the format's own) as one group. */
+function groupsOf(ops: Operation[]): Group[] {
+    const groups: Group[] = [];
+    ops.forEach((op, n) => {
+        const meta = META_OPERATIONS.has(op.op);
+        const last = groups[groups.length - 1];
+        if (last && last.meta === meta && !meta) last.ops.push(op);
+        else groups.push({ start: n, meta, ops: [op] });
+    });
+    return groups;
+}
+
+class Working {
+    changed = false;
+    readonly applied: Applied[] = [];
+    readonly warnings: string[] = [];
+    readonly notChanged: unknown[] = [];
+
+    bytes: Buffer;
+
+    constructor(bytes: Buffer) {
+        this.bytes = bytes;
+    }
+
+    take(output: Buffer | null): void {
+        if (!output) return;
+        this.bytes = output;
+        this.changed = true;
+    }
+
+    warn(sentences: readonly string[]): void {
+        for (const s of sentences) if (!this.warnings.includes(s)) this.warnings.push(s);
+    }
+}
+
+const errorMessage = (err: unknown): string | null => (isOfficeFileError(err) || (err instanceof Error && err.name === 'PdfMetaError') ? (err as Error).message : null);
+
+/**
+ * What a format's edit handler answers. Word and PowerPoint refuse with `errors` (and report
+ * `notChanged`); Excel refuses with one `refused` and says whether formulas wait for a recalculation.
+ */
+interface FormatResult {
+    ok: boolean;
+    errors?: EditError[];
+    refused?: { i?: number; op?: string; message: string };
+    applied?: Applied[];
+    warnings?: string[];
+    notChanged?: Array<{ i?: number }>;
+    recalcOnOpen?: boolean;
+}
+
+export const RECALC_ON_OPEN = 'Excel recalculates the formulas when the file is opened; until then the changed formulas have no stored result.';
+
+/** The refusals of either shape, as one list. */
+function refusalsOf(r: FormatResult): EditError[] {
+    if (r.errors?.length) return r.errors;
+    if (r.refused) return [r.refused.i === undefined || !r.refused.op ? { message: r.refused.message } : { i: r.refused.i, message: r.refused.message }];
+    return [{ message: 'The edit was refused.' }];
+}
+
+async function runFormatGroup(group: Group, handler: string, acknowledge: string[], w: Working, deps: EditDeps): Promise<EditError[]> {
+    const { result, output } = await deps.runJob({ handler, buffer: w.bytes, args: { operations: group.ops, acknowledge } });
+    const r = result as FormatResult;
+    // Word and PowerPoint count operations from 1, Excel from 0.
+    const base = handler.startsWith('xlsx.') ? 1 : 0;
+    const at = (i: number | undefined) => (typeof i === 'number' ? group.start + i + base : undefined);
+    if (!r.ok) return refusalsOf(r).map((e) => (e.i === undefined ? { message: e.message } : { i: at(e.i), message: e.message }));
+    for (const a of r.applied ?? []) w.applied.push({ ...a, i: at(a.i) as number });
+    for (const n of r.notChanged ?? []) w.notChanged.push({ ...n, i: at(n.i) });
+    w.warn(r.warnings ?? []);
+    if (r.recalcOnOpen) w.warn([RECALC_ON_OPEN]);
+    w.take(output);
+    return [];
+}
+
+async function runMetaOp(op: Operation, i: number, w: Working, deps: EditDeps): Promise<EditError[]> {
+    let job: OoxmlJobResult;
+    try {
+        job = await deps.runJob({ handler: 'meta.edit', buffer: w.bytes, args: op });
+    } catch (err) {
+        const message = isOfficeFileError(err) && err.code === 'invalid_job' ? err.message : null;
+        if (message) return [{ i, message }];
+        throw err;
+    }
+    const r = job.result as { summary?: string[]; removed?: string[]; left?: string[]; nothingToRemove?: boolean };
+    const said = r.summary ?? r.removed ?? [];
+    w.applied.push({ i, op: op.op, summary: said.length ? said.join(' ') : 'Nothing needed changing.' });
+    w.warn(r.left ?? []);
+    w.take(job.output);
+    return [];
+}
+
+async function applyPackage(bytes: Buffer, ops: Operation[], acknowledge: string[], deps: EditDeps): Promise<EditOutcome> {
+    const probe = (await deps.runJob({ handler: 'package.signature', buffer: bytes, args: {} })).result as { signed: boolean; format: string };
+    if (probe.signed && !acknowledge.includes('signature_removed')) return { ok: false, errors: [{ message: SIGNED_REFUSAL }] };
+    const family = handlerFamily(probe.format);
+    const groups = groupsOf(ops);
+    const missing = groups.find((g) => !g.meta && (!family || !deps.hasHandler(`${family}.edit`)));
+    if (missing) return { ok: false, errors: [{ i: missing.start + 1, message: family ? notRegisteredSentence(family, 'change') : 'This kind of Office file cannot be changed here.' }] };
+    const w = new Working(bytes);
+    if (probe.signed) w.bytes = (await deps.runJob({ handler: 'package.signature', buffer: bytes, args: { remove: true } })).output ?? bytes;
+    for (const group of groups) {
+        const errors = group.meta
+            ? await runMetaOp(group.ops[0] as Operation, group.start + 1, w, deps)
+            : await runFormatGroup(group, `${family}.edit`, acknowledge, w, deps);
+        if (errors.length) return { ok: false, errors };
+    }
+    if (w.changed && probe.signed) w.warn([SIGNATURE_REMOVED]);
+    return { ok: true, bytes: w.changed ? w.bytes : null, format: probe.format, applied: w.applied, warnings: w.warnings, notChanged: w.notChanged };
+}
+
+async function applyPdfOp(op: Operation, i: number, w: Working, deps: EditDeps): Promise<EditError[]> {
+    if (op.op === 'set_properties') {
+        const { op: _op, ...props } = op;
+        const r = await deps.setPdfProperties(w.bytes, props);
+        w.applied.push({ i, op: op.op, summary: r.summary.join(' ') });
+        w.warn(r.warnings);
+        if (r.bytes !== w.bytes) w.take(r.bytes);
+        return [];
+    }
+    if (op.op === 'remove_personal_info') {
+        const r = await deps.removePdfPersonalInfo(w.bytes);
+        w.applied.push({ i, op: op.op, summary: r.removed.length ? r.removed.join(' ') : 'Nothing needed removing.' });
+        w.warn(r.left);
+        if (r.bytes !== w.bytes && r.removed.length) w.take(r.bytes);
+        return [];
+    }
+    return [{ i, message: `Operation ${i}: in a PDF only the properties can be changed (set_properties, remove_personal_info); its text and pages cannot.` }];
+}
+
+async function applyPdf(bytes: Buffer, ops: Operation[], deps: EditDeps): Promise<EditOutcome> {
+    const w = new Working(bytes);
+    for (const [n, op] of ops.entries()) {
+        let errors: EditError[];
+        try {
+            errors = await applyPdfOp(op, n + 1, w, deps);
+        } catch (err) {
+            const message = errorMessage(err);
+            if (!message) throw err;
+            errors = [{ i: n + 1, message }];
+        }
+        if (errors.length) return { ok: false, errors };
+    }
+    return { ok: true, bytes: w.changed ? w.bytes : null, format: 'pdf', applied: w.applied, warnings: w.warnings, notChanged: w.notChanged };
+}
+
+/** Apply the operations to a file's bytes; the new bytes (null when nothing changed) or the refusals. */
+export async function applyEdit(file: ResolvedOfficeFile, bytes: Buffer, ops: Operation[], acknowledge: string[], deps: EditDeps): Promise<EditOutcome> {
+    if (file.kind === 'image') return { ok: false, errors: [{ message: 'A picture can be looked into here (office_inspect), not changed. To crop it, use crop_image.' }] };
+    if (file.kind === 'pdf') return applyPdf(bytes, ops, deps);
+    return applyPackage(bytes, ops, acknowledge, deps);
+}

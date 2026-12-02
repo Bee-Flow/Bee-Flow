@@ -18,6 +18,7 @@
 
 import { createRequire } from 'node:module';
 import { latestFiles, type ChatFile, type ImagePart, READ_FILE_TOOL_NAME, VIEW_IMAGE_TOOL_NAME, LEGACY_READ_TOOL_NAME } from './chatFiles.mts';
+import { OFFICE_EDIT_TOOL_NAME, OFFICE_INSPECT_TOOL_NAME } from './officeFileRef.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -45,7 +46,17 @@ function manifestLine(f: ChatFile, vision: boolean): string {
         : f.state === 'partly' ? `partly readable (only its start and end were kept), with ${READ_FILE_TOOL_NAME}`
             : 'unavailable (its content could not be kept)';
     const gist = f.gist ? ` Starts: "${f.gist.split('"').join('\'')}"` : '';
-    return `- ${f.name} (${facts}): ${state}.${gist}`;
+    return `- ${f.name} (${facts}): ${state}.${gist}${officeNote(f)}`;
+}
+
+/** For a file whose own bytes are kept: that it can be looked into and changed as itself, and which version is the latest. */
+function officeNote(f: ChatFile): string {
+    if (!f.storageKey) return '';
+    if (f.kind === 'pdf') return ` Its properties can be read and changed with ${OFFICE_INSPECT_TOOL_NAME} and ${OFFICE_EDIT_TOOL_NAME}.`;
+    if (f.version && f.version > 1) {
+        return ` Latest version: ${f.version}, changed in this chat (${OFFICE_INSPECT_TOOL_NAME} reads it; ${READ_FILE_TOOL_NAME} gives the text of the upload). Change it further with ${OFFICE_EDIT_TOOL_NAME}.`;
+    }
+    return ` The file itself is kept: ${OFFICE_INSPECT_TOOL_NAME} and ${OFFICE_EDIT_TOOL_NAME} work on it.`;
 }
 
 /**

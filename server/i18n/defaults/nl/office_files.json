@@ -1,0 +1,12 @@
+{
+  "translations": {
+    "office_files.step_inspect_done": "{name} bekeken",
+    "office_files.step_inspect_doing": "{name} bekijken",
+    "office_files.step_edit_done": "{name} aangepast",
+    "office_files.step_edit_doing": "{name} aanpassen",
+    "office_files.a_file": "een bestand",
+    "office_files.version_of": "Versie {version} van {name}",
+    "office_files.made_from": "Gemaakt van {name} (versie {version})"
+  },
+  "sameAsEnglish": []
+}

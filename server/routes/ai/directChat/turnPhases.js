@@ -41,10 +41,23 @@ function filesOnDemandFor(turn) {
 }
 
 /**
+ * Whether this conversation holds a Word, Excel or PowerPoint file or a PDF office_inspect / office_edit
+ * can open: an earlier one whose original was kept, or one attached to this very message
+ * (integrations/officeFileTools.mts). A picture alone does not offer them.
+ * @param {{ chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], attachments?: Array<{ name?: unknown, type?: unknown }> | null }} turn
+ * @param {string} userId
+ */
+function hasOfficeFile(turn, userId) {
+    const { officeFilesOf, isOfficeCandidateName } = require('../../../core/documents/officeFileRef.mts');
+    if (officeFilesOf(turn.chatFiles, userId).some((f) => f.kind !== 'image')) return true;
+    return (Array.isArray(turn.attachments) ? turn.attachments : []).some((a) => !!a && isOfficeCandidateName(a.name, a.type));
+}
+
+/**
  * The earlier files of this conversation, the tools that read them back and
  * the list of them in the volatile system block (core/documents/chatFiles.mts,
  * chatFilesPrompt.mts). Only on demand, and only when there is a file.
- * @param {{ resolvedHistory: unknown, directChatTools: Array<{ function?: { name?: string } }>, chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], filesOnDemand?: boolean, volatileMessage?: { content?: unknown } | null, adapter?: { supportsVision?: (modelId: string) => boolean } | null, modelId?: string }} turn
+ * @param {{ resolvedHistory: unknown, directChatTools: Array<{ function?: { name?: string } }>, chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], filesOnDemand?: boolean, volatileMessage?: { content?: unknown } | null, adapter?: { supportsVision?: (modelId: string) => boolean } | null, modelId?: string, attachments?: Array<{ name?: unknown, type?: unknown }> | null }} turn
  * @param {string} userId
  */
 function offerChatFiles(turn, userId) {
@@ -56,6 +69,7 @@ function offerChatFiles(turn, userId) {
     const offered = new Set(turn.directChatTools.map(t => t?.function?.name));
     const tools = chatFileTools(turn.chatFiles);
     if (vision) tools.push(viewImageTool());
+    if (hasOfficeFile(turn, userId)) tools.push(...require('../../../integrations/officeFileToolDefs.mts').officeToolDefinitions());
     for (const tool of tools) {
         if (!offered.has(tool.function.name)) turn.directChatTools.push(tool);
     }

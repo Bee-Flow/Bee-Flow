@@ -1,0 +1,155 @@
+/**
+ * The bytes behind a chat's Office files, and the changed copies office_edit stores.
+ *
+ *   - readOwnFile: the bytes behind a storage key, only under the asking person's own
+ *     users/<id>/ prefix, cut off at OFFICE_EDIT_MAX_FILE_BYTES.
+ *   - storeVersion: a changed copy under the person's prefix (users/<id>/documents/),
+ *     never over the original; served by the storage proxy.
+ *   - versionCard: the `file` card the chat shows under the reply. It carries
+ *     `officeOf: { name, version, derivedFrom, storageKey, format, packageHash }`, which
+ *     core/documents/chatFiles.mts reads back so a name finds its latest version.
+ *   - OfficeTurnFiles: what one turn adds to the conversation's files (its own uploads,
+ *     the versions it stored) and the per-file queue that runs edits of one file one
+ *     after the other.
+ */
+import { createHash, randomBytes } from 'node:crypto';
+import type { Readable } from 'node:stream';
+import { collectChatFiles, isOwnKey, versionFileOf, type ChatFile } from './chatFiles.mts';
+import { exceeds } from './ooxml/limits.mts';
+
+export interface OfficeStorage {
+    isAvailable(): boolean;
+    streamFile(key: string): Promise<{ stream: Readable; contentLength?: number }>;
+    uploadFile(key: string, buffer: Buffer, contentType: string): Promise<unknown>;
+    buildKey(userId: string, category: string, filename: string): string;
+    buildProxyUrl(key: string): string;
+}
+
+export class OfficeFileUnavailable extends Error {}
+
+/** The content type a stored copy is served with, by format. */
+export const CONTENT_TYPES: Readonly<Record<string, string>> = Object.freeze({
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    docm: 'application/vnd.ms-word.document.macroEnabled.12',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    xlsm: 'application/vnd.ms-excel.sheet.macroEnabled.12',
+    pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    pptm: 'application/vnd.ms-powerpoint.presentation.macroEnabled.12',
+    pdf: 'application/pdf',
+});
+
+/** The card kind the chat draws an icon for. */
+const CARD_KIND: Readonly<Record<string, string>> = Object.freeze({
+    docx: 'word', docm: 'word', xlsx: 'spreadsheet', xlsm: 'spreadsheet', pptx: 'presentation', pptm: 'presentation',
+});
+
+export function sha256(bytes: Buffer): string {
+    return createHash('sha256').update(bytes).digest('hex');
+}
+
+/** The bytes behind a key of this person, at most `maxBytes` (0 = no cap). */
+export async function readOwnFile(key: string, userId: string, storage: OfficeStorage, maxBytes: number): Promise<Buffer> {
+    if (!isOwnKey(key, userId)) throw new OfficeFileUnavailable('This file is not available to you.');
+    if (!storage.isAvailable()) throw new OfficeFileUnavailable('File storage is not available right now, so the file cannot be opened.');
+    let source: { stream: Readable; contentLength?: number };
+    try {
+        source = await storage.streamFile(key);
+    } catch {
+        throw new OfficeFileUnavailable('The kept copy of this file could not be found any more.');
+    }
+    if (source.contentLength && exceeds(source.contentLength, maxBytes)) {
+        source.stream.destroy();
+        throw new OfficeFileUnavailable('This file is too large to be opened here.');
+    }
+    const chunks: Buffer[] = [];
+    let length = 0;
+    for await (const chunk of source.stream) {
+        const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
+        length += bytes.length;
+        if (exceeds(length, maxBytes)) {
+            source.stream.destroy();
+            throw new OfficeFileUnavailable('This file is too large to be opened here.');
+        }
+        chunks.push(bytes);
+    }
+    return Buffer.concat(chunks, length);
+}
+
+/** A file name safe as the last part of a storage key. */
+function keySafe(name: string): string {
+    let out = '';
+    for (const ch of name) out += (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch === '.' || ch === '-' || ch === '_' ? ch : '_';
+    return out.slice(-120) || 'file';
+}
+
+/** Store a changed copy under the person's own prefix; its key and the address it is downloaded from. */
+export async function storeVersion(
+    { userId, name, bytes, format }: { userId: string; name: string; bytes: Buffer; format: string },
+    storage: OfficeStorage,
+): Promise<{ key: string; url: string }> {
+    if (!storage.isAvailable()) throw new OfficeFileUnavailable('File storage is not available right now, so the changed copy cannot be kept.');
+    const key = storage.buildKey(userId, 'documents', `${Date.now()}_${randomBytes(3).toString('hex')}_${keySafe(name)}`);
+    await storage.uploadFile(key, bytes, CONTENT_TYPES[format] || 'application/octet-stream');
+    return { key, url: storage.buildProxyUrl(key) };
+}
+
+export interface VersionCardInput {
+    name: string;
+    version: number;
+    derivedFrom: { name: string; version: number };
+    key: string;
+    url: string;
+    format: string;
+    bytes: Buffer;
+}
+
+/** The `file` card of a stored copy (shown under the reply, kept with the message). */
+export function versionCard(v: VersionCardInput): Record<string, unknown> {
+    return {
+        kind: CARD_KIND[v.format] || 'file',
+        name: v.name,
+        url: v.url,
+        size: v.bytes.length,
+        mimeType: CONTENT_TYPES[v.format] || 'application/octet-stream',
+        source: 'office_edit',
+        officeOf: { name: v.name, version: v.version, derivedFrom: v.derivedFrom, storageKey: v.key, format: v.format, packageHash: sha256(v.bytes) },
+    };
+}
+
+/** What one turn adds to the files of its conversation. */
+export interface OfficeTurnFiles {
+    /** The sidecars this turn kept of its own uploads (empty until they are read). */
+    uploads(): unknown;
+    /** The copies stored in this turn, oldest first. */
+    versions: ChatFile[];
+    /** Run `work` after every earlier piece of work on the same file name in this turn. */
+    serialise<T>(name: string, work: () => Promise<T>): Promise<T>;
+}
+
+export function createOfficeTurnFiles(uploads: () => unknown = () => []): OfficeTurnFiles {
+    const queues = new Map<string, Promise<unknown>>();
+    return {
+        uploads,
+        versions: [],
+        serialise<T>(name: string, work: () => Promise<T>): Promise<T> {
+            const key = name.toLowerCase();
+            const before = queues.get(key) ?? Promise.resolve();
+            const next = before.then(work, work);
+            queues.set(key, next.catch(() => undefined));
+            return next;
+        },
+    };
+}
+
+/** The files a call may open: the conversation's earlier files, this turn's uploads, this turn's copies. */
+export function filesOfTurn(earlier: readonly ChatFile[] | null | undefined, turn: OfficeTurnFiles | null | undefined, userId: string): ChatFile[] {
+    const uploads = turn ? turn.uploads() : [];
+    const current = collectChatFiles([{ attachments: Array.isArray(uploads) ? uploads : [] }], userId, { trusted: true });
+    return [...(earlier ?? []), ...current, ...(turn ? turn.versions : [])];
+}
+
+/** Remember a stored copy for the rest of the turn. */
+export function rememberVersion(turn: OfficeTurnFiles | null | undefined, card: Record<string, unknown>, known: ChatFile[], userId: string): void {
+    const file = versionFileOf(card.officeOf as Parameters<typeof versionFileOf>[0], known, userId);
+    if (turn && file) turn.versions.push(file);
+}

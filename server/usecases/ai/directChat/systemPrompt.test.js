@@ -58,3 +58,12 @@ test('several small pictures come from one sheet that is cut up, one crop per sl
     assert.match(DEFAULT_SYSTEM_PROMPT, /make ONE sheet, not one image per picture, and never put the same picture on several slides/);
     assert.match(DEFAULT_SYSTEM_PROMPT, /cut each panel out with crop_image/);
 });
+
+test('a change to the person\'s own file keeps their file: inspect, then edit; create_* only for new files', () => {
+    assert.match(DEFAULT_SYSTEM_PROMPT, /change that file itself: `office_inspect` \(ids, cells, facts\), then `office_edit`/);
+    assert.match(DEFAULT_SYSTEM_PROMPT, /Never rebuild it with create_word_document, create_spreadsheet or create_presentation/);
+    assert.match(DEFAULT_SYSTEM_PROMPT, /a new version shown as a card with Download; the original stays/);
+    assert.match(DEFAULT_SYSTEM_PROMPT, /The create_\* tools are for NEW files and for files Bee Flow built/);
+    assert.match(DEFAULT_SYSTEM_PROMPT, /`document_download` of the copy builds a file from the stored cells without the workbook's formatting/);
+    assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /rebuild the WHOLE workbook \(every sheet, every row\)/, 'an uploaded workbook is never rebuilt');
+});

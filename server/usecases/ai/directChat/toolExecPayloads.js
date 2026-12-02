@@ -85,6 +85,8 @@ function buildDispatchOptions(ctx, tierOverrides) {
         // (core/documents/chatFiles.mts). Without them those tools find nothing.
         chatFiles: ctx.chatFiles || [],
         onViewImage: ctx.onViewImage || null,
+        // This turn's uploads and stored versions, for office_inspect / office_edit (integrations/officeFileTools.mts).
+        ...(ctx.officeFiles ? { officeFiles: ctx.officeFiles } : {}),
     };
 }
 

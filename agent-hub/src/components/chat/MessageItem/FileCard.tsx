@@ -17,6 +17,8 @@ export interface GeneratedFile {
     slideCount?: number;
     size?: number;
     path?: string;
+    /** A changed copy of a file the person gave the chat: its version and what it was made from. */
+    officeOf?: { name?: string; version?: number; derivedFrom?: { name?: string; version?: number } };
 }
 
 const fileSize = (n: number) => (Number(n) > 0 ? (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`) : '');
@@ -30,9 +32,21 @@ export function fileKind(f: GeneratedFile) {
 }
 const FILE_KIND_ICON = { presentation: '📊', word: '📝', spreadsheet: '📗', file: '📄' };
 
-/** The line under the name: "9 slides · 2.6 MB · /Presentations". */
+/** "Version 2 of report.xlsx", or "Made from report.xlsx (version 2)" for a copy saved under another name. */
+function versionLabel(f: GeneratedFile, t: TranslateFn): string | null {
+    const of = f.officeOf;
+    if (!of || typeof of.version !== 'number') return null;
+    const from = of.derivedFrom;
+    if (from?.name && from.name !== of.name) {
+        return t('office_files.made_from', 'Made from {name} (version {version})', { name: from.name, version: from.version ?? 1 });
+    }
+    return t('office_files.version_of', 'Version {version} of {name}', { version: of.version, name: of.name || f.name || '' });
+}
+
+/** The line under the name: "Version 2 of report.xlsx · 9 slides · 2.6 MB · /Presentations". */
 export function fileMeta(f: GeneratedFile, t: TranslateFn): string {
     return [
+        versionLabel(f, t),
         f.slideCount ? t('chat.files.slides', '{count} slides', { count: f.slideCount }) : null,
         fileSize(f.size as number) || null,
         f.path || null,

@@ -74,3 +74,20 @@ test('agent chat: the same tools and list from the stored conversation', () => {
     assert.strictEqual(agentPrepare.offerChatFiles(none, { messages: history() }, 'someone', { filesOnDemand: false }), '');
     assert.deepStrictEqual(none, []);
 });
+
+test('an Office file or PDF whose original was kept, earlier or in this message, offers office_inspect and office_edit', () => {
+    const kept = turnWith();
+    kept.resolvedHistory[0].attachments.push({ name: 'Budget.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', storageKey: 'users/me/uploads/b.xlsx', format: 'xlsx', extractedText: '[Spreadsheet]', read: { state: 'read' } });
+    offerChatFiles(kept, 'me');
+    assert.deepStrictEqual(names(kept), ['web_search', 'read_file', 'view_image', 'office_inspect', 'office_edit']);
+    assert.match(kept.volatileMessage.content, /- Budget\.xlsx \(spreadsheet.*office_inspect and office_edit work on it\./);
+
+    const attached = { ...turnWith(), attachments: [{ name: 'Offer.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }] };
+    offerChatFiles(attached, 'me');
+    assert.ok(names(attached).includes('office_edit'), 'a file in this very message counts');
+
+    const foreign = turnWith();
+    foreign.resolvedHistory[0].attachments.push({ name: 'Theirs.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', storageKey: 'users/other/uploads/t.docx', format: 'docx', extractedText: 'x' });
+    offerChatFiles(foreign, 'me');
+    assert.ok(!names(foreign).includes('office_edit'), 'another person\'s file offers nothing');
+});

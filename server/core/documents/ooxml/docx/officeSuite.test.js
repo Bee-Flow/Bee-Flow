@@ -15,10 +15,6 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const { spawnSync } = require('node:child_process');
 const { openPackage } = require('../package.mts');
 const { applyDocxEdit } = require('./edit.mts');
 const { inspectDocx } = require('./inspect.mts');
@@ -26,39 +22,9 @@ const { applyPptxEdit } = require('../pptx/edit.mts');
 const { inspectPptx } = require('../pptx/inspect.mts');
 const F = require('../../../../testUtils/ooxmlFixtures');
 const { assertPackageDiff, assertPackageConsistent } = require('../../../../testUtils/ooxmlPackageDiff');
+const { officeSuite } = require('../../../../testUtils/officeSuite');
 
-const FLATPAKS = [['com.collaboraoffice.Office', '/app/collaboraoffice/program/soffice'], ['org.libreoffice.LibreOffice', 'libreoffice']];
-
-/** How to start the suite: [command, ...leading arguments] taking a work folder, or null. */
-function findSuite() {
-    for (const bin of ['soffice', 'libreoffice']) {
-        if (spawnSync(bin, ['--version'], { timeout: 30_000 }).status === 0) return () => [bin];
-    }
-    for (const [id, command] of FLATPAKS) {
-        if (spawnSync('flatpak', ['info', id], { timeout: 30_000 }).status === 0) return (dir) => ['flatpak', 'run', `--filesystem=${dir}`, `--command=${command}`, id];
-    }
-    return null;
-}
-
-const suite = process.env.OOXML_OFFICE_SUITE_TEST === '1' ? findSuite() : null;
-const skip = suite ? false : 'set OOXML_OFFICE_SUITE_TEST=1 on a machine with LibreOffice or Collabora Office';
-let work;
-
-test.before(() => { if (suite) work = fs.mkdtempSync(path.join(os.tmpdir(), 'ooxml-suite-')); });
-test.after(() => { if (work) fs.rmSync(work, { recursive: true, force: true }); });
-
-/** The suite's conversion of `buffer` (saved as name) with `filter`; null when it could not load it. */
-function convert(buffer, name, filter) {
-    const inDir = fs.mkdtempSync(path.join(work, 'in-'));
-    const outDir = path.join(inDir, 'out');
-    fs.writeFileSync(path.join(inDir, name), buffer);
-    const [command, ...lead] = suite(work);
-    const args = [...lead, '--headless', '--norestore', `-env:UserInstallation=file://${work}/profile`, '--convert-to', filter, '--outdir', outDir, path.join(inDir, name)];
-    const ext = filter.slice(0, filter.indexOf(':'));
-    const target = path.join(outDir, `${name.slice(0, name.lastIndexOf('.'))}.${ext}`);
-    for (let attempt = 0; attempt < 2 && !fs.existsSync(target); attempt += 1) spawnSync(command, args, { timeout: 180_000 });
-    return fs.existsSync(target) ? fs.readFileSync(target) : null;
-}
+const { skip, convert } = officeSuite(test);
 
 const docxText = (buffer) => {
     const out = convert(buffer, 'doc.docx', 'txt:Text (encoded):UTF8');

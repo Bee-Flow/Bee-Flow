@@ -44,7 +44,7 @@ const FILE_TOOLS = {
     create_spreadsheet: {
         ext: 'xlsx', kind: 'spreadsheet', noun: 'Excel workbook', ncTool: 'nextcloud_create_spreadsheet',
         // The editor has no number formats or conditional formatting, so a structural or formatting change rebuilds the file.
-        copyNote: (id) => `Its copy in Documents (documentId ${id}) is for reading and for small value changes the user asks for in the open sheet (document_read, document_write). To change this workbook (a new tab, a chart, a number format, formatting, a column), build the WHOLE workbook again with create_spreadsheet under the SAME title with every sheet and the change: that keeps the formatting, and the new card is the workbook from then on. This card's Download is this file until its copy is edited.`,
+        copyNote: (id) => `Its copy in Documents (documentId ${id}) is for reading and for small value changes the user asks for in the open sheet (document_read, document_write). To change this workbook (a new tab, a chart, a number format, formatting, a column), build the WHOLE workbook again with create_spreadsheet under the SAME title with every sheet and the change: that keeps the formatting, and the new card is the workbook from then on. This card's Download is this file until its copy is edited. (office_edit is for a file the person attached, not for one this chat built.)`,
         build: (args) => require('./spreadsheetTools').buildSpreadsheetFile(args),
     },
 };

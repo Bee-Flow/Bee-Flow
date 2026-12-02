@@ -71,4 +71,17 @@ describe('GeneratedFiles', () => {
         const params = new URLSearchParams(href.split('?')[1]);
         expect([params.get('file'), params.get('name'), params.get('built')]).toEqual(['users/u1/documents/1_Q3-sales.xlsx', 'Q3-sales.xlsx', 'fp1']);
     });
+
+    it('a changed copy of the person\'s own file says which version it is and what it was made from', () => {
+        render(<GeneratedFiles msg={partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: [
+            { kind: 'spreadsheet', name: 'report.xlsx', size: 20480, url: '/api/storage/file/users/u1/documents/v2_report.xlsx', source: 'office_edit', officeOf: { name: 'report.xlsx', version: 2, derivedFrom: { name: 'report.xlsx', version: 1 } } },
+            { kind: 'word', name: 'offer final.docx', url: '/api/storage/file/users/u1/documents/v1_offer.docx', source: 'office_edit', officeOf: { name: 'offer final.docx', version: 1, derivedFrom: { name: 'offer.docx', version: 3 } } },
+        ] })} />);
+        expect(screen.getByText('Version 2 of report.xlsx · 20 KB')).toBeTruthy();
+        expect(screen.getByText('Made from offer.docx (version 3)')).toBeTruthy();
+        const downloads = screen.getAllByText('Download').map((d) => d.closest('a')!);
+        expect(downloads[0].getAttribute('href')).toMatch(/\/documents\/v2_report\.xlsx$/);
+        expect(downloads[0].getAttribute('download')).toBe('report.xlsx');
+    });
 });
+

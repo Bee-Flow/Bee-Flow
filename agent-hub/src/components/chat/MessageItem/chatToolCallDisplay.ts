@@ -101,6 +101,24 @@ function fileStepRow(name: string, args: unknown, t: TranslateFn | null): { titl
 }
 
 /**
+ * Looking into or changing a file the person gave the chat (server integrations/officeFileTools.mts):
+ * the row names the file ("Changed report.docx"), and says it is going on while it runs.
+ */
+const OFFICE_STEPS: Record<string, [done: string, doneFallback: string, doing: string, doingFallback: string]> = {
+    office_inspect: ['office_files.step_inspect_done', 'Looked into {name}', 'office_files.step_inspect_doing', 'Looking into {name}'],
+    office_edit: ['office_files.step_edit_done', 'Changed {name}', 'office_files.step_edit_doing', 'Changing {name}'],
+};
+const isOfficeStep = (name: string) => Object.hasOwn(OFFICE_STEPS, name);
+
+function officeStepRow(name: string, args: unknown, t: TranslateFn | null, running: boolean): { title: string; detail: string } {
+    const a = isPlainObject(args) ? args : {};
+    const file = (isPlainObject(a.file) ? str(a.file.name) : str(a.file)) || (t ? t('office_files.a_file', 'a file') : 'a file');
+    const [done, doneFallback, doing, doingFallback] = OFFICE_STEPS[name];
+    const [key, fallback] = running ? [doing, doingFallback] : [done, doneFallback];
+    return { title: t ? t(key, fallback, { name: file }) : fallback.split('{name}').join(file), detail: '' };
+}
+
+/**
  * The tools that work on a document of the library: a plain sentence for the
  * row, and no document id beside it (the id says nothing to a reader).
  */
@@ -300,7 +318,8 @@ export function describeChatTool(entry: ToolEntry | null | undefined, { t = null
     const name = str(entry?.name) || '';
     const displayArgs = fileStepArgs(name, entry?.args, result, entry?.filename);
     const step = isFillStep(name) ? fillStepRow(name, entry?.args, t)
-        : isFileStep(name) ? fileStepRow(name, displayArgs, t) : null;
+        : isFileStep(name) ? fileStepRow(name, displayArgs, t)
+            : isOfficeStep(name) ? officeStepRow(name, entry?.args, t, entry?.status === 'running' && streaming) : null;
     const title = step?.title || skillAwareLabel(t, entry || {}, sessionSkills) || documentStepTitle(name, t)
         || plainStepTitle(name, t, entry?.status === 'running' && streaming) || getToolLabel(name);
     const detail = step ? step.detail : (imageStepDetail(name, entry, result) ?? detailOf(displayArgs));

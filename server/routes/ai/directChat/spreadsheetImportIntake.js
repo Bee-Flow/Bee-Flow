@@ -25,7 +25,9 @@ function importNote(result) {
     const lines = [`[Spreadsheet "${result.name}" imported as document ${result.documentId} and opened in the side panel: `
         + 'see what it holds with document_read({ documentId, mode: "outline" }) (columns and types, no rows), read rows with document_read({ documentId, tab, range }), '
         + 'change cells or add charts with document_write({ documentId, tab, cells, charts }). '
-        + `Tabs: ${result.tabs.map((t) => t.name).join(', ')}.]`];
+        + `Tabs: ${result.tabs.map((t) => t.name).join(', ')}. `
+        + 'This copy is for analysis in Bee Flow; its download is built from the cells, without the workbook\'s formatting. '
+        + 'To change the person\'s workbook itself and give it back, use office_inspect and office_edit on the upload.]'];
     for (const t of result.truncated) {
         /** @type {string[]} */
         const parts = [];
@@ -40,6 +42,8 @@ function importNote(result) {
     return lines.join('\n');
 }
 
+const SPREADSHEET_ENDINGS = ['.xlsx', '.xlsm', '.xls', '.ods', '.csv'];
+
 /**
  * An attachment that is a spreadsheet file (by type or by name).
  * @param {{ type?: string, name?: string }} att
@@ -48,7 +52,7 @@ function isSpreadsheetUpload(att) {
     const type = att.type || '';
     const name = String(att.name || '').toLowerCase();
     return type.includes('spreadsheetml') || type.includes('ms-excel') || type.includes('opendocument.spreadsheet')
-        || type === 'text/csv' || type === 'application/csv' || /\.(xlsx|xls|ods|csv)$/.test(name);
+        || type === 'text/csv' || type === 'application/csv' || SPREADSHEET_ENDINGS.some((e) => name.endsWith(e));
 }
 
 /**

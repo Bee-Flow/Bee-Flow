@@ -199,3 +199,17 @@ describe('a step that failed or found nothing reads as a sentence', () => {
         expect(JSON.stringify(result)).not.toContain('fabricate');
     });
 });
+
+describe('looking into and changing a file the person gave the chat', () => {
+    it('names the file, says it is going on while it runs, and falls back to "a file"', () => {
+        expect(describeChatTool(entry('office_inspect', { args: { file: { name: 'report.docx' }, view: 'outline' } })).title).toBe('Looked into report.docx');
+        expect(describeChatTool(entry('office_edit', { args: { file: { name: 'report.docx' }, operations: [{ op: 'replace_text' }] } })))
+            .toMatchObject({ title: 'Changed report.docx', detail: '' });
+        expect(describeChatTool(entry('office_edit', { status: 'running', args: { file: { name: 'budget.xlsx' } } }), { streaming: true }).title).toBe('Changing budget.xlsx');
+        expect(describeChatTool(entry('office_inspect', { args: { view: 'overview' } })).title).toBe('Looked into a file');
+    });
+    it('a refusal shows as a failed step with its first sentence', () => {
+        const row = describeChatTool(entry('office_edit', { args: { file: { name: 'a.docx' } } }), { result: { error: 'This file is digitally signed, and changing it removes the signature. Ask the person whether that is fine.' } });
+        expect(row).toMatchObject({ status: 'failed', error: 'This file is digitally signed, and changing it removes the signature.' });
+    });
+});

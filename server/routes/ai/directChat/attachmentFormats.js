@@ -55,6 +55,23 @@ async function extractOfficeText(buffer, mime, name, kindLabel) {
 }
 
 /**
+ * What an Office upload keeps about its original for office_inspect / office_edit (core/documents/officeFacts.mts):
+ * the storage key, the format and the hash, and the facts line its text ends with. Only an Office package
+ * (.docx/.xlsx/.pptx and their macro kinds) keeps its key here: an old .xls or an OpenDocument file cannot be
+ * changed in place.
+ * @param {Buffer} buffer
+ * @param {{ key: string } | null} stored
+ */
+async function officeOriginal(buffer, stored) {
+    const { readOfficeUploadFacts } = require('../../../core/documents/officeFacts.mts');
+    const { runOoxmlJob } = require('../../../core/documents/ooxml/worker.mts');
+    const facts = await readOfficeUploadFacts(buffer, (request) => runOoxmlJob(request));
+    /** @type {Record<string, unknown>} */
+    const kept = stored && facts.format ? { storageKey: stored.key, format: facts.format, packageHash: facts.packageHash } : {};
+    return { line: facts.line ? `\n${facts.line}` : '', kept };
+}
+
+/**
  * A picture goes to the model as it is: the Privacy Shield reads text, not pictures. With the shield on, the member
  * is told (core/agentRuntime/attachmentScanGate uncheckedImageRow), never silently.
  * @param {{ shield?: unknown, summaries: unknown[] }} ctx
@@ -132,6 +149,16 @@ async function handleInlineText(att, ctx, { header, footer, type }) {
 }
 
 /**
+ * What a PDF upload keeps about its original, for office_inspect / office_edit (its properties).
+ * @param {Buffer} buffer
+ * @param {{ key: string } | null} stored
+ */
+function pdfOriginal(buffer, stored) {
+    if (!stored) return {};
+    return { storageKey: stored.key, format: 'pdf', packageHash: require('../../../core/documents/officeFileVersions.mts').sha256(buffer) };
+}
+
+/**
  * @param {ChatAttachment} att
  */
 async function handlePdf(att, ctx) {
@@ -178,7 +205,7 @@ async function handlePdf(att, ctx) {
                 base64Data, mediaType: att.type, filename: att.name, pages: result.meta?.numPages, tag: 'DirectChat',
             });
             if (pdfPart) contentParts.push(pdfPart);
-            await pushAttachment({ name: att.name, type: att.type, url: pdfProxyUrl, read: readState('read', result.meta?.numPages) }, docText);
+            await pushAttachment({ name: att.name, type: att.type, url: pdfProxyUrl, ...pdfOriginal(pdfBuffer, stored), read: readState('read', result.meta?.numPages) }, docText);
         } else if (result.kind === 'images') {
             await pushScanPages(att, result, pdfProxyUrl, ctx);
             noteUncheckedImage(ctx, att.name || 'document.pdf');
@@ -197,8 +224,39 @@ async function handlePdf(att, ctx) {
 /**
  * @param {ChatAttachment} att
  */
-const isOfficeDoc = (att) => att.type?.includes('wordprocessingml') || att.name?.toLowerCase().endsWith('.docx') ||
-    att.type?.includes('presentationml') || att.name?.toLowerCase().endsWith('.pptx');
+const isOfficeDoc = (att) => officeDocKind(att) !== null;
+
+/** Word-like or deck-like, by MIME type or name ending (macro-enabled and OpenDocument kinds included). */
+const OFFICE_DOC_KINDS = [
+    { deck: false, odf: false, types: ['wordprocessingml', 'ms-word.document.macroenabled', 'ms-word.template.macroenabled'], ends: ['.docx', '.docm', '.dotx', '.dotm'] },
+    { deck: true, odf: false, types: ['presentationml', 'ms-powerpoint.presentation.macroenabled', 'ms-powerpoint.slideshow.macroenabled'], ends: ['.pptx', '.pptm', '.ppsx', '.potx'] },
+    { deck: false, odf: true, types: ['opendocument.text'], ends: ['.odt'] },
+    { deck: true, odf: true, types: ['opendocument.presentation'], ends: ['.odp'] },
+];
+
+/**
+ * @param {ChatAttachment} att
+ */
+function officeDocKind(att) {
+    const type = (att.type || '').toLowerCase();
+    const name = (att.name || '').toLowerCase();
+    return OFFICE_DOC_KINDS.find((k) => k.types.some((t) => type.includes(t)) || k.ends.some((e) => name.endsWith(e))) || null;
+}
+
+/**
+ * How a Word-like or deck-like upload is read: its label, the MIME type it is stored with, and the one
+ * it is parsed as (a macro-enabled or OpenDocument file by its own type, a plain one as the format it says it is).
+ * @param {ChatAttachment} att
+ */
+function officeParseInfo(att) {
+    const kind = officeDocKind(att);
+    const isDeck = !!kind?.deck;
+    const officeMime = isDeck
+        ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+        : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    const ownType = !!kind && (kind.odf || (att.type || '').toLowerCase().includes('macroenabled'));
+    return { isDeck, officeMime, parseMime: ownType ? att.type || officeMime : officeMime, officeLabel: isDeck ? 'Presentation' : 'Word Document' };
+}
 
 /**
  * @param {ChatAttachment} att
@@ -208,30 +266,27 @@ async function handleOffice(att, ctx) {
     // DOCX / PPTX: Azure Document Intelligence (when enabled), then mammoth /
     // pptxExtractor. One branch for both: the pipeline is identical, only the
     // parser and the label differ.
-    const isDeck = att.type?.includes('presentationml') || att.name?.toLowerCase().endsWith('.pptx');
-    const officeMime = isDeck
-        ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
-        : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-    const officeLabel = isDeck ? 'Presentation' : 'Word Document';
+    const { isDeck, officeMime, parseMime, officeLabel } = officeParseInfo(att);
     try {
         const docxBuffer = Buffer.from(base64Of(att.content), 'base64');
-        const docxText = await extractOfficeText(docxBuffer, officeMime, att.name, { extracted: 'DOCX', failed: 'DOCX' });
+        const docxText = await extractOfficeText(docxBuffer, parseMime, att.name, { extracted: 'DOCX', failed: 'DOCX' });
         const stored = await uploadOriginal({
             userId, filename: () => `${uniquePrefix()}_${safeName(att.name)}`, buffer: () => docxBuffer, contentType: att.type || officeMime, label: 'DOCX',
         });
         const docxProxyUrl = stored ? stored.url : null;
+        const original = await officeOriginal(docxBuffer, stored);
 
         if (docxText && !docxText.startsWith('[Document:') && !docxText.startsWith('[Presentation:')) {
-            const safeDocxText = await scan(docxText, undefined, att.name);
+            const safeDocxText = await scan(`${docxText}${original.line}`, undefined, att.name);
             const docText = `[${officeLabel}: ${att.name}]\n---\n${safeDocxText}\n---`;
             contentParts.push({ type: 'text', text: docText });
-            await pushAttachment({ name: att.name, type: att.type, url: docxProxyUrl, read: readState('read') }, docText);
+            await pushAttachment({ name: att.name, type: att.type, url: docxProxyUrl, ...original.kept, read: readState('read') }, docText);
             log.info(`[DirectChat] Extracted ${docxText.length} chars from DOCX: ${log.nameForLog(att.name)}`);
         } else {
             // extraction returned empty/error: fall back to container
-            const note = `[${officeLabel}: ${att.name} — no extractable text, may contain only images]`;
+            const note = `[${officeLabel}: ${att.name} — no extractable text, may contain only images]${original.line}`;
             contentParts.push({ type: 'text', text: note });
-            await pushAttachment({ name: att.name, type: att.type, url: docxProxyUrl, read: readState('unreadable') }, note);
+            await pushAttachment({ name: att.name, type: att.type, url: docxProxyUrl, ...original.kept, read: readState('unreadable') }, note);
         }
     } catch (e) {
         if (e && /** @type {{ code?: string }} */ (e).code === 'ATTACHMENT_PII_BLOCKED') throw e;
@@ -254,20 +309,21 @@ async function handleSpreadsheet(att, ctx) {
             userId, filename: () => `${uniquePrefix()}_${safeName(att.name)}`, buffer: () => spreadsheetBuffer, contentType: mime, label: 'spreadsheet',
         });
         const sheetProxyUrl = stored ? stored.url : null;
+        const original = await officeOriginal(spreadsheetBuffer, stored);
 
         // Also open it as a spreadsheet document next to the chat (when the person has them)
         const { base: importedBase, note: importedNote } = await importUploadedSpreadsheet({ req, send, userId, buffer: spreadsheetBuffer, att, documentScope });
 
         if (sheetText && !sheetText.startsWith('[Spreadsheet:')) {
-            const safeSheetText = await scan(sheetText, undefined, att.name);
+            const safeSheetText = await scan(`${sheetText}${original.line}`, undefined, att.name);
             const docText = `[Spreadsheet: ${att.name}]\n---\n${safeSheetText}\n---${importedNote}`;
             contentParts.push({ type: 'text', text: docText });
-            await pushAttachment({ name: att.name, type: att.type, url: sheetProxyUrl, ...importedBase, read: readState('read') }, docText);
+            await pushAttachment({ name: att.name, type: att.type, url: sheetProxyUrl, ...importedBase, ...original.kept, read: readState('read') }, docText);
             log.info(`[DirectChat] Extracted ${sheetText.length} chars from spreadsheet: ${log.nameForLog(att.name)}`);
         } else {
-            const note = (sheetText || `[Spreadsheet: ${att.name} — no data found]`) + importedNote;
+            const note = (sheetText || `[Spreadsheet: ${att.name} — no data found]`) + original.line + importedNote;
             contentParts.push({ type: 'text', text: note });
-            await pushAttachment({ name: att.name, type: att.type, url: sheetProxyUrl, ...importedBase, read: readState('unreadable') }, note);
+            await pushAttachment({ name: att.name, type: att.type, url: sheetProxyUrl, ...importedBase, ...original.kept, read: readState('unreadable') }, note);
         }
     } catch (e) {
         if (e && /** @type {{ code?: string }} */ (e).code === 'ATTACHMENT_PII_BLOCKED') throw e;
@@ -314,7 +370,7 @@ module.exports = { processAttachment };
  *   type?: string,
  *   content?: string,
  *   source?: string }} ChatAttachment
- * @typedef {{ storageKey?: unknown, url?: unknown, extractionKey?: unknown, extractedText?: unknown, read?: unknown }} StoredSidecar
+ * @typedef {{ storageKey?: unknown, url?: unknown, extractionKey?: unknown, extractedText?: unknown, read?: unknown, format?: unknown, packageHash?: unknown }} StoredSidecar
  */
 
 /**

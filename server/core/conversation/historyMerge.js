@@ -129,7 +129,7 @@ function alignClientToDb(clientHistory = [], dbMessages = []) {
 function mergeAttachmentSidecars(clientHistory = [], dbMessages = []) {
     return alignClientToDb(clientHistory, dbMessages).map(({ client, dbMatch }) => {
         if (!client || !dbMatch) return client;
-        return withStoredToolHistory(withStoredImageRefs(mergeOneSidecar(client, dbMatch), dbMatch), dbMatch);
+        return withStoredOfficeCards(withStoredToolHistory(withStoredImageRefs(mergeOneSidecar(client, dbMatch), dbMatch), dbMatch), dbMatch);
     });
 }
 
@@ -162,6 +162,22 @@ function withStoredImageRefs(merged, dbMatch) {
         .filter((img) => img && (typeof img.url === 'string' || typeof img.ref === 'string'))
         .map((img) => ({ ...(typeof img.url === 'string' ? { url: img.url } : {}), ...(typeof img.ref === 'string' ? { ref: img.ref } : {}), ...(typeof img.filename === 'string' ? { filename: img.filename } : {}) }));
     return images.length > 0 ? { ...merged, images } : merged;
+}
+
+/**
+ * The cards of the changed copies an assistant message stored (office_edit: `officeOf`), so a
+ * name still finds its latest version when the client's copy of the message lacks them
+ * (core/documents/chatFiles.mts). Only the stored cards are taken, never the client's.
+ * @param {HistoryMessage} merged @param {HistoryMessage} dbMatch
+ * @returns {HistoryMessage}
+ */
+function withStoredOfficeCards(merged, dbMatch) {
+    const isOfficeCard = /** @param {unknown} f */ (f) => !!f && typeof f === 'object' && !!(/** @type {{ officeOf?: unknown }} */ (f).officeOf);
+    if (merged.role !== 'assistant' || !Array.isArray(dbMatch.files)) return merged;
+    const stored = dbMatch.files.filter(isOfficeCard);
+    if (stored.length === 0) return merged;
+    const own = Array.isArray(merged.files) ? merged.files.filter((f) => !isOfficeCard(f)) : [];
+    return { ...merged, files: [...own, ...stored] };
 }
 
 /**
