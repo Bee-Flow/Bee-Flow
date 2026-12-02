@@ -5,6 +5,26 @@ import { getCurrentUser, scopedKey } from './scopedStorage';
 export interface QuestionKeeper {
     remember: (text: string, projectId?: string | null) => void;
     forget: () => void;
+    /**
+     * A turn on this question started: until the returned function is called
+     * (its stream ended, however), the question is being answered, also by a
+     * stream that went on after its panel closed.
+     */
+    answering?: () => () => void;
+}
+
+/** Places with a turn still streaming, and how many. */
+const live = new Map<string, number>();
+
+function markAnswering(place: string): () => void {
+    live.set(place, (live.get(place) ?? 0) + 1);
+    let ended = false;
+    return () => {
+        if (ended) return;
+        ended = true;
+        const left = (live.get(place) ?? 1) - 1;
+        if (left > 0) live.set(place, left); else live.delete(place);
+    };
 }
 
 /**
@@ -12,7 +32,7 @@ export interface QuestionKeeper {
  * the panel beside a page or a notebook: kept under that place, for this tab, so
  * it comes back in that panel and never in the field of another chat.
  */
-export function placeQuestionKeeper(place: string): QuestionKeeper & { peek: () => string } {
+export function placeQuestionKeeper(place: string): QuestionKeeper & { peek: () => string; isAnswering: () => boolean } {
     const withKey = (what: string, act: (key: string) => string | null | void): string => {
         const user = getCurrentUser();
         if (!user) return '';
@@ -21,6 +41,9 @@ export function placeQuestionKeeper(place: string): QuestionKeeper & { peek: () 
     return {
         remember: (text) => { if (text.trim()) withKey('kept', (key) => sessionStorage.setItem(key, text.slice(0, 20_000))); },
         forget: () => { withKey('cleared', (key) => sessionStorage.removeItem(key)); },
-        peek: () => withKey('read', (key) => sessionStorage.getItem(key)),
+        answering: () => markAnswering(place),
+        isAnswering: () => live.has(place),
+        /** Nothing while Bee is still answering it: it is not unsent. */
+        peek: () => (live.has(place) ? '' : withKey('read', (key) => sessionStorage.getItem(key))),
     };
 }
