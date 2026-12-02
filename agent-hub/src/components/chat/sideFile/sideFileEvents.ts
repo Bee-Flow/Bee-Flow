@@ -7,7 +7,7 @@
 //   beeflow:composer-focus  { typed }            "Ask for a change", or typing while something is
 //                                                selected: the composer takes the cursor (and the key)
 //   the shown file                               which file the panel shows, so its card in the chat
-//                                                can shrink to "Shown on the right"
+//                                                can shrink to "Open on the right"
 import { useSyncExternalStore } from 'react';
 import { OPEN_FILE_SIDE_EVENT } from '@/hooks/useChatEngine/sse/showFile';
 

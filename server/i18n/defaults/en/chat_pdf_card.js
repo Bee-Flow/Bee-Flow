@@ -12,7 +12,6 @@ module.exports = {
     "chat_pdf_card.open": "Open",
     "chat_pdf_card.open_label": "Open {name} beside the chat",
     "chat_pdf_card.download": "Download",
-    "chat_pdf_card.shown_right": "Shown on the right",
     "chat_pdf_card.loading": "Loading the pages…",
     "chat_pdf_card.no_preview": "The pages cannot be shown here. You can still open or download the PDF.",
     "chat_pdf_card.check_ok": "All {count} amounts and names match {name}",
