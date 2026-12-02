@@ -54,6 +54,19 @@ function hasOfficeFile(turn, userId) {
 }
 
 /**
+ * The office formats this conversation holds (its kept files and this message's attachments), for
+ * the per-format office tool descriptions (integrations/officeFileToolDefs.mts).
+ * @param {{ chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], attachments?: Array<{ name?: unknown, type?: unknown }> | null }} turn
+ * @param {string} userId
+ */
+function officeFormats(turn, userId) {
+    const { officeFilesOf } = require('../../../core/documents/officeFileRef.mts');
+    const kept = officeFilesOf(turn.chatFiles, userId).filter((f) => f.kind !== 'image').flatMap((f) => [f.format, f.name]);
+    const attached = (Array.isArray(turn.attachments) ? turn.attachments : []).map((a) => (a && typeof a.name === 'string' ? a.name : ''));
+    return [...kept, ...attached].filter((x) => typeof x === 'string' && x);
+}
+
+/**
  * The earlier files of this conversation, the tools that read them back and
  * the list of them in the volatile system block (core/documents/chatFiles.mts,
  * chatFilesPrompt.mts). Only on demand, and only when there is a file.
@@ -69,11 +82,12 @@ function offerChatFiles(turn, userId) {
     const offered = new Set(turn.directChatTools.map(t => t?.function?.name));
     const tools = chatFileTools(turn.chatFiles);
     if (vision) tools.push(viewImageTool());
-    if (hasOfficeFile(turn, userId)) tools.push(...require('../../../integrations/officeFileToolDefs.mts').officeToolDefinitions());
+    if (hasOfficeFile(turn, userId)) tools.push(...require('../../../integrations/officeFileToolDefs.mts').officeToolDefinitions(officeFormats(turn, userId)));
     for (const tool of tools) {
         if (!offered.has(tool.function.name)) turn.directChatTools.push(tool);
     }
-    const manifest = filesManifest(turn.chatFiles, { vision });
+    const images = require('../../../core/media/imageHistory.mts').madeImages(turn.resolvedHistory);
+    const manifest = filesManifest(turn.chatFiles, { vision, images });
     if (manifest && turn.volatileMessage && typeof turn.volatileMessage.content === 'string') turn.volatileMessage.content += manifest;
 }
 

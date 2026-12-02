@@ -93,3 +93,30 @@ test('PowerPoint: a suite-saved deck edited in place (notes page added) loads in
     assert.deepEqual(after[1], { ...before[1], shapes: [['Short', 'Two lines'], ...before[1].shapes.slice(1)] });
     assert.deepEqual(after[2], { ...swap(before[2]), notes: 'Recreated notes' });
 });
+
+/**
+ * Every non-empty paragraph of every slide, as one sorted list per slide. A slide-number field is left
+ * out: the suite writes it back as "<number>", we read the number itself.
+ */
+async function slideTexts(buffer) {
+    const slides = inspectPptx(await openPackage(buffer), { view: 'slides' }).slides;
+    return slides.map((s, k) => s.shapes.flatMap((sh) => sh.paragraphs ?? []).filter((p) => p.trim() && p !== '<number>' && p !== String(k + 1)).sort());
+}
+
+test('PowerPoint formatting (AT-2, AT-3): every result loads in the suite and keeps its slides and text', { skip, timeout: 900_000 }, async () => {
+    const S = require('../../../../testUtils/pptxFormatScenarios');
+    const at2History = await S.at2History();
+    const at2Layout = await S.at2Layout();
+    const at3 = await S.at3Layout();
+    const results = [['AT-2 builder deck', at2History.edit.out], ['AT-2 layout deck', at2Layout.edit.out], ['AT-3 background', at3.background.out], ['AT-3 pictures', at3.pictures.out]];
+    for (const [label, out] of results) {
+        assert.ok(out, `${label}: the edit stored a version`);
+        const saved = convert(out, 'deck.pptx', 'pptx:Impress MS PowerPoint 2007 XML');
+        assert.ok(saved, `${label}: the suite could not load the presentation`);
+        assert.ok(convert(out, 'deck.pptx', 'pdf'), `${label}: the suite could not render the presentation`);
+        const ours = await slideTexts(out);
+        const theirs = await slideTexts(saved);
+        assert.equal(theirs.length, ours.length, `${label}: slide count`);
+        ours.forEach((texts, k) => assert.deepEqual(theirs[k], texts, `${label}: the text of slide ${k + 1}`));
+    }
+});

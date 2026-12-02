@@ -6,8 +6,10 @@
  *   - storeVersion: a changed copy under the person's prefix (users/<id>/documents/),
  *     never over the original; served by the storage proxy.
  *   - versionCard: the `file` card the chat shows under the reply. It carries
- *     `officeOf: { name, version, derivedFrom, storageKey, format, packageHash }`, which
- *     core/documents/chatFiles.mts reads back so a name finds its latest version.
+ *     `officeOf: { name, version, derivedFrom, storageKey, format, packageHash, changed?, lastChange? }`,
+ *     which core/documents/chatFiles.mts reads back so a name finds its latest version; `changed`
+ *     holds the refs of the changed objects (the client highlights them), `lastChange` one line
+ *     about the edit for the files list of later turns.
  *   - OfficeTurnFiles: what one turn adds to the conversation's files (its own uploads,
  *     the versions it stored) and the per-file queue that runs edits of one file one
  *     after the other.
@@ -101,7 +103,13 @@ export interface VersionCardInput {
     url: string;
     format: string;
     bytes: Buffer;
+    /** Refs of the changed objects ("s2/7"), at most MAX_CHANGED_REFS. */
+    changed?: readonly string[];
+    /** One line about the edit. */
+    summary?: string;
 }
+
+const MAX_CHANGED_REFS = 500;
 
 /** The `file` card of a stored copy (shown under the reply, kept with the message). */
 export function versionCard(v: VersionCardInput): Record<string, unknown> {
@@ -112,7 +120,10 @@ export function versionCard(v: VersionCardInput): Record<string, unknown> {
         size: v.bytes.length,
         mimeType: CONTENT_TYPES[v.format] || 'application/octet-stream',
         source: 'office_edit',
-        officeOf: { name: v.name, version: v.version, derivedFrom: v.derivedFrom, storageKey: v.key, format: v.format, packageHash: sha256(v.bytes) },
+        officeOf: {
+            name: v.name, version: v.version, derivedFrom: v.derivedFrom, storageKey: v.key, format: v.format, packageHash: sha256(v.bytes),
+            ...(v.changed?.length ? { changed: v.changed.slice(0, MAX_CHANGED_REFS) } : {}), ...(v.summary ? { lastChange: v.summary } : {}),
+        },
     };
 }
 

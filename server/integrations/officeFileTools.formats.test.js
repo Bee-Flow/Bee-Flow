@@ -112,7 +112,7 @@ test('Excel: inspect, then set_cells + append_column (a margin column) + format_
     ] }));
     assert.equal(out.error, undefined, out.error);
     assert.deepEqual(out.applied.map((/** @type {any} */ a) => a.i), [1, 2, 3]);
-    assert.ok(out.warnings.some((/** @type {string} */ w) => w.startsWith('Excel recalculates the formulas')), 'recalcOnOpen is passed on as a sentence');
+    assert.ok(out.warnings.some((/** @type {any} */ w) => w.kind === 'note' && w.detail.startsWith('Excel recalculates the formulas')), 'recalcOnOpen is passed on as a sentence');
     assert.equal(out.file.kind, 'spreadsheet');
     const v2 = kit.bytesOf(out.file);
     assertExcelDiff(original, v2);

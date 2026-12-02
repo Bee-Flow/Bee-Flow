@@ -57,3 +57,14 @@ test('a slim client history gets the stored images of its assistant messages bac
     assert.deepEqual(merged[1].images, [{ url: '/api/storage/file/users/u1/images/a.png', ref: 'asset:img_0123456789abcdef01234567' }]);
     assert.equal(merged[0].images, undefined);
 });
+
+test('madeImages: the asset refs of the assistant messages, oldest first, each once (the newest place wins)', () => {
+    const { madeImages } = require('./imageHistory.mts');
+    const messages = [
+        { role: 'assistant', images: [{ ref: 'asset:img_a', filename: 'a.png' }, { url: '/api/storage/file/x' }] },
+        { role: 'user', images: [{ ref: 'asset:img_user' }] },
+        { role: 'assistant', images: [{ ref: 'asset:img_b' }, { ref: 'asset:img_a', filename: 'a.png' }] },
+    ];
+    assert.deepEqual(madeImages(messages), [{ ref: 'asset:img_b' }, { ref: 'asset:img_a', name: 'a.png' }]);
+    assert.deepEqual(madeImages(null), []);
+});

@@ -178,3 +178,14 @@ test('an insert-mode parent and a patched child of it give separate splices that
     assert.ok(text.includes('</p:spPr><p:style><a:lnRef/></p:style><p:txBody>'), text);
     assert.deepEqual(orderIssues(parseXml(text).root), []);
 });
+
+test('a child written fresh keeps the value of an attribute the patch sets again, and drops the others', () => {
+    const { set, refused, apply } = patchSet();
+    const { el } = find(SLIDE, 'rPr');
+    const rPr = set.patch({ part: 'slide.xml', source: SLIDE }, el);
+    rPr.makeFresh(1);
+    rPr.setAttribute('sz', '2400', 1);
+    const { text } = apply(SLIDE);
+    assert.deepEqual(refused, []);
+    assert.ok(text.includes('<a:rPr sz="2400"/>'), text);
+});

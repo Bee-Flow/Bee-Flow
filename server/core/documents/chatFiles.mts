@@ -69,6 +69,8 @@ export interface ChatFile {
     version?: number;
     /** The file and version a changed copy was made from. */
     derivedFrom?: { name: string; version: number };
+    /** One line about the edit that made this version ("format_text s2/2…s8/2 (7)"). */
+    lastChange?: string;
 }
 
 interface SidecarLike {
@@ -99,6 +101,7 @@ interface OfficeOfLike {
     storageKey?: unknown;
     format?: unknown;
     packageHash?: unknown;
+    lastChange?: unknown;
 }
 
 /**
@@ -242,13 +245,21 @@ export function versionFileOf(officeOf: OfficeOfLike | null | undefined, earlier
     if (!isOwnKey(officeOf.storageKey, userId) || typeof officeOf.version !== 'number' || officeOf.version < 1) return null;
     const before = findFile(earlier, officeOf.name);
     const base: ChatFile = before ? { ...before } : { name: officeOf.name, kind: kindOf(null, officeOf.name), state: 'unavailable' };
-    const from = officeOf.derivedFrom;
     const file: ChatFile = { ...base, name: officeOf.name, storageKey: officeOf.storageKey, version: officeOf.version };
     delete file.derivedFrom;
-    if (typeof officeOf.format === 'string') file.format = officeOf.format;
-    if (typeof officeOf.packageHash === 'string') file.packageHash = officeOf.packageHash;
-    if (from && typeof from.name === 'string' && typeof from.version === 'number') file.derivedFrom = { name: from.name, version: from.version };
-    return file;
+    delete file.lastChange;
+    return Object.assign(file, versionFacts(officeOf));
+}
+
+/** What a version card says about its copy beyond name, key and number. */
+function versionFacts(officeOf: OfficeOfLike): Pick<ChatFile, 'format' | 'packageHash' | 'derivedFrom' | 'lastChange'> {
+    const out: Pick<ChatFile, 'format' | 'packageHash' | 'derivedFrom' | 'lastChange'> = {};
+    const from = officeOf.derivedFrom;
+    if (typeof officeOf.format === 'string') out.format = officeOf.format;
+    if (typeof officeOf.packageHash === 'string') out.packageHash = officeOf.packageHash;
+    if (from && typeof from.name === 'string' && typeof from.version === 'number') out.derivedFrom = { name: from.name, version: from.version };
+    if (typeof officeOf.lastChange === 'string' && officeOf.lastChange) out.lastChange = officeOf.lastChange.slice(0, 200);
+    return out;
 }
 
 /** Each name once, the latest copy, oldest first, at most MAX_LISTED. */
