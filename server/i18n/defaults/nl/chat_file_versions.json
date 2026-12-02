@@ -1,0 +1,9 @@
+{
+  "translations": {
+    "chat_file_versions.original": "Origineel",
+    "chat_file_versions.original_of": "Origineel: {name}",
+    "chat_file_versions.original_banner": "Je bekijkt het origineel.",
+    "chat_file_versions.source_banner": "Je bekijkt het origineel waar dit bestand van gemaakt is. Dat is een ander bestand, dus terugzetten kan hier niet."
+  },
+  "sameAsEnglish": []
+}

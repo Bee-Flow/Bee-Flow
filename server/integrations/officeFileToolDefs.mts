@@ -15,6 +15,7 @@
  */
 import { OFFICE_EDIT_TOOL_NAME, OFFICE_INSPECT_TOOL_NAME } from '../core/documents/officeFileRef.mts';
 import { addExcelInspectProperties, EXCEL_EDIT_BLOCK, EXCEL_INSPECT_VIEW } from './officeExcelGuide.mts';
+import { EXCEL_ROUTE_RULE } from './officeWorkbookRoute.mts';
 import { WORD_EDIT_BLOCK, WORD_INSPECT_VIEW, wordInspectProps } from './officeWordGuidance.mts';
 
 export type OfficeFormat = 'docx' | 'xlsx' | 'pptx' | 'pdf';
@@ -95,7 +96,7 @@ export function inspectTool(formats: readonly OfficeFormat[]) {
 
 const EDIT_BLOCKS: Readonly<Record<OfficeFormat, string>> = Object.freeze({
     docx: WORD_EDIT_BLOCK,
-    xlsx: EXCEL_EDIT_BLOCK,
+    xlsx: `${EXCEL_EDIT_BLOCK} ${EXCEL_ROUTE_RULE}`,
     pptx: 'PowerPoint: positions and sizes, fonts, sizes, colours, bold, alignment, spacing, bullets, fills and lines, backgrounds, pictures, slide layouts, theme colours and fonts, and small added shapes or text boxes are all changed HERE. '
         + 'Name shapes by ref ("s2/7" = slide 2, shape id 7, as view "layout" prints them): refs:["s2/7"], or many at once: slides:"2-8"|"all" + match:{role:"title"|"body"|"picture"|…}. Boxes are x,y,w,h in % of the slide. '
         + 'format_text {refs|slides+match, size?, color? (#hex, or accent1..6/tx1/bg1 to follow the theme), bold?, italic?, font?, align?: left|center|right, spaceBefore?, spaceAfter?, lineSpacing?, bullet?: none|char|number, paragraphs?:[n]}; '

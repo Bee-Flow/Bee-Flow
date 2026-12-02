@@ -69,6 +69,8 @@ export interface ChatFile {
     version?: number;
     /** The file and version a changed copy was made from. */
     derivedFrom?: { name: string; version: number };
+    /** The name of the file a copy saved under another name continues (its version 1 is that file's upload). */
+    line?: string;
     /** One line about the edit that made this version ("format_text s2/2…s8/2 (7)"). */
     lastChange?: string;
 }
@@ -98,6 +100,7 @@ interface OfficeOfLike {
     name?: unknown;
     version?: unknown;
     derivedFrom?: { name?: unknown; version?: unknown } | null;
+    line?: unknown;
     storageKey?: unknown;
     format?: unknown;
     packageHash?: unknown;
@@ -248,17 +251,19 @@ export function versionFileOf(officeOf: OfficeOfLike | null | undefined, earlier
     const file: ChatFile = { ...base, name: officeOf.name, storageKey: officeOf.storageKey, version: officeOf.version };
     delete file.derivedFrom;
     delete file.lastChange;
+    delete file.line;
     return Object.assign(file, versionFacts(officeOf));
 }
 
 /** What a version card says about its copy beyond name, key and number. */
-function versionFacts(officeOf: OfficeOfLike): Pick<ChatFile, 'format' | 'packageHash' | 'derivedFrom' | 'lastChange'> {
-    const out: Pick<ChatFile, 'format' | 'packageHash' | 'derivedFrom' | 'lastChange'> = {};
+function versionFacts(officeOf: OfficeOfLike): Pick<ChatFile, 'format' | 'packageHash' | 'derivedFrom' | 'lastChange' | 'line'> {
+    const out: Pick<ChatFile, 'format' | 'packageHash' | 'derivedFrom' | 'lastChange' | 'line'> = {};
     const from = officeOf.derivedFrom;
     if (typeof officeOf.format === 'string') out.format = officeOf.format;
     if (typeof officeOf.packageHash === 'string') out.packageHash = officeOf.packageHash;
     if (from && typeof from.name === 'string' && typeof from.version === 'number') out.derivedFrom = { name: from.name, version: from.version };
     if (typeof officeOf.lastChange === 'string' && officeOf.lastChange) out.lastChange = officeOf.lastChange.slice(0, 200);
+    if (typeof officeOf.line === 'string' && officeOf.line && officeOf.line.toLowerCase() !== String(officeOf.name).toLowerCase()) out.line = officeOf.line.slice(0, 500);
     return out;
 }
 
