@@ -556,6 +556,8 @@ describe('InputArea — Enter and the input method editor', () => {
         expect(box).toHaveValue('');
         expect(box).toHaveAttribute('placeholder', 'Describe the image you want');
         const pill = await screen.findByTestId('composer-pill-image');
+        // In colour, with the image's own icon: a switch that is on, not a grey label.
+        expect(pill.querySelector('svg.lucide-image-plus')).toBeTruthy();
         await user.type(box, 'a bee on a sunflower{Enter}');
         expect(onSendMessage).toHaveBeenCalledWith('Create an image of a bee on a sunflower', [], undefined);
         // One click on the pill turns it off again.
