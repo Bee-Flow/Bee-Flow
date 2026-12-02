@@ -6,10 +6,12 @@
  *   - storeVersion: a changed copy under the person's prefix (users/<id>/documents/),
  *     never over the original; served by the storage proxy.
  *   - versionCard: the `file` card the chat shows under the reply. It carries
- *     `officeOf: { name, version, derivedFrom, storageKey, format, packageHash, changed?, lastChange? }`,
+ *     `officeOf: { name, version, derivedFrom, storageKey, format, packageHash, changed?, lastChange?, line? }`,
  *     which core/documents/chatFiles.mts reads back so a name finds its latest version; `changed`
  *     holds the refs of the changed objects (the client highlights them), `lastChange` one line
- *     about the edit for the files list of later turns.
+ *     about the edit for the files list of later turns, `line` the name of the file a copy saved
+ *     under another name continues (officeFileRef.mts lineOf): the panel shows that file's upload as
+ *     version 1 of the copy, labelled as the original.
  *   - OfficeTurnFiles: what one turn adds to the conversation's files (its own uploads,
  *     the versions it stored) and the per-file queue that runs edits of one file one
  *     after the other.
@@ -107,6 +109,8 @@ export interface VersionCardInput {
     changed?: readonly string[];
     /** One line about the edit. */
     summary?: string;
+    /** The line the version belongs to (officeFileRef.mts lineOf); kept only when it is not `name`. */
+    line?: string;
 }
 
 const MAX_CHANGED_REFS = 500;
@@ -123,6 +127,7 @@ export function versionCard(v: VersionCardInput): Record<string, unknown> {
         officeOf: {
             name: v.name, version: v.version, derivedFrom: v.derivedFrom, storageKey: v.key, format: v.format, packageHash: sha256(v.bytes),
             ...(v.changed?.length ? { changed: v.changed.slice(0, MAX_CHANGED_REFS) } : {}), ...(v.summary ? { lastChange: v.summary } : {}),
+            ...(v.line && v.line.toLowerCase() !== v.name.toLowerCase() ? { line: v.line } : {}),
         },
     };
 }

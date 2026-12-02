@@ -28,7 +28,7 @@
 import { createRequire } from 'node:module';
 import type { ChatFile } from '../core/documents/chatFiles.mts';
 import { applyEdit, checkOperations, type EditDeps } from '../core/documents/officeEdit.mts';
-import { latestVersionOf, officeFilesOf, OFFICE_EDIT_TOOL_NAME, OFFICE_INSPECT_TOOL_NAME, resolveOfficeFile, type ResolvedOfficeFile } from '../core/documents/officeFileRef.mts';
+import { latestVersionOf, latestVersionOfLine, lineOf, officeFilesOf, OFFICE_EDIT_TOOL_NAME, OFFICE_INSPECT_TOOL_NAME, resolveOfficeFile, type ResolvedOfficeFile } from '../core/documents/officeFileRef.mts';
 import {
     filesOfTurn, OfficeFileUnavailable, readOwnFile, rememberVersion, storeVersion, versionCard, type OfficeStorage, type OfficeTurnFiles,
 } from '../core/documents/officeFileVersions.mts';
@@ -135,8 +135,10 @@ async function editOne(file: ResolvedOfficeFile, args: Result, ctx: OfficeToolCo
     if ('error' in checked) return checked;
     const all = filesFor(ctx, ctx.userId);
     const name = targetName(file, args.saveAs);
-    const latest = latestVersionOf(all, name);
-    if (name !== file.name && latest > 0) return { error: `This conversation already has a file called "${name}". Choose another name, or leave saveAs out to make a new version of "${file.name}".` };
+    if (name !== file.name && latestVersionOf(all, name) > 0) return { error: `This conversation already has a file called "${name}". Choose another name, or leave saveAs out to make a new version of "${file.name}".` };
+    // A new name continues the file's line: the numbers go on, and the upload stays its version 1.
+    const line = lineOf(file);
+    const latest = latestVersionOfLine(all, line);
     if (exceeds(latest, deps.limits.maxVersions)) {
         return { error: `"${name}" already has ${latest - 1} changed versions in this conversation, the most that are kept for one file. Start a new conversation with the latest version to change it further.` };
     }
@@ -153,7 +155,7 @@ async function editOne(file: ResolvedOfficeFile, args: Result, ctx: OfficeToolCo
     const version = latest + 1;
     const derivedFrom = { name: file.name, version: file.version };
     const stored = await storeVersion({ userId: ctx.userId, name, bytes: outcome.bytes, format: outcome.format }, deps.storage);
-    const card = versionCard({ name, version, derivedFrom, key: stored.key, url: stored.url, format: outcome.format, bytes: outcome.bytes, changed: answer.changed, summary: answer.lastChange });
+    const card = versionCard({ name, version, derivedFrom, key: stored.key, url: stored.url, format: outcome.format, bytes: outcome.bytes, changed: answer.changed, summary: answer.lastChange, line });
     rememberVersion(ctx.officeFiles, card, filesOfTurn(ctx.chatFiles, ctx.officeFiles, ctx.userId), ctx.userId);
     return { file: card, version, madeFrom: `${file.name} v${file.version}`, ...answer.model };
 }
@@ -176,7 +178,7 @@ export async function executeOfficeEdit(raw: unknown, ctx: OfficeToolContext, de
             return failure(err);
         }
     };
-    return ctx.officeFiles ? ctx.officeFiles.serialise(first.file.name, run) : run();
+    return ctx.officeFiles ? ctx.officeFiles.serialise(lineOf(first.file), run) : run();
 }
 
 /** The dispatcher's entry (integrations/toolFamilies.js). */

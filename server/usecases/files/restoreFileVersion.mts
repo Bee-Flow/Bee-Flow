@@ -9,15 +9,17 @@
  * The key must be a version of a file of that conversation (an upload whose original was kept, or
  * a copy office_edit stored), under the caller's own storage prefix; anything else is a 404, the
  * same answer as for a file that does not exist. The bytes are copied as they are: a new key under
- * the person's prefix, version = the latest version + 1, `derivedFrom` = the restored version. The
- * row is placed after the last stored message, so the next turn finds the restored copy as the
+ * the person's prefix, version = the latest version of the file's line + 1 under the name the line
+ * goes by now (a copy saved under another name continues the line of the upload it came from, so
+ * restoring that upload makes a new version of the renamed file), `derivedFrom` = the restored
+ * version. The row is placed after the last stored message, so the next turn finds the restored copy as the
  * latest version (core/documents/chatFiles.mts reads the stored cards). OFFICE_EDIT_MAX_VERSIONS
  * caps it like an edit.
  */
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { collectChatFiles } from '../../core/documents/chatFiles.mts';
-import { latestVersionOf, officeFilesOf, type ResolvedOfficeFile } from '../../core/documents/officeFileRef.mts';
+import { latestVersionOfLine, lineOf, newestOfLine, officeFilesOf, type ResolvedOfficeFile } from '../../core/documents/officeFileRef.mts';
 import { OfficeFileUnavailable, readOwnFile, storeVersion, versionCard, type OfficeStorage } from '../../core/documents/officeFileVersions.mts';
 import { exceeds } from '../../core/documents/ooxml/limits.mts';
 import { previewFormatOf } from '../../core/documents/preview/previewSource.mts';
@@ -66,9 +68,12 @@ export async function restoreFileVersion(
     const files = officeFilesOf(collectChatFiles(messages, userId, { trusted: true }), userId);
     const source = [...files].reverse().find((f) => f.storageKey === key);
     if (!source) throw NOT_FOUND();
-    const latest = latestVersionOf(files, source.name);
+    // The restored copy is the newest version of the source's line, under the name the line goes by now.
+    const line = lineOf(source);
+    const name = newestOfLine(files, line)?.name ?? source.name;
+    const latest = latestVersionOfLine(files, line);
     if (exceeds(latest, deps.limits.maxVersions)) {
-        throw new HttpError(409, 'too_many_versions', `"${source.name}" already has the most versions that are kept for one file in a conversation.`);
+        throw new HttpError(409, 'too_many_versions', `"${name}" already has the most versions that are kept for one file in a conversation.`);
     }
     let bytes: Buffer;
     try {
@@ -79,15 +84,16 @@ export async function restoreFileVersion(
     }
     const format = formatOf(source, key);
     const version = latest + 1;
-    const stored = await storeVersion({ userId, name: source.name, bytes, format }, deps.storage);
-    const card = versionCard({ name: source.name, version, derivedFrom: { name: source.name, version: source.version }, key: stored.key, url: stored.url, format, bytes });
+    const stored = await storeVersion({ userId, name, bytes, format }, deps.storage);
+    const card = versionCard({ name, version, derivedFrom: { name: source.name, version: source.version }, key: stored.key, url: stored.url, format, bytes, line });
+    const as = name === source.name ? `version ${version}` : `version ${version} of "${name}"`;
     const row: StoredRow = {
         id: randomUUID(),
         role: 'assistant',
         // What the model reads back on a later turn; the chat shows its own words for it (fileRestore).
-        content: `Version ${source.version} of "${source.name}" was restored as version ${version}.`,
+        content: `Version ${source.version} of "${source.name}" was restored as ${as}.`,
         files: [card],
-        fileRestore: { name: source.name, from: source.version, version },
+        fileRestore: { name, from: source.version, version },
         timestamp: new Date().toISOString(),
     };
     await deps.appendRow(conversationId, userId, row, { anchorId: anchorOf(messages), messages });
