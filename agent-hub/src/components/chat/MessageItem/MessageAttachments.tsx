@@ -2,7 +2,7 @@ import { ExternalLink, PanelRight } from 'lucide-react';
 import { resolveUrl } from './messageItemHelpers';
 import { openLibraryDocument } from './openLibraryDocument';
 import SelectionChips from '../SelectionChips';
-import { selectionChips, storedItems } from '../sideFile/fileSelection';
+import { selectionChips, storedItems } from '../sideFile/selectionChips';
 import { attachmentKey, isPreviewableName } from '../sideFile/fileVersions';
 import { openFileBeside } from '../sideFile/sideFileEvents';
 import useTranslation from '@/hooks/useTranslation';

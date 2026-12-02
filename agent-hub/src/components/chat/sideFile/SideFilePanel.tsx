@@ -1,18 +1,22 @@
 // The file panel beside the chat: a person's PDF or Office file in its real layout, one version at
-// a time, where they select objects and ask the AI to change them. Versions come from the chat's
-// own messages (fileVersions.ts); the picture and the hit map from /api/file-previews
-// (api/queries/filePreviews.ts). A new version of the file arrives with the refs it changed, which
-// are outlined for about two seconds. On a phone it is a full-screen viewer (`fullScreen`).
-import { useEffect, useMemo, useState } from 'react';
+// a time, where they select something and ask the AI to change it. Versions come from the chat's
+// own messages (fileVersions.ts); the picture, the hit map and a workbook's grid from
+// /api/file-previews (api/queries/filePreviews.ts). How a file is shown depends on its kind
+// (panelModeOf): a presentation's objects, a Word file's or a PDF's text (and a PDF's areas), a
+// workbook's cells. A new version of the file arrives with the refs it changed, which are outlined
+// for about two seconds. On a phone it is a full-screen viewer (`fullScreen`).
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { filePreviewKeys, restoreFileVersion, useFileHitMap, useFilePreview } from '@/api/queries/filePreviews';
+import { filePreviewKeys, restoreFileVersion, useFileGridWindows, useFileHitMap, useFilePreview } from '@/api/queries/filePreviews';
 import { useStoredSwitch } from '@/hooks/useStoredSwitch';
 import type { OpenPdf } from '@/components/shared/pdf/usePdfDocument';
 import type { SideFileState, SideFileTarget } from '@/AgentHub/useSideFileState';
 import { resolveUrl } from '../MessageItem/messageItemHelpers';
-import { fileVersionsOf, isSelectableName, storageFileUrl, type FileVersion } from './fileVersions';
+import { fileVersionsOf, panelModeOf, storageFileUrl, type FileVersion, type PanelMode } from './fileVersions';
 import { focusComposer, setShownFile } from './sideFileEvents';
-import SideFileView, { type PreviewView } from './SideFileView';
+import SideFileView, { Failed, NoPreview, Preparing, type PreviewView } from './SideFileView';
+import type { PagesPlace, PagesScroll } from './FilePages';
+import SheetPanel from './grid/SheetPanel';
 import useChangeFlash, { NO_REFS } from './useChangeFlash';
 import type { SelectedItem } from './fileSelection';
 
@@ -33,6 +37,14 @@ function previewOf(query: ReturnType<typeof useFilePreview>, shown: FileVersion 
     const data = query.data;
     if (!data || data.kind === 'waiting') return { status: 'loading' };
     return data.kind === 'ready' ? { status: 'ready', blob: data.blob } : { status: 'unavailable' };
+}
+
+/** The grid's state, from its first window: a workbook has no picture to wait for. */
+function gridPreviewOf(query: ReturnType<typeof useFileGridWindows>[number] | undefined): PreviewView {
+    if (query?.isError) return { status: 'failed' };
+    const data = query?.data;
+    if (!data) return { status: 'loading' };
+    return data.kind === 'ready' ? { status: 'ready', blob: new Blob() } : { status: 'unavailable' };
 }
 
 /** Which versions the file has in this chat, and which one is on screen. */
@@ -64,16 +76,67 @@ function useRestore(shown: FileVersion | null, conversationId: string | null, on
     return { restoring, failed, restore };
 }
 
+/** Where the person was in the pages of each file, so a new version opens at the same place. */
+function useScrollMemory(name: string): PagesScroll {
+    const places = useRef(new Map<string, PagesPlace>());
+    return useMemo(() => ({
+        get: () => places.current.get(name.toLowerCase()) ?? null,
+        set: (place: PagesPlace) => { places.current.set(name.toLowerCase(), place); },
+    }), [name]);
+}
+
+/** The sheet on screen per file ('': the first one). */
+function useSheet(name: string): [string, (sheet: string) => void] {
+    const [at, setAt] = useState({ name, sheet: '' });
+    return [at.name === name ? at.sheet : '', (sheet: string) => setAt({ name, sheet })];
+}
+
+interface GridArgs {
+    mode: PanelMode | null;
+    fileKey: string | null;
+    sheet: string;
+    onSheet: (sheet: string) => void;
+    selected: SelectedItem[];
+    flash: readonly string[];
+    selectable: boolean;
+    select: (items: SelectedItem[]) => void;
+    ask: () => void;
+    fullScreen: boolean;
+    states: { loading: ReactNode; unavailable: ReactNode; failed: ReactNode };
+}
+
+function gridOf(a: GridArgs): ReactNode {
+    if (a.mode !== 'grid' || !a.fileKey) return undefined;
+    return (
+        <SheetPanel key={a.fileKey} fileKey={a.fileKey} sheet={a.sheet} onSheet={a.onSheet} selected={a.selected} flash={a.flash}
+            selectable={a.selectable} onSelect={a.select} onAsk={a.ask} floatingAsk={!a.fullScreen}
+            loadingView={a.states.loading} unavailableView={a.states.unavailable} failedView={a.states.failed} />
+    );
+}
+
+/** What the file shows as: its picture or grid, its hit map, and whether that is ready. */
+function useShownFile(mode: PanelMode | null, fileKey: string | null, shown: FileVersion | null, sheet: string) {
+    const preview = useFilePreview(mode === 'grid' ? null : fileKey);
+    const map = useFileHitMap(fileKey, mode === 'objects');
+    const gridHead = useFileGridWindows(mode === 'grid' ? fileKey : null, sheet, [0])[0];
+    const view = mode === 'grid' ? gridPreviewOf(gridHead) : previewOf(preview, shown);
+    const ready = view.status === 'ready';
+    // The changed objects are outlined once they can be seen: a presentation's with its map, the rest with the file.
+    const visible = mode === 'objects' ? (ready ? map.data : undefined) : (ready || undefined);
+    return { view, map: map.data ?? null, visible };
+}
+
 export default function SideFilePanel({ state, messages, conversationId, onRestored, fullScreen = false, openPdf }: SideFilePanelProps) {
     const { name, versions, latest, shown, isLatest } = useShownVersion(state.file, messages);
-    const selectableName = isSelectableName(name);
-    const key = shown ? shown.key : null;
-    const preview = useFilePreview(key);
-    const map = useFileHitMap(key, selectableName);
-    const previewView = previewOf(preview, shown);
-    const flash = useChangeFlash(shown, state.file, previewView.status === 'ready' ? map.data : undefined);
+    const mode = panelModeOf(name);
+    const fileKey = shown ? shown.key : null;
+    const [sheet, setSheet] = useSheet(name);
+    const file = useShownFile(mode, fileKey, shown, sheet);
+    const flash = useChangeFlash(shown, state.file, file.visible);
     const queryClient = useQueryClient();
     const restore = useRestore(shown, conversationId, (message) => { onRestored?.(message); state.showVersion(null); });
+    const scroll = useScrollMemory(name);
+    const [pageCount, setPageCount] = useState(0);
     // The one-time hint, kept per person in this browser.
     const [hintSeen, setHintSeen] = useStoredSwitch('fileViewerHintSeen');
 
@@ -84,38 +147,32 @@ export default function SideFilePanel({ state, messages, conversationId, onResto
 
     if (!state.file) return null;
     const selected: SelectedItem[] = state.selection?.name === name ? state.selection.items : [];
-    const select = (items: SelectedItem[]) => state.setSelection(items.length && shown ? { name, version: shown.version, items } : null);
+    const select = (items: SelectedItem[]) => state.setSelection(items.length && shown
+        ? { name, version: shown.version, items, ...(pageCount ? { pageCount } : {}) }
+        : null);
     const ask = (typed?: string) => {
         if (fullScreen) state.dismiss();
         focusComposer(typed ?? '');
     };
-    const retry = () => { if (shown) void queryClient.resetQueries({ queryKey: filePreviewKeys.pdf(shown.key) }); };
-    const step = (v: number) => state.showVersion(latest && v === latest.version ? null : v);
+    const retry = () => {
+        if (fileKey) void queryClient.resetQueries({ queryKey: mode === 'grid' ? ['file-preview', 'grid', fileKey] : filePreviewKeys.pdf(fileKey) });
+    };
+    const downloadUrl = fileKey ? resolveUrl(storageFileUrl(fileKey)) || null : null;
+    const selectable = isLatest && (mode === 'objects' ? file.map?.selectable === true : mode !== null);
+    const shownFlash = isLatest ? flash : NO_REFS;
+    const grid = gridOf({
+        mode, fileKey, sheet, onSheet: setSheet, selected, flash: shownFlash, selectable, select, ask: () => ask(), fullScreen,
+        states: { loading: <Preparing shownKey={fileKey} />, unavailable: <NoPreview downloadUrl={downloadUrl} name={name} />, failed: <Failed onRetry={retry} /> },
+    });
     return (
         <SideFileView
-            name={name}
-            versions={versions.map((v) => v.version)}
-            shown={shown ? shown.version : null}
-            isLatest={isLatest}
-            shownKey={key}
-            preview={previewView}
-            map={map.data ?? null}
-            selectable={selectableName && isLatest && map.data?.selectable === true}
-            selected={selected}
-            flash={isLatest ? flash : NO_REFS}
-            onSelect={select}
-            onStep={step}
-            onRestore={() => { void restore.restore(); }}
-            restoring={restore.restoring}
-            restoreFailed={restore.failed}
-            onRetry={retry}
-            onClose={state.close}
-            onAsk={ask}
-            downloadUrl={key ? resolveUrl(storageFileUrl(key)) || null : null}
-            fullScreen={fullScreen}
-            openPdf={openPdf}
-            hintSeen={hintSeen}
-            onHintSeen={() => setHintSeen(true)}
+            name={name} mode={mode ?? 'objects'} grid={grid} scroll={scroll} onPageCount={setPageCount}
+            versions={versions.map((v) => v.version)} shown={shown ? shown.version : null} isLatest={isLatest} shownKey={fileKey}
+            preview={file.view} map={file.map} selectable={selectable} selected={selected} flash={shownFlash} onSelect={select}
+            onStep={(v) => state.showVersion(latest && v === latest.version ? null : v)}
+            onRestore={() => { void restore.restore(); }} restoring={restore.restoring} restoreFailed={restore.failed}
+            onRetry={retry} onClose={state.close} onAsk={ask} downloadUrl={downloadUrl} fullScreen={fullScreen} openPdf={openPdf}
+            hintSeen={hintSeen} onHintSeen={() => setHintSeen(true)}
         />
     );
 }

@@ -1,12 +1,15 @@
 // The file panel beside the chat: the only place that knows the wire contract of
 //   GET  /api/file-previews?file=<key>&part=pdf|map
+//   GET  /api/file-previews?file=<key>&part=grid&sheet=&rowsFrom=&rowsTo=
 //   POST /api/file-previews/restore { file, conversationId }
 // (server/routes/filePreviews.mts).
 //
-// part=pdf answers the PDF (200), "on its way" (202 with retryAfterMs: asked again after that),
-// "nothing here can make one" (503 renderer_unavailable, and 415 for a kind of file it never
-// previews), or fails. part=map answers the hit map; only a presentation is selectable.
-import { useQuery } from '@tanstack/react-query';
+// part=pdf answers the PDF (200), "on its way" (202 with retryAfterMs: asked again after a wait that
+// grows from half a second and never passes three, while the panel is open), "nothing here can make
+// one" (503 renderer_unavailable, and 415 for a kind of file it never previews), or fails. part=map
+// answers the hit map; only a presentation is selectable. part=grid answers a window of rows of a
+// workbook's sheet (503 grid_unavailable: this server cannot read it into a grid).
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { apiFetch, apiJson } from '../typedRequest';
 
 /** What can be selected on the pages of a file: per page the objects, boxes as fractions of the page. */
@@ -40,13 +43,20 @@ export type PreviewAnswer =
     | { kind: 'waiting'; retryAfterMs: number }
     | { kind: 'unavailable' };
 
-const MIN_WAIT_MS = 500;
-const MAX_WAIT_MS = 15_000;
+const FIRST_WAIT_MS = 500;
+const MAX_WAIT_MS = 3000;
+const WAIT_GROWTH = 1.6;
 
-const waitOf = (raw: unknown): number => {
-    const n = typeof raw === 'number' && Number.isFinite(raw) ? raw : 2000;
-    return Math.min(MAX_WAIT_MS, Math.max(MIN_WAIT_MS, n));
-};
+const waitOf = (raw: unknown): number => (typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : MAX_WAIT_MS);
+
+/**
+ * How long to wait before asking again: half a second, growing with each try, never above three
+ * seconds; a server that asks for less gets less.
+ */
+export function nextPreviewWait(tries: number, serverHint: number): number {
+    const grown = FIRST_WAIT_MS * WAIT_GROWTH ** Math.max(0, tries - 1);
+    return Math.round(Math.min(MAX_WAIT_MS, serverHint, grown));
+}
 
 /** One ask for the PDF of a stored file. A failure other than "no renderer" throws. */
 async function fetchFilePreview(key: string): Promise<PreviewAnswer> {
@@ -69,6 +79,7 @@ async function fetchFileHitMap(key: string): Promise<HitMap> {
 export const filePreviewKeys = {
     pdf: (key: string) => ['file-preview', 'pdf', key] as const,
     map: (key: string) => ['file-preview', 'map', key] as const,
+    grid: (key: string, sheet: string, window: number) => ['file-preview', 'grid', key, sheet, window] as const,
 };
 
 /** The PDF of a stored file, asked again while the server says it is on its way. */
@@ -79,7 +90,7 @@ export function useFilePreview(key: string | null) {
         enabled: !!key,
         staleTime: Infinity,
         retry: false,
-        refetchInterval: (query) => (query.state.data?.kind === 'waiting' ? query.state.data.retryAfterMs : false),
+        refetchInterval: (query) => (query.state.data?.kind === 'waiting' ? nextPreviewWait(query.state.dataUpdateCount, query.state.data.retryAfterMs) : false),
     });
 }
 
@@ -97,4 +108,58 @@ export function useFileHitMap(key: string | null, enabled: boolean) {
 /** Store an older version again as the newest; the server puts it in the chat and answers with that message. */
 export async function restoreFileVersion(key: string, conversationId: string): Promise<{ card: Record<string, unknown>; message: Record<string, unknown> }> {
     return apiJson<'POST /api/file-previews/restore', { card: Record<string, unknown>; message: Record<string, unknown> }>('POST /api/file-previews/restore', { body: { file: key, conversationId } });
+}
+
+/** A workbook in the panel's own grid: one window of rows of one sheet (server/core/documents/preview/gridSource.mts). */
+export interface GridStyle {
+    bold?: boolean;
+    italic?: boolean;
+    underline?: boolean;
+    color?: string;
+    fill?: string;
+    horizontal?: string;
+    vertical?: string;
+    wrap?: boolean;
+}
+
+export interface GridCell { column: number; text: string; style?: number }
+
+export interface GridWindow {
+    sheets: Array<{ name: string; hidden?: boolean }>;
+    sheet: string;
+    size: { rows: number; columns: number };
+    frozen: { rows: number; columns: number } | null;
+    columns: Array<{ column: number; width: number }>;
+    merges: string[];
+    styles: GridStyle[];
+    from: number;
+    to: number;
+    rows: Array<{ row: number; cells: GridCell[] }>;
+}
+
+export type GridAnswer = { kind: 'ready'; grid: GridWindow } | { kind: 'unavailable' };
+
+/** Rows asked for at once. */
+export const GRID_WINDOW_ROWS = 100;
+
+async function fetchFileGrid(key: string, sheet: string, window: number): Promise<GridAnswer> {
+    const rowsFrom = window * GRID_WINDOW_ROWS + 1;
+    const query = { file: key, part: 'grid' as const, rowsFrom, rowsTo: rowsFrom + GRID_WINDOW_ROWS - 1, ...(sheet ? { sheet } : {}) };
+    const res = await apiFetch('GET /api/file-previews', { query });
+    if (res.status === 503 || res.status === 415) return { kind: 'unavailable' };
+    if (!res.ok) throw new Error(`grid ${res.status}`);
+    return { kind: 'ready', grid: await res.json() as GridWindow };
+}
+
+/** The windows of rows of a sheet (`''`: the first) that are on screen, numbered from 0. */
+export function useFileGridWindows(key: string | null, sheet: string, windows: readonly number[]) {
+    return useQueries({
+        queries: windows.map((w) => ({
+            queryKey: filePreviewKeys.grid(key ?? '', sheet, w),
+            queryFn: () => fetchFileGrid(key as string, sheet, w),
+            enabled: !!key,
+            staleTime: Infinity,
+            retry: false,
+        })),
+    });
 }

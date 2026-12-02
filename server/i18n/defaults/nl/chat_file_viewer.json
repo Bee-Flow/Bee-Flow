@@ -42,7 +42,21 @@
     "chat_file_viewer.role_chart": "Grafiek",
     "chat_file_viewer.role_media": "Video",
     "chat_file_viewer.role_graphic": "Afbeelding",
-    "chat_file_viewer.role_object": "Onderdeel"
+    "chat_file_viewer.role_object": "Onderdeel",
+    "chat_file_viewer.chip_page_quote": "Pagina {page} · “{text}”",
+    "chat_file_viewer.chip_page_text": "Pagina {page} · tekst",
+    "chat_file_viewer.chip_page_area": "Pagina {page} · gebied",
+    "chat_file_viewer.chip_paragraph": "Alinea",
+    "chat_file_viewer.chip_many_one_page": "{count} onderdelen op pagina {page}",
+    "chat_file_viewer.chip_many_pages": "{count} onderdelen op pagina {from}–{to}",
+    "chat_file_viewer.chip_many_plain": "{count} onderdelen",
+    "chat_file_viewer.objects_label": "Dia {slide}. Kies met de pijltjestoetsen een onderdeel, Enter vraagt een wijziging.",
+    "chat_file_viewer.text_label": "Pagina {page}. Selecteer tekst om een wijziging te vragen.",
+    "chat_file_viewer.text_area_label": "Pagina {page}. Selecteer tekst of trek een gebied om een wijziging te vragen.",
+    "chat_file_viewer.grid_label": "Blad {sheet}. Pijltjestoetsen verplaatsen, Shift breidt uit, Enter vraagt een wijziging.",
+    "chat_file_viewer.sheet_tabs": "Bladen",
+    "chat_file_viewer.column_header": "Kolom {column}",
+    "chat_file_viewer.row_header": "Rij {row}"
   },
-  "sameAsEnglish": []
+  "sameAsEnglish": ["chat_file_viewer.chip_cells", "chat_file_viewer.chip_quote"]
 }

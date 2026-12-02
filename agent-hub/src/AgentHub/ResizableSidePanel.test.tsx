@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import ResizableSidePanel, { clampPanelWidth } from './ResizableSidePanel';
+import scopedStorage from '../utils/scopedStorage';
 
 describe('clampPanelWidth', () => {
     it('gives the chat 400 px by default and the panel the rest', () => {
@@ -29,5 +30,21 @@ describe('<ResizableSidePanel>', () => {
         await user.keyboard('{Home}');
         expect(window.localStorage.getItem('beeflow.chat.sidePanelWidth')).toBeNull();
         expect(screen.getByText('panel')).toBeInTheDocument();
+    });
+
+    it('a panel with its own key keeps its width per person, apart from the other panels', async () => {
+        const user = userEvent.setup();
+        scopedStorage.setCurrentUser('ann');
+        try {
+            render(<div><ResizableSidePanel className="x" storageKey="fileViewerWidth"><p>file</p></ResizableSidePanel></div>);
+            screen.getByTestId('side-panel-resize').focus();
+            await user.keyboard('{ArrowLeft}');
+            expect(scopedStorage.getItem('fileViewerWidth')).toBe('360');
+            expect(window.localStorage.getItem('beeflow.chat.sidePanelWidth')).toBeNull();
+            scopedStorage.setCurrentUser('bob');
+            expect(scopedStorage.getItem('fileViewerWidth')).toBeNull();
+        } finally {
+            scopedStorage.setCurrentUser(null);
+        }
     });
 });

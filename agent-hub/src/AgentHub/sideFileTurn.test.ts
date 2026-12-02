@@ -18,7 +18,7 @@ describe('file selection in a turn', () => {
         act(() => result.current.open({ name: 'Deck.pptx' }));
         act(() => result.current.setSelection({ name: 'Deck.pptx', version: 3, items: [{ ref: 's3/2', slide: 3, role: 'title' }, { ref: 's4/bg', slide: 4, role: 'slide' }] }));
         expect(fileSelectionPayload(result.current)).toEqual({ fileSelection: { name: 'Deck.pptx', version: 3, items: ['s3/2', 's4/bg'] } });
-        expect(fileSelectionExtras(result.current)).toEqual({ fileSelection: { name: 'Deck.pptx', version: 3, items: ['s3/2', 's4/bg'], roles: { 's3/2': 'title', 's4/bg': 'slide' } } });
+        expect(fileSelectionExtras(result.current)).toEqual({ fileSelection: { name: 'Deck.pptx', version: 3, items: ['s3/2', 's4/bg'], roles: { 's3/2': 'title', 's4/bg': 'slide' }, selected: [{ ref: 's3/2', slide: 3, role: 'title' }, { ref: 's4/bg', slide: 4, role: 'slide' }] } });
         act(() => result.current.removeRefs(['s3/2', 's4/bg']));
         expect(result.current.selection).toBeNull();
     });
@@ -29,8 +29,11 @@ describe('file selection in a turn', () => {
         act(() => result.current.setSelection({ name: 'Deck.pptx', version: 4, items: [{ ref: 's1/2', slide: 1, role: 'title' }] }));
         const stored = { role: 'user', content: 'bigger', fileSelection: { name: 'Deck.pptx', version: 3, items: ['s3/2', 's4/bg'], roles: { 's3/2': 'title' }, stub: '[Selection: Deck.pptx v3, 2 items on slides 3–4]' } };
         expect(fileSelectionPayload(result.current, stored)).toEqual({ fileSelection: { name: 'Deck.pptx', version: 3, items: ['s3/2', 's4/bg'] } });
-        expect(fileSelectionExtras(result.current, stored)).toEqual({ fileSelection: { name: 'Deck.pptx', version: 3, items: ['s3/2', 's4/bg'], roles: { 's3/2': 'title', 's4/bg': 'slide' } } });
+        expect(fileSelectionExtras(result.current, stored)).toEqual({ fileSelection: { name: 'Deck.pptx', version: 3, items: ['s3/2', 's4/bg'], roles: { 's3/2': 'title', 's4/bg': 'slide' }, selected: [{ ref: 's3/2', slide: 3, role: 'title' }, { ref: 's4/bg', slide: 4, role: 'slide' }] } });
         expect(fileSelectionPayload(result.current, { role: 'user', content: 'no selection' })).toEqual({});
+        // A live message keeps a Word quote whole, so a resend sends the same text again.
+        const quoted = { role: 'user', content: 'shorter', fileSelection: { name: 'Offer.docx', version: 2, items: [{ page: 2, quote: 'Payment within 30 days' }], pageCount: 3, roles: {}, selected: [{ ref: 'page:2/quote:1', slide: 2, role: 'quote', quote: 'Payment within 30 days' }] } };
+        expect(fileSelectionPayload(result.current, quoted)).toEqual({ fileSelection: { name: 'Offer.docx', version: 2, items: [{ page: 2, quote: 'Payment within 30 days' }], pageCount: 3 } });
         expect(fileSelectionPayload(result.current)).toEqual({ fileSelection: { name: 'Deck.pptx', version: 4, items: ['s1/2'] } });
     });
 
