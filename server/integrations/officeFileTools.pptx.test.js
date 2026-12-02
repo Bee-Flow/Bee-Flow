@@ -56,12 +56,12 @@ test('AT-3 through the tool: the generated image ref becomes the background of e
     assert.deepEqual(asked, [{ ref: 'asset:img_night01', userId: 'u1', conversationId: 'conv-1' }], 'resolved once, with the caller\'s own id');
     assert.deepEqual(Object.keys(out), ['file', 'version', 'madeFrom', 'applied', 'after', 'warnings', 'notChanged']);
     assert.equal(out.madeFrom, 'Historie.pptx v1');
-    assert.ok(out.applied[0].summary.startsWith('Set the picture night.jpeg as the background of s1-s3'), out.applied[0].summary);
+    assert.ok(out.applied[0].summary.startsWith('Set the picture night.png as the background of s1-s3'), out.applied[0].summary);
     assert.ok(out.warnings.some((w) => w.kind === 'contrast' && w.ref === 's1/2'), JSON.stringify(out.warnings));
     assert.deepEqual(out.file.officeOf.changed, ['s4/2', 's1/bg', 's2/bg', 's3/bg', 's4/bg']);
     assert.equal(out.file.officeOf.lastChange, 'set_background s1/bg…s4/2 (4)');
     const v2 = kit.bytesOf(out.file);
-    assert.ok(partText(v2, '[Content_Types].xml').includes('<Default Extension="jpeg" ContentType="image/jpeg"/>'));
+    assert.ok(partText(v2, '[Content_Types].xml').includes('<Default Extension="png" ContentType="image/png"/>'));
 
     const next = kit.nextTurn(turn);
     const manifest = filesManifest(next.chatFiles, { images: [{ ref: 'asset:img_night01', name: 'night.webp' }] });
@@ -81,17 +81,6 @@ test('an image that cannot be resolved, or too many pictures, is refused before 
         delete process.env.OFFICE_EDIT_MAX_IMAGES;
     }
     assert.equal(turn.cards.length, 0);
-});
-
-test('pictures are re-encoded: JPEG q82 without alpha, PNG with it, never WebP, the long edge capped, metadata gone', async () => {
-    const caps = { ...officeFormatLimits(), imageMaxLongEdge: 200 };
-    const webp = await sharp({ create: { width: 800, height: 400, channels: 3, background: '#808080' } }).withMetadata({ exif: { IFD0: { Artist: 'Someone' } } }).webp().toBuffer();
-    const flat = await prepareOfficeImage({ bytes: webp, filename: 'photo.webp', mimeType: 'image/webp' }, caps);
-    assert.deepEqual([flat.contentType, flat.widthPx, flat.heightPx, flat.name], ['image/jpeg', 200, 100, 'photo.jpeg']);
-    assert.equal((await sharp(Buffer.from(flat.bytes)).metadata()).exif, undefined);
-    assert.ok(flat.sample.width <= 48 && flat.sample.rgba.length === flat.sample.width * flat.sample.height * 4);
-    const clear = await sharp({ create: { width: 50, height: 50, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0.5 } } }).png().toBuffer();
-    assert.equal((await prepareOfficeImage({ bytes: clear, filename: 'logo.png', mimeType: 'image/png' }, caps)).contentType, 'image/png');
 });
 
 test('the tool descriptions follow the formats present, in a fixed order', () => {

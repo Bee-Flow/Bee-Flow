@@ -58,10 +58,10 @@ test('a picture from the chat goes into a sheet; the model reads refs, after lin
     ] }));
     assert.equal(out.error, undefined, out.error);
     assert.deepEqual(out.applied.map((/** @type {any} */ a) => [a.i, a.op, a.refs]), [[1, 'insert_picture', ['Sales!F6']], [2, 'set_cells', ['Sales!C3']], [3, 'freeze_panes', ['Sales']]]);
-    assert.deepEqual(out.after, ['Sales!F6 picture logo.jpeg 64×32 px', 'Sales!C3 | "4"', 'Sales frozen 1 row, 0 columns']);
+    assert.deepEqual(out.after, ['Sales!F6 picture logo.png 64×32 px', 'Sales!C3 | "4"', 'Sales frozen 1 row, 0 columns']);
     assert.ok(out.warnings.some((/** @type {any} */ w) => w.ref === 'Sales!C3' && w.kind === 'text-number'), JSON.stringify(out.warnings));
     assert.deepEqual(out.file.officeOf.changed, ['Sales!F6', 'Sales!C3', 'Sales']);
     assert.equal(out.file.officeOf.lastChange, 'insert_picture Sales!F6; set_cells Sales!C3; freeze_panes Sales');
     const v2 = kit.bytesOf(out.file);
-    assert.ok(partText(v2, 'xl/drawings/drawing1.xml').includes('descr="logo.jpeg"'));
+    assert.ok(partText(v2, 'xl/drawings/drawing1.xml').includes('descr="logo.png"'));
 });

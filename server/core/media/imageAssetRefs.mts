@@ -143,6 +143,12 @@ async function colourCount(sharp: Sharp, input: Buffer): Promise<number> {
     return seen.size;
 }
 
+/** Distinct colours of a small sample of a picture (up to one past GRAPHIC_MAX_COLOURS), for embedProfileOf. */
+export async function pictureColours(input: Buffer): Promise<number> {
+    const sharp = loadSharp();
+    return sharp ? colourCount(sharp, input) : GRAPHIC_MAX_COLOURS + 1;
+}
+
 const asDataUrl = (type: string, bytes: Buffer): string => `data:${type};base64,${bytes.toString('base64')}`;
 
 /** A graphic within the limit: as it is, lossless WebP, or (when nothing lossless fits) WebP at high quality. */
