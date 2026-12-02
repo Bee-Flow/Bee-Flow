@@ -7,8 +7,11 @@
  * header cell also renames its table column (and every structured reference to it).
  * Refused: a cell inside a merge other than its first cell, part of an array
  * formula, a totals-row cell of a table, a non-text table header, a locked cell on a
- * protected sheet without acknowledgement. Overwriting the first cell of a shared
- * formula first gives every other cell of the group its own formula.
+ * protected sheet without acknowledgement, and without `replaceFormula: true` a cell
+ * that holds a formula, or a formula over a value in a column that holds formulas
+ * elsewhere (existing totals and calculations stay unless the person asked).
+ * Overwriting the first cell of a shared formula first gives every other cell of the
+ * group its own formula.
  */
 import { cellName, parseCell } from './cellRef.mts';
 import { readCellInput, type CellInput } from './cellInput.mts';
@@ -125,11 +128,33 @@ function renameHeaders(ctx: XlsxEditContext, renames: HeaderRename[]): void {
     }
 }
 
+/** Cells the call would overwrite a formula in, or put a formula over a value of a calculated column in. */
+function formulaOverwrites(scan: SheetScan, targets: Target[]): { formulas: string[]; values: string[] } {
+    const formulas: string[] = [];
+    const values: string[] = [];
+    for (const t of targets) {
+        const cell = cellAt(scan, t.row, t.col);
+        if (cell?.hasFormula) formulas.push(t.address);
+        else if (cell?.hasData && t.input.content.kind === 'formula' && scan.formulaColumns.has(t.col)) values.push(t.address);
+    }
+    return { formulas, values };
+}
+
+function refuseFormulaOverwrite(scan: SheetScan, targets: Target[], sheet: string): void {
+    const { formulas, values } = formulaOverwrites(scan, targets);
+    if (!formulas.length && !values.length) return;
+    const what = [
+        formulas.length ? `the formula${formulas.length === 1 ? '' : 's'} in ${listed(formulas)}` : '',
+        values.length ? `the value${values.length === 1 ? '' : 's'} in ${listed(values)} (a column with formulas)` : '',
+    ].filter(Boolean).join(' and ');
+    throw new XlsxRefusal(`set_cells would replace ${what} on "${sheet}". Existing formulas and totals stay unless the person asked to change them; if they did, repeat with replaceFormula: true.`);
+}
+
 function listed(addresses: string[]): string {
     return addresses.length <= 10 ? addresses.join(', ') : `${addresses.slice(0, 10).join(', ')} and ${addresses.length - 10} more`;
 }
 
-export function setCells(ctx: XlsxEditContext, args: { sheet?: unknown; cells?: unknown }): OpOutcome {
+export function setCells(ctx: XlsxEditContext, args: { sheet?: unknown; cells?: unknown; replaceFormula?: unknown }): OpOutcome {
     const entry = ctx.sheet(args.sheet);
     const targets = readTargets(args.cells);
     const { scan, unshare } = scanForTargets(ctx, entry.part, targets);
@@ -141,6 +166,7 @@ export function setCells(ctx: XlsxEditContext, args: { sheet?: unknown; cells?: 
         const rename = tableCheck(tables, t, entry.name);
         if (rename) renames.push(rename);
     }
+    if (args.replaceFormula !== true) refuseFormulaOverwrite(scan, targets, entry.name);
     const plan = new Map<number, RowPlan>();
     for (const t of targets) {
         const row = plan.get(t.row) ?? { cells: new Map<number, string>() };

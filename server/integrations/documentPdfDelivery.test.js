@@ -30,9 +30,12 @@ function world(over = {}) {
             return { buffer: Buffer.from(`%PDF-${w.renders}`), inspected: { contentW: 680, contentH: 1000, height: 1500, overflow: [{ what: 'table "Totaal"', by: 30 }] } };
         },
         pdfFacts: async () => ({ pages: 2, pageChars: [1800, 20] }),
+        headings: async () => [['Offerte', 'Werkzaamheden'], []],
+        recognise: async () => { w.recognised = (w.recognised ?? 0) + 1; return null; },
+        saveSettings: async (doc, settings) => { w.saved = settings; },
         sourceText: async (basedOn, userId) => { w.sourceReads.push([basedOn.storageKey, userId]); return SOURCE; },
         documentText: (doc) => doc.bodyHtml.split('<').map((part) => part.slice(part.indexOf('>') + 1)).join(' '),
-        fingerprint: async (doc) => `fp-${doc.id}`,
+        fingerprint: async (doc) => `fp-${doc.id}${doc.rev ? `-${doc.rev}` : ''}`,
         fileName: (raw) => `${String(raw)}.pdf`,
         storage: {
             isAvailable: () => true,
@@ -64,11 +67,15 @@ test('the PDF card: pages, the check against the original, the layout warnings a
     assert.strictEqual(layoutWarnings.length, 2);
     assert.ok(layoutWarnings[0].startsWith('Wider than the page by 30 px'));
     assert.ok(layoutWarnings[1].includes('last page (2) holds only 20 characters'));
-    assert.deepStrictEqual({ ...officeOf, packageHash: typeof officeOf.packageHash }, {
+    const { facts, ...kept } = officeOf;
+    assert.deepStrictEqual({ ...kept, packageHash: typeof officeOf.packageHash }, {
         name: 'Offerte groepenkast.pdf', version: 1, storageKey: key, format: 'pdf', packageHash: 'string', derivedFrom: { name: 'Offerte.pdf', version: 1 },
+        built: { documentId: 'doc1', fingerprint: 'fp-doc1' },
     });
     assert.strictEqual(out.check.ok, true);
-    assert.match(out.check.summary, /Checked against Offerte\.pdf: \d+ of \d+/);
+    assert.match(out.check.summary, /^check: (\d+) of \1 facts match Offerte\.pdf$/);
+    assert.deepStrictEqual(out.headings, ['1: Offerte · Werkzaamheden']);
+    assert.strictEqual(facts, `${out.check.summary}. headings per page: 1: Offerte · Werkzaamheden`, 'the card keeps the facts for later turns');
     assert.match(out.message, /write no link and do not send the person to Documents/);
     assert.strictEqual(typeof w.inspectPage, 'function', 'the page is measured before the PDF is made');
     // The model reads the result without the card (it carries the person's values in full).
@@ -80,7 +87,7 @@ test('a second PDF in the same turn replaces the card and keeps its version: no 
     const files = [];
     const first = await deliverDocumentPdf(DOC, {}, w.ctx, w.deps);
     addGeneratedFile(files, first.file);
-    const second = await deliverDocumentPdf(DOC, {}, w.ctx, w.deps);
+    const second = await deliverDocumentPdf({ ...DOC, rev: 2 }, {}, w.ctx, w.deps);
     const replaced = addGeneratedFile(files, second.file);
     assert.strictEqual(replaced, first.file);
     assert.deepStrictEqual(files, [second.file]);
@@ -93,16 +100,16 @@ test('after a delivery in an earlier turn, this turn\'s re-renders are all the n
     const earlier = await deliverDocumentPdf(DOC, {}, w.ctx, w.deps);
     const next = world();
     next.ctx.chatFiles = [{ name: earlier.pdf.name, kind: 'pdf', state: 'readable', storageKey: earlier.file.officeOf.storageKey, format: 'pdf', version: 1 }];
-    const a = await deliverDocumentPdf(DOC, {}, next.ctx, next.deps);
-    const b = await deliverDocumentPdf(DOC, {}, next.ctx, next.deps);
+    const a = await deliverDocumentPdf({ ...DOC, rev: 2 }, {}, next.ctx, next.deps);
+    const b = await deliverDocumentPdf({ ...DOC, rev: 3 }, {}, next.ctx, next.deps);
     assert.deepStrictEqual([a.pdf.version, b.pdf.version], [2, 2]);
     assert.strictEqual(next.ctx.officeFiles.versions.length, 1);
 });
 
 test('the fourth PDF of one document in one turn is refused: deliver what is there', async () => {
     const w = world();
-    for (let i = 0; i < 3; i++) assert.strictEqual((await deliverDocumentPdf(DOC, {}, w.ctx, w.deps)).success, true);
-    const fourth = await deliverDocumentPdf(DOC, {}, w.ctx, w.deps);
+    for (let i = 0; i < 3; i++) assert.strictEqual((await deliverDocumentPdf({ ...DOC, rev: i + 1 }, {}, w.ctx, w.deps)).success, true);
+    const fourth = await deliverDocumentPdf({ ...DOC, rev: 4 }, {}, w.ctx, w.deps);
     assert.match(fourth.error, /Deliver what you have.*what is still off/);
     assert.strictEqual(w.renders, 3, 'not rendered a fourth time');
     const other = await deliverDocumentPdf({ ...DOC, id: 'doc2' }, {}, w.ctx, w.deps);
@@ -126,7 +133,7 @@ test('without basedOn there is no check; an original that cannot be read is said
     assert.deepStrictEqual([out.file.name, out.file.check, out.check, out.file.basedOn], ['Brief.pdf', undefined, undefined, undefined]);
     const gone = world({ sourceText: async () => null });
     const unread = await deliverDocumentPdf(DOC, {}, gone.ctx, gone.deps);
-    assert.match(unread.check.summary, /could not be read again/);
+    assert.strictEqual(unread.check.summary, 'check: Offerte.pdf could not be read again, so the facts were not checked');
     assert.strictEqual(unread.file.check, undefined);
 });
 
@@ -145,4 +152,29 @@ test('basedOn in the settings is read only when well-formed', () => {
     assert.strictEqual(basedOnOf(null), null);
     assert.strictEqual(basedOnOf({ basedOn: { name: 'x.pdf' } }), null);
     assert.deepStrictEqual(basedOnOf({ basedOn: { name: 'x.pdf', storageKey: 'users/a/x.pdf', version: 2, extra: 1 } }), { name: 'x.pdf', storageKey: 'users/a/x.pdf', version: 2 });
+});
+
+test('a document that did not change since its PDF: the same card again, no render, no new name or version', async () => {
+    const w = world();
+    const first = await deliverDocumentPdf(DOC, {}, w.ctx, w.deps);
+    const again = await deliverDocumentPdf(DOC, { fileName: 'Offerte-check' }, w.ctx, w.deps);
+    assert.deepStrictEqual([w.renders, w.uploads.length], [1, 1], 'not rendered or stored again');
+    assert.deepStrictEqual([again.unchanged, again.pdf, again.file], [true, { name: 'Offerte groepenkast.pdf', version: 1 }, undefined], 'its card is already under this answer');
+    assert.match(again.message, /^Nothing in the document changed since "Offerte groepenkast\.pdf" \(version 1\) was made/);
+    assert.strictEqual(again.facts, first.file.officeOf.facts);
+
+    const next = world();
+    next.ctx.chatFiles = require('../core/documents/chatFiles.mts').collectChatFiles([{ role: 'assistant', files: [first.file] }], 'alice');
+    const later = await deliverDocumentPdf(DOC, {}, next.ctx, next.deps);
+    assert.strictEqual(next.renders, 0);
+    assert.deepStrictEqual([later.file.name, later.file.officeOf.version, later.file.officeOf.storageKey], [first.file.name, 1, first.file.officeOf.storageKey]);
+    const edited = await deliverDocumentPdf({ ...DOC, rev: 2 }, {}, next.ctx, next.deps);
+    assert.deepStrictEqual([next.renders, edited.pdf.version], [1, 2], 'a changed document is a new version');
+});
+
+test('without page pictures the next step says nothing about looking', async () => {
+    const w = world();
+    w.ctx.officeFiles.pagesViewable = () => false;
+    const out = await deliverDocumentPdf({ ...DOC, bodyHtml: DOC.bodyHtml }, {}, w.ctx, { ...w.deps, render: async () => ({ buffer: Buffer.from('%PDF-1'), inspected: null }), pdfFacts: async () => ({ pages: 1, pageChars: [1800] }) });
+    assert.ok(!out.message.includes('view_file_pages') && out.message.includes('Say nothing about checking its look.'), out.message);
 });

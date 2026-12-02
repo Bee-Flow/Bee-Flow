@@ -11,8 +11,13 @@
  *
  * Warnings of every format become one list: the engine's sentences as kind "note", the
  * PowerPoint findings (overlap, off-slide, overflow, contrast) as they are. `lastChange` is
- * the one line the files list of later turns shows for this version, and `changed` the refs
- * the client highlights.
+ * the one line the files list of later turns shows for this version (with what was not
+ * changed), and `changed` the refs the client highlights.
+ *
+ * A Word paragraph without its own stable id is named by its place and the file's hash
+ * ("p3@1a2b3c4d"), so after an edit those ids of the version before name nothing:
+ * `withNewParagraphIds` gives the new version's ids when no paragraph was added or removed,
+ * else none.
  */
 import type { EditDone } from '../core/documents/officeEdit.mts';
 
@@ -27,8 +32,9 @@ function refsWord(refs: readonly string[]): string {
 }
 
 /** One line for the files list: the operations with the refs they touched. */
-export function lastChangeLine(applied: EditDone['applied']): string {
-    const line = applied.map((a) => (a.refs?.length ? `${a.op} ${refsWord(a.refs)}` : a.op)).join('; ');
+export function lastChangeLine(applied: EditDone['applied'], notChanged = 0): string {
+    const ops = applied.map((a) => (a.refs?.length ? `${a.op} ${refsWord(a.refs)}` : a.op)).join('; ');
+    const line = notChanged ? `${ops}; ${notChanged} not changed` : ops;
     return line.length > LAST_CHANGE_CHARS ? `${line.slice(0, LAST_CHANGE_CHARS - 1)}…` : line;
 }
 
@@ -46,6 +52,34 @@ export function editAnswer(outcome: EditDone): { model: Record<string, unknown>;
     return {
         model: { applied, ...(outcome.after.length ? { after: outcome.after } : {}), warnings, notChanged: outcome.notChanged },
         changed: outcome.changed,
-        lastChange: lastChangeLine(outcome.applied),
+        lastChange: lastChangeLine(outcome.applied, outcome.notChanged.length),
     };
+}
+
+/** Word operations that add or remove paragraphs: every place-numbered id after them moves. */
+const SHIFTING_OPS: ReadonlySet<string> = new Set(['insert_paragraph_after', 'delete_paragraph', 'add_table_row', 'insert_picture']);
+
+/** `text` with every "<id>@<old>" given the new hash, or (when ids moved) without the stale suffix. */
+function retargetText(text: string, stale: string, fresh: string | null): string {
+    return text.split(stale).join(fresh ?? '');
+}
+
+function retarget(value: unknown, stale: string, fresh: string | null): unknown {
+    if (typeof value === 'string') return retargetText(value, stale, fresh);
+    if (Array.isArray(value)) {
+        const list = fresh === null ? value.filter((v) => !(typeof v === 'string' && v.includes(stale))) : value;
+        return list.map((v) => retarget(v, stale, fresh));
+    }
+    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, retarget(v, stale, fresh)]));
+    return value;
+}
+
+/**
+ * The model's answer about a Word edit with paragraph ids of the new version: "@<old hash>" becomes
+ * "@<new hash>" when no operation added or removed a paragraph; otherwise those ids are left out.
+ */
+export function withNewParagraphIds<T>(answer: T, ops: ReadonlyArray<{ op: string }>, oldHash: string, newHash: string): T {
+    const stale = `@${oldHash.slice(0, 8)}`;
+    const fresh = ops.some((o) => SHIFTING_OPS.has(o.op)) ? null : `@${newHash.slice(0, 8)}`;
+    return retarget(answer, stale, fresh) as T;
 }

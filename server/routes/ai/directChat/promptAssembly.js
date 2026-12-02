@@ -73,6 +73,17 @@ function imageRequestNote(createImage) {
 }
 
 /**
+ * Whether the person administers their organisation or the server: they can switch a feature on themselves.
+ * @param {import('express').Request} req
+ */
+function isAdministrator(req) {
+    const user = /** @type {{ role?: string, orgRole?: string } | undefined} */ (req?.session?.user);
+    if (!user) return false;
+    // The org-admin roles of auth/permissionsCatalog.js isOrgAdminRole (not required here: it needs the wired permission deps).
+    return user.role === 'admin' || user.orgRole === 'org_admin' || user.orgRole === 'admin';
+}
+
+/**
  * Build the two system messages and the history.
  *
  * The system prompt is split into two messages so per-provider caching can
@@ -149,7 +160,7 @@ async function buildPromptAndHistory({ req, send, userId, message, conversationI
     // core/llm/clock.js for why seconds were the enemy of every prompt cache
     // in front of a self-hosted model).
     const _nowStr = formatLocalNow(timezone);
-    const capabilityContext = capabilityContextFor(directChatTools, { imageSwitchedOff: createImage === false });
+    const capabilityContext = capabilityContextFor(directChatTools, { imageSwitchedOff: createImage === false, isAdmin: isAdministrator(req) });
 
     emitPhaseEnd(send, 'building_prompt', Date.now() - _spT);
     const volatileMessage = { role: 'system', content: `Now: ${_nowStr}` + volatileContext + memoryContext };
