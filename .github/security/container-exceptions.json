@@ -790,6 +790,329 @@
         "https://security-tracker.debian.org/tracker/CVE-2026-107494",
         "https://openssl-library.org/news/secadv/20261124.txt"
       ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-02",
+      "expires": "2027-01-15",
+      "requiredUser": "node",
+      "id": "CVE-2026-140234",
+      "package": "tar",
+      "versions": [
+        "7.5.22",
+        "7.5.24"
+      ],
+      "reason": "node-tar extraction advisories. tar 8 breaks node-gyp 13, so the fix waits for a node-gyp release on tar 8. Accepted by the owner 2026-12-02.",
+      "reachability": "tar is present only as a dependency of npm and node-gyp, which run at image build time to compile native modules from the Node headers on nodejs.org. The server process never imports tar and extracts no archives with it; the image runs as UID 1000 (node).",
+      "references": [
+        "https://github.com/isaacs/node-tar/security/advisories"
+      ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-02",
+      "expires": "2027-01-15",
+      "requiredUser": "node",
+      "id": "CVE-2026-140235",
+      "package": "tar",
+      "versions": [
+        "7.5.22",
+        "7.5.24"
+      ],
+      "reason": "node-tar extraction advisories. tar 8 breaks node-gyp 13, so the fix waits for a node-gyp release on tar 8. Accepted by the owner 2026-12-02.",
+      "reachability": "tar is present only as a dependency of npm and node-gyp, which run at image build time to compile native modules from the Node headers on nodejs.org. The server process never imports tar and extracts no archives with it; the image runs as UID 1000 (node).",
+      "references": [
+        "https://github.com/isaacs/node-tar/security/advisories"
+      ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-02",
+      "expires": "2027-01-15",
+      "requiredUser": "node",
+      "id": "CVE-2026-140236",
+      "package": "tar",
+      "versions": [
+        "7.5.22",
+        "7.5.24"
+      ],
+      "reason": "node-tar extraction advisories. tar 8 breaks node-gyp 13, so the fix waits for a node-gyp release on tar 8. Accepted by the owner 2026-12-02.",
+      "reachability": "tar is present only as a dependency of npm and node-gyp, which run at image build time to compile native modules from the Node headers on nodejs.org. The server process never imports tar and extracts no archives with it; the image runs as UID 1000 (node).",
+      "references": [
+        "https://github.com/isaacs/node-tar/security/advisories"
+      ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-02",
+      "expires": "2027-01-15",
+      "requiredUser": "node",
+      "id": "CVE-2026-140238",
+      "package": "tar",
+      "versions": [
+        "7.5.22",
+        "7.5.24"
+      ],
+      "reason": "node-tar extraction advisories. tar 8 breaks node-gyp 13, so the fix waits for a node-gyp release on tar 8. Accepted by the owner 2026-12-02.",
+      "reachability": "tar is present only as a dependency of npm and node-gyp, which run at image build time to compile native modules from the Node headers on nodejs.org. The server process never imports tar and extracts no archives with it; the image runs as UID 1000 (node).",
+      "references": [
+        "https://github.com/isaacs/node-tar/security/advisories"
+      ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-02",
+      "expires": "2027-01-15",
+      "requiredUser": "node",
+      "id": "CVE-2026-140239",
+      "package": "tar",
+      "versions": [
+        "7.5.22",
+        "7.5.24"
+      ],
+      "reason": "node-tar extraction advisories. tar 8 breaks node-gyp 13, so the fix waits for a node-gyp release on tar 8. Accepted by the owner 2026-12-02.",
+      "reachability": "tar is present only as a dependency of npm and node-gyp, which run at image build time to compile native modules from the Node headers on nodejs.org. The server process never imports tar and extracts no archives with it; the image runs as UID 1000 (node).",
+      "references": [
+        "https://github.com/isaacs/node-tar/security/advisories"
+      ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-02",
+      "expires": "2027-01-15",
+      "requiredUser": "node",
+      "id": "CVE-2026-140240",
+      "package": "tar",
+      "versions": [
+        "7.5.22",
+        "7.5.24"
+      ],
+      "reason": "node-tar extraction advisories. tar 8 breaks node-gyp 13, so the fix waits for a node-gyp release on tar 8. Accepted by the owner 2026-12-02.",
+      "reachability": "tar is present only as a dependency of npm and node-gyp, which run at image build time to compile native modules from the Node headers on nodejs.org. The server process never imports tar and extracts no archives with it; the image runs as UID 1000 (node).",
+      "references": [
+        "https://github.com/isaacs/node-tar/security/advisories"
+      ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-02",
+      "expires": "2027-01-15",
+      "requiredUser": "node",
+      "id": "CVE-2026-140241",
+      "package": "tar",
+      "versions": [
+        "7.5.22",
+        "7.5.24"
+      ],
+      "reason": "node-tar extraction advisories. tar 8 breaks node-gyp 13, so the fix waits for a node-gyp release on tar 8. Accepted by the owner 2026-12-02.",
+      "reachability": "tar is present only as a dependency of npm and node-gyp, which run at image build time to compile native modules from the Node headers on nodejs.org. The server process never imports tar and extracts no archives with it; the image runs as UID 1000 (node).",
+      "references": [
+        "https://github.com/isaacs/node-tar/security/advisories"
+      ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-02",
+      "expires": "2027-01-15",
+      "requiredUser": "node",
+      "id": "CVE-2026-140242",
+      "package": "tar",
+      "versions": [
+        "7.5.22",
+        "7.5.24"
+      ],
+      "reason": "node-tar extraction advisories. tar 8 breaks node-gyp 13, so the fix waits for a node-gyp release on tar 8. Accepted by the owner 2026-12-02.",
+      "reachability": "tar is present only as a dependency of npm and node-gyp, which run at image build time to compile native modules from the Node headers on nodejs.org. The server process never imports tar and extracts no archives with it; the image runs as UID 1000 (node).",
+      "references": [
+        "https://github.com/isaacs/node-tar/security/advisories"
+      ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-02",
+      "expires": "2027-01-15",
+      "requiredUser": "node",
+      "id": "CVE-2026-140244",
+      "package": "tar",
+      "versions": [
+        "7.5.22",
+        "7.5.24"
+      ],
+      "reason": "node-tar extraction advisories. tar 8 breaks node-gyp 13, so the fix waits for a node-gyp release on tar 8. Accepted by the owner 2026-12-02.",
+      "reachability": "tar is present only as a dependency of npm and node-gyp, which run at image build time to compile native modules from the Node headers on nodejs.org. The server process never imports tar and extracts no archives with it; the image runs as UID 1000 (node).",
+      "references": [
+        "https://github.com/isaacs/node-tar/security/advisories"
+      ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-02",
+      "expires": "2027-01-15",
+      "requiredUser": "node",
+      "id": "CVE-2026-140245",
+      "package": "tar",
+      "versions": [
+        "7.5.22",
+        "7.5.24"
+      ],
+      "reason": "node-tar extraction advisories. tar 8 breaks node-gyp 13, so the fix waits for a node-gyp release on tar 8. Accepted by the owner 2026-12-02.",
+      "reachability": "tar is present only as a dependency of npm and node-gyp, which run at image build time to compile native modules from the Node headers on nodejs.org. The server process never imports tar and extracts no archives with it; the image runs as UID 1000 (node).",
+      "references": [
+        "https://github.com/isaacs/node-tar/security/advisories"
+      ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-02",
+      "expires": "2027-01-15",
+      "requiredUser": "node",
+      "id": "CVE-2026-140246",
+      "package": "tar",
+      "versions": [
+        "7.5.22",
+        "7.5.24"
+      ],
+      "reason": "node-tar extraction advisories. tar 8 breaks node-gyp 13, so the fix waits for a node-gyp release on tar 8. Accepted by the owner 2026-12-02.",
+      "reachability": "tar is present only as a dependency of npm and node-gyp, which run at image build time to compile native modules from the Node headers on nodejs.org. The server process never imports tar and extracts no archives with it; the image runs as UID 1000 (node).",
+      "references": [
+        "https://github.com/isaacs/node-tar/security/advisories"
+      ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-02",
+      "expires": "2027-01-15",
+      "requiredUser": "node",
+      "id": "CVE-2026-140247",
+      "package": "tar",
+      "versions": [
+        "7.5.22",
+        "7.5.24"
+      ],
+      "reason": "node-tar extraction advisories. tar 8 breaks node-gyp 13, so the fix waits for a node-gyp release on tar 8. Accepted by the owner 2026-12-02.",
+      "reachability": "tar is present only as a dependency of npm and node-gyp, which run at image build time to compile native modules from the Node headers on nodejs.org. The server process never imports tar and extracts no archives with it; the image runs as UID 1000 (node).",
+      "references": [
+        "https://github.com/isaacs/node-tar/security/advisories"
+      ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-02",
+      "expires": "2027-01-15",
+      "requiredUser": "node",
+      "id": "CVE-2026-140248",
+      "package": "tar",
+      "versions": [
+        "7.5.22",
+        "7.5.24"
+      ],
+      "reason": "node-tar extraction advisories. tar 8 breaks node-gyp 13, so the fix waits for a node-gyp release on tar 8. Accepted by the owner 2026-12-02.",
+      "reachability": "tar is present only as a dependency of npm and node-gyp, which run at image build time to compile native modules from the Node headers on nodejs.org. The server process never imports tar and extracts no archives with it; the image runs as UID 1000 (node).",
+      "references": [
+        "https://github.com/isaacs/node-tar/security/advisories"
+      ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-02",
+      "expires": "2027-01-15",
+      "requiredUser": "node",
+      "id": "CVE-2026-140249",
+      "package": "tar",
+      "versions": [
+        "7.5.22",
+        "7.5.24"
+      ],
+      "reason": "node-tar extraction advisories. tar 8 breaks node-gyp 13, so the fix waits for a node-gyp release on tar 8. Accepted by the owner 2026-12-02.",
+      "reachability": "tar is present only as a dependency of npm and node-gyp, which run at image build time to compile native modules from the Node headers on nodejs.org. The server process never imports tar and extracts no archives with it; the image runs as UID 1000 (node).",
+      "references": [
+        "https://github.com/isaacs/node-tar/security/advisories"
+      ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-02",
+      "expires": "2027-01-15",
+      "requiredUser": "node",
+      "id": "CVE-2026-140250",
+      "package": "tar",
+      "versions": [
+        "7.5.22",
+        "7.5.24"
+      ],
+      "reason": "node-tar extraction advisories. tar 8 breaks node-gyp 13, so the fix waits for a node-gyp release on tar 8. Accepted by the owner 2026-12-02.",
+      "reachability": "tar is present only as a dependency of npm and node-gyp, which run at image build time to compile native modules from the Node headers on nodejs.org. The server process never imports tar and extracts no archives with it; the image runs as UID 1000 (node).",
+      "references": [
+        "https://github.com/isaacs/node-tar/security/advisories"
+      ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-02",
+      "expires": "2027-01-15",
+      "requiredUser": "node",
+      "id": "CVE-2026-140251",
+      "package": "tar",
+      "versions": [
+        "7.5.22",
+        "7.5.24"
+      ],
+      "reason": "node-tar extraction advisories. tar 8 breaks node-gyp 13, so the fix waits for a node-gyp release on tar 8. Accepted by the owner 2026-12-02.",
+      "reachability": "tar is present only as a dependency of npm and node-gyp, which run at image build time to compile native modules from the Node headers on nodejs.org. The server process never imports tar and extracts no archives with it; the image runs as UID 1000 (node).",
+      "references": [
+        "https://github.com/isaacs/node-tar/security/advisories"
+      ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-02",
+      "expires": "2027-01-15",
+      "requiredUser": "node",
+      "id": "CVE-2026-140252",
+      "package": "tar",
+      "versions": [
+        "7.5.22",
+        "7.5.24"
+      ],
+      "reason": "node-tar extraction advisories. tar 8 breaks node-gyp 13, so the fix waits for a node-gyp release on tar 8. Accepted by the owner 2026-12-02.",
+      "reachability": "tar is present only as a dependency of npm and node-gyp, which run at image build time to compile native modules from the Node headers on nodejs.org. The server process never imports tar and extracts no archives with it; the image runs as UID 1000 (node).",
+      "references": [
+        "https://github.com/isaacs/node-tar/security/advisories"
+      ]
     }
   ]
 }
