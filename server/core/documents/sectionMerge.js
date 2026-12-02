@@ -235,6 +235,8 @@ function mergeLevel(baseHtml, mineHtml, theirsHtml, depth, path, sectionLabel = 
         conflicts += inner.conflicts;
         fromOthers.push(...inner.fromOthers);
         if (inner.fromOthers.length || inner.othersOutsideSections) fromOthers.push(m.sectionId);
+        // Their change to the section's own tag: putting its contents into a frame does not show it.
+        if (shell === t.node && attrsOf(t.node) !== attrsOf(b.node)) { fromOthers.push(m.sectionId); othersOutsideSections = true; }
     };
 
     let i = 0; let j = 0; let k = 0;
