@@ -34,7 +34,7 @@ beforeEach(() => {
 });
 
 const renderChat = () => renderLive(
-    <ProjectTeamChat projectId="p1" project={PROJECT} role="editor" currentUser={{ id: 'u-me', name: 'Tom Me' }} chatId="c1" onBack={vi.fn()} />,
+    <ProjectTeamChat projectId="p1" project={PROJECT} role="editor" currentUser={{ id: 'u-me', name: 'Sam Me' }} chatId="c1" onBack={vi.fn()} />,
 );
 
 it('keeps "Bee could not answer" when the chat refetches right after the failure', async () => {
@@ -83,7 +83,7 @@ it.each([
 
 it('does not say "answers when it can help" to somebody alone, for whom Bee answers everything', async () => {
     server
-        .on('GET', '/api/projects/p1/members', { ownerId: 'u-me', members: [], people: { 'u-me': { name: 'Tom Me' } }, groups: {} })
+        .on('GET', '/api/projects/p1/members', { ownerId: 'u-me', members: [], people: { 'u-me': { name: 'Sam Me' } }, groups: {} })
         .on('GET', CHAT, { chat: teamChat({ aiMode: 'auto', aiState: { status: 'idle', threadId: null } }), role: 'owner' })
         .on('GET', `${CHAT}/messages`, ({ query }) => (query.after ? { messages: [], hasMore: false } : {
             messages: [message(1, { authorKind: 'system', authorUserId: 'u-me', content: '', notice: 'ai_auto_on' }), message(2, { authorUserId: 'u-me' })], hasMore: false,
