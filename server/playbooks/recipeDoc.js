@@ -263,7 +263,7 @@ function normalisePhase(raw, i, copy) {
     // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- constant replace/test patterns without nested repeats on bounded strings: linear
     const p = /** @type {RawPhase} */ (raw && typeof raw === 'object' ? raw : {});
     /** @type {string | null} */ let kind = String(p.kind || p.key || '').toLowerCase().replace(/-/g, '_');
-    // An approval flow is a AUTOMATION on Studio → Approvals (the person decides
+    // An approval flow is a AUTOMATION on the Approvals page (the person decides
     // there), never a change to the app.
     let requires = p.requires === 'approvals' || p.requiresApprovals === true ? 'approvals' : null;
     if (kind === 'approvals' || kind === 'approval' || kind === 'approval_flow') { kind = 'automation'; requires = 'approvals'; }

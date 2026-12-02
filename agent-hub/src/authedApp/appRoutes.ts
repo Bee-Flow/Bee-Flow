@@ -108,7 +108,8 @@ export const isPageAllowedOnMobile = (page: string) => MOBILE_ALLOWED_PAGES.has(
 // Goedkeuringen keeps its address. /app/studio/approvals[/<id>] is minted by
 // approvalNotify/approvalHooks/approvalLifecycle, carried by the Nextcloud Talk
 // cards and translated by the Expo app, so the redesign moved the CHROME (a
-// top-level sidebar row instead of a Studio tab) and left the URL alone.
+// place under More, with the Chat menu around it, instead of a Studio tab) and
+// left the URL alone.
 //
 // The slice is spoken in two shapes — a navigateToPage argument
 // ('studio/approvals/apr_1') and a real pathname ('/app/studio/approvals/apr_1')
@@ -143,13 +144,9 @@ export function isApprovalsStudioPath(pathname: unknown): boolean {
 // offered at all and the ordinary sidebar + Studio flyout stays.
 export function usesStudioRail(page: string, section: string | null = null): boolean {
     if (page !== 'studio') return false;
-    // Approvals included: the rail lists it (its own row, StudioRail), and the
-    // rail is only offered to someone who can see Studio (Sidebar.helpers), so
-    // a builder who opens Approvals from the rail stays in Studio, and a member
-    // who cannot use Studio still gets the ordinary sidebar there. `section` is
-    // kept in the signature for the caller that passes it.
-    void section;
-    return true;
+    // Approvals is a place of the member side (More). It is mounted by the Studio page and keeps its address, but
+    // the Chat menu stays around it: deciding is not building, and a member without Studio sees the same menu.
+    return section !== 'approvals';
 }
 
 // Reduce a navigateToPage() argument (which may be a bare key, a 'studio/agents'

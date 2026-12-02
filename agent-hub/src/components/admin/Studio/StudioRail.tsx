@@ -1,4 +1,4 @@
-import { Lock, Search, ShieldCheck } from 'lucide-react';
+import { Lock, Search } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { groupStudioApps, studioLockHint } from './studioApps';
@@ -86,8 +86,6 @@ interface StudioRailProps {
     activeSection?: string | null;
     onNavigate: (page: string) => void;
     currentPage?: string;
-    canBrowseApprovals?: boolean;
-    pendingApprovalCount?: number;
     showStart?: boolean;
     /** Shuts this panel, leaving the icon rail (shell/sidebar/ShellRail). */
     onCollapse?: (() => void) | null;
@@ -143,10 +141,6 @@ export default function StudioRail({
     activeSection = null,
     onNavigate,
     // The switch between Chat and Studio, the account and the bell are the sidebar's: they arrive as `sides` and `footer`.
-    // Approvals is not a Studio SECTION (it is `hiddenFromNav`, and deciding is
-    // a member act) — so it never arrives in `sections`. It travels as its own
-    // pair of props from the same sidebar state the top-level row reads.
-    canBrowseApprovals = false, pendingApprovalCount = 0,
     // The Start row: a builder's dashboard. Someone who has Studio for the
     // sections their role opens (not a builder) gets just those sections.
     showStart = true,
@@ -272,39 +266,6 @@ export default function StudioRail({
                         </div>
                     </div>
                 ))}
-
-                {/* ── Approvals ──
-                    Its own block, under the groups and above the footer,
-                    because it is not one of them: every row above builds
-                    something, this one decides something, and deciding is a
-                    member act rather than a builder one.
-
-                    It has to be HERE at all because the rail REPLACES the
-                    sidebar on /app/studio*, and the sidebar's top-level
-                    Approvals row is the only entrance there is — the Studio
-                    panel stopped listing it. Without this block a builder who
-                    walked into Studio lost both the way in and the pending
-                    badge until they left again, which is exactly the wrong
-                    moment to hide a queue somebody is waiting on.
-
-                    Shown whenever the org can browse approvals, not only while
-                    something is pending: the decided ones are a record people
-                    go looking for. The BADGE is the opposite — it appears only
-                    when something is actually waiting, so an empty queue says
-                    nothing rather than "0". */}
-                {canBrowseApprovals && (
-                    <div className="mt-3 pt-1">
-                        <RailRow
-                            label={t('sidebar.approvals', 'Approvals')}
-                            Icon={ShieldCheck}
-                            iconColor="var(--text-secondary)"
-                            count={pendingApprovalCount > 0 ? pendingApprovalCount : undefined}
-                            active={activeSection === 'approvals'}
-                            onClick={() => onNavigate?.('studio/approvals')}
-                            testId="rail-approvals"
-                        />
-                    </div>
-                )}
             </nav>
             {footer}
         </div>

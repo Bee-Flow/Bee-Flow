@@ -151,14 +151,13 @@ describe('usesStudioRail — the rail flag (H1)', () => {
         }
     });
 
-    it('keeps the Approvals slice inside Studio (the rail lists it)', () => {
+    it('keeps the Approvals slice on the Studio address but off the Studio rail', () => {
         // /app/studio/approvals is a Studio address; its page key stays
-        // 'studio' (that is frozen). The rail has its own Approvals row, so a
-        // builder who opens it from there must not lose the rail; a member
-        // without Studio gets the ordinary sidebar (Sidebar.helpers checks
-        // canSeeStudio).
+        // 'studio' (that is frozen). Approvals is a place under More, so the
+        // Chat menu stays around it for a builder and for a member alike.
         expect(pageFromPath('/app/studio/approvals/apr_1')).toBe('studio');
-        expect(usesStudioRail('studio', 'approvals')).toBe(true);
+        expect(usesStudioRail('studio', 'approvals')).toBe(false);
+        expect(usesStudioRail('studio', 'automations')).toBe(true);
     });
 });
 

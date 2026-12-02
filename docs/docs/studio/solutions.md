@@ -268,5 +268,5 @@ a stage with its data. Approvals that are already pending can still be decided.
 
 - [Studio → Apps](apps.md), [Apps → Webpages](webpages.md) — two of the things a
   Solution bundles.
-- [Studio → Approvals](approvals.md) — the Production gate arrives there as a request.
+- [Approvals](approvals.md) — the Production gate arrives there as a request.
 - [Features → Automations](../features/automations.md) — the third.

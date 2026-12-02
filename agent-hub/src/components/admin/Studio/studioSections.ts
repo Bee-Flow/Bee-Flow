@@ -323,12 +323,11 @@ export const STUDIO_SECTIONS: StudioSectionDescriptor[] = [
         Icon: ShieldCheck,
         category: 'build',
         // NOT in the Studio panel. Deciding is a member act, not a builder
-        // one, so Approvals has its own top-level sidebar row (Sidebar.jsx,
-        // coreNav) — listing it here as well put the same destination in two
-        // places one hover apart. The section stays fully routable: the
-        // sidebar row, the notification bell and every e-mail deep link land
-        // on /app/studio/approvals, and the shell renders it from this
-        // descriptor exactly as before.
+        // one, so Approvals is a place under More (authedApp/morePlaces) and
+        // its page keeps the Chat menu around it. The section stays fully
+        // routable: the More entry, the notification bell and every e-mail
+        // deep link land on /app/studio/approvals, and the shell renders it
+        // from this descriptor.
         hiddenFromNav: true,
         // Its OWN licence key, not the Automations one: building an automation is
         // free (n8n-style), routing its decision past a colleague is the paid

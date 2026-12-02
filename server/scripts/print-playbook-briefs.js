@@ -10,7 +10,7 @@
  *        [--mirror] [--no-status] [--locale nl|en] [--out-dir server/scripts/builder-briefs]
  *
  * Writes playbook-invoice-automation.json, playbook-invoice-app.json and
- * playbook-invoice-approvals.json (a second AUTOMATION — Studio → Approvals decides).
+ * playbook-invoice-approvals.json (a second AUTOMATION — the Approvals page decides).
  * Pure: reads only the recipe.
  */
 
@@ -67,7 +67,7 @@ const app = {
         noTools: ['app_seed_records', 'app_upsert_table'],
     },
 };
-// The approval flow is a AUTOMATION (Studio → Approvals decides; the app is not
+// The approval flow is a AUTOMATION (the Approvals page decides; the app is not
 // touched): run it with scripts/builder-live-run.sh like the first one.
 const approvals = {
     brief: recipe.composeApprovalsBrief({ table, approver: { userId }, locale }),

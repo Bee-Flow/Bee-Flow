@@ -266,40 +266,10 @@ describe('StudioRail — Approvals', () => {
     beforeEach(() => { cleanup(); fetchMock.mockReset(); fetchMock.mockResolvedValue({ ok: false }); });
     afterEach(() => cleanup());
 
-    /**
-     * The rail REPLACES the sidebar on /app/studio*, and the sidebar's
-     * top-level Approvals row is the only entrance there is — the Studio panel
-     * stopped listing it. Without a row here, walking into Studio took away
-     * both the way in and the pending badge.
-     */
-    it('is reachable from inside Studio, not only from outside it', async () => {
-        const user = userEvent.setup();
-        const onNavigate = vi.fn();
-        renderRail({ canBrowseApprovals: true, onNavigate });
-        await user.click(screen.getByTestId('rail-approvals'));
-        expect(onNavigate).toHaveBeenCalledWith('studio/approvals');
-    });
-
-    it('carries the pending badge', () => {
-        renderRail({ canBrowseApprovals: true, pendingApprovalCount: 3 });
-        expect(screen.getByTestId('rail-approvals-count').textContent).toBe('3');
-    });
-
-    it('stays visible with an empty queue, but says nothing rather than "0"', () => {
-        // The decided ones are a record people go looking for, so the row
-        // outlives the queue; the badge does not.
-        renderRail({ canBrowseApprovals: true, pendingApprovalCount: 0 });
-        expect(screen.getByTestId('rail-approvals')).toBeTruthy();
-        expect(screen.queryByTestId('rail-approvals-count')).toBeNull();
-    });
-
-    it('is absent for an org that cannot browse approvals at all', () => {
-        renderRail({ canBrowseApprovals: false, pendingApprovalCount: 9 });
+    // Deciding is a member act: Approvals is a place under More, with the Chat menu around it, not a row of the Studio rail.
+    it('has no Approvals row, on any section', () => {
+        renderRail({ activeSection: 'approvals' });
         expect(screen.queryByTestId('rail-approvals')).toBeNull();
-    });
-
-    it('marks itself current on the approvals section', () => {
-        renderRail({ canBrowseApprovals: true, activeSection: 'approvals' });
-        expect(screen.getByTestId('rail-approvals').getAttribute('aria-current')).toBe('page');
+        expect(screen.queryByText('Approvals')).toBeNull();
     });
 });
