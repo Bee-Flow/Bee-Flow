@@ -5,7 +5,8 @@ import scopedStorage from '../../utils/scopedStorage';
 import { markLessonComplete } from './learningProgress';
 import { resolveLessonSteps, DEFAULT_LESSON_ID, LESSON_COMPLETE_EVENT } from './lessons';
 import { resolveTourCompletionNavigation } from './tourCompletion';
-import { TOUR_SEEN_KEY, TOUR_START_EVENT } from './tourSteps';
+import { TOUR_SEEN_KEY, TOUR_START_EVENT, filterStepsForAudience } from './tourSteps';
+import { useEntitlements } from '../licensing/EntitlementsContext';
 import type { OnboardingTourProps, TargetRect, TourStartDetail, TourStep } from './OnboardingTour.types';
 import { logger } from '../../utils/logger';
 
@@ -29,6 +30,10 @@ export function useTourRun({ user, onNavigate, currentPage }: OnboardingTourProp
 
     const step = steps[stepIndex] || null;
 
+    // What the organisation has; while that is still loading it is not known, and a step that needs it stays.
+    const entitlements = useEntitlements();
+    const can = entitlements.loading ? undefined : entitlements.can;
+
     // Run a lesson by id. No id → the getting-started lesson (the original intro
     // tour), so existing detail-less callers behave exactly as before. `context`
     // carries the starter's return context: `{ returnTo }` names the page the
@@ -40,7 +45,10 @@ export function useTourRun({ user, onNavigate, currentPage }: OnboardingTourProp
         // a Learning Center card) so step arrays can't stack.
         if (runningRef.current) return;
         const id = lessonId || DEFAULT_LESSON_ID;
-        const resolved = resolveLessonSteps(id, user);
+        // Only the steps this person can follow here: their role, the organisation's capabilities, and a phone
+        // (the same width the automatic start stays away from) has no Studio.
+        const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+        const resolved = filterStepsForAudience(resolveLessonSteps(id, user), user, { isMobile, can });
         if (!resolved.length) return;
         activeLessonRef.current = id;
         returnToRef.current = (context && typeof context.returnTo === 'string' && context.returnTo) || null;
@@ -51,7 +59,7 @@ export function useTourRun({ user, onNavigate, currentPage }: OnboardingTourProp
         setStepIndex(0);
         setRect(null);
         setActive(true);
-    }, [user]);
+    }, [user, can]);
 
     // ── Persist + close ───────────────────────────────────────────────
     const finish = useCallback(async () => {
@@ -97,6 +105,14 @@ export function useTourRun({ user, onNavigate, currentPage }: OnboardingTourProp
         });
     }, [steps.length, finish]);
 
+    // A step that cannot be shown (its element never appeared, or it waits for an agent nobody made) leaves the
+    // tour instead of being stepped over, so "Step n of total" counts only what this person gets.
+    const skipStep = useCallback(() => {
+        if (stepIndex >= steps.length - 1) { finish(); return; }
+        setSteps((list: TourStep[]) => list.filter((_s: TourStep, i: number) => i !== stepIndex));
+        setRect(null);
+    }, [steps.length, stepIndex, finish]);
+
     const goPrev = useCallback(() => {
         setStepIndex((i: number) => Math.max(0, i - 1));
     }, []);
@@ -132,5 +148,5 @@ export function useTourRun({ user, onNavigate, currentPage }: OnboardingTourProp
         return () => window.removeEventListener(TOUR_START_EVENT, onStart as EventListener);
     }, [startTour]);
 
-    return { active, steps, stepIndex, rect, setRect, step, targetElRef, navigatedRef, agentCreatedRef, finish, goNext, goPrev };
+    return { active, steps, stepIndex, rect, setRect, step, targetElRef, navigatedRef, agentCreatedRef, finish, goNext, goPrev, skipStep };
 }

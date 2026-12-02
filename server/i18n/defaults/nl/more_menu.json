@@ -49,7 +49,8 @@
     "more_menu.title": "Meer",
     "more_menu.tour_done": "Dat was de basis, en het telt meteen als je eerste les. Ga verder via Meer → Leercentrum: korte, praktische cursussen met badges en certificaten.",
     "more_menu.unpin": "{name} uit het menu halen",
-    "more_menu.work": "Voor je werk"
+    "more_menu.work": "Voor je werk",
+    "more_menu.tour_done_plain": "Dat was de basis. Vraag het Bee in een chat wanneer je wilt weten hoe iets werkt."
   },
   "sameAsEnglish": [
     "more_menu.search_studio_apps"
