@@ -37,7 +37,7 @@ permissions:
 # DRAFT: agent-driven branches open draft PRs and push over and over (one
 # branch ran CI 23 times in a day). On a draft, the long test suites are
 # skipped: the server and mobile unit tests with their coverage floors, the
-# three vitest shards and their merged coverage, and the guard model eval.
+# vitest shards and their merged coverage, and the guard model eval.
 # Lint, typecheck, the ratchets, the build and the small suites still run.
 # Marking the PR ready for review starts a full run on the same commit, and
 # that run is the checks-passed a merge sees. Guarded with
@@ -660,7 +660,7 @@ jobs:
       # VITE_OPENOBSERVE_ENABLE= in the release workflow must say exactly
       # `false`, and there must be at least one. This was a vitest case, which
       # put build-push-ghcr.yml in the frontend filter: every edit to it ran
-      # Frontend checks, four shards and the merged coverage (~57 billed min)
+      # Frontend checks, the shards and the merged coverage (~57 billed min)
       # for one line. Here it is a grep on every run. A failure fails this job,
       # which skips the package jobs and fails checks-passed.
       - name: The published frontend image is built with the beacon off
@@ -694,7 +694,7 @@ jobs:
   # HUNG; the job cap is the backstop behind that. The *.integration.test.js suites run real Postgres
   # in-process (pglite), so nothing here needs a service container.
   #
-  # The suite runs as SHARDS (server-shard), 3 parallel jobs that split the
+  # The suite runs as SHARDS (server-shard), 5 parallel jobs that split the
   # files by recorded duration (server/scripts/test-durations.json, see
   # server/scripts/testShards.mjs). The checks that are not tests (lint,
   # typecheck, ratchets) run once, here, next to the shards instead of in front
@@ -801,18 +801,19 @@ jobs:
         run: node scripts/check-new-code-types.mjs --base ${{ github.event.pull_request.base.sha }}
 
   server-shard:
-    name: Server tests (shard ${{ matrix.shard }}/3)
+    name: Server tests (shard ${{ matrix.shard }}/5)
     needs: changes
     if: needs.changes.outputs.server == 'true' && github.event.pull_request.draft != true
     runs-on: ubuntu-latest
-    # A third of the files; a shard took ~5 min of the old ~14 min single job.
+    # A fifth of the files, ~7 min each (three shards took ~11, the old single
+    # job ~14).
     # A hung file is named by run-tests.mjs (HUNG, per-file timeout); this cap
     # is only the backstop.
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     defaults:
       run:
         working-directory: server
@@ -821,7 +822,7 @@ jobs:
       - uses: ./.github/actions/npm-install
         with:
           directory: server
-      - name: Unit tests (shard ${{ matrix.shard }}/3, with coverage)
+      - name: Unit tests (shard ${{ matrix.shard }}/5, with coverage)
         env:
           NODE_ENV: test
           # Throwaway CI values, never real secrets; encryption.test.js and
@@ -833,10 +834,10 @@ jobs:
         # is the runner's own: every process dumps V8 coverage and c8 turns them
         # into this shard's istanbul json, which `server-coverage` merges.
         # `--files-out` records which files this shard ran, for the aggregate.
-        # `--write-durations` records this shard's wall ms per file; the three
+        # `--write-durations` records this shard's wall ms per file; the shards
         # together regenerate scripts/test-durations.json from real runner
         # times (node scripts/merge-durations.mjs, see the file's comment).
-        run: npm test -- --shard ${{ matrix.shard }}/3 --files-out shard-files.json --write-durations shard-durations.json --coverage --coverage-json coverage-shard
+        run: npm test -- --shard ${{ matrix.shard }}/5 --files-out shard-files.json --write-durations shard-durations.json --coverage --coverage-json coverage-shard
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:
@@ -856,10 +857,10 @@ jobs:
           path: server/coverage-shard/coverage-final.json
           retention-days: 3
 
-  # Adds the three shards' coverage up and enforces the existing floor
+  # Adds the five shards' coverage up and enforces the existing floor
   # (server/.coverage-ratchet.json, one point under the last measurement; same
   # ratchet as before the split). merge-coverage.mjs refuses to merge fewer than
-  # three reports, so a lost shard cannot read as a coverage drop or pass on a
+  # five reports, so a lost shard cannot read as a coverage drop or pass on a
   # part of the suite.
   server-coverage:
     name: Server coverage (merged)
@@ -880,7 +881,7 @@ jobs:
           pattern: server-shard-coverage-*
           path: server/coverage-shards
       - name: Merge the shards' coverage
-        run: node scripts/merge-coverage.mjs --expect 3 coverage-shards/server-shard-coverage-1 coverage-shards/server-shard-coverage-2 coverage-shards/server-shard-coverage-3
+        run: node scripts/merge-coverage.mjs --expect 5 coverage-shards/server-shard-coverage-1 coverage-shards/server-shard-coverage-2 coverage-shards/server-shard-coverage-3 coverage-shards/server-shard-coverage-4 coverage-shards/server-shard-coverage-5
       # Line coverage may not drop under server/.coverage-ratchet.json (one
       # point under the last measurement; `--update` only raises it).
       - name: Coverage floor
@@ -983,7 +984,7 @@ jobs:
         run: npm run test:postgres
 
   # The one job that emits "Server tests". It is not a matrix: it waits for the
-  # checks, the three shards and the merged coverage, and fails on anything but
+  # checks, the shards and the merged coverage, and fails on anything but
   # success (a skipped shard only counts on a draft PR, which skips the long
   # suites). It also proves the shards together ran EVERY test file exactly
   # once: a lost or cancelled shard, or a durations file that no longer matches
@@ -1024,7 +1025,7 @@ jobs:
       - name: The shards ran exactly the test files, each once
         if: github.event.pull_request.draft != true
         working-directory: server
-        run: node scripts/check-test-shards.mjs --expect 3 ../server-shard-files/server-shard-files-1/shard-files.json ../server-shard-files/server-shard-files-2/shard-files.json ../server-shard-files/server-shard-files-3/shard-files.json
+        run: node scripts/check-test-shards.mjs --expect 5 ../server-shard-files/server-shard-files-1/shard-files.json ../server-shard-files/server-shard-files-2/shard-files.json ../server-shard-files/server-shard-files-3/shard-files.json ../server-shard-files/server-shard-files-4/shard-files.json ../server-shard-files/server-shard-files-5/shard-files.json
 
   # ── Frontend ───────────────────────────────────────────────────────────
   frontend:
@@ -1117,7 +1118,7 @@ jobs:
       - name: Entry budget (render-blocking CSS, entry JS)
         run: node ../scripts/entry-budget.mjs agent-hub
 
-  # The vitest suite (~21,000 tests, 1,749 files) in four shards plus one small
+  # The vitest suite (~21,000 tests, 1,749 files) in six shards plus one small
   # job, each writing a blob report with its coverage; frontend-coverage merges
   # them, because the floor must see the whole suite, never one slice.
   #
@@ -1125,13 +1126,13 @@ jobs:
   # slower than shard 3): scripts/frontend-shards.mjs assigns files by recorded
   # duration (agent-hub/.test-durations.json; a file missing there goes to a
   # hash shard, so a new test needs nothing) and hands vitest the list through
-  # VITEST_FILE_LIST. The runs still pass `--shard i/5` (server deps is 5/5):
+  # VITEST_FILE_LIST. The runs still pass `--shard i/7` (server deps is 7/7):
   # agent-hub/vitest.shardSequencer.mjs picks the files from the list, and the
   # merge then counts untested source files once, not once per blob. Each job uploads the list it ran, and frontend-coverage
   # proves that the lists together are exactly vitest's own file list, each
   # file once. Regenerate the durations: see the header of the script.
   frontend-tests:
-    name: Frontend tests (${{ matrix.shard }}/4)
+    name: Frontend tests (${{ matrix.shard }}/6)
     needs: changes
     if: needs.changes.outputs.frontend == 'true' && github.event.pull_request.draft != true
     runs-on: ubuntu-latest
@@ -1139,7 +1140,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     defaults:
       run:
         working-directory: agent-hub
@@ -1152,16 +1153,16 @@ jobs:
       # server/node_modules (agent-hub/.server-deps-tests.json) run in
       # frontend-tests-server-deps and are left out of the shards here.
       - name: This shard's test files
-        run: node ../scripts/frontend-shards.mjs --shard ${{ matrix.shard }}/4 --out ../frontend-files.json
+        run: node ../scripts/frontend-shards.mjs --shard ${{ matrix.shard }}/6 --out ../frontend-files.json
       # --maxWorkers=100% is availableParallelism(): two workers on a 2-vCPU
       # runner, where vitest's default (cores - 1) is one. Shard 1 measured
       # 913 s -> 621 s, peak RSS ~2.3 GB either way (of 7 GB).
       # The blob path is pinned: vitest 5 moved the default from .vitest-reports/
       # to .vitest/blob/, and the upload and merge steps below read the old one.
-      - name: Unit tests (vitest shard ${{ matrix.shard }}/4, with coverage)
+      - name: Unit tests (vitest shard ${{ matrix.shard }}/6, with coverage)
         env:
           VITEST_FILE_LIST: ../frontend-files.json
-        run: npx vitest run --shard=${{ matrix.shard }}/5 --maxWorkers=100% --reporter=blob --reporter=dot --outputFile.blob=.vitest-reports/blob-${{ matrix.shard }}-5.json --coverage
+        run: npx vitest run --shard=${{ matrix.shard }}/7 --maxWorkers=100% --reporter=blob --reporter=dot --outputFile.blob=.vitest-reports/blob-${{ matrix.shard }}-7.json --coverage
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:
@@ -1213,7 +1214,7 @@ jobs:
       - name: Unit tests (vitest, server deps, with coverage)
         env:
           VITEST_FILE_LIST: ../frontend-files.json
-        run: npx vitest run --shard=5/5 --maxWorkers=100% --reporter=blob --reporter=dot --outputFile.blob=.vitest-reports/blob-server-deps.json --coverage
+        run: npx vitest run --shard=7/7 --maxWorkers=100% --reporter=blob --reporter=dot --outputFile.blob=.vitest-reports/blob-server-deps.json --coverage
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:
@@ -1246,11 +1247,11 @@ jobs:
           pattern: vitest-blob-*
           path: agent-hub/.vitest-reports
           merge-multiple: true
-      # All four shards and the server-deps job must have reported: a missing
+      # All six shards and the server-deps job must have reported: a missing
       # blob would merge into a lower number that reads as a coverage drop, or
       # pass on part of the suite.
       - name: Every shard reported
-        run: test "$(ls .vitest-reports | wc -l)" -eq 5
+        run: test "$(ls .vitest-reports | wc -l)" -eq 7
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: frontend-files-*
@@ -1259,7 +1260,7 @@ jobs:
       # vitest's own file list as sets, each file once: a lost job, a glob typo
       # or a stale entry fails here by file name instead of running nothing.
       - name: The jobs ran exactly the test files, each once
-        run: node ../scripts/frontend-shards.mjs --check --expect 5 ../frontend-files/frontend-files-1/frontend-files.json ../frontend-files/frontend-files-2/frontend-files.json ../frontend-files/frontend-files-3/frontend-files.json ../frontend-files/frontend-files-4/frontend-files.json ../frontend-files/frontend-files-server-deps/frontend-files.json
+        run: node ../scripts/frontend-shards.mjs --check --expect 7 ../frontend-files/frontend-files-1/frontend-files.json ../frontend-files/frontend-files-2/frontend-files.json ../frontend-files/frontend-files-3/frontend-files.json ../frontend-files/frontend-files-4/frontend-files.json ../frontend-files/frontend-files-5/frontend-files.json ../frontend-files/frontend-files-6/frontend-files.json ../frontend-files/frontend-files-server-deps/frontend-files.json
       - name: Merge the shards' results and coverage
         run: npx vitest --merge-reports=.vitest-reports --reporter=dot --coverage --coverage.reporter=text-summary --coverage.reporter=lcov --coverage.reporter=json-summary
       # Line coverage may not drop under the floor in .coverage-ratchet.json
