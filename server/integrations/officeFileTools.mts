@@ -1,8 +1,14 @@
 /**
  * The chat tools that look into and change a file the person gave the chat, keeping THEIR file:
  *
- *   office_inspect { file: { name?, version? }, view, sheet?, range?, from?, slides?, cursor? }
+ *   office_inspect { file: { name?, version? }, view, sheet?, range?, from?, slides?, refs?, fields?, cursor? }
  *   office_edit    { file: { name?, version? }, operations: [...], saveAs?, acknowledge? }
+ *
+ * office_edit answers the model with { version, madeFrom, applied: [{ i, op, refs?, summary }],
+ * after: [lines of the changed objects], warnings: [{ ref, kind, detail }], notChanged }; the
+ * version's card goes to the chat in `file` and is left out of what the model reads
+ * (usecases/ai/directChat/toolExec.js). An `image` field of an operation is resolved and
+ * prepared here (./officeFileImages.mts), never in the engine.
  *
  * Both run inside Bee Flow on the kept original (core/documents/ooxml/, pdfMeta.mts,
  * exifFacts.mts); nothing goes to another service. An edit never overwrites anything: it stores
@@ -30,6 +36,8 @@ import { inspectFile, type InspectDeps } from '../core/documents/officeInspect.m
 import { isOfficeFileError } from '../core/documents/ooxml/errors.mts';
 import { exceeds, officeEditLimits } from '../core/documents/ooxml/limits.mts';
 import { OOXML_HANDLERS, runOoxmlJob } from '../core/documents/ooxml/worker.mts';
+import { editAnswer } from './officeEditAnswer.mts';
+import { defaultOfficeImageDeps, withResolvedImages, type OfficeImageDeps } from './officeFileImages.mts';
 import { officeToolDefinitions } from './officeFileToolDefs.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -44,12 +52,17 @@ export interface OfficeToolContext {
     chatFiles?: ChatFile[] | null;
     /** What this turn adds: its uploads, its stored versions, the per-file queue. */
     officeFiles?: OfficeTurnFiles | null;
+    /** For a picture named in an edit: this message's attachments and the conversation's image shelf. */
+    attachments?: unknown;
+    conversationId?: string | null;
 }
 
 export interface OfficeToolDeps extends InspectDeps, EditDeps {
     storage: OfficeStorage;
     scan(bytes: Buffer): Promise<{ clean: boolean; signature?: string }>;
     limits: InspectDeps['limits'] & { maxOps: number; maxVersions: number; maxFileBytes: number };
+    /** Pictures named in operations (resolved with the caller's access, re-encoded); the real ones by default. */
+    images?: OfficeImageDeps;
 }
 
 type Result = Record<string, unknown>;
@@ -129,19 +142,19 @@ async function editOne(file: ResolvedOfficeFile, args: Result, ctx: OfficeToolCo
     const bytes = await readOwnFile(file.storageKey, ctx.userId, deps.storage, deps.limits.maxFileBytes);
     const verdict = await deps.scan(bytes);
     if (!verdict.clean) return { error: 'This file did not pass the malware check, so it is not changed here.' };
-    const outcome = await applyEdit(file, bytes, checked.ops, ackOf(args.acknowledge), deps);
-    if (outcome.ok === false) return { error: outcome.errors.map((e) => e.message).join(' '), errors: outcome.errors, stored: false };
-    const { applied, warnings, notChanged } = outcome;
-    if (!outcome.bytes) return { applied, warnings, notChanged, stored: false, message: 'Nothing in the file needed changing, so no new version was stored.' };
+    const caller = { userId: ctx.userId, incognito: ctx.incognito === true, attachments: ctx.attachments, chatFiles: ctx.chatFiles ?? [], conversationId: ctx.conversationId ?? null };
+    const prepared = await withResolvedImages(checked.ops, caller, deps.images ?? defaultOfficeImageDeps());
+    if ('error' in prepared) return { error: prepared.error, stored: false };
+    const outcome = await applyEdit(file, bytes, prepared.ops, ackOf(args.acknowledge), deps);
+    if (outcome.ok === false) return { error: outcome.errors.map((e) => e.message).join(' '), errors: outcome.errors.map((e) => ({ i: e.i })), stored: false };
+    const answer = editAnswer(outcome);
+    if (!outcome.bytes) return { ...answer.model, stored: false, note: 'Nothing in the file needed changing, so no new version was stored.' };
     const version = latest + 1;
     const derivedFrom = { name: file.name, version: file.version };
     const stored = await storeVersion({ userId: ctx.userId, name, bytes: outcome.bytes, format: outcome.format }, deps.storage);
-    const card = versionCard({ name, version, derivedFrom, key: stored.key, url: stored.url, format: outcome.format, bytes: outcome.bytes });
+    const card = versionCard({ name, version, derivedFrom, key: stored.key, url: stored.url, format: outcome.format, bytes: outcome.bytes, changed: answer.changed, summary: answer.lastChange });
     rememberVersion(ctx.officeFiles, card, filesOfTurn(ctx.chatFiles, ctx.officeFiles, ctx.userId), ctx.userId);
-    return {
-        file: card, version, derivedFrom, applied, warnings, notChanged, stored: true,
-        message: `Stored "${name}" version ${version}, made from version ${file.version} of "${file.name}". The original is unchanged. The card under your reply has the Download: write no link yourself, and say in a sentence what changed.`,
-    };
+    return { file: card, version, madeFrom: `${file.name} v${file.version}`, ...answer.model };
 }
 
 /** office_edit. Never throws. Edits of one file in one turn run one after the other. */

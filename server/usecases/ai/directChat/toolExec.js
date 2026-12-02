@@ -30,24 +30,7 @@ const { shieldGuardEvent, buildUsageRow } = require('./toolExecPayloads');
 const { restoreDlpTokens, notebookWriteRefusal, searchGuardRefusal, runTool, logEgress } = require('./toolExecSteps');
 const { fallback, bestEffort } = require('../../../utils/bestEffort');
 
-/**
- * Strip bulky fields from tool results before they become LLM messages.
- * The full content is already sent via SSE to the frontend;
- * the LLM only needs the compact confirmation message.
- */
-function compactToolResultForLLM(toolResult) {
-    if (typeof toolResult !== 'object' || !toolResult) return toolResult;
-    // For workspace_update results, only keep the message (strip full content)
-    if (toolResult._action === 'workspace_update' && toolResult.message) {
-        return { action: 'notebook_updated', message: toolResult.message };
-    }
-    // Keep the (potentially large) revert content out of the LLM context.
-    if (toolResult._nbWriteFailed) {
-        const { _nbWriteFailed, _revertContent, ...rest } = toolResult;
-        return rest;
-    }
-    return toolResult;
-}
+const { compactToolResultForLLM, modelCopyOf } = require('./toolModelCopy.mts');
 
 /**
  * Per-request memo of the `direct_chat_tier_tool_params` config read.
@@ -181,23 +164,6 @@ async function executeDirectChatToolCall(toolCall, ctx) {
         tool_call_id: toolCall.id,
         content: await _stripForModel(modelCopyOf(toolResult, streamed), toolName, ctx),
     };
-}
-
-/**
- * The tool result as the model reads it, compacted. The two rounds encode a
- * text result differently: the pre-check round passes it through as it is,
- * the streamed round parses it (or wraps it as `{ result }`) so it is not
- * encoded twice.
- * @param {ToolResult | string | undefined} toolResult
- * @param {boolean} streamed
- */
-function modelCopyOf(toolResult, streamed) {
-    if (!streamed) return typeof toolResult === 'string' ? toolResult : JSON.stringify(compactToolResultForLLM(toolResult));
-    let resultObj = toolResult;
-    if (typeof toolResult === 'string') {
-        try { resultObj = JSON.parse(toolResult); } catch (e) { resultObj = { result: toolResult }; }
-    }
-    return JSON.stringify(compactToolResultForLLM(resultObj));
 }
 
 /**
