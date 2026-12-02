@@ -6,9 +6,9 @@ import useTranslation from '@/hooks/useTranslation';
 import type { OpenPdf } from '@/components/shared/pdf/usePdfDocument';
 import FilePages, { type PagesScroll } from './FilePages';
 import type { WordParagraph } from '@/api/queries/filePreviews';
-import FileVersionBar from './FileVersionBar';
+import FileVersionBar, { olderVersionText } from './FileVersionBar';
 import type { HitMap, SelectedItem } from './fileSelection';
-import type { PanelMode } from './fileVersions';
+import { isRestorable, type PanelMode, type VersionStep } from './fileVersions';
 
 export type PreviewView =
     | { status: 'loading' }
@@ -26,6 +26,8 @@ export interface SideFileViewProps {
     scroll?: PagesScroll;
     onPageCount?: (count: number) => void;
     versions: number[];
+    /** What each version is (the upload, the file a rebuilt file was made from), oldest first (fileVersions.ts). */
+    steps?: readonly VersionStep[];
     shown: number | null;
     isLatest: boolean;
     /** The storage key on screen: the "still preparing" clock restarts with it. */
@@ -100,15 +102,15 @@ export function Failed({ onRetry }: { onRetry: () => void }) {
     );
 }
 
-function OlderBanner({ version, onRestore, restoring, failed }: { version: number; onRestore: () => void; restoring: boolean; failed: boolean }) {
+function OlderBanner({ version, step, onRestore, restoring, failed }: { version: number; step?: VersionStep; onRestore: () => void; restoring: boolean; failed: boolean }) {
     const { t } = useTranslation();
     return (
         <div className="flex shrink-0 items-center gap-3 border-b border-[var(--warning)]/40 bg-[var(--warning)]/10 px-4 py-2 text-[13px]" role="status" data-testid="file-panel-older">
-            <span className="flex-1">{failed ? t('chat_file_viewer.restore_failed', 'This version could not be restored. Try again.') : t('chat_file_viewer.older_banner', 'You are looking at version {version}.', { version })}</span>
-            <button type="button" onClick={onRestore} disabled={restoring}
+            <span className="flex-1">{failed ? t('chat_file_viewer.restore_failed', 'This version could not be restored. Try again.') : olderVersionText(step, version, t)}</span>
+            {isRestorable(step) && <button type="button" onClick={onRestore} disabled={restoring}
                 className="rounded-md bg-[var(--text-primary)] px-2.5 py-1 text-xs font-medium text-[var(--bg-primary)] disabled:opacity-60">
                 {restoring ? t('chat_file_viewer.restoring', 'Restoring…') : t('chat_file_viewer.restore', 'Restore this version')}
-            </button>
+            </button>}
         </div>
     );
 }
@@ -157,8 +159,8 @@ export default function SideFileView(p: SideFileViewProps) {
         <section className={`${frame} flex min-w-0 flex-col bg-[var(--bg-primary)] outline-none`} ref={keysRef} tabIndex={-1}
             aria-label={t('chat_file_viewer.panel_label', 'File preview')} data-testid="side-file-panel">
             <FileVersionBar name={p.name} versions={p.versions} shown={p.shown} onStep={p.onStep} downloadUrl={p.downloadUrl} onClose={p.onClose}
-                stepping={preview.status !== 'unavailable' || !p.isLatest} />
-            {!p.isLatest && p.shown !== null && <OlderBanner version={p.shown} onRestore={p.onRestore} restoring={p.restoring} failed={p.restoreFailed} />}
+                stepping={preview.status !== 'unavailable' || !p.isLatest} steps={p.steps} />
+            {!p.isLatest && p.shown !== null && <OlderBanner version={p.shown} step={p.steps?.find((s) => s.version === p.shown)} onRestore={p.onRestore} restoring={p.restoring} failed={p.restoreFailed} />}
             {p.grid ?? <PanelPages {...p} onSelect={select} />}
             {fullScreen && selected.length > 0 && (
                 <div className="shrink-0 border-t border-[var(--border-subtle)] p-3">

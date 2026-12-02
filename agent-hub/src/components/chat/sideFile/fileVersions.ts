@@ -1,7 +1,13 @@
 // The versions of a person's file in a chat, as the messages carry them: the upload (version 1,
 // an attachment of a user message) and each copy the AI or "Restore this version" stored (a file
-// card with `officeOf: { name, version, storageKey, changed? }`). The file panel beside the chat
-// steps through these and asks the server for each one's picture by its storage key.
+// card with `officeOf: { name, version, storageKey, changed?, line?, derivedFrom? }`). The file panel
+// beside the chat steps through these and asks the server for each one's picture by its storage key.
+//
+// A line: a copy the AI saved under another name continues the file it was made from (`line` names
+// that file), so the person's upload stays its version 1, shown as the original. A file the chat
+// REBUILT from another one (a PDF made from a quote: a card whose `derivedFrom` names another file and
+// that no edit of the line made) shows that source one step before its first version, as version 0:
+// the original it was made from, to look at, not to restore.
 
 export interface FileVersion {
     name: string;
@@ -10,7 +16,18 @@ export interface FileVersion {
     key: string;
     /** The refs the edit that made this version changed (outlined for a moment when it arrives). */
     changed: string[];
+    /** upload: the person's own file, version 1 of its line; source: the file a rebuilt file was made from (version 0, not restorable). */
+    origin?: 'upload' | 'source';
 }
+
+/** What the version bar needs to say about a version. */
+export type VersionStep = Pick<FileVersion, 'name' | 'version' | 'origin'>;
+
+/** The number the file a rebuilt file was made from takes: one step before its first version. */
+const SOURCE_VERSION = 0;
+
+/** Whether a version can be restored as the newest one (the source of a rebuilt file is another file). */
+export const isRestorable = (step: VersionStep | null | undefined): boolean => step?.origin !== 'source';
 
 const STORAGE_FILE = '/api/storage/file/';
 const PREVIEW_ENDINGS = ['.pdf', '.pptx', '.pptm', '.docx', '.docm', '.xlsx', '.xlsm'];
@@ -49,8 +66,8 @@ export function storageKeyOfUrl(url: unknown): string {
 export const storageFileUrl = (key: string): string => `${STORAGE_FILE}${key.split('/').map(encodeURIComponent).join('/')}`;
 
 interface AttachmentLike { name?: unknown; storageKey?: unknown; url?: unknown }
-interface OfficeOfLike { name?: unknown; version?: unknown; storageKey?: unknown; changed?: unknown }
-interface CardLike { url?: unknown; officeOf?: OfficeOfLike | null }
+interface OfficeOfLike { name?: unknown; version?: unknown; storageKey?: unknown; changed?: unknown; line?: unknown; derivedFrom?: { name?: unknown; version?: unknown } | null }
+interface CardLike { url?: unknown; source?: unknown; officeOf?: OfficeOfLike | null }
 interface MessageLike { role?: unknown; attachments?: unknown; files?: unknown }
 
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -73,21 +90,74 @@ export function cardVersion(card: CardLike | null | undefined): FileVersion | nu
     return { name: of.name, version: of.version, key, changed };
 }
 
-/** Every version of `name` in these messages, oldest first, one per version number (the last one wins). */
-export function fileVersionsOf(messages: readonly unknown[], name: string): FileVersion[] {
-    const byVersion = new Map<number, FileVersion>();
+const text = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+interface CardFile { card: CardLike; version: FileVersion }
+
+/** The uploads and the version cards of these messages, in order. */
+function filesOf(messages: readonly unknown[]): { uploads: FileVersion[]; cards: CardFile[] } {
+    const uploads: FileVersion[] = [];
+    const cards: CardFile[] = [];
     for (const raw of messages) {
         const msg = raw as MessageLike | null;
         if (!msg) continue;
         for (const a of list(msg.attachments) as AttachmentLike[]) {
             const key = attachmentKey(a);
-            if (key && typeof a?.name === 'string' && sameName(a.name, name)) byVersion.set(1, { name: a.name, version: 1, key, changed: [] });
+            if (key && typeof a?.name === 'string') uploads.push({ name: a.name, version: 1, key, changed: [], origin: 'upload' });
         }
         for (const c of list(msg.files) as CardLike[]) {
-            const v = cardVersion(c);
-            if (v && sameName(v.name, name)) byVersion.set(v.version, v);
+            const version = cardVersion(c);
+            if (version) cards.push({ card: c, version });
         }
     }
+    return { uploads, cards };
+}
+
+/** The name of the line `name` belongs to: the `line` its newest card names, else the name itself. */
+function lineOf(cards: readonly CardFile[], name: string): string {
+    for (let i = cards.length - 1; i >= 0; i -= 1) {
+        const { card, version } = cards[i] as CardFile;
+        const line = text(card.officeOf?.line);
+        if (line && sameName(version.name, name)) return line;
+    }
+    return name;
+}
+
+/** The version `from` names among these files (the upload for version 1), or null. */
+function findVersion(uploads: readonly FileVersion[], cards: readonly CardFile[], from: { name: string; version: number }): FileVersion | null {
+    for (let i = cards.length - 1; i >= 0; i -= 1) {
+        const v = (cards[i] as CardFile).version;
+        if (sameName(v.name, from.name) && v.version === from.version) return v;
+    }
+    if (from.version !== 1) return null;
+    return [...uploads].reverse().find((u) => sameName(u.name, from.name)) ?? null;
+}
+
+/** The file a rebuilt line was made from: the other file its first card (not an edit of the line) says it came from. */
+function sourceOf(uploads: readonly FileVersion[], cards: readonly CardFile[], members: readonly CardFile[], line: string): FileVersion | null {
+    const first = [...members].sort((a, b) => a.version.version - b.version.version)[0];
+    if (!first || first.card.source === 'office_edit') return null;
+    const from = first.card.officeOf?.derivedFrom;
+    const fromName = text(from?.name);
+    if (!fromName || sameName(fromName, line) || typeof from?.version !== 'number') return null;
+    const found = findVersion(uploads, cards, { name: fromName, version: from.version });
+    return found && { ...found, version: SOURCE_VERSION, changed: [], origin: 'source' };
+}
+
+/**
+ * Every version of `name`'s line in these messages, oldest first, one per version number (the last one
+ * wins): the upload as version 1 (`origin: 'upload'`), each stored copy under any name of the line, and
+ * for a rebuilt file the file it was made from as version 0 (`origin: 'source'`).
+ */
+export function fileVersionsOf(messages: readonly unknown[], name: string): FileVersion[] {
+    const { uploads, cards } = filesOf(messages);
+    const line = lineOf(cards, name);
+    const byVersion = new Map<number, FileVersion>();
+    for (const u of uploads) if (sameName(u.name, line)) byVersion.set(1, u);
+    const members = cards.filter(({ card, version }) => sameName(version.name, line) || sameName(text(card.officeOf?.line), line));
+    for (const { version } of members) byVersion.set(version.version, version);
+    const source = sourceOf(uploads, cards, members, line);
+    if (source) byVersion.set(SOURCE_VERSION, source);
     return [...byVersion.values()].sort((a, b) => a.version - b.version);
 }
 
