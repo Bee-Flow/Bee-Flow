@@ -1,7 +1,7 @@
 // The places of the menu, for the search: typing "settings" finds Settings, "wachtwoord" finds Account (the
 // search found chats that mentioned settings and not the page itself). One list for the start of the
 // overlay ("Go to") and for the matches above the results.
-import { Bell, Bot, CodeXml, FileText, FolderOpen, Handshake, LayoutGrid, Lightbulb, Link2, type LucideIcon, Palette, PenLine, Settings, Shield, UserRound } from 'lucide-react';
+import { Bell, Bot, CodeXml, FileText, FolderOpen, Handshake, LayoutGrid, LifeBuoy, Lightbulb, Link2, type LucideIcon, Palette, PenLine, Settings, Shield, UserRound } from 'lucide-react';
 import { morePlaces, type MoreAccess, type MoreId } from '@/authedApp/morePlaces';
 
 type Translate = (key: string, fallback?: string) => string;
@@ -51,6 +51,7 @@ const AFTER_MORE: readonly Def[] = [
     { id: 'more', key: 'more_menu.title', label: 'More', Icon: LayoutGrid, page: 'toolbox', words: ['more', 'meer', 'everything', 'alles', 'apps', 'toolbox', 'overview', 'overzicht'] },
     { id: 'admin', key: 'sidebar.admin_dashboard', label: 'Admin dashboard', Icon: Shield, page: 'admin', words: ['admin', 'beheer', 'dashboard', 'users', 'gebruikers'], needs: 'admin' },
     { id: 'settings', key: 'sidebar.settings', label: 'Settings', Icon: Settings, page: 'settings', words: ['settings', 'instellingen', 'preferences', 'voorkeuren'] },
+    { id: 'help', key: 'member_settings.help_title', label: 'Help', where: 'settings', Icon: LifeBuoy, page: 'settings/help_support', words: ['help', 'support', 'hulp', 'contact', 'problem', 'probleem', 'shortcuts', 'sneltoetsen'] },
     { id: 'settings-account', key: 'member_settings.account', label: 'Account', where: 'settings', Icon: UserRound, page: 'settings/preferences', words: ['account', 'password', 'wachtwoord', 'language', 'taal', 'photo', 'foto', 'name', 'naam', 'two-factor', '2fa', 'security', 'beveiliging', 'sign in', 'inloggen'] },
     { id: 'settings-appearance', key: 'settings.appearance', label: 'Appearance', where: 'settings', Icon: Palette, page: 'settings/appearance', words: ['appearance', 'weergave', 'theme', 'thema', 'dark', 'donker', 'light', 'licht', 'contrast', 'colour', 'kleur'] },
     { id: 'settings-memory', key: 'member_settings.bee_privacy', label: 'Memory', where: 'settings', Icon: Lightbulb, page: 'settings/memory', words: ['memory', 'geheugen', 'remember', 'onthouden', 'voice profile', 'stemprofiel', 'privacy'] },
@@ -66,7 +67,6 @@ const MORE_WORDS: Readonly<Record<MoreId, readonly string[]>> = {
     webpages: ['webpage', 'webpagina', 'page', 'pagina', 'website'],
     approvals: ['approval', 'approve', 'goedkeuring', 'goedkeuren', 'akkoord', 'decide', 'beslissen'],
     learning: ['learn', 'learning center', 'leercentrum', 'leren', 'lessons', 'lessen', 'course', 'cursus', 'training', 'academy', 'uitleg'],
-    help: ['help', 'support', 'hulp', 'contact', 'problem', 'probleem', 'shortcuts', 'sneltoetsen'],
 };
 
 const NO_MORE: MoreAccess = { meetings: false, apps: false, forms: false, webpages: false, approvals: false, learning: false, simpleMode: false, isMobile: false };

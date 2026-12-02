@@ -1,12 +1,14 @@
-// The places behind "More": what is not used every day, or belongs to learning and help. One list, so the menu, the
+// The places behind "More": what is not used every day, or belongs to learning. Help is in the account menu. One list, so the menu, the
 // overview page (/app/apps) and the search always name the same places for the same person.
-import { AppWindow, ClipboardList, Globe, GraduationCap, LifeBuoy, Mic, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { AppWindow, ClipboardList, Globe, GraduationCap, Mic, ShieldCheck, type LucideIcon } from 'lucide-react';
 
 type Translate = (key: string, fallback?: string) => string;
 
-export type MoreId = 'meetings' | 'apps' | 'forms' | 'webpages' | 'approvals' | 'learning' | 'help';
-/** The ones that may be kept in the menu. Help may not: it is in the account menu too. */
-export type PinnableId = Exclude<MoreId, 'help'>;
+export type MoreId = 'meetings' | 'apps' | 'forms' | 'webpages' | 'approvals' | 'learning';
+/** The ones that may be kept in the menu: all of them. */
+export type PinnableId = MoreId;
+/** What is on screen of More and around it: Help is not behind More (it is in the account menu), but it is a place too. */
+export type ActivePlace = MoreId | 'help' | 'overview';
 export type MoreGroup = 'work' | 'learn';
 
 /** What of More this person has: the rights, and for what colleagues publish also that there is something to open. */
@@ -80,18 +82,13 @@ const DEFS: readonly Def[] = [
         label: ['more_menu.learning', 'Learning Center'], line: ['more_menu.learning_line', 'Short lessons, at your own pace.'],
         has: (a) => a.learning && !a.isMobile,
     },
-    {
-        id: 'help', group: 'learn', Icon: LifeBuoy, page: 'settings/help_support', href: '/app/settings/help_support',
-        label: ['member_settings.help_title', 'Help'], line: ['more_menu.help_line', 'Guides, shortcuts and contact.'],
-        has: () => true,
-    },
 ];
 
 export const PINNABLE_IDS: readonly PinnableId[] = ['meetings', 'apps', 'forms', 'webpages', 'approvals', 'learning'];
 
 const pinnable = (id: MoreId): id is PinnableId => PINNABLE_IDS.some((known) => known === id);
 
-/** The places of More this person has, in their fixed order. Help is always there, so it is never empty. */
+/** The places of More this person has, in their fixed order. */
 export function morePlaces(t: Translate, access: MoreAccess): MorePlace[] {
     return DEFS.filter((d) => d.has(access)).map(({ id, group, label, line, Icon, page, href }) => ({
         id, group, Icon, page, href, label: t(...label), line: t(...line), pinnable: pinnable(id),
@@ -102,7 +99,7 @@ export function morePlaces(t: Translate, access: MoreAccess): MorePlace[] {
 export function moreGroups(t: Translate, places: readonly MorePlace[]): Array<{ id: MoreGroup; label: string; places: MorePlace[] }> {
     const groups = [
         { id: 'work' as const, label: t('more_menu.work', 'For your work') },
-        { id: 'learn' as const, label: t('more_menu.learn_help', 'Learn and help') },
+        { id: 'learn' as const, label: t('more_menu.learn', 'Learn') },
     ];
     return groups.map((g) => ({ ...g, places: places.filter((p) => p.group === g.id) })).filter((g) => g.places.length > 0);
 }
@@ -119,13 +116,13 @@ export interface MoreScreen {
     studioSection?: string | null;
 }
 
-const PAGE_PLACE: Readonly<Record<string, MoreId | 'overview'>> = {
+const PAGE_PLACE: Readonly<Record<string, ActivePlace>> = {
     toolbox: 'overview', meetings: 'meetings', apps: 'apps', appRun: 'apps', forms: 'forms', formView: 'forms', webpages: 'webpages',
 };
-const SETTINGS_PLACE: Readonly<Record<string, MoreId>> = { learning: 'learning', help_support: 'help' };
+const SETTINGS_PLACE: Readonly<Record<string, ActivePlace>> = { learning: 'learning', help_support: 'help' };
 
 /** The place of More on screen ("overview" is its own page), or null. */
-export function activeMore(s: MoreScreen): MoreId | 'overview' | null {
+export function activeMore(s: MoreScreen): ActivePlace | null {
     if (s.showSettings) return SETTINGS_PLACE[s.settingsTab ?? ''] ?? null;
     if (s.currentPage === 'studio') return s.studioSection === 'approvals' ? 'approvals' : null;
     return PAGE_PLACE[s.currentPage] ?? null;
@@ -135,7 +132,8 @@ export function activeMore(s: MoreScreen): MoreId | 'overview' | null {
  * What is lit in the menu for it, exactly one thing: the place's own row when it is kept there, otherwise More.
  * Approvals that are not kept in the menu light Cowork, where what waits is counted.
  */
-export function moreLit(active: MoreId | 'overview' | null, kept: readonly MorePlace[]): { pinned: MoreId | null; more: boolean } {
+export function moreLit(active: ActivePlace | null, kept: readonly MorePlace[]): { pinned: MoreId | null; more: boolean } {
     const pinned = kept.find((p) => p.id === active)?.id ?? null;
-    return { pinned, more: !pinned && active !== null && active !== 'approvals' };
+    // Help lights its row in the account menu, not More.
+    return { pinned, more: !pinned && active !== null && active !== 'approvals' && active !== 'help' };
 }
