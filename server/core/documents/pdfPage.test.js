@@ -41,7 +41,7 @@ test('larger type is a heading, the largest first, over two lines too', () => {
 
 test('page numbers and what runs along every page are left out; a sentence goes on over the page', () => {
     const body = [['The lease of the old office ends', 'in March, and the new one is'], ['ready in January, so there is', ['time to move.', { endX: 200 }]], ['Every team packs its own', ['room.', { endX: 100 }]]];
-    const pages = body.map((lines, n) => page('Noordster BV', ...(n === 1 ? [] : [[`Chapter ${n + 1}`, { size: 18, gap: 30 }]]), ...lines, [`Page ${n + 1} of 3`, { gap: 60, size: 8 }]));
+    const pages = body.map((lines, n) => page('Example Ltd', ...(n === 1 ? [] : [[`Chapter ${n + 1}`, { size: 18, gap: 30 }]]), ...lines, [`Page ${n + 1} of 3`, { gap: 60, size: 8 }]));
     assert.equal(pdfHtml(pages), '<h1>Chapter 1</h1><p>The lease of the old office ends in March, and the new one is ready in January, so there is time to move.</p><h1>Chapter 3</h1><p>Every team packs its own room.</p>');
 });
 
