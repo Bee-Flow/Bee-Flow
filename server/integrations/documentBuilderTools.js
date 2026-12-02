@@ -331,7 +331,7 @@ function editRefusal(doc, slot, args) {
     if (readOnlyFor(doc)) return READ_ONLY;
     if (doc.docType === 'spreadsheet') return sheetTools().SHEET_EDIT_REFUSAL;
     if (slot === 'css' && cssSlotRefusal(doc)) return cssSlotRefusal(doc);
-    // A stylesheet find/replace is its own guard (a snippet that no longer matches says the text changed): no token.
+    // A stylesheet find/replace is its own guard (a snippet that does not match says the text changed): no token.
     if (doc.versionId && !args.expectedVersionId && slot === 'body') return NEEDS_VERSION;
     return null;
 }
