@@ -48,7 +48,7 @@ test('append rows below the data: formats copied, formulas filled down, ranges a
     assert.ok(partText(after, 'xl/workbook.xml').includes("'Costs'!$A1:$C6</definedName>"), 'print area');
     const { exceljs } = await reopen(after);
     const ws = exceljs.getWorksheet('Costs');
-    assert.deepEqual(ws.getCell('C5').value, { formula: 'A5*B5' });
+    assert.deepEqual(ws.getCell('C5').value, { formula: 'A5*B5', result: 200 }, 'the computed result stored with it');
     assert.equal(ws.getCell('C6').numFmt, '0.00');
     assert.equal(ws.getCell('B6').font.italic, true);
     assert.equal(ws.getCell('B6').value, 50);
@@ -73,7 +73,7 @@ test('append rows warns about a chart that stops at the old last row', async () 
     const { after, result } = await editAndCheck(before, [{ op: 'append_rows', sheet: 'Hours', rows: [['Dee', 3, 50]], fillDown: true }]);
     assert.ok(result.warnings.some((w) => w.includes('Total per person') && w.includes('row 4')));
     assert.ok(partText(after, SHEET1).includes('<conditionalFormatting sqref="B2:B5">'));
-    assert.ok(partText(after, SHEET1).includes('<c r="D5" s="4"><f>B5*C5</f></c>'));
+    assert.ok(partText(after, SHEET1).includes('<c r="D5" s="4"><f>B5*C5</f><v>150</v></c>'));
 });
 
 test('append rows refusals', async () => {
@@ -107,7 +107,7 @@ test('append a column next to the data: the margin column case', async () => {
     const { after } = await editAndCheck(before, [{ op: 'append_column', sheet: 'Hours', header: 'Margin', formula: '=D2*0.2' }]);
     const sheet = partText(after, SHEET1);
     assert.ok(sheet.includes('<c r="E1" s="3" t="inlineStr"><is><t>Margin</t></is></c>'), 'header in the format of D1');
-    assert.ok(sheet.includes('<c r="E4" s="4"><f>D4*0.2</f></c>'), 'data in the format of column D');
+    assert.ok(sheet.includes('<c r="E4" s="4"><f>D4*0.2</f><v>140</v></c>'), 'data in the format of column D');
     assert.ok(sheet.includes('<col min="5" max="5" width="14" customWidth="1"/>'), 'width of column D');
     const { exceljs } = await reopen(after);
     assert.equal(exceljs.getWorksheet('Hours').getCell('E3').numFmt, '"€ "#,##0.00');
