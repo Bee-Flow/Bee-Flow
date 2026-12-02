@@ -4,9 +4,11 @@
  *
  *   GET  /?file=<storage key>&part=pdf
  *        200 application/pdf  the file itself (a PDF) or what the renderer made of it (an Office file)
- *        202 { status: 'queued'|'rendering', position, retryAfterMs }  ask again after retryAfterMs
+ *        202 { status: 'queued'|'rendering'|'busy', position, retryAfterMs }  ask again after retryAfterMs
  *        503 { code: 'renderer_unavailable' }  nothing here turns this file into a picture
- *        415 { code: 'preview_unsupported' }   not a PDF, Word, Excel or PowerPoint file
+ *        415 { code: 'preview_unsupported' | 'preview_too_large' }  not a PDF, Word, Excel or PowerPoint
+ *            file, or larger than the converter takes
+ *        422 { code: 'preview_failed', retryAfterMs }  the converter could not make a picture of this file
  *   GET  /?file=<storage key>&part=map[&refs=p:<id>,p:<id>]
  *        200 the hit map (core/documents/ooxml/pptx/hitMap.mts) plus `selectable: true` for a
  *            presentation; for a Word file with `refs`, the text of those paragraphs as well
@@ -33,7 +35,7 @@ import { OfficeFileUnavailable, readOwnFile, type OfficeStorage } from '../core/
 import { officeEditLimits, officeGridMaxRows } from '../core/documents/ooxml/limits.mts';
 import { gridWindowOf, GRID_FORMATS } from '../core/documents/preview/gridSource.mts';
 import {
-    defaultOfficeRenderer, hitMapOf, pdfPreviewOf, previewFormatOf, retryAfterMs, type OfficeRenderer, type RunHitMapJob,
+    defaultOfficeRenderer, hitMapOf, pdfPreviewOf, previewFormatOf, retryAfterMs, type OfficeRenderer, type RenderResult, type RunHitMapJob,
 } from '../core/documents/preview/previewSource.mts';
 import { paragraphRefsOf, wordParagraphsOf } from '../core/documents/preview/wordParagraphs.mts';
 import { restoreFileVersion, type RestoreDeps } from '../usecases/files/restoreFileVersion.mts';
@@ -125,14 +127,20 @@ async function bytesOf(key: string, userId: string, deps: FilePreviewDeps): Prom
     }
 }
 
+/** Every answer but the PDF itself. Answered here, not thrown: no renderer, or a file it cannot read, is a normal state, not an error to log. */
+function sendNotReady(res: Response, made: Exclude<RenderResult, { status: 'ready' }>): void {
+    if (made.status === 'unavailable') return void res.status(503).json({ code: 'renderer_unavailable', error: 'No preview can be made of this file here.' });
+    if (made.status === 'unsupported') {
+        const tooLarge = made.reason === 'too_large';
+        return void res.status(415).json({ code: tooLarge ? 'preview_too_large' : 'preview_unsupported', error: tooLarge ? 'This file is too large for a preview.' : 'There is no preview for this kind of file.' });
+    }
+    if (made.status === 'failed') return void res.status(422).json({ code: 'preview_failed', error: 'The preview could not be made.', retryAfterMs: made.retryAfterMs ?? null });
+    res.status(202).json({ status: made.status, position: made.position ?? null, retryAfterMs: retryAfterMs(made.position, made.retryAfterMs) });
+}
+
 async function sendPdf(res: Response, key: string, userId: string, format: string, deps: FilePreviewDeps): Promise<void> {
     const made = await pdfPreviewOf({ bytes: await bytesOf(key, userId, deps), format, ownerPrefix: `users/${userId}/` }, deps.renderer);
-    // Answered here, not thrown: a server without a renderer is a normal state, not an error to log.
-    if (made.status === 'unavailable') return void res.status(503).json({ code: 'renderer_unavailable', error: 'No preview can be made of this file here.' });
-    if (made.status !== 'ready') {
-        res.status(202).json({ status: made.status, position: made.position ?? null, retryAfterMs: retryAfterMs(made.position) });
-        return;
-    }
+    if (made.status !== 'ready') return sendNotReady(res, made);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', 'inline');
     res.setHeader('X-Content-Type-Options', 'nosniff');

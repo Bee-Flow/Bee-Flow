@@ -5,18 +5,28 @@
  *   previewFormatOf(name, contentType)  the format a stored file is previewed as, or null
  *   pdfPreviewOf({ bytes, format, ownerPrefix }, renderer)
  *       a PDF is itself; an Office file goes to the renderer, which answers
- *         { status: 'ready', pdf } | { status: 'queued' | 'rendering', position? } | { status: 'unavailable' }
+ *         { status: 'ready', pdf } | { status: 'queued' | 'rendering' | 'busy', position?, retryAfterMs? }
+ *         | { status: 'failed', retryAfterMs? } | { status: 'unsupported', reason? } | { status: 'unavailable' }
  *   hitMapOf({ bytes, format }, runJob)
  *       a presentation's hit map from its own geometry (the 'pptx.hitmap' worker job); every other
  *       format has none yet and answers { selectable: false, pages: [] }.
  *
- * The renderer is a seam: `defaultOfficeRenderer` answers `unavailable` until a renderer is
- * connected there (see RENDERER SEAM below). Selection never depends on it.
+ * The renderer is a seam: `defaultOfficeRenderer` is the document converter
+ * (core/documents/officeRender/service.mts), which answers `unavailable` when none is configured
+ * (see RENDERER SEAM below). Selection never depends on it.
  */
+import { createRequire } from 'node:module';
+
+const nodeRequire = createRequire(import.meta.url);
 
 export type RenderResult =
     | { status: 'ready'; pdf: Buffer }
-    | { status: 'queued' | 'rendering'; position?: number }
+    /** On its way (`busy`: the queue is full, ask again later); `retryAfterMs` when the renderer knows. */
+    | { status: 'queued' | 'rendering' | 'busy'; position?: number; retryAfterMs?: number }
+    /** The converter could not make a picture of this file; it is not tried again before `retryAfterMs`. */
+    | { status: 'failed'; retryAfterMs?: number }
+    /** Not a format the renderer takes, or too large for it. */
+    | { status: 'unsupported'; reason?: string }
     | { status: 'unavailable' };
 
 export interface OfficeRenderer {
@@ -24,18 +34,23 @@ export interface OfficeRenderer {
     renderOfficeToPdf(input: { bytes: Buffer; format: string; ownerPrefix: string }): Promise<RenderResult>;
 }
 
-const UNAVAILABLE: OfficeRenderer = Object.freeze({
-    renderOfficeToPdf: async (): Promise<RenderResult> => ({ status: 'unavailable' }),
-});
+/** The converter takes the macro-enabled formats under their plain names (it opens them with macros off). */
+const CONVERTER_FORMAT: Readonly<Record<string, string>> = Object.freeze({ docm: 'docx', xlsm: 'xlsx', pptm: 'pptx' });
 
 /**
- * RENDERER SEAM. The one place a converter is connected: return an OfficeRenderer whose
- * renderOfficeToPdf honours the contract above (cache per package hash under `ownerPrefix`,
- * queue position while it works). Until then no Office file gets a picture here; the panel
- * says so and offers the download, and selection on a presentation still has its hit map.
+ * RENDERER SEAM. The one place a converter is connected: the document converter of
+ * core/documents/officeRender/service.mts (cache per bytes and converter version under
+ * `ownerPrefix`, queue position while it works, never waiting for a conversion). Without
+ * OFFICE_RENDER_URL it answers `unavailable`: the panel says so and offers the download, and
+ * selection on a presentation still has its hit map.
  */
 export function defaultOfficeRenderer(): OfficeRenderer {
-    return UNAVAILABLE;
+    return {
+        renderOfficeToPdf: (input) => {
+            const service = nodeRequire('../officeRender/service.mts') as typeof import('../officeRender/service.mts');
+            return service.renderOfficeToPdf({ ...input, format: CONVERTER_FORMAT[input.format] ?? input.format });
+        },
+    };
 }
 
 /** Whether a renderer can make a PDF of an Office file here (it is not the stand-in that answers `unavailable`). */
@@ -67,8 +82,9 @@ export function previewFormatOf(name: string, contentType?: string | null): stri
     return hit ? hit[1] : null;
 }
 
-/** How long a client waits before asking again while a picture is being made. */
-export function retryAfterMs(position: number | undefined): number {
+/** How long a client waits before asking again while a picture is being made: the renderer's own estimate, else by queue position. */
+export function retryAfterMs(position: number | undefined, given?: number): number {
+    if (typeof given === 'number' && Number.isFinite(given) && given > 0) return Math.min(60_000, Math.round(given));
     const ahead = typeof position === 'number' && position > 0 ? position : 0;
     return Math.min(10_000, 1500 + ahead * 1000);
 }
