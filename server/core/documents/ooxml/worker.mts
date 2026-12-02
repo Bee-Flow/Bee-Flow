@@ -49,6 +49,7 @@ export const OOXML_HANDLERS: OoxmlHandlerTable = Object.freeze({
     'pptx.inspect': () => import('./pptx/inspect.mts'),
     'pptx.edit': () => import('./pptx/edit.mts'),
     'pptx.hitmap': () => import('./pptx/hitMap.mts'),
+    'pptx.selection': () => import('./pptx/selectionJob.mts'),
     'xlsx.inspect': () => import('./xlsx/inspect.mts'),
     'xlsx.edit': () => import('./xlsx/edit.mts'),
 });

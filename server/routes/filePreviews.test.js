@@ -1,0 +1,162 @@
+/**
+ * routes/filePreviews.mts — the file panel beside the chat: GET /api/file-previews (part=pdf|map) and
+ * POST /api/file-previews/restore. Only keys under the caller's own prefix: a member of another
+ * organisation asking for somebody else's file gets the same 404 as for a file that does not exist.
+ * The renderer is injected (it answers ready, queued or unavailable); the hit map is the real worker
+ * job run in process.
+ *
+ * Run: cd server && node --test routes/filePreviews.test.js
+ */
+'use strict';
+
+const { test, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { Readable } = require('node:stream');
+const { serve } = require('../testUtils/routeHarness');
+const { makeFilePreviewsRouter } = require('./filePreviews.mts');
+const { runOoxmlJobInProcess } = require('../core/documents/ooxml/worker.mts');
+const P = require('../testUtils/ooxmlPptxFixtures');
+
+const ANN = { id: 'ann', organizationId: 'org-a', role: 'user' };
+const BOB = { id: 'bob', organizationId: 'org-b', role: 'user' };
+const PDF = Buffer.from('%PDF-1.7 fake');
+
+function memoryStorage(files) {
+    let n = 0;
+    return {
+        files,
+        isAvailable: () => true,
+        streamFile: async (key) => {
+            if (!files.has(key)) throw new Error('missing');
+            const bytes = files.get(key);
+            return { stream: Readable.from([bytes]), contentLength: bytes.length };
+        },
+        uploadFile: async (key, buffer) => { files.set(key, buffer); },
+        buildKey: (userId, category, name) => `users/${userId}/${category}/${++n}_${name}`,
+        buildProxyUrl: (key) => `/api/storage/file/${key}`,
+    };
+}
+
+let renderAnswer = { status: 'unavailable' };
+const rendered = [];
+const appended = [];
+let conversation = [];
+
+const build = async () => {
+    const deck = await P.layoutDeck();
+    const storage = memoryStorage(new Map([
+        ['users/ann/uploads/offer.pdf', PDF],
+        ['users/ann/uploads/Deck.pptx', deck],
+        ['users/ann/documents/2_Deck.pptx', deck],
+        ['users/ann/uploads/notes.docx', Buffer.from('PK fake docx')],
+        ['users/ann/uploads/photo.png', Buffer.from('png')],
+    ]));
+    return { storage, router: makeFilePreviewsRouter({
+        requireAuth: (req, res, next) => (req.session?.user ? next() : res.status(401).json({ error: 'Not authenticated' })),
+        storage,
+        renderer: { renderOfficeToPdf: async (input) => { rendered.push(input); return renderAnswer; } },
+        runJob: (request) => runOoxmlJobInProcess(request),
+        limits: { maxFileBytes: 0, maxVersions: 20 },
+        conversations: () => ({
+            readMessages: async (id, userId) => (id === 'c1' && userId === 'ann' ? conversation : null),
+            appendRow: async (id, userId, row, context) => { appended.push({ id, userId, row, anchorId: context.anchorId }); },
+        }),
+    }) };
+};
+
+let api;
+let storage;
+test.before(async () => {
+    const built = await build();
+    storage = built.storage;
+    api = serve('/api/file-previews', built.router, { user: ANN });
+});
+after(() => api && api.close());
+
+const preview = (key, part, user = ANN) => api.call('GET', `/api/file-previews?file=${encodeURIComponent(key)}&part=${part}`, { user });
+
+test('a PDF of my own is served as itself', async () => {
+    const res = await preview('users/ann/uploads/offer.pdf', 'pdf');
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('content-type'), 'application/pdf');
+    assert.equal(res.text, PDF.toString());
+});
+
+test('a member of another organisation gets 404 for my file, for the picture, the map and a restore', async () => {
+    for (const part of ['pdf', 'map']) {
+        const res = await preview('users/ann/uploads/Deck.pptx', part, BOB);
+        assert.equal(res.status, 404, part);
+        assert.equal(res.body.code, 'file_not_found');
+    }
+    const restore = await api.call('POST', '/api/file-previews/restore', { user: BOB, body: { file: 'users/ann/uploads/Deck.pptx', conversationId: 'c1' } });
+    assert.equal(restore.status, 404);
+    assert.deepEqual(appended, []);
+});
+
+test('a key that climbs out of my prefix, or a file that is not there, is a 404 too', async () => {
+    assert.equal((await preview('users/ann/../bob/x.pdf', 'pdf')).status, 404);
+    assert.equal((await preview('users/ann/uploads/gone.pdf', 'pdf')).status, 404);
+});
+
+test('an Office file without a renderer: 503 renderer_unavailable; with one: 202 while it works, then the PDF', async () => {
+    renderAnswer = { status: 'unavailable' };
+    const none = await preview('users/ann/uploads/Deck.pptx', 'pdf');
+    assert.equal(none.status, 503);
+    assert.equal(none.body.code, 'renderer_unavailable');
+
+    renderAnswer = { status: 'queued', position: 2 };
+    const queued = await preview('users/ann/uploads/Deck.pptx', 'pdf');
+    assert.equal(queued.status, 202);
+    assert.deepEqual(queued.body, { status: 'queued', position: 2, retryAfterMs: 3500 });
+    assert.equal(rendered.at(-1).format, 'pptx');
+    assert.equal(rendered.at(-1).ownerPrefix, 'users/ann/');
+
+    renderAnswer = { status: 'ready', pdf: PDF };
+    const ready = await preview('users/ann/uploads/notes.docx', 'pdf');
+    assert.equal(ready.status, 200);
+    assert.equal(ready.text, PDF.toString());
+});
+
+test('a picture or a query it does not take: 415 and 400', async () => {
+    assert.equal((await preview('users/ann/uploads/photo.png', 'pdf')).status, 415);
+    assert.equal((await preview('users/ann/uploads/offer.pdf', 'thumbnail')).status, 400);
+    assert.equal((await api.call('GET', '/api/file-previews?part=pdf', { user: ANN })).status, 400);
+});
+
+test('the map of a presentation is selectable and comes from its own geometry; other files have none', async () => {
+    const map = await preview('users/ann/uploads/Deck.pptx', 'map');
+    assert.equal(map.status, 200);
+    assert.equal(map.body.selectable, true);
+    assert.deepEqual(map.body.pages.map((p) => p.slide), [1, 2, 3, 4]);
+    assert.equal(map.body.pages[0].objects[0].ref, 's1/bg');
+    assert.deepEqual((await preview('users/ann/uploads/offer.pdf', 'map')).body, { selectable: false, pages: [] });
+});
+
+test('restore stores the older version again as the newest and places its card after the last message', async () => {
+    conversation = [
+        { id: 'm1', role: 'user', content: 'here', attachments: [{ name: 'Deck.pptx', type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', storageKey: 'users/ann/uploads/Deck.pptx', format: 'pptx', extractedText: 'x' }] },
+        { id: 'm2', role: 'assistant', content: 'done', files: [{ officeOf: { name: 'Deck.pptx', version: 2, storageKey: 'users/ann/documents/2_Deck.pptx', format: 'pptx' } }] },
+    ];
+    const res = await api.call('POST', '/api/file-previews/restore', { user: ANN, body: { file: 'users/ann/uploads/Deck.pptx', conversationId: 'c1' } });
+    assert.equal(res.status, 200);
+    const of = res.body.card.officeOf;
+    assert.equal(of.version, 3);
+    assert.deepEqual(of.derivedFrom, { name: 'Deck.pptx', version: 1 });
+    assert.ok(of.storageKey.startsWith('users/ann/documents/'));
+    assert.deepEqual(storage.files.get(of.storageKey), storage.files.get('users/ann/uploads/Deck.pptx'));
+    const [placed] = appended;
+    assert.equal(placed.anchorId, 'm2');
+    assert.deepEqual(placed.row.fileRestore, { name: 'Deck.pptx', from: 1, version: 3 });
+    assert.equal(placed.row.files[0].officeOf.version, 3);
+    assert.deepEqual(res.body.message, placed.row);
+});
+
+test('restore refuses a key of mine that is not a file of that conversation, and a conversation I cannot read', async () => {
+    appended.length = 0;
+    const other = await api.call('POST', '/api/file-previews/restore', { user: ANN, body: { file: 'users/ann/uploads/offer.pdf', conversationId: 'c1' } });
+    assert.equal(other.status, 404);
+    const elsewhere = await api.call('POST', '/api/file-previews/restore', { user: ANN, body: { file: 'users/ann/uploads/Deck.pptx', conversationId: 'c-other' } });
+    assert.equal(elsewhere.status, 404);
+    assert.equal((await api.call('POST', '/api/file-previews/restore', { user: ANN, body: { file: 'x' } })).status, 400);
+    assert.deepEqual(appended, []);
+});
