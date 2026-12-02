@@ -82,6 +82,20 @@ export function previewFormatOf(name: string, contentType?: string | null): stri
     return hit ? hit[1] : null;
 }
 
+/**
+ * Start making the picture of a file that was just stored, without waiting for it: the panel beside
+ * the chat asks for it moments later and finds it ready, or further along. Only Office formats; a
+ * failure is only reported to `onError` (the panel's own ask answers it properly).
+ */
+export function warmPreview(
+    input: { bytes: Buffer; format: string; ownerPrefix: string },
+    renderer: OfficeRenderer = defaultOfficeRenderer(),
+    onError: (err: unknown) => void = () => {},
+): void {
+    if (!OFFICE_PREVIEW_FORMATS.has(input.format)) return;
+    Promise.resolve().then(() => renderer.renderOfficeToPdf(input)).catch(onError);
+}
+
 /** How long a client waits before asking again while a picture is being made: the renderer's own estimate, else by queue position. */
 export function retryAfterMs(position: number | undefined, given?: number): number {
     if (typeof given === 'number' && Number.isFinite(given) && given > 0) return Math.min(60_000, Math.round(given));

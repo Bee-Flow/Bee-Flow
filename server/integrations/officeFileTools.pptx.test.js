@@ -69,6 +69,25 @@ test('AT-3 through the tool: the generated image ref becomes the background of e
     assert.ok(manifest.includes('Images made in this conversation (newest last; pass the ref as "image" to office_edit, or to crop_image): asset:img_night01 (night.webp).'), manifest);
 });
 
+test('a stored version starts its preview at once, for its owner, without waiting for it', async () => {
+    const { kit, turn } = await kitWithImages();
+    const warmed = [];
+    kit.deps.warmPreview = (input) => { warmed.push(input); };
+    const out = /** @type {any} */ (await kit.edit(turn, { file: FILE, operations: [{ op: 'format_text', refs: ['s2/2'], bold: false }] }));
+    assert.equal(out.error, undefined, out.error);
+    assert.equal(warmed.length, 1);
+    assert.deepEqual([warmed[0].format, warmed[0].ownerPrefix], ['pptx', 'users/u1/']);
+    assert.ok(warmed[0].bytes.equals(kit.bytesOf(out.file)), 'the bytes of the stored version');
+    const { warmPreview } = require('../core/documents/preview/previewSource.mts');
+    const errors = [];
+    let asked = 0;
+    warmPreview({ bytes: Buffer.from('x'), format: 'pptx', ownerPrefix: 'users/u1/' }, { renderOfficeToPdf: async () => { asked += 1; throw new Error('converter down'); } }, (e) => errors.push(e.message));
+    warmPreview({ bytes: Buffer.from('x'), format: 'pdf', ownerPrefix: 'users/u1/' }, { renderOfficeToPdf: async () => { asked += 1; return { status: 'unavailable' }; } });
+    assert.equal(asked, 0, 'nothing runs before the caller has moved on');
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual([asked, errors], [1, ['converter down']], 'a PDF is not sent; a failure only reaches the error callback');
+});
+
 test('an image that cannot be resolved, or too many pictures, is refused before anything is stored', async () => {
     const { kit, turn } = await kitWithImages();
     const missing = /** @type {any} */ (await kit.edit(turn, { file: FILE, operations: [{ op: 'replace_picture', refs: ['s2/7'], image: 'asset:img_other01' }] }));

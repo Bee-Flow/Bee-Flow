@@ -63,6 +63,8 @@ export interface OfficeToolDeps extends InspectDeps, EditDeps {
     limits: InspectDeps['limits'] & { maxOps: number; maxVersions: number; maxFileBytes: number };
     /** Pictures named in operations (resolved with the caller's access, re-encoded); the real ones by default. */
     images?: OfficeImageDeps;
+    /** Start the preview of a stored version for the file panel, never waited for (core/documents/preview/previewSource.mts). */
+    warmPreview?: (input: { bytes: Buffer; format: string; ownerPrefix: string }) => void;
 }
 
 type Result = Record<string, unknown>;
@@ -83,6 +85,11 @@ export function defaultOfficeToolDeps(): OfficeToolDeps {
         storage: nodeRequire('../stores/storageStore') as OfficeStorage,
         scan: (bytes) => (nodeRequire('../middleware/uploadGuard') as { scanBuffer: OfficeToolDeps['scan'] }).scanBuffer(bytes),
         limits,
+        warmPreview: (input) => {
+            const preview = nodeRequire('../core/documents/preview/previewSource.mts') as typeof import('../core/documents/preview/previewSource.mts');
+            const { bestEffort } = nodeRequire('../utils/bestEffort') as { bestEffort: (label: string, e: unknown) => void };
+            preview.warmPreview(input, preview.defaultOfficeRenderer(), (err) => bestEffort('integrations/officeFileTools preview', err));
+        },
     };
 }
 
@@ -153,6 +160,7 @@ async function editOne(file: ResolvedOfficeFile, args: Result, ctx: OfficeToolCo
     const version = latest + 1;
     const derivedFrom = { name: file.name, version: file.version };
     const stored = await storeVersion({ userId: ctx.userId, name, bytes: outcome.bytes, format: outcome.format }, deps.storage);
+    deps.warmPreview?.({ bytes: outcome.bytes, format: outcome.format, ownerPrefix: `users/${ctx.userId}/` });
     const card = versionCard({ name, version, derivedFrom, key: stored.key, url: stored.url, format: outcome.format, bytes: outcome.bytes, changed: answer.changed, summary: answer.lastChange });
     rememberVersion(ctx.officeFiles, card, filesOfTurn(ctx.chatFiles, ctx.officeFiles, ctx.userId), ctx.userId);
     return { file: card, version, madeFrom: `${file.name} v${file.version}`, ...answer.model };
