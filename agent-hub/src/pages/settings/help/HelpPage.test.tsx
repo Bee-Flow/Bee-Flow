@@ -6,7 +6,7 @@ import { withQueryClient } from '@/test/queryWrapper';
 import HelpPage from './HelpPage';
 
 // Help, a page of its own: the organisation's contact, or "Report a problem"
-// in that place when none is named; the Learning Center; the Bee Flow support inbox on
+// in that place when none is named; no Learning Center (it is behind More); the Bee Flow support inbox on
 // cloud only; shortcuts; the version. The network is the seam.
 const serve = (contact: string | null) => {
     const api = makeFakeApi({
@@ -19,7 +19,7 @@ const serve = (contact: string | null) => {
 };
 
 const page = (over: Partial<React.ComponentProps<typeof HelpPage>> = {}) => (
-    <HelpPage isSelfHosted canEditContact={false} showLearn={false} onOpenLearn={vi.fn()} {...over} />
+    <HelpPage isSelfHosted canEditContact={false} {...over} />
 );
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -65,15 +65,12 @@ describe('HelpPage', () => {
         expect(await screen.findByText('Ask Sam, ext. 12', { selector: '[data-testid="help-contact"]' })).toBeInTheDocument();
     });
 
-    it('opens the Learning Center from its block, only where it opens', async () => {
+    it('has no Learning Center block: that is behind More', async () => {
         serve('IT desk');
-        const onOpenLearn = vi.fn();
-        const user = userEvent.setup();
-        const { rerender } = render(withQueryClient(page({ showLearn: false, onOpenLearn })));
+        render(withQueryClient(page()));
+        expect(await screen.findByTestId('help-contact')).toBeInTheDocument();
         expect(screen.queryByTestId('help-open-learning')).toBeNull();
-        rerender(withQueryClient(page({ showLearn: true, onOpenLearn })));
-        await user.click(screen.getByRole('button', { name: 'Open the Learning Center' }));
-        expect(onOpenLearn).toHaveBeenCalledTimes(1);
+        expect(screen.queryByText('Learning Center')).toBeNull();
     });
 
     it('shows the Bee Flow support inbox on cloud only, and the shortcuts and version everywhere', async () => {

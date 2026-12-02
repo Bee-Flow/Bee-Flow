@@ -1,4 +1,4 @@
-import { Flag, GraduationCap } from 'lucide-react';
+import { Flag } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { useHelpContact, useSetHelpContact } from '@/api/queries/helpContact';
 import { canOpenMeetings } from '@/authedApp/meetingsAccess';
@@ -15,9 +15,6 @@ interface HelpPageProps {
     isSelfHosted: boolean;
     /** An admin of the organisation: may write the contact its members see. */
     canEditContact: boolean;
-    /** Learn opens here (not on a phone, not without the plan). */
-    showLearn: boolean;
-    onOpenLearn: () => void;
 }
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
@@ -71,12 +68,12 @@ function shortcuts(t: TranslateFn, meetings: boolean): Array<{ keys: string; lab
 }
 
 /**
- * Help, a page of its own (reached from the account menu): who to ask in your
+ * Help, the last section of Settings (the Learning Center is behind More): who to ask in your
  * organisation, or "Report a problem" in that place when nobody is named;
- * Learn; the Bee Flow support inbox (cloud only); keyboard shortcuts; the
+ * the Bee Flow support inbox (cloud only); keyboard shortcuts; the
  * version.
  */
-export default function HelpPage({ isSelfHosted, canEditContact, showLearn, onOpenLearn }: HelpPageProps) {
+export default function HelpPage({ isSelfHosted, canEditContact }: HelpPageProps) {
     const { t } = useTranslation();
     const contact = useHelpContact();
     const line = contact.data?.contact ?? null;
@@ -101,17 +98,6 @@ export default function HelpPage({ isSelfHosted, canEditContact, showLearn, onOp
                 )}
                 {canEditContact && !contact.isPending && <ContactEditor key={line ?? ''} current={line} />}
             </section>
-
-            {showLearn && (
-                <section aria-labelledby="help-learn" className="flex items-start gap-3">
-                    <GraduationCap className="mt-0.5 h-5 w-5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
-                    <div className="min-w-0">
-                        <h2 id="help-learn" className="m-0 text-base font-semibold text-[var(--text-primary)]">{t('more_menu.learning', 'Learning Center')}</h2>
-                        <p className="m-0 mt-1 text-sm text-[var(--text-muted)]">{t('member_settings.learn_body', 'Short lessons on everything you can do in Bee Flow, with your progress.')}</p>
-                        <Button className="mt-3" onClick={onOpenLearn} data-testid="help-open-learning">{t('more_menu.learning_open', 'Open the Learning Center')}</Button>
-                    </div>
-                </section>
-            )}
 
             {!isSelfHosted && <HelpSupportSection showLearningLink={false} />}
 

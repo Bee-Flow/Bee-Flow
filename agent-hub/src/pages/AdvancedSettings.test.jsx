@@ -100,9 +100,7 @@ vi.mock('./settings/IntegrationsSection', () => ({
 vi.mock('./settings/LearningCenterSection', () => ({ default: () => <div data-testid="section-learning" /> }));
 vi.mock('./settings/help/HelpPage', () => ({
     default: (p) => (
-        <div data-testid="section-help" data-learnlink={String(p.showLearn)} data-selfhosted={String(p.isSelfHosted)} data-canedit={String(p.canEditContact)}>
-            <button onClick={() => p.onOpenLearn?.()}>open-learning</button>
-        </div>
+        <div data-testid="section-help" data-selfhosted={String(p.isSelfHosted)} data-canedit={String(p.canEditContact)} />
     ),
 }));
 vi.mock('./settings/OrganisationSection', () => ({
@@ -942,24 +940,5 @@ describe('AdvancedSettings — chrome', () => {
         serve({ githubConnected: true });
         await click(screen.getByText('saved-github'));
         await waitFor(() => expect(screen.getByTestId('section-integrations').dataset.github).toBe('true'));
-    });
-
-    it('gives Help & Support the Learning Center link only where that page opens', async () => {
-        await mount({ path: '/app/settings/help_support' });
-        expect(screen.getByTestId('section-help').dataset.learnlink).toBe('true');
-        await click(screen.getByText('open-learning'));
-        expect(window.location.pathname).toBe('/app/settings/learning');
-        expect(panel()).toBe('section-learning');
-        cleanup();
-
-        capabilities = new Set(['projects']);
-        await mount({ path: '/app/settings/help_support' });
-        expect(screen.getByTestId('section-help').dataset.learnlink).toBe('false');
-        cleanup();
-
-        capabilities = new Set(['learning_center', 'projects']);
-        viewport = PHONE;
-        await mount({ path: '/app/settings/help_support' });
-        expect(screen.getByTestId('section-help').dataset.learnlink).toBe('false');
     });
 });
