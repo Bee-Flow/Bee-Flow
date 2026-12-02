@@ -8,6 +8,7 @@
 // REBUILT from another one (a PDF made from a quote: a card whose `derivedFrom` names another file and
 // that no edit of the line made) shows that source one step before its first version, as version 0:
 // the original it was made from, to look at, not to restore.
+import { isShowFileCard } from '@/hooks/useChatEngine/sse/showFile';
 
 export interface FileVersion {
     name: string;
@@ -82,6 +83,8 @@ export function attachmentKey(att: AttachmentLike | null | undefined): string {
 
 /** A card of a changed copy as a version, or null. */
 export function cardVersion(card: CardLike | null | undefined): FileVersion | null {
+    // A show_file card only asked to show a version that is already there: it is no version of its own.
+    if (isShowFileCard(card)) return null;
     const of = card?.officeOf;
     if (!of || typeof of.name !== 'string' || typeof of.version !== 'number') return null;
     const key = typeof of.storageKey === 'string' && of.storageKey ? of.storageKey : storageKeyOfUrl(card?.url);

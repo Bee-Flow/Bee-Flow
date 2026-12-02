@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FileSelection } from '../components/chat/sideFile/fileSelection';
 import { OPEN_FILE_SIDE_EVENT, type OpenFileDetail } from '../components/chat/sideFile/sideFileEvents';
 
@@ -8,6 +8,8 @@ export interface SideFileTarget {
     version: number | null;
     /** The version whose arrival in the chat opened the panel: its changed objects are outlined once. */
     arrived?: number;
+    /** A file still in the composer: its own bytes (no versions yet). */
+    local?: Blob;
 }
 
 /** The file panel's state as the hub passes it around: one object, so it travels as one prop. */
@@ -24,6 +26,20 @@ export interface SideFileState {
     /** Take these refs out of the selection (a chip's ×). */
     removeRefs: (refs: string[]) => void;
     clearSelection: () => void;
+    /** True once after a person opened the panel (not when a new version opened it): the focus moves into it. */
+    claimFocus: () => boolean;
+    /** The message with the file in the composer was sent: show the sent copy (its latest version) from now on. */
+    sent: () => void;
+    /** What had the focus when a person opened the panel, for the focus to go back to when it closes. */
+    opener: () => HTMLElement | null;
+}
+
+/** The focused element outside the file panel, or null. */
+function focusedOutsidePanel(): HTMLElement | null {
+    if (typeof document === 'undefined') return null;
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || active === document.body) return null;
+    return active.closest('[data-testid="side-file-panel"]') ? null : active;
 }
 
 /**
@@ -36,14 +52,21 @@ export interface SideFileState {
 export default function useSideFileState(closeOthers: () => void): SideFileState {
     const [file, setFile] = useState<SideFileTarget | null>(null);
     const [selection, setSelection] = useState<FileSelection | null>(null);
+    const focusWanted = useRef(false);
+    const openerRef = useRef<HTMLElement | null>(null);
 
     const open = useCallback((detail: OpenFileDetail) => {
         if (!detail?.name) return;
+        if (typeof detail.arrived !== 'number' && !detail.quiet) {
+            focusWanted.current = true;
+            openerRef.current = focusedOutsidePanel();
+        }
         setFile((prev) => {
             if (!prev || prev.name.toLowerCase() !== detail.name.toLowerCase()) setSelection(null);
             return {
                 name: detail.name, version: typeof detail.version === 'number' ? detail.version : null,
                 ...(typeof detail.arrived === 'number' ? { arrived: detail.arrived } : {}),
+                ...(detail.local ? { local: detail.local } : {}),
             };
         });
         closeOthers();
@@ -63,6 +86,13 @@ export default function useSideFileState(closeOthers: () => void): SideFileState
         });
     }, []);
     const clearSelection = useCallback(() => setSelection(null), []);
+    const claimFocus = useCallback(() => {
+        const wanted = focusWanted.current;
+        focusWanted.current = false;
+        return wanted;
+    }, []);
+    const opener = useCallback(() => openerRef.current, []);
+    const sent = useCallback(() => setFile((prev) => (prev?.local ? { name: prev.name, version: null } : prev)), []);
 
     useEffect(() => {
         const onOpen = (e: CustomEvent<OpenFileDetail | null>) => {
@@ -74,6 +104,6 @@ export default function useSideFileState(closeOthers: () => void): SideFileState
         return () => window.removeEventListener(OPEN_FILE_SIDE_EVENT, onOpen as EventListener);
     }, [open]);
 
-    return useMemo(() => ({ file, selection, open, close, dismiss, showVersion, setSelection, removeRefs, clearSelection }),
-        [file, selection, open, close, dismiss, showVersion, removeRefs, clearSelection]);
+    return useMemo(() => ({ file, selection, open, close, dismiss, showVersion, setSelection, removeRefs, clearSelection, claimFocus, opener, sent }),
+        [file, selection, open, close, dismiss, showVersion, removeRefs, clearSelection, claimFocus, opener, sent]);
 }

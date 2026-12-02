@@ -35,8 +35,8 @@ describe('FileVersionBar on a file line', () => {
     it('labels version 1 "Original" and downloads it under its own name', () => {
         bar(LINE, 1);
         expect(screen.getByTestId('file-panel-version')).toHaveTextContent(/^Original$/);
-        expect(screen.getByRole('link', { name: 'Download' })).toHaveAttribute('download', 'Letter.docx');
-        expect(screen.getByRole('button', { name: 'Previous version' })).toBeDisabled();
+        expect(screen.getByRole('link', { name: 'Download the original' })).toHaveAttribute('download', 'Letter.docx');
+        expect(screen.getByRole('button', { name: 'Previous version' })).toHaveAttribute('aria-disabled', 'true');
     });
 
     it('a rebuilt file shows its source one step back', async () => {

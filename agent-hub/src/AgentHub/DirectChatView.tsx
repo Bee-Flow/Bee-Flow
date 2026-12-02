@@ -42,6 +42,7 @@ import type { FeedbackAgent } from '../components/chat/MessageItem/useMessageAct
 import type { ComposerHandle } from '../components/chat/InputArea/index.types';
 import { directChatAddRows } from './directChatAddRows';
 import type { SideFileState } from './useSideFileState';
+import keepComposerFocus from './keepComposerFocus';
 
 const WebpagePickerPopover = lazy(() => import('../components/webpages/WebpagePickerPopover'));
 
@@ -195,7 +196,9 @@ const DirectChatView = ({
             ),
         } : null,
     });
-    const sendFromHome = (text: string, attachments: ChatAttachment[]) => { shouldForceScrollRef.current = true; sendMessage(text, attachments); };
+    // A file shown beside the chat from the composer is the sent copy once the message goes.
+    // The home's box gives way to the conversation's: the focus follows (keepComposerFocus).
+    const sendFromHome = (text: string, attachments: ChatAttachment[]) => { shouldForceScrollRef.current = true; sendMessage(text, attachments); sideFile?.sent(); keepComposerFocus(); };
     const onChip = (chip: StarterChipId) => {
         const composer = composerRef.current;
         if (!composer) return;
@@ -285,8 +288,8 @@ const DirectChatView = ({
                             </div>
                         )}
 
-                        {/* Split Panes: Chat + Workspace */}
-                        <div className="flex-1 flex overflow-hidden">
+                        {/* Split Panes: Chat + Workspace (the file panel lies over the chat when the row is narrow) */}
+                        <div className="relative flex-1 flex overflow-hidden">
                             {/* Chat Pane */}
                             <div className={`flex-1 flex flex-col min-w-0 [&:not(:last-child)]:border-r [border-color:var(--border-subtle)]! ${incognito ? INCOGNITO_FRAME_CLASS : ''}`} data-incognito={incognito || undefined}>
                                 <div ref={messagesContainerRef} className={`flex-1 overflow-y-auto overflow-x-hidden ${isMobile ? 'p-2' : 'p-4'} custom-scrollbar`}>
@@ -348,7 +351,7 @@ const DirectChatView = ({
                                 {/* A viewer reading a colleague's shared chat cannot post into it. */}
                                 {messages.length > 0 && isReadOnlySharedChat(currentDirectConversation) && <SharedChatReadOnly />}
                                 {messages.length > 0 && !isReadOnlySharedChat(currentDirectConversation) && (
-                                    <div className="relative w-full flex flex-col shrink-0">
+                                    <div className="relative w-full flex flex-col shrink-0" data-chat-composer>
                                         <JumpToLatest containerRef={messagesContainerRef} endRef={messagesEndRef} />
                                         <ConversationComposer
                                             composerProps={composerProps}
