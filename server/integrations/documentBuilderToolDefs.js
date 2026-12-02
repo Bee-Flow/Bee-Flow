@@ -36,7 +36,13 @@ const DOCUMENT_TOOLS = [
                     },
                     useHouseStyle: {
                         type: 'boolean',
-                        description: "Whether this document wears the organisation's letterhead (logo, brand colour, fonts). Defaults to TRUE and you should almost always leave it alone. Pass false ONLY when the user explicitly asks for a document in someone else's branding, or for a plain unbranded one — never because you think the design would look better without it.",
+                        description: "Whether this document wears the organisation's letterhead (logo, brand colour, fonts). Defaults to TRUE (FALSE with basedOn: a restyled file keeps its own branding) and you should almost always leave it alone. Pass false ONLY when the user explicitly asks for a document in someone else's branding, or for a plain unbranded one — never because you think the design would look better without it.",
+                    },
+                    basedOn: {
+                        type: 'object',
+                        properties: { name: { type: 'string' }, version: { type: 'integer' } },
+                        required: ['name'],
+                        description: 'RESTYLE A FILE the person gave the chat (PDF, Word, PowerPoint) as a new designed document: that file, by name. Then: 1. look at its pages (view_file_pages) or its layout facts and judge in a few lines; 2. take its logos out with extract_file_images, use them as <img src="asset:img_…">; 3. write it with every amount, name, date and condition copied verbatim; 4. document_download format "pdf" (checks the facts against this file); 5. look once at the result, fix overflow, logo size or a nearly empty last page; 6. say briefly what improved and what was kept.',
                     },
                 },
                 required: ['name'],

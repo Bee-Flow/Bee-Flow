@@ -8,6 +8,7 @@ import { cardVersion, isPreviewableName } from '../sideFile/fileVersions';
 import { openFileBeside, useShownFile } from '../sideFile/sideFileEvents';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
+import type { PdfCheck } from './PdfCheckLine';
 
 export interface GeneratedFile {
     kind?: string;
@@ -19,20 +20,25 @@ export interface GeneratedFile {
     slideCount?: number;
     size?: number;
     path?: string;
+    /** A PDF (document_download format "pdf"): its pages, the file it was made from and the check against that file. */
+    pages?: number;
+    basedOn?: { name?: string };
+    check?: PdfCheck;
     /** A changed copy of a file the person gave the chat: its version and what it was made from. */
     officeOf?: { name?: string; version?: number; derivedFrom?: { name?: string; version?: number }; storageKey?: string; changed?: unknown };
 }
 
-const fileSize = (n: number) => (Number(n) > 0 ? (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`) : '');
+export const fileSize = (n: number) => (Number(n) > 0 ? (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`) : '');
 
-/** A deck, a Word document, an Excel workbook (create_spreadsheet) or any other file. */
+/** A deck, a Word document, an Excel workbook (create_spreadsheet), a PDF or any other file. */
 export function fileKind(f: GeneratedFile) {
+    if (f.kind === 'pdf') return 'pdf';
     if (f.kind === 'presentation' || /\.pptx$/i.test(f.name || '')) return 'presentation';
     if (f.kind === 'word' || /\.docx$/i.test(f.name || '')) return 'word';
     if (f.kind === 'spreadsheet' || /\.xlsx$/i.test(f.name || '')) return 'spreadsheet';
     return 'file';
 }
-const FILE_KIND_ICON = { presentation: '📊', word: '📝', spreadsheet: '📗', file: '📄' };
+const FILE_KIND_ICON = { presentation: '📊', word: '📝', spreadsheet: '📗', pdf: '📕', file: '📄' };
 
 /** "Version 2 of report.xlsx", or "Made from report.xlsx (version 2)" for a copy saved under another name. */
 function versionLabel(f: GeneratedFile, t: TranslateFn): string | null {

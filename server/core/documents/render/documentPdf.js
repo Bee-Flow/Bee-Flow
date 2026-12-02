@@ -172,13 +172,15 @@ async function renderPdfViaBrowser(html, { timeoutMs = 60_000, layout = 'documen
  * without the pwt-runner container still gets a (plainer) PDF. The caller is
  * told which one it got via `degraded`.
  *
- * @param {Partial<{ html: string, title?: string, marking?: import('./documentRenderer').AiMarking | null, timeoutMs?: number, allowFallback?: boolean }>} args
+ * @param {Partial<{ html: string, title?: string, marking?: import('./documentRenderer').AiMarking | null, timeoutMs?: number, allowFallback?: boolean,
+ *   inspectPage?: ((page: any) => Promise<unknown>) | null }>} args
  *   `html`: a full <!DOCTYPE html> document (see services/documentCompose.js); `marking`: AI Act Art.
  *   50 marking, as resolveMarking returns it; `allowFallback`: false = throw instead of degrading to
- *   the plain PDF
- * @returns {Promise<{buffer: Buffer, contentType: string, format?: string, extension: string, degraded: boolean, marking: object|null}>}
+ *   the plain PDF; `inspectPage`: runs on the laid-out page just before the PDF is made (./layoutLint.mts),
+ *   its answer comes back as `inspected` (null when it fails)
+ * @returns {Promise<{buffer: Buffer, contentType: string, format?: string, extension: string, degraded: boolean, marking: object|null, inspected?: unknown}>}
  */
-async function renderStyledHtmlToPdf({ html, title = '', marking = null, timeoutMs = 60_000, allowFallback = true } = {}) {
+async function renderStyledHtmlToPdf({ html, title = '', marking = null, timeoutMs = 60_000, allowFallback = true, inspectPage = null } = {}) {
     const source = String(html || '');
     if (!source.trim()) {
         throw Object.assign(new Error('There is no content to put in the document.'), { errorClass: 'document_empty' });
@@ -192,6 +194,7 @@ async function renderStyledHtmlToPdf({ html, title = '', marking = null, timeout
     const mark = marking && /** @type {{ enabled?: boolean }} */ (marking).enabled !== false && markingText(marking) ? marking : null;
 
     let rendered;
+    let inspected = null;
     try {
         const browserProvider = featureModule('services/browserProvider');
         rendered = await browserProvider.withContext({}, async (context) => {
@@ -202,6 +205,8 @@ async function renderStyledHtmlToPdf({ html, title = '', marking = null, timeout
             // every remote url, so there is no network to go idle and waiting
             // for it only buys a guaranteed timeout.
             await page.setContent(source, { waitUntil: 'load', timeout: timeoutMs });
+            // The PDF is made all the same when the page cannot be measured.
+            if (inspectPage) inspected = await inspectPage(page).catch((e) => require('../../../utils/bestEffort').fallback('documentPdf:inspectPage', e, null));
             return page.pdf({
                 preferCSSPageSize: true,
                 margin: { top: '0', right: '0', bottom: '0', left: '0' },
@@ -222,12 +227,12 @@ async function renderStyledHtmlToPdf({ html, title = '', marking = null, timeout
     }
 
     if (!mark) {
-        return { buffer: rendered, contentType: CONTENT_TYPES.pdf, format: 'pdf', extension: 'pdf', degraded: false, marking: null };
+        return { buffer: rendered, contentType: CONTENT_TYPES.pdf, format: 'pdf', extension: 'pdf', degraded: false, marking: null, inspected };
     }
     const stamped = await applyPdfMarkingMetadata(rendered, mark, { title });
     return {
         buffer: stamped.buffer, contentType: CONTENT_TYPES.pdf, format: 'pdf', extension: 'pdf', degraded: false,
-        marking: { visible: true, metadata: stamped.metadata },
+        marking: { visible: true, metadata: stamped.metadata }, inspected,
     };
 }
 
