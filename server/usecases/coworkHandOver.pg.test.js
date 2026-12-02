@@ -55,7 +55,7 @@ test('the colleague gets a new, paused item with the plan to approve; the old it
     const fresh = /** @type {any} */ (await store.getSchedule(itemId));
     assert.deepStrictEqual([fresh.userId, fresh.title, fresh.isActive, fresh.planId], ['bob', 'Supplier radar', false, null]);
     assert.strictEqual(fresh.planAutomationId, 'auto-1', 'the plan is in an automation of Bob\'s own, not approved');
-    assert.deepStrictEqual([w.automations[0].userId, w.automations[0].definition], ['bob', PLAN]);
+    assert.deepStrictEqual([w.automations[0].userId, w.automations[0].definition, w.automations[0].coworkScheduleId], ['bob', PLAN, itemId], 'the new item\'s own automation');
     assert.deepStrictEqual(await store.listRuns(itemId), [], 'none of Ann\'s runs came along');
     assert.strictEqual(await store.getSchedule(item.id), null, 'Ann\'s item is gone');
     assert.match(w.bells[0].message, /Ann handed you "Supplier radar"\. It is paused until you look at it and approve its plan\./);

@@ -24,6 +24,7 @@
  */
 
 import { randomBytes } from 'node:crypto';
+import { PERSON_FACING_SQL } from './personFacing.mts';
 
 const MAX_NAME_LEN = 80;
 const DEFAULT_MAX_DEPTH = 8;
@@ -248,7 +249,7 @@ export function makeFolderStore(db: FolderDb, opts: { ready?: () => Promise<unkn
         const { rows } = await db.query(
             `SELECT f.*, (
                  SELECT COUNT(*) FROM automations a
-                  WHERE a.folder_id = f.id AND a.user_id = $2 AND a.kind = 'automation' AND a.deleted_at IS NULL
+                  WHERE a.folder_id = f.id AND a.user_id = $2 AND a.kind = 'automation' AND a.deleted_at IS NULL AND ${PERSON_FACING_SQL}
              ) AS automation_count
                FROM automation_folders f
               WHERE f.organization_id IS NOT DISTINCT FROM $1

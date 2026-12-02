@@ -82,6 +82,7 @@ test('from a brief to a plan: the model looks up the tools, builds the steps in 
     assert.ok(draft.def.steps[1].prompt.includes(`steps.${ids[0]}.output`), 'the handle of the batch became the real step id');
     assert.deepStrictEqual([draft.userId, draft.orgId, draft.title, opts.finalize], ['u1', 'org-1', 'Supplier radar', true]);
     assert.match(draft.builderSessionId, /^cw_cw-1_/);
+    assert.strictEqual(draft.coworkScheduleId, 'cw-1', 'stored as the item\'s own automation, not among the owner\'s');
     assert.deepStrictEqual(seen.attached, [['cw-1', 'auto-new']]);
 });
 

@@ -155,9 +155,49 @@ async function updateSchedule(id, updates) {
  */
 async function deleteSchedule(id) {
     await initDB();
-    // cowork_runs cascades on the FK — the history goes with the schedule.
+    const owned = await ownAutomationIds(id);
+    // cowork_runs cascades on the FK — the history goes with the schedule. So do the
+    // automations Cowork made for it (its plan, earlier plans, a goal's check): their
+    // cowork_schedule_id cascades in this same statement. An automation its owner chose
+    // as the steps themselves names no item and stays.
     const { rowCount } = await run('DELETE FROM cowork_schedules WHERE id = $1', [id]);
+    if (rowCount > 0) await purgeUsageIndexes(owned);
     return rowCount > 0;
+}
+
+/**
+ * The automations Cowork made for this item. Read before the delete, only for the
+ * usage indexes below: the delete itself does not depend on it. An automation
+ * schema that is not there yet (the Cowork store on its own) has none.
+ * @param {string} id
+ * @returns {Promise<string[]>}
+ */
+async function ownAutomationIds(id) {
+    try {
+        const rows = await getAll('SELECT id FROM automations WHERE cowork_schedule_id = $1', [id]);
+        return rows.map((r) => String(r.id));
+    } catch (e) {
+        log.warn(`[CoworkStore] automations of ${id} not read: ${/** @type {Error} */ (e).message}`);
+        return [];
+    }
+}
+
+/**
+ * Stepwise after the delete, on purpose: the datatable "used by" index and the app
+ * button index have no foreign key to automations, so the cascade cannot reach them,
+ * and a failure there must not bring the item back. The trash purge cleans the same
+ * two after a hard delete (jobs/automationTrashPurge.js).
+ * @param {string[]} automationIds
+ */
+async function purgeUsageIndexes(automationIds) {
+    for (const automationId of automationIds) {
+        try {
+            await require('./datatableStore').purgeUsageForAutomation(automationId);
+            await require('./automationUsageStore').purgeUsageOfAutomation(automationId);
+        } catch (e) {
+            log.warn(`[CoworkStore] usage of automation ${automationId} not purged: ${/** @type {Error} */ (e).message}`);
+        }
+    }
 }
 
 /**

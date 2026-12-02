@@ -34,7 +34,7 @@ const { HttpError } = nodeRequire('../core/http/errors.js') as { HttpError: new 
 interface Item { id: string; userId: string; title?: string | null; prompt?: string | null; repeatInterval?: string | null; triggerKind?: string | null }
 interface Person { id: string; organizationId?: string | null; status?: string | null; displayName?: string | null; username?: string | null }
 interface NewItemFields { userId: string; title: string; prompt: string; repeatInterval: string | null; nextRunAt: string; triggerKind: 'schedule'; modelTier: string }
-interface NewAutomation { userId: string; organizationId: string; title: string; description: string; definition: Record<string, unknown>; triggerType: string; versionMeta: { description: string; descriptionJson: unknown[] } }
+interface NewAutomation { userId: string; organizationId: string; title: string; description: string; definition: Record<string, unknown>; triggerType: string; versionMeta: { description: string; descriptionJson: unknown[] }; coworkScheduleId: string }
 
 export interface TemplateDeps {
     templates: Pick<CoworkTemplateStore, 'create' | 'listForOrg' | 'get' | 'remove'>;
@@ -204,6 +204,8 @@ async function attachTemplatePlan(itemId: string, userId: string, orgId: string,
     const automation = await deps.createAutomation({
         userId, organizationId: orgId, title: template.title, description: '', definition,
         triggerType: typeof kind === 'string' && kind ? kind : 'manual',
+        // The new item's steps: Cowork's, not among the person's automations, and deleted with the item.
+        coworkScheduleId: itemId,
         versionMeta: {
             description: `Created from template "${template.title}"`,
             descriptionJson: [{ code: 'created_from_template', params: { template: template.title, templateId: template.id } }],

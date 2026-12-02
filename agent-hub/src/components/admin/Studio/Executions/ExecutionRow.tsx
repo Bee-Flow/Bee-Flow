@@ -173,6 +173,7 @@ function WhatRanCell({ run, isGlobal, children }: { run: RunLogRow; isGlobal: bo
                     </span>
                 )}
                 {run.automationKind === 'block' && <span className="text-[9px] uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-[var(--bg-tertiary)] text-[var(--text-secondary)] flex-shrink-0">{t('studio_misc.runrow.step_badge', 'Step')}</span>}
+                {run.automationCoworkOwned && <span data-testid="run-cowork-chip" className="text-[9px] uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-[var(--bg-tertiary)] text-[var(--text-secondary)] flex-shrink-0">{t('automation_cowork_owned.run_badge', 'Cowork')}</span>}
             </span>
             {children}
         </span>

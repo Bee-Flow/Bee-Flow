@@ -26,6 +26,21 @@ export interface BuilderHydration {
     setServerAutomation: Dispatch<SetStateAction<AutomationRow | null | undefined>>;
     /** True once the snapshot fetch has settled — the last-run restore waits for it. */
     hasHydrated: boolean;
+    /**
+     * Set when the server answered that these are the steps of a Cowork task (404 `automation_cowork_owned`):
+     * the task's id for its owner, '' when the answer named none. null for every other automation.
+     */
+    coworkItemId: string | null;
+}
+
+/** The code the server answers on the steps Cowork made for one of its tasks. */
+export const COWORK_OWNED_CODE = 'automation_cowork_owned';
+
+/** The task a refusal of Cowork's own steps points at: its id, '' when it names none; null for any other error. */
+export function coworkItemOf(err: unknown): string | null {
+    const e = err as { code?: unknown; refusal?: { coworkItemId?: unknown } | null } | null;
+    if (!e || e.code !== COWORK_OWNED_CODE) return null;
+    return typeof e.refusal?.coworkItemId === 'string' ? e.refusal.coworkItemId : '';
 }
 
 export interface UseBuilderHydrationOptions {
@@ -56,6 +71,7 @@ export default function useBuilderHydration({
 }: UseBuilderHydrationOptions): BuilderHydration {
     const [serverAutomation, setServerAutomation] = useState<AutomationRow | null | undefined>(null);
     const [hasHydrated, setHasHydrated] = useState(false);
+    const [coworkItemId, setCoworkItemId] = useState<string | null>(null);
 
     // Refetched on every dry run and finalize — and on every `metadata`
     // event (state.metadataSeq): the header shows the server row's title, and
@@ -65,7 +81,11 @@ export default function useBuilderHydration({
         const aid = state.automationId || automationId;
         if (!aid) return;
         let alive = true;
-        apiGetOne(aid).then(d => { if (alive) setServerAutomation(unwrapRow(d as RowAnswer | null | undefined)); }).catch(() => {});
+        apiGetOne(aid).then(d => { if (alive) setServerAutomation(unwrapRow(d as RowAnswer | null | undefined)); }).catch((err: unknown) => {
+            // Cowork's own steps open no builder; any other failure leaves the row as it was.
+            const item = coworkItemOf(err);
+            if (alive && item !== null) setCoworkItemId(item);
+        });
         return () => { alive = false; };
     }, [state.automationId, automationId, state.dryRun, state.finalizedId, state.metadataSeq]); // eslint-disable-line
 
@@ -109,5 +129,5 @@ export default function useBuilderHydration({
         hydrateLastRun(aid);
     }, [state.automationId, automationId, hasHydrated, hydrateLastRun]);
 
-    return { serverAutomation, setServerAutomation, hasHydrated };
+    return { serverAutomation, setServerAutomation, hasHydrated, coworkItemId };
 }
