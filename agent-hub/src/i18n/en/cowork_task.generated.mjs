@@ -17,6 +17,7 @@ export default {
     "cowork_task.operation.resume": "Let “{title}” run again on its usual trigger?",
     "cowork_task.operation.already_paused": "This assignment is already paused.",
     "cowork_task.operation.already_active": "This assignment is already active.",
+    "cowork_task.operation.ran_once": "This one-off assignment has already run, so there is nothing left to pause.",
     "cowork_task.orb.choose_work": "Which assignment would you like to open?",
     "cowork_task.orb.no_work": "I couldn’t find another matching assignment. Try a different name.",
     "cowork_task.orb.resume_connection": "This assignment was paused for a connection. You can resume it without signing in again.",

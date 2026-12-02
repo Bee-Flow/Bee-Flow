@@ -1,6 +1,7 @@
 import type { CoworkItem } from '@/api/cowork.types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { heldWords, type HeldBy } from './CoworkTaskHeader';
+import { oneOffRan } from '@/utils/coworkTaskState';
 import { runEffectWords } from './actionWords';
 import { BTN_PRIMARY, BTN_QUIET, META, ROW_ACTIONS } from './taskUi';
 import { useAsked } from './useAsked';
@@ -20,6 +21,7 @@ function operationLabel(operation: TaskOperation, t: TranslateFn) {
 function unavailable(operation: TaskOperation, item: CoworkItem, heldBy: HeldBy, t: TranslateFn) {
     if (heldBy === 'live' || (operation === 'run' && heldBy)) return heldWords(heldBy, t);
     if (operation === 'run' && item.triggerKind === 'app_event') return t('cowork_task.held.by_mail', 'It starts when a new e-mail arrives, so it cannot be started by hand.');
+    if (operation === 'pause' && item.isActive !== false && oneOffRan(item)) return t('cowork_task.operation.ran_once', 'This one-off assignment has already run, so there is nothing left to pause.');
     if (operation === 'pause' && item.isActive === false) return t('cowork_task.operation.already_paused', 'This assignment is already paused.');
     if (operation === 'resume' && item.isActive === true) return t('cowork_task.operation.already_active', 'This assignment is already active.');
     return null;

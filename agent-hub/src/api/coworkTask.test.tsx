@@ -86,3 +86,12 @@ it('stop asks the server once', async () => {
     await act(async () => { await result.current.act.stop.mutateAsync(); });
     expect(calls.filter((c) => c.url.endsWith('/api/cowork/w1/stop'))).toHaveLength(1);
 });
+
+it('a one-off whose time comes while the page is open is read again then, not up to half a minute later', async () => {
+    item = { ...ITEM, runCount: 0, lastRunAt: null, lastStatus: null, isActive: true, nextRunAt: new Date(Date.now() + 10_000).toISOString() };
+    const { result } = open();
+    await waitFor(() => expect(result.current.item.data).toBeTruthy());
+    const before = reads();
+    await later(11_500);
+    expect(reads() - before).toBeGreaterThan(0);
+});
