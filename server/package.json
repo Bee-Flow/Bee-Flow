@@ -72,7 +72,7 @@
     "fontkit": "^2.0.4",
     "googleapis": "^188.0.0",
     "helmet": "^8.3.0",
-    "http-proxy-middleware": "^4.2.1",
+    "http-proxy-middleware": "^4.2.2",
     "ical.js": "^2.2.1",
     "imapflow": "^2.9.1",
     "ioredis": "^6.0.0",
@@ -122,6 +122,9 @@
     },
     "exceljs": {
       "uuid": "^11.1.1"
+    },
+    "node-gyp": {
+      "tar": "^8.0.5"
     }
   },
   "homepage": "https://beeflow.nl",
