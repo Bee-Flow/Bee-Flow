@@ -1,0 +1,7 @@
+# Only package.json and src/ go into the image.
+bench
+**/*.test.mjs
+node_modules
+.git
+.env
+.env.*
