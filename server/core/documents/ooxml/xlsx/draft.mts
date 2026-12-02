@@ -5,8 +5,10 @@
  *
  *   draft.text(part)                  the current text (pending edits included)
  *   draft.splice(part, splices)       splices in the current text's offsets
- *   draft.addPart(name, text, { contentType, relationship })   a new XML part; the relationship
- *                                     id is chosen now, so the caller can write it elsewhere
+ *   draft.addPart(name, text | bytes, { contentType, relationship })   a new XML part (or a
+ *                                     picture's bytes); the relationship id is chosen now, so the
+ *                                     caller can write it elsewhere
+ *   draft.addRelationship(source, type, partName)   a relationship to a part that exists (id now)
  *   draft.removePart(name)            removed at commit, with its Override and relationships
  *   draft.relationships(source)       the package's plus the pending ones
  *   draft.commit()                    everything applied to the package
@@ -27,6 +29,8 @@ export interface DraftRelationship {
 
 interface AddedPart {
     text: string;
+    /** A binary part (a picture); `text` is then empty. */
+    bytes?: Uint8Array;
     contentType: string;
     relationship?: { source: string; type: string; id: string };
 }
@@ -38,6 +42,8 @@ export class XlsxDraft {
     readonly #added = new Map<string, AddedPart>();
     readonly #removed = new Set<string>();
     readonly #docs = new Map<string, XmlDocument>();
+    /** Relationships to parts that exist already (or are added), made after the parts at commit. */
+    readonly #links: Array<{ source: string; type: string; partName: string; id: string }> = [];
 
     constructor(pkg: OoxmlPackage) {
         this.pkg = pkg;
@@ -102,15 +108,26 @@ export class XlsxDraft {
             const rel = part.relationship;
             if (rel && rel.source === source) pending.push({ id: rel.id, type: rel.type, partName: name, target: relativeTarget(source, name), external: false });
         }
+        for (const link of this.#links) {
+            if (link.source === source) pending.push({ id: link.id, type: link.type, partName: link.partName, target: relativeTarget(source, link.partName), external: false });
+        }
         return [...existing.filter((r) => r.partName === null || !this.#removed.has(r.partName)), ...pending];
     }
 
+    /** A relationship from `source` to a part (existing or added); its id is chosen now. */
+    addRelationship(source: string, type: string, partName: string): string {
+        const id = freshRelationshipId(this.relationships(source).map((r) => r.id));
+        this.#links.push({ source, type, partName, id });
+        return id;
+    }
+
     /** A new XML part; returns the relationship id it will get from `relationship.source`. */
-    addPart(name: string, text: string, options: { contentType: string; relationship?: { source: string; type: string } }): string | undefined {
-        parseXml(text, { partName: name });
+    addPart(name: string, data: string | Uint8Array, options: { contentType: string; relationship?: { source: string; type: string } }): string | undefined {
+        if (typeof data === 'string') parseXml(data, { partName: name });
         const rel = options.relationship;
         const id = rel ? freshRelationshipId(this.relationships(rel.source).map((r) => r.id)) : undefined;
-        this.#added.set(name, { text, contentType: options.contentType, relationship: rel && id ? { ...rel, id } : undefined });
+        const part: AddedPart = typeof data === 'string' ? { text: data, contentType: options.contentType } : { text: '', bytes: data, contentType: options.contentType };
+        this.#added.set(name, { ...part, relationship: rel && id ? { ...rel, id } : undefined });
         return id;
     }
 
@@ -121,7 +138,7 @@ export class XlsxDraft {
 
     /** True when the draft changes anything. */
     get changed(): boolean {
-        return this.#texts.size > 0 || this.#added.size > 0 || this.#removed.size > 0;
+        return this.#texts.size > 0 || this.#added.size > 0 || this.#removed.size > 0 || this.#links.length > 0;
     }
 
     /** Every changed part is checked to be well-formed with the streaming walker (no tree, so a large sheet stays cheap). */
@@ -133,8 +150,9 @@ export class XlsxDraft {
         }
         for (const part of this.#removed) this.pkg.removePart(part);
         for (const [name, part] of this.#added) {
-            this.pkg.addPart(name, part.text, { contentType: part.contentType, relationship: part.relationship });
+            this.pkg.addPart(name, part.bytes ? Buffer.from(part.bytes) : part.text, { contentType: part.contentType, relationship: part.relationship });
         }
+        for (const link of this.#links) this.pkg.addRelationship(link.source, { type: link.type, target: link.partName, id: link.id });
     }
 
     spans(): Record<string, Array<{ start: number; end: number }>> {

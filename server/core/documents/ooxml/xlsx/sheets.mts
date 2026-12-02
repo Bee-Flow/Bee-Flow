@@ -10,6 +10,7 @@
  */
 import { appendRows } from './appendRows.mts';
 import { XlsxRefusal, type OpOutcome, type XlsxEditContext } from './editContext.mts';
+import { sheetRef } from './sheetRef.mts';
 import { rewriteFormulaSites } from './formulaSites.mts';
 import { renameSheetInFormula } from './formulaRewrite.mts';
 import { findSheet, OFFICE_REL_NS, REL_TYPE_BASE, SPREADSHEET_NS } from './workbook.mts';
@@ -69,7 +70,7 @@ export function addSheet(ctx: XlsxEditContext, args: Record<string, unknown>): O
     if (Array.isArray(rows) && rows.length) appendRows(ctx, { sheet: name, rows });
     else if (rows !== undefined && !Array.isArray(rows)) throw new XlsxRefusal('"rows" must be a list of rows.');
     const count = Array.isArray(rows) ? rows.length : 0;
-    return { summary: `Added the sheet "${name}"${count ? ` with ${count} row${count === 1 ? '' : 's'}` : ''}.` };
+    return { summary: `Added the sheet "${name}"${count ? ` with ${count} row${count === 1 ? '' : 's'}` : ''}.`, refs: [sheetRef(name)], show: 'sheet', after: [] };
 }
 
 export function renameSheet(ctx: XlsxEditContext, args: Record<string, unknown>): OpOutcome {
@@ -89,5 +90,5 @@ export function renameSheet(ctx: XlsxEditContext, args: Record<string, unknown>)
     });
     ctx.workbookChanged();
     const warnings = report.unreadable ? [`${report.unreadable} formula${report.unreadable === 1 ? '' : 's'} could not be read and ${report.unreadable === 1 ? 'was' : 'were'} left as ${report.unreadable === 1 ? 'it was' : 'they were'}; check whether they name the old sheet.`] : [];
-    return { summary: `Renamed the sheet "${from}" to "${name}"${report.formulas ? `; ${report.formulas} formula${report.formulas === 1 ? '' : 's'} and references updated` : ''}.`, warnings };
+    return { summary: `Renamed the sheet "${from}" to "${name}"${report.formulas ? `; ${report.formulas} formula${report.formulas === 1 ? '' : 's'} and references updated` : ''}.`, warnings, refs: [sheetRef(name)], show: 'sheet', after: [] };
 }

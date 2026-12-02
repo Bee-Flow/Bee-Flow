@@ -25,9 +25,27 @@ export class XlsxRefusal extends Error {
     }
 }
 
+/** A refusal about an operation's arguments: answered with the operation's signature and an example. */
+export class XlsxArgError extends XlsxRefusal {
+    constructor(message: string) {
+        super(message);
+        this.name = 'XlsxArgError';
+    }
+}
+
+/** A finding about the changed workbook, tied to cells ("Data!B5"). */
+export interface XlsxIssue { ref: string; kind: string; detail: string }
+
 export interface OpOutcome {
     summary: string;
     warnings?: string[];
+    /** What the operation changed, in the ref grammar ("Data!B2:D9", "Data!B:D", "Data"). */
+    refs?: string[];
+    /** How the lines after the edit show the refs: their values read back, or `after` as given. */
+    show?: 'values' | 'sheet';
+    /** Lines the operation writes itself (show 'sheet'). */
+    after?: string[];
+    issues?: XlsxIssue[];
 }
 
 /** Ends a walk early; an OfficeFileError so the walker passes it through unchanged. */
@@ -59,9 +77,15 @@ export class XlsxEditContext {
     #workbook: WorkbookInfo | null = null;
     readonly #changedSheets = new Set<string>();
 
-    constructor(pkg: OoxmlPackage, acknowledged: readonly string[] = []) {
+    /** sha256 -> part of the pictures the package already holds (a picture is stored once). */
+    readonly media: ReadonlyMap<string, string>;
+    /** sha256 -> part of the pictures this edit added. */
+    readonly pictures = new Map<string, string>();
+
+    constructor(pkg: OoxmlPackage, acknowledged: readonly string[] = [], media: ReadonlyMap<string, string> = new Map()) {
         this.draft = new XlsxDraft(pkg);
         this.acknowledged = new Set(acknowledged);
+        this.media = media;
     }
 
     workbook(): WorkbookInfo {

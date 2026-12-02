@@ -37,7 +37,7 @@ export interface CellsRequest {
     envOf: (scan: SheetScan) => ReadEnv;
 }
 
-function hiddenColumnSet(scan: SheetScan): (col: number) => boolean {
+export function hiddenColumnSet(scan: SheetScan): (col: number) => boolean {
     const cols = firstChild(scan.root, 'cols');
     const spans = (cols ? childElements(cols, 'col') : [])
         .filter((el) => attributeValue(el, 'hidden') === '1' || attributeValue(el, 'hidden') === 'true')

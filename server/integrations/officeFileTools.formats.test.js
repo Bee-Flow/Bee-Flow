@@ -4,8 +4,8 @@
  * pictures, and on Excel files, end to end at the tool level (integrations/officeFileTools.mts):
  * every stored version differs from its source only in the declared parts.
  *
- * Excel refusals come back in the Excel handler's own shape ({ refused }); the tool answers them
- * like the others, as a plain sentence with the operation number.
+ * Excel refusals come back like the others ({ errors: [{ i, message }] }); the tool answers them
+ * as a plain sentence with the operation number.
  *
  * Run: cd server && node --test integrations/officeFileTools.formats.test.js
  */
@@ -103,7 +103,7 @@ test('Excel: inspect, then set_cells + append_column (a margin column) + format_
     assert.deepEqual(sales.tables.map((/** @type {any} */ t) => t.name), ['SalesTable']);
     assert.deepEqual(overview.facts.hidden.sheets, [{ name: 'Secret', state: 'veryHidden' }]);
     const cells = /** @type {any} */ (await kit.inspect(turn, { view: 'cells', sheet: 'Sales', range: 'A1:D4' }));
-    assert.equal(cells.rows[1].cells[0].value, 'Pens');
+    assert.ok(cells.text.includes('\nA2:D2 | "Pens" | "North" | 3 | 1.5\n'), cells.text);
 
     const out = /** @type {any} */ (await kit.edit(turn, { operations: [
         { op: 'set_cells', sheet: 'Sales', cells: { C2: 5 } },
@@ -121,8 +121,8 @@ test('Excel: inspect, then set_cells + append_column (a margin column) + format_
     const next = kit.nextTurn(turn);
     const after = /** @type {any} */ (await kit.inspect(next, { view: 'cells', sheet: 'Sales', range: 'A1:G4' }));
     assert.equal(after.file.version, 2);
-    assert.equal(after.rows[0].cells[4].value, 'Margin');
-    assert.match(after.note, /not empty/, 'formulas waiting for a recalculation are explained');
+    assert.ok(after.text.includes('A1:E1 | "Item" | "Region" | "Qty" | "Price" | "Margin"'), after.text);
+    assert.match(after.text, /It is not empty/, 'formulas waiting for a recalculation are explained');
 
     const third = /** @type {any} */ (await kit.edit(next, { operations: [{ op: 'set_cells', sheet: 'Sales', cells: { D2: 2 } }] }));
     assert.equal(third.error, undefined, third.error);

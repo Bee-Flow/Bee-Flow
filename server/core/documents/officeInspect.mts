@@ -8,7 +8,8 @@
  *                    non-personal facts of the metadata reader (macros, signed, protection,
  *                    hidden content, comments and tracked changes counted, external links counted)
  *   other views      passed to the format's inspect handler as they are (outline, slides, cells, styles,
- *                    and PowerPoint's layout: compact lines, scoped by slides / refs / fields)
+ *                    and PowerPoint's layout and Excel's cells: compact lines, scoped by slides /
+ *                    range / refs / fields)
  *
  * What the model reads holds no package hash (it acts on nothing by it).
  *
@@ -145,16 +146,7 @@ async function inspectPackage(bytes: Buffer, file: ResolvedOfficeFile, args: Res
     const family = handlerFamily(file.format) ?? handlerFamily(((await deps.runJob({ handler: 'package.probe', buffer: bytes })).result as { format: { format: string } }).format.format);
     if (!family) return { error: 'This kind of Office file cannot be read here.' };
     if (!deps.hasHandler(`${family}.inspect`)) return { error: notRegisteredSentence(family, 'read') };
-    const result = (await deps.runJob({ handler: `${family}.inspect`, buffer: bytes, args: viewArgs(args, view) })).result as Result;
-    return view === 'cells' && hasPendingFormulas(result) ? { ...result, note: PENDING_FORMULAS } : result;
-}
-
-export const PENDING_FORMULAS = 'Formulas with value null have no stored result yet: they were affected by a change made here and are calculated when the file is opened in Excel or another office program. They are not empty.';
-
-/** Whether a cells view holds a formula whose result was removed by an edit (it waits for a recalculation). */
-function hasPendingFormulas(result: Result): boolean {
-    const rows = Array.isArray(result.rows) ? result.rows as Array<{ cells?: Array<{ formula?: unknown; value?: unknown }> }> : [];
-    return rows.some((r) => (r.cells ?? []).some((c) => typeof c.formula === 'string' && c.value === null));
+    return (await deps.runJob({ handler: `${family}.inspect`, buffer: bytes, args: viewArgs(args, view) })).result as Result;
 }
 
 async function inspectPdf(bytes: Buffer, view: string, deps: InspectDeps): Promise<Result> {

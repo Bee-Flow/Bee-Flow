@@ -8,7 +8,9 @@
  *       of the other tests (parts, spans, invariants);
  *   (b) LibreOffice loads every edited result and saves it again: a load error fails the test,
  *       and the values it read back are compared with what the edit wrote and with every
- *       untouched cell of the original.
+ *       untouched cell of the original;
+ *   (c) the formatting operations and pictures: LibreOffice loads them, keeps the frozen pane,
+ *       the fonts, the conditional formats and the pictures, and recalculates the formulas.
  *
  * Run: cd server && OFFICE_TEST_SOFFICE=/path/to/soffice node --test core/documents/ooxml/xlsx/libreoffice.test.js
  */
@@ -105,6 +107,44 @@ const EDITS = {
         expect: { 'Sheet1!B4': 35, 'Sheet1!B5': 7, 'Sheet1!B1': 'Bold part' },
     },
 };
+
+/** A small PNG as the tool layer hands it to the engine. */
+async function picture() {
+    const bytes = await require('sharp')({ create: { width: 48, height: 24, channels: 3, background: '#0F766E' } }).png().toBuffer();
+    return { bytes: new Uint8Array(bytes), contentType: 'image/png', widthPx: 48, heightPx: 24, sha256: require('node:crypto').createHash('sha256').update(bytes).digest('hex'), name: 'logo.png' };
+}
+
+test('LibreOffice loads every formatting operation and the picture; formulas recalculate to the same values', { skip, timeout: 600_000 }, async () => {
+    const before = await fx.exceljsWorkbookXlsx();
+    const operations = [
+        { op: 'format_range', range: 'Calc!A1:F1', fontName: 'Arial', fontSize: 13, bold: true },
+        { op: 'freeze_panes', sheet: 'Calc', rows: 1, columns: 1 },
+        { op: 'autofit_columns', sheet: 'Calc' },
+        { op: 'set_table_style', table: 'SalesTable', style: 'TableStyleLight9', bandedRows: false },
+        { op: 'add_conditional_format', range: 'Calc!B2:B5', kind: 'dataBar' },
+        { op: 'add_conditional_format', range: 'Calc!C2:C5', kind: 'colorScale' },
+        { op: 'add_conditional_format', range: 'Sales!C2:C4', kind: 'cellIs', operator: 'greaterThan', value: 2, fill: '#FFEB9C' },
+        { op: 'insert_picture', sheet: 'Calc', anchor: 'K2', image: await picture(), width: 96 },
+        { op: 'insert_picture', anchor: 'Sales!F6', image: await picture() },
+        { op: 'set_cells', sheet: 'Calc', cells: { A3: 10 } },
+    ];
+    const { after } = await editAndCheck(before, operations);
+    const out = throughLibreOffice(after);
+    const original = values(throughLibreOffice(before));
+    const reread = values(out);
+    assert.equal(reread['Calc!A3'], 10);
+    assert.equal(reread['Calc!C3'], 50, 'the shared formula reads the new value');
+    assertUntouchedKept(original, reread, ['Calc!A3', 'Calc!C3', 'Calc!E2']);
+    assert.equal(reread['Calc!E2'], 2 * 3 + 10 * 5 + 6 * 7 + 8 * 9, 'the array formula reads the new value');
+    const ExcelJS = require('exceljs');
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(out);
+    const calc = wb.getWorksheet('Calc');
+    assert.equal(calc.views[0].state, 'frozen', 'the frozen pane survives LibreOffice');
+    assert.equal(calc.getCell('A1').font.name, 'Arial');
+    assert.ok(calc.getImages().length >= 1 && wb.getWorksheet('Sales').getImages().length >= 1, 'both pictures survive');
+    assert.ok(calc.conditionalFormattings.length >= 3, `conditional formats: ${calc.conditionalFormattings.length}`);
+});
 
 for (const [name, edit] of Object.entries(EDITS)) {
     test(`LibreOffice loads the edited ${name} with the values as written`, { skip, timeout: 600_000 }, async () => {

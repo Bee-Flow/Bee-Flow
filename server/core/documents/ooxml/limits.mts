@@ -15,6 +15,9 @@
  *   OFFICE_IMAGE_MAX_LONG_EDGE   2560              pixels on the long edge of a picture put into a file
  *   OFFICE_IMAGE_MAX_BYTES       2097152 (2 MB)    bytes of one such picture after re-encoding
  *
+ * The file panel (officeGridMaxRows):
+ *   OFFICE_GRID_MAX_ROWS         200               rows of one page of an Excel sheet's grid
+ *
  * The package guards (entries, unpacked bytes, bytes per part) are the shared
  * OFFICE_PACKAGE_* caps of core/documents/zipGuard.js.
  */
@@ -98,4 +101,9 @@ export function officeFormatLimits(): OfficeFormatLimits {
         imageMaxLongEdge: envInt('OFFICE_IMAGE_MAX_LONG_EDGE', d.imageMaxLongEdge, atLeastZero),
         imageMaxBytes: envInt('OFFICE_IMAGE_MAX_BYTES', d.imageMaxBytes, atLeastZero),
     };
+}
+
+/** Rows of one page of the file panel's Excel grid (xlsx.grid); 0 = the whole sheet at once. */
+export function officeGridMaxRows(): number {
+    return envInt('OFFICE_GRID_MAX_ROWS', 200, { min: 0 });
 }

@@ -16,6 +16,7 @@ import { readCellInput, readFormula, type CellInput } from './cellInput.mts';
 import { cellXmlAt } from './cellWrite.mts';
 import { columnWidth, columnWidthSplices } from './dimensions.mts';
 import { XlsxRefusal, type OpOutcome, type XlsxEditContext } from './editContext.mts';
+import { sheetRef } from './sheetRef.mts';
 import { appendTarget, type AppendTarget } from './appendTarget.mts';
 import { shiftFormula } from './formulaRewrite.mts';
 import { growAutoFilter, growDefinedNames, type Edge } from './growRanges.mts';
@@ -177,5 +178,8 @@ export function appendColumn(ctx: XlsxEditContext, args: Record<string, unknown>
     growDefinedNames(ctx.draft, ctx.workbook(), entry, edge);
     ctx.valuesChanged(entry.part, formulas > 0);
     const where = target.table ? `table ${target.table.displayName} on "${entry.name}"` : `"${entry.name}"`;
-    return { summary: `Added column ${columnLetters(col)} "${input.header}" to ${where} (${cellName(top, col)}:${cellName(bottom, col)}).`, warnings: formulaWarning(formulas) };
+    return {
+        summary: `Added column ${columnLetters(col)} "${input.header}" to ${where} (${cellName(top, col)}:${cellName(bottom, col)}).`, warnings: formulaWarning(formulas),
+        refs: [sheetRef(entry.name, written)], show: 'values',
+    };
 }

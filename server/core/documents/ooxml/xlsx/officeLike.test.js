@@ -14,7 +14,7 @@ const { inspectWorkbook } = require('./inspect.mts');
 const { editAndCheck, reopen, fixtures: fx } = require('./xlsx.testkit');
 
 test('inspect reads rich text as its plain text, without phonetic runs, spaces kept', async () => {
-    const view = inspectWorkbook(await openPackage(await fx.officeLikeXlsx()), { view: 'cells', sheet: 'Sheet1' });
+    const view = inspectWorkbook(await openPackage(await fx.officeLikeXlsx()), { view: 'cellData', sheet: 'Sheet1' });
     const values = Object.fromEntries(view.rows.flatMap((r) => r.cells.map((c) => [c.address, c.value])));
     assert.deepEqual([values.B1, values.A2, values.A3, values.B4], ['Bold part', 'Kanji', ' spaced ', 30]);
 });
@@ -55,7 +55,7 @@ test('format a range in a styles part with mc:Ignorable attributes', async () =>
     assert.ok(styles.includes('<fonts count="3" x14ac:knownFonts="1">'));
     assert.ok(styles.includes('<font><i/><sz val="11"/><color rgb="FF1F4E78"/><name val="Calibri"/><family val="2"/><scheme val="minor"/></font></fonts>'));
     const pkg = await openPackage(after);
-    const cell = inspectWorkbook(pkg, { view: 'cells', sheet: 'Sheet1', range: 'B2' }).rows[0].cells[0];
+    const cell = inspectWorkbook(pkg, { view: 'cellData', sheet: 'Sheet1', range: 'B2' }).rows[0].cells[0];
     const format = inspectWorkbook(pkg, { view: 'styles' }).cellFormats[cell.style];
     assert.deepEqual(format.font, { italic: true, size: 11, color: '#1F4E78', name: 'Calibri' });
     const { sheetjs } = await reopen(after, { sheetjsOnly: true });
