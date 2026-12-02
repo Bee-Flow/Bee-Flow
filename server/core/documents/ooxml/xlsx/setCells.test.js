@@ -118,7 +118,7 @@ test('overwriting the first cell of a shared formula gives the others their own 
     const before = await fx.exceljsWorkbookXlsx();
     const sheet = 'xl/worksheets/sheet2.xml';
     assert.ok(partText(before, sheet).includes('t="shared"'));
-    const { after } = await editAndCheck(before, [set('Calc', { C2: 100 })]);
+    const { after } = await editAndCheck(before, [{ ...set('Calc', { C2: 100 }), replaceFormula: true }]);
     const text = partText(after, sheet);
     assert.ok(!text.includes('t="shared"'));
     const { sheetjs } = await reopen(after);
@@ -148,7 +148,7 @@ test('a stale calculation chain is removed when values change', async () => {
         }),
         'xl/_rels/workbook.xml.rels', `<Relationship Id="rId9" Type="${rel}" Target="calcChain.xml"/>`,
     );
-    const { changes } = await editAndCheck(withChain, [set('Data', { D3: 1 })]);
+    const { changes } = await editAndCheck(withChain, [{ ...set('Data', { D3: 1 }), replaceFormula: true }]);
     assert.deepEqual(changes.removed, ['xl/calcChain.xml']);
 });
 

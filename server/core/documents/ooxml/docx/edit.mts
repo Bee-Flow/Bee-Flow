@@ -144,6 +144,7 @@ const TEXT_OPS: ReadonlyMap<string, Handler> = new Map([
 
 function runOperation(ctx: Context, op: Record<string, unknown>, i: number): void {
     const name = String(op.op);
+    ctx.plan.opNames.set(i, name);
     const handler = TEXT_OPS.get(name) ?? FORMAT_OPS.get(name);
     if (!handler) {
         ctx.plan.fail(unknownOperation(name, i, [...TEXT_OPS.keys()]), i);
