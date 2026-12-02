@@ -2147,7 +2147,7 @@ const PRACTICE_TOPICS = {
         "title": "Making media from the chat box",
         "summary": "The Image switch, the Create music or video row with the generators behind it, and the settings each panel holds.",
         "facts": [
-            "Image is a switch in the + menu right under Search the internet: while it is on an \"Image on\" pill shows under the box, the words go out unchanged as the description of the picture, and it switches off after one message. Create music or video sits under Create.",
+            "Image is a switch in the + menu under Search the internet: while it is on an \"Image on\" pill shows under the box, the words go out unchanged as the description of the picture, and it switches off after one message. Create music or video sits under Create.",
             "There are no image settings to fill in: Bee picks the model, the shape and how many images, within what the organisation allows; what is left of the image limit shows under each image.",
             "Music Generation opens Google Music (Lyria) and makes instrumental music only, with BPM from 60 to 200 and a duration of 5 to 30 seconds.",
             "The ElevenLabs panel has three sections: Music (with vocals) with a Force Instrumental toggle, Text-to-speech with a Voice and Model, and Sound effects.",
@@ -2421,10 +2421,10 @@ const PRACTICE_TOPICS = {
     },
     "research-web-and-browse": {
         "title": "Web search and Browse Web in chat",
-        "summary": "Switching web search on, steering the query and how deeply each page is read, telling search and Browse Web apart, and checking the receipts an answer leaves behind.",
+        "summary": "Switching web search and the browser on or off, steering the query and how deeply each page is read, telling search and Browse Web apart, and checking the receipts an answer leaves behind.",
         "facts": [
             "The web-search switch is the row named \"Search the internet\" in the composer's \"+\" menu (its button is labelled \"Message tools\"); it is on by default, its hint reads \"Let this turn look things up online\", and while it is on a \"Web search on\" pill shows under the box.",
-            "Turning that row off removes the web-search tool from the turn entirely; the row also called \"Web Search\" in the Apps panel does not switch searching off.",
+            "Turning Search the internet off removes the web-search tool from the turn and leaves the browser alone; Browse websites, a second switch under it (direct chats where the browser is allowed and available), is on by default, remembered, and off removes Browse Web.",
             "The assistant is instructed to write a short search-box query of two to six words and to search in the language most likely to give good results.",
             "A search also chooses how much of each page comes back: \"basic\" is a 3-5 bullet summary of about 300 tokens for quick facts, \"detailed\" is the default (key points plus sections), and \"highly_detailed\" preserves the maximum content — 2000 tokens or more — for technical documents and full articles.",
             "A web-search answer should carry links inside the text and end with a \"Sources\" section; the tool tells the assistant to cite only addresses that came back in the results and never to invent one.",
