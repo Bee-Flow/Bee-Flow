@@ -98,6 +98,15 @@ function idInAnswer(body) {
 }
 
 /**
+ * A version brought back is an approval of a new version, and the trail says which one came back.
+ * @param {import('express').Request} req
+ * @param {Record<string, unknown> | null} fields
+ */
+function restoredFrom(req, fields) {
+    return req.method === 'POST' && req.path.endsWith('/plan/restore') && typeof fields?.version === 'number' ? { restoredFrom: fields.version } : {};
+}
+
+/**
  * What an approval's answer adds to its entry: the version it made and that version's fingerprint, so the trail can
  * offer to bring exactly that version back (POST /:id/plan/restore). Nothing for any other answer.
  * @param {unknown} answer
@@ -145,7 +154,7 @@ function mountAuditRoutes(router, overrides = {}) {
             if (!id) return;
             const user = userOf(req);
             const fields = req.body && typeof req.body === 'object' ? /** @type {Record<string, unknown>} */ (req.body) : null;
-            const carried = found.action === 'cowork.plan_approved' ? { ...fields, ...approvedIn(answer) } : fields;
+            const carried = found.action === 'cowork.plan_approved' ? { ...fields, ...approvedIn(answer), ...restoredFrom(req, fields) } : fields;
             void record(found.action, id, { userId: user.id, organizationId: user.organizationId ?? null }, carried);
         });
         next();

@@ -50,6 +50,7 @@ const FIELD_FALLBACK: Record<string, string> = {
     prompt: 'the sentence',
     proof: 'how it was tested',
     repeatInterval: 'the schedule',
+    restoredFrom: 'the version brought back',
     sentence: 'the target',
     shares: 'who it is shared with',
     stepId: 'a step',
@@ -89,6 +90,9 @@ export function trailLine(entry: TrailEntry, t: TranslateFn): string {
     const level = typeof entry.values.level === 'string' ? t(`cowork_trail.asks.${entry.values.level}`, LEVEL_FALLBACK[entry.values.level] ?? entry.values.level) : '';
     // A switch recorded without where it ended (the request that flips it carries no state): say so, rather than "on" for a pause.
     if (entry.action === 'cowork.toggled' && typeof entry.values.isActive !== 'boolean') return `${who} ${t('cowork_trail.did.toggled_either', 'paused or resumed it')}`;
+    if (entry.action === 'cowork.plan_approved' && typeof entry.values.restoredFrom === 'number') {
+        return `${who} ${t('cowork_trail.did.plan_restored', 'brought back the steps of version {version}', { version: entry.values.restoredFrom })}`;
+    }
     // Pausing and resuming are saved as a change of "is it on": one act, said one way wherever it was done.
     if (entry.action === 'cowork.updated' && entry.changed.length === 1 && entry.changed[0] === 'isActive' && typeof entry.values.isActive === 'boolean') {
         return `${who} ${entry.values.isActive ? t('cowork_task.changes.resumed', 'resumed it') : t('cowork_task.changes.paused', 'paused it')}`;
