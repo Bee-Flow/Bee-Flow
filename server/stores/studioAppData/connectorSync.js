@@ -168,10 +168,12 @@ async function listEmailSends(appId, { limit = 100 } = {}) {
     }));
 }
 
-/** Forget a connector's sync state (the connector or its table was removed). */
+/** Forget a connector's sync state and its import log (the connector or its table was removed). */
+// stepwise: the import log is derived data that nothing joins on; a failure between the two deletes leaves log rows the next removal clears
 async function deleteSyncState(appId, connectorId) {
     await initDB();
     await run(`DELETE FROM studio_app_connector_sync WHERE app_id = $1 AND connector_id = $2`, [appId, connectorId]);
+    await run(`DELETE FROM studio_app_mail_file_imports WHERE app_id = $1 AND connector_id = $2`, [appId, connectorId]);
 }
 
 /**
@@ -191,6 +193,7 @@ async function deleteSyncState(appId, connectorId) {
  * @param {string[]} syncedConnectorIds  ids of connectors that carry a sync block
  * @returns {Promise<{ seeded: string[], removed: number }>}
  */
+// stepwise: the import log is derived data that nothing joins on; the delete that follows the state delete is repeated by the next save
 async function reconcileSyncStates(appId, ownerId, syncedConnectorIds = []) {
     await initDB();
     const wanted = [...new Set((syncedConnectorIds || []).filter((id) => typeof id === 'string' && id))];
@@ -203,9 +206,11 @@ async function reconcileSyncStates(appId, ownerId, syncedConnectorIds = []) {
             [appId, wanted],
         );
         removed = res?.rowCount || 0;
+        await run(`DELETE FROM studio_app_mail_file_imports WHERE app_id = $1 AND NOT (connector_id = ANY($2::text[]))`, [appId, wanted]);
     } else {
         const res = await run(`DELETE FROM studio_app_connector_sync WHERE app_id = $1`, [appId]);
         removed = res?.rowCount || 0;
+        await run(`DELETE FROM studio_app_mail_file_imports WHERE app_id = $1`, [appId]);
     }
 
     // Seed the ones we've never seen, due immediately.

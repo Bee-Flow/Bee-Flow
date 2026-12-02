@@ -141,6 +141,7 @@ Optional; empty means the default.
 | `STUDIO_MAIL_IMPORT_MAX_FILES` | `25` | Attached files one sync of an App Studio mailbox connector imports into a table; the rest are reported and skipped. `0` = unlimited. See [Mailbox apps](../studio/mailbox-apps.md#attached-files-into-a-table). |
 | `STUDIO_MAIL_IMPORT_MAX_FILE_BYTES` | `20971520` (20 MB) | Bytes of one attached file that import reads; a bigger file is not downloaded. `0` = no cap of its own (the spreadsheet reader still stops at 20 MB). |
 | `STUDIO_MAIL_IMPORT_MAX_ROWS` | `10000` | Rows of one attached file that import writes; a file with more is skipped whole. `0` = no cap of its own (the spreadsheet reader still stops at 10,000 rows). |
+| `STUDIO_MAIL_IMPORT_LOG_KEEP` | `200` | Files per mailbox connector that the import log remembers (the "Recent files" list in the connector settings): the newest are kept, older ones are dropped. `0` = keep all. |
 | `FIREBIRD_ALLOW_PRIVATE_HOSTS` | off | `1` allows a private or loopback Firebird host on `DEPLOYMENT_MODE=cloud`. Self-hosted allows them already. Link-local and cloud-metadata addresses are always refused. |
 | `FIREBIRD_ALLOWED_HOSTS` | empty (any) | Comma-separated host names a Firebird connection may use. |
 | `CMS_DOCUMENT_MAX_MB` | `25` | Largest document (PDF, `.docx`, `.xlsx`, `.pptx`) the website CMS accepts for download through an upload URL of the CMS MCP server, in MB. `0` = no limit. The admin uploader in the browser stays at 25 MB for every file. |

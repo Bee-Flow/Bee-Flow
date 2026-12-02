@@ -157,6 +157,7 @@ const ERASURE_COVERAGE = Object.freeze({
     studio_app_members: { mode: 'deleted', column: 'user_id' },
     studio_app_attachments: { mode: 'deleted', column: 'owner_user_id' },
     studio_app_connector_sync: { mode: 'deleted', column: 'owner_user_id' },
+    studio_app_mail_file_imports: { mode: 'deleted', column: 'owner_user_id' },
     studio_app_data_meta: { mode: 'deleted', column: 'owner_user_id' },
     studio_app_datasets: { mode: 'deleted', column: 'owner_user_id' },
     studio_app_dataset_files: { mode: 'deleted', column: 'owner_id' },

@@ -13,6 +13,9 @@
  *     a malware hit, no header row, nothing matching the table, too many rows) is
  *     reported in the sync summary and skipped; the other files of the run still go in.
  * One file is all or nothing: its rows are written in one batch.
+ * Every file of a run, imported or skipped, is also written to the connector's import log
+ * (stores/studioAppData/mailFileImports.mts), best effort: a log that cannot be written never
+ * fails the sync. The log holds the file name and the reason; a server log line never does.
  *
  * GUARDS. The same ladder as every upload, before anything is parsed: the format by
  * name (or content type), the size before the download and after it, the bytes must
@@ -27,6 +30,7 @@
 
 import { createRequire } from 'node:module';
 import { envCap } from '../utils/envNumber.mts';
+import type { FileImportEntry } from '../stores/studioAppData/mailFileImports.mts';
 import {
     attachmentGrainOf, importCandidates, mapRows, planColumns,
     type Candidate, type FileImportConfig, type ImportFormat, type ImportTable,
@@ -51,6 +55,8 @@ export type ImportDeps = {
     query: (ownerId: string, appId: string, sql: string, params: unknown[]) => Promise<unknown>;
     runConnector?: (connector: Obj, ctx: Obj) => Promise<{ grains?: Array<{ rows?: unknown[] }>; meta?: Obj }>;
     env?: Record<string, string | undefined>;
+    /** Appends the files of one run to the connector's import log (stores/studioAppData/mailFileImports.mts). */
+    recordFileImports?: (app: App, connectorId: string, entries: FileImportEntry[]) => Promise<void>;
 };
 
 export type FileProblem = { file: string; code: string; message: string };
@@ -238,6 +244,18 @@ async function importOne(ctx: RunCtx, candidate: Candidate, table: ImportTable, 
     return { rows: values.length };
 }
 
+/** Write the run's files to the import log. Best effort: a failure here never fails the sync, and the log line has counts only. */
+async function recordLog(ctx: RunCtx, entries: FileImportEntry[]): Promise<void> {
+    const { app, connector, deps } = ctx;
+    if (!entries.length) return;
+    try {
+        if (deps.recordFileImports) await deps.recordFileImports(app, String(connector.id), entries);
+        else await nodeRequire('../stores/studioAppData/mailFileImports.mts').mailFileImportStore().record(app.id, String(connector.id), app.userId, entries);
+    } catch {
+        log.warn(`[MailFileImport] ${app.id}/${String(connector.id)}: the import log could not be written for ${entries.length} files`);
+    }
+}
+
 /**
  * Import the attached files of the mail this sync found for the first time.
  * Answers null when the connector has no file import, else what happened.
@@ -258,10 +276,19 @@ export async function runFileImport(ctx: RunCtx, grains: Array<{ rows?: unknown[
     for (const c of fresh.slice(now.length)) summary.problems.push({ file: c.name, code: 'over_file_cap', message: `One sync imports at most ${maxFiles} files.` });
     const identity = await resolveIdentity(connector, app, ctx.deps);
     const giveUp = (ctx.claim?.consecutiveErrors ?? 0) >= GIVE_UP_AFTER - 1;
+    const imported: FileImportEntry[] = [];
     for (const candidate of now) {
         const res = await importOne(ctx, candidate, table, identity, giveUp);
-        if ('rows' in res) { summary.imported += 1; summary.rows += res.rows; } else summary.problems.push(res);
+        if ('rows' in res) {
+            summary.imported += 1;
+            summary.rows += res.rows;
+            imported.push({ file: candidate.name, outcome: 'imported', rows: res.rows });
+        } else summary.problems.push(res);
     }
+    await recordLog(ctx, [
+        ...imported,
+        ...summary.problems.map((p): FileImportEntry => ({ file: p.file, outcome: 'skipped', rows: 0, code: p.code, message: p.message })),
+    ]);
     const codes = summary.problems.map((p) => p.code).join(',');
     log.info(`[MailFileImport] ${app.id}/${String(connector.id)}: files=${summary.files} imported=${summary.imported} rows=${summary.rows}${codes ? ` problems=${codes}` : ''}`);
     return summary;

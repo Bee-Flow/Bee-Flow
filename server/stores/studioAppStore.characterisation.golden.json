@@ -1197,6 +1197,13 @@
    },
    {
     "ch": "run",
+    "sql": "DELETE FROM studio_app_mail_file_imports WHERE app_id = $1",
+    "params": [
+     "app-1"
+    ]
+   },
+   {
+    "ch": "run",
     "sql": "DELETE FROM studio_app_action_runs WHERE app_id = $1",
     "params": [
      "app-1"
