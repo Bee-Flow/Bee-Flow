@@ -246,7 +246,8 @@ const InputArea = ({
             return;
         }
         if ((!input.trim() && attachments.length === 0) || isLoading) return;
-        onSendMessage(input, attachments, activeThreadParent);
+        // Image on: the words typed are the description; the request says what to make with them.
+        onSendMessage(imageOn && input.trim() ? `${t('chat_state.seed_image', 'Create an image of ')}${input.trim()}` : input, attachments, activeThreadParent);
         setInput('');
         setAttachments([]);
         if (textareaRef.current) textareaRef.current.style.height = 'auto';
@@ -277,6 +278,11 @@ const InputArea = ({
     const showMusicGen = externalToolsOk && orgOn('music-gen') && hasGoogleKey;
     const showElevenLabs = externalToolsOk && orgOn('elevenlabs') && hasElevenLabsKey;
     const showVideoGen = externalToolsOk && orgOn('video-gen') && hasGoogleKey;
+    // Image as a switch (the "+" menu, the Image pill, the starter chip): what is typed is the image's description.
+    // On only while images can be made here (another agent may not allow them).
+    const [imageMode, setImageMode] = useState(false);
+    const canCreateImage = !!user && !incognito && externalToolsOk && orgOn('image-gen') && !!hasImageGen;
+    const imageOn = imageMode && canCreateImage;
     // Images are asked for in the chat itself (no settings row), so they do not open this menu.
     const canCreateMedia = showMusicGen || showElevenLabs || showVideoGen;
     const canWebSearch = externalToolsOk && searchProviderConfig !== 'disabled' && orgOn('agent-search');
@@ -334,7 +340,7 @@ const InputArea = ({
     // "Ask about your sources" would contradict the "Replying to…" above it.
     // (The rest of this file's English is still hard-coded — see C12; these
     // three moved because NB-8 had to touch the expression anyway.)
-    const composerPlaceholder = composerPlaceholderOf({
+    const composerPlaceholder = imageOn ? t('chat_state.image_placeholder', 'Describe the image you want') : composerPlaceholderOf({
         t, inThread: !!activeThreadParent, placeholder, directMode: !!directMode,
         started: !!messages && messages.length > 0, agentName: selectedAgent?.name,
     });
@@ -372,7 +378,7 @@ const InputArea = ({
     const openFilePicker = () => { if (!incognito) fileInputRef.current?.click(); };
     const fill = useTemplateFill({ t, directMode, simpleMode: false, signedIn: !!user, incognito, isLoading, send: (text) => onSendMessage(text, [], activeThreadParent) });
     const { seed, meetingPickerOpen, openMeetingPicker, closeMeetingPicker, plusOpenRequest, openPlus } = useComposerHandle({
-        handleRef, textareaRef, setInput, openFilePicker, incognito, fill,
+        handleRef, textareaRef, setInput, openFilePicker, incognito, fill, startImage: () => setImageMode(true),
     });
     const canCreate = !!user && !incognito;
     const composerTools = buildComposerTools({
@@ -383,7 +389,7 @@ const InputArea = ({
             onOpenChange: (next: boolean) => (next ? openMeetingPicker() : closeMeetingPicker()),
             node: <AddMeetingPicker open={meetingPickerOpen} onClose={closeMeetingPicker} onFile={(file) => { void processFiles([file]); }} />,
         } : null,
-        canCreateImage: canCreate && externalToolsOk && orgOn('image-gen') && hasImageGen,
+        canCreateImage, imageMode: imageOn, setImageMode,
         canCreateFiles: canCreate && !!directMode, onSeed: seed,
         canCreateMedia, mediaMenuOpen, setMediaMenuOpen, ...fill,
         canPickKBs: canShowPills && canPickKBs, kbStatementOnly: canShowPills && kbStatementOnly,

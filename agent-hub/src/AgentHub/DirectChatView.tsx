@@ -198,7 +198,7 @@ const DirectChatView = ({
             composer.seed(t('chat_state.seed_meeting', 'Summarise this meeting: the decisions, the action items and who does what.'));
             composer.openMeetingPicker();
         } else if (chip === 'template') composer.openTemplates();
-        else composer.seed(t('chat_state.seed_image', 'Create an image of '));
+        else composer.startImage();
     };
     // The empty state and the conversation render the same composer; only how
     // a send ends (the conversation also drops a picked webpage selection) and

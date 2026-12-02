@@ -105,6 +105,23 @@ function WebSearchPill({ tools, compact }: { tools: readonly ComposerTool[]; com
     );
 }
 
+/** Image is on: what is typed becomes an image. Say so where the question is typed; one click turns it off. */
+function ImagePill({ tools, compact }: { tools: readonly ComposerTool[]; compact: boolean }) {
+    const { t } = useTranslation();
+    const row = tools.find(r => r.id === 'create-image' && r.kind === 'toggle' && r.on);
+    if (!row) return null;
+    return (
+        <ComposerPill
+            kind="image"
+            label={t('chat_state.image_chip', 'Image on')}
+            onClick={row.onSelect ?? null}
+            testId="composer-pill-image"
+            compact={compact}
+            title={t('chat_state.image_chip_hint', 'Bee makes an image of what you type. Click to turn it off.')}
+        />
+    );
+}
+
 const ComposerPills = ({
     composerTools,
     canCreateMedia,
@@ -210,6 +227,7 @@ const ComposerPills = ({
 
             <KnowledgePill tools={tools} compact={compact} />
             <WebSearchPill tools={tools} compact={compact} />
+            <ImagePill tools={tools} compact={compact} />
             {/* The skills on for the next message: a count, the names on hover; chosen under + → Skills. */}
             <ActiveSkillsPill activeSkillIds={activeSkillIds} attachedSkillIds={agentAttachedSkillIds} compact={compact} />
 

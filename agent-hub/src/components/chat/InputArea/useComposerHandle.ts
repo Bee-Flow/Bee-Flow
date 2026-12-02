@@ -14,9 +14,11 @@ interface UseComposerHandleInput {
     openFilePicker: () => void;
     incognito: boolean;
     fill: { canFillTemplate: boolean; setTemplatesOpen: (open: boolean) => void };
+    /** Switch Image on (the box stays empty, ready for the description). */
+    startImage: () => void;
 }
 
-export default function useComposerHandle({ handleRef, textareaRef, setInput, openFilePicker, incognito, fill }: UseComposerHandleInput) {
+export default function useComposerHandle({ handleRef, textareaRef, setInput, openFilePicker, incognito, fill, startImage }: UseComposerHandleInput) {
     const [meetingPickerOpen, setMeetingPickerOpen] = useState(false);
     // Every new value opens the "+" menu once (ComposerToolsMenu `openRequest`).
     const [plusOpenRequest, setPlusOpenRequest] = useState(0);
@@ -45,6 +47,7 @@ export default function useComposerHandle({ handleRef, textareaRef, setInput, op
             setPlusOpenRequest(n => n + 1);
         },
         seed,
+        startImage: () => { startImage(); requestAnimationFrame(() => textareaRef.current?.focus()); },
         canFillTemplate: fill.canFillTemplate,
     }));
     return { seed, meetingPickerOpen, openMeetingPicker, closeMeetingPicker: () => setMeetingPickerOpen(false), plusOpenRequest, openPlus: () => setPlusOpenRequest(n => n + 1) };
