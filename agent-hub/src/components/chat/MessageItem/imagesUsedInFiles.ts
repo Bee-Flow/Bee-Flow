@@ -63,11 +63,12 @@ function namesOf(img: GeneratedImage): string[] {
 const historyOf = (msg: TurnMessage): Record<string, unknown>[] => (Array.isArray(msg.toolHistory) ? msg.toolHistory.filter(isObject) : []);
 
 /**
- * The images a crop was cut from: [output file name, source name] per crop. A crop that names no source (the
- * tool then takes the only image there is) was cut from the image made last before it.
+ * The images a crop was cut from: [output file name, the source it named, the image made last before it] per
+ * crop. A crop that names no source (the tool then takes the only image there is), or names it in a way no image
+ * of the answer goes by, was cut from the image made last before it.
  */
-function cropSources(msg: TurnMessage): Array<[string, string]> {
-    const pairs: Array<[string, string]> = [];
+function cropSources(msg: TurnMessage): Array<[string, string | null, string | null]> {
+    const crops: Array<[string, string | null, string | null]> = [];
     let lastMade: string | null = null;
     for (const e of historyOf(msg)) {
         const filename = typeof e.filename === 'string' ? normalised(e.filename) : null;
@@ -76,20 +77,22 @@ function cropSources(msg: TurnMessage): Array<[string, string]> {
             continue;
         }
         const named = isObject(e.args) && typeof e.args.image === 'string' ? normalised(e.args.image) : null;
-        const source = named || lastMade;
-        if (filename && source) pairs.push([filename, source]);
+        if (filename) crops.push([filename, named, lastMade]);
     }
-    return pairs;
+    return crops;
 }
 
 /** Mark as used every image a used crop was cut from (a crop of a crop as well). */
-function addCropSources(images: GeneratedImage[], used: boolean[], crops: Array<[string, string]>): void {
+function addCropSources(images: GeneratedImage[], used: boolean[], crops: Array<[string, string | null, string | null]>): void {
+    const known = new Set(images.flatMap(namesOf));
     let changed = true;
     while (changed) {
         changed = false;
         const usedNames = new Set(images.flatMap((img, i) => (used[i] ? namesOf(img) : [])));
-        for (const [output, source] of crops) {
+        for (const [output, named, lastMade] of crops) {
             if (!usedNames.has(output)) continue;
+            const source = named && known.has(named) ? named : lastMade;
+            if (!source) continue;
             images.forEach((img, i) => {
                 if (!used[i] && namesOf(img).includes(source)) { used[i] = true; changed = true; }
             });
