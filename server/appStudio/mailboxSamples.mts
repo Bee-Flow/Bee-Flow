@@ -138,7 +138,7 @@ async function readSpreadsheet(buffer: Buffer, candidate: Candidate, settings: F
     const read = deps.readSheet || ((b: Buffer, o: Obj) => formats.readSheet(b, o));
     const list = deps.listSheets || ((b: Buffer, f: string) => formats.listSheets(b, f));
     const format = candidate.format === 'tsv' ? 'csv' : candidate.format;
-    const sheets = format === 'csv' ? [] : (await list(buffer, format)).filter((s) => !s.hidden && s.name).map((s) => String(s.name));
+    const sheets = format === 'csv' ? [] : (await list(buffer, format)).filter((s: { hidden?: unknown; name?: unknown }) => !s.hidden && s.name).map((s: { name?: unknown }) => String(s.name));
     const sheet = sheetIndex(settings.sheet);
     const headerRow = settings.headerRow || await findHeaderRow((o) => read(buffer, o), { format, sheet });
     const sheetRead = await read(buffer, { format, sheet, headerRow, maxRows });
