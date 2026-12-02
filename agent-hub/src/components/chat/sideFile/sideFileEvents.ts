@@ -1,0 +1,53 @@
+// How the chat's cards and chips reach the file panel beside the chat, and how the panel reaches the
+// composer, without props through every layer in between:
+//
+//   beeflow:open-file-side  { name, version? }   a card's or an attachment chip's Open; the chat shell
+//                                                claims it (preventDefault) and opens the panel
+//   beeflow:composer-focus  { typed }            "Ask for a change", or typing while something is
+//                                                selected: the composer takes the cursor (and the key)
+//   the shown file                               which file the panel shows, so its card in the chat
+//                                                can shrink to "Shown on the right"
+import { useSyncExternalStore } from 'react';
+
+export const OPEN_FILE_SIDE_EVENT = 'beeflow:open-file-side';
+export const COMPOSER_FOCUS_EVENT = 'beeflow:composer-focus';
+
+export interface OpenFileDetail {
+    name: string;
+    /** A version to show; absent: the latest, and follow new ones. */
+    version?: number | null;
+}
+
+/** Ask the chat shell to show a file beside the chat. True when something took it. */
+export function openFileBeside(detail: OpenFileDetail): boolean {
+    if (typeof window === 'undefined') return false;
+    const event = new CustomEvent<OpenFileDetail>(OPEN_FILE_SIDE_EVENT, { detail, cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+}
+
+/** Move the cursor to the composer, with what was typed in the panel, if anything. */
+export function focusComposer(typed = ''): void {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(new CustomEvent<{ typed: string }>(COMPOSER_FOCUS_EVENT, { detail: { typed } }));
+}
+
+let shownName: string | null = null;
+const listeners = new Set<() => void>();
+
+/** The panel says which file it shows (null when closed). */
+export function setShownFile(name: string | null): void {
+    if (shownName === name) return;
+    shownName = name;
+    for (const l of listeners) l();
+}
+
+const subscribe = (l: () => void) => {
+    listeners.add(l);
+    return () => { listeners.delete(l); };
+};
+
+/** The name of the file the panel shows, or null. */
+export function useShownFile(): string | null {
+    return useSyncExternalStore(subscribe, () => shownName, () => null);
+}

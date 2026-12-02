@@ -1,6 +1,6 @@
-import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 'react';
-import { isRenderCancelled } from '../pdfCompare/pdfEngine';
-import type { PdfDocHandle, PdfPageHandle, RenderJob } from '../pdfCompare/pdfTypes';
+import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { isRenderCancelled } from './pdfEngine';
+import type { PdfDocHandle, PdfPageHandle, RenderJob } from './pdfTypes';
 
 const ROOT_MARGIN = '800px 0px';
 const TEXT_LAYER = 'absolute inset-0 overflow-hidden leading-none [&_span]:absolute [&_span]:origin-top-left [&_span]:cursor-text [&_span]:whitespace-pre [&_span]:text-transparent [&_br]:hidden';
@@ -16,6 +16,11 @@ interface ViewerPageProps {
     root: HTMLElement | null;
     onAspect: (pageNumber: number, aspect: number) => void;
     onError: (message: string) => void;
+    /**
+     * Drawn over the page, in the page's own box (position: absolute; inset: 0 fits it exactly): the
+     * selection layer of the file panel beside the chat. Its boxes are fractions of this box.
+     */
+    overlay?: ReactNode;
 }
 
 /**
@@ -25,7 +30,7 @@ interface ViewerPageProps {
  * Drawing goes to a detached buffer first and is copied over in one call, so a zoom
  * or rotation never shows an empty page.
  */
-export default function ViewerPage({ doc, pageNumber, width, height, rotation, textLayer, root, onAspect, onError }: ViewerPageProps) {
+export default function ViewerPage({ doc, pageNumber, width, height, rotation, textLayer, root, onAspect, onError, overlay = null }: ViewerPageProps) {
     const boxRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const textRef = useRef<HTMLDivElement>(null);
@@ -85,6 +90,7 @@ export default function ViewerPage({ doc, pageNumber, width, height, rotation, t
         >
             {visible ? <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" /> : null}
             {visible && textLayer ? <div ref={textRef} className={TEXT_LAYER} data-pdf-text-layer /> : null}
+            {overlay}
         </div>
     );
 }

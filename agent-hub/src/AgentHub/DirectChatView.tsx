@@ -1,4 +1,4 @@
-import { Menu, X } from 'lucide-react';
+import { Menu } from 'lucide-react';
 import React, { Suspense, useMemo, useRef, useState } from 'react';
 import DocumentPickerPopover from './DocumentPickerPopover';
 import EmptyChatState from './EmptyChatState';
@@ -7,6 +7,7 @@ import NoSavedMessagesNotice from './NoSavedMessagesNotice';
 import { useLeaveOnUnmount } from './useIncognitoSession';
 import ChatHome, { type StarterChipId } from '../components/chat/home/ChatHomeConnected';
 import InputArea from '../components/chat/InputArea';
+import ConversationComposer from './ConversationComposer';
 import JumpToLatest from '../components/chat/JumpToLatest';
 import MessageItem from '../components/chat/MessageItem';
 import ChatTitleHome, { type ChatHomeActions, type ChatHomeSource } from '../components/chat/ChatTitleHome';
@@ -40,6 +41,7 @@ import { PhoneSearchButton } from '../components/shell/phone/PhoneTopBar';
 import type { FeedbackAgent } from '../components/chat/MessageItem/useMessageActions';
 import type { ComposerHandle } from '../components/chat/InputArea/index.types';
 import { directChatAddRows } from './directChatAddRows';
+import type { SideFileState } from './useSideFileState';
 
 const WebpagePickerPopover = lazy(() => import('../components/webpages/WebpagePickerPopover'));
 
@@ -98,6 +100,8 @@ interface DirectChatViewProps {
     clearWebpageSelection: React.MouseEventHandler<HTMLButtonElement>;
     attachedWebpageSelection: PreviewSelection | null;
     setAttachedWebpageSelection: (value: null) => void;
+    /** The file beside the chat and what is selected in it (useSideFileState). */
+    sideFile?: SideFileState | null;
     retryMessage: (idx: number, tierKey?: string, options?: ResendOptions) => void;
     editAndRegenerate: ((idx: number, text: string, options?: ResendOptions) => void) | null;
     renderSidePanels: (mode: 'agent' | 'direct') => ReactNode;
@@ -127,7 +131,7 @@ const DirectChatView = ({
     activeSkillIds, handleToggleSkill, handleVoiceTurnComplete,
     directSessionSkills, directActivatedSessionSkillIds, directCompletedSessionSkillIds,
     currentDirectConversation, currentDirectConversationRow = null, directChatKbs, directChatKBIds, setDirectChatKBIds,
-    attachedWebpageSelection, clearWebpageSelection, setAttachedWebpageSelection,
+    attachedWebpageSelection, setAttachedWebpageSelection, sideFile = null,
     retryMessage, editAndRegenerate, renderSidePanels,
     activeProject = null, onOpenActiveProject, onLeaveActiveProject, onUseProject,
     // useChatSignals() from useAgentHubData: the chat-signals notice for the
@@ -346,36 +350,14 @@ const DirectChatView = ({
                                 {messages.length > 0 && !isReadOnlySharedChat(currentDirectConversation) && (
                                     <div className="relative w-full flex flex-col shrink-0">
                                         <JumpToLatest containerRef={messagesContainerRef} endRef={messagesEndRef} />
-                                        {attachedWebpageSelection && sidePanelWebpageId && (
-                                            <div className="mx-4 mb-2 px-3 py-2 rounded-lg border flex items-start gap-2 [border-color:var(--border-subtle)] [background:var(--bg-secondary)]">
-                                                <div className="text-[11px] mt-0.5 text-[var(--accent-primary)]">↳</div>
-                                                <div className="flex-1 min-w-0">
-                                                    <div className="text-[11px] font-medium mb-0.5 text-[var(--text-secondary)]">
-                                                        {t('chat.direct_selection_from_page', 'Selection from page')}{attachedWebpageSelection.tagName ? ` · <${attachedWebpageSelection.tagName}>` : ''}
-                                                    </div>
-                                                    <div className="text-[12px] truncate text-[var(--text-primary)]">
-                                                        {attachedWebpageSelection.text.length > 140 ? attachedWebpageSelection.text.slice(0, 140) + '…' : attachedWebpageSelection.text}
-                                                    </div>
-                                                </div>
-                                                <button
-                                                    onClick={clearWebpageSelection}
-                                                    className="p-0.5 rounded hover:bg-[var(--bg-tertiary)]"
-                                                    title={t('webpages.chat.selection_remove', 'Remove selection')}
-                                                    aria-label={t('webpages.chat.selection_remove', 'Remove selection')}
-                                                >
-                                                    <X className="w-3.5 h-3.5 text-[var(--text-tertiary)]" />
-                                                </button>
-                                            </div>
-                                        )}
-                                        <InputArea
-                                            onSendMessage={(text: string, attachments: ChatAttachment[]) => {
-                                                shouldForceScrollRef.current = true;
-                                                sendMessage(text, attachments);
-                                                // Single-shot — the user implicitly cleared their pick
-                                                // by sending; next message starts fresh.
-                                                if (attachedWebpageSelection) setAttachedWebpageSelection(null);
-                                            }}
-                                            {...composerProps}
+                                        <ConversationComposer
+                                            composerProps={composerProps}
+                                            composerRef={composerRef}
+                                            onSend={(text: string, attachments: ChatAttachment[]) => { shouldForceScrollRef.current = true; sendMessage(text, attachments); }}
+                                            attachedWebpageSelection={attachedWebpageSelection}
+                                            sidePanelWebpageId={sidePanelWebpageId}
+                                            clearWebpageSelection={() => setAttachedWebpageSelection(null)}
+                                            sideFile={sideFile}
                                         />
                                     </div>
                                 )}

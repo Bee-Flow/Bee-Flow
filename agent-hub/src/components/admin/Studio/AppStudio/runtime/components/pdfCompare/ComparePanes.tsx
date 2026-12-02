@@ -3,7 +3,7 @@ import useTranslation from '@/hooks/useTranslation';
 import ChangeBoxes from './ChangeBoxes';
 import PageCanvas from './PageCanvas';
 import { clampPercent, scrollFromRatio, scrollRatio, type ChangeRegion } from './pdfCompareMath';
-import type { PdfDocHandle } from './pdfTypes';
+import type { PdfDocHandle } from '@/components/shared/pdf/pdfTypes';
 import SwipeSlider from './SwipeSlider';
 import type { Mode } from './Toolbar';
 

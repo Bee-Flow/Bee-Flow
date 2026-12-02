@@ -352,10 +352,8 @@ function BubbleTail({ p, isUser, setLightboxImage, rowActions, feedback, onRepor
     const { msg, idx, modelTiers = {} } = p;
     return (
         <>
-            {/* Attachments */}
-            {msg.attachments && msg.attachments.length > 0 && (
-                <MessageAttachments msg={msg} isUser={isUser} setLightboxImage={setLightboxImage} />
-            )}
+            {/* What the message was about in a file beside the chat, and its attachments */}
+            <MessageAttachments msg={msg} isUser={isUser} setLightboxImage={setLightboxImage} />
 
             {!isUser && <StoppedNote msg={msg} allMessages={p.allMessages} onContinue={p.onContinue} />}
 

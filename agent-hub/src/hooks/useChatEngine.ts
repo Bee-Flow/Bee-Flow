@@ -274,7 +274,7 @@ export default function useChatEngine({
             text, attachments, isHidden, isDirectMode, keeper: !incognitoTurn && !testChat && !isHidden ? questionKeeper : null,
             projectId: chatProjectId, agent: selectedAgent,
             conversationId,
-            serverSkewMs: serverSkewMsRef.current, createImage,
+            serverSkewMs: serverSkewMsRef.current, createImage, extras: directMode?.getUserMessageExtras?.(),
             setMessages,
         });
         activeFlusherRef.current = turn.flusher;

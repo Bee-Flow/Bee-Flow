@@ -1,0 +1,158 @@
+// What the file panel shows, from what it is given: the bar, the banner of an older version, the
+// pages with their selection layer, and the states before there are pages. SideFilePanel connects
+// it to the server and the chat; tests render it with a stand-in PDF engine.
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import useTranslation from '@/hooks/useTranslation';
+import type { OpenPdf } from '@/components/shared/pdf/usePdfDocument';
+import FilePages from './FilePages';
+import FileVersionBar from './FileVersionBar';
+import type { HitMap, SelectedItem } from './fileSelection';
+
+export type PreviewView =
+    | { status: 'loading' }
+    | { status: 'ready'; blob: Blob }
+    | { status: 'unavailable' }
+    | { status: 'failed' };
+
+export interface SideFileViewProps {
+    name: string;
+    versions: number[];
+    shown: number | null;
+    isLatest: boolean;
+    /** The storage key on screen: the "still preparing" clock restarts with it. */
+    shownKey: string | null;
+    preview: PreviewView;
+    map: HitMap | null;
+    selectable: boolean;
+    selected: readonly SelectedItem[];
+    flash: readonly string[];
+    onSelect: (items: SelectedItem[]) => void;
+    onStep: (version: number) => void;
+    onRestore: () => void;
+    restoring: boolean;
+    restoreFailed: boolean;
+    onRetry: () => void;
+    onClose: () => void;
+    /** "Ask for a change", or a key typed while something is selected. */
+    onAsk: (typed?: string) => void;
+    downloadUrl: string | null;
+    /** The phone's full-screen viewer: one bar at the bottom instead of the floating button. */
+    fullScreen?: boolean;
+    openPdf?: OpenPdf;
+    /** Whether the one-time hint was seen before (read once, outside). */
+    hintSeen: boolean;
+    onHintSeen: () => void;
+}
+
+const SLOW_MS = 10_000;
+
+function Centered({ children }: { children: ReactNode }) {
+    return <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center text-sm text-[var(--text-secondary)]">{children}</div>;
+}
+
+const button = 'rounded-lg border border-[var(--border-subtle)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-tertiary)]';
+
+/** "Preparing the preview…", and after ten seconds "Still preparing…". */
+function Preparing({ shownKey }: { shownKey: string | null }) {
+    const { t } = useTranslation();
+    const [slowFor, setSlowFor] = useState<string | null>(null);
+    useEffect(() => {
+        const timer = setTimeout(() => setSlowFor(shownKey ?? ''), SLOW_MS);
+        return () => clearTimeout(timer);
+    }, [shownKey]);
+    const slow = slowFor === (shownKey ?? '');
+    return (
+        <Centered>
+            <div className="aspect-video w-full max-w-sm animate-pulse rounded bg-[var(--bg-tertiary)]" aria-hidden="true" />
+            <div role="status">{slow ? t('chat_file_viewer.still_loading', 'Still preparing…') : t('chat_file_viewer.loading', 'Preparing the preview…')}</div>
+        </Centered>
+    );
+}
+
+function NoPreview({ downloadUrl, name }: { downloadUrl: string | null; name: string }) {
+    const { t } = useTranslation();
+    return (
+        <Centered>
+            <div>{t('chat_file_viewer.no_preview', 'No preview for this file here. You can still ask the AI to change it.')}</div>
+            {downloadUrl && <a href={downloadUrl} download={name} className={button}>{t('chat_file_viewer.download', 'Download')}</a>}
+        </Centered>
+    );
+}
+
+function Failed({ onRetry }: { onRetry: () => void }) {
+    const { t } = useTranslation();
+    return (
+        <Centered>
+            <div>{t('chat_file_viewer.failed', 'The preview could not be made.')}</div>
+            <button type="button" className={button} onClick={onRetry}>{t('chat_file_viewer.try_again', 'Try again')}</button>
+        </Centered>
+    );
+}
+
+function OlderBanner({ version, onRestore, restoring, failed }: { version: number; onRestore: () => void; restoring: boolean; failed: boolean }) {
+    const { t } = useTranslation();
+    return (
+        <div className="flex shrink-0 items-center gap-3 border-b border-[var(--warning)]/40 bg-[var(--warning)]/10 px-4 py-2 text-[13px]" role="status" data-testid="file-panel-older">
+            <span className="flex-1">{failed ? t('chat_file_viewer.restore_failed', 'This version could not be restored. Try again.') : t('chat_file_viewer.older_banner', 'You are looking at version {version}.', { version })}</span>
+            <button type="button" onClick={onRestore} disabled={restoring}
+                className="rounded-md bg-[var(--text-primary)] px-2.5 py-1 text-xs font-medium text-[var(--bg-primary)] disabled:opacity-60">
+                {restoring ? t('chat_file_viewer.restoring', 'Restoring…') : t('chat_file_viewer.restore', 'Restore this version')}
+            </button>
+        </div>
+    );
+}
+
+/** A key that types something (not a shortcut, not a navigation key). */
+const typedKey = (e: KeyboardEvent) => e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey;
+
+/** Escape clears the selection; typing while something is selected goes to the composer. */
+function useSelectionKeys(selected: readonly SelectedItem[], onSelect: (items: SelectedItem[]) => void, onAsk: (typed?: string) => void) {
+    const ref = useRef<HTMLElement>(null);
+    const onKey = useEffectEvent((e: KeyboardEvent) => {
+        if (e.key === 'Escape' && selected.length) { e.preventDefault(); onSelect([]); return; }
+        if (selected.length && typedKey(e)) { e.preventDefault(); onAsk(e.key); }
+    });
+    useEffect(() => {
+        const el = ref.current;
+        if (!el) return undefined;
+        const listener = (e: KeyboardEvent) => onKey(e);
+        el.addEventListener('keydown', listener);
+        return () => el.removeEventListener('keydown', listener);
+    }, []);
+    return ref;
+}
+
+export default function SideFileView(p: SideFileViewProps) {
+    const { t } = useTranslation();
+    const { preview, selected, selectable, fullScreen = false } = p;
+    const keysRef = useSelectionKeys(selected, p.onSelect, p.onAsk);
+    const select = (items: SelectedItem[]) => { if (items.length && !p.hintSeen) p.onHintSeen(); p.onSelect(items); };
+    const showHint = selectable && !p.hintSeen && preview.status === 'ready' && !selected.length;
+    const frame = fullScreen ? 'fixed inset-0 z-50' : 'h-full';
+    return (
+        <section className={`${frame} flex min-w-0 flex-col bg-[var(--bg-primary)] outline-none`} ref={keysRef} tabIndex={-1}
+            aria-label={t('chat_file_viewer.panel_label', 'File preview')} data-testid="side-file-panel">
+            <FileVersionBar name={p.name} versions={p.versions} shown={p.shown} onStep={p.onStep} downloadUrl={p.downloadUrl} onClose={p.onClose} />
+            {!p.isLatest && p.shown !== null && <OlderBanner version={p.shown} onRestore={p.onRestore} restoring={p.restoring} failed={p.restoreFailed} />}
+            {preview.status === 'loading' && <Preparing shownKey={p.shownKey} />}
+            {preview.status === 'unavailable' && <NoPreview downloadUrl={p.downloadUrl} name={p.name} />}
+            {preview.status === 'failed' && <Failed onRetry={p.onRetry} />}
+            {preview.status === 'ready' && (
+                <FilePages blob={preview.blob} openPdf={p.openPdf} map={p.map} selectable={selectable} selected={selected} flash={p.flash}
+                    onSelect={select} onAsk={() => p.onAsk()} floatingAsk={!fullScreen} failedView={<Failed onRetry={p.onRetry} />} />
+            )}
+            {fullScreen && selected.length > 0 && (
+                <div className="shrink-0 border-t border-[var(--border-subtle)] p-3">
+                    <button type="button" onClick={() => p.onAsk()} className="w-full rounded-lg bg-[var(--text-primary)] py-2.5 text-sm font-medium text-[var(--bg-primary)]" data-testid="ask-for-change">
+                        {t('chat_file_viewer.ask_change', 'Ask for a change')}
+                    </button>
+                </div>
+            )}
+            {showHint && (
+                <div className="shrink-0 border-t border-[var(--border-subtle)] px-4 py-2.5 text-center text-xs text-[var(--text-secondary)]" data-testid="file-panel-hint">
+                    {t('chat_file_viewer.hint', 'Select something in the file to ask for a change.')}
+                </div>
+            )}
+        </section>
+    );
+}

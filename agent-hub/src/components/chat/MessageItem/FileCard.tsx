@@ -4,6 +4,8 @@
 import { resolveUrl } from './messageItemHelpers';
 import { openLibraryDocument } from './openLibraryDocument';
 import { chatFileDownloadPath } from './chatFileDownload';
+import { cardVersion, isPreviewableName } from '../sideFile/fileVersions';
+import { openFileBeside, useShownFile } from '../sideFile/sideFileEvents';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
@@ -18,7 +20,7 @@ export interface GeneratedFile {
     size?: number;
     path?: string;
     /** A changed copy of a file the person gave the chat: its version and what it was made from. */
-    officeOf?: { name?: string; version?: number; derivedFrom?: { name?: string; version?: number } };
+    officeOf?: { name?: string; version?: number; derivedFrom?: { name?: string; version?: number }; storageKey?: string; changed?: unknown };
 }
 
 const fileSize = (n: number) => (Number(n) > 0 ? (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`) : '');
@@ -53,12 +55,26 @@ export function fileMeta(f: GeneratedFile, t: TranslateFn): string {
     ].filter(Boolean).join(' · ');
 }
 
-/** Open (its copy in Documents), Open in Nextcloud Office, Download: whichever the file has. */
+/** A version of a person's own file the panel beside the chat can show (a changed or restored copy). */
+const besideName = (file: GeneratedFile): string | null => {
+    const v = cardVersion(file);
+    return v && isPreviewableName(v.name) ? v.name : null;
+};
+
+/** Open (its copy in Documents, or the file beside the chat), Open in Nextcloud Office, Download: whichever the file has. */
 export function FileActions({ file }: { file: GeneratedFile }) {
     const { t } = useTranslation();
     const url = resolveUrl(chatFileDownloadPath(file));
+    const beside = besideName(file);
     return (
         <div className="flex items-center gap-1.5 shrink-0">
+            {beside && !file.documentId && (
+                <button type="button" onClick={() => openFileBeside({ name: beside, version: file.officeOf?.version ?? null })}
+                    aria-label={t('chat_file_viewer.open_label', 'Open {name} beside the chat', { name: beside })}
+                    className="px-2.5 py-1 rounded-lg text-xs font-medium text-white [background:var(--accent-primary,#123a5e)]" data-testid="generated-file-open-beside">
+                    {t('chat_file_viewer.open', 'Open')}
+                </button>
+            )}
             {file.documentId && (
                 <button type="button" onClick={() => openLibraryDocument(file.documentId as string)} className="px-2.5 py-1 rounded-lg text-xs font-medium text-white [background:var(--accent-primary,#123a5e)]" data-testid="generated-file-open">
                     {t('chat.files.open', 'Open')}
@@ -83,6 +99,10 @@ export function FileCardRow({ file }: { file: GeneratedFile }) {
     const { t } = useTranslation();
     const kind = fileKind(file);
     const meta = fileMeta(file, t);
+    // While the panel beside the chat shows this file, the card only says so.
+    const shownName = useShownFile();
+    const beside = besideName(file);
+    const shown = !!beside && !!shownName && shownName.toLowerCase() === beside.toLowerCase();
     return (
         <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-[var(--border-subtle)] max-w-md bg-[var(--bg-tertiary)]">
             <div className="w-9 h-9 rounded-lg flex items-center justify-center text-base shrink-0 bg-[var(--bg-secondary)]" aria-hidden="true" data-file-kind={kind}>
@@ -92,7 +112,9 @@ export function FileCardRow({ file }: { file: GeneratedFile }) {
                 <div className="text-sm font-medium truncate" title={file.name}>{file.name || t('chat.files.file', 'File')}</div>
                 {meta && <div className="text-[11px] text-[var(--text-secondary)] truncate">{meta}</div>}
             </div>
-            <FileActions file={file} />
+            {shown
+                ? <span className="shrink-0 text-xs text-[var(--text-secondary)]" data-testid="generated-file-shown">{t('chat_file_viewer.shown_right', 'Shown on the right')}</span>
+                : <FileActions file={file} />}
         </div>
     );
 }

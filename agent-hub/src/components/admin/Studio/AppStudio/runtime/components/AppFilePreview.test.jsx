@@ -22,7 +22,7 @@ vi.mock('@/utils/helpers', () => ({
 }));
 
 const engine = vi.hoisted(() => ({ openPdf: vi.fn() }));
-vi.mock('./pdfCompare/pdfEngine', () => ({ openPdf: engine.openPdf, isRenderCancelled: () => false }));
+vi.mock('@/components/shared/pdf/pdfEngine', () => ({ openPdf: engine.openPdf, isRenderCancelled: () => false }));
 
 const STUDIO = { kind: 'studio_attachment', fileId: 'f1', name: 'invoice.pdf', mime: 'application/pdf', size: 10 };
 const PENDING = { kind: 'mailbox_attachment', connectorId: 'c1', messageId: 'm1', attachmentId: 'a1', name: 'invoice.pdf', mime: 'application/pdf', size: 10 };

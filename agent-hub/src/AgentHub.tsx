@@ -22,6 +22,7 @@ import useHubPrefs from './AgentHub/useHubPrefs';
 import { useRememberLastChat } from './AgentHub/useHubStartup';
 import useProjectChatStart from './AgentHub/useProjectChatStart';
 import useSidePanelState from './AgentHub/useSidePanelState';
+import { useSideFileInChat } from './AgentHub/sideFileTurn';
 import { useProjectsQuery, type Project } from './api/queries/projects';
 import { canOpenMeetings } from './authedApp/meetingsAccess';
 import { useLicenseContext } from './components/licensing/LicenseContext';
@@ -174,7 +175,7 @@ const AgentHub = ({
         webpagePickerOpen, setWebpagePickerOpen,
         webpageButtonRef, webpageButtonRefDirect,
         openWebpageInSidePanel, closeWebpagePanel, clearWebpageSelection,
-        openDocumentInSidePanel, closeDocumentPanel,
+        openDocumentInSidePanel, closeDocumentPanel, sideFile,
     } = useSidePanelState();
     // An open document or webpage (its editor, or beside the chat) folds the menu to its rail too.
     useCollapseForRail(studioFullscreen || workFocused || !!sidePanelDocumentId || !!sidePanelWebpageId, sidebarOpen, setSidebarOpen);
@@ -353,10 +354,12 @@ const AgentHub = ({
         gamma: { setShowGammaPreview, setGammaPreview },
         webpage: {
             sidePanelWebpageId, sidePanelWebpage, sidePanelWebpageFiles, setSidePanelWebpageFiles,
-            setSidePanelReloadKey, sidePanelDocumentId, closeDocumentPanel, attachedWebpageSelection,
+            setSidePanelReloadKey, sidePanelDocumentId, closeDocumentPanel, attachedWebpageSelection, sideFile,
         },
         lists: { refreshAgents, loadConversations, loadDirectConversations, loadLabels, loadModelTiers },
     });
+    // The file beside the chat: follows new versions of the file, closes when another chat opens.
+    useSideFileInChat({ directChatMode, chat: currentDirectConversation, messages, sideFile, others: [showNotebook, showGammaPreview, sidePanelWebpageId, sidePanelDocumentId] });
 
 
     useRememberLastChat(selectedAgent?.id ?? null, directChatMode); // for the next device (server)
@@ -531,7 +534,7 @@ const AgentHub = ({
         notebookContent, setNotebookContent, setNotebookSelection, saveNotebook, handleOpenInNotebook, isLoading, selectedAgent,
         sendMessage, user, currentConversation, currentDirectConversation, notebookLinkedId, setNotebookLinkedId, gammaPreview,
         setGammaPreview, sidePanelWebpageId, closeWebpagePanel, setSidePanelWebpage, setSidePanelWebpageFiles,
-        setAttachedWebpageSelection, sidePanelReloadKey, onNavigate, sidePanelDocumentId, closeDocumentPanel,
+        setAttachedWebpageSelection, sidePanelReloadKey, onNavigate, sidePanelDocumentId, closeDocumentPanel, sideFile, messages, setMessages,
     };
     const renderSidePanels = (mode: 'agent' | 'direct') => <ChatSidePanels mode={mode} {...sidePanelProps} />;
     return (
@@ -631,7 +634,7 @@ const AgentHub = ({
                         directSessionSkills, directActivatedSessionSkillIds, directCompletedSessionSkillIds,
                         currentDirectConversation, directChatKbs, directChatKBIds, setDirectChatKBIds,
                         currentDirectConversationRow: directConversations.find(c => c.id === currentDirectConversation?.id) ?? null,
-                        attachedWebpageSelection, clearWebpageSelection, setAttachedWebpageSelection,
+                        attachedWebpageSelection, clearWebpageSelection, setAttachedWebpageSelection, sideFile,
                         onCloseSettings, onCloseAgentDesigner, setShowMarketplace, incognito, setIncognito, leaveIncognito,
                         onStartDirectChat: handleDirectChat,
                         chatHome: { projects, onRename: handleRenameConversation, onMove: handleMoveToProject },
