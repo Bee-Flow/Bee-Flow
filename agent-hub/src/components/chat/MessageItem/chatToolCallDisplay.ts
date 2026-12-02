@@ -17,6 +17,7 @@ import type { ToolTimes } from '../answerTrace.types';
 import type { SkillSummary } from '@/hooks/useChatEngine/types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { getToolLabel } from '@/utils/helpers';
+import { WORD_EDIT_KINDS, WORD_FORMAT_OPS, WORD_PICTURE_OPS, wordEditKind } from './officeWordSteps';
 
 /** One tool call of a turn, as `toolHistory` records it. */
 export interface ToolEntry {
@@ -113,12 +114,13 @@ const isOfficeStep = (name: string) => Object.hasOwn(OFFICE_STEPS, name);
 /** An edit that only changes the look, or one that puts a picture in, says so (server core/documents/ooxml/pptx/edit.mts). */
 const FORMAT_OPS = new Set([
     'format_text', 'set_fill_line', 'set_geometry', 'copy_geometry', 'align', 'distribute', 'add_shape', 'set_background',
-    'set_slide_layout', 'set_theme', 'format_range', 'set_column_width', 'set_row_height',
+    'set_slide_layout', 'set_theme', 'format_range', 'set_column_width', 'set_row_height', ...WORD_FORMAT_OPS,
 ]);
-const PICTURE_OPS = new Set(['replace_picture', 'add_picture']);
+const PICTURE_OPS = new Set(['replace_picture', 'add_picture', ...WORD_PICTURE_OPS]);
 const OFFICE_EDIT_KINDS = {
     format: ['office_files.step_format_done', 'Restyled {name}', 'office_files.step_format_doing', 'Restyling {name}'],
     picture: ['office_files.step_picture_done', 'Put a picture in {name}', 'office_files.step_picture_doing', 'Putting a picture in {name}'],
+    ...WORD_EDIT_KINDS,
 } as const;
 
 function officeEditKind(args: Record<string, unknown>): keyof typeof OFFICE_EDIT_KINDS | null {
@@ -126,7 +128,7 @@ function officeEditKind(args: Record<string, unknown>): keyof typeof OFFICE_EDIT
     if (!ops.length) return null;
     const names = ops.map((op) => str(op.op) ?? '');
     if (names.some((n) => PICTURE_OPS.has(n)) || ops.some((op) => op.image !== undefined && op.image !== null)) return 'picture';
-    return names.every((n) => FORMAT_OPS.has(n)) ? 'format' : null;
+    return wordEditKind(names) ?? (names.every((n) => FORMAT_OPS.has(n)) ? 'format' : null);
 }
 
 function officeStepRow(name: string, args: unknown, t: TranslateFn | null, running: boolean): { title: string; detail: string } {
