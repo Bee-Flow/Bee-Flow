@@ -32,6 +32,9 @@ export interface GeneratedFile {
     source?: string;
 }
 
+/** A file's name on a card: it wraps to a second line before it is cut, so a narrow chat column still shows it. */
+export const CARD_NAME = 'break-words line-clamp-2';
+
 export const fileSize = (n: number) => (Number(n) > 0 ? (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`) : '');
 
 /** A deck, a Word document, an Excel workbook (create_spreadsheet), a PDF or any other file. */
@@ -144,7 +147,7 @@ export function FileCardRow({ file, changes = 1, newest = null }: { file: Genera
                 {FILE_KIND_ICON[kind]}
             </div>
             <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium truncate" title={file.name}>{file.name || t('chat.files.file', 'File')}</div>
+                <div className={`text-sm font-medium ${CARD_NAME}`} title={file.name}>{file.name || t('chat.files.file', 'File')}</div>
                 {meta && <div className="text-[11px] text-[var(--text-secondary)] truncate">{meta}</div>}
                 {!isNewest && beside && <NewerVersion name={beside} />}
             </div>
