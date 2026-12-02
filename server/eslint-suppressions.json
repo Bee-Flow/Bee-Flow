@@ -3900,7 +3900,7 @@
   },
   "core/dataEngine/sources/spreadsheetFile/formats/csv.js": {
     "complexity": {
-      "count": 3
+      "count": 2
     }
   },
   "core/dataEngine/sources/spreadsheetFile/formats/sheetjs.js": {

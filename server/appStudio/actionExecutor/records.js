@@ -139,9 +139,9 @@ async function writeRecord(app, model, table, values, { viewer, recordId, expect
  * @param {import('./shared').DataModel} model
  * @param {import('./shared').DataTable} table
  * @param {Record<string, any>[]} rows
- * @param {{ viewer?: any, source?: unknown }} [opts]  `source`: as in writeRecord (each created row is one change)
+ * @param {{ viewer?: any, source?: unknown, multiRow?: boolean }} [opts]  `source`: as in writeRecord (each created row is one change); `multiRow`: recordWriteExec.mts execCreates
  */
-async function writeRecordBatch(app, model, table, rows, { viewer, source } = {}) {
+async function writeRecordBatch(app, model, table, rows, { viewer, source, multiRow } = {}) {
     rows = applyFieldRulesToRows(table, rows, { op: 'create', viewerId: viewer && typeof viewer === 'object' ? viewer.id : undefined, role: viewer && typeof viewer === 'object' ? viewer.role ?? null : null });
     if (datatableSource.isDatatableBacked(table)) {
         // The permission is ALSO asked for an empty batch, exactly like
@@ -159,7 +159,7 @@ async function writeRecordBatch(app, model, table, rows, { viewer, source } = {}
     await assertDbByteQuota(app);
 
     const { statements, ids } = await insertsWithLinks(app, { model, table, viewer: v }, rows, (list) => compileInserts(table, list, { createdBy: v.id ?? null, orgId: app.organizationId || null }));
-    await execCreates(studioAppDbStore, app, table, statements, ids, { source, viewer: v });
+    await execCreates(studioAppDbStore, app, table, statements, ids, { source, viewer: v, multiRow });
     await bumpVersion(app, table.key);
     await bumpCount(app, table.key, ids.length);
     return ids;

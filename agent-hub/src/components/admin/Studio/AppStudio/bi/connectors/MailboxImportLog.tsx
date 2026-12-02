@@ -1,9 +1,13 @@
-import { useMailFileImportLog } from '@/api/queries/mailFileImportLog';
+import { Loader2, RotateCcw } from 'lucide-react';
+import { useImportAgain, useMailFileImportLog } from '@/api/queries/mailFileImportLog';
 import type { MailFileImportEntry } from '@/api/queries/mailFileImportLog';
 import useRelativeTime from '@/hooks/useRelativeTime';
 import useTranslation from '@/hooks/useTranslation';
 
 type Translate = ReturnType<typeof useTranslation>['t'];
+
+const MB = 1024 * 1024;
+const num = (n: number | null | undefined): string => (Number(n) || 0).toLocaleString();
 
 /** The reasons a file is skipped, as plain words; a code that is not listed shows the server's own sentence. */
 function reasonsOf(t: Translate): Record<string, string> {
@@ -19,25 +23,79 @@ function reasonsOf(t: Translate): Record<string, string> {
         sheet_missing: t('studio_mail_import.why_sheet_missing', 'the worksheet was not found'),
         spreadsheet_too_large: t('studio_mail_import.why_spreadsheet_too_large', 'the spreadsheet is too large'),
         too_many_rows: t('studio_mail_import.why_too_many_rows', 'it has too many rows'),
+        table_full: t('studio_mail_import.why_table_full', 'the table is full'),
         no_matching_columns: t('studio_mail_import.why_no_matching_columns', 'no column matches a field of the table'),
+        key_column_missing: t('studio_mail_import.why_key_column_missing', 'the file has no column for the field rows are matched on'),
         over_file_cap: t('studio_mail_import.why_over_file_cap', 'too many files in one sync'),
         provider_failed: t('studio_mail_import.why_provider_failed', 'the mailbox did not answer'),
         write_refused: t('studio_mail_import.why_write_refused', 'the table did not accept the rows'),
+        interrupted: t('studio_mail_import.why_interrupted', 'the import stopped part-way'),
+        import_failed: t('studio_mail_import.why_import_failed', 'the import stopped before it was done, so nothing of the file was added'),
     };
 }
 
-function EntryLine({ entry }: { entry: MailFileImportEntry }) {
+/** A limit's reason with its numbers ("it has 312,400 rows and the import takes at most 100,000"), when the entry has them. */
+function limitReason(entry: MailFileImportEntry, t: Translate): string | null {
+    const limit = Number(entry.limit) || 0;
+    const total = Number(entry.counts?.total) || 0;
+    if (!limit) return null;
+    if (entry.code === 'too_many_rows' && total) return t('studio_mail_import.why_too_many_rows_n', 'it has {total} rows and the import takes at most {limit}. Your administrator can raise the limit.', { total: num(total), limit: num(limit) });
+    if (entry.code === 'table_full' && total) return t('studio_mail_import.why_table_full_n', 'it has {total} rows and the table holds at most {limit}. Your administrator can raise the limit.', { total: num(total), limit: num(limit) });
+    if (entry.code === 'too_large') return t('studio_mail_import.why_too_large_n', 'the file is larger than the {mb} MB the import takes. Your administrator can raise the limit.', { mb: num(Math.round(limit / MB)) });
+    if (entry.code === 'write_refused') return t('studio_mail_import.why_write_refused_full', 'the table is full (at most {limit} rows), so nothing of the file was added. Your administrator can raise the limit.', { limit: num(limit) });
+    return null;
+}
+
+function reasonOf(entry: MailFileImportEntry, t: Translate): string {
+    return limitReason(entry, t) || (entry.code && reasonsOf(t)[entry.code]) || entry.message || '';
+}
+
+/** "310,204 rows: 1,512 new, 3,870 updated, 304,822 unchanged", with what was removed, folded or skipped. */
+function countsText(entry: MailFileImportEntry, t: Translate): string {
+    const c = entry.counts;
+    if (!c || c.total === undefined || c.inserted === undefined) return t('studio_mail_import.log_rows', '{n} rows imported', { n: entry.rows });
+    const parts = [t('studio_mail_import.log_counts', '{total} rows: {inserted} new, {updated} updated, {unchanged} unchanged', {
+        total: num(c.total), inserted: num(c.inserted), updated: num(c.updated), unchanged: num(c.unchanged),
+    })];
+    if (c.removed) parts.push(t('studio_mail_import.log_count_removed', '{n} no longer in the file, removed', { n: num(c.removed) }));
+    if (c.folded) parts.push(t('studio_mail_import.log_count_folded', '{n} listed twice, the last one kept', { n: num(c.folded) }));
+    if (c.emptyKeys) parts.push(t('studio_mail_import.log_count_empty', '{n} without a value to match on, skipped', { n: num(c.emptyKeys) }));
+    return parts.join('; ');
+}
+
+function ImportAgainButton({ appId, connectorId, entry }: { appId: string; connectorId: string; entry: MailFileImportEntry }) {
+    const { t } = useTranslation();
+    const again = useImportAgain(appId, connectorId);
+    return (
+        <>
+            <button type="button" onClick={() => again.mutate(entry.id)} disabled={again.isPending || again.isSuccess}
+                className="inline-flex items-center gap-1 rounded-md border border-[var(--border-default)] px-2 py-0.5 text-xs text-[var(--text-primary)] disabled:opacity-50">
+                {again.isPending ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> : <RotateCcw className="h-3 w-3" aria-hidden="true" />}
+                {t('studio_mail_import.import_again', 'Import again')}
+            </button>
+            {again.isSuccess && again.data?.done === false ? <span className="text-xs text-[var(--text-secondary)]">{t('studio_mail_import.import_again_started', 'Importing again. The list shows how far it is.')}</span> : null}
+            {again.isError ? <span role="alert" className="text-xs text-[var(--warning)]">{again.error?.message || t('studio_mail_import.import_again_failed', 'Importing again did not work.')}</span> : null}
+        </>
+    );
+}
+
+function EntryLine({ entry, appId, connectorId }: { entry: MailFileImportEntry; appId: string; connectorId: string }) {
     const { t } = useTranslation();
     const ago = useRelativeTime();
-    const skipped = entry.outcome === 'skipped';
-    const reason = (entry.code && reasonsOf(t)[entry.code]) || entry.message || '';
+    let status;
+    if (entry.outcome === 'skipped') {
+        status = <span className="font-medium text-[var(--error)]">{t('studio_mail_import.log_skipped', 'Skipped: {reason}', { reason: reasonOf(entry, t) })}</span>;
+    } else if (entry.outcome === 'importing') {
+        status = <span className="text-[var(--text-secondary)]">{t('studio_mail_import.log_importing', 'Importing: {done} of {total} rows', { done: num(entry.rows), total: num(entry.counts?.total) })}</span>;
+    } else {
+        status = <span className="text-[var(--text-secondary)]">{countsText(entry, t)}</span>;
+    }
     return (
-        <li className="flex flex-wrap items-baseline gap-x-2 text-xs">
+        <li className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs">
             <span className="font-medium text-[var(--text-primary)]">{entry.file}</span>
             <span className="text-[var(--text-tertiary)]">{ago(entry.at)}</span>
-            {skipped
-                ? <span className="font-medium text-[var(--error)]">{t('studio_mail_import.log_skipped', 'Skipped: {reason}', { reason })}</span>
-                : <span className="text-[var(--text-secondary)]">{t('studio_mail_import.log_rows', '{n} rows imported', { n: entry.rows })}</span>}
+            {status}
+            {entry.canImportAgain ? <ImportAgainButton appId={appId} connectorId={connectorId} entry={entry} /> : null}
         </li>
     );
 }
@@ -52,7 +110,7 @@ export default function MailboxImportLog({ appId, connectorId }: { appId: string
             <span className="text-xs font-medium text-[var(--text-secondary)]">{t('studio_mail_import.log_title', 'Recent files')}</span>
             {log.isError ? <p role="alert" className="text-xs text-[var(--warning)]">{t('studio_mail_import.log_failed', 'The list could not be loaded.')}</p> : null}
             {!log.isError && !log.isLoading && !entries.length ? <p className="text-xs text-[var(--text-tertiary)]">{t('studio_mail_import.log_empty', 'No file has come in yet.')}</p> : null}
-            {entries.length ? <ul className="flex flex-col gap-1">{entries.map((e) => <EntryLine key={e.id} entry={e} />)}</ul> : null}
+            {entries.length && appId ? <ul className="flex flex-col gap-1">{entries.map((e) => <EntryLine key={e.id} entry={e} appId={appId} connectorId={connectorId} />)}</ul> : null}
         </div>
     );
 }

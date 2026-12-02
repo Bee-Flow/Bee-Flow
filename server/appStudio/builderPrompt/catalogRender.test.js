@@ -593,7 +593,9 @@ test('the validation types in the catalog are the ones the tool surface declares
 // 2026-11-10, the prompt diet (reset once, by its one writer): rare material on request, the
 // statements MAP 6.4 lists said one way, nested list shapes shown — 44_990 chars.
 // 2026-11-25, typed array items in AI output schemas — 45_288 chars.
-const FULL_CATALOG_SHA256_BEFORE_REFACTOR = 'a1ba8f6be8b4ee1f5f2e47665c645ef16a6da4cca6f1fb84e866814af8adff2c';
+// 2026-12-02, the app storage caps became env tunables with higher defaults (1,000,000 rows/table,
+// 2,000,000 rows/app) — 45_290 chars.
+const FULL_CATALOG_SHA256_BEFORE_REFACTOR = 'e61a464ca2349b6ecd2e5e89fe05b5da0884cfac612305f7e5db92897e69486b';
 
 test('renderCatalogText is byte-identical after the section refactor (stored digest)', () => {
     const text = renderCatalogText();

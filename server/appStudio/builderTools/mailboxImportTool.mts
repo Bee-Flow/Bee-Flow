@@ -63,7 +63,7 @@ export function defaultDeps(): MailImportDeps {
         providerOfOwner: defaultProviderOfOwner,
         preview: (app, model, connector) => {
             const sync = nodeRequire('../connectorSync')._defaultDeps();
-            const { previewFileImport } = nodeRequire('../mailboxFileImportRun.mts');
+            const { previewFileImport } = nodeRequire('../mailboxFileImportPreview.mts');
             return previewFileImport(app, model, connector, { writeRecordBatch: sync.writeRecordBatch, compileKeyIndex: sync.compileKeyIndex, query: sync.query });
         },
         fileSample: (app, connector, settings) => nodeRequire('../mailboxSamples.mts').fileSample(app, connector, settings),
@@ -98,7 +98,7 @@ function sheetOf(value: unknown): unknown {
 /** The import settings the call gives, as the connector stores them (absent keys stay absent). */
 function importFromArgs(args: Obj): FileImportConfig {
     const out: Obj = { tableId: args.tableId };
-    for (const k of ['fileTypes', 'nameContains', 'sheet', 'headerRow', 'columns', 'fileNameField']) {
+    for (const k of ['fileTypes', 'nameContains', 'sheet', 'headerRow', 'columns', 'fileNameField', 'matchOn', 'removeMissing']) {
         if (args[k] !== undefined && args[k] !== null) out[k] = k === 'sheet' ? sheetOf(args[k]) : args[k];
     }
     return out as FileImportConfig;
@@ -228,7 +228,7 @@ async function recentImports(app: App, connector: Obj, deps: MailImportDeps): Pr
 
 /** The import settings a file sample reads by: which files, which sheet, which row holds the names. */
 function sampleSettings(args: Obj, fields?: unknown): Obj {
-    const { tableId: _t, fileNameField: _f, ...settings } = importFromArgs(args) as Obj;
+    const { tableId: _t, fileNameField: _f, matchOn: _m, removeMissing: _r, ...settings } = importFromArgs(args) as Obj;
     return { ...settings, ...(Array.isArray(fields) && fields.length ? { fields } : {}) };
 }
 
@@ -242,6 +242,7 @@ function compactSample(sample: Obj): Obj {
         header: sample.header, rows: Array.isArray(sample.rows) ? sample.rows.slice(0, 10) : [],
         columns: columns.map((c) => ({ column: c.header, kind: c.kind, type: c.field.type, ...(c.strays ? { wouldBeEmpty: c.strays } : {}), ...(c.choiceOptions ? { choiceOptions: c.choiceOptions } : {}) })),
         proposedTable: sample.proposal,
+        ...(sample.proposedKey ? { proposedKey: sample.proposedKey, proposedKeyNote: 'A proposal from the first rows only: this column is filled and different on each of them. Pass it as matchOn when a file of the same list comes again (updates instead of duplicates).' } : {}),
         ...(sample.fit ? { fit: sample.fit } : {}),
     };
 }
@@ -282,6 +283,13 @@ const NO_TABLE_NOTE = 'Nothing was saved. This is the newest attached file that 
     + 'its type detected from the values). To import into it, call app_set_mailbox_import with the same arguments and createTable: true '
     + '(optionally tableName, columnKinds, columnNames, skipColumns); or pass tableId of a table you already have.';
 
+/** matchOn for a table made from the file: each entry a field key of it, or the name of its column in the file. */
+function matchOnFor(matchOn: unknown, columns: Record<string, string>): string[] | undefined {
+    if (!Array.isArray(matchOn) || !matchOn.length) return undefined;
+    const byColumn = new Map(Object.entries(columns).map(([field, column]) => [String(column).trim().toLowerCase(), field]));
+    return matchOn.map((m) => (Object.hasOwn(columns, String(m)) ? String(m) : byColumn.get(String(m).trim().toLowerCase()) ?? String(m)));
+}
+
 /** createTable: the table from the newest matching file, created with the import pointing at it. */
 async function planWithNewTable(ready: { app: App; plan: Plan }, args: Obj, deps: MailImportDeps): Promise<Plan | { refusal: Obj }> {
     const problems = overrideErrors(args as TableOverrides);
@@ -297,7 +305,7 @@ async function planWithNewTable(ready: { app: App; plan: Plan }, args: Obj, deps
     const { newTableId } = nodeRequire('../../core/dataEngine/dataModel/ids');
     const proposal = sample.proposal as { name: string };
     const built = tableFromSample(sample.columns as DetectedColumn[], proposal.name, args as TableOverrides, ready.plan.model, newTableId);
-    const fileImport = stripUndefined({ ...importFromArgs(args), tableId: built.table.id, columns: built.columns });
+    const fileImport = stripUndefined({ ...importFromArgs(args), tableId: built.table.id, columns: built.columns, matchOn: matchOnFor(args.matchOn, built.columns) });
     const connector: Obj = { ...ready.plan.connector, fileImport };
     const model = {
         ...ready.plan.model,

@@ -61,13 +61,21 @@ access to, in the folder it names, keeps no mail bodies and keeps the mail for 3
 | Header row | The row with the column names, from 1. Rows above it are ignored, empty rows skipped. |
 | Columns | A field takes the column with the same name (case, spaces and punctuation ignored). Name another column for a field where the file calls it something else. A column no field takes is ignored and listed in the preview. A field no column fills stays empty. |
 | Write the file name into | A text field that gets the name of the file each row came from. |
+| Rows are matched on | Optional. The field (or fields) that identify a row, such as an article number, or article number and supplier. A row whose value is already in the table is updated (only the fields the file fills, and only when something changed); a new value is added; nothing is added twice. A value that is twice in the file keeps its last row; a row without a value is skipped and counted. Values are compared exactly as written: `00000010` is not `10`, and capitals count. Without it, every row of every file is added. |
+| The file is the whole list | Optional. Rows that an earlier file of this import added and that the new file no longer has are removed. Rows people added themselves are never removed, and nothing is removed when the new file could not be read completely. Without a match it replaces the rows of the previous file. |
 
 **Preview the import** (after saving) reads the mailbox now and shows, per file, the first rows
 as they would land in the table, which column fills which field, and which columns are ignored.
-Nothing is written.
+With a match or "the file is the whole list" it also counts what the import would do: how many
+rows are new, updated, unchanged and removed. Nothing is written. When the newest matching file
+was handled by an earlier sync already, the preview says so and points to **Import again**.
 
 **Recent files** (after saving) lists the newest files the import handled, scheduled syncs
-included: a file that came in with its row count, or a file that was skipped with the reason.
+included: a file that came in with its counts ("310,204 rows: 1,512 new, 3,870 updated, 304,822
+unchanged"), a large file on its way in ("Importing: 120,000 of 310,000 rows"), or a file that was
+skipped with the reason and the numbers of the limit it hit ("it has 312,400 rows and the import
+takes at most 100,000"). A skipped file has **Import again**: it is fetched from the mailbox once
+more and imported with the settings and limits that hold now (owner only).
 So a list that never arrived does not go unnoticed. The AI builder sees the same list in the
 answer of `app_preview_mailbox_import`. Per connector the newest 200 are kept
 (`STUDIO_MAIL_IMPORT_LOG_KEEP`); the list goes with the connector and with the app.
@@ -104,13 +112,24 @@ How it behaves:
   again. The first sync takes the mail of the lookback window (7 days by default). The connector
   must keep its mail at least as long as it looks back, or a mail that was deleted and found again
   would count as new.
-- **A file is all or nothing.** Its rows are written together or not at all. A cell that does not
-  fit its field (text in a number field) is left empty; numbers like `1.234,56` and day-first dates
-  like `03-04-2026` are read the way they are written in Europe.
+- **Large files.** A file is read twice, in batches of 1,000 rows: once to count its rows and check
+  its header, then to write them. Hundreds of thousands of rows are fine; memory follows the
+  file's distinct text, not its rows. Measured on a generated price list of 300,000 rows × 7
+  columns (a laptop, the SQLite engine): the CSV imported with a match in about 10 seconds, the
+  same list again with 1% of the prices changed in about 5 seconds (3,000 rows updated, the rest
+  not touched); as `.xlsx` the first import took about 30 seconds.
+- **A file is all or nothing.** When a batch fails (a full table, a refused value), every row the
+  file added is taken back and the file is reported. With a match, rows it updated before the
+  failure keep their new values; importing the file again brings the rest in line. A cell that
+  does not fit its field (text in a number field) is left empty; numbers like `1.234,56` and
+  day-first dates like `03-04-2026` are read the way they are written in Europe.
+- **No record triggers.** An import does not start the table's record triggers, so a list of
+  300,000 rows never becomes 300,000 runs.
 - **A file that cannot be imported is skipped**, and the sync summary and the preview say why:
   not the type its name says, over the size or row cap, a malware hit, no header row, a worksheet
   that is not there, no column that matches a field, or the table refusing the rows (a required
-  field left empty, a full quota). It is not tried again; the other files of the same sync still go in.
+  field left empty, a full table). The other files of the same sync still go in; **Import again**
+  under Recent files tries the file once more.
 - **A passing mail-provider failure** (busy, unreachable) ends the sync before anything is written,
   so the next sync finds the same mail new and tries again. After three failed syncs in a row the
   file is skipped like the ones above, so one stuck attachment cannot hold the mailbox back.
@@ -124,13 +143,16 @@ How it behaves:
 |----------|---------|---------|
 | `STUDIO_MAIL_IMPORT_MAX_FILES` | 25 | Files one sync imports; the rest are reported and skipped |
 | `STUDIO_MAIL_IMPORT_LOG_KEEP` | 200 | Files per connector the import log keeps; `0` keeps all |
-| `STUDIO_MAIL_IMPORT_MAX_FILE_BYTES` | 20 MB | Bytes of one file; a bigger one is not downloaded |
-| `STUDIO_MAIL_IMPORT_MAX_ROWS` | 10,000 | Rows of one file; a file with more is skipped whole |
+| `STUDIO_MAIL_IMPORT_MAX_FILE_BYTES` | 100 MB | Bytes of one file; a bigger one is not downloaded |
+| `STUDIO_MAIL_IMPORT_MAX_ROWS` | `0` | Rows of one file; a file with more is skipped whole. `0`: the table's own limits apply |
+| `STUDIO_APP_MAX_ROWS_PER_TABLE` | 1,000,000 | Rows one table of the app may hold |
+| `STUDIO_APP_MAX_DB_BYTES` | 256 MB (SQLite), 2 GB (Postgres) | Size of the app's database |
 | `STUDIO_MAIL_IMPORT_SAMPLE_ROWS` | 500 | Rows of a file the type detection reads |
 | `STUDIO_MAIL_IMPORT_PREVIEW_ROWS` | 20 | Rows of a file **Show the newest file** shows |
 | `STUDIO_MAIL_SAMPLE_MESSAGES` | 10 | Messages **Test it** shows |
 
-`0` means no cap of its own; the spreadsheet reader still stops at 20 MB and 10,000 rows.
+`0` means no cap of its own. The live spreadsheet mirror keeps its own read cap of 10,000 rows;
+the file import does not use it.
 
 ## Showing a conversation
 

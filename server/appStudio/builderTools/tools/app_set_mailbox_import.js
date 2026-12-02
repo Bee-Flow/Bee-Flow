@@ -14,7 +14,8 @@ module.exports = {
         + 'adjusted with tableName, columnKinds, columnNames and skipColumns. Columns land on fields by name (case and punctuation ignored); '
         + 'name the others in columns { "<field key>": "<column in the file>" }. Columns no field takes are ignored. sheet picks a worksheet (name, or position from 1; default the first), '
         + 'headerRow the row with the column names (default 1), nameContains only files whose name holds that text, fileNameField a text field that gets the file name. '
-        + 'Every new mail is imported once, on the sync after it arrives (the first sync takes the last 7 days); a file that cannot be read is skipped and reported. '
+        + 'matchOn names the field(s) that identify a row: then a file that comes again (a weekly price list) updates the rows it already brought instead of adding them twice; removeMissing: true also removes rows the new file no longer has. '
+        + 'Every new mail is imported once, on the sync after it arrives (the first sync takes the last 7 days); a file that cannot be read is skipped and reported, and can be imported again from the import log. '
         + 'ALWAYS call app_preview_mailbox_import with the same arguments first and show the person the rows it returns. off: true switches the import off. Only the app owner can use this.',
     schema: MAILBOX_IMPORT_SCHEMA,
     apply: (/** @type {Record<string, unknown>} */ draftWrap, /** @type {Record<string, unknown>} */ args) => require('../mailboxImportTool.mts').applySetMailboxImport(draftWrap, args),

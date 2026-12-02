@@ -13,7 +13,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const XLSX = require('@e965/xlsx');
 
-const { runFileImport, previewFileImport, importCaps, GIVE_UP_AFTER } = require('./mailboxFileImportRun.mts');
+const { runFileImport, importCaps, GIVE_UP_AFTER } = require('./mailboxFileImportRun.mts');
+const { previewFileImport } = require('./mailboxFileImportPreview.mts');
 
 const app = { id: 'app-1', userId: 'owner-1', organizationId: 'org-1' };
 const MESSAGES = { id: 'tbl_msgs01', key: 'messages', fields: [{ key: 'provider_message_id', type: 'text', unique: true }] };
@@ -73,6 +74,10 @@ function deps({ stored = [], failing = {}, env = {} } = {}) {
         compileKeyIndex: (_t, column, keys) => { assert.equal(column, 'provider_message_id'); return { sql: 'SELECT', params: keys }; },
         query: async (_o, _a, _s, keys) => ({ rows: keys.filter((k) => stored.includes(k)).map((k) => ({ id: `rec_${k}`, k })) }),
         recordFileImports: async (a, connectorId, entries) => { log.logged.push({ appId: a.id, connectorId, entries }); },
+        tableRoom: async () => ({ rows: 0, cap: 0 }),
+        ensureKeyIndex: async () => ({ created: null, dropped: [] }),
+        deleteRows: async (_a, _t, ids) => { log.deleted = [...(log.deleted || []), ...ids]; return ids.length; },
+        importLog: null,
         env,
     };
 }
@@ -146,6 +151,9 @@ test('a file with more rows than the cap imports nothing of it', async () => {
     const d = deps({ env: { STUDIO_MAIL_IMPORT_MAX_ROWS: '1' } });
     const summary = await runFileImport({ app, model: MODEL, connector: mailbox(), deps: d }, grains(att('m1', 'Orders.xlsx', 'tok-xlsx')));
     assert.deepEqual(summary.problems.map((p) => p.code), ['too_many_rows']);
+    assert.match(summary.problems[0].message, /has 2 rows and the import takes at most 1\b/, 'the sentence names both numbers');
+    const [entry] = d.log.logged[0].entries;
+    assert.deepEqual([entry.limit, entry.counts], [1, { total: 2 }], 'the log keeps the numbers, so it can say them in any language');
     assert.equal(d.log.writes.length, 0);
 });
 
@@ -206,10 +214,15 @@ test('no file import, or nothing new: nothing is asked of the mailbox', async ()
     assert.equal(d.log.identities, 0);
 });
 
-test('the caps: 0 means no cap of our own, and never past the reader\'s ceilings', () => {
-    assert.deepEqual(importCaps({}), { maxFiles: 25, maxBytes: 20 * 1024 * 1024, maxRows: 10_000 });
-    assert.deepEqual(importCaps({ STUDIO_MAIL_IMPORT_MAX_FILES: '0', STUDIO_MAIL_IMPORT_MAX_FILE_BYTES: '0', STUDIO_MAIL_IMPORT_MAX_ROWS: '50000' }),
-        { maxFiles: 0, maxBytes: 20 * 1024 * 1024, maxRows: 10_000 });
+test('the caps are env tunables: generous defaults, any raised value is taken as is, 0 means no cap of its own', () => {
+    const MB = 1024 * 1024;
+    const pick = (c) => ({ maxFiles: c.maxFiles, maxBytes: c.maxBytes, maxRows: c.maxRows });
+    assert.deepEqual(pick(importCaps({})), { maxFiles: 25, maxBytes: 100 * MB, maxRows: 0 });
+    assert.deepEqual(pick(importCaps({ STUDIO_MAIL_IMPORT_MAX_FILE_BYTES: String(400 * MB), STUDIO_MAIL_IMPORT_MAX_ROWS: '2000000' })),
+        { maxFiles: 25, maxBytes: 400 * MB, maxRows: 2_000_000 }, 'past the spreadsheet mirror\'s 20 MB and 10,000 rows');
+    assert.deepEqual(pick(importCaps({ STUDIO_MAIL_IMPORT_MAX_FILES: '0', STUDIO_MAIL_IMPORT_MAX_FILE_BYTES: '0', STUDIO_MAIL_IMPORT_MAX_ROWS: '0' })),
+        { maxFiles: 0, maxBytes: 0, maxRows: 0 });
+    assert.ok(importCaps({}).maxInflated >= 100 * MB * 10, 'an .xlsx may inflate well past its own size');
 });
 
 test('the preview reads the mailbox and shows the rows, the mapping and the ignored columns, and writes nothing', async () => {
@@ -225,6 +238,7 @@ test('the preview reads the mailbox and shows the rows, the mapping and the igno
     assert.equal(d.log.writes.length, 0);
     assert.deepEqual({ ...preview, files: undefined }, {
         mailbox: 'orders@example.test', table: ORDERS.id, filesFound: 3, alreadyImported: 1, wouldImport: 2, files: undefined, notShown: 0,
+        handled: { file: 'old.csv' },
     });
     assert.deepEqual(preview.files[0], {
         file: 'Orders.xlsx', sheet: 'Sheet1', totalRows: 2,
@@ -238,4 +252,32 @@ test('the preview reads the mailbox and shows the rows, the mapping and the igno
 test('the preview refuses a connector without an import or with a missing table', async () => {
     await assert.rejects(previewFileImport(app, MODEL, { ...mailbox(), fileImport: undefined }, deps()), (e) => e.code === 'no_file_import');
     await assert.rejects(previewFileImport(app, MODEL, mailbox({ tableId: 'tbl_gone00' }), deps()), (e) => e.code === 'table_missing');
+});
+
+test('import again: the skipped file is fetched again from where it was and imported with the current limits', async () => {
+    const { importAgain } = require('./mailboxFileImportAgain.mts');
+    const d = deps({ env: { STUDIO_MAIL_IMPORT_MAX_ROWS: '0' } });
+    const claims = [];
+    d.claimRetry = async (appId, connectorId, entryId) => {
+        claims.push([appId, connectorId, entryId]);
+        return entryId === '41' ? { file: 'Orders.xlsx', ref: { messageId: 'm1', attachmentId: 'tok-xlsx', threadKey: null, size: 100, format: 'xlsx' } } : null;
+    };
+    const result = await importAgain(app, MODEL, mailbox(), '41', d);
+    assert.equal(result.rows, 2);
+    assert.deepEqual(claims, [[app.id, 'conn_aa11bb', '41']]);
+    assert.deepEqual(d.log.fetched, ['tok-xlsx'], 'the message is in the table already; the file is fetched anyway');
+    assert.deepEqual(d.log.logged.at(-1).entries.map((e) => [e.file, e.outcome, e.rows, e.ref.attachmentId]), [['Orders.xlsx', 'imported', 2, 'tok-xlsx']]);
+    await assert.rejects(importAgain(app, MODEL, mailbox(), '42', d), (e) => e.status === 409 && e.code === 'not_retryable');
+});
+
+test('the preview counts what a keyed import would do before anything is written', async () => {
+    const d = deps();
+    d.upsertRows = async (_a, _m, _t, rows, opts) => {
+        assert.equal(opts.dryRun, true);
+        return { inserted: [], wouldInsert: rows.length - 1, updated: 1, unchanged: 0, matchedIds: ['rec_x'], emptyKeys: 0, folded: 0 };
+    };
+    d.runConnector = async () => ({ grains: grains(att('m1', 'Orders.xlsx', 'tok-xlsx')), meta: {} });
+    const preview = await previewFileImport(app, MODEL, mailbox({ matchOn: ['article'] }), d);
+    assert.deepEqual(preview.files[0].counts, { total: 2, inserted: 1, updated: 1, unchanged: 0, removed: 0, folded: 0, emptyKeys: 0 });
+    assert.equal(d.log.writes.length, 0);
 });
