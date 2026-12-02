@@ -173,7 +173,7 @@ export default function SideFilePanel({ state, messages, conversationId, onResto
     return (
         <SideFileView
             name={name} mode={mode ?? 'objects'} grid={grid} scroll={scroll} onPageCount={setPageCount}
-            versions={versions.map((v) => v.version)} shown={shown ? shown.version : null} isLatest={isLatest} shownKey={fileKey}
+            versions={versions.map((v) => v.version)} steps={versions} shown={shown ? shown.version : null} isLatest={isLatest} shownKey={fileKey}
             preview={file.view} map={file.map} selectable={selectable} selected={selected} flash={shownFlash} flashParagraphs={flashParagraphs} onSelect={select}
             onStep={(v) => state.showVersion(latest && v === latest.version ? null : v)}
             onRestore={() => { void restore.restore(); }} restoring={restore.restoring} restoreFailed={restore.failed}
