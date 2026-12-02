@@ -80,7 +80,7 @@ const EDITS = {
     'exceljs workbook': {
         build: fx.exceljsWorkbookXlsx,
         operations: [
-            { op: 'set_cells', sheet: 'Calc', cells: { C2: 100, A2: 3 } },
+            { op: 'set_cells', sheet: 'Calc', cells: { C2: 100, A2: 3 }, replaceFormula: true },
             { op: 'append_rows', sheet: 'Sales', rows: [['Tape', 'East', 4, 2.5]] },
             { op: 'append_column', sheet: 'Sales', header: 'Total', formula: '=C2*D2', numberFormat: '0.00' },
             { op: 'format_range', sheet: 'Calc', range: 'A1:C5', bold: true, fill: 'lightblue', border: { style: 'thin', sides: 'outline' } },
