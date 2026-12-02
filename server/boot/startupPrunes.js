@@ -60,6 +60,12 @@ function startPruneSchedulers() {
     } catch (err) {
         log.warn('[Server] Feedback retention scheduler load failed:', err.message);
     }
+    // Office previews (PDFs made by the document converter): daily, past OFFICE_PREVIEW_TTL_DAYS.
+    try {
+        require('../core/documents/officeRender/cache.mts').start();
+    } catch (err) {
+        log.warn('[Server] Office preview sweep scheduler load failed:', err.message);
+    }
     // Purge orphaned KB chunks (non-blocking, delayed to let DB pool warm up)
     setTimeout(() => {
         try {
