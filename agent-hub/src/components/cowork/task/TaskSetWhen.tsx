@@ -22,6 +22,7 @@ import { useSettingRow, type SettingRowForm } from './useTaskSettingsSave';
 import { useOwnCoworks, useReadableTables, type HookAddress, type StartState } from '@/api/coworkStart';
 import type { CoworkItem } from '@/api/cowork.types';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
+import { useAvailableProviders } from '@/hooks/useAvailableProviders';
 
 type Set = (patch: Partial<TaskDraft>) => void;
 
@@ -194,12 +195,17 @@ function shortWhen(draft: TaskDraft, t: TranslateFn, locale: string): string {
 
 function Kind({ draft, set, id, itemId, onOpenTask, t }: TargetProps) {
     const onEvent = draft.kind === 'after' || draft.kind === 'row' || draft.kind === 'file';
+    // A new file in a folder watches a Nextcloud folder: offered to someone who uses Nextcloud, and kept for a task
+    // that already starts that way.
+    const usesNextcloud = useAvailableProviders().uses('nextcloud');
+    const [startsOnFile] = useState(draft.kind === 'file');
+    const kinds = KINDS.filter(([kind]) => kind !== 'file' || usesNextcloud || startsOnFile);
     return (
         <>
             <div className={FIELD_ROW}>
                 <Field id={`${id}-kind`} label={t('cowork_task.when.starts', 'It starts')}>
                     <select id={`${id}-kind`} className={FIELD} value={draft.kind} onChange={(e) => set({ kind: e.target.value as StartChoiceKind })}>
-                        {KINDS.map(([kind, key, en]) => <option key={kind} value={kind}>{t(key, en)}</option>)}
+                        {kinds.map(([kind, key, en]) => <option key={kind} value={kind}>{t(key, en)}</option>)}
                     </select>
                 </Field>
             </div>
