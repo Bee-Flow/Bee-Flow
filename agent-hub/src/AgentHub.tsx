@@ -493,7 +493,9 @@ const AgentHub = ({
 
 
     // The one search: the sidebar field, Ctrl+K and the phone top bar's magnifier.
-    const openSearch = () => { closeAllOverlays({ keepPage: true }); setShowSearch(true); };
+    // The search floats above every page (Studio, Settings, a project): it closes nothing under it, so Search in
+    // Studio stays in Studio. On a phone the drawer goes, or the search would open behind it.
+    const openSearch = () => { if (isMobile) setSidebarOpen(false); setShowSearch(true); };
     const shownPage = showProjectsStore && currentPage === 'agents' ? 'projects' : currentPage;
     useHubPageTitle({ currentPage: shownPage, agentName: directChatMode ? null : selectedAgent?.name, showSettings, showMarketplace, studioRoute, activeProjectId, projects,
         chats: sidebarConversations({ chatHistoryMode, allAgentConversations, directChatMode, directConversations, groupedConversations: getGroupedConversations(), activeProject: null }), openChatId: currentDirectConversation?.id ?? currentConversation?.id ?? null }, t);

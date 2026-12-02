@@ -204,15 +204,19 @@ describe('Sidebar — one shell: New chat, Search, the places', () => {
         expect(within(rail).getByRole('button', { name: 'Chat' })).toBeTruthy();
         expect(within(rail).getByTestId('bell')).toBeTruthy();
         expect(within(rail).getByTestId('sidebar-profile')).toBeTruthy();
-        // The switch is at the top, under the logo, before expand and the places: one switch, not two more places.
-        const order = [...rail.querySelectorAll('[data-testid="workspace-switch"], [data-testid="expand-sidebar-control"], [data-testid="shell-rail-places"]')].map((el) => el.getAttribute('data-testid'));
-        expect(order[0]).toBe('workspace-switch');
+        // No logo; the switch comes before the places: one switch, not two more places.
+        expect(rail.querySelector('img')).toBeNull();
+        const order = [...rail.querySelectorAll('[data-testid="workspace-switch"], [data-testid="shell-rail-places"]')].map((el) => el.getAttribute('data-testid'));
+        expect(order).toEqual(['workspace-switch', 'shell-rail-places']);
         expect(within(rail).getByTestId('workspace-switch')).toHaveAttribute('data-layout', 'rail');
     });
 
     it('collapsed, offers an expand control on the rail and names every side in a tooltip', async () => {
         const toggleSidebar = vi.fn();
         renderSidebar({ isOpen: false, toggleSidebar });
+        // Expand is the first thing on the rail, where the open menu has its collapse control.
+        const rail = screen.getByTestId('shell-rail');
+        expect(rail.firstElementChild).toBe(screen.getByTestId('expand-sidebar-control'));
         await userEvent.click(screen.getByTestId('expand-sidebar-control'));
         expect(toggleSidebar).toHaveBeenCalledTimes(1);
         const chat = screen.getByTestId('workspace-switch-chats');

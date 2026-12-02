@@ -13,11 +13,15 @@ import { useSidebarState, type SidebarPanelProps, type SidebarListsProps } from 
 import { accountFooter, currentWorkspace, headerSwitch, menuRows, orgBrandOf, studioPanel, workspaceSides } from './Sidebar.helpers';
 
 /** True from the moment the menu opens from its collapsed state, false again once it is shut. */
-function useJustOpened(open: boolean): boolean {
+/**
+ * The menu was just opened from its collapsed state, until its slide-in has played once. Then it is over: switching
+ * Chat | Studio mounts the Chat panel again, and a slide-in left on would replay and move the whole menu.
+ */
+function useJustOpened(open: boolean): { just: boolean; played: () => void } {
     const [prev, setPrev] = useState(open);
     const [just, setJust] = useState(false);
     if (prev !== open) { setPrev(open); setJust(open); }
-    return just;
+    return { just, played: () => setJust(false) };
 }
 
 /**
@@ -31,7 +35,7 @@ function useJustOpened(open: boolean): boolean {
 const Sidebar = (props: SidebarProps) => {
     const p = withDefaults(props);
     const { s, profileRef, scrollRef } = useSidebarState(p);
-    const slideIn = useJustOpened(p.isOpen);
+    const opened = useJustOpened(p.isOpen);
     // On a phone the sidebar is a drawer: hidden until the menu button opens it.
     if (!p.isOpen && p.isMobile) return null;
 
@@ -43,7 +47,7 @@ const Sidebar = (props: SidebarProps) => {
     } : {});
     // An open automation takes the whole screen: no menu at all.
     if (studio === null) return null;
-    const panel = studio ?? <SidebarPanel p={p} s={s} profileRef={profileRef} scrollRef={scrollRef} slideIn={slideIn && !p.isMobile} />;
+    const panel = studio ?? <SidebarPanel p={p} s={s} profileRef={profileRef} scrollRef={scrollRef} slideIn={opened.just && !p.isMobile} onSlidIn={opened.played} />;
     const content = (
         <div className="flex h-full flex-shrink-0" data-testid="sidebar-shell">
             {p.isOpen ? panel : (
@@ -60,7 +64,6 @@ const Sidebar = (props: SidebarProps) => {
                         />
                     )}
                     places={side === 'chats' ? menuRows(p, s) : null}
-                    brand={orgBrandOf(p.user, s.access.deploymentMode)}
                     onExpand={collapse}
                     bell={<NotificationCenter variant="icon" />}
                     account={accountFooter(p, s, profileRef)}
@@ -96,7 +99,7 @@ function SidebarDrawer({ label, onClose, children }: { label: string; onClose: (
     );
 }
 
-function SidebarPanel({ p, s, profileRef, scrollRef, slideIn }: SidebarPanelProps) {
+function SidebarPanel({ p, s, profileRef, scrollRef, slideIn, onSlidIn }: SidebarPanelProps) {
     const { t } = s;
     const brand = orgBrandOf(p.user, s.access.deploymentMode);
     const sides = headerSwitch(p, s);
@@ -107,6 +110,7 @@ function SidebarPanel({ p, s, profileRef, scrollRef, slideIn }: SidebarPanelProp
             aria-label={t('page_shell.sidebar', 'Sidebar')}
             className={`h-full w-[260px] max-w-[75vw] flex flex-col border-r border-[var(--ui-border)] bg-[var(--ui-bg-app)] flex-shrink-0 ${slideIn ? 'sidebar-panel-in' : ''}`}
             data-testid="sidebar"
+            onAnimationEnd={slideIn ? (e) => { if (e.target === e.currentTarget) onSlidIn?.(); } : undefined}
             data-surface="subtle"
             data-static
         >
