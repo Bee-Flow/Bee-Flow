@@ -14,6 +14,7 @@ import { readCell } from './cellRead.mts';
 import { readCellInput, type CellInput } from './cellInput.mts';
 import { writeCellXml } from './cellWrite.mts';
 import { XlsxRefusal, type OpOutcome, type XlsxEditContext } from './editContext.mts';
+import { sheetRef } from './sheetRef.mts';
 import { appendTarget, chooseTable, columnForKey, describeHeaders, headerTexts, readEnvOf, type AppendTarget } from './appendTarget.mts';
 import { shiftFormula } from './formulaRewrite.mts';
 import { growDefinedNames, growSheetRanges, type Edge } from './growRanges.mts';
@@ -142,5 +143,8 @@ export function appendRows(ctx: XlsxEditContext, args: Record<string, unknown>):
     if (target.lastRow) growDefinedNames(ctx.draft, ctx.workbook(), entry, edge);
     ctx.valuesChanged(entry.part, formulas > 0);
     const where = target.table ? `table ${target.table.displayName} on "${entry.name}"` : `"${entry.name}"`;
-    return { warnings: appendWarnings(ctx, entry.name, target.lastRow, formulas), summary: `Added ${rows.length} row${rows.length === 1 ? '' : 's'} to ${where} (rows ${first} to ${last}).` };
+    return {
+        warnings: appendWarnings(ctx, entry.name, target.lastRow, formulas), summary: `Added ${rows.length} row${rows.length === 1 ? '' : 's'} to ${where} (rows ${first} to ${last}).`,
+        refs: [sheetRef(entry.name, { top: first, left: target.left, bottom: last, right })], show: 'values',
+    };
 }

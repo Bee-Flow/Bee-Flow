@@ -9,7 +9,7 @@
  *   book.xf(i)                     { attrs, el } of cellXfs entry i (0 when out of range)
  *   book.numFmtCode(id)            the format code of a number format id
  *   book.ensureNumFmt(code)        the id for a code (built-in, existing or new)
- *   book.ensure('font' | 'fill' | 'border' | 'xf', xml)   the index of an equal entry, else a
+ *   book.ensure('font' | 'fill' | 'border' | 'xf' | 'dxf', xml)   the index of an equal entry, else a
  *                                  new one appended (and the container's count updated)
  *   book.entryXml(kind, i)         the raw XML of entry i, for deriving a new one from it
  */
@@ -20,9 +20,9 @@ import type { XlsxDraft } from './draft.mts';
 import { BUILTIN_NUMBER_FORMATS, builtinIdOf } from './numFmt.mts';
 import { insertInOrder } from './xmlOrder.mts';
 
-export type StyleKind = 'font' | 'fill' | 'border' | 'xf';
+export type StyleKind = 'font' | 'fill' | 'border' | 'xf' | 'dxf';
 
-const CONTAINER: Readonly<Record<StyleKind, string>> = { font: 'fonts', fill: 'fills', border: 'borders', xf: 'cellXfs' };
+const CONTAINER: Readonly<Record<StyleKind, string>> = { font: 'fonts', fill: 'fills', border: 'borders', xf: 'cellXfs', dxf: 'dxfs' };
 
 /** The children of <styleSheet> in schema order. */
 const STYLESHEET_ORDER = ['numFmts', 'fonts', 'fills', 'borders', 'cellStyleXfs', 'cellXfs', 'cellStyles', 'dxfs', 'tableStyles', 'colors', 'extLst'];
