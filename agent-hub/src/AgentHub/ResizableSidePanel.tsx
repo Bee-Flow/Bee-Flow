@@ -1,9 +1,11 @@
 // A document or webpage beside the chat, in a column whose width the person sets: drag the line between the chat and
 // the panel (or focus it and use the arrow keys; a double click goes back to the default). The width is remembered in
-// this browser. The chat keeps at least MIN_CHAT, the panel at least MIN_PANEL; by default the chat gets DEFAULT_CHAT.
+// this browser; a panel with its own `storageKey` (the file panel) keeps its own width per person.
+// The chat keeps at least MIN_CHAT, the panel at least MIN_PANEL; by default the chat gets DEFAULT_CHAT.
 import { useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import useTranslation from '../hooks/useTranslation';
 import { logger } from '../utils/logger';
+import scopedStorage from '../utils/scopedStorage';
 
 const KEY = 'beeflow.chat.sidePanelWidth';
 const DEFAULT_CHAT = 400;
@@ -11,16 +13,19 @@ const MIN_CHAT = 320;
 const MIN_PANEL = 360;
 const STEP = 32;
 
-function stored(): number | null {
+function stored(own?: string): number | null {
     try {
-        const n = Number(window.localStorage.getItem(KEY));
+        const n = Number(own ? scopedStorage.getItem(own) : window.localStorage.getItem(KEY));
         return Number.isFinite(n) && n > 0 ? n : null;
     } catch { return null; }
 }
 
-function remember(width: number | null): void {
+function remember(width: number | null, own?: string): void {
     try {
-        if (width == null) window.localStorage.removeItem(KEY);
+        if (own) {
+            if (width == null) scopedStorage.removeItem(own);
+            else scopedStorage.setItem(own, String(Math.round(width)));
+        } else if (width == null) window.localStorage.removeItem(KEY);
         else window.localStorage.setItem(KEY, String(Math.round(width)));
     } catch (err) { logger.debug('side panel width: not remembered', err); }
 }
@@ -32,10 +37,10 @@ export function clampPanelWidth(wish: number | null, room: number): number {
     return Math.round(Math.min(max, Math.max(MIN_PANEL, want)));
 }
 
-export default function ResizableSidePanel({ className, children }: { className: string; children: ReactNode }) {
+export default function ResizableSidePanel({ className, children, storageKey }: { className: string; children: ReactNode; storageKey?: string }) {
     const { t } = useTranslation();
     const boxRef = useRef<HTMLDivElement>(null);
-    const wish = useRef<number | null>(stored());
+    const wish = useRef<number | null>(stored(storageKey));
 
     // The width is written on the element itself: a drag redraws nothing else.
     const apply = (width: number) => {
@@ -55,7 +60,7 @@ export default function ResizableSidePanel({ className, children }: { className:
     });
 
     // What is kept is the width the panel got, not the wish beyond its limits.
-    const setWish = (width: number | null) => { wish.current = width == null ? null : clampPanelWidth(width, room()); fit(); remember(wish.current); };
+    const setWish = (width: number | null) => { wish.current = width == null ? null : clampPanelWidth(width, room()); fit(); remember(wish.current, storageKey); };
 
     const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
         e.preventDefault();

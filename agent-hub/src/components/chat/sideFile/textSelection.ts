@@ -1,0 +1,82 @@
+// Selecting on the pages of a Word file or a PDF in the file panel: the pages have no object ids, so
+// a selection is the text the page's text layer gives (a quote, with its page) or, on a PDF, a
+// dragged rectangle (an area, fractions of the page). The server maps a Word quote to the
+// document's paragraphs; a PDF's quotes and areas go to the model as they are.
+import type { Box } from '@/api/queries/filePreviews';
+import type { SelectedItem } from './fileSelection';
+import { MAX_SELECTED } from './selectionChips';
+
+/** Quotes longer than this are cut (the server's limit). */
+const MAX_QUOTE = 2000;
+/** A rectangle smaller than this (each side, fraction of the page) is a click, not an area. */
+const MIN_AREA_SIDE = 0.01;
+
+const PAGE_ATTR = 'data-pdf-viewer-page';
+
+/** The text as it reads: runs of whitespace as one space, trimmed, at most MAX_QUOTE characters. */
+export function cleanQuote(text: string): string {
+    return text.split(/\s+/).filter(Boolean).join(' ').slice(0, MAX_QUOTE);
+}
+
+/** A quote on a page as an item; the same text on the same page is the same item. */
+export function quoteItem(page: number, quote: string, onPage: boolean, box?: Box): SelectedItem | null {
+    const text = cleanQuote(quote);
+    if (!text) return null;
+    const item: SelectedItem = { ref: `page:${page}/quote:${text.slice(0, 48)}`, slide: page, role: 'quote', quote: text };
+    if (onPage) item.onPage = true;
+    if (box) item.box = box;
+    return item;
+}
+
+/** A dragged rectangle on a page as an item, or null when it is too small to be meant. */
+export function areaItem(page: number, area: Box): SelectedItem | null {
+    if (area[2] < MIN_AREA_SIDE || area[3] < MIN_AREA_SIDE) return null;
+    const rounded = area.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000) as Box;
+    return { ref: `page:${page}/area:${rounded.join(',')}`, slide: page, role: 'area', area: rounded, box: rounded, onPage: true };
+}
+
+/** A new item: alone, or (Shift / Ctrl) added to what is selected, or taken out when it is there. */
+export function addTextItem(items: readonly SelectedItem[], item: SelectedItem, additive: boolean): SelectedItem[] {
+    if (!additive) return [item];
+    if (items.some((i) => i.ref === item.ref)) return items.filter((i) => i.ref !== item.ref);
+    return items.length >= MAX_SELECTED ? [...items] : [...items, item];
+}
+
+/** The page element (ViewerPage's box) an element is on, with its page number. */
+function pageElementOf(node: Node | null): { el: HTMLElement; page: number } | null {
+    const start = node && node.nodeType === Node.ELEMENT_NODE ? node as Element : node?.parentElement ?? null;
+    const el = start?.closest(`[${PAGE_ATTR}]`) as HTMLElement | null | undefined;
+    const page = Number(el?.getAttribute(PAGE_ATTR));
+    return el && Number.isInteger(page) && page > 0 ? { el, page } : null;
+}
+
+/** A rectangle on screen as fractions of a page element's box (null when the page has no size). */
+function boxWithin(rect: { left: number; top: number; width: number; height: number }, page: HTMLElement): Box | null {
+    const r = page.getBoundingClientRect();
+    if (!r.width || !r.height || (!rect.width && !rect.height)) return null;
+    const x = (rect.left - r.left) / r.width;
+    const y = (rect.top - r.top) / r.height;
+    return [x, y, rect.width / r.width, rect.height / r.height];
+}
+
+/** What the person selected in a text layer: its text, the page it starts on, and where it is. */
+export function quoteOfSelection(selection: Selection | null, onPage: boolean): SelectedItem | null {
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
+    const at = pageElementOf(selection.anchorNode);
+    if (!at) return null;
+    const anchor = selection.anchorNode?.nodeType === Node.ELEMENT_NODE ? selection.anchorNode as Element : selection.anchorNode?.parentElement;
+    if (!anchor?.closest('[data-pdf-text-layer]')) return null;
+    const range = selection.getRangeAt(0);
+    const box = typeof range.getBoundingClientRect === 'function' ? boxWithin(range.getBoundingClientRect(), at.el) : null;
+    return quoteItem(at.page, selection.toString(), onPage, box ?? undefined);
+}
+
+/** A click on one line of a text layer: that line, as a quote (the server finds its paragraph). */
+export function quoteOfLine(target: EventTarget | null, onPage: boolean): SelectedItem | null {
+    const el = target instanceof Element ? target : null;
+    const span = el?.closest('[data-pdf-text-layer] span');
+    const at = pageElementOf(span ?? null);
+    if (!span || !at || !span.textContent?.trim()) return null;
+    const box = boxWithin(span.getBoundingClientRect(), at.el);
+    return quoteItem(at.page, span.textContent, onPage, box ?? undefined);
+}

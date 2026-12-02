@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-    clickSelect, objectAt, objectsInRect, pageOf, rectBetween, rectSelect, selectionChips, selectionPayload, storedItems,
+    clickSelect, objectAt, objectsInRect, pageOf, rectBetween, rectSelect,
     type HitMap, type HitPage, type SelectedItem,
 } from './fileSelection';
+import { selectionChips, selectionPayload, storedItems } from './selectionChips';
 
 /**
  * Selecting in the file panel: a click picks the topmost object (empty slide space: the slide), Shift/Ctrl adds or

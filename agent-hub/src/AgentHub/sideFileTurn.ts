@@ -1,15 +1,17 @@
 // The file panel's part of a direct-chat turn, and its part after one:
-//   - fileSelectionPayload: what the turn sends ({ fileSelection: { name, version, items } }); the
-//     server reads the selected objects from the file itself, the client sends no text. A resent
-//     message (an edit or a retry) carries the selection it was first sent with, not the panel's;
-//   - fileSelectionExtras: what the user message on screen keeps, so its chips show at once (the
-//     stored row carries the same `fileSelection` after a reload);
+//   - fileSelectionPayload: what the turn sends ({ fileSelection: { name, version, items, pageCount? } });
+//     the server reads selected objects and cells from the file itself; only text selected on a page
+//     of a Word file or a PDF goes as the text the page shows. A resent message (an edit or a retry)
+//     carries the selection it was first sent with, not the panel's;
+//   - fileSelectionExtras: what the user message on screen keeps, so its chips show at once (its own
+//     items as `selected`; the stored row carries refs and roles after a reload);
 //   - useFollowFileVersions: a new version of a file arriving in the chat steps the panel to it, or
 //     opens the panel when nothing else is open beside the chat. Opening another chat does not count;
 //   - useSideFileInChat: that, and the file (and what is selected in it) closed when another chat opens.
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { useCloseDocumentOnChatSwitch } from './useSidePanelState';
-import { selectionPayload, storedItems, type FileSelection } from '../components/chat/sideFile/fileSelection';
+import type { FileSelection } from '../components/chat/sideFile/fileSelection';
+import { selectionPayload, storedItems, type SelectionPayload } from '../components/chat/sideFile/selectionChips';
 import { latestCardVersion } from '../components/chat/sideFile/fileVersions';
 import type { SideFileState } from './useSideFileState';
 
@@ -18,10 +20,11 @@ export interface ResentMessage { fileSelection?: unknown; [key: string]: unknown
 
 /** The selection a resent message was sent with, or null. */
 function resentSelection(resent: ResentMessage): FileSelection | null {
-    const kept = resent.fileSelection as { name?: unknown; version?: unknown; items?: unknown; roles?: unknown } | null | undefined;
+    const kept = resent.fileSelection as { name?: unknown; version?: unknown; items?: unknown; roles?: unknown; selected?: unknown; pageCount?: unknown } | null | undefined;
     if (!kept || typeof kept.name !== 'string' || !kept.name || typeof kept.version !== 'number' || kept.version < 1) return null;
     const items = storedItems(kept);
-    return items.length ? { name: kept.name, version: kept.version, items } : null;
+    const pageCount = typeof kept.pageCount === 'number' ? { pageCount: kept.pageCount } : {};
+    return items.length ? { name: kept.name, version: kept.version, items, ...pageCount } : null;
 }
 
 /** What this turn sends: the resent message's own selection, else what is selected in the panel. */
@@ -30,18 +33,19 @@ const selectionOf = (sideFile: SideFileState | null | undefined, resent: ResentM
 );
 
 /** The `fileSelection` a turn carries, or nothing. */
-export function fileSelectionPayload(sideFile: SideFileState | null | undefined, resent: ResentMessage | null = null): { fileSelection?: { name: string; version: number; items: string[] } } {
+export function fileSelectionPayload(sideFile: SideFileState | null | undefined, resent: ResentMessage | null = null): { fileSelection?: SelectionPayload } {
     const payload = selectionPayload(selectionOf(sideFile, resent));
     return payload ? { fileSelection: payload } : {};
 }
 
-/** The selection as the sent message keeps it: refs and what each is, for its chips. */
+/** The selection as the sent message keeps it: its items as they were (their chips, a resend), and the roles. */
 export function fileSelectionExtras(sideFile: SideFileState | null | undefined, resent: ResentMessage | null = null): Record<string, unknown> {
     const selection = selectionOf(sideFile, resent);
     const payload = selectionPayload(selection);
     if (!payload || !selection) return {};
     const roles = Object.fromEntries(selection.items.map((i) => [i.ref, i.role]));
-    return { fileSelection: { ...payload, roles } };
+    const selected = selection.items.map(({ box: _box, ...kept }) => kept);
+    return { fileSelection: { ...payload, roles, selected } };
 }
 
 /** The newest file card's name and version, as one comparable string ('' when there is none). */

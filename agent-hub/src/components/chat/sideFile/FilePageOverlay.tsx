@@ -1,21 +1,29 @@
-// The selection layer over one page of the file panel. Every box comes from the hit map (fractions
-// of the page), scaled by percentages to the page as drawn, so nothing here measures the PDF.
+// The selection layer over one page of a presentation in the file panel. Every box comes from the
+// hit map (fractions of the page), scaled by percentages to the page as drawn, so nothing here
+// measures the PDF.
 //
-// Hover: a thin outline. Click: that object (empty slide space: the slide). Shift / Ctrl / Cmd +
-// click: add or remove it. Drag on empty space: what is wholly inside the rectangle. The floating
-// "Ask for a change" sits next to the last selected object on its page.
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { Sparkles } from 'lucide-react';
+// Hover: a dashed outline of the topmost, smallest object under the pointer. Click: that object
+// (empty slide space: the slide). Shift / Ctrl / Cmd + click: add or remove it. Drag on empty space:
+// what is wholly inside the rectangle. Keyboard (the page is a Tab stop): the arrow keys move to the
+// next or previous object (Shift adds it), Enter asks for a change; Escape is the panel's. The
+// floating "Ask for a change" sits outside the selection on the page that holds the last item.
+import { useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import {
-    clickSelect, itemOf, objectAt, objectsInRect, rectBetween, rectSelect,
+    clickSelect, drawOrder, itemOf, objectAt, objectsInRect, rectBetween, rectSelect,
     type Box, type HitObject, type HitPage, type SelectedItem,
 } from './fileSelection';
+import { stepObject } from './overlayGeometry';
+import { AskButton, Outline, boxStyle } from './overlayParts';
 
 const DRAG_START = 0.01;
+const FORWARD = new Set(['ArrowRight', 'ArrowDown']);
+const BACKWARD = new Set(['ArrowLeft', 'ArrowUp']);
 
 interface FilePageOverlayProps {
     page: HitPage | null;
+    /** The page as drawn, in CSS px (places "Ask for a change"). */
+    pagePx: { w: number; h: number };
     /** Clicks select (the latest version of a selectable file); false: a quiet layer. */
     selectable: boolean;
     selected: readonly SelectedItem[];
@@ -27,11 +35,6 @@ interface FilePageOverlayProps {
     onAsk: () => void;
 }
 
-const pct = (v: number) => `${(v * 100).toFixed(3)}%`;
-const boxStyle = (b: Box) => ({ left: pct(b[0]), top: pct(b[1]), width: pct(b[2]), height: pct(b[3]) });
-/** Just under the object's box, kept on the page. */
-const askStyle = (b: Box) => ({ left: pct(Math.min(b[0], 0.75)), top: `calc(${pct(Math.min(b[1] + b[3], 0.92))} + 6px)` });
-
 function pointOf(e: ReactPointerEvent<HTMLElement>): { x: number; y: number } {
     const r = e.currentTarget.getBoundingClientRect();
     const w = r.width || 1;
@@ -41,28 +44,46 @@ function pointOf(e: ReactPointerEvent<HTMLElement>): { x: number; y: number } {
 
 const additiveOf = (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => e.shiftKey || e.ctrlKey || e.metaKey;
 
-function Outline({ o, kind }: { o: HitObject; kind: 'hover' | 'selected' | 'flash' }) {
-    const look = kind === 'selected'
-        ? 'border-2 border-[var(--accent-primary)]'
-        : kind === 'flash' ? 'border-2 border-[var(--success,#16a34a)]' : 'border border-dashed border-[var(--accent-primary)]/70';
-    // The style carries the hit map's box: positions are data, not a design choice.
-    return <div aria-hidden="true" className={`pointer-events-none absolute rounded-[2px] ${look}`} style={boxStyle(o.box)} data-outline={kind} data-ref={o.ref} />;
+/** The arrow keys and Enter on a page: move between objects, ask for a change. */
+function usePageKeys(page: HitPage | null, selected: readonly SelectedItem[], onSelect: (items: SelectedItem[]) => void, onAsk: () => void) {
+    return (e: KeyboardEvent<HTMLDivElement>) => {
+        if (!page) return;
+        if (e.key === 'Enter') {
+            if (!selected.length) return;
+            e.preventDefault();
+            onAsk();
+            return;
+        }
+        const forward = FORWARD.has(e.key);
+        if (!forward && !BACKWARD.has(e.key)) return;
+        e.preventDefault();
+        const here = [...selected].reverse().find((i) => page.objects.some((o) => o.ref === i.ref));
+        const next = stepObject(page.objects, here?.ref ?? null, forward);
+        if (!next) return;
+        const item = itemOf(page, next);
+        if (!e.shiftKey) onSelect([item]);
+        else if (!selected.some((i) => i.ref === item.ref)) onSelect(rectSelect(selected, [item], true));
+    };
 }
 
-export default function FilePageOverlay({ page, selectable, selected, flash, onSelect, askHere, onAsk }: FilePageOverlayProps) {
+export default function FilePageOverlay({ page, pagePx, selectable, selected, flash, onSelect, askHere, onAsk }: FilePageOverlayProps) {
     const { t } = useTranslation();
     const [hover, setHover] = useState<HitObject | null>(null);
     const [drag, setDrag] = useState<Box | null>(null);
     const start = useRef<{ x: number; y: number; onEmpty: boolean } | null>(null);
+    const onKeyDown = usePageKeys(page, selected, onSelect, onAsk);
     if (!page) return null;
     const refs = new Set(selected.map((i) => i.ref));
-    const objects = page.objects;
+    const objects = drawOrder(page.objects.filter((o) => o.kind !== 'background'));
+    const chosen = objects.filter((o) => refs.has(o.ref));
     const flashing = objects.filter((o) => flash.includes(o.ref));
-    const last = [...selected].reverse().find((i) => objects.some((o) => o.ref === i.ref));
-    const anchor = last ? objects.find((o) => o.ref === last.ref) : undefined;
+    const wholeSlide = page.objects.find((o) => o.kind === 'background' && refs.has(o.ref));
 
     const down = (e: ReactPointerEvent<HTMLDivElement>) => {
         if (!selectable || e.button !== 0) return;
+        // No native text selection from a Shift-click or a drag over the picture of the page.
+        e.preventDefault();
+        e.currentTarget.focus({ preventScroll: true });
         const p = pointOf(e);
         start.current = { ...p, onEmpty: objectAt(page, p.x, p.y)?.kind === 'background' };
         e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -93,30 +114,27 @@ export default function FilePageOverlay({ page, selectable, selected, flash, onS
 
     return (
         <div
-            className={`absolute inset-0 ${selectable ? 'cursor-pointer' : ''} touch-none`}
+            className={`absolute inset-0 select-none touch-none outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8] focus-visible:ring-offset-2 ${selectable ? 'cursor-pointer' : ''}`}
             onPointerDown={down}
             onPointerMove={move}
             onPointerUp={up}
             onPointerLeave={() => { if (!start.current) setHover(null); }}
+            onKeyDown={selectable ? onKeyDown : undefined}
+            tabIndex={selectable ? 0 : -1}
+            role={selectable ? 'group' : undefined}
+            aria-label={selectable ? t('chat_file_viewer.objects_label', 'Slide {slide}. Arrow keys pick an object, Enter asks for a change.', { slide: page.slide }) : undefined}
             data-file-overlay={page.slide}
         >
-            {hover && !refs.has(hover.ref) && <Outline o={hover} kind="hover" />}
-            {objects.filter((o) => refs.has(o.ref)).map((o) => <Outline key={o.ref} o={o} kind="selected" />)}
-            {flashing.map((o) => <Outline key={`f-${o.ref}`} o={o} kind="flash" />)}
-            {drag && <div aria-hidden="true" className="pointer-events-none absolute border border-[var(--accent-primary)] bg-[var(--accent-primary)]/10" style={boxStyle(drag)} />}
-            {askHere && anchor && (
-                <button
-                    type="button"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onPointerUp={(e) => e.stopPropagation()}
-                    onClick={onAsk}
-                    className="absolute z-10 inline-flex items-center gap-1 rounded-full bg-[var(--text-primary)] px-2.5 py-1 text-xs font-medium text-[var(--bg-primary)] shadow"
-                    style={askStyle(anchor.box)}
-                    data-testid="ask-for-change"
-                >
-                    <Sparkles className="h-3 w-3" aria-hidden="true" />
-                    {t('chat_file_viewer.ask_change', 'Ask for a change')}
-                </button>
+            {wholeSlide && <Outline box={[0, 0, 1, 1]} kind="selected" refName={wholeSlide.ref} />}
+            {objects.map((o) => {
+                if (refs.has(o.ref)) return <Outline key={o.ref} box={o.box} kind="selected" refName={o.ref} />;
+                if (hover?.ref === o.ref) return <Outline key={o.ref} box={o.box} kind="hover" refName={o.ref} />;
+                return null;
+            })}
+            {flashing.map((o) => <Outline key={`f-${o.ref}`} box={o.box} kind="flash" refName={o.ref} />)}
+            {drag && <div aria-hidden="true" className="pointer-events-none absolute border border-[#1d4ed8] bg-[#1d4ed8]/10 shadow-[0_0_0_1px_#ffffff]" style={boxStyle(drag)} />}
+            {askHere && (chosen.length > 0 || wholeSlide) && (
+                <AskButton selected={wholeSlide ? [[0, 0, 1, 1]] : chosen.map((o) => o.box)} page={pagePx} onAsk={onAsk} />
             )}
         </div>
     );

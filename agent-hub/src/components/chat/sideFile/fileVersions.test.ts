@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fileVersionsOf, isPreviewableName, isSelectableName, latestCardVersion, storageKeyOfUrl } from './fileVersions';
+import { fileVersionsOf, isPreviewableName, panelModeOf, latestCardVersion, storageKeyOfUrl } from './fileVersions';
 
 /** The versions of a file in a chat: the upload is version 1, every stored copy's card adds one. */
 const messages = [
@@ -27,8 +27,11 @@ describe('file versions', () => {
     it('knows what it can show and where selection works', () => {
         expect(isPreviewableName('a.PDF')).toBe(true);
         expect(isPreviewableName('a.png')).toBe(false);
-        expect(isSelectableName('a.pptx')).toBe(true);
-        expect(isSelectableName('a.docx')).toBe(false);
+        expect(panelModeOf('a.pptx')).toBe('objects');
+        expect(panelModeOf('a.DOCX')).toBe('words');
+        expect(panelModeOf('a.pdf')).toBe('pdf');
+        expect(panelModeOf('a.xlsm')).toBe('grid');
+        expect(panelModeOf('a.png')).toBeNull();
         expect(storageKeyOfUrl('/api/storage/file/users/u1/a%20b.pdf?x=1')).toBe('users/u1/a b.pdf');
         expect(storageKeyOfUrl('https://elsewhere/x')).toBe('');
     });

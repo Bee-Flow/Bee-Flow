@@ -14,15 +14,26 @@ export interface FileVersion {
 
 const STORAGE_FILE = '/api/storage/file/';
 const PREVIEW_ENDINGS = ['.pdf', '.pptx', '.pptm', '.docx', '.docm', '.xlsx', '.xlsm'];
-const SELECTABLE_ENDINGS = ['.pptx', '.pptm'];
 
 const endsWithAny = (name: string, endings: readonly string[]) => endings.some((e) => name.toLowerCase().endsWith(e));
 
 /** A PDF, Word, Excel or PowerPoint file: what the panel can show. */
 export const isPreviewableName = (name: unknown): name is string => typeof name === 'string' && endsWithAny(name, PREVIEW_ENDINGS);
 
-/** A file whose objects can be selected in the panel (a presentation, for now). */
-export const isSelectableName = (name: string): boolean => endsWithAny(name, SELECTABLE_ENDINGS);
+/**
+ * How the panel shows a file and what can be selected in it: a presentation's objects (pages and a
+ * hit map), a Word file's text or a PDF's text and areas (pages with their text layer), a
+ * workbook's cells (the panel's own grid). Null: the panel does not show it.
+ */
+export type PanelMode = 'objects' | 'words' | 'pdf' | 'grid';
+
+const MODES: ReadonlyArray<[string[], PanelMode]> = [
+    [['.pptx', '.pptm'], 'objects'], [['.docx', '.docm'], 'words'], [['.pdf'], 'pdf'], [['.xlsx', '.xlsm'], 'grid'],
+];
+
+export function panelModeOf(name: string): PanelMode | null {
+    return MODES.find(([endings]) => endsWithAny(name, endings))?.[1] ?? null;
+}
 
 /** The storage key behind a stored-file address (`/api/storage/file/<encoded key>`), or ''. */
 export function storageKeyOfUrl(url: unknown): string {

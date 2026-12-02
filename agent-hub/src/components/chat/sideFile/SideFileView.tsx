@@ -4,9 +4,10 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import type { OpenPdf } from '@/components/shared/pdf/usePdfDocument';
-import FilePages from './FilePages';
+import FilePages, { type PagesScroll } from './FilePages';
 import FileVersionBar from './FileVersionBar';
 import type { HitMap, SelectedItem } from './fileSelection';
+import type { PanelMode } from './fileVersions';
 
 export type PreviewView =
     | { status: 'loading' }
@@ -16,6 +17,13 @@ export type PreviewView =
 
 export interface SideFileViewProps {
     name: string;
+    /** How the file is shown and selected on (fileVersions.ts panelModeOf); 'objects' when not given. */
+    mode?: PanelMode;
+    /** A workbook's grid, shown instead of pages (it has its own loading states). */
+    grid?: ReactNode;
+    /** The place in the pages, kept across versions. */
+    scroll?: PagesScroll;
+    onPageCount?: (count: number) => void;
     versions: number[];
     shown: number | null;
     isLatest: boolean;
@@ -53,7 +61,7 @@ function Centered({ children }: { children: ReactNode }) {
 const button = 'rounded-lg border border-[var(--border-subtle)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-tertiary)]';
 
 /** "Preparing the preview…", and after ten seconds "Still preparing…". */
-function Preparing({ shownKey }: { shownKey: string | null }) {
+export function Preparing({ shownKey }: { shownKey: string | null }) {
     const { t } = useTranslation();
     const [slowFor, setSlowFor] = useState<string | null>(null);
     useEffect(() => {
@@ -69,7 +77,7 @@ function Preparing({ shownKey }: { shownKey: string | null }) {
     );
 }
 
-function NoPreview({ downloadUrl, name }: { downloadUrl: string | null; name: string }) {
+export function NoPreview({ downloadUrl, name }: { downloadUrl: string | null; name: string }) {
     const { t } = useTranslation();
     return (
         <Centered>
@@ -79,7 +87,7 @@ function NoPreview({ downloadUrl, name }: { downloadUrl: string | null; name: st
     );
 }
 
-function Failed({ onRetry }: { onRetry: () => void }) {
+export function Failed({ onRetry }: { onRetry: () => void }) {
     const { t } = useTranslation();
     return (
         <Centered>
@@ -122,6 +130,19 @@ function useSelectionKeys(selected: readonly SelectedItem[], onSelect: (items: S
     return ref;
 }
 
+/** The pages of the file, or what stands in for them while there are none. */
+function PanelPages(p: SideFileViewProps) {
+    const { preview, mode = 'objects', fullScreen = false } = p;
+    if (preview.status === 'loading') return <Preparing shownKey={p.shownKey} />;
+    if (preview.status === 'unavailable') return <NoPreview downloadUrl={p.downloadUrl} name={p.name} />;
+    if (preview.status === 'failed' || mode === 'grid') return <Failed onRetry={p.onRetry} />;
+    return (
+        <FilePages blob={preview.blob} openPdf={p.openPdf} mode={mode} map={p.map} selectable={p.selectable} selected={p.selected} flash={p.flash}
+            onSelect={p.onSelect} onAsk={() => p.onAsk()} floatingAsk={!fullScreen} failedView={<Failed onRetry={p.onRetry} />}
+            scroll={p.scroll} onPageCount={p.onPageCount} />
+    );
+}
+
 export default function SideFileView(p: SideFileViewProps) {
     const { t } = useTranslation();
     const { preview, selected, selectable, fullScreen = false } = p;
@@ -132,15 +153,10 @@ export default function SideFileView(p: SideFileViewProps) {
     return (
         <section className={`${frame} flex min-w-0 flex-col bg-[var(--bg-primary)] outline-none`} ref={keysRef} tabIndex={-1}
             aria-label={t('chat_file_viewer.panel_label', 'File preview')} data-testid="side-file-panel">
-            <FileVersionBar name={p.name} versions={p.versions} shown={p.shown} onStep={p.onStep} downloadUrl={p.downloadUrl} onClose={p.onClose} />
+            <FileVersionBar name={p.name} versions={p.versions} shown={p.shown} onStep={p.onStep} downloadUrl={p.downloadUrl} onClose={p.onClose}
+                stepping={preview.status !== 'unavailable' || !p.isLatest} />
             {!p.isLatest && p.shown !== null && <OlderBanner version={p.shown} onRestore={p.onRestore} restoring={p.restoring} failed={p.restoreFailed} />}
-            {preview.status === 'loading' && <Preparing shownKey={p.shownKey} />}
-            {preview.status === 'unavailable' && <NoPreview downloadUrl={p.downloadUrl} name={p.name} />}
-            {preview.status === 'failed' && <Failed onRetry={p.onRetry} />}
-            {preview.status === 'ready' && (
-                <FilePages blob={preview.blob} openPdf={p.openPdf} map={p.map} selectable={selectable} selected={selected} flash={p.flash}
-                    onSelect={select} onAsk={() => p.onAsk()} floatingAsk={!fullScreen} failedView={<Failed onRetry={p.onRetry} />} />
-            )}
+            {p.grid ?? <PanelPages {...p} onSelect={select} />}
             {fullScreen && selected.length > 0 && (
                 <div className="shrink-0 border-t border-[var(--border-subtle)] p-3">
                     <button type="button" onClick={() => p.onAsk()} className="w-full rounded-lg bg-[var(--text-primary)] py-2.5 text-sm font-medium text-[var(--bg-primary)]" data-testid="ask-for-change">

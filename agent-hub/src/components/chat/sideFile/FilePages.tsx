@@ -1,21 +1,39 @@
-// The pages of the file panel, one under the other, each with its selection layer. The PDF is drawn
-// by the shared pdf.js pages (components/shared/pdf); a page's height comes from the hit map's
-// aspect when there is one (no jump when it is drawn), else from the page itself.
-import { useCallback, useState, type ReactNode } from 'react';
+// The pages of the file panel, one under the other. The PDF is drawn by the shared pdf.js pages
+// (components/shared/pdf). A presentation's page gets its selection layer from the hit map (and its
+// height from the map's aspect, so nothing jumps when it is drawn); a Word file's or a PDF's page
+// gets its text layer, where the person selects text (TextPage).
+//
+// The place in the pages is kept per file across versions (`scroll`): a new version opens at the
+// same page and offset. When a change is outlined and none of its outlines is in view, the first is
+// scrolled into view first.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import ViewerPage from '@/components/shared/pdf/ViewerPage';
 import { useElementSize } from '@/components/shared/pdf/useElementSize';
 import { usePdfDocument, type OpenPdf } from '@/components/shared/pdf/usePdfDocument';
 import FilePageOverlay from './FilePageOverlay';
+import TextPage from './TextPage';
 import { pageOf, type HitMap, type SelectedItem } from './fileSelection';
 
 /** Height / width of a page before it says (a 16:9 slide). */
 const DEFAULT_ASPECT = 0.5625;
 const GUTTER = 48;
 
+/** How the pages are selected on: objects from a hit map, text of a Word file, text and areas of a PDF. */
+type PagesMode = 'objects' | 'words' | 'pdf';
+
+/** A place in the pages: the page (1-based) and how far below its top, in px. */
+export interface PagesPlace { page: number; offset: number }
+
+export interface PagesScroll {
+    get: () => PagesPlace | null;
+    set: (place: PagesPlace) => void;
+}
+
 interface FilePagesProps {
     blob: Blob;
     openPdf?: OpenPdf;
+    mode: PagesMode;
     map: HitMap | null;
     selectable: boolean;
     selected: readonly SelectedItem[];
@@ -26,11 +44,53 @@ interface FilePagesProps {
     floatingAsk: boolean;
     /** Shown instead when the PDF cannot be opened. */
     failedView: ReactNode;
+    scroll?: PagesScroll;
+    onPageCount?: (count: number) => void;
 }
 
-export default function FilePages({ blob, openPdf, map, selectable, selected, flash, onSelect, onAsk, floatingAsk, failedView }: FilePagesProps) {
+const slots = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('[data-page-slot]')];
+
+function placeOf(root: HTMLElement): PagesPlace | null {
+    let found: PagesPlace | null = null;
+    for (const el of slots(root)) {
+        if (el.offsetTop > root.scrollTop && found) break;
+        found = { page: Number(el.dataset.pageSlot), offset: Math.max(0, root.scrollTop - el.offsetTop) };
+    }
+    return found;
+}
+
+function inView(el: HTMLElement, root: HTMLElement): boolean {
+    const a = el.getBoundingClientRect();
+    const r = root.getBoundingClientRect();
+    return a.bottom > r.top && a.top < r.bottom;
+}
+
+/** Keep the place across versions; bring an outlined change into view before its moment starts. */
+function usePlace(root: HTMLElement | null, shown: object | null, scroll: PagesScroll | undefined, flash: readonly string[]) {
+    // The document the place was last restored for: a new version (a new document) is restored again.
+    const restored = useRef<object | null>(null);
+    const ready = !!shown;
+    useLayoutEffect(() => {
+        if (!root || !shown || restored.current === shown) return;
+        restored.current = shown;
+        const place = scroll?.get();
+        const slot = place ? root.querySelector<HTMLElement>(`[data-page-slot="${place.page}"]`) : null;
+        if (place && slot) root.scrollTo?.({ top: slot.offsetTop + place.offset });
+    }, [root, shown, scroll]);
+    const flashKey = flash.join(' ');
+    useLayoutEffect(() => {
+        if (!root || !ready || !flashKey) return;
+        const outlines = [...root.querySelectorAll<HTMLElement>('[data-outline="flash"]')];
+        if (!outlines.length || outlines.some((o) => inView(o, root))) return;
+        const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        outlines[0]?.scrollIntoView?.({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    }, [root, ready, flashKey]);
+    return () => { if (root && scroll) { const place = placeOf(root); if (place) scroll.set(place); } };
+}
+
+export default function FilePages(p: FilePagesProps) {
     const { t } = useTranslation();
-    const doc = usePdfDocument(blob, openPdf);
+    const doc = usePdfDocument(p.blob, p.openPdf);
     const [size, measure] = useElementSize();
     const [root, setRoot] = useState<HTMLDivElement | null>(null);
     const [aspects, setAspects] = useState<Record<number, number>>({});
@@ -38,46 +98,44 @@ export default function FilePages({ blob, openPdf, map, selectable, selected, fl
         setAspects((prev) => (prev[n] === aspect ? prev : { ...prev, [n]: aspect }));
     }, []);
     const ref = useCallback((el: HTMLDivElement | null) => { setRoot(el); measure(el); }, [measure]);
-
-    if (doc.status === 'error') return <>{failedView}</>;
     const width = Math.max(0, size.w - GUTTER);
     const count = doc.doc?.numPages ?? 0;
-    const lastSlide = selected.length ? (selected[selected.length - 1] as SelectedItem).slide : 0;
+    const onScroll = usePlace(root, width > 0 ? doc.doc : null, p.scroll, p.flash);
+    const reportCount = p.onPageCount;
+    useEffect(() => { if (count) reportCount?.(count); }, [count, reportCount]);
+
+    if (doc.status === 'error') return <>{p.failedView}</>;
+    const last = p.selected.length ? p.selected[p.selected.length - 1] as SelectedItem : null;
+    const page = (n: number) => {
+        const hit = p.mode === 'objects' ? pageOf(p.map, n) : null;
+        const height = Math.round(width * (hit ? 1 / hit.aspect : aspects[n] ?? DEFAULT_ASPECT));
+        const askHere = p.floatingAsk && !!last && (hit ? hit.slide === last.slide : last.slide === n);
+        const pdfDoc = doc.doc as NonNullable<typeof doc.doc>;
+        if (p.mode !== 'objects') {
+            return (
+                <TextPage doc={pdfDoc} pageNumber={n} width={width} height={height} root={root} onAspect={onAspect} pdf={p.mode === 'pdf'}
+                    selectable={p.selectable} selected={p.selected} onSelect={p.onSelect} askHere={askHere} onAsk={p.onAsk} />
+            );
+        }
+        return (
+            <ViewerPage doc={pdfDoc} pageNumber={n} width={width} height={height} rotation={0} textLayer={false} root={root} onAspect={onAspect}
+                onError={() => { /* one page that does not draw leaves the others */ }}
+                overlay={(
+                    <FilePageOverlay page={hit} pagePx={{ w: width, h: height }} selectable={p.selectable} selected={p.selected} flash={p.flash}
+                        onSelect={p.onSelect} askHere={askHere} onAsk={p.onAsk} />
+                )} />
+        );
+    };
     return (
-        <div ref={ref} className="flex-1 overflow-y-auto overflow-x-hidden px-6 py-5 custom-scrollbar bg-[var(--bg-secondary)]" data-testid="file-pages">
-            {doc.doc && width > 0 && Array.from({ length: count }, (_, i) => i + 1).map((n) => {
-                const page = pageOf(map, n);
-                const aspect = page ? 1 / page.aspect : aspects[n] ?? DEFAULT_ASPECT;
-                return (
-                    <div key={n} className="mb-5">
-                        <ViewerPage
-                            doc={doc.doc as NonNullable<typeof doc.doc>}
-                            pageNumber={n}
-                            width={width}
-                            height={Math.round(width * aspect)}
-                            rotation={0}
-                            textLayer={false}
-                            root={root}
-                            onAspect={onAspect}
-                            onError={() => { /* one page that does not draw leaves the others */ }}
-                            overlay={(
-                                <FilePageOverlay
-                                    page={page}
-                                    selectable={selectable}
-                                    selected={selected}
-                                    flash={flash}
-                                    onSelect={onSelect}
-                                    askHere={floatingAsk && !!page && page.slide === lastSlide}
-                                    onAsk={onAsk}
-                                />
-                            )}
-                        />
-                        <div className="mt-1 text-right text-[11px] text-[var(--text-tertiary)]">
-                            {t('chat_file_viewer.page_of', '{page} / {count}', { page: n, count })}
-                        </div>
+        <div ref={ref} onScroll={onScroll} className="relative flex-1 overflow-y-auto overflow-x-hidden px-6 py-5 custom-scrollbar bg-[var(--bg-secondary)]" data-testid="file-pages">
+            {doc.doc && width > 0 && Array.from({ length: count }, (_, i) => i + 1).map((n) => (
+                <div key={n} className="mb-5" data-page-slot={n}>
+                    {page(n)}
+                    <div className="mt-1 select-none text-right text-[11px] text-[var(--text-tertiary)]" aria-hidden="true">
+                        {t('chat_file_viewer.page_of', '{page} / {count}', { page: n, count })}
                     </div>
-                );
-            })}
+                </div>
+            ))}
         </div>
     );
 }

@@ -1,0 +1,53 @@
+// The grid of a workbook in the file panel, connected: it asks the server for the windows of rows
+// the screen needs (GET /api/file-previews?part=grid, a hundred rows each; the first window always,
+// it holds the frozen rows) and hands the cells to SheetGrid.
+import { useCallback, useState, type ReactNode } from 'react';
+import { GRID_WINDOW_ROWS, useFileGridWindows, type GridWindow } from '@/api/queries/filePreviews';
+import type { SelectedItem } from '../fileSelection';
+import SheetGrid from './SheetGrid';
+import { cellsByRow } from './gridLayout';
+
+interface SheetPanelProps {
+    fileKey: string;
+    /** The sheet on screen ('' : the first). */
+    sheet: string;
+    onSheet: (name: string) => void;
+    selected: readonly SelectedItem[];
+    flash: readonly string[];
+    selectable: boolean;
+    onSelect: (items: SelectedItem[]) => void;
+    onAsk: () => void;
+    floatingAsk: boolean;
+    loadingView: ReactNode;
+    unavailableView: ReactNode;
+    failedView: ReactNode;
+}
+
+/** The windows (numbered from 0) that hold rows `first`..`last`, and the first one. */
+export function windowsFor(first: number, last: number): number[] {
+    const from = Math.floor((Math.max(1, first) - 1) / GRID_WINDOW_ROWS);
+    const to = Math.floor((Math.max(first, last) - 1) / GRID_WINDOW_ROWS);
+    const out = new Set([0]);
+    for (let w = from; w <= to; w += 1) out.add(w);
+    return [...out];
+}
+
+export default function SheetPanel(p: SheetPanelProps) {
+    const [windows, setWindows] = useState<number[]>([0]);
+    const onRows = useCallback((first: number, last: number) => {
+        const want = windowsFor(first, last);
+        setWindows((prev) => (prev.join(',') === want.join(',') ? prev : want));
+    }, []);
+    const queries = useFileGridWindows(p.fileKey, p.sheet, windows);
+    const grids = queries.map((q) => (q.data?.kind === 'ready' ? q.data.grid : undefined));
+    const cells = cellsByRow(grids);
+    const head = queries[0];
+    if (head?.isError) return <>{p.failedView}</>;
+    if (head?.data?.kind === 'unavailable') return <>{p.unavailableView}</>;
+    const meta = grids[0] as GridWindow | undefined;
+    if (!meta) return <>{p.loadingView}</>;
+    return (
+        <SheetGrid meta={meta} cells={cells} selected={p.selected} flash={p.flash} selectable={p.selectable}
+            onSelect={p.onSelect} onAsk={p.onAsk} onRows={onRows} onSheet={p.onSheet} floatingAsk={p.floatingAsk} />
+    );
+}

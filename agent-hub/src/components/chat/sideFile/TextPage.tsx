@@ -1,0 +1,125 @@
+// One page of a Word file or a PDF in the file panel, with the PDF's text layer: the person selects
+// text (or clicks a line) to point at it, and on a PDF drags an area on the page outside the text.
+// Shift / Ctrl / Cmd adds to what is selected. The page is a Tab stop: Enter asks for a change.
+// What is selected stays outlined on the page (the browser's own highlight goes once the composer
+// takes the cursor), and "Ask for a change" sits outside it.
+import { useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import useTranslation from '@/hooks/useTranslation';
+import ViewerPage from '@/components/shared/pdf/ViewerPage';
+import type { PdfDocHandle } from '@/components/shared/pdf/pdfTypes';
+import type { Box } from '@/api/queries/filePreviews';
+import { rectBetween, type SelectedItem } from './fileSelection';
+import { AskButton, Outline, boxStyle } from './overlayParts';
+import { addTextItem, areaItem, quoteOfLine, quoteOfSelection } from './textSelection';
+
+const DRAG_START = 0.01;
+
+export interface TextPageProps {
+    doc: PdfDocHandle;
+    pageNumber: number;
+    width: number;
+    height: number;
+    root: HTMLElement | null;
+    onAspect: (pageNumber: number, aspect: number) => void;
+    /** A PDF: areas can be dragged and chips name the page. */
+    pdf: boolean;
+    selectable: boolean;
+    selected: readonly SelectedItem[];
+    onSelect: (items: SelectedItem[]) => void;
+    askHere: boolean;
+    onAsk: () => void;
+}
+
+const additiveOf = (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => e.shiftKey || e.ctrlKey || e.metaKey;
+const onTextSpan = (target: EventTarget | null) => target instanceof Element && !!target.closest('[data-pdf-text-layer] span');
+
+function pointIn(e: ReactPointerEvent<HTMLElement>): { x: number; y: number } {
+    const r = e.currentTarget.getBoundingClientRect();
+    return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / (r.width || 1))), y: Math.min(1, Math.max(0, (e.clientY - r.top) / (r.height || 1))) };
+}
+
+function TextPageOverlay({ page, selected, drag, askHere, onAsk, pagePx }: {
+    page: number; selected: readonly SelectedItem[]; drag: Box | null; askHere: boolean; onAsk: () => void; pagePx: { w: number; h: number };
+}) {
+    const here = selected.filter((i) => i.slide === page);
+    const boxes = here.map((i) => i.box).filter((b): b is Box => !!b);
+    return (
+        <div className="pointer-events-none absolute inset-0" data-text-overlay={page}>
+            {here.map((i) => (i.box ? <Outline key={i.ref} box={i.box} kind={i.role === 'area' ? 'selected' : 'quote'} refName={i.ref} /> : null))}
+            {drag && <div aria-hidden="true" className="absolute border border-[#1d4ed8] bg-[#1d4ed8]/10 shadow-[0_0_0_1px_#ffffff]" style={boxStyle(drag)} />}
+            {askHere && here.length > 0 && <AskButton selected={boxes.length ? boxes : [[0, 0, 1, 0]]} page={pagePx} onAsk={onAsk} />}
+        </div>
+    );
+}
+
+export default function TextPage(p: TextPageProps) {
+    const { t } = useTranslation();
+    const [drag, setDrag] = useState<Box | null>(null);
+    const start = useRef<{ x: number; y: number; area: boolean } | null>(null);
+
+    const down = (e: ReactPointerEvent<HTMLDivElement>) => {
+        if (!p.selectable || e.button !== 0) return;
+        const area = p.pdf && !onTextSpan(e.target);
+        // Dragging an area must not also select text; on the text itself the browser selects as usual.
+        if (area) {
+            e.preventDefault();
+            e.currentTarget.focus({ preventScroll: true });
+        }
+        start.current = { ...pointIn(e), area };
+    };
+    const move = (e: ReactPointerEvent<HTMLDivElement>) => {
+        const s = start.current;
+        if (!s?.area) return;
+        const q = pointIn(e);
+        if (Math.abs(q.x - s.x) > DRAG_START || Math.abs(q.y - s.y) > DRAG_START) setDrag(rectBetween(s, q));
+    };
+    const up = (e: ReactPointerEvent<HTMLDivElement>) => {
+        const s = start.current;
+        start.current = null;
+        if (!p.selectable || !s) return;
+        const additive = additiveOf(e);
+        if (drag) {
+            const item = areaItem(p.pageNumber, drag);
+            setDrag(null);
+            if (item) p.onSelect(addTextItem(p.selected, item, additive));
+            return;
+        }
+        const selection = typeof window !== 'undefined' ? window.getSelection() : null;
+        const item = quoteOfSelection(selection, p.pdf) ?? (s.area ? null : quoteOfLine(e.target, p.pdf));
+        if (!item) return;
+        selection?.removeAllRanges();
+        p.onSelect(addTextItem(p.selected, item, additive));
+    };
+    const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+        if (e.key === 'Enter' && p.selected.length) { e.preventDefault(); p.onAsk(); }
+    };
+    const label = p.pdf
+        ? t('chat_file_viewer.text_area_label', 'Page {page}. Select text or drag an area to ask for a change.', { page: p.pageNumber })
+        : t('chat_file_viewer.text_label', 'Page {page}. Select text to ask for a change.', { page: p.pageNumber });
+    return (
+        <div
+            className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8] focus-visible:ring-offset-2"
+            onPointerDown={down}
+            onPointerMove={move}
+            onPointerUp={up}
+            onKeyDown={onKeyDown}
+            tabIndex={p.selectable ? 0 : -1}
+            role={p.selectable ? 'group' : undefined}
+            aria-label={p.selectable ? label : undefined}
+            data-text-page={p.pageNumber}
+        >
+            <ViewerPage
+                doc={p.doc}
+                pageNumber={p.pageNumber}
+                width={p.width}
+                height={p.height}
+                rotation={0}
+                textLayer
+                root={p.root}
+                onAspect={p.onAspect}
+                onError={() => { /* one page that does not draw leaves the others */ }}
+                overlay={<TextPageOverlay page={p.pageNumber} selected={p.selected} drag={drag} askHere={p.askHere} onAsk={p.onAsk} pagePx={{ w: p.width, h: p.height }} />}
+            />
+        </div>
+    );
+}

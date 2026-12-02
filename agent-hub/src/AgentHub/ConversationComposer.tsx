@@ -6,7 +6,7 @@
 import { useEffect, useEffectEvent, type RefObject } from 'react';
 import InputArea from '../components/chat/InputArea';
 import SelectionChips from '../components/chat/SelectionChips';
-import { selectionChips } from '../components/chat/sideFile/fileSelection';
+import { selectionChips } from '../components/chat/sideFile/selectionChips';
 import { COMPOSER_FOCUS_EVENT } from '../components/chat/sideFile/sideFileEvents';
 import { useTranslation } from '../hooks/useTranslation';
 import type { InputAreaProps, ComposerHandle } from '../components/chat/InputArea/index.types';
@@ -29,8 +29,9 @@ export default function ConversationComposer({
 }: ConversationComposerProps) {
     const { t } = useTranslation();
     const fileItems = sideFile?.selection?.items ?? [];
+    // A chip stands for one or more refs; a ref may hold spaces (a sheet name, a quote), never a line break.
     const fileChips = selectionChips(fileItems, t).map((chip) => ({
-        id: chip.refs.join(' '), label: chip.label, removeLabel: t('chat_file_viewer.chip_remove', 'Remove {label}', { label: chip.label }),
+        id: chip.refs.join('\n'), label: chip.label, removeLabel: t('chat_file_viewer.chip_remove', 'Remove {label}', { label: chip.label }),
     }));
     const input = composerProps.input;
     const seed = useEffectEvent((typed: string) => composerRef.current?.seed(`${input ?? ''}${typed}`));
@@ -48,7 +49,7 @@ export default function ConversationComposer({
     return (
         <>
             <SelectionChips chips={webpageChip} onRemove={clearWebpageSelection} className="mx-4 mb-2" />
-            <SelectionChips chips={fileChips} onRemove={(id) => sideFile?.removeRefs(id.split(' '))} className="mx-4 mb-2" />
+            <SelectionChips chips={fileChips} onRemove={(id) => sideFile?.removeRefs(id.split('\n'))} className="mx-4 mb-2" />
             <InputArea
                 {...composerProps}
                 placeholder={fileChips.length ? t('chat_file_viewer.placeholder', 'What should change?') : composerProps.placeholder}

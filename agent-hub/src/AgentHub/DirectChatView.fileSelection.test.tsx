@@ -39,6 +39,17 @@ describe('DirectChatView: a selection in the file beside the chat', () => {
         expect(state.removeRefs).toHaveBeenCalledWith(['s4/bg']);
     });
 
+    it('a chip of cells on a sheet whose name has a space, or of a quote, is removed by its whole ref', async () => {
+        const state = sideFile([{ ref: "'Q1 2026'!B2:D9", slide: 0, role: 'cells' }, { ref: 'page:2/quote:Payment within 30 days', slide: 2, role: 'quote', quote: 'Payment within 30 days' }]);
+        renderView({ sideFile: state });
+        expect(screen.getByText('Q1 2026 · B2:D9')).toBeInTheDocument();
+        const user = userEvent.setup();
+        await user.click(screen.getByRole('button', { name: 'Remove Q1 2026 · B2:D9' }));
+        expect(state.removeRefs).toHaveBeenLastCalledWith(["'Q1 2026'!B2:D9"]);
+        await user.click(screen.getByRole('button', { name: 'Remove “Payment within 30…”' }));
+        expect(state.removeRefs).toHaveBeenLastCalledWith(['page:2/quote:Payment within 30 days']);
+    });
+
     it('collapses more than three into one chip', () => {
         renderView({ sideFile: sideFile([item('s2/2', 2), item('s3/2', 3), item('s3/4', 3, 'picture'), item('s4/2', 4)]) });
         expect(screen.getByText('4 items on slides 2–4')).toBeInTheDocument();
