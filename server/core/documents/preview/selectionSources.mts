@@ -29,12 +29,6 @@ export interface SelectionJobs {
     runJob: RunSelectionJob;
 }
 
-/** Whether the OOXML worker of this build runs a job of this name. */
-export function hasOoxmlJob(name: string): boolean {
-    const worker = nodeRequire('../ooxml/worker.mts') as typeof import('../ooxml/worker.mts');
-    return Object.hasOwn(worker.OOXML_HANDLERS, name);
-}
-
 export function defaultSelectionJobs(): SelectionJobs {
     const worker = nodeRequire('../ooxml/worker.mts') as typeof import('../ooxml/worker.mts');
     return { runJob: (request) => worker.runOoxmlJob(request) };

@@ -15,8 +15,7 @@
  *   GET  /?file=<storage key>&part=grid&sheet=<name>&rowsFrom=<n>&rowsTo=<n>
  *        200 a window of rows of a workbook's sheet for the panel's own grid
  *            (core/documents/preview/gridSource.mts; the first sheet without `sheet`; at most
- *            FILE_PREVIEW_GRID_MAX_ROWS rows per window)
- *        503 { code: 'grid_unavailable' }  this build cannot read a workbook into a grid
+ *            OFFICE_GRID_MAX_ROWS rows per window, ooxml/limits.mts)
  *        422 { code: 'grid_unreadable' }   the sheet is not there or the workbook cannot be read
  *        415 { code: 'preview_unsupported' }  not a workbook
  *   POST /restore { file, conversationId }
@@ -31,14 +30,12 @@
 import { createRequire } from 'node:module';
 import type { Request, RequestHandler, Response, Router } from 'express';
 import { OfficeFileUnavailable, readOwnFile, type OfficeStorage } from '../core/documents/officeFileVersions.mts';
-import { officeEditLimits } from '../core/documents/ooxml/limits.mts';
-import { gridWindowOf, GRID_FORMATS, type GridJobs } from '../core/documents/preview/gridSource.mts';
+import { officeEditLimits, officeGridMaxRows } from '../core/documents/ooxml/limits.mts';
+import { gridWindowOf, GRID_FORMATS } from '../core/documents/preview/gridSource.mts';
 import {
     defaultOfficeRenderer, hitMapOf, pdfPreviewOf, previewFormatOf, retryAfterMs, type OfficeRenderer, type RunHitMapJob,
 } from '../core/documents/preview/previewSource.mts';
-import { hasOoxmlJob } from '../core/documents/preview/selectionSources.mts';
 import { paragraphRefsOf, wordParagraphsOf } from '../core/documents/preview/wordParagraphs.mts';
-import { envInt } from '../utils/envNumber.mts';
 import { restoreFileVersion, type RestoreDeps } from '../usecases/files/restoreFileVersion.mts';
 import { ownStorageKey } from './studioDocuments/chatFile.mts';
 
@@ -62,8 +59,6 @@ export interface FilePreviewDeps {
     storage: OfficeStorage;
     renderer: OfficeRenderer;
     runJob: RunHitMapJob;
-    /** Whether this build's worker runs a job of that name (the grid's seam). */
-    hasJob: GridJobs['hasJob'];
     limits: { maxFileBytes: number; maxVersions: number };
     /** The conversation reads and writes of a restore, for this request (its encryption key). */
     conversations: (req: Request) => Pick<RestoreDeps, 'readMessages' | 'appendRow'>;
@@ -79,8 +74,6 @@ const PreviewQuery = queryOf({
     refs: worded('refs is a comma-separated list of paragraph refs such as p:1A2B3C4D.').max(4000, 'refs is a comma-separated list of paragraph refs such as p:1A2B3C4D.').optional(),
 }, 'A file preview');
 
-/** Rows in one window of the grid; 0 = no limit. */
-const gridMaxRows = () => envInt('FILE_PREVIEW_GRID_MAX_ROWS', 500, { min: 0 });
 const GRID_FIRST_WINDOW = 100;
 const RestoreBody = bodyOf({
     file: worded(KEY_TEXT).min(1, KEY_TEXT).max(1024, KEY_TEXT),
@@ -118,7 +111,6 @@ function defaults(): FilePreviewDeps {
         storage: nodeRequire('../stores/storageStore.js') as OfficeStorage,
         renderer: defaultOfficeRenderer(),
         runJob: (request) => worker.runOoxmlJob(request),
-        hasJob: hasOoxmlJob,
         limits: { maxFileBytes: limits.maxFileBytes, maxVersions: limits.maxVersions },
         conversations: realConversations,
     };
@@ -153,8 +145,8 @@ type PreviewQueryShape = { file: string; part: 'pdf' | 'map' | 'grid'; sheet?: s
 
 const WORD_FORMATS = new Set(['docx', 'docm']);
 
-/** The rows a grid window asks for, kept to FILE_PREVIEW_GRID_MAX_ROWS. */
-export function gridRows(query: Pick<PreviewQueryShape, 'rowsFrom' | 'rowsTo'>, max = gridMaxRows()): { rowsFrom: number; rowsTo: number } {
+/** The rows a grid window asks for, kept to OFFICE_GRID_MAX_ROWS (0 = no limit). */
+export function gridRows(query: Pick<PreviewQueryShape, 'rowsFrom' | 'rowsTo'>, max = officeGridMaxRows()): { rowsFrom: number; rowsTo: number } {
     const rowsFrom = query.rowsFrom ?? 1;
     const asked = Math.max(rowsFrom, query.rowsTo ?? rowsFrom + GRID_FIRST_WINDOW - 1);
     return { rowsFrom, rowsTo: max > 0 ? Math.min(asked, rowsFrom + max - 1) : asked };
@@ -164,7 +156,6 @@ async function sendGrid(res: Response, file: { storageKey: string; userId: strin
     const { format } = file;
     if (!GRID_FORMATS.has(format)) throw new HttpError(415, 'preview_unsupported', 'Only a workbook is shown as a grid.');
     const answer = await gridWindowOf({ bytes: await bytesOf(file.storageKey, file.userId, deps), format, sheet: query.sheet ?? null, ...gridRows(query) }, deps);
-    if (answer.status === 'unavailable') return void res.status(503).json({ code: 'grid_unavailable', error: 'This workbook cannot be shown as a grid here.' });
     if (answer.status === 'failed') throw new HttpError(422, 'grid_unreadable', answer.message);
     res.setHeader('Cache-Control', 'private, no-store');
     res.json(answer.grid);

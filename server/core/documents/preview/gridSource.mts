@@ -3,7 +3,7 @@
  * grid, sent a window of rows at a time. Pure apart from the job runner it is given.
  *
  *   gridWindowOf({ bytes, format, sheet?, rowsFrom, rowsTo }, jobs)
- *       { status: 'ready', grid } | { status: 'unavailable' } | { status: 'failed', message }
+ *       { status: 'ready', grid } | { status: 'failed', message }
  *
  * The grid on the wire (what the client draws, agent-hub api/queries/filePreviews.ts):
  *   {
@@ -21,11 +21,11 @@
  * `text` is the cell as a person reads it (number format applied); colours are "#RRGGBB"; `style`
  * indexes `styles`, which holds each look once.
  *
- * GRID SEAM: the 'xlsx.grid' worker job reads the window (args { sheet?, rowsFrom, rowsTo } →
- * { sheets, sheet: { name, rows, cols, defaultColWidth, colWidths, frozen: { rows, cols }, merges:
- * [{ ref }], window: { rowsFrom, rowsTo }, cells: [{ r, c, text, bold?, … align?, vAlign? }] } | null,
- * note?, error? }). When this build's worker has no such job the answer is `unavailable` and the
- * panel says it has no preview. `gridOfJob` is the one place that reads the job's result.
+ * The 'xlsx.grid' worker job (core/documents/ooxml/xlsx/gridView.mts) reads the window (args
+ * { sheet?, rowsFrom, rowsTo } → { sheets, sheet: { name, rows, cols, defaultColWidth, colWidths,
+ * frozen: { rows, cols }, merges: [{ ref }], window: { rowsFrom, rowsTo }, cells: [{ r, c, text,
+ * bold?, … align?, vAlign? }] } | null, note?, error? }); it keeps a window to OFFICE_GRID_MAX_ROWS
+ * rows. `gridOfJob` is the one place that reads the job's result.
  */
 
 export interface GridStyle {
@@ -53,11 +53,10 @@ export interface GridWindow {
     rows: Array<{ row: number; cells: Array<{ column: number; text: string; style?: number }> }>;
 }
 
-export type GridAnswer = { status: 'ready'; grid: GridWindow } | { status: 'unavailable' } | { status: 'failed'; message: string };
+export type GridAnswer = { status: 'ready'; grid: GridWindow } | { status: 'failed'; message: string };
 
 export interface GridJobs {
     runJob: (request: { handler: string; buffer: Buffer; args?: unknown }) => Promise<{ result: unknown }>;
-    hasJob: (name: string) => boolean;
 }
 
 export const GRID_JOB = 'xlsx.grid';
@@ -133,7 +132,7 @@ export async function gridWindowOf(
     input: { bytes: Buffer; format: string; sheet?: string | null; rowsFrom: number; rowsTo: number },
     jobs: GridJobs,
 ): Promise<GridAnswer> {
-    if (!GRID_FORMATS.has(input.format) || !jobs.hasJob(GRID_JOB)) return { status: 'unavailable' };
+    if (!GRID_FORMATS.has(input.format)) return { status: 'failed', message: 'Only a workbook is shown as a grid.' };
     const args = { ...(input.sheet ? { sheet: input.sheet } : {}), rowsFrom: input.rowsFrom, rowsTo: input.rowsTo };
     const { result } = await jobs.runJob({ handler: GRID_JOB, buffer: input.bytes, args });
     const r = obj(result);
