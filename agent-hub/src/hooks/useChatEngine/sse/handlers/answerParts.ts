@@ -74,9 +74,13 @@ export const answerPartHandlers: SseHandlerMap = {
         const { activeIdRef } = ids;
         // A file a tool built (a deck): the card under the reply — shown
         // whether or not the model remembers to write the link.
+        // A file built again in the same turn (`replaces`: the earlier card's
+        // address) takes that card's place: one file, the one that counts.
         if (data && (data.url || data.webUrl)) {
+            const { replaces, ...file } = data as typeof data & { replaces?: string };
+            const kept = (f: unknown) => !replaces || (f as { url?: string }).url !== replaces;
             setMessages(prev => prev.map(m =>
-                m.id === activeIdRef.current ? { ...m, files: [...(m.files || []), data] } : m
+                m.id === activeIdRef.current ? { ...m, files: [...(m.files || []).filter(kept), file] } : m
             ));
         }
     },

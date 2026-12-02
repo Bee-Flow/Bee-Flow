@@ -171,3 +171,34 @@ test('the PDF deck: 16:9 pages that clip, a number and the footer line (else the
     assert.match(sections[2], /color:var\(--deck-accent-on-slide\)/, 'the section title is not painted in the accent on an accent slide');
     assert.strictEqual(theme.accentOnSlide, theme.text);
 });
+
+test('a slide of words only is set in the size its text leaves room for; a full one keeps the document size', () => {
+    const { normalizeDeck } = require('../deckModel');
+    const few = ['Less travel between home and the office.', 'More say over the working day.', 'A quiet place helps to concentrate.'];
+    const many = Array.from({ length: 10 }, (_, i) => `Point ${i + 1} of a slide that is really a page of text and not a slide.`);
+    const deck = normalizeDeck({ title: 'D', slides: [{ title: 'Few', bullets: few }, { title: 'More', bullets: [...few, ...few, 'One more.'] }, { title: 'Many', bullets: many }, { title: 'Table', bullets: ['a'], table: { columns: ['x'], rows: [[1]] } }] });
+    const html = _test.deckToSlidesHtml(deck, { theme: null });
+    const bodies = html.split('<div class="slide-body">').slice(1);
+    assert.match(bodies[0], /^<div class="deck-text deck-text-large"><ul><li>Less travel/);
+    assert.match(bodies[1], /^<div class="deck-text deck-text-medium">/);
+    assert.doesNotMatch(bodies[2], /deck-text/);
+    assert.doesNotMatch(bodies[3], /deck-text/, 'a slide with a table keeps its own layout');
+    assert.match(html, /\.deck-text-large \{ font-size: 20pt;/);
+});
+
+test('a template with a logo in the corner: the title starts beside it and the body below it, in the file and on the page', () => {
+    const { resolveDeckTheme, templateBodyInset, templateTitleInset } = require('../deckThemeOptions');
+    const px = 'data:image/png;base64,iVBORw0KGgo=';
+    const template = { name: 'T', background: '#0082C9', text: '#FFFFFF', accent: '#FFFFFF', fonts: { title: '', body: '' }, cover: { image: px, overlays: [] }, content: { image: px, overlays: [{ image: px, x: 0.05, y: 0.04, w: 0.09, h: 0.3 }, { image: px, x: 0.8, y: 0.9, w: 0.1, h: 0.05 }] } };
+    assert.ok(Math.abs(templateTitleInset(template) - 0.14) < 1e-9);
+    assert.ok(Math.abs(templateBodyInset(template) - 0.34) < 1e-9, 'the lowest edge of the corner logo; the footer picture does not count');
+    assert.strictEqual(templateBodyInset(null), 0);
+    const theme = resolveDeckTheme(null, { template });
+    assert.ok(Math.abs(theme.bodyInset - 0.34) < 1e-9);
+    const { bodyTop, deckTheme } = require('../office/officegenPptxBase');
+    assert.ok(Math.abs(bodyTop(deckTheme(theme)) - (0.34 * 5.625 + 0.12)) < 1e-9, 'below the logo, not at the usual 1.35 inch');
+    assert.strictEqual(bodyTop(deckTheme(resolveDeckTheme(null, {}))), 1.1, 'without a template: under the band, as before');
+    const { normalizeDeck } = require('../deckModel');
+    const html = _test.deckToSlidesHtml(normalizeDeck({ title: 'D', slides: [{ title: 'One', bullets: ['a'] }] }), { theme });
+    assert.match(html, /\.band \{ min-height: 56\.8mm; \}/);
+});

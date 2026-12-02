@@ -24,7 +24,7 @@ describe('ChatActivity', () => {
         render(<ChatActivity msg={{ toolHistory: [done('agent_search', { query: 'vat rate 2026' }), done('file_read', { path: '/Invoices/Q3.pdf' })] }} />);
         const rows = screen.getAllByTestId('chat-activity-row');
         expect(rows).toHaveLength(2);
-        expect(screen.getByText('Agent Search')).toBeTruthy();
+        expect(screen.getByText('Searched the internet')).toBeTruthy();
         // On the row's line, and again behind its chevron as what was asked.
         expect(within(rows[0].querySelector('summary')!).getByText('vat rate 2026')).toBeTruthy();
         expect(within(rows[1].querySelector('summary')!).getByText('/Invoices/Q3.pdf')).toBeTruthy();

@@ -25,6 +25,15 @@ test('well-known public companies are not treated as personal data', () => {
     }
 });
 
+test('a country, a public body or a news outlet read as an organisation is not personal data; a person of that name still is', () => {
+    const m = buildAllowMatcher({});
+    for (const name of ['Nederland', 'the Netherlands', 'Verenigde Staten', 'Europese Unie', 'Rijksoverheid', 'Tweede Kamer', 'NOS', 'Reuters']) {
+        assert.strictEqual(m.isAllowed(name, 'Organization'), true, name);
+    }
+    assert.strictEqual(m.isAllowed('Nederland', 'Person'), false);
+    assert.strictEqual(m.isAllowed('Nederland Advies BV', 'Organization'), false, 'exact, never a part of another name');
+});
+
 test('spelling variants of a public company still match', () => {
     const m = buildAllowMatcher({});
     for (const variant of ['coca cola', 'CocaCola', 'COCA-COLA', ' Coca-Cola ']) {
