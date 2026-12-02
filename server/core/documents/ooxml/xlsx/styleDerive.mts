@@ -23,6 +23,10 @@ export interface FormatSpec {
     italic?: boolean;
     underline?: boolean;
     fontColor?: string;
+    /** A font name ("Arial"); the cell then shows this font instead of the theme font. */
+    fontName?: string;
+    /** Points, 1 to 409. */
+    fontSize?: number;
     /** A colour, or "none" for no fill. */
     fill?: string;
     numberFormat?: string;
@@ -62,7 +66,15 @@ function borderProblem(border: FormatSpec['border']): string | null {
     return ok ? colorProblem('border colour', border.color) : 'Border sides must be "all", "outline" or a list of left, right, top and bottom.';
 }
 
+function fontProblem(spec: FormatSpec): string | null {
+    if (spec.fontName !== undefined && (typeof spec.fontName !== 'string' || !spec.fontName.trim() || spec.fontName.length > 31)) return 'A font name must be a name such as Arial, at most 31 characters.';
+    if (spec.fontSize !== undefined && (typeof spec.fontSize !== 'number' || !Number.isFinite(spec.fontSize) || spec.fontSize < 1 || spec.fontSize > 409)) return 'A font size must be a number of points from 1 to 409.';
+    return null;
+}
+
 export function validateFormat(spec: FormatSpec): string | null {
+    const font = fontProblem(spec);
+    if (font) return font;
     if (spec.horizontal !== undefined && !HORIZONTAL.includes(spec.horizontal)) return `Horizontal alignment must be one of: ${HORIZONTAL.join(', ')}.`;
     if (spec.vertical !== undefined && !VERTICAL.includes(spec.vertical)) return `Vertical alignment must be one of: ${VERTICAL.join(', ')}.`;
     if (spec.numberFormat !== undefined && (typeof spec.numberFormat !== 'string' || !spec.numberFormat.trim())) return 'A number format must be a format code such as 0.00 or dd-mm-yyyy.';
@@ -103,6 +115,15 @@ function deriveFont(book: StylesBook, fontId: number, spec: FormatSpec): number 
     if (spec.fontColor !== undefined) {
         drop.add('color');
         add.push({ local: 'color', xml: `<${p}color rgb="${argbOf(spec.fontColor)}"/>` });
+    }
+    if (spec.fontSize !== undefined) {
+        drop.add('sz');
+        add.push({ local: 'sz', xml: `<${p}sz val="${Math.round(spec.fontSize * 2) / 2}"/>` });
+    }
+    if (spec.fontName !== undefined) {
+        // A theme font (scheme) wins over the name in Excel, and the family belongs to the old font.
+        for (const local of ['name', 'family', 'charset', 'scheme']) drop.add(local);
+        add.push({ local: 'name', xml: `<${p}name val="${escapeAttribute(spec.fontName.trim())}"/>` });
     }
     const attrs = base ? source.slice(base.openTag.start + 1 + base.name.length, base.selfClosing ? base.openTag.end - 2 : base.openTag.end - 1) : '';
     return book.ensure('font', `<${p}font${attrs}>${rebuiltChildren(source, base, drop, add, FONT_ORDER)}</${p}font>`);
@@ -149,7 +170,8 @@ function xfAttributes(book: StylesBook, base: XmlElement | null, spec: FormatSpe
         attrs.set(name, String(value));
         attrs.set(apply, '1');
     };
-    if (spec.bold !== undefined || spec.italic !== undefined || spec.underline !== undefined || spec.fontColor !== undefined) set('fontId', 'applyFont', deriveFont(book, id('fontId'), spec));
+    const font = spec.bold !== undefined || spec.italic !== undefined || spec.underline !== undefined || spec.fontColor !== undefined || spec.fontName !== undefined || spec.fontSize !== undefined;
+    if (font) set('fontId', 'applyFont', deriveFont(book, id('fontId'), spec));
     if (spec.fill !== undefined) set('fillId', 'applyFill', book.ensure('fill', fillXml(book.prefix, spec.fill)));
     if (spec.numberFormat !== undefined) set('numFmtId', 'applyNumberFormat', book.ensureNumFmt(spec.numberFormat));
     if (spec.border && sides.length) set('borderId', 'applyBorder', deriveBorder(book, id('borderId'), spec.border, sides));

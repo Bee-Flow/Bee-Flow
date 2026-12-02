@@ -16,7 +16,7 @@
  *                                 otherwise), touched parts differ only inside the spans the edit
  *                                 spliced, `expect` (touched / added / removed) when given, and
  *                                 no workbook issue the original did not have
- *   editRefused(before, operations)   the refusal, after asserting nothing changed
+ *   editRefused(before, operations)   the first refusal ({ i?, message }), after asserting nothing changed
  *   reopen(buffer)                { exceljs, sheetjs } workbooks read back by both libraries
  *   fixtures                      the builders of testUtils/ooxmlFixtures.js and ooxmlXlsxFixtures.js
  */
@@ -184,7 +184,7 @@ async function editRefused(before, operations, options = {}) {
     assert.equal(out.result.ok, false, 'the edit was expected to be refused');
     assert.equal(out.changed, false);
     assert.deepEqual(pkg.changes(), { touched: [], added: [], removed: [] });
-    return out.result.refused;
+    return out.result.errors[0];
 }
 
 /** Both libraries read the workbook back; exceljs is skipped (null) with `sheetjsOnly` (it cannot read prefixed sheets). */

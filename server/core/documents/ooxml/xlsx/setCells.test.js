@@ -103,7 +103,8 @@ test('refusals change nothing and say why', async () => {
         assert.ok(refused.message.includes(words), `${JSON.stringify(op)}: ${refused.message}`);
     }
     const second = await editRefused(plain, [set('Data', { A1: 'fine' }), set('Data', { B5: 1 })]);
-    assert.equal(second.i, 1, 'all or nothing: the first operation is not applied either');
+    assert.equal(second.i, 2, 'all or nothing: the first operation is not applied either');
+    assert.ok(second.message.startsWith('Operation 2 (set_cells): '), second.message);
 });
 
 test('a locked cell on a protected sheet is changed once acknowledged', async () => {
@@ -158,7 +159,7 @@ test('worker handlers: xlsx.edit and xlsx.inspect run through the job table', as
     assert.ok(Buffer.isBuffer(edit.output));
     const refused = await worker.runOoxmlJobInProcess({ handler: 'xlsx.edit', buffer, args: { operations: [set('Data', { B5: 9 })] } });
     assert.equal(refused.output, null);
-    const inspect = await worker.runOoxmlJobInProcess({ handler: 'xlsx.inspect', buffer: edit.output, args: { view: 'cells', sheet: 'Data', range: 'B3' } });
+    const inspect = await worker.runOoxmlJobInProcess({ handler: 'xlsx.inspect', buffer: edit.output, args: { view: 'cellData', sheet: 'Data', range: 'B3' } });
     assert.equal(inspect.result.rows[0].cells[0].value, 9);
     assert.equal(inspect.output, null);
 });

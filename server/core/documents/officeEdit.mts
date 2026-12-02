@@ -117,13 +117,12 @@ class Working {
 const errorMessage = (err: unknown): string | null => (isOfficeFileError(err) || (err instanceof Error && err.name === 'PdfMetaError') ? (err as Error).message : null);
 
 /**
- * What a format's edit handler answers. Word and PowerPoint refuse with `errors` (and report
- * `notChanged`); Excel refuses with one `refused` and says whether formulas wait for a recalculation.
+ * What a format's edit handler answers (every format counts operations from 1): refusals in
+ * `errors`, `notChanged`, and Excel says whether formulas wait for a recalculation.
  */
 interface FormatResult {
     ok: boolean;
     errors?: EditError[];
-    refused?: { i?: number; op?: string; message: string };
     applied?: Applied[];
     warnings?: string[];
     notChanged?: Array<{ i?: number }>;
@@ -135,19 +134,14 @@ interface FormatResult {
 
 export const RECALC_ON_OPEN = 'Excel recalculates the formulas when the file is opened; until then the changed formulas have no stored result.';
 
-/** The refusals of either shape, as one list. */
 function refusalsOf(r: FormatResult): EditError[] {
-    if (r.errors?.length) return r.errors;
-    if (r.refused) return [r.refused.i === undefined || !r.refused.op ? { message: r.refused.message } : { i: r.refused.i, message: r.refused.message }];
-    return [{ message: 'The edit was refused.' }];
+    return r.errors?.length ? r.errors : [{ message: 'The edit was refused.' }];
 }
 
 async function runFormatGroup(group: Group, handler: string, acknowledge: string[], w: Working, deps: EditDeps): Promise<EditError[]> {
     const { result, output } = await deps.runJob({ handler, buffer: w.bytes, args: { operations: group.ops, acknowledge } });
     const r = result as FormatResult;
-    // Word and PowerPoint count operations from 1, Excel from 0.
-    const base = handler.startsWith('xlsx.') ? 1 : 0;
-    const at = (i: number | undefined) => (typeof i === 'number' ? group.start + i + base : undefined);
+    const at = (i: number | undefined) => (typeof i === 'number' ? group.start + i : undefined);
     if (!r.ok) return refusalsOf(r).map((e) => (e.i === undefined ? { message: e.message } : { i: at(e.i), message: e.message }));
     for (const a of r.applied ?? []) w.applied.push({ ...a, i: at(a.i) as number });
     for (const n of r.notChanged ?? []) w.notChanged.push({ ...n, i: at(n.i) });
