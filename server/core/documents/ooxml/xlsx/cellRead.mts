@@ -49,7 +49,7 @@ export function runText(el: XmlElement): string {
     return out;
 }
 
-type RawValue = { kind: CellKind; value: string | number | boolean | null };
+export type RawValue = { kind: CellKind; value: string | number | boolean | null };
 
 function typedValue(cell: CellInfo, text: string | undefined, env: ReadEnv): RawValue | null {
     switch (cell.type) {
@@ -65,7 +65,7 @@ function typedValue(cell: CellInfo, text: string | undefined, env: ReadEnv): Raw
     }
 }
 
-function rawValue(cell: CellInfo, env: ReadEnv): RawValue {
+export function rawValue(cell: CellInfo, env: ReadEnv): RawValue {
     const v = firstChild(cell.el, 'v');
     const text = v ? textContent(v) : undefined;
     const typed = typedValue(cell, text, env);

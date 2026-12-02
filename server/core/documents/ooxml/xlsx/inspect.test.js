@@ -60,7 +60,7 @@ test('overview: charts with the ranges they read, number formats per column', as
 });
 
 test('cells: shared and array formulas, dates, booleans, errors, hidden rows and columns', async () => {
-    const view = await inspect(await fx.exceljsWorkbookXlsx(), { view: 'cells', sheet: 'calc' });
+    const view = await inspect(await fx.exceljsWorkbookXlsx(), { view: 'cellData', sheet: 'calc' });
     const cells = Object.fromEntries(view.rows.flatMap((r) => r.cells.map((c) => [c.address, c])));
     assert.equal(cells.C3.formula, 'A3*B3');
     assert.equal(cells.C3.formulaKind, 'shared');
@@ -76,26 +76,26 @@ test('cells: shared and array formulas, dates, booleans, errors, hidden rows and
 });
 
 test('cells: inline strings, the 1904 date system, a range', async () => {
-    const inline = await inspect(await fx.spreadsheetToolXlsx(), { view: 'cells', sheet: 'Hours', range: 'A2:B2' });
+    const inline = await inspect(await fx.spreadsheetToolXlsx(), { view: 'cellData', sheet: 'Hours', range: 'A2:B2' });
     assert.deepEqual(inline.rows[0].cells.map((c) => c.value), ['Ann', 12]);
-    const dates = await inspect(await fx.exceljs1904Xlsx(), { view: 'cells', sheet: 'Dates' });
+    const dates = await inspect(await fx.exceljs1904Xlsx(), { view: 'cellData', sheet: 'Dates' });
     assert.equal(dates.rows[1].cells[0].value, '2026-01-31');
 });
 
 test('cells and overview are paged under the caps', async () => {
     await withEnv({ OFFICE_INSPECT_MAX_ROWS: '2' }, async () => {
         const buffer = await fx.exceljsWorkbookXlsx();
-        const first = await inspect(buffer, { view: 'cells', sheet: 'Calc' });
+        const first = await inspect(buffer, { view: 'cellData', sheet: 'Calc' });
         assert.deepEqual(first.rows.map((r) => r.row), [1, 2]);
         assert.equal(first.nextCursor, '3');
-        const second = await inspect(buffer, { view: 'cells', sheet: 'Calc', cursor: first.nextCursor });
+        const second = await inspect(buffer, { view: 'cellData', sheet: 'Calc', cursor: first.nextCursor });
         assert.deepEqual(second.rows.map((r) => r.row), [3, 4]);
         const overview = await inspect(buffer, { view: 'overview' });
         assert.equal(overview.sheets.length, 2);
         assert.equal(overview.nextCursor, '2');
     });
     await withEnv({ OFFICE_INSPECT_MAX_CHARS: '300' }, async () => {
-        const page = await inspect(await fx.exceljsWorkbookXlsx(), { view: 'cells', sheet: 'Calc' });
+        const page = await inspect(await fx.exceljsWorkbookXlsx(), { view: 'cellData', sheet: 'Calc' });
         assert.ok(page.rows.length >= 1 && page.nextCursor);
     });
 });
@@ -105,7 +105,7 @@ test('styles view and errors', async () => {
     assert.equal(view.total, 5);
     assert.deepEqual(view.cellFormats[3], { index: 3, numberFormat: 'General', font: { bold: true, size: 11, name: 'Calibri' }, fill: '#DDEBF7', locked: true });
     assert.equal(view.cellFormats[4].numberFormat, '"€ "#,##0.00');
-    const missing = await inspect(await fx.spreadsheetToolXlsx(), { view: 'cells', sheet: 'Nope' });
+    const missing = await inspect(await fx.spreadsheetToolXlsx(), { view: 'cellData', sheet: 'Nope' });
     assert.ok(missing.error.includes('no sheet called "Nope"'));
     const wrong = await inspect(await fx.spreadsheetToolXlsx(), { view: 'slides' });
     assert.ok(wrong.error.includes('overview, cells, styles'));
