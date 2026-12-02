@@ -1,0 +1,154 @@
+/**
+ * The state one xlsx edit call shares between its operations: the draft of part
+ * texts (./draft.mts), the workbook as it currently reads, the shared strings and
+ * styles writers, the sheets by name, and whether Excel has to recalculate the
+ * workbook when it opens the result.
+ *
+ * An operation that cannot be done throws XlsxRefusal with a plain sentence; the
+ * call then changes nothing (./edit.mts).
+ */
+import { OfficeFileError } from '../errors.mts';
+import type { OoxmlPackage } from '../package.mts';
+import { insertInOrder, WORKBOOK_ORDER } from './xmlOrder.mts';
+import { XlsxDraft } from './draft.mts';
+import { SharedStringsWriter } from './sharedStrings.mts';
+import { scanSheet, type ScanOptions, type SheetScan } from './sheetScan.mts';
+import { clearStaleResults } from './staleResults.mts';
+import { StylesBook } from './styles.mts';
+import { findSheet, readWorkbook, type SheetEntry, type WorkbookInfo } from './workbook.mts';
+import { attributeValue, firstChild, setAttribute, walkXml } from '../xmlSpans.mts';
+
+export class XlsxRefusal extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = 'XlsxRefusal';
+    }
+}
+
+export interface OpOutcome {
+    summary: string;
+    warnings?: string[];
+}
+
+/** Ends a walk early; an OfficeFileError so the walker passes it through unchanged. */
+class FoundFormula extends OfficeFileError {
+    constructor() {
+        super('invalid_job', 'stop', 'stop');
+    }
+}
+
+/** True when a worksheet text holds a formula (stops at the first one). */
+function sheetHasFormula(source: string): boolean {
+    try {
+        walkXml(source, { open: (el) => { if (el.local === 'f' && el.depth === 4) throw new FoundFormula(); } });
+    } catch (err) {
+        if (err instanceof FoundFormula) return true;
+        throw err;
+    }
+    return false;
+}
+
+export class XlsxEditContext {
+    readonly draft: XlsxDraft;
+    readonly acknowledged: ReadonlySet<string>;
+    /** Excel recalculates every formula when it opens the result (set by changes formulas may read). */
+    recalc = false;
+    #strings: SharedStringsWriter | null | undefined;
+    #styles: StylesBook | null | undefined;
+    #anyFormula: boolean | undefined;
+    #workbook: WorkbookInfo | null = null;
+    readonly #changedSheets = new Set<string>();
+
+    constructor(pkg: OoxmlPackage, acknowledged: readonly string[] = []) {
+        this.draft = new XlsxDraft(pkg);
+        this.acknowledged = new Set(acknowledged);
+    }
+
+    workbook(): WorkbookInfo {
+        if (!this.#workbook) this.#workbook = readWorkbook(this.draft);
+        return this.#workbook;
+    }
+
+    /** Called after the workbook part or its relationships changed. */
+    workbookChanged(): void {
+        this.#workbook = null;
+    }
+
+    /** A worksheet by name (any case); refuses a missing sheet or one that holds no cells. */
+    sheet(name: unknown): SheetEntry & { part: string } {
+        if (typeof name !== 'string' || !name) throw new XlsxRefusal('Say which sheet to change.');
+        const wb = this.workbook();
+        const entry = findSheet(wb, name);
+        if (!entry) throw new XlsxRefusal(`There is no sheet called "${name}". The sheets are: ${wb.sheets.map((s) => s.name).join(', ')}.`);
+        if (entry.kind !== 'worksheet' || !entry.part || !this.draft.hasPart(entry.part)) {
+            throw new XlsxRefusal(`"${entry.name}" is a ${entry.kind === 'chartsheet' ? 'chart sheet' : 'special sheet'} without cells, so it cannot be changed this way.`);
+        }
+        return entry as SheetEntry & { part: string };
+    }
+
+    scan(part: string, options: ScanOptions = {}): SheetScan {
+        return scanSheet(this.draft.text(part), { ...options, partName: part });
+    }
+
+    strings(): SharedStringsWriter | null {
+        if (this.#strings === undefined) {
+            const part = this.workbook().sharedStringsPart;
+            this.#strings = part && this.draft.hasPart(part) ? new SharedStringsWriter(this.draft, part) : null;
+        }
+        return this.#strings;
+    }
+
+    styles(): StylesBook | null {
+        if (this.#styles === undefined) {
+            const part = this.workbook().stylesPart;
+            this.#styles = part && this.draft.hasPart(part) ? new StylesBook(this.draft, part) : null;
+        }
+        return this.#styles;
+    }
+
+    requireStyles(): StylesBook {
+        const book = this.styles();
+        if (!book) throw new XlsxRefusal('This workbook has no style information, so formatting cannot be added to it.');
+        return book;
+    }
+
+    /** True when any worksheet of the workbook holds a formula. */
+    hasAnyFormula(): boolean {
+        if (this.#anyFormula === undefined) {
+            this.#anyFormula = this.workbook().sheets.some((s) => s.kind === 'worksheet' && s.part && this.draft.hasPart(s.part) && sheetHasFormula(this.draft.text(s.part)));
+        }
+        return this.#anyFormula;
+    }
+
+    /** Called by an operation that wrote values or formulas into the sheet in `part`. */
+    valuesChanged(part: string, wroteFormula: boolean): void {
+        this.#changedSheets.add(part);
+        if (wroteFormula) this.#anyFormula = true;
+        if (wroteFormula || this.hasAnyFormula()) this.recalc = true;
+    }
+
+    /**
+     * Pending shared strings written; when formulas have to be recalculated, the cached
+     * results the edit made stale removed (./staleResults.mts) and Excel told to recalculate.
+     */
+    finish(): void {
+        this.#strings?.flush();
+        if (!this.recalc) return;
+        clearStaleResults(this.draft, this.workbook(), this.#changedSheets);
+        this.#markRecalc();
+    }
+
+    /** calcChain removed (Excel rebuilds it) and fullCalcOnLoad set on calcPr. */
+    #markRecalc(): void {
+        const wb = this.workbook();
+        if (wb.calcChainPart && this.draft.hasPart(wb.calcChainPart)) this.draft.removePart(wb.calcChainPart);
+        const doc = this.draft.xml(wb.part);
+        const calcPr = firstChild(doc.root, 'calcPr');
+        if (calcPr) {
+            if (attributeValue(calcPr, 'fullCalcOnLoad') !== '1') this.draft.splice(wb.part, [setAttribute(doc.source, calcPr, 'fullCalcOnLoad', '1')]);
+            return;
+        }
+        const p = doc.root.prefix ? `${doc.root.prefix}:` : '';
+        this.draft.splice(wb.part, [insertInOrder(doc.source, doc.root, 'calcPr', `<${p}calcPr fullCalcOnLoad="1"/>`, WORKBOOK_ORDER)]);
+    }
+}
