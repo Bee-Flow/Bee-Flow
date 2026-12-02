@@ -59,13 +59,13 @@ const HowIGotThisAnswer = ({ msg, idx, allMessages, hasPrivacyInfo, t: tProp, sh
     return (
     <div className="mt-3 pt-3 p-3 rounded-lg [background-color:rgba(0,0,0,0.018)] [border:1px_solid_rgba(0,0,0,0.05)]">
         <details className="group/reasoning">
-            <summary className="flex items-center gap-2 cursor-pointer text-xs transition-colors select-none list-none [&::-webkit-details-marker]:hidden [color:var(--text-primary,#000)]!">
+            <summary className="flex flex-wrap items-center gap-x-2 gap-y-1 cursor-pointer text-xs transition-colors select-none list-none [&::-webkit-details-marker]:hidden [color:var(--text-primary,#000)]!">
                 <span className="text-sm opacity-70">🧠</span>
-                <span className="font-medium">{t('chat.msg.how_i_got_this', 'How I got this answer')}</span>
+                <span className="whitespace-nowrap font-medium">{t('chat.msg.how_i_got_this', 'How I got this answer')}</span>
                 {/* Aggregate stats bar */}
-                <span className="flex items-center gap-1.5 ml-1 text-[10px] text-[var(--text-tertiary)]">
+                <span className="flex min-w-0 flex-wrap items-center gap-1.5 ml-1 text-[10px] text-[var(--text-tertiary)]">
                     {visibleTools.length > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-full font-medium bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">
+                        <span className="whitespace-nowrap px-1.5 py-0.5 rounded-full font-medium bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">
                             {nOf(t, 'chat.msg.n_tools', visibleTools.length, '1 tool', '{count} tools')}{totalSec ? t('chat.msg.tools_seconds', ' · {seconds}s', { seconds: totalSec }) : ''}
                         </span>
                     )}
@@ -73,22 +73,22 @@ const HowIGotThisAnswer = ({ msg, idx, allMessages, hasPrivacyInfo, t: tProp, sh
                         panel (citationGroups.ts). It used to count passages,
                         so "10 sources" sat above a handful of notes (BFSF-352). */}
                     {showSources && (msg.kbSources?.length as number) > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-full font-medium bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">
+                        <span className="whitespace-nowrap px-1.5 py-0.5 rounded-full font-medium bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">
                             {nOf(t, 'chat.msg.kb_doc_count', documentCountOf(msg.kbSources as KbSource[]), '1 document', '{count} documents')}
                         </span>
                     )}
                     {msg.autoSelectedTier ? (
-                        <span className="px-1.5 py-0.5 rounded-full bg-[var(--bg-tertiary)] text-[var(--text-secondary)]" title={msg.modelId || ''}>
+                        <span className="whitespace-nowrap px-1.5 py-0.5 rounded-full bg-[var(--bg-tertiary)] text-[var(--text-secondary)]" title={msg.modelId || ''}>
                             {t('chat.msg.auto_picked', 'Auto → {tier}', { tier: depthName(msg.autoSelectedTier) })}
                         </span>
                     ) : msg.modelTier ? (
-                        <span className="px-1.5 py-0.5 rounded-full bg-[var(--bg-tertiary)] text-[var(--text-secondary)]" title={msg.modelId || ''}>
+                        <span className="whitespace-nowrap px-1.5 py-0.5 rounded-full bg-[var(--bg-tertiary)] text-[var(--text-secondary)]" title={msg.modelId || ''}>
                             {depthName(msg.modelTier)}
                         </span>
                     ) : null}
                     {/* The model that answered, by name: the depth says how hard it thought, not which model it was. */}
                     {modelNameOf(msg.modelId) && (
-                        <span className="px-1.5 py-0.5 rounded-full bg-[var(--bg-tertiary)] text-[var(--text-secondary)]" title={t('chat_flow.answered_by', 'The AI model that wrote this answer')} data-testid="answer-model">
+                        <span className="whitespace-nowrap px-1.5 py-0.5 rounded-full bg-[var(--bg-tertiary)] text-[var(--text-secondary)]" title={t('chat_flow.answered_by', 'The AI model that wrote this answer')} data-testid="answer-model">
                             {modelNameOf(msg.modelId)}
                         </span>
                     )}
@@ -106,7 +106,7 @@ const HowIGotThisAnswer = ({ msg, idx, allMessages, hasPrivacyInfo, t: tProp, sh
                                 : t('chat_flow.tok_why_redacted', 'Bee replaced personal details in your message with a placeholder before it went to the AI model, and put the real value back in the answer.');
                         return (
                             <span
-                                className="px-1.5 py-0.5 rounded-full font-medium inline-flex items-center gap-1 [background:rgba(59,130,246,0.10)] [color:rgb(29,78,216)]"
+                                className="whitespace-nowrap px-1.5 py-0.5 rounded-full font-medium inline-flex items-center gap-1 [background:rgba(59,130,246,0.10)] [color:rgb(29,78,216)]"
                                 title={why}
                                 data-testid="answer-privacy-chip"
                             >
@@ -115,7 +115,7 @@ const HowIGotThisAnswer = ({ msg, idx, allMessages, hasPrivacyInfo, t: tProp, sh
                         );
                     })()}
                 </span>
-                <svg className="w-3 h-3 transition-transform group-open/reasoning:rotate-90 ml-auto opacity-40" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+                <svg className="w-3 h-3 shrink-0 transition-transform group-open/reasoning:rotate-90 ml-auto opacity-40" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
             </summary>
             <div className="mt-3 space-y-2">
 

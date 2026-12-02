@@ -50,6 +50,10 @@ const CALLS: ToolActivity[] = [
     { id: '5', name: 'calc', status: 'done', result: { ok: false, reason: 'div by zero' } },
     { id: '6', name: 'x', status: 'done', resultPreview: '{"error":"boom","x":1}' },
     { id: '7', name: 'sequentialthinking', status: 'done' },
+    // An engine's wording is never a member's: one plain line instead, live and from a cut-off stored preview.
+    { id: '8', name: 'gmail_send', status: 'done', result: { error: 'Operations 1 and 4 both change <w:color> of a run, to different values.' } },
+    { id: '9', name: 'x', status: 'done', resultPreview: '{"error":"Say which file: this conversation has \\"a.docx\\" and' },
+    { id: '10', name: 'x', status: 'done', resultPreview: '{"error":"Gmail is not connected. Connect it first","code":1}' },
 ];
 
 /** The same call as a web toolHistory row, with its full result beside it. */

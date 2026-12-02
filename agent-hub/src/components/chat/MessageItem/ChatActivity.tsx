@@ -1,10 +1,14 @@
 import { Check, ChevronRight, ListChecks, Loader2, Minus, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { groupSteps, runTitle } from './activityGroups';
+import { askedFor } from './stepAsked';
+import { recoveredSteps } from './stepRecovery';
 import { describeChatTool, detailPayload, resultFor, visibleToolHistory, type ToolEntry } from './chatToolCallDisplay';
 import { DurationPill } from './timelineParts';
 import { askedLines, readableResult } from './toolDetailText';
 import { setTechnicalDetails, useTechnicalDetails } from './toolDetailPref';
+import { isStudioBuilder } from '@/components/admin/Studio/studioNav';
+import { useOptionalSession } from '@/authedApp/SessionContext';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { getToolIcon, toolNameToCatalogId } from '@/utils/helpers';
@@ -75,7 +79,12 @@ export default function ChatActivity({ msg, sessionSkills = [], t: tProp = null 
 
     const streaming = !!(msg as ToolMessage).isStreaming;
     const results = entries.map((_, i) => resultFor(msg, i));
-    const rows = entries.map((entry, i) => describeChatTool(entry, { t, sessionSkills, result: results[i], streaming }));
+    const described = entries.map((entry, i) => describeChatTool(entry, { t, sessionSkills, result: results[i], streaming }));
+    // A refused call the assistant then did successfully is not a failure: it reads as done, after a second try.
+    const recovered = recoveredSteps(entries.map(e => e.name), described.map(r => r.status));
+    const rows = described.map((r, i) => (recovered.has(i)
+        ? { ...r, status: 'done' as const, error: null, outcome: t('chat_file_steps.after_retry', 'after a second try') }
+        : r));
     const failed = rows.filter(r => r.status === 'failed').length;
     const totalMs = rows.reduce((acc, r) => acc + (r.durationMs || 0), 0);
 
@@ -112,18 +121,18 @@ function ActivityList({ rows, entries, results, streaming, failed, totalMs, t }:
             {streaming
                 ? <Loader2 size={14} className="flex-shrink-0 animate-spin motion-reduce:animate-none text-[var(--ui-text-muted)]" />
                 : <ListChecks size={14} className="flex-shrink-0" />}
-            <span className="font-medium">{streaming ? t('chat.act.working', 'Working') : t('chat_steps.title', 'Steps taken')}</span>
-            <span className="text-[var(--ui-text-subtle)]">{count}</span>
+            <span className="whitespace-nowrap font-medium">{streaming ? t('chat.act.working', 'Working') : t('chat_file_steps.title', 'What I did')}</span>
+            <span className="whitespace-nowrap text-[var(--ui-text-subtle)]">{count}</span>
             {!streaming && totalMs > 0 && <DurationPill ms={totalMs} />}
             {failed > 0 && (
-                <span className="flex items-center gap-1 text-[var(--warning)]">
+                <span className="flex items-center gap-1 whitespace-nowrap text-[var(--warning)]">
                     <TriangleAlert size={12} />
                     {t('chat.act.failed_count', '{n} failed', { n: failed })}
                 </span>
             )}
         </>
     );
-    const HEADER = 'flex items-center gap-1.5 px-2 py-1 text-[var(--ui-text-muted)]';
+    const HEADER = 'flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-2 py-1 text-[var(--ui-text-muted)]';
     return (
         <>
             {foldable ? (
@@ -241,11 +250,11 @@ function ActivityRow({ row, entry, result, t }: ActivityRowProps) {
             <summary className="flex items-center gap-2 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden rounded-[var(--ui-radius-md)] px-2 py-1.5 hover:bg-[var(--ui-bg-hover)]">
                 <ToolTile name={entry.name} failed={failed} />
                 <span className="min-w-0 flex-1 flex items-baseline gap-1.5">
-                    <span className="font-medium text-[var(--ui-text)] whitespace-nowrap">{row.title}</span>
+                    <span className="min-w-0 truncate font-medium text-[var(--ui-text)]" title={row.title}>{row.title}</span>
                     {row.detail && (
-                        <span className="min-w-0 truncate text-[var(--ui-text-subtle)]" title={row.detail}>{row.detail}</span>
+                        <span className="min-w-0 shrink-[3] truncate text-[var(--ui-text-subtle)]" title={row.detail}>{row.detail}</span>
                     )}
-                    {row.outcome && <span className="whitespace-nowrap text-[var(--ui-text-subtle)]">{row.outcome}</span>}
+                    {row.outcome && <span className="shrink-0 whitespace-nowrap text-[var(--ui-text-subtle)]">{row.outcome}</span>}
                 </span>
                 <DurationPill ms={row.durationMs} />
                 <StatusGlyph status={row.status} />
@@ -262,7 +271,7 @@ const LABEL = 'text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-s
 function StepDetail({ row, entry, result, t }: ActivityRowProps) {
     const payload = detailPayload(entry, result);
     const running = row.status === 'running';
-    const asked = askedLines(payload.args, t);
+    const asked = askedFor(entry.name, payload.args, t) ?? askedLines(payload.args, t);
     const came = running ? null : readableResult(payload.result);
     const argsText = renderPayloadPart(payload.args);
     const resultText = running ? null : renderPayloadPart(payload.result);
@@ -312,7 +321,9 @@ function CameBack({ came, t }: { came: ReturnType<typeof readableResult>; t: Tra
 /** The raw input and result, behind one click; the choice is kept (toolDetailPref.ts). */
 function Technical({ argsText, resultText, t }: { argsText: string | null; resultText: string | null; t: TranslateFn }) {
     const technical = useTechnicalDetails();
-    if (!argsText && !resultText) return null;
+    // The raw input and result are for whoever builds in Studio; a member reads the plain lines above.
+    const builds = isStudioBuilder(useOptionalSession()?.user);
+    if (!builds || (!argsText && !resultText)) return null;
     return (
         <div>
             <button type="button" onClick={() => setTechnicalDetails(!technical)} aria-expanded={technical} data-testid="chat-activity-technical"
