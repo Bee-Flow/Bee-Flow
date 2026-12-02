@@ -1,5 +1,6 @@
 // The file panel beside the chat: the only place that knows the wire contract of
 //   GET  /api/file-previews?file=<key>&part=pdf|map
+//   GET  /api/file-previews?file=<key>&part=map&refs=p:<id>,p:<id>   (a Word file's changed paragraphs)
 //   GET  /api/file-previews?file=<key>&part=grid&sheet=&rowsFrom=&rowsTo=
 //   POST /api/file-previews/restore { file, conversationId }
 // (server/routes/filePreviews.mts).
@@ -76,9 +77,19 @@ async function fetchFileHitMap(key: string): Promise<HitMap> {
     return { selectable: map?.selectable === true, pages: Array.isArray(map?.pages) ? map.pages as HitMap['pages'] : [] };
 }
 
+/** A paragraph of a Word file a new version changed, with its text (the panel finds it on the page by it). */
+export interface WordParagraph { ref: string; text: string }
+
+async function fetchWordParagraphs(key: string, refs: readonly string[]): Promise<WordParagraph[]> {
+    const map = await apiJson<'GET /api/file-previews', { paragraphs?: unknown }>('GET /api/file-previews', { query: { file: key, part: 'map', refs: refs.join(',') } });
+    const list = Array.isArray(map?.paragraphs) ? map.paragraphs as unknown[] : [];
+    return list.filter((p): p is WordParagraph => !!p && typeof (p as WordParagraph).ref === 'string' && typeof (p as WordParagraph).text === 'string');
+}
+
 export const filePreviewKeys = {
     pdf: (key: string) => ['file-preview', 'pdf', key] as const,
     map: (key: string) => ['file-preview', 'map', key] as const,
+    paragraphs: (key: string, refs: readonly string[]) => ['file-preview', 'paragraphs', key, refs.join('\n')] as const,
     grid: (key: string, sheet: string, window: number) => ['file-preview', 'grid', key, sheet, window] as const,
 };
 
@@ -100,6 +111,18 @@ export function useFileHitMap(key: string | null, enabled: boolean) {
         queryKey: filePreviewKeys.map(key ?? ''),
         queryFn: () => fetchFileHitMap(key as string),
         enabled: !!key && enabled,
+        staleTime: Infinity,
+        retry: false,
+    });
+}
+
+/** The text of the paragraphs (refs "p:<id>") a version of a Word file changed; nothing is asked without refs. */
+export function useWordParagraphs(key: string | null, refs: readonly string[]) {
+    const paragraphRefs = refs.filter((r) => r.startsWith('p:'));
+    return useQuery<WordParagraph[], Error>({
+        queryKey: filePreviewKeys.paragraphs(key ?? '', paragraphRefs),
+        queryFn: () => fetchWordParagraphs(key as string, paragraphRefs),
+        enabled: !!key && paragraphRefs.length > 0,
         staleTime: Infinity,
         retry: false,
     });

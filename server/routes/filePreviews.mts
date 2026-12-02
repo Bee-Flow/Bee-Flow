@@ -7,9 +7,11 @@
  *        202 { status: 'queued'|'rendering', position, retryAfterMs }  ask again after retryAfterMs
  *        503 { code: 'renderer_unavailable' }  nothing here turns this file into a picture
  *        415 { code: 'preview_unsupported' }   not a PDF, Word, Excel or PowerPoint file
- *   GET  /?file=<storage key>&part=map
+ *   GET  /?file=<storage key>&part=map[&refs=p:<id>,p:<id>]
  *        200 the hit map (core/documents/ooxml/pptx/hitMap.mts) plus `selectable: true` for a
- *            presentation; { selectable: false, pages: [] } for every other file
+ *            presentation; for a Word file with `refs`, the text of those paragraphs as well
+ *            (core/documents/preview/wordParagraphs.mts: the panel outlines a changed paragraph
+ *            by finding it on the page); { selectable: false, pages: [] } for every other file
  *   GET  /?file=<storage key>&part=grid&sheet=<name>&rowsFrom=<n>&rowsTo=<n>
  *        200 a window of rows of a workbook's sheet for the panel's own grid
  *            (core/documents/preview/gridSource.mts; the first sheet without `sheet`; at most
@@ -35,6 +37,7 @@ import {
     defaultOfficeRenderer, hitMapOf, pdfPreviewOf, previewFormatOf, retryAfterMs, type OfficeRenderer, type RunHitMapJob,
 } from '../core/documents/preview/previewSource.mts';
 import { hasOoxmlJob } from '../core/documents/preview/selectionSources.mts';
+import { paragraphRefsOf, wordParagraphsOf } from '../core/documents/preview/wordParagraphs.mts';
 import { envInt } from '../utils/envNumber.mts';
 import { restoreFileVersion, type RestoreDeps } from '../usecases/files/restoreFileVersion.mts';
 import { ownStorageKey } from './studioDocuments/chatFile.mts';
@@ -73,6 +76,7 @@ const PreviewQuery = queryOf({
     sheet: worded('sheet is the name of a sheet of the workbook.').min(1, 'sheet is the name of a sheet of the workbook.').max(100, 'sheet is the name of a sheet of the workbook.').optional(),
     rowsFrom: wholeNumber('rowsFrom is the first row to send, from 1.', { min: 1, max: 1_048_576 }).optional(),
     rowsTo: wholeNumber('rowsTo is the last row to send, from 1.', { min: 1, max: 1_048_576 }).optional(),
+    refs: worded('refs is a comma-separated list of paragraph refs such as p:1A2B3C4D.').max(4000, 'refs is a comma-separated list of paragraph refs such as p:1A2B3C4D.').optional(),
 }, 'A file preview');
 
 /** Rows in one window of the grid; 0 = no limit. */
@@ -145,7 +149,9 @@ async function sendPdf(res: Response, key: string, userId: string, format: strin
     res.send(made.pdf);
 }
 
-type PreviewQueryShape = { file: string; part: 'pdf' | 'map' | 'grid'; sheet?: string; rowsFrom?: number; rowsTo?: number };
+type PreviewQueryShape = { file: string; part: 'pdf' | 'map' | 'grid'; sheet?: string; rowsFrom?: number; rowsTo?: number; refs?: string };
+
+const WORD_FORMATS = new Set(['docx', 'docm']);
 
 /** The rows a grid window asks for, kept to FILE_PREVIEW_GRID_MAX_ROWS. */
 export function gridRows(query: Pick<PreviewQueryShape, 'rowsFrom' | 'rowsTo'>, max = gridMaxRows()): { rowsFrom: number; rowsTo: number } {
@@ -175,6 +181,8 @@ export function makeFilePreviewsRouter(over: Partial<FilePreviewDeps> = {}): Rou
         if (!key) throw notFound();
         const format = previewFormatOf(key);
         if (query.part === 'map') {
+            const paragraphs = format && WORD_FORMATS.has(format) ? paragraphRefsOf(query.refs) : [];
+            if (paragraphs.length) return void res.json(await wordParagraphsOf(await bytesOf(key, userId, deps), paragraphs, deps.runJob));
             if (format !== 'pptx' && format !== 'pptm') return void res.json({ selectable: false, pages: [] });
             return void res.json(await hitMapOf({ bytes: await bytesOf(key, userId, deps), format }, deps.runJob));
         }

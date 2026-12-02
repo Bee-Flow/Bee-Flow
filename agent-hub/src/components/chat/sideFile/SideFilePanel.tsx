@@ -7,7 +7,7 @@
 // for about two seconds. On a phone it is a full-screen viewer (`fullScreen`).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { filePreviewKeys, restoreFileVersion, useFileGridWindows, useFileHitMap, useFilePreview } from '@/api/queries/filePreviews';
+import { filePreviewKeys, restoreFileVersion, useFileGridWindows, useFileHitMap, useFilePreview, useWordParagraphs } from '@/api/queries/filePreviews';
 import { useStoredSwitch } from '@/hooks/useStoredSwitch';
 import type { OpenPdf } from '@/components/shared/pdf/usePdfDocument';
 import type { SideFileState, SideFileTarget } from '@/AgentHub/useSideFileState';
@@ -133,6 +133,8 @@ export default function SideFilePanel({ state, messages, conversationId, onResto
     const [sheet, setSheet] = useSheet(name);
     const file = useShownFile(mode, fileKey, shown, sheet);
     const flash = useChangeFlash(shown, state.file, file.visible);
+    // A Word file's changed paragraphs are found on its pages by their text.
+    const flashParagraphs = useWordParagraphs(mode === 'words' && isLatest ? fileKey : null, flash).data;
     const queryClient = useQueryClient();
     const restore = useRestore(shown, conversationId, (message) => { onRestored?.(message); state.showVersion(null); });
     const scroll = useScrollMemory(name);
@@ -168,7 +170,7 @@ export default function SideFilePanel({ state, messages, conversationId, onResto
         <SideFileView
             name={name} mode={mode ?? 'objects'} grid={grid} scroll={scroll} onPageCount={setPageCount}
             versions={versions.map((v) => v.version)} shown={shown ? shown.version : null} isLatest={isLatest} shownKey={fileKey}
-            preview={file.view} map={file.map} selectable={selectable} selected={selected} flash={shownFlash} onSelect={select}
+            preview={file.view} map={file.map} selectable={selectable} selected={selected} flash={shownFlash} flashParagraphs={flashParagraphs} onSelect={select}
             onStep={(v) => state.showVersion(latest && v === latest.version ? null : v)}
             onRestore={() => { void restore.restore(); }} restoring={restore.restoring} restoreFailed={restore.failed}
             onRetry={retry} onClose={state.close} onAsk={ask} downloadUrl={downloadUrl} fullScreen={fullScreen} openPdf={openPdf}

@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import ViewerPage from '@/components/shared/pdf/ViewerPage';
+import type { WordParagraph } from '@/api/queries/filePreviews';
 import { useElementSize } from '@/components/shared/pdf/useElementSize';
 import { usePdfDocument, type OpenPdf } from '@/components/shared/pdf/usePdfDocument';
 import FilePageOverlay from './FilePageOverlay';
@@ -38,6 +39,8 @@ interface FilePagesProps {
     selectable: boolean;
     selected: readonly SelectedItem[];
     flash: readonly string[];
+    /** The text of a Word file's changed paragraphs (the refs in `flash`), found on the pages by it. */
+    flashParagraphs?: readonly WordParagraph[];
     onSelect: (items: SelectedItem[]) => void;
     onAsk: () => void;
     /** The floating "Ask for a change" (the phone viewer has its own bar instead). */
@@ -114,7 +117,8 @@ export default function FilePages(p: FilePagesProps) {
         if (p.mode !== 'objects') {
             return (
                 <TextPage doc={pdfDoc} pageNumber={n} width={width} height={height} root={root} onAspect={onAspect} pdf={p.mode === 'pdf'}
-                    selectable={p.selectable} selected={p.selected} onSelect={p.onSelect} askHere={askHere} onAsk={p.onAsk} />
+                    selectable={p.selectable} selected={p.selected} onSelect={p.onSelect} askHere={askHere} onAsk={p.onAsk}
+                    flashParagraphs={p.mode === 'words' ? p.flashParagraphs : undefined} />
             );
         }
         return (

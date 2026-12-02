@@ -1,9 +1,7 @@
 /**
  * The compact selection block of a Word or Excel file, for what a person selected in the file panel
- * beside the chat. Each format has a worker job of its own for the full block ('docx.selection',
- * 'xlsx.selection': `args { refs, file }` → `{ text, known, unknown, roles }`, as 'pptx.selection').
- * Where that job is not in this build, a minimal block is made here (see SELECTION SEAM below):
- * the paragraphs' text for Word, the cells' values for Excel.
+ * beside the chat. Each format has a worker job of its own ('docx.selection', 'xlsx.selection':
+ * `args { refs, file }` → `{ text, known, unknown, roles }`, as 'pptx.selection').
  *
  *   describeCells(bytes, refs, file, jobs)         refs "Sheet1!B2:D9", "'Q1 2026'!A:A"
  *   describeQuotes(bytes, input, file, jobs)       quotes { quote, page } mapped to "p:<id>" refs
@@ -29,8 +27,6 @@ export type RunSelectionJob = (request: { handler: string; buffer: Buffer; args?
 
 export interface SelectionJobs {
     runJob: RunSelectionJob;
-    /** Whether this build's worker has a job of that name. */
-    hasJob: (name: string) => boolean;
 }
 
 /** Whether the OOXML worker of this build runs a job of this name. */
@@ -41,73 +37,26 @@ export function hasOoxmlJob(name: string): boolean {
 
 export function defaultSelectionJobs(): SelectionJobs {
     const worker = nodeRequire('../ooxml/worker.mts') as typeof import('../ooxml/worker.mts');
-    return { runJob: (request) => worker.runOoxmlJob(request), hasJob: hasOoxmlJob };
+    return { runJob: (request) => worker.runOoxmlJob(request) };
 }
 
-const VALUE_CLIP = 80;
 const QUOTE_CLIP = 300;
-/** Cells listed per range by the minimal Excel block; the rest is counted. */
-const CELLS_PER_RANGE = 40;
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 
-/**
- * SELECTION SEAM: the format's own selection job when this build has it, else null and the caller
- * makes the minimal block. Connect 'docx.selection' / 'xlsx.selection' by registering them in
- * ../ooxml/worker.mts; nothing here changes.
- */
-async function fullBlock(handler: string, bytes: Buffer, refs: readonly string[], file: string, jobs: SelectionJobs): Promise<DescribedSelection | null> {
-    if (!refs.length || !jobs.hasJob(handler)) return null;
+/** The format's own selection job ('pptx.selection', 'docx.selection', 'xlsx.selection') over the refs. */
+export async function selectionJob(handler: string, bytes: Buffer, refs: readonly string[], file: string, jobs: SelectionJobs): Promise<DescribedSelection> {
+    if (!refs.length) return { text: '', known: [], unknown: [], roles: {} };
     const { result } = await jobs.runJob({ handler, buffer: bytes, args: { refs, file } });
     const r = (result && typeof result === 'object' ? result : {}) as Partial<DescribedSelection>;
-    if (typeof r.text !== 'string') return null;
-    const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
-    return { text: r.text, known: list(r.known), unknown: list(r.unknown), roles: r.roles && typeof r.roles === 'object' ? r.roles : {} };
+    const roles = r.roles && typeof r.roles === 'object' ? r.roles : {};
+    return { text: typeof r.text === 'string' ? r.text : '', known: strings(r.known), unknown: strings(r.unknown), roles };
 }
 
-/** "Sheet1!B2:D9" → { sheet: "Sheet1", range: "B2:D9" }; a quoted name loses its quotes ('It''s' → It's). */
-export function splitCellRef(ref: string): { sheet: string; range: string } | null {
-    const bang = ref.lastIndexOf('!');
-    if (bang <= 0 || bang === ref.length - 1) return null;
-    let sheet = ref.slice(0, bang);
-    if (sheet.length >= 2 && sheet.startsWith("'") && sheet.endsWith("'")) sheet = sheet.slice(1, -1).split("''").join("'");
-    return sheet ? { sheet, range: ref.slice(bang + 1) } : null;
-}
-
-interface CellReadingLike { address?: unknown; value?: unknown; formula?: unknown }
-
-function cellLine(c: CellReadingLike): string {
-    const value = c.value === null || c.value === undefined ? '' : clip(typeof c.value === 'string' ? JSON.stringify(c.value) : String(c.value), VALUE_CLIP);
-    const formula = typeof c.formula === 'string' ? (c.formula.startsWith('=') ? c.formula : `=${c.formula}`) : '';
-    return `${String(c.address)} ${formula ? `${formula}${value ? ` → ${value}` : ''}` : value || '(empty)'}`;
-}
-
-async function rangeLines(bytes: Buffer, ref: string, jobs: SelectionJobs): Promise<string | null> {
-    const at = splitCellRef(ref);
-    if (!at) return null;
-    const { result } = await jobs.runJob({ handler: 'xlsx.inspect', buffer: bytes, args: { view: 'cells', sheet: at.sheet, range: at.range } });
-    const r = (result && typeof result === 'object' ? result : {}) as { error?: unknown; rows?: Array<{ cells?: CellReadingLike[] }> };
-    if (typeof r.error === 'string') return null;
-    const cells = (r.rows ?? []).flatMap((row) => row.cells ?? []);
-    const shown = cells.slice(0, CELLS_PER_RANGE).map(cellLine);
-    const more = cells.length > CELLS_PER_RANGE ? ` · +${cells.length - CELLS_PER_RANGE} more cells` : '';
-    return `${ref}: ${shown.length ? shown.join(' · ') : 'no values'}${more}`;
-}
-
-/** The selected cells of a workbook: the 'xlsx.selection' job, else each range with its values. */
-export async function describeCells(bytes: Buffer, refs: readonly string[], file: string, jobs: SelectionJobs): Promise<DescribedSelection> {
-    const full = await fullBlock('xlsx.selection', bytes, refs, file, jobs);
-    if (full) return full;
-    const known: string[] = [];
-    const unknown: string[] = [];
-    const lines: string[] = [];
-    for (const ref of [...new Set(refs)]) {
-        const line = await rangeLines(bytes, ref, jobs);
-        if (line) { known.push(ref); lines.push(line); } else unknown.push(ref);
-    }
-    const roles = Object.fromEntries(known.map((r) => [r, 'cells']));
-    const text = known.length ? [`Selection (${file}; cells):`, ...lines, `Edit with sheet and range from these refs.`].join('\n') : '';
-    return { text, known, unknown, roles };
+/** The selected cells of a workbook, described by 'xlsx.selection'. */
+export function describeCells(bytes: Buffer, refs: readonly string[], file: string, jobs: SelectionJobs): Promise<DescribedSelection> {
+    return selectionJob('xlsx.selection', bytes, [...new Set(refs)], file, jobs);
 }
 
 export interface QuoteSelectionInput {
@@ -121,21 +70,19 @@ interface QuotesJobResult { matches: QuoteMatch[]; known: string[]; unknown: str
 
 const quoteRef = (page: number, i: number) => `page:${page}/quote:${i + 1}`;
 
-/** The selected text of a Word document: mapped to its paragraphs, described by 'docx.selection' or by their text. */
+/** The selected text of a Word document: mapped to its paragraphs, described by 'docx.selection'. */
 export async function describeQuotes(bytes: Buffer, input: QuoteSelectionInput, file: string, jobs: SelectionJobs): Promise<DescribedSelection> {
     const { result } = await jobs.runJob({ handler: 'docx.quotes', buffer: bytes, args: { quotes: input.quotes, refs: input.refs, pageCount: input.pageCount } });
     const r = result as QuotesJobResult;
     const notes = r.matches.flatMap((m) => (m.note ? [`Page ${m.page}: ${m.note}`] : []));
     const loose = r.matches.flatMap((m, i) => (m.refs.length ? [] : [{ ref: quoteRef(m.page, i), page: m.page, quote: input.quotes[i]?.quote ?? '' }]));
-    const roles: Record<string, string> = Object.fromEntries(r.known.map((ref) => [ref, 'paragraph']));
+    const described = await selectionJob('docx.selection', bytes, r.known, file, jobs);
+    // A paragraph the quotes job found that the selection job does not know is left out with the others.
+    const unknown = [...r.unknown, ...described.unknown.filter((ref) => !r.unknown.includes(ref))];
+    const known = r.known.filter((ref) => !described.unknown.includes(ref));
+    const roles: Record<string, string> = Object.fromEntries(known.map((ref) => [ref, 'paragraph']));
     for (const l of loose) roles[l.ref] = 'quote';
-    const full = await fullBlock('docx.selection', bytes, r.known, file, jobs);
-    const paragraphLines = full ? [full.text] : r.known.length ? [
-        `Selection (${file}; paragraphs):`,
-        ...r.known.map((ref) => `${ref} ${JSON.stringify(r.texts[ref] ?? '')}`),
-        `Edit with paragraphId = the part after "p:".`,
-    ] : [];
     const looseLines = loose.map((l) => `Page ${l.page}, no paragraph found; the selected text: ${JSON.stringify(clip(l.quote, QUOTE_CLIP))}`);
-    const text = [...paragraphLines, ...looseLines].filter(Boolean).join('\n');
-    return { text, known: [...r.known, ...loose.map((l) => l.ref)], unknown: r.unknown, roles, notes };
+    const text = [known.length ? described.text : '', ...looseLines].filter(Boolean).join('\n');
+    return { text, known: [...known, ...loose.map((l) => l.ref)], unknown, roles, notes };
 }
