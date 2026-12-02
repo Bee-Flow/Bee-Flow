@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import { Sparkles, Plus, Lock, Users, Link2, Puzzle, RefreshCw, Trash2, ChevronDown, Check } from 'lucide-react';
+import { Zap, Plus, Lock, Users, Link2, Puzzle, RefreshCw, Trash2, ChevronDown, Check } from 'lucide-react';
 import { deriveCompletedSkillIds, classifySessionSkill } from './sessionSkillState';
 import SkillFormModal from './SkillFormModal';
 import { useSkills, type SkillForm } from '../../hooks/useSkills';
@@ -268,7 +268,7 @@ export default function SkillsPopover({
                     <div className="px-4 py-3 border-b border-[var(--border-subtle)]">
                         <div className="flex items-center justify-between mb-1">
                             <h3 className="text-sm font-semibold flex items-center gap-1.5 text-[var(--text-primary)]">
-                                <Sparkles size={14} /> {t('skills.title', 'Skills')}
+                                <Zap size={14} /> {t('skills.title', 'Skills')}
                             </h3>
                             <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">
                                 {t('skills.cap_active', '{count}/{max} active', { count: activeCount, max: SKILL_CAP })}

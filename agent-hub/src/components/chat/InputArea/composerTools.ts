@@ -132,7 +132,7 @@ export interface ComposerTool {
  * someone came for was somewhere in it). What is used on most messages stays one click away. The rest folds into
  * small menus beside it: where to add from, what to create, and the rare switches. A fold of one row is that row.
  *
- * From top to bottom, in three groups (PLUS_MENU_ORDER): the switches (memory, web search), then what Bee may draw
+ * From top to bottom, in three groups (PLUS_MENU_ORDER): the switches (memory, web search, image), then what Bee may draw
  * on or make (Add from Bee Flow, Create, knowledge, skills, apps), and last, right above the box, Upload files.
  */
 export function foldComposerTools(rows: readonly (ComposerTool | false)[], t: TranslateFn): ComposerTool[] {
@@ -149,7 +149,8 @@ export function foldComposerTools(rows: readonly (ComposerTool | false)[], t: Tr
     return [
         ...fold('more', 'mode', Ellipsis, t('chat_state.menu_more', 'More'), rare),
         ...web,
-        ...ids((r) => r.group === 'mode' && r.id !== 'web-search' && r.id !== 'memory'),
+        // The other switches (Image) right under it, as plain as it is: the menu names them, the pill says when one is on.
+        ...ids((r) => r.group === 'mode' && r.id !== 'web-search' && r.id !== 'memory').map((r) => (r.kind === 'toggle' ? { ...r, note: undefined } : r)),
         ...fold('add-from', 'reach', FolderInput, t('chat_state.menu_add_from', 'Add from Bee Flow'), addFrom),
         ...fold('create', 'reach', Sparkles, t('chat_state.menu_create', 'Create'), create),
         ...ids((r) => r.group === 'reach'),
@@ -238,12 +239,15 @@ function seedRow(p: ComposerToolsProps, id: string, icon: ComponentType<{ size?:
     return !!onSeed && { id, group: 'create', kind: 'action', icon, label, onSelect: () => onSeed(seed) };
 }
 
-/** Image: a switch where the composer offers one (what is typed becomes the image's description), else a start of the request. */
+/**
+ * Image: a switch where the composer offers one (what is typed becomes the image's description), with the other
+ * switches at the top of the menu, under Search the internet; else a start of the request under Create.
+ */
 function imageRow(p: ComposerToolsProps): ComposerTool | false {
     const { t, imageMode = false, setImageMode } = p;
     if (!setImageMode) return seedRow(p, 'create-image', ImagePlus, t('chat_state.create_image', 'Image'), t('chat_state.seed_image', 'Create an image of '));
     return {
-        id: 'create-image', group: 'create', kind: 'toggle', icon: ImagePlus,
+        id: 'create-image', group: 'mode', kind: 'toggle', icon: ImagePlus,
         label: t('chat_state.create_image', 'Image'),
         on: imageMode,
         note: t('chat_state.image_note', 'Bee makes an image of what you type.'),
