@@ -244,7 +244,7 @@ async function readDocument(args, ctx, userId) {
  * A page has no stylesheet, and a page edited live is written through the
  * live layer, so every open editor shows the change at once. Answers the
  * tool's result, or null to go on with the stored write.
- * @param {{ existing: DocView, updates: ReturnType<typeof writeUpdates>, args: DocumentToolArgs,
+ * @param {{ existing: DocView, updates: ReturnType<typeof import('./documentWriteUpdates.mts').writeUpdates>, args: DocumentToolArgs,
  *   ctx: DocToolCtx & {}, userId: string, documentId: string }} w
  */
 async function writePage({ existing, updates, args, ctx, userId, documentId }) {
@@ -303,7 +303,7 @@ async function writeDocument(args, ctx, userId) {
     const expected = parseExpected(args.expectedVersionId);
 
     const deck = existing.docType === 'presentation';
-    const updates = writeUpdates(args, deck, existing.settings);
+    const updates = require('./documentWriteUpdates.mts').writeUpdates(args, deck, existing.settings);
     if (Object.keys(updates).length === 0) {
         return { error: 'Nothing to write.', hint: deck ? 'Pass bodyHtml (the slide outline). A presentation has no css.' : 'Pass bodyHtml, css, or both.' };
     }
@@ -482,44 +482,6 @@ function readMessage(doc, { deck, live, readOnly, openSuggestions }) {
     if (readOnly) message += ' You may read this document but not change it (the user is a viewer of its project).';
     if (openSuggestions?.length) message += ` ${openSuggestions.length} suggestion(s) are already proposed and waiting (openSuggestions); do not propose them again.`;
     return message;
-}
-
-/**
- * The settings a document_write stores. `basedOn` (the chat file the document is made from, resolved
- * by the server at create_document with its storage key and hash) is never taken from the model: the
- * stored one is kept, so a write with settings cannot drop or point it elsewhere and the PDF's fact
- * check keeps its source. A house style turned off for it stays off unless the write says otherwise.
- * @param {DocumentToolArgs['settings']} written
- * @param {DocumentToolArgs['settings'] | null | undefined} stored
- * @returns {DocumentToolArgs['settings']}
- */
-function keptSettings(written, stored) {
-    const { basedOn: _ignored, ...rest } = /** @type {Record<string, unknown>} */ (written || {});
-    const before = /** @type {Record<string, unknown>} */ (stored || {});
-    return /** @type {DocumentToolArgs['settings']} */ ({
-        ...rest,
-        ...(before.basedOn && !Object.hasOwn(rest, 'houseStyle') && before.houseStyle === false ? { houseStyle: false } : {}),
-        ...(before.basedOn ? { basedOn: before.basedOn } : {}),
-    });
-}
-
-/**
- * The fields a document_write changes. A presentation has no stylesheet: its
- * look is settings.deck, painted by the deck engine, so a css write would be
- * stored and never read; its body may come as `outline`.
- * @param {DocumentToolArgs} args
- * @param {boolean} deck  the document is a presentation
- * @param {DocumentToolArgs['settings'] | null} [stored]  the document's settings now
- * @returns {{ settings?: DocumentToolArgs['settings'], bodyHtml?: string, css?: string }}
- */
-function writeUpdates(args, deck, stored = null) {
-    /** @type {{ settings?: DocumentToolArgs['settings'], bodyHtml?: string, css?: string }} */
-    const updates = {};
-    if (args.settings) updates.settings = keptSettings(args.settings, stored);
-    if (typeof args.bodyHtml === 'string') updates.bodyHtml = args.bodyHtml;
-    else if (deck && typeof args.outline === 'string') updates.bodyHtml = args.outline;
-    if (typeof args.css === 'string' && !deck) updates.css = args.css;
-    return updates;
 }
 
 /**
