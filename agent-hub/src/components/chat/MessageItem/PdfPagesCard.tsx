@@ -77,7 +77,7 @@ function PdfActions({ file, t }: { file: GeneratedFile; t: TranslateFn }) {
     return (
         <div className="flex items-center gap-1.5 shrink-0">
             {isShown
-                ? <span className="text-xs text-[var(--text-secondary)]" data-testid="pdf-card-shown">{t('chat_pdf_card.shown_right', 'Shown on the right')}</span>
+                ? <span className="text-xs text-[var(--text-secondary)]" data-testid="pdf-card-shown">{t('chat_file_steps.shown_right', 'Open on the right')}</span>
                 : (
                     <button type="button" onClick={open} aria-label={t('chat_pdf_card.open_label', 'Open {name} beside the chat', { name: beside.name })}
                         className="px-2.5 py-1 rounded-lg text-xs font-medium [background:var(--accent-primary)] [color:var(--accent-primary-fg,#fff)]" data-testid="pdf-card-open">

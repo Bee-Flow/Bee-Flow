@@ -8,7 +8,6 @@
     "chat_pdf_card.open": "Openen",
     "chat_pdf_card.open_label": "{name} naast de chat openen",
     "chat_pdf_card.download": "Downloaden",
-    "chat_pdf_card.shown_right": "Rechts getoond",
     "chat_pdf_card.loading": "Pagina’s laden…",
     "chat_pdf_card.no_preview": "De pagina’s kunnen hier niet getoond worden. Je kunt de pdf wel openen of downloaden.",
     "chat_pdf_card.check_ok": "Alle {count} bedragen en namen kloppen met {name}",

@@ -13,7 +13,6 @@ module.exports = {
     "office_files.step_format_doing": "Restyling {name}",
     "office_files.step_picture_done": "Put a picture in {name}",
     "office_files.step_picture_doing": "Putting a picture in {name}",
-    "office_files.a_file": "a file",
     // The line under the name on the card of a changed copy.
     "office_files.version_of": "Version {version} of {name}",
     "office_files.made_from": "Made from {name} (version {version})",
