@@ -41,6 +41,8 @@ export type OoxmlHandlerTable = Readonly<Record<string, () => Promise<{ run: Oox
 /** Every job a worker can run, by name. */
 export const OOXML_HANDLERS: OoxmlHandlerTable = Object.freeze({
     'package.probe': () => import('./probe.mts'),
+    'meta.inspect': () => import('./metaInspect.mts'),
+    'meta.edit': () => import('./metaEdit.mts'),
 });
 
 export interface OoxmlJobRequest {
