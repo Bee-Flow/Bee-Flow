@@ -142,9 +142,10 @@ jobs:
           retention-days: 90
           if-no-files-found: warn
 
-  # Would a prod release pass its container gate right now? The same steps as
-  # candidate-containers in build-push-ghcr.yml (Trivy, the runtime checks,
-  # the dated reachability reviews against the Debian tracker), run daily
+  # Would a prod release pass its container gate right now? The same gate as
+  # candidate-containers and shipped-containers in build-push-ghcr.yml
+  # (.github/actions/container-gate: Trivy, the runtime checks, the dated
+  # reachability reviews against the Debian tracker), run daily
   # against the :dev images. A prod release built from main gets the same
   # base and packages, so a red run here is the failure that release would
   # otherwise hit only after ~20 min of build and tests. Unlike scan-image this
@@ -163,10 +164,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          package-manager-cache: false
       # The gate takes an immutable digest; resolve the tag once so every step
       # below looks at the same image.
       - name: Resolve the image digest
@@ -177,30 +174,8 @@ jobs:
         run: |
           docker pull "$IMAGE:$TAG"
           echo "ref=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$TAG")" >> "$GITHUB_OUTPUT"
-      - name: Scan
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      - uses: ./.github/actions/container-gate
         with:
           image-ref: ${{ steps.ref.outputs.ref }}
-          format: json
-          output: container-scan.json
-          scanners: vuln
-          severity: HIGH,CRITICAL
-          ignore-unfixed: false
-          exit-code: '0' # The reviewed-exception gate below decides.
-        env:
-          TRIVY_USERNAME: ${{ github.actor }}
-          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-      - name: Verify runtime prerequisites for reachability reviews
-        id: runtime
-        env:
-          IMAGE_REF: ${{ steps.ref.outputs.ref }}
-          SERVICE: ${{ matrix.service }}
-        run: bash scripts/check-release-container.sh "$SERVICE" "$IMAGE_REF"
-      - name: Fetch the Debian security tracker
-        run: curl -fsSL --retry 3 --max-time 300 -o debian-tracker.json https://security-tracker.debian.org/tracker/data/json
-      - name: Require dated reachability reviews for remaining findings
-        env:
-          IMAGE_REF: ${{ steps.ref.outputs.ref }}
-          CONTAINER_RUNTIME_VERIFIED: ${{ steps.runtime.outputs.verified }}
-          DEBIAN_TRACKER_JSON: debian-tracker.json
-        run: node scripts/container-release-gate.mjs container-scan.json "$IMAGE_REF"
+          service: ${{ matrix.service }}
+          registry-token: ${{ secrets.GITHUB_TOKEN }}
