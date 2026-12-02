@@ -39,6 +39,8 @@ const IMAGE_ERROR_LEAD = {
     provider_error: 'Image generation failed. Tell the user what went wrong:',
 };
 
+/** The prompt goes to an image service outside Bee Flow, and the image shows its text: no hidden value in it, ever. */
+const PROMPT_TEXT = 'A detailed description of the image to generate. Be specific about style, colors, composition, lighting, and subject. Placeholders such as [person_1] or [organization_2] stand for hidden values: never put them in the prompt or in text on the image; describe people and organisations in general words instead.';
 const SHAPE_TEXT = 'The shape of the image. Choose it from the request and its purpose: a slide or a banner 16:9, a phone screen or a story 9:16, a portrait photo 3:4, otherwise 1:1.';
 const REUSE_TEXT = 'Each image is shown to the user right away and gets a reference (ref, like asset:img_…): use that ref as the <img src> in a document, or as the value of an image field of a template, instead of generating the image again. Use the filename when speaking to the user. Call list_images to find images from earlier in the conversation or uploaded by the user.';
 
@@ -54,7 +56,7 @@ const IMAGE_GEN_TOOLS = [
                 properties: {
                     prompt: {
                         type: 'string',
-                        description: 'A detailed description of the image to generate. Be specific about style, colors, composition, lighting, and subject.'
+                        description: PROMPT_TEXT
                     },
                     aspect_ratio: { type: 'string', enum: [...IMAGE_ASPECT_RATIOS], description: SHAPE_TEXT },
                 },
@@ -129,7 +131,7 @@ function imageToolDefinition({ choices, left }) {
     const most = Math.max(1, Math.min(cap > 0 ? cap : Number.MAX_SAFE_INTEGER, left ? left.left : Number.MAX_SAFE_INTEGER));
     /** @type {Record<string, unknown>} */
     const properties = {
-        prompt: { type: 'string', description: 'A detailed description of the image to generate. Be specific about style, colors, composition, lighting, and subject.' },
+        prompt: { type: 'string', description: PROMPT_TEXT },
         aspect_ratio: { type: 'string', enum: [...IMAGE_ASPECT_RATIOS], description: SHAPE_TEXT },
     };
     properties.filename = IMAGE_FILENAME_SCHEMA;
@@ -235,8 +237,8 @@ async function registerAsset(key, mimeType, owner) {
  * @param {(import('./mediaUsage').MediaCaller & { convId?: string | null, incognito?: boolean }) | null} [caller] the dispatch context
  */
 async function executeImageGenTool(args, send, req, caller = null) {
-    // The provider is outside Bee Flow: real values the Privacy Shield has a placeholder for go as the placeholder.
-    const prompt = require('../privacy/imagePrompt.mts').tokeniseImagePrompt(
+    // The provider is outside Bee Flow: no real value the Privacy Shield has a placeholder for, and no placeholder.
+    const prompt = require('../privacy/imagePrompt.mts').imagePromptForProvider(
         typeof args.prompt === 'string' ? args.prompt : '',
         caller?.conversationId || caller?.convId || null,
     );
