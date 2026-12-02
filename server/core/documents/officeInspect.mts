@@ -8,7 +8,8 @@
  *                    non-personal facts of the metadata reader (macros, signed, protection,
  *                    hidden content, comments and tracked changes counted, external links counted)
  *   other views      passed to the format's inspect handler as they are (outline, slides, cells, styles,
- *                    and PowerPoint's layout: compact lines, scoped by slides / refs / fields)
+ *                    and PowerPoint's layout: compact lines, scoped by slides / refs / fields); a PDF's
+ *                    layout is page size, text area, fonts, colours and picture boxes (deps.pdfLayout)
  *
  * What the model reads holds no package hash (it acts on nothing by it).
  *
@@ -28,6 +29,8 @@ export interface InspectDeps {
     hasHandler(name: string): boolean;
     readPdfMetadata(bytes: Buffer): Promise<PdfMetadata>;
     readImageFacts(bytes: Buffer, options: { coordinates?: boolean }): Promise<ImageFacts | null>;
+    /** A PDF's layout facts as compact lines (core/documents/pagePictures/pdfLayout.mts); absent = no layout view. */
+    pdfLayout?(bytes: Buffer): Promise<string>;
     limits: { inspectMaxChars: number; inspectMaxRows: number };
 }
 
@@ -161,7 +164,8 @@ async function inspectPdf(bytes: Buffer, view: string, deps: InspectDeps): Promi
     const meta = await deps.readPdfMetadata(bytes);
     if (!meta.readable) return { error: 'This PDF is protected with a password, so it cannot be read.' };
     if (view === 'metadata') return { view, format: 'pdf', metadata: meta };
-    if (view !== 'overview') return { error: 'A PDF has the views "overview" and "metadata". Use read_file for its text.' };
+    if (view === 'layout' && deps.pdfLayout) return { view, format: 'pdf', layout: await deps.pdfLayout(bytes) };
+    if (view !== 'overview') return { error: 'A PDF has the views "overview", "layout" and "metadata". Use read_file for its text.' };
     const { people: _people, customInfo: _custom, xmp, ...facts } = meta;
     const { creator: _creator, ...document } = facts.document;
     return { view, format: 'pdf', facts: { ...facts, document, xmpPresent: xmp.present, customInfoEntries: Object.keys(_custom).length } };

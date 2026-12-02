@@ -54,13 +54,13 @@ const INSPECT_VIEWS: Readonly<Record<OfficeFormat, string>> = Object.freeze({
     docx: 'Word "outline" (paragraphs with ids, tables).',
     xlsx: 'Excel "cells" (sheet, range) and "styles".',
     pptx: 'PowerPoint "slides" (shapes with ids and text, notes) and "layout": without slides/refs a summary (size, theme, backgrounds, roles per slide, where each role sits, warnings); with slides:"2-4" or refs:["s2/7"] one line per shape (ref, role, text, box x,y,w,h in % of the slide, font key, fill, picture); fields: text, box, format, notes.',
-    pdf: '',
+    pdf: 'PDF "layout" (page size, text area, fonts and sizes, colours, picture boxes; no text): judge the look from it when you cannot see pages.',
 });
 
-const VIEW_NAMES: Readonly<Record<OfficeFormat, string[]>> = Object.freeze({ docx: ['outline'], xlsx: ['cells', 'styles'], pptx: ['slides', 'layout'], pdf: [] });
+const VIEW_NAMES: Readonly<Record<OfficeFormat, string[]>> = Object.freeze({ docx: ['outline'], xlsx: ['cells', 'styles'], pptx: ['slides', 'layout'], pdf: ['layout'] });
 
 function inspectProperties(formats: readonly OfficeFormat[]): Record<string, unknown> {
-    const views = ['overview', ...formats.flatMap((f) => VIEW_NAMES[f]), 'metadata'];
+    const views = [...new Set(['overview', ...formats.flatMap((f) => VIEW_NAMES[f]), 'metadata'])];
     const props: Record<string, unknown> = { file: FILE_REF, view: { type: 'string', enum: views } };
     if (formats.includes('xlsx')) {
         props.sheet = { type: 'string', description: 'Excel: the sheet.' };
