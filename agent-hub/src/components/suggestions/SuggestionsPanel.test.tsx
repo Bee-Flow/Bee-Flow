@@ -11,7 +11,7 @@ const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('../../api/client', async (orig) => ({ ...(await orig<typeof import('../../api/client')>()), apiClient: { get, post } }));
 vi.mock('../../hooks/useDocumentStream', () => ({ default: () => ({ subscribe: () => () => undefined }) }));
 vi.mock('../../editor/suggest', () => ({
-    hunkWords: () => ({ beforeText: 'a', afterText: 'b', words: [{ op: 'delete', text: 'old' }, { op: 'insert', text: 'new' }, { op: 'equal', text: ' tail' }] }),
+    hunkWords: (h: { summary: string }) => ({ beforeText: h.summary, afterText: 'b', words: [{ op: 'delete', text: 'old' }, { op: 'insert', text: 'new' }, { op: 'equal', text: ' tail' }] }),
 }));
 
 const anchor = (quote: string) => ({ quote, prefix: '', suffix: '', blockIndex: 0 });
@@ -42,7 +42,7 @@ describe('SuggestionsPanel', () => {
         const first = screen.getAllByTestId('suggestion-card')[0];
         expect(within(first).getByTestId('suggestion-diff')).toHaveTextContent('oldnew tail');
         expect(screen.getByTestId('suggestions-handled')).toHaveTextContent('Handled (2)');
-        expect(screen.getByTestId('suggestions-handled')).toHaveTextContent('No longer fits: Summary s4');
+        expect(screen.getByTestId('suggestions-handled')).toHaveTextContent('No longer fits: Rewrite: Summary s4');
         expect(groupByBatch(list as unknown as Suggestion[]).map(g => g.length)).toEqual([2, 2, 1]);
     });
 
@@ -82,7 +82,7 @@ describe('SuggestionsPanel', () => {
         const props = setup();
         await screen.findAllByTestId('suggestion-card');
         await waitFor(() => expect(props.highlight).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: 's1' })]), null));
-        await user.click(screen.getByRole('button', { name: 'Summary s2' }));
+        await user.click(screen.getByRole('button', { name: 'Rewrite: Summary s2' }));
         expect(props.onFocus).toHaveBeenCalledWith('s2');
         expect(props.scrollToAnchor).toHaveBeenCalledWith(anchor('qs2'));
     });
@@ -90,7 +90,7 @@ describe('SuggestionsPanel', () => {
     it('a passage the page can no longer find is shown as not fitting', async () => {
         const user = userEvent.setup();
         setup({ scrollToAnchor: () => false });
-        await user.click(await screen.findByRole('button', { name: 'Summary s1' }));
+        await user.click(await screen.findByRole('button', { name: 'Rewrite: Summary s1' }));
         expect(await screen.findAllByTestId('suggestion-stale')).toHaveLength(1);
         expect(screen.getByTestId('suggestion-stale')).toHaveTextContent('this suggestion no longer fits');
     });

@@ -23,7 +23,9 @@ import EditorNotices, { readOnlyReasonOf } from './editor/EditorNotices';
 import EditorStatusBar from './editor/EditorStatusBar';
 import PageToolbar from './editor/PageToolbar';
 import usePageDocument from './editor/usePageDocument';
-import { askBeeBeside } from './editor/editorBarParts';
+import { focusChatComposer } from './editor/editorBarParts';
+import DocumentBeePanel from './editor/DocumentBeePanel';
+import useBeeOpen from './editor/useBeeOpen';
 import { useSaveUnsent } from './editor/usePageRecovery';
 
 export interface PageEditorProps {
@@ -91,11 +93,32 @@ function usePageSuggestions(documentId: string, side: SidePanel, setSide: (s: Si
     return { open: query.data?.open ?? 0, focusedId, setFocusedId };
 }
 
-/** Ask Bee: what was typed is saved first, then the page opens beside a chat. */
-async function askBee(editor: NotebookEditorHandle | null, autosave: { flush: () => Promise<unknown> }, id: string, isPanel: boolean) {
-    editor?.flush?.();
-    await autosave.flush().catch(() => undefined);
-    askBeeBeside(id, isPanel);
+/** The outline, the history, the comments and Bee's suggestions, beside the page. */
+function PageSidePanels({ p, editorRef, sug, outline, side, onClose, isPanel, people, currentUser }: {
+    p: ReturnType<typeof usePageDocument>; editorRef: React.RefObject<NotebookEditorHandle | null>; sug: ReturnType<typeof usePageSuggestions>;
+    outline: OutlineItem[]; side: SidePanel; onClose: () => void; isPanel: boolean; people: People; currentUser: PageEditorProps['currentUser'];
+}) {
+    return (
+        <DocumentSidePanels placement={isPanel ? 'over' : 'over-narrow'}
+            side={side} onClose={onClose} doc={p.doc} canEdit={!p.readOnly} currentUser={currentUser} people={people}
+            outline={{ items: outline, activeSection: null, busySections: {}, onGo: (item) => editorRef.current?.scrollToHeading?.(item.index) }}
+            onRestored={p.onRestored}
+            expectedVersion={p.live ? null : p.doc.versionId}
+            suggestions={{
+                focusedId: sug.focusedId, onFocus: sug.setFocusedId,
+                highlight: (list, activeId) => editorRef.current?.highlightSuggestions?.(list, activeId),
+                scrollToAnchor: (anchor) => !!editorRef.current?.scrollToAnchor?.(anchor),
+                // A live page follows the accepted edit by itself; a stored one is read again.
+                onAccepted: () => { if (!p.live) p.showLatest().catch(() => undefined); },
+            }}
+            comments={{
+                getSelectionAnchor: () => editorRef.current?.getSelectionAnchor?.() || null,
+                highlightAnchors: (list, activeId) => editorRef.current?.highlightAnchors?.(list, activeId),
+                scrollToAnchor: (anchor) => !!editorRef.current?.scrollToAnchor?.(anchor),
+                getDocumentText: () => editorRef.current?.getEditor?.()?.getText?.() || '',
+            }}
+        />
+    );
 }
 
 export default function PageEditor({ initial, people, variant, currentUser, onBack, onRenamed, onOpenInStudio }: PageEditorProps) {
@@ -107,11 +130,16 @@ export default function PageEditor({ initial, people, variant, currentUser, onBa
     const [outline, setOutline] = useState<OutlineItem[]>([]);
     const [conflictOpen, setConflictOpen] = useState(false);
     const sug = usePageSuggestions(initial.id, side, setSide);
+    const bee = useBeeOpen();
     const [canComment, isPanel] = [!!initial.projectId, variant === 'panel'];
 
-    const leave = async () => {
+    const { flush } = p.autosave;
+    const save = useCallback(async () => {
         editorRef.current?.flush?.();
-        await p.autosave.flush().catch(() => undefined);
+        await flush().catch(() => undefined);
+    }, [flush]);
+    const leave = async () => {
+        await save();
         onBack?.();
     };
     const onToc = (items: TocEntry[]) => setOutline(items.map((it) => ({ index: it.itemIndex, level: Math.min(3, it.level), text: it.textContent, sectionId: null })));
@@ -128,10 +156,10 @@ export default function PageEditor({ initial, people, variant, currentUser, onBa
                 side={side} onSide={setSide} canComment={canComment} openSuggestions={sug.open} downloading={p.downloading}
                 onLeave={leave} onRename={p.rename} onFind={() => editorRef.current?.openFind?.()} onPrint={p.print} onDownload={p.download}
                 onOpenInStudio={onOpenInStudio ? () => { leave().then(() => onOpenInStudio(initial.id)); } : undefined}
-                onAskBee={() => { void askBee(editorRef.current, p.autosave, initial.id, isPanel); }}
+                onAskBee={isPanel ? focusChatComposer : bee.toggle} askBeeOpen={!isPanel && bee.open}
             />
             <PageNotices p={p} onOpenConflict={() => setConflictOpen(true)} onOpenHistory={() => setSide('history')} />
-            <div className="relative flex-1 min-h-0 flex">
+            <div className="@container/bee relative flex-1 min-h-0 flex">
                 <div className="flex-1 min-w-0 min-h-0 overflow-auto" data-testid="page-body"
                     onClick={(e) => {
                         // A click on a passage the AI proposes to change focuses its suggestion.
@@ -145,6 +173,7 @@ export default function PageEditor({ initial, people, variant, currentUser, onBa
                             editable={!p.readOnly}
                             collab={p.live ? p.collab : null}
                             onSave={p.onSave}
+                            onChange={p.onChange}
                             onTocUpdate={onToc}
                             onUploadImage={p.uploadImage}
                             askAiEnabled={false}
@@ -152,25 +181,10 @@ export default function PageEditor({ initial, people, variant, currentUser, onBa
                         />
                     </div>
                 </div>
-                <DocumentSidePanels placement={isPanel ? 'over' : 'over-narrow'}
-                    side={side} onClose={() => setSide(null)} doc={p.doc} canEdit={!p.readOnly} currentUser={currentUser} people={people}
-                    outline={{ items: outline, activeSection: null, busySections: {}, onGo: (item) => editorRef.current?.scrollToHeading?.(item.index) }}
-                    onRestored={p.onRestored}
-                    expectedVersion={p.live ? null : p.doc.versionId}
-                    suggestions={{
-                        focusedId: sug.focusedId, onFocus: sug.setFocusedId,
-                        highlight: (list, activeId) => editorRef.current?.highlightSuggestions?.(list, activeId),
-                        scrollToAnchor: (anchor) => !!editorRef.current?.scrollToAnchor?.(anchor),
-                        // A live page follows the accepted edit by itself; a stored one is read again.
-                        onAccepted: () => { if (!p.live) p.showLatest().catch(() => undefined); },
-                    }}
-                    comments={{
-                        getSelectionAnchor: () => editorRef.current?.getSelectionAnchor?.() || null,
-                        highlightAnchors: (list, activeId) => editorRef.current?.highlightAnchors?.(list, activeId),
-                        scrollToAnchor: (anchor) => !!editorRef.current?.scrollToAnchor?.(anchor),
-                        getDocumentText: () => editorRef.current?.getEditor?.()?.getText?.() || '',
-                    }}
-                />
+                <PageSidePanels p={p} editorRef={editorRef} sug={sug} outline={outline} side={side} onClose={() => setSide(null)} isPanel={isPanel} people={people} currentUser={currentUser} />
+                {!isPanel && bee.open && (
+                    <DocumentBeePanel documentId={initial.id} projectId={initial.projectId} readOnly={p.readOnly} flush={save} onClose={bee.close} />
+                )}
             </div>
             {/* The editor's toolbar already counts the words: the status line does not repeat it. */}
             <EditorStatusBar words={null} extra={p.live ? <span>{t('documents.page.live_hint', 'Everyone in the project sees changes as they are typed.')}</span> : null} />

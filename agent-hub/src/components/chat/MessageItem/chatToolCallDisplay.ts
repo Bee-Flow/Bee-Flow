@@ -100,10 +100,31 @@ function fileStepRow(name: string, args: unknown, t: TranslateFn | null): { titl
     return { title: say('chat_files.step_read', 'Read {name}', { name: file }), detail: '' };
 }
 
+/**
+ * The tools that work on a document of the library: a plain sentence for the
+ * row, and no document id beside it (the id says nothing to a reader).
+ */
+const DOCUMENT_STEPS: Record<string, [key: string, fallback: string]> = {
+    document_read: ['chat_flow.tool_document_read', 'Read the document'],
+    document_write: ['chat_flow.tool_document_write', 'Wrote the document'],
+    document_edit: ['chat_flow.tool_document_edit', 'Edited the document'],
+    document_download: ['chat_flow.tool_document_download', 'Prepared the document for download'],
+    document_add_to_project: ['chat_flow.tool_document_add_to_project', 'Added the document to the project'],
+};
+
+function documentStepTitle(name: string, t: TranslateFn | null): string | null {
+    if (!Object.hasOwn(DOCUMENT_STEPS, name)) return null;
+    const [key, fallback] = DOCUMENT_STEPS[name];
+    return t ? t(key, fallback) : fallback;
+}
+
 const SESSION_SKILL_TOOL_NAMES = new Set<string | undefined>(['activate_session_skill', 'activate_skill']);
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+/** An id (a UUID, or a long run of hex): it names a record for the machine and tells a reader nothing. */
+const isOpaqueId = (v: string): boolean => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) || /^[0-9a-f]{24,}$/i.test(v);
+const readable = (v: unknown): string | null => { const s = str(v); return s && !isOpaqueId(s) ? s : null; };
 
 /**
  * The argument keys worth a place on the row, most telling first. A search
@@ -158,12 +179,12 @@ export function detailOf(args: Record<string, unknown> | null | undefined) {
     if (!isPlainObject(args)) return '';
     let value = null;
     for (const key of DETAIL_KEYS) {
-        const v = str(args[key]);
+        const v = readable(args[key]);
         if (v) { value = v; break; }
     }
     if (!value) {
-        const first = Object.entries(args).find(([k, v]) => !k.startsWith('_') && str(v));
-        value = first ? str(first[1]) : null;
+        const first = Object.entries(args).find(([k, v]) => !k.startsWith('_') && readable(v));
+        value = first ? readable(first[1]) : null;
     }
     if (!value) return '';
     const line = value.replace(/\s+/g, ' ');
@@ -225,7 +246,7 @@ export function describeChatTool(entry: ToolEntry | null | undefined, { t = null
     const displayArgs = fileStepArgs(name, entry?.args, result, entry?.filename);
     const step = isFillStep(name) ? fillStepRow(name, entry?.args, t)
         : isFileStep(name) ? fileStepRow(name, displayArgs, t) : null;
-    const title = step?.title || skillAwareLabel(t, entry || {}, sessionSkills) || getToolLabel(name);
+    const title = step?.title || skillAwareLabel(t, entry || {}, sessionSkills) || documentStepTitle(name, t) || getToolLabel(name);
     const detail = step ? step.detail : (imageStepDetail(name, entry, result) ?? detailOf(displayArgs));
     const durationMs = (Number.isFinite(entry?.startTime) && Number.isFinite(entry?.endTime))
         ? (entry as ToolTimes).endTime - (entry as ToolTimes).startTime

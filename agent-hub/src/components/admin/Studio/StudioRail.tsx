@@ -1,5 +1,4 @@
 import { Lock, Search, ShieldCheck } from 'lucide-react';
-import { isMac, modKeyLabel } from '@/utils/platform';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { groupStudioApps, studioLockHint } from './studioApps';
@@ -11,7 +10,7 @@ import { countFor } from '@/hooks/useStudioCounts';
 import type { StudioCounts } from '@/hooks/useStudioCounts';
 import { useTranslation } from '@/hooks/useTranslation';
 import { kindColorVar } from '../../shared/kindColors';
-import { CollapseControl } from '@/components/shell/sidebar/SidebarChrome';
+import { PanelHeader, searchShortcut } from '@/components/shell/sidebar/SidebarChrome';
 
 /**
  * StudioRail — the 260px panel (as wide as the sidebar's, so switching does not resize) that REPLACES the workspace sidebar's panel on
@@ -92,7 +91,7 @@ interface StudioRailProps {
     showStart?: boolean;
     /** Shuts this panel, leaving the icon rail (shell/sidebar/ShellRail). */
     onCollapse?: (() => void) | null;
-    /** The switch between the sides, at the right of the header (the sidebar's, handed over). */
+    /** The switch between Chat and Studio, in the header (the sidebar's, handed over). */
     sides?: ReactNode;
     /** The account and the bell, at the foot (the sidebar's, handed over). */
     footer?: ReactNode;
@@ -143,7 +142,7 @@ export default function StudioRail({
     studioCounts = null,
     activeSection = null,
     onNavigate,
-    // The Chat · Apps · Studio switch, the account and the bell are the sidebar's: they arrive as `sides` and `footer`.
+    // The switch between Chat and Studio, the account and the bell are the sidebar's: they arrive as `sides` and `footer`.
     // Approvals is not a Studio SECTION (it is `hiddenFromNav`, and deciding is
     // a member act) — so it never arrives in `sections`. It travels as its own
     // pair of props from the same sidebar state the top-level row reads.
@@ -197,29 +196,14 @@ export default function StudioRail({
 
     return (
         <div
-            className="h-full w-[260px] flex flex-col flex-shrink-0 bg-[var(--ui-bg-app)]"
+            // The Chat menu's box exactly (width, edge): switching Chat | Studio moves nothing.
+            className="h-full w-[260px] max-w-[75vw] flex flex-col flex-shrink-0 border-r border-[var(--ui-border)] bg-[var(--ui-bg-app)]"
             data-testid="studio-rail"
             data-surface="subtle"
             data-static
         >
-            {/* ── Header: as the Chat menu's (collapse, the side's name, the switch) ── */}
-            <div className={`flex h-14 flex-shrink-0 items-center gap-1.5 pr-3 ${onCollapse ? 'pl-2' : 'pl-4'}`}>
-                {onCollapse && <CollapseControl t={t} onCollapse={onCollapse} />}
-                <span
-                    className="flex-1 min-w-0 truncate text-[length:var(--ui-text-lg)] font-semibold tracking-[-0.01em] text-[var(--ui-text)]"
-                    // The tour's 'nav-studio' anchor lives on the switch's
-                    // Studio icon, which carries it only while Studio is not
-                    // the side on screen. Carrying it on the name here
-                    // keeps the lesson pointing at something real on
-                    // /app/studio instead of silently falling back to a
-                    // centred card.
-                    data-tour="nav-studio"
-                    data-testid="sidebar-panel-title"
-                >
-                    {t('studio.sidebar_link', 'Studio')}
-                </span>
-                {sides}
-            </div>
+            {/* ── Header: as the Chat menu's ── */}
+            <PanelHeader t={t} title={t('studio.sidebar_link', 'Studio')} sides={sides} onCollapse={onCollapse} />
 
             {/* ── Search: a row like the others, as in the Chat menu ── */}
             <div className="px-2 pb-2 flex-shrink-0">
@@ -231,9 +215,9 @@ export default function StudioRail({
                 >
                     <Search className="size-[18px] flex-shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} />
                     <span className="flex-1 min-w-0 truncate text-[length:var(--ui-text-md)] text-[var(--ui-text)]">
-                        {t('studio.rail.search', 'Search…')}
+                        {t('shell.search', 'Search')}
                     </span>
-                    <kbd className="flex-shrink-0 text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)] font-sans">{isMac() ? `${modKeyLabel()}K` : `${modKeyLabel()}+K`}</kbd>
+                    <kbd className="flex-shrink-0 text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)] font-sans">{searchShortcut()}</kbd>
                 </button>
             </div>
 

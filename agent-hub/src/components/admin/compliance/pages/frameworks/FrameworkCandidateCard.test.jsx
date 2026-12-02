@@ -79,7 +79,7 @@ describe('FrameworkCandidateCard — enable / disable', () => {
         render(<FrameworkCandidateCard framework={base({ recently_in_force: true })} now={NOW} onEnable={onEnable} />);
         const btn = screen.getByTestId('fw-enable');
         expect(btn.dataset.primary).toBe('true');
-        expect(btn.style.background).toBe('var(--accent-primary)');
+        expect(btn.style.background).toBe('var(--button-primary-bg)');
         await user.click(btn);
         expect(onEnable).toHaveBeenCalledWith('cra');
     });

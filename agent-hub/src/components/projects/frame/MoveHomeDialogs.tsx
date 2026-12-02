@@ -25,19 +25,37 @@ function membersSentence(t: T, project: string, count: number | undefined): stri
     return t('project_frame.move.to_members', 'The {count} members of {project} will be able to read this.', { count, project });
 }
 
+/** Whose it becomes: the reader's own, or a colleague's, named when the project knows the name. */
+function outWords(t: T, name: string, owner: { name?: string } | undefined): { body: string; done: string } {
+    if (!owner) {
+        return {
+            body: t('project_frame.move.out_body', 'Members will no longer see this. It becomes private to you.'),
+            done: t('project_frame.move.out_done', '"{name}" is private to you again.', { name }),
+        };
+    }
+    const who = owner.name || t('documents_library.move.its_owner', 'its owner');
+    return {
+        body: t('documents_library.move.out_body_owner', 'Members, you too, will no longer see this. It goes back to {owner} and becomes private.', { owner: who }),
+        done: t('documents_library.move.out_done_owner', '"{name}" is private to {owner} again.', { name, owner: who }),
+    };
+}
+
 /** Move out: the item becomes private to its owner again; nothing is deleted. */
-export function MoveOutDialog({ projectId, projectName, kind, id, name, onClose, onMoved }: {
+export function MoveOutDialog({ projectId, projectName, kind, id, name, owner, onClose, onMoved }: {
     projectId: string; projectName: string; kind: MovableKind; id: string; name: string;
+    /** The colleague whose item it is; left out when it is the reader's own. */
+    owner?: { name?: string };
     onClose: () => void; onMoved?: () => void;
 }) {
     const { t } = useTranslation();
     const attach = useAttachResource(projectId);
     const [error, setError] = useState<string | null>(null);
+    const words = outWords(t, name, owner);
     const run = async () => {
         setError(null);
         try {
             await attach.mutateAsync({ kind, id, attach: false });
-            toast.success(t('project_frame.move.out_done', '"{name}" is private to you again.', { name }));
+            toast.success(words.done);
             onMoved?.();
             onClose();
         } catch (e) {
@@ -46,7 +64,7 @@ export function MoveOutDialog({ projectId, projectName, kind, id, name, onClose,
     };
     return (
         <Dialog open onClose={onClose} title={t('project_frame.move.out_title', 'Move "{name}" out of {project}?', { name, project: projectName })}
-            description={t('project_frame.move.out_body', 'Members will no longer see this. It becomes private to you.')}
+            description={words.body}
             primary={{ label: t('project_frame.move.out', 'Move out of project'), onClick: () => void run(), busy: attach.isPending }}>
             {error && <p role="alert" className={cx('m-0 text-[var(--ui-danger)]', TEXT_SM)}>{error}</p>}
         </Dialog>

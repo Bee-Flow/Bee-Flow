@@ -86,6 +86,7 @@ const ERASURE_COVERAGE = Object.freeze({
     ai_task_termination_log: { mode: 'deleted', column: 'user_id' },
     cowork_schedules: { mode: 'deleted', column: 'user_id' },
     cowork_runs: { mode: 'cascade', parent: 'cowork_schedules' },
+    cowork_plan_jobs: { mode: 'cascade', parent: 'cowork_schedules' },
     cowork_daily_mail: { mode: 'deleted', column: 'user_id' },
     // The member's image assets (pointers to their own stored images): gone with the account.
     image_assets: { mode: 'deleted', column: 'user_id' },

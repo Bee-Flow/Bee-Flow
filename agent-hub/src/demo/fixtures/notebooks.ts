@@ -301,6 +301,7 @@ export const ROUTES = {
         state.notebooks = state.notebooks.filter((n: Notebook) => n.id !== params.id);
         return { success: true };
     },
+    'GET /api/studio-documents/notebooks/:id/sharing': () => ({ sharing: { audience: 'private', sharedGroups: [], sharedUserIds: [], organizationId: null } }),
     'GET /api/notebooks/:id/sources': ({ state, params }: Ctx) => ({ sources: find(state, params.id)?.sources || [] }),
     'GET /api/notebooks/:id/messages': ({ state, params }: Ctx) => ({ messages: find(state, params.id)?.messages || [] }),
     'GET /api/notebooks/:id/conversation': ({ state, params }: Ctx) => ({ messages: find(state, params.id)?.messages || [] }),

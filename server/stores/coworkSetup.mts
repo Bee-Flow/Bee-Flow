@@ -25,7 +25,7 @@ export type SetupState = 'wanted' | 'failed' | 'ai';
  * (core/cowork/coworkRunner.js).
  */
 export const HELD_ONE_OFF = `COALESCE(setup_state, '') IN ('wanted', 'failed') AND plan_id IS NULL AND repeat_interval IS NULL AND days_of_week IS NULL`;
-export const SETUP_CAUSES = ['no_model', 'not_available', 'timeout', 'unclear', 'budget', 'left', 'failed'] as const;
+export const SETUP_CAUSES = ['no_model', 'not_available', 'timeout', 'unclear', 'budget', 'left', 'stopped', 'interrupted', 'failed'] as const;
 /** Why a set-up ended without steps, as a class. */
 export type SetupCause = typeof SETUP_CAUSES[number];
 

@@ -1,4 +1,4 @@
-import { EyeOff, Menu, MessagesSquare, MoreVertical, Pencil, PenLine } from 'lucide-react';
+import { EyeOff, Globe, Menu, MessagesSquare, MoreVertical, Pencil, PenLine } from 'lucide-react';
 import DocumentsHeaderButton from './DocumentsHeaderButton';
 import EmptyChatState from './EmptyChatState';
 import { useLeaveOnUnmount } from './useIncognitoSession';
@@ -148,10 +148,8 @@ const AgentChatView = ({
                     <>
                         {/* New Inline Header for Agent */}
                         <div className={`relative h-12 shrink-0 flex items-center justify-between ${isMobile ? 'px-3' : 'px-4'} bg-[var(--bg-primary)]`}>
-                            {/* min-w-0 + the max width keep a long agent name
-                                truncated left of the centred Chat/Cowork group
-                                (about 220px wide) instead of running under it. */}
-                            <div className="flex items-center gap-2 min-w-0 max-w-[calc(50%-110px)]">
+                            {/* min-w-0 keeps a long agent name truncated beside the buttons at the right. */}
+                            <div className="flex items-center gap-2 min-w-0">
                                 {isMobile && (
                                     <button
                                         onClick={() => setSidebarOpen(true)}
@@ -239,19 +237,14 @@ const AgentChatView = ({
                                         project={activeProject}
                                         compact={isMobile}
                                         onOpen={() => onOpenActiveProject?.(activeProject)}
-                                        onLeave={() => onLeaveActiveProject?.()}
+                                        onLeave={conversationStarted || currentConversation?.id ? undefined : () => onLeaveActiveProject?.()}
                                     />
                                 )}
                             </div>
-                            {/* Centred on the pane. Cowork is not a switch here any
-                                more: like a chat with Bee, the composer's Tools menu
-                                has "Hand it to Cowork" (not offered in incognito,
-                                which stores nothing). */}
-                            {onIncognitoChange && (
-                                <div className="absolute left-1/2 -translate-x-1/2 flex items-center gap-2">
-                                    <IncognitoToggle on={incognito} onChange={onIncognitoChange} locked={conversationStarted} />
-                                </div>
-                            )}
+                            {/* Cowork is not a switch here any more: like a chat with Bee, the
+                                composer's Tools menu has "Hand it to Cowork" (not offered in
+                                incognito, which stores nothing). Incognito sits at the right,
+                                where a chat with Bee has it. */}
                             <div className="flex items-center gap-2 relative shrink-0 whitespace-nowrap">
                                 {isMobile && <PhoneSearchButton />}
                                 {!isMobile && !inCoworkMode && !incognito && (
@@ -272,7 +265,7 @@ const AgentChatView = ({
                                             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors border text-xs font-medium ${sidePanelWebpageId ? 'bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] border-[var(--accent-primary)]/30' : 'bg-[var(--bg-secondary)] hover:bg-[var(--bg-tertiary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-subtle)]'}`}
                                             title={sidePanelWebpageId ? t('chat.webpage_close_hint', 'Close the webpage') : t('chat.webpage_open_hint', 'Open a webpage')}
                                         >
-                                            🌐 {sidePanelWebpageId ? t('chat.documents_close', 'Close') : t('chat.webpage_button', 'Webpage')}
+                                            <Globe className="w-3.5 h-3.5" aria-hidden="true" /> {sidePanelWebpageId ? t('chat.documents_close', 'Close') : t('chat.webpage_button', 'Webpage')}
                                         </button>
                                         <WebpagePickerPopover
                                             anchorRef={webpageButtonRef}
@@ -281,6 +274,9 @@ const AgentChatView = ({
                                             onSelect={openWebpageInSidePanel}
                                         />
                                     </>
+                                )}
+                                {onIncognitoChange && (
+                                    <IncognitoToggle on={incognito} onChange={onIncognitoChange} locked={conversationStarted} />
                                 )}
                             </div>
                         </div>
@@ -317,6 +313,7 @@ const AgentChatView = ({
                                                     agentId={selectedAgent?.id}
                                                     chatSource="agent"
                                                     onRetry={retryMessage}
+                                                    onContinue={() => sendMessage(t('chat_flow.continue_prompt', 'Please continue where you stopped.'), [])}
                                                     onEditMessage={editAndRegenerate}
                                                     modelTiers={(incognito ? incognitoModelTiers(modelTiers) : modelTiers) as RetryModelTiers}
                                                     incognito={incognito}

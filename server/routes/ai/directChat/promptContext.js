@@ -314,12 +314,15 @@ async function skillsContextFor({ activeSkillIds, userOrgForTiers, userId, conve
  * Capability-honesty addenda: the truth about which media
  * tools are registered, so the model doesn't invent an image via HTML/WebGL
  * when generate_image is absent, and Gmail attachment reads steered to the
- * real tool rather than a hallucinated convert_document_to_text.
+ * real tool rather than a hallucinated convert_document_to_text. With the composer's Image switch off the image tool
+ * is out for this message only: the note about that switch says so, not this one.
+ * @param {Array<{ function?: { name?: string } }>} directChatTools
+ * @param {{ imageSwitchedOff?: boolean }} [opts]
  */
-function capabilityContextFor(directChatTools) {
+function capabilityContextFor(directChatTools, { imageSwitchedOff = false } = {}) {
     const toolNames = new Set(directChatTools.map(t => t.function?.name).filter(Boolean));
     let capabilityContext = '';
-    if (!toolNames.has('generate_image') && !toolNames.has('generate_video')) {
+    if (!imageSwitchedOff && !toolNames.has('generate_image') && !toolNames.has('generate_video')) {
         capabilityContext += `\n\n[MEDIA GENERATION UNAVAILABLE]\nYou do NOT currently have an image or video generation tool. If the user asks you to generate, create, or draw an image or video, tell them it is unavailable on this workspace (an admin can enable it). Do NOT attempt to produce the media via HTML, CSS, Canvas, WebGL, SVG, create_webpage, or any other code-based workaround.`;
     }
     if ([...toolNames].some(n => n.startsWith('gmail_'))) {

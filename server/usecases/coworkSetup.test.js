@@ -68,7 +68,7 @@ test('a held test cannot fall back to live execution when fixed steps become una
     assert.strictEqual(await initialSetup(owner, undefined, deps), null);
 });
 
-test('a set-up that fails, or that its owner left, leaves the task waiting with the class of what went wrong', async () => {
+test('a set-up that fails, or that its owner stopped, leaves the task waiting with the class of what went wrong', async () => {
     const w = world({ state: 'wanted', record: { since: '2026-11-24T11:00:00.000Z', sendsTo: { me: true, others: [] } } });
     await setupFailed({ item: w.item(), err: new HttpError(504, 'cowork_planner_timeout', 'Making the plan took too long.') }, w.deps);
     assert.deepStrictEqual([w.row.setup_state, w.row.record.cause], ['failed', 'timeout']);
@@ -78,8 +78,8 @@ test('a set-up that fails, or that its owner left, leaves the task waiting with 
     await setupStarted(w.item(), w.deps);
     assert.deepStrictEqual([w.row.setup_state, w.row.record.cause, w.row.record.since], ['wanted', undefined, NOW.toISOString()], 'trying again starts over');
 
-    await setupFailed({ item: w.item(), err: new Error('socket hang up'), left: true }, w.deps);
-    assert.deepStrictEqual([w.row.setup_state, w.row.record.cause], ['failed', 'left']);
+    await setupFailed({ item: w.item(), err: new Error('aborted'), stopped: true }, w.deps);
+    assert.deepStrictEqual([w.row.setup_state, w.row.record.cause], ['failed', 'stopped']);
 });
 
 test('a task that ran with the AI already stays as it ran when a plan could not be made for it', async () => {
@@ -131,7 +131,7 @@ test('there is nothing to undo for a task that was not switched from its steps, 
 test('a task that starts on a new mail without an agent keeps its steps: without them nothing would answer the mail', async () => {
     const w = world({ state: 'failed', record: { cause: 'unclear' } });
     const onMail = { ...w.item(), triggerKind: 'app_event', agentId: null };
-    await assert.rejects(chooseMode({ item: onMail, mode: 'ai' }, w.deps), (/** @type {any} */ e) => e.status === 409 && /new e-mail/.test(e.message));
+    await assert.rejects(chooseMode({ item: onMail, mode: 'ai' }, w.deps), (/** @type {any} */ e) => e.status === 409 && e.code === 'cowork_needs_steps');
     assert.strictEqual(w.row.setup_state, 'failed', 'nothing changed');
     const withAgent = await chooseMode({ item: { ...onMail, agentId: 'a1' }, mode: 'ai' }, w.deps);
     assert.strictEqual(withAgent?.steps, 'ai', 'an agent answers the mail itself');

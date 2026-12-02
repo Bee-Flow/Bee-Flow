@@ -282,7 +282,23 @@ describe('FROZEN_LEGACY: paths the server has minted into mailboxes and tickets'
         expect(pageFromPath('/settings/billing')).toBe('agents');
         expect(pageFromPath('/login')).toBe('agents');
         expect(pageFromPath('/login/')).toBe('agents');
-        expect(pageFromPath('/app/definitely-not-a-page-2026')).toBe('agents');
+    });
+
+    it('an unknown address in the app is a page that says so; the hub\'s own addresses are not unknown', () => {
+        expect(pageFromPath('/app/definitely-not-a-page-2026')).toBe('notFound');
+        expect(pageFromPath('/app/settingsx')).toBe('notFound');
+        for (const path of ['/app/agents', '/app/agents/agent-2', '/app/login', '/app/chats', '/app/chat']) expect(pageFromPath(path), path).toBe('agents');
+    });
+
+    it('one agent under the Agents address is that agent\'s chat address', () => {
+        expect(matchAppRoute('/app/agents/agent-2').redirect).toBe('/app/a/agent-2');
+        expect(matchAppRoute('/app/agents').redirect).toBeNull();
+    });
+
+    it('forwards the addresses people guess for the Learning Center, Help and tasks', () => {
+        expect(matchAppRoute('/app/learn').redirect).toBe('/app/settings/learning');
+        expect(matchAppRoute('/app/help').redirect).toBe('/app/settings/help_support');
+        expect(matchAppRoute('/app/tasks').redirect).toBe('/app/cowork');
     });
 
     it('answers /login before the legacy ?page= branch — the one behaviour change', () => {

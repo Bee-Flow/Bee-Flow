@@ -21,6 +21,8 @@ export interface RunLogRow extends RunRowData {
     automationTitle?: string | null;
     automationKind?: string | null;
     automationTriggerType?: string | null;
+    /** The run of a Cowork task's steps: the organisation's log labels it so support can tell. */
+    automationCoworkOwned?: boolean;
     journeyRunId?: string | null;
     handledErrorCount?: number | null;
     rootStepId?: string | null;

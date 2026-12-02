@@ -18,7 +18,7 @@ import type { People, StudioDocument } from '../documentQueries';
 import type { PresencePeer } from '../useSectionPresence';
 import type { SaveState } from '../useDocumentAutosave';
 import EditorBar, { type EditorMenuItem } from './EditorBar';
-import { useEditorShare, useFilingItem, useRenameItem } from './editorBarParts';
+import { useEditorShare, useFilingItem, useProjectItem, useRenameItem } from './editorBarParts';
 import PresenceAvatars from './PresenceAvatars';
 import SaveStatusChip from './SaveStatusChip';
 
@@ -126,11 +126,11 @@ export default function DesignedToolbar(props: DesignedToolbarProps) {
     const { t } = useTranslation();
     const { doc, isPanel, readOnly } = props;
     const exportFile = useTemplateFileExport(doc.id, doc.name, props.onBeforeExport);
-    const filing = useFilingItem(doc, props.currentUserId ?? null);
+    const filing = useFilingItem(doc, props.currentUserId ?? null, { isPanel, onLeave: props.onLeave });
     const share = useEditorShare(doc, props.currentUserId ?? null, filing.open);
     const rename = useRenameItem(doc.name, !readOnly, props.onRename);
     const downloads = useDownloads(props, exportFile);
-    const more = [...(rename.item ? [rename.item] : []), ...useMoreItems(props), ...(filing.item ? [filing.item] : [])];
+    const more = [...(rename.item ? [rename.item] : []), ...useMoreItems(props), ...filing.items, ...useProjectItem(doc.projectId, isPanel)];
     const status = (
         <>
             {readOnly
@@ -142,7 +142,7 @@ export default function DesignedToolbar(props: DesignedToolbarProps) {
     );
     return (
         <div className="shrink-0" data-testid="document-toolbar" data-drawer-anchor="">
-            <EditorBar key={props.nameKey ?? 0} name={doc.name} isPanel={isPanel} onLeave={props.onLeave} status={status}
+            <EditorBar key={props.nameKey ?? 0} name={doc.name} onRename={readOnly ? undefined : props.onRename} isPanel={isPanel} onLeave={props.onLeave} status={status}
                 {...share.bar}
                 askBee={{ onClick: () => props.onAskBee?.(), pressed: props.askBeeOpen, disabled: !props.onAskBee }}
                 downloads={downloads} more={more} />

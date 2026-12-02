@@ -10,6 +10,7 @@
 
 import { BookOpen, CheckSquare, ChevronDown, Layers3, Mic, Plus, User } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { markTaskDeleting } from '@/api/queries/pendingTaskDeletes';
 import { useBoardActions, useProjectBoard } from '@/api/queries/projectBoard';
 import {
     TASK_PRIORITIES, useDeleteTask, useProjectTasksQuery, useUpdateTask, type ProjectTask, type TaskStatus,
@@ -62,39 +63,32 @@ function storedFilters(key: string): TaskFilters {
         if (!saved || typeof saved !== 'object') return NO_FILTERS;
         return { who: typeof saved.who === 'string' ? saved.who : 'all',
             priority: ['all', ...TASK_PRIORITIES].includes(saved.priority) ? saved.priority : 'all',
-            label: typeof saved.label === 'string' ? saved.label : '', overdueOnly: saved.overdueOnly === true,
-            search: typeof saved.search === 'string' ? saved.search : '' };
+            label: typeof saved.label === 'string' ? saved.label : '', overdueOnly: saved.overdueOnly === true };
     } catch { return NO_FILTERS; }
 }
 
-/** The filters of this reader in this project, kept between visits. */
+/** The filters of this reader in this project, kept between visits. What was typed in the search box is not: an old word would hide tasks. */
 function useStoredFilters(projectId: string, me: string | null): [TaskFilters, (next: TaskFilters) => void] {
     const key = `projectTaskFilters:${projectId}:${me || ''}`;
     const [filters, setFilters] = useState<TaskFilters>(() => storedFilters(key));
-    useEffect(() => { try { scopedStorage.setItem(key, JSON.stringify(filters)); } catch (err) { logger.debug('optional preference', err); } }, [key, filters]);
+    useEffect(() => { try { scopedStorage.setItem(key, JSON.stringify({ ...filters, search: undefined })); } catch (err) { logger.debug('optional preference', err); } }, [key, filters]);
     return [filters, setFilters];
 }
 
 /** Deleting with Undo: the task leaves the views at once, the real delete waits for the toast to expire. */
 function useDeleteWithUndo(projectId: string, onError: (failure: unknown) => void) {
     const { t } = useTranslation();
-    const remove = useDeleteTask(projectId);
-    const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
-    const mark = (id: string, gone: boolean) => setRemoved((prev) => {
-        const next = new Set(prev);
-        if (gone) next.add(id); else next.delete(id);
-        return next;
-    });
-    const deleteTask = (task: ProjectTask) => {
-        mark(task.id, true);
+    const { mutateAsync: remove } = useDeleteTask(projectId);
+    return (task: ProjectTask) => {
+        markTaskDeleting(task.id, true);
         toast.undoable({
             message: t('project_home.task_deleted', 'Task "{name}" deleted', { name: task.title || t('project_tasks.untitled', 'Untitled task') }),
             undoLabel: t('project_home.undo', 'Undo'),
-            onUndo: () => mark(task.id, false),
-            onExpire: () => remove.mutate(task.id, { onError: (failure) => { mark(task.id, false); onError(failure); } }),
+            onUndo: () => markTaskDeleting(task.id, false),
+            // A promise: the tab may be gone by the time the toast expires.
+            onExpire: () => { void remove(task.id).catch(onError).finally(() => markTaskDeleting(task.id, false)); },
         });
     };
-    return { removed, deleteTask };
 }
 
 /** "New task", and behind its caret the other ways to make tasks. */
@@ -116,14 +110,14 @@ function NewTask({ advanced, onNew, onFromMeeting }: { advanced: boolean; onNew:
     );
 }
 
-/** The task a link or a notification points at (`sub`), opened once the list has it. */
-function useOpenFromRoute(sub: string | null, tasks: ProjectTask[] | undefined, open: (task: ProjectTask) => void) {
-    const [opened, setOpened] = useState<string | null>(null);
-    useEffect(() => {
-        if (!sub || !tasks || opened === sub) return;
-        const task = tasks.find(x => x.id === sub);
-        if (task) { setOpened(sub); open(task); }
-    }, [sub, tasks, opened, open]);
+/** The address names a task that is not there (any more). */
+export function TaskGone({ onBack }: { onBack: () => void }) {
+    const { t } = useTranslation();
+    return (
+        <Notice testId="task-gone" action={<GhostButton onClick={onBack}>{t('project_flow.tasks.show_all', 'Show all tasks')}</GhostButton>}>
+            {t('project_flow.tasks.gone', 'This task no longer exists, or you cannot see it.')}
+        </Notice>
+    );
 }
 
 function LoadProblems({ tasksFailed, boardFailed, onRetryTasks, onRetryBoard }: { tasksFailed: boolean; boardFailed: boolean; onRetryTasks: () => void; onRetryBoard: () => void }) {
@@ -154,8 +148,8 @@ export default function TasksTab(props: WorkspaceTabProps) {
     const update = useUpdateTask(projectId);
     const people = useChatPeople(projectId, currentUser);
     const onError = (failure: unknown) => toast.error(projectErrorText(t, failure));
-    const { removed, deleteTask } = useDeleteWithUndo(projectId, onError);
-    const all = useMemo(() => (query.data?.tasks || []).filter(task => !removed.has(task.id)), [query.data, removed]);
+    const deleteTask = useDeleteWithUndo(projectId, onError);
+    const all = useMemo(() => query.data?.tasks || [], [query.data]);
     const labels = useMemo(() => allLabels(all).filter(label => !label.startsWith('bf:')), [all]);
     const advanced = advancedPlanningOf(project, query.data?.tasks);
     const [view, changeView] = useStoredView(advanced);
@@ -163,9 +157,8 @@ export default function TasksTab(props: WorkspaceTabProps) {
     // false: closed; true: open; a focus: open at that column's field (from a lane menu).
     const [configure, setConfigure] = useState<boolean | BoardFocus>(false);
     const [fromMeeting, setFromMeeting] = useState(false);
-    const drawer = useTaskDialog(props, { labelSuggestions: labels, onDeleteTask: deleteTask, inline: true });
+    const drawer = useTaskDialog(props, { labelSuggestions: labels, onDeleteTask: deleteTask, inline: true, route: { taskId: props.sub, go: props.onOpenSub } });
     const { openNew, openTask } = drawer;
-    useOpenFromRoute(props.sub, query.data?.tasks, openTask);
     // "New task" from the project's Add menu lands here with the drawer open.
     const wantsNew = props.intent === 'create' && canEdit;
     useEffect(() => { if (wantsNew) openNew(); }, [wantsNew, openNew]);
@@ -194,16 +187,18 @@ export default function TasksTab(props: WorkspaceTabProps) {
 
     return (
         <AdvancedPlanning.Provider value={advanced}>
-            <div className="flex h-full min-h-0" data-testid="project-tasks-tab">
-                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                    <div className="flex-none px-4 pb-1 pt-3 sm:px-8">
-                        <TasksToolbar view={view} onView={changeView} advanced={advanced} showFilters={all.length > 0} filters={filters} onFilters={setFilters}
-                            people={people} me={me} labels={labels} trailing={newTask}
-                            onConfigureBoard={canEdit && board.data ? () => { changeView('board'); setConfigure(true); } : undefined} />
-                    </div>
-                    <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto">
+            <div className="flex h-full min-h-0 flex-col" data-testid="project-tasks-tab">
+                {/* The toolbar keeps the whole width and the height the other tabs give theirs; a task opens under it. */}
+                <div className="flex-none px-4 pb-1 pt-6 sm:px-8 md:pt-8">
+                    <TasksToolbar view={view} onView={changeView} advanced={advanced} showFilters={all.length > 0} filters={filters} onFilters={setFilters}
+                        people={people} me={me} labels={labels} trailing={newTask}
+                        onConfigureBoard={canEdit && board.data ? () => { changeView('board'); setConfigure(true); } : undefined} />
+                </div>
+                <div className="relative flex min-h-0 flex-1">
+                    <div className="custom-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto">
                         <div className="min-w-0 space-y-4 px-4 py-3 sm:px-8">
                             <LoadProblems tasksFailed={query.isError} boardFailed={view === 'board' && board.isError} onRetryTasks={() => query.refetch()} onRetryBoard={() => board.refetch()} />
+                            {drawer.missing && <TaskGone onBack={drawer.close} />}
                             {loading && !query.isError && <TasksSkeleton />}
                             {emptyList && (
                                 <EmptyState icon={CheckSquare} message={t('project_work.tasks.empty', 'Write down what needs doing, who has it and when it is due.')}
@@ -229,8 +224,8 @@ export default function TasksTab(props: WorkspaceTabProps) {
                                 onOpen={openTask} onMove={move} onDelete={deleteTask} mayDelete={mayDelete} />}
                         </div>
                     </div>
+                    {drawer.panel}
                 </div>
-                {drawer.panel}
             </div>
             {configure && board.data && <BoardSettings projectId={projectId} board={board.data} focus={configure === true ? undefined : configure} onClose={() => setConfigure(false)} />}
             {drawer.dialog}

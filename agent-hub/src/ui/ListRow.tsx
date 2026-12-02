@@ -47,7 +47,7 @@ export function ListRow({ icon: Icon, title, meta, trailing, menu, selected = fa
                 ) : (
                     <button type="button" onClick={onOpen} aria-current={selected ? 'true' : undefined} className={target}>{title}</button>
                 )}
-                {meta && <span className={cx('truncate text-[var(--ui-text-subtle)]', TEXT_XS)}>{meta}</span>}
+                {meta && <span data-row-meta="" className={cx('truncate text-[var(--ui-text-subtle)]', TEXT_XS)}>{meta}</span>}
             </div>
             {trailing && <div className="relative z-10 flex shrink-0 items-center gap-2">{trailing}</div>}
             {menu && (

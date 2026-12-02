@@ -100,9 +100,7 @@ vi.mock('./settings/IntegrationsSection', () => ({
 vi.mock('./settings/LearningCenterSection', () => ({ default: () => <div data-testid="section-learning" /> }));
 vi.mock('./settings/help/HelpPage', () => ({
     default: (p) => (
-        <div data-testid="section-help" data-learnlink={String(p.showLearn)} data-selfhosted={String(p.isSelfHosted)} data-canedit={String(p.canEditContact)}>
-            <button onClick={() => p.onOpenLearn?.()}>open-learning</button>
-        </div>
+        <div data-testid="section-help" data-selfhosted={String(p.isSelfHosted)} data-canedit={String(p.canEditContact)} />
     ),
 }));
 vi.mock('./settings/OrganisationSection', () => ({
@@ -156,6 +154,7 @@ vi.mock('../components/admin/org/OrgInfoPanel', async () => {
 
 import AdvancedSettings from './AdvancedSettings';
 import { SETTINGS_ORG_ADMIN_TARGETS, SETTINGS_ORG_ID_TO_URL } from '../authedApp/settingsRoutes';
+import { navigate } from '../router/history';
 import { renderWithClient } from '../test/render';
 import { authFetch } from '../utils/helpers';
 
@@ -405,8 +404,8 @@ describe('AdvancedSettings — the panel a segment opens', () => {
         expect(panel()).toBe('section-preferences');
         expect(isActive(rowByLabel(container, 'Account'))).toBe(true);
         expect(isActive(rowByLabel(container, 'Memory'))).toBe(false);
-        // The bogus segment is left in the address bar — nothing rewrites it.
-        expect(window.location.pathname).toBe('/app/settings/not-a-section-2026');
+        // The address then says what is on screen.
+        expect(window.location.pathname).toBe('/app/settings/preferences');
     });
 
     it('renders the consumer panels only for a consumer account', async () => {
@@ -649,14 +648,23 @@ describe('AdvancedSettings — bounces', () => {
         expect(titleBar(container).textContent).toBe('Settings');
     });
 
-    it('opens Learn under Help: a crumb back to Help, no settings column', async () => {
+    it('gives the whole page to the Learning Center: no settings column, no header of Settings', async () => {
         const { container } = await mount({ path: '/app/settings/learning' });
         expect(panel()).toBe('section-learning');
         expect(navEl(container)).toBeNull();
-        expect(titleBar(container).textContent).toBe('Learn');
-        await click(screen.getByRole('button', { name: 'Help' }));
-        expect(window.location.pathname).toBe('/app/settings/help_support');
-        expect(panel()).toBe('section-help');
+        expect(titleBar(container)).toBeNull();
+    });
+
+    it('keeps the Learning Center on the addresses inside it', async () => {
+        await mount({ path: '/app/settings/learning/course-foundations' });
+        expect(panel()).toBe('section-learning');
+    });
+
+    it('follows the address when the menu moves it while Settings is open', async () => {
+        await mount({ path: '/app/settings/memory' });
+        expect(panel()).toBe('section-bee-privacy');
+        act(() => { navigate('/app/settings/help_support', { state: { page: 'settings' } }); });
+        await waitFor(() => expect(panel()).toBe('section-help'));
     });
 
     it('bounces the per-org licence page on self-hosted to Preferences on a phone', async () => {
@@ -932,24 +940,5 @@ describe('AdvancedSettings — chrome', () => {
         serve({ githubConnected: true });
         await click(screen.getByText('saved-github'));
         await waitFor(() => expect(screen.getByTestId('section-integrations').dataset.github).toBe('true'));
-    });
-
-    it('gives Help & Support the Learning Center link only where that page opens', async () => {
-        await mount({ path: '/app/settings/help_support' });
-        expect(screen.getByTestId('section-help').dataset.learnlink).toBe('true');
-        await click(screen.getByText('open-learning'));
-        expect(window.location.pathname).toBe('/app/settings/learning');
-        expect(panel()).toBe('section-learning');
-        cleanup();
-
-        capabilities = new Set(['projects']);
-        await mount({ path: '/app/settings/help_support' });
-        expect(screen.getByTestId('section-help').dataset.learnlink).toBe('false');
-        cleanup();
-
-        capabilities = new Set(['learning_center', 'projects']);
-        viewport = PHONE;
-        await mount({ path: '/app/settings/help_support' });
-        expect(screen.getByTestId('section-help').dataset.learnlink).toBe('false');
     });
 });

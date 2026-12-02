@@ -48,19 +48,17 @@ describe('StudioRail', () => {
         const rail = screen.getByTestId('studio-rail');
         expect(rail.className).toContain('w-[260px]');
         expect(rail.className).toContain('bg-[var(--ui-bg-app)]');
-        // No line at its edge: the menu is one tone, as in Chat.
-        expect(rail.className).not.toContain('border-r');
+        // The same edge as the Chat menu, so switching Chat | Studio moves nothing.
+        expect(rail.className).toContain('border-r border-[var(--ui-border)]');
         expect(screen.getByText('Studio')).toBeTruthy();
         expect(screen.getByTestId('rail-start')).toBeTruthy();
         expect(screen.queryByTestId('sidebar-profile')).toBeNull();
     });
 
-    it('keeps the tour anchor the sidebar row used to carry', () => {
-        // tourAnchors.js registers 'nav-studio' with owner Sidebar.jsx and two
-        // lessons spotlight it. On a Studio page that row is not rendered any
-        // more, so without this the lesson silently degrades to a centred card.
-        renderRail();
-        expect(document.querySelector('[data-tour="nav-studio"]')).toBeTruthy();
+    it('gives its header to the switch the sidebar hands over, which carries the tour anchor; its name stays for a screen reader', () => {
+        renderRail({ sides: <button type="button" data-tour="nav-studio">Studio</button> });
+        expect(document.querySelectorAll('[data-tour="nav-studio"]')).toHaveLength(1);
+        expect(screen.getByTestId('sidebar-panel-title')).toHaveClass('sr-only');
     });
 
     it('collapses from the first control of its header, and Start goes to its own segment', async () => {

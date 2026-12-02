@@ -1,11 +1,11 @@
 /**
- * The sidebar's nav rows as data, each a descriptor NavRow / FlyoutRow render:
- * the places, the one "Apps" row (applications, forms and webpages; the Toolbox until 2026-11-29) for people who
- * have any of them, and the Studio line of the profile menu.
+ * The sidebar's nav rows as data, each a descriptor NavRow / FlyoutRow render: the places, what this person keeps
+ * of More among them, and the way into Studio.
  */
 import { Bot, FileText, FolderOpen, Handshake } from 'lucide-react';
 import type { Place } from './navSelection';
 import type { ComponentType, ReactNode } from 'react';
+import type { MoreId, MorePlace } from '@/authedApp/morePlaces';
 import { isStudioBuilder, studioLanding } from '../../admin/Studio/studioNav';
 import type { StudioNavUser } from '../../admin/Studio/studioNav';
 import type { StudioNavDescriptor } from '../../admin/Studio/studioGates';
@@ -85,7 +85,7 @@ export interface PlacesOptions {
 
 /**
  * The places of the Chat side, in this order: the catalogue (Agents), delegation (Cowork), the
- * content members come back for (Documents) and teamwork (Projects). Meetings is on the Apps side (appsWorkspace.tsx). New chat and Search are not places:
+ * content members come back for (Documents) and teamwork (Projects). Everything else is under More. New chat and Search are not places:
  * they sit above, as a button and a field. Every place works on a phone (MOBILE_ALLOWED_PAGES).
  */
 export function buildPlaces(o: PlacesOptions): NavRowItem[] {
@@ -101,12 +101,10 @@ export function buildPlaces(o: PlacesOptions): NavRowItem[] {
     ];
 }
 
-export interface PublishedForm { id: string; title?: string; description?: string | null; live?: boolean }
-
-/** The pages of the Apps side (sidebar/appsWorkspace.tsx): its tabs, an app that runs, a form being filled in, a webpage. */
-export const TOOLBOX_PAGES: ReadonlySet<string> = new Set(['toolbox', 'apps', 'appRun', 'forms', 'formView', 'webpages']);
-
-export interface SidebarWebpage { id: string; name?: string; tagline?: unknown; updatedAt?: unknown }
+/** What this person keeps of More, as rows under the places. */
+export function buildKeptRows(kept: readonly MorePlace[], lit: MoreId | null, onNavigate: Navigate): NavRowItem[] {
+    return kept.map(({ id, label, Icon, page }) => ({ key: id, label, icon: Icon, onClick: go(onNavigate, page), active: lit === id }));
+}
 
 export interface StudioEntryOptions {
     user: StudioNavUser | null | undefined;
@@ -116,15 +114,22 @@ export interface StudioEntryOptions {
     studioSections: StudioSection[] | null;
 }
 
-/** Studio as the profile menu shows it: one line that opens Studio, whose own rail lists the sections. */
+/** The page Studio opens on for this person, or null for someone who does not build (see buildStudioEntry). */
+export function studioEntryPage(user: StudioNavUser | null | undefined, sections: StudioSection[] | null): string | null {
+    if (!sections) return null;
+    if (isStudioBuilder(user)) return 'studio/start';
+    const landing = studioLanding({ user, sections, fallback: null }) as StudioSection | null;
+    return landing ? `studio/${landing.urlSegment}` : null;
+}
+
+/** Studio as the switch shows it: one way in, whose own rail lists the sections. */
 export interface StudioEntry {
     onOpen: () => void;
     active: boolean;
 }
 
 /**
- * Studio is a side of the switch. A builder lands on Start, Studio's own first page (the switch
- * opened whichever section came first, Agents). Someone who has Studio for a section or two has no Start and lands
+ * Studio is a side of the switch. A builder lands on Start, Studio's own first page. Someone who has Studio for a section or two has no Start and lands
  * on the first visible UNLOCKED one (a locked one is a signpost, not a door). Null for someone who does not build.
  */
 export function buildStudioEntry(o: StudioEntryOptions): StudioEntry | null {
@@ -132,9 +137,8 @@ export function buildStudioEntry(o: StudioEntryOptions): StudioEntry | null {
     if (!sections) return null;
     return {
         onOpen: () => {
-            if (isStudioBuilder(o.user)) { o.onNavigate?.('studio/start'); return; }
-            const landing = studioLanding({ user: o.user, sections, fallback: null }) as StudioSection | null;
-            if (landing && o.onNavigate) o.onNavigate(`studio/${landing.urlSegment}`);
+            const page = studioEntryPage(o.user, sections);
+            if (page) o.onNavigate?.(page);
         },
         active: o.currentPage === 'studio',
     };

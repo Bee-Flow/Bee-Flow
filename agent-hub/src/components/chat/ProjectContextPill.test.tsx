@@ -30,6 +30,12 @@ describe('ProjectContextPill', () => {
         expect(onOpen).not.toHaveBeenCalled();
     });
 
+    it('has no ✕ once the chat has begun: it is filed in the project and stays there', () => {
+        render(<ProjectContextPill project={PROJECT} onOpen={() => {}} />);
+        expect(screen.getByText('Onboarding')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Stop chatting in project Onboarding' })).toBeNull();
+    });
+
     it('keeps the name in the labels when compact', () => {
         render(<ProjectContextPill project={PROJECT} onOpen={() => {}} onLeave={() => {}} compact />);
         expect(screen.queryByText('Onboarding')).toBeNull();

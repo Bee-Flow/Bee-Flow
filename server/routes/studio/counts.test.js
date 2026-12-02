@@ -192,6 +192,16 @@ test('the transcriptions COUNT uses the store\'s predicate and the KB count the 
     assert.deepStrictEqual(kbArgs.opts, { sourceKind: 'manual', usageContext: null, excludeContext: null, systemSlugs: [], adminOrgIds: new Set() });
 });
 
+test('the automations COUNT leaves out the steps Cowork made for an item', async () => {
+    await pg.exec('TRUNCATE automations, cowork_schedules CASCADE');
+    await insertRow(pg, 'cowork_schedules', { id: 'item-count', user_id: 'u1', title: 'Item', prompt: 'p', next_run_at: new Date().toISOString() });
+    await insertRow(pg, 'automations', { id: 'mine', user_id: 'u1', title: 'Mine', definition_json: {} });
+    await insertRow(pg, 'automations', { id: 'steps', user_id: 'u1', title: 'Steps', definition_json: {}, cowork_schedule_id: 'item-count' });
+    await listen(mount(makeDeps({ automationCore: realDb })));
+    const body = await (await get()).json();
+    assert.strictEqual(body.counts.automations, 1);
+});
+
 test('a super admin counts every transcription', async () => {
     await resetCountTables();
     for (const org of ['orgA', 'orgB', null]) await transcription({ organization_id: org });

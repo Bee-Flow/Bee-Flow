@@ -9,6 +9,7 @@
 'use strict';
 
 const log = require('../../telemetry/log');
+const { isAloneInProject } = require('../../projects/chatAudience');
 const { badRequest, forbidden, notFound, conflict } = require('../../core/http/errors');
 const { actionItemsWithIds, itemTextHash, itemKey, createdTaskFor } = require('../../projects/taskFromMeeting');
 const { taskEvent, presentTask, sealList, checkDates } = require('../../usecases/projects/tasksPresent');
@@ -32,6 +33,8 @@ async function createTask(ctx, /** @type {import('express').Request} */ req, /**
         const textHash = itemTextHash((await meetingTexts(ctx, req, project)(input.source.id)).get(input.source.itemId));
         if (textHash) input.source = { ...input.source, textHash };
     }
+    // Somebody working alone has every task they write down; with colleagues it starts unassigned.
+    if (input.assigneeIds === undefined && await isAloneInProject(project, userId, ctx.listAudience)) input.assigneeIds = [userId];
     const { row, assigneeIds } = await prepareTask(ctx, project, box, userId, input);
     const task = await ctx.store().createTask(row);
     if (!task) throw alreadyATask();

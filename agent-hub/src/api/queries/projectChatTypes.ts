@@ -129,7 +129,7 @@ type TeamChatAiStatus = 'queued' | 'skipped' | 'busy';
 export interface TeamChatAiResult { status: TeamChatAiStatus; reason?: string }
 
 /** Without `aiMode` the server picks: the AI joins by itself while the member is alone, otherwise it waits to be asked. */
-export interface CreateTeamChat { title?: string; aiMode?: TeamChatAiMode; agentId?: string | null; message?: string; refs?: TeamChatRef[] }
+export interface CreateTeamChat { title?: string; aiMode?: TeamChatAiMode; agentId?: string | null; message?: string; askAi?: boolean; refs?: TeamChatRef[] }
 
 /** An AI answer the AI gave on its own, rather than one somebody asked for. */
 export function isAutomaticAnswer(m: Pick<TeamChatMessage, 'authorKind' | 'aiTrigger'>): boolean {

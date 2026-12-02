@@ -96,7 +96,7 @@ test('a presentation previews as the slide viewer, and a draft (outline + look) 
     assert.equal(draft.statusCode,200);assert.match(draft.body,/Other/);assert.equal((draft.body.match(/class="deck-frame"/g) || []).length,4);
     assert.equal(byId.deck.bodyHtml.startsWith('# Kick-off'),true,'nothing was stored');
     const empty=await dispatch('POST','/deck/preview',{body:{bodyHtml:'   '}});
-    assert.equal(empty.statusCode,200);assert.match(empty.body,/data-deck-empty/);
+    assert.equal(empty.statusCode,200);assert.match(empty.body,/data-deck-empty="1">No slides yet\.</);
     assert.equal((await dispatch('POST','/security/preview',{body:{bodyHtml:'x'}})).statusCode,400,'a page has no draft preview');
     assert.equal((await dispatch('GET','/deck/preview',{user:'outsider'})).statusCode,404);
 });

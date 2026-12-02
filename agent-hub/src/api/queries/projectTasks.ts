@@ -2,6 +2,8 @@
 // /api/projects/:id/tasks wire contract. The list is small (the server caps it)
 // so one query holds all of it and every change refetches it.
 
+import { useCallback } from 'react';
+import { usePendingTaskDeletes, withoutDeleting } from './pendingTaskDeletes';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../client';
 import { projectRequest as write } from './projectErrors';
@@ -109,10 +111,15 @@ export function linkKey(l: TaskLink): string {
     return l.kind === 'thread' ? `thread:${l.chatId}:${l.id}` : `${l.kind}:${l.id}`;
 }
 
+interface TaskBoard { tasks: ProjectTask[]; role: ProjectRole | null }
+
 export function useProjectTasksQuery(projectId: string | null | undefined) {
-    return useQuery<{ tasks: ProjectTask[]; role: ProjectRole | null }, Error>({
+    const deleting = usePendingTaskDeletes();
+    const select = useCallback((held: TaskBoard) => (deleting.size ? { ...held, tasks: withoutDeleting(held.tasks, deleting) } : held), [deleting]);
+    return useQuery<TaskBoard, Error>({
         queryKey: projectKeys.tasks(projectId || ''),
         enabled: !!projectId,
+        select,
         queryFn: async ({ signal }) => {
             const body = await apiClient.get<{ tasks?: ProjectTask[]; role?: ProjectRole }>(tasksPath(projectId!), { signal });
             return { tasks: Array.isArray(body?.tasks) ? body!.tasks! : [], role: body?.role || null };
@@ -163,7 +170,11 @@ export function useCreateTask(projectId: string) {
             if (!body?.task) throw new Error('Could not create the task');
             return body.task;
         },
-        onSuccess: () => { qc.invalidateQueries({ queryKey: projectKeys.tasks(projectId) }); },
+        onSuccess: (task) => {
+            // In the list at once: the drawer that made it goes on with it.
+            qc.setQueryData<TaskBoard>(projectKeys.tasks(projectId), held => (held && !held.tasks.some(t => t.id === task.id) ? { ...held, tasks: [...held.tasks, task] } : held));
+            qc.invalidateQueries({ queryKey: projectKeys.tasks(projectId) });
+        },
     });
 }
 
@@ -241,7 +252,8 @@ export function useDeleteTask(projectId: string) {
         mutationFn: async (id) => {
             await write('Could not delete the task', () => apiClient.delete(`${tasksPath(projectId)}/${enc(id)}`));
         },
-        onSuccess: () => { qc.invalidateQueries({ queryKey: projectKeys.tasks(projectId) }); },
+        onSuccess: (_done, id) => {
+            qc.setQueryData<TaskBoard>(projectKeys.tasks(projectId), held => (held ? { ...held, tasks: held.tasks.filter(t => t.id !== id) } : held)); qc.invalidateQueries({ queryKey: projectKeys.tasks(projectId) }); },
     });
 }
 

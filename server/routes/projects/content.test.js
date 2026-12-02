@@ -104,6 +104,8 @@ const STARTERS = [
         bodyHtml: '<h1>Letter</h1>', css: '.l{}', settings: { contract: { parameters: [] } } },
 ];
 
+/** The creator's own untouched document in a project, when there is one. */
+let untouchedDoc = null;
 const router = makeContentRouter({
     requireProjectRole: (minRole) => function requireProjectRoleMw(req, res, next) {
         const userId = req.session?.user?.id;
@@ -116,6 +118,7 @@ const router = makeContentRouter({
     },
     getProject: async (id) => PROJECTS[id] || null,
     getUser: async (id) => USERS[id] || null,
+    untouched: async (place, docType) => (untouchedDoc && untouchedDoc.docType === docType && place.projectId === untouchedDoc.projectId && place.userId === untouchedDoc.userId ? untouchedDoc : null),
     documents: {
         async getDocument(id, userId) {
             getDocumentCalls += 1;
@@ -208,6 +211,19 @@ test('an editor creates a document: theirs, private, filed in the project, annou
     assert.strictEqual(rec.events[0].actorId, 'u_editor');
     assert.ok(!JSON.stringify(rec.events).includes('Launch plan'), 'the event names ids, not content');
     assert.strictEqual(rec.limited, 1, 'the create passed the rate limit');
+});
+
+test('starting the same thing again opens the one that is still untouched, when the caller asks for that', async () => {
+    reset();
+    untouchedDoc = { id: 'blank-1', userId: 'u_editor', docType: 'page', projectId: 'p1' };
+    const body = { name: 'Untitled page', docType: 'page' };
+    const again = await api.call('POST', '/api/projects/p1/documents', { body: { ...body, reuseBlank: true } });
+    assert.strictEqual(again.status, 200, again.text);
+    assert.strictEqual(again.body.document.id, 'blank-1');
+    nothingHappened();
+    const asked = await api.call('POST', '/api/projects/p1/documents', { body });
+    assert.strictEqual(asked.status, 201, 'without reuseBlank a new one is made');
+    untouchedDoc = null;
 });
 
 test('a starter fills the document, but it is made as a plain document, not a template', async () => {

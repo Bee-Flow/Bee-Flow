@@ -25,7 +25,7 @@
       "optional": true,
       "timeoutMs": 7000,
       "title": "Meetings is a place of its own",
-      "body": "**Meetings** in the sidebar is where every meeting lives. **New meeting** at the top starts a capture — record, upload, or import a call — and two tabs, **Past** and **Upcoming**, hold the rest. From anywhere in the app, Ctrl+Shift+M opens a small palette with quick capture actions — \"Start recording\", \"Upload audio file\" — and your five most recent meetings."
+      "body": "**Meetings**, under **More** (or kept in the menu), is where every meeting lives. **New meeting** at the top starts a capture — record, upload, or import a call — and two tabs, **Past** and **Upcoming**, hold the rest. From anywhere in the app, Ctrl+Shift+M opens a small palette with quick capture actions — \"Start recording\", \"Upload audio file\" — and your five most recent meetings."
     },
     {
       "type": "slide",

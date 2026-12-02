@@ -16,6 +16,8 @@ const { loadOwnedItem } = require('../usecases/coworkItems.mts');
 const COLLEAGUE_ID_TEXT = 'toUserId is the id of a colleague.';
 const HandOverBody = z.object({ toUserId: z.string({ error: COLLEAGUE_ID_TEXT }).min(1, { error: COLLEAGUE_ID_TEXT }).max(200, { error: COLLEAGUE_ID_TEXT }) }).strict();
 
+const { dropsStart } = require('../usecases/coworkHandOver.mts');
+
 /** Mounted behind routes/cowork.js's requireAuth, which guarantees the session user. @param {import('express').Request} req */
 const userIdOf = (req) => /** @type {NonNullable<Express.Session['user']>} */ (req.session.user).id;
 
@@ -28,7 +30,8 @@ function mountHandOverRoutes(router, overrides = {}) {
     const useCase = overrides.handOver ?? (() => require('../usecases/coworkHandOver.mts'));
     router.get('/:id/hand-over/colleagues', async (req, res) => {
         const item = await loadItem(req.params.id, userIdOf(req));
-        res.json({ colleagues: await useCase().colleaguesOf(item) });
+        // What does not go along is said before it is handed over: a start on an event.
+        res.json({ colleagues: await useCase().colleaguesOf(item), dropsStart: dropsStart(item) });
     });
     router.post('/:id/hand-over', validate({ body: HandOverBody }), async (req, res) => {
         const item = await loadItem(req.params.id, userIdOf(req));

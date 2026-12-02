@@ -7,6 +7,7 @@ import LibraryEmptyState from '../library/LibraryEmptyState';
 import MeetingCard from '../library/MeetingCard';
 import MeetingRow from '../library/MeetingRow';
 import { omitted, stub } from '@/test/mocks';
+import { renderWithClient } from '@/test/render';
 import type { ComponentProps } from 'react';
 
 describe('getSourceMeta', () => {
@@ -52,13 +53,13 @@ const meeting = (source: string) => ({
 });
 
 describe('source badges', () => {
-    it('MeetingRow shows where a meeting came from as a badge: Meet, Teams, Upload', () => {
+    it('MeetingRow shows where an imported meeting came from as a badge: Meet, Teams; an upload carries none', () => {
         const { rerender } = render(<MeetingRow {...omitted<ComponentProps<typeof MeetingRow>>()} meeting={meeting('gmeet')} onClick={() => {}} />);
         expect(screen.getByTestId('meeting-source').textContent).toBe('Meet');
         rerender(<MeetingRow {...omitted<ComponentProps<typeof MeetingRow>>()} meeting={meeting('teams')} onClick={() => {}} />);
         expect(screen.getByTestId('meeting-source').textContent).toBe('Teams');
         rerender(<MeetingRow {...omitted<ComponentProps<typeof MeetingRow>>()} meeting={meeting('upload')} onClick={() => {}} />);
-        expect(screen.getByTestId('meeting-source').textContent).toBe('Upload');
+        expect(screen.queryByTestId('meeting-source')).toBeNull();
     });
 
     it('MeetingCard shows a Talk chip with the auto-import tooltip for talk-auto', () => {
@@ -75,8 +76,9 @@ describe('source badges', () => {
 
 describe('LibraryEmptyState', () => {
     it('describes the real capture options instead of the removed bot', () => {
-        render(<LibraryEmptyState onCapture={() => {}} />);
-        expect(screen.getByText(/connect Microsoft Teams, Google Meet or Nextcloud Talk/)).toBeTruthy();
+        // Which meeting apps it names depends on what the person uses (./LibraryEmptyState.test.tsx); unknown names none.
+        renderWithClient(<LibraryEmptyState onCapture={() => {}} />);
+        expect(screen.getByText('Record a meeting live, or upload a recording.')).toBeTruthy();
         expect(screen.queryByText(/send a bot/)).toBeNull();
     });
 });

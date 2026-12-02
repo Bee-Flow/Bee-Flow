@@ -13,6 +13,7 @@ import { toolboxSlot } from './toolboxSlots';
 import { studioRouteProps, type StudioRoute } from './studioRouteProps';
 import { buildsAgents } from '@/utils/agentRights';
 import NotAvailable from '@/components/shared/NotAvailable';
+import NotFoundPage from '@/pages/NotFoundPage';
 import PhoneTopBar from '@/components/shell/phone/PhoneTopBar';
 import SearchResultsPage from '@/components/search/SearchResultsPage';
 import type { ToolboxSearchAccess } from '@/components/shell/useToolboxSearch';
@@ -267,23 +268,33 @@ function projectsSlot(props: HubMainContentProps) {
  * by AgentHub.overlayOrder.test.js).
  */
 export default function HubMainContent(props: HubMainContentProps) {
-    const {
-        showSettings, showStudio, showAgentDesigner, showAgentWizard, currentPage,
-        showSkillsPanel,
-        user, t, isMobile, onNavigate, onLogout, onUpdateUser, onCloseSettings,
-        initialCoworkId, initialDocumentId, formViewToken, canUseWebpagesSide,
-        onCloseSkillsPanel, activeSkillIds, handleToggleSkill, agents,
-    } = props;
+    const { showSettings, onLogout, onUpdateUser, onCloseSettings } = props;
     return showSettings ? (
         /* Settings rendered inline in conversation area — Open WebUI style */
         <AdvancedSettings onBack={null} onLogout={onLogout} onUpdateUser={onUpdateUser} onClose={onCloseSettings} />
-    ) : showStudio ? (
+    ) : (
+        pagesSlot(props)
+    );
+}
+
+/** Under Settings: Studio, the agent editor, the pages, then the overlays and the chat. */
+function pagesSlot(props: HubMainContentProps) {
+    const {
+        showStudio, showAgentDesigner, showAgentWizard, currentPage,
+        showSkillsPanel,
+        user, t, isMobile, onNavigate,
+        initialCoworkId, initialDocumentId, formViewToken, canUseWebpagesSide,
+        onCloseSkillsPanel, activeSkillIds, handleToggleSkill, agents,
+    } = props;
+    return showStudio ? (
         // On a phone Studio is only its Approvals slice (MOBILE_ALLOWED_PAGES).
         <PhoneTopBar title={t('sidebar.approvals', 'Approvals')}>{studioSlot(props)}</PhoneTopBar>
     ) : showAgentDesigner ? (
         agentDesignerSlot(props)
     ) : showAgentWizard ? (
         agentWizardSlot(props)
+    ) : currentPage === 'notFound' ? (
+        <NotFoundPage onNavigate={onNavigate} />
     ) : currentPage === 'search' ? (
         searchSlot(props)
     ) : currentPage === 'cowork' ? (
@@ -302,7 +313,7 @@ export default function HubMainContent(props: HubMainContentProps) {
                 mode="workspace"
                 user={user}
                 initialDocumentId={initialDocumentId}
-                onDocumentChange={(id: string | null) => onNavigate(id ? `documents/${id}` : 'documents')}
+                onDocumentChange={(id: string | null, search = '') => onNavigate(id ? `documents/${id}` : `documents${search}`)}
             />
         </PhoneTopBar>
     ) : currentPage === 'meetings' ? (

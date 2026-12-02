@@ -31,7 +31,7 @@
       "id": "three-ways",
       "icon": "📥",
       "title": "Three ways in — pick whichever is nearest",
-      "bodyMd": "**1. The + menu.** Click **+** at the bottom-left of the message box and choose **Add photos & files**.\n\n**2. Drag and drop.** Drag the file onto the **message box** — that strip at the bottom is the drop zone, not the conversation above it. An overlay reading **Drop files here** appears; let go anywhere inside it.\n\n**3. Paste.** Copy a file or an image — a screenshot, a page from a scanner — and press Ctrl+V with the cursor in the message box.\n\nAll three end in the same place. Sanne drags the quote straight out of her mail app and never opens a dialog. The picker takes images, **.pdf**, **.docx**, **.csv**, **.xlsx**, **.xls**, **.txt**, **.md** and common code and text files; anything else can still be dragged in, but then the AI gets only the file name."
+      "bodyMd": "**1. The + menu.** Click **+** at the bottom-left of the message box and choose **Upload files**, the last row, right above the box.\n\n**2. Drag and drop.** Drag the file onto the **message box** — that strip at the bottom is the drop zone, not the conversation above it. An overlay reading **Drop files here** appears; let go anywhere inside it.\n\n**3. Paste.** Copy a file or an image — a screenshot, a page from a scanner — and press Ctrl+V with the cursor in the message box.\n\nAll three end in the same place. Sanne drags the quote straight out of her mail app and never opens a dialog. The picker takes images, **.pdf**, **.docx**, **.csv**, **.xlsx**, **.xls**, **.txt**, **.md** and common code and text files; anything else can still be dragged in, but then the AI gets only the file name."
     },
     {
       "type": "slide",
@@ -95,46 +95,46 @@
       "id": "plus-menu",
       "icon": "➕",
       "title": "The + menu is more than the paperclip",
-      "bodyMd": "**Add photos & files** is only the first row of **Message tools**. What else is in there depends on what your organisation has switched on:\n\n- **Create image, music, video** — opens a panel with three tabs: **Image**, **Music & TTS**, **SFX**. Sanne uses the Image tab for a quick visual for a customer presentation. The row only appears when your organisation has enabled image, music or video generation *and* the matching key is configured.\n- **Apps** — *“What this chat may reach — Drive, Gmail, and the rest.”*\n- **Web search** — *“Let this turn look things up online.”*\n- **Memory** — in an agent chat, whether this chat saves new memories. In a direct chat that switch lives in the tier gauge's panel instead.\n- **Voice mode** (**beta**) — *“Talk with your assistant instead of typing.”* A spoken conversation, not typing.\n\nDon't confuse Voice mode with the **microphone** beside the box: that one is **Dictate — speak your instruction**, which turns your speech into text you can still edit before sending. A take runs up to 120 seconds.\n\nA row you cannot see is not a bug — it is a setting an administrator controls."
+      "bodyMd": "**Upload files** is only one row of **Message tools**. What else is in there depends on what your organisation has switched on:\n\n- **Search the internet** — on by default; while it is on, a **Web search on** pill under the box says so.\n- **Image** — a switch: while it is on, what you type next becomes a picture, and an **Image on** pill shows under the box. It switches itself off after one message.\n- **Add from Bee Flow** — a document or a meeting you already have here, instead of a download and an upload.\n- **Create** — a document, a spreadsheet, a presentation or a template to fill in, and **Create music or video** where your organisation has a generator and the matching key.\n- **Knowledge**, **Skills** and **Apps** — what this chat may draw on. **Apps** reads *“What this chat may reach: your files, mail and other apps.”*\n- **Memory** — whether this chat saves new memories.\n\nDon't confuse any of these with the **microphone** beside the box: that one is **Dictate — speak your instruction**, which turns your speech into text you can still edit before sending. A take runs up to 120 seconds.\n\nA row you cannot see is not a bug — it is a setting an administrator controls."
     },
     {
       "type": "quiz",
       "id": "missing-row",
-      "question": "Sanne wants a simple illustration for a customer presentation, so she opens the + menu — but there is no “Create image, music, video” row. Her colleague in another organisation has it. What is going on?",
+      "question": "Sanne wants a simple illustration for a customer presentation, so she opens the + menu — but there is no **Image** row. Her colleague in another organisation has it. What is going on?",
       "multi": false,
       "choices": [
         {
           "id": "a",
-          "label": "The row only shows when her organisation has enabled image/music/video generation and the matching key is configured. She asks an administrator; there is nothing she can switch on herself.",
+          "label": "The row only shows when her organisation has switched image generation on and an image model is set up. She asks an administrator; there is nothing she can switch on herself.",
           "correct": true
         },
         {
           "id": "b",
           "label": "The row disappears while a file is attached, the same way web search does.",
           "correct": false,
-          "feedback": "The attachment rule touches only the **Web search** row, and even then the row stays visible — greyed out and reading “Web search disabled by organisation policy (files attached)”. Media generation is not tied to attachments at all."
+          "feedback": "The attachment rule touches only the **Search the internet** row, and even then the row stays visible — greyed out and reading “Web search disabled by organisation policy (files attached)”. Image generation is not tied to attachments at all."
         },
         {
           "id": "c",
-          "label": "She has to turn on Voice mode first; the Image, Music & TTS and SFX tabs live behind it.",
+          "label": "She has to open **Create** first; the Image row lives inside it.",
           "correct": false,
-          "feedback": "Voice mode is its own row — talking to the assistant instead of typing — and it unlocks nothing else. The Image, Music & TTS and SFX tabs sit inside the Create image, music, video panel."
+          "feedback": "Image is a switch of its own near the top of the menu, under Search the internet. **Create** holds documents, templates and music or video, not images."
         },
         {
           "id": "d",
-          "label": "Media generation only exists in an agent chat, never in a direct chat.",
+          "label": "Image generation only exists in an agent chat, never in a direct chat.",
           "correct": false,
-          "feedback": "The row that really differs between the two is **Memory**: it appears in the + menu in an agent chat, while in a direct chat the same switch sits in the tier gauge's panel. Image, music and video generation is not a direct-versus-agent thing."
+          "feedback": "If anything it is the other way round: an agent whose maker switched external tools off has no Image row, while a direct chat has it wherever the organisation allows it. It is not a direct-versus-agent rule."
         }
       ],
-      "explanation": "The + menu is assembled per organisation: rows appear when the feature is enabled and, for generation and voice, a provider key exists. So the honest reading of a missing row is “not switched on here”, not “broken”. Ask an administrator — and meanwhile do the work with the rows you do have."
+      "explanation": "The + menu is assembled per organisation: rows appear when the feature is enabled and, for generation, a model or a provider key exists. So the honest reading of a missing row is “not switched on here”, not “broken”. Ask an administrator — and meanwhile do the work with the rows you do have."
     },
     {
       "type": "slide",
       "id": "grounding",
       "icon": "📚",
       "title": "When it is not one file but a shelf",
-      "bodyMd": "Some documents are not a one-off. Van Dijk Groep's staff handbook gets asked about every week, by everyone. Attaching it to each chat is silly.\n\nFor that there are **knowledge bases**: collections your organisation keeps up to date. Beside the **+** you may see a **Knowledge** pill. Click it and a panel opens titled **Knowledge bases** with the hint *Pick one or more to ground this chat*. Tick one, press **Done**, and the pill now reads the base's name — its title says **Grounded on …**.\n\nFrom then on, **every turn** in that conversation searches those documents before answering. A chat can carry up to 50 bases. If you do not see the pill, your account has not been given the picker — ask an administrator."
+      "bodyMd": "Some documents are not a one-off. Van Dijk Groep's staff handbook gets asked about every week, by everyone. Attaching it to each chat is silly.\n\nFor that there are **knowledge bases**: collections your organisation keeps up to date. In the **+** menu you may see a **Knowledge** row. Click it and a panel opens titled **Knowledge bases** with the hint *Pick one or more to ground this chat*. Tick one, press **Done**, and the row now reads the base's name, with a pill under the box saying the same; hovering the row says **Grounded on …**.\n\nFrom then on, **every turn** in that conversation searches those documents before answering. A chat can carry up to 50 bases. If you do not see the row, there is no knowledge base for you to pick yet — ask an administrator."
     },
     {
       "type": "sim",
@@ -217,7 +217,7 @@
       "icon": "🏗️",
       "checkId": "chat-attachment",
       "title": "Attach a real document — we will check",
-      "instruction": "Open a new chat and attach a document you actually work with: drag it in, or use + → Add photos & files. Wait for the chip with the file name to appear, then type one specific question about it and send. Read the answer against the document before you move on.",
+      "instruction": "Open a new chat and attach a document you actually work with: drag it in, or use + → Upload files. Wait for the chip with the file name to appear, then type one specific question about it and send. Read the answer against the document before you move on.",
       "launch": {
         "navigateTo": "agents",
         "label": "Open a new chat"
@@ -228,7 +228,7 @@
       "id": "recap",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Get the file in and prove it landed** — **+** → **Add photos & files**, a drag onto **Drop files here**, or Ctrl+V — then look for the chip, because anything over 20 MB is dropped in silence.\n- **Know the rest of the + menu** — **Create image, music, video** (tabs **Image**, **Music & TTS**, **SFX**), **Apps**, **Web search**, **Memory** and **Voice mode** (beta). Which rows you see is an organisation setting; the mic beside the box is **Dictate**, not Voice mode.\n- **Ask properly** — name the document, what you want out of it, and the shape of the answer. A file with no instruction earns a summary nobody asked for.\n- **Choose where it lives** — a one-off document is an attachment; a shelf everyone keeps asking about belongs in a knowledge base, where **How I got this answer** lets you open the exact passage a claim came from."
+      "bodyMd": "- **Get the file in and prove it landed** — **+** → **Upload files**, a drag onto **Drop files here**, or Ctrl+V — then look for the chip, because anything over 20 MB is dropped in silence.\n- **Know the rest of the + menu** — **Search the internet**, **Image**, **Add from Bee Flow**, **Create**, **Knowledge**, **Skills**, **Apps** and **Memory**. Which rows you see is an organisation setting; the mic beside the box is **Dictate**.\n- **Ask properly** — name the document, what you want out of it, and the shape of the answer. A file with no instruction earns a summary nobody asked for.\n- **Choose where it lives** — a one-off document is an attachment; a shelf everyone keeps asking about belongs in a knowledge base, where **How I got this answer** lets you open the exact passage a claim came from."
     }
   ],
   "rubrics": {
@@ -249,12 +249,12 @@
     "title": "Attachments and grounding in chat",
     "summary": "How documents get into a Bee Flow chat, what the limits are, and when a knowledge base beats an attachment.",
     "facts": [
-      "Files go into a chat three ways: the + button then Add photos & files, dragging onto the Drop files here overlay, or pasting with Ctrl+V. The picker accepts images, .pdf, .docx, .csv, .xlsx, .xls, .txt, .md and code files; other types can be dragged in but only the name reaches the AI.",
+      "Files go into a chat three ways: the + button then Upload files, dragging onto the Drop files here overlay, or pasting with Ctrl+V. The picker accepts images, .pdf, .docx, .csv, .xlsx, .xls, .txt, .md and code files; other types can be dragged in but only the name reaches the AI.",
       "An accepted file shows as a chip above the message box with its name and size, and a Remove attachment button; images show as a thumbnail. After sending, the line \"Reading attachment {name}…\" appears while the text is extracted.",
       "A file larger than 20 MB is skipped without any message on screen, so a missing chip is the only signal that it did not attach.",
-      "The + button (\"Message tools\") holds Add photos & files; Create image, music, video, whose panel has the tabs Image, Music & TTS and SFX; Apps; Web search; Memory (in agent chat); and Voice mode (beta). The generation row appears only when the organisation has enabled it and a key is configured.",
-      "Voice mode (\"Talk with your assistant instead of typing\") is a spoken conversation and is not the microphone button beside the box, which is Dictate — speak your instruction and it becomes editable text, up to 120 seconds per take.",
-      "The Knowledge pill opens a panel titled Knowledge bases with the hint \"Pick one or more to ground this chat\"; once attached, every turn searches those documents, up to 50 bases per conversation.",
+      "The + button (\"Message tools\") holds Search the internet, Image, Add from Bee Flow, Create (documents, templates, and Create music or video where a generator and key exist), Knowledge, Skills, Apps, Memory and Upload files; Image and the generators appear only when the organisation has enabled them.",
+      "The microphone button beside the box is Dictate — speak your instruction and it becomes editable text, up to 120 seconds per take.",
+      "The Knowledge row in the + menu opens a panel titled Knowledge bases with the hint \"Pick one or more to ground this chat\"; once attached, every turn searches those documents, up to 50 bases per conversation.",
       "How I got this answer, under a reply, counts the knowledge-base passages used (\"7 sources from 2 documents\") and opens each document to the exact passages, with section, page where known, and a relevance bar.",
       "If the organisation has switched on \"No web search while a file is attached\", web search is unavailable for the whole conversation once a file has been attached in it."
     ]
@@ -264,7 +264,7 @@
       "checkId": "chat-attachment",
       "existing": false,
       "label": "Attach a document to a chat and ask about it",
-      "hint": "Open a new chat, drag a file in (or + → Add photos & files), wait for the chip, then ask a question about it.",
+      "hint": "Open a new chat, drag a file in (or + → Upload files), wait for the chip, then ask a question about it.",
       "endpoints": [
         {
           "method": "GET",

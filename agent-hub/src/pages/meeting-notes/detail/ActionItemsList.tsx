@@ -3,6 +3,7 @@ import { ArrowUpRight, CalendarDays, Check, CheckSquare, History, Clock, Pencil 
 import { Button } from '@/ui/Button';
 import { cx, FOCUS_RING, TEXT_MD, TEXT_XS } from '@/ui/cx';
 import useTranslation from '@/hooks/useTranslation';
+import { intlLocale } from '@/hooks/useLocaleFormat';
 // The strict parser (null for junk), NOT parseTimestampToSeconds (junk → 0):
 // an unreadable model timestamp must lose its chip, not seek to 0:00.
 import { toSeconds } from '../lib/timelineMarkers';
@@ -378,7 +379,7 @@ function formatDue(due: string, locale: string | undefined): string {
     const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
     const sameYear = date.getFullYear() === new Date().getFullYear();
     try {
-        return new Intl.DateTimeFormat(locale || undefined, sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' }).format(date);
+        return new Intl.DateTimeFormat(intlLocale(locale), sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' }).format(date);
     } catch {
         return due;
     }

@@ -1,6 +1,7 @@
 import type React from 'react';
 import type { SearchHit } from '../../api/queries/shellSearch';
 import type { SearchGroupDef } from './searchGroups';
+import type { SearchPlace } from './searchPlaces';
 import type { ToolboxSearchAccess } from './useToolboxSearch';
 
 /** An own chat, in the shape the hub's chat opener takes. */
@@ -24,8 +25,8 @@ export interface SearchOverlayProps<A extends { id: string }> {
     onNavigate?: (page: string) => void;
     /** Which Toolbox kinds this person may find (the Toolbox's own gates); none without it. */
     toolbox?: ToolboxSearchAccess | null;
-    /** This person may open Meetings (its own gate): the search then offers it as a place. */
-    meetings?: boolean;
+    /** The places of the menu this person has (useSearchPlaces); what everyone has without it. */
+    places?: SearchPlace[];
 }
 
 export interface ResultRowProps {

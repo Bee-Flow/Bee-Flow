@@ -18,20 +18,21 @@ automations, and letting a task ask you first needs one with approvals. See [Tie
 
 ## Start
 
-On your first visit, Bee demonstrates a weekly digest using example data. Bee walks through the steps and shows the sample result automatically. Select **Chat with the orb**, **Chat only**, or **Advanced**. Cowork remembers your choice for this account in this browser. To change it later, open **Advanced** and select **Default view**.
+On your first visit, Bee demonstrates a weekly digest using example data. Bee walks through the steps and shows the sample result automatically. Choose **Talk to Bee** or **Advanced**; Cowork remembers your choice. To change it later, open the three-dot menu: **View** marks the one you have. **Watch the intro again** is there too.
 
 1. Open **Cowork** and tell Bee what should happen and when. You can also ask Bee to show your tasks or find a template.
-2. Bee asks for any missing details and shows the current step while it sets up and tests the task. If you request delivery, you can review the recipients.
-3. When setup finishes, the task opens automatically. Review the test result and approve the steps before the first real run.
+2. Bee asks what it cannot do without, then reads back what it understood: what it does, when, and who gets the result. Change a row there, tell Bee what should be different, or choose **Change my request** to get your sentence back. Nothing is made before you choose **Set up and test**.
+3. Setting up runs on the server and usually takes one to two minutes. You can leave the page, stop it, or ask Bee something else meanwhile; it shows as **Testing** under **Assignments**. When it is ready while you watch, the task opens. If it did not work, the reason and your sentence are still there, with **Try again**.
+4. Review the test result and approve the steps before the first real run.
 
 The orb shows the task’s steps in execution order. It draws app icons as coloured networks. As each step starts, its icon moves forward and the previous step recedes. With reduced motion enabled, the current step appears in a still frame.
 
-Choose **Advanced** before starting to select a model or add a specific step. **Preview task** lets you review and edit the name, schedule, apps and requested recipients. Workspaces without fixed steps use a preview and ask before starting the task.
+The apps and the model are under **Apps and model** on the readback. Workspaces without fixed steps read back the task too, and ask before starting it.
 
-Choose **Advanced** on the home screen for the full task list, shared tasks, **Teamwork** and your **Cowork preferences**. Administrators can also open **Admin rules**.
+**Assignments** at the top right lists your tasks: what needs you first, then the rest, with the filters **On**, **Paused**, **Finished** and **Shared with me**. In **Advanced** that list stands on the page, under Bee. **Set it up yourself**, templates, **Teamwork** and your **Cowork preferences** are in the three-dot menu. Administrators can also open **Admin rules** there.
 
-A task always has one of these states: Done, Failed, Needs you, Scheduled, Running, Testing, Paused or
-Nothing to do.
+A task always has one of these states: On, Running, Testing, Needs you, Failed, Paused, Done, Nothing to do, or
+Ran (its one run ended because you stopped it).
 
 ## A task
 
@@ -138,10 +139,10 @@ Outlook. In a try the agent reads its knowledge bases only.
   sent as written, sent after changes, or no longer in Drafts. The status is checked in Outlook when you
   open the list; nothing of the mail or the draft is kept in Bee Flow but the subject.
 - **Changes**: every change to the task, with **Restore** for an earlier version of its steps.
-- **Proof of each run**: every finished run leaves a receipt of which steps it ran, what it was allowed
+- **Run history check**: every finished run leaves a receipt of which steps it ran, what it was allowed
   to do, who approved it and what it did, in names and counts, never what it read or wrote. Receipts are
   signed and chained, so a missing or changed one shows; you can download the chain for an audit.
-- **Delete this task** is at the very bottom.
+- **Delete** is in the menu at the top right of the task (**More actions**).
 
 ## Cowork preferences
 

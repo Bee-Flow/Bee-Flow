@@ -13,6 +13,8 @@ const { sendRunEmail, emailSkipOf } = require('./runNotifications');
 const { toolIdentity } = require('./toolIdentity');
 const { readsSimulated } = require('./blankInputs');
 const { collectBindingPaths } = require('./shared');
+const { hasRunnerPort, runnerPort } = require('./featurePorts');
+const log = require('../../telemetry/log');
 // Each outbound call runs in its own capture context (core/http/captureCall.js).
 const { captureCall: captured } = require('../http/captureCall');
 
@@ -117,6 +119,23 @@ function dryRunNotification(step, ctx, runState, checked) {
 }
 
 /**
+ * What the bell row of this run is: an automation's own, or a result of the feature that runs it (Cowork), with the
+ * way to it. A notice that cannot be looked up never holds the delivery back.
+ * @param {{ runId?: string | null, rootRunId?: string | null }} ctx
+ * @returns {Promise<{ category: string, taskId?: string, link?: string }>}
+ */
+async function bellNotice(ctx) {
+    const own = { category: 'ai_task' };
+    if (!ctx?.runId || !hasRunnerPort('bellNotices')) return own;
+    try {
+        return (await runnerPort('bellNotices').noticeOf({ runId: ctx.runId, rootRunId: ctx.rootRunId })) ?? own;
+    } catch (e) {
+        log.warn('[Automation] could not look up what a notification belongs to:', /** @type {Error} */ (e).message);
+        return own;
+    }
+}
+
+/**
  * @param {string} mode
  */
 async function execNotification(step, ctx, runState, mode) {
@@ -147,7 +166,7 @@ async function execNotification(step, ctx, runState, mode) {
         // is for the starter, not the owner (toolIdentity.js).
         await notificationStore.createNotification({
             userId: toolIdentity(ctx).userId,
-            category: 'ai_task',
+            ...(await bellNotice(ctx)),
             title: outTitle || 'Automation notification',
             message: outBody || '',
         });

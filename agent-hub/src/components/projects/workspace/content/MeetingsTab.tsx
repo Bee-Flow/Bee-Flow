@@ -143,6 +143,12 @@ function MeetingsList({ projectId, project, role, currentUser, onOpenSub, intent
     const needle = search.trim().toLocaleLowerCase();
     const rows = useMeetingRows(items.filter(m => (m.title || '').toLocaleLowerCase().includes(needle)), ownerName, (m) => canRemoveItem(role, m.userId, me));
 
+    // Moved out by the project's owner, a colleague's meeting goes back to that colleague.
+    const ownerOf = (id: string) => {
+        const owner = items.find((m) => m.id === id)?.userId;
+        return owner && owner !== me ? { name: ownerName(owner) } : undefined;
+    };
+
     const extras = canEdit ? (
         <SecondaryButton icon={FolderInput} onClick={() => setPickerOpen(true)} testId="meetings-add-existing">{t('project_frame.move.existing_meeting', 'Move an existing meeting here')}</SecondaryButton>
     ) : null;
@@ -156,7 +162,7 @@ function MeetingsList({ projectId, project, role, currentUser, onOpenSub, intent
                 kind="meeting"
                 title={t('project_content.meetings_title', 'Meetings')}
                 search={search} onSearch={setSearch} searchLabel={t('find.filter.meetings', 'Filter meetings')}
-                count={section.status === 'ok' ? items.length : null}
+                count={null}
                 primary={primary} extras={extras}
             />
             {!canEdit && <ViewerNote archived={!!project?.archivedAt}>{t('project_content.meetings_viewer_note', 'You can read the meeting notes in this project. Ask the owner to make you an editor to add meetings.')}</ViewerNote>}
@@ -165,7 +171,8 @@ function MeetingsList({ projectId, project, role, currentUser, onOpenSub, intent
                 onCapture={canEdit ? capture.start : null} onOpen={(row) => onOpenSub(row.id)} onMoveOut={setMovingOut} pin={pin} />
             {pickerOpen && <MeetingPicker projectId={projectId} open onClose={() => setPickerOpen(false)} inProject={inProject} />}
             {movingOut && (
-                <MoveOutDialog projectId={projectId} projectName={project.name} kind="meeting" id={movingOut.id} name={movingOut.title} onClose={() => setMovingOut(null)} />
+                <MoveOutDialog projectId={projectId} projectName={project.name} kind="meeting" id={movingOut.id} name={movingOut.title}
+                    owner={ownerOf(movingOut.id)} onClose={() => setMovingOut(null)} />
             )}
         </WorkspaceColumn>
     );

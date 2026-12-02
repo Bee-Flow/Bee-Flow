@@ -34,7 +34,7 @@ beforeEach(() => {
 });
 
 const renderChat = () => renderLive(
-    <ProjectTeamChat projectId="p1" project={PROJECT} role="editor" currentUser={{ id: 'u-me', name: 'Tom Me' }} chatId="c1" onBack={vi.fn()} />,
+    <ProjectTeamChat projectId="p1" project={PROJECT} role="editor" currentUser={{ id: 'u-me', name: 'Sam Me' }} chatId="c1" onBack={vi.fn()} />,
 );
 
 it('keeps "Bee could not answer" when the chat refetches right after the failure', async () => {
@@ -52,6 +52,46 @@ it('shows the stored notice of an unanswered question, so it survives a reload',
     }));
     renderChat();
     expect(await screen.findByText('Bee could not answer this message.')).toBeInTheDocument();
+});
+
+const failedAfter = (asker: string, ...more: Record<string, unknown>[]) => server.on('GET', `${CHAT}/messages`, ({ query }) => (query.after ? { messages: [], hasMore: false } : {
+    messages: [message(1, { authorUserId: asker }), message(2, { authorKind: 'system', authorUserId: asker, content: '', notice: 'ai_failed' }), ...more], hasMore: false,
+}));
+
+it('asks the question again from its failure, and says the failure once', async () => {
+    failedAfter('u-me');
+    server.on('POST', `${CHAT}/messages/m1/ask`, { ai: { status: 'queued' } });
+    renderChat();
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    emit(stream, 'chat.ai.finished', { payload: { chatId: 'c1', status: 'failed' }, transient: true });
+    expect(screen.queryByText('Bee could not answer. Try asking again.')).not.toBeInTheDocument();
+    await userEvent.click(again);
+    await waitFor(() => expect(server.called('POST', `${CHAT}/messages/m1/ask`)).toHaveLength(1));
+    expect(await screen.findByText('Bee is answering…')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+});
+
+it.each([
+    ['a colleague asked', () => failedAfter('u-ada')],
+    ['the conversation went on', () => failedAfter('u-me', message(3))],
+])('offers no second try when %s', async (_why, serve) => {
+    serve();
+    renderChat();
+    await screen.findByText('Bee could not answer this message.');
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+});
+
+it('does not say "answers when it can help" to somebody alone, for whom Bee answers everything', async () => {
+    server
+        .on('GET', '/api/projects/p1/members', { ownerId: 'u-me', members: [], people: { 'u-me': { name: 'Sam Me' } }, groups: {} })
+        .on('GET', CHAT, { chat: teamChat({ aiMode: 'auto', aiState: { status: 'idle', threadId: null } }), role: 'owner' })
+        .on('GET', `${CHAT}/messages`, ({ query }) => (query.after ? { messages: [], hasMore: false } : {
+            messages: [message(1, { authorKind: 'system', authorUserId: 'u-me', content: '', notice: 'ai_auto_on' }), message(2, { authorUserId: 'u-me' })], hasMore: false,
+        }));
+    renderChat();
+    await screen.findByText('Message 2');
+    await waitFor(() => expect(screen.getByTestId('team-chat-intro')).toHaveTextContent('Bee answers every message.'));
+    expect(screen.queryByText(/It answers when it can help/)).not.toBeInTheDocument();
 });
 
 it('tells the member Bee only answers when asked, and Ask Bee asks it about that message', async () => {

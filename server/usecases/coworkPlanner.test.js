@@ -82,6 +82,7 @@ test('from a brief to a plan: the model looks up the tools, builds the steps in 
     assert.ok(draft.def.steps[1].prompt.includes(`steps.${ids[0]}.output`), 'the handle of the batch became the real step id');
     assert.deepStrictEqual([draft.userId, draft.orgId, draft.title, opts.finalize], ['u1', 'org-1', 'Supplier radar', true]);
     assert.match(draft.builderSessionId, /^cw_cw-1_/);
+    assert.strictEqual(draft.coworkScheduleId, 'cw-1', 'stored as the item\'s own automation, not among the owner\'s');
     assert.deepStrictEqual(seen.attached, [['cw-1', 'auto-new']]);
 });
 
@@ -221,6 +222,14 @@ test('a brief no plan came out of stores nothing, and passes on what the model s
     assert.deepStrictEqual([seen.persisted.length, seen.attached.length], [0, 0]);
 });
 
+test('a model that answered with raw output instead of a reason: the person gets the plain sentence, not the output', async () => {
+    for (const raw of ['</think> { "plan": { "steps": [] }, "table": "dt_8f2c" }', 'x'.repeat(400)]) {
+        const { deps, input } = world({ script: [says(raw)] });
+        await assert.rejects(makePlan(input(), deps), (err) => err.code === 'cowork_planner_empty'
+            && err.message === 'No plan could be made for this brief. Try describing the work step by step.', raw.slice(0, 20));
+    }
+});
+
 test('a model that never stops is stopped after the planner\'s rounds, and what it built is kept', async () => {
     const again = () => INSPECT;
     const { deps, seen, input } = world({ script: [INSPECT, calls(['builder_add_steps', { steps: BATCH }]), ...Array(20).fill(again)] });
@@ -252,6 +261,14 @@ test('a caller that left ends the work at once, as itself and not as a time-out'
     const gone = new AbortController();
     const { deps, seen, input } = world({ script: [({ options }) => { gone.abort(new Error('the page was closed')); return hangs({ options }); }] });
     await assert.rejects(makePlan(input({ signal: gone.signal }), deps), /the page was closed/);
+    assert.deepStrictEqual([seen.persisted.length, seen.attached.length], [0, 0]);
+});
+
+test('stopped while the last answer was on its way (a model that does not hear the signal), the steps are not stored', async () => {
+    const stop = new AbortController();
+    const last = ({ options: _options }) => { stop.abort(new Error('You stopped this.')); return DONE; };
+    const { deps, seen, input } = world({ script: [INSPECT, calls(['builder_add_steps', { steps: BATCH }]), last] });
+    await assert.rejects(makePlan(input({ signal: stop.signal }), deps), /You stopped this/);
     assert.deepStrictEqual([seen.persisted.length, seen.attached.length], [0, 0]);
 });
 

@@ -16,7 +16,7 @@ const DOCUMENT_TOOLS = [
         type: 'function',
         function: {
             name: 'create_document',
-            description: 'Create a new rendered Document (an invoice, quote, letter, report or similar) owned by the current user. Returns { documentId, url, name, message }.\n\nCall this FIRST when the user asks for a NEW document; do not call it to edit an existing one. A document has exactly TWO slots — `bodyHtml` (the body markup) and `css` (the stylesheet) — which you fill with document_write immediately afterwards.\n\nUse a Document, not a Webpage, whenever the thing is meant to be PRINTED or sent as a PDF: invoices, quotes, order confirmations, letters, certificates, reports. Use a Webpage when it is meant to be interactive or visited in a browser. When the user asks for a WORD file (.docx) to edit in Word, use create_word_document instead.\n\nA PRESENTATION in the library is `docType: "presentation"`: its body slot is a slide OUTLINE (markdown: "# " title, "## " per slide, "- " bullets, "### " cards, ```chart / ```stats blocks) and it has no css — the house style paints it. It opens as a slide viewer in Bee Flow and downloads as .pptx or PDF. Prefer create_presentation when the user just wants a deck now; use this when they want a reusable slide TEMPLATE with {{placeholders}} for automations.',
+            description: 'Create a new Document owned by the current user. Returns { documentId, url, name, message }.\n\nCall this FIRST when the user asks for a NEW document; do not call it to edit an existing one.\n\nWRITING is a PAGE: `docType: "page"`, a text the user goes on writing in the editor (a memo, plan, proposal text, notes, article, summary, manual). Choose it whenever the user asks for a document, page or text without asking for a layout. Its body is plain semantic HTML (headings, paragraphs, lists, tables) and it has no css: call document_write with `bodyHtml` alone.\n\nEvery other docType is a DESIGNED document, made only when the user asks for a layout or for a document that is laid out by nature: an invoice, quote, formal letter, certificate, a customer document or template to fill in, a designed report. A designed document has exactly TWO slots — `bodyHtml` (the body markup) and `css` (the stylesheet) — which you fill with document_write immediately afterwards.\n\nUse a Document, not a Webpage, whenever the thing is meant to be written, PRINTED or sent as a PDF. Use a Webpage when it is meant to be interactive or visited in a browser. When the user asks for a WORD file (.docx) to edit in Word, use create_word_document instead.\n\nA PRESENTATION in the library is `docType: "presentation"`: its body slot is a slide OUTLINE (markdown: "# " title, "## " per slide, "- " bullets, "### " cards, ```chart / ```stats blocks) and it has no css — the house style paints it. It opens as a slide viewer in Bee Flow and downloads as .pptx or PDF. Prefer create_presentation when the user just wants a deck now; use this when they want a reusable slide TEMPLATE with {{placeholders}} for automations.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -26,10 +26,9 @@ const DOCUMENT_TOOLS = [
                     },
                     docType: {
                         type: 'string',
-                        // A page is written in the rich-text editor and made from a
-                        // project; what the chat creates is designed (body + css).
-                        enum: documentStore.DOC_TYPES.filter((/** @type {string} */ t) => t !== 'page' && t !== 'spreadsheet'),
-                        description: 'What kind of document this is. Used for the icon and grouping in the Documents list; it does not change how the document renders.',
+                        // 'page' first: writing is a page; the others are designed (body + css).
+                        enum: ['page', ...documentStore.DOC_TYPES.filter((/** @type {string} */ t) => t !== 'page' && t !== 'spreadsheet')],
+                        description: 'page for writing (the usual choice); invoice, quote, letter, report, security or document only for a designed document the user asked for; presentation for slides.',
                     },
                     description: {
                         type: 'string',

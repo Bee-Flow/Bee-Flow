@@ -10,6 +10,7 @@ import type { AppNotification } from './notifications/useNotifications';
 import { useOptionalNavigation } from '../../authedApp/NavigationContext';
 import { useTranscribingMeetingsQuery, type TranscribingMeeting } from '@/api/queries/meetingLibrary';
 import type { CoworkItem } from '@/api/cowork.types';
+import { isMaking } from '@/api/coworkState';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import { projectRoutePath } from '@/utils/projectRoutes';
@@ -30,7 +31,7 @@ function runningEntries(t: TranslateFn, assignments: readonly CoworkItem[], meet
         ...assignments.map((item): RunningEntry => ({
             id: `assignment:${item.id}`,
             title: item.title || t('assignments.untitled', 'Untitled assignment'),
-            meta: t('assignments.drawer.running_meta', 'Bee is working on it'),
+            meta: isMaking(item.planJob) ? t('cowork_home_flow.setup.making', 'Making and testing the steps') : t('assignments.drawer.running_meta', 'Bee is working on it'),
             onOpen: () => open(`/app/cowork/${encodeURIComponent(item.id)}`),
         })),
         // A meeting opens where it lives: in its project, or in Meetings.
@@ -52,8 +53,8 @@ const NO_MEETINGS: TranscribingMeeting[] = [];
  *  - 'row'  (default): full-width sidebar-style row with icon + label + badge.
  *  - 'icon'           : compact icon-only button (badge overlaid), for a top bar.
  *
- * The number on the bell is what waits for the member ("Waiting for you"); unread updates show as a dot. The drawer
- * itself is notifications/NotificationDrawer.tsx: Waiting for you, Running (assignments on the go and, while the drawer
+ * The number on the bell is what waits for the member ("Needs you"); unread updates show as a dot. The drawer
+ * itself is notifications/NotificationDrawer.tsx: Needs you, Running (assignments on the go and, while the drawer
  * is open, meetings being transcribed), Updates. The inbox data is
  * notifications/useNotifications.ts, one update row notifications/NotificationRow.tsx.
  */

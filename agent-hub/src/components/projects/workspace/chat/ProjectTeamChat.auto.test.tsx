@@ -21,6 +21,7 @@ vi.mock('@/components/renderers/MarkdownRenderer', () => ({
 
 const CHAT = '/api/projects/p1/chats/c1';
 let server: TestServer;
+let members: unknown;
 
 const AUTO_ANSWER = message(3, {
     authorKind: 'assistant', authorUserId: null, content: 'Annual plans are refundable within 30 days.',
@@ -31,8 +32,9 @@ const NOTICE = message(2, { authorKind: 'system', authorUserId: 'u-ada', content
 beforeEach(() => {
     fetchMock.mockReset();
     stream.onEvent = null;
+    members = MEMBERS;
     server = installServer(fetchMock)
-        .on('GET', '/api/projects/p1/members', MEMBERS)
+        .on('GET', '/api/projects/p1/members', () => members)
         .on('GET', CHAT, { chat: teamChat({ aiMode: 'auto' }), role: 'editor' })
         .on('GET', '/api/projects/p1/chats', { chats: [teamChat({ aiMode: 'auto' })], role: 'editor', aiPolicy: { autoAllowed: true, alwaysAllowed: false } })
         .on('GET', `${CHAT}/messages`, ({ query }) => (query.after ? { messages: [], hasMore: false } : {
@@ -155,6 +157,28 @@ it('a pause that is over says nothing', async () => {
     await screen.findByText('Does anyone know the refund policy?');
     await openBeeAnswers(user);
     expect(screen.queryByTestId('team-chat-auto-paused')).not.toBeInTheDocument();
+});
+
+it('alone in the project every message goes to Bee, at once and without a mention, and the chat says so', async () => {
+    members = { ...MEMBERS, ownerId: 'u-me', members: [] };
+    server.on('POST', `${CHAT}/messages`, { message: message(5, { authorUserId: 'u-me', content: 'What is next?' }), ai: { status: 'queued' } });
+    const user = userEvent.setup();
+    renderChat('owner');
+    await waitFor(() => expect(screen.getByTestId('team-chat-intro')).toHaveTextContent('Only you are in this project. Bee answers every message.'));
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'What is next?{Enter}');
+    await waitFor(() => expect(server.called('POST', `${CHAT}/messages`)[0]?.body).toMatchObject({ content: 'What is next?', askAi: true }));
+    expect(await screen.findByText(/is answering/)).toBeInTheDocument();
+});
+
+it('alone, a chat where Bee waits for a mention keeps waiting, and says that', async () => {
+    members = { ...MEMBERS, ownerId: 'u-me', members: [] };
+    server.on('GET', CHAT, { chat: teamChat({ aiMode: 'mention' }), role: 'owner' });
+    server.on('POST', `${CHAT}/messages`, { message: message(5, { authorUserId: 'u-me', content: 'Note to self' }), ai: { status: 'skipped', reason: 'not_mentioned' } });
+    const user = userEvent.setup();
+    renderChat('owner');
+    await waitFor(() => expect(screen.getByTestId('team-chat-intro')).toHaveTextContent('Only you are in this project. Type @Bee to ask Bee.'));
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Note to self{Enter}');
+    await waitFor(() => expect(server.called('POST', `${CHAT}/messages`)[0]?.body).toMatchObject({ askAi: false }));
 });
 
 it('a post in Auto that Bee may answer later shows no notice to the author', async () => {

@@ -3,11 +3,13 @@
 // approved fixed step can be undone (POST /api/cowork/:id/plan/restore).
 
 import { useRef, useState, useEffect } from 'react';
-import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { PlanParameter } from './coworkPlan.types';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import type { PlanJob, PlanParameter, PlanState } from './coworkPlan.types';
 import { readCoworkReply } from './readCoworkReply';
 import { apiJson, apiRequest } from './typedRequest';
-import { coworkPlanKey } from './queries/coworkPlan';
+import { getCoworkPlan } from './coworkPlanApi';
+import { isMaking } from './coworkState';
+import { coworkPlanKey, QUIET_PLAN_POLL_MS } from './queries/coworkPlan';
 
 type ProposalKind = 'repair' | 'fixed_step';
 type ProposalStatus = 'open' | 'approved' | 'dismissed' | 'stale';
@@ -49,19 +51,48 @@ const listOf = (answer: unknown): CoworkProposal[] => {
 };
 
 const interactionKey = (id: string) => ['cowork', 'task-interaction', id] as const;
-export function useTaskInteractionBusy(id: string) {
-    return useIsMutating({ mutationKey: interactionKey(id) }) > 0;
-}
 
 const coworkProposalsKey = (coworkId: string) => ['cowork', 'proposals', coworkId] as const;
+
+const readProposals = (coworkId: string) => apiJson<'GET /api/cowork/{id}/proposals', ProposalList>('GET /api/cowork/{id}/proposals', { params: { id: coworkId } });
+
+/** Why a change is not offered, as the server says it: a sentence, and a code to act on. */
+export class CoworkChangeError extends Error {
+    constructor(message: string, public readonly code: string | null) {
+        super(message);
+        this.name = 'CoworkChangeError';
+    }
+}
+
+/** How often the state of a change that is being worked out is read. */
+const CHANGE_POLL_MS = 1500;
+
+/**
+ * A change is a job of the server: follow it until it is over, the plan on screen with it. It goes on without this page;
+ * a page that comes back finds it on the plan (`PlanState.job`, kind 'change').
+ */
+async function changeDone(client: QueryClient, coworkId: string, started: PlanJob): Promise<void> {
+    const key = coworkPlanKey(coworkId);
+    client.setQueryData<PlanState>(key, (state) => (state ? { ...state, job: started } : state));
+    for (let job: PlanJob | null | undefined = started; isMaking(job) && job?.id === started.id;) {
+        await new Promise((resolve) => { setTimeout(resolve, CHANGE_POLL_MS); });
+        const state = await getCoworkPlan(coworkId);
+        client.setQueryData(key, state);
+        job = state.job;
+        if (job?.id === started.id && (job.status === 'failed' || job.status === 'stopped')) throw new CoworkChangeError(job.error ?? '', job.errorCode);
+    }
+}
 
 /** The item's proposals, newest first. */
 export function useCoworkProposals(coworkId: string) {
     return useQuery<CoworkProposal[], Error>({
         queryKey: coworkProposalsKey(coworkId),
-        queryFn: async () => listOf(await apiJson<'GET /api/cowork/{id}/proposals', ProposalList>('GET /api/cowork/{id}/proposals', { params: { id: coworkId } })),
+        queryFn: async () => listOf(await readProposals(coworkId)),
         staleTime: 15_000,
         retry: false,
+        // Decided, or worked out, in another tab: it shows here too.
+        refetchInterval: QUIET_PLAN_POLL_MS,
+        refetchOnWindowFocus: 'always',
     });
 }
 
@@ -73,27 +104,39 @@ export function useCoworkProposalActions(coworkId: string) {
         else void client.invalidateQueries({ queryKey: coworkProposalsKey(coworkId) });
         void client.invalidateQueries({ queryKey: coworkPlanKey(coworkId) });
         void client.invalidateQueries({ queryKey: ['cowork', 'needs-you'] });
+        // An approved change adds to the instructions, and a version brought back brings its own back.
+        void client.invalidateQueries({ queryKey: ['cowork', 'item', coworkId] });
     };
+    // Refused: it was decided elsewhere, or it is about steps that are gone. Nothing that is over is asked again.
+    const refused = () => client.invalidateQueries({ queryKey: ['cowork'] });
     const approve = useMutation<ProposalList, Error, { proposalId: string; fingerprint: string }>({
         mutationKey: interactionKey(coworkId),
         mutationFn: ({ proposalId, fingerprint }) => apiJson<'POST /api/cowork/{id}/proposals/{proposalId}/approve', ProposalList>(
             'POST /api/cowork/{id}/proposals/{proposalId}/approve', { params: { id: coworkId, proposalId }, body: { fingerprint } }),
         onSuccess: settle,
+        onError: refused,
     });
     const dismiss = useMutation<ProposalList, Error, string>({
         mutationKey: interactionKey(coworkId),
         mutationFn: (proposalId) => apiJson<'POST /api/cowork/{id}/proposals/{proposalId}/dismiss', ProposalList>(
             'POST /api/cowork/{id}/proposals/{proposalId}/dismiss', { params: { id: coworkId, proposalId }, body: {} }),
         onSuccess: settle,
+        onError: refused,
     });
-    const restore = useMutation<unknown, Error, number>({
-        mutationFn: (version) => apiJson<'POST /api/cowork/{id}/plan/restore'>('POST /api/cowork/{id}/plan/restore', { params: { id: coworkId }, body: { version } }),
+    /** Bring an earlier version back, with the instructions it went with (the answer says whether: `instructions`). */
+    const restore = useMutation<PlanState, Error, number>({
+        mutationFn: (version) => apiJson<'POST /api/cowork/{id}/plan/restore', PlanState>('POST /api/cowork/{id}/plan/restore', { params: { id: coworkId }, body: { version } }),
         onSuccess: settle,
     });
     const requestChange = useMutation<ProposalList, Error, { instruction: string; scope?: { fingerprint: string; stepIds: string[] } } | { remove: { fingerprint: string; stepIds: string[] } } | { parameter: PlanParameter & { before: string } }>({
         mutationKey: interactionKey(coworkId),
-        mutationFn: (body) => apiJson<'POST /api/cowork/{id}/proposals', ProposalList>(
-            'POST /api/cowork/{id}/proposals', { params: { id: coworkId }, body }),
+        mutationFn: async (body) => {
+            const answer = await apiJson<'POST /api/cowork/{id}/proposals', ProposalList & { job?: PlanJob | null }>(
+                'POST /api/cowork/{id}/proposals', { params: { id: coworkId }, body: { ...body, background: true } });
+            if (!answer.job) return answer;
+            await changeDone(client, coworkId, answer.job);
+            return readProposals(coworkId);
+        },
         onSuccess: settle,
     });
     return { approve, dismiss, restore, requestChange };

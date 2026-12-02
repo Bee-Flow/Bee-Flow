@@ -11,6 +11,9 @@
 
 import { createRequire } from 'node:module';
 
+import { anchorOf } from '../stores/coworkClock.mts';
+import type { SendsTo } from '../stores/coworkSetup.mts';
+
 const nodeRequire = createRequire(import.meta.url);
 const { HttpError } = nodeRequire('../core/http/errors.js') as { HttpError: new (status: number, code: string, message: string) => Error };
 const { fallback } = nodeRequire('../utils/bestEffort.js') as { fallback: <T>(where: string, e: unknown, value: T) => T };
@@ -20,6 +23,7 @@ interface Item {
     id: string; userId: string; title?: string | null; prompt?: string | null; repeatInterval?: string | null; nextRunAt?: string | null;
     modelTier?: string | null; timezone?: string | null; toolsEnabled?: unknown; agentId?: string | null; daysOfWeek?: unknown;
     timeOfDay?: string | null; enabledApps?: unknown; triggerKind?: string | null; planAutomationId?: string | null;
+    anchorDay?: number | null; monthlyBudget?: number | null; independence?: string | null; setup?: { sendsTo?: SendsTo | null; askFirst?: boolean | null } | null;
 }
 interface Person { id: string; organizationId?: string | null; status?: string | null; displayName?: string | null; username?: string | null }
 
@@ -34,7 +38,7 @@ export interface HandOverDeps {
         attachPlanAutomation: (scheduleId: string, automationId: string) => Promise<unknown>;
     };
     getAutomation: (id: string) => Promise<{ userId?: string; definition?: unknown } | null>;
-    createAutomation: (input: { userId: string; organizationId: string | null; title: string; definition: unknown; triggerType: string }) => Promise<{ id: string }>;
+    createAutomation: (input: { userId: string; organizationId: string | null; title: string; definition: unknown; triggerType: string; coworkScheduleId: string }) => Promise<{ id: string }>;
     notify: (n: { userId: string; category: string; title: string; message: string; link: string }) => Promise<unknown>;
 }
 
@@ -80,6 +84,16 @@ async function receiverOf(item: Item, toUserId: string, deps: HandOverDeps): Pro
     return { from, to };
 }
 
+/** It starts on something of its owner's (a call, a row, a file, another task): that does not go along. */
+export const dropsStart = (item: Pick<Item, 'triggerKind'>): boolean => !!item.triggerKind && item.triggerKind !== 'schedule';
+
+/** Who it sends to, whether its owner sees each message first and how independent it is: the owner's choices go along. */
+function choicesOf(item: Item) {
+    const { sendsTo, askFirst } = item.setup ?? {};
+    const chosen = { ...(sendsTo ? { sendsTo } : {}), ...(typeof askFirst === 'boolean' ? { askFirst } : {}) };
+    return { state: null, json: Object.keys(chosen).length > 0 ? JSON.stringify(chosen) : null, independence: item.independence ?? null };
+}
+
 /** The new owner's item: the same brief and schedule, paused, with the plan in an automation of their own. */
 async function newItemFor(item: Item, to: Person, definition: unknown, deps: HandOverDeps, now: Date = new Date()): Promise<string> {
     // Never due in the moment between its creation and its pause: a tick there would run it as the new owner.
@@ -89,13 +103,16 @@ async function newItemFor(item: Item, to: Person, definition: unknown, deps: Han
         userId: to.id, title: item.title, prompt: item.prompt, repeatInterval: item.repeatInterval, nextRunAt,
         modelTier: item.modelTier, timezone: item.timezone, toolsEnabled: item.toolsEnabled, agentId: item.agentId,
         daysOfWeek: item.daysOfWeek, timeOfDay: item.timeOfDay, enabledApps: item.enabledApps, triggerKind: 'schedule',
+        anchorDay: anchorOf(item), initialSetup: choicesOf(item),
     });
     if (!created) throw new Error('The new item could not be created.');
     try {
         // Paused until the new owner has looked at it.
-        await deps.store.updateSchedule(created.id, { isActive: false });
+        // A start on an event stays with the old owner's things, so the new owner chooses when it starts.
+        await deps.store.updateSchedule(created.id, { isActive: false, inactiveReason: dropsStart(item) ? 'choose_time' : 'review', ...(item.monthlyBudget ? { monthlyBudget: item.monthlyBudget } : {}) });
         if (definition) {
-            const automation = await deps.createAutomation({ userId: to.id, organizationId: to.organizationId ?? null, title: item.title || 'Cowork plan', definition, triggerType: 'manual' });
+            // The new item's steps: Cowork's, not among the new owner's automations, and deleted with the item.
+            const automation = await deps.createAutomation({ userId: to.id, organizationId: to.organizationId ?? null, title: item.title || 'Cowork plan', definition, triggerType: 'manual', coworkScheduleId: created.id });
             await deps.store.attachPlanAutomation(created.id, automation.id);
         }
     } catch (e) {
@@ -115,7 +132,7 @@ export async function handOver({ item, toUserId }: { item: Item; toUserId: strin
     await deps.store.deleteSchedule(item.id);
     await deps.notify({
         userId: to.id, category: 'cowork', title: 'A cowork was handed to you',
-        message: `${nameOf(from)} handed you "${item.title ?? ''}". It is paused until you look at it${definition ? ' and approve its plan' : ''}.`,
+        message: `${nameOf(from)} handed you "${item.title ?? ''}". It is paused until you look at it${definition ? ' and approve its plan' : ''}.${dropsStart(item) ? ' Choose when it starts: how it started was not handed over.' : ''}`,
         link: `/app/cowork/${itemId}`,
     }).catch(() => undefined);
     return { itemId };

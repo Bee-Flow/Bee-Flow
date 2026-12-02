@@ -22,6 +22,7 @@
 import {
     AtSign, BookOpen, Brain, Ellipsis, FilePen, FolderOpen, FolderInput, FileSpreadsheet, FileText, Globe, ImagePlus, LayoutGrid, Mic, Paperclip, Presentation, Sparkles, Zap,
 } from 'lucide-react';
+import { browseRow } from './browseRow';
 
 import { nextMemoryMode } from '@/utils/memoryMode';
 import scopedStorage from '@/utils/scopedStorage';
@@ -59,6 +60,9 @@ export interface ComposerToolsProps {
     meetingPicker?: ComposerPicker | null;
     /** "Create": an image, a document, a spreadsheet, a presentation — each starts the request in the box. */
     canCreateImage?: boolean;
+    /** Image as a switch: on, what is typed is sent as the description of an image (the box stays empty). */
+    imageMode?: boolean;
+    setImageMode?: ((on: boolean) => void) | null;
     canCreateFiles?: boolean;
     onSeed?: ((text: string) => void) | null;
     canCreateMedia: boolean;
@@ -90,6 +94,10 @@ export interface ComposerToolsProps {
     webSearchBlocked: boolean;
     webSearchUnavailable?: string | null;
     setWebSearchEnabled: (on: boolean) => void;
+    /** Browse websites: Bee may open sites in a browser (browse_web), a switch of its own beside Search the internet. */
+    canBrowseWeb?: boolean;
+    browseWebEnabled?: boolean;
+    setBrowseWebEnabled?: (on: boolean) => void;
     simpleMode?: boolean;
     showTierSlider: boolean;
     memoryMode: MemoryMode;
@@ -129,7 +137,7 @@ export interface ComposerTool {
  * someone came for was somewhere in it). What is used on most messages stays one click away. The rest folds into
  * small menus beside it: where to add from, what to create, and the rare switches. A fold of one row is that row.
  *
- * From top to bottom, in three groups (PLUS_MENU_ORDER): the switches (memory, web search), then what Bee may draw
+ * From top to bottom, in three groups (PLUS_MENU_ORDER): the switches (memory, web search, image), then what Bee may draw
  * on or make (Add from Bee Flow, Create, knowledge, skills, apps), and last, right above the box, Upload files.
  */
 export function foldComposerTools(rows: readonly (ComposerTool | false)[], t: TranslateFn): ComposerTool[] {
@@ -142,11 +150,17 @@ export function foldComposerTools(rows: readonly (ComposerTool | false)[], t: Tr
     const addFrom = ids((r) => r.group === 'add' && !kept.has(r.id));
     const create = ids((r) => r.group === 'create');
     const rare = ids((r) => r.id === 'memory');
-    const web = ids((r) => r.id === 'web-search').map((r) => ({ ...r, note: undefined }));
+    // One line a row; only when both ways onto the internet are there does each say in a few words how it differs.
+    const browse = ids((r) => r.id === 'browse-web');
+    const web = [
+        ...ids((r) => r.id === 'web-search').map((r) => ({ ...r, note: browse.length > 0 ? t('chat_state.web_search_short', 'Finds pages and reads them') : undefined })),
+        ...browse.map((r) => ({ ...r, note: t('chat_state.browse_web_short', 'Opens sites and clicks through them') })),
+    ];
     return [
         ...fold('more', 'mode', Ellipsis, t('chat_state.menu_more', 'More'), rare),
         ...web,
-        ...ids((r) => r.group === 'mode' && r.id !== 'web-search' && r.id !== 'memory'),
+        // The other switches (Image) right under it, as plain as it is: the menu names them, the pill says when one is on.
+        ...ids((r) => r.group === 'mode' && r.id !== 'web-search' && r.id !== 'browse-web' && r.id !== 'memory').map((r) => (r.kind === 'toggle' ? { ...r, note: undefined } : r)),
         ...fold('add-from', 'reach', FolderInput, t('chat_state.menu_add_from', 'Add from Bee Flow'), addFrom),
         ...fold('create', 'reach', Sparkles, t('chat_state.menu_create', 'Create'), create),
         ...ids((r) => r.group === 'reach'),
@@ -235,11 +249,27 @@ function seedRow(p: ComposerToolsProps, id: string, icon: ComponentType<{ size?:
     return !!onSeed && { id, group: 'create', kind: 'action', icon, label, onSelect: () => onSeed(seed) };
 }
 
+/**
+ * Image: a switch where the composer offers one (what is typed becomes the image's description), with the other
+ * switches at the top of the menu, under Search the internet; else a start of the request under Create.
+ */
+function imageRow(p: ComposerToolsProps): ComposerTool | false {
+    const { t, imageMode = false, setImageMode } = p;
+    if (!setImageMode) return seedRow(p, 'create-image', ImagePlus, t('chat_state.create_image', 'Image'), t('chat_state.seed_image', 'Create an image of '));
+    return {
+        id: 'create-image', group: 'mode', kind: 'toggle', icon: ImagePlus,
+        label: t('chat_state.create_image', 'Image'),
+        on: imageMode,
+        note: t('chat_state.image_note', 'Bee makes an image of what you type.'),
+        onSelect: () => setImageMode(!imageMode),
+    };
+}
+
 /** The "Create" group. */
 function createRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
     const { t } = p;
     return [
-        !!p.canCreateImage && seedRow(p, 'create-image', ImagePlus, t('chat_state.create_image', 'Image'), t('chat_state.seed_image', 'Create an image of ')),
+        !!p.canCreateImage && imageRow(p),
         !!p.canCreateFiles && seedRow(p, 'create-document', FileText, t('chat_state.create_document', 'Document'), t('chat_state.seed_document', 'Write a document about ')),
         !!p.canCreateFiles && seedRow(p, 'create-spreadsheet', FileSpreadsheet, t('chat_state.create_spreadsheet', 'Spreadsheet'), t('chat_state.seed_spreadsheet', 'Make a spreadsheet of ')),
         !!p.canCreateFiles && seedRow(p, 'create-presentation', Presentation, t('chat_state.create_presentation', 'Presentation'), t('chat_state.seed_presentation', 'Make a presentation about ')),
@@ -290,7 +320,7 @@ function reachRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
         p.canPickApps && {
             id: 'apps', group: 'reach', kind: 'panel', icon: LayoutGrid,
             label: t('chat.composer.tools_apps', 'Apps'),
-            hint: t('chat.composer.tools_apps_hint', 'What this chat may reach — Drive, Gmail, and the rest'),
+            hint: t('chat.composer.tools_apps_reach_hint', 'What this chat may reach: your files, mail and other apps'),
             open: p.appsOpen, onOpenChange: p.setAppsOpen,
         },
     ];
@@ -323,6 +353,7 @@ function modeRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
                 scopedStorage.setItem('webSearchEnabled', String(next));
             },
         },
+        browseRow(p),
         // Memory is a row here in every private chat; the model choice holds only the model.
         !p.simpleMode && {
             id: 'memory', group: 'mode', kind: 'toggle', icon: Brain,

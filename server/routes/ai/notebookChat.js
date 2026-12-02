@@ -94,8 +94,9 @@ router.post('/chat/notebook/stream', requireAuth, validate({ body: NotebookTurnB
     const notebook = await notebookStore.getNotebook(notebookId, userId);
     if (!notebook) return res.status(404).json({ error: 'Notebook not found' });
     // A viewer may chat (privately, like everyone) but the AI may not change
-    // the notebook on their behalf: no document write, no new source.
-    const canWrite = hasNotebookRole(notebook.role || null, 'editor');
+    // the notebook on their behalf: no document write, no new source. Nor in
+    // the archive, where a notebook is only read until it is restored.
+    const canWrite = hasNotebookRole(notebook.role || null, 'editor') && !notebook.archived;
     // The document this turn reads and edits. While the notebook is co-edited
     // that is the LIVE document: the page's copy can be a fork (a failed join)
     // and the row is a mirror that lags by minutes (mobile sends the mirror).
@@ -346,7 +347,7 @@ router.post('/chat/notebook/stream', requireAuth, validate({ body: NotebookTurnB
 
         await persistTurn({
             req, message, attachments, notebookId, userId, piiTokenMap, _userPiiCategories,
-            fullContent, modelId, modelTier, _assistantTokenisationInfo, send,
+            fullContent, modelId, modelTier, _assistantTokenisationInfo, send, citations: kb.citations,
         });
 
         // KB query log: every search of this turn (context and tool calls) gets the final answer.

@@ -78,11 +78,14 @@ describe('StarterGallery: templates and reusable sections', () => {
         expect(screen.getByText('Pages, notebooks and spreadsheets are made in Documents.')).toBeInTheDocument();
     });
 
-    it('never offers a presentation as a reusable section', () => {
-        render(withQueryClient(<StarterGallery {...base} view="section" notebooks spreadsheets onChoose={vi.fn()} />));
-        expect(groupHeadings()).toEqual(['From a template']);
-        expect(screen.queryByRole('button', { name: /presentation/i })).not.toBeInTheDocument();
-        expect(screen.getByText(/Pages, notebooks and spreadsheets are made in Documents/)).toBeInTheDocument();
+    it('a text block starts empty: no invoice, quote, customer document or presentation is one', async () => {
+        const onChoose = vi.fn();
+        render(withQueryClient(<StarterGallery {...base} view="section" notebooks spreadsheets onChoose={onChoose} />));
+        expect(groupHeadings()).toEqual(['Start empty']);
+        expect(screen.queryByRole('button', { name: /presentation|customer document/i })).not.toBeInTheDocument();
+        expect(screen.queryByText(/reusable section/)).not.toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: /Empty text block/ }));
+        expect(onChoose).toHaveBeenCalledWith({ type: 'designed', starter: null });
     });
 });
 

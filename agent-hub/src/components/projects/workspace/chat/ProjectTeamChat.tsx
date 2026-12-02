@@ -11,9 +11,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError } from '@/api/client';
 import { discardPendingMessage, newClientMsgId, useAskAiAboutMessage, useLoadOlderMessages, useProjectChatQuery, useSendTeamChatMessage, useTeamChatAgents, useUpdateProjectChat, type PendingTeamChatMessage, type SendTeamChatMessage, type TeamChat, type TeamChatAiResult, type TeamChatMessage, type TeamChatRef } from '@/api/queries/projectChats';
 import { useTeamChatMessages } from '@/api/queries/useTeamChatMessages';
-import { useProjectMembersQuery, useProjectResourcesQuery, type Project, type ProjectMembers, type ProjectRole } from '@/api/queries/projects';
+import { useProjectMembersQuery, useProjectResourcesQuery, type Project, type ProjectRole } from '@/api/queries/projects';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { toast } from '@/components/shared/Toast';
+import { aloneIn } from '../aloneIn';
 import { projectErrorText } from '../projectErrorText';
 import { useProjectLive } from '../ProjectLiveContext';
 import type { TaskLink } from '@/api/queries/projectTasks';
@@ -26,6 +27,7 @@ import { beeAnswersText, effectiveMode } from './BeeAnswersDialog';
 import TeamChatComposer, { type ComposerDraft } from './TeamChatComposer';
 import { Intro, sourcesOf } from './teamChatParts';
 import { takeFirstAnswer } from './firstAnswer';
+import { useAskAgain } from './unanswered';
 import ChatMessageList from './ChatMessageList';
 import ChatSearchBar from './ChatSearchBar';
 import { useChatPeople } from './chatPeople';
@@ -80,12 +82,6 @@ interface SenderNotice { text: string; threadId: string | null; askLater?: AskLa
  */
 function wantsAnswer(content: string, alone: boolean): boolean {
     return alone || content.includes('?');
-}
-
-/** True when the project is known to hold nobody but the reader (no colleague, no group). */
-function aloneIn(members: ProjectMembers | undefined, me: string | null): boolean {
-    if (!members || !me) return false;
-    return members.ownerId === me && members.members.every(m => m.sharedWithType === 'user' && m.sharedWithId === me);
 }
 
 /** Send, resend and discard, and what the AI said about the message. */
@@ -241,6 +237,8 @@ function TeamChatView({ chat, projectId, project, role, currentUser, onBack, onN
     const names = useNames(projectId, chat, currentUser, agents);
     const { typing, notifyTyping } = useProjectLive();
     const alone = aloneIn(useProjectMembersQuery(projectId).data, me);
+    // Alone in the project there is nobody else to answer: a message is for Bee, unless the chat says Bee waits or stays out.
+    const asksBee = alone && (effectiveMode(chat) === 'auto' || effectiveMode(chat) === 'always');
     const sender = useSender(projectId, chat, me, live.setAnswering, alone);
     const [reply, setReply] = useState<TeamChatMessage | null>(null);
     const [threadId, setThreadId] = useState<string | null>(initialThreadId ?? null);
@@ -258,8 +256,8 @@ function TeamChatView({ chat, projectId, project, role, currentUser, onBack, onN
     // "Bee answers: when mentioned" in the composer's Tools menu opens the same dialog as the chat's menu.
     const toolRows = useMemo(() => [{
         id: 'bee-answers', icon: Sparkles, onSelect: () => setBeeAnswersOpen(true),
-        label: t('project_work.chats.bee_answers_option', 'Bee answers: {when}', { when: beeAnswersText(effectiveMode(chat), t) }),
-    }], [chat, t]);
+        label: t('project_work.chats.bee_answers_option', 'Bee answers: {when}', { when: beeAnswersText(asksBee ? 'always' : effectiveMode(chat), t) }),
+    }], [chat, asksBee, t]);
     // The unread count only rides along from the chats list (the detail answer never carries it), so keep the one seen at open.
     const [unreadAtOpen] = useState(() => (typeof chat.unread === 'number' ? chat.unread : 0));
     // ArrowUp in an empty composer edits the latest message of your own.
@@ -280,6 +278,8 @@ function TeamChatView({ chat, projectId, project, role, currentUser, onBack, onN
         wasAnswering.current = live.ai.answering;
     }, [live.ai.answering, clearNotice]);
 
+    const { tryAgain, saidInChat } = useAskAgain(allMessages, me, canPost && !chat.archived && chat.aiMode !== 'off' && !live.ai.answering, sender.askNow);
+
     const projectColor = project?.color;
     const projectIconName = project?.icon;
     const hasProject = !!project;
@@ -294,14 +294,14 @@ function TeamChatView({ chat, projectId, project, role, currentUser, onBack, onN
         aiTone: aiToneFor(projectColor), aiIcon: hasProject ? projectIcon(projectIconName) : undefined, onRetry: sender.retry, onDiscard: sender.discard,
         onShowAiSettings: onNavigate ? () => onNavigate('settings/memory') : undefined,
         highlight: searchOpen && search.query.trim() ? { query: search.query.trim(), activeMessageId: search.activeId } : undefined,
-        editRequest,
+        editRequest, tryAgain,
     }), [me, role, canPost, chat.archived, chat.id, projectColor, projectIconName, hasProject, names, sender.retry, sender.discard, onNavigate, onOpenItem, onCreateTask,
-        searchOpen, search.query, search.activeId, editRequest]);
+        searchOpen, search.query, search.activeId, editRequest, tryAgain]);
     // Inside a thread there is no second thread and no quoting.
     const threadBase = useMemo<BaseMessageContext>(() => ({ ...base, onReply: undefined, onOpenThread: undefined }), [base]);
 
     const typers = (typing[chat.id] || []).map(id => names.nameOf(id));
-    const mainNotice = sender.notice?.threadId ? null : sender.notice?.text || problemNotice(live.ai.problem, t);
+    const mainNotice = sender.notice?.threadId ? null : sender.notice?.text || (saidInChat ? null : problemNotice(live.ai.problem, t));
     const threadNotice = threadId && sender.notice?.threadId === threadId ? sender.notice.text : null;
     const pending = sender.notice;
     const onAsk = pending?.askLater && canPost && !chat.archived && chat.aiMode !== 'off' ? () => sender.askNow(pending) : undefined;
@@ -320,21 +320,22 @@ function TeamChatView({ chat, projectId, project, role, currentUser, onBack, onN
                     onBack={onBack} onOpenProject={onOpenProject} onOpenProjects={onNavigate ? () => onNavigate('projects') : undefined} onDeleted={onBack}
                     onCreateTask={onCreateTask ? () => onCreateTask([{ kind: 'chat', id: chat.id }], chat.title || '') : undefined}
                     onToggleSearch={() => setSearchOpen(o => !o)} searchOpen={searchOpen} beeAnswersOpen={beeAnswersOpen} onBeeAnswers={setBeeAnswersOpen} />
-                {project && <Intro chat={chat} projectName={project.name} />}
+                {project && <Intro chat={chat} projectName={project.name} alone={alone} asksBee={asksBee} />}
                 {searchOpen && (
                     <ChatSearchBar search={search} hasOlder={!!messagesQuery.data?.hasOlder} loadingOlder={older.isPending}
                         onLoadOlder={() => older.mutate(undefined, { onError: () => toast.error(t('project_chat.older_failed', 'Could not load earlier messages.')) })}
                         onClose={() => setSearchOpen(false)} />
                 )}
                 <ChatMessageList projectId={projectId} chatId={chat.id} base={base} footer={live.threadId ? undefined : typingLine}
-                    unreadCount={unreadAtOpen} onStarter={writable ? text => setPrefill({ text, nonce: Date.now() }) : undefined} />
+                    unreadCount={unreadAtOpen} asksBee={asksBee} onStarter={writable ? text => setPrefill({ text, nonce: Date.now() }) : undefined} />
                 <AiNotice text={mainNotice} onDismiss={dismissNotice} onAsk={sender.notice?.threadId ? undefined : onAsk} asking={sender.asking} />
                 <ConnectionBand className="px-3 pb-2" />
                 {writable ? (
                     <TeamChatComposer draftKey={draftKey(me, chat.id)} candidates={names.candidates} aiEnabled={chat.aiMode !== 'off'} reply={replyChip} tier={tier}
                         currentUser={currentUser} sources={chatSources} onOpenSource={onOpenItem} toolRows={toolRows}
                         onCancelReply={() => setReply(null)} onTyping={() => notifyTyping(chat.id)} onEditLastOwn={onEditLastOwn} prefill={prefill}
-                        onSend={(draft) => { sender.submit(draft, reply?.id || null); setReply(null); }} />
+                        onSend={(draft) => { sender.submit({ ...draft, askAi: draft.askAi || asksBee }, reply?.id || null); setReply(null); }}
+                        placeholder={asksBee ? t('project_flow.alone.placeholder', 'Ask Bee something about this project…') : undefined} />
                 ) : <ReadOnlyBar chat={chat} canEdit={canPost} projectId={projectId} />}
             </div>
             {threadId && (
@@ -344,7 +345,7 @@ function TeamChatView({ chat, projectId, project, role, currentUser, onBack, onN
                     composer={{
                         candidates: names.candidates, aiEnabled: chat.aiMode !== 'off', tier, currentUser, onTyping: () => notifyTyping(chat.id),
                         draftKey: draftKey(me, chat.id, threadId),
-                        onSend: (draft) => sender.submit(draft, null, threadId),
+                        onSend: (draft) => sender.submit({ ...draft, askAi: draft.askAi || asksBee }, null, threadId),
                     }} />
             )}
         </div>

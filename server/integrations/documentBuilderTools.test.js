@@ -40,7 +40,7 @@ const restore = installResolveStub({
                 id: `doc_${store.docs.size + 1}`,
                 userId,
                 name: name || 'Untitled document',
-                docType: ['invoice', 'quote', 'letter', 'report', 'document', 'presentation'].includes(docType) ? docType : 'document',
+                docType: ['invoice', 'quote', 'letter', 'report', 'document', 'presentation', 'page'].includes(docType) ? docType : 'document',
                 description: description || '',
                 bodyHtml: '',
                 css: '',
@@ -385,9 +385,21 @@ test('a presentation: create explains the outline (no css), read returns it as `
 
 // ── Pages ────────────────────────────────────────────────────────────
 
-test('the chat creates designed documents, not pages', () => {
-    const create = DOCUMENT_TOOLS.find(t => t.function.name === 'create_document');
-    assert.ok(!create.function.parameters.properties.docType.enum.includes('page'));
+test('the chat offers a page for writing beside the designed kinds, never a spreadsheet', () => {
+    const create = DOCUMENT_TOOLS.find((t) => t.function.name === 'create_document');
+    assert.strictEqual(create.function.parameters.properties.docType.enum[0], 'page');
+    assert.ok(create.function.parameters.properties.docType.enum.includes('letter'));
+    assert.ok(!create.function.parameters.properties.docType.enum.includes('spreadsheet'));
+});
+
+test('a created page is written as plain HTML, without a letterhead to copy into it', async () => {
+    resetStore();
+    store.house = { enabled: true, company: { name: 'Van Dijk' } };
+    const out = await executeDocumentTool('create_document', { name: 'Kick-off notes', docType: 'page' }, { ...CTX, orgId: 'org1' });
+    assert.strictEqual(out.docType, 'page');
+    assert.strictEqual(out.houseStyle, null);
+    assert.match(out.message, /document_write\(\{ documentId: "doc_1", bodyHtml \}\)/);
+    assert.match(out.message, /no css/);
 });
 
 /**

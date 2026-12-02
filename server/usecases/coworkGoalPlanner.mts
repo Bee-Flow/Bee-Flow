@@ -101,18 +101,18 @@ function systemOf(item: Item, goal: DraftCheckInput['goal'], catalog: Catalog, d
     });
 }
 
-/** Store the draft as an automation of its owner's and name it as the goal's check; answers the automation's id. */
+/** Store the draft as the item's own automation and name it as the goal's check; answers the automation's id. */
 async function storeAsCheck(item: Item, draft: DraftWrap, deps: GoalPlannerDeps): Promise<string> {
     const stored = await deps.builder.persistDraft(draft, { finalize: true });
     const automationId = stored?.id ?? draft.automationId;
     if (!automationId || stored?.error) throw new Error(`the goal planner could not store its draft: ${stored?.error ?? 'no automation id'}`);
     if (!(await deps.store.setCheck(item.id, automationId))) {
-        throw new HttpError(409, 'cowork_goal_refused', 'This goal was taken off while its check was drafted. The draft is kept among your automations.');
+        throw new HttpError(409, 'cowork_goal_refused', 'This goal was taken off while its check was drafted.');
     }
     return automationId;
 }
 
-/** Draft the check of an item's goal, store it as an automation of its owner's, and name it as the goal's check. */
+/** Draft the check of an item's goal, store it as the item's own automation, and name it as the goal's check. */
 export async function draftGoalCheck(input: DraftCheckInput, deps: GoalPlannerDeps = defaultDeps()): Promise<DraftedCheck> {
     const { item } = input;
     const userOrgId = input.userOrgId ?? null;
@@ -120,7 +120,7 @@ export async function draftGoalCheck(input: DraftCheckInput, deps: GoalPlannerDe
     const catalog = await deps.builder.catalogFor(item.userId, input.session ?? null);
     const draft = await newDraft({
         userId: item.userId, userOrgId, catalog,
-        sessionId: `cwg_${item.id}_${deps.now().toString(36)}`,
+        sessionId: `cwg_${item.id}_${deps.now().toString(36)}`, itemId: item.id,
         title: `Goal check: ${item.title || 'Cowork'}`, description: 'Drafted by Cowork from the goal of this item. It only reads and counts.',
     }, deps);
     const findingsOf = async (def: Definition) => goalCheckFindings(def, deps.lookups);

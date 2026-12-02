@@ -8,6 +8,7 @@
  *
  *   step_failed   a step failed: its error class, and what it reads (from which step, which field)
  *   list_missing  a step that works through a list found none where the plan points (../runOutcome.mts)
+ *   cells_missing a step that would add a row leaves a column empty that the table needs (./planTableCells.mts)
  *   not_reached   the run ended before the step (only told when the run failed)
  *   wiring        what ./planWiring.mts says about the plan (a read nobody uses), as its sentence
  *
@@ -33,6 +34,7 @@ export interface ReadFrom { from: string; field: string; keys: string[] }
 export type TryFact =
     | { kind: 'step_failed'; stepId: string; step: string; errorClass: string; reads: ReadFrom[] }
     | { kind: 'list_missing'; stepId: string; step: string; from: string; field: string; found: string; keys: string[] }
+    | { kind: 'cells_missing'; stepId: string; step: string; table: string; fields: string[] }
     | { kind: 'not_reached'; stepId: string; step: string }
     | { kind: 'wiring'; stepId: string; code: string; message: string };
 

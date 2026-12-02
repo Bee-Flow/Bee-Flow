@@ -254,6 +254,8 @@ export interface ConfirmView {
 }
 
 function deliveryIn(draft: CoworkDraft, sentence: string, choices: ConfirmChoices) {
+    // What could not be read may say for whom: whoever is chosen by hand gets it.
+    if (draft.unread) return { deliveryRequested: !!choices.recipients, recipients: choices.recipients ?? { me: false, others: [] } };
     const delivery = draft.spec?.delivery;
     const deliveryRequested = !!delivery?.quote && sentence.includes(delivery.quote);
     const to = deliveryRequested ? delivery.to : [];

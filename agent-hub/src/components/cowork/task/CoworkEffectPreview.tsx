@@ -1,4 +1,5 @@
 import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
+import { keepLineBreaks } from './coworkTaskModel';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
 export interface EffectPreview { id: string; title: string; effect: string; preview: string | null }
@@ -9,7 +10,7 @@ function Preview({ value }: { value: string }) {
     try {
         fields = JSON.parse(value);
     } catch {
-        return <MarkdownRenderer content={value} />;
+        return <MarkdownRenderer content={keepLineBreaks(value)} />;
     }
     if (fields && typeof fields === 'object' && !Array.isArray(fields)) {
         return <dl>{Object.entries(fields).map(([name, v]) => <div key={name}>
@@ -17,7 +18,7 @@ function Preview({ value }: { value: string }) {
             <dd className="whitespace-pre-wrap break-words">{typeof v === 'string' ? v : JSON.stringify(v, null, 2)}</dd>
         </div>)}</dl>;
     }
-    return <MarkdownRenderer content={value} />;
+    return <MarkdownRenderer content={keepLineBreaks(value)} />;
 }
 
 export default function CoworkEffectPreview({ effects, t }: { effects: EffectPreview[]; t: TranslateFn }) {

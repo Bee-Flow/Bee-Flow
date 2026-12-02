@@ -5,7 +5,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { softClasses } from '../crisp.testkit';
-import { ITEM, NEEDS_APPROVAL, NO_PLAN, PLAN_WAITING, RUN, openAdvancedTask, openTask } from './taskWorld.testkit';
+import { ITEM, NEEDS_APPROVAL, NO_PLAN, PLAN_TO_OTHERS, PLAN_WAITING, RUN, openAdvancedTask, openTask } from './taskWorld.testkit';
 
 const AUTO_FIX = {
     id: 'pr-auto', kind: 'repair', reasonCode: 'reference_fixed', stepId: 'read', stepTitle: 'Read the mail', status: 'approved', fingerprint: 'f'.repeat(64),
@@ -42,8 +42,10 @@ describe('the task page is crisp', () => {
             }
         }
         await user.click(within(within(page).getAllByTestId('cowork-task-run')[0]).getByRole('button'));
-        await user.click(within(page).getByRole('button', { name: 'Technical details' }));
-        await user.click(within(page).getByRole('button', { name: 'Delete this assignment' }));
+        await user.click(within(page).getAllByRole('button', { name: 'Technical details' })[0]);
+        await user.click(screen.getByRole('button', { name: 'More actions' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Delete' }));
+        expect(screen.getByTestId('cowork-task-delete-confirm')).toBeVisible();
         expect(softClasses(page)).toEqual([]);
     });
 });
@@ -163,19 +165,31 @@ describe('CoworkTaskView', () => {
     it('offers the approval while its steps wait and explains why they cannot run yet', async () => {
         await openAdvancedTask({ plan: PLAN_WAITING, needs: [NEEDS_APPROVAL] });
         await screen.findByTestId('cowork-task-would-receive');
-        expect(screen.queryByRole('button', { name: 'Run for real now' })).toBeNull();
-        expect(screen.getByTestId('cowork-task-held')).toHaveTextContent('It cannot run for real yet: its steps wait for your approval.');
+        const run = screen.getByRole('button', { name: 'Run now' });
+        expect(run).toBeDisabled();
+        expect(run).toHaveAttribute('title', 'It cannot run yet: its steps wait for your approval.');
     });
 
-    it('runs for real when nothing waits, and says nothing is held back', async () => {
-        const { user, sent } = await openAdvancedTask();
-        const run = await screen.findByRole('button', { name: 'Run for real now' });
+    it.each([['with Bee', openTask], ['advanced', openAdvancedTask]] as const)('%s: runs at once, from any tab, what only tells its owner; a double click runs it once, and Bee says so', async (_mode, openIn) => {
+        const { user, all } = await openIn({});
+        const run = await screen.findByRole('button', { name: 'Run now' });
         await waitFor(() => expect(run).toBeEnabled());
-        expect(screen.queryByTestId('cowork-task-held')).toBeNull();
         await selectTab(user, 'Runs');
+        await user.dblClick(run);
+        await waitFor(() => expect(all('POST', '/api/cowork/w1/run-now')).toHaveLength(1));
+        expect((await screen.findAllByText('It is running. The result appears here when it is done.'))[0]).toBeVisible();
+    });
+
+    it.each([['with Bee', openTask], ['advanced', openAdvancedTask]] as const)('%s: asks first to run what sends to somebody else', async (_mode, openIn) => {
+        const { user, all } = await openIn({ plan: PLAN_TO_OTHERS });
+        const run = await screen.findByRole('button', { name: 'Run now' });
+        await waitFor(() => expect(run).toBeEnabled());
         await user.click(run);
-        await waitFor(() => expect(sent('POST', '/api/cowork/w1/run-now')).toBeTruthy());
-        expect(screen.getByRole('tab', { name: 'Overview', selected: true })).toHaveFocus();
+        const group = await screen.findByRole('group', { name: 'Run now' });
+        expect(group).toHaveTextContent('Run “Weekly digest” once now using its current settings?');
+        expect(all('POST', '/api/cowork/w1/run-now')).toHaveLength(0);
+        await user.click(within(group).getByRole('button', { name: 'Run now' }));
+        await waitFor(() => expect(all('POST', '/api/cowork/w1/run-now')).toHaveLength(1));
     });
 
     it('the first approval is decided on what the test produced: Approve sends the fingerprint of the steps on screen, and no second card asks the same', async () => {
@@ -226,11 +240,14 @@ describe('CoworkTaskView', () => {
         expect(shareRow()).toHaveAttribute('aria-expanded', 'false');
         expect(shareRow()).toHaveTextContent('Not shared');
         await selectTab(user, 'Overview');
-        await user.click(screen.getByText('Assignment actions'));
-        await user.click(within(screen.getByTestId('cowork-task-actions')).getByRole('button', { name: 'Share' }));
-        expect(screen.getByRole('tab', { name: 'Settings', selected: true })).toHaveFocus();
+        await user.click(screen.getByRole('button', { name: 'More actions' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Share' }));
+        expect(screen.getByRole('tab', { name: 'Settings', selected: true })).toBeVisible();
         expect(shareRow()).toHaveAttribute('aria-expanded', 'true');
-        expect(await within(people).findByLabelText('Colleague')).toHaveValue('u2');
+        await waitFor(() => expect(shareRow()).toHaveFocus());
+        // Nobody is chosen for them: one click must not share it with the first of the alphabet.
+        expect(await within(people).findByLabelText('Colleague')).toHaveValue('');
+        expect(within(people).getAllByRole('button', { name: 'Share' }).at(-1)).toBeDisabled();
     });
 
     it('gives the task away only after the in-page confirmation that says it leaves the list, then closes the page', async () => {
@@ -238,7 +255,9 @@ describe('CoworkTaskView', () => {
         await selectTab(user, 'Settings');
         const people = await screen.findByTestId('cowork-task-people');
         await user.click(within(people).getByRole('button', { name: 'Give this assignment away' }));
-        await user.click(await within(people).findByRole('button', { name: 'Give it away…' }));
+        expect(await within(people).findByRole('button', { name: 'Give it away…' })).toBeDisabled();
+        await user.selectOptions(within(people).getByLabelText('New owner'), 'u2');
+        await user.click(within(people).getByRole('button', { name: 'Give it away…' }));
         expect(within(people).getByTestId('cowork-task-give-confirm')).toHaveTextContent("Give 'Weekly digest' to Bo Jansen? Bo Jansen gets a paused copy and approves its steps first. The assignment leaves your list, with its runs.");
         expect(sent('POST', '/api/cowork/w1/hand-over')).toBeUndefined();
         await user.click(within(people).getByRole('button', { name: 'Give it away' }));
@@ -278,7 +297,7 @@ describe('CoworkTaskView', () => {
         await user.click(within(within(history).getAllByTestId('cowork-task-run')[0]).getByRole('button'));
         expect(within(history).getByTestId('cowork-task-run-detail')).toHaveTextContent('This run stopped before it was done.');
         expect(document.body).not.toHaveTextContent(raw);
-        await user.click(within(history).getByRole('button', { name: 'Technical details' }));
+        await user.click(within(history).getAllByRole('button', { name: 'Technical details' })[0]);
         expect(within(history).getByTestId('cowork-task-technical')).toHaveTextContent(raw);
     });
 
@@ -289,25 +308,29 @@ describe('CoworkTaskView', () => {
         expect(await within(history).findByTestId('cowork-task-run-line')).toHaveTextContent(plain);
     });
 
-    it('has no receipt on the result card: the proof of each run is under History', async () => {
+    it('has no receipt on the result card: the check of its runs is under Runs', async () => {
         const { user } = await openAdvancedTask();
         const result = await screen.findByTestId('cowork-task-result');
         await waitFor(() => expect(result).toHaveTextContent('3 invoices are overdue.'));
         expect(result).not.toHaveTextContent('Receipt');
         const history = await selectTab(user, 'Runs');
-        expect(within(history).getByRole('button', { name: /^Proof of each run/ })).toBeInTheDocument();
+        expect(within(history).getByRole('button', { name: /^Run history check/ })).toBeInTheDocument();
     });
 
-    it('deletes only after the in-page confirm at the very bottom, then closes the page', async () => {
+    it('deletes only after the in-page confirm, then closes the page', async () => {
         const { user, sent, close } = await openAdvancedTask();
         await selectTab(user, 'Runs');
-        await user.click(screen.getByRole('button', { name: 'Delete this assignment' }));
+        const ask = async () => {
+            await user.click(screen.getByRole('button', { name: 'More actions' }));
+            await user.click(screen.getByRole('menuitem', { name: 'Delete' }));
+        };
+        await ask();
         expect(screen.getByTestId('cowork-task-delete-confirm')).toHaveTextContent("Delete 'Weekly digest'?");
         expect(sent('DELETE', '/api/cowork/w1')).toBeUndefined();
         await user.click(screen.getByRole('button', { name: 'Keep it' }));
         expect(screen.queryByTestId('cowork-task-delete-confirm')).toBeNull();
-        await user.click(screen.getByRole('button', { name: 'Delete this assignment' }));
-        await user.click(screen.getByRole('button', { name: 'Delete assignment' }));
+        await ask();
+        await user.dblClick(screen.getByRole('button', { name: 'Delete assignment' }));
         await waitFor(() => expect(close).toHaveBeenCalled());
         expect(sent('DELETE', '/api/cowork/w1')).toBeTruthy();
     });
@@ -315,7 +338,7 @@ describe('CoworkTaskView', () => {
     it('has no Edit screen and no More drawer', async () => {
         const { user } = await openAdvancedTask();
         await selectTab(user, 'Settings');
-        for (const name of ['Edit', 'More', 'Run now']) expect(screen.queryByRole('button', { name })).toBeNull();
+        for (const name of ['Edit', 'More']) expect(screen.queryByRole('button', { name })).toBeNull();
     });
 
     it('shows someone else\'s task read only: who shared it, its result, its runs, and no actions', async () => {
@@ -324,7 +347,7 @@ describe('CoworkTaskView', () => {
             shared: { role: 'viewer', item: { id: 'w1', title: 'Stock check', prompt: 'Check the stock.', repeatInterval: 'daily', nextRunAt: null, lastStatus: 'success', isActive: true, triggerKind: 'schedule' }, runs: [{ id: 'r9', status: 'success', startedAt: '2026-11-23T08:00:00.000Z', result: 'All in stock.', durationMs: 900 }] },
         });
         const shared = await screen.findByTestId('cowork-task-shared');
-        expect(await within(shared).findByTestId('cowork-task-shared-by')).toHaveTextContent('Shared by Sam Peters');
+        expect(await within(shared).findByTestId('cowork-task-shared-by')).toHaveTextContent('You can see it. Only Sam Peters can change it.');
         expect(within(shared).getByTestId('cowork-task-when')).toHaveTextContent('as Sam Peters set it up');
         const bee = within(shared).getByRole('textbox', { name: 'Ask Bee…' });
         await user.type(bee, 'Toon de eerdere uitvoeringen{Enter}');
@@ -333,10 +356,13 @@ describe('CoworkTaskView', () => {
         expect(within(shared).getByText('Only the owner can change this shared assignment.')).toBeVisible();
         await user.type(bee, 'Toon het resultaat{Enter}');
         expect(within(shared).getByTestId('cowork-task-result-text')).toHaveTextContent('All in stock.');
-        await user.click(within(shared).getByRole('button', { name: 'Advanced' }));
-        expect(within(shared).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Result', 'History']);
-        expect(within(await selectTab(user, 'History')).getByTestId('cowork-task-run-line')).toHaveTextContent('All in stock.');
-        for (const name of ['Run for real now', 'Pause', 'Share', 'Delete this assignment']) expect(within(shared).queryByRole('button', { name })).toBeNull();
+        // The page of every item: where it is and who shared it in the header, its parts as tabs.
+        expect(screen.getByRole('heading', { level: 1, name: 'Stock check' })).toBeVisible();
+        expect(screen.getByTestId('home-chip')).toHaveTextContent('Shared by Sam Peters');
+        expect(within(screen.getByTestId('page-header')).getByRole('button', { name: 'Cowork' })).toBeVisible();
+        expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Result', 'Earlier runs']);
+        expect(within(await selectTab(user, 'Earlier runs')).getByTestId('cowork-task-run-line')).toHaveTextContent('All in stock.');
+        for (const name of ['Run now', 'Pause', 'Share', 'More actions', 'Advanced', 'Back to the orb']) expect(screen.queryByRole('button', { name })).toBeNull();
         expect(calls.some((c) => c.method !== 'GET')).toBe(false);
     });
 });

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Button } from '@/ui/Button';
 import { useQuery } from '@tanstack/react-query';
 import { MessageSquare, Loader2, FileAudio, Video, RefreshCw, Download } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
@@ -150,15 +151,9 @@ export default function TalkImportPanel({ onComplete }: { onComplete?: () => voi
                                                     {[rec.kind === 'video' ? t('meetings.kind_video', 'Video') : t('meetings.kind_audio', 'Audio'), fmtSize(rec.size), fmtDate(rec.lastModified)].filter(Boolean).join(' · ')}
                                                 </div>
                                             </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleImport(rec)}
-                                                disabled={uploading}
-                                                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium disabled:opacity-50 flex-shrink-0 bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]"
-                                            >
-                                                {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                                            <Button variant="primary" size="sm" icon={Download} busy={busy} onClick={() => handleImport(rec)} disabled={uploading}>
                                                 {busy ? t('meetings.transcribing', 'Transcribing…') : t('meetings.transcribe', 'Transcribe')}
-                                            </button>
+                                            </Button>
                                         </div>
                                     );
                                 })}

@@ -17,6 +17,8 @@ const { serve, limitersOn } = require('../testUtils/routeHarness');
 const { mountPlannerRoutes } = require('./coworkPlannerRoutes');
 const { HttpError } = require('../core/http/errors');
 const { perUserRateLimit } = require('../utils/perUserRateLimit');
+const { memoryJobs } = require('../usecases/coworkPlanJob.testkit');
+const { briefHashOf } = require('../core/cowork/plan/planBrief.mts');
 
 const OWNER = { id: 'u1' };
 const PREVIEW = { stepId: 'tell', title: null, text: 'Read the supplier mail.' };
@@ -39,20 +41,22 @@ const pass = (req, res, next) => next();
 function apiWith({ ready = async () => ({ brief: 'b', modelId: 'm' }), make = async () => ({ automationId: 'auto-new', summary: 'It reads the mail.', findings: [], rounds: 2 }), moduleGate = pass, makeLimit = pass } = {}) {
     const asked = /** @type {Array<[string, Record<string, unknown>]>} */ ([]);
     const setUp = /** @type {Array<[string, Record<string, unknown>]>} */ ([]);
+    const jobs = memoryJobs();
     const router = express.Router();
     router.use((req, res, next) => (req.session?.user ? next() : res.status(401).json({ error: 'Authentication required' })));
     mountPlannerRoutes(router, {
         loadItem, moduleGate, makeLimit,
         spendLeft: async () => {},
+        jobDeps: () => jobs,
         setup: () => ({
             setupStarted: async (item) => { setUp.push(['started', { item: item.id }]); },
-            setupFailed: async ({ item, err, left }) => { setUp.push(['failed', { item: item.id, code: /** @type {{ code?: string }} */ (err).code ?? null, left: left === true }]); },
+            setupFailed: async ({ item, err, stopped }) => { setUp.push(['failed', { item: item.id, code: /** @type {{ code?: string }} */ (err).code ?? null, stopped: stopped === true }]); },
         }),
         orgOf: async () => 'org-1',
         record: async (action, id, by, fields) => { asked.push(['record', { action, id, by, fields }]); },
         planner: () => ({
             readyToPlan: async ({ item, userOrgId }) => { asked.push(['readyToPlan', { item: item.id, userOrgId }]); return /** @type {any} */ (await ready()); },
-            makePlan: async (input) => { asked.push(['makePlan', { item: input.item.id, userOrgId: input.userOrgId, hasSignal: input.signal instanceof AbortSignal, hasSession: !!input.session }]); return make(input); },
+            makePlan: async (input) => { input.onAttached?.('auto-new'); asked.push(['makePlan', { item: input.item.id, userOrgId: input.userOrgId, hasSignal: input.signal instanceof AbortSignal, hasSession: !!input.session }]); return make(input); },
         }),
         tried: () => ({ triedResultOf: async ({ item, fingerprint }) => {
             assert.strictEqual(item.planAutomationId, 'auto-new');
@@ -63,7 +67,7 @@ function apiWith({ ready = async () => ({ brief: 'b', modelId: 'm' }), make = as
     });
     const api = serve('/api/cowork', router, { user: OWNER });
     after(api.close);
-    return { api, asked, setUp };
+    return { api, asked, setUp, jobs };
 }
 
 /** The events of a stream answer, heartbeats left out. @param {string} text */
@@ -154,9 +158,72 @@ test('a task that waits for its steps hears how its set-up went: started, and fa
 
     const empty = apiWith({ make: async () => { throw new HttpError(422, 'cowork_planner_empty', 'No plan could be made for this brief.'); } });
     await empty.api.call('POST', URL);
-    assert.deepStrictEqual(empty.setUp, [['started', { item: 'cw-1' }], ['failed', { item: 'cw-1', code: 'cowork_planner_empty', left: false }]]);
+    assert.deepStrictEqual(empty.setUp, [['started', { item: 'cw-1' }], ['failed', { item: 'cw-1', code: 'cowork_planner_empty', stopped: false }]]);
 
     const noModel = apiWith({ ready: async () => { throw new HttpError(409, 'cowork_planner_no_model', 'No AI model is configured for this workspace, so a plan cannot be made yet.'); } });
     assert.strictEqual((await noModel.api.call('POST', URL)).status, 409);
-    assert.deepStrictEqual(noModel.setUp, [['failed', { item: 'cw-1', code: 'cowork_planner_no_model', left: false }]], 'a refusal before the stream is a failed set-up too');
+    assert.deepStrictEqual(noModel.setUp, [['failed', { item: 'cw-1', code: 'cowork_planner_no_model', stopped: false }]], 'a refusal before the stream is a failed set-up too');
+});
+
+/** A planner that is told when to go on. */
+function held() {
+    /** @type {(made: unknown) => void} */
+    let finish = () => {};
+    const gate = new Promise((resolve) => { finish = resolve; });
+    let signal = /** @type {AbortSignal | null} */ (null);
+    let makes = 0;
+    return {
+        make: async (input) => { makes += 1; signal = input.signal; input.onProgress({ phase: 'drafted', round: 0, steps: [{ id: 'a', title: 'Get the mail', kind: 'fixed' }] }); return gate; },
+        finish: () => finish({ automationId: 'auto-new', summary: 'It reads the mail.', findings: [], rounds: 1 }),
+        signal: () => signal, makes: () => makes,
+    };
+}
+const settle = async (/** @type {any} */ jobs) => { for (let i = 0; i < 50 && jobs.rows.get('cw-1')?.status === 'running'; i += 1) await new Promise((resolve) => { setTimeout(resolve, 5); }); };
+
+test('in the background the answer is the job at once; a second start is that same job, and it is made once', async () => {
+    const planner = held();
+    const { api, jobs } = apiWith({ make: planner.make });
+    const first = await api.call('POST', URL, { body: { background: true } });
+    const second = await api.call('POST', URL, { body: { background: true } });
+    assert.deepStrictEqual([first.status, first.body.job.status, second.status], [202, 'running', 202]);
+    assert.strictEqual(second.body.job.id, first.body.job.id);
+    assert.strictEqual(second.body.job.steps[0].title, 'Get the mail', 'whoever comes later sees where it is');
+    assert.strictEqual(planner.makes(), 1);
+    planner.finish();
+    await settle(jobs);
+    assert.deepStrictEqual([jobs.rows.get('cw-1').status, jobs.rows.get('cw-1').summary], ['done', 'It reads the mail.']);
+});
+
+test('a caller that leaves leaves the making alone: it goes on, and ends in the plan', async () => {
+    const planner = held();
+    const { api, jobs, setUp } = apiWith({ make: planner.make });
+    const away = new AbortController();
+    const call = api.call('POST', URL, { signal: away.signal }).catch(() => null);
+    for (let i = 0; i < 50 && !planner.signal(); i += 1) await new Promise((resolve) => { setTimeout(resolve, 5); });
+    away.abort();
+    await call;
+    assert.strictEqual(planner.signal()?.aborted, false);
+    planner.finish();
+    await settle(jobs);
+    assert.strictEqual(jobs.rows.get('cw-1').status, 'done');
+    assert.deepStrictEqual(setUp, [['started', { item: 'cw-1' }]], 'nothing says the set-up failed');
+});
+
+test('steps made from older instructions are made again, replacing exactly the plan the last making stored', async () => {
+    const replaced = [];
+    const { api, jobs } = apiWith({ make: async (input) => { replaced.push(input.replaceId ?? null); return { automationId: 'auto-2', summary: '', findings: [], rounds: 1 }; } });
+    const item = await loadItem('cw-1', 'u1');
+    assert.ok(briefHashOf(item));
+    jobs.rows.set('cw-1', { ...(await jobs.jobs.claim({ scheduleId: 'cw-1', jobId: 'old', kind: 'make', briefHash: 'older' })), status: 'running' });
+    await api.call('POST', URL, { body: { background: true } });
+    await settle(jobs);
+    assert.notStrictEqual(jobs.rows.get('cw-1').jobId, 'old', 'the running making of the older instructions is taken over');
+    assert.deepStrictEqual(replaced, [null]);
+});
+
+test('while a change is being worked out the steps are not made again', async () => {
+    const { api, jobs } = apiWith();
+    await jobs.jobs.claim({ scheduleId: 'cw-1', jobId: 'change-1', kind: 'change', briefHash: null });
+    const res = await api.call('POST', URL, { body: { background: true } });
+    assert.deepStrictEqual([res.status, res.body.code], [409, 'cowork_plan_making']);
 });

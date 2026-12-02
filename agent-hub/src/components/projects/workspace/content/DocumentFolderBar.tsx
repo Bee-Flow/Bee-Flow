@@ -2,9 +2,9 @@
 // "All documents", one per folder (with how many documents it holds), and for
 // an editor "New folder", plus rename and delete on the open folder. The
 // folders are the team's (api/queries/projectDocumentFolders.ts): everyone on
-// the project sees the same ones. MoveToFolderButton moves one document.
+// the project sees the same ones.
 
-import { Check, Folder, FolderInput, FolderPlus, Pencil, Trash2, X } from 'lucide-react';
+import { Check, Folder, FolderPlus, Pencil, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import type { DocumentFolder } from '@/api/queries/projectDocumentFolders';
@@ -103,37 +103,5 @@ export default function DocumentFolderBar({ folders, counts, total, current, onS
                 </span>
             )}
         </nav>
-    );
-}
-
-/** "Move to folder" on one document row: the project's folders and "No folder". */
-export function MoveToFolderButton({ folders, currentFolderId, documentName, onMove }: {
-    folders: DocumentFolder[]; currentFolderId: string | null; documentName: string; onMove: (folderId: string | null) => void;
-}) {
-    const { t } = useTranslation();
-    const [open, setOpen] = useState(false);
-    if (folders.length === 0) return null;
-    const choose = (folderId: string | null) => { setOpen(false); if (folderId !== currentFolderId) onMove(folderId); };
-    const item = (active: boolean) => `block w-full text-left px-3 py-1.5 text-sm hover:bg-[var(--item-hover-bg)] ${active ? 'font-semibold text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'}`;
-    return (
-        <span className="relative" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} role="presentation">
-            <button type="button" className={ICON_BUTTON} aria-expanded={open} onClick={() => setOpen((v) => !v)}
-                aria-label={t('doc_folders.folder_move', 'Move {name} to a folder', { name: documentName })}
-                title={t('doc_folders.folder_move_short', 'Move to folder')} data-testid="document-move-to-folder">
-                <FolderInput className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-            {open && (
-                <div role="menu" className="absolute right-0 top-full mt-1 z-20 min-w-[200px] max-h-64 overflow-y-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)] shadow-lg py-1">
-                    <button type="button" role="menuitem" className={item(currentFolderId === null)} onClick={() => choose(null)}>
-                        {t('doc_folders.folder_none', 'No folder')}
-                    </button>
-                    {folders.map((f) => (
-                        <button key={f.id} type="button" role="menuitem" className={item(currentFolderId === f.id)} onClick={() => choose(f.id)}>
-                            {f.name}
-                        </button>
-                    ))}
-                </div>
-            )}
-        </span>
     );
 }

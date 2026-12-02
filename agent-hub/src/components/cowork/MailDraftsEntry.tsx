@@ -5,11 +5,21 @@
 import { useState } from 'react';
 import { ChevronRight, MailCheck } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useCoworkMailProvidersQuery } from '@/api/queries/coworkReads';
 import type { CoworkItem } from '@/api/cowork.types';
 import MailDraftSetup from './MailDraftSetup';
 import { emptySetup } from './mailDraftSetupModel';
 import { isMailTriggerItem } from './mailTrigger';
 import { CARD, LIST_ROW, META } from './coworkUi';
+
+/**
+ * Whether the home offers mail drafts at all. A draft is saved in Outlook, so the entry, which names Outlook, is for
+ * someone with Outlook connected; someone who already set one up keeps it to add the next label. Unknown hides it.
+ */
+export function useMailDraftsOffered(items: CoworkItem[]): boolean {
+    const connected = useCoworkMailProvidersQuery().data;
+    return !!connected?.includes('msgraph') || items.some(isMailTriggerItem);
+}
 
 export default function MailDraftsEntry({ items, onOpenTask }: { items: CoworkItem[]; onOpenTask: (id: string) => void }) {
     const { t } = useTranslation();

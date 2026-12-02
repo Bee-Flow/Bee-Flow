@@ -3,9 +3,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { openGoogleConsentPopup, openMicrosoftConsentPopup } from '@/api/oauthPopupLaunchers';
 import { useCalendarConnectQuery } from '@/api/queries/meetingNotesConnections';
+import { useAvailableProviders } from '@/hooks/useAvailableProviders';
 import useTranslation from '@/hooks/useTranslation';
 import { logger } from '@/utils/logger';
 import useMeetingSources from '../hooks/useMeetingSources';
+import { calendarsToOffer } from '../lib/calendarOffer';
 import CalendarConnect from './CalendarConnect';
 import UpcomingMeetings from './UpcomingMeetings';
 
@@ -24,6 +26,7 @@ export default function UpcomingPanel({ onOpenNote, onRowsChange }: {
     const sources = useMeetingSources();
     const connected = sources.talk || sources.gmeet || sources.teams;
     const connect = useCalendarConnectQuery(!sources.loading && !connected);
+    const providers = useAvailableProviders();
     const qc = useQueryClient();
     const [busy, setBusy] = useState(false);
 
@@ -43,7 +46,7 @@ export default function UpcomingPanel({ onOpenNote, onRowsChange }: {
     useEffect(() => { if (!sources.loading && !connected) onRowsChange?.(null); }, [sources.loading, connected, onRowsChange]);
 
     if (sources.loading || (!connected && connect.loading)) return <Loading />;
-    if (!connected) return <CalendarConnect info={connect.info} busy={busy} onConnect={(p) => { void onConnect(p); }} />;
+    if (!connected) return <CalendarConnect info={calendarsToOffer(connect.info, providers)} busy={busy} onConnect={(p) => { void onConnect(p); }} />;
     return <UpcomingMeetings onOpenNote={onOpenNote} onRowsChange={onRowsChange} talkConnected={sources.talk} />;
 }
 

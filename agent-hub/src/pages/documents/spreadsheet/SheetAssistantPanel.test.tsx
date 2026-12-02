@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '@/test/queryWrapper';
 import scopedStorage from '@/utils/scopedStorage';
 import type { StudioDocument } from '../documentQueries';
+import { SheetApiError } from '@/api/sheetApi';
 import SpreadsheetEditor from './SpreadsheetEditor';
 import { SAVE_DEBOUNCE_MS, type SheetState } from './useSheet';
 import useSheetAssistant from './useSheetAssistant';
@@ -106,11 +107,24 @@ describe('sheet assistant panel', () => {
 });
 
 describe('sheet assistant panel errors and states', () => {
-    it('shows the server message when the assistant fails', async () => {
-        assistantApi.askSheetAssistant.mockRejectedValue(new Error('Usage limit reached'));
+    it('a failed answer is said in plain words and can be asked again', async () => {
+        assistantApi.askSheetAssistant.mockRejectedValueOnce(new SheetApiError('Internal server error', 500));
+        const { ask, user, cell } = await open();
+        await user.click(cell('B2'));
+        await ask('Hi');
+        expect(await screen.findByRole('alert')).toHaveTextContent('Bee could not answer.');
+        await user.click(screen.getByRole('button', { name: 'Try again' }));
+        expect(await screen.findByText('Done.')).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(screen.getAllByText('Hi')).toHaveLength(1);
+        expect(assistantApi.askSheetAssistant.mock.calls[1][1]).toMatchObject({ message: 'Hi', selection: 'B2' });
+    });
+
+    it('a refusal the person can act on says what it is', async () => {
+        assistantApi.askSheetAssistant.mockRejectedValue(new SheetApiError('Usage limit reached', 402, 'usage_limit'));
         const { ask } = await open();
         await ask('Hi');
-        expect(await screen.findByRole('alert')).toHaveTextContent('Usage limit reached');
+        expect(await screen.findByRole('alert')).toHaveTextContent('Your usage limit has been reached.');
     });
 
     it('a suggestion chip sends at once', async () => {
@@ -146,7 +160,7 @@ describe('sheet assistant panel errors and states', () => {
     it('remembers whether the panel is open', async () => {
         const { user } = await open();
         expect(localStorage.getItem('sheetAssistantOpen')).toBe('1');
-        await user.click(screen.getByRole('button', { name: 'Close Bee' }));
+        await user.click(screen.getByRole('button', { name: 'Close Ask Bee' }));
         expect(localStorage.getItem('sheetAssistantOpen')).toBe('0');
     });
 });

@@ -4,6 +4,8 @@ import { loadWorkspaceNotebook } from '../api/workspaceNotebook';
 import type { ChatMessage } from '../hooks/useChatEngine/types';
 import { normalizeLoadedMessages, type ShapedMessage } from '../utils/messageShape';
 import scopedStorage from '../utils/scopedStorage';
+import { MISSING_CHAT_PATH } from '../authedApp/appRoutes';
+import { navigate } from '../router/history';
 import { AGENTS_OVERLAY_PATH, updateAgentUrl, updateDirectChatUrl, urlNamesAgent } from './hubUrl';
 import type { AgentLike, IdRef } from './useAgentHubData.types';
 import { apiRequest, apiUrl } from '@/api/typedRequest';
@@ -15,7 +17,7 @@ import { fetchLastUsedChat, saveLastUsedChat, type LastUsedChat } from '@/api/la
 // each step decides the next from the last answer and writes several pieces of
 // hub state in order.
 
-type Conversation = { id: string };
+type Conversation = { id: string; project_id?: string | null };
 
 /** The id in `convs` that `prefix` names: the full id, or the 8-character form the URL carries. */
 function matchByPrefix(convs: Conversation[], prefix: string): Conversation | undefined {
@@ -118,19 +120,24 @@ interface DirectRestorePorts {
     setShowNotebook: Dispatch<SetStateAction<boolean>>;
     setNotebookLinkedId: Dispatch<SetStateAction<string | null>>;
     openAtLatest: () => void;
+    /** The chat context is the conversation's own filing: its project, or none. */
+    adoptProject?: (projectId: string | null) => void;
 }
 
 /** Open the direct conversation /d/:prefix names: its detail, its knowledge bases, its messages, its notebook. */
 async function restoreDirectConversation(prefix: string, ports: DirectRestorePorts): Promise<void> {
     try {
         const convs = await getJsonOrNull<Conversation[]>(apiRequest('GET /ai/direct/conversations'));
-        const match = convs && matchByPrefix(convs, prefix);
-        if (!match) return;
+        if (!convs) return;
+        const match = matchByPrefix(convs, prefix);
+        // A link to a chat that was deleted: an empty new chat would look like the chat lost its messages.
+        if (!match) { navigate(MISSING_CHAT_PATH, { replace: true, state: {} }); return; }
         const detailData = await getJsonOrNull<IdRef & { knowledgeBaseIds?: unknown; messages?: (ChatMessage & ShapedMessage)[]; model_tier?: string }>(
             apiRequest('GET /ai/direct/conversations/{id}', { params: { id: match.id } }),
         );
         if (!detailData) return;
         ports.setCurrentDirectConversation(detailData);
+        ports.adoptProject?.(match.project_id ?? null);
         // The knowledge bases this chat is grounded on come from the detail GET
         // and nowhere else: the server re-checks access on every read, so its
         // list is the authorised one and a missing field means none rather than
@@ -179,6 +186,7 @@ interface HubStartupArgs {
     setShowNotebook: Dispatch<SetStateAction<boolean>>;
     setNotebookLinkedId: Dispatch<SetStateAction<string | null>>;
     openAtLatest: () => void;
+    adoptProject?: (projectId: string | null) => void;
     refreshAgents: () => Promise<AgentLike[] | null>;
     loadConversations: (agentId: string) => Promise<void>;
     loadDirectConversations: () => Promise<void>;
@@ -200,7 +208,7 @@ export default function useHubStartup({
     selectedAgent, setSelectedAgent, setDirectChatMode,
     setCurrentConversation, setCurrentDirectConversation, setSelectedTier, setDirectChatKBIds,
     setMessages, setNotebookContent, setNotebookSelection, setShowNotebook, setNotebookLinkedId,
-    openAtLatest, refreshAgents, loadConversations, loadDirectConversations, loadLabels, loadModelTiers, selectConversation,
+    openAtLatest, adoptProject, refreshAgents, loadConversations, loadDirectConversations, loadLabels, loadModelTiers, selectConversation,
 }: HubStartupArgs) {
     const pendingConversationId = useRef(initialConversationId);
 
@@ -236,7 +244,7 @@ export default function useHubStartup({
             loadLabels();
             loadDirectConversations().then(() => restoreDirectConversation(initialDirectConvId, {
                 setCurrentDirectConversation, setDirectChatKBIds, setMessages, setSelectedTier,
-                setNotebookContent, setShowNotebook, setNotebookLinkedId, openAtLatest,
+                setNotebookContent, setShowNotebook, setNotebookLinkedId, openAtLatest, adoptProject,
             }));
             scopedStorage.setItem('lastUsedMode', 'direct-chat');
         }
@@ -244,7 +252,11 @@ export default function useHubStartup({
         if (targetAgent) setSelectedAgent(targetAgent);
         // An agent that is gone (or no longer shared) is no reason for an
         // empty screen: the composer instead.
-        else if (targetId && !initialDirectConvId) openDirectChat();
+        else if (targetId && !initialDirectConvId) {
+            // An address that named the gone agent must not keep saying so over the composer.
+            if (targetId === initialAgentId) updateDirectChatUrl(null, { replace: true });
+            openDirectChat();
+        }
     });
     useEffect(() => { runStartup(); }, []);
 
@@ -257,11 +269,11 @@ export default function useHubStartup({
             pendingConversationId.current = null; // only once
             const convId = await findAgentConversation(agent.id, prefix);
             if (convId) selectConversation(agent.id, convId);
-        } else if (!/^\/app\/documents(?:\/|$)/.test(window.location.pathname)
+        } else if (!/^\/app\/(?:documents|projects)(?:\/|$)/.test(window.location.pathname)
             && window.location.pathname !== AGENTS_OVERLAY_PATH
             && !urlNamesAgent(window.location.pathname, agent.id)) {
-            // A stored default agent initializes behind the member library and
-            // the Agents overlay too: keep those addresses intact. An address
+            // A stored default agent initializes behind the member library, the
+            // projects and the Agents overlay too: keep those addresses intact. An address
             // that already names this agent (Back to one of its chats) stays.
             updateAgentUrl(agent.id, null, { replace: true });
         }

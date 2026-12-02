@@ -69,6 +69,8 @@ export async function listDocumentsPage(filters: Partial<Omit<LibraryFilters, 'a
     return {
         documents: body.documents || [], total: Number(body.total) || 0, people: body.people || {},
         notebooks: body.notebooks === true, spreadsheets: body.spreadsheets === true,
+        // Every category in use, not only those on this page.
+        categories: Array.isArray(body.categories) ? (body.categories as string[]) : undefined,
     };
 }
 
@@ -76,13 +78,15 @@ export async function listDocumentsPage(filters: Partial<Omit<LibraryFilters, 'a
 interface CreateSpreadsheetArgs {
     name?: string;
     folderId?: string | undefined;
+    /** Open the one started here before and never touched, instead of a second one. */
+    reuseBlank?: boolean;
 }
 
-export async function createSpreadsheet({ name, folderId }: CreateSpreadsheetArgs = {}) {
+export async function createSpreadsheet({ name, folderId, reuseBlank }: CreateSpreadsheetArgs = {}) {
     const res = await authFetch(`${BASE}/sheets`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, ...(folderId ? { folderId } : {}) }),
+        body: JSON.stringify({ name, ...(folderId ? { folderId } : {}), ...(reuseBlank ? { reuseBlank } : {}) }),
     });
     return (await asJson(res, 'The spreadsheet could not be started')).document;
 }
@@ -235,6 +239,11 @@ export async function downloadPptx(id: string, name: string | undefined, version
     return downloadRendered(id, name, versionId, 'pptx');
 }
 
+/** A page as a Word file, in the organisation's Word style. */
+export async function downloadDocx(id: string, name: string | undefined) {
+    return downloadRendered(id, name, null, 'docx');
+}
+
 /** The rendered file as a Blob (PDF, or a presentation's .pptx). */
 export async function fetchRendered(id: string, versionId: string | null | undefined, format: string = 'pdf') {
     const revision = versionId ? `?versionId=${encodeURIComponent(versionId)}` : '';
@@ -242,7 +251,7 @@ export async function fetchRendered(id: string, versionId: string | null | undef
     if (!res.ok) {
         let body = null;
         try { body = await res.json(); } catch (err) { logger.debug('the error body may be bytes', err); }
-        const err: ApiError = new Error((body && body.error) || (format === 'pptx' ? 'Failed to build the presentation' : 'Failed to render the PDF'));
+        const err: ApiError = new Error((body && body.error) || (format === 'pptx' ? 'Failed to build the presentation' : format === 'docx' ? 'Failed to build the Word file' : 'Failed to render the PDF'));
         err.status = res.status;
         err.code = body && body.code;
         throw err;

@@ -3,6 +3,7 @@ import { buildHeaderProps, secondaryTriggerOptions } from './builderHeaderState'
 import { makeBuilderSend } from './builderSend';
 import BuilderShellView from './BuilderShellView';
 import BuildTab from './BuildTab';
+import CoworkOwnedNotice from './CoworkOwnedNotice';
 import { isEmptyDraft } from './emptyDraft';
 import { triggerAppRef } from './flow/appRefLabel';
 import { isBlankDefinition } from './flow/normalizeDefinition';
@@ -51,7 +52,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
     const apiCreateOne = isStep ? api.createStep : api.createAutomation;
     const apiUpdateOne = isStep ? api.updateStep : api.updateAutomation;
     const { state, send, stop: stopBuild, hydrate, hydrateLastRun, setDraft, markServerConfirmed, acceptExternalDraft, dismissExternalDraft, dismissProposal, dismissPlan, executeStep, stopRun, setRunResult, followRun, continueRun, clearError, setValidation } = useAutomationBuilderStream({ automationId });
-    const { serverAutomation, setServerAutomation } = useBuilderHydration({
+    const { serverAutomation, setServerAutomation, coworkItemId } = useBuilderHydration({
         state, automationId, apiGetOne, unwrapRow, isStep, hydrate, hydrateLastRun, onAutomationIdResolved,
     });
     // `built` for a pattern-born build: on finalize, activate or publish, never on the first draft save.
@@ -292,6 +293,9 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
         onDeleteLayer, diagnoseAnchorRef, savingState, onPublish, triggers: secondaryTriggers,
         breadcrumbSlot: breadcrumbSlot({ appRef, isStep, persistedAutomationId, readOnly, managedPart, managedNotDeployed }),
     });
+
+    // The steps of a Cowork task open in that task, never in this builder.
+    if (coworkItemId !== null) return <CoworkOwnedNotice itemId={coworkItemId} onBack={onBack} />;
 
     return (
         <BuilderShellView

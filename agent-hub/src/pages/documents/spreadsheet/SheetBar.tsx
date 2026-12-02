@@ -9,7 +9,7 @@ import type React from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import type { StudioDocument } from '../documentQueries';
 import EditorBar, { type EditorBarProps, type EditorMenuItem } from '../editor/EditorBar';
-import { useEditorShare, useFilingItem, useRenameItem } from '../editor/editorBarParts';
+import { useEditorShare, useFilingItem, useProjectItem, useRenameItem } from '../editor/editorBarParts';
 
 export interface SheetBarProps {
     initial: StudioDocument;
@@ -30,7 +30,7 @@ export interface SheetBarProps {
 export default function SheetBar(props: SheetBarProps) {
     const { t } = useTranslation();
     const { initial, readOnly, ready, downloading } = props;
-    const filing = useFilingItem(initial, props.currentUserId);
+    const filing = useFilingItem({ ...initial, name: props.name }, props.currentUserId, { isPanel: props.isPanel, onLeave: props.onLeave });
     const share = useEditorShare({ ...initial, name: props.name }, props.currentUserId, filing.open);
     const rename = useRenameItem(props.name, !readOnly, props.onRename);
     const downloads: EditorMenuItem[] = [
@@ -39,12 +39,13 @@ export default function SheetBar(props: SheetBarProps) {
     ];
     const more: EditorMenuItem[] = [
         ...(rename.item ? [rename.item] : []),
-        ...(filing.item ? [filing.item] : []),
+        ...filing.items,
+        ...useProjectItem(initial.projectId, props.isPanel),
         ...(props.onOpenInStudio ? [{ id: 'full-screen', label: t('doc_redesign.menu.full_screen', 'Open full screen'), icon: Maximize2, onSelect: props.onOpenInStudio }] : []),
     ];
     return (
         <div className="shrink-0" data-testid="sheet-bar">
-            <EditorBar name={props.name} isPanel={props.isPanel} onLeave={props.onLeave} status={props.status} {...share.bar}
+            <EditorBar name={props.name} onRename={readOnly ? undefined : props.onRename} isPanel={props.isPanel} onLeave={props.onLeave} status={props.status} {...share.bar}
                 askBee={props.askBee} downloads={downloads} more={more} />
             {share.dialog}
             {rename.dialog}

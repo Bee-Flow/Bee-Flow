@@ -16,6 +16,7 @@ import {
 } from '../../api/queries/comments';
 import { useTranslation } from '../../hooks/useTranslation';
 import useNow from '../../hooks/useNow';
+import { draftKey, readDraft } from '../projects/workspace/chat/drafts';
 import { formatMessageTime } from '../projects/workspace/chat/messageGroups';
 import type { MentionCandidate } from '../projects/workspace/chat/mentions';
 import { ErrorText, GhostButton, SELECT_CLASS } from '../projects/workspace/workspaceUi';
@@ -202,7 +203,8 @@ function ReplyArea({ props, error, setError, showError }: {
     const { t } = useTranslation();
     const { thread, target } = props;
     const reply = useReplyToThread(target);
-    const [replying, setReplying] = useState(false);
+    const unsent = draftKey(props.currentUserId, `comment:${target.targetType}:${target.targetId}`, thread.id);
+    const [replying, setReplying] = useState(() => !!readDraft(unsent));
     const [clientMsgId, setClientMsgId] = useState(newCommentClientId);
 
     const sendReply = async (draft: CommentDraft): Promise<boolean> => {
@@ -232,7 +234,8 @@ function ReplyArea({ props, error, setError, showError }: {
                 aiEnabled={thread.aiMode !== 'off'}
                 busy={reply.isPending}
                 error={error}
-                autoFocus
+                autoFocus={!readDraft(unsent)}
+                draftKey={unsent}
                 onSubmit={sendReply}
                 onCancel={() => { setReplying(false); setError(null); }}
                 testId="comment-reply-composer"
@@ -267,7 +270,7 @@ export default function CommentThread(props: CommentThreadProps) {
             onFocus={props.onActivate}
             onMouseEnter={props.onActivate}
             className={`rounded-xl border px-3 py-2.5 flex flex-col gap-2 bg-[var(--bg-card)] transition-colors ${props.active
-                ? 'border-[var(--accent-primary)] shadow-sm' : 'border-[var(--border-subtle)] hover:border-[var(--border-default)]'} ${thread.status === 'resolved' ? 'opacity-80' : ''}`}
+                ? 'border-[var(--border-default)] shadow-sm' : 'border-[var(--border-subtle)] hover:border-[var(--border-default)]'} ${thread.status === 'resolved' ? 'opacity-80' : ''}`}
         >
             <AnchorQuote anchor={thread.anchor} state={props.state} targetType={thread.targetType} onJump={props.onJump} />
             <ThreadComments props={props} showError={showError} />

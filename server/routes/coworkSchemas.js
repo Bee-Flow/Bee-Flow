@@ -170,11 +170,11 @@ const RunsQuery = z.object({
 
 // POST /:id/runs/:runId/review — how the owner handles a run that asked for review
 // (usecases/coworkReview.mts): an answer the agent continues with, or closed without a follow-up.
-const ACTION_TEXT = "action is 'answer', 'done_myself' or 'not_needed'.";
+const ACTION_TEXT = "action is 'answer', 'done_myself' or 'not_needed' for a run that asked for review, or 'dismiss' for one that failed.";
 const ANSWER_MAX = 4000;
 const ANSWER_TEXT = `answer is the text the agent continues with, at most ${ANSWER_MAX} characters.`;
 const ReviewBody = z.object({
-    action: z.enum(['answer', 'done_myself', 'not_needed'], { error: () => ACTION_TEXT }),
+    action: z.enum(['answer', 'done_myself', 'not_needed', 'dismiss'], { error: () => ACTION_TEXT }),
     answer: worded(ANSWER_TEXT).max(ANSWER_MAX, ANSWER_TEXT).optional(),
 }).strict().superRefine((b, ctx) => {
     if (b.action === 'answer' && !(b.answer && b.answer.trim())) {

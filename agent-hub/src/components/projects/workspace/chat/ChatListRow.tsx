@@ -8,26 +8,13 @@ import { Loader2, Lock, Users } from 'lucide-react';
 import { hasUnread } from '@/api/queries/projectChats';
 import useRelativeTime from '@/hooks/useRelativeTime';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
-import { Menu } from '@/ui/Menu';
 import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { displayChatTitle } from '@/utils/chatTitle';
 import { noticeExcerpt } from './SystemNotice';
-import type { ItemPin } from '../../frame/useItemPin';
+import { isTeamItem, type ChatRowContext } from './chatRowModel';
+import ChatRowMenu from './ChatRowMenu';
+import { plainExcerpt } from './plainExcerpt';
 import type { ChatListItem } from './useChatList';
-
-export interface ChatRowContext {
-    nameOf: (userId: string | null | undefined) => string;
-    /** How many people are in the project: who a team chat is with. */
-    peopleCount: number;
-    canShare: boolean;
-    busyKey: string | null;
-    onOpen: (item: ChatListItem) => void;
-    onShare: (item: ChatListItem, share: boolean) => void;
-    /** "Pin for everyone" on the chats the members can read (editors and owners). */
-    pin?: ItemPin;
-}
-
-/** A team chat of the project, or an AI chat that was made one: every member can read it. */
-export const isTeamItem = (item: ChatListItem): boolean => item.kind === 'team' || item.shared;
 
 /** "Team chat · 3 people" or "Private with Bee": the same two words the filter uses. */
 function kindLine(item: ChatListItem, peopleCount: number, t: TranslateFn): string {
@@ -44,7 +31,7 @@ function subline(item: ChatListItem, ctx: ChatRowContext, t: TranslateFn): strin
         const who = last.authorKind === 'assistant'
             ? t('project_chat.ai_assistant', 'Bee')
             : (ctx.nameOf(last.authorUserId) || t('project_chat.someone', 'A member'));
-        return `${who}: ${last.excerpt}`;
+        return `${who}: ${plainExcerpt(last.excerpt)}`;
     }
     if (!item.shared) return t('project_work.chats.private_hint', 'Only you see this chat. It uses what the project knows.');
     if (item.mine) return t('project_work.chats.made_team_by_you', 'You made this a team chat: every member can read it.');
@@ -63,30 +50,12 @@ function Unread({ item }: { item: ChatListItem }) {
     );
 }
 
-/** A chat of mine: make it a team chat, or private again. Any chat the members can read: pin it on the Overview. */
-function RowMenu({ item, ctx }: { item: ChatListItem; ctx: ChatRowContext }) {
-    const { t } = useTranslation();
-    const { key: rowKey } = item;
-    const busy = ctx.busyKey === rowKey;
-    const share = [];
-    if (item.kind === 'ai' && item.mine && item.shared) {
-        share.push({ id: 'private', label: t('project_work.chats.make_private', 'Make private'), icon: Lock, disabled: busy, onSelect: () => ctx.onShare(item, false) });
-    } else if (item.kind === 'ai' && item.mine && ctx.canShare) {
-        share.push({ id: 'team', label: t('project_work.chats.make_team', 'Make team chat'), icon: Users, disabled: busy, onSelect: () => ctx.onShare(item, true) });
-    }
-    // A private chat is nobody else's to see, so only a chat the members can read is pinned for everyone.
-    const pin = isTeamItem(item) && ctx.pin ? ctx.pin.menuItems('chat', item.id, item.title) : [];
-    const items = [...share, ...pin];
-    if (!items.length) return null;
-    return <Menu items={items} />;
-}
-
 export default function ChatListRow({ item, answering, ctx }: { item: ChatListItem; answering: boolean; ctx: ChatRowContext }) {
     const { t } = useTranslation();
     const ago = useRelativeTime();
     const team = isTeamItem(item);
     const Icon = team ? Users : Lock;
-    const title = item.title || (item.kind === 'team' ? t('project_chat.untitled_team_chat', 'Team chat') : t('project_chat.untitled_chat', 'Untitled chat'));
+    const title = item.kind === 'team' ? item.title || t('project_chat.untitled_team_chat', 'Team chat') : displayChatTitle(item.title, t);
     const unread = item.kind === 'team' && hasUnread(item.chat);
     return (
         <li className="flex items-center gap-1 border-b border-[var(--ui-border)] pr-1 last:border-b-0 hover:bg-[var(--ui-bg-subtle)]" data-kind={team ? 'team' : 'private'}>
@@ -110,7 +79,7 @@ export default function ChatListRow({ item, answering, ctx }: { item: ChatListIt
                     </span>
                 </span>
             </button>
-            <RowMenu item={item} ctx={ctx} />
+            <ChatRowMenu item={item} ctx={ctx} />
         </li>
     );
 }

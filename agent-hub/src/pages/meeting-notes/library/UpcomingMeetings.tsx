@@ -6,6 +6,7 @@ import { openGoogleConsentPopup, openMicrosoftConsentPopup } from '@/api/oauthPo
 import TagRow from '../detail/TagRow';
 import ReconnectBanner from './ReconnectBanner';
 import TeamsAutoImportStatus from './TeamsAutoImportStatus';
+import UpcomingEmptyDesc from './UpcomingEmptyDesc';
 import { setMeetingRecord, setGoogleMeetMeetingRecord, setTeamsMeetingRecord } from '@/api/transcriptionsApi';
 import { useUpcomingGmeetMeetings, useUpcomingTalkMeetings, useUpcomingTeamsMeetings } from '@/api/queries/upcomingMeetings';
 import { metaSegments, meetingTags, dateBlockParts, recordReasonHint, toggleStateLabel, attendeeNotices, autoRecordingHint } from '../lib/upcomingMeta';
@@ -467,9 +468,7 @@ export default function UpcomingMeetings({ onOpenNote, onRowsChange, talkConnect
                             <Calendar className="w-6 h-6" />
                         </div>
                         <div className="text-sm font-semibold text-[var(--text-primary)]">{t('meetings.upcoming_empty_title', 'No upcoming meetings')}</div>
-                        <div className="text-[11px] max-w-xs text-[var(--text-tertiary)]">
-                            {t('meetings.upcoming_empty_desc_teams', 'Meetings in your calendar with a Nextcloud Talk conversation, a Google Meet link or a Microsoft Teams link show up here.')}
-                        </div>
+                        <div className="text-[11px] max-w-xs text-[var(--text-tertiary)]"><UpcomingEmptyDesc /></div>
                     </div>
                 )}
 

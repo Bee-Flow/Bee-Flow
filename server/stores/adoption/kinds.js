@@ -28,6 +28,8 @@
 
 'use strict';
 
+const { personFacingSql } = require('../automationStore/personFacing.mts');
+
 /**
  * @typedef {{
  *   kind: string,
@@ -96,7 +98,8 @@ const KINDS = [
             `o.id, o.title AS name, o.user_id AS owner, o.created_at, COALESCE(o.is_published, FALSE) AS published,
              ${audience('o.is_published', 'o.shared_groups')} AS audience, o.live_at AS published_at`,
             'FROM automations o LEFT JOIN users u ON u.id = o.user_id',
-            `${inOrg('o.organization_id')} AND o.kind = 'automation' AND o.deleted_at IS NULL`,
+            // Cowork's own automations are the steps of a Cowork item, which counts as kind 'cowork' below.
+            `${inOrg('o.organization_id')} AND o.kind = 'automation' AND o.deleted_at IS NULL AND ${personFacingSql('o')}`,
         ),
         // A live run, counted for whoever started or submitted it, the owner
         // only for a run nobody started (a schedule, a webhook).

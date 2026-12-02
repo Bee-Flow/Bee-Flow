@@ -222,7 +222,91 @@ test('removing a step tests the edited graph and leaves the approved version in 
 test('a removal that needs rewiring cannot offer a proposal with the requested step still present', async () => {
     const {deps, seen} = world();
     const request = {...REPAIR, reasonCode: 'owner_request', facts: {kind:'owner_request'}, remove: {fingerprint: planFingerprint(BASE), stepIds: ['sum']}};
-    assert.equal(await propose(ITEM, request, deps), 'failed');
+    await assert.rejects(propose(ITEM, request, deps), (/** @type {any} */ e) => e.status === 422 && e.code === 'cowork_change_failed');
     assert.equal(seen.amend.length, 1);
     assert.equal(deps.store.rows.size, 0);
+});
+
+// ── A change its owner asks for ──
+
+const { requestChange } = require('./coworkChange.mts');
+const { memoryJobs } = require('./coworkPlanJob.testkit');
+const { briefHashOf } = require('../core/cowork/plan/planBrief.mts');
+const OWNED = { ...ITEM, prompt: 'Exactly five lines.' };
+const passes = async () => ({ tryId: 't', status: 'success', passed: true, facts: [], summary: null, problems: [] });
+const asked = (over = {}) => { const w = world(over); Object.assign(w.deps, { tryDefinition: passes, say: async (_user, key, vars) => `${key} ${JSON.stringify(vars)}` }); return w; };
+
+test('approving a change its owner asked for writes it into the instructions, and the steps are made from those', async () => {
+    const { deps, seen } = asked();
+    await requestChange(OWNED, { instruction: 'Make it six lines.' }, deps);
+    const [row] = deps.store.rows.values();
+    const answer = await approveProposal({ item: { ...OWNED, planBriefHash: briefHashOf(OWNED) }, proposalId: row.id, fingerprint: row.fingerprint }, deps);
+    const brief = 'Exactly five lines.\n\nMake it six lines.';
+    assert.deepStrictEqual([seen.approvals[0].brief, seen.approvals[0].briefHash], [brief, briefHashOf({ ...OWNED, prompt: brief })]);
+    assert.strictEqual(answer.briefChanged, true);
+});
+
+test('instructions that changed since the steps were made stay newer than them; a repair of Cowork\'s own changes none', async () => {
+    const { deps, seen } = asked();
+    await requestChange(OWNED, { instruction: 'Make it six lines.' }, deps);
+    const [row] = deps.store.rows.values();
+    await approveProposal({ item: { ...OWNED, planBriefHash: 'older' }, proposalId: row.id, fingerprint: row.fingerprint }, deps);
+    assert.strictEqual(seen.approvals[0].briefHash, 'older');
+    const own = world();
+    await propose(OWNED, REPAIR, own.deps);
+    const [repair] = own.deps.store.rows.values();
+    await approveProposal({ item: OWNED, proposalId: repair.id, fingerprint: repair.fingerprint }, own.deps);
+    assert.deepStrictEqual(Object.keys(own.seen.approvals[0]).sort(), ['definition', 'item']);
+});
+
+test('steps that are left out are named in the instructions by their titles', async () => {
+    const { deps } = asked();
+    await requestChange(OWNED, { remove: { stepIds: ['tell'], fingerprint: planFingerprint(BASE) } }, deps);
+    assert.match([...deps.store.rows.values()][0].ownerBrief, /without_steps \{"steps":"Tell me"\}/);
+});
+
+test('an open change made on another plan is put aside before it counts; a real one is refused in words', async () => {
+    const { deps } = asked();
+    await deps.store.createProposal({ id: 'old', scheduleId: 'cw-1', userId: 'u1', kind: 'repair', reasonCode: 'owner_request', baseFingerprint: 'another plan', definition: REPAIRED, fingerprint: 'x', widens: [], replayId: null });
+    await requestChange(OWNED, { instruction: 'Six lines.' }, deps);
+    assert.strictEqual(deps.store.rows.get('old').status, 'stale');
+    await assert.rejects(requestChange(OWNED, { instruction: 'Seven lines.' }, deps), (e) => e.status === 409 && e.code === 'cowork_open_change' && !/Review the open change first/.test(e.message));
+});
+
+test('why a change is not offered is said in words, each with its code', async () => {
+    const refusedWith = async (over, deps2 = {}) => {
+        const { deps } = asked(over);
+        Object.assign(deps, deps2);
+        return requestChange(OWNED, { instruction: 'Six lines.' }, deps).then(() => null, (e) => ({ code: e.code, message: e.message }));
+    };
+    assert.strictEqual((await refusedWith({ amended: BASE })).code, 'cowork_change_same');
+    const finding = await refusedWith({ findings: [{ code: 'x', stepId: 'orders', message: 'Read the order table may not send.' }] });
+    assert.deepStrictEqual(finding, { code: 'cowork_change_not_allowed', message: 'This change cannot be made: Read the order table may not send.' });
+    const failedTest = await refusedWith({}, { tryDefinition: async () => ({ passed: false, problems: ['\'Count the late orders\' did not work.'] }) });
+    assert.deepStrictEqual(failedTest, { code: 'cowork_change_test_failed', message: 'The changed steps did not pass their test. \'Count the late orders\' did not work.' });
+    const broken = await refusedWith({}, { amend: async () => { throw new Error('socket hang up at 10.0.0.7'); } });
+    assert.strictEqual(broken.code, 'cowork_change_failed');
+    assert.ok(!broken.message.includes('10.0.0.7'));
+});
+
+test('a change is a job: answered at once, followed by its state, and one at a time with the making of the steps', async () => {
+    const { deps } = asked();
+    const jobs = memoryJobs();
+    deps.jobs = jobs;
+    const answer = await requestChange(OWNED, { instruction: 'Six lines.' }, deps, { background: true });
+    assert.deepStrictEqual([answer.job.kind, answer.job.status], ['change', 'running']);
+    for (let i = 0; i < 50 && jobs.rows.get('cw-1').status === 'running'; i += 1) await new Promise((resolve) => { setTimeout(resolve, 5); });
+    assert.strictEqual(jobs.rows.get('cw-1').status, 'done');
+    assert.strictEqual(deps.store.rows.size, 1);
+
+    const busy = asked();
+    busy.deps.jobs = memoryJobs();
+    await busy.deps.jobs.jobs.claim({ scheduleId: 'cw-1', jobId: 'm', kind: 'make', briefHash: 'h' });
+    await assert.rejects(requestChange(OWNED, { instruction: 'x' }, busy.deps), (e) => e.status === 409 && e.code === 'cowork_plan_making');
+});
+
+test('a caller that waits for a change hears how its job ended', async () => {
+    const { deps } = asked({ amended: BASE });
+    deps.jobs = memoryJobs();
+    await assert.rejects(requestChange(OWNED, { instruction: 'Six lines.' }, deps), (e) => e.code === 'cowork_change_same');
 });

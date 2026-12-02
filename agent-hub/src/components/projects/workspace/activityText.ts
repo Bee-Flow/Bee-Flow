@@ -76,16 +76,28 @@ function thingOf(targetType: string | null | undefined, t: TFn): string {
         case 'webpage': return t('project_home.activity.thing_webpage', 'a web page');
         case 'datatable': return t('project_home.activity.thing_table', 'a table');
         case 'agent': return t('project_home.activity.thing_agent', 'an agent');
+        case 'task':
+        case 'project_task': return t('project_flow.activity.thing_task', 'a task');
         default: return t('project_home.activity.thing_other', 'an item');
     }
 }
 
 interface Ctx { item: ActivityEntry; actor: string; names: ActivityNames; t: TFn; d: Record<string, unknown> }
 
+const quoted = (title: string, t: TFn) => t('project_home.activity.quoted', '“{title}”', { title });
+
+/** A sentence about one item: with its name when the reader can open it, else the plain one. */
+function named(plain: [key: string, fallback: string], withName: [key: string, fallback: string]) {
+    return ({ item, actor, t }: Ctx): string => {
+        const title = str(item.title);
+        return title ? t(withName[0], withName[1], { actor, title }) : t(plain[0], plain[1], { actor });
+    };
+}
+
 /** The item a content entry is about: its title in quotes when known, else "a document". */
 function itemOf({ item, d, t }: Ctx): string {
     const title = str(item.title);
-    if (title) return t('project_home.activity.quoted', '“{title}”', { title });
+    if (title) return quoted(title, t);
     const resource = (d.resource && typeof d.resource === 'object' ? d.resource : {}) as Record<string, unknown>;
     const type = str(d.itemType) || str(resource.kind) || item.targetType;
     return thingOf(type, t);
@@ -107,7 +119,8 @@ function editedSentence(c: Ctx): string {
 function commentSentence(key: string, fallback: string) {
     return (c: Ctx): string => {
         const type = str(c.d.itemType) || str(c.d.targetType);
-        return c.t(key, fallback, { actor: c.actor, thing: thingOf(type, c.t) });
+        const title = str(c.item.title);
+        return c.t(key, fallback, { actor: c.actor, thing: title ? quoted(title, c.t) : thingOf(type, c.t) });
     };
 }
 
@@ -136,22 +149,22 @@ const SENTENCES: Record<string, (c: Ctx) => string> = {
     }),
     kb_added: ({ actor, t }) => t('project_home.activity.kb_added', '{actor} linked a knowledge base', { actor }),
     kb_removed: ({ actor, t }) => t('project_home.activity.kb_removed', '{actor} unlinked a knowledge base', { actor }),
-    thread_shared: ({ actor, t }) => t('project_home.activity.thread_shared', '{actor} shared an AI chat with the project', { actor }),
-    thread_unshared: ({ actor, t }) => t('project_home.activity.thread_unshared', '{actor} made an AI chat private again', { actor }),
+    thread_shared: named(['project_flow.activity.thread_shared', '{actor} shared a chat with Bee with the project'], ['project_flow.activity.thread_shared_named', '{actor} shared the chat “{title}” with the project']),
+    thread_unshared: ({ actor, t }) => t('project_flow.activity.thread_unshared', '{actor} made a chat with Bee private again', { actor }),
     conversation_assigned: ({ actor, t }) => t('project_home.activity.chat_filed', '{actor} filed a chat in the project', { actor }),
     conversation_unassigned: ({ actor, t }) => t('project_home.activity.chat_unfiled', '{actor} moved a chat out of the project', { actor }),
-    resource_added: ({ item, actor, t }) => t('project_home.activity.resource_added', '{actor} added {thing}', { actor, thing: thingOf(item.targetType, t) }),
-    resource_removed: ({ item, actor, t }) => t('project_home.activity.resource_removed', '{actor} removed {thing} from the project', { actor, thing: thingOf(item.targetType, t) }),
+    resource_added: (c) => tx(c, 'project_home.activity.resource_added', '{actor} added {thing}'),
+    resource_removed: (c) => tx(c, 'project_home.activity.resource_removed', '{actor} removed {thing} from the project'),
     'file.added': ({ actor, d, t }) => (str(d.name)
         ? t('project_home.activity.file_added_named', '{actor} uploaded “{name}”', { actor, name: str(d.name) })
         : t('project_home.activity.file_added', '{actor} uploaded a file', { actor })),
     'file.removed': ({ actor, d, t }) => (str(d.name)
         ? t('project_home.activity.file_removed_named', '{actor} deleted the file “{name}”', { actor, name: str(d.name) })
         : t('project_home.activity.file_removed', '{actor} deleted a file', { actor })),
-    // A team chat's title is encrypted with the project key, so the activity
-    // row carries only its id (targetType 'project_chat'), never the title.
-    'chat.created': ({ actor, t }) => t('project_home.activity.team_chat', '{actor} started a team chat', { actor }),
-    'task.created': ({ actor, t }) => t('project_home.activity.task_created', '{actor} added a task', { actor }),
+    // A team chat's or a task's title is encrypted with the project key, so the activity row carries only its id; the
+    // name comes from what the reader can open (ActivityTab).
+    'chat.created': named(['project_home.activity.team_chat', '{actor} started a team chat'], ['project_flow.activity.team_chat_named', '{actor} started the team chat “{title}”']),
+    'task.created': named(['project_home.activity.task_created', '{actor} added a task'], ['project_flow.activity.task_created_named', '{actor} added the task “{title}”']),
     'task.deleted': ({ actor, t }) => t('project_home.activity.task_deleted', '{actor} deleted a task', { actor }),
     'chat.deleted': ({ actor, t }) => t('project_home.activity.team_chat_deleted', '{actor} deleted a team chat', { actor }),
     'approval.requested': ({ t }) => t('project_home.activity.approval_requested', 'An approval was requested'),

@@ -4,9 +4,9 @@ import {
 } from 'lucide-react';
 import React, { useState } from 'react';
 import { Card, StepKindIcon, stepKindLabel, PrimaryButton, SecondaryButton, shortDate, tOpt, type TFn } from './bits';
-import CourseIcon from './courseIcons';
 import { lessonStepKinds, lessonPlays, nextLessonIn, lessonsMinutes } from './curriculum';
-import LearningHeader, { HeaderTile } from './LearningHeader';
+import { PageHeader } from '@/ui/PageHeader';
+import { LibraryPage } from '@/ui/PageTemplates';
 import { filterAvailableSteps, hasVideoSteps, useLearnManifest } from '@/components/onboarding/learnMedia';
 import { STEP_TYPES } from '@/components/onboarding/stepTypes';
 import type { Course, LessonDoc, LessonProgressEntry, ProgressMap } from '@/api/lessons.types';
@@ -62,28 +62,25 @@ export default function CourseView({
     const title = t(course.titleKey, course.titleFallback);
 
     return (
-        <div className="flex flex-col h-full min-h-0 [font-size:13px] [color:var(--text-primary)]" data-testid="course-view">
-            <LearningHeader
-                t={t}
-                onBack={onBack}
-                backLabel={t('learn.course.back', 'Back to the overview')}
-                tile={<HeaderTile icon={(props) => <CourseIcon courseId={course.id} size={15} {...props} />} />}
-                title={title}
-                chips={(
-                    <span className="text-[12px] whitespace-nowrap flex-shrink-0 text-[var(--text-tertiary)]">
-                        {t('learn.course.progress_chip', '{a} of {b} lessons · {min} min')
-                            .replace('{a}', String(done)).replace('{b}', String(lessons.length)).replace('{min}', String(minutes))}
-                    </span>
-                )}
-                actions={!locked && next && (
-                    <PrimaryButton onClick={() => onStartLesson(next.lesson.id)} data-testid="course-continue">
-                        <Play className="w-[13px] h-[13px]" aria-hidden="true" />
-                        {t('learn.course.continue_with', 'Continue with lesson {n}').replace('{n}', String(next.index))}
-                    </PrimaryButton>
-                )}
-            />
-
-            <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-5 text-[12px] [padding:28px]">
+        <LibraryPage
+            header={(
+                <PageHeader
+                    title={title}
+                    crumbs={[{ label: t('more_menu.learning', 'Learning Center'), onClick: onBack }]}
+                    primary={!locked && next ? (
+                        <PrimaryButton onClick={() => onStartLesson(next.lesson.id)} data-testid="course-continue">
+                            <Play className="w-[13px] h-[13px]" aria-hidden="true" />
+                            {t('learn.course.continue_with', 'Continue with lesson {n}').replace('{n}', String(next.index))}
+                        </PrimaryButton>
+                    ) : undefined}
+                />
+            )}
+        >
+            <div className="flex flex-col gap-5 text-[12px] [color:var(--text-primary)]" data-testid="course-view">
+                <p className="m-0 text-[12px] text-[var(--text-tertiary)]">
+                    {t('learn.course.progress_chip', '{a} of {b} lessons · {min} min')
+                        .replace('{a}', String(done)).replace('{b}', String(lessons.length)).replace('{min}', String(minutes))}
+                </p>
                 {locked && (
                     <div className="flex items-center gap-2 rounded-[10px] text-[12px] [padding:10px_12px] [border:1px_dashed_var(--text-tertiary)] [color:var(--text-secondary)]!">
                         <Lock className="w-[13px] h-[13px] [flex-shrink:0]" aria-hidden="true" />{lockedReason}
@@ -110,7 +107,7 @@ export default function CourseView({
                     ))}
                 </Card>
             </div>
-        </div>
+        </LibraryPage>
     );
 }
 

@@ -178,10 +178,10 @@ function serve(path, router, /** @type {{ user?: Record<string, unknown> | null,
     /**
      * @param {string} method
      * @param {string} url
-     * @param {{ body?: unknown, user?: Record<string, unknown> | null, headers?: Record<string, string> }} [opts]
+     * @param {{ body?: unknown, user?: Record<string, unknown> | null, headers?: Record<string, string>, signal?: AbortSignal }} [opts]
      *   `user: null` sends no session; a user object is the session's user.
      */
-    async function call(method, url, { body, user: as, headers = {} } = {}) {
+    async function call(method, url, { body, user: as, headers = {}, signal } = {}) {
         await ready;
         const h = { ...headers };
         if (as !== undefined) h['x-test-user'] = as === null ? 'none' : JSON.stringify(as);
@@ -193,7 +193,7 @@ function serve(path, router, /** @type {{ user?: Record<string, unknown> | null,
             h['content-type'] = 'application/json';
             payload = JSON.stringify(body);
         }
-        const res = await fetch(`http://127.0.0.1:${/** @type {import('net').AddressInfo} */ (server.address()).port}${url}`, { method, headers: h, body: payload });
+        const res = await fetch(`http://127.0.0.1:${/** @type {import('net').AddressInfo} */ (server.address()).port}${url}`, { method, headers: h, body: payload, signal });
         const text = await res.text();
         let json = null;
         try { json = JSON.parse(text); } catch (err) { log.debug('response body is not JSON, kept as text', err); }

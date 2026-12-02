@@ -335,7 +335,7 @@ router.get('/user-settings', requireAuth, async (req, res) => {
         hasLinkedInConfig: !!(await configStore.getSecret('linkedin_client_id')) && !!(await configStore.getSecret('linkedin_client_secret')),
         hasWithingsConfig: !!(await configStore.getSecret('withings_client_id')) && !!(await configStore.getSecret('withings_client_secret')),
         hasGoogleKey: !!(await configStore.getSecret('google_api_key')), ...(await require('../../../core/media/imageSettings.mts').imageSettingsFor(userId, req.session?.user?.organizationId || null)), // + imageModels (the organisation's allowed ones, by key), hasImageGen, imageQuota
-        hasElevenLabsKey: !!(await configStore.getSecret('elevenlabs_api_key')),
+        hasElevenLabsKey: !!(await configStore.getSecret('elevenlabs_api_key')), hasBrowser: await require('../../../core/integrations/browserBackend.mts').hasBrowserBackend(), // a browser can be opened here
         isGoogleUser,
         isMicrosoftUser,
         hasMicrosoftConnection,

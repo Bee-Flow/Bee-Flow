@@ -31,6 +31,8 @@
  * system. The default instance is bound to the pool.
  */
 
+const { PERSON_FACING_SQL } = require('./personFacing.mts');
+
 const TRASH_RETENTION_DAYS = 30;
 
 /**
@@ -228,7 +230,7 @@ function makeLifecycleStore(db, { ready = async () => {}, managedParts = null } 
         await ready();
         const r = await db.query(
             `${AUTOMATION_SELECT}
-              WHERE a.user_id = $1 AND a.deleted_at IS NOT NULL AND COALESCE(a.kind, 'automation') = 'automation'
+              WHERE a.user_id = $1 AND a.deleted_at IS NOT NULL AND COALESCE(a.kind, 'automation') = 'automation' AND ${PERSON_FACING_SQL}
               ORDER BY a.deleted_at DESC`,
             [userId],
         );

@@ -86,6 +86,33 @@ interface ApprovedPlan {
     permissions: PlanPermissions;
 }
 
+/** Where a making of the steps (or of a change of them) stands (server/usecases/coworkPlanJob.mts). */
+export interface PlanJob {
+    id: string;
+    /** 'make': the steps are made from the instructions and tested. 'change': a change its owner asked for is worked out and tested. */
+    kind: 'make' | 'change';
+    status: 'running' | 'done' | 'failed' | 'stopped';
+    /** Where it is; null once it is over. */
+    phase: PlanMakeProgress['phase'] | 'replaying' | null;
+    round: number;
+    /** The steps of the draft so far. */
+    steps: Array<Pick<PlanStep, 'id' | 'title' | 'kind'> & { app?: string | null; type?: string }>;
+    /** The step its test is at. */
+    step: PlanningTestStep | null;
+    /** The test it started last (useCoworkPlanTry follows it). */
+    tryId: string | null;
+    startedAt: string;
+    finishedAt: string | null;
+    /** Why it ended without its work done: a code ('interrupted': its server stopped; 'stopped': its owner did). */
+    errorCode: string | null;
+    /** The same as a sentence its owner can read. */
+    error: string | null;
+    /** What the planner said about the steps it made. */
+    summary: string | null;
+    /** Made from other instructions than the ones saved now: what comes out of it cannot be approved. */
+    stale: boolean;
+}
+
 export interface PlanState {
     /** The automation the plan is made from; null when the item has no plan. */
     automationId: string | null;
@@ -105,6 +132,17 @@ export interface PlanState {
     wiringFixable?: boolean;
     /** Only from GET …/plan, while a tested plan waits for its approval: what that test produced; else null or absent. */
     triedResult?: PlanTriedResult | null;
+    /**
+     * The steps were made from other instructions than the ones saved now: the change is not in them, and they cannot be
+     * approved. Make them again. Absent from an older server.
+     */
+    stale?: boolean;
+    /** The last making of the steps, running or over; null or absent when there was none. */
+    job?: PlanJob | null;
+    /** Only in the answer to an approval: the assignment is on, still paused by its owner, or waits for a time to be chosen. */
+    activation?: 'on' | 'paused' | 'choose_time';
+    /** Only in the answer to bringing an earlier version back: its instructions came back, are the same, or are not known for it (the item's own stay). */
+    instructions?: 'restored' | 'same' | 'kept';
 }
 
 /** One change Cowork made to the wiring, in the plan's titles. */
@@ -124,6 +162,8 @@ export interface PlanTrySummary {
 /** The last try-out of a plan, as the card shows it. */
 export interface PlanTried {
     status: 'running' | 'passed' | 'failed' | 'untried';
+    /** The test itself, to follow it step by step; null when its run is not known, absent from an older server. */
+    tryId?: string | null;
     /** It tried exactly the plan on screen. */
     current: boolean;
     /** Cowork made the plan: a passing try-out of it comes before Approve. */

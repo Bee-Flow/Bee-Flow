@@ -1,15 +1,21 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
-import { ArrowDown, Info, Lock, MessageSquare, MessageSquarePlus, Sparkles } from 'lucide-react';
+import { ArrowDown, Info, Lock } from 'lucide-react';
 import MessageItem from '@/components/chat/MessageItem';
 import InputArea from '@/components/chat/InputArea';
-import EmptyState from '@/components/shared/EmptyState';
+import { groupByDocument } from '@/components/chat/MessageItem/citationGroups';
+import { BeePanelHead, BeeStart } from '../editor/BeePanel';
 import CitationChips from './CitationChips';
 import useTranslation from '@/hooks/useTranslation';
 import type { ComposerAttachment } from '@/components/chat/InputArea/useFileIntake';
 import type { ChatMessage } from '@/components/chat/MessageItem/messageTypes';
 import type { RetryModelTiers } from '@/components/chat/MessageItem/MessageActionsRow';
 
-/* ── NotebookChat — AI chat panel for right side ─────────────── */
+/** One chip per cited document; several passages of it are counted on that chip. */
+function citedDocuments(sources: NonNullable<ChatMessage['kbSources']>) {
+    return groupByDocument(sources).map(({ best, passages }) => ({ ...best, passageCount: passages.length })) as NonNullable<ChatMessage['kbSources']>;
+}
+
+/* ── NotebookChat — the chat in the "Ask Bee" panel of a notebook (its sources) and of a page (the page itself) ── */
 interface NotebookChatProps {
     messages: ChatMessage[];
     isLoading: boolean;
@@ -23,6 +29,18 @@ interface NotebookChatProps {
     locked?: boolean;
     privateHint?: boolean;
     clearingChat?: boolean;
+    onClose: () => void;
+    /** A question that got no answer before the panel was left: in the field again, once. */
+    unsent?: string;
+    onUnsentShown?: () => void;
+    /** What the empty chat says and offers, and what the field asks for. */
+    start: { intro: string; prompts: string[] };
+    placeholder: string;
+    /** Where the messages come from, for what a message offers (feedback, retry). */
+    chatSource?: 'direct';
+    conversationId?: string | null;
+    /** What "New chat" does to the conversation, when it is more than starting over. */
+    newChatHint?: string;
     onInsertToDocument?: ((content: string) => void) | null;
     kbSourcesLookup?: unknown;
     onCitationClick?: React.ComponentProps<typeof CitationChips>['onCitationClick'];
@@ -35,6 +53,7 @@ export default function NotebookChat({
     modelTiers, selectedTier, onTierChange,
     onInsertToDocument, kbSourcesLookup, onCitationClick,
     locked = false,
+    unsent = '', onUnsentShown, onClose, start, placeholder, newChatHint, chatSource, conversationId,
     // How many sources this chat can actually reach — the READY ones, not
     // every row in the rail: a source still importing answers nothing yet, and
     // a pill that counts it promises reach the next question will not have.
@@ -50,7 +69,8 @@ export default function NotebookChat({
     const { t } = useTranslation();
     const endRef = useRef<HTMLDivElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
-    const [chatInput, setChatInput] = useState('');
+    const [chatInput, setChatInput] = useState(unsent);
+    useEffect(() => { onUnsentShown?.(); }, [onUnsentShown]);
 
     /**
      * Follow the stream, but only while the user is already at the bottom.
@@ -87,26 +107,7 @@ export default function NotebookChat({
 
     return (
         <div className="flex flex-col h-full">
-            {/* Chat header (Studio-aligned: icon + title + subtitle) */}
-            <div className="shrink-0 px-3 py-2 border-b flex items-center gap-2 border-[var(--border-subtle)]">
-                <MessageSquare className="w-3.5 h-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
-                <h2 className="m-0 text-sm font-semibold text-[var(--text-primary)]">{t('notebooks.ai_chat', 'AI Chat')}</h2>
-                <span className="text-[11px] flex-1 min-w-0 truncate text-[var(--text-tertiary)]">
-                    {t('notebooks.chat_subtitle', 'Ask questions about your sources')}
-                </span>
-                {onNewChat && messages.length > 0 && (
-                    <button
-                        type="button"
-                        onClick={onNewChat}
-                        disabled={clearingChat || isLoading}
-                        className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] disabled:opacity-50"
-                        title={t('notebooks.new_chat_hint', 'Start a new chat (this history is deleted)')}
-                        data-testid="notebook-new-chat"
-                    >
-                        <MessageSquarePlus className="w-3.5 h-3.5" aria-hidden="true" />{t('notebooks.new_chat', 'New chat')}
-                    </button>
-                )}
-            </div>
+            <BeePanelHead onClose={onClose} onNewChat={messages.length > 0 ? onNewChat : null} newChatHint={newChatHint} disabled={clearingChat || isLoading} />
             {privateHint && (
                 <p className="shrink-0 m-0 px-3 py-1.5 flex items-center gap-1.5 text-[11.5px] border-b border-[var(--border-subtle)] text-[var(--text-tertiary)]" data-testid="notebook-chat-private">
                     <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -129,11 +130,7 @@ export default function NotebookChat({
                     </div>
                 )}
                 {messages.length === 0 && !locked && (
-                    <EmptyState
-                        icon={<Sparkles className="w-7 h-7" strokeWidth={2} />}
-                        title={t('notebooks.chat_empty_title', 'Ask me anything')}
-                        description={t('notebooks.chat_empty_body', "I'll use your notebook sources to provide accurate answers with citations.")}
-                    />
+                    <BeeStart intro={start.intro} prompts={start.prompts} onPick={(text) => onSend(text, [])} />
                 )}
                 {messages.map((msg, idx) => (
                     <div key={msg.id ?? `${msg.role || 'm'}-${idx}-${msg.timestamp || msg.createdAt || ''}`} className="relative group/msg">
@@ -146,10 +143,14 @@ export default function NotebookChat({
                             modelTiers={modelTiers || {}}
                             onRetry={onRetry}
                             onEditMessage={onEdit}
+                            chatSource={chatSource}
+                            conversationId={conversationId ?? undefined}
+                            // The chips under the answer are the sources; the message itself does not list them again.
+                            showSources={false}
                         />
                         {/* Knowledge-base citations → click opens CitationOverlay */}
                         {msg.role === 'assistant' && (msg.kbSources?.length as number) > 0 && (
-                            <CitationChips sources={msg.kbSources as NonNullable<ChatMessage['kbSources']>} onCitationClick={onCitationClick} t={t} />
+                            <CitationChips sources={citedDocuments(msg.kbSources as NonNullable<ChatMessage['kbSources']>)} onCitationClick={onCitationClick} t={t} />
                         )}
                         {/* Insert to document button for assistant messages */}
                         {msg.role === 'assistant' && msg.content && !msg.isStreaming && onInsertToDocument && (
@@ -188,7 +189,7 @@ export default function NotebookChat({
                     modelTiers={modelTiers}
                     selectedTier={selectedTier}
                     onTierChange={onTierChange}
-                    placeholder={t('notebooks.chat_input_placeholder', 'Ask about your sources...')}
+                    placeholder={placeholder}
                     compact={true}
                     sourceCount={sourceCount}
                 />

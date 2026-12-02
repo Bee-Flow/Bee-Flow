@@ -107,13 +107,8 @@ function makeChatsContext(deps = {}) {
      */
     async function defaultAiMode(project, userId) {
         if (!(await aiPolicyFor(project)).autoAllowed) return 'mention';
-        let audience = null;
-        try {
-            audience = await ctx.listAudience(project);
-        } catch (err) {
-            log.warn(`[ProjectChat] audience of project ${project.id} unknown: ${err && /** @type {Error} */ (err).message}`);
-        }
-        return Array.isArray(audience) && audience.length === 1 && audience[0] === userId ? 'auto' : 'mention';
+        const { isAloneInProject } = require('../../projects/chatAudience');
+        return await isAloneInProject(project, userId, ctx.listAudience) ? 'auto' : 'mention';
     }
 
     /** Refuse a mode the organisation does not allow. */

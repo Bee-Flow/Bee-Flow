@@ -13,6 +13,7 @@
 
 const crypto = require('crypto');
 const { AUTOMATION_SELECT, makeStageLookup } = require('./lifecycle');
+const { PERSON_FACING_SQL } = require('./personFacing.mts');
 
 const ROLE_RANK_SQL = `CASE s.role WHEN 'edit' THEN 3 WHEN 'view' THEN 2 WHEN 'run' THEN 1 ELSE 0 END`;
 /** @type {Record<string, string>} */
@@ -108,6 +109,7 @@ function makeSharesStore(db, { ready = async () => {}, managedParts = null } = {
                FROM (${AUTOMATION_SELECT}
                       WHERE a.deleted_at IS NULL
                         AND COALESCE(a.kind, 'automation') = 'automation'
+                        AND ${PERSON_FACING_SQL}
                         AND a.user_id <> $1) base
                JOIN (SELECT s.automation_id, MAX(${ROLE_RANK_SQL}) AS rank,
                             BOOL_OR(s.role = 'run') AS has_run

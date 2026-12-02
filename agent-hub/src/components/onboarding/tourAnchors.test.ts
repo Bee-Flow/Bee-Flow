@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { COURSES, CERTIFICATES, unknownLessonRefs } from './courses';
 import { LESSONS } from './lessons';
 import { stepType, STEP_TYPES } from './stepTypes';
-import { KNOWN_SELECTORS, TOUR_ANCHORS } from './tourAnchors';
+import { elsewhereOf, KNOWN_SELECTORS, TOUR_ANCHORS } from './tourAnchors';
 import { TOUR_STEPS } from './tourSteps';
 
 // Every selector a tour step points at, across the intro tour and all lessons.
@@ -30,6 +30,15 @@ describe('tour anchor registry', () => {
             expect(typeof a.selector, `${key} selector`).toBe('string');
             if (a.reveal?.designerSection) expect(VALID_SECTIONS.has(a.reveal.designerSection), `${key} section`).toBe(true);
         });
+    });
+});
+
+describe('an anchor that is not always drawn', () => {
+    it('is found at another registered anchor: Meetings under More', () => {
+        expect(elsewhereOf('[data-tour="nav-meetings"]')).toBe(TOUR_ANCHORS['nav-toolbox'].selector);
+        expect(elsewhereOf('[data-tour="nav-agents"]')).toBeNull();
+        const elsewhere = Object.values(TOUR_ANCHORS).flatMap((a) => (a.elsewhere ? [a.elsewhere] : []));
+        expect(elsewhere.filter((s) => !KNOWN_SELECTORS.has(s))).toEqual([]);
     });
 });
 

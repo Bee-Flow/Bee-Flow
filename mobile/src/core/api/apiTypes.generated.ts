@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2056 operations. */
+/** 2061 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -324,9 +324,11 @@ export interface ApiOperations {
         activatedSessionSkillIds?: Array<unknown> | null;
         activeSkillIds?: Array<unknown> | null;
         attachments?: Array<Record<string, unknown>> | null;
+        browseWebEnabled?: boolean | null;
         chatSignalsNotice?: string | null;
         chatSignalsOptOut?: boolean | null;
         conversationId?: string | null;
+        createImage?: boolean | null;
         disabledMedia?: Record<string, unknown> | null;
         history?: Array<unknown> | null;
         imageGenSettings?: Record<string, unknown> | null;
@@ -355,7 +357,9 @@ export interface ApiOperations {
     }>;
     'POST /ai/chat/notebook/stream': Op<NoParams, UndeclaredQuery, {
         attachments?: Array<Record<string, unknown>> | null;
+        browseWebEnabled?: boolean | null;
         conversationId?: string | null;
+        createImage?: boolean | null;
         disabledMedia?: Record<string, unknown> | null;
         docVersion?: number | null;
         documentContent?: string | null;
@@ -408,8 +412,10 @@ export interface ApiOperations {
     }>;
     'POST /ai/chat/webpage/stream': Op<NoParams, UndeclaredQuery, {
         attachments?: Array<Record<string, unknown>> | null;
+        browseWebEnabled?: boolean | null;
         chatMode?: 'ask' | 'auto' | 'plan' | null;
         conversationId?: string | null;
+        createImage?: boolean | null;
         cssContent?: string | null;
         disabledMedia?: Record<string, unknown> | null;
         history?: Array<unknown> | null;
@@ -974,6 +980,7 @@ export interface ApiOperations {
         learningProgressReset?: boolean;
         memoryEnabled?: boolean;
         memorySensitiveOptIn?: boolean;
+        menuPins?: Array<'meetings' | 'apps' | 'forms' | 'webpages' | 'approvals' | 'learning'>;
         nmbrsApiMode?: string | null;
         nmbrsClientId?: string | null;
         nmbrsClientSecret?: string | null;
@@ -2763,6 +2770,7 @@ export interface ApiOperations {
         level: 'asks_everything' | 'asks_before_sending' | 'on_its_own';
     }>;
     'POST /api/cowork/{id}/plan/make': Op<{ id: string | number }, UndeclaredQuery, {
+        background?: boolean;
         fromRuns?: boolean;
         replaceId?: string;
     }>;
@@ -2784,17 +2792,20 @@ export interface ApiOperations {
     'GET /api/cowork/{id}/plan/try/{tryId}/compare': Op<{ id: string | number; tryId: string | number }>;
     'GET /api/cowork/{id}/proposals': Op<{ id: string | number }>;
     'POST /api/cowork/{id}/proposals': Op<{ id: string | number }, UndeclaredQuery, {
+        background?: boolean;
         remove: {
             fingerprint: string;
             stepIds: Array<string>;
         };
     } | {
+        background?: boolean;
         instruction: string;
         scope?: {
             fingerprint: string;
             stepIds: Array<string>;
         };
     } | {
+        background?: boolean;
         parameter: {
             before: string;
             field: 'query' | 'folder' | 'path' | 'subject' | 'to';
@@ -2815,7 +2826,7 @@ export interface ApiOperations {
     }>;
     'GET /api/cowork/{id}/runs/{runId}/receipt': Op<{ id: string | number; runId: string | number }>;
     'POST /api/cowork/{id}/runs/{runId}/review': Op<{ id: string | number; runId: string | number }, UndeclaredQuery, {
-        action: 'answer' | 'done_myself' | 'not_needed';
+        action: 'answer' | 'done_myself' | 'not_needed' | 'dismiss';
         answer?: string;
     }>;
     'GET /api/cowork/{id}/runs/{runId}/trace': Op<{ id: string | number; runId: string | number }>;
@@ -4466,6 +4477,7 @@ export interface ApiOperations {
     'POST /api/projects/{id}/chats': Op<{ id: string | number }, UndeclaredQuery, {
         agentId?: string | null;
         aiMode?: 'off' | 'mention' | 'auto' | 'always';
+        askAi?: boolean;
         message?: string;
         refs?: Array<{
             id: string;
@@ -4617,6 +4629,7 @@ export interface ApiOperations {
         docType?: string;
         locale?: string;
         name: string;
+        reuseBlank?: boolean;
         starterId?: string;
         templateId?: string;
     }>;
@@ -5453,6 +5466,7 @@ export interface ApiOperations {
     }>;
     'GET /api/studio-apps/{id}/data/connectors': Op<{ id: string | number }>;
     'GET /api/studio-apps/{id}/data/connectors/sync-status': Op<{ id: string | number }>;
+    'POST /api/studio-apps/{id}/data/connectors/{connectorId}/import-preview': Op<{ id: string | number; connectorId: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/studio-apps/{id}/data/connectors/{connectorId}/inspect': Op<{ id: string | number; connectorId: string | number }, UndeclaredQuery, {
         params?: Record<string, unknown> | null;
     }>;
@@ -5602,9 +5616,11 @@ export interface ApiOperations {
         folderId?: string;
         kind?: 'document' | 'template' | 'section';
         limit?: number;
+        mine?: '1';
+        notebooks?: '0';
         offset?: number;
         query?: string;
-        sort?: 'updated' | 'name';
+        sort?: 'updated' | 'oldest' | 'created' | 'name';
         visibility?: 'private' | 'team' | 'restricted' | 'organisation';
     }>;
     'POST /api/studio-documents': Op;
@@ -5612,6 +5628,9 @@ export interface ApiOperations {
     'POST /api/studio-documents/folders': Op<NoParams, UndeclaredQuery, {
         name: string;
         parentId?: string | null;
+    }>;
+    'PATCH /api/studio-documents/folders/{folderId}': Op<{ folderId: string | number }, UndeclaredQuery, {
+        name: string;
     }>;
     'DELETE /api/studio-documents/folders/{folderId}': Op<{ folderId: string | number }>;
     'GET /api/studio-documents/house-style': Op;
@@ -5624,6 +5643,10 @@ export interface ApiOperations {
     'POST /api/studio-documents/import': Op<NoParams, UndeclaredQuery, {
         file: Record<string, unknown>;
         folderId?: string;
+    }>;
+    'POST /api/studio-documents/import-file': Op<NoParams, UndeclaredQuery, {
+        folderId?: string;
+        name?: string;
     }>;
     'DELETE /api/studio-documents/notebooks/{id}': Op<{ id: string | number }>;
     'POST /api/studio-documents/notebooks/{id}/archive': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
@@ -5643,6 +5666,7 @@ export interface ApiOperations {
     'POST /api/studio-documents/sheets': Op<NoParams, UndeclaredQuery, {
         folderId?: string | null;
         name?: string;
+        reuseBlank?: boolean;
     }>;
     'GET /api/studio-documents/starters': Op<NoParams, {
         locale?: string;
@@ -5654,7 +5678,7 @@ export interface ApiOperations {
         kind?: 'document' | 'template' | 'section';
         limit?: number;
         query?: string;
-        sort?: 'updated' | 'name';
+        sort?: 'updated' | 'oldest' | 'created' | 'name';
         visibility?: 'private' | 'team' | 'restricted' | 'organisation';
     }>;
     'GET /api/studio-documents/{id}': Op<{ id: string | number }>;
@@ -5673,6 +5697,7 @@ export interface ApiOperations {
     'GET /api/studio-documents/{id}/contract': Op<{ id: string | number }, {
         versionId?: string;
     }>;
+    'GET /api/studio-documents/{id}/docx': Op<{ id: string | number }>;
     'POST /api/studio-documents/{id}/duplicate': Op<{ id: string | number }, UndeclaredQuery, {
         kind?: 'document' | 'template' | 'section';
         name?: string;
@@ -5690,6 +5715,7 @@ export interface ApiOperations {
     'GET /api/studio-documents/{id}/pdf': Op<{ id: string | number }, {
         versionId?: string;
     }>;
+    'DELETE /api/studio-documents/{id}/permanently': Op<{ id: string | number }>;
     'GET /api/studio-documents/{id}/pptx': Op<{ id: string | number }, {
         versionId?: string;
     }>;

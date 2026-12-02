@@ -16,7 +16,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { NotebookSource } from './hooks/useSourcesPolling';
 
-export type NotebookRole = 'owner' | 'editor' | 'viewer';
+type NotebookRole = 'owner' | 'editor' | 'viewer';
 
 interface NotebookRecord {
     id: string;
@@ -33,11 +33,13 @@ interface NotebookRecord {
     lastEditedAt?: string | null;
     createdAt?: string | null;
     updatedAt?: string | null;
+    /** In its owner's archive: only read until it is restored. */
+    archived?: boolean;
     /** The `managed` of the GET (managedPart.managedOf), when a Solution stage owns the notebook. */
     managed?: unknown;
 }
 
-export interface NotebookProjectSummary {
+interface NotebookProjectSummary {
     id: string;
     name: string;
     kind: 'workspace' | 'solution' | null;
@@ -68,7 +70,10 @@ export const notebookKeys = {
 };
 
 /** Can this role change the notebook? */
-export const canEditNotebook = (role: NotebookRole | null | undefined): boolean => role === 'owner' || role === 'editor';
+const canEditNotebook = (role: NotebookRole | null | undefined): boolean => role === 'owner' || role === 'editor';
+
+/** A notebook in the archive is only read, by its owner too. */
+export const isReadOnlyNotebook = (nb: Pick<NotebookRecord, 'role' | 'archived'>): boolean => nb.archived === true || !canEditNotebook(nb.role);
 
 function normalizeDetail(raw: unknown): NotebookDetailData {
     const data = (raw || {}) as Partial<NotebookDetailData> & { notebook?: Partial<NotebookRecord> };

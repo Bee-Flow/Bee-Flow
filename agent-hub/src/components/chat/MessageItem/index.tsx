@@ -10,6 +10,7 @@ import {
 } from './MessageChrome';
 import { errorCardActions } from './ChatErrorCard';
 import MessageContentBody from './MessageContentBody';
+import StoppedNote from './StoppedNote';
 import { CompactionDivider, RemovedUserMessage } from './MessageNotices';
 import type { ChatMessage } from './messageTypes';
 import type { SkillSummary } from '@/hooks/useChatEngine/types';
@@ -25,15 +26,8 @@ import { MessageErrorBoundary } from '../../shell/ErrorBoundary';
 import { useReportFromMessage } from './ReportFromMessage';
 import { CHAT_COLUMN } from '../chatColumn';
 
-// C9 — the reading column. Messages and composer belong in ONE column; they
-// stood at two widths one above the other (messages 900px, composer 768px),
-// which reads on screen as a conversation that does not quite sit above its
-// own input. 760px is the measure from the artboard; a large screen gets more (../chatColumn.ts).
-//
-// The composer half of this agreement lives in InputArea.jsx and carries the
-// same measure (CHAT_COLUMN in ../chatColumn.ts). It is one column, written once. Both halves are
-// pinned — here in MessageItem.layout.test.jsx, there in
-// InputArea.footer.test.jsx.
+// C9 — the reading column: messages and composer share ONE measure (CHAT_COLUMN, ../chatColumn.ts), so a
+// conversation sits above its own input. Pinned here in MessageItem.layout.test.jsx, there in InputArea.footer.test.jsx.
 const COLUMN_MAX_W = CHAT_COLUMN;
 
 interface MessageItemProps {
@@ -48,6 +42,8 @@ interface MessageItemProps {
     /** An incognito chat: feedback goes without the conversation snapshot. */
     incognito?: boolean;
     onRetry?: (idx: number, tierKey?: string) => void;
+    /** Asks a stopped answer to go on. */
+    onContinue?: () => void;
     onEditMessage?: ((idx: number, text: string) => void) | null;
     modelTiers?: RetryModelTiers;
     isLastAssistant?: boolean;
@@ -360,6 +356,8 @@ function BubbleTail({ p, isUser, setLightboxImage, rowActions, feedback, onRepor
             {msg.attachments && msg.attachments.length > 0 && (
                 <MessageAttachments msg={msg} isUser={isUser} setLightboxImage={setLightboxImage} />
             )}
+
+            {!isUser && <StoppedNote msg={msg} allMessages={p.allMessages} onContinue={p.onContinue} />}
 
             {/* Action Buttons + Timestamp row */}
             {!isUser && !msg.isStreaming && !msg.isError && (

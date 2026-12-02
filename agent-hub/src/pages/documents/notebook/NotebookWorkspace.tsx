@@ -1,8 +1,7 @@
 /**
  * NotebookWorkspace — the universal, editor-agnostic workspace shell for
- * Notebooks + Legal (+ the embedded variant). It owns layout only: the shared
- * Studio object header (StudioSectionHeader, the same row agents, tables and
- * documents open with), toggleable left/right drawers, a centered editor column (children), a
+ * notebooks. It owns layout only: the header the page passes in (the editor
+ * bar every document has), toggleable left/right drawers, a centered editor column (children), a
  * ⌘K command palette, banners and an overlays slot. It never imports a concrete
  * editor — the page passes the editor as `children` — so both engines work.
  *
@@ -10,11 +9,6 @@
  * leave the centered editor canvas; the editor centres its own content.
  */
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
-import {
-    PanelLeft, MessageSquare, Command as CommandIcon,
-    type LucideIcon,
-} from 'lucide-react';
-import StudioSectionHeader from '@/components/shared/StudioSectionHeader';
 import useTranslation from '@/hooks/useTranslation';
 import useViewport from '@/hooks/useViewport';
 import useDrawerState from './hooks/useDrawerState';
@@ -26,85 +20,42 @@ import type { BuildCommandsContext } from './shell/buildCommands';
 
 const LEFT_WIDTH = 272;
 
-/* ── A header toggle button with active highlight ─────────────── */
-interface HeaderToggleProps {
-    icon: LucideIcon;
-    label: string;
-    active: boolean;
-    disabled?: boolean;
-    onClick: () => void;
+/** What the header may open and close: the two drawers and the command palette. */
+interface WorkspaceView {
+    left: { open: boolean; toggle: () => void };
+    right: { open: boolean; toggle: () => void };
+    openPalette: () => void;
 }
 
-function HeaderToggle({ icon: Icon, label, active, disabled, onClick }: HeaderToggleProps) {
-    return (
-        <button
-            type="button"
-            onClick={onClick}
-            disabled={disabled}
-            className={`grid place-items-center w-8 h-8 rounded-lg transition-colors hover:bg-[var(--bg-tertiary)] disabled:opacity-40 ${
-                active ? 'bg-[var(--bg-tertiary)] text-[var(--accent-primary)]' : 'bg-transparent text-[var(--text-secondary)]'
-            }`}
-            title={label}
-            aria-label={label}
-            aria-pressed={!!active}
-        >
-            <Icon className="w-4 h-4" aria-hidden="true" />
-        </button>
-    );
-}
+interface DrawerSlot { label: string; node: React.ReactNode }
 
 interface NotebookWorkspaceProps {
+    /** The layout's own memory (open drawers, width): one per place the workspace shows. */
     variant?: string;
-    kind?: string;
-    icon: React.ReactNode;
-    title: string;
-    renameRequest?: number;
-    onRename?: (next: string) => void;
-    headerExtras?: (HeaderToggleProps & { id: string })[];
+    header: (view: WorkspaceView) => React.ReactNode;
+    leftDrawer?: DrawerSlot | null;
+    rightDrawer?: (Omit<DrawerSlot, 'node'> & { node: (close: () => void) => React.ReactNode }) | null;
+    /** Between the left drawer and the editor (the outline). */
+    secondaryLeft?: React.ReactNode;
+    /** Between the editor and the right drawer (the comments). */
     secondaryRight?: React.ReactNode;
+    /** Passed to buildCommands; the shell adds the view toggles. */
     commandContext?: BuildCommandsContext | null;
-    onBack: React.MouseEventHandler<HTMLButtonElement>;
-    backLabel: string;
-    statusChip?: React.ReactNode;
-    headerActions: React.ReactNode;
-    leftDrawer?: {
-        icon?: LucideIcon; label: string; node: React.ReactNode
-} | null;
-    rightDrawer?: {
-        icon?: LucideIcon; label: string; node: React.ReactNode
-} | null;
-    secondaryLeft?: boolean | React.ReactNode;
     banners?: React.ReactNode;
     overlays?: React.ReactNode;
+    /** The editor. */
     children?: React.ReactNode;
 }
 
 export default function NotebookWorkspace({
-    variant = 'notebook',
-    kind = 'document',          // the Studio kind: tile colour + glyph (kindColors)
-    icon,                       // optional glyph overriding the kind's own
-    title,                      // the object's name (string)
-    onRename,                   // (name) => void; omitted -> the name is plain text
-    renameRequest = 0,          // bump to open the inline rename (command palette)
-    onBack,
-    backLabel,
-    statusChip = null,          // node beside the name: chips, presence, save status
-    headerActions,
-    headerExtras = [],          // [{ id, icon, label, active, disabled, onClick }]
-    leftDrawer,                 // { label, icon, node } | null
-    rightDrawer,                // { label, icon, node } | null
-    secondaryLeft = null,       // optional node between left drawer and editor (e.g. TOC)
-    secondaryRight = null,      // optional node between editor and right drawer (e.g. comments)
-    commandContext = null,      // passed to buildCommands; shell injects view toggles
-    banners = null,
-    overlays = null,
-    children,                   // the editor
+    variant = 'notebook', header, leftDrawer, rightDrawer, secondaryLeft = null, secondaryRight = null,
+    commandContext = null, banners = null, overlays = null, children,
 }: NotebookWorkspaceProps) {
     const { t } = useTranslation();
     const { isDesktop } = useViewport();
     const { leftOpen, rightOpen, toggleLeft: toggleLeftDesktop, toggleRight: toggleRightDesktop } = useDrawerState(variant);
     const { width: rightWidth, startDrag } = useResizableWidth({
-        initial: 320, min: 280, max: 760, side: 'right', storageKey: `bf.workspace.${variant}.rightWidth`,
+        initial: 360, min: 300, max: 760, side: 'right', storageKey: `bf.workspace.${variant}.rightWidth`,
     });
     const [paletteOpen, setPaletteOpen] = useState(false);
 
@@ -155,39 +106,13 @@ export default function NotebookWorkspace({
 
     return (
         <div className="h-full flex flex-col bg-[var(--bg-primary)]">
-            {/* ── Header: the shared Studio object header ── */}
-            {/* The anchor the version history drawer opens below, so it never covers these toggles. */}
+            {/* The anchor the version history drawer opens below, so it never covers the bar. */}
             <div className="shrink-0" data-drawer-anchor="">
-                <StudioSectionHeader
-                    kind={kind}
-                    icon={icon}
-                    title={title}
-                    onRename={onRename}
-                    renameRequest={renameRequest}
-                    statusChip={statusChip}
-                    onBack={onBack}
-                    backLabel={backLabel || t('notebooks.back_to_documents', 'Documents')}
-                    testId="notebook-header"
-                    extras={(
-                        <>
-                            <div className="flex items-center gap-0.5 shrink-0" role="toolbar" aria-label={t('notebooks.view_toggles', 'Panels')}>
-                                {leftDrawer && (
-                                    <HeaderToggle icon={leftDrawer.icon || PanelLeft} label={leftDrawer.label || t('notebooks.toggle_sources', 'Toggle Sources')} active={leftEffectiveOpen} onClick={toggleLeft} />
-                                )}
-                                {headerExtras.map((x) => (
-                                    <HeaderToggle key={x.id} icon={x.icon} label={x.label} active={x.active} disabled={x.disabled} onClick={x.onClick} />
-                                ))}
-                                {rightDrawer && (
-                                    <HeaderToggle icon={rightDrawer.icon || MessageSquare} label={rightDrawer.label || t('notebooks.toggle_chat', 'Toggle AI Chat')} active={rightEffectiveOpen} onClick={toggleRight} />
-                                )}
-                                {commandContext && (
-                                    <HeaderToggle icon={CommandIcon} label={t('notebooks.command_palette', 'Command palette (⌘K)')} active={paletteOpen} onClick={() => setPaletteOpen(true)} />
-                                )}
-                            </div>
-                            {headerActions}
-                        </>
-                    )}
-                />
+                {header({
+                    left: { open: leftEffectiveOpen, toggle: toggleLeft },
+                    right: { open: rightEffectiveOpen, toggle: toggleRight },
+                    openPalette: () => setPaletteOpen(true),
+                })}
             </div>
 
             {/* ── Banners ── */}
@@ -212,7 +137,7 @@ export default function NotebookWorkspace({
                 ))}
                 {rightDrawer && (
                     <Drawer side="right" open={rightEffectiveOpen} width={isDesktop ? rightWidth : Math.min(rightWidth, 380)} resizable={isDesktop} mode={drawerMode} onResizeStart={startDrag} onClose={closeOverlay} label={rightDrawer.label}>
-                        {rightDrawer.node}
+                        {rightDrawer.node(toggleRight)}
                     </Drawer>
                 )}
             </div>

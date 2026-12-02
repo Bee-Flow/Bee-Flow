@@ -9,14 +9,16 @@
  *   - Proof of each run: whether the chain of run receipts holds, checked again on request, and the chain as a
  *     download.
  *
- * "Delete this task" is at the very bottom and asks in the page itself; once the task is gone the page closes. The
- * server keeps no deleted task, so there is no Undo for it.
+ * Deleting it is in the page's header (./TaskQuickActions.tsx) and asks in the page itself (`DeleteTask`); once the
+ * assignment is gone the page closes. The server keeps no deleted assignment, so there is no Undo for it.
  */
 import { useState, type ReactNode } from 'react';
 import { fullTimestamp } from '../coworkFormat';
 import { ENTER } from '../coworkMotion';
 import { trailLine } from '../coworkTrailModel';
 import { ROWS } from './taskRows';
+import { useAsked } from './useAsked';
+import { useOnce } from './useOnce';
 import CoworkTaskDrafts from './CoworkTaskDrafts';
 import { isMailTriggerItem } from '../mailTrigger';
 import { BTN_DANGER, BTN_LINK, BTN_QUIET, CARD, Failure, FoldRow, META, ROW_ACTIONS, TAG_ACCENT, TAG_PLAIN } from './taskUi';
@@ -46,8 +48,7 @@ function chainWords(view: ReceiptsView | undefined, t: TranslateFn): string {
     }
     if (view.missingRuns === 1) return t('cowork_task.receipts.missing_one', '1 finished run has no receipt.');
     if (view.missingRuns > 0) return t('cowork_task.receipts.missing', '{count} finished runs have no receipt.', { count: view.missingRuns });
-    if (view.verdict.count === 1) return t('cowork_task.receipts.ok_one', 'The one receipt checks out');
-    return t('cowork_task.receipts.ok', 'All {count} receipts check out', { count: view.verdict.count });
+    return t('cowork_task.history.check_ok', 'Everything checks out');
 }
 
 export function ProofBody({ coworkId, t }: { coworkId: string; t: TranslateFn }) {
@@ -61,7 +62,7 @@ export function ProofBody({ coworkId, t }: { coworkId: string; t: TranslateFn })
                 {receipts.isFetching ? t('cowork_task.receipts.checking', 'Checking the receipts…') : chainWords(receipts.data, t)}
                 {checked && !receipts.isFetching ? ` ${t('cowork_task.receipts.just_now', '(checked just now)')}` : ''}
             </p>
-            <p className={META}>{t('cowork_task.receipts.hint', 'Every run leaves a signed receipt: what ran, when, and what it changed or sent. If someone altered one later, this check would show it.')}</p>
+            <p className={META}>{t('cowork_task.history.check_hint', 'Every run leaves a record of what ran, when, and what it changed or sent. This checks that none of them was altered afterwards.')}</p>
             <div className={ROW_ACTIONS}>
                 <button type="button" className={BTN_QUIET} disabled={receipts.isFetching} onClick={again}>{t('cowork_task.receipts.check', 'Check again')}</button>
                 <a className={BTN_QUIET} href={receiptsUrl(coworkId)} download={`cowork-receipts-${coworkId}.json`}>{t('cowork_task.receipts.export', 'Export receipts')}</a>
@@ -97,41 +98,42 @@ function Change({ entry, current, busy, onRestore, t }: ChangeProps) {
 export function ChangesBody({ coworkId, plan, t }: { coworkId: string; plan: PlanState | undefined; t: TranslateFn }) {
     const trail = useCoworkTrail(coworkId, true);
     const { restore } = useCoworkProposalActions(coworkId);
-    const [restored, setRestored] = useState(false);
+    const [restored, setRestored] = useState<'all' | 'steps' | null>(null);
     const entries = trail.data ?? [];
     const onRestore = (version: number) => {
-        setRestored(false);
-        restore.mutate(version, { onSuccess: () => { setRestored(true); void trail.refetch(); } });
+        setRestored(null);
+        restore.mutate(version, { onSuccess: (answer) => { setRestored(answer?.instructions === 'kept' ? 'steps' : 'all'); void trail.refetch(); } });
     };
     if (trail.isSuccess && entries.length === 0) return <p className={META}>{t('cowork_task.history.empty', 'No changes recorded yet.')}</p>;
     return (
         <>
-            {restored && <p role="status" className={META} data-testid="cowork-task-restored">{t('cowork_task.changes.restored', 'Restored. The steps are as they were then, and approved.')}</p>}
+            {restored && <p role="status" className={META} data-testid="cowork-task-restored">{restored === 'steps'
+                ? t('cowork_flow.changes.restored_steps', 'Restored. The steps are as they were then, and approved. The instructions stay as they are now.')
+                : t('cowork_flow.changes.restored_all', 'Restored. The steps and the instructions are as they were then, and approved.')}</p>}
             <ul className="list-none m-0 p-0">
                 {entries.map((entry, i) => (
                     <Change key={`${entry.action}-${entry.at ?? i}-${i}`} entry={entry} current={plan?.approved?.version ?? null} busy={restore.isPending} onRestore={onRestore} t={t} />
                 ))}
             </ul>
-            <p className={META}>{t('cowork_task.changes.restore_hint', 'Restore brings back the steps as they were approved then. Nothing else of the assignment changes.')}</p>
+            <p className={META}>{t('cowork_flow.changes.restore_hint', 'Restore brings back the steps as they were approved then, with the instructions they were made from.')}</p>
             <Failure error={trail.error || restore.error} t={t} />
         </>
     );
 }
 
-export function DeleteTask({ item, onGone, onCancel, t }: { item: Pick<CoworkItem, 'id' | 'title'>; onGone: () => void; onCancel?: () => void; t: TranslateFn }) {
+/** "Delete this assignment?", asked in the page; there is no way back, so it is said. */
+export function DeleteTask({ item, onGone, onCancel, t }: { item: Pick<CoworkItem, 'id' | 'title'>; onGone: () => void; onCancel: () => void; t: TranslateFn }) {
     const { remove } = useCoworkItemActions(item.id, { onRemoved: () => { toast.success(t('cowork_clarity.task_deleted', 'Assignment deleted')); onGone(); } });
-    const [confirming, setConfirming] = useState(false);
-    if (!confirming && !onCancel) {
-        return <div><button type="button" className={`${BTN_LINK} text-[var(--error-ink)]`} onClick={() => setConfirming(true)}>{t('cowork_task.more.delete', 'Delete this assignment')}</button></div>;
-    }
+    const once = useOnce();
+    const asked = useAsked(onCancel);
     return (
-        <div className={`${CARD} ${ENTER}`} role="group" aria-label={t('cowork_task.more.delete', 'Delete this assignment')}>
+        <div {...asked} className={`${CARD} ${ENTER} outline-none`} role="group" aria-label={t('cowork_task.more.delete', 'Delete this assignment')}>
             <p className="text-[14px] text-[var(--text-primary)]" data-testid="cowork-task-delete-confirm">
                 {t('cowork_task.delete.confirm', "Delete '{title}'? It stops for good, with its runs. This cannot be undone.", { title: item.title })}
             </p>
             <div className={ROW_ACTIONS}>
-                <button type="button" className={BTN_DANGER} disabled={remove.isPending} onClick={() => remove.mutate()}>{t('cowork_task.delete.go', 'Delete assignment')}</button>
-                <button type="button" className={BTN_QUIET} disabled={remove.isPending} onClick={onCancel ?? (() => setConfirming(false))}>{t('cowork_task.keep_it', 'Keep it')}</button>
+                <button type="button" className={BTN_DANGER} disabled={remove.isPending} onClick={() => once(() => remove.mutateAsync())}>{t('cowork_task.delete.go', 'Delete assignment')}</button>
+                <button type="button" className={BTN_QUIET} disabled={remove.isPending} onClick={onCancel}>{t('cowork_task.keep_it', 'Keep it')}</button>
             </div>
             <Failure error={remove.error} t={t} />
         </div>
@@ -142,14 +144,12 @@ interface CoworkTaskHistoryProps {
     item: Pick<CoworkItem, 'id' | 'title'> & Partial<Pick<CoworkItem, 'triggerKind' | 'trigger' | 'agentId' | 'prompt'>>;
     children: ReactNode;
     plan: PlanState | undefined;
-    /** The task is gone (deleted): the page closes. */
-    onGone: () => void;
     t: TranslateFn;
 }
 
 type HistoryRowId = 'drafts' | 'changes' | 'proof';
 
-export default function CoworkTaskHistory({ item, children, plan, onGone, t }: CoworkTaskHistoryProps) {
+export default function CoworkTaskHistory({ item, children, plan, t }: CoworkTaskHistoryProps) {
     const [open, setOpen] = useState<HistoryRowId | null>(null);
     const proof = chainWords(useReceipts(item.id).data, t);
     const row = (id: HistoryRowId) => ({ id, open: open === id, onToggle: (next: string | null) => setOpen(next as HistoryRowId | null) });
@@ -165,11 +165,10 @@ export default function CoworkTaskHistory({ item, children, plan, onGone, t }: C
                 <FoldRow {...row('changes')} label={t('cowork_task.history.changes', 'Changes')}>
                     <ChangesBody coworkId={item.id} plan={plan} t={t} />
                 </FoldRow>
-                <FoldRow {...row('proof')} label={t('cowork_task.history.proof', 'Proof of each run')} value={proof}>
+                <FoldRow {...row('proof')} label={t('cowork_task.history.check', 'Run history check')} value={proof}>
                     <ProofBody coworkId={item.id} t={t} />
                 </FoldRow>
             </div>
-            <DeleteTask item={item} onGone={onGone} t={t} />
         </div>
     );
 }

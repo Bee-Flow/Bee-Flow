@@ -6,8 +6,8 @@ import { dispatchSSEEvent } from './useChatEngine/sseEvents';
 import { finishPermissionDenied, finishStreamEnd, finishWithError, httpTurnErrorFrom, type TurnEndDeps } from './useChatEngine/turnEnd';
 import type { UseChatEngineOptions } from './useChatEngine/options';
 import { buildTurnRequest } from './useChatEngine/turnRequest';
-import { noteServerClock, openTurn, turnTarget } from './useChatEngine/turnStart';
-import { readTurnStream } from './useChatEngine/turnStream';
+import { noteServerClock, openTurn, TAB_QUESTION, turnTarget } from './useChatEngine/turnStart';
+import { closeTurn, readTurnStream } from './useChatEngine/turnStream';
 import useTurnOwner from './useChatEngine/turnOwner';
 import type { ChatMessage, SseDispatchIds, SseEventData } from './useChatEngine/types';
 import useTranslation from './useTranslation';
@@ -52,6 +52,7 @@ export default function useChatEngine({
     getChatSignalsPayload,
     getMemoryLock,
     incognito = null,
+    questionKeeper = TAB_QUESTION,
 }: UseChatEngineOptions) {
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [isLoading, setIsLoading] = useState(false);
@@ -268,8 +269,8 @@ export default function useChatEngine({
         const owner = claimTurn(!incognitoTurn && !testChat);
 
         const turn = openTurn({
-            text, attachments, isHidden, isDirectMode,
-            agent: selectedAgent,
+            text, attachments, isHidden, isDirectMode, keeper: !incognitoTurn && !testChat && !isHidden ? questionKeeper : null,
+            projectId: chatProjectId, agent: selectedAgent,
             conversationId,
             serverSkewMs: serverSkewMsRef.current,
             setMessages,
@@ -334,34 +335,32 @@ export default function useChatEngine({
             releaseStream(streamKey, controller);
             // Drop the flusher reference (guard against a newer concurrent stream
             // having replaced it) so stopGenerating can't act on a dead stream.
-            turn.flusher.cancel();
+            closeTurn(turn);
             if (activeFlusherRef.current === turn.flusher) activeFlusherRef.current = null;
         }
         // Deliberately NOT in deps: `messages` (read via messagesRef), `handleSSEEvent`
         // (invoked via handleSSEEventRef). Keeping them here would recreate
         // `sendMessage` on every streamed token and break child memoization.
-    }, [selectedAgent, isLoading, currentConversation, getNotebookPayload, directMode, onDirectConversationCreated, activeProject, activeSkillIds, claimTurn]);
+    }, [selectedAgent, isLoading, currentConversation, getNotebookPayload, directMode, onDirectConversationCreated, activeProject, activeSkillIds, claimTurn, questionKeeper]);
 
     const stopGenerating = useCallback(() => {
         if (abortControllerRef.current) {
             abortControllerRef.current.abort();
             abortControllerRef.current = null;
         }
-        // An explicit stop is the one case that really should end the
-        // generation, so drop it from the registry too — otherwise the
-        // detach-on-unmount path would keep a stream the user just cancelled.
+        questionKeeper.forget();
+        // An explicit stop ends the generation: drop it from the registry too, or detach-on-unmount would keep it.
         if (streamKeyRef.current) {
             releaseStream(streamKeyRef.current);
             streamKeyRef.current = null;
         }
-        // Cancel any pending content frame so a late flush can't resurrect
-        // streaming text after the user stopped generation.
+        // A pending content frame must not resurrect streaming text after a stop.
         activeFlusherRef.current?.cancel();
         setIsLoading(false);
         setMessages(prev => prev.map(m =>
-            m.isStreaming ? { ...m, isStreaming: false } : m
+            m.isStreaming ? { ...m, isStreaming: false, stopped: true } : m
         ));
-    }, []);
+    }, [questionKeeper]);
 
     /**
      * Retry: regenerate the AI response at `messageIndex`.

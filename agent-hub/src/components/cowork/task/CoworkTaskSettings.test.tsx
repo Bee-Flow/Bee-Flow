@@ -4,7 +4,7 @@
 // "Ask me" choice maps to the three levels; the apps chips save `enabledApps`.
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { INDEPENDENCE, ITEM, NO_PLAN, PLAN_WAITING, openAdvancedTask, openTask } from './taskWorld.testkit';
+import { INDEPENDENCE, ITEM, NO_PLAN, PLAN_TO_OTHERS, PLAN_WAITING, openAdvancedTask, openTask } from './taskWorld.testkit';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -22,7 +22,7 @@ const TASK = '/api/cowork/w1';
 
 describe('CoworkTaskSettings', () => {
     it('shows the current value of all four rows in plain words while they are closed', async () => {
-        const { user } = await openAdvancedTask();
+        const { user } = await openAdvancedTask({ plan: PLAN_TO_OTHERS });
         await user.click(await screen.findByRole('tab', { name: 'Settings' }));
         await row('what');
         expect(value('what')).toHaveTextContent('Sum up the week.');
@@ -67,6 +67,36 @@ describe('CoworkTaskSettings', () => {
         expect(sent('PUT', TASK)?.body).toEqual({ title: 'Weekly digest', prompt: 'Sum up the week. Add the open invoices.' });
     });
 
+    it('What: what was typed is still there after another tab and after leaving, with a dot on the tab; Cancel forgets it', async () => {
+        const first = openTask();
+        const what = await openRow(first.user, 'what');
+        await first.user.type(within(what).getByLabelText('What should be done?'), ' Shorter.');
+        await first.user.click(screen.getByRole('tab', { name: 'Runs' }));
+        expect(screen.getByRole('tab', { name: 'Settings, Not saved yet' })).toBeVisible();
+        first.leave();
+
+        const { user } = openTask({ sameVisit: true });
+        await user.click(await screen.findByRole('tab', { name: 'Settings, Not saved yet' }));
+        const again = await row('what');
+        expect(again).toHaveTextContent('Not saved yet');
+        await user.click(within(again).getAllByRole('button')[0]);
+        expect(within(again).getByLabelText('What should be done?')).toHaveValue('Sum up the week. Shorter.');
+        await user.click(within(again).getByRole('button', { name: 'Cancel' }));
+        expect(await screen.findByRole('tab', { name: 'Settings' })).toBeVisible();
+    });
+
+    it('What: says when the sentence was changed elsewhere while it was being edited here', async () => {
+        const first = openTask();
+        const what = await openRow(first.user, 'what');
+        await first.user.type(within(what).getByLabelText('What should be done?'), ' Shorter.');
+        first.leave();
+        const { user } = openTask({ sameVisit: true, item: { ...ITEM, prompt: 'Sum up the month.' } });
+        await user.click(await screen.findByRole('tab', { name: 'Settings, Not saved yet' }));
+        const again = await row('what');
+        await user.click(within(again).getAllByRole('button')[0]);
+        expect(again).toHaveTextContent('This was changed elsewhere while you were editing it.');
+    });
+
     it('What: the target to track is saved by itself, through the goal route', async () => {
         const { user, sent } = await openAdvancedTask();
         const what = await openRow(user, 'what');
@@ -91,18 +121,27 @@ describe('CoworkTaskSettings', () => {
     });
 
     it('When: every start is offered, a mail start says it only drafts, and a webhook is "Save and test" through the start route', async () => {
-        const { user, sent } = await openAdvancedTask();
+        const { user, sent } = await openAdvancedTask({ sessionUser: { id: 'u1', provider: 'nextcloud' } });
         const when = await openRow(user, 'when');
         const kinds = within(when).getByLabelText('It starts');
-        expect(within(kinds).getAllByRole('option').map((o) => o.textContent)).toEqual([
+        await waitFor(() => expect(within(kinds).getAllByRole('option').map((o) => o.textContent)).toEqual([
             'On a schedule', 'When a new e-mail arrives', 'After another assignment finishes', 'When a table gets a new row', 'When a new file lands in a folder', 'When another system calls it (webhook)',
-        ]);
+        ]));
         await user.selectOptions(kinds, 'email');
         expect(when).toHaveTextContent('An assignment that starts from a mail only drafts its reply');
         await user.selectOptions(kinds, 'webhook');
         await user.click(within(when).getByRole('button', { name: 'Save and test' }));
         await waitFor(() => expect(sent('PUT', `${TASK}/start`)?.body).toEqual({ kind: 'webhook' }));
         expect(sent('PUT', TASK)).toBeUndefined();
+    });
+
+    it('When: a new file in a folder, which watches a Nextcloud folder, is not offered to someone without Nextcloud', async () => {
+        const { user } = await openAdvancedTask();
+        const when = await openRow(user, 'when');
+        const kinds = within(when).getByLabelText('It starts');
+        await waitFor(() => expect(within(kinds).getAllByRole('option')).toHaveLength(5));
+        expect(within(kinds).queryByRole('option', { name: 'When a new file lands in a folder' })).toBeNull();
+        expect(when).not.toHaveTextContent('Nextcloud');
     });
 
     it('Uses: the apps are chips, and switching one on saves the assignment\'s own list as enabledApps', async () => {
@@ -167,7 +206,7 @@ describe('CoworkTaskSettings', () => {
     });
 
     it('Sends to: the one "Ask me" choice maps to the three levels of independence', async () => {
-        const { user, all } = await openAdvancedTask();
+        const { user, all } = await openAdvancedTask({ plan: PLAN_TO_OTHERS });
         const sends = await openRow(user, 'sends');
         expect(within(sends).getByTestId('cowork-task-recipients')).toHaveTextContent('You');
         const ask = within(sends).getByTestId('cowork-task-ask');
@@ -187,7 +226,7 @@ describe('CoworkTaskSettings', () => {
 
     it('Sends to: a level that is not open yet is off and says why', async () => {
         const options = INDEPENDENCE.options.map((o) => (o.level === 'on_its_own' ? { ...o, open: false } : o));
-        const { user } = await openAdvancedTask({ independence: { ...INDEPENDENCE, letThrough: 3, options } });
+        const { user } = await openAdvancedTask({ plan: PLAN_TO_OTHERS, independence: { ...INDEPENDENCE, letThrough: 3, options } });
         const sends = await openRow(user, 'sends');
         const off = await within(sends).findByRole('radio', { name: /Don't ask/ });
         await waitFor(() => expect(off).toBeDisabled());
@@ -195,13 +234,22 @@ describe('CoworkTaskSettings', () => {
     });
 
     it('Sends to: is there before the steps are approved too, switched off, with one line that says why', async () => {
-        const { user, sent } = await openAdvancedTask({ plan: PLAN_WAITING });
+        const plan = structuredClone(PLAN_WAITING);
+        plan.draft.permissions.sends = 'others';
+        const { user, sent } = await openAdvancedTask({ plan });
         await row('sends');
         await waitFor(() => expect(screen.getByTestId('cowork-task-setting-sends')).toHaveTextContent('Asking first starts once its steps are approved'));
         const sends = await openRow(user, 'sends');
         expect(within(sends).getByTestId('cowork-task-ask-why')).toHaveTextContent('This starts to apply once you approved its steps.');
         for (const radio of within(sends).getAllByRole('radio')) expect(radio).toBeDisabled();
         expect(sent('PUT', `${TASK}/plan/independence`)).toBeUndefined();
+    });
+
+    it('Sends to: steps that only read and tell their owner have nothing to ask about first', async () => {
+        const { user } = await openAdvancedTask();
+        const sends = await openRow(user, 'sends');
+        expect(within(sends).getByTestId('cowork-task-recipients')).toHaveTextContent('You');
+        expect(within(sends).queryByTestId('cowork-task-ask')).toBeNull();
     });
 
     it('Sends to: for an assignment Bee does it says that asking first belongs to fixed steps', async () => {

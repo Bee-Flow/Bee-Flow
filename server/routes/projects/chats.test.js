@@ -840,6 +840,11 @@ test('a chat started without a mode: auto while the member is alone (when allowe
     assert.strictEqual((await startChat({ aiMode: 'off' }, OWNER, 'solo')).chat.aiMode, 'off', 'a chosen mode stands');
 });
 
+test('the first message of a new chat can ask the AI outright', async () => {
+    assert.deepStrictEqual((await startChat({ message: 'what is the plan?', askAi: true }, OWNER, 'solostrict')).ai, { status: 'queued' });
+    assert.deepStrictEqual((await startChat({ message: 'what is the plan?' }, OWNER, 'solostrict')).ai, { status: 'skipped', reason: 'not_mentioned' });
+});
+
 test('Ask AI about this: the AI answers a message posted without asking it', async () => {
     const { chat, message, ai } = await startChat({ message: 'Who is the key user?' });
     assert.deepStrictEqual(ai, { status: 'skipped', reason: 'not_mentioned' });

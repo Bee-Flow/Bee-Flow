@@ -16,12 +16,14 @@ import CommentComposer, { type CommentDraft } from './CommentComposer';
 import { commentErrorText } from './commentErrors';
 import { AI_MODES, aiModeAllowed, aiModeOption } from './commentLabels';
 
-export default function NewCommentForm({ target, anchor, candidates, aiPolicy = null, onCreated, onCancel }: {
+export default function NewCommentForm({ target, anchor, candidates, aiPolicy = null, draftKey, onCreated, onCancel }: {
     target: CommentTarget;
     anchor: CommentAnchor | null;
     candidates: MentionCandidate[];
     /** What the organisation allows; null while unknown (the server still checks). */
     aiPolicy?: CommentAiPolicy | null;
+    /** Where an unsent comment is kept while the form is away. */
+    draftKey?: string;
     /** The thread landed; `ai` is what the server said about answering it, `askedAi` whether the author asked. */
     onCreated: (thread: CommentThread, ai: CommentAiResult, askedAi: boolean) => void;
     onCancel: () => void;
@@ -45,7 +47,7 @@ export default function NewCommentForm({ target, anchor, candidates, aiPolicy = 
     };
 
     return (
-        <section className="rounded-xl border border-[var(--accent-primary)] bg-[var(--bg-card)] px-3 py-2.5 flex flex-col gap-2"
+        <section className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-3 py-2.5 flex flex-col gap-2"
             aria-label={t('comments.new_label', 'New comment')} data-testid="comment-new-form">
             <AnchorQuote anchor={anchor} state={anchor ? 'found' : 'whole'} targetType={target.targetType} />
             <CommentComposer
@@ -57,6 +59,7 @@ export default function NewCommentForm({ target, anchor, candidates, aiPolicy = 
                 busy={create.isPending}
                 error={error}
                 autoFocus
+                draftKey={draftKey}
                 onSubmit={submit}
                 onCancel={onCancel}
                 testId="comment-new-composer"

@@ -64,6 +64,7 @@ export const readNotebook: (raw: unknown) => Notebook = shapeOf({
     sourceCount: field.num(0),
     folderId: field.strOrNull,
     categories: field.strArray,
+    archived: field.bool(false),
     lastEditedBy: field.strOrNull,
     lastEditedAt: field.strOrNull,
     createdAt: field.strOrNull,

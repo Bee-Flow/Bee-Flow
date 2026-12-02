@@ -235,6 +235,7 @@ function mergeLevel(baseHtml, mineHtml, theirsHtml, depth, path, sectionLabel = 
         conflicts += inner.conflicts;
         fromOthers.push(...inner.fromOthers);
         if (inner.fromOthers.length || inner.othersOutsideSections) fromOthers.push(m.sectionId);
+        if (tagChangedByOthers(b, t, shell)) { fromOthers.push(m.sectionId); othersOutsideSections = true; }
     };
 
     let i = 0; let j = 0; let k = 0;
@@ -253,6 +254,18 @@ function mergeLevel(baseHtml, mineHtml, theirsHtml, depth, path, sectionLabel = 
         fromOthers: [...new Set(fromOthers)],
         othersOutsideSections,
     };
+}
+
+/**
+ * The other side changed the section's own tag (its class, its style): putting
+ * the section's contents into a frame does not show that.
+ *
+ * @param {Block} b
+ * @param {Block} t
+ * @param {Block['node']} shell  the tag the merge keeps
+ */
+function tagChangedByOthers(b, t, shell) {
+    return shell === t.node && attrsOf(t.node) !== attrsOf(b.node);
 }
 
 /**

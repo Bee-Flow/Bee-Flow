@@ -23,10 +23,12 @@
  * own row is inside the picker and cannot close it in the gesture that opens it.
  */
 import React from 'react';
+import { ImagePlus } from 'lucide-react';
 
 import useTranslation from '@/hooks/useTranslation';
 import AppsPicker from '../../apps/AppsPicker';
 import SkillsPopover, { type SkillsPopoverProps } from '../../skills/SkillsPopover';
+import ActiveSkillsPill from '../../skills/ActiveSkillChips';
 import ComposerPill from '../ComposerPill';
 import ComposerToolsMenu from '../ComposerToolsMenu';
 
@@ -34,7 +36,7 @@ import MediaCreationPanel from './MediaCreationPanel';
 import TemplateFillPicker from './TemplateFillPicker';
 import { foldComposerTools, PLUS_MENU_ORDER, toolsTriggerOf, type ComposerTool } from './composerTools';
 import type { AppDef } from '../../apps/AppsPicker';
-import type { MyTemplate } from '@/api/queries/projectContent';
+import type { MyTemplate } from '@/api/queries/projectPickers';
 import type { TierClaim } from '../composerClaims';
 
 interface ComposerPillsProps {
@@ -100,6 +102,25 @@ function WebSearchPill({ tools, compact }: { tools: readonly ComposerTool[]; com
             testId="composer-pill-web-search"
             compact={compact}
             title={t('chat_state.web_search_chip_hint', 'Search terms from this chat go to the internet. Click to turn it off.')}
+        />
+    );
+}
+
+/** Image is on: what is typed becomes an image. Say so where the question is typed; one click turns it off. */
+function ImagePill({ tools, compact }: { tools: readonly ComposerTool[]; compact: boolean }) {
+    const { t } = useTranslation();
+    const row = tools.find(r => r.id === 'create-image' && r.kind === 'toggle' && r.on);
+    if (!row) return null;
+    return (
+        <ComposerPill
+            // The colour of a made artefact, with the image's own icon (not grey: it is on, and it changes the send).
+            kind="document"
+            icon={ImagePlus}
+            label={t('chat_state.image_chip', 'Image on')}
+            onClick={row.onSelect ?? null}
+            testId="composer-pill-image"
+            compact={compact}
+            title={t('chat_state.image_chip_hint', 'Bee makes an image of what you type. Click to turn it off.')}
         />
     );
 }
@@ -209,6 +230,9 @@ const ComposerPills = ({
 
             <KnowledgePill tools={tools} compact={compact} />
             <WebSearchPill tools={tools} compact={compact} />
+            <ImagePill tools={tools} compact={compact} />
+            {/* The skills on for the next message: a count, the names on hover; chosen under + → Skills. */}
+            <ActiveSkillsPill activeSkillIds={activeSkillIds} attachedSkillIds={agentAttachedSkillIds} compact={compact} />
 
             {/* C2 — the tier, by name, and only where no model choice is on
                 screen. In agent chat there is no choice at all, so this is the

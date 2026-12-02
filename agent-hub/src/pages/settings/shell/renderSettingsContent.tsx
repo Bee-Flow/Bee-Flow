@@ -124,14 +124,12 @@ export function renderSettingsContent(ctx: SettingsContentContext): React.ReactN
             case 'integrations': return <IntegrationsSection statuses={statuses} onSaved={handleIntegrationSaved} user={user} />;
             case 'learning': return canUseLearning ? <LearningCenterSection user={user} /> : null;
             // Help: the organisation's contact (its admins write it here) or
-            // Report a problem, Learn (not on a phone, not without the plan),
-            // the Bee Flow support inbox on cloud, shortcuts, version.
+            // Report a problem, the Bee Flow support inbox on cloud, shortcuts,
+            // version. No Learning Center here: it is behind More.
             case 'help_support': return (
                 <HelpPage
                     isSelfHosted={isSelfHosted}
                     canEditContact={canSeeOrg}
-                    showLearn={canUseLearning && !isMobile}
-                    onOpenLearn={() => setActiveTab('learning')}
                 />
             );
             default: return null;

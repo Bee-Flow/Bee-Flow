@@ -6,7 +6,6 @@ import MeetingHomeControl from './MeetingHomeControl';
 import MeetingMetaLine from './MeetingMetaLine';
 import MeetingPageHeader from './MeetingPageHeader';
 import { DetailSkeleton, MeetingLoadError, MeetingProcessingBody, RegenerateOfferBanner } from './MeetingStatusViews';
-import MeetingVisibility from './MeetingVisibility';
 import NotesStylesDrawer from './NotesStylesDrawer';
 import MeetingSideColumn from './MeetingSideColumn';
 import SpeakerEditor from './SpeakerEditor';
@@ -132,7 +131,7 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
     const moments = useMomentPlayer(data, panes);
 
     if (loading && !data) return <DetailSkeleton t={t} />;
-    if (error && !data) return <MeetingLoadError t={t} error={error as ApiError} onRetry={refresh} />;
+    if (error && !data) return <MeetingLoadError t={t} error={error as ApiError} onRetry={refresh} onBack={onBack} />;
     if (!data) return null;
 
     const isOwner = data.isOwner !== false;
@@ -145,6 +144,8 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
         />
     );
     const tab = tabOf(panes.tab);
+    // No transcript yet (still running) or none to work from (failed): what needs one is not offered.
+    const processing = data.status === 'processing' || data.status === 'failed';
 
     const { notesPlayer, seek, onPlayerReady } = moments;
 
@@ -155,19 +156,14 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
                 home={home}
                 onBack={onBack}
                 onMove={isOwner ? () => overlays.setHome('move') : undefined}
-                share={projectId ? null : <MeetingVisibility meeting={data} canManage={isOwner} onChange={({ isPublished, sharedGroups, sharedWith, sharedWithPeople }) => {
-                    const people = sharedWith ? { sharedWith, sharedWithPeople } : {};
-                    setLocal((p) => ({ ...p, isPublished, sharedGroups, ...people }));
-                    onChanged?.(data.id, { isPublished, sharedGroups });
-                }} />}
-                onToggleChat={data.status === 'processing' || data.status === 'failed' ? undefined : () => panes.setChatOpen((o) => !o)}
+                onToggleChat={processing ? undefined : () => panes.setChatOpen((o) => !o)}
                 chatVisible={panes.chatOpen}
                 onRename={edits.handleRename}
-                onRegenerate={isOwner && data.status !== 'processing' ? () => { void commands.handleRegenerateSummary(regenerateArgForNote(data.summaryTemplateId, panes.templates.templates)); } : undefined}
-                onNotesStyle={data.status === 'processing' || data.status === 'failed' ? undefined : () => overlays.setStylesOpen(true)}
+                onRegenerate={isOwner && !processing ? () => { void commands.handleRegenerateSummary(regenerateArgForNote(data.summaryTemplateId, panes.templates.templates)); } : undefined}
+                onNotesStyle={processing ? undefined : () => overlays.setStylesOpen(true)}
                 onExport={data.status === 'completed' || !data.status ? (fmt) => { void commands.handleExport(fmt); } : undefined}
-                onCopyTranscript={data.status === 'processing' || data.status === 'failed' ? undefined : () => { void commands.handleCopyTranscript(); }}
-                onEditSpeakers={isOwner && data.status !== 'processing' ? () => panes.setSpeakerEditorOpen(true) : undefined}
+                onCopyTranscript={processing ? undefined : () => { void commands.handleCopyTranscript(); }}
+                onEditSpeakers={isOwner && !processing ? () => panes.setSpeakerEditorOpen(true) : undefined}
                 // Owner-only, like the server (403 'Only the owner can reprocess').
                 onReprocess={isOwner && data.status !== 'processing' ? () => { void commands.handleReprocess(); } : undefined}
                 onDelete={isOwner ? () => overlays.setDeleting(true) : undefined}
@@ -187,7 +183,6 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
         </>
     );
 
-    const processing = data.status === 'processing' || data.status === 'failed';
     const assistant = !processing && panes.chatOpen ? <AssistantSidebar meeting={data} open onClose={() => panes.setChatOpen(false)} /> : null;
 
     return (

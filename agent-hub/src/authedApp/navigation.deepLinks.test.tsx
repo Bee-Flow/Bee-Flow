@@ -8,8 +8,10 @@
  * entry points. Part two (navigation.history.test.tsx) is the navigation call
  * and Back/Forward.
  */
-import { afterEach, describe, it, vi } from 'vitest';
-import { HISTORY_FLOOR, MEMBER, QUICK, WAIT, back, bootAt, expectAt, expectShows, onAPhone } from './navigationHarness';
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { HISTORY_FLOOR, HOME, MEMBER, QUICK, WAIT, back, bootAt, expectAt, expectShows, onAPhone } from './navigationHarness';
 import { APP_ID, INVENTORY, landing } from './navigationInventory';
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -39,14 +41,30 @@ describe('the public paths AppRoutes answers before the app', () => {
 });
 
 describe('the edges', () => {
+    it('an unknown multi-segment path (read as agent "b") shows the home page and no longer names the agent', async () => {
+        await bootAt('/a/b/c');
+        await expectAt('/app');
+    });
+
     it.each([
-        ['an unknown /app path', '/app/unknown'],
-        ['an unknown multi-segment path (read as agent "b")', '/a/b/c'],
         ['the /login alias the server mails', '/login'],
         ['the /login alias with its query', '/login?verified=1'],
     ])('%s shows the home page and keeps the address', async (_what, url) => {
         await bootAt(url);
         await expectAt(url);
+    });
+
+    it('an unknown /app path says so and has a way home', async () => {
+        await bootAt('/app/unknown', { testId: 'not-found-page' });
+        await expectAt('/app/unknown');
+        await userEvent.click(screen.getByTestId('not-found-home'));
+        await expectAt('/app');
+        await expectShows(HOME);
+    });
+
+    it('a link to a chat that is gone says so', async () => {
+        await bootAt('/app/d/gone', { testId: 'not-found-page' });
+        expect(screen.getByRole('heading', { name: 'This chat no longer exists' })).toBeInTheDocument();
     });
 
     it.each([

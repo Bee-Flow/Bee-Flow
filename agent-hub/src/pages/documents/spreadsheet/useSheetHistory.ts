@@ -4,7 +4,7 @@
 // The history belongs to the tab on screen: reset() empties it when the tab
 // changes, so Ctrl+Z never writes one tab's old values into another.
 
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 interface CellChange { before: string; after: string; }
 interface HistoryFrame { changes: Record<string, CellChange>; }
@@ -19,6 +19,9 @@ export interface SheetHistory {
     redo: () => boolean;
     /** Forget every frame (another tab is shown). */
     reset: () => void;
+    /** Whether there is something to undo / redo, for the buttons. */
+    readonly canUndo: boolean;
+    readonly canRedo: boolean;
 }
 
 const MAX_HISTORY = 100;
@@ -30,6 +33,12 @@ export default function useSheetHistory(
     const stack = useRef<HistoryFrame[]>([]);
     const pointer = useRef(-1);
     const applying = useRef(false);
+
+    const [can, setCan] = useState({ undo: false, redo: false });
+    const tell = useCallback(() => {
+        const next = { undo: pointer.current >= 0, redo: pointer.current < stack.current.length - 1 };
+        setCan((was) => (was.undo === next.undo && was.redo === next.redo ? was : next));
+    }, []);
 
     const push = useCallback((changes: Record<string, string>, previousCells: Record<string, string>) => {
         const frame: HistoryFrame = { changes: {} };
@@ -44,7 +53,8 @@ export default function useSheetHistory(
         stack.current.push(frame);
         if (stack.current.length > MAX_HISTORY) stack.current.shift();
         pointer.current = stack.current.length - 1;
-    }, []);
+        tell();
+    }, [tell]);
 
     const popFrame = useCallback((direction: 'before' | 'after') => {
         const frame = direction === 'before' ? stack.current[pointer.current] : stack.current[pointer.current + 1];
@@ -55,13 +65,14 @@ export default function useSheetHistory(
         if (!readOnlyRef.current) apply(changes);
         applying.current = false;
         pointer.current += direction === 'before' ? -1 : 1;
+        tell();
         return true;
-    }, [apply, readOnlyRef]);
+    }, [apply, readOnlyRef, tell]);
 
     const undo = useCallback(() => popFrame('before'), [popFrame]);
     const redo = useCallback(() => popFrame('after'), [popFrame]);
 
-    const reset = useCallback(() => { stack.current = []; pointer.current = -1; }, []);
+    const reset = useCallback(() => { stack.current = []; pointer.current = -1; tell(); }, [tell]);
 
     return {
         get isApplying() { return applying.current; },
@@ -69,5 +80,7 @@ export default function useSheetHistory(
         undo,
         redo,
         reset,
+        canUndo: can.undo,
+        canRedo: can.redo,
     };
 }

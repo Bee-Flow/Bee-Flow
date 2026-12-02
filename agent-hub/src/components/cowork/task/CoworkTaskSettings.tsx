@@ -20,9 +20,10 @@ import TaskSetWhat from './TaskSetWhat';
 import TaskSetWhen, { whenWords } from './TaskSetWhen';
 import { limitWords } from './TaskSetKeeps';
 import { planApps } from './coworkTaskModel';
-import { askLevelOf, askNote, reachesOthers, recipientsOf, sendsValue } from './coworkTaskSendsModel';
+import { askLevelOf, askNote, hasSomethingToAsk, recipientsOf, sendsValue } from './coworkTaskSendsModel';
 import { draftOf, type DraftRowId, type SettingRowId } from './coworkTaskSettingsModel';
 import { ROWS, SettingRow } from './taskRows';
+import { useIsKept } from './taskStore';
 import { useCoworkGoal } from '@/api/coworkGoals';
 import { useCoworkIndependence } from '@/api/coworkIndependence';
 import { useCoworkStart } from '@/api/coworkStart';
@@ -30,7 +31,7 @@ import { useCoworkAgents } from '@/api/queries/coworkReads';
 import type { PlanState } from '@/api/coworkPlan.types';
 import type { CoworkItem } from '@/api/cowork.types';
 import type { TaskMode } from './coworkTaskModel';
-import type { SettingRowForm } from './useTaskSettingsSave';
+import { draftPart, type SettingRowForm } from './useTaskSettingsSave';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
 /**
@@ -66,6 +67,9 @@ export interface CoworkTaskSettingsProps {
     t: TranslateFn;
 }
 
+/** What an edited row keeps until it is saved (./useTaskSettingsSave.ts): the dot on the Settings tab. */
+export const SETTING_DRAFTS: readonly string[] = (['what', 'when', 'uses'] as const).map(draftPart);
+
 /** What each closed row says. */
 function useRowWords({ item, mode, plan, open, locale, t }: CoworkTaskSettingsProps) {
     const startQuery = useCoworkStart(item.id, true).query;
@@ -87,7 +91,7 @@ function useRowWords({ item, mode, plan, open, locale, t }: CoworkTaskSettingsPr
             value: `${apps} · ${howWords(mode, agents.find((a) => a.id === item.agentId)?.name ?? null, t)}`,
             note: limit === null ? null : t('cowork_task.limit.note', 'Spending limit: {limit}', { limit: limitWords(limit, null, locale, t) }),
         },
-        sends: { value: sendsValue(sends, t), note: askNote(level, hasApprovedSteps, t), recipients: recipientsOf(sends, t), othersReached: reachesOthers(sends) },
+        sends: { value: sendsValue(sends, t), note: hasSomethingToAsk(sends) ? askNote(level, hasApprovedSteps, t) : null, recipients: recipientsOf(sends, t), asks: hasSomethingToAsk(sends) },
     };
 }
 
@@ -110,8 +114,11 @@ export default function CoworkTaskSettings(props: CoworkTaskSettingsProps) {
     const words = useRowWords(props);
     const initial = useMemo(() => draftOf(item, words.start, mode), [item, words.start, mode]);
     const [saved, setSaved] = useSavedRow(open);
+    const unsaved = {
+        what: useIsKept(item.id, [draftPart('what')]), when: useIsKept(item.id, [draftPart('when')]), uses: useIsKept(item.id, [draftPart('uses')]),
+    };
     const form = (id: DraftRowId): SettingRowForm => ({ itemId: item.id, initial, onRebuild, onDone: () => onOpen(null), onSaved: () => { setSaved(id); onOpen(null); props.onSaved?.(); }, locked: live });
-    const row = (id: SettingRowId) => ({ id, focused: props.focused, open: open === id, saved: saved === id, onToggle: onOpen, t });
+    const row = (id: SettingRowId) => ({ id, unsaved: id !== 'sends' && unsaved[id], focused: props.focused, open: open === id, saved: saved === id, onToggle: onOpen, t });
     return (
         <div className="flex flex-col gap-3" data-testid="cowork-task-settings">
             <div className={props.focused ? undefined : ROWS}>
@@ -125,7 +132,7 @@ export default function CoworkTaskSettings(props: CoworkTaskSettingsProps) {
                     <TaskSetUses form={form('uses')} stepApps={words.stepApps} agents={words.agents} mayPlan={mayPlan} limit={words.limit} locale={locale} t={t} />
                 </SettingRow>
                 <SettingRow {...row('sends')} label={t('cowork_task.set.sends', 'Sends to')} value={words.sends.value} note={words.sends.note}>
-                    <TaskSetSendsTo onEdit={props.focused ? props.onRecipients : undefined} coworkId={item.id} mode={mode} hasApprovedSteps={words.hasApprovedSteps} othersReached={words.sends.othersReached} recipients={words.sends.recipients} t={t} />
+                    <TaskSetSendsTo onEdit={props.focused ? props.onRecipients : undefined} coworkId={item.id} mode={mode} hasApprovedSteps={words.hasApprovedSteps} asks={words.sends.asks} recipients={words.sends.recipients} t={t} />
                 </SettingRow>
             </div>
         </div>

@@ -7,6 +7,10 @@ export const ROW = 'w-full flex items-center gap-2.5 px-2.5 h-[34px] pointer-coa
 export const ROW_ACTIVE = 'bg-[var(--ui-bg-selected)]';
 /** A row under the pointer: a veil of the ink, so it shows on the menu's tone and on a white page alike. */
 export const ROW_IDLE = 'hover:bg-[var(--ui-bg-hover)]';
+/** An icon of the rail (the shut menu). */
+export const RAIL_ITEM = 'group grid size-10 shrink-0 place-items-center rounded-[var(--ui-radius-md)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)]';
+export const RAIL_ITEM_ACTIVE = 'bg-[var(--ui-bg-selected)] text-[var(--ui-text)]';
+export const RAIL_ITEM_IDLE = 'text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)]';
 const SECTION_HDR = 'flex items-center justify-between px-3 h-9 cursor-pointer select-none';
 // A quiet label over a group of rows, in sentence case.
 export const SECTION_LBL = 'text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-subtle)]';

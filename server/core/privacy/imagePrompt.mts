@@ -6,6 +6,8 @@
  *   - the placeholders stay in the tool's arguments (`keepsTokensInArgs`: the tool rounds skip the usual restore);
  *   - just before the provider call, any real value the conversation already has a placeholder for is swapped back
  *     to that placeholder (`tokeniseImagePrompt`), whichever way it got into the prompt;
+ *   - and then the placeholders themselves are taken out (`imagePromptForProvider`): an image model draws the text it
+ *     is given, so `[organization_6]` ended up as the title of a picture. Nothing real goes out instead of it;
  *   - the tool is an outside tool for the organisation's "Outside tools" rules (core/privacy/orgShield.js
  *     classifyToolClass), which check what is left.
  */
@@ -33,4 +35,11 @@ export function tokeniseImagePrompt(prompt: string, conversationId: string | nul
     const { buildReverseReplacer } = nodeRequire('../dlp/applyTokenMapToOutbound.js') as { buildReverseReplacer: (m: TokenMap) => ((t: string) => string) | null };
     const replace = buildReverseReplacer(map);
     return replace ? replace(prompt) : prompt;
+}
+
+/** What goes to the image provider: real values as placeholders first, then no placeholder at all (see the header). */
+export function imagePromptForProvider(prompt: string, conversationId: string | null | undefined, getMap: (id: string) => TokenMap | null = conversationMap): string {
+    const { withoutMaskedTokens } = nodeRequire('./maskedTokens.mts') as { withoutMaskedTokens: (t: string) => string };
+    const tokenised = tokeniseImagePrompt(prompt, conversationId, getMap);
+    return typeof tokenised === 'string' ? withoutMaskedTokens(tokenised) : tokenised;
 }

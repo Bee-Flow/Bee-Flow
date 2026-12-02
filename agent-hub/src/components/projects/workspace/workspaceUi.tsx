@@ -20,7 +20,7 @@ export const SELECT_CLASS =
 
 const PRIMARY_CLASS =
     'inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-[10px] text-xs font-semibold whitespace-nowrap '
-    + 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] transition-colors '
+    + 'bg-[var(--button-primary-bg)] text-[var(--button-primary-fg)] hover:bg-[var(--button-primary-hover)] transition-colors '
     + 'disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]';
 
 const SECONDARY_CLASS =
@@ -146,21 +146,23 @@ const TONE_TEXT: Record<NoticeTone, string> = {
 };
 
 /** A notice strip: the icon carries the tone, the text stays readable ink. */
-export function Notice({ tone = 'info', icon: Icon, children, action, testId, role }: {
+export function Notice({ tone = 'info', icon: Icon, children, action, testId, role, level = false }: {
     tone?: NoticeTone;
     icon?: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' }>;
     children: React.ReactNode;
     action?: React.ReactNode;
     testId?: string;
     role?: 'alert' | 'status';
+    /** A one-line strip: icon, text and action on one line. */
+    level?: boolean;
 }) {
     return (
         <div
             role={role}
             data-testid={testId}
-            className="flex items-start gap-2 px-3 py-2.5 rounded-lg text-sm bg-[var(--bg-secondary)] text-[var(--text-secondary)]"
+            className={`flex ${level ? 'items-center' : 'items-start'} gap-2 px-3 py-2.5 rounded-lg text-sm bg-[var(--bg-secondary)] text-[var(--text-secondary)]`}
         >
-            {Icon && <Icon className={`w-4 h-4 mt-0.5 flex-shrink-0 ${TONE_TEXT[tone]}`} aria-hidden="true" />}
+            {Icon && <Icon className={`w-4 h-4 ${level ? '' : 'mt-0.5 '}flex-shrink-0 ${TONE_TEXT[tone]}`} aria-hidden="true" />}
             <div className="flex-1 min-w-0">{children}</div>
             {action && <div className="flex-shrink-0">{action}</div>}
         </div>
@@ -206,6 +208,9 @@ function ReadOnlyNote({ children }: { children: React.ReactNode }) {
  */
 export function ViewerNote({ archived, children }: { archived: boolean; children: React.ReactNode }) {
     const { t } = useTranslation();
+    const inFrame = React.useContext(InProjectFrame);
+    // The project frame says it once, above every tab.
+    if (inFrame) return null;
     return (
         <ReadOnlyNote>
             {archived ? t('project_home.archived.read_only', 'This project is archived and read-only. Restore it to change anything.') : children}
@@ -329,7 +334,8 @@ export const SelectField = React.forwardRef<HTMLSelectElement, SelectFieldProps>
     return (
         <span className={wrapperClassName}>
             <select ref={ref} className={`${own} ${className}`.trim()} {...rest}>{children}</select>
-            <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-tertiary)]" aria-hidden="true" />
+            {/* A bare control nobody may change reads as text: no arrow that promises a choice. */}
+            {!(bare && rest.disabled) && <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-tertiary)]" aria-hidden="true" />}
         </span>
     );
 });

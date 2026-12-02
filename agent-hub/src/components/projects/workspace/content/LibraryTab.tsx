@@ -6,9 +6,10 @@
 import { useEffect, useRef } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { SegmentedControl } from '@/ui/SegmentedControl';
-import { cx, TEXT_MD } from '@/ui/cx';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import DocumentsTab from './DocumentsTab';
 import ReferenceSection from './ReferenceSection';
+import { rememberLibraryOrigin } from './libraryOrigin';
 import type { ContentTabProps } from './types';
 
 export type LibraryPart = 'documents' | 'reference';
@@ -24,27 +25,30 @@ export default function LibraryTab(props: LibraryTabProps) {
     const { t } = useTranslation();
     const show = part ?? 'all';
     const reference = useRef<HTMLDivElement>(null);
+    // An item opened from here comes back here: to everything, or to the documents only.
+    const openTab: LibraryTabProps['onOpenTab'] = (tab, id) => {
+        if (id) rememberLibraryOrigin(props.projectId, part === 'documents' ? 'documents' : 'library');
+        onOpenTab(tab, id);
+    };
     // A reference file opens above the list, which may have been scrolled down.
     useEffect(() => {
         if (part === 'reference' && sub) reference.current?.scrollIntoView?.({ block: 'start' });
     }, [part, sub]);
+    // The address of a document in the Library (/library/<id>) opens that document.
+    if (!part && sub) return <DocumentsTab {...props} onOpenSub={(id) => (id ? onOpenTab('documents', id) : onOpenTab('library', null))} />;
     return (
-        <div className="flex flex-col gap-10" data-testid="project-library-tab">
-            <div className="flex flex-wrap items-end gap-3">
-                <div className="min-w-0 flex-1">
-                    <p className="m-0 text-[length:var(--ui-text-xl)] font-semibold leading-[var(--ui-leading-xl)] text-[var(--ui-text)]">
-                        {t('project_work.library.title', 'Library')}
-                    </p>
-                    <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>
-                        {t('project_work.library.intro', 'Everything this project works with. Bee can read all of it.')}
-                    </p>
-                </div>
+        <div className="flex flex-col gap-6" data-testid="project-library-tab">
+            {/* The tab names the Library: its row starts where every other tab's toolbar does. */}
+            <div className="flex flex-wrap items-center gap-3">
                 <SegmentedControl label={t('project_work.library.show', 'Show')} value={show} onChange={(next) => onOpenTab(LIBRARY_ROUTES[next])}
                     options={[
                         { id: 'all', label: t('project_work.library.show_all', 'All') },
                         { id: 'documents', label: t('project_work.library.documents_title', 'Documents') },
                         { id: 'reference', label: t('project_work.library.reference_title', 'Reference for Bee') },
                     ]} />
+                <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                    {t('project_work.library.intro', 'Everything this project works with. Bee can read all of it.')}
+                </p>
             </div>
             {show !== 'reference' && (
                 <section aria-label={t('project_work.library.documents_title', 'Documents')} className="flex flex-col gap-3" data-testid="project-library-documents">
@@ -56,7 +60,7 @@ export default function LibraryTab(props: LibraryTabProps) {
                             {t('project_work.library.documents_desc', 'What you work on together: documents, notebooks and spreadsheets. Everyone in the project can open them.')}
                         </p>
                     </div>
-                    <DocumentsTab {...props} sub={null} onOpenSub={(id) => onOpenTab('documents', id)} intent={part === 'documents' ? props.intent : null} inLibrary />
+                    <DocumentsTab {...props} sub={null} onOpenSub={(id) => openTab('documents', id)} onOpenTab={openTab} intent={part === 'documents' ? props.intent : null} inLibrary />
                 </section>
             )}
             {show !== 'documents' && (

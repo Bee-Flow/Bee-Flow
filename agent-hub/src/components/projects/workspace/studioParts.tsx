@@ -83,6 +83,10 @@ interface DangerZoneProps {
     notice?: React.ReactNode;
     openLabel?: string;
     requireName?: boolean;
+    defaultArmed?: boolean;
+    onCancel?: (() => void) | null;
+    /** The thing is not something others use: no line about what depends on it. */
+    hideUsage?: boolean;
     question?: string;
     confirmLabel?: string;
     className?: string;

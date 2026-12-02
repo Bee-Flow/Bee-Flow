@@ -3,14 +3,12 @@
 // ItemPickerDialog; filing goes through PUT /api/projects/:id/resources, whose
 // refusal (not yours, not readable, other organisation) lands on the row.
 
-import { useCallback, useMemo } from 'react';
-import {
-    useMyDocumentsQuery, useMyMeetingsQuery, useMyNotebooksQuery, useReadableKnowledgeBasesQuery,
-} from '@/api/queries/projectContent';
-import { useAttachResource } from '@/api/queries/projects';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMyDocumentPages, useMyMeetingsQuery, useMyNotebookPages, useReadableKnowledgeBasesQuery, type PagedQuery } from '@/api/queries/projectPickers';
+import { useAttachResource, useProjectsQuery } from '@/api/queries/projects';
 import useRelativeTime from '@/hooks/useRelativeTime';
-import useTranslation from '@/hooks/useTranslation';
-import ItemPickerDialog, { type PickerItem } from './ItemPickerDialog';
+import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
+import ItemPickerDialog, { type ItemPickerDialogProps, type PickerItem } from './ItemPickerDialog';
 import { docTypeLabel, formatMeetingDuration } from './labels';
 
 export interface PickerProps {
@@ -21,12 +19,38 @@ export interface PickerProps {
     inProject: ReadonlySet<string>;
 }
 
-/** "Moves it here" for an item another project holds: filing is one project at a time. */
+/** The project it is in, by name when the reader can see that project. */
+function elsewhereText(t: TranslateFn, name: string | undefined): string {
+    return name
+        ? t('documents_library.picker.in_project', 'In the project {project}', { project: name })
+        : t('documents_library.picker.elsewhere', 'In another project');
+}
+
+/** An item another project holds says so, and what moving it here does there: it has one home. */
 function useElsewhere(projectId: string) {
     const { t } = useTranslation();
-    return useCallback((otherProjectId: string | null | undefined) => (otherProjectId && otherProjectId !== projectId
-        ? t('project_content.picker_in_other_project', 'In another project, adding moves it here')
-        : ''), [projectId, t]);
+    const { data: projects } = useProjectsQuery('workspace');
+    return useCallback((otherProjectId: string | null | undefined): Pick<PickerItem, 'meta' | 'confirm'> => (otherProjectId && otherProjectId !== projectId
+        ? {
+            meta: elsewhereText(t, projects?.find((p) => p.id === otherProjectId)?.name),
+            confirm: t('documents_library.picker.elsewhere_confirm', 'It is in another project now. Moving it here takes it out of there: people who are only in that project can no longer open it.'),
+        } : {}), [projectId, projects, t]);
+}
+
+/** A list the server searches and pages, as the picker dialog takes it. */
+function pagedList(query: PagedQuery<unknown>, onQuery: (q: string) => void): NonNullable<ItemPickerDialogProps['server']> {
+    return { onQuery, hasMore: query.hasNextPage, loadingMore: query.isFetchingNextPage, onMore: () => { void query.fetchNextPage(); } };
+}
+
+const SEARCH_DEBOUNCE_MS = 250;
+
+function useDebounced(value: string): string {
+    const [settled, setSettled] = useState(value);
+    useEffect(() => {
+        const timer = setTimeout(() => setSettled(value), SEARCH_DEBOUNCE_MS);
+        return () => clearTimeout(timer);
+    }, [value]);
+    return settled;
 }
 
 const joinMeta = (...parts: Array<string | null | undefined>) => parts.filter(Boolean).join(' · ');
@@ -40,11 +64,12 @@ export function DocumentPicker({ projectId, open, onClose, inProject, currentUse
     const { t } = useTranslation();
     const rel = useRelativeTime();
     const elsewhere = useElsewhere(projectId);
-    const mine = useMyDocumentsQuery(open);
+    const [search, setSearch] = useState('');
+    const mine = useMyDocumentPages(open, useDebounced(search));
     const onPick = usePick(projectId, 'document');
-    const items = useMemo<PickerItem[]>(() => (mine.data || [])
+    const items = useMemo<PickerItem[]>(() => (mine.data?.pages.flatMap((p) => p.items) || [])
         .filter(d => !d.userId || !currentUserId || d.userId === currentUserId)
-        .map(d => ({ id: d.id, label: d.name, meta: joinMeta(docTypeLabel(t, d.docType), rel(d.updatedAt), elsewhere(d.projectId)) })),
+        .map(d => { const { meta, confirm } = elsewhere(d.projectId); return { id: d.id, label: d.name, confirm, meta: joinMeta(docTypeLabel(t, d.docType), rel(d.updatedAt), meta) }; }),
     [mine.data, currentUserId, t, rel, elsewhere]);
     return (
         <ItemPickerDialog
@@ -54,6 +79,7 @@ export function DocumentPicker({ projectId, open, onClose, inProject, currentUse
             description={t('project_frame.move.picker_document_desc', 'Pick from your own documents. It moves into this project, it is not copied: every member can read it and editors can change it.')}
             loading={mine.isPending} error={mine.isError ? t('project_content.documents_picker_error', 'Your documents could not be loaded.') : null}
             onRetry={() => { mine.refetch(); }}
+            server={pagedList(mine, setSearch)}
             emptyText={t('project_content.documents_picker_empty', 'You have no documents yet.')}
         />
     );
@@ -63,10 +89,11 @@ export function NotebookPicker({ projectId, open, onClose, inProject }: PickerPr
     const { t } = useTranslation();
     const rel = useRelativeTime();
     const elsewhere = useElsewhere(projectId);
-    const mine = useMyNotebooksQuery(open);
+    const [search, setSearch] = useState('');
+    const mine = useMyNotebookPages(open, useDebounced(search));
     const onPick = usePick(projectId, 'notebook');
-    const items = useMemo<PickerItem[]>(() => (mine.data || [])
-        .map(n => ({ id: n.id, label: n.name, meta: joinMeta(rel(n.lastActivityAt || n.updatedAt), elsewhere(n.projectId)) })),
+    const items = useMemo<PickerItem[]>(() => (mine.data?.pages.flatMap((p) => p.items) || [])
+        .map(n => { const { meta, confirm } = elsewhere(n.projectId); return { id: n.id, label: n.name, confirm, meta: joinMeta(rel(n.lastActivityAt || n.updatedAt), meta) }; }),
     [mine.data, rel, elsewhere]);
     return (
         <ItemPickerDialog
@@ -76,6 +103,7 @@ export function NotebookPicker({ projectId, open, onClose, inProject }: PickerPr
             description={t('project_frame.move.picker_notebook_desc', 'Pick from your own notebooks. It moves into this project, it is not copied: members can read it and editors can write in it.')}
             loading={mine.isPending} error={mine.isError ? t('project_content.notebooks_picker_error', 'Your notebooks could not be loaded.') : null}
             onRetry={() => { mine.refetch(); }}
+            server={pagedList(mine, setSearch)}
             emptyText={t('project_content.notebooks_picker_empty', 'You have no notebooks yet.')}
         />
     );
@@ -89,7 +117,8 @@ export function MeetingPicker({ projectId, open, onClose, inProject }: PickerPro
     const items = useMemo<PickerItem[]>(() => (mine.data || []).map(m => ({
         id: m.id,
         label: m.title || t('project_content.meeting_untitled', 'Untitled meeting'),
-        meta: joinMeta(m.createdAt ? new Date(m.createdAt).toLocaleDateString(locale) : '', formatMeetingDuration(m.durationSeconds), elsewhere(m.projectId)),
+        meta: joinMeta(m.createdAt ? new Date(m.createdAt).toLocaleDateString(locale) : '', formatMeetingDuration(m.durationSeconds), elsewhere(m.projectId).meta),
+        confirm: elsewhere(m.projectId).confirm,
         // A note in a project is open to the project and to nobody else: one shared another way is not added.
         blocked: m.isPublished || (m.sharedGroups || []).length > 0 || (m.sharedWith || []).length > 0
             ? t('project_content.meeting_already_shared', 'Already shared another way. Make it personal first: a note in a project is open to the whole project, and to nobody else.')

@@ -48,6 +48,8 @@ const { SHEET_DOC_TYPE, applySheetRules, keepSheetOnUpdate, sheetSettingsForCrea
 // a Postgres row into something the PDF renderer will choke on anyway.
 const MAX_HTML_BYTES = 512 * 1024;
 const MAX_CSS_BYTES = 128 * 1024;
+// Far deeper than anything the editor makes.
+const MAX_PAGE_DEPTH = 500;
 
 // The kinds the UI knows how to label and the model is told to pick from. An
 // unknown value is stored as 'document' rather than rejected — the type is a
@@ -85,11 +87,14 @@ function normaliseType(t) {
 /**
  * A page body as it may be stored: the composer's sanitiser (no script, no
  * remote fetch, no forms), applied on write. Required on first use so loading
- * the store does not load jsdom.
+ * the store does not load jsdom. Its time grows with the square of the depth,
+ * so the depth is measured first (utils/htmlNesting.mts).
  *
  * @param {unknown} html
  */
 function sanitizePageBody(html) {
+    const { depth } = require('../utils/htmlNesting.mts').measureHtml(String(html ?? ''), { maxDepth: MAX_PAGE_DEPTH });
+    if (depth > MAX_PAGE_DEPTH) throw Object.assign(new Error('This page has too many parts inside one another to be stored.'), { status: 422, errorClass: 'document_too_deep' });
     return require('../services/documentCompose').sanitizeDocumentBody(String(html ?? ''));
 }
 
@@ -332,6 +337,7 @@ function accessSql(alias = 'd', write = false) {
 const LIBRARY_COLUMNS = `d.id, d.user_id, d.name, d.doc_type, d.description, d.kind, ${visibilitySql('d')} AS visibility, d.folder_id, d.categories,
     d.version_id, OCTET_LENGTH(d.body_html) AS html_size, d.project_id, d.updated_by, d.archived, d.created_at, d.updated_at,
     NULL::int AS source_count, d.solution_project_id, ${audienceSql('d')} AS audience`;
+const LIBRARY_ORDERS = { updated: 'u.updated_at DESC, u.id', oldest: 'u.updated_at ASC, u.id', created: 'u.created_at DESC, u.id', name: 'LOWER(u.name) ASC, u.id' };
 const PROJECT_DOCUMENT_SQL = `d.project_id IS NOT NULL AND d.kind = 'document' AND d.archived = false`;
 
 /**
@@ -391,6 +397,7 @@ async function listDocumentsPage(context, options = {}) {
     const search = librarySearch(query, options.onlyFillable === true, bind);
     where.push(...search.clauses);
     shared.query = search.phrase;
+    if (options.mine) where.push('d.user_id = $2');
     if (kind) where.push(`d.kind = ${bind(kind)}`);
     else if (options.onlyFillable) where.push("d.kind != 'section'");
     if (options.onlyFillable) where.push(`d.doc_type <> ${bind(SHEET_DOC_TYPE)}`); // nothing in a sheet is filled in
@@ -419,7 +426,7 @@ async function listDocumentsPage(context, options = {}) {
         + (withNotebooks ? ` UNION ALL ${notebookLibrary.notebookBranchSql(shared)}` : '');
     params[0] = Math.min(Math.max(Number(limit) || 50, 1), 200);
     const offsetAt = bind(Math.max(Number(offset) || 0, 0));
-    const order = sort === 'name' ? 'u.name ASC, u.id' : 'u.updated_at DESC, u.id';
+    const order = LIBRARY_ORDERS[sort] || LIBRARY_ORDERS.updated;
     const rows = await getAll(`SELECT u.*, COUNT(*) OVER() AS total_count FROM (${from}) u
         ORDER BY ${order} LIMIT $1 OFFSET ${offsetAt}`, params);
     // An offset past the end answers no rows and so no window count; ask once.
@@ -492,32 +499,8 @@ async function lockForWrite(client, documentId, a) {
     return rows[0] ? solutionTemplates.guardManagedLock(client, { row: rows[0], asMember: true }, a) : null;
 }
 
-/**
- * A save made from a revision that is no longer current: merge it, or refuse
- * it with everything the editor needs to let the person choose.
- *
- * Only a body save can be merged, and only when the caller handed a merge
- * function (the routes pass core/documents/sectionMerge.mergeBodies; the
- * store does not reach into the feature layer by itself). Anything else is
- * the plain 409 it always was.
- */
-async function mergeStale(client, current, updates) {
-    const conflict = (extra = {}) => Object.assign(
-        failure('This document changed while you were editing. Compare the two versions and choose what to keep.', 409, 'document_conflict'),
-        extra,
-    );
-    const bodyOnly = typeof updates.bodyHtml === 'string'
-        && CONTENT_KEYS.every(k => k === 'bodyHtml' || k === 'name' || updates[k] === undefined);
-    if (typeof updates.mergeWith !== 'function' || !bodyOnly) throw conflict();
-    const { rows } = await client.query('SELECT body_html FROM studio_document_versions WHERE id = $1 AND document_id = $2',
-        [updates.expectedVersionId, current.id]);
-    if (!rows[0]) throw conflict();
-    const result = updates.mergeWith(rows[0].body_html || '', updates.bodyHtml, current.bodyHtml);
-    if (result.conflicts > 0 || typeof result.html !== 'string') {
-        throw conflict({ conflict: { currentVersionId: current.versionId, parts: result.parts } });
-    }
-    return { bodyHtml: result.html, merge: { merged: true, fromOthers: result.fromOthers, othersOutsideSections: result.othersOutsideSections } };
-}
+// A save made from a revision that is no longer the newest: merged or refused, in document/staleMerge.mts.
+const { mergeStale, keepSentBody } = require('./document/staleMerge.mts').makeStaleMerge({ failure, contentKeys: CONTENT_KEYS, sanitizePageBody, pageDocType: PAGE_DOC_TYPE });
 
 /**
  * Change a document. The owner (and an org admin, for a team template or
@@ -548,6 +531,7 @@ async function updateDocument(documentId, context, updates = {}, options = {}) {
         const { asMember } = locked;
         const current = mapRow(locked.row);
         let merge = null;
+        const sentHtml = updates.bodyHtml;
         if (updates.expectedVersionId && updates.expectedVersionId !== current.versionId) {
             const merged = await mergeStale(client, current, updates);
             updates = { ...updates, bodyHtml: merged.bodyHtml };
@@ -593,6 +577,7 @@ async function updateDocument(documentId, context, updates = {}, options = {}) {
             saved = mapRow((await client.query('SELECT * FROM studio_documents WHERE id = $1', [documentId])).rows[0]);
         }
         if (saved.docType === SHEET_DOC_TYPE) await require('./lib/sheetCrypto').attach(client, saved);
+        if (merge) merge = await keepSentBody(client, saved, sentHtml, merge, a.userId || null);
         await versions.writeRevision(client, saved, {
             summary: updates.summary || (merge ? 'Merged with changes made meanwhile' : 'Edited'),
             source: updates.source || 'autosave', actorId: a.userId || null,
@@ -695,6 +680,8 @@ const projectDocuments = require('./document/projectDocuments.mts').makeProjectD
 });
 const { setDocumentProject, detachDocumentFromProject, listProjectDocuments, countProjectDocuments, clearProjectFromDocuments } = projectDocuments;
 
+const libraryExtras = require('./document/libraryExtras.mts').makeLibraryExtras({ initDB, run, getAll, getOne, accessSql: () => accessSql(), notebooksReady: () => notebookLibrary.ready() });
+
 // ── Search in the text ───────────────────────────────────────────────
 //
 // The one search (routes/globalSearch.mts) looks inside bodies: in
@@ -766,7 +753,7 @@ module.exports = {
     listProjectDocuments,
     countProjectDocuments,
     clearProjectFromDocuments,
-    searchDocumentBodies,
+    searchDocumentBodies, ...libraryExtras,
     mapRow, assertWithinCaps,
     _test: { mapRow, mapListRow, mapProjectCard, normaliseType, assertWithinCaps, sanitizePageBody },
 };

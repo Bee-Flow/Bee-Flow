@@ -1,32 +1,40 @@
-// The pure words and numbers of the Cowork library: filters, pills, "step n of m", the counts, the chat offer's test
+// The pure words and numbers of the Cowork library: filters, "step n of m", the counts, the chat offer's test
 // for a recurring request, and the one line a waiting card becomes in the bell's drawer.
 import { describe, expect, it } from 'vitest';
 import type { CoworkItem } from '@/api/cowork.types';
 import type { NeedCardData } from '../coworkNeedsModel';
 import { isRecurringRequest } from '../makeAssignment';
 import { waitingOf } from '../workCounts';
-import { filterAssignments, isRunning, pillOf, runningStep, statusesOf, waitingCount } from './assignmentModel';
+import { filterAssignments, runningStep, shownAsCard, statusesOf, waitingCount } from './assignmentModel';
 import { needLine } from './needWords';
 
 const t = (_key: string, en: string, params?: Record<string, unknown>) => en.replace(/\{(\w+)\}/g, (_m, k: string) => String(params?.[k] ?? ''));
 const item = (id: string, extra: Partial<CoworkItem> = {}): CoworkItem => ({ id, title: id, prompt: 'p', runCount: 1, lastRunAt: '2026-11-20T08:00:00Z', lastStatus: 'success', isActive: true, repeatInterval: 'daily', ...extra });
 const card = (kind: NeedCardData['kind'], itemId = 'a', n = 0): NeedCardData => ({ key: `${kind}-${itemId}-${n}`, kind, itemId, title: 'Weekly digest' });
 
-describe('filters and pills', () => {
-    const items = [item('on'), item('paused', { isActive: false }), item('failed', { lastStatus: 'error' }), item('asks')];
-    const statuses = statusesOf(items, [card('review', 'asks')]);
+describe('filters', () => {
+    const later = new Date(Date.now() + 86_400_000).toISOString();
+    const items = [
+        item('on'), item('paused', { isActive: false, inactiveReason: 'owner' }), item('failed', { lastStatus: 'error' }), item('asks'),
+        item('once', { repeatInterval: null, isActive: false, inactiveReason: 'ended' }),
+        item('later', { repeatInterval: null, nextRunAt: later, runCount: 0, lastRunAt: null, lastStatus: null }),
+        item('mail', { repeatInterval: null, triggerKind: 'app_event' }),
+        item('live', { repeatInterval: null, isActive: false, running: true }),
+        item('waits', { isActive: false, inactiveReason: 'review', runCount: 0, lastRunAt: null, lastStatus: null }),
+    ];
+    const cards = [card('review', 'asks'), card('fix', 'failed'), card('check', 'waits'), card('review', 'live')];
+    const statuses = statusesOf(items, cards);
+    const kept = (filter: Parameters<typeof filterAssignments>[1]) => filterAssignments(items, filter, statuses).map((i) => i.id);
 
-    it('On keeps everything that is not paused; Paused and Needs attention keep their own', () => {
-        expect(filterAssignments(items, 'all', statuses).map((i) => i.id)).toEqual(['on', 'paused', 'failed', 'asks']);
-        expect(filterAssignments(items, 'on', statuses).map((i) => i.id)).toEqual(['on', 'failed', 'asks']);
-        expect(filterAssignments(items, 'paused', statuses).map((i) => i.id)).toEqual(['paused']);
-        expect(filterAssignments(items, 'attention', statuses).map((i) => i.id)).toEqual(['failed', 'asks']);
+    it('On is what will still do something, Finished what did its one job, and no job is both', () => {
+        expect(kept('all')).toEqual(items.map((i) => i.id));
+        expect(kept('on')).toEqual(['on', 'failed', 'asks', 'later', 'mail', 'live']);
+        expect(kept('paused')).toEqual(['paused']);
+        expect(kept('finished')).toEqual(['once']);
     });
 
-    it('a status reads as the shared pill', () => {
-        expect(pillOf('needs')).toBe('waiting');
-        expect(pillOf('testing')).toBe('running');
-        expect(pillOf('nothing')).toBe('done');
+    it('what a card under Needs you shows is not listed again, unless it is on the go', () => {
+        expect([...shownAsCard(items, cards, statuses)]).toEqual(['failed', 'asks', 'waits']);
     });
 });
 
@@ -36,12 +44,6 @@ describe('a run on the go', () => {
         expect(runningStep([{ status: 'passed' }, { status: 'pending' }])).toEqual({ step: 2, total: 2 });
         expect(runningStep([{ status: 'passed' }])).toBeNull();
         expect(runningStep(undefined)).toBeNull();
-    });
-
-    it('is running by its last status or an open run', () => {
-        expect(isRunning({ lastStatus: 'running' })).toBe(true);
-        expect(isRunning({ lastStatus: 'success', currentRunStartedAt: '2026-11-27T08:00:00Z' })).toBe(true);
-        expect(isRunning({ lastStatus: 'success' })).toBe(false);
     });
 });
 

@@ -1,3 +1,5 @@
+import type { PlanJob } from './coworkPlan.types';
+
 
 /** The ids of the "when" presets the composer offers. */
 export type WhenPresetId = 'now' | 'in_1h' | 'tonight' | 'tomorrow' | 'next_week' | 'custom';
@@ -46,6 +48,13 @@ export interface MailTrigger {
     filter?: MailTriggerFilter;
 }
 
+/**
+ * Why an assignment is off: its owner paused it, its one run is over, it waits for its owner's first look ('review', put
+ * on by approving its steps) or also for a time ('choose_time', put on by choosing one), its budget is used up, or an app
+ * needs a sign-in.
+ */
+type CoworkInactiveReason = 'owner' | 'ended' | 'review' | 'choose_time' | 'budget' | 'sign_in';
+
 /** One cowork item (a schedule row) as GET /api/cowork returns it. */
 export interface CoworkItem {
     id: string;
@@ -63,6 +72,12 @@ export interface CoworkItem {
     lastStatus?: string | null;
     runCount: number;
     currentRunStartedAt?: string | null;
+    /** It is on the go (ask `isRunning` of ./coworkState, which also reads an older server). */
+    running?: boolean;
+    /** Why it is off; null while it is on. */
+    inactiveReason?: CoworkInactiveReason | null;
+    /** The last making of its steps; null or absent when there was none. */
+    planJob?: PlanJob | null;
     agentId?: string | null;
     modelTier?: string | null;
     enabledApps?: string[] | null;
@@ -79,7 +94,7 @@ export interface CoworkItem {
 }
 
 /** Why Cowork could not set up a task's steps, as a class (server stores/coworkSetup.mts). */
-export type CoworkSetupCause = 'no_model' | 'not_available' | 'timeout' | 'unclear' | 'budget' | 'left' | 'failed';
+export type CoworkSetupCause = 'no_model' | 'not_available' | 'timeout' | 'unclear' | 'budget' | 'left' | 'stopped' | 'interrupted' | 'failed';
 
 /** A task's set-up (server stores/coworkSetup.mts). */
 export interface CoworkSetup {
@@ -167,6 +182,8 @@ export interface CoworkRun {
     planId?: string | null;
     /** Where a plan run failed: the step, its error class and the step it reads (ids and a code; server core/cowork/runOutcome.mts). */
     failure?: CoworkRunFailure;
+    /** How it really ended, as a code ('done', 'nothing_to_do', 'incomplete', 'step_failed', 'stopped', 'rejected', 'budget', ...). */
+    outcome?: { kind: string; stepId: string | null; sourceStepId: string | null } | null;
 }
 
 /** The step a plan run failed at, in ids and a code. */
@@ -177,8 +194,8 @@ export interface CoworkRunFailure {
     sourceStepId: string | null;
 }
 
-/** How the owner handles a run that waits for review. */
-export type CoworkReviewAction = 'answer' | 'done_myself' | 'not_needed';
+/** How the owner handles a run that waits for review, or puts a failed one aside ('dismiss'). */
+export type CoworkReviewAction = 'answer' | 'done_myself' | 'not_needed' | 'dismiss';
 
 /** An AI cost: per currency, and how many model calls it was. */
 interface CoworkCost {
@@ -206,6 +223,8 @@ export interface CoworkAgent {
 
 /** What POST /api/cowork/compose answers; every field may be missing. */
 export interface CoworkSpec {
+    /** False: the sentence could not be read (no AI, or it failed), so nothing in here was understood from it. */
+    composed?: boolean;
     timeIsSuggested?: boolean;
     firstRunDate?: string;
     oneOff?: 'now' | 'scheduled';

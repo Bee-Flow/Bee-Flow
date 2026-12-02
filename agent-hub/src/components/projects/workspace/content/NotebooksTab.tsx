@@ -1,3 +1,4 @@
+import { useMovedAway } from '@/pages/documents/project/useMovedAway';
 import { useNotebookDetail } from '@/pages/documents/notebook/notebookQueries';
 // Notebooks tab of the project workspace: the notebooks filed in the project
 // as a card grid, "New notebook" straight into it, and "Add existing" from
@@ -15,12 +16,14 @@ import {
     useCreateProjectNotebook, useProjectSection, type ProjectNotebook,
 } from '@/api/queries/projectContent';
 import { projectKeys } from '@/api/queries/projects';
+import { DocumentPlaceProvider } from '@/pages/documents/editor/documentPlace';
 import useTranslation from '@/hooks/useTranslation';
 import { projectErrorText } from '../projectErrorText';
 import SectionToolbar from '../SectionToolbar';
 import EmptyState from '@/components/shared/EmptyState';
 import { GhostButton, Notice, PrimaryButton, ViewerNote, SecondaryButton, Skeleton, WorkspaceColumn } from '../workspaceUi';
 import NewItemDialog, { type NewItemValues } from './NewItemDialog';
+import { backToLibrary } from './libraryOrigin';
 import { NotebookPicker } from './pickers';
 import ProjectNotebookCard from './ProjectNotebookCard';
 import { useMarkSeenWhenOpen, useProjectUnread } from '../useProjectUnread';
@@ -30,27 +33,28 @@ import { useMemberNames, useRemoveFromProject } from './useContentActions';
 const NotebookDetail = lazy(() => import('@/pages/documents/notebook/detail/NotebookDetail'));
 
 /** One notebook, full width inside the project, with its own Back to the grid. */
-function NotebookPane({ projectId, notebookId, currentUser, onOpenSub }: {
-    projectId: string; notebookId: string; currentUser: ContentTabProps['currentUser']; onOpenSub: ContentTabProps['onOpenSub'];
+function NotebookPane({ projectId, notebookId, currentUser, onBack }: {
+    projectId: string; notebookId: string; currentUser: ContentTabProps['currentUser']; onBack: () => void;
 }) {
     const { t } = useTranslation();
     const qc = useQueryClient();
     const unread = useProjectUnread(projectId);
     const detail = useNotebookDetail(notebookId);
+    useMovedAway('notebook', notebookId, projectId, detail.isFetchedAfterMount ? detail.data?.notebook?.projectId : undefined);
     useMarkSeenWhenOpen(unread, detail.isSuccess && detail.data?.notebook?.id ? { type: 'notebook', id: notebookId } : null);
     const refresh = () => { qc.invalidateQueries({ queryKey: projectKeys.resources(projectId) }); };
     return (
         <div className="h-full min-h-0" data-testid="project-notebook-pane">
             <Suspense fallback={<div className="p-6 text-sm text-[var(--text-tertiary)]" role="status">{t('project_content.notebook_loading', 'Opening the notebook…')}</div>}>
-                <NotebookDetail
+                <DocumentPlaceProvider value="project"><NotebookDetail
                     key={notebookId}
                     notebookId={notebookId}
                     user={currentUser}
-                    onBack={() => { refresh(); onOpenSub(null); }}
+                    onBack={() => { refresh(); onBack(); }}
                     onListChanged={refresh}
                     // The notebook is already open inside its project.
-                    onOpenProject={() => { refresh(); onOpenSub(null); }}
-                />
+                    onOpenProject={() => { refresh(); onBack(); }}
+                /></DocumentPlaceProvider>
             </Suspense>
         </div>
     );
@@ -209,7 +213,7 @@ function NotebooksList({ projectId, project, role, currentUser, onOpenSub, inten
 export default function NotebooksTab(props: ContentTabProps) {
     // A notebook is opened inside the project, as a document is: `sub` is its id.
     if (props.sub && props.notebooksEnabled !== false) {
-        return <NotebookPane projectId={props.projectId} notebookId={props.sub} currentUser={props.currentUser} onOpenSub={props.onOpenSub} />;
+        return <NotebookPane projectId={props.projectId} notebookId={props.sub} currentUser={props.currentUser} onBack={() => backToLibrary(props)} />;
     }
     return <NotebooksList {...props} />;
 }

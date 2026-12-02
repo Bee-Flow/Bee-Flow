@@ -76,7 +76,7 @@ function failedRunOf(r: Row): FailedRun {
 
 /** The newest finished run per item of one owner. */
 const LAST_RUNS_SQL = `
-    SELECT DISTINCT ON (r.schedule_id) r.schedule_id, r.id, r.status, r.outcome_json, r.finished_at, r.error, r.plan_id
+    SELECT DISTINCT ON (r.schedule_id) r.schedule_id, r.id, r.status, r.outcome_json, r.finished_at, r.error, r.plan_id, r.review_resolution
       FROM cowork_runs r JOIN cowork_schedules s ON s.id = r.schedule_id
      WHERE s.user_id = $1 AND r.finished_at IS NOT NULL AND r.status <> 'waiting'
      ORDER BY r.schedule_id, r.started_at DESC, r.id DESC`;
@@ -88,6 +88,7 @@ export function makeCoworkRunOutcomes({ db = nodeRequire('../db.js') as Db, read
         const out: RunProblem[] = [];
         for (const r of rows as Row[]) {
             const kind = parsed(r.outcome_json)?.kind;
+            if (r.review_resolution === 'dismissed') continue;
             const problem = r.status === 'incomplete' ? 'incomplete' : r.status === 'error' && kind === 'ai_failed' ? 'ai_failed' : null;
             if (problem) out.push({ itemId: String(r.schedule_id), runId: String(r.id), kind: problem, since: iso(r.finished_at) });
         }
@@ -109,7 +110,7 @@ export function makeCoworkRunOutcomes({ db = nodeRequire('../db.js') as Db, read
     async function lastRunFailures(userId: string): Promise<FailedRun[]> {
         await ready();
         const rows = await db.getAll(LAST_RUNS_SQL, [userId]) as Row[];
-        return rows.filter((r) => FAILED_STATUS.has(String(r.status ?? ''))).map(failedRunOf);
+        return rows.filter((r) => r.review_resolution !== 'dismissed' && FAILED_STATUS.has(String(r.status ?? ''))).map(failedRunOf);
     }
 
     async function judgedRun(scheduleId: string, runId: string): Promise<JudgedRun | null> {

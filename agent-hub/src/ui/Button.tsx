@@ -1,5 +1,6 @@
 import type React from 'react';
 import { Loader2, type LucideIcon } from 'lucide-react';
+import { useControlSize } from './controlSize';
 import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from './cx';
 
 /**
@@ -10,7 +11,7 @@ import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from './cx';
  *   ghost      text only
  *   danger     only inside a confirmation
  *
- * 36 high (small 28), 44 on a touch screen. A pressed button that is busy shows
+ * 36 high (small 28), 44 on a touch screen; in a page header 28 (controlSize.ts). A pressed button that is busy shows
  * a spinner inside and is disabled until the work is done.
  */
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -38,7 +39,8 @@ const SIZE_CLASSES: Record<ButtonSize, string> = {
     sm: `h-[var(--ui-height-control-sm)] px-3 ${TEXT_SM}`,
 };
 
-export function Button({ variant = 'secondary', size = 'md', busy = false, icon: Icon, disabled, type = 'button', className, children, ref, ...rest }: ButtonProps) {
+export function Button({ variant = 'secondary', size: ownSize, busy = false, icon: Icon, disabled, type = 'button', className, children, ref, ...rest }: ButtonProps) {
+    const size = useControlSize(ownSize);
     return (
         <button
             ref={ref}

@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { forwardRef, useImperativeHandle, useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -149,24 +149,42 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+/** Choose from the bar's three-dot menu. */
+async function fromMenu(user: ReturnType<typeof userEvent.setup>, item: string) {
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await user.click(screen.getByRole('menuitem', { name: item }));
+}
+
 describe('a viewer', () => {
     it('reads a read-only editor with a "View only" pill and is offered nothing that changes the notebook', async () => {
         const user = userEvent.setup();
         renderView(detail({ role: 'viewer', projectRole: 'viewer' }, { project: { ...PROJECT, role: 'viewer' } }));
         expect(screen.getByTestId('editor').dataset.editable).toBe('false');
         expect(screen.getByTestId('notebook-view-only')).toHaveTextContent('View only');
-        expect(screen.getByTestId('studio-section-title').tagName).toBe('H1');
+        expect(screen.getByRole('heading', { level: 1, name: 'Research' })).toBeInTheDocument();
+        expect(screen.queryByTestId('editable-title')).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Documents' })).toBeInTheDocument();
         expect(screen.queryByTestId('notebook-starters')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Remove source' })).not.toBeInTheDocument();
         expect(h.editorProps?.onAIFill).toBeUndefined();
         expect(h.chatProps?.onInsertToDocument).toBeNull();
+        expect(JSON.stringify(h.chatProps?.start)).not.toMatch(/write|draft/i);
 
-        await user.click(screen.getByRole('button', { name: 'Version history' }));
+        await fromMenu(user, 'History');
         expect(screen.getByTestId('history').dataset.canEdit).toBe('false');
         // Typing cannot save anything for a viewer, even if a keystroke got through.
         await user.click(screen.getByRole('button', { name: 'type something' }));
         expect(puts()).toHaveLength(0);
+    });
+});
+
+describe('an archived notebook', () => {
+    it('is only read, says why, and can be restored from there', async () => {
+        renderView(detail({ role: 'owner', userId: 'erin', projectId: null, archived: true }, { project: null, collab: { eligible: false } }));
+        expect(screen.getByTestId('editor').dataset.editable).toBe('false');
+        expect(screen.getByTestId('notebook-notice')).toHaveTextContent('This notebook is in the archive.');
+        expect(within(screen.getByTestId('notebook-notice')).getByRole('button', { name: 'Restore' })).toBeInTheDocument();
+        expect(screen.queryByTestId('editable-title')).not.toBeInTheDocument();
     });
 });
 
@@ -181,15 +199,15 @@ describe('a project notebook edited together', () => {
         expect(screen.getByTestId('save-status-live')).toHaveTextContent('Saved as you type');
         await user.click(screen.getByRole('button', { name: 'type something' }));
         expect(puts()).toHaveLength(0);
-        expect(screen.getByTestId('notebook-project-chip')).toHaveTextContent('In Launch');
+        expect(screen.getByTestId('home-chip')).toHaveTextContent('Launch');
         expect(screen.getByTestId('chat')).toHaveTextContent('Only you see this chat.');
     });
 
-    it('a notebook outside a project is not co-edited and has no project chip', () => {
+    it('a notebook outside a project is not co-edited and is private', () => {
         renderView(detail({ projectId: null }, { project: null, collab: { eligible: false } }));
         expect(h.collabOpts.every((o) => o.enabled === false)).toBe(true);
         expect(screen.getByTestId('editor').dataset.collab).toBe('off');
-        expect(screen.queryByTestId('notebook-project-chip')).not.toBeInTheDocument();
+        expect(screen.getByTestId('home-chip')).toHaveTextContent('Private');
         expect(screen.getByTestId('chat')).not.toHaveTextContent('Only you see this chat.');
     });
 });
@@ -324,7 +342,7 @@ describe('the command palette', () => {
     it('"Keyboard shortcuts" opens the editor\'s shortcuts sheet', async () => {
         const user = userEvent.setup();
         renderView(detail());
-        await user.click(screen.getByRole('button', { name: 'Command palette (⌘K)' }));
+        await fromMenu(user, 'All commands');
         await user.click(await screen.findByRole('option', { name: /Keyboard shortcuts/ }));
         expect(h.openShortcuts).toHaveBeenCalledTimes(1);
     });
@@ -363,9 +381,9 @@ describe('beside the main chat (panel)', () => {
         expect(screen.getByTestId('editor').dataset.editable).toBe('true');
         expect(screen.queryByTestId('chat')).not.toBeInTheDocument();
         expect(screen.queryByText('Report.pdf')).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Toggle AI Chat' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /^Sources/ })).not.toBeInTheDocument();
 
-        await user.click(screen.getByRole('button', { name: 'Open in Studio' }));
+        await fromMenu(user, 'Open full screen');
         expect(onOpenInStudio).toHaveBeenCalled();
         await user.click(screen.getByRole('button', { name: 'Close' }));
         expect(onBack).toHaveBeenCalled();

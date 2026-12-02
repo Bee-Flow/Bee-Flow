@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 import MeetingLibrary from './MeetingLibrary';
 import { omitted } from '@/test/mocks';
+import { renderWithClient } from '@/test/render';
 import type { ComponentProps } from 'react';
 
 /**
@@ -38,7 +39,7 @@ describe('MeetingLibrary load failure', () => {
     });
 
     it('still shows the empty state when the load succeeded with no meetings', () => {
-        render(<MeetingLibrary {...omitted<ComponentProps<typeof MeetingLibrary>>()} meetings={[]} loading={false} error={null} onCapture={() => 0} />);
+        renderWithClient(<MeetingLibrary {...omitted<ComponentProps<typeof MeetingLibrary>>()} meetings={[]} loading={false} error={null} onCapture={() => 0} />);
         expect(screen.queryByText(/Couldn’t load your meetings/i)).toBeNull();
     });
 });

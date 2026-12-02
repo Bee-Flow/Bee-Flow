@@ -75,6 +75,18 @@ describe('the "+" menu as it is shown: the switches on top, Upload files last ne
         expect(menu.find(r => r.id === 'web-search')?.note).toBeUndefined();
     });
 
+    it('Browse websites sits under Search the internet, and only then does each say in a few words how they differ', () => {
+        const setBrowseWebEnabled = vi.fn();
+        const menu = shown({ showTierSlider: false, canBrowseWeb: true, browseWebEnabled: true, setBrowseWebEnabled });
+        expect(menu.map(r => r.id)).toEqual(['memory', 'web-search', 'browse-web', 'attach']);
+        expect(menu.find(r => r.id === 'web-search')?.note).toBe('Finds pages and reads them');
+        const browse = menu.find(r => r.id === 'browse-web');
+        expect(browse).toMatchObject({ kind: 'toggle', on: true, label: 'Browse websites', note: 'Opens sites and clicks through them' });
+        browse?.onSelect?.();
+        expect(setBrowseWebEnabled).toHaveBeenCalledWith(false);
+        expect(shown({ showTierSlider: false, canBrowseWeb: false, setBrowseWebEnabled }).some(r => r.id === 'browse-web')).toBe(false);
+    });
+
     it('a fold of one row is that row; two rows make a small menu', () => {
         const menu = shown({ meetingPicker: { open: false, onOpenChange: vi.fn(), node: null }, showTierSlider: false });
         expect(menu.map(r => r.id)).toEqual(['memory', 'web-search', 'add-meeting', 'attach']);

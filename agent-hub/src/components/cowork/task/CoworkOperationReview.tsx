@@ -1,14 +1,18 @@
 import type { CoworkItem } from '@/api/cowork.types';
-import { useCoworkItemActions } from '@/api/coworkTask';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { heldWords, type HeldBy } from './CoworkTaskHeader';
-import { BTN_PRIMARY, BTN_QUIET, Failure, ROW_ACTIONS } from './taskUi';
+import { oneOffRan } from '@/utils/coworkTaskState';
+import { runEffectWords } from './actionWords';
+import { BTN_PRIMARY, BTN_QUIET, META, ROW_ACTIONS } from './taskUi';
+import { useAsked } from './useAsked';
+import type { TaskActions } from './useTaskActions';
+import type { PlanState } from '@/api/coworkPlan.types';
 
 export type TaskOperation = 'run' | 'pause' | 'resume';
 
 function operationLabel(operation: TaskOperation, t: TranslateFn) {
     switch (operation) {
-        case 'run': return t('cowork_task.action.run_for_real', 'Run for real now');
+        case 'run': return t('cowork_task.action.run_now', 'Run now');
         case 'pause': return t('cowork_task.action.pause', 'Pause');
         case 'resume': return t('cowork_task.action.resume', 'Resume');
     }
@@ -17,6 +21,7 @@ function operationLabel(operation: TaskOperation, t: TranslateFn) {
 function unavailable(operation: TaskOperation, item: CoworkItem, heldBy: HeldBy, t: TranslateFn) {
     if (heldBy === 'live' || (operation === 'run' && heldBy)) return heldWords(heldBy, t);
     if (operation === 'run' && item.triggerKind === 'app_event') return t('cowork_task.held.by_mail', 'It starts when a new e-mail arrives, so it cannot be started by hand.');
+    if (operation === 'pause' && item.isActive !== false && oneOffRan(item)) return t('cowork_task.operation.ran_once', 'This one-off assignment has already run, so there is nothing left to pause.');
     if (operation === 'pause' && item.isActive === false) return t('cowork_task.operation.already_paused', 'This assignment is already paused.');
     if (operation === 'resume' && item.isActive === true) return t('cowork_task.operation.already_active', 'This assignment is already active.');
     return null;
@@ -30,27 +35,27 @@ function question(operation: TaskOperation, title: string, t: TranslateFn) {
     }
 }
 
-/** An operation suggested by Bee remains a request until the owner confirms it here. */
-export default function CoworkOperationReview({operation, item, heldBy, onDone, t}: {
-    operation: TaskOperation; item: CoworkItem; heldBy: HeldBy; onDone: () => void; t: TranslateFn;
+/** What was asked of Bee, or by a button, and reaches beyond its owner, is only done once they confirm it here. */
+export default function CoworkOperationReview({operation, item, plan, heldBy, actions, onDone, t}: {
+    operation: TaskOperation; item: CoworkItem; plan: PlanState | undefined; heldBy: HeldBy; actions: TaskActions; onDone: () => void; t: TranslateFn;
 }) {
-    const {change, runNow} = useCoworkItemActions(item.id);
-    const busy = change.isPending || runNow.isPending;
+    const asked = useAsked(onDone);
     const why = unavailable(operation, item, heldBy, t);
-    if (why) return <div className="grid justify-items-start gap-3">
+    if (why) return <div {...asked} className="grid justify-items-start gap-3 outline-none">
         <p role="status">{why}</p>
-        <button className={BTN_QUIET} onClick={onDone}>{t('cowork_task.orb.back', 'Back to the orb')}</button>
+        <button className={BTN_QUIET} onClick={onDone}>{t('cowork_task.close', 'Close')}</button>
     </div>;
+    const effect = operation === 'run' ? runEffectWords(item, plan, t) : '';
     const confirm = () => {
-        if (operation === 'run') runNow.mutate(undefined, {onSuccess: onDone});
-        else change.mutate({isActive: operation === 'resume'}, {onSuccess: onDone});
+        ({ run: actions.start, pause: actions.pause, resume: actions.resume })[operation]();
+        onDone();
     };
-    return <div className="grid gap-3" role="group" aria-label={operationLabel(operation, t)}>
-        <p>{question(operation, item.title, t)}</p>
+    return <div {...asked} className="grid gap-3 outline-none" role="group" aria-label={operationLabel(operation, t)}>
+        <p className="m-0">{question(operation, item.title, t)}</p>
+        {effect && <p className={META}>{effect}</p>}
         <div className={ROW_ACTIONS}>
-            <button className={BTN_PRIMARY} disabled={busy} onClick={confirm}>{operationLabel(operation, t)}</button>
-            <button className={BTN_QUIET} disabled={busy} onClick={onDone}>{t('cowork_task.edit.cancel', 'Cancel')}</button>
+            <button className={BTN_PRIMARY} disabled={actions.busy} onClick={confirm}>{operationLabel(operation, t)}</button>
+            <button className={BTN_QUIET} disabled={actions.busy} onClick={onDone}>{t('cowork_task.edit.cancel', 'Cancel')}</button>
         </div>
-        <Failure error={change.error || runNow.error} t={t}/>
     </div>;
 }

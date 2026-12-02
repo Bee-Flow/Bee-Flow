@@ -8,9 +8,11 @@ import { directConversationsOptions } from '@/api/queries/hubData';
 import { projectKeys, type Project } from '@/api/queries/projects';
 import { apiRequest } from '@/api/typedRequest';
 import { toast } from '@/components/shared/Toast';
+import useRelativeTime from '@/hooks/useRelativeTime';
 import { useTranslation } from '@/hooks/useTranslation';
 import { Dialog } from '@/ui/Dialog';
 import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { displayChatTitle } from '@/utils/chatTitle';
 import type { StartChat } from '../types';
 
 const FIELD = 'block w-full rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] px-3 py-2 text-[var(--ui-text)] placeholder:text-[var(--ui-text-subtle)]';
@@ -36,12 +38,13 @@ export function PrivateChatDialog({ project, onStartChat, onClose }: { project: 
 export function MoveChatHereDialog({ project, onClose }: { project: Project; onClose: () => void }) {
     const { t } = useTranslation();
     const qc = useQueryClient();
+    const ago = useRelativeTime();
     const chats = useQuery(directConversationsOptions());
     const [filter, setFilter] = useState('');
     const [picked, setPicked] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const needle = filter.trim().toLocaleLowerCase();
-    const mine = (chats.data || []).filter(chat => !chat.project_id && !chat.agent_id && (!needle || String(chat.title || '').toLocaleLowerCase().includes(needle)));
+    const mine = (chats.data || []).filter(chat => !chat.project_id && !chat.agent_id && (!needle || displayChatTitle(chat.title, t).toLocaleLowerCase().includes(needle)));
     const move = async () => {
         if (!picked) return;
         setBusy(true);
@@ -74,7 +77,8 @@ export function MoveChatHereDialog({ project, onClose }: { project: Project; onC
                     {mine.slice(0, 100).map(chat => (
                         <label key={chat.id} className={cx('flex cursor-pointer items-center gap-2 rounded-[var(--ui-radius-md)] px-2 py-1.5 hover:bg-[var(--ui-bg-subtle)]', TEXT_SM)}>
                             <input type="radio" name="move-chat" checked={picked === chat.id} onChange={() => setPicked(chat.id)} className={cx('accent-[var(--ui-primary)]', FOCUS_RING)} />
-                            <span className="truncate">{chat.title || t('project_chat.untitled_chat', 'Untitled chat')}</span>
+                            <span className="min-w-0 flex-1 truncate">{displayChatTitle(chat.title, t)}</span>
+                            {chat.updated_at && <span className="shrink-0 text-[var(--ui-text-muted)]">{ago(chat.updated_at)}</span>}
                         </label>
                     ))}
                 </fieldset>
