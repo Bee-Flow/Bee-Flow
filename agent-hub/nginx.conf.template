@@ -40,6 +40,17 @@ map $upstream_http_content_security_policy $uploads_csp_fallback {
     default '';
 }
 
+# The renderer builds every public page by fetching THIS file as its shell
+# (server/core/seo/shell.js, header X-Beeflow-Internal: seo-shell). That fetch
+# must get the file from disk. Sent to the renderer like a visitor's request it
+# came back as a rendered homepage, which then became the shell of the next
+# render: each refresh nested one more page head into every page. Anyone may
+# send the header; they get the plain shell, which is what /index.html was.
+map $http_x_beeflow_internal $index_html_target {
+    default     /__render_index_html__;
+    seo-shell   /index.html;
+}
+
 server {
     listen 80;
     server_name localhost;
@@ -454,8 +465,10 @@ server {
     # /index.html is the same file under a second address, served with a 200.
     # The renderer answers it with a 301 to / (routes/publicFilesRender.mts);
     # with the backend down, @shell still serves the file as before.
+    # The server's own shell fetch (core/seo/shell.js) gets the file from disk:
+    # see the $index_html_target map at the top.
     location = /index.html {
-        try_files /__render_index_html__ @render;
+        try_files $index_html_target @render;
     }
 
     # Handle SPA routing.
