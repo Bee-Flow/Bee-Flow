@@ -1,0 +1,69 @@
+/**
+ * The size caps of the Office package engine, read from the environment on every call
+ * (a test sets process.env and calls again). 0 means unlimited (or no deadline) for each.
+ *
+ *   OFFICE_EDIT_MAX_FILE_BYTES   52428800 (50 MB)  largest file opened for inspect or edit
+ *   OFFICE_EDIT_MAX_OPS          200               operations in one edit
+ *   OFFICE_EDIT_TIMEOUT_MS       30000             deadline of one inspect or edit job in the parse worker
+ *   OFFICE_INSPECT_MAX_CHARS     40000             characters of one inspect result page
+ *   OFFICE_INSPECT_MAX_ROWS      200               rows (cells view) or items of one inspect result page
+ *   OFFICE_EDIT_MAX_VERSIONS     20                stored versions per file per conversation
+ *
+ * The package guards (entries, unpacked bytes, bytes per part) are the shared
+ * OFFICE_PACKAGE_* caps of core/documents/zipGuard.js.
+ */
+import { createRequire } from 'node:module';
+import { envInt } from '../../../utils/envNumber.mts';
+
+const nodeRequire = createRequire(import.meta.url);
+const { officePackageLimits } = nodeRequire('../zipGuard.js') as typeof import('../zipGuard.js');
+
+const MIB = 1024 * 1024;
+
+export const OFFICE_EDIT_DEFAULTS = Object.freeze({
+    maxFileBytes: 50 * MIB,
+    maxOps: 200,
+    timeoutMs: 30_000,
+    inspectMaxChars: 40_000,
+    inspectMaxRows: 200,
+    maxVersions: 20,
+});
+
+export interface OfficePackageCaps {
+    /** Entries in one package (0 = unlimited). */
+    maxEntries: number;
+    /** All parts together, unpacked (0 = unlimited). */
+    maxTotalBytes: number;
+    /** One part, unpacked (0 = unlimited). */
+    maxPartBytes: number;
+}
+
+export interface OfficeEditLimits {
+    maxFileBytes: number;
+    maxOps: number;
+    timeoutMs: number;
+    inspectMaxChars: number;
+    inspectMaxRows: number;
+    maxVersions: number;
+    package: OfficePackageCaps;
+}
+
+/** The current caps. */
+export function officeEditLimits(): OfficeEditLimits {
+    const d = OFFICE_EDIT_DEFAULTS;
+    const atLeastZero = { min: 0 };
+    return {
+        maxFileBytes: envInt('OFFICE_EDIT_MAX_FILE_BYTES', d.maxFileBytes, atLeastZero),
+        maxOps: envInt('OFFICE_EDIT_MAX_OPS', d.maxOps, atLeastZero),
+        timeoutMs: envInt('OFFICE_EDIT_TIMEOUT_MS', d.timeoutMs, atLeastZero),
+        inspectMaxChars: envInt('OFFICE_INSPECT_MAX_CHARS', d.inspectMaxChars, atLeastZero),
+        inspectMaxRows: envInt('OFFICE_INSPECT_MAX_ROWS', d.inspectMaxRows, atLeastZero),
+        maxVersions: envInt('OFFICE_EDIT_MAX_VERSIONS', d.maxVersions, atLeastZero),
+        package: officePackageLimits(),
+    };
+}
+
+/** True when `count` passes `cap` (a cap of 0 never is passed). */
+export function exceeds(count: number, cap: number): boolean {
+    return cap > 0 && count > cap;
+}
