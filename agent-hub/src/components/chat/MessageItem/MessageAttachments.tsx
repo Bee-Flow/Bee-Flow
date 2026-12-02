@@ -24,7 +24,15 @@ function readLabel(read: ReadState | undefined, t: ReturnType<typeof useTranslat
     }
 }
 
-/** The file's name (a link when it can be opened) and what the chat could read of it. */
+/** An uploaded PDF or Office file whose original was kept: it opens in the panel beside the chat. */
+const opensBeside = (att: Attachment): boolean => !att.documentId && isPreviewableName(att.name) && !!attachmentKey(att);
+
+/** Open it beside the chat; where no chat shell takes it, its address in a new tab. */
+const openBeside = (att: Attachment) => {
+    if (!openFileBeside({ name: att.name as string }) && att.url) window.open(resolveUrl(att.url), '_blank', 'noopener');
+};
+
+/** The file's name (opens it beside the chat, or a link when it can be opened elsewhere) and what the chat could read of it. */
 function AttachmentName({ att }: { att: Attachment }) {
     const { t } = useTranslation();
     const label = att.name || t('chat.msg.attachment', 'Attachment');
@@ -32,13 +40,15 @@ function AttachmentName({ att }: { att: Attachment }) {
     const warn = att.read?.state === 'unreadable' || att.read?.state === 'pictures';
     return (
         <div className="px-2 py-1.5 min-w-0">
-            {att.url ? (
+            {opensBeside(att) ? (
+                <button type="button" onClick={() => openBeside(att)} className="font-medium hover:underline truncate block max-w-[200px] text-left" data-testid="attachment-name-open">{label}</button>
+            ) : att.url ? (
                 <a href={resolveUrl(att.url)} target="_blank" rel="noopener noreferrer" className="font-medium hover:underline truncate block max-w-[200px]">{label}</a>
             ) : (
                 <span className="font-medium truncate block max-w-[200px]">{label}</span>
             )}
             {status && (
-                <span className={`block text-[11px] ${warn ? 'text-[var(--warning)]' : 'opacity-70'}`} data-testid="attachment-read-state">{status}</span>
+                <span className={`block text-[11px] ${warn ? 'text-[var(--warning)]' : ''}`} data-testid="attachment-read-state">{status}</span>
             )}
         </div>
     );
@@ -47,11 +57,10 @@ function AttachmentName({ att }: { att: Attachment }) {
 /** "Open" beside the chat for an uploaded PDF or Office file whose original was kept; elsewhere its address. */
 function OpenBeside({ att }: { att: Attachment }) {
     const { t } = useTranslation();
-    if (att.documentId || !isPreviewableName(att.name) || !attachmentKey(att)) return null;
+    if (!opensBeside(att)) return null;
     const name = att.name as string;
-    const open = () => { if (!openFileBeside({ name }) && att.url) window.open(resolveUrl(att.url), '_blank', 'noopener'); };
     return (
-        <button type="button" onClick={open} aria-label={t('chat_file_viewer.open_label', 'Open {name} beside the chat', { name })}
+        <button type="button" onClick={() => openBeside(att)} aria-label={t('chat_file_viewer.open_label', 'Open {name} beside the chat', { name })}
             className="flex items-center gap-1 px-2 py-1.5 font-medium hover:underline flex-shrink-0">
             <PanelRight size={12} aria-hidden="true" />
             {t('chat_file_viewer.open', 'Open')}
