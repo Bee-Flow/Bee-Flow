@@ -29,6 +29,7 @@ const log = require('../telemetry/log');
 const { NOT_SHARED } = require('../core/documents/aiDocumentScope');
 const { shouldSuggest } = require('../core/documents/suggestions/policy');
 const { DOCUMENT_TOOLS, DOCUMENT_TOOL_NAMES, pageStyleRefusal, cssSlotRefusal } = require('./documentBuilderToolDefs');
+const { storeFindReplace } = require('./documentEditStore.mts');
 const {
     documentUrl, liveToken, parseExpected, readLive, withCurrentBody, writeLive, editLive,
 } = require('./documentBuilderLive.mts');
@@ -330,7 +331,8 @@ function editRefusal(doc, slot, args) {
     if (readOnlyFor(doc)) return READ_ONLY;
     if (doc.docType === 'spreadsheet') return sheetTools().SHEET_EDIT_REFUSAL;
     if (slot === 'css' && cssSlotRefusal(doc)) return cssSlotRefusal(doc);
-    if (doc.versionId && !args.expectedVersionId) return NEEDS_VERSION;
+    // A stylesheet find/replace is its own guard (a snippet that no longer matches says the text changed): no token.
+    if (doc.versionId && !args.expectedVersionId && slot === 'body') return NEEDS_VERSION;
     return null;
 }
 
@@ -375,7 +377,7 @@ async function editDocument(args, ctx, userId) {
     if (refusal) return refusal;
 
     const field = slot === 'body' ? 'bodyHtml' : 'css';
-    const edit = findReplaceFor(args, documentId, slotLabel(slot, doc.docType));
+    const edit = findReplaceFor(args, documentId, slotLabel(slot, doc.docType), slot === 'css');
 
     // The find/replace IS the concurrency guard. A full-slot write would
     // overwrite a hand-edit without noticing; a snippet that no longer
@@ -385,14 +387,9 @@ async function editDocument(args, ctx, userId) {
         const liveOut = await editLiveBody({ doc, documentId, ctx, userId, edit, args });
         if (liveOut) return liveOut;
     }
-    const out = edit(doc[field] || '');
-    if (out.error) return { error: out.error };
-
-    const stored = await storeUpdate(documentId, userId, {
-        [field]: out.content, expectedVersionId: parseExpected(args.expectedVersionId).versionId || doc.versionId, ...aiRevision(userId, args.summary),
-    });
-    if ('error' in stored) return stored;
-    return storedAnswer(doc, stored.updated, userId, documentId, () => ({ slot, message: out.message }));
+    const done = await storeFindReplace({ documentStore, documentId, userId, doc, field, edit, expectedVersionId: parseExpected(args.expectedVersionId).versionId, revision: aiRevision(userId, args.summary) });
+    if ('error' in done) return { error: done.error };
+    return storedAnswer(doc, done.updated, userId, documentId, () => ({ slot, message: done.message }));
 }
 
 /** @type {Record<string, DocumentHandler>} */
@@ -459,10 +456,12 @@ function outsideScope(toolName, args, scope) {
  * @param {DocumentToolArgs} args
  * @param {string} documentId
  * @param {string} label  what the slot is called in the answer
+ * @param {boolean} [css]  the slot is the stylesheet
  */
-function findReplaceFor(args, documentId, label) {
+function findReplaceFor(args, documentId, label, css = false) {
     /** @param {string} text */
     return (text) => applyFindReplace(text, {
+        css,
         findText: args.find_text,
         replaceText: args.replace_text ?? '',
         replaceAll: args.replace_all === true,
