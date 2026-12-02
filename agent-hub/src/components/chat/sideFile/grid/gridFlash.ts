@@ -28,6 +28,17 @@ export function flashedSheets(current: string, refs: readonly string[]): Set<str
 /** Where the body starts after the frozen columns, in grid px. */
 const frozenRight = (g: GridGeometry) => (g.frozenCols ? (g.lefts[g.frozenCols] ?? ROWNUM_W) + (g.widths[g.frozenCols] ?? 0) : ROWNUM_W);
 
+/** Where `row` starts in the scrolling body (below the column letters and the frozen rows), as drawn. */
+const bodyY = (g: GridGeometry, row: number) => g.top(row) - g.top(g.frozenRows + 1);
+
+/** Whether `row` is wholly in the body seen at scroll position `top` in a view `height` px tall; frozen rows always are. */
+function rowInView(g: GridGeometry, row: number, top: number, height: number): boolean {
+    if (row <= g.frozenRows) return true;
+    const bodyH = Math.max(ROW_H, height - HEADER_H - g.top(g.frozenRows + 1));
+    const y = bodyY(g, row);
+    return y >= top && y + g.height(row) <= top + bodyH;
+}
+
 /**
  * The scroll position that brings block `r` into view, with a row of what is above it; null when it is in view
  * already (the grid does not jump under a person who is looking at it).
@@ -35,12 +46,16 @@ const frozenRight = (g: GridGeometry) => (g.frozenCols ? (g.lefts[g.frozenCols] 
 export function scrollToBlock(g: GridGeometry, r: CellRange, now: GridView): { top: number; left: number } | null {
     const row = Math.min(r.top, g.rows);
     const col = Math.min(r.left, g.columns);
-    const bodyH = Math.max(ROW_H, now.height - HEADER_H - g.frozenRows * ROW_H);
-    const y = (row - 1 - g.frozenRows) * ROW_H;
-    const rowSeen = row <= g.frozenRows || (y >= now.top && y + ROW_H <= now.top + bodyH);
+    const rowSeen = rowInView(g, row, now.top, now.height);
     const start = frozenRight(g);
     const x = (g.lefts[col] ?? start) - start;
     const colSeen = col <= g.frozenCols || (x >= now.left && x + (g.widths[col] ?? 0) <= now.left + Math.max(0, now.width - start));
     if (rowSeen && colSeen) return null;
-    return { top: rowSeen ? now.top : Math.max(0, y - ROW_H), left: colSeen ? now.left : Math.max(0, x) };
+    return { top: rowSeen ? now.top : Math.max(0, bodyY(g, Math.max(g.frozenRows + 1, row - 1))), left: colSeen ? now.left : Math.max(0, x) };
+}
+
+/** Where the grid scrolls when a key moves the cursor to `row` out of view (the row half way down); null when it is in view. */
+export function keyScrollTop(g: GridGeometry, row: number, now: Pick<GridView, 'top' | 'height'>): number | null {
+    if (rowInView(g, row, now.top, now.height)) return null;
+    return Math.max(0, HEADER_H + g.top(row) - now.height / 2);
 }
