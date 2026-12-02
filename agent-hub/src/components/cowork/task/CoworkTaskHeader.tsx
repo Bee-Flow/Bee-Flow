@@ -9,6 +9,7 @@
 import { Pause, Play, Share2, Trash2 } from 'lucide-react';
 import { SWAP } from '../coworkMotion';
 import { isMailTriggerItem } from '../mailTrigger';
+import { oneOffRan } from '@/utils/coworkTaskState';
 import CoworkStatusPill from '../CoworkStatusPill';
 import { BTN_PRIMARY, BTN_QUIET, META, ROW_ACTIONS } from './taskUi';
 import type { CoworkItem } from '@/api/cowork.types';
@@ -50,7 +51,7 @@ export function heldWords(heldBy: HeldBy, t: TranslateFn): string | null {
 }
 
 interface ActionsProps {
-    item: Pick<CoworkItem, 'id' | 'isActive' | 'triggerKind' | 'trigger'>;
+    item: Pick<CoworkItem, 'id' | 'isActive' | 'triggerKind' | 'trigger' | 'repeatInterval' | 'daysOfWeek' | 'lastRunAt' | 'nextRunAt'>;
     heldBy: HeldBy;
     /** A change of this task is being saved. */
     busy: boolean;
@@ -80,10 +81,11 @@ export function CoworkTaskActions({ item, heldBy, busy, onRunNow, onToggle, onSh
     const live = heldBy === 'live';
     const whyId = `cowork-task-held-${item.id}`;
     const secondary = <div className={ROW_ACTIONS}>
-        <button type="button" className={BTN_QUIET} disabled={live || busy} title={live ? why ?? undefined : undefined} onClick={onToggle}>
+        {/* A one-off that ran has nothing left to pause. */}
+        {!(oneOffRan(item) && !paused) && <button type="button" className={BTN_QUIET} disabled={live || busy} title={live ? why ?? undefined : undefined} onClick={onToggle}>
             {paused ? <Play aria-hidden="true" size={16} /> : <Pause aria-hidden="true" size={16} />}
             {paused ? t('cowork_task.action.resume', 'Resume') : t('cowork_task.action.pause', 'Pause')}
-        </button>
+        </button>}
         <button type="button" className={BTN_QUIET} onClick={onShare}>
             <Share2 aria-hidden="true" size={16} />{t('cowork_task.more.share', 'Share')}
         </button>

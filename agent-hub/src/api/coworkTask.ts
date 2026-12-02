@@ -3,6 +3,7 @@
 // cost in AI this month. Every change reads Cowork again (keys under 'cowork'), so the list, Home and the sheet agree.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { apiJson, type ApiBody } from './typedRequest';
 import { ApiError } from './client';
 import type { CoworkItem } from './cowork.types';
@@ -37,13 +38,35 @@ const besideItem = (id: string) => ({
     predicate: ({ queryKey }: { queryKey: readonly unknown[] }) => !(queryKey[1] === 'item' && queryKey[2] === id),
 });
 
+/** A timer this far ahead at most; a later time is caught by the quiet reads. */
+const LONGEST_WAIT_MS = 6 * 60 * 60_000;
+
+/**
+ * Its planned time came while the page is open: what the page says depends on the clock ("Starting"), so it is drawn
+ * again then, and the item is read at once (and then often, as one that waits for its first run).
+ */
+function useDueRedraw(id: string, item: CoworkItem | null | undefined) {
+    const client = useQueryClient();
+    const [, redraw] = useState(0);
+    const at = item?.isActive && !item.lastRunAt ? item.nextRunAt : null;
+    useEffect(() => {
+        const wait = Date.parse(at ?? '') - Date.now();
+        if (!(wait > 0 && wait <= LONGEST_WAIT_MS)) return undefined;
+        const timer = setTimeout(() => {
+            redraw((n) => n + 1);
+            void client.invalidateQueries({ queryKey: coworkItemKey(id), exact: true });
+        }, wait + 250);
+        return () => clearTimeout(timer);
+    }, [at, id, client]);
+}
+
 /**
  * The item, or null when it is not the reader's own (gone, or someone else's: shared with them, or not at all). Read
  * again until a run of it, or the making of its steps, is over; what else shows it is then read again too.
  */
 export function useCoworkItem(id: string) {
     const client = useQueryClient();
-    return useQuery<CoworkItem | null, Error>({
+    const query = useQuery<CoworkItem | null, Error>({
         queryKey: coworkItemKey(id),
         queryFn: async () => {
             try {
@@ -64,6 +87,8 @@ export function useCoworkItem(id: string) {
             return isRunning(data) || isMaking(data.planJob) || waitingForFirstRun(data) ? LIVE_POLL_MS : QUIET_POLL_MS;
         },
     });
+    useDueRedraw(id, query.data);
+    return query;
 }
 
 export type CoworkItemChange = ApiBody<'PUT /api/cowork/{id}'>;

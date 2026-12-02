@@ -82,3 +82,12 @@ it.each([
     await user.type(await readyTaskInput(), message + '{Enter}');
     await waitFor(() => expect(fillComposer).toHaveBeenCalledWith(action === 'new_task' ? message : '', destination));
 });
+
+it('a one-off that already ran offers no Pause, and asking Bee to pause it says why instead of claiming it paused', async () => {
+    const ranOnce = {...ITEM, repeatInterval: null, daysOfWeek: [], lastRunAt: '2026-11-23T08:00:00.000Z', nextRunAt: '2026-11-23T08:00:00.000Z', runCount: 1};
+    const {user, all} = openTask({item: ranOnce, plan: PLAN_TO_OTHERS, conversation: () => ({action: 'pause', answer: 'Please confirm.', instruction: ''})});
+    await user.type(await readyTaskInput(), 'Pause{Enter}');
+    expect(await screen.findByText('This one-off assignment has already run, so there is nothing left to pause.')).toBeVisible();
+    expect(screen.queryByRole('button', {name: 'Pause'})).toBeNull();
+    expect(all('PUT', '/api/cowork/w1')).toHaveLength(0);
+});

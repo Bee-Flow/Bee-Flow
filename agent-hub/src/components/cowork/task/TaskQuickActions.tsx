@@ -10,12 +10,14 @@ import { Menu, type MenuItem } from '@/ui/Menu';
 import type { CoworkItem } from '@/api/cowork.types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { isMailTriggerItem } from '../mailTrigger';
+import { oneOffRan } from '@/utils/coworkTaskState';
 import { heldWords } from './CoworkTaskHeader';
 import type { TaskActions } from './useTaskActions';
 import type { Facts } from './useTaskFacts';
 
 /** It is over (its one run was), or an event starts it: there is nothing to pause. */
-const canSwitch = (item: CoworkItem): boolean => item.isActive !== false || (item.inactiveReason !== 'ended' && item.inactiveReason !== 'choose_time' && item.inactiveReason !== 'review');
+const canSwitch = (item: CoworkItem): boolean => (item.isActive !== false && !oneOffRan(item))
+    || (item.isActive === false && item.inactiveReason !== 'ended' && item.inactiveReason !== 'choose_time' && item.inactiveReason !== 'review');
 
 export function QuickButtons({ item, facts, actions, t }: { item: CoworkItem; facts: Facts; actions: TaskActions; t: TranslateFn }) {
     if (facts.live && facts.liveKind !== 'starting') {

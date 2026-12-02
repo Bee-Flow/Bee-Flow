@@ -11,6 +11,7 @@
     "cowork_task.operation.resume": "“{title}” weer automatisch laten starten zoals ingesteld?",
     "cowork_task.operation.already_paused": "Deze taak is al gepauzeerd.",
     "cowork_task.operation.already_active": "Deze taak is al actief.",
+    "cowork_task.operation.ran_once": "Deze eenmalige taak heeft al gedraaid, dus er valt niets meer te pauzeren.",
     "cowork_task.orb.choose_work": "Welke taak wil je openen?",
     "cowork_task.orb.no_work": "Ik kon geen andere passende taak vinden. Probeer een andere naam.",
     "cowork_task.orb.resume_connection": "Je kunt deze taak hervatten. De stappen hebben geen nieuwe aanmelding nodig.",
