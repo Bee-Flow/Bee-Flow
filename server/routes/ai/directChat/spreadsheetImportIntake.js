@@ -1,10 +1,20 @@
 // @typecheck strict
 /**
- * Direct Chat — a spreadsheet the user attaches becomes a Bee Flow
- * spreadsheet document that opens in the side panel (core/documents/
- * sheetImport.js), when the person has spreadsheets at all. The attachment's
- * text extraction in attachmentIntake.js stays as it was: the model still
- * sees the content this turn; the document is what it edits afterwards.
+ * Direct Chat — a spreadsheet the user attaches is also imported as a Bee Flow
+ * spreadsheet document (core/documents/sheetImport.js), when the person has
+ * spreadsheets at all. The attachment's text extraction in attachmentIntake.js
+ * stays as it was: the model still sees the content this turn.
+ *
+ * One route per file (opensInFilePanel):
+ *   - a workbook whose original was kept and that the file panel shows (xlsx,
+ *     xlsm) opens as ITSELF beside the chat, from its chip or when a version
+ *     arrives, and is changed with office_edit (versions, restore). The import
+ *     is only an analysis copy for calculations, pivots, charts and
+ *     dashboards: nothing opens it, the chip does not link it, and the model
+ *     is told never to change the person's data there;
+ *   - any other spreadsheet (csv, xls, ods, or a workbook whose original could
+ *     not be kept) has no file to change: the imported document is the file
+ *     the chat works on, it opens beside the chat and the chip links it.
  *
  * Never fails the turn: any problem is logged and the caller carries on with
  * the old, text-only behaviour. A refusal by a storage limit is also passed
@@ -18,16 +28,39 @@ const log = require('../../../telemetry/log');
 const NOTHING = Object.freeze({ base: Object.freeze({}), note: '' });
 
 /**
- * What the model is told about the import, one line plus the caveats.
- * @param {Awaited<ReturnType<typeof import('../../../core/documents/sheetImport').importWorkbook>>} result
+ * The import opened beside the chat: it is the file the chat works on.
+ * @param {{ name: string, documentId: string, tabs: Array<{ name: string }> }} result
  */
-function importNote(result) {
-    const lines = [`[Spreadsheet "${result.name}" imported as document ${result.documentId} and opened in the side panel: `
+function openedNote(result) {
+    return `[Spreadsheet "${result.name}" imported as document ${result.documentId} and opened in the side panel: `
         + 'see what it holds with document_read({ documentId, mode: "outline" }) (columns and types, no rows), read rows with document_read({ documentId, tab, range }), '
         + 'change cells or add charts with document_write({ documentId, tab, cells, charts }). '
         + `Tabs: ${result.tabs.map((t) => t.name).join(', ')}. `
-        + 'This copy is for analysis in Bee Flow; its download is built from the cells, without the workbook\'s formatting. '
-        + 'To change the person\'s workbook itself and give it back, use office_inspect and office_edit on the upload.]'];
+        + 'The upload itself cannot be changed in place here, so this document is the file to change; '
+        + 'document_download gives it back, built from the cells, without the original\'s formatting.]';
+}
+
+/**
+ * The import kept as an analysis copy beside the person's own workbook, which the file panel shows.
+ * @param {{ name: string, documentId: string, tabs: Array<{ name: string }> }} result
+ * @param {string} fileName
+ */
+function analysisCopyNote(result, fileName) {
+    return `[An analysis copy of "${fileName}" is kept as document ${result.documentId} (tabs: ${result.tabs.map((t) => t.name).join(', ')}); it is not shown in the chat. `
+        + 'Use it only for calculations, pivot tables, charts or a dashboard the person asks for: document_read({ documentId, mode: "outline" }), '
+        + 'and document_write on a NEW tab ({ documentId, tab, createTab: true, cells, charts }). '
+        + `Never change the person's data in this copy: when they ask to change their file (values, formulas, formatting, rows, columns, sheets), use office_edit on "${fileName}"; `
+        + 'that makes a new version they see beside the chat and can restore.]';
+}
+
+/**
+ * What the model is told about the import, one line plus the caveats.
+ * @param {Awaited<ReturnType<typeof import('../../../core/documents/sheetImport').importWorkbook>>} result
+ * @param {string} [fileName] the upload's name
+ * @param {boolean} [beside] the import opens beside the chat (no file panel route for this file)
+ */
+function importNote(result, fileName = '', beside = true) {
+    const lines = [beside ? openedNote(result) : analysisCopyNote(result, fileName)];
     for (const t of result.truncated) {
         /** @type {string[]} */
         const parts = [];
@@ -55,6 +88,18 @@ function isSpreadsheetUpload(att) {
         || type === 'text/csv' || type === 'application/csv' || SPREADSHEET_ENDINGS.some((e) => name.endsWith(e));
 }
 
+/** The workbook formats the file panel shows and office_edit changes. */
+const FILE_PANEL_FORMATS = new Set(['xlsx', 'xlsm']);
+
+/**
+ * Whether an upload's own file is the one the chat shows and changes: its original was kept
+ * (attachmentFormats.js officeOriginal) as a workbook the file panel can show.
+ * @param {{ storageKey?: unknown, format?: unknown } | null | undefined} kept
+ */
+function opensInFilePanel(kept) {
+    return !!kept && typeof kept.storageKey === 'string' && !!kept.storageKey && typeof kept.format === 'string' && FILE_PANEL_FORMATS.has(kept.format);
+}
+
 /**
  * @param {{ req: import('express').Request,
  *   send: (event: string, data: any) => void,
@@ -62,20 +107,24 @@ function isSpreadsheetUpload(att) {
  *   buffer: Buffer,
  *   att: { name: string, type?: string },
  *   documentScope: { markCreated(id: unknown): void } | undefined,
+ *   beside?: boolean,
  *   deps?: { sheetsAllowedFor?: Function, importWorkbook?: Function } }} p
+ *   `beside`: the import opens beside the chat and the upload's chip links it (false: an analysis copy only)
  * @returns {Promise<{ base: { documentId?: string }, note: string }>}  empty when nothing was imported
  */
-async function importUploadedSpreadsheet({ req, send, userId, buffer, att, documentScope, deps = {} }) {
+async function importUploadedSpreadsheet({ req, send, userId, buffer, att, documentScope, beside = true, deps = {} }) {
     try {
         const allowed = deps.sheetsAllowedFor || require('../../studioDocuments/sheetGate').sheetsAllowedFor;
         if (!(await allowed(req))) return NOTHING;
         const importWorkbook = deps.importWorkbook || require('../../../core/documents/sheetImport').importWorkbook;
         const result = await importWorkbook({ userId, buffer, fileName: att.name, mimeType: att.type });
         documentScope?.markCreated(result.documentId);
+        log.info(`[DirectChat] Imported spreadsheet ${log.nameForLog(att.name)} as document ${result.documentId} (${result.tabs.length} tab(s))`);
+        const note = `\n${importNote(result, att.name, beside)}`;
+        if (!beside) return { base: {}, note };
         // filename: the upload's own name, so the client can put the Open button on its chip right away
         send('document_open', { documentId: result.documentId, name: result.name, docType: 'spreadsheet', filename: att.name });
-        log.info(`[DirectChat] Imported spreadsheet ${log.nameForLog(att.name)} as document ${result.documentId} (${result.tabs.length} tab(s))`);
-        return { base: { documentId: result.documentId }, note: `\n${importNote(result)}` };
+        return { base: { documentId: result.documentId }, note };
     } catch (e) {
         log.warn(`[DirectChat] Spreadsheet import failed for ${log.nameForLog(att.name)}, using the text only: ${/** @type {Error} */ (e).message}`);
         // A limit is something the person can act on, so the model is told
@@ -89,4 +138,4 @@ async function importUploadedSpreadsheet({ req, send, userId, buffer, att, docum
     }
 }
 
-module.exports = { importUploadedSpreadsheet, importNote, isSpreadsheetUpload };
+module.exports = { importUploadedSpreadsheet, importNote, isSpreadsheetUpload, opensInFilePanel };
