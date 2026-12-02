@@ -1547,6 +1547,18 @@ Data files the server ships with or downloads. Each carries its own license.
 | IBM Plex Sans font (weights 400, 500, 600, every subset; Google Fonts build via Fontsource 5.3.0; copyright IBM Corp.) | [agent-hub/public/fonts/ibm-plex-sans/](agent-hub/public/fonts/ibm-plex-sans/), the App Studio design font `plex`; licence text in [OFL-IBMPlexSans.txt](agent-hub/public/fonts/ibm-plex-sans/OFL-IBMPlexSans.txt) | SIL OFL 1.1 | https://github.com/IBM/plex |
 | Poppins font (weights 400, 500, 600, every subset; Google Fonts build via Fontsource 5.3.0; copyright The Poppins Project Authors) | [agent-hub/public/fonts/poppins/](agent-hub/public/fonts/poppins/), the App Studio design font `poppins`; licence text in [OFL-Poppins.txt](agent-hub/public/fonts/poppins/OFL-Poppins.txt) | SIL OFL 1.1 | https://github.com/itfoundry/Poppins |
 
+## Document converter image
+
+The `office-render` image ([office-render/](office-render/), the `office` profile) installs these Debian packages, with their dependencies, unchanged. The wrapper around them has no npm dependencies. Each package's full copyright file is in the Debian archive (`/usr/share/doc` is left out of the image to keep it small).
+
+| Package (Debian) | Used for | License | Source |
+|---|---|---|---|
+| LibreOffice (`libreoffice-core-nogui`, `-writer-nogui`, `-calc-nogui`, `-impress-nogui`) | Word, Excel and PowerPoint files to PDF, run as a separate program per file | MPL-2.0 (parts under other free licences; see the package's copyright file) | https://www.libreoffice.org |
+| Liberation fonts (`fonts-liberation`) | Metric-compatible with Arial, Times New Roman and Courier New | SIL OFL 1.1 | https://github.com/liberationfonts/liberation-fonts |
+| Carlito (`fonts-crosextra-carlito`) | Metric-compatible with Calibri | SIL OFL 1.1 | https://github.com/googlefonts/carlito |
+| Caladea (`fonts-crosextra-caladea`) | Metric-compatible with Cambria | Apache 2.0 | https://github.com/huertatipografica/Caladea |
+| DejaVu (`fonts-dejavu-core`) | Fallback for characters the fonts above lack | Bitstream Vera licence with DejaVu changes (public domain) | https://dejavu-fonts.github.io |
+
 ## Self-hosted ML models
 
 These models are downloaded from Hugging Face the first time the corresponding feature is enabled. Each carries its own license.

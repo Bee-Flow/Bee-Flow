@@ -28,7 +28,7 @@ on:
         default: ''
         required: false
       services:
-        description: 'Services to build: "all" or comma-separated (server,agent-hub,guard,classify,pwt-runner)'
+        description: 'Services to build: "all" or comma-separated (server,agent-hub,guard,classify,pwt-runner,office-render)'
         default: 'server,agent-hub'
         required: true
 
@@ -85,6 +85,7 @@ jobs:
       guard:      ${{ steps.filter.outputs.guard     || steps.manual.outputs.guard }}
       classify:   ${{ steps.filter.outputs.classify  || steps.manual.outputs.classify }}
       pwt-runner: ${{ steps.filter.outputs.pwt-runner || steps.manual.outputs.pwt-runner }}
+      office-render: ${{ steps.filter.outputs.office-render || steps.manual.outputs.office-render }}
       # Release channel flags consumed by every build job's tag block.
       release_prod: ${{ steps.flags.outputs.release_prod }}
       release_dev:  ${{ steps.flags.outputs.release_dev }}
@@ -149,6 +150,8 @@ jobs:
             pwt-runner:
               - 'server/pwt-runner/**'
               - 'agent-hub/**'
+            office-render:
+              - 'office-render/**'
       - id: manual
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -162,7 +165,7 @@ jobs:
           # so the fail-fast guard is happy, and a prod release is cut whose
           # agent-hub image is whatever :prod already pointed at.
           SVCS="$(echo "$SVCS" | tr -d '[:space:]')"
-          KNOWN="server agent-hub guard classify pwt-runner"
+          KNOWN="server agent-hub guard classify pwt-runner office-render"
           # Reject unknown names outright. A typo used to select nothing and
           # look like a deliberately narrow build.
           if [[ "$SVCS" != "all" ]]; then
@@ -245,11 +248,12 @@ jobs:
           GUARD:          ${{ steps.filter.outputs.guard          || steps.manual.outputs.guard }}
           CLASSIFY:       ${{ steps.filter.outputs.classify       || steps.manual.outputs.classify }}
           PWT_RUNNER:     ${{ steps.filter.outputs.pwt-runner     || steps.manual.outputs.pwt-runner }}
+          OFFICE_RENDER:  ${{ steps.filter.outputs.office-render  || steps.manual.outputs.office-render }}
         run: |
           CSV=""
           for pair in "server:$SERVER" "agent-hub:$AGENT_HUB" \
                       "guard:$GUARD" "classify:$CLASSIFY" \
-                      "pwt-runner:$PWT_RUNNER"; do
+                      "pwt-runner:$PWT_RUNNER" "office-render:$OFFICE_RENDER"; do
             key="${pair%%:*}"; val="${pair#*:}"
             if [[ "$val" == "true" ]]; then CSV="${CSV:+$CSV,}$key"; fi
           done
@@ -717,6 +721,86 @@ jobs:
           cache-from: type=registry,ref=${{ env.IMAGE_PREFIX }}/classify:buildcache
           cache-to:   ${{ github.ref == 'refs/heads/main' && format('type=registry,ref={0}/classify:buildcache,mode=max', env.IMAGE_PREFIX) || '' }}
 
+  # ── Document converter (office-render) ─────────────────────
+  # LibreOffice headless behind a small Node wrapper; built ONLY here (no
+  # local script builds it). The image is kept small on purpose, so the
+  # build fails when its compressed size passes the budget: the repository
+  # variable OFFICE_RENDER_IMAGE_BUDGET_MB, 450 when unset.
+  office-render:
+    needs: [changes, ci, release-security]
+    if: >-
+      ${{ !cancelled() && needs.changes.result == 'success'
+      && (needs.ci.result == 'success' || (needs.ci.result == 'skipped' && needs.changes.outputs.ci_verified == 'true'))
+      && (needs.changes.outputs.release_prod != 'true' || needs.release-security.result == 'success')
+      && needs.changes.outputs.office-render == 'true' }}
+    outputs:
+      digest: ${{ steps.image.outputs.digest }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE_PREFIX }}/office-render
+          tags: |
+            type=raw,value=rc-${{ github.run_id }}-${{ github.run_attempt }},enable=${{ needs.changes.outputs.release_prod == 'true' }}
+            type=raw,value=dev,enable=${{ needs.changes.outputs.release_dev == 'true' }}
+            type=sha,format=long,prefix=dev-sha-,enable=${{ needs.changes.outputs.release_dev == 'true' }}
+      - id: image
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5.4.0
+        with:
+          context: ./office-render
+          push: true
+          provenance: true
+          sbom: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            OS_PATCH_DATE=${{ needs.changes.outputs.os_patch_date }}
+          cache-from: type=gha,scope=office-render
+          cache-to:   type=gha,scope=office-render,mode=max
+      # One real conversion in the image as compose runs it: no network, a
+      # read-only root, a tmpfs /tmp, no capabilities.
+      - name: Converts a document under the locked-down settings
+        env:
+          IMAGE: ${{ env.IMAGE_PREFIX }}/office-render@${{ steps.image.outputs.digest }}
+        run: |
+          docker pull "$IMAGE"
+          docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges --pids-limit 256 --memory 1g "$IMAGE" node src/selfTest.mjs
+      # The compressed size is what every install downloads: the sum of the
+      # layers of the linux/amd64 image (attestations left out).
+      - name: Image size within its budget
+        env:
+          IMAGE: ${{ env.IMAGE_PREFIX }}/office-render@${{ steps.image.outputs.digest }}
+          BUDGET_MB: ${{ vars.OFFICE_RENDER_IMAGE_BUDGET_MB || '450' }}
+        run: |
+          set -euo pipefail
+          RAW="$(docker buildx imagetools inspect --raw "$IMAGE")"
+          if jq -e '.manifests' <<< "$RAW" >/dev/null; then
+            MANIFEST="$(jq -r '[.manifests[] | select(.platform.os == "linux" and .platform.architecture == "amd64")][0].digest' <<< "$RAW")"
+            RAW="$(docker buildx imagetools inspect --raw "${IMAGE%@*}@${MANIFEST}")"
+          fi
+          BYTES="$(jq '[.layers[].size] | add' <<< "$RAW")"
+          MB=$(( (BYTES + 1048575) / 1048576 ))
+          echo "office-render: ${MB} MB compressed (budget ${BUDGET_MB} MB)" | tee -a "$GITHUB_STEP_SUMMARY"
+          if (( MB > BUDGET_MB )); then
+            echo "::error::The office-render image is ${MB} MB compressed, over its budget of ${BUDGET_MB} MB. Find what grew (packages, fonts) before raising OFFICE_RENDER_IMAGE_BUDGET_MB."
+            exit 1
+          fi
+
   # ── Playwright runner / shared browser (pwt-runner) ─────────
   # Backs the Studio test runner AND the long-lived shared-browser "serve" pod
   # (`bf-browser`) used for PDF export, thumbnails and SPA ingestion on Kapsule,
@@ -865,7 +949,7 @@ jobs:
   #
   # BEST-EFFORT THROUGHOUT. A changelog must never be the reason a build fails.
   release-notes:
-    needs: [changes, ci, server, agent-hub, guard, classify, pwt-runner]
+    needs: [changes, ci, server, agent-hub, guard, classify, pwt-runner, office-render]
     if: ${{ always() && !cancelled() && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -1060,7 +1144,7 @@ jobs:
 
   # ── Immutable release candidates ──────────────────────────
   candidate-images:
-    needs: [changes, ci, release-security, server, agent-hub, guard, classify, pwt-runner]
+    needs: [changes, ci, release-security, server, agent-hub, guard, classify, pwt-runner, office-render]
     if: ${{ always() && !cancelled() && needs.changes.outputs.release_prod == 'true' && needs.release-security.result == 'success' && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -57,6 +57,21 @@ elif [[ "$service" == classify || "$service" == guard ]]; then
         # library lost to a purge fails here and not at a customer.
         if [ "$SERVICE" = guard ]; then python -c "import torch, onnxruntime, gliner"; else python -c "import torch, sklearn, gliclass"; fi
     '
+elif [[ "$service" == office-render ]]; then
+    # The document converter runs as node, carries no package manager and no Java, has the hardened profile
+    # baked in, and converts a document under the settings the compose files give it.
+    [[ "$(docker image inspect --format '{{.Config.User}}' "$image")" == node ]]
+    docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --entrypoint /bin/sh "$image" -ec '
+        test "$(id -u)" = 1000
+        for binary in mount umount nsenter infocmp npm npx corepack yarn java; do
+            if command -v "$binary" >/dev/null 2>&1; then echo "Unexpected entry point: $binary" >&2; exit 1; fi
+        done
+        test -z "$(find /usr -xdev -type f \( -perm -4000 -o -perm -2000 \) -print)"
+        test -z "$(find /usr -type f -path "*/Archive/Tar*" -print)"
+        node -e '\''require("assert/strict").equal(process.version,"v22.23.5")'\''
+        grep -q DisableMacrosExecution /opt/office-render/profile/user/registrymodifications.xcu
+        node src/selfTest.mjs
+    '
 elif [[ "$service" == pwt-runner ]]; then
     # npm is removed after the install (its bundled packages are the base's
     # advisories); the runner must still load Playwright and its test CLI.
