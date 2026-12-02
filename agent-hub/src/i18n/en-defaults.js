@@ -39955,6 +39955,7 @@ const EN_DEFAULTS = {
     "builder_polish.fill_placeholder_count_other": "{count} placeholders",
     "builder_polish.fill_revision": "Revision",
     "builder_polish.fill_value_placeholder": "Type a value, or click one in the right panel",
+    "chat_file_grid.pending_formula": "Calculated when the file is opened in Excel",
     "chat_file_viewer.panel_label": "File preview",
     "chat_file_viewer.open": "Open",
     "chat_file_viewer.open_label": "Open {name} beside the chat",
