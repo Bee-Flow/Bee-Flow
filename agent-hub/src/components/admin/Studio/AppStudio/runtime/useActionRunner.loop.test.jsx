@@ -39,6 +39,10 @@ function dataStateFor(binding, result, extra) {
     return { [dataCacheKey(binding)]: { status: 'success', result, error: null, ...extra } };
 }
 
+// The server step these tests observe reads the variables they check: a step carries only
+// the variables it reads (actionRunner/scopeVars.ts).
+const READS_VARS = { kind: 'create_record', tableId: 'tbl_b', values: { note: { kind: 'formula', expr: 'vars.row + vars.rows + vars.seen + vars.i' } } };
+
 describe('useActionRunner — bindings resolve against the full bag', () => {
     beforeEach(() => {
         authFetch.mockReset();
@@ -56,7 +60,7 @@ describe('useActionRunner — bindings resolve against the full bag', () => {
                 kind: 'sequence',
                 steps: [{
                     kind: 'loop', source, itemVar: 'row',
-                    steps: [{ kind: 'create_record', tableId: 'tbl_b', values: {} }],
+                    steps: [READS_VARS],
                 }],
             },
         });
@@ -80,7 +84,7 @@ describe('useActionRunner — bindings resolve against the full bag', () => {
                 kind: 'sequence',
                 steps: [
                     { kind: 'set_variable', name: 'rows', value: source },
-                    { kind: 'create_record', tableId: 'tbl_b', values: {} },
+                    READS_VARS,
                 ],
             },
         });
@@ -101,7 +105,7 @@ describe('useActionRunner — bindings resolve against the full bag', () => {
                 kind: 'sequence',
                 steps: [{
                     kind: 'loop', source, itemVar: 'row',
-                    steps: [{ kind: 'create_record', tableId: 'tbl_b', values: {} }],
+                    steps: [READS_VARS],
                 }],
             },
         });
@@ -121,7 +125,7 @@ describe('useActionRunner — bindings resolve against the full bag', () => {
                 kind: 'sequence',
                 steps: [{
                     kind: 'loop', source: { kind: 'actionResult', actionId: 'prev', path: 'rows' }, itemVar: 'row',
-                    steps: [{ kind: 'create_record', tableId: 'tbl_b', values: {} }],
+                    steps: [READS_VARS],
                 }],
             },
         });
@@ -150,7 +154,7 @@ describe('useActionRunner — loop variable scoping', () => {
                 kind: 'sequence',
                 steps: [
                     { kind: 'loop', source: { kind: 'static', value: ['a', 'b'] }, itemVar: 'row', indexVar: 'i', steps: [] },
-                    { kind: 'create_record', tableId: 'tbl_b', values: {} },
+                    READS_VARS,
                 ],
             },
         });
@@ -170,7 +174,7 @@ describe('useActionRunner — loop variable scoping', () => {
                 kind: 'sequence',
                 steps: [
                     { kind: 'loop', source: { kind: 'static', value: ['a', 'b'] }, itemVar: 'row', steps: [] },
-                    { kind: 'create_record', tableId: 'tbl_b', values: {} },
+                    READS_VARS,
                 ],
             },
         });
@@ -192,7 +196,7 @@ describe('useActionRunner — loop variable scoping', () => {
                         kind: 'loop', source: { kind: 'static', value: ['a', 'b'] }, itemVar: 'row',
                         steps: [{ kind: 'set_variable', name: 'seen', value: { kind: 'formula', expr: 'vars.row' } }],
                     },
-                    { kind: 'create_record', tableId: 'tbl_b', values: {} },
+                    READS_VARS,
                 ],
             },
         });
@@ -240,7 +244,7 @@ describe('useActionRunner — refresh is a barrier, not a hint', () => {
                 kind: 'sequence',
                 steps: [
                     { kind: 'refresh', tableId: 'tbl_a' },
-                    { kind: 'create_record', tableId: 'tbl_b', values: {} },
+                    READS_VARS,
                 ],
             },
         });
@@ -255,7 +259,7 @@ describe('useActionRunner — refresh is a barrier, not a hint', () => {
     it('still runs when the host gives no refresh handler at all', async () => {
         authFetch.mockResolvedValue(resp(200, { ok: true, result: { id: 'r' } }));
         const definition = def({
-            seq: { kind: 'sequence', steps: [{ kind: 'refresh' }, { kind: 'create_record', tableId: 'tbl_b', values: {} }] },
+            seq: { kind: 'sequence', steps: [{ kind: 'refresh' }, READS_VARS] },
         });
         const { result } = renderHook(() => useActionRunner('app1', definition, {}));
         await act(async () => { await result.current.runAction('seq'); });

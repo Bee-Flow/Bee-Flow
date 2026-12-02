@@ -21,6 +21,8 @@ import type { JobEffect, JobView } from '@/api/actionHttp';
 import { defaultConfirm, readJson, showToast, sleep } from './core';
 import type { RunOpts, RunnableAction, RunStep } from './core';
 import type { RunnerContext } from './runnerContext';
+import { varsForAction } from './scopeVars';
+import { bodyTooLargeText } from './bodyTooLarge';
 
 const POLL_FIRST_MS = 1500;
 const POLL_LATER_MS = 5000;
@@ -52,8 +54,10 @@ async function askConfirms(ctx: RunnerContext, action: RunnableAction): Promise<
     return true;
 }
 
-function startBody(ctx: RunnerContext, opts: RunOpts): Record<string, unknown> {
-    const body: Record<string, unknown> = { formValues: opts.formValues || {}, vars: ctx.live.current.vars || {} };
+/** The start of a job: the form, the variables the action can read (./scopeVars), the row and value beside it. */
+function startBody(ctx: RunnerContext, action: RunnableAction, opts: RunOpts): Record<string, unknown> {
+    const live = ctx.live.current;
+    const body: Record<string, unknown> = { formValues: opts.formValues || {}, vars: varsForAction(live.vars, action, live.definition) };
     if (opts.item !== undefined) body.item = opts.item;
     if (opts.index !== undefined) body.index = opts.index;
     if (opts.value !== undefined) body.value = opts.value;
@@ -195,7 +199,7 @@ function follow(ctx: RunnerContext, actionId: string, jobId: string, awaited = f
 function onStartAnswer(ctx: RunnerContext, actionId: string, status: number, body: Record<string, unknown> | null, awaited = false): Promise<void> | void {
     const jobId = typeof body?.jobId === 'string' ? body.jobId : null;
     if (status === 202 && jobId) return follow(ctx, actionId, jobId, awaited);
-    const message = (typeof body?.error === 'string' && body.error) || ctx.tr('studio_apps_runtime.background.start_failed', 'The run could not be started. Try again.');
+    const message = bodyTooLargeText(body, ctx.tr, ctx.draft) || (typeof body?.error === 'string' && body.error) || ctx.tr('studio_apps_runtime.background.start_failed', 'The run could not be started. Try again.');
     if (status === 409) {
         // Already running for the same item: this viewer's own run is followed, anyone else's is only named.
         showToast('info', message);
@@ -225,7 +229,7 @@ async function startJob(ctx: RunnerContext, actionId: string, action: RunnableAc
     ctx.setEntry(actionId, { status: 'running', result: undefined, error: null, progress: null });
     let res: Response;
     try {
-        res = await postJson(`${actionsUrl(ctx.appId)}/${encodeURIComponent(actionId)}/background${ctx.draft ? '?draft=1' : ''}`, startBody(ctx, opts));
+        res = await postJson(`${actionsUrl(ctx.appId)}/${encodeURIComponent(actionId)}/background${ctx.draft ? '?draft=1' : ''}`, startBody(ctx, action, opts));
     } catch {
         const message = ctx.tr('studio_apps_runtime.background.start_failed', 'The run could not be started. Try again.');
         ctx.setEntry(actionId, { status: 'error', result: undefined, error: message });

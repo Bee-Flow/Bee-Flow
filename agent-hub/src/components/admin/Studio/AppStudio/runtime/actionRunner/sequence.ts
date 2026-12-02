@@ -28,7 +28,7 @@ import {
 import type { ActionEntry, RunOpts, RunStep, RunnableAction } from './core';
 import type { RunnerContext } from './runnerContext';
 import { StepFailure, dispatchBrowseStep, dispatchServerStep } from './serverSteps';
-import { wideScopeBody } from './wideScope';
+import { stepScopeBody } from './scopeVars';
 import type { ErrorScope, SeqState } from './serverSteps';
 import { runCallStep } from './callStep';
 import { isFlowSignal, noteFailure, runActionSteps, runFlowStep, runLoop } from './controlFlow';
@@ -121,7 +121,7 @@ async function dispatchWithRetry(env: SeqEnv, step: RunStep, st: SeqState): Prom
     const plan = retryPlanOf(step);
     for (let attempt = 1; ; attempt++) {
         try {
-            return await dispatchServerStep(env.ctx, env.indexMap.get(step), st, echoedKind(env, step), wideScopeBody(env.ctx, step, st));
+            return await dispatchServerStep(env.ctx, env.indexMap.get(step), st, echoedKind(env, step), stepScopeBody(env.ctx, step, st));
         } catch (e) {
             const again = e instanceof StepFailure && e.retryable && attempt <= plan.times;
             if (e instanceof StepFailure) {
@@ -190,7 +190,7 @@ async function execStep(env: SeqEnv, step: RunStep | null | undefined, st: SeqSt
     // ai_browse is a SERVER kind but streams — it takes the dedicated
     // SSE path, not the plain JSON /step dispatch below.
     if (step.kind === 'ai_browse') {
-        recordServerResult(env, step, st, await dispatchBrowseStep(env.ctx, env.indexMap.get(step), st, echoedKind(env, step), wideScopeBody(env.ctx, step, st)));
+        recordServerResult(env, step, st, await dispatchBrowseStep(env.ctx, env.indexMap.get(step), st, echoedKind(env, step), stepScopeBody(env.ctx, step, st)));
         return;
     }
     // Server kinds are dispatched from the SET, not from a hand-written
