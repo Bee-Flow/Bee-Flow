@@ -1,9 +1,11 @@
 /**
  * The 'xlsx.inspect' worker job: what a workbook holds, for choosing an edit.
  *
- *   run(pkg, { view: 'overview' | 'cells' | 'styles', sheet?, range?, cursor? })
+ *   run(pkg, { view: 'overview' | 'cells' | 'cellData' | 'styles', sheet?, range?, refs?, fields?, cursor? })
  *     overview  workbook facts and one entry per sheet (./inspectSheet.mts), paged by sheet
- *     cells     the cells of a range of one sheet (./inspectCells.mts), paged by row
+ *     cells     compact text (./cellsText.mts): a summary first; with range / refs the rows of
+ *               those ranges as lines; fields ['format'] adds each cell's look; paged by row
+ *     cellData  the cells of one range as structured readings (./inspectCells.mts), for code and tests
  *     styles    the cell formats (./inspectStyles.mts), paged by format index
  * Pages are capped by OFFICE_INSPECT_MAX_ROWS and OFFICE_INSPECT_MAX_CHARS; a page
  * that stops early carries `nextCursor`. Nothing is changed. Hidden sheets, rows
@@ -11,15 +13,13 @@
  */
 import { officeEditLimits } from '../limits.mts';
 import type { OoxmlPackage } from '../package.mts';
-import type { ReadEnv } from './cellRead.mts';
+import { cellsText, type CellsTextResult } from './cellsText.mts';
 import { XlsxDraft } from './draft.mts';
 import { cellsView, type CellsView } from './inspectCells.mts';
 import { sheetOverview, type SheetOverview } from './inspectSheet.mts';
 import { stylesView, type StylesView } from './inspectStyles.mts';
-import { readSharedStrings } from './sharedStrings.mts';
-import type { SheetScan } from './sheetScan.mts';
-import { StylesBook } from './styles.mts';
-import { findSheet, readWorkbook, type WorkbookInfo } from './workbook.mts';
+import { WorkbookReader as Reader } from './reader.mts';
+import type { WorkbookInfo } from './workbook.mts';
 
 export interface WorkbookOverview {
     view: 'overview';
@@ -35,39 +35,15 @@ export interface WorkbookOverview {
     nextCursor?: string;
 }
 
-export type InspectResult = WorkbookOverview | ({ view: 'cells' } & CellsView) | ({ view: 'styles' } & StylesView) | { view: string; error: string };
+export type InspectResult = WorkbookOverview | CellsTextResult | ({ view: 'cellData' } & CellsView) | ({ view: 'styles' } & StylesView) | { view: string; error: string };
 
 interface InspectArgs {
     view?: unknown;
     sheet?: unknown;
     range?: unknown;
+    refs?: unknown;
+    fields?: unknown;
     cursor?: unknown;
-}
-
-class Reader {
-    readonly draft: XlsxDraft;
-    readonly wb: WorkbookInfo;
-    readonly styles: StylesBook | null;
-    #strings: string[] | null = null;
-
-    constructor(pkg: OoxmlPackage) {
-        this.draft = new XlsxDraft(pkg);
-        this.wb = readWorkbook(this.draft);
-        const stylesPart = this.wb.stylesPart;
-        this.styles = stylesPart && this.draft.hasPart(stylesPart) ? new StylesBook(this.draft, stylesPart) : null;
-    }
-
-    stringAt(i: number): string | undefined {
-        if (!this.#strings) {
-            const part = this.wb.sharedStringsPart;
-            this.#strings = part && this.draft.hasPart(part) ? readSharedStrings(this.draft.text(part), part).items : [];
-        }
-        return this.#strings[i];
-    }
-
-    envOf(scan: SheetScan): ReadEnv {
-        return { stringAt: (i) => this.stringAt(i), styles: this.styles, date1904: this.wb.date1904, shared: scan.shared };
-    }
 }
 
 function scopeOf(wb: WorkbookInfo, local: number | null): string {
@@ -105,25 +81,31 @@ function overview(pkg: OoxmlPackage, reader: Reader, cursor: unknown): WorkbookO
     return result;
 }
 
-function cells(reader: Reader, args: InspectArgs): InspectResult {
-    const { wb } = reader;
-    const entry = args.sheet === undefined ? wb.sheets.find((s) => s.kind === 'worksheet' && s.state === 'visible') : findSheet(wb, String(args.sheet));
-    if (!entry) return { view: 'cells', error: `There is no sheet called "${String(args.sheet)}". The sheets are: ${wb.sheets.map((s) => s.name).join(', ')}.` };
-    if (entry.kind !== 'worksheet' || !entry.part || !reader.draft.hasPart(entry.part)) return { view: 'cells', error: `"${entry.name}" is a chart sheet or special sheet without cells.` };
+/** The cells of one range as structured readings (kind, value, formula, format); for tests and code, not the model. */
+function cellData(reader: Reader, args: InspectArgs): InspectResult {
+    const entry = reader.worksheet(args.sheet);
+    if (typeof entry === 'string') return { view: 'cellData', error: entry };
     const { inspectMaxChars, inspectMaxRows } = officeEditLimits();
     const view = cellsView({
         sheet: entry.name, part: entry.part, source: reader.draft.text(entry.part), range: args.range, cursor: args.cursor,
         maxRows: inspectMaxRows, maxChars: inspectMaxChars, envOf: (scan) => reader.envOf(scan),
     });
-    return typeof view === 'string' ? { view: 'cells', error: view } : { view: 'cells', ...view };
+    return typeof view === 'string' ? { view: 'cellData', error: view } : { view: 'cellData', ...view };
+}
+
+function cells(reader: Reader, args: InspectArgs): InspectResult {
+    const { inspectMaxChars, inspectMaxRows } = officeEditLimits();
+    const result = cellsText(reader, args, { maxRows: inspectMaxRows, maxChars: inspectMaxChars });
+    return result.error ? { view: 'cells', error: result.error } : result;
 }
 
 export function inspectWorkbook(pkg: OoxmlPackage, args: InspectArgs = {}): InspectResult {
     if (pkg.format.family !== 'spreadsheet') return { view: String(args.view ?? ''), error: 'This file is not an Excel workbook.' };
-    const reader = new Reader(pkg);
+    const reader = new Reader(new XlsxDraft(pkg));
     const view = args.view ?? 'overview';
     if (view === 'overview') return overview(pkg, reader, args.cursor);
     if (view === 'cells') return cells(reader, args);
+    if (view === 'cellData') return cellData(reader, args);
     if (view === 'styles') {
         const { inspectMaxChars, inspectMaxRows } = officeEditLimits();
         return { view: 'styles', ...stylesView(reader.styles, args.cursor, inspectMaxRows, inspectMaxChars) };

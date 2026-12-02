@@ -167,6 +167,7 @@ Optional; empty means the default.
 | `OFFICE_EDIT_MAX_IMAGES` | `10` | Different pictures one edit may put into an Office file. `0` = unlimited. |
 | `OFFICE_IMAGE_MAX_LONG_EDGE` | `2560` | Pixels on the long side of a picture put into an Office file; a larger picture is scaled down first. `0` = unlimited. |
 | `OFFICE_IMAGE_MAX_BYTES` | `2097152` (2 MB) | Size of one such picture after it is re-encoded (and made smaller where needed). `0` = unlimited. |
+| `OFFICE_GRID_MAX_ROWS` | `200` | Rows of an Excel sheet the file panel beside the chat loads at a time; it loads more as the person scrolls. `0` = the whole sheet at once. |
 | `SPREADSHEET_TOOL_MAX_RULES` | `200` | Number formats, conditional formatting rules and charts the chat's Excel tool (`create_spreadsheet`) takes per sheet, each. More is refused with a message the AI can act on. `0` = unlimited. |
 | `OUTBOUND_HTTP_TIMEOUT_MS` | `30000` (30 s) | How long an outbound HTTP call of the server (an integration, an OAuth token exchange, a sidecar such as the guard or search service) may take when the code sets no time-out of its own. Streams and downloads count only the wait for the answer, not the body. `0` = no time-out. |
 | `LEGACY_MCP_TOKEN_MAX_AGE_DAYS` | `365` | MCP access tokens that carry no expiry of their own stop working this many days after they were created. `0` = no limit. |

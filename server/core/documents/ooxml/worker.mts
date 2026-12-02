@@ -52,6 +52,8 @@ export const OOXML_HANDLERS: OoxmlHandlerTable = Object.freeze({
     'pptx.selection': () => import('./pptx/selectionJob.mts'),
     'xlsx.inspect': () => import('./xlsx/inspect.mts'),
     'xlsx.edit': () => import('./xlsx/edit.mts'),
+    'xlsx.grid': () => import('./xlsx/gridView.mts'),
+    'xlsx.selection': () => import('./xlsx/selection.mts'),
 });
 
 export interface OoxmlJobRequest {
