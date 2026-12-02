@@ -23,7 +23,7 @@ export { connectorProblem } from './connectors/connectorModel';
  *   integration_tool — dispatch a platform tool with author-pinned fixedArgs
  *   automation       — trigger one of the owner's automations
  *   rest             — GET an https-only, allow-listed URL template
- *   mailbox          — read a Gmail/Outlook mailbox into an app table
+ *   mailbox          — read the person's mailbox into an app table (and its attached spreadsheets into another)
  *
  * ── ONE CONNECTOR = ONE ACTION ──────────────────────────────────────
  * That has always been the model, and it stays: it keeps one row shape per

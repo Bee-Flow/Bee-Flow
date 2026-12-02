@@ -245,6 +245,20 @@ describe('ConnectorSyncPanel — once it fills a table', () => {
         expect(await findByText(/3 added, 2 updated, 7 unchanged/i)).toBeTruthy();
     });
 
+    it('says what a mailbox\'s file import did in a manual refresh, and which file it skipped and why', async () => {
+        const user = userEvent.setup();
+        asMock(authFetch)
+            .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ syncs: [] }) })
+            .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({
+                inserted: 2, updated: 0,
+                fileImport: { files: 2, imported: 1, rows: 40, problems: [{ file: 'old.xls', code: 'header_missing', message: 'The file has no header row there.' }] },
+            }) });
+        const { getByRole, findByText, getByText } = renderPanel({ connector: SYNCED, tables: TABLES });
+        await user.click(getByRole('button', { name: /refresh now/i }));
+        expect(await findByText('Attached files: 1 of 2 imported (40 rows).')).toBeTruthy();
+        expect(getByText('old.xls: The file has no header row there.')).toBeTruthy();
+    });
+
     it('surfaces a silently failing schedule instead of leaving stale data unexplained', async () => {
         asMock(authFetch).mockResolvedValue({
             ok: true, status: 200,
