@@ -74,7 +74,7 @@
   "counts": {
     "server": {
       "critical": 0,
-      "high": 0
+      "high": 1
     },
     "agent-hub": {
       "critical": 0,
@@ -221,6 +221,13 @@
       "images": [
         "mobile"
       ]
+    },
+    {
+      "package": "tar",
+      "reason": "Reached only through node-gyp at npm install, which extracts the Node headers tarball from nodejs.org to compile native modules; the running server never extracts an archive with tar. tar 8 breaks node-gyp 13 (extract needs input or file), so the fix waits for a node-gyp release on tar 8. Accepted by the owner 2026-12-02.",
+      "reachability": "install-time only (node-gyp building better-sqlite3 and re2), not loaded by the running server",
+      "reviewedAt": "2026-12-02",
+      "expires": "2027-01-15"
     }
   ]
 }
