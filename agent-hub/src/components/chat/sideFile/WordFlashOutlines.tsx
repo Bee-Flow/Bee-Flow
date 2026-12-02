@@ -7,7 +7,7 @@ import { Outline } from './overlayParts';
 import { paragraphBoxes, type TextRun } from './wordFlash';
 
 /** The runs of a page's text layer, with their boxes as fractions of the page element. */
-export function textRunsOf(pageEl: Element): TextRun[] {
+function textRunsOf(pageEl: Element): TextRun[] {
     const r = pageEl.getBoundingClientRect();
     if (!r.width || !r.height) return [];
     const spans = [...pageEl.querySelectorAll('[data-pdf-text-layer] span')];
