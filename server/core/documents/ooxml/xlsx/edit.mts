@@ -5,34 +5,54 @@
  * operation and why, in a plain sentence.
  *
  *   run(pkg, { operations: [{ op: 'set_cells', ... }, ...], acknowledge?: ['protected_sheet'] })
- *     -> { result: { ok: true, applied: [{ i, op, summary }], warnings, recalcOnOpen }, changed: true }
- *     -> { result: { ok: false, refused: { i, op, message }, applied: [] }, changed: false }
- *   applyXlsxEdits(pkg, args)   the same, plus the changed spans per part (for tests)
+ *     -> { result: { ok: true, applied: [{ i, op, refs?, summary }], warnings, notChanged: [], recalcOnOpen,
+ *                    after: [lines], changed: [refs], issues: [{ ref, kind, detail }] }, changed: true }
+ *     -> { result: { ok: false, errors: [{ i?, message }] }, changed: false }
+ *   applyXlsxEdits(pkg, args, { media? })   the same, plus the changed spans per part (for tests)
+ *
+ * Operations count from 1, as in the Word and PowerPoint edits. A refusal about an operation's
+ * arguments carries the operation's signature and an example (./opSignatures.mts). `after`,
+ * `changed` and `issues` come from ./editReview.mts. An operation with an image (insert_picture)
+ * first reads which pictures the package already holds, so a picture is stored once.
  *
  * The operations and their arguments are listed in ./operations.mts.
  */
 import { exceeds, officeEditLimits } from '../limits.mts';
+import { mediaIndex } from '../pptx/media.mts';
 import type { OoxmlPackage } from '../package.mts';
-import { XlsxEditContext, XlsxRefusal } from './editContext.mts';
+import { XlsxArgError, XlsxEditContext, XlsxRefusal, type OpOutcome, type XlsxIssue } from './editContext.mts';
+import { reviewXlsxEdit } from './editReview.mts';
+import { withSignature } from './opSignatures.mts';
 import { OPERATIONS, refusalFor } from './operations.mts';
 
 export interface AppliedOperation {
     i: number;
     op: string;
     summary: string;
+    refs?: string[];
+}
+
+export interface XlsxEditError {
+    i?: number;
+    message: string;
 }
 
 export type XlsxEditResult =
-    | { ok: true; applied: AppliedOperation[]; warnings: string[]; recalcOnOpen: boolean }
-    | { ok: false; refused: { i: number; op: string; message: string }; applied: [] };
+    | {
+        ok: true; applied: AppliedOperation[]; warnings: string[]; notChanged: []; recalcOnOpen: boolean;
+        after: string[]; changed: string[]; issues: XlsxIssue[];
+    }
+    | { ok: false; errors: XlsxEditError[] };
 
 export interface XlsxEditArgs {
     operations?: unknown;
     acknowledge?: unknown;
 }
 
-function refused(i: number, op: string, message: string): { result: XlsxEditResult; changed: false; spans: Record<string, never> } {
-    return { result: { ok: false, refused: { i, op, message }, applied: [] }, changed: false, spans: {} };
+type Outcome = { result: XlsxEditResult; changed: boolean; spans: Record<string, Array<{ start: number; end: number }>> };
+
+function refused(errors: XlsxEditError[]): Outcome {
+    return { result: { ok: false, errors }, changed: false, spans: {} };
 }
 
 function listOf(args: XlsxEditArgs): unknown[] | string {
@@ -42,39 +62,60 @@ function listOf(args: XlsxEditArgs): unknown[] | string {
     return args.operations;
 }
 
-function runOne(ctx: XlsxEditContext, raw: unknown): { op: string; outcome: ReturnType<(typeof OPERATIONS)[string]> } {
-    const op = raw && typeof raw === 'object' ? String((raw as { op?: unknown }).op ?? '') : '';
+const opName = (raw: unknown): string => (raw && typeof raw === 'object' ? String((raw as { op?: unknown }).op ?? '') : '');
+
+function runOne(ctx: XlsxEditContext, raw: unknown): OpOutcome {
+    const op = opName(raw);
     const handler = Object.hasOwn(OPERATIONS, op) ? OPERATIONS[op] : undefined;
     if (!handler) throw new XlsxRefusal(refusalFor(op));
-    return { op, outcome: handler(ctx, raw as Record<string, unknown>) };
+    return handler(ctx, raw as Record<string, unknown>);
 }
 
-export function applyXlsxEdits(pkg: OoxmlPackage, args: XlsxEditArgs = {}): { result: XlsxEditResult; changed: boolean; spans: Record<string, Array<{ start: number; end: number }>> } {
-    if (pkg.format.family !== 'spreadsheet') return refused(0, '', 'This file is not an Excel workbook.');
+/** "Operation 2 (format_range): <sentence>", with the signature when the arguments were wrong. */
+function refusalMessage(i: number, op: string, err: XlsxRefusal): string {
+    const known = Object.hasOwn(OPERATIONS, op);
+    const sentence = err instanceof XlsxArgError && known ? withSignature(op, err.message) : err.message;
+    return known ? `Operation ${i} (${op}): ${sentence}` : `Operation ${i}: ${sentence}`;
+}
+
+export function applyXlsxEdits(pkg: OoxmlPackage, args: XlsxEditArgs = {}, options: { media?: ReadonlyMap<string, string> } = {}): Outcome {
+    if (pkg.format.family !== 'spreadsheet') return refused([{ message: 'This file is not an Excel workbook.' }]);
     const list = listOf(args);
-    if (typeof list === 'string') return refused(0, '', list);
+    if (typeof list === 'string') return refused([{ message: list }]);
     const acknowledge = Array.isArray(args.acknowledge) ? args.acknowledge.filter((a): a is string => typeof a === 'string') : [];
-    const ctx = new XlsxEditContext(pkg, acknowledge);
+    const ctx = new XlsxEditContext(pkg, acknowledge, options.media);
     const applied: AppliedOperation[] = [];
+    const outcomes: OpOutcome[] = [];
     const warnings: string[] = [];
-    for (let i = 0; i < list.length; i += 1) {
+    for (let n = 0; n < list.length; n += 1) {
+        const i = n + 1;
         try {
-            const { op, outcome } = runOne(ctx, list[i]);
-            applied.push({ i, op, summary: outcome.summary });
+            const outcome = runOne(ctx, list[n]);
+            outcomes.push(outcome);
+            applied.push({ i, op: opName(list[n]), summary: outcome.summary, ...(outcome.refs?.length ? { refs: outcome.refs.slice(0, 12) } : {}) });
             warnings.push(...(outcome.warnings ?? []));
         } catch (err) {
             if (!(err instanceof XlsxRefusal)) throw err;
-            const op = String((list[i] as { op?: unknown } | null)?.op ?? '');
-            return refused(i, op, err.message);
+            return refused([{ i, message: refusalMessage(i, opName(list[n]), err) }]);
         }
     }
     ctx.finish();
+    const review = reviewXlsxEdit(ctx.draft, outcomes);
     const spans = ctx.draft.spans();
     ctx.draft.commit();
-    return { result: { ok: true, applied, warnings: [...new Set(warnings)], recalcOnOpen: ctx.recalc }, changed: ctx.draft.changed, spans };
+    return {
+        result: { ok: true, applied, warnings: [...new Set(warnings)], notChanged: [], recalcOnOpen: ctx.recalc, ...review },
+        changed: ctx.draft.changed,
+        spans,
+    };
 }
 
-export function run(pkg: OoxmlPackage, args: unknown): { result: XlsxEditResult; changed: boolean } {
-    const { result, changed } = applyXlsxEdits(pkg, (args ?? {}) as XlsxEditArgs);
+const hasImage = (args: XlsxEditArgs): boolean => Array.isArray(args.operations)
+    && args.operations.some((op) => op && typeof op === 'object' && (op as { image?: unknown }).image !== undefined);
+
+export async function run(pkg: OoxmlPackage, args: unknown): Promise<{ result: XlsxEditResult; changed: boolean }> {
+    const a = (args ?? {}) as XlsxEditArgs;
+    const media = hasImage(a) ? await mediaIndex(pkg) : undefined;
+    const { result, changed } = applyXlsxEdits(pkg, a, media ? { media } : {});
     return { result, changed };
 }

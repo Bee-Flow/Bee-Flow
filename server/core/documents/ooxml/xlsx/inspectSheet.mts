@@ -38,7 +38,7 @@ export interface SheetOverview {
     hiddenColumns: string[];
 }
 
-function frozenPanes(scan: SheetScan): SheetOverview['frozen'] {
+export function frozenPanes(scan: SheetScan): SheetOverview['frozen'] {
     const views = firstChild(scan.root, 'sheetViews');
     const pane = views ? [...descendants(views, 'pane')][0] : undefined;
     const state = pane ? attributeValue(pane, 'state') : undefined;
@@ -46,7 +46,7 @@ function frozenPanes(scan: SheetScan): SheetOverview['frozen'] {
     return { rows: Number(attributeValue(pane, 'ySplit') ?? 0), columns: Number(attributeValue(pane, 'xSplit') ?? 0) };
 }
 
-function headerGuess(scan: SheetScan, env: ReadEnv, tableHeader: number | null): SheetOverview['headerRow'] {
+export function headerGuess(scan: SheetScan, env: ReadEnv, tableHeader: number | null): SheetOverview['headerRow'] {
     const row = tableHeader ?? scan.data?.top;
     const cells = row !== undefined ? scan.rows.get(row)?.cells.filter((c) => c.hasData) ?? [] : [];
     if (row === undefined || !cells.length) return null;
@@ -82,7 +82,7 @@ function sqrefOf(el: XmlElement): string {
     return child ? textContent(child).trim() : '';
 }
 
-function conditionalFormats(scan: SheetScan): SheetOverview['conditionalFormats'] {
+export function conditionalFormats(scan: SheetScan): SheetOverview['conditionalFormats'] {
     const out: SheetOverview['conditionalFormats'] = [];
     for (const el of descendants(scan.root, 'conditionalFormatting')) {
         const kinds = childElements(el, 'cfRule').map((r) => attributeValue(r, 'type') ?? 'rule');
@@ -91,7 +91,7 @@ function conditionalFormats(scan: SheetScan): SheetOverview['conditionalFormats'
     return out;
 }
 
-function dataValidations(scan: SheetScan): SheetOverview['dataValidations'] {
+export function dataValidations(scan: SheetScan): SheetOverview['dataValidations'] {
     const out: SheetOverview['dataValidations'] = [];
     for (const el of descendants(scan.root, 'dataValidation')) {
         out.push({ range: sqrefOf(el), type: attributeValue(el, 'type') ?? 'any' });
@@ -99,7 +99,7 @@ function dataValidations(scan: SheetScan): SheetOverview['dataValidations'] {
     return out;
 }
 
-function hiddenColumns(scan: SheetScan): string[] {
+export function hiddenColumns(scan: SheetScan): string[] {
     const cols = firstChild(scan.root, 'cols');
     const out: string[] = [];
     for (const el of cols ? childElements(cols, 'col') : []) {

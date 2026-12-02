@@ -7,7 +7,8 @@
  * hidden, outline level). Rows: an existing row gets ht and customHeight; a missing
  * row is added empty with them.
  */
-import { columnIndex, columnLetters, MAX_ROW } from './cellRef.mts';
+import { columnIndex, columnLetters, MAX_COL, MAX_ROW } from './cellRef.mts';
+import { sheetRef } from './sheetRef.mts';
 import { XlsxRefusal, type OpOutcome, type XlsxEditContext } from './editContext.mts';
 import { prefixOf } from './sheetFacts.mts';
 import type { SheetScan } from './sheetScan.mts';
@@ -67,14 +68,21 @@ function newCols(existing: ColEntry[], from: number, to: number, width: number):
 
 /** Splices that give columns [from, to] of the scanned sheet the width. */
 export function columnWidthSplices(scan: SheetScan, from: number, to: number, width: number): Splice[] {
+    return columnWidthsSplices(scan, [{ from, to, width }]);
+}
+
+/** Splices that give each span of columns of the scanned sheet its width, in one rewrite of <cols>. */
+export function columnWidthsSplices(scan: SheetScan, spans: ReadonlyArray<{ from: number; to: number; width: number }>): Splice[] {
+    if (!spans.length) return [];
     const p = prefixOf(scan);
     const cols = firstChild(scan.root, 'cols');
-    const existing: ColEntry[] = (cols ? childElements(cols, 'col') : []).map((el: XmlElement) => ({
+    let entries: ColEntry[] = (cols ? childElements(cols, 'col') : []).map((el: XmlElement) => ({
         min: Number(attributeValue(el, 'min')),
         max: Number(attributeValue(el, 'max')),
         attrs: el.attributes.filter((a) => a.name !== 'min' && a.name !== 'max').map((a) => [a.name, a.value] as [string, string]),
     }));
-    const xml = newCols(existing, from, to, width).map((e) => colXml(p, e)).join('');
+    for (const s of spans) entries = newCols(entries, s.from, s.to, s.width);
+    const xml = entries.map((e) => colXml(p, e)).join('');
     if (cols) return [replaceInner(scan.source, cols, xml)];
     return [insertInOrder(scan.source, scan.root, 'cols', `<${p}cols>${xml}</${p}cols>`, WORKSHEET_ORDER)];
 }
@@ -94,7 +102,7 @@ export function setColumnWidth(ctx: XlsxEditContext, args: Record<string, unknow
     const scan = ctx.scan(entry.part, { shallow: true });
     ctx.draft.splice(entry.part, columnWidthSplices(scan, from, to, width));
     const label = from === to ? columnLetters(from) : `${columnLetters(from)}:${columnLetters(to)}`;
-    return { summary: `Set the width of column${from === to ? '' : 's'} ${label} on "${entry.name}" to ${width}.` };
+    return { summary: `Set the width of column${from === to ? '' : 's'} ${label} on "${entry.name}" to ${width}.`, refs: [sheetRef(entry.name, { top: 1, left: from, bottom: MAX_ROW, right: to })], show: 'sheet', after: [] };
 }
 
 function readRow(text: string): number {
@@ -119,5 +127,5 @@ export function setRowHeight(ctx: XlsxEditContext, args: Record<string, unknown>
         if (attributeValue(row.el, 'customHeight') !== '1') splices.push(setAttribute(scan.source, row.el, 'customHeight', '1'));
     }
     ctx.draft.splice(entry.part, [...splices, ...planRows(scan, plan, prefixOf(scan))]);
-    return { summary: `Set the height of row${from === to ? '' : 's'} ${from === to ? from : `${from}:${to}`} on "${entry.name}" to ${height}.` };
+    return { summary: `Set the height of row${from === to ? '' : 's'} ${from === to ? from : `${from}:${to}`} on "${entry.name}" to ${height}.`, refs: [sheetRef(entry.name, { top: from, left: 1, bottom: to, right: MAX_COL })], show: 'sheet', after: [] };
 }

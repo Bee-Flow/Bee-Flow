@@ -37,7 +37,8 @@ test('100,000 rows: inspect and every edit that walks the rows run within the wo
     const overview = await timed(t, 'inspect overview', { handler: 'xlsx.inspect', buffer, args: { view: 'overview' } });
     assert.equal(overview.result.sheets[0].usedRange, `A1:D${ROWS}`);
     const cells = await timed(t, 'inspect cells', { handler: 'xlsx.inspect', buffer, args: { view: 'cells', sheet: 'Big', range: 'A50000:D50010' } });
-    assert.equal(cells.result.rows[0].cells[3].formula, 'B50000*C50000');
+    assert.ok(cells.result.text.includes('A50000:D50000 | "Person 0" | 50000 | '), cells.result.text.slice(0, 200));
+    assert.ok(cells.result.text.includes('=B50000*C50000 → '), cells.result.text.slice(0, 200));
 
     const set = await timed(t, 'set_cells', { handler: 'xlsx.edit', buffer, args: { operations: [{ op: 'set_cells', sheet: 'Big', cells: { B50000: 1, E50000: 'note' } }] } });
     assert.equal(set.result.ok, true);
@@ -55,4 +56,23 @@ test('100,000 rows: inspect and every edit that walks the rows run within the wo
 
     const column = await timed(t, 'append_column', { handler: 'xlsx.edit', buffer, args: { operations: [{ op: 'append_column', sheet: 'Big', header: 'Margin', formula: '=D2*0.2' }] } });
     assert.equal(column.result.ok, true);
+});
+
+test('100,000 rows: the summary, a grid page, a selection and the formatting operations stay within the time-out', async (t) => {
+    const buffer = await fx.largeXlsx(ROWS);
+    const summary = await timed(t, 'inspect cells summary', { handler: 'xlsx.inspect', buffer, args: { view: 'cells' } });
+    assert.ok(summary.result.text.includes(`sheet Big!A1:D${ROWS}`), summary.result.text.slice(0, 300));
+    const grid = await timed(t, 'grid page', { handler: 'xlsx.grid', buffer, args: { rowsFrom: 60_001 } });
+    assert.deepEqual(grid.result.sheet.window, { rowsFrom: 60_001, rowsTo: 60_200, nextRowsFrom: 60_201 });
+    const selection = await timed(t, 'selection', { handler: 'xlsx.selection', buffer, args: { refs: ['Big!D:D'] } });
+    assert.ok(selection.result.text.includes(`Big!D1:D${ROWS} (${ROWS} rows × 1 column)`), selection.result.text);
+    const operations = [
+        { op: 'autofit_columns', sheet: 'Big' },
+        { op: 'freeze_panes', sheet: 'Big', rows: 1 },
+        { op: 'add_conditional_format', sheet: 'Big', range: 'D:D', kind: 'dataBar' },
+        { op: 'format_range', sheet: 'Big', range: 'A1:D1', fontName: 'Arial', fontSize: 12 },
+    ];
+    const edit = await timed(t, 'formatting operations', { handler: 'xlsx.edit', buffer, args: { operations } });
+    assert.equal(edit.result.ok, true, JSON.stringify(edit.result));
+    assert.ok(partText(edit.output, 'xl/worksheets/sheet1.xml').includes(`<conditionalFormatting sqref="D1:D${ROWS}">`));
 });

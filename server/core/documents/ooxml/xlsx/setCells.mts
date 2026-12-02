@@ -14,6 +14,7 @@ import { cellName, parseCell } from './cellRef.mts';
 import { readCellInput, type CellInput } from './cellInput.mts';
 import { writeCellXml } from './cellWrite.mts';
 import { XlsxRefusal, type OpOutcome, type XlsxEditContext } from './editContext.mts';
+import { cellRefs } from './editReview.mts';
 import { rewriteFormulaSites } from './formulaSites.mts';
 import { renameTableColumnInFormula, shiftFormula } from './formulaRewrite.mts';
 import { assertWritable, cellAt, prefixOf, writeGuard } from './sheetFacts.mts';
@@ -153,6 +154,6 @@ export function setCells(ctx: XlsxEditContext, args: { sheet?: unknown; cells?: 
     ctx.valuesChanged(entry.part, formulas > 0);
     const warnings = formulas ? [`Excel calculates the ${formulas} new formula${formulas === 1 ? '' : 's'} when the file is opened.`] : [];
     for (const r of renames) warnings.push(`Table ${r.table.displayName}: column "${r.from}" is now called "${r.to}".`);
-    return { summary: `Set ${targets.length} cell${targets.length === 1 ? '' : 's'} on "${entry.name}": ${listed(targets.map((t) => t.address))}.`, warnings };
+    return { summary: `Set ${targets.length} cell${targets.length === 1 ? '' : 's'} on "${entry.name}": ${listed(targets.map((t) => t.address))}.`, warnings, refs: cellRefs(entry.name, targets), show: 'values' };
 }
 
