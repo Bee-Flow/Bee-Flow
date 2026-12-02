@@ -18,8 +18,8 @@ const ITEMS: CoworkItem[] = [
 ];
 const need = (kind: CoworkNeed['kind'], itemId: string, over: Partial<CoworkNeed> = {}): CoworkNeed => ({ kind, itemId, title: itemId, runId: `r-${kind}-${itemId}`, since: null, reason: null, plan: null, ...over });
 
-interface Serve { needs?: CoworkNeed[]; budget?: number | null; readOnly?: boolean; shared?: unknown[]; desks?: unknown[]; outcomes?: Record<string, string> }
-function serve({ needs = [], budget = null, readOnly = false, shared = [], desks = [], outcomes = {} }: Serve = {}) {
+interface Serve { needs?: CoworkNeed[]; budget?: number | null; readOnly?: boolean; shared?: unknown[]; desks?: unknown[]; outcomes?: Record<string, string>; mailProviders?: string[] }
+function serve({ needs = [], budget = null, readOnly = false, shared = [], desks = [], outcomes = {}, mailProviders = [] }: Serve = {}) {
     return stubRecordingFetch(({ url }) => {
         const path = new URL(url, 'http://x').pathname;
         if (path === '/api/cowork') return jsonResponse({ schedules: ITEMS, maxSchedules: 10 });
@@ -28,6 +28,7 @@ function serve({ needs = [], budget = null, readOnly = false, shared = [], desks
         if (path === '/api/cowork/policy/mine') return jsonResponse({ ceiling: 'on_its_own', readOnly, unattendedApps: null });
         if (path === '/api/cowork/shared') return jsonResponse({ items: shared });
         if (path === '/api/cowork/desks') return jsonResponse({ desks });
+        if (path === '/api/cowork/mail-providers') return jsonResponse({ providers: mailProviders });
         if (path.startsWith('/api/cowork/desks/')) return jsonResponse({ desk: { id: 'd1', name: 'Supplier desk', isOwner: true, ownerName: 'Ann' }, members: [], roles: [], colleagues: [] });
         return jsonResponse({});
     });
@@ -86,6 +87,19 @@ describe('CoworkHome', () => {
         for (const id of ['cowork-today', 'cowork-cost-month', 'cowork-habits', 'cowork-running-count', 'cowork-explainer', 'cowork-desks-setup']) expect(screen.queryByTestId(id)).toBeNull();
         expect(screen.queryByText(/AI this month/)).toBeNull();
         expect(screen.queryByRole('heading', { name: 'Shared with you' })).toBeNull();
+    });
+
+    it('mail drafts, which are saved in Outlook, are offered only to someone with Outlook connected', async () => {
+        serve({ mailProviders: ['gmail'] });
+        home();
+        await screen.findByText('Team meeting overview');
+        expect(screen.queryByTestId('cowork-mail-drafts')).toBeNull();
+        expect(screen.queryByText(/Outlook/)).toBeNull();
+        vi.unstubAllGlobals();
+
+        serve({ mailProviders: ['msgraph'] });
+        home();
+        expect(await screen.findByTestId('cowork-mail-drafts')).toHaveTextContent('Outlook');
     });
 
     it('teamwork is always there: for someone on no desk it says what it is for, and it opens the Teamwork page', async () => {
