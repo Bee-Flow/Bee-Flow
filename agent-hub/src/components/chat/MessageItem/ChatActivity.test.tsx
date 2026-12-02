@@ -1,7 +1,10 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, it, expect } from 'vitest';
+import { partial } from '@/test/mocks';
 import ChatActivity from './ChatActivity';
+import { SessionProvider } from '@/authedApp/SessionContext';
+import type { ComponentProps, ReactNode } from 'react';
 import { resetTechnicalDetails } from './toolDetailPref';
 
 /**
@@ -11,6 +14,11 @@ import { resetTechnicalDetails } from './toolDetailPref';
  */
 const done = (name: string, args = {}, extra = {}) => ({ name, args, status: 'done', startTime: 1000, endTime: 1750, ...extra });
 const running = (name: string, args = {}) => ({ name, args, status: 'running', startTime: 1000 });
+
+type User = ComponentProps<typeof SessionProvider>['user'];
+/** Who builds in Studio sees the raw input and result; a member does not. */
+const asBuilder = (children: ReactNode) => <SessionProvider user={partial<NonNullable<User>>({ isAdmin: true })}>{children}</SessionProvider>;
+const asMember = (children: ReactNode) => <SessionProvider user={partial<NonNullable<User>>({ permissions: [] })}>{children}</SessionProvider>;
 
 describe('ChatActivity', () => {
     beforeEach(() => { window.localStorage.clear(); resetTechnicalDetails(); });
@@ -28,7 +36,7 @@ describe('ChatActivity', () => {
         // On the row's line, and again behind its chevron as what was asked.
         expect(within(rows[0].querySelector('summary')!).getByText('vat rate 2026')).toBeTruthy();
         expect(within(rows[1].querySelector('summary')!).getByText('/Invoices/Q3.pdf')).toBeTruthy();
-        expect(screen.getByText('Steps taken')).toBeTruthy();
+        expect(screen.getByText('What I did')).toBeTruthy();
         expect(screen.getByText('2 steps')).toBeTruthy();
         // The chat measures, so the duration is shown — per row and summed.
         expect(screen.getAllByTestId('duration-pill').length).toBeGreaterThanOrEqual(2);
@@ -69,7 +77,7 @@ describe('ChatActivity', () => {
     it('one finished step is its own line: no header counts it', () => {
         render(<ChatActivity msg={{ toolHistory: [done('agent_search', { query: 'vat rate 2026' })] }} />);
         expect(screen.getAllByTestId('chat-activity-row')).toHaveLength(1);
-        expect(screen.queryByText('Steps taken')).toBeNull();
+        expect(screen.queryByText('What I did')).toBeNull();
     });
 
     it('a long list folds to its count after the turn, and opens on a click', async () => {
@@ -83,10 +91,10 @@ describe('ChatActivity', () => {
 
     it('a step says in words what was asked and what came back; the payload waits behind Technical details', async () => {
         const user = userEvent.setup();
-        render(<ChatActivity msg={{
+        render(asBuilder(<ChatActivity msg={{
             toolHistory: [done('file_read', { name: 'Letter.pdf', pages: '1-11', _internal: 'x' })],
             toolResults: [{ name: 'file_read', result: { name: 'Letter.pdf', totalPages: 11, text: '[Page 1]\nDear Daisy' } }],
-        }} />);
+        }} />));
         const detail = screen.getByTestId('chat-activity-detail');
         const asked = within(detail).getByTestId('chat-activity-asked');
         expect(asked).toHaveTextContent('File');
@@ -102,12 +110,57 @@ describe('ChatActivity', () => {
 
     it('whoever opened the technical details once finds them open the next time', async () => {
         const msg = { toolHistory: [done('agent_search', { query: 'vat' })], toolResults: [{ name: 'agent_search', result: '# Results' }] };
-        const first = render(<ChatActivity msg={msg} />);
+        const first = render(asBuilder(<ChatActivity msg={msg} />));
         expect(screen.queryByText('Input')).toBeNull();
         await userEvent.click(screen.getByTestId('chat-activity-technical'));
         first.unmount();
         resetTechnicalDetails();
-        render(<ChatActivity msg={msg} />);
+        render(asBuilder(<ChatActivity msg={msg} />));
         expect(screen.getByText('Input')).toBeTruthy();
+    });
+
+    it('a member never sees the technical details or the raw payload, only the plain lines', () => {
+        render(asMember(<ChatActivity msg={{
+            toolHistory: [done('office_edit', { file: { name: 'a.docx' }, saveAs: 'b.docx', operations: [{ op: 'replace_text', find: 'x' }] })],
+            toolResults: [{ name: 'office_edit', result: { version: 2, applied: [{ i: 0, op: 'replace_text' }] } }],
+        }} />));
+        const detail = screen.getByTestId('chat-activity-detail');
+        expect(screen.queryByTestId('chat-activity-technical')).toBeNull();
+        expect(detail.textContent).toContain('a.docx');
+        expect(detail.textContent).not.toContain('Operations');
+        expect(detail.textContent).not.toContain('replace_text');
+        expect(detail.textContent).not.toContain('{');
+    });
+
+    it('a refusal in engine words reads as one plain sentence for a member, and the same call done later is not counted', () => {
+        const engine = 'Operations 1 and 4 both change <w:color> of a run of paragraph p1@64064eaa, to different values.';
+        render(asMember(<ChatActivity msg={{
+            toolHistory: [done('office_edit', { file: { name: 'a.docx' } }), done('office_edit', { file: { name: 'a.docx' } }), done('office_inspect', { view: 'outline' })],
+            toolResults: [{ name: 'office_edit', result: { error: engine } }, { name: 'office_edit', result: { version: 2 } }, { name: 'office_inspect', result: { outline: [] } }],
+        }} />));
+        expect(screen.queryByText(/failed|mislukt/i)).toBeNull();
+        expect(screen.queryByText(/w:color/)).toBeNull();
+        const rows = screen.getAllByTestId('chat-activity-row');
+        expect(rows.map((r) => r.getAttribute('data-status'))).toEqual(['done', 'done', 'done']);
+        expect(rows[0].textContent).toContain('after a second try');
+    });
+
+    it('a refusal nothing made good stays a failure with a plain line, never the engine text', () => {
+        const engine = 'Operation 1 (add_conditional_format): Say which sheet to change.';
+        render(asMember(<ChatActivity msg={{
+            toolHistory: [done('office_edit', { file: { name: 'a.xlsx' } }), done('office_inspect', { view: 'cells' })],
+            toolResults: [{ name: 'office_edit', result: { error: engine } }, { name: 'office_inspect', result: { cells: [] } }],
+        }} />));
+        expect(screen.getByText('1 failed')).toBeTruthy();
+        expect(screen.getAllByText('This step did not work').length).toBeGreaterThan(0);
+        expect(screen.queryByText(/add_conditional_format/)).toBeNull();
+    });
+
+    it('the count is the same live and after a reload: a stored step keeps the verdict its cut-off preview lost', () => {
+        const long = `{"error":"Say which file: this conversation has \\"${'a'.repeat(120)}\\" and`;
+        const live = { toolHistory: [done('office_edit'), done('agent_search', { query: 'x' })], toolResults: [{ name: 'office_edit', result: { error: `Say which file: ${'a'.repeat(300)}` } }, { name: 'agent_search', result: '# r' }] };
+        const stored = { toolHistory: [done('office_edit', {}, { resultPreview: long, failed: true }), done('agent_search', { query: 'x' }, { resultPreview: '# r' })] };
+        const header = (msg: object) => { const { unmount } = render(asMember(<ChatActivity msg={msg} />)); const text = screen.getByText(/failed/).textContent; unmount(); return text; };
+        expect(header(stored)).toBe(header(live));
     });
 });
