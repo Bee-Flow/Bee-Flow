@@ -1,7 +1,7 @@
 import { render, screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { GeneratedFiles } from './GeneratedMedia';
+import { GeneratedFiles } from './GeneratedFiles';
 import type { ComponentProps } from 'react';
 import { partial } from '@/test/mocks';
 
@@ -40,7 +40,7 @@ describe('GeneratedFiles', () => {
         const user = userEvent.setup();
         render(<GeneratedFiles msg={partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: [
             { kind: 'presentation', name: 'Kick-off.pptx', slideCount: 5, url: '/api/storage/file/users/u1/presentations/k.pptx', documentId: 'doc-9', documentUrl: '/app/studio/documents/doc-9' },
-        ] })} />);
+        ] })} loadDeckHtml={() => new Promise(() => {})} />);
         const open = screen.getByTestId('generated-file-open');
         expect(open.textContent).toBe('Open');
         // Claimed by the shell: no navigation.

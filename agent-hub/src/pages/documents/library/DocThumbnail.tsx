@@ -7,7 +7,8 @@
 // Until the card is on screen, while it loads, when there is nothing written yet, and when it cannot
 // be drawn (a locked document, an archived notebook) the card shows its type's icon instead.
 
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useLayoutEffect, useRef } from 'react';
+import useNearScreen from '@/hooks/useNearScreen';
 import type { LibraryRow } from '../documentQueries';
 import { docTypeLook } from './docTypeLook';
 import { DECK_FRAME_WIDTH, DECK_WIDTH, PAPER_WIDTH, useThumbnail, type Thumb } from './thumbnailData';
@@ -16,21 +17,6 @@ import { DECK_FRAME_WIDTH, DECK_WIDTH, PAPER_WIDTH, useThumbnail, type Thumb } f
 const PAPER_CROP = 40;
 /** How much of the page's width the miniature shows: the left two thirds of the text column. */
 const PAPER_VIEW = 500;
-
-/** Whether the element has come near the screen (once true, it stays true). Without an observer: never. */
-function useNearScreen(ref: RefObject<HTMLElement | null>): boolean {
-    const [near, setNear] = useState(false);
-    useEffect(() => {
-        const el = ref.current;
-        if (!el || near || typeof IntersectionObserver === 'undefined') return undefined;
-        const observer = new IntersectionObserver((entries) => {
-            if (entries.some((e) => e.isIntersecting)) setNear(true);
-        }, { rootMargin: '200px' });
-        observer.observe(el);
-        return () => observer.disconnect();
-    }, [ref, near]);
-    return near;
-}
 
 /**
  * A frame `width` px wide, scaled so that `view` px of it (the whole width when left out) fill the box's

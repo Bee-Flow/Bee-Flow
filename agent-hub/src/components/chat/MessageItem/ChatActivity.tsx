@@ -1,5 +1,6 @@
 import { Check, ChevronRight, ListChecks, Loader2, Minus, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
+import { groupSteps, runTitle } from './activityGroups';
 import { describeChatTool, detailPayload, resultFor, visibleToolHistory, type ToolEntry } from './chatToolCallDisplay';
 import { DurationPill } from './timelineParts';
 import { askedLines, readableResult } from './toolDetailText';
@@ -134,10 +135,35 @@ function ActivityList({ rows, entries, results, streaming, failed, totalMs, t }:
             ) : <div className={HEADER}>{header}</div>}
             {open && (
                 <div className="flex flex-col">
-                    {rows.map((row, i) => <ActivityRow key={i} row={row} entry={entries[i]} result={results[i]} t={t} />)}
+                    {groupSteps(entries.map(e => e.name), rows.map(r => r.status)).map((group) => (group.kind === 'one'
+                        ? <ActivityRow key={group.index} row={rows[group.index]} entry={entries[group.index]} result={results[group.index]} t={t} />
+                        : <RunRow key={group.indices[0]} name={group.name} indices={group.indices} rows={rows} entries={entries} results={results} t={t} />))}
                 </div>
             )}
         </>
+    );
+}
+
+/** A run of the same image step as one line ("Cropped 9 images") that opens to its steps. */
+function RunRow({ name, indices, rows, entries, results, t }: Omit<ActivityListProps, 'streaming' | 'failed' | 'totalMs'> & { name: string; indices: number[] }) {
+    const [open, setOpen] = useState(false);
+    const totalMs = indices.reduce((acc, i) => acc + (rows[i].durationMs || 0), 0);
+    return (
+        <div data-testid="chat-activity-run">
+            <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
+                className="flex w-full items-center gap-2 rounded-[var(--ui-radius-md)] px-2 py-1.5 text-left hover:bg-[var(--ui-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]">
+                <ToolTile name={name} failed={false} />
+                <span className="min-w-0 flex-1 font-medium text-[var(--ui-text)]">{runTitle(name, indices.length, t)}</span>
+                <DurationPill ms={totalMs} />
+                <StatusGlyph status="done" />
+                <ChevronRight size={12} className={`flex-shrink-0 opacity-40 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true" />
+            </button>
+            {open && (
+                <div className="ml-4 flex flex-col">
+                    {indices.map(i => <ActivityRow key={i} row={rows[i]} entry={entries[i]} result={results[i]} t={t} />)}
+                </div>
+            )}
+        </div>
     );
 }
 
@@ -147,7 +173,11 @@ interface ToolTileProps {
     failed: boolean;
 }
 
-function ToolTile({ name, failed }: ToolTileProps) {
+/** Steps that wear another step's tile: a crop is image work, like making an image. */
+const TILE_OF: Record<string, string> = { crop_image: 'generate_image' };
+
+function ToolTile({ name: tool, failed }: ToolTileProps) {
+    const name = tool && Object.hasOwn(TILE_OF, tool) ? TILE_OF[tool] : tool;
     const integrationId = resolveIntegrationFromTool(name);
     const style = {
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,

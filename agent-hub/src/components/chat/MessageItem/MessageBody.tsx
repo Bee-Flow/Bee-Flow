@@ -9,8 +9,11 @@ import BrowserLivePreview from './BrowserLivePreview';
 import CalendarDraftCard from './CalendarDraftCard';
 import ContactsDraftCard from './ContactsDraftCard';
 import EmailDraftCard from './EmailDraftCard';
-import { GeneratedImages, GeneratedAudio, GeneratedVideos, GeneratedFiles } from './GeneratedMedia';
+import { GeneratedImages, GeneratedAudio, GeneratedVideos } from './GeneratedMedia';
+import { GeneratedFiles } from './GeneratedFiles';
 import HowIGotThisAnswer from './HowIGotThisAnswer';
+import ImagesUsedRow from './ImagesUsedRow';
+import { splitImagesUsedInFiles } from './imagesUsedInFiles';
 import BasedOnLine from '../sources/BasedOnLine';
 import { AnswerChips, ChatActivity, ToolConfirmCard } from './jsChildren';
 import type { ToolDecisionHandler } from './ToolConfirmCard';
@@ -131,21 +134,29 @@ export function AssistantAttachments({ msg }: { msg: ChatMessage }) {
     );
 }
 
-/** Media a turn produced, after its text. */
+/**
+ * Media a turn produced, after its text. Images the turn put into a deck or a document it built are material:
+ * the file card comes first and those images follow it, folded under "Images used" (imagesUsedInFiles.ts).
+ */
 export function GeneratedMediaBlock({ msg, setLightboxImage }: { msg: ChatMessage; setLightboxImage: (img: unknown) => void }) {
     const hasAudio = !!(msg.audioFiles && msg.audioFiles.length > 0);
+    const { shown, used } = hasAudio ? { shown: [], used: [] } : splitImagesUsedInFiles(msg);
+    const files = msg.files && msg.files.length > 0 ? <GeneratedFiles msg={msg} /> : null;
+    const filesFirst = used.length > 0;
     return (
         <>
+            {filesFirst && files}
             {/* AI Generated Images — skipped when they are album art for audio */}
             {msg.images && msg.images.length > 0 && !hasAudio && (
-                <GeneratedImages msg={msg} setLightboxImage={setLightboxImage} />
+                <GeneratedImages msg={msg} images={shown} setLightboxImage={setLightboxImage} />
             )}
             {/* AI Generated Audio — Premium Player with Album Art */}
             {hasAudio && <GeneratedAudio msg={msg} />}
             {/* AI Generated Videos — Modern Player */}
             {msg.videoFiles && msg.videoFiles.length > 0 && <GeneratedVideos msg={msg} />}
             {/* Files a tool built — a deck to open in Nextcloud Office or download */}
-            {msg.files && msg.files.length > 0 && <GeneratedFiles msg={msg} />}
+            {!filesFirst && files}
+            <ImagesUsedRow images={used} setLightboxImage={setLightboxImage} />
             {/* A template being filled in with the user: the form, then the download */}
             <TemplateFillCard toolResults={msg.toolResults} toolHistory={msg.toolHistory} />
             {/* Asked for an image with the image limit used up: when images are possible again */}

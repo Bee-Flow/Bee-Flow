@@ -120,7 +120,7 @@ describe('describeChatTool', () => {
     });
     it('shows image filenames in live and reloaded steps without surfacing asset references', () => {
         const crop = entry('crop_image', { args: { image: 'asset:img_abcd' } });
-        expect(describeChatTool(crop)).toMatchObject({ title: 'Crop Image', detail: '' });
+        expect(describeChatTool(crop)).toMatchObject({ title: 'Cropped an image', detail: '' });
         expect(describeChatTool(crop, { result: { filename: 'cosmic-horse-cropped.webp' } }).detail).toBe('cosmic-horse-cropped.webp');
         expect(describeChatTool({ ...crop, filename: 'cosmic-horse-cropped.webp' }).detail).toBe('cosmic-horse-cropped.webp');
         const view = entry('view_image', { args: { name: 'asset:img_abcd' }, filename: 'cosmic-horse.png' });
