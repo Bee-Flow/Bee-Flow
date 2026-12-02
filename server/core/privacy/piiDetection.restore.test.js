@@ -130,3 +130,20 @@ test('restoreTokensInRichText leaves non-token brackets / markdown links untouch
     assert.strictEqual(restoreTokensInRichText('[exhibit] 3', map), '[exhibit] 3');
     assert.strictEqual(restoreTokensInRichText('[click here](http://x.nl)', map), '[click here](http://x.nl)');
 });
+
+// ── A name that took its preposition along ──────────────────────────────────
+// The detected span was "van Jan Voorbeeld"; the model, seeing only the token,
+// writes "van [person_1]".
+
+test('a name particle the text already has in front of the token is written once', () => {
+    const map = { '[person_1]': 'van Jan Voorbeeld', '[person_2]': 'Jan Voorbeeld', '[person_3]': 'De Boer' };
+    assert.strictEqual(restoreTokens('het boek van [person_1] niet vinden', map), 'het boek van Jan Voorbeeld niet vinden');
+    assert.strictEqual(restoreTokens('Van [person_1] is niets bekend', map), 'Van Jan Voorbeeld is niets bekend');
+    assert.strictEqual(restoreTokens('*De Gouden Bij* van [person1].', map), '*De Gouden Bij* van Jan Voorbeeld.', 'a drifted token too');
+    assert.strictEqual(restoreTokens('geschreven door [person_1]', map), 'geschreven door van Jan Voorbeeld', 'no particle in front: the value as it is');
+    assert.strictEqual(restoreTokens('van [person_2]', map), 'van Jan Voorbeeld', 'a value without a particle is untouched');
+    assert.strictEqual(restoreTokens('Ivan [person_1]', map), 'Ivan van Jan Voorbeeld', 'the end of another word is not the particle');
+    assert.strictEqual(restoreTokens('het boek van [person_4]', { '[person_4]': 'Van Dijk' }), 'het boek van Van Dijk', 'a surname keeps its own particle');
+    assert.strictEqual(restoreTokens('de [person_3] en van [person_5]', { ...map, '[person_5]': 'van dijk' }), 'de De Boer en van van dijk', 'one word behind the particle: not taken for a preposition');
+    assert.strictEqual(restoreTokensInRichText('<p>van [person_1]</p>', map), '<p>van Jan Voorbeeld</p>');
+});

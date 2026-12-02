@@ -97,7 +97,7 @@ async function downloadSheetDocument(doc, args, ctx, deps = {}) {
             kind: 'spreadsheet', name: file.filename, mimeType: file.contentType, size: file.buffer.length,
             url: downloadUrl, documentId: doc.id, source: 'document_download',
         },
-        message: `Reply with the download link [${file.filename}](${downloadUrl}).`,
+        message: `A chat shows the file as a card with Open and Download, so write no link there; elsewhere the download link is [${file.filename}](${downloadUrl}).`,
     };
 }
 

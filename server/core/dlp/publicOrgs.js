@@ -69,6 +69,30 @@ const PUBLIC_ORGANISATIONS = [
     'ANWB', 'Rijkswaterstaat', 'Belastingdienst', 'UWV', 'SVB', 'KvK',
     'Kamer van Koophandel', 'RDW', 'CBS', 'RIVM', 'DUO', 'Kadaster',
 
+    // Countries and unions of countries, when the detector reads one as an
+    // organisation ("the prime minister of the Netherlands"): a question about
+    // public affairs must reach the model with its subject in it.
+    'Nederland', 'Netherlands', 'The Netherlands', 'Holland', 'België', 'Belgium', 'Luxemburg', 'Luxembourg',
+    'Duitsland', 'Germany', 'Frankrijk', 'France', 'Verenigd Koninkrijk', 'United Kingdom', 'UK', 'Groot-Brittannië', 'Great Britain',
+    'Engeland', 'England', 'Ierland', 'Ireland', 'Spanje', 'Spain', 'Portugal', 'Italië', 'Italy', 'Oostenrijk', 'Austria',
+    'Zwitserland', 'Switzerland', 'Denemarken', 'Denmark', 'Zweden', 'Sweden', 'Noorwegen', 'Norway', 'Finland', 'IJsland', 'Iceland',
+    'Polen', 'Poland', 'Tsjechië', 'Czechia', 'Hongarije', 'Hungary', 'Roemenië', 'Romania', 'Bulgarije', 'Bulgaria',
+    'Griekenland', 'Greece', 'Turkije', 'Turkey', 'Oekraïne', 'Ukraine', 'Rusland', 'Russia',
+    'Verenigde Staten', 'United States', 'USA', 'VS', 'Amerika', 'America', 'Canada', 'Mexico', 'Brazilië', 'Brazil', 'Argentinië', 'Argentina',
+    'China', 'Japan', 'India', 'Zuid-Korea', 'South Korea', 'Indonesië', 'Indonesia', 'Australië', 'Australia', 'Nieuw-Zeeland', 'New Zealand',
+    'Israël', 'Israel', 'Egypte', 'Egypt', 'Marokko', 'Morocco', 'Zuid-Afrika', 'South Africa', 'Suriname', 'Curaçao', 'Aruba',
+    'Europese Unie', 'European Union', 'EU', 'Europa', 'Europe', 'Verenigde Naties', 'United Nations', 'VN', 'UN', 'NAVO', 'NATO',
+
+    // Government and parliament, as named in the news
+    'Rijksoverheid', 'Kabinet', 'Tweede Kamer', 'Eerste Kamer', 'Staten-Generaal', 'Raad van State', 'Algemene Rekenkamer',
+    'Europese Commissie', 'European Commission', 'Europees Parlement', 'European Parliament', 'Europese Raad', 'European Council',
+    'Autoriteit Persoonsgegevens', 'AFM', 'DNB', 'De Nederlandsche Bank', 'ECB', 'Europese Centrale Bank', 'European Central Bank',
+    'Politie', 'Openbaar Ministerie', 'Hoge Raad', 'Planbureau voor de Leefomgeving', 'CPB', 'KNMI',
+
+    // News media a current-affairs answer cites
+    'NOS', 'NU.nl', 'RTL', 'RTL Nieuws', 'NRC', 'de Volkskrant', 'Volkskrant', 'De Telegraaf', 'Telegraaf', 'Trouw', 'AD', 'Algemeen Dagblad',
+    'Het Financieele Dagblad', 'FD', 'ANP', 'BBC', 'CNN', 'Reuters', 'Bloomberg', 'The Guardian', 'The New York Times', 'Financial Times',
+
     // Global consumer brands that turn up as examples
     'Coca-Cola', 'Pepsi', 'Nestlé', 'McDonald\'s', 'Starbucks', 'IKEA',
     'Nike', 'Adidas', 'Puma', 'BMW', 'Mercedes-Benz', 'Volkswagen', 'Audi',

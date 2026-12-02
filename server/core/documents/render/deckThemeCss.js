@@ -83,6 +83,7 @@ function deckThemeCss(theme) {
         variant: t.variant === 'accent' || t.variant === 'dark' ? t.variant : null,
         template: t.template && typeof t.template === 'object' && t.template.cover && t.template.content ? t.template : null,
         titleInset: Math.min(Math.max(Number(t.titleInset) || 0, 0), 0.5),
+        bodyInset: Math.min(Math.max(Number(t.bodyInset) || 0, 0), 0.45),
         glass: !!t.glass,
         brandName: String(t.brandName || '').slice(0, 80),
         footerText: String(t.footerText || '').slice(0, 200),
@@ -210,7 +211,7 @@ ${tableCss}
   /* A template deck: its pictures under every slide, its overlays (a logo) in place. */
   .slide, .cover { background-image: url("${t.template.content.image}"); background-size: 100% 100%; background-repeat: no-repeat; }
   .cover { background-image: url("${t.template.cover.image || t.template.content.image}"); }
-  .band { background: transparent; padding: 10mm 14mm 2mm ${t.titleInset ? `max(14mm, ${(t.titleInset * 100 + 2).toFixed(1)}%)` : '14mm'}; }
+  .band { background: transparent; padding: 10mm 14mm 2mm ${t.titleInset ? `max(14mm, ${(t.titleInset * 100 + 2).toFixed(1)}%)` : '14mm'};${t.bodyInset ? ` min-height: ${(t.bodyInset * 206).toFixed(1)}mm; box-sizing: border-box;` : ''} }
   .band-title::after { display: none; }
   .brand { display: none; }
   .deck-overlay { position: absolute; object-fit: contain; }
@@ -252,6 +253,12 @@ function deckPageCss(theme) {
   .deck-chart { height: 100mm; }
   .deck-image { max-height: 110mm; }
   .slide-body { padding-bottom: 12mm; }
+  /* A slide of words only: the size its amount of text leaves room for (deckHtml textSizeOf). */
+  .deck-text-large { font-size: 20pt; line-height: 1.4; }
+  .deck-text-large li { margin-bottom: 6pt; }
+  .deck-text-medium { font-size: 15pt; line-height: 1.45; }
+  .deck-text-medium li { margin-bottom: 5pt; }
+  ${t.bodyInset ? `.band { min-height: ${(t.bodyInset * h).toFixed(1)}mm; }` : ''}
   .deck-footer { position: absolute; left: 14mm; right: auto; bottom: 4mm; max-width: 200mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .deck-logo { position: absolute; ${t.logoPlacement === 'corner' ? corner : 'left: 14mm; bottom: 3.5mm;'} height: 7mm; width: auto; }
   .deck-number { position: absolute; right: 14mm; bottom: 4mm; font-size: 8pt; color: var(--deck-muted); }

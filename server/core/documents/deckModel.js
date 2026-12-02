@@ -145,7 +145,7 @@ const SLIDE_INPUT_SCHEMA = Object.freeze({
 const DECK_INPUT_PROPERTIES = Object.freeze({
     title: { type: 'string', description: 'The deck title — the cover slide.' },
     subtitle: { type: 'string', description: 'Optional cover subtitle (audience, date, author).' },
-    slides: { type: 'array', items: SLIDE_INPUT_SCHEMA, description: 'The slides in order. Prefer 3–6 bullets per slide and add speaker notes.' },
+    slides: { type: 'array', items: SLIDE_INPUT_SCHEMA, description: 'The slides AFTER the cover, in order (the cover is made from title and subtitle: no title slide here). Prefer 3–6 bullets per slide and add speaker notes.' },
     markdown: { type: 'string', description: 'Instead of `slides`: a markdown outline — "# " title once, "## " per slide, "- " bullets (two-space indent = sub-point), "> " quote, a "|" table, "![alt](url)" image, "### " sub-headings (two = columns, three to six = cards; "### Title {icon: shield}" gives a card an icon, an image line inside the block its picture), "<!-- notes: … -->" speaker notes. Visuals: a ```chart block ("type: bar", "labels: Q1, Q2", "Omzet: 10, 20"), "<!-- chart: bar -->" above a table, a ```stats block ("€ 1,2M | Omzet | +12%" per line), "<!-- layout: timeline -->" for steps, "<!-- style: accent -->" for an emphasis slide.' },
 });
 

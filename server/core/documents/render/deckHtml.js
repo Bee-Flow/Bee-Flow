@@ -165,9 +165,30 @@ function deckSlideBodyHtml(s, theme = null) {
     // Only inline bytes survive: the sanitiser blanks every remote src, and
     // the deck model has already refused http(s) references.
     if (s.image && s.image.dataUrl) parts.push(`<img class="deck-image" src="${s.image.dataUrl}" alt="${escapeHtml(s.image.alt || '')}">`);
+    // A slide of words only is set in the size its amount of text leaves room for, as PowerPoint does.
+    const size = !parts.length && !(s.layout === 'quote' && s.quote) ? textSizeOf(s) : '';
     if (body) parts.push(body);
     if (s.layout !== 'quote' || !s.quote) parts.push(bullets(s.bullets));
-    return parts.join('');
+    return size ? `<div class="deck-text deck-text-${size}">${parts.join('')}</div>` : parts.join('');
+}
+
+/**
+ * How large a slide of words only is set: 'large' for the few points a slide should carry, 'medium' for a fuller
+ * one, '' (the document size) for a slide that is really a page of text. The same slide in the .pptx starts at 20pt
+ * and shrinks to fit; three short lines in the document size left the slide all but empty.
+ * @param {{ body?: string | null, bullets?: { text: string }[] }} s
+ * @returns {'large' | 'medium' | ''}
+ */
+function textSizeOf(s) {
+    const bullets = Array.isArray(s.bullets) ? s.bullets : [];
+    const body = String(s.body || '');
+    const chars = body.length + bullets.reduce((n, b) => n + String(b.text || '').length, 0);
+    const lines = bullets.length + Math.ceil(body.length / 90);
+    if (!chars) return '';
+    // The bounds keep the worst case (every line wrapping) inside the 16:9 page, which clips.
+    if (lines <= 6 && chars <= 330) return 'large';
+    if (lines <= 8 && chars <= 520) return 'medium';
+    return '';
 }
 
 /**

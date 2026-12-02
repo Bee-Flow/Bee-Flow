@@ -2,8 +2,8 @@ import {
     Cpu, Wrench, Brain, BookOpen, FileText, Layers, Sparkles, Shield, Loader, History, ListTree,
     type LucideIcon,
 } from 'lucide-react';
-import React from 'react';
-import { visibleToolHistory } from './chatToolCallDisplay';
+import React, { useEffect, useState } from 'react';
+import { plainStepTitle, visibleToolHistory } from './chatToolCallDisplay';
 import type { SkillSummary } from '@/hooks/useChatEngine/types';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateParams } from '@/hooks/useTranslation';
@@ -53,6 +53,31 @@ function skillAwareLabel(t: (key: string | undefined, fallbackOrParams?: string 
         : match.name;
 }
 
+/** After how many seconds on the same line it says more than "Thinking…". */
+const WAIT_LONGER_S = 8;
+const WAIT_LONG_S = 30;
+
+/**
+ * The line while nothing else can be named. It starts short and, when the wait goes on, says in plain words that the
+ * work is still going and why it can take a while, so a long answer or a file being written never looks stuck.
+ */
+function WaitingLabel({ afterSteps }: { afterSteps: boolean }) {
+    const { t } = useTranslation();
+    const [waited, setWaited] = useState(0);
+    useEffect(() => {
+        const started = Date.now();
+        const timer = setInterval(() => setWaited(Math.floor((Date.now() - started) / 1000)), 1000);
+        return () => clearInterval(timer);
+    }, []);
+    if (waited >= WAIT_LONG_S) return <>{t('chat.activity.taking_long', 'This takes longer than usual. Bee is still working; you can wait, or stop and ask for less at once.')}</>;
+    if (waited >= WAIT_LONGER_S) {
+        return <>{afterSteps
+            ? t('chat.activity.writing_long', 'Writing the answer. A long answer or a file takes a little longer.')
+            : t('chat.activity.thinking_long', 'Still working on it. A long answer or a file takes a little longer.')}</>;
+    }
+    return <>{afterSteps ? t('chat.activity.writing', 'Writing the answer…') : t('chat.activity.thinking', 'Thinking…')}</>;
+}
+
 /**
  * The "what is the AI doing right now" line shown while a message is
  * streaming but no content has arrived yet.
@@ -100,7 +125,7 @@ export function ActivityIndicator({ msg, sessionSkills = [] }: ActivityIndicator
         : null;
 
     let icon: React.JSX.Element | null = null;
-    let label: string;
+    let label: React.ReactNode;
     let key: string;
     let dim = false;
 
@@ -108,7 +133,7 @@ export function ActivityIndicator({ msg, sessionSkills = [] }: ActivityIndicator
         const runningEntry = (msg.toolHistory || []).find(
             e => e.status === 'running' && e.name === runningTool.name
         );
-        label = skillAwareLabel(t, runningEntry, sessionSkills) || getToolLabel(runningTool.name);
+        label = skillAwareLabel(t, runningEntry, sessionSkills) || plainStepTitle(runningTool.name, t, true) || getToolLabel(runningTool.name);
         const catalogId = toolNameToCatalogId(runningTool.name);
         const defaultEmoji = getToolIcon(runningTool.name);
         icon = <AppEmoji id={catalogId} default={defaultEmoji} className="text-xs" />;
@@ -128,7 +153,7 @@ export function ActivityIndicator({ msg, sessionSkills = [] }: ActivityIndicator
         );
         key = `phase:${phase.stage}`;
     } else if (lastDoneTool) {
-        label = skillAwareLabel(t, lastDoneTool, sessionSkills) || getToolLabel(lastDoneTool.name);
+        label = skillAwareLabel(t, lastDoneTool, sessionSkills) || plainStepTitle(lastDoneTool.name, t) || getToolLabel(lastDoneTool.name);
         const catalogId = toolNameToCatalogId(lastDoneTool.name);
         const defaultEmoji = getToolIcon(lastDoneTool.name);
         icon = (
@@ -140,10 +165,11 @@ export function ActivityIndicator({ msg, sessionSkills = [] }: ActivityIndicator
         dim = true;
         key = `done:${lastDoneTool.name}:${lastDoneTool.endTime || ''}`;
     } else {
-        const tkey = 'chat.activity.thinking';
-        const translated = t(tkey);
-        label = translated === tkey ? 'Thinking…' : translated;
-        key = 'fallback';
+        // Between steps there is no event to name: the line says what Bee is doing by where the turn is (before any
+        // step: thinking; after one: writing), and says so in plain words when that takes long.
+        const afterSteps = (msg.toolHistory || []).some((entry) => entry.status === 'done' && entry.name !== 'sequentialthinking');
+        label = <WaitingLabel afterSteps={afterSteps} />;
+        key = afterSteps ? 'fallback:writing' : 'fallback';
     }
 
     return (

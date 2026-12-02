@@ -171,6 +171,21 @@ function templateTitleInset(template) {
     return Math.min(inset, 0.5);
 }
 
+/**
+ * How far down a content slide's body must start so it clears those same
+ * overlays: the lowest edge of every overlay in the title strip, as a fraction
+ * of the slide height. A logo with a line of text under it reaches below the
+ * title: a body that starts at the usual height is written across it.
+ */
+function templateBodyInset(template) {
+    if (!template) return 0;
+    let inset = 0;
+    for (const o of template.content.overlays) {
+        if (o.y < 0.28 && o.x < 0.5) inset = Math.max(inset, o.y + o.h);
+    }
+    return Math.min(inset, 0.45);
+}
+
 const { normHex, luminance, contrastRatio, isDark, mix, rotateHue, SAFE_DARK, SAFE_LIGHT, readableOn, oklch, snapToBand } = require('./deckColour');
 
 /**
@@ -433,6 +448,7 @@ function resolveDeckTheme(base, deck = null, overrides = null) {
         brandOnSlides: template ? false : d.brandOnSlides,
         template,
         titleInset: templateTitleInset(template),
+        bodyInset: templateBodyInset(template),
         // Cards on a picture are frosted (translucent), not flat patches.
         glass: !!template,
         brandName: enabled ? String(style.companyName || '') : '',
@@ -519,6 +535,7 @@ module.exports = {
     normaliseDeckOverrides,
     normaliseTemplate,
     templateTitleInset,
+    templateBodyInset,
     resolveDeckTheme,
     slideVariant,
     chartColorsFor,
