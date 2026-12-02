@@ -76,11 +76,18 @@ async function ownerApp(draftWrap: Draft, deps: MailImportDeps, tool: string): P
     return { app };
 }
 
+/** A sheet given as digits only ("2") is a position; the tool schema has one type per field, so it comes as text. */
+function sheetOf(value: unknown): unknown {
+    if (typeof value !== 'string') return value;
+    const text = value.trim();
+    return text.length > 0 && text.length <= 3 && [...text].every((c) => c >= '0' && c <= '9') ? Number(text) : value;
+}
+
 /** The import settings the call gives, as the connector stores them (absent keys stay absent). */
 function importFromArgs(args: Obj): FileImportConfig {
     const out: Obj = { tableId: args.tableId };
     for (const k of ['fileTypes', 'nameContains', 'sheet', 'headerRow', 'columns', 'fileNameField']) {
-        if (args[k] !== undefined && args[k] !== null) out[k] = args[k];
+        if (args[k] !== undefined && args[k] !== null) out[k] = k === 'sheet' ? sheetOf(args[k]) : args[k];
     }
     return out as FileImportConfig;
 }

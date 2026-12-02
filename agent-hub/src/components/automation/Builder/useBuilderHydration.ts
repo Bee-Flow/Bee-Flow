@@ -34,7 +34,7 @@ export interface BuilderHydration {
 }
 
 /** The code the server answers on the steps Cowork made for one of its tasks. */
-export const COWORK_OWNED_CODE = 'automation_cowork_owned';
+const COWORK_OWNED_CODE = 'automation_cowork_owned';
 
 /** The task a refusal of Cowork's own steps points at: its id, '' when it names none; null for any other error. */
 export function coworkItemOf(err: unknown): string | null {
