@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # Other endpoints
 
-239 routes, 126 with a request schema. Back to the [endpoint reference](../reference.md).
+241 routes, 128 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -377,6 +377,30 @@ No request schema.
 |-------|------|:--------:|-------|
 | `startDate` | string |  |  |
 | `endDate` | string |  |  |
+
+## `api/file-previews`
+
+### `GET /api/file-previews`
+
+**Access:** Signed-in user
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `file` | string | yes | min length 1; max length 1024 |
+| `part` | one of `"pdf"`, `"map"` | yes |  |
+
+### `POST /api/file-previews/restore`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `file` | string | yes | min length 1; max length 1024 |
+| `conversationId` | string | yes | min length 1; max length 200 |
 
 ## `api/gmeet-notes-settings`
 

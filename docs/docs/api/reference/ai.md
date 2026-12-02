@@ -82,6 +82,7 @@ No request schema.
 | `notebookspaceAvailable` | boolean or null |  |  |
 | `projectId` | string or null |  |  |
 | `sidePanelDocument` | any |  |  |
+| `fileSelection` | object or null |  |  |
 | `systemPrompt` | string or null |  |  |
 | `activeSkillIds` | array of any or null |  |  |
 | `activatedSessionSkillIds` | array of any or null |  |  |

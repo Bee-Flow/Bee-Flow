@@ -56,6 +56,7 @@ const UNSET = /** @type {never} */ (/** @type {unknown} */ (undefined));
  *   webpagePlanExecution?: unknown,
  *   createImage?: boolean | null,
  *   browseWebEnabled?: boolean | null,
+ *   fileSelection?: import('../../../usecases/ai/directChat/fileSelection.mts').FileSelectionInput | null,
  *   incognito?: boolean }} TurnInput
  */
 
@@ -68,7 +69,7 @@ function createTurnState({
     disabledMedia, webSearchEnabled, notebookspaceContent, notebookspaceSelection, notebookspaceAvailable,
     sidePanelWebpage, sidePanelDocument, projectId, timezone, requestSystemPrompt, activeSkillIds, requestReasoningEffort,
     requestSessionSkills, requestActivatedSessionSkillIds, requestedKbIds, webpagePlanExecution, incognito = false,
-    createImage = null, browseWebEnabled,
+    createImage = null, browseWebEnabled, fileSelection = null,
 }) {
     return {
         // ── The request and its SSE side channel ──────────────────────
@@ -76,7 +77,7 @@ function createTurnState({
         message, conversationId, modelTier, history, attachments, imageGenSettings, nanoBananaSettings,
         disabledMedia, webSearchEnabled, notebookspaceContent, notebookspaceSelection, notebookspaceAvailable,
         sidePanelWebpage, sidePanelDocument, projectId, timezone, requestSystemPrompt, activeSkillIds, requestReasoningEffort,
-        requestSessionSkills, requestActivatedSessionSkillIds, requestedKbIds, webpagePlanExecution, createImage, browseWebEnabled,
+        requestSessionSkills, requestActivatedSessionSkillIds, requestedKbIds, webpagePlanExecution, createImage, browseWebEnabled, fileSelection,
         // Incognito (core/conversation/incognito.mts): no conversation row is
         // ever created, so `convId` stays null for the whole turn.
         incognito,
@@ -170,6 +171,8 @@ function createTurnState({
         convId: conversationId,
         persistedAttachments: /** @type {AttachmentIntake['persistedAttachments']} */ (UNSET),
         _turnAttachmentSummaries: /** @type {AttachmentIntake['_turnAttachmentSummaries']} */ (UNSET),
+        // What the stored user message keeps of a selection in the file panel (./turnPhases.js noteFileSelection).
+        fileSelectionRow: /** @type {import('../../../usecases/ai/directChat/fileSelection.mts').StoredFileSelection | null} */ (null),
 
         // ── runInputGates ─────────────────────────────────────────────
         userOrgId: /** @type {InputGates['userOrgId']} */ (UNSET),
