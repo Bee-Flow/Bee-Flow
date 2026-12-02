@@ -543,7 +543,7 @@ app.use('/api/studio-apps', requireModule('apps'), requireAppsUse, require('./ro
 app.use('/api/studio-apps', requireModule('apps'), requireAppsUse, requireTraining('apps'), require('./routes/studioApps'));
 app.use('/api/studio-apps', requireModule('apps'), requireAppsUse, require('./routes/studioAppsRun'));
 app.use('/api/studio-apps', requireModule('apps'), requireAppsUse, require('./routes/studioAppData'));
-app.use('/api/studio-apps', requireModule('apps'), requireAppsUse, require('./routes/studioAppConnectors'));
+app.use('/api/studio-apps', requireModule('apps'), requireAppsUse, require('./routes/studioAppConnectors'), require('./routes/studioAppMailImport.mts').studioAppMailImportRouter);
 app.use('/api/studio-apps', requireModule('apps'), requireAppsUse, require('./routes/studioAppFiles'), require('./routes/studioAppAssets.mts').studioAppAssetsRouter);
 // LARGE datasets (multi-GB genome files): multipart upload + status, on
 // /:id/large-datasets. Not /:id/datasets: that is studioAppData's BI datasets

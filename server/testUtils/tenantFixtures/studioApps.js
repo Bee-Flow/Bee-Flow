@@ -158,7 +158,7 @@ const FIXTURES = [
             .use(require('../../routes/studioApps'))
             .use(require('../../routes/studioAppsRun'))
             .use(require('../../routes/studioAppData'))
-            .use(require('../../routes/studioAppConnectors'))
+            .use(require('../../routes/studioAppConnectors'), require('../../routes/studioAppMailImport.mts').studioAppMailImportRouter)
             .use(require('../../routes/studioAppFiles'), require('../../routes/studioAppAssets.mts').studioAppAssetsRouter)
             .use(require('../../routes/studioAppDatasets'))
             .use(require('../../routes/studioAppBrowse'), require('../../routes/studioAppDocuments')),
@@ -178,7 +178,8 @@ const FIXTURES = [
             'POST /api/studio-apps/:id/actions/:actionId/step', 'POST /api/studio-apps/:id/actions/:actionId/step/stream',
             'POST /api/studio-apps/:id/ai/chat', 'POST /api/studio-apps/:id/check',
             'POST /api/studio-apps/:id/data/attachments', 'POST /api/studio-apps/:id/data/attachments/materialize',
-            'POST /api/studio-apps/:id/data/batch', 'POST /api/studio-apps/:id/data/connectors/:connectorId/inspect',
+            'POST /api/studio-apps/:id/data/batch', 'POST /api/studio-apps/:id/data/connectors/:connectorId/import-preview',
+            'POST /api/studio-apps/:id/data/connectors/:connectorId/inspect',
             'POST /api/studio-apps/:id/data/connectors/:connectorId/run',
             'POST /api/studio-apps/:id/data/connectors/:connectorId/sync',
             'POST /api/studio-apps/:id/data/connectors/:connectorId/verify', 'POST /api/studio-apps/:id/documents/compare',
