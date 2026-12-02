@@ -252,6 +252,9 @@ describe('looking into and changing a file the person gave the chat', () => {
         expect(row('view_file_pages', { file: { name: 'Offer.pdf' }, pages: '2', region: { page: 2, x: 0, y: 0, w: 1, h: 1 } }).title).toBe('Looked closer at page 2 of Offer.pdf');
         expect(row('view_file_pages', { file: { name: 'Offer.pdf' }, pages: '1-2' }, { status: 'running' }, { streaming: true }).title).toBe('Looking at pages 1–2 of Offer.pdf');
         expect(row('extract_file_images', { file: { name: 'Offer.pdf' } })).toMatchObject({ title: 'Took the pictures out of Offer.pdf', detail: '' });
+        expect(row('show_file', { file: { name: 'Deck.pptx', version: 2 } })).toMatchObject({ title: 'Opened Deck.pptx beside the chat', detail: '' });
+        expect(row('show_file', { file: { name: 'Deck.pptx' } }, { status: 'running' }, { streaming: true }).title).toBe('Opening Deck.pptx beside the chat');
+        expect(row('show_file', {}).title).toBe('Opened the file beside the chat');
         for (const view of ['overview', 'outline', 'slides', 'layout', 'cells', 'styles', 'metadata']) {
             expect(row('office_inspect', { file: { name: 'a.docx' }, view }).title).toMatch(/a\.docx$/);
         }

@@ -19,6 +19,8 @@ module.exports = {
     "chat_file_steps.closer_doing": "Looking closer at page {page} of {name}",
     "chat_file_steps.images_done": "Took the pictures out of {name}",
     "chat_file_steps.images_doing": "Taking the pictures out of {name}",
+    "chat_file_steps.show_done": "Opened {name} beside the chat",
+    "chat_file_steps.show_doing": "Opening {name} beside the chat",
     "chat_file_steps.inspect_overview_done": "Looked at the structure of {name}",
     "chat_file_steps.inspect_overview_doing": "Looking at the structure of {name}",
     "chat_file_steps.inspect_outline_done": "Read the outline of {name}",
