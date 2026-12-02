@@ -19,6 +19,10 @@
         "key": "studio_apps_tab.act_move_section",
         "en": "Moved a section"
     },
+    "app_preview_mailbox_import": {
+        "key": "studio_mail_import.act_preview_mailbox_import",
+        "en": "Previewed a mail file import"
+    },
     "app_remove_dataset": {
         "key": "studio_apps_tab.act_remove_dataset",
         "en": "Removed a dataset"
@@ -46,6 +50,10 @@
     "app_save_test": {
         "key": "studio_apps_tab.act_save_test",
         "en": "Saved a test"
+    },
+    "app_set_mailbox_import": {
+        "key": "studio_mail_import.act_set_mailbox_import",
+        "en": "Set up a mail file import"
     },
     "app_set_record_trigger": {
         "key": "studio_apps_h4.act_set_record_trigger",

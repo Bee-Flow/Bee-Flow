@@ -104,9 +104,9 @@ function failureState(claim, err) {
  * What a finished run reports. The optional parts appear only when they say something.
  * @param {{ inserted: number, updated: number, skipped: number, rowCount: number, purged: number, hook: unknown,
  *   watermark: string | null, nextRunAt: string, reason: string, durationMs: number,
- *   childResults: Array<{ tableId: unknown, table: string, inserted: number, updated: number }>, partial: unknown }} run
+ *   childResults: Array<{ tableId: unknown, table: string, inserted: number, updated: number }>, partial: unknown, fileImport?: unknown }} run
  */
-function syncSummary({ inserted, updated, skipped, rowCount, purged, hook, watermark, nextRunAt, reason, durationMs, childResults, partial }) {
+function syncSummary({ inserted, updated, skipped, rowCount, purged, hook, watermark, nextRunAt, reason, durationMs, childResults, partial, fileImport }) {
     return {
         inserted, updated, skipped, rows: rowCount, rowsWritten: inserted + updated,
         ...(purged ? { purged } : {}),
@@ -115,6 +115,8 @@ function syncSummary({ inserted, updated, skipped, rowCount, purged, hook, water
         durationMs,
         ...(childResults.length ? { children: childResults } : {}),
         ...(partial ? { partial: true } : {}),
+        // A mailbox that imports its attached spreadsheets (mailboxFileImportRun.mts).
+        ...(fileImport ? { fileImport } : {}),
     };
 }
 
