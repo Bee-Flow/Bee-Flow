@@ -103,6 +103,7 @@ function deckTheme(theme) {
         // A template deck's pictures (already validated by the theme model).
         template: t.template && typeof t.template === 'object' && t.template.cover && t.template.content ? t.template : null,
         titleInset: Math.min(Math.max(Number(t.titleInset) || 0, 0), 0.5),
+        bodyInset: Math.min(Math.max(Number(t.bodyInset) || 0, 0), 0.45),
         glass: !!t.glass,
         brandName: String(t.brandName || '').slice(0, 80),
         tagline: String(t.tagline || '').slice(0, 120),
@@ -155,9 +156,10 @@ function logoBox(th, x, y, maxW, maxH, opts) {
     return fitBox(th.logoAspect, x, y, maxW, maxH, opts);
 }
 
-/** Where the body of a content slide starts: under the band, or under a rule/plain title. */
+/** Where the body of a content slide starts: under the band, or under a rule/plain title, and below a template's corner logo. */
 function bodyTop(th) {
-    return th.titleStyle === 'band' ? 1.1 : 1.35;
+    const top = th.titleStyle === 'band' ? 1.1 : 1.35;
+    return th.bodyInset ? Math.max(top, th.bodyInset * SLIDE_H + 0.12) : top;
 }
 
 function bulletRuns(bullets, th, { fontSize = 20, subSize = 16 } = {}) {
