@@ -5,7 +5,7 @@
  * bytes of the package before and after (tests of core/documents/ooxml/ and of
  * every format module on top of it).
  *
- *   assertPackageDiff(before, after, { touched, added, removed, spans })
+ *   assertPackageDiff(before, after, { touched, added, removed, spans, order })
  *     - the same part names, apart from the declared additions and removals;
  *     - every part not declared touched is byte-identical as stored: compression
  *       method, CRC, sizes and the compressed bytes themselves;
@@ -13,7 +13,9 @@
  *     - every touched or added XML part is well-formed (saxes, through xmlSpans);
  *     - for a part listed in `spans` ({ part: [{ start, end }] }, offsets into the
  *       part's ORIGINAL text, as the splices of the edit used them): everything
- *       outside those spans is unchanged and in order.
+ *       outside those spans is unchanged and in order;
+ *     - unless `order` is false: no touched or added XML part has children out of
+ *       schema order that the part before the edit did not have (./ooxmlOrderCheck.js).
  *   assertOutsideSpansUnchanged(original, changed, spans, label)   that last check alone
  *   packageIssues(buffer) / assertPackageConsistent(buffer, baseline?)
  *     (no issue that the baseline package did not already have) every part has a content type, every Override names a part that exists, every
@@ -30,7 +32,7 @@ const zlib = require('node:zlib');
  * @typedef {{ name: string, method: number, crc32: number, compressedSize: number, uncompressedSize: number,
  *   compressed: Buffer, dir: boolean }} RawEntry
  * @typedef {{ start: number, end: number }} TextSpan
- * @typedef {{ touched?: string[], added?: string[], removed?: string[], spans?: Record<string, TextSpan[]> }} DeclaredChanges
+ * @typedef {{ touched?: string[], added?: string[], removed?: string[], spans?: Record<string, TextSpan[]>, order?: boolean }} DeclaredChanges
  */
 
 const EOCD = 0x06054b50;
@@ -138,7 +140,7 @@ function sameStored(a, b) {
  * @returns {{ before: RawEntry[], after: RawEntry[] }}
  */
 function assertPackageDiff(before, after, declared = {}) {
-    const { touched = [], added = [], removed = [], spans = {} } = declared;
+    const { touched = [], added = [], removed = [], spans = {}, order = true } = declared;
     const a = readZipEntries(before);
     const b = readZipEntries(after);
     const afterByName = new Map(b.map((e) => [e.name, e]));
@@ -152,9 +154,13 @@ function assertPackageDiff(before, after, declared = {}) {
         assert.ok(sameStored(entry, next), `${entry.name} changed but is not declared touched`);
     }
     const { parseXml } = /** @type {typeof import('../core/documents/ooxml/xmlSpans.mts')} */ (require('../core/documents/ooxml/xmlSpans.mts'));
+    const { newOrderIssues } = require('./ooxmlOrderCheck');
     for (const name of [...touched, ...added]) {
         assert.ok(afterByName.has(name), `${name} is declared touched or added but missing`);
-        if (looksXml(name)) parseXml(partText(after, name), { partName: name });
+        if (!looksXml(name)) continue;
+        const text = partText(after, name);
+        parseXml(text, { partName: name });
+        if (order) assert.deepEqual(newOrderIssues(touched.includes(name) ? partText(before, name) : null, text, name), [], `${name}: children out of schema order`);
     }
     for (const [name, list] of Object.entries(spans)) {
         assertOutsideSpansUnchanged(partText(before, name), partText(after, name), list, name);

@@ -10,7 +10,8 @@
  *   pkg.readText(name) / readXml(name)                an XML part's current text / span tree
  *   await pkg.readBytes(name)                         any part's current bytes (inflated under the caps)
  *   pkg.replaceText(name, text) / spliceText(name, splices) / replaceBytes(name, bytes)
- *   pkg.addPart(name, data, { contentType, relationship? })   with its Override and relationship
+ *   pkg.addPart(name, data, { contentType, relationship? })   with its content type (a Default for a
+ *                                                     media extension, else an Override) and relationship
  *   pkg.removePart(name)                              with its Override, its own rels part and every
  *                                                     relationship that targets it
  *   pkg.relationships(source) / addRelationship / removeRelationship   (./rels.mts)
@@ -34,12 +35,12 @@
  */
 import { createHash } from 'node:crypto';
 import {
-    CONTENT_TYPES_PART, contentTypeOf, parseContentTypes, withOverride, withoutOverride, type ContentTypes,
+    CONTENT_TYPES_PART, contentTypeOf, parseContentTypes, withDefault, withOverride, withoutOverride, type ContentTypes,
 } from './contentTypes.mts';
 import { officeError } from './errors.mts';
 import { formatOf, isMainContentType, type FormatInfo } from './format.mts';
 import { officeEditLimits, type OfficePackageCaps } from './limits.mts';
-import { assertPartName, partKey } from './partNames.mts';
+import { assertPartName, extensionOf, partKey } from './partNames.mts';
 import {
     compressionOf, inflateEntry, readPackageZip, type ByteBudget, type Compression, type OpenedZip, type ReadLimits,
     type ZipEntry, type ZipFile,
@@ -228,7 +229,11 @@ export class OoxmlPackage implements RelsHost {
         this.#touch(s, Buffer.from(bytes), null);
     }
 
-    /** A new part with its content type (an Override unless the extension's Default already gives it) and, when asked, a relationship. */
+    /**
+     * A new part with its content type and, when asked, a relationship. The type comes from the extension's
+     * Default when that gives it; a media part (image, audio, video) whose extension has no Default gets one
+     * (added once, so later media of that kind need nothing); anything else gets an Override.
+     */
     addPart(name: string, data: string | Buffer, options: AddPartOptions): { partName: string; relationshipId?: string } {
         assertPartName(name);
         if (this.hasPart(name)) throw officeError('part_exists', name);
@@ -237,10 +242,21 @@ export class OoxmlPackage implements RelsHost {
         const bytes = text !== null ? encodeText(text, 'utf8') : Buffer.from(data as Buffer);
         this.#parts.set(name, { name, entry: null, compression: 'DEFLATE', original: null, current: bytes, text, encoding: 'utf8', status: 'added' });
         this.#order.push(name);
-        if (contentTypeOf(this.contentTypes(), name) !== options.contentType) this.#setOverride(name, options.contentType);
+        this.#typeFor(name, options.contentType);
         if (!options.relationship) return { partName: name };
         const { source, type, id } = options.relationship;
         return { partName: name, relationshipId: this.addRelationship(source, { type, target: name, id }) };
+    }
+
+    #typeFor(name: string, contentType: string): void {
+        const types = this.contentTypes();
+        if (contentTypeOf(types, name) === contentType) return;
+        const ext = extensionOf(name);
+        if (ext && isMediaType(contentType) && !types.defaults.has(ext)) {
+            this.replaceText(CONTENT_TYPES_PART, withDefault(this.readText(CONTENT_TYPES_PART), ext, contentType));
+            return;
+        }
+        this.#setOverride(name, contentType);
     }
 
     #setOverride(name: string, contentType: string): void {
@@ -330,6 +346,10 @@ function detectFormat(pkg: OoxmlPackage): FormatInfo {
     const part = fromRels?.part ?? mainPartFromOverrides(pkg);
     if (!part) throw officeError('not_office', 'no main part');
     return formatOf(part, pkg.contentType(part), fromRels?.strict ?? false);
+}
+
+function isMediaType(contentType: string): boolean {
+    return contentType.startsWith('image/') || contentType.startsWith('audio/') || contentType.startsWith('video/');
 }
 
 /** sha256 (hex) of a package's bytes. */

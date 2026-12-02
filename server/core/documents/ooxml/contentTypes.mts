@@ -5,6 +5,7 @@
  *   parseContentTypes(text)                       the Defaults and Overrides
  *   contentTypeOf(types, partName)                Override first, then the Default of the extension
  *   withOverride(text, partName, contentType)     the text with the part's Override added or changed
+ *   withDefault(text, extension, contentType)     the text with a Default for the extension, added once
  *   withoutOverride(text, partName)               the text without the part's Override
  *
  * Edits are splices: every other byte of the part stays as it was. Part names
@@ -14,8 +15,8 @@
 import { officeError } from './errors.mts';
 import { extensionOf, fromPartUri, partKey, toPartUri } from './partNames.mts';
 import {
-    applySplices, attributeValue, childElements, escapeAttribute, insertChild, parseXml, removeNode, setAttribute,
-    type XmlElement,
+    applySplices, attributeValue, childElements, escapeAttribute, insertAfter, insertChild, parseXml, removeNode,
+    setAttribute, type XmlElement,
 } from './xmlSpans.mts';
 
 export const CONTENT_TYPES_PART = '[Content_Types].xml';
@@ -77,6 +78,21 @@ export function withOverride(text: string, partName: string, contentType: string
     if (existing) return applySplices(source, [setAttribute(source, existing, 'ContentType', contentType)]);
     const xml = `<${childTag(root, 'Override')} PartName="${escapeAttribute(toPartUri(partName))}" ContentType="${escapeAttribute(contentType)}"/>`;
     return applySplices(source, [insertChild(source, root, xml, 'end')]);
+}
+
+/**
+ * The text with a Default for `extension` (no dot) giving `contentType`, added once: unchanged when the
+ * extension already has a Default, whatever its type (a part whose type differs needs an Override).
+ * A new Default goes after the last one, or first in <Types> when there is none.
+ */
+export function withDefault(text: string, extension: string, contentType: string): string {
+    const ext = extension.toLowerCase();
+    const { source, root } = typesRoot(text);
+    const defaults = childElements(root, 'Default');
+    if (defaults.some((el) => (attributeValue(el, 'Extension') ?? '').toLowerCase() === ext)) return source;
+    const xml = `<${childTag(root, 'Default')} Extension="${escapeAttribute(ext)}" ContentType="${escapeAttribute(contentType)}"/>`;
+    const last = defaults.at(-1);
+    return applySplices(source, [last ? insertAfter(last, xml) : insertChild(source, root, xml, 'start')]);
 }
 
 /** The text without the Override for `partName` (unchanged when there is none). */
