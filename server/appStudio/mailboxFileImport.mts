@@ -21,12 +21,14 @@
  *     name matches the field's name or key (case, spaces and punctuation ignored).
  *     A column no field takes is IGNORED and reported; a field no column fills stays empty.
  *     A file where no column matches any field is refused rather than written as empty rows.
- *   - A cell that does not fit its field (text in a number field) is left empty and counted.
+ *   - A cell that does not fit its field (text in a number field, a non-address in an e-mail
+ *     field) is left empty and counted, so one odd cell never refuses the whole file.
  *
  * Text from the file is compared with string operations only, never with a regular expression.
  */
 
 import { createRequire } from 'node:module';
+import { valueShapeProblem } from '../core/dataEngine/fieldFormats.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { readCell } = nodeRequire('../core/dataEngine/sources/spreadsheetFile/cells') as {
@@ -66,7 +68,7 @@ export type FileImportConfig = {
 };
 
 type Obj = Record<string, unknown>;
-export type ImportField = { key: string; name?: string; type?: string; required?: boolean };
+export type ImportField = { key: string; name?: string; type?: string; required?: boolean; format?: string };
 export type ImportTable = { id: string; key: string; name?: string; fields?: ImportField[]; source?: { kind?: string; mode?: string } | null };
 
 const isObject = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -303,8 +305,9 @@ export function mapRows(rows: unknown[][], table: ImportTable, plan: ColumnPlan,
         for (const [key, index] of plan.byField) {
             const raw = cells[index];
             if (raw === null || raw === undefined || raw === '') continue;
-            const value = readCell(raw, { type: textType(fieldsByKey.get(key)?.type) });
-            if (value === null) { unreadableCells += 1; continue; }
+            const field = fieldsByKey.get(key);
+            const value = readCell(raw, { type: textType(field?.type) });
+            if (value === null || (field?.format && valueShapeProblem(field, value, key) !== null)) { unreadableCells += 1; continue; }
             out[key] = value;
         }
         return out;

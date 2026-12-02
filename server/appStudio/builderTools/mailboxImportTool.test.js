@@ -32,8 +32,23 @@ function draft(userId = OWNER, connectors = []) {
     return { appId: app.id, userId, dataModel: { modelVersion: 1, tables: [ORDERS, MESSAGES], roles: [], connectors }, dataModelVersion: 3 };
 }
 
-function deps({ provider = 'outlook', preview, importLog } = {}) {
-    const log = { persisted: [], previews: [] };
+const { detectColumns, proposeTable } = require('../columnTypeDetect.mts');
+
+/** A file sample the way appStudio/mailboxSamples.mts answers it. */
+function sampleOf(header, rows, name = 'Weekly orders') {
+    const columns = detectColumns(header, rows);
+    return {
+        filesFound: 1, file: { name: 'weekly_orders.xlsx', format: 'xlsx', size: 900 }, message: { subject: 'Orders week 12', from: 'Ann', receivedAt: '2026-12-01T09:00:00Z' },
+        sheets: ['Orders'], sheet: 'Orders', headerRow: 1, header, rows, columns, proposal: proposeTable(name, columns),
+    };
+}
+const SAMPLE = sampleOf(['Order nr', 'Datum', 'Bedrag', 'Status'], [
+    ['A-1', '15-01-2026', '€ 12,50', 'open'], ['A-2', '16-01-2026', '€ 1.234,00', 'open'], ['A-3', '17-01-2026', '€ 3', 'paid'],
+    ['A-4', '18-01-2026', '€ 4', 'open'], ['A-5', '19-01-2026', '€ 5', 'paid'], ['A-6', '20-01-2026', '€ 6', 'open'],
+]);
+
+function deps({ provider = 'outlook', preview, importLog, fileSample } = {}) {
+    const log = { persisted: [], previews: [], samples: [] };
     return {
         log,
         getApp: async (id) => (id === app.id ? app : null),
@@ -41,6 +56,7 @@ function deps({ provider = 'outlook', preview, importLog } = {}) {
         providerOfOwner: async (userId) => { assert.equal(userId, OWNER); return provider; },
         preview: preview || (async (a, model, connector) => { log.previews.push({ a, model, connector }); return { wouldImport: 1, files: [{ file: 'o.xlsx', rows: [{ article: 'A' }] }] }; }),
         importLog: importLog || (async () => []),
+        fileSample: fileSample || (async (a, connector, settings) => { log.samples.push({ a, connector, settings }); return SAMPLE; }),
         persist: async (draftWrap, next, rebase) => { log.persisted.push({ next, rebase }); draftWrap.dataModelVersion = 4; return { ok: true }; },
     };
 }
@@ -141,4 +157,62 @@ test('the preview carries the newest import log entries of the connector, and su
         deps({ importLog: async () => { throw new Error('db away'); } }));
     assert.equal(broken.ok, true);
     assert.equal('recentImports' in broken, false);
+});
+
+// ── A table from the newest file ────────────────────────────────────────────
+
+test('without a tableId the preview shows the newest file and the table it proposes, with detected types', async () => {
+    const d = deps();
+    const res = await applyPreviewMailboxImport(draft(), { mailbox: { mode: 'shared', address: 'team@example.test', folder: 'Inbox/Orders' }, nameContains: 'orders' }, d);
+    assert.equal(res.ok, true, JSON.stringify(res));
+    assert.equal(res.file.name, 'weekly_orders.xlsx');
+    assert.deepEqual(res.columns.map((c) => [c.column, c.kind]), [['Order nr', 'text'], ['Datum', 'date'], ['Bedrag', 'amount'], ['Status', 'text']]);
+    assert.deepEqual(res.columns[3].choiceOptions, ['open', 'paid']);
+    assert.deepEqual(res.proposedTable.fields.map((f) => f.type), ['text', 'date', 'number', 'text']);
+    assert.match(res.note, /createTable: true/);
+    const { connector, settings } = d.log.samples[0];
+    assert.equal(connector.fileImport, undefined, 'no import is planned without a table');
+    assert.equal(connector.folder, 'Inbox/Orders');
+    assert.deepEqual(settings, { nameContains: 'orders' });
+    assert.equal(d.log.persisted.length, 0);
+});
+
+test('with a tableId the preview also carries the file sample and how it fits that table', async () => {
+    const d = deps();
+    const res = await applyPreviewMailboxImport(draft(), { tableId: ORDERS.id }, d);
+    assert.equal(res.wouldImport, 1);
+    assert.equal(res.fileSample.proposedTable.name, 'Weekly orders');
+    assert.deepEqual(d.log.samples[0].settings.fields.map((f) => f.key), ['article', 'quantity'], 'the target table\'s fields, for the fit');
+});
+
+test('createTable makes the proposed table, with the overrides, and points the import at it in one save', async () => {
+    const d = deps();
+    const res = await applySetMailboxImport(draft(), {
+        createTable: true, tableName: 'Orders in', columnKinds: { status: 'choice' }, columnNames: { 'Order nr': 'Order number' }, skipColumns: ['Datum'],
+        mailbox: { folder: 'Beeflow' }, fileTypes: ['xlsx'],
+    }, d);
+    assert.equal(res.ok, true, JSON.stringify(res));
+    const { next, rebase } = d.log.persisted[0];
+    const table = next.tables.find((t) => t.id === res.createdTableId);
+    assert.equal(table.name, 'Orders in');
+    assert.equal(table.key, 'orders_in');
+    assert.deepEqual(table.fields.map((f) => [f.key, f.name, f.type]), [['order_nr', 'Order number', 'text'], ['bedrag', 'Bedrag', 'number'], ['status', 'Status', 'select']]);
+    assert.deepEqual(table.fields[1].display, { currency: 'EUR' });
+    assert.deepEqual(table.fields[2].options, ['open', 'paid']);
+    const connector = next.connectors.find((c) => c.id === res.connectorId);
+    assert.deepEqual(connector.fileImport, { tableId: table.id, fileTypes: ['xlsx'], columns: { order_nr: 'Order nr', bedrag: 'Bedrag', status: 'Status' } });
+    const rebased = rebase({ tables: [], connectors: [] });
+    assert.ok(rebased.tables.some((t) => t.id === table.id), 'the new table survives a rebase onto the server model');
+    assert.ok(rebased.tables.some((t) => t.id === res.messagesTableId));
+});
+
+test('createTable refuses a tableId next to it, an unknown kind, and a mailbox with no matching file', async () => {
+    const both = await applySetMailboxImport(draft(), { createTable: true, tableId: ORDERS.id }, deps());
+    assert.match(both.error, /not both/);
+    const kind = await applySetMailboxImport(draft(), { createTable: true, columnKinds: { Datum: 'calendar' } }, deps());
+    assert.match(kind.error, /not one of/);
+    const d = deps({ fileSample: async () => ({ filesFound: 0, file: null }) });
+    const none = await applySetMailboxImport(draft(), { createTable: true }, d);
+    assert.match(none.error, /No attached file/);
+    assert.equal(d.log.persisted.length, 0);
 });

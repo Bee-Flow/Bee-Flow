@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2063 operations. */
+/** 2064 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -5466,6 +5466,19 @@ export interface ApiOperations {
     }>;
     'GET /api/studio-apps/{id}/data/connectors': Op<{ id: string | number }>;
     'GET /api/studio-apps/{id}/data/connectors/sync-status': Op<{ id: string | number }>;
+    'POST /api/studio-apps/{id}/data/connectors/{connectorId}/file-sample': Op<{ id: string | number; connectorId: string | number }, UndeclaredQuery, {
+        columns?: Record<string, string>;
+        fields?: Array<{
+            format?: string;
+            key: string;
+            name?: string;
+            type: string;
+        }>;
+        fileTypes?: Array<'xlsx' | 'xls' | 'csv' | 'tsv' | 'json'>;
+        headerRow?: number;
+        nameContains?: string;
+        sheet?: string | number;
+    }>;
     'GET /api/studio-apps/{id}/data/connectors/{connectorId}/import-log': Op<{ id: string | number; connectorId: string | number }, {
         limit?: number;
     }>;
@@ -5473,6 +5486,7 @@ export interface ApiOperations {
     'POST /api/studio-apps/{id}/data/connectors/{connectorId}/inspect': Op<{ id: string | number; connectorId: string | number }, UndeclaredQuery, {
         params?: Record<string, unknown> | null;
     }>;
+    'POST /api/studio-apps/{id}/data/connectors/{connectorId}/mail-sample': Op<{ id: string | number; connectorId: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/studio-apps/{id}/data/connectors/{connectorId}/run': Op<{ id: string | number; connectorId: string | number }, UndeclaredQuery, {
         params?: Record<string, unknown> | null;
     }>;
@@ -5697,7 +5711,6 @@ export interface ApiOperations {
         mode?: 'design' | 'content' | 'applicability';
         values?: Record<string, unknown> | null;
     }>;
-    'GET /api/studio-documents/{id}/chat-file': Op<{ id: string | number }>;
     'GET /api/studio-documents/{id}/contract': Op<{ id: string | number }, {
         versionId?: string;
     }>;

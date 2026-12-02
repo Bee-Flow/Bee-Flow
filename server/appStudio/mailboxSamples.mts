@@ -1,0 +1,220 @@
+/**
+ * What a mailbox connector brings in, shown before anything is written: the newest messages as
+ * the rows they would become ("Test it"), and the newest attached file that matches the import,
+ * with the table it proposes ("Create a table from this file").
+ *
+ * Nothing is written. The mailbox is read with the identity a sync uses (the app owner), so the
+ * routes that call this are owner-only (routes/studioAppMailImport.mts). A file passes the same
+ * guard ladder as on import before it is parsed (mailboxFileImportRun.mts fetchChecked: format by
+ * name, size before and after the download, a byte sniff, the malware scan). No file content and
+ * no mail content goes into a log line.
+ *
+ * Limits (whole numbers; 0 means the default ceiling of the reader):
+ *   STUDIO_MAIL_SAMPLE_MESSAGES      messages "Test it" shows (default 10)
+ *   STUDIO_MAIL_IMPORT_SAMPLE_ROWS   rows of a file the type detection reads (default 500)
+ *   STUDIO_MAIL_IMPORT_PREVIEW_ROWS  rows of a file the preview shows (default 20)
+ */
+
+import { createRequire } from 'node:module';
+import { envCap } from '../utils/envNumber.mts';
+import { valueShapeProblem } from '../core/dataEngine/fieldFormats.mts';
+import {
+    DEFAULT_SAMPLE_ROWS, HEADER_SCAN_ROWS, detectColumns, fieldKinds, looksLikeHeader, proposeTable, tableNameFrom,
+} from './columnTypeDetect.mts';
+import { attachmentGrainOf, formatOfFile, importCandidates, planColumns, type Candidate, type FileImportConfig, type ImportField } from './mailboxFileImport.mts';
+import { fetchChecked, importCaps, readJson, type ImportDeps } from './mailboxFileImportRun.mts';
+
+const nodeRequire = createRequire(import.meta.url);
+const cells = nodeRequire('../core/dataEngine/sources/spreadsheetFile/cells') as {
+    isBlank: (v: unknown) => boolean; hasTime: (d: Date) => boolean; isoDate: (d: Date) => string; isoDateTime: (d: Date) => string;
+    readCell: (raw: unknown, entry: { type?: string }) => unknown;
+};
+
+type Obj = Record<string, unknown>;
+type App = { id: string; userId: string; organizationId?: string | null };
+type Identity = { provider: string; tokens: unknown; onRefresh: unknown; mailbox: { address?: string } };
+type Grain = { rows?: unknown[] };
+type RunResult = { grains?: Grain[]; meta?: Obj };
+
+export type SampleDeps = Pick<ImportDeps, 'getAttachmentBytes' | 'scanBuffer' | 'env'> & {
+    runConnector?: (connector: Obj, ctx: Obj) => Promise<RunResult>;
+    resolveMailboxIdentity?: (connector: Obj, opts: { app: App; viewerId: string }) => Promise<Identity>;
+    listSheets?: (buffer: Buffer, format: string) => Promise<Array<{ name: string | null; hidden?: boolean }>>;
+    readSheet?: (buffer: Buffer, opts: Obj) => Promise<SheetRead>;
+};
+
+type SheetRead = { header: unknown[]; rows: unknown[][]; sheet?: string | null; dateCols?: Set<number>; numFmts?: Map<number, string>; truncated?: boolean };
+
+export function sampleCaps(env: Record<string, string | undefined> = process.env) {
+    const or = (n: number, fallback: number) => (n > 0 ? n : fallback);
+    return {
+        messages: or(envCap('STUDIO_MAIL_SAMPLE_MESSAGES', 10, env), 10),
+        sampleRows: or(envCap('STUDIO_MAIL_IMPORT_SAMPLE_ROWS', DEFAULT_SAMPLE_ROWS, env), DEFAULT_SAMPLE_ROWS),
+        previewRows: or(envCap('STUDIO_MAIL_IMPORT_PREVIEW_ROWS', 20, env), 20),
+    };
+}
+
+const isObject = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+/** The connector as a flat read of messages and their attachment metadata, no bodies. */
+async function readMail(app: App, connector: Obj, maxPerRun: number | undefined, deps: SampleDeps) {
+    const run = deps.runConnector || nodeRequire('./connectors').runConnector;
+    const flat = { ...connector, groupIntoThreads: false, includeBody: false, includeAttachmentMeta: true, ...(maxPerRun ? { maxPerRun } : {}) };
+    const result: RunResult = await run(flat, { app, viewerId: app.userId, params: {}, systemArgs: {}, trace: true });
+    const messages = (Array.isArray(result?.grains?.[0]?.rows) ? result.grains[0].rows : []).filter(isObject);
+    const attachments = attachmentGrainOf(result?.grains, flat);
+    return { messages, attachments, flat, mailbox: str(result?.meta?.mailbox) || null };
+}
+
+const newestFirst = (a: Obj, b: Obj) => str(b.received_at).localeCompare(str(a.received_at));
+
+/** "Test it" for a mailbox: the newest messages as the rows they would become, each with its files. */
+export async function mailSample(app: App, connector: Obj, deps: SampleDeps = {}) {
+    const { messages: cap } = sampleCaps(deps.env);
+    const { messages, attachments, mailbox } = await readMail(app, connector, cap, deps);
+    const filesOf = new Map<string, Obj[]>();
+    for (const a of attachments) {
+        if (a.is_inline) continue;
+        const id = str(a.provider_message_id);
+        const format = formatOfFile(a.filename, a.mime_type);
+        filesOf.set(id, [...(filesOf.get(id) || []), { name: str(a.filename), type: format || str(a.mime_type) || 'file', size: Number(a.size) || 0, importable: !!format }]);
+    }
+    return {
+        mailbox,
+        folder: str(connector.folder) || 'inbox',
+        messages: [...messages].sort(newestFirst).slice(0, cap).map((m) => ({
+            subject: str(m.subject), fromName: str(m.from_name), fromEmail: str(m.from_email), receivedAt: str(m.received_at) || null,
+            hasAttachments: Boolean(m.has_attachments), attachments: filesOf.get(str(m.provider_message_id)) || [],
+        })),
+    };
+}
+
+// ── The newest matching file ────────────────────────────────────────────────
+
+export type FileSampleSettings = Pick<FileImportConfig, 'fileTypes' | 'nameContains' | 'sheet' | 'headerRow' | 'columns'> & {
+    /** The fields of the table the rows would go into, for the fit; absent when there is none yet. */
+    fields?: ImportField[];
+};
+
+/** A cell as the preview grid shows it. */
+function cellText(v: unknown): string {
+    if (v instanceof Date) return cells.hasTime(v) ? cells.isoDateTime(v) : cells.isoDate(v);
+    if (v === null || v === undefined) return '';
+    return typeof v === 'object' ? JSON.stringify(v) : String(v);
+}
+
+/** The newest candidate and the message it came with. */
+function newestCandidate(messages: Obj[], attachments: ReturnType<typeof attachmentGrainOf>, settings: FileSampleSettings) {
+    const byId = new Map(messages.map((m) => [str(m.provider_message_id), m]));
+    const candidates = importCandidates(attachments, { tableId: '', ...settings } as FileImportConfig);
+    const sorted = [...candidates].sort((a, b) => newestFirst(byId.get(a.messageId) || {}, byId.get(b.messageId) || {}));
+    const pick = sorted[0] || null;
+    return { pick, found: candidates.length, message: pick ? byId.get(pick.messageId) || {} : {} };
+}
+
+function sheetIndex(sheet: unknown): string | number | null {
+    return typeof sheet === 'number' ? sheet - 1 : (typeof sheet === 'string' && sheet ? sheet : null);
+}
+
+/**
+ * The header row when none is set: the first of the first rows that looks like column names (a title
+ * line above the table is skipped), else 1. Each try reads a handful of rows only.
+ */
+async function findHeaderRow(read: (o: Obj) => Promise<SheetRead>, base: Obj): Promise<number> {
+    for (let h = 1; h <= HEADER_SCAN_ROWS; h += 1) {
+        try {
+            if (looksLikeHeader((await read({ ...base, headerRow: h, maxRows: 1 })).header)) return h;
+        } catch {
+            // A blank row there: try the next one.
+        }
+    }
+    return 1;
+}
+
+/** A workbook or CSV read for the sample: the header row as given, else found. */
+async function readSpreadsheet(buffer: Buffer, candidate: Candidate, settings: FileSampleSettings, maxRows: number, deps: SampleDeps) {
+    const formats = nodeRequire('../core/dataEngine/sources/spreadsheetFile/formats');
+    const read = deps.readSheet || ((b: Buffer, o: Obj) => formats.readSheet(b, o));
+    const list = deps.listSheets || ((b: Buffer, f: string) => formats.listSheets(b, f));
+    const format = candidate.format === 'tsv' ? 'csv' : candidate.format;
+    const sheets = format === 'csv' ? [] : (await list(buffer, format)).filter((s) => !s.hidden && s.name).map((s) => String(s.name));
+    const sheet = sheetIndex(settings.sheet);
+    const headerRow = settings.headerRow || await findHeaderRow((o) => read(buffer, o), { format, sheet });
+    const sheetRead = await read(buffer, { format, sheet, headerRow, maxRows });
+    return { ...sheetRead, sheets, headerRow, detectedHeaderRow: !settings.headerRow };
+}
+
+/** Which column of the file lands in which field, and how many sampled values would not fit. */
+export function fitToTable(header: unknown[], rows: unknown[][], fields: ImportField[], columns: Record<string, string> | undefined) {
+    const plan = planColumns(header, { id: 'target', key: 'target', fields }, columns);
+    const fieldOf = new Map([...plan.byField.entries()].map(([key, index]) => [index, key]));
+    const byKey = new Map(fields.map((f) => [f.key, f]));
+    return header.map((h, index) => {
+        const key = fieldOf.get(index) || null;
+        const field = key ? byKey.get(key) : undefined;
+        let misfits = 0;
+        if (field) {
+            const type = ['number', 'date', 'datetime', 'bool'].includes(String(field.type)) ? field.type : 'text';
+            for (const r of rows) {
+                if (cells.isBlank(r[index])) continue;
+                const value = cells.readCell(r[index], { type });
+                if (value === null || (field.format && valueShapeProblem(field, value, String(key)) !== null)) misfits += 1;
+            }
+        }
+        return { column: cellText(h), field: key, fieldName: field?.name || key, misfits };
+    });
+}
+
+type ReadFile = { header: unknown[]; rows: unknown[][]; sheet: string | null; sheets: string[]; headerRow: number | null; detectedHeaderRow: boolean; dateCols?: Set<number>; numFmts?: Map<number, string> };
+
+async function readSampleFile(buffer: Buffer, candidate: Candidate, settings: FileSampleSettings, maxRows: number, deps: SampleDeps): Promise<ReadFile> {
+    if (candidate.format === 'json') {
+        const j = readJson(buffer, maxRows);
+        return { header: j.header, rows: j.rows, sheet: null, sheets: [], headerRow: null, detectedHeaderRow: false };
+    }
+    const s = await readSpreadsheet(buffer, candidate, settings, maxRows, deps);
+    return { header: s.header, rows: s.rows, sheet: s.sheet ?? null, sheets: s.sheets, headerRow: s.headerRow, detectedHeaderRow: s.detectedHeaderRow, dateCols: s.dateCols, numFmts: s.numFmts };
+}
+
+/** A reader's refusal as a problem the screen shows. */
+function readProblem(err: unknown): { code: string; message: string } {
+    const e = err as { status?: number; code?: string; message?: string };
+    if (e?.status === 422 && typeof e.code === 'string') return { code: e.code, message: String(e.message).slice(0, 200) };
+    if (e?.code === 'sheet_missing' || e?.code === 'header_missing') return { code: e.code, message: String(e.message).slice(0, 200) };
+    return { code: 'unreadable', message: 'The file could not be read as a spreadsheet.' };
+}
+
+/**
+ * The newest attached file that matches the import settings: its mail, its sheets, the header row,
+ * the first rows, the proposed table, and (with `settings.fields`) how it fits an existing table.
+ */
+export async function fileSample(app: App, connector: Obj, settings: FileSampleSettings, deps: SampleDeps = {}) {
+    const caps = sampleCaps(deps.env);
+    const { messages, attachments, flat } = await readMail(app, connector, undefined, deps);
+    const { pick, found, message } = newestCandidate(messages, attachments, settings);
+    if (!pick) return { filesFound: 0, file: null };
+    const mail = { subject: str(message.subject), from: str(message.from_name) || str(message.from_email), receivedAt: str(message.received_at) || null };
+    const file = { name: pick.name, format: pick.format, size: pick.size };
+    const resolve = deps.resolveMailboxIdentity || nodeRequire('./mailboxIdentity').resolveMailboxIdentity;
+    const identity = await resolve(flat, { app, viewerId: app.userId });
+    let read: ReadFile;
+    try {
+        const buffer = await fetchChecked(pick, identity, importCaps(deps.env).maxBytes, deps as ImportDeps);
+        read = await readSampleFile(buffer, pick, settings, caps.sampleRows, deps);
+    } catch (e) {
+        return { filesFound: found, file, message: mail, problem: readProblem(e) };
+    }
+    const columns = detectColumns(read.header, read.rows, { dateCols: read.dateCols, numFmts: read.numFmts, sampleRows: caps.sampleRows });
+    return {
+        filesFound: found, file, message: mail,
+        sheets: read.sheets, sheet: read.sheet, headerRow: read.headerRow, detectedHeaderRow: read.detectedHeaderRow,
+        header: read.header.map(cellText),
+        rows: read.rows.slice(0, caps.previewRows).map((r) => read.header.map((_, i) => cellText(r[i]))),
+        rowsRead: read.rows.length,
+        columns,
+        proposal: proposeTable(tableNameFrom(pick.name, read.sheet), columns),
+        kinds: fieldKinds(),
+        ...(Array.isArray(settings.fields) && settings.fields.length ? { fit: fitToTable(read.header, read.rows, settings.fields, settings.columns) } : {}),
+    };
+}
