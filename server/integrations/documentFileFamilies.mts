@@ -21,11 +21,13 @@ function documentOrgId({ orgId, session }: FileToolContext): string | null {
 }
 
 /**
- * The arguments of a chat tool that would keep a copy in Documents, for this turn: an incognito chat stores
- * nothing, so the copy is switched off whatever the model asked.
+ * The arguments of a chat tool that would keep a copy in Documents, for this turn. An incognito chat stores
+ * nothing, so the copy is switched off whatever the model asked. Any other chat always keeps it: the card's Open,
+ * its slides and a later change in the chat all work on that copy.
  */
 export function withoutLibraryCopy(toolArgs: ToolArgs, context: { incognito?: boolean }): ToolArgs {
-    return context.incognito === true ? { ...toolArgs, saveToLibrary: false } : toolArgs;
+    if (context.incognito === true) return { ...toolArgs, saveToLibrary: false };
+    return toolArgs.saveToLibrary === false ? { ...toolArgs, saveToLibrary: true } : toolArgs;
 }
 
 /** The card of a built file with the fingerprint of its copy in Documents. */

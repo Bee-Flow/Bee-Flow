@@ -145,6 +145,15 @@ export interface ToolRow {
     durationMs: number | null;
 }
 
+/** How a call ended, in the words the row shows: failed with its reason, found nothing, done, or still going. */
+function endOf(tool: ToolActivity, streaming: boolean): Pick<ToolRow, 'status' | 'error' | 'outcome'> {
+    if (tool.status === 'running') return { status: streaming ? 'running' : 'interrupted', error: null, outcome: null };
+    if (foundNothing(tool.result ?? null, tool.resultPreview)) return { status: 'empty', error: null, outcome: 'Nothing found' };
+    const rawError = errorOf(tool.result ?? null, tool.resultPreview);
+    const error = rawError ? memberSafeError(rawError) || 'This step did not work' : null;
+    return { status: error || tool.status === 'error' ? 'failed' : 'done', error, outcome: null };
+}
+
 /**
  * The row for one call. `interrupted` is a call still running when the stream
  * ended — a stopped turn, a dropped connection — and gets no tick: nothing
@@ -155,16 +164,7 @@ export function describeTool(tool: ToolActivity, { streaming = false }: { stream
         Number.isFinite(tool.startTime) && Number.isFinite(tool.endTime)
             ? (tool.endTime as number) - (tool.startTime as number)
             : null;
-    const done = tool.status !== 'running';
-    const nothing = done && foundNothing(tool.result ?? null, tool.resultPreview);
-    const rawError = done && !nothing ? errorOf(tool.result ?? null, tool.resultPreview) : null;
-    const error = rawError ? memberSafeError(rawError) || 'This step did not work' : null;
-    let status: ToolRowStatus;
-    if (tool.status === 'running') status = streaming ? 'running' : 'interrupted';
-    else if (nothing) status = 'empty';
-    else status = error || tool.status === 'error' ? 'failed' : 'done';
-    const outcome = status === 'empty' ? 'Nothing found' : null;
-    return { title: toolLabel(tool.name), detail: detailOf(tool.args), status, error, outcome, durationMs };
+    return { title: toolLabel(tool.name), detail: detailOf(tool.args), ...endOf(tool, streaming), durationMs };
 }
 
 /** Bounded: a search result is kilobytes of JSON, and the sheet is a glance, not a viewer. */

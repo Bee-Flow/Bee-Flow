@@ -13,6 +13,7 @@ test('an incognito turn switches the deck\'s copy in Documents off, whatever the
     assert.deepEqual(withoutLibraryCopy(args, { incognito: true }), { title: 'Pitch', saveToLibrary: false });
     assert.deepEqual(withoutLibraryCopy({ title: 'Pitch' }, { incognito: true }), { title: 'Pitch', saveToLibrary: false });
     assert.equal(args.saveToLibrary, true, 'the arguments are not changed in place');
+    assert.deepEqual(withoutLibraryCopy({ title: 'Pitch', saveToLibrary: false }, {}), { title: 'Pitch', saveToLibrary: true }, 'outside incognito the copy is always kept');
 });
 
 test('any other turn keeps the arguments as they are', () => {
