@@ -545,11 +545,16 @@ test('memory read off: no memory_used event and an empty list', async () => {
 
 // ═══ The composer's Image switch ═════════════════════════════════
 
-test('Image on asks for an image for this one message; off, the prompt says nothing about it', async () => {
+test('Image on asks for an image for this one message; off says where to switch it on; no switch says nothing', async () => {
     reset();
     const on = promptText(await runTurn({ createImage: true }));
     assert.match(on, /switched on Image for this message: make one image with the image tool/);
     reset();
     const off = promptText(await runTurn({ createImage: false }));
     assert.doesNotMatch(off, /switched on Image/);
+    assert.match(off, /Image is switched off for this message/);
+    assert.doesNotMatch(off, /MEDIA GENERATION UNAVAILABLE/, 'the switch is off, not the workspace without images');
+    reset();
+    const none = promptText(await runTurn({ createImage: null }));
+    assert.doesNotMatch(none, /Image is switched off|switched on Image/);
 });

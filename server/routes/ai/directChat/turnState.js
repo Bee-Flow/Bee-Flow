@@ -54,7 +54,7 @@ const UNSET = /** @type {never} */ (/** @type {unknown} */ (undefined));
  *   requestActivatedSessionSkillIds?: string[] | null,
  *   requestedKbIds?: string[] | null,
  *   webpagePlanExecution?: unknown,
- *   createImage?: boolean,
+ *   createImage?: boolean | null,
  *   incognito?: boolean }} TurnInput
  */
 
@@ -67,7 +67,7 @@ function createTurnState({
     disabledMedia, webSearchEnabled, notebookspaceContent, notebookspaceSelection, notebookspaceAvailable,
     sidePanelWebpage, sidePanelDocument, projectId, timezone, requestSystemPrompt, activeSkillIds, requestReasoningEffort,
     requestSessionSkills, requestActivatedSessionSkillIds, requestedKbIds, webpagePlanExecution, incognito = false,
-    createImage = false,
+    createImage = null,
 }) {
     return {
         // ── The request and its SSE side channel ──────────────────────

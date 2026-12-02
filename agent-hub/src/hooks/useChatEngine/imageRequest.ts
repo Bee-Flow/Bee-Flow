@@ -20,7 +20,10 @@ export function takeImageRequest(now = Date.now()): boolean {
     return fresh;
 }
 
-/** The request's field for it: `createImage: true` for the marked message, nothing otherwise. */
-export function imageRequestField(now = Date.now()): { createImage?: true } {
-    return takeImageRequest(now) ? { createImage: true } : {};
+/**
+ * The request's field for it: `createImage: true` for the marked message, `false` for every other one. Off is said out
+ * loud, so the server offers no image tool then: an image is only made when the switch was on.
+ */
+export function imageRequestField(now = Date.now()): { createImage: boolean } {
+    return { createImage: takeImageRequest(now) };
 }

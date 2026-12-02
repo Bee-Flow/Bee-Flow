@@ -161,10 +161,10 @@ describe('buildTurnRequest: incognito', () => {
 });
 
 describe('the Image switch on a direct turn', () => {
-    it('is sent as its own flag, the words unchanged, for the marked message only', () => {
+    it('is sent as its own flag, the words unchanged: on for the marked message, off for every other one', () => {
         markImageRequest();
         const marked = buildTurnRequest(base({ text: 'a bee on a sunflower', isDirectMode: true, directMode: {} })).payload;
         expect(marked).toMatchObject({ message: 'a bee on a sunflower', createImage: true });
-        expect(buildTurnRequest(base({ text: 'and now a question', isDirectMode: true, directMode: {} })).payload).not.toHaveProperty('createImage');
+        expect(buildTurnRequest(base({ text: 'and now a question', isDirectMode: true, directMode: {} })).payload).toMatchObject({ createImage: false });
     });
 });
