@@ -61,8 +61,12 @@ export function withoutMaskedTokens(text: string): string {
         if (close === -1) break;
         const inner = text.slice(open + 1, close);
         if (inner.length <= MAX_TOKEN && isTokenBody(inner)) {
-            out += text.slice(at, open);
-            at = close + 1;
+            // A hyphen that only glued the placeholder to a word goes with it: "[organization_6]-dossier" is "dossier",
+            // "dossier-[organization_6]" is "dossier".
+            const glued = text[close + 1] === '-';
+            const before = text.slice(at, open);
+            out += !glued && before.endsWith('-') ? before.slice(0, -1) : before;
+            at = glued ? close + 2 : close + 1;
         }
         open = text.indexOf('[', close + 1);
     }
