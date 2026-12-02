@@ -11,21 +11,25 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HISTORY_FLOOR, HOME, MEMBER, QUICK, WAIT, back, bootAt, expectAt, expectShows, onAPhone } from './navigationHarness';
+import { COLD, HISTORY_FLOOR, HOME, MEMBER, QUICK, WAIT, back, bootAt, expectAt, expectShows, onAPhone } from './navigationHarness';
 import { APP_ID, INVENTORY, landing } from './navigationInventory';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('a cold load of the address shows the page', () => {
+    // The first row of each page family may also be the first to compile its modules (see COLD).
+    const loaded = new Set<string>();
     for (const row of INVENTORY) {
         const fails = row.fails?.load;
-        const wait = fails ? QUICK : WAIT;
+        const first = !loaded.has(row.page);
+        loaded.add(row.page);
+        const wait = fails ? QUICK : first ? COLD : WAIT;
         (fails ? it.fails : it)(`${row.url} → ${row.page}${fails ? ` (fails: ${fails})` : ''}`, async () => {
             await bootAt(row.url, row.shows, {}, wait);
             await expectAt(landing(row), wait);
             // Still there once the address settled: a page that flashes and is replaced does not count.
             await expectShows(row.shows, wait);
-        });
+        }, wait === COLD ? COLD.timeout * 2 : undefined);
     }
 });
 
