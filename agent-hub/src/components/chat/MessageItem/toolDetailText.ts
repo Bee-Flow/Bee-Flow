@@ -36,8 +36,8 @@ function valueText(value: unknown): string | null {
     if (typeof value === 'string') return value.length > VALUE_MAX ? `${value.slice(0, VALUE_MAX)}…` : value;
     if (typeof value === 'number' || typeof value === 'boolean') return String(value);
     if (Array.isArray(value) && value.every((v) => typeof v === 'string' || typeof v === 'number')) return value.join(', ') || null;
-    const json = JSON.stringify(value);
-    return json.length > VALUE_MAX ? `${json.slice(0, VALUE_MAX)}…` : json;
+    // An object or a list of objects is the tool's own data format, not words: it stays under the technical details.
+    return null;
 }
 
 /** The arguments as "label: value" lines, the model-facing `_` ones left out. */
