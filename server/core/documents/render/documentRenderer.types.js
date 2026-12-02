@@ -11,6 +11,7 @@
  *   marking?: import('./documentRenderer').AiMarking | null,
  *   theme?: import('../office/officegen').DeckThemeInput | null,
  *   docxStyle?: ReturnType<typeof import('../docxHouseStyle').buildDocxStylingFromHouseStyle> | null,
+ *   pageNumbers?: boolean,
  * }} RenderInput
  */
 

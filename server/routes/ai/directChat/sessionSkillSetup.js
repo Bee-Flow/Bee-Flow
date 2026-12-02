@@ -18,6 +18,7 @@ const {
 const { encryptionOpts } = require('./shared');
 const log = require('../../../telemetry/log');
 const { fallback } = require('../../../utils/bestEffort');
+const { loadBootstrapUserContext } = require('../../../usecases/ai/directChat/bootstrapUserContext.mts');
 
 /** @typedef {Extract<Awaited<ReturnType<typeof import('./turnSetup').resolveTurnSetup>>, { tiers: unknown }>} TurnSetup */
 /** @typedef {Extract<Awaited<ReturnType<typeof import('./toolStackAssembly').assembleToolStack>>, { toolDisclosure: unknown }>} ToolStack */
@@ -132,21 +133,7 @@ async function setupSessionSkills({ req, send, userId, convId, config, clientHis
             /** @type {import('../../../core/tools/sessionSkillRuntime').SessionUserContext | null} */
             let userContext = null;
             try {
-                const userStore = require('../../../stores/userStore');
-                const u = await userStore.getUser(userId);
-                if (u) {
-                    userContext = {
-                        language: u.language || u.locale || (req.session?.user?.language) || null,
-                        role: u.orgRole || u.role || null,
-                    };
-                    if (u.organizationId) {
-                        const org = await userStore.getOrganization(u.organizationId);
-                        if (org) {
-                            userContext.orgName = org.name || null;
-                            userContext.orgTagline = org.tagline || null;
-                        }
-                    }
-                }
+                userContext = await loadBootstrapUserContext(require('../../../stores/userStore'), userId, req.session?.user?.language);
             } catch (ctxErr) {
                 log.warn('[DirectChat] Bootstrap userContext lookup failed:', /** @type {Error} */ (ctxErr).message);
             }

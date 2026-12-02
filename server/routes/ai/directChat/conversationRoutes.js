@@ -21,6 +21,7 @@ const { z, typeError } = require('../../../utils/zod');
 const { validate } = require('../../../core/http/validate');
 const { HttpError } = require('../../../core/http/errors');
 const { fallback } = require('../../../utils/bestEffort');
+const { loadBootstrapUserContext } = require('../../../usecases/ai/directChat/bootstrapUserContext.mts');
 
 // ── What a caller may send ────────────────────────────────────────────────
 // Every schema is `.strict()`: a key the router does not read is a client
@@ -176,21 +177,7 @@ router.post('/direct/conversations/:id/session-skills/regenerate', requireAuth, 
     // Pull user/org context for tone/language tailoring.
     let userContext = null;
     try {
-        const userStore = require('../../../stores/userStore');
-        const u = await userStore.getUser(userId);
-        if (u) {
-            userContext = {
-                language: u.language || u.locale || (req.session?.user?.language) || null,
-                role: u.orgRole || u.role || null,
-            };
-            if (u.organizationId) {
-                const org = await userStore.getOrganization(u.organizationId);
-                if (org) {
-                    userContext.orgName = org.name || null;
-                    userContext.orgTagline = org.tagline || null;
-                }
-            }
-        }
+        userContext = await loadBootstrapUserContext(require('../../../stores/userStore'), userId, req.session?.user?.language);
     } catch (err) { fallback('routes/ai/directChat/conversationRoutes:anon', err); /* non-fatal */ }
 
     const newSkills = await bootstrapSessionSkills({
