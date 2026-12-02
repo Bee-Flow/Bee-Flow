@@ -12,6 +12,10 @@
  *
  * Without a name and with nothing open (a store that kept no row) the item still says how it went: losing a history
  * row must never fail the work.
+ *
+ * Two runs of one item may end at the same moment, or one end while another opens: the item's status is written under
+ * the item's lock and from what the runs are at that moment, so it never stays 'running' with no run open, nor stops
+ * saying so while one is.
  */
 
 import { createRequire } from 'node:module';
@@ -48,6 +52,8 @@ export type CloseOpts = RunClose & { status: string; result?: unknown; error?: u
 export interface ItemEnd { lastStatus: string; lastResult: unknown }
 
 const jsonOrNull = (v: unknown): string | null => (v && typeof v === 'object' ? JSON.stringify(v) : null);
+
+const LOCK_ITEM = 'SELECT id FROM cowork_schedules WHERE id = $1 FOR UPDATE';
 
 const ITEM_END = `UPDATE cowork_schedules
      SET last_status = CASE WHEN EXISTS (SELECT 1 FROM cowork_runs r WHERE r.schedule_id = $3 AND r.finished_at IS NULL) THEN 'running' ELSE $1 END,
@@ -101,6 +107,10 @@ export function makeRunClose({ db = nodeRequire('../db.js') as Db, ready = async
             const open = await openRunRow(client, scheduleId, o.runId);
             if (!open && o.runId) return false;
             if (open) await closeRow(client, String(open.id), o);
+            // The item's lock in a statement of its own, so ITEM_END reads the runs as they are once it holds it: a run
+            // of the item that closed or opened meanwhile is seen. Inside ITEM_END the wait would leave its read of
+            // cowork_runs as it was before the wait. Runs first, item second, like every other writer.
+            await client.query(LOCK_ITEM, [scheduleId]);
             await client.query(ITEM_END, [item.lastStatus, item.lastResult, scheduleId]);
             return true;
         });
