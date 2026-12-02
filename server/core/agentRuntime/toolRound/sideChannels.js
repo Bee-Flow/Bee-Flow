@@ -149,8 +149,7 @@ function emitSideChannels(rc, deps, { toolName, finalToolResult }) {
     // A file a tool built (a deck): a card under the reply, whatever
     // the model writes about it — and persisted with the message.
     if (finalToolResult?.file && typeof finalToolResult.file === 'object') {
-        _generatedFiles.push(finalToolResult.file);
-        onEvent('file', finalToolResult.file);
+        require('../generatedFiles.mts').recordGeneratedFile(_generatedFiles, finalToolResult.file, onEvent, rc.userId);
     }
 }
 

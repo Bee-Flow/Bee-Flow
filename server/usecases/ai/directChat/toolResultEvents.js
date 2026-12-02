@@ -88,8 +88,8 @@ function emitToolResultEvents(turn, toolResults, { streamed }) {
             generatedAudio.push({ url: toolResult.audioUrl, source: /** @type {string} */ (tr._toolName) }); // as the tool loop named it
         }
         if (toolResult.file && typeof toolResult.file === 'object') {
-            generatedFiles.push(toolResult.file);
-            send('file', toolResult.file);
+            // The same file built again this turn takes the earlier card's place.
+            require('../../../core/agentRuntime/generatedFiles.mts').recordGeneratedFile(generatedFiles, toolResult.file, send, turn.userId);
         }
     }
 }

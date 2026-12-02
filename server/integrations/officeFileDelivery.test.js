@@ -43,7 +43,12 @@ const ncScopeGuard = {
     checkToolCall: async (call) => { guardCalls.push(call); return call.toolArgs.path.startsWith('/Private') ? { error: 'outside the allowed folders' } : null; },
 };
 
+// Documents: what the file is kept as there (core/documents/officeFileLibrary.mts has its own test).
+const keptCalls = [];
+const library = { keepOfficeFileInLibrary: async (input) => { keptCalls.push(input); return library.down ? null : { documentId: `doc-${input.kind}`, name: 'x', url: `/app/studio/documents/doc-${input.kind}` }; }, down: false };
+
 installResolveStub({
+    '../core/documents/officeFileLibrary.mts': library,
     '../stores/storageStore': storage,
     './msGraphClient': msGraph,
     '../core/integrations/ncScopeGuard': ncScopeGuard,
@@ -132,4 +137,24 @@ test('the definitions offer oneDrivePath only while the OneDrive app is on', () 
         assert.ok(d.function.parameters.properties.nextcloudPath, 'the rest stays');
     }
     assert.ok(officeFileToolDefinitions()[0].function.parameters.properties.oneDrivePath, 'the shared definition is not mutated');
+});
+
+test('in a chat the file is also kept in Documents, so its card has Open; without a session, or when that fails, it is a download only', async () => {
+    reset(); keptCalls.length = 0;
+    const res = await executeOfficeFileTool('create_spreadsheet', SHEET, { userId: 'u1', session: { isAuthenticated: true } });
+    assert.strictEqual(res.success, true);
+    assert.strictEqual(res.documentId, 'doc-spreadsheet');
+    assert.deepStrictEqual([res.file.documentId, res.file.documentUrl, !!res.file.url], ['doc-spreadsheet', '/app/studio/documents/doc-spreadsheet', true]);
+    assert.deepStrictEqual([keptCalls[0].kind, keptCalls[0].userId, keptCalls[0].filename, Buffer.isBuffer(keptCalls[0].buffer)], ['spreadsheet', 'u1', 'Klanten.xlsx', true]);
+    assert.match(res.message, /write no link there/);
+
+    keptCalls.length = 0;
+    const background = await executeOfficeFileTool('create_spreadsheet', SHEET, { userId: 'u1' });
+    assert.deepStrictEqual([keptCalls.length, background.documentId, background.file.documentId, background.success], [0, undefined, undefined, true]);
+
+    library.down = true;
+    try {
+        const down = await executeOfficeFileTool('create_word_document', { title: 'Offerte', markdown: 'Tekst.' }, { userId: 'u1', session: { isAuthenticated: true } });
+        assert.deepStrictEqual([down.success, down.file.documentId, !!down.file.url], [true, undefined, true]);
+    } finally { library.down = false; }
 });

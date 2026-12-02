@@ -20,8 +20,12 @@
  *
  * A destination that refuses (not connected, denied, unreachable) never loses
  * the file: it is kept in storage behind a download link, with the reason
- * alongside so the model tells the user. Where the file goes is the user's
- * call; the system prompt has the model ask when the request does not say.
+ * alongside so the model tells the user. Without a named destination the file
+ * is a download at once: the model never asks first.
+ *
+ * In a chat the file is also kept in the person's Documents (a Word file as a
+ * page, a workbook as a spreadsheet: core/documents/officeFileLibrary.mts), so
+ * its card has Open beside Download.
  */
 
 const crypto = require('crypto');
@@ -136,7 +140,12 @@ async function buildAndDeliver(toolName, args = {}, ctx = {}) {
     if (built.error) return built;
     const extra = built.extra || {};
     const note = built.note || '';
-    const fileCard = (fields) => ({ kind: spec.kind, mimeType: built.contentType, size: built.buffer.length, source: toolName, ...fields });
+    // In a chat (a session), the file is also kept in Documents, so its card has Open: a preview without a download.
+    const kept = ctx.session ? await require('../core/documents/officeFileLibrary.mts').keepOfficeFileInLibrary({
+        kind: spec.kind, userId, session: ctx.session, buffer: built.buffer, filename: built.filename, contentType: built.contentType, title: built.title,
+    }) : null;
+    const library = kept ? { documentId: kept.documentId, documentUrl: kept.url } : {};
+    const fileCard = (fields) => ({ kind: spec.kind, mimeType: built.contentType, size: built.buffer.length, source: toolName, ...library, ...fields });
 
     const failures = [];
     if (ctx.nextcloudError) failures.push(`Nextcloud (${ctx.nextcloudError})`);
@@ -146,7 +155,7 @@ async function buildAndDeliver(toolName, args = {}, ctx = {}) {
         if (!up.error) {
             const name = path.split('/').pop();
             return {
-                ...up, filename: name, ...extra,
+                ...up, filename: name, ...extra, ...library,
                 file: fileCard({ name, path, webUrl: up.webUrl }),
                 message: up.webUrl
                     ? `Saved ${path}${note}. Tell the user: [Open in Nextcloud Office](${up.webUrl}).`
@@ -159,7 +168,7 @@ async function buildAndDeliver(toolName, args = {}, ctx = {}) {
         const up = await uploadToOneDrive(built, ctx, ctx.oneDrivePath);
         if (!up.error) {
             return {
-                ...up, filename: up.name, onedrive: true, ...extra,
+                ...up, filename: up.name, onedrive: true, ...extra, ...library,
                 file: fileCard({ name: up.name, path: up.path, webUrl: up.webUrl }),
                 message: `Saved ${up.path} to OneDrive${note}.` + (up.webUrl ? ` Tell the user: [Open in OneDrive](${up.webUrl}).` : ''),
             };
@@ -186,12 +195,13 @@ async function buildAndDeliver(toolName, args = {}, ctx = {}) {
         filename: built.filename,
         size: built.buffer.length,
         ...extra,
+        ...library,
         ...(ncFailure ? { nextcloud: { error: ncFailure.slice('Nextcloud ('.length, -1) } } : {}),
         // The card the chat shows under the reply, whatever the model writes.
         file: fileCard({ name: built.filename, url: downloadUrl }),
         message: `${spec.noun} "${built.title || built.filename}" built${note}.`
             + (failures.length ? ` It could NOT be saved to ${failures.join(' or ')} — tell the user.` : '')
-            + ` Reply with the download link [${built.filename}](${downloadUrl}).`,
+            + ` A chat shows it as a card with Open and Download, so write no link there; elsewhere the download link is [${built.filename}](${downloadUrl}).`,
     };
 }
 
