@@ -3253,6 +3253,9 @@
     "GET /api/studio-documents/:id": {
       "gate": "auth"
     },
+    "GET /api/studio-documents/:id/chat-file": {
+      "gate": "auth"
+    },
     "GET /api/studio-documents/:id/contract": {
       "gate": "auth"
     },
@@ -4732,6 +4735,9 @@
         "create_agents",
         "manage_agents"
       ]
+    },
+    "POST /ai/avatar/generate": {
+      "gate": "auth"
     },
     "POST /ai/chat/direct/stream": {
       "gate": "auth"
@@ -6779,6 +6785,13 @@
         "use_apps"
       ]
     },
+    "POST /api/studio-apps/:id/data/connectors/:connectorId/file-sample": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "POST /api/studio-apps/:id/data/connectors/:connectorId/import-preview": {
       "gate": "permission",
       "anyOf": [
@@ -6787,6 +6800,13 @@
       ]
     },
     "POST /api/studio-apps/:id/data/connectors/:connectorId/inspect": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/data/connectors/:connectorId/mail-sample": {
       "gate": "permission",
       "anyOf": [
         "all",

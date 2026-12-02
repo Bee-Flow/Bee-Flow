@@ -71,11 +71,15 @@ test('a template deck yields composited backdrops, the logo as an overlay, the m
     assert.ok(Math.abs(tpl.aspect - 16 / 9) < 0.01);
 });
 
-test('the theme built on a template: white text on the blue, no band, the template logo instead of the letterhead one, an on-colour chart palette', async () => {
+test('the theme built on a template: white words on the blue picture, the body on a calm panel, no band, the template logo instead of the letterhead one', async () => {
     const tpl = await extractDeckTemplate(await buildTemplate());
     const org = { enabled: true, accent: '#F5A623', ink: '#1A1A1A', companyName: 'Bee Flow', logoDataUrl: 'data:image/png;base64,iVBORw0KGgo=', logoWidthMm: 24 };
     const t = opts.resolveDeckTheme(org, null, opts.normaliseDeckOverrides({ template: tpl }));
-    assert.strictEqual(t.text, '#FFFFFF', 'the template\'s own text colour, which reads at slide sizes');
+    assert.strictEqual(t.titleColor, '#FFFFFF', 'the title on the picture wears the template\'s own text colour');
+    assert.strictEqual(t.coverText, '#FFFFFF');
+    assert.strictEqual(t.text, '#FFFFFF', 'the body keeps it too, on a deep shade of the blue');
+    assert.notStrictEqual(t.background, tpl.background, 'the body sits on a panel, not on the picture');
+    assert.ok(opts.contrastRatio(t.text, t.background) >= 7, `body text reads on the panel: ${t.text} on ${t.background}`);
     assert.strictEqual(t.titleStyle, 'plain');
     assert.strictEqual(t.bandColor, null);
     assert.strictEqual(t.logoPlacement, 'none', 'the template brings its own logo');
@@ -83,8 +87,6 @@ test('the theme built on a template: white text on the blue, no band, the templa
     assert.strictEqual(asked.logoPlacement, 'corner', 'a house style that chose a placement keeps its logo on the template');
     assert.strictEqual(t.brandOnSlides, false);
     assert.ok(t.template && t.template.cover.image && t.template.content.overlays.length === 1);
-    assert.strictEqual(t.glass, true);
-    assert.strictEqual(t.chartColors[0], '#FFFFFF', 'on a mid-tone surface the palette starts from the text colour');
     for (const c of t.chartColors) assert.ok(opts.contrastRatio(c, t.background) >= 1.5, `${c} shows on ${t.background}`);
     // Stored in the house style it normalises to the same object; 'none' switches it off per deck.
     const stored = opts.normaliseDeckStyle({ template: tpl });
@@ -120,15 +122,15 @@ test('a deck built on a template carries its pictures in the masters and the log
     assert.match(contentLayout, /<p:pic>/, 'the logo overlay sits on the master');
     assert.strictEqual(accentLayout, null, 'emphasis styles do not repaint a template');
     const kpi = await zip.file('ppt/slides/slide2.xml').async('string');
-    assert.match(kpi, /<a:alpha val="16000"\/>/, 'a card on a picture is frosted');
+    assert.doesNotMatch(kpi, /<a:alpha val="16000"\/>/, 'a tile is a solid card on the panel, not a see-through one on the picture');
+    assert.match(contentLayout, new RegExp(`<p:sp>[\\s\\S]*?<a:srgbClr val="${theme.background.slice(1).toUpperCase()}"`), 'the content master carries the body panel');
     const chart = await zip.file('ppt/charts/chart1.xml').async('string');
-    assert.match(chart, /<c:spPr><a:noFill\/>/, 'the chart has no plate of its own');
-    assert.match(chart, /srgbClr val="FFFFFF"/, 'the first series is drawn in the text colour');
+    assert.match(chart, new RegExp(`<c:spPr><a:solidFill><a:srgbClr val="${theme.background.slice(1).toUpperCase()}"`), 'the chart sits on the panel colour');
     const { _test: dr } = require('./render/documentRenderer');
     const html = dr.deckToSlidesHtml(deck, { theme });
     assert.match(html, /\.slide, \.cover \{ background-image: url\("data:image\/jpeg/);
     assert.strictEqual((html.match(/class="deck-overlay"/g) || []).length, 4, 'cover + three slides carry the overlay');
-    assert.match(html, /color-mix\(in srgb, var\(--deck-ink\) 16%, transparent\)/);
+    assert.match(html, /\.slide > \.slide-body \{ flex: 1 1 auto; background: var\(--deck-bg\); \}/, 'the PDF deck paints the same panel under the body');
 });
 
 test('refusals: not a deck, a deck without pictures, too large', async () => {

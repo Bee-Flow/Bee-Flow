@@ -114,7 +114,7 @@ const EXPECTED_FAMILY: Readonly<Record<ImportFormat, readonly string[]>> = Objec
 });
 
 /** The bytes of one attachment, after every check an upload gets. Throws a problem, or a provider error to retry. */
-async function fetchChecked(candidate: Candidate, identity: Identity, maxBytes: number, deps: ImportDeps): Promise<Buffer> {
+export async function fetchChecked(candidate: Candidate, identity: Identity, maxBytes: number, deps: ImportDeps): Promise<Buffer> {
     if (candidate.size > maxBytes) throw problemError('too_large', 'The file is larger than the import allows.');
     const fetchBytes = deps.getAttachmentBytes || nodeRequire('./mailboxConnector').getAttachmentBytes;
     let buffer: Buffer;
@@ -141,7 +141,7 @@ async function fetchChecked(candidate: Candidate, identity: Identity, maxBytes: 
 // ── Read one file ───────────────────────────────────────────────────────────
 
 /** A JSON file as header + rows: a list of objects, or the first list of objects inside one. */
-function readJson(buffer: Buffer, maxRows: number): Sheet {
+export function readJson(buffer: Buffer, maxRows: number): Sheet {
     let data: unknown;
     const text = buffer.toString('utf8');
     try {

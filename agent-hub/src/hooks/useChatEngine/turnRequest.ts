@@ -3,7 +3,6 @@
  * body for the direct and the agent endpoint; the hook only posts it.
  */
 import { API_BASE } from '../../utils/helpers';
-import { imageRequestField } from './imageRequest';
 import scopedStorage from '../../utils/scopedStorage';
 import { readStoredMemoryFlags } from '../../utils/memoryMode';
 import { toHistoryAttachment, type ChatAttachment, type HistoryAttachment } from './historyAttachment';
@@ -49,8 +48,11 @@ function readWebSearchEnabled(): boolean {
     return v === null ? true : v === 'true';
 }
 
-/** The composer's Browse websites switch (InputArea/composerTools.ts); on unless it was switched off. */
-const readBrowseWebEnabled = (): boolean => scopedStorage.getItem('browseWebEnabled') !== 'false';
+/**
+ * The composer's Browse websites switch (InputArea/browseRow.ts); on unless it was switched off. A deeper way onto the
+ * internet, so never on while Search the internet is off.
+ */
+const readBrowseWebEnabled = (): boolean => readWebSearchEnabled() && scopedStorage.getItem('browseWebEnabled') !== 'false';
 
 /** The test-chat mode as the request needs it. */
 interface TurnTestChat {
@@ -95,6 +97,8 @@ export interface TurnRequestInput {
     getChatSignalsPayload?: (surface: ChatSignalsTurnSurface) => Record<string, unknown> | null;
     /** Set only while an incognito chat is on (wins over a test chat). */
     incognito?: TurnIncognito | null;
+    /** The composer's Image switch was on for this message (imageRequest.ts). */
+    createImage?: boolean;
 }
 
 export interface TurnRequest {
@@ -157,8 +161,9 @@ function directPayload(input: TurnRequestInput, reasoningEffort: string | null):
         disabledMedia: scopedStorage.getJSON('disabledMedia', {}),
         webSearchEnabled: readWebSearchEnabled(),
         browseWebEnabled: readBrowseWebEnabled(),
-        // The Image switch: told apart from the words, which stay the person's own.
-        ...imageRequestField(),
+        // The Image switch, told apart from the words, which stay the person's own. Off is said out loud, so the server
+        // offers no image tool then: an image is only made when the switch was on.
+        createImage: input.createImage === true,
         ...readStoredMemoryFlags(),
         ...(chatProjectId ? { projectId: chatProjectId } : {}),
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,

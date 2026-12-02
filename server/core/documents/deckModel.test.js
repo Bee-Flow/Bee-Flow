@@ -207,8 +207,8 @@ test('classifyImageRef: data:, proxy URL, bare key, and everything else', () => 
     assert.strictEqual(classifyImageRef(''), null);
 });
 
-test('the tool-schema fragment names the four deck inputs and the closed layout list', () => {
-    assert.deepStrictEqual(Object.keys(DECK_INPUT_PROPERTIES), ['title', 'subtitle', 'slides', 'markdown']);
+test('the tool-schema fragment names the deck inputs (the cover notes among them) and the closed layout list', () => {
+    assert.deepStrictEqual(Object.keys(DECK_INPUT_PROPERTIES), ['title', 'subtitle', 'coverNotes', 'slides', 'markdown']);
     assert.deepStrictEqual(DECK_INPUT_PROPERTIES.slides.items.properties.layout.enum, [...SLIDE_LAYOUTS]);
 });
 

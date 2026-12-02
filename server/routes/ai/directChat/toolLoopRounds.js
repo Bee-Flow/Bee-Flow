@@ -42,7 +42,17 @@ const errText = /** @param {{ error?: { message?: string }, message?: string } |
  * @param {Parameters<Turn['adapter']['stream']>[5]} callback
  */
 function streamRound(turn, options, callback) {
-    return turn.adapter.stream(turn.apiKey, turn.apiUrl, turn.modelId, applyTokenMapToMessages({ conversationId: turn.convId, messages: turn.messages }), options, callback);
+    // What this round has streamed so far is measured against where it started (usecases/ai/directChat/busyRetry.mts).
+    const before = { text: turn.fullContent.length, thinking: turn.thinkingContent.length };
+    return require('../../../usecases/ai/directChat/busyRetry.mts').withBusyRetry(
+        () => turn.adapter.stream(turn.apiKey, turn.apiUrl, turn.modelId, applyTokenMapToMessages({ conversationId: turn.convId, messages: turn.messages }), options, callback),
+        {
+            busyInfo: require('../../../core/llm/providerLimiter').rateLimitInfo,
+            streamed: () => turn.fullContent.length > before.text || turn.thinkingContent.length > before.thinking || turn.streamToolCalls.length > 0,
+            gone: () => !!turn.clientGone,
+            onRetry: (attempt, waitMs) => log.warn(`[DirectChat] Provider busy, trying this round again in ${waitMs} ms (attempt ${attempt})`),
+        },
+    );
 }
 
 /**

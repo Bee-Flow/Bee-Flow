@@ -40,6 +40,7 @@
 
 const { sanitizeContentForExport, escapeHtml } = require('../../../templates/exportTemplate');
 const log = require('../../../telemetry/log');
+const { documentPageSize } = require('./pageSize.mts');
 const { AI_MARK_SUBJECT, AI_MARK_PRODUCER, markingText, markingFooterHtml, markingKeywords } = require('./documentMarking');
 const { deckThemeCss, slidesCss } = require('./deckThemeCss');
 const { buildSlidesHtml, deckToSlidesHtml, deckToPlainText, toHtml } = require('./deckHtml');
@@ -119,7 +120,7 @@ function buildPrintHtml(bodyHtml, { title = '', author = '', date = '', marking 
  */
 
 /**
- * @typedef {{ title?: string, marking?: any, style?: any }} DocxOptionsArgs
+ * @typedef {{ title?: string, marking?: any, style?: any, pageNumbers?: boolean }} DocxOptionsArgs
  */
 /**
  * html-to-docx writes the core properties it is given (title, subject,
@@ -129,11 +130,13 @@ function buildPrintHtml(bodyHtml, { title = '', author = '', date = '', marking 
  * trailing `<p class="ai-mark">` buildPrintHtml already put in the HTML.
  * @param {DocxOptionsArgs} [param0]
  */
-function docxOptions({ title = '', marking = null, style = null } = {}) {
+function docxOptions({ title = '', marking = null, style = null, pageNumbers = true } = {}) {
+    const pageSize = documentPageSize();
     const opts = {
         table: { row: { cantSplit: true } },
         footer: true,
-        pageNumber: true,
+        pageNumber: pageNumbers !== false,
+        pageSize: { width: pageSize.width, height: pageSize.height },
         // House style (core/documents/docxHouseStyle.js): margin, font,
         // fontSize, header/footer HTML. The marking keys below always win.
         ...(style && typeof style === 'object' ? style : {}),
@@ -151,13 +154,13 @@ function docxOptions({ title = '', marking = null, style = null } = {}) {
 /**
  * @param {string} html
  */
-async function renderDocx(html, { title = '', marking = null, style = null } = {}) {
+async function renderDocx(html, { title = '', marking = null, style = null, pageNumbers = true } = {}) {
     let HTMLtoDOCX = /** @type {typeof import('@turbodocx/html-to-docx') & { default?: typeof import('@turbodocx/html-to-docx') }} */ (require('@turbodocx/html-to-docx'));
     if (HTMLtoDOCX.default) HTMLtoDOCX = HTMLtoDOCX.default;
     // html-to-docx takes the header and footer HTML as POSITIONAL arguments
     // (html, header, options, footer); as option keys they are ignored.
     const { headerHTML = null, footerHTML = null, ...styleOpts } = (style && typeof style === 'object') ? style : {};
-    const out = await HTMLtoDOCX(html, headerHTML, docxOptions({ title, marking, style: styleOpts }), footerHTML);
+    const out = await HTMLtoDOCX(html, headerHTML, docxOptions({ title, marking, style: styleOpts, pageNumbers }), footerHTML);
     return Buffer.from(/** @type {ArrayBuffer} */ (out));
 }
 
@@ -169,6 +172,7 @@ async function renderDocx(html, { title = '', marking = null, style = null } = {
  * fonts, sizes, colours) goes onto the heading tags, the opts (margin, font, header, footer) go to
  * html-to-docx. The CSS joins the print stylesheet, but html-to-docx does not read <style>, so it is
  * not what styles the .docx. Ignored for a PDF.
+ * `pageNumbers: false` leaves the page number out of a .docx footer (on by default).
  *
  * @param {import('./documentRenderer.types').RenderInput} [input]
  * @returns {Promise<{buffer: Buffer, contentType: string, format: string,
@@ -189,6 +193,7 @@ async function renderDocument({
     marking = null,
     theme = null,
     docxStyle = null,
+    pageNumbers = true,
 } = {}) {
     const fmt = FORMATS.includes(format) ? format : 'pdf';
     const cFmt = CONTENT_FORMATS.includes(contentFormat) ? contentFormat : 'markdown';
@@ -215,11 +220,13 @@ async function renderDocument({
     if (fmt === 'docx') {
         // html-to-docx ignores <style> blocks: the house style's heading
         // fonts, sizes and colours only reach the file as inline attributes.
+        // An image that is not embedded (its remote source was blanked) would stop html-to-docx: it is left out.
+        const embeddedOnly = html.replace(/<img\b[^>]*>/gi, (tag) => (/\ssrc\s*=\s*["']data:/i.test(tag) ? tag : ''));
         const docxHtml = docxStyle && docxStyle.inline
-            ? require('../docxHouseStyle').applyInlineStyles(html, docxStyle.inline)
-            : html;
+            ? require('../docxHouseStyle').applyInlineStyles(embeddedOnly, docxStyle.inline)
+            : embeddedOnly;
         return {
-            buffer: await renderDocx(docxHtml, { title, marking: mark, style: docxStyle ? docxStyle.opts : null }),
+            buffer: await renderDocx(docxHtml, { title, marking: mark, style: docxStyle ? docxStyle.opts : null, pageNumbers }),
             contentType: CONTENT_TYPES.docx, format: 'docx', extension: 'docx', degraded: false,
             marking: mark ? { visible: true, metadata: true } : null,
         };

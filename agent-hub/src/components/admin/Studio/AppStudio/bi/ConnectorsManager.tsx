@@ -2,7 +2,7 @@ import { AppWindow } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import ConnectorPickerJs from './ConnectorPicker';
 import ConnectorEditor from './connectors/ConnectorEditor';
-import type { CreateTables } from './connectors/ConnectorEditor';
+import type { CreateImportTable, CreateTables } from './connectors/ConnectorEditor';
 import type { ModelTable } from '../tables/tablesManagerModel';
 import { KindChooser } from './connectors/ConnectorFields';
 import ConnectorList from './connectors/ConnectorList';
@@ -62,6 +62,8 @@ export interface ConnectorsManagerProps {
     appId?: string | null;
     tables?: ModelTable[];
     onCreateTable?: CreateTables;
+    /** Adds a table made from a mail attachment and points the connector's file import at it. */
+    onCreateImportTable?: CreateImportTable;
     saved?: boolean;
     onSave?: (() => unknown) | null;
     /** The app's actions (definition.actions). */
@@ -95,7 +97,7 @@ function PickPrompt({ onPick, disabled }: { onPick: () => void; disabled?: boole
 }
 
 export default function ConnectorsManager({
-    connectors, onChange, disabled = false, appId = null, tables = [], onCreateTable, saved = true, onSave = null, actions = null,
+    connectors, onChange, disabled = false, appId = null, tables = [], onCreateTable, onCreateImportTable, saved = true, onSave = null, actions = null,
 }: ConnectorsManagerProps) {
     const { t } = useTranslation();
     const list = useMemo(() => (Array.isArray(connectors) ? connectors : []), [connectors]);
@@ -173,6 +175,7 @@ export default function ConnectorsManager({
                         appId={effectiveAppId}
                         tables={tables}
                         onCreateTable={onCreateTable}
+                        onCreateImportTable={onCreateImportTable}
                         saved={saved}
                         onSave={onSave}
                         catalog={catalog}

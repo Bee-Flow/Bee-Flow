@@ -11,10 +11,17 @@
  * A connector these tools create stores only what the import needs: message bodies are not
  * copied (includeBody false), and the mail is kept 30 days, longer than the 7 days the sync
  * looks back, so no message is ever seen as new twice.
+ *
+ * Without a tableId the preview reads the newest matching file and proposes a table for it (one
+ * field per column, with the type appStudio/columnTypeDetect.mts detects); app_set_mailbox_import
+ * with createTable: true creates that table and points the import at it in one step
+ * (mailboxImportTable.mts).
  */
 
 import { createRequire } from 'node:module';
 import { IMPORT_FORMATS, type FileImportConfig, type ImportTable } from '../mailboxFileImport.mts';
+import { overrideErrors, tableFromSample, type TableOverrides } from './mailboxImportTable.mts';
+import type { DetectedColumn } from '../columnTypeDetect.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -28,6 +35,8 @@ export type MailImportDeps = {
     canWrite: (app: App, userId: string) => boolean;
     providerOfOwner: (userId: string) => Promise<'gmail' | 'outlook' | null>;
     preview: (app: App, model: Model, connector: Obj) => Promise<Obj>;
+    /** The newest matching attached file and the table it proposes (appStudio/mailboxSamples.mts). */
+    fileSample: (app: App, connector: Obj, settings: Obj) => Promise<Obj>;
     importLog: (appId: string, connectorId: string, limit: number) => Promise<unknown[]>;
     persist: (draftWrap: Draft, next: Model, rebase: (m: Model) => Model) => Promise<Obj>;
 };
@@ -57,6 +66,7 @@ export function defaultDeps(): MailImportDeps {
             const { previewFileImport } = nodeRequire('../mailboxFileImportRun.mts');
             return previewFileImport(app, model, connector, { writeRecordBatch: sync.writeRecordBatch, compileKeyIndex: sync.compileKeyIndex, query: sync.query });
         },
+        fileSample: (app, connector, settings) => nodeRequire('../mailboxSamples.mts').fileSample(app, connector, settings),
         importLog: (appId, connectorId, limit) => nodeRequire('../../stores/studioAppData/mailFileImports.mts').mailFileImportStore().list(appId, connectorId, limit),
         persist: (draftWrap, next, rebase) => shared.persistDataModel(draftWrap, next, { rebase }).then((res: Obj) => shared.dataModelPersistError(res) || res),
     };
@@ -115,24 +125,30 @@ function freeKey(model: Model, wish: string): string {
     return key;
 }
 
-type Plan = { model: Model; connector: Obj; created: boolean; messagesTableId: string | null };
+type Plan = { model: Model; connector: Obj; created: boolean; messagesTableId: string | null; addedTableIds?: string[] };
 
-/** The model with the connector the call describes: an existing one changed, or a new one with its messages table. */
-async function planConnector(model: Model, args: Obj, app: App, deps: MailImportDeps): Promise<Plan | { refusal: Obj }> {
-    const connectors = Array.isArray(model.connectors) ? model.connectors : [];
+/**
+ * The model with the connector the call describes: an existing one changed, or a new one with its
+ * messages table. `noImport`: the connector without its file import yet (no table to point it at).
+ */
+/** An existing mailbox connector with the call's changes, or the refusal naming the ones there are. */
+function planExisting(model: Model, connectors: Obj[], args: Obj, fileImport: FileImportConfig | undefined): Plan | { refusal: Obj } {
     const mailboxes = connectors.filter((c) => isObject(c) && c.kind === 'mailbox');
-    const fileImport = importFromArgs(args);
-    if (typeof args.connectorId === 'string' && args.connectorId) {
-        const existing = mailboxes.find((c) => c.id === args.connectorId);
-        if (!existing) {
-            return { refusal: {
-                error: `Unknown mailbox connector ${JSON.stringify(args.connectorId)}.`,
-                _fixHint: mailboxes.length ? `Mailbox connectors in this app: ${mailboxes.map((c) => c.id).join(', ')}.` : 'This app has no mailbox connector yet: leave connectorId out to create one.',
-            } };
-        }
-        const connector = stripUndefined({ ...existing, ...mailboxFromArgs(args), fileImport: args.off === true ? undefined : fileImport });
-        return { model: { ...model, connectors: connectors.map((c) => (c === existing ? connector : c)) }, connector, created: false, messagesTableId: null };
+    const existing = mailboxes.find((c) => c.id === args.connectorId);
+    if (!existing) {
+        return { refusal: {
+            error: `Unknown mailbox connector ${JSON.stringify(args.connectorId)}.`,
+            _fixHint: mailboxes.length ? `Mailbox connectors in this app: ${mailboxes.map((c) => c.id).join(', ')}.` : 'This app has no mailbox connector yet: leave connectorId out to create one.',
+        } };
     }
+    const connector = stripUndefined({ ...existing, ...mailboxFromArgs(args), fileImport: args.off === true ? undefined : fileImport });
+    return { model: { ...model, connectors: connectors.map((c) => (c === existing ? connector : c)) }, connector, created: false, messagesTableId: null };
+}
+
+async function planConnector(model: Model, args: Obj, app: App, deps: MailImportDeps, noImport = false): Promise<Plan | { refusal: Obj }> {
+    const connectors = Array.isArray(model.connectors) ? model.connectors : [];
+    const fileImport = noImport ? undefined : importFromArgs(args);
+    if (typeof args.connectorId === 'string' && args.connectorId) return planExisting(model, connectors, args, fileImport);
     const named = isObject(args.mailbox) && (args.mailbox.provider === 'gmail' || args.mailbox.provider === 'outlook') ? args.mailbox.provider : null;
     const provider = named || await deps.providerOfOwner(app.userId);
     if (!provider) {
@@ -175,11 +191,11 @@ function canonicalPlan(plan: Plan): { plan: Plan; problems: string[] } {
 
 const FIX_HINT = `tableId is the app table the rows go into (not the mail table). fileTypes: ${IMPORT_FORMATS.join(', ')}. sheet: a worksheet name or its position from 1. headerRow: from 1. columns: { "<field key>": "<column name in the file>" } for the fields whose column has another name. A shared mailbox needs mailbox.address.`;
 
-async function prepare(draftWrap: Draft, args: Obj, deps: MailImportDeps, tool: string): Promise<{ app: App; plan: Plan } | { refusal: Obj }> {
+async function prepare(draftWrap: Draft, args: Obj, deps: MailImportDeps, tool: string, noImport = false): Promise<{ app: App; plan: Plan } | { refusal: Obj }> {
     const owner = await ownerApp(draftWrap, deps, tool);
     if ('refusal' in owner) return owner;
     const model: Model = isObject(draftWrap.dataModel) ? structuredClone(draftWrap.dataModel) as Model : { tables: [], connectors: [] };
-    const planned = await planConnector(model, isObject(args) ? args : {}, owner.app, deps);
+    const planned = await planConnector(model, isObject(args) ? args : {}, owner.app, deps, noImport);
     if ('refusal' in planned) return planned;
     const { plan, problems } = canonicalPlan(planned);
     if (problems.length) return { refusal: { error: problems.join('; '), _fixHint: FIX_HINT } };
@@ -210,14 +226,50 @@ async function recentImports(app: App, connector: Obj, deps: MailImportDeps): Pr
     }
 }
 
+/** The import settings a file sample reads by: which files, which sheet, which row holds the names. */
+function sampleSettings(args: Obj, fields?: unknown): Obj {
+    const { tableId: _t, fileNameField: _f, ...settings } = importFromArgs(args) as Obj;
+    return { ...settings, ...(Array.isArray(fields) && fields.length ? { fields } : {}) };
+}
+
+/** A file sample cut to what the model needs: the file, its first rows, each column's kind and the table it proposes. */
+function compactSample(sample: Obj): Obj {
+    if (!sample.file) return { filesFound: 0, file: null };
+    if (sample.problem) return { file: sample.file, message: sample.message, problem: sample.problem };
+    const columns = (Array.isArray(sample.columns) ? sample.columns : []) as DetectedColumn[];
+    return {
+        file: sample.file, message: sample.message, sheets: sample.sheets, sheet: sample.sheet, headerRow: sample.headerRow,
+        header: sample.header, rows: Array.isArray(sample.rows) ? sample.rows.slice(0, 10) : [],
+        columns: columns.map((c) => ({ column: c.header, kind: c.kind, type: c.field.type, ...(c.strays ? { wouldBeEmpty: c.strays } : {}), ...(c.choiceOptions ? { choiceOptions: c.choiceOptions } : {}) })),
+        proposedTable: sample.proposal,
+        ...(sample.fit ? { fit: sample.fit } : {}),
+    };
+}
+
+/** The proposed table for the preview; a file that cannot be read leaves it out rather than failing the preview. */
+async function proposedFor(app: App, connector: Obj, args: Obj, fields: unknown, deps: MailImportDeps): Promise<Obj> {
+    try {
+        return { fileSample: compactSample(await deps.fileSample(app, connector, sampleSettings(args, fields))) };
+    } catch {
+        return {};
+    }
+}
+
 export async function applyPreviewMailboxImport(draftWrap: Draft, args: Obj, deps: MailImportDeps = defaultDeps()): Promise<Obj> {
-    const ready = await prepare(draftWrap, { ...args, off: undefined }, deps, 'app_preview_mailbox_import');
+    const noTable = !isObject(args) || typeof args.tableId !== 'string' || !args.tableId;
+    const ready = await prepare(draftWrap, { ...args, off: undefined }, deps, 'app_preview_mailbox_import', noTable);
     if ('refusal' in ready) return ready.refusal;
     try {
+        if (noTable) {
+            const sample = compactSample(await deps.fileSample(ready.app, ready.plan.connector, sampleSettings(args)));
+            return { ok: true, dryRun: true, ...sample, note: NO_TABLE_NOTE };
+        }
         const preview = await deps.preview(ready.app, ready.plan.model, ready.plan.connector);
+        const target = (ready.plan.model.tables || []).find((t) => t.id === args.tableId);
+        const proposed = await proposedFor(ready.app, ready.plan.connector, args, target?.fields, deps);
         const recent = await recentImports(ready.app, ready.plan.connector, deps);
         return {
-            ok: true, dryRun: true, ...preview,
+            ok: true, dryRun: true, ...preview, ...proposed,
             ...(recent.length ? { recentImports: recent } : {}),
             note: 'Nothing was saved or written. These are the files the first sync would import (mail of the last 7 days that is not in the app yet) and their first rows as they would land in the table. Save it with app_set_mailbox_import.',
         };
@@ -226,22 +278,63 @@ export async function applyPreviewMailboxImport(draftWrap: Draft, args: Obj, dep
     }
 }
 
-export async function applySetMailboxImport(draftWrap: Draft, args: Obj, deps: MailImportDeps = defaultDeps()): Promise<Obj> {
-    const ready = await prepare(draftWrap, args, deps, 'app_set_mailbox_import');
-    if ('refusal' in ready) return ready.refusal;
-    const { plan } = ready;
-    const rebase = (server: Model): Model => {
+const NO_TABLE_NOTE = 'Nothing was saved. This is the newest attached file that matches, with the table it proposes (one field per column, '
+    + 'its type detected from the values). To import into it, call app_set_mailbox_import with the same arguments and createTable: true '
+    + '(optionally tableName, columnKinds, columnNames, skipColumns); or pass tableId of a table you already have.';
+
+/** createTable: the table from the newest matching file, created with the import pointing at it. */
+async function planWithNewTable(ready: { app: App; plan: Plan }, args: Obj, deps: MailImportDeps): Promise<Plan | { refusal: Obj }> {
+    const problems = overrideErrors(args as TableOverrides);
+    if (problems.length) return { refusal: { error: problems.join('; '), _fixHint: 'Kinds: whole, decimal, amount, percent, date, datetime, yesno, email, url, longtext, text, choice.' } };
+    let sample: Obj;
+    try {
+        sample = await deps.fileSample(ready.app, ready.plan.connector, sampleSettings(args));
+    } catch (e) {
+        return { refusal: previewFailure(e) };
+    }
+    if (!sample.file) return { refusal: { error: 'No attached file in the recent mail matches, so there is nothing to build a table from.', _fixHint: 'Check the folder, fileTypes and nameContains with app_preview_mailbox_import, or create the table yourself with app_upsert_table and pass its tableId.' } };
+    if (sample.problem) return { refusal: { error: `The newest matching file cannot be read: ${String((sample.problem as Obj).message)}`, _fixHint: 'Pick another file with nameContains or fileTypes, or set sheet / headerRow.' } };
+    const { newTableId } = nodeRequire('../../core/dataEngine/dataModel/ids');
+    const proposal = sample.proposal as { name: string };
+    const built = tableFromSample(sample.columns as DetectedColumn[], proposal.name, args as TableOverrides, ready.plan.model, newTableId);
+    const fileImport = stripUndefined({ ...importFromArgs(args), tableId: built.table.id, columns: built.columns });
+    const connector: Obj = { ...ready.plan.connector, fileImport };
+    const model = {
+        ...ready.plan.model,
+        tables: [...(ready.plan.model.tables || []), built.table as ImportTable & Obj],
+        connectors: (ready.plan.model.connectors || []).map((c) => (c.id === connector.id ? connector : c)),
+    };
+    const { plan, problems: invalid } = canonicalPlan({ ...ready.plan, model, connector, addedTableIds: [built.table.id] });
+    return invalid.length ? { refusal: { error: invalid.join('; '), _fixHint: FIX_HINT } } : plan;
+}
+
+/** The saved plan laid over the server's latest model: this connector, and the tables the plan added. */
+function rebaseFor(plan: Plan): (server: Model) => Model {
+    const added = new Set([...(plan.created && plan.messagesTableId ? [plan.messagesTableId] : []), ...(plan.addedTableIds || [])]);
+    return (server) => {
         const others = (server.connectors || []).filter((c) => c.id !== plan.connector.id);
-        const tables = plan.created ? [...(server.tables || []), ...(plan.model.tables || []).filter((t) => t.id === plan.messagesTableId)] : server.tables;
+        const tables = added.size ? [...(server.tables || []), ...(plan.model.tables || []).filter((t) => added.has(t.id))] : server.tables;
         return { ...server, tables, connectors: [...others, plan.connector] };
     };
-    const saved = await deps.persist(draftWrap, plan.model, rebase);
+}
+
+export async function applySetMailboxImport(draftWrap: Draft, args: Obj, deps: MailImportDeps = defaultDeps()): Promise<Obj> {
+    const createTable = isObject(args) && args.createTable === true;
+    if (createTable && args.tableId) return { error: 'Pass tableId or createTable: true, not both.', _fixHint: 'createTable builds a new table from the newest matching file; tableId imports into a table you already have.' };
+    const ready = await prepare(draftWrap, args, deps, 'app_set_mailbox_import', createTable);
+    if ('refusal' in ready) return ready.refusal;
+    const planned = createTable ? await planWithNewTable(ready, args, deps) : ready.plan;
+    if ('refusal' in planned) return planned.refusal;
+    const plan = planned;
+    const saved = await deps.persist(draftWrap, plan.model, rebaseFor(plan));
     if (saved.error) return saved;
+    const createdTableId = plan.addedTableIds?.[0];
     return {
         ok: true,
         connectorId: plan.connector.id,
         created: plan.created,
         ...(plan.messagesTableId ? { messagesTableId: plan.messagesTableId } : {}),
+        ...(createdTableId ? { createdTableId, createdTable: (plan.model.tables || []).find((t) => t.id === createdTableId) } : {}),
         fileImport: plan.connector.fileImport ?? null,
         modelVersion: draftWrap.dataModelVersion,
         note: plan.connector.fileImport

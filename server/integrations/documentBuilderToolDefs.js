@@ -61,7 +61,7 @@ const DOCUMENT_TOOLS = [
         type: 'function',
         function: {
             name: 'document_write',
-            description: 'Replace a WHOLE slot. Use this to fill a new document, or for a redesign that rewrites the stylesheet from scratch.\n\nFor any change to a document that already has content — a corrected amount, an extra line, a different colour — use `document_edit` instead. A full rewrite costs the entire document in output tokens and, worse, silently discards whatever the user changed by hand since you last read it.\n\nPass `bodyHtml`, `css`, or both; an omitted slot is left exactly as it is.\n\n`bodyHtml` is BODY MARKUP ONLY — no <html>, <head>, <body> or <style> tags, and no <script> (scripts are stripped: a document does not run). `css` is the full stylesheet, and it owns the paper: set `@page { size: A4; margin: 18mm 16mm; }` (or whatever the document needs) there. A cover that runs to the paper edge gets its own first page: `@page :first { margin: 0; }` and a cover of exactly 210mm × 297mm with its own padding. Never pull it out with negative margins against the page margin: the editor shows that, but the PDF cuts everything outside the page margin away (a white frame, a lost side band).\n\nWrite semantic markup with classes — <table class="lines">, <div class="totals"> — and do the layout in `css`. That is what lets the user hand-edit the text afterwards without the layout coming apart.\n\nA PAGE that is not yours alone (filed in a project, shared, or open for others) is never changed directly: your body becomes SUGGESTIONS the user accepts one by one, and the result says { suggested, batchId }. Do not claim they are applied.',
+            description: 'Replace a WHOLE slot. Use this to fill a new document, or for a redesign that rewrites the stylesheet from scratch.\n\nFor any change to a document that already has content — a corrected amount, an extra line, a different colour — use `document_edit` instead. A full rewrite costs the entire document in output tokens and, worse, silently discards whatever the user changed by hand since you last read it.\n\nPass `bodyHtml`, `css`, or both; an omitted slot is left exactly as it is. A PAGE has no css slot: a colour goes in its body (see document_edit).\n\n`bodyHtml` is BODY MARKUP ONLY — no <html>, <head>, <body> or <style> tags, and no <script> (scripts are stripped: a document does not run). `css` is the full stylesheet, and it owns the paper: set `@page { size: A4; margin: 18mm 16mm; }` (or whatever the document needs) there. A cover that runs to the paper edge gets its own first page: `@page :first { margin: 0; }` and a cover of exactly 210mm × 297mm with its own padding. Never pull it out with negative margins against the page margin: the editor shows that, but the PDF cuts everything outside the page margin away (a white frame, a lost side band).\n\nWrite semantic markup with classes — <table class="lines">, <div class="totals"> — and do the layout in `css`. That is what lets the user hand-edit the text afterwards without the layout coming apart.\n\nA PAGE that is not yours alone (filed in a project, shared, or open for others) is never changed directly: your body becomes SUGGESTIONS the user accepts one by one, and the result says { suggested, batchId }. Do not claim they are applied.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -79,7 +79,7 @@ const DOCUMENT_TOOLS = [
         type: 'function',
         function: {
             name: 'document_edit',
-            description: 'PREFERRED tool for changing an existing document. Replaces a specific snippet inside ONE slot and leaves everything else exactly as it was.\n\nUse it for both of the things people ask for most:\n  • TEXT — "change the amount to 1.320", "add a line for transport", "fix the address". Edit `slot: "body"`.\n  • STYLING ONLY — "make the header green", "bigger totals", "more space above the table". Edit `slot: "css"`; the text is not touched at all.\n\nWorkflow: copy find_text verbatim from the current content. Call `document_read` first only when you have not written this document in this conversation (a document you just created or wrote is already known; its versionId is in that result). find_text must match EXACTLY ONCE by default; on several matches the tool refuses and lists the line numbers, so either narrow the snippet or pass replace_all: true.\n\nINSERT by anchoring on a stable nearby snippet and repeating it in replace_text. DELETE by passing replace_text: "".\n\nPrefer several small edits over one rewrite — each one shows the user exactly what changed, and an edit that no longer matches tells you the user has hand-edited that part rather than silently overwriting them.\n\nOn a PAGE that is not yours alone the edit becomes a SUGGESTION the user accepts in the document ({ suggested, batchId } in the result); do not claim it is applied.',
+            description: 'PREFERRED tool for changing an existing document. Replaces a specific snippet inside ONE slot and leaves everything else exactly as it was.\n\nUse it for both of the things people ask for most:\n  • TEXT — "change the amount to 1.320", "add a line for transport", "fix the address". Edit `slot: "body"`.\n  • STYLING ONLY — "make the header green", "bigger totals", "more space above the table". Edit `slot: "css"`; the text is not touched at all. A PAGE has no stylesheet: colour its text in `slot: "body"` by wrapping it in a span, e.g. find_text "<h1>Plan</h1>", replace_text "<h1><span style=\\"color: #1F3864\\">Plan</span></h1>".\n\nWorkflow: copy find_text verbatim from the current content. Call `document_read` first only when you have not written this document in this conversation (a document you just created or wrote is already known; its versionId is in that result). find_text must match EXACTLY ONCE by default; on several matches the tool refuses and lists the line numbers, so either narrow the snippet or pass replace_all: true.\n\nINSERT by anchoring on a stable nearby snippet and repeating it in replace_text. DELETE by passing replace_text: "".\n\nPrefer several small edits over one rewrite — each one shows the user exactly what changed, and an edit that no longer matches tells you the user has hand-edited that part rather than silently overwriting them.\n\nOn a PAGE that is not yours alone the edit becomes a SUGGESTION the user accepts in the document ({ suggested, batchId } in the result); do not claim it is applied.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -115,4 +115,25 @@ DOCUMENT_TOOLS.push(require('./sheetDownloadTool').DOCUMENT_DOWNLOAD_TOOL);
 DOCUMENT_TOOLS.push(...require('./templateFillToolDefs.mts').TEMPLATE_FILL_TOOLS);
 const DOCUMENT_TOOL_NAMES = new Set(DOCUMENT_TOOLS.map(t => t.function.name));
 
-module.exports = { DOCUMENT_TOOLS, DOCUMENT_TOOL_NAMES };
+/**
+ * Why css cannot change a page, and the one call that colours its text: the
+ * editor keeps a colour (and a font) on a <span> in the body, nothing else.
+ * @param {string} documentId
+ */
+const pageStyleRefusal = (documentId) => ({
+    error: 'A page has no stylesheet, so css cannot change it. Colour text in the body instead, by wrapping it in a span: '
+        + `document_edit({ documentId: "${documentId}", slot: "body", find_text: "<h1>Title</h1>", replace_text: "<h1><span style=\\"color: #1F3864\\">Title</span></h1>" }), `
+        + 'with find_text copied from document_read. Only a colour and a font family on a <span> are kept; sizes and spacing come with the page.',
+});
+
+/**
+ * Why a document has no css slot to edit (a page or a presentation), or null when it has one.
+ * @param {{ id: string, docType?: string }} doc
+ */
+function cssSlotRefusal(doc) {
+    if (doc.docType === 'page') return pageStyleRefusal(doc.id);
+    if (doc.docType === 'presentation') return { error: 'A presentation has no stylesheet — edit slot "body" (the slide outline); its look is settings.deck.' };
+    return null;
+}
+
+module.exports = { DOCUMENT_TOOLS, DOCUMENT_TOOL_NAMES, pageStyleRefusal, cssSlotRefusal };

@@ -18,15 +18,16 @@ vi.mock('../AdvancedSettings', () => ({ AvatarDisplay: () => <span data-testid="
 import AvatarPicker from './AvatarPicker';
 import { Toaster } from '../../components/shared/Toast';
 import { authFetch } from '../../utils/helpers';
+import type { GenerateAvatar } from './AvatarGenerator';
 
 const fetchMock = vi.mocked(authFetch);
 const res = (status: number) => ({ ok: status >= 200 && status < 300, status, json: async () => ({}) }) as unknown as Response;
 
-function setup(user: Record<string, unknown> = { username: 'tom' }) {
+function setup(user: Record<string, unknown> = { username: 'tom' }, generateAvatar: GenerateAvatar | null = null) {
     const onSaved = vi.fn();
     render(
         <>
-            <AvatarPicker user={user} onSaved={onSaved} />
+            <AvatarPicker user={user} onSaved={onSaved} generateAvatar={generateAvatar} />
             <Toaster />
         </>,
     );
@@ -113,5 +114,37 @@ describe('AvatarPicker', () => {
         fetchMock.mockResolvedValue(res(200));
         await ui.upload(input, file);
         await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.stringMatching(/^data:image\/png;base64,/), 'url'));
+    });
+
+    it('offers "Generate with AI" only when image generation is available', async () => {
+        const { ui } = setup();
+        await ui.click(trigger());
+        expect(screen.queryByRole('button', { name: '✨ Generate with AI' })).toBeNull();
+    });
+
+    it('saves a generated avatar like an uploaded image, only after "Use this"', async () => {
+        fetchMock.mockResolvedValue(res(200));
+        const generate = vi.fn<GenerateAvatar>(async () => 'data:image/png;base64,GEN');
+        const { onSaved, ui } = setup({ username: 'tom' }, generate);
+        await ui.click(trigger());
+        await ui.click(screen.getByRole('button', { name: '✨ Generate with AI' }));
+        await ui.click(screen.getByRole('button', { name: 'Generate' }));
+        await screen.findByRole('img', { name: 'Your new avatar' });
+        expect(fetchMock).not.toHaveBeenCalled();
+
+        await ui.click(screen.getByRole('button', { name: 'Use this' }));
+        await waitFor(() => expect(onSaved).toHaveBeenCalledWith('data:image/png;base64,GEN', 'url'));
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe('/auth/update-profile');
+        expect(JSON.parse(String(init.body))).toEqual({ avatar: 'data:image/png;base64,GEN', avatarType: 'url' });
+        expect(trigger()).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('Cancel in the generator goes back to the emoji choices', async () => {
+        const { ui } = setup({ username: 'tom' }, vi.fn<GenerateAvatar>());
+        await ui.click(trigger());
+        await ui.click(screen.getByRole('button', { name: '✨ Generate with AI' }));
+        await ui.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(screen.getByPlaceholderText('Paste any emoji…')).toBeInTheDocument();
     });
 });

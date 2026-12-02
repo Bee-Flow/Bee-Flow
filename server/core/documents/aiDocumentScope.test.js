@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { createDocumentScope, normaliseSidePanelDocument } = require('./aiDocumentScope');
+const { createDocumentScope, createdDocumentOf, normaliseSidePanelDocument } = require('./aiDocumentScope');
 
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
@@ -114,4 +114,89 @@ test('a notebook open in the side panel is marked as one and is no document in s
     assert.deepStrictEqual(normaliseSidePanelDocument({ id: 'd1', kind: 'other' }), { id: 'd1' });
     const scope = createDocumentScope({ sidePanelDocument: { id: 'nb1', kind: 'notebook' } });
     assert.strictEqual(scope.has('nb1'), false);
+});
+
+// A Word document or workbook the chat built is kept in Documents; its tool result names that copy far
+// past the start of the result, so the tool history carries it as `document`.
+const officeEntry = (name, id, title) => ({
+    name, args: { title }, document: { id, name: title, kind: name === 'create_spreadsheet' ? 'spreadsheet' : 'page' },
+    resultPreview: JSON.stringify({ success: true, downloadUrl: '/api/storage/proxy/users/u1/documents/x.xlsx', filename: `${title}.xlsx`, size: 1234 }).slice(0, 200),
+});
+
+test('a Word document and a workbook this conversation built are in its scope, as made by the chat', () => {
+    const s = createDocumentScope({ history: [
+        { role: 'user', content: 'maak een urenregistratie' },
+        { role: 'assistant', content: 'done', toolHistory: [officeEntry('create_spreadsheet', A, 'Urenregistratie'), officeEntry('create_word_document', B, 'Projectplan')] },
+    ] });
+    assert.ok(s.has(A) && s.has(B));
+    assert.ok(s.createdInChat(A) && s.createdInChat(B));
+    assert.deepStrictEqual(s.made(), [
+        { id: A, name: 'Urenregistratie', kind: 'spreadsheet', tool: 'create_spreadsheet' },
+        { id: B, name: 'Projectplan', kind: 'page', tool: 'create_word_document' },
+    ]);
+});
+
+test('a document made in another conversation is not in this one', () => {
+    const other = [{ role: 'assistant', content: 'done', toolHistory: [officeEntry('create_spreadsheet', A, 'Uren')] }];
+    assert.ok(createDocumentScope({ history: other }).has(A));
+    const s = createDocumentScope({ history: [{ role: 'user', content: 'voeg een tweede blad toe' }], message: 'en een grafiek' });
+    assert.ok(!s.has(A));
+    assert.deepStrictEqual(s.made(), []);
+});
+
+test('a document field on a tool that makes nothing, or with a junk id, grants nothing', () => {
+    const s = createDocumentScope({ history: [{ role: 'assistant', content: 'x', toolHistory: [
+        { name: 'document_read', document: { id: A } },
+        { name: 'create_spreadsheet', document: { id: 'not-a-uuid' } },
+        { name: 'create_spreadsheet', document: { id: 5 } },
+        { name: 'create_word_document', document: 'x' },
+    ] }] });
+    assert.deepStrictEqual(s.ids(), []);
+});
+
+test('the same workbook built again is listed once, under its latest name', () => {
+    const s = createDocumentScope({ history: [
+        { role: 'assistant', content: 'a', toolHistory: [officeEntry('create_spreadsheet', A, 'Uren'), officeEntry('create_word_document', B, 'Plan')] },
+        { role: 'assistant', content: 'b', toolHistory: [officeEntry('create_spreadsheet', A, 'Uren v2')] },
+    ] });
+    assert.deepStrictEqual(s.made().map((d) => d.name), ['Plan', 'Uren v2']);
+});
+
+test('markCreated with what was made lists it; without, it is in scope but not listed', () => {
+    const s = createDocumentScope();
+    s.markCreated(A);
+    assert.ok(s.createdInChat(A));
+    assert.deepStrictEqual(s.made(), []);
+    s.markCreated(A, { id: A, name: 'Uren', kind: 'spreadsheet', tool: 'create_spreadsheet' });
+    assert.deepStrictEqual(s.made(), [{ id: A, name: 'Uren', kind: 'spreadsheet', tool: 'create_spreadsheet' }]);
+    s.markCreated(A);
+    assert.deepStrictEqual(s.made(), [{ id: A, name: 'Uren', kind: 'spreadsheet', tool: 'create_spreadsheet' }], 'a later bare mark keeps the name');
+    s.markCreated(5);
+    assert.deepStrictEqual(s.ids(), [A]);
+});
+
+test('createdDocumentOf: only a creation tool with a document id in a result that is no error', () => {
+    assert.deepStrictEqual(createdDocumentOf('create_spreadsheet', { success: true, documentId: A.toUpperCase() }, { title: 'Uren\nweek 1' }),
+        { id: A, name: 'Uren week 1', kind: 'spreadsheet', tool: 'create_spreadsheet' });
+    assert.deepStrictEqual(createdDocumentOf('create_document', { documentId: A, name: 'Memo', docType: 'page' }), { id: A, name: 'Memo', kind: 'page', tool: 'create_document' });
+    assert.deepStrictEqual(createdDocumentOf('create_word_document', { documentId: A }), { id: A, name: 'Untitled', kind: 'page', tool: 'create_word_document' });
+    assert.strictEqual(createdDocumentOf('create_spreadsheet', { success: true, downloadUrl: '/x' }), null, 'not kept in Documents');
+    assert.strictEqual(createdDocumentOf('create_spreadsheet', { error: 'no', documentId: A }), null);
+    assert.strictEqual(createdDocumentOf('document_write', { documentId: A }), null);
+    assert.strictEqual(createdDocumentOf('create_spreadsheet', { documentId: 'x' }), null);
+    assert.strictEqual(createdDocumentOf('create_spreadsheet', 'text'), null);
+});
+
+test('incognito: the turn that built the file may change it; a later turn, whose history comes from the browser without tool history, may not', () => {
+    // The turn itself: the tool loop marks what it made (recordMadeDocument), nothing is stored.
+    const turn = createDocumentScope({ history: [], message: 'maak een urenregistratie' });
+    turn.markCreated(A, { id: A, name: 'Uren', kind: 'spreadsheet' });
+    assert.ok(turn.has(A) && turn.createdInChat(A));
+    // The next turn: the browser sends role and text only.
+    const next = createDocumentScope({ history: [
+        { role: 'user', content: 'maak een urenregistratie' },
+        { role: 'assistant', content: 'Klaar: Uren.xlsx' },
+    ], message: 'voeg een tweede blad toe' });
+    assert.ok(!next.has(A));
+    assert.deepStrictEqual(next.made(), []);
 });

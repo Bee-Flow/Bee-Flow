@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/ai`
 
-137 routes, 76 with a request schema. Back to the [endpoint reference](../reference.md).
+138 routes, 77 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `agent-search`
 
@@ -38,6 +38,19 @@ No request schema.
 | `web_fast.max_results` | number or string |  |  |
 | `web_fast.max_tokens_markdown` | number or string |  |  |
 | `web_fast.detail_level` | one of `"basic"`, `"detailed"`, `"highly_detailed"` |  |  |
+
+## `avatar`
+
+### `POST /ai/avatar/generate`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `style` | one of `"illustration"`, `"pixel"`, `"watercolour"`, `"3d"`, `"line"` | yes |  |
+| `description` | string |  | max length 300 |
 
 ## `chat`
 

@@ -724,7 +724,7 @@
   },
   "appStudio/mailboxConnector.js": {
     "complexity": {
-      "count": 3
+      "count": 2
     }
   },
   "appStudio/mailboxIdentity.js": {
@@ -4104,9 +4104,6 @@
   "core/documents/aiDocumentScope.js": {
     "complexity": {
       "count": 1
-    },
-    "max-depth": {
-      "count": 1
     }
   },
   "core/documents/attachmentExtractor.js": {
@@ -6067,11 +6064,6 @@
       "count": 1
     }
   },
-  "integrations/spreadsheetTools.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "integrations/transcription/audioAttachment.mts": {
     "complexity": {
       "count": 1
@@ -7024,7 +7016,7 @@
       "count": 1
     },
     "max-depth": {
-      "count": 3
+      "count": 2
     },
     "max-lines-per-function": {
       "count": 1
@@ -7944,7 +7936,7 @@
   },
   "routes/studioAppConnectors.js": {
     "complexity": {
-      "count": 3
+      "count": 2
     }
   },
   "routes/studioAppDatasets.js": {
@@ -7989,7 +7981,7 @@
   },
   "routes/studioDocuments.js": {
     "complexity": {
-      "count": 4
+      "count": 3
     }
   },
   "routes/studioDocuments/sheet.js": {

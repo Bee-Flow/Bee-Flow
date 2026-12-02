@@ -148,13 +148,15 @@ test('applyPdfMarkingMetadata keeps the original bytes when the input is not a P
     assert.deepStrictEqual(await renderer._test.applyPdfMarkingMetadata(bytes, null), { buffer: bytes, metadata: false });
 });
 
+const A4_TWIPS = { width: 11906, height: 16838 };
+
 test('docx: core properties from the marking; trailing paragraph in the HTML; unmarked options unchanged', async () => {
     const opts = renderer._test.docxOptions({ title: 'Brief', marking: MARKING });
     assert.deepStrictEqual(opts, {
-        table: { row: { cantSplit: true } }, footer: true, pageNumber: true, title: 'Brief',
+        table: { row: { cantSplit: true } }, footer: true, pageNumber: true, pageSize: A4_TWIPS, title: 'Brief',
         subject: renderer.AI_MARK_SUBJECT, creator: 'Acme BV', keywords: KEYWORDS, description: 'Gegenereerd met AI — Acme BV',
     });
-    assert.deepStrictEqual(renderer._test.docxOptions({ title: 'Brief' }), { table: { row: { cantSplit: true } }, footer: true, pageNumber: true, title: 'Brief' });
+    assert.deepStrictEqual(renderer._test.docxOptions({ title: 'Brief' }), { table: { row: { cantSplit: true } }, footer: true, pageNumber: true, pageSize: A4_TWIPS, title: 'Brief' });
 
     const out = await renderer.renderDocument({ content: '# Hallo\n\ntekst', title: 'Brief', format: 'docx', marking: MARKING });
     assert.strictEqual(out.format, 'docx');

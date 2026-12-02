@@ -42,7 +42,7 @@ export interface ComposerHandle {
     openMeetingPicker: () => void;
     /** Put the start of a request in the box and the cursor after it. */
     seed: (text: string) => void;
-    /** Switch Image on: what is typed next becomes the image's description. */
+    /** Switch Image on (what is typed becomes the image's description), or start the sentence where there is no switch. */
     startImage: () => void;
     /** Whether "Fill in a template" is offered here. */
     canFillTemplate: boolean;
@@ -114,4 +114,15 @@ export interface InputAreaProps {
     useProject?: { name: string | null; onToggle: () => void } | null;
     /** This composer writes in a team chat (ComposerTeamChat). */
     teamChat?: ComposerTeamChat | null;
+    /**
+     * The Image switch, owned by a page whose chat reads it (the direct chat): on, every message sent from here asks
+     * for an image until it is switched off. Absent: "Image" only starts the sentence, the chat decides.
+     */
+    imageSwitch?: ImageSwitch | null;
+}
+
+/** The composer's Image switch: its state and how to change it. */
+interface ImageSwitch {
+    on: boolean;
+    onChange: (on: boolean) => void;
 }

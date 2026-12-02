@@ -1,5 +1,5 @@
 // @typecheck
-const { resolveDeckTheme } = require('../deckThemeOptions');
+const { resolveDeckTheme, templatePanelTop } = require('../deckThemeOptions');
 
 const NEUTRAL_DECK_THEME = Object.freeze(resolveDeckTheme(null));
 
@@ -103,8 +103,13 @@ function deckTheme(theme) {
         // A template deck's pictures (already validated by the theme model).
         template: t.template && typeof t.template === 'object' && t.template.cover && t.template.content ? t.template : null,
         titleInset: Math.min(Math.max(Number(t.titleInset) || 0, 0), 0.5),
+        titleRightInset: Math.min(Math.max(Number(t.titleRightInset) || 0, 0), 0.45),
         bodyInset: Math.min(Math.max(Number(t.bodyInset) || 0, 0), 0.45),
-        glass: !!t.glass,
+        // The words on a template's pictures; the slide's own colours without one.
+        pictureText: pptxHex(t.pictureText, hex('text')),
+        pictureMuted: pptxHex(t.pictureMuted, hex('muted')),
+        coverText: pptxHex(t.coverText, hex('text')),
+        coverMuted: pptxHex(t.coverMuted, hex('muted')),
         brandName: String(t.brandName || '').slice(0, 80),
         tagline: String(t.tagline || '').slice(0, 120),
         footerText: String(t.footerText || '').slice(0, 200),
@@ -124,9 +129,9 @@ function assertDataImage(dataUrl, what) {
     return s;
 }
 
-/** The fill of a card (a KPI tile, a column): a tint on a plain slide, frosted on a picture. */
+/** The fill of a card (a KPI tile, a column): a tint of the slide's surface. */
 function cardFill(th) {
-    return th.glass ? { color: th.text, transparency: 84 } : { color: th.statFill };
+    return { color: th.statFill };
 }
 
 /** The template's overlay pictures (a logo) as master objects, boxes as fractions of the slide. */
@@ -156,10 +161,15 @@ function logoBox(th, x, y, maxW, maxH, opts) {
     return fitBox(th.logoAspect, x, y, maxW, maxH, opts);
 }
 
-/** Where the body of a content slide starts: under the band, or under a rule/plain title, and below a template's corner logo. */
+/** Where a template's body panel starts on a content slide (deckThemeOptions templatePanelTop). */
+function panelTop(th) {
+    return templatePanelTop(th.bodyInset);
+}
+
+/** Where the body of a content slide starts: under the band, or under a rule/plain title, and inside a template's panel. */
 function bodyTop(th) {
-    const top = th.titleStyle === 'band' ? 1.1 : 1.35;
-    return th.bodyInset ? Math.max(top, th.bodyInset * SLIDE_H + 0.12) : top;
+    if (th.template) return panelTop(th) + 0.22;
+    return th.titleStyle === 'band' ? 1.1 : 1.35;
 }
 
 function bulletRuns(bullets, th, { fontSize = 20, subSize = 16 } = {}) {
@@ -188,15 +198,16 @@ function addBulletsBody(slide, s, th, box) {
     slide.addText(runs, { ...box, valign: 'top', fontFace: th.bodyFont, color: th.text, fit: 'shrink' });
 }
 
+/** The footer line: a footer text somebody wrote, and the AI marking. Never the company name by itself. */
 function footerLineFor(th, marking) {
-    const parts = [th.footerText || th.brandName, marking && marking.footerLine].filter(Boolean);
+    const parts = [th.footerText, marking && marking.footerLine].filter(Boolean);
     return parts.join('  ·  ');
 }
 
-/** The footer strip and the logo, as master objects, for a slide on `bg`. */
-function chromeObjects(th, marking, { onDark = false } = {}) {
+/** The footer strip and the logo, as master objects, for a slide on `bg`; `color` is the footer's on that surface. */
+function chromeObjects(th, marking, { onDark = false, color: given = null } = {}) {
     const objects = [];
-    const color = onDark ? th.onAccent : th.muted;
+    const color = given || (onDark ? th.onAccent : th.muted);
     const logo = th.logoDataUrl && (th.logoPlacement === 'footer' || th.logoPlacement === 'corner');
     const logoW = th.logoWidthIn;
     let footerX = 0.4;
@@ -216,6 +227,29 @@ function chromeObjects(th, marking, { onDark = false } = {}) {
     return objects;
 }
 
+/**
+ * A template deck: its pictures ARE the masters (the cover's under the cover,
+ * the content's under everything else) with its overlays (a logo) at their
+ * own places and only the footer line as chrome. A content slide's body sits
+ * on a plain panel below the title strip, so no line or pattern of the
+ * picture runs through a table or a sentence.
+ */
+function defineTemplateMasters(pptx, th, marking, slideNumber) {
+    const t = th.template;
+    const chrome = (/** @type {string} */ color) => chromeObjects(th, marking, { color }).filter((o) => !o.image);
+    const picture = (side) => (side.image ? { data: side.image } : { color: th.background });
+    const top = panelTop(th);
+    const panel = { rect: { x: 0, y: top, w: SLIDE_W, h: SLIDE_H - top, fill: { color: th.background }, line: { color: th.background, width: 0 } } };
+    pptx.defineSlideMaster({ title: 'BF_COVER', background: picture(t.cover), objects: [...templateOverlayObjects(t.cover), ...chrome(th.coverMuted)] });
+    pptx.defineSlideMaster({ title: 'BF_CONTENT', background: picture(t.content), objects: [...templateOverlayObjects(t.content), panel, ...chrome(th.muted)], slideNumber });
+    pptx.defineSlideMaster({
+        title: 'BF_SECTION',
+        background: picture(t.content),
+        objects: [...templateOverlayObjects(t.content), { rect: { x: 0.6, y: 2.95, w: 1.6, h: 0.06, fill: { color: th.pictureText }, line: { color: th.pictureText, width: 0 } } }, ...chrome(th.pictureMuted)],
+        slideNumber: slideNumber && { ...slideNumber, color: th.pictureMuted },
+    });
+}
+
 function defineMasters(pptx, th, marking) {
     const slideNumber = th.slideNumbers
         ? { x: 9.2, y: FOOTER_Y, w: 0.5, h: 0.3, fontSize: 9, color: th.muted, fontFace: th.bodyFont, align: 'right' }
@@ -225,16 +259,7 @@ function defineMasters(pptx, th, marking) {
     // cover, the content's under everything else — with its overlays (a
     // logo) at their own places and only the footer line as chrome.
     if (th.template) {
-        const t = th.template;
-        const chrome = chromeObjects(th, marking, { onDark: false }).filter((o) => !o.image);
-        pptx.defineSlideMaster({ title: 'BF_COVER', background: t.cover.image ? { data: t.cover.image } : { color: th.background }, objects: [...templateOverlayObjects(t.cover), ...chrome] });
-        pptx.defineSlideMaster({ title: 'BF_CONTENT', background: t.content.image ? { data: t.content.image } : { color: th.background }, objects: [...templateOverlayObjects(t.content), ...chrome], slideNumber });
-        pptx.defineSlideMaster({
-            title: 'BF_SECTION',
-            background: t.content.image ? { data: t.content.image } : { color: th.background },
-            objects: [...templateOverlayObjects(t.content), { rect: { x: 0.6, y: 2.95, w: 1.6, h: 0.06, fill: { color: th.accentOnSlide }, line: { color: th.accentOnSlide, width: 0 } } }, ...chrome],
-            slideNumber,
-        });
+        defineTemplateMasters(pptx, th, marking, slideNumber);
         return;
     }
 
@@ -286,4 +311,4 @@ function defineMasters(pptx, th, marking) {
     });
 }
 
-module.exports = { SLIDE_W, BAND_H, FOOTER_Y, BODY_BOTTOM, pptxHex, ensureResolvedTheme, deckTheme, assertDataImage, cardFill, fitBox, bodyTop, bulletRuns, addBulletsBody, footerLineFor, chromeObjects, defineMasters };
+module.exports = { SLIDE_W, BAND_H, FOOTER_Y, BODY_BOTTOM, pptxHex, ensureResolvedTheme, deckTheme, assertDataImage, cardFill, fitBox, panelTop, bodyTop, bulletRuns, addBulletsBody, footerLineFor, chromeObjects, defineMasters };

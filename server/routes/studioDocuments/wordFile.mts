@@ -17,8 +17,8 @@ const log = nodeRequire('../../telemetry/log.js') as { warn: (...args: unknown[]
 const { lazyGate } = nodeRequire('../../auth/gateMeta.js') as { lazyGate: (load: () => RequestHandler, meta: Record<string, unknown>) => RequestHandler };
 const { HttpError, notFound, badRequest } = nodeRequire('../../core/http/errors.js') as typeof import('../../shared/httpErrors.js');
 
-interface Doc { id: string, name: string, docType: string, bodyHtml: string, css: string }
-interface Rendered { buffer: Buffer, contentType: string }
+export interface Doc { id: string, name: string, docType: string, bodyHtml: string, css: string }
+export interface Rendered { buffer: Buffer, contentType: string }
 type RenderInput = { content: string, contentFormat: 'html', title: string, format: 'docx', marking: unknown, docxStyle: unknown };
 type Deps = {
     store?: () => { getDocument: (id: string, userId: string) => Promise<Doc | null> },
@@ -61,13 +61,24 @@ function refusalOf(e: unknown): unknown {
     return err.errorClass ? new HttpError(400, err.errorClass, String(err.message)) : e;
 }
 
+/** The page as a Word file, in the organisation's house style (the download and the chat card's live download render alike). */
+export function makeWordRenderer(deps: Pick<Deps, 'render' | 'styleOf' | 'markingOf'> = {}): (doc: Doc, orgId: string | null) => Promise<Rendered> {
+    const render = deps.render || ((input: RenderInput) => (nodeRequire('../../core/documents/render/documentRenderer.js') as { renderDocument: (i: RenderInput) => Promise<Rendered> }).renderDocument(input));
+    const styleOf = deps.styleOf || wordStyleOf;
+    const markingOf = deps.markingOf || orgMarkingOf;
+    return async (doc, orgId) => render({
+        content: bodyOf(doc), contentFormat: 'html', title: '', format: 'docx',
+        marking: await markingOf(orgId), docxStyle: await styleOf(orgId),
+    }).catch((e: unknown) => { throw refusalOf(e); });
+}
+
+export const renderPageAsWord = makeWordRenderer();
+
 export function makeWordFileRouter(deps: Deps = {}): Router {
     const router = express.Router({ mergeParams: true });
     const store = deps.store || (() => nodeRequire('../../stores/documentStore.js') as ReturnType<NonNullable<Deps['store']>>);
     const requireAuth = deps.requireAuth || lazyGate(() => (nodeRequire('../../auth/permissions.js') as { requireAuth: RequestHandler }).requireAuth, { axis: 'auth' });
-    const render = deps.render || ((input: RenderInput) => (nodeRequire('../../core/documents/render/documentRenderer.js') as { renderDocument: (i: RenderInput) => Promise<Rendered> }).renderDocument(input));
-    const styleOf = deps.styleOf || wordStyleOf;
-    const markingOf = deps.markingOf || orgMarkingOf;
+    const renderWord = makeWordRenderer(deps);
 
     router.get('/:id/docx', requireAuth, async (req: Request<{ id: string }>, res: Response) => {
         const session = req.session as unknown as { user: { id: string, organizationId?: string | null }, connectorOrgId?: string | null };
@@ -75,10 +86,7 @@ export function makeWordFileRouter(deps: Deps = {}): Router {
         if (!doc) throw notFound('document_not_found', 'Document not found');
         if (doc.docType !== 'page') throw badRequest('document_not_page', 'Only a page can be downloaded as a Word file.');
         const orgId = session.connectorOrgId || session.user.organizationId || null;
-        const out = await render({
-            content: bodyOf(doc), contentFormat: 'html', title: '', format: 'docx',
-            marking: await markingOf(orgId), docxStyle: await styleOf(orgId),
-        }).catch((e: unknown) => { throw refusalOf(e); });
+        const out = await renderWord(doc, orgId);
         const { documentFileName } = nodeRequire('../../core/documents/renderFilledDocument.js') as {
             documentFileName: (raw: string, fallback?: string, extension?: string) => string,
         };

@@ -84,6 +84,7 @@
     "chat_state.browse_web": "Websites bezoeken",
     "chat_state.browse_web_short": "Opent sites en klikt erdoorheen",
     "chat_state.browse_web_hint": "Bee mag websites openen in een browser, voor pagina's die zoeken niet kan lezen",
+    "chat_state.browse_web_needs_search": "Zet eerst Op internet zoeken aan",
     "chat_state.image_chip": "Afbeelding aan",
     "chat_state.image_chip_hint": "Bee maakt een afbeelding van wat je typt. Klik om het uit te zetten.",
     "chat_state.image_placeholder": "Beschrijf de afbeelding die je wilt",

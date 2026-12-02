@@ -374,7 +374,7 @@ test('a presentation: create explains the outline (no css), read returns it as `
     const viaOutline = await executeDocumentTool('document_write', { documentId: created.documentId, outline: '# Kick-off\n\n## Goals\n- b', expectedVersionId: read.versionId }, CTX);
     assert.deepStrictEqual(viaOutline.wrote, ['bodyHtml']);
     const nothing = await executeDocumentTool('document_write', { documentId: created.documentId, css: 'x', expectedVersionId: read.versionId }, CTX);
-    assert.match(nothing.error, /no css/);
+    assert.match(nothing.hint, /no css/);
 
     const refused = await executeDocumentTool('document_edit', { documentId: created.documentId, slot: 'css', find_text: 'a', replace_text: 'b', expectedVersionId: read.versionId }, CTX);
     assert.match(refused.error, /no stylesheet/);
@@ -536,6 +536,47 @@ test('an open page of your own that the chat did not make is suggested, one it m
     assert.strictEqual(store.docs.get('own').bodyHtml, '<p>b</p>');
 });
 
+test('a title colour on a page the chat made: css is refused with the one call that works, and that call is applied directly', async (t) => {
+    resetStore();
+    const documentFeed = require('../core/documents/documentFeed');
+    const saved = documentFeed.liveCollabFor;
+    t.after(() => { documentFeed.liveCollabFor = saved; });
+    documentFeed.liveCollabFor = async () => null;
+    const body = '<h1>Projectplan</h1><p>Doel</p>';
+    store.docs.set('plan', { id: 'plan', userId: 'u1', name: 'Projectplan', docType: 'page', bodyHtml: body, css: '', settings: {}, versionId: 'v1', projectId: null, sharing: { audience: 'private' } });
+    const scope = createDocumentScope();
+    scope.markCreated('plan');
+    const ctx = suggestCtx({ documentScope: scope });
+
+    const viaWrite = await executeDocumentTool('document_write', { documentId: 'plan', css: 'h1 { color: #17365D; }', expectedVersionId: 'v1' }, ctx);
+    const viaEdit = await executeDocumentTool('document_edit', { documentId: 'plan', slot: 'css', find_text: 'h1', replace_text: 'h1 { color: navy }', expectedVersionId: 'v1' }, ctx);
+    for (const refused of [viaWrite, viaEdit]) {
+        assert.match(refused.error, /A page has no stylesheet/);
+        assert.match(refused.error, /document_edit\(\{ documentId: "plan", slot: "body", find_text: "<h1>Title<\/h1>", replace_text: "<h1><span style=\\"color: #1F3864\\">Title<\/span><\/h1>" \}\)/);
+    }
+    assert.ok(!store.calls.some((c) => c.op === 'update'), 'nothing written by the refused calls');
+
+    const coloured = await executeDocumentTool('document_edit', {
+        documentId: 'plan', slot: 'body', find_text: '<h1>Projectplan</h1>', replace_text: '<h1><span style="color: #17365D">Projectplan</span></h1>', expectedVersionId: 'v1',
+    }, ctx);
+    assert.ok(!coloured.error, coloured.error);
+    assert.strictEqual(coloured.suggested, undefined, 'applied, not proposed');
+    assert.strictEqual(store.docs.get('plan').bodyHtml, '<h1><span style="color: #17365D">Projectplan</span></h1><p>Doel</p>');
+    assert.strictEqual(ctx.suggestionStore.rows.length, 0);
+});
+
+test('a page the chat made but that the person has open is proposed, and the model is told to say an Accept waits', async (t) => {
+    withLivePage(t);
+    store.docs.get('pg1').projectId = null;
+    const scope = createDocumentScope();
+    scope.markCreated('pg1');
+    const ctx = suggestCtx({ documentScope: scope });
+    const read = await executeDocumentTool('document_read', { documentId: 'pg1' }, ctx);
+    const out = await executeDocumentTool('document_edit', { documentId: 'pg1', slot: 'body', find_text: 'live a', replace_text: 'live b', expectedVersionId: read.versionId }, ctx);
+    assert.strictEqual(out.suggested, 1);
+    assert.match(out.message, /tell the user in your reply that the change waits for them to accept it/);
+});
+
 test('document_read lists the open suggestions of a page, so the model does not propose them twice', async (t) => {
     withLivePage(t);
     require('../core/documents/documentFeed').liveCollabFor = async () => null;
@@ -617,6 +658,20 @@ test('a document in the scope (the open one) can be read, written and edited', a
     assert.strictEqual(wrote.error, undefined);
 });
 
+test('a workbook made in this conversation is in its scope for the next turn, only for its owner', async () => {
+    resetStore();
+    const id = 'cccccccc-3333-4333-8333-333333333333';
+    store.docs.set(id, { id, userId: 'u1', name: 'Uren', docType: 'letter', bodyHtml: '<p>a</p>', css: '', settings: {}, versionId: 'v1' });
+    const history = [{ role: 'assistant', content: 'klaar', toolHistory: [{ name: 'create_spreadsheet', args: { title: 'Uren' }, document: { id, name: 'Uren', kind: 'spreadsheet' } }] }];
+    const owner = await executeDocumentTool('document_read', { documentId: id }, { userId: 'u1', documentScope: createDocumentScope({ history }) });
+    assert.strictEqual(owner.error, undefined);
+    const otherConversation = await executeDocumentTool('document_read', { documentId: id }, { userId: 'u1', documentScope: createDocumentScope({ history: [] }) });
+    assert.match(otherConversation.error, SCOPE_ERROR);
+    // Somebody else's conversation history naming it (it is never loaded for them; even so): their access is checked.
+    const otherUser = await executeDocumentTool('document_read', { documentId: id }, { userId: 'u2', documentScope: createDocumentScope({ history }) });
+    assert.strictEqual(otherUser.error, 'Document not found.');
+});
+
 test('create_document adds its new id to the scope for the rest of the turn', async () => {
     const scope = createDocumentScope({});
     const ctx = { userId: 'u1', documentScope: scope };
@@ -644,4 +699,12 @@ test('a missing version id names every result that carries one, not only documen
     const def = (name) => DOCUMENT_TOOLS.find((t) => t.function.name === name).function;
     assert.match(def('document_write').parameters.properties.expectedVersionId.description, /document_write or document_edit/);
     assert.doesNotMatch(def('document_edit').description, /document_read` FIRST/);
+});
+
+test('a write with nothing to write says what happened in `error` and keeps the advice in `hint`', async () => {
+    resetStore();
+    const { documentId } = await executeDocumentTool('create_document', { name: 'X' }, CTX);
+    const out = await executeDocumentTool('document_write', { documentId }, CTX);
+    assert.doesNotMatch(out.error, /bodyHtml/);
+    assert.match(out.hint, /bodyHtml/);
 });

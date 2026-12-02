@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/studio-documents`
 
-75 routes, 46 with a request schema. Back to the [endpoint reference](../reference.md).
+76 routes, 46 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -72,6 +72,12 @@ No request schema.
 | `history` | array of object |  |  |
 | `history[].role` | string | yes | max length 20 |
 | `history[].content` | any |  |  |
+
+### `GET /api/studio-documents/:id/chat-file`
+
+**Access:** Signed-in user
+
+No request schema.
 
 ### `GET /api/studio-documents/:id/contract`
 

@@ -6,6 +6,7 @@ import { dispatchSSEEvent } from './useChatEngine/sseEvents';
 import { finishPermissionDenied, finishStreamEnd, finishWithError, httpTurnErrorFrom, type TurnEndDeps } from './useChatEngine/turnEnd';
 import type { UseChatEngineOptions } from './useChatEngine/options';
 import { buildTurnRequest } from './useChatEngine/turnRequest';
+import { markResendImage, takeImageRequest, type ResendOptions } from './useChatEngine/imageRequest';
 import { noteServerClock, openTurn, TAB_QUESTION, turnTarget } from './useChatEngine/turnStart';
 import { closeTurn, readTurnStream } from './useChatEngine/turnStream';
 import useTurnOwner from './useChatEngine/turnOwner';
@@ -257,6 +258,7 @@ export default function useChatEngine({
         if (!isDirectMode && !selectedAgent) return;
         if (isLoading || (!text && attachments.length === 0)) return;
 
+        const createImage = takeImageRequest(); // the Image switch's mark is this message's (the direct chat reads it)
         abortControllerRef.current?.abort();
         const controller = new AbortController();
         abortControllerRef.current = controller;
@@ -272,7 +274,7 @@ export default function useChatEngine({
             text, attachments, isHidden, isDirectMode, keeper: !incognitoTurn && !testChat && !isHidden ? questionKeeper : null,
             projectId: chatProjectId, agent: selectedAgent,
             conversationId,
-            serverSkewMs: serverSkewMsRef.current,
+            serverSkewMs: serverSkewMsRef.current, createImage,
             setMessages,
         });
         activeFlusherRef.current = turn.flusher;
@@ -289,10 +291,9 @@ export default function useChatEngine({
                 text, attachments, isHidden, historyOverride, overrideTier, isDirectMode, directMode, chatProjectId, activeSkillIds,
                 messages: messagesRef.current,
                 agentId: selectedAgent?.id,
-                conversationId: currentConversation?.id,
-                getNotebookPayload,
+                conversationId: currentConversation?.id, getNotebookPayload,
                 testChat: testChat && { asGroup: testChat.asGroup, sessionId: testSessionIdRef.current, toolDecisions: toolDecisionsRef.current },
-                getChatSignalsPayload: getChatSignalsPayloadRef.current, incognito: incognitoTurn,
+                getChatSignalsPayload: getChatSignalsPayloadRef.current, incognito: incognitoTurn, createImage,
             });
             // The outbox is in the body: sent is consumed. The LEDGER stays, so the clicked card keeps its colour.
             if (testChat && !isDirectMode) toolDecisionsRef.current = {};
@@ -363,13 +364,11 @@ export default function useChatEngine({
     }, [questionKeeper]);
 
     /**
-     * Retry: regenerate the AI response at `messageIndex`.
-     * Truncates that AI message and everything after it,
-     * then re-sends the preceding user message.
+     * Retry: regenerate the AI response at `messageIndex` (truncate it and everything after, resend the user message).
      * @param {number} messageIndex - Index of the assistant message to retry
      * @param {string} [overrideTier] - Optional model tier override (e.g. 'fast', 'think')
      */
-    const retryMessage = useCallback((messageIndex: number, overrideTier?: string) => {
+    const retryMessage = useCallback((messageIndex: number, overrideTier?: string, options?: ResendOptions) => {
         if (isLoading) return;
 
         // Compute truncation outside the state updater so the side-effect
@@ -392,17 +391,18 @@ export default function useChatEngine({
 
         setMessages(truncated);
         setTimeout(() => {
+            markResendImage(userMsg, options);
             sendMessage(userMsg.content ?? '', (userMsg.attachments as ChatAttachment[]) || [], false, truncated, overrideTier || null);
         }, 50);
     }, [isLoading, sendMessage]);
 
     /**
-     * Edit a user message and regenerate the response.
-     * Truncates from the user message onward, then sends newContent.
+     * Edit a user message and regenerate the response: truncate from the user message onward, then send newContent.
+     * `options.createImage` on either: the composer's Image switch is on at that moment (imageRequest.markResendImage).
      * @param {number} messageIndex - Index of the user message to edit
      * @param {string} newContent - The edited message content
      */
-    const editAndRegenerate = useCallback((messageIndex: number, newContent: string) => {
+    const editAndRegenerate = useCallback((messageIndex: number, newContent: string, options?: ResendOptions) => {
         if (isLoading) return;
         if (!newContent?.trim()) return;
 
@@ -416,6 +416,7 @@ export default function useChatEngine({
 
         setMessages(truncated);
         setTimeout(() => {
+            markResendImage(userMsg, options);
             sendMessage(newContent.trim(), (userMsg.attachments as ChatAttachment[]) || [], false, truncated);
         }, 50);
     }, [isLoading, sendMessage]);

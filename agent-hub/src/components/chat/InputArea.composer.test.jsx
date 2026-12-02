@@ -81,10 +81,13 @@ const TIERS = {
     pro: { modelId: 'claude-opus-5' },
 };
 
-function Harness(props = {}) {
+function Harness({ noImageSwitch = false, ...props } = {}) {
     const [input, setInput] = useState(props.initialInput || '');
+    // The page owns the Image switch (DirectChatView): the home and the conversation composers share it.
+    const [imageOn, setImageOn] = useState(false);
     return (
         <InputArea
+            imageSwitch={noImageSwitch ? null : { on: imageOn, onChange: setImageOn }}
             onSendMessage={vi.fn()}
             onStopGenerating={vi.fn()}
             isLoading={false}
@@ -542,7 +545,7 @@ describe('InputArea — Enter and the input method editor', () => {
         expect(onSendMessage.mock.calls[0][0]).toBe('こんにち');
     });
 
-    it('Image is a switch for one message: the words go out as typed, the request is marked, and it switches off', async () => {
+    it('Image is a switch: the words go out as typed, the request is marked, and it stays on until switched off', async () => {
         imageGen = true;
         const user = userEvent.setup();
         const onSendMessage = vi.fn();
@@ -563,7 +566,23 @@ describe('InputArea — Enter and the input method editor', () => {
         // Nothing is added to what the person wrote; the request is told apart (turnRequest takes the mark).
         expect(onSendMessage).toHaveBeenCalledWith('a bee on a sunflower', [], undefined);
         expect(takeImageRequest()).toBe(true);
-        // One message: the next question is a question again.
+        // The pill still says Image on, and the next message asks for an image too, however long it takes to type.
+        expect(screen.getByTestId('composer-pill-image')).toBeInTheDocument();
+        await user.type(box, 'and one with two bees');
+        await user.click(screen.getByTestId('send-message-button'));
+        expect(onSendMessage).toHaveBeenLastCalledWith('and one with two bees', [], undefined);
+        expect(takeImageRequest()).toBe(true);
+    });
+
+    it('a page without the switch (its chat cannot be told) starts the sentence instead of showing a pill', async () => {
+        imageGen = true;
+        const user = userEvent.setup();
+        render(<Harness noImageSwitch />);
+        await user.click(await screen.findByTestId('composer-tools-button'));
+        expect(screen.queryByRole('menuitemcheckbox', { name: /Image/ })).toBeNull();
+        await user.click(await screen.findByTestId('composer-tool-create'));
+        await user.click(await screen.findByTestId('composer-tool-create-image'));
+        expect(screen.getByRole('textbox')).toHaveValue('Create an image of ');
         expect(screen.queryByTestId('composer-pill-image')).toBeNull();
     });
 

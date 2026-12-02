@@ -1,0 +1,19 @@
+{
+  "translations": {
+    "chat_gallery.close_slides": "Sluiten",
+    "chat_gallery.image_count": "{count} afbeeldingen",
+    "chat_gallery.images_used": "Gebruikte afbeeldingen ({count})",
+    "chat_gallery.next_image": "Volgende afbeelding",
+    "chat_gallery.next_slide": "Volgende dia",
+    "chat_gallery.open_image": "{name} openen",
+    "chat_gallery.previous_image": "Vorige afbeelding",
+    "chat_gallery.previous_slide": "Vorige dia",
+    "chat_gallery.show_all": "Alle {count} afbeeldingen bekijken",
+    "chat_gallery.slide_larger": "Dia {n} groter bekijken",
+    "chat_gallery.step_crop_doing": "Afbeelding bijsnijden",
+    "chat_gallery.step_crop_done": "Afbeelding bijgesneden",
+    "chat_gallery.step_cropped_many": "{count} afbeeldingen bijgesneden",
+    "chat_gallery.step_made_images": "{count} afbeeldingen gemaakt"
+  },
+  "sameAsEnglish": []
+}

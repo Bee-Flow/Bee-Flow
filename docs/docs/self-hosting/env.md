@@ -109,6 +109,12 @@ Each limit is in bytes, has a generous default, and `0` means no limit. They kee
 | `AUTOMATION_NC_MAIL_POLL_LIMIT` | `25` | Newest messages that poll reads per mailbox (at most 100). More new mail than this between two polls starts the automation for the newest ones only. |
 | `ATTACHMENT_MAX_BYTES` | `26214400` (25 MB) | Largest single attachment the Email Sender component adds, a file or a downloaded http(s) URL. Files come only from `ATTACHMENTS_DIR` (created when missing; default `beeflow-attachments` in the temp directory). |
 
+## Documents
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `DOCUMENT_PAGE_SIZE` | `A4` | Paper size of the Word and PDF documents the chat and automations write: `A4` (210 x 297 mm) or `Letter`. Any other value means A4. |
+
 ## Inbound and integration limits
 
 Optional; empty means the default.
@@ -141,6 +147,9 @@ Optional; empty means the default.
 | `STUDIO_MAIL_IMPORT_MAX_FILES` | `25` | Attached files one sync of an App Studio mailbox connector imports into a table; the rest are reported and skipped. `0` = unlimited. See [Mailbox apps](../studio/mailbox-apps.md#attached-files-into-a-table). |
 | `STUDIO_MAIL_IMPORT_MAX_FILE_BYTES` | `20971520` (20 MB) | Bytes of one attached file that import reads; a bigger file is not downloaded. `0` = no cap of its own (the spreadsheet reader still stops at 20 MB). |
 | `STUDIO_MAIL_IMPORT_MAX_ROWS` | `10000` | Rows of one attached file that import writes; a file with more is skipped whole. `0` = no cap of its own (the spreadsheet reader still stops at 10,000 rows). |
+| `STUDIO_MAIL_IMPORT_SAMPLE_ROWS` | `500` | Rows of an attached file that the App Studio mailbox connector's type detection reads when it proposes a table for the file (**Create a table from this file**). `0` = the default. See [Mailbox apps](../studio/mailbox-apps.md#see-the-file-first-and-make-a-table-from-it). |
+| `STUDIO_MAIL_IMPORT_PREVIEW_ROWS` | `20` | Rows of an attached file that **Show the newest file** shows. `0` = the default. |
+| `STUDIO_MAIL_SAMPLE_MESSAGES` | `10` | Messages that **Test it** on a mailbox connector reads and shows. `0` = the default. |
 | `STUDIO_MAIL_IMPORT_LOG_KEEP` | `200` | Files per mailbox connector that the import log remembers (the "Recent files" list in the connector settings): the newest are kept, older ones are dropped. `0` = keep all. |
 | `FIREBIRD_ALLOW_PRIVATE_HOSTS` | off | `1` allows a private or loopback Firebird host on `DEPLOYMENT_MODE=cloud`. Self-hosted allows them already. Link-local and cloud-metadata addresses are always refused. |
 | `FIREBIRD_ALLOWED_HOSTS` | empty (any) | Comma-separated host names a Firebird connection may use. |
@@ -148,6 +157,7 @@ Optional; empty means the default.
 | `OFFICE_PACKAGE_MAX_ENTRIES` | `10000` | Files inside one office package (.docx) before a parser opens it. `0` = unlimited. |
 | `OFFICE_PACKAGE_MAX_INFLATED_BYTES` | `268435456` (256 MB) | All parts of one office package together, unpacked. `0` = unlimited. |
 | `OFFICE_PACKAGE_MAX_PART_BYTES` | `67108864` (64 MB) | One part of an office package, unpacked. `0` = unlimited. |
+| `SPREADSHEET_TOOL_MAX_RULES` | `200` | Number formats, conditional formatting rules and charts the chat's Excel tool (`create_spreadsheet`) takes per sheet, each. More is refused with a message the AI can act on. `0` = unlimited. |
 | `OUTBOUND_HTTP_TIMEOUT_MS` | `30000` (30 s) | How long an outbound HTTP call of the server (an integration, an OAuth token exchange, a sidecar such as the guard or search service) may take when the code sets no time-out of its own. Streams and downloads count only the wait for the answer, not the body. `0` = no time-out. |
 | `LEGACY_MCP_TOKEN_MAX_AGE_DAYS` | `365` | MCP access tokens that carry no expiry of their own stop working this many days after they were created. `0` = no limit. |
 | `CMS_REACT_SOURCE_MAX_BYTES` | `200000` | Largest source (bytes, UTF-8) of a website React component block the server compiles on save. A bigger source is stored with a compile error and the block renders nothing. `0` = unlimited. |
@@ -240,6 +250,7 @@ Limits for automations that call a model. Each is an integer, has a generous def
 | `AGENT_WIZARD_SKILL_DRAFTS` | `5` | When an agent is made or refined with AI, the most new skills of one plan that get a structured draft (steps, rules, when to use it), each one extra model call. The new skills over the limit are created as plain skills with only their instructions (the server log says so). `0` = unlimited. |
 | `CHAT_FILE_HISTORY_CHARS` | `160000` | Only for a model that cannot call tools: how many characters of earlier attached files a chat turn carries in full, newest file first. A file beyond it is replayed as its start and end. A model that can call tools gets no earlier file content at all: the turn lists the files and the AI reads what it needs with its read-file tool. `0` = unlimited. |
 | `CHAT_FILE_READ_MAX_CHARS` | `40000` | How many characters one read of an earlier chat file returns at most (a page range, the pages that match a question, or the start). A longer range stops at a whole page and the AI is told where to continue. Larger means fewer tool calls and more tokens per read. `0` = unlimited. |
+| `CHAT_MADE_DOCUMENTS_LISTED` | `20` | How many of the documents a chat made itself (a page, a deck, the Documents copy of a Word file or workbook it built) each later turn of that chat names to the AI, newest first, so a follow-up changes the same document. `0` = all. |
 
 ## Per-user spend budgets
 
@@ -249,6 +260,9 @@ Requests per minute one signed-in user may make on the routes that spend money o
 |----------|---------|---------|
 | `DIRECT_CHAT_RPM` | `60` | Chat turns (each a model call). |
 | `IMAGE_GEN_RPM` | `30` | Images generated from the chat. |
+| `AVATAR_GEN_RPM` | `10` | Avatars generated in Settings → Account (each one also counts against the person's image limit). |
+| `CHAT_BUSY_RETRIES` | `3` | How often a chat round is tried again when the AI provider answers that it is busy (overloaded, 429, 503, 529), after the wait the provider asks for. `0` = never. |
+| `CHAT_BUSY_RETRY_MAX_WAIT_MS` | `20000` | The longest single wait before such a new attempt. |
 | `TRANSCRIPTION_UPLOAD_RPM` | `20` | Audio uploads for transcription. Checked before the file is read. |
 | `NOTEBOOK_AI_RPM` | `30` | Notebook generations (summary, quiz, ai-fill). |
 | `TEMPLATE_AI_RPM` | `20` | Template uploads, each of which starts the AI pipeline (context, knowledge base, parameters). |

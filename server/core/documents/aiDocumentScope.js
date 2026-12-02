@@ -6,11 +6,14 @@
  * at them. A document is in scope when
  *   (a) it is the one open next to the chat (`sidePanelDocument`, the Documents
  *       button above the chat),
- *   (b) the chat itself created it: a `create_document` or
- *       `create_presentation` (or `template_fill_start`) result recorded in the conversation's tool
- *       history (`toolHistory[].resultPreview` holds the start of the result's
- *       JSON, with its `documentId`), or a `create_document` call made earlier
- *       in THIS turn (added live through `add`). A link in the ASSISTANT's text
+ *   (b) the chat itself created it: a result of one of CREATE_TOOLS
+ *       (`create_document`, `create_presentation`, `template_fill_start`, and
+ *       the Word document or workbook whose copy is kept in Documents)
+ *       recorded in the conversation's tool history (`toolHistory[].document`,
+ *       or the start of the result's JSON in `resultPreview`), or such a call
+ *       made earlier in THIS turn (added live through `markCreated`). The tool
+ *       history is the stored conversation of this person, so a document made
+ *       in another conversation is not in it. A link in the ASSISTANT's text
  *       does not count: a prompt injection could make the model echo one, and
  *       a document the model never made would slip into scope,
  *   (c) its id, or a Bee Flow document link, appears in a USER message of this
@@ -26,8 +29,15 @@ const MAX_ID = 100;
 const MAX_NAME = 200;
 // Document ids are UUIDs (stores/documentStore.js).
 const UUID_RE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
-const CREATE_TOOLS = new Set(['create_document', 'create_presentation', 'template_fill_start']);
+// The tools that make a document, and what the model is told it made.
+/** @type {Record<string, string>} */
+const CREATE_TOOL_KINDS = {
+    create_document: 'document', create_presentation: 'presentation', template_fill_start: 'document',
+    create_word_document: 'page', create_spreadsheet: 'spreadsheet',
+};
+const CREATE_TOOLS = new Set(Object.keys(CREATE_TOOL_KINDS));
 const CREATED_RE = /"documentId"\s*:\s*"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/i;
+const UUID_ONLY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const NOT_SHARED = 'This document has not been shared with this chat. Ask the user to open it with the Documents button above the chat, or to paste its link.';
 
@@ -81,24 +91,81 @@ function matches(re, text) {
     return out;
 }
 
+/** @typedef {{ id: string, name: string, kind: string, tool: string }} MadeDocument  `tool` is the creation tool that made it */
+
+/** A single-line, capped name, or '' for anything else. @param {unknown} v */
+const oneLine = (v) => (typeof v === 'string' ? v.replace(/[\r\n\t]+/g, ' ').trim().slice(0, MAX_NAME) : '');
+
+/** @param {unknown} v @returns {Record<string, unknown>} */
+const asRecord = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? /** @type {Record<string, unknown>} */ (v) : {});
+
+/**
+ * The document a creation tool made: its id, name and kind. Null when the tool
+ * makes no document or this call made none (an error, or a file that was not
+ * kept in Documents).
+ * @param {string} toolName
+ * @param {unknown} result  the tool's result
+ * @param {unknown} [args]  the tool's arguments
+ * @returns {MadeDocument | null}
+ */
+function createdDocumentOf(toolName, result, args) {
+    if (typeof toolName !== 'string' || !CREATE_TOOLS.has(toolName)) return null;
+    const r = asRecord(result);
+    if (r.error || typeof r.documentId !== 'string' || !UUID_ONLY_RE.test(r.documentId)) return null;
+    const a = asRecord(args);
+    const docType = typeof r.docType === 'string' && /^[a-z]{1,20}$/.test(r.docType) ? r.docType : '';
+    return {
+        id: norm(r.documentId),
+        name: oneLine(r.name) || oneLine(a.title) || oneLine(a.name) || 'Untitled',
+        kind: docType || CREATE_TOOL_KINDS[toolName],
+        tool: toolName,
+    };
+}
+
+/**
+ * The document one entry of the stored tool history made: its `document`
+ * field (written by the chat's tool loop), or else the id at the start of its
+ * result preview.
+ * @param {unknown} entry
+ * @returns {MadeDocument | null}
+ */
+function madeByHistoryEntry(entry) {
+    const t = asRecord(entry);
+    if (typeof t.name !== 'string' || !CREATE_TOOLS.has(t.name)) return null;
+    const doc = asRecord(t.document);
+    if (typeof doc.id === 'string') {
+        return createdDocumentOf(t.name, { documentId: doc.id, name: doc.name, docType: doc.kind }, t.args);
+    }
+    const m = typeof t.resultPreview === 'string' ? CREATED_RE.exec(t.resultPreview) : null;
+    return m ? createdDocumentOf(t.name, { documentId: m[1] }, t.args) : null;
+}
+
 /**
  * @param {{ sidePanelDocument?: unknown,
- *   history?: Array<{ role?: string, content?: unknown, toolHistory?: Array<{ name?: string, resultPreview?: unknown }> }>,
+ *   history?: Array<{ role?: string, content?: unknown, toolHistory?: unknown[] }>,
  *   message?: string }} [input] `sidePanelDocument`: the untrusted request field; `history`: the
  *   conversation's messages so far; `message`: the user's message of this turn
- * @returns {{ has(id: unknown): boolean, add(id: unknown): void, markCreated(id: unknown): void, createdInChat(id: unknown): boolean, ids(): string[] }}
+ * @returns {{ has(id: unknown): boolean, add(id: unknown): void, markCreated(id: unknown, made?: MadeDocument | null): void,
+ *   createdInChat(id: unknown): boolean, ids(): string[], made(): MadeDocument[] }}
  */
 function createDocumentScope({ sidePanelDocument, history, message } = {}) {
     const allowed = new Set();
     // The subset the chat itself made: a document the AI may write to directly
     // (core/documents/suggestions/policy.js), unlike one merely opened.
-    const created = new Set();
+    // Keyed by id, with the name and kind the model is told (madeDocumentsPrompt.mts).
+    /** @type {Map<string, MadeDocument | null>} */
+    const created = new Map();
     const add = (/** @type {string} */ id) => {
         if (typeof id === 'string' && id.trim() && id.length <= MAX_ID) allowed.add(norm(id.trim()));
     };
-    const markCreated = (/** @type {string} */ id) => {
+    const markCreated = (/** @type {string} */ id, /** @type {MadeDocument | null | undefined} */ made = null) => {
+        if (!(typeof id === 'string' && id.trim() && id.length <= MAX_ID)) return;
         add(id);
-        if (typeof id === 'string' && id.trim() && id.length <= MAX_ID) created.add(norm(id.trim()));
+        const key = norm(id.trim());
+        // Re-inserted so the list keeps the order of the latest make or remake.
+        const known = created.get(key) || null;
+        created.delete(key);
+        created.set(key, made && made.id === key ? made : known);
     };
 
     const panel = normaliseSidePanelDocument(sidePanelDocument);
@@ -114,10 +181,8 @@ function createDocumentScope({ sidePanelDocument, history, message } = {}) {
             userTexts.push(textOf(msg.content));
         } else if (msg.role === 'assistant') {
             for (const t of Array.isArray(msg.toolHistory) ? msg.toolHistory : []) {
-                if (t && typeof t.name === 'string' && CREATE_TOOLS.has(t.name) && typeof t.resultPreview === 'string') {
-                    const m = CREATED_RE.exec(t.resultPreview);
-                    if (m) markCreated(m[1]);
-                }
+                const made = madeByHistoryEntry(t);
+                if (made) markCreated(made.id, made);
             }
         }
     }
@@ -131,7 +196,25 @@ function createDocumentScope({ sidePanelDocument, history, message } = {}) {
         markCreated,
         createdInChat: (id) => typeof id === 'string' && created.has(norm(id.trim())),
         ids: () => [...allowed],
+        made: () => /** @type {MadeDocument[]} */ ([...created.values()].filter(Boolean)),
     };
 }
 
-module.exports = { createDocumentScope, normaliseSidePanelDocument, NOT_SHARED };
+/**
+ * After a tool ran in the chat: when it made a document, mark it as made in
+ * this turn's scope and answer the field its tool history entry keeps, so the
+ * next turns of this conversation find it (createDocumentScope reads it back).
+ * @param {{ markCreated?(id: unknown, made?: MadeDocument | null): void } | null | undefined} scope
+ * @param {string} toolName
+ * @param {unknown} result
+ * @param {unknown} args
+ * @returns {{ document?: MadeDocument }}
+ */
+function recordMadeDocument(scope, toolName, result, args) {
+    const made = createdDocumentOf(toolName, result, args);
+    if (!made) return {};
+    if (scope && typeof scope.markCreated === 'function') scope.markCreated(made.id, made);
+    return { document: made };
+}
+
+module.exports = { createDocumentScope, createdDocumentOf, recordMadeDocument, normaliseSidePanelDocument, NOT_SHARED };

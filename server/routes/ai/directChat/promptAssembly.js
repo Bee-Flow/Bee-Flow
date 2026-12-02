@@ -67,9 +67,9 @@ function planExecutionNote(webpagePlanExecution) {
  * @returns {string}
  */
 function imageRequestNote(createImage) {
-    if (createImage === false) return '\n\nImage is switched off for this message, so you cannot make an image now. If the user asks for one, say in one short line that they can switch on Image under + and send the request again.';
+    if (createImage === false) return "\n\nImage is switched off for this message, so the image tool is not offered. Only if the user asks for an image: answer in one short, friendly line in the user's language that they can switch on Image under + in the message box and send the request again. Say it as a tip, not as a refusal: no apology, and no image drawn or described another way. Otherwise ignore this note.";
     if (createImage !== true) return '';
-    return '\n\nThe user switched on Image for this message: make one image with the image tool, using their message as the description (and any attached files as material). Answer with the image and at most a short line about it.';
+    return '\n\nThe user has Image switched on: when this message describes or asks for an image, or asks to change the last one, make one image with the image tool, using their message as the description (and any attached files as material), and answer with the image and at most a short line about it. A message that is clearly about something else (a thank-you, a question) gets a normal answer and no image. The image tool is available for this message: an earlier answer in this conversation that told the user to switch Image on is out of date, so never repeat that tip here.';
 }
 
 /**

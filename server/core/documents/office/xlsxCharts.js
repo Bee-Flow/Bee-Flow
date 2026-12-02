@@ -223,7 +223,8 @@ function anchorXml(chart, rId, n) {
 const relsXml = (items) => `${XML_HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${items}</Relationships>`;
 
 /**
- * The extra package parts for the charts of all sheets.
+ * The extra package parts for the charts of all sheets. A chart reads the
+ * cells of the sheet it is on, or of the sheet its `sheet` names.
  * @param {{ name: string, charts?: any[], values?: Record<string, any> }[]} sheets  in worksheet order, names final
  * @returns {{ files: Record<string, string>, sheetRels: Record<number, true>, contentTypes: string }}
  *   `sheetRels[i]` is set when worksheet i (0-based) needs `<drawing r:id="rId1"/>`
@@ -234,8 +235,11 @@ function chartPartsFor(sheets) {
     let contentTypes = '';
     let chartNo = 0;
     let drawingNo = 0;
+    const byName = new Map(sheets.map((sh) => [sh.name, sh]));
     sheets.forEach((sh, i) => {
-        const built = (sh.charts || []).map((c) => ({ c, xml: chartXml(c, sh.name, sh.values) })).filter((x) => x.xml);
+        // a chart with `sheet` reads that sheet's cells (a chart on a sheet of its own)
+        const source = (c) => (c.sheet && byName.has(c.sheet) ? byName.get(c.sheet) : sh);
+        const built = (sh.charts || []).map((c) => ({ c, xml: chartXml(c, source(c).name, source(c).values) })).filter((x) => x.xml);
         if (!built.length) return;
         drawingNo += 1;
         let anchors = '';

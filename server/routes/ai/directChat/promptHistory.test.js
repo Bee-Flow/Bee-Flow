@@ -15,11 +15,14 @@ const assert = require('node:assert');
 const { isPersistedSidecar } = require('../../../core/conversation/historyMerge');
 const { makeSwaps } = require('../../../testUtils/swaps');
 const agentStore = require('../../../stores/agentStore');
+const { createDocumentScope } = require('../../../core/documents/aiDocumentScope');
 
 /** @type {any[]} */
 let storedMessages = [];
 const { swap, restore } = makeSwaps();
-swap(agentStore, 'getDirectConversation', async () => ({ messages: storedMessages }));
+/** @type {string | null} */
+let owner = null;
+swap(agentStore, 'getDirectConversation', async (/** @type {string} */ _id, /** @type {string} */ userId) => (owner && userId !== owner ? null : { messages: storedMessages }));
 const { resolveHistory } = require('./promptHistory');
 test.after(restore);
 
@@ -40,4 +43,25 @@ test('a sidecar sent by the client with no stored counterpart is not marked', as
     const { resolvedHistory } = await resolveHistory({ req, userId: 'u1', conversationId: 'c1', history: [{ role: 'user', content: 'x', attachments: [att] }] });
     assert.strictEqual(resolvedHistory?.[0].attachments?.[0], att);
     assert.strictEqual(isPersistedSidecar(att), false);
+});
+
+test('an edit or retry keeps the documents the conversation made, read from the stored rows of the conversation of this person only', async () => {
+    const A = '11111111-2222-4333-8444-555555555555';
+    storedMessages = [
+        { role: 'user', content: 'maak een sheet' },
+        { role: 'assistant', content: 'Klaar.', toolHistory: [{ name: 'create_spreadsheet', args: {}, document: { id: A, name: 'Uren', kind: 'spreadsheet' } }] },
+        { role: 'user', content: 'maak de titel blauw' },
+    ];
+    // The browser's copy: no tool history.
+    const history = [{ role: 'user', content: 'maak een sheet' }, { role: 'assistant', content: 'Klaar.' }];
+    owner = 'u1';
+    try {
+        const mine = await resolveHistory({ req, userId: 'u1', conversationId: 'c1', history });
+        assert.deepStrictEqual(/** @type {any[]} */ (mine.resolvedHistory?.[1].toolHistory).map((t) => t.document.id), [A]);
+        assert.deepStrictEqual(createDocumentScope({ history: mine.resolvedHistory || [] }).made().map((d) => d.id), [A]);
+        // Somebody else's conversation id: the store answers nothing, so nothing is added.
+        const theirs = await resolveHistory({ req, userId: 'u2', conversationId: 'c1', history });
+        assert.strictEqual(theirs.resolvedHistory?.[1].toolHistory, undefined);
+        assert.deepStrictEqual(createDocumentScope({ history: theirs.resolvedHistory || [] }).made(), []);
+    } finally { owner = null; }
 });

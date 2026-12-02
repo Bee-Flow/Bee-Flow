@@ -45,3 +45,20 @@ test('loadUserIdentity reads the org and never throws', async () => {
     const broken = await loadUserIdentity('u1', { userStore: { getUser: async () => { throw new Error('db'); } } });
     assert.deepStrictEqual(broken, { text: '', knownEntities: [] });
 });
+
+test('a role-like account name is not handed over as the person name', () => {
+    for (const displayName of ['Admin', 'administrator', 'root', 'User', 'test']) {
+        const r = buildUserIdentity({ displayName, email: 'a@example.test' });
+        assert.ok(!r.text.includes('Name:'), displayName);
+        assert.ok(!r.knownEntities.some((k) => k.category === 'Person'), displayName);
+    }
+    const r = buildUserIdentity({ displayName: 'Admin', firstName: 'Ada', lastName: 'Visser' });
+    assert.match(r.text, /Name: Ada Visser/);
+});
+
+test('an instance label is not handed over as the organisation name', () => {
+    for (const name of ['Nextcloud (bee-flow-nc-sandbox)', 'Nextcloud', 'nc.example.org']) {
+        const r = buildUserIdentity({ displayName: 'Ada Visser' }, { name });
+        assert.ok(!r.text.includes('Organisation'), name);
+    }
+});

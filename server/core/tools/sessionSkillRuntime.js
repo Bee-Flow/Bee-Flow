@@ -191,7 +191,7 @@ function parseSkillPayload(rawText) {
 }
 
 /**
- * @typedef {{ language?: string, role?: string, orgName?: string, orgTagline?: string }} SessionUserContext
+ * @typedef {{ language?: string | null, role?: string | null, orgName?: string | null, orgTagline?: string | null }} SessionUserContext
  */
 
 /** @param {SessionUserContext | null} userContext */

@@ -114,7 +114,7 @@ test('deckToSlidesHtml renders a normalised deck with the same band contract', (
     assert.match(html, /class="cover-sub">Sub</);
     assert.strictEqual((html.match(/class="band-title">/g) || []).length, 4, 'bullets, table, quote, cols');
     assert.match(html, /<li>a<\/li><li style="margin-left:6mm">b<\/li>/);
-    assert.match(html, /<th>x<\/th><th>y<\/th>/);
+    assert.match(html, /<th class="num">x<\/th><th class="num">y<\/th>/, 'a column of numbers is right-aligned, its header too');
     assert.match(html, /class="deck-quote-mark">“<\/div><blockquote class="deck-quote">q</);
     assert.match(html, /class="deck-columns"/);
     assert.match(html, /Break/);
@@ -141,7 +141,7 @@ test('deck visuals in the PDF deck: an inline SVG chart beside the text, KPI til
     const html = _test.deckToSlidesHtml(deck, { theme });
     assert.match(html, /<div class="deck-split"><div class="deck-side"><ul><li>groei<\/li><\/ul><\/div><figure class="deck-chart"><svg /);
     assert.match(html, new RegExp(`fill="${theme.chartColors[0]}"`), 'the chart uses the theme palette');
-    assert.match(html, /<div class="deck-stats"><div class="deck-stat"><div class="deck-stat-value">€ 1,2M<\/div><div class="deck-stat-label">Omzet<\/div><div class="deck-stat-delta">\+12%<\/div>/);
+    assert.match(html, /<div class="deck-stats deck-stats-1 deck-stats-solo"><div class="deck-stat"><div class="deck-stat-value">€ 1,2M<\/div><div class="deck-stat-label">Omzet<\/div><div class="deck-stat-delta">\+12%<\/div>/);
     assert.match(html, /<ol class="deck-timeline"><li><span class="deck-step-n">1<\/span><div class="deck-step-title">Kick-off<\/div><div class="deck-step-text">start<\/div><\/li>/);
     assert.match(html, /<section class="slide slide-accent" style="--deck-bg:#F5A623;--deck-ink:#1A1D21;/);
     assert.match(html, /one &amp; two/);
@@ -151,7 +151,7 @@ test('deck visuals in the PDF deck: an inline SVG chart beside the text, KPI til
     assert.match(_test.deckToPlainText(deck), /1\. Kick-off — start/);
 });
 
-test('the PDF deck: 16:9 pages that clip, a number and the footer line (else the brand) inside every slide, no small logo on the cover, a readable section title', () => {
+test('the PDF deck: 16:9 pages that clip, a number and the footer line inside every slide, never the company name by itself, no small logo on the cover, a readable section title', () => {
     const { normalizeDeck } = require('../deckModel');
     const { resolveDeckTheme } = require('../deckThemeOptions');
     const logo = 'data:image/png;base64,iVBORw0KGgo=';
@@ -162,7 +162,9 @@ test('the PDF deck: 16:9 pages that clip, a number and the footer line (else the
     assert.match(html, /\.slide, \.cover \{ width: 297mm; height: 167\.0625mm; min-height: 0; overflow: hidden;/);
     const sections = html.split('<section').slice(1);
     assert.strictEqual(sections.length, 3);
-    assert.ok(sections.every((x) => x.includes('class="deck-footer"') && x.includes('>Bee Flow</div>')), 'footer line on every page, the brand standing in for footer text');
+    assert.ok(sections.every((x) => !x.includes('class="deck-footer"')), 'no footer text: the company name does not stand in for it');
+    const withFooter = _test.deckToSlidesHtml(deck, { theme: { ...theme, footerText: 'Vertrouwelijk' } }).split('<section').slice(1);
+    assert.ok(withFooter.every((x) => x.includes('>Vertrouwelijk</div>')), 'a footer text somebody wrote is on every page');
     assert.doesNotMatch(sections[0], /deck-logo|deck-number/, 'the cover has its own logo and no number');
     assert.match(sections[1], /class="deck-number">2</);
     assert.match(sections[2], /class="deck-number">3</);
@@ -196,9 +198,9 @@ test('a template with a logo in the corner: the title starts beside it and the b
     const theme = resolveDeckTheme(null, { template });
     assert.ok(Math.abs(theme.bodyInset - 0.34) < 1e-9);
     const { bodyTop, deckTheme } = require('../office/officegenPptxBase');
-    assert.ok(Math.abs(bodyTop(deckTheme(theme)) - (0.34 * 5.625 + 0.12)) < 1e-9, 'below the logo, not at the usual 1.35 inch');
+    assert.ok(Math.abs(bodyTop(deckTheme(theme)) - (0.34 * 5.625 + 0.1 + 0.22)) < 1e-9, 'inside the panel below the logo, not at the usual 1.35 inch');
     assert.strictEqual(bodyTop(deckTheme(resolveDeckTheme(null, {}))), 1.1, 'without a template: under the band, as before');
     const { normalizeDeck } = require('../deckModel');
     const html = _test.deckToSlidesHtml(normalizeDeck({ title: 'D', slides: [{ title: 'One', bullets: ['a'] }] }), { theme });
-    assert.match(html, /\.band \{ min-height: 56\.8mm; \}/);
+    assert.match(html, /\.slide:not\(\.cover\) > \.band \{ height: 59\.8mm;/, 'the title strip ends where the .pptx starts its panel');
 });
