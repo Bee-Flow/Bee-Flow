@@ -144,4 +144,15 @@ describe('MailboxFileImportFields', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Preview the import' }));
         expect(await screen.findByText('The newest matching file, “list.xlsx”, was already handled by an earlier sync. Under Recent files you can import it again.')).toBeTruthy();
     });
+
+    it('a file that stopped part-way says how far it got, and can be imported again', async () => {
+        const entries = [{ id: '5', file: 'big.csv', outcome: 'skipped', rows: 1000, code: 'import_partial', message: 'x', at: new Date().toISOString(), counts: { total: 1500 }, canImportAgain: true }];
+        stubRecordingFetch(() => jsonResponse({ ok: true, entries }));
+        const connector = { ...base, fileImport: { tableId: 'tbl_orders' } } as Connector;
+        render(withQueryClient(<MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" saved />));
+        const n = (v: number) => v.toLocaleString();
+        expect(await screen.findByText(`Skipped: the import stopped after ${n(1000)} of ${n(1500)} rows; the rows it wrote stay in the table. Importing the file again finishes it without adding any row twice.`)).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Import again' })).toBeTruthy();
+    });
 });
+

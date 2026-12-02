@@ -18,8 +18,17 @@
  * (a quota, a refused value, the database away), every row this file ADDED is deleted again and
  * the file is reported, so a half-imported file never looks complete. Rows a keyed import UPDATED
  * before the failure keep their new values; importing the file again brings the rest in line
- * (an upsert is idempotent). A server that stops in the middle leaves the entry "importing"; the
- * log shows it as stopped part-way after STALE_IMPORT_MINUTES, and it can be imported again.
+ * (an upsert is idempotent).
+ *
+ * NO ROW TWICE AFTER AN INTERRUPTION. Every file gets a log entry before its first row is written
+ * (its "attempt"), and every row it adds goes into the row ledger tagged with that attempt and the
+ * file. A server that stops in the middle (or a take-back that fails) leaves those rows tagged;
+ * the log shows the entry as stopped part-way, with how far it got. The next attempt at the SAME
+ * file (Import again, or the next sync finding the mail again) first deletes the rows earlier
+ * unfinished attempts of that file added, then imports it whole. A keyed import needs no such
+ * clean-up: its rows are matched by key, so a second attempt updates them instead of adding them.
+ * A finished file settles its attempts: the rows stay in the ledger untagged when the import
+ * removes rows missing from later files, and leave it otherwise.
  *
  * REMOVING ROWS MISSING FROM THE FILE (`fileImport.removeMissing`). Only after the whole file was
  * read and written, and only rows this connector's import inserted earlier (the row ledger in
@@ -42,8 +51,6 @@ type ImportError = Error & { status?: number; code?: string; limit?: number; tot
 
 /** Rows per write batch. */
 export const WRITE_BATCH = 1000;
-/** A file of at least this many rows gets an "importing" log entry with its progress. */
-export const PROGRESS_FROM = 5000;
 /** Batches between two progress writes. */
 const PROGRESS_EVERY = 10;
 const DELETE_CHUNK = 500;
@@ -52,14 +59,16 @@ const DELETE_CHUNK = 500;
 export type ImportLogStore = {
     start: (appId: string, connectorId: string, ownerUserId: string, e: { file: string; ref?: AttachmentRef | null; total: number }) => Promise<string>;
     progress: (id: string, rows: number) => Promise<void>;
-    addRows: (appId: string, connectorId: string, tableId: string, ids: string[]) => Promise<void>;
+    addRows: (appId: string, connectorId: string, tableId: string, ids: string[], tag?: { attempt: string; fileRef: string } | null) => Promise<void>;
     rowIds: (appId: string, connectorId: string, tableId: string) => Promise<string[]>;
     dropRows: (appId: string, connectorId: string, ids: string[]) => Promise<void>;
+    earlierAttemptRows: (appId: string, connectorId: string, fileRef: string, attempt: string) => Promise<string[]>;
+    settleAttempts: (appId: string, connectorId: string, fileRef: string, keep: boolean) => Promise<void>;
 };
 
 export type WriteDeps = {
     writeRecordBatch: (app: App, model: Model, table: ImportTable, rows: Obj[], opts: { viewer: Viewer; multiRow?: boolean }) => Promise<unknown[]>;
-    upsertRows?: (app: App, model: Model, table: ImportTable, rows: Obj[], opts: { keyFields: string[]; viewer: Viewer; dryRun?: boolean; seen?: Set<string> }) => Promise<UpsertResult>;
+    upsertRows?: (app: App, model: Model, table: ImportTable, rows: Obj[], opts: { keyFields: string[]; viewer: Viewer; dryRun?: boolean; seen?: Set<string>; beforeWrite?: (newRows: number) => Promise<void> }) => Promise<UpsertResult>;
     ensureKeyIndex?: (app: App, table: ImportTable, keyFields: string[] | null) => Promise<unknown>;
     deleteRows?: (app: App, table: ImportTable, ids: string[]) => Promise<number>;
     /** Rows the table holds now and the most it may hold (0 = no limit). */
@@ -138,6 +147,8 @@ function lazyLogStore(): ImportLogStore {
         addRows: (...a) => store().addRows(...a),
         rowIds: (...a) => store().rowIds(...a),
         dropRows: (...a) => store().dropRows(...a),
+        earlierAttemptRows: (...a) => store().earlierAttemptRows(...a),
+        settleAttempts: (...a) => store().settleAttempts(...a),
     };
 }
 
@@ -187,17 +198,40 @@ function newTally(removeMissing: boolean): Tally {
     return { inserted: [], touched: removeMissing ? new Set() : null, updated: 0, unchanged: 0, folded: 0, emptyKeys: 0, unreadableCells: 0, done: 0 };
 }
 
+/** The rows of a keyed batch about to be added must fit the table: the cap holds exactly. */
+function newRowsFit(target: FileTarget, total: number, seams: Seams) {
+    return async (newRows: number): Promise<void> => {
+        if (!newRows) return;
+        const room = await seams.tableRoom(target.app, target.table);
+        if (room.cap > 0 && room.rows + newRows > room.cap) {
+            throw problemError('table_full_new', `The table holds at most ${fmt(room.cap)} rows (it has ${fmt(room.rows)}) and the new rows of the file do not fit. Your administrator can raise the limit (STUDIO_APP_MAX_ROWS_PER_TABLE).`, { limit: room.cap, total });
+        }
+    };
+}
+
+type BatchCtx = { seams: Seams; tally: Tally; seen: Set<string>; attempt: Attempt; total: number };
+
+/** Note the rows a batch added in the ledger, tagged with the attempt (see the header). */
+async function noteAdded(target: FileTarget, ids: string[], ctx: BatchCtx): Promise<void> {
+    const log = ctx.seams.importLog;
+    const { entryId, fileRef } = ctx.attempt;
+    if (!log || !entryId || !fileRef || !ids.length) return;
+    await log.addRows(target.app.id, target.connectorId, target.table.id, ids, { attempt: entryId, fileRef });
+}
+
 /** Write one batch of mapped rows; the tally grows by what it did. */
-async function writeBatch(target: FileTarget, values: Obj[], keyFields: string[], ctx: { seams: Seams; tally: Tally; seen: Set<string> }): Promise<void> {
+async function writeBatch(target: FileTarget, values: Obj[], keyFields: string[], ctx: BatchCtx): Promise<void> {
     const { app, model, table } = target;
     const { seams, tally } = ctx;
     if (!keyFields.length) {
         const ids = (await seams.writeRecordBatch(app, model, table, values, { viewer: ownerOf(app), multiRow: true })).map(String);
         tally.inserted.push(...ids);
+        await noteAdded(target, ids, ctx);
         return;
     }
-    const r = await seams.upsertRows(app, model, table, values, { keyFields, viewer: ownerOf(app), seen: ctx.seen });
+    const r = await seams.upsertRows(app, model, table, values, { keyFields, viewer: ownerOf(app), seen: ctx.seen, beforeWrite: newRowsFit(target, ctx.total, seams) });
     tally.inserted.push(...r.inserted.map(String));
+    await noteAdded(target, r.inserted.map(String), ctx);
     tally.updated += r.updated;
     tally.unchanged += r.unchanged;
     tally.folded += r.folded;
@@ -205,7 +239,7 @@ async function writeBatch(target: FileTarget, values: Obj[], keyFields: string[]
     if (tally.touched) for (const id of r.matchedIds) tally.touched.add(id);
 }
 
-async function secondPass(read: SheetReader, target: FileTarget, p: Plan, ctx: { seams: Seams; tally: Tally; entryId: string | null }): Promise<void> {
+async function secondPass(read: SheetReader, target: FileTarget, p: Plan, ctx: { seams: Seams; tally: Tally; attempt: Attempt }): Promise<void> {
     const { mapRows } = nodeRequire('./mailboxFileImport.mts') as typeof import('./mailboxFileImport.mts');
     const keyFields = keyFieldsOf(target.fi, target.table);
     const extra = target.fi.fileNameField ? { [target.fi.fileNameField]: target.file } : {};
@@ -214,16 +248,63 @@ async function secondPass(read: SheetReader, target: FileTarget, p: Plan, ctx: {
     await read(async (rows) => {
         const { values, unreadableCells } = mapRows(rows, target.table, p.plan, extra);
         ctx.tally.unreadableCells += unreadableCells;
-        await writeBatch(target, values, keyFields, { seams: ctx.seams, tally: ctx.tally, seen });
+        await writeBatch(target, values, keyFields, { seams: ctx.seams, tally: ctx.tally, seen, attempt: ctx.attempt, total: p.total });
         ctx.tally.done += rows.length;
         batches += 1;
-        if (ctx.entryId && ctx.seams.importLog && batches % PROGRESS_EVERY === 0) await ctx.seams.importLog.progress(ctx.entryId, ctx.tally.done);
+        const entryId = ctx.attempt.entryId;
+        if (entryId && ctx.seams.importLog && batches % PROGRESS_EVERY === 0) await ctx.seams.importLog.progress(entryId, ctx.tally.done);
     });
 }
 
-/** Take back the rows this file added; a failure here is logged by the caller's error, never hidden. */
-async function rollBack(target: FileTarget, tally: Tally, seams: Seams): Promise<void> {
-    if (tally.inserted.length) await seams.deleteRows(target.app, target.table, tally.inserted);
+/**
+ * Take back the rows this file added, and forget them in the ledger. Answers whether that
+ * worked; when it did not (the database is away), the rows stay tagged with the attempt, the
+ * entry says how far the file got, and the next attempt at the file removes them first.
+ */
+async function rollBack(target: FileTarget, tally: Tally, seams: Seams): Promise<boolean> {
+    if (!tally.inserted.length) return true;
+    try {
+        await seams.deleteRows(target.app, target.table, tally.inserted);
+        if (seams.importLog) await seams.importLog.dropRows(target.app.id, target.connectorId, tally.inserted);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+type Attempt = { entryId: string | null; fileRef: string | null };
+
+/** Where the file came from, the same on every attempt: the message, the name and the size. */
+const fileRefOf = (target: FileTarget): string | null => (target.ref ? `${target.ref.messageId}\u0000${target.file}\u0000${target.ref.size}` : null);
+
+/** The log entry of this attempt, written before the first row is. */
+async function startAttempt(target: FileTarget, total: number, seams: Seams): Promise<Attempt> {
+    const log = seams.importLog;
+    const entryId = log ? await log.start(target.app.id, target.connectorId, target.app.userId, { file: target.file, ref: target.ref, total }) : null;
+    return { entryId, fileRef: fileRefOf(target) };
+}
+
+/** A keyless file imported again: the rows earlier unfinished attempts of it added go first. */
+async function clearEarlierAttempts(target: FileTarget, attempt: Attempt, keyed: boolean, seams: Seams): Promise<void> {
+    const log = seams.importLog;
+    if (keyed || !log || !attempt.entryId || !attempt.fileRef) return;
+    const left = await log.earlierAttemptRows(target.app.id, target.connectorId, attempt.fileRef, attempt.entryId);
+    if (!left.length) return;
+    await seams.deleteRows(target.app, target.table, left);
+    await log.dropRows(target.app.id, target.connectorId, left);
+}
+
+/** A finished file: its attempts are settled in the ledger (see the header). */
+async function settle(target: FileTarget, attempt: Attempt, tally: Tally, seams: Seams): Promise<void> {
+    const log = seams.importLog;
+    if (!log) return;
+    if (attempt.fileRef) { await log.settleAttempts(target.app.id, target.connectorId, attempt.fileRef, Boolean(target.fi.removeMissing)); return; }
+    if (target.fi.removeMissing && tally.inserted.length) await log.addRows(target.app.id, target.connectorId, target.table.id, tally.inserted);
+}
+
+/** What a failed write leaves, for the entry to say: how far it got and whether its added rows are gone. */
+function failure(e: unknown, attempt: Attempt, tally: Tally, total: number, rolledBack: boolean): ImportError {
+    return Object.assign(e as ImportError, { entryId: attempt.entryId, partial: { done: tally.done, total, updated: tally.updated, rolledBack } });
 }
 
 /** After a complete write: the rows earlier imports of this connector added that the file no longer has. */
@@ -257,22 +338,18 @@ export async function importFile(read: SheetReader, target: FileTarget, opts: { 
     await assertRoom(target, p.total, keyFields.length > 0, seams);
     // The lookup index for the key; an import without one drops an index an earlier key left behind.
     await seams.ensureKeyIndex(target.app, target.table, keyFields.length ? keyFields : null);
-    const entryId = p.total >= PROGRESS_FROM && seams.importLog
-        ? await seams.importLog.start(target.app.id, target.connectorId, target.app.userId, { file: target.file, ref: target.ref, total: p.total })
-        : null;
+    const attempt = await startAttempt(target, p.total, seams);
+    await clearEarlierAttempts(target, attempt, keyFields.length > 0, seams);
     const tally = newTally(Boolean(target.fi.removeMissing));
     try {
-        await secondPass(read, target, p, { seams, tally, entryId });
+        await secondPass(read, target, p, { seams, tally, attempt });
     } catch (e) {
-        await rollBack(target, tally, seams);
-        throw Object.assign(e as ImportError, { entryId });
+        throw failure(e, attempt, tally, p.total, await rollBack(target, tally, seams));
     }
     const removed = await removeMissing(target, tally, seams);
-    if (target.fi.removeMissing && seams.importLog && tally.inserted.length) {
-        await seams.importLog.addRows(target.app.id, target.connectorId, target.table.id, tally.inserted);
-    }
+    await settle(target, attempt, tally, seams);
     const counts = countsOf(p.total, tally, removed);
-    return { rows: counts.inserted + counts.updated, counts, unreadableCells: tally.unreadableCells, entryId };
+    return { rows: counts.inserted + counts.updated, counts, unreadableCells: tally.unreadableCells, entryId: attempt.entryId };
 }
 
 /**

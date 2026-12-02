@@ -54,8 +54,13 @@ export type UpsertDeps = {
  * `seen`: the keys earlier calls of the same run wrote (a file handed over in batches). A key met
  * again is still written (the last one wins) but counted as `folded`, not as updated or unchanged,
  * so the counts of a run add up to its rows. The keys of this call are added to it.
+ * `beforeWrite`: called with the number of rows the call is about to insert, after the lookup and
+ * before anything is written; it may refuse (a caller holding a row cap exactly).
  */
-export type UpsertOpts = { keyFields: string[]; viewer: Viewer; dryRun?: boolean; seen?: Set<string>; deps?: Partial<UpsertDeps> };
+export type UpsertOpts = {
+    keyFields: string[]; viewer: Viewer; dryRun?: boolean; seen?: Set<string>; deps?: Partial<UpsertDeps>;
+    beforeWrite?: (newRows: number) => Promise<void>;
+};
 export type UpsertResult = { inserted: string[]; updated: number; unchanged: number; matchedIds: string[]; emptyKeys: number; folded: number; wouldInsert: number };
 
 /** Key values per lookup query. */
@@ -221,6 +226,7 @@ export async function upsertRowsByKey(app: App, model: unknown, table: UpsertTab
         emptyKeys: folding.emptyKeys, folded: folding.folded + plan.repeats, wouldInsert: plan.news.length,
     };
     if (opts.dryRun) return result;
+    if (opts.beforeWrite) await opts.beforeWrite(plan.news.length);
     const written = await writeChanges(app, table, plan.changes, opts.viewer, d);
     result.updated = written.updated;
     result.unchanged = plan.unchanged + written.unchanged;

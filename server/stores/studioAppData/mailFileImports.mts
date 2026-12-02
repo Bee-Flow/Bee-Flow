@@ -120,17 +120,48 @@ const SELECT = `SELECT id, file_name, outcome, rows_written, problem_code, probl
     FROM studio_app_mail_file_imports`;
 
 /** The import's row ledger: which rows a connector's import inserted, per table. */
+/**
+ * The import's row ledger: which rows a connector's import inserted, per table. A row an import
+ * attempt is still writing carries that attempt (its log entry id) and the file it came from
+ * (`file_ref`); when the file is done the attempt is settled: the rows stay in the ledger untagged
+ * (an import that removes missing rows needs them) or leave it. Rows still tagged with an attempt
+ * that is no longer running are what an unfinished import of that file left behind.
+ */
 function makeRowLedger(db: Queryable) {
-    /** Note rows the import inserted. */
-    async function addRows(appId: string, connectorId: string, tableId: string, ids: string[]): Promise<void> {
+    /** Note rows the import inserted; `tag` marks them as written by an attempt still running. */
+    async function addRows(appId: string, connectorId: string, tableId: string, ids: string[], tag: { attempt: string; fileRef: string } | null = null): Promise<void> {
         for (let i = 0; i < ids.length; i += LEDGER_CHUNK) {
             const chunk = ids.slice(i, i + LEDGER_CHUNK);
             await db.query(
-                `INSERT INTO studio_app_mail_import_rows (app_id, connector_id, table_id, record_id)
-                 SELECT $1, $2, $3, unnest($4::text[]) ON CONFLICT DO NOTHING`,
-                [appId, connectorId, tableId, chunk],
+                `INSERT INTO studio_app_mail_import_rows (app_id, connector_id, table_id, record_id, attempt, file_ref)
+                 SELECT $1, $2, $3, unnest($4::text[]), $5, $6
+                 ON CONFLICT (app_id, connector_id, record_id) DO UPDATE SET attempt = EXCLUDED.attempt, file_ref = EXCLUDED.file_ref`,
+                [appId, connectorId, tableId, chunk, tag?.attempt ?? null, tag?.fileRef ?? null],
             );
         }
+    }
+
+    /**
+     * The rows earlier, unfinished attempts of this file inserted: tagged with an attempt other
+     * than `attempt` whose log entry is not one that is importing right now.
+     */
+    async function earlierAttemptRows(appId: string, connectorId: string, fileRef: string, attempt: string): Promise<string[]> {
+        const { rows } = await db.query(
+            `SELECT record_id FROM studio_app_mail_import_rows r
+              WHERE r.app_id = $1 AND r.connector_id = $2 AND r.file_ref = $3 AND r.attempt IS NOT NULL AND r.attempt <> $4
+                AND NOT EXISTS (SELECT 1 FROM studio_app_mail_file_imports e
+                                 WHERE e.id::text = r.attempt AND e.outcome = 'importing' AND COALESCE(e.updated_at, e.created_at) >= ${STALE})`,
+            [appId, connectorId, fileRef, attempt],
+        );
+        return rows.map((r) => String(r.record_id));
+    }
+
+    /** The file is done: its attempts' rows stay in the ledger untagged (`keep`) or leave it. */
+    async function settleAttempts(appId: string, connectorId: string, fileRef: string, keep: boolean): Promise<void> {
+        await db.query(keep
+            ? 'UPDATE studio_app_mail_import_rows SET attempt = NULL, file_ref = NULL WHERE app_id = $1 AND connector_id = $2 AND file_ref = $3 AND attempt IS NOT NULL'
+            : 'DELETE FROM studio_app_mail_import_rows WHERE app_id = $1 AND connector_id = $2 AND file_ref = $3 AND attempt IS NOT NULL',
+        [appId, connectorId, fileRef]);
     }
 
     /** Every row id the connector's import inserted into a table. */
@@ -148,7 +179,7 @@ function makeRowLedger(db: Queryable) {
         }
     }
 
-    return { addRows, rowIds, dropRows };
+    return { addRows, rowIds, dropRows, earlierAttemptRows, settleAttempts };
 }
 
 export function makeMailFileImportStore(db: Queryable, { ready = async () => {}, keep = logKeep }: { ready?: () => Promise<unknown>; keep?: () => number } = {}) {

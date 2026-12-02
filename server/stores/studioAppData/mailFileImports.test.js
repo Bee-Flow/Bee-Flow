@@ -131,6 +131,24 @@ test('an import that stopped writing long ago shows as interrupted and can be im
     assert.ok(await store.claimRetry('app-1', 'conn-1', id));
 });
 
+test('rows of an unfinished attempt are found for the next attempt of the same file, never those of one still running', async () => {
+    const store = makeMailFileImportStore(db, { keep: () => 0 });
+    const stopped = await store.start('app-1', 'conn-1', 'owner-1', { file: 'list.csv', ref: REF, total: 10 });
+    await pg.query(`UPDATE studio_app_mail_file_imports SET updated_at = NOW() - INTERVAL '1 hour' WHERE id = $1`, [stopped]);
+    const running = await store.start('app-1', 'conn-1', 'owner-1', { file: 'list.csv', ref: REF, total: 10 });
+    await store.addRows('app-1', 'conn-1', 'tbl-1', ['s1', 's2'], { attempt: stopped, fileRef: 'm-1/list.csv' });
+    await store.addRows('app-1', 'conn-1', 'tbl-1', ['r1'], { attempt: running, fileRef: 'm-1/list.csv' });
+    await store.addRows('app-1', 'conn-1', 'tbl-1', ['o1'], { attempt: stopped, fileRef: 'm-2/other.csv' });
+    await store.addRows('app-1', 'conn-1', 'tbl-1', ['d1']);
+    assert.deepEqual((await store.earlierAttemptRows('app-1', 'conn-1', 'm-1/list.csv', 'new')).sort(), ['s1', 's2'], 'the running attempt is left alone');
+    assert.deepEqual(await store.earlierAttemptRows('app-1', 'conn-1', 'm-1/list.csv', stopped), [], 'its own rows are not earlier ones, nor those of the running one');
+    await store.settleAttempts('app-1', 'conn-1', 'm-1/list.csv', true);
+    assert.deepEqual(await store.earlierAttemptRows('app-1', 'conn-1', 'm-1/list.csv', 'new'), []);
+    assert.deepEqual((await store.rowIds('app-1', 'conn-1', 'tbl-1')).sort(), ['d1', 'o1', 'r1', 's1', 's2'], 'kept, untagged');
+    await store.settleAttempts('app-1', 'conn-1', 'm-2/other.csv', false);
+    assert.deepEqual((await store.rowIds('app-1', 'conn-1', 'tbl-1')).sort(), ['d1', 'r1', 's1', 's2'], 'or left');
+});
+
 test('the row ledger keeps the ids a connector inserted, per table, and forgets the ones dropped', async () => {
     const store = makeMailFileImportStore(db, { keep: () => 0 });
     await store.addRows('app-1', 'conn-1', 'tbl-1', ['r1', 'r2', 'r3']);

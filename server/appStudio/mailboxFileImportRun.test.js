@@ -281,3 +281,22 @@ test('the preview counts what a keyed import would do before anything is written
     assert.deepEqual(preview.files[0].counts, { total: 2, inserted: 1, updated: 1, unchanged: 0, removed: 0, folded: 0, emptyKeys: 0 });
     assert.equal(d.log.writes.length, 0);
 });
+
+test('an import that stops part-way and cannot take its rows back says so on its entry, with how far it got', async () => {
+    FILES['tok-big'] = Buffer.from(['Article;Quantity', ...Array.from({ length: 1500 }, (_, i) => `A-${i};${i}`)].join('\n'));
+    const d = deps();
+    const finished = [];
+    let calls = 0;
+    d.writeRecordBatch = async (_a, _m, _t, rows) => { calls += 1; if (calls === 2) throw Object.assign(new Error('connection lost'), { status: 503 }); return rows.map((_, i) => `rec_${i}`); };
+    d.deleteRows = async () => { throw new Error('connection lost'); };
+    d.importLog = {
+        start: async () => '77', progress: async () => {}, addRows: async () => {}, rowIds: async () => [], dropRows: async () => {},
+        earlierAttemptRows: async () => [], settleAttempts: async () => {},
+    };
+    d.finishFileImport = async (id, entry) => { finished.push([id, entry]); };
+    await assert.rejects(runFileImport({ app, model: MODEL, connector: mailbox(), deps: d }, grains(att('m1', 'big.csv', 'tok-big'))), /connection lost/);
+    assert.equal(finished.length, 1);
+    const [id, entry] = finished[0];
+    assert.deepEqual([id, entry.outcome, entry.code, entry.rows, entry.counts], ['77', 'skipped', 'import_partial', 1000, { total: 1500 }]);
+    assert.match(entry.message, /stopped after 1,000 of 1,500 rows/);
+});

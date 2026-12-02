@@ -23,7 +23,7 @@ const { bootLinkedEngines, useEngineAsAppStore } = require('../testUtils/linkedE
 const { standInOutbox } = require('../testUtils/recordOutboxStandIn.testkit');
 const { validateDataModel } = require('./dataModel');
 const { writeRecordBatch } = require('./actionExecutor/records');
-const { importFile, dryRunCounts, PROGRESS_FROM, WRITE_BATCH } = require('./mailboxFileImportWrite.mts');
+const { importFile, dryRunCounts, WRITE_BATCH } = require('./mailboxFileImportWrite.mts');
 const { readerFor } = require('./mailboxFileImportRun.mts');
 
 const app = { id: 'app-imp', userId: 'owner-1', organizationId: 'org-1' };
@@ -49,16 +49,27 @@ test('(setup) the model on both engines', async () => {
     engines = await bootLinkedEngines(MODEL, closers);
 });
 
-/** The import log and row ledger, in memory. */
+/**
+ * The import log and row ledger, in memory, with the store's ledger rules (mailFileImports.mts,
+ * whose own test pins them on Postgres): a row carries the attempt that is writing it and the file;
+ * every attempt but the current one counts as no longer running.
+ */
 function memoryLog() {
     const ledger = new Map();
     const log = {
         started: [], progressed: [],
         start: async (_a, _c, _o, e) => { log.started.push(e); return `entry-${log.started.length}`; },
         progress: async (id, rows) => { log.progressed.push([id, rows]); },
-        addRows: async (_a, _c, tableId, ids) => { for (const id of ids) ledger.set(id, tableId); },
-        rowIds: async (_a, _c, tableId) => [...ledger].filter(([, t]) => t === tableId).map(([id]) => id),
+        addRows: async (_a, _c, tableId, ids, tag = null) => { for (const id of ids) ledger.set(id, { tableId, attempt: tag?.attempt ?? null, fileRef: tag?.fileRef ?? null }); },
+        rowIds: async (_a, _c, tableId) => [...ledger].filter(([, r]) => r.tableId === tableId).map(([id]) => id),
         dropRows: async (_a, _c, ids) => { for (const id of ids) ledger.delete(id); },
+        earlierAttemptRows: async (_a, _c, fileRef, attempt) => [...ledger].filter(([, r]) => r.fileRef === fileRef && r.attempt && r.attempt !== attempt).map(([id]) => id),
+        settleAttempts: async (_a, _c, fileRef, keep) => {
+            for (const [id, r] of [...ledger]) {
+                if (r.fileRef !== fileRef || !r.attempt) continue;
+                if (keep) ledger.set(id, { tableId: r.tableId, attempt: null, fileRef: null }); else ledger.delete(id);
+            }
+        },
         ledger,
     };
     return log;
@@ -68,7 +79,7 @@ const csv = (lines) => Buffer.from(['Code;Supplier;Price', ...lines].join('\n'))
 const priceLines = (n, price = (i) => i % 100) => Array.from({ length: n }, (_, i) => `${String(i).padStart(8, '0')};North;${price(i)}`);
 
 function target(fi = {}) {
-    return { app, model: MODEL, connectorId: 'conn_list01', table: PRICES, fi: { tableId: PRICES.id, ...fi }, file: 'list.csv', ref: null };
+    return { app, model: MODEL, connectorId: 'conn_list01', table: PRICES, fi: { tableId: PRICES.id, ...fi }, file: 'list.csv', ref: { messageId: 'm-1', attachmentId: 'att-1', threadKey: null, size: 100, format: 'csv' } };
 }
 
 function deps(log, extra = {}) {
@@ -96,7 +107,6 @@ test('a file far past the mirror\'s 10,000 rows lands whole, in batches, with it
         assert.equal(await count(engine), 12_000, engine.dialect);
         assert.equal(calls, Math.ceil(12_000 / WRITE_BATCH));
         assert.deepEqual([done.counts.total, done.counts.inserted, done.entryId], [12_000, 12_000, 'entry-1']);
-        assert.ok(12_000 >= PROGRESS_FROM);
         assert.deepEqual(log.progressed.at(-1), ['entry-1', 10_000]);
         assert.equal(outbox.recorded.length, 0, 'no record trigger fires for an import');
     });
@@ -205,3 +215,54 @@ test('the limits say both numbers: the import\'s own row cap and the table\'s', 
         assert.equal(await count(engine), 0);
     });
 });
+
+/** A write that stops for good at batch `n` (the server going away), and a take-back that cannot run either. */
+function stopAt(n, write = writeRecordBatch) {
+    let calls = 0;
+    return (...a) => { calls += 1; if (calls === n) throw Object.assign(new Error('connection lost'), { status: 503 }); return write(...a); };
+}
+const cannotTakeBack = async () => { throw new Error('connection lost'); };
+const distinctCodes = async (engine) => Number((await engine.all('SELECT COUNT(DISTINCT code) AS n FROM "price_list"', []))[0].n);
+
+test('an import that stopped part-way and is imported again leaves the file\'s rows exactly once, without a key', async () => {
+    await onBoth(async (engine) => {
+        const log = memoryLog();
+        const file = csv(priceLines(4500));
+        await assert.rejects(run(file, {}, deps(log, { writeRecordBatch: stopAt(3), deleteRows: cannotTakeBack })),
+            (e) => e.status === 503 && e.partial.done === 2000 && e.partial.total === 4500 && e.partial.rolledBack === false && e.entryId === 'entry-1');
+        assert.equal(await count(engine), 2000, `${engine.dialect}: the rows of two batches stay, as the entry says`);
+        const done = await run(file, {}, deps(log));
+        assert.equal(done.counts.inserted, 4500);
+        assert.deepEqual([await count(engine), await distinctCodes(engine)], [4500, 4500], 'each row once');
+        assert.deepEqual([...log.ledger.values()].filter((r) => r.attempt), [], 'the attempts are settled');
+    });
+});
+
+test('with a key, an import that stopped part-way is finished by importing it again: matched, not added twice', async () => {
+    await onBoth(async (engine) => {
+        const log = memoryLog();
+        const file = csv(priceLines(4500));
+        const { upsertRowsByKey } = require('./actionExecutor/upsertByKey.mts');
+        const upsertRows = stopAt(3, (a, m, t, rows, o) => upsertRowsByKey(a, m, t, rows, o));
+        await assert.rejects(run(file, { matchOn: ['code'] }, deps(log, { upsertRows, deleteRows: cannotTakeBack })), (e) => e.partial.rolledBack === false && e.partial.done === 2000);
+        assert.equal(await count(engine), 2000);
+        const done = await run(file, { matchOn: ['code'] }, deps(log));
+        assert.deepEqual([done.counts.inserted, done.counts.unchanged], [2500, 2000], engine.dialect);
+        assert.deepEqual([await count(engine), await distinctCodes(engine)], [4500, 4500]);
+    });
+});
+
+test('a keyed import holds the table cap exactly: new rows are counted before each batch is written', async () => {
+    await onBoth(async (engine) => {
+        const room = async () => ({ rows: await count(engine), cap: 1500 });
+        const fi = { matchOn: ['code'] };
+        const fits = await run(csv(priceLines(1500)), fi, deps(memoryLog(), { tableRoom: room }));
+        assert.equal(fits.counts.inserted, 1500, `${engine.dialect}: up to the cap`);
+        const again = await run(csv(priceLines(1500, (i) => 1000 + i)), fi, deps(memoryLog(), { tableRoom: room }));
+        assert.deepEqual([again.counts.updated, await count(engine)], [1500, 1500], 'updates need no room');
+        await assert.rejects(run(csv(priceLines(1501)), fi, deps(memoryLog(), { tableRoom: room })),
+            (e) => e.code === 'table_full_new' && e.limit === 1500 && /at most 1,500 rows/.test(e.message));
+        assert.equal(await count(engine), 1500, 'one row past the cap adds nothing');
+    });
+});
+

@@ -29,7 +29,7 @@ function reasonsOf(t: Translate): Record<string, string> {
         over_file_cap: t('studio_mail_import.why_over_file_cap', 'too many files in one sync'),
         provider_failed: t('studio_mail_import.why_provider_failed', 'the mailbox did not answer'),
         write_refused: t('studio_mail_import.why_write_refused', 'the table did not accept the rows'),
-        interrupted: t('studio_mail_import.why_interrupted', 'the import stopped part-way'),
+        interrupted: t('studio_mail_import.why_interrupted', 'the import stopped part-way. Importing the file again finishes it without adding any row twice.'),
         import_failed: t('studio_mail_import.why_import_failed', 'the import stopped before it was done, so nothing of the file was added'),
     };
 }
@@ -43,11 +43,19 @@ function limitReason(entry: MailFileImportEntry, t: Translate): string | null {
     if (entry.code === 'table_full' && total) return t('studio_mail_import.why_table_full_n', 'it has {total} rows and the table holds at most {limit}. Your administrator can raise the limit.', { total: num(total), limit: num(limit) });
     if (entry.code === 'too_large') return t('studio_mail_import.why_too_large_n', 'the file is larger than the {mb} MB the import takes. Your administrator can raise the limit.', { mb: num(Math.round(limit / MB)) });
     if (entry.code === 'write_refused') return t('studio_mail_import.why_write_refused_full', 'the table is full (at most {limit} rows), so nothing of the file was added. Your administrator can raise the limit.', { limit: num(limit) });
+    if (entry.code === 'table_full_new') return t('studio_mail_import.why_table_full_new', 'the table holds at most {limit} rows and the new rows of the file do not fit, so none of them was added. Your administrator can raise the limit.', { limit: num(limit) });
     return null;
 }
 
+/** A file that stopped part-way, with how far it got: its rows stay until it is imported again. */
+function partialReason(entry: MailFileImportEntry, t: Translate): string | null {
+    const total = Number(entry.counts?.total) || 0;
+    if ((entry.code !== 'import_partial' && entry.code !== 'interrupted') || !entry.rows || !total) return null;
+    return t('studio_mail_import.why_import_partial', 'the import stopped after {done} of {total} rows; the rows it wrote stay in the table. Importing the file again finishes it without adding any row twice.', { done: num(entry.rows), total: num(total) });
+}
+
 function reasonOf(entry: MailFileImportEntry, t: Translate): string {
-    return limitReason(entry, t) || (entry.code && reasonsOf(t)[entry.code]) || entry.message || '';
+    return limitReason(entry, t) || partialReason(entry, t) || (entry.code && reasonsOf(t)[entry.code]) || entry.message || '';
 }
 
 /** "310,204 rows: 1,512 new, 3,870 updated, 304,822 unchanged", with what was removed, folded or skipped. */

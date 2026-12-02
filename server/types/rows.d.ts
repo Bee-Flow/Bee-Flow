@@ -3663,7 +3663,9 @@ declare namespace DbRow {
     /** Row of `studio_app_mail_import_rows`. */
     interface StudioAppMailImportRows {
         app_id: string;
+        attempt: string | null;
         connector_id: string;
+        file_ref: string | null;
         record_id: string;
         table_id: string;
     }

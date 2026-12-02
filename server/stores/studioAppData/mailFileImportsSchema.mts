@@ -15,6 +15,10 @@ export const MAIL_IMPORT_DDL: readonly string[] = Object.freeze([
         connector_id TEXT NOT NULL,
         table_id TEXT NOT NULL,
         record_id TEXT NOT NULL,
+        attempt TEXT,
+        file_ref TEXT,
         PRIMARY KEY (app_id, connector_id, record_id)
     )`,
+    `CREATE INDEX IF NOT EXISTS idx_studio_app_mail_import_rows_attempt
+        ON studio_app_mail_import_rows(app_id, connector_id, file_ref) WHERE attempt IS NOT NULL`,
 ]);

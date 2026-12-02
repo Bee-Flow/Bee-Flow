@@ -123,6 +123,13 @@ How it behaves:
   failure keep their new values; importing the file again brings the rest in line. A cell that
   does not fit its field (text in a number field) is left empty; numbers like `1.234,56` and
   day-first dates like `03-04-2026` are read the way they are written in Europe.
+- **No row twice, also after an interruption.** When the server stops in the middle of a file,
+  Recent files says how far it got ("stopped after 120,000 of 310,000 rows"). Importing it again
+  (with **Import again**, or the next sync finding the mail again) first removes the rows that
+  unfinished attempt added, then imports the whole file. With a match nothing needs removing: the
+  rows are matched and the rest is added.
+- **The table limit holds exactly.** Without a match the whole file is checked against it before
+  anything is written; with a match each batch's new rows are counted before the batch is written.
 - **No record triggers.** An import does not start the table's record triggers, so a list of
   300,000 rows never becomes 300,000 runs.
 - **A file that cannot be imported is skipped**, and the sync summary and the preview say why:

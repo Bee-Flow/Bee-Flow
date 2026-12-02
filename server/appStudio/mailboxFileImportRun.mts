@@ -62,7 +62,7 @@ export type ImportDeps = WriteDeps & {
 };
 
 /** `limit` and `total`: the numbers a limit's sentence names (a cap and the file's rows), for the log to show. */
-export type FileProblem = { file: string; code: string; message: string; entryId?: string | null; ref?: FileImportEntry['ref']; limit?: number; total?: number };
+export type FileProblem = { file: string; code: string; message: string; entryId?: string | null; ref?: FileImportEntry['ref']; limit?: number; total?: number; done?: number };
 export type ImportSummary = { files: number; imported: number; rows: number; problems: FileProblem[] };
 
 /** Failed syncs in a row after which a passing provider failure no longer holds the mail back. */
@@ -272,6 +272,22 @@ function asProblem(candidate: Candidate, err: ImportError, { giveUp, writing }: 
 
 const STOPPED = 'The import stopped before it was done; nothing of the file was added. Try again later.';
 
+type Stopped = { done: number; total: number; rolledBack: boolean };
+
+/**
+ * A write that stopped and could not take its rows back: the entry says how far it got, so it
+ * never looks complete, and that importing the file again finishes it (the next attempt removes
+ * those rows first, or matches them by key).
+ */
+function stoppedPartWay(candidate: Candidate, err: ImportError): FileProblem | null {
+    const p = (err as { partial?: Stopped }).partial;
+    if (!p || p.rolledBack || !p.done) return null;
+    return {
+        file: candidate.name, code: 'import_partial', entryId: err.entryId ?? null, ref: refOf(candidate), total: p.total, done: p.done,
+        message: `The import stopped after ${fmt(p.done)} of ${fmt(p.total)} rows; the rows it wrote stay in the table. Importing the file again finishes it without adding any row twice.`,
+    };
+}
+
 /** Import one file; answers its counts, or a problem. Throws only a failure the sync should retry. */
 export async function importOne(ctx: RunCtx, candidate: Candidate, table: ImportTable, identity: Identity, giveUp: boolean): Promise<FileResult> {
     const { app, model, connector, deps } = ctx;
@@ -286,11 +302,13 @@ export async function importOne(ctx: RunCtx, candidate: Candidate, table: Import
         return { rows: done.rows, counts: done.counts, entryId: done.entryId };
     } catch (e) {
         const err = e as ImportError;
+        const stopped = stoppedPartWay(candidate, err);
         const problem = asProblem(candidate, err, { giveUp, writing });
-        if (problem) return problem;
-        // A large file already shows as importing: it says it stopped (its added rows were taken back).
+        if (problem) return stopped || problem;
+        // The file's entry shows it as importing: it says it stopped, and how far, before the sync tries again.
         if (err.entryId) {
-            await recordLog(ctx, [{ ...entryOf(candidate, { file: candidate.name, code: 'import_failed', message: STOPPED, ref: refOf(candidate) }), entryId: err.entryId }]);
+            const said = stopped || { file: candidate.name, code: 'import_failed', message: STOPPED, ref: refOf(candidate) };
+            await recordLog(ctx, [{ ...entryOf(candidate, said), entryId: err.entryId }]);
         }
         throw e;
     }
@@ -317,7 +335,7 @@ export async function recordLog(ctx: { app: App; connector: Obj; deps: ImportDep
 export function entryOf(candidate: Candidate, res: FileResult): FileImportEntry & { entryId?: string | null } {
     if ('rows' in res) return { file: candidate.name, outcome: 'imported', rows: res.rows, counts: res.counts, ref: refOf(candidate), entryId: res.entryId };
     return {
-        file: res.file, outcome: 'skipped', rows: 0, code: res.code, message: res.message, ref: res.ref ?? null, entryId: res.entryId ?? null,
+        file: res.file, outcome: 'skipped', rows: res.done ?? 0, code: res.code, message: res.message, ref: res.ref ?? null, entryId: res.entryId ?? null,
         limit: res.limit ?? null, ...(res.total ? { counts: { total: res.total } } : {}),
     };
 }
