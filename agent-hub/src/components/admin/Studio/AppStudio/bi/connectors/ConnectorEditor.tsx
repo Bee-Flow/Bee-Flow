@@ -9,6 +9,7 @@ import type { MailboxFieldsProps } from './MailboxFields';
 import type { HookAction } from './mailboxHook';
 import { useMailAccounts } from './mailboxAccounts';
 import TestPanel from './TestPanel';
+import MailboxTestPanel from './MailboxTestPanel';
 import useTranslation from '@/hooks/useTranslation';
 import Disclosure from '@/components/shared/Disclosure';
 import ConnectorSyncPanelJs from '../ConnectorSyncPanel';
@@ -16,6 +17,8 @@ import type { ModelTable } from '../../tables/tablesManagerModel';
 
 /** Adds the tables a connector proposed and points its sync at them, in one model update. */
 export type CreateTables = (connectorId: string, tables: ModelTable[], sync: Connector['sync']) => void;
+/** Adds a table made from a mail attachment and points the connector's file import at it, in one model update. */
+export type CreateImportTable = (connectorId: string, table: ModelTable, columns: Record<string, string>) => void;
 
 const ConnectorSyncPanel = ConnectorSyncPanelJs;
 
@@ -26,6 +29,7 @@ export interface ConnectorEditorProps {
     appId: string | null;
     tables: ModelTable[];
     onCreateTable?: CreateTables;
+    onCreateImportTable?: CreateImportTable;
     saved?: boolean;
     onSave?: (() => unknown) | null;
     catalog: IntegrationCatalog;
@@ -131,7 +135,7 @@ function PersonMailboxFields(props: Omit<MailboxFieldsProps, 'mailAccounts'>) {
     return <MailboxFields {...props} mailAccounts={useMailAccounts()} />;
 }
 
-export default function ConnectorEditor({ connector, onChange, disabled, appId, tables, onCreateTable, saved, onSave, catalog, actions }: ConnectorEditorProps) {
+export default function ConnectorEditor({ connector, onChange, disabled, appId, tables, onCreateTable, onCreateImportTable, saved, onSave, catalog, actions }: ConnectorEditorProps) {
     const { t } = useTranslation();
     const { set, setOpt, patch } = connectorWriters(connector, onChange);
 
@@ -163,7 +167,8 @@ export default function ConnectorEditor({ connector, onChange, disabled, appId, 
             ) : null}
 
             {connector.kind === 'mailbox' ? (
-                <PersonMailboxFields connector={connector} setOpt={setOpt} patch={patch} disabled={disabled} appId={appId} saved={saved} actions={actions} tables={tables} />
+                <PersonMailboxFields connector={connector} setOpt={setOpt} patch={patch} disabled={disabled} appId={appId} saved={saved} onSave={onSave} actions={actions} tables={tables}
+                    onCreateImportTable={onCreateImportTable ? (table, columns) => onCreateImportTable(connector.id, table, columns) : null} />
             ) : null}
 
             {connector.kind === 'rest' ? <RestFields connector={connector} setOpt={setOpt} patch={patch} disabled={disabled} /> : null}
@@ -180,7 +185,9 @@ export default function ConnectorEditor({ connector, onChange, disabled, appId, 
                 onSave={onSave}
             />
 
-            <TestPanel connector={connector} appId={appId} disabled={disabled} problem={problem} />
+            {connector.kind === 'mailbox'
+                ? <MailboxTestPanel connector={connector} appId={appId} disabled={disabled} problem={problem} saved={saved} onSave={onSave} />
+                : <TestPanel connector={connector} appId={appId} disabled={disabled} problem={problem} />}
 
             <RawFields connector={connector} set={set} setOpt={setOpt} disabled={disabled} />
         </div>

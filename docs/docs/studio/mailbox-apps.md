@@ -22,7 +22,21 @@ account you signed in with (no separate sign-in), as the app owner, on a schedul
 | Attachments | attachment | `provider_attachment_id`, `filename`, `mime_type`, `is_inline`, `content_id`, `file` |
 
 The shipped table shapes are offered when you create the tables. A sync writes only the
-columns a table has, so a table you trimmed or built by hand keeps working.
+columns a table has, so a table you trimmed or built by hand keeps working. You do not have
+to make the messages table yourself: a mailbox connector saved without one gets a
+**Messages** table with the standard columns. The connector needs it to remember which mail it
+has already seen.
+
+**Folder or label** takes the name you see in Outlook or Gmail, in any case: `Beeflow`,
+`Postvak IN`, or a path such as `Inbox/Orders` for a folder inside another. In a shared
+mailbox the folder is looked up in that mailbox. A name that does not exist is reported with
+a few folder names that do.
+
+**Test it** (after saving) reads the mailbox now and shows the newest messages as the rows
+they would become: subject, sender, when it arrived, and each attached file with its type.
+**Check access** also checks that the folder exists. When something goes wrong you see one
+plain sentence (no access to the shared mailbox, no such folder, the sign-in expired, the
+provider is busy); the provider's own code sits under *Technical details*.
 
 Attachments are stored as a pending descriptor: nothing is downloaded during the sync.
 The first person who opens a file (or an AI step that reads it) fetches it, and it is
@@ -58,6 +72,31 @@ So a list that never arrived does not go unnoticed. The AI builder sees the same
 answer of `app_preview_mailbox_import`. Per connector the newest 200 are kept
 (`STUDIO_MAIL_IMPORT_LOG_KEEP`); the list goes with the connector and with the app.
 
+### See the file first, and make a table from it
+
+**Show the newest file** reads the newest attached file that matches the settings (file
+types, name filter) and shows the mail it came with, its worksheets (pick one), the header
+row it found (a title line above the table is skipped) and the first rows. It works before
+the import has a table, and nothing is written.
+
+**Create a table from this file** proposes a table: a name from the file or sheet, and one
+field per column with a type detected from the values of the first rows (not only the first
+one): whole number, decimal number, amount (a currency sign or format), percentage, date
+(ISO, `dd-mm-yyyy`, `dd/mm/yyyy`, a date cell, or an Excel serial under a date header), date
+and time, yes/no, e-mail, web address, long text and text. An empty column is text; a column
+with a few repeating values can be made a choice. Numbers written the Dutch way (`1.234,56`)
+and the English way (`1,234.56`) are both read. Rename fields and change types, then confirm:
+the table is added to the app and the import points at it, column by column. Save to keep it.
+
+With a table already chosen, the preview shows per column which field it lands in, the
+columns no field takes, and how many values would not fit their field's type (those stay
+empty). The AI builder does the same with `app_preview_mailbox_import` without a `tableId`,
+and `app_set_mailbox_import` with `createTable: true` (optionally `tableName`, `columnKinds`,
+`columnNames`, `skipColumns`).
+
+The file passes the same checks as on import before it is read (type, size, the bytes, the
+malware scan), and only the app owner can see it.
+
 How it behaves:
 
 - **Once per mail.** A mail's files are imported on the sync that finds the mail for the first
@@ -87,6 +126,9 @@ How it behaves:
 | `STUDIO_MAIL_IMPORT_LOG_KEEP` | 200 | Files per connector the import log keeps; `0` keeps all |
 | `STUDIO_MAIL_IMPORT_MAX_FILE_BYTES` | 20 MB | Bytes of one file; a bigger one is not downloaded |
 | `STUDIO_MAIL_IMPORT_MAX_ROWS` | 10,000 | Rows of one file; a file with more is skipped whole |
+| `STUDIO_MAIL_IMPORT_SAMPLE_ROWS` | 500 | Rows of a file the type detection reads |
+| `STUDIO_MAIL_IMPORT_PREVIEW_ROWS` | 20 | Rows of a file **Show the newest file** shows |
+| `STUDIO_MAIL_SAMPLE_MESSAGES` | 10 | Messages **Test it** shows |
 
 `0` means no cap of its own; the spreadsheet reader still stops at 20 MB and 10,000 rows.
 

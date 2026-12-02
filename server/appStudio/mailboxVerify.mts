@@ -8,14 +8,14 @@
  * ask now. Verification always runs as the OWNER: a runAs:'viewer' mailbox has no viewer at
  * configure time, and the owner is who has to fix a misconfiguration anyway.
  *
+ * The mail read layer comes in as `deps` (the route passes services/email/fetch.js): appStudio
+ * reaches the services layer only where it must.
+ *
  * The answer: { ok, mode, mailbox, sharedMode, reason?, hint?, folder?, folders?, providerCode? }.
  * `reason` is a code the screen words itself; `hint` the same in English.
  */
 
-import { createRequire } from 'node:module';
 import { classifyMailboxError, type MailboxError } from './mailboxErrors.mts';
-
-const nodeRequire = createRequire(import.meta.url);
 
 type Obj = Record<string, unknown>;
 type App = { id: string; userId: string; organizationId?: string | null };
@@ -26,15 +26,6 @@ export type VerifyDeps = {
     probeSharedAccess: (args: Obj) => Promise<{ ok: boolean; reason: string | null }>;
     resolveFolder: (args: Obj) => Promise<string | null>;
 };
-
-function defaultDeps(): VerifyDeps {
-    const fetchLayer = nodeRequire('../services/email/fetch');
-    return {
-        resolveMailboxIdentity: (connector, opts) => nodeRequire('./mailboxIdentity').resolveMailboxIdentity(connector, opts),
-        probeSharedAccess: (args) => fetchLayer.probeSharedAccess(args),
-        resolveFolder: (args) => fetchLayer.resolveFolder(args),
-    };
-}
 
 export const VERIFY_HINTS: Readonly<Record<string, string>> = Object.freeze({
     shared_mailbox_denied: 'Your Microsoft administrator must give you Full Access to this mailbox, and the connection needs the Mail.Read.Shared permission — reconnect Microsoft in Settings → Connections.',
@@ -85,7 +76,7 @@ async function sharedProbe(connector: Obj, identity: Identity, deps: VerifyDeps)
 const hintOf = (reason: string | null): string | null => (reason ? (VERIFY_HINTS[reason] || null) : null);
 
 /** Verify one mailbox connector as its owner: the HTTP status and the JSON body. */
-export async function verifyMailboxConnector(app: App, connector: Obj, deps: VerifyDeps = defaultDeps()): Promise<{ status: number; body: Obj }> {
+export async function verifyMailboxConnector(app: App, connector: Obj, deps: VerifyDeps): Promise<{ status: number; body: Obj }> {
     const who = await ownerIdentity(app, connector, deps);
     if (!('identity' in who)) return who;
     const { identity } = who;

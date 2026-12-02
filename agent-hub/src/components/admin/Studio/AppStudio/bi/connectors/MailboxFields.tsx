@@ -13,15 +13,17 @@ import { INPUT, LABEL, mailboxProviderFields } from './connectorModel';
 import type { Connector } from './connectorModel';
 import useTranslation from '@/hooks/useTranslation';
 import { errorMessage } from '@/utils/caughtError';
+import MailboxFailureNote from './MailboxFailureNote';
+import { looksRaw, mailboxFailureText, technicalCode } from './mailboxErrors';
+import type { MailboxFailure } from './mailboxErrors';
+import type { ModelTable as ImportTable } from '../../tables/tablesManagerModel';
 
 /** Sets (or, for '' / null, removes) one optional connector field. */
 export type SetOpt = (key: string, value: unknown) => void;
 
-interface VerifyResult {
+interface VerifyResult extends MailboxFailure {
     ok?: boolean;
     mailbox?: string;
-    hint?: string;
-    error?: string;
 }
 
 /** The last "Check access" answer; held by MailboxFields so it outlives the button. */
@@ -46,31 +48,52 @@ function useVerify(connector: Connector, appId: string | null) {
     return { verify, verifying, runVerify };
 }
 
-/** "Check access": confirms the mailbox is reachable before you rely on it. */
+/** What a failed "Check access" says: the code's sentence, else the server's own words when they are a sentence. */
+function verifyFailureText(verify: VerifyResult, t: ReturnType<typeof useTranslation>['t']): string {
+    const known = mailboxFailureText(verify, t);
+    if (known) return known;
+    const own = verify.hint || verify.error;
+    return own && !looksRaw(own) ? own : t('studio_apps_bi.connectors.mailbox_unreachable', 'Could not reach that mailbox.');
+}
+
+/** "Check access": confirms the mailbox and its folder are reachable before you rely on them. */
 function VerifyAccess({ connector, disabled, state }: { connector: Connector; disabled?: boolean; state: ReturnType<typeof useVerify> }) {
     const { t } = useTranslation();
     const { verify, verifying, runVerify } = state;
+    if (verify && !verify.ok) {
+        return (
+            <div className="flex flex-col gap-1.5">
+                <VerifyButton connector={connector} disabled={disabled} verifying={verifying} onClick={runVerify} />
+                <MailboxFailureNote message={verifyFailureText(verify, t)} technical={technicalCode(verify)} />
+            </div>
+        );
+    }
     return (
         <div className="flex items-center gap-3">
-            <button
-                type="button"
-                onClick={runVerify}
-                disabled={disabled || verifying || !connector.provider}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-default)] px-2.5 py-1.5 text-sm text-[var(--text-primary)] disabled:opacity-50"
-            >
-                {verifying ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />}
-                {t('studio_apps_bi.connectors.check_access', 'Check access')}
-            </button>
+            <VerifyButton connector={connector} disabled={disabled} verifying={verifying} onClick={runVerify} />
             {verify ? (
-                <span className={`text-xs ${verify.ok ? 'text-[var(--text-secondary)]' : 'text-[var(--warning)]'}`}>
-                    {verify.ok
-                        ? t('studio_apps_bi.connectors.reachable', 'Reachable — {mailbox}.', { mailbox: verify.mailbox || t('studio_apps_bi.connectors.your_mailbox', 'your mailbox') })
-                        : (verify.hint || verify.error || t('studio_apps_bi.connectors.mailbox_unreachable', 'Could not reach that mailbox.'))}
+                <span className="text-xs text-[var(--text-secondary)]">
+                    {t('studio_apps_bi.connectors.reachable', 'Reachable — {mailbox}.', { mailbox: verify.mailbox || t('studio_apps_bi.connectors.your_mailbox', 'your mailbox') })}
                 </span>
             ) : (
                 <span className="text-xs text-[var(--text-tertiary)]">{t('studio_apps_bi.connectors.check_access_hint', 'Confirms the mailbox is reachable before you rely on it.')}</span>
             )}
         </div>
+    );
+}
+
+function VerifyButton({ connector, disabled, verifying, onClick }: { connector: Connector; disabled?: boolean; verifying: boolean; onClick: () => void }) {
+    const { t } = useTranslation();
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            disabled={disabled || verifying || !connector.provider}
+            className="inline-flex w-fit items-center gap-1.5 rounded-md border border-[var(--border-default)] px-2.5 py-1.5 text-sm text-[var(--text-primary)] disabled:opacity-50"
+        >
+            {verifying ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />}
+            {t('studio_apps_bi.connectors.check_access', 'Check access')}
+        </button>
     );
 }
 
@@ -82,6 +105,10 @@ export interface MailboxFieldsProps {
     disabled?: boolean;
     appId: string | null;
     saved?: boolean;
+    /** Saves the draft; a button that reads the saved connector saves first (saveGate.ts). */
+    onSave?: (() => unknown) | null;
+    /** Adds a table made from an attached file and points the file import at it. */
+    onCreateImportTable?: ((table: ImportTable, columns: Record<string, string>) => void) | null;
     /** The app's actions, for the "when new mail arrives" picker. */
     actions?: Record<string, HookAction> | null;
     /** The app's tables, for the retention date column and the file import. */
@@ -133,7 +160,7 @@ function ProviderSelect({ connector, patch, disabled, mailAccounts }: { connecto
  * else's mailbox at all, so there it means mail delivered to a team address
  * inside your own.
  */
-export default function MailboxFields({ connector, setOpt, patch, disabled, appId, saved, actions, tables = [], mailAccounts = null }: MailboxFieldsProps) {
+export default function MailboxFields({ connector, setOpt, patch, disabled, appId, saved, onSave, onCreateImportTable, actions, tables = [], mailAccounts = null }: MailboxFieldsProps) {
     const { t } = useTranslation();
     const shared = connector.mode === 'shared';
     const isGmail = connector.provider === 'gmail';
@@ -185,7 +212,7 @@ export default function MailboxFields({ connector, setOpt, patch, disabled, appI
                     value={connector.folder}
                     onChange={(v) => setOpt('folder', v)}
                     disabled={disabled}
-                    placeholder="inbox"
+                    placeholder={t('studio_mail_import.folder_placeholder', 'Inbox, or Inbox/Orders')}
                 />
                 <TextField
                     label={t('studio_apps_bi.connectors.mail_matching', 'Only mail matching (optional)')}
@@ -196,6 +223,8 @@ export default function MailboxFields({ connector, setOpt, patch, disabled, appI
                 />
             </div>
             <p className="-mt-1 text-xs text-[var(--text-tertiary)]">
+                {t('studio_mail_import.folder_hint', 'The folder or label by the name you see in your mail, any case. A folder inside another: Inbox/Orders.')}
+                {' '}
                 {t('studio_apps_bi.connectors.mail_matching_hint', 'A search keeps the table to the mail you actually want. label:a label:b takes mail with both labels, label:a OR label:b mail with either, label:"name with spaces" a label with a space (in Outlook a label is a category). Leave it empty to take everything in the folder.')}
             </p>
 
@@ -203,7 +232,7 @@ export default function MailboxFields({ connector, setOpt, patch, disabled, appI
 
             <MailboxRetention connector={connector} tables={tables} patch={patch} disabled={disabled} />
 
-            <MailboxFileImportFields connector={connector} tables={tables} patch={patch} disabled={disabled} appId={appId} saved={saved} />
+            <MailboxFileImportFields connector={connector} tables={tables} patch={patch} disabled={disabled} appId={appId} saved={saved} onSave={onSave} onCreateTable={onCreateImportTable} />
 
             {saved ? <VerifyAccess connector={connector} disabled={disabled} state={verifyState} /> : null}
         </div>

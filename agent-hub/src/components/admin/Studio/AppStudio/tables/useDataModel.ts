@@ -14,6 +14,7 @@ import toast from '@/components/shared/Toast';
 import { connectorProblem as connectorProblemJs } from '../bi/ConnectorsManager';
 import { studioAppsApi } from '../studioAppsApi';
 import { errorStatus, messageOf } from '@/utils/caughtError';
+import { mailboxesWithoutTable, withImportTable, withMailboxTables, withoutPendingImports } from './mailboxSave';
 
 /** 'tables' | 'rows' | 'connectors' | 'relations' | 'people' */
 export type ManagerTab = 'tables' | 'rows' | 'connectors' | 'relations' | 'people';
@@ -79,6 +80,20 @@ function reportRefusal(res: SaveResult, t: TranslateFn, reload: () => void): voi
         // A Solution stage manages this app (409 managed_part).
         toast.error(res.error || res.managed.message || t('studio_apps_tables.manager.managed', 'This app is managed by a Solution stage.'));
     }
+}
+
+/**
+ * The draft as it is saved: a mailbox connector without a messages table gets one (and the draft
+ * keeps it, so the next save does not add another); mailboxSave.ts says why.
+ */
+async function prepareForSave(draft: DataModel, setModel: (m: DataModel) => void): Promise<DataModel> {
+    if (!mailboxesWithoutTable(draft).length) return draft;
+    const catalog = await studioAppsApi.getCatalog();
+    const templates = catalog?.mailboxTables;
+    if (!templates?.message) return draft;
+    const { model: withTables } = withMailboxTables(draft, templates);
+    setModel(withTables);
+    return withTables;
 }
 
 export function useDataModel(appId: string | null | undefined, open: boolean, t: TranslateFn, refetchSaved: () => unknown) {
@@ -162,6 +177,12 @@ export function useDataModel(appId: string | null | undefined, open: boolean, t:
             : t('studio_apps_tables.manager.added_one', 'Table added — save your changes to create it and start filling it.'));
     };
 
+    /** A table made from a mail attachment, with the connector's file import pointing at it (mailboxSave.ts). */
+    const createImportTable = (connectorId: string, table: ModelTable, columns: Record<string, string>) => {
+        setModel((m) => withImportTable(m || emptyModel(), connectorId, table, columns));
+        toast.success(t('studio_mail_import.table_added', 'Table “{name}” added and the files go into it. Save your changes to create it.', { name: table.name || table.key }));
+    };
+
     const addTable = () => {
         const name = t('studio_apps_tables.manager.default_name', 'Table {n}', { n: tables.length + 1 });
         const created = { id: newTableId(), key: uniqueTableKey(name, tables), name, fields: [] };
@@ -207,9 +228,10 @@ export function useDataModel(appId: string | null | undefined, open: boolean, t:
             toast.error(problem);
             return false;
         }
-        const sent = model;
         setSaving(true);
+        let sent = model;
         try {
+            sent = withoutPendingImports(await prepareForSave(model, setModel));
             // `opts` may be a click event when save is an onClick handler: read the one flag.
             const clear = !!opts && (opts as { onUnconvertible?: unknown }).onUnconvertible === 'clear';
             const res: SaveResult = await studioAppsApi.saveSchema(appId, sent, modelVersion || undefined, clear ? { onUnconvertible: 'clear' } : {});
@@ -234,7 +256,7 @@ export function useDataModel(appId: string | null | undefined, open: boolean, t:
 
     return {
         model, tables, loading, saving, dirty, selectedId, setSelectedId, confirmDeleteId, setConfirmDeleteId,
-        activeTab, setActiveTab, patchModel, patchDirectory, patchConnectors, createTableForConnector, addTable,
+        activeTab, setActiveTab, patchModel, patchDirectory, patchConnectors, createTableForConnector, createImportTable, addTable,
         renameSelected, deleteTable, save, refusal, dismissRefusal: () => setRefusal(null),
     };
 }

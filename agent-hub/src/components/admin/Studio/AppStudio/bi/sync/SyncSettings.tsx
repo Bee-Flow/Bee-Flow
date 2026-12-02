@@ -9,6 +9,7 @@ import { SyncError } from './SyncSetup';
 import type { RunResult, SyncActions, SyncConnector, SyncStatus } from './useSyncActions';
 import useTranslation from '@/hooks/useTranslation';
 import { saveFirstReason } from '../saveGate';
+import { looksRaw } from '../connectors/mailboxErrors';
 
 type PatchSync = (patch: Partial<SyncBlock>) => void;
 
@@ -224,7 +225,10 @@ export default function SyncSettings({ connector, sync, tableName, actions, appI
             {status?.lastError && !runResult ? (
                 <p role="alert" className="flex items-start gap-1.5 rounded-md border px-2 py-1.5 text-xs [border-color:rgba(217,119,6,0.4)] [background:rgba(217,119,6,0.1)] [color:#d97706]!">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>{t('studio_apps_bi.sync.last_failed', 'The last refresh failed: {error}', { error: status.lastError })}</span>
+                    <span>{t('studio_apps_bi.sync.last_failed', 'The last refresh failed: {error}', {
+                        // A stored failure that holds a provider's raw answer is never shown as it is.
+                        error: looksRaw(status.lastError) ? t('studio_mail_import.err_failed', 'The mailbox could not be read just now. Try again in a few minutes; if it keeps failing, check the mailbox settings.') : status.lastError,
+                    })}</span>
                 </p>
             ) : null}
 

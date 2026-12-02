@@ -378,7 +378,12 @@ router.post('/:id/data/connectors/:connectorId/verify', requireAuth, requireMana
         }
         // The mailbox, and the folder or label it names (appStudio/mailboxVerify.mts).
         const { verifyMailboxConnector } = require('../appStudio/mailboxVerify.mts');
-        const { status, body } = await verifyMailboxConnector(appRef(app), connector);
+        const emailFetch = require('../services/email/fetch');
+        const { status, body } = await verifyMailboxConnector(appRef(app), connector, {
+            resolveMailboxIdentity: require('../appStudio/mailboxIdentity').resolveMailboxIdentity,
+            probeSharedAccess: emailFetch.probeSharedAccess,
+            resolveFolder: emailFetch.resolveFolder,
+        });
         return res.status(status).json(body);
     } catch (err) {
         return sendConnectorError(res, err);
