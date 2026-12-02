@@ -549,6 +549,7 @@ test('Image on asks for an image for this one message; off says where to switch 
     reset();
     const on = promptText(await runTurn({ createImage: true }));
     assert.match(on, /has Image switched on: when this message describes or asks for an image/);
+    assert.match(on, /told the user to switch Image on is out of date, so never repeat that tip/);
     assert.match(on, /clearly about something else .* gets a normal answer and no image/);
     reset();
     const off = promptText(await runTurn({ createImage: false }));

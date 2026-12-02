@@ -22,6 +22,7 @@ import { INCOGNITO_FRAME_CLASS, incognitoModelTiers } from '../components/chat/i
 import IncognitoToggle from '../components/chat/incognito/IncognitoToggle';
 import { lazy } from '../utils/lazyWithReload';
 import { useTranslation } from '../hooks/useTranslation';
+import { useStoredSwitch } from '../hooks/useStoredSwitch';
 import type { UseCoworkComposerReturn } from '../components/cowork/useCoworkComposer';
 import type { ProjectContextPillProject } from '../components/chat/ProjectContextPill';
 import type { Project } from '../api/queries/projects';
@@ -201,9 +202,9 @@ const DirectChatView = ({
         } else if (chip === 'template') composer.openTemplates();
         else composer.startImage();
     };
-    // The Image switch: one for the home and the conversation composers, so it stays on past the first message, and
-    // a regenerate or an edit while it is on asks for an image too.
-    const [imageOn, setImageOn] = useState(false);
+    // The Image switch: one for the home and the conversation composers, kept per person, so it stays on past the
+    // first message and in a new chat, and a regenerate or an edit while it is on asks for an image too.
+    const [imageOn, setImageOn] = useStoredSwitch('imageSwitchOn');
     const resend: ResendOptions = { createImage: imageOn && !incognito };
     // The empty state and the conversation render the same composer; only how
     // a send ends (the conversation also drops a picked webpage selection) and
