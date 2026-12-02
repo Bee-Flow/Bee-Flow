@@ -28,7 +28,7 @@ const { canEditAs } = require('../stores/lib/projectRole');
 const log = require('../telemetry/log');
 const { NOT_SHARED } = require('../core/documents/aiDocumentScope');
 const { shouldSuggest } = require('../core/documents/suggestions/policy');
-const { DOCUMENT_TOOLS, DOCUMENT_TOOL_NAMES } = require('./documentBuilderToolDefs');
+const { DOCUMENT_TOOLS, DOCUMENT_TOOL_NAMES, pageStyleRefusal, cssSlotRefusal } = require('./documentBuilderToolDefs');
 const {
     documentUrl, liveToken, parseExpected, readLive, withCurrentBody, writeLive, editLive,
 } = require('./documentBuilderLive.mts');
@@ -108,7 +108,7 @@ async function suggestBody({ doc, userId, ctx, currentHtml, proposedHtml, baseTo
     return {
         suggested: n, batchId, documentId: doc.id, url: documentUrl(doc.id), name: doc.name,
         ...(summary ? { note: String(summary).slice(0, 500) } : {}),
-        message: `Proposed ${n} change${n === 1 ? '' : 's'} to "${doc.name}"; they wait for the user to accept them in the document. Do not claim they are applied.`,
+        message: `Proposed ${n} change${n === 1 ? '' : 's'} to "${doc.name}"; they wait for the user to accept them in the document. Do not claim they are applied: tell the user in your reply that the change waits for them to accept it in the document.`,
     };
 }
 
@@ -252,7 +252,7 @@ async function readDocument(args, ctx, userId) {
  */
 async function writePage({ existing, updates, args, ctx, userId, documentId }) {
     delete updates.css;
-    if (Object.keys(updates).length === 0) return { error: 'A page has no stylesheet to change.', hint: 'Pass bodyHtml.' };
+    if (Object.keys(updates).length === 0) return pageStyleRefusal(documentId);
     const live = await documentFeed.liveCollabFor(existing);
     // Not the AI's own private page: the body becomes suggestions.
     if (mustSuggest(existing, ctx, live)) {
@@ -332,7 +332,7 @@ async function writeDocument(args, ctx, userId) {
 function editRefusal(doc, slot, args) {
     if (readOnlyFor(doc)) return READ_ONLY;
     if (doc.docType === 'spreadsheet') return sheetTools().SHEET_EDIT_REFUSAL;
-    if (slot === 'css' && doc.docType === 'presentation') return { error: 'A presentation has no stylesheet.', hint: 'Edit slot "body" (the slide outline); its look is settings.deck.' };
+    if (slot === 'css' && cssSlotRefusal(doc)) return cssSlotRefusal(doc);
     if (doc.versionId && !args.expectedVersionId) return NEEDS_VERSION;
     return null;
 }

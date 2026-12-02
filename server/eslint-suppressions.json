@@ -4104,9 +4104,6 @@
   "core/documents/aiDocumentScope.js": {
     "complexity": {
       "count": 1
-    },
-    "max-depth": {
-      "count": 1
     }
   },
   "core/documents/attachmentExtractor.js": {

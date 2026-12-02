@@ -147,10 +147,12 @@ test('in a chat the file is also kept in Documents, so its card has Open; withou
     assert.deepStrictEqual([res.file.documentId, res.file.documentUrl, !!res.file.url], ['doc-spreadsheet', '/app/studio/documents/doc-spreadsheet', true]);
     assert.deepStrictEqual([keptCalls[0].kind, keptCalls[0].userId, keptCalls[0].filename, Buffer.isBuffer(keptCalls[0].buffer)], ['spreadsheet', 'u1', 'Klanten.xlsx', true]);
     assert.match(res.message, /write no link there/);
+    assert.match(res.message, /Its copy in Documents \(documentId doc-spreadsheet\) is what this chat changes .*document_write \{ documentId, tab, createTab, cells, charts \}/);
 
     keptCalls.length = 0;
     const background = await executeOfficeFileTool('create_spreadsheet', SHEET, { userId: 'u1' });
     assert.deepStrictEqual([keptCalls.length, background.documentId, background.file.documentId, background.success], [0, undefined, undefined, true]);
+    assert.doesNotMatch(background.message, /copy in Documents/, 'nothing kept, nothing to change there');
 
     library.down = true;
     try {

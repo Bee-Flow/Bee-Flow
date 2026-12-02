@@ -247,6 +247,7 @@ Limits for automations that call a model. Each is an integer, has a generous def
 | `AGENT_WIZARD_SKILL_DRAFTS` | `5` | When an agent is made or refined with AI, the most new skills of one plan that get a structured draft (steps, rules, when to use it), each one extra model call. The new skills over the limit are created as plain skills with only their instructions (the server log says so). `0` = unlimited. |
 | `CHAT_FILE_HISTORY_CHARS` | `160000` | Only for a model that cannot call tools: how many characters of earlier attached files a chat turn carries in full, newest file first. A file beyond it is replayed as its start and end. A model that can call tools gets no earlier file content at all: the turn lists the files and the AI reads what it needs with its read-file tool. `0` = unlimited. |
 | `CHAT_FILE_READ_MAX_CHARS` | `40000` | How many characters one read of an earlier chat file returns at most (a page range, the pages that match a question, or the start). A longer range stops at a whole page and the AI is told where to continue. Larger means fewer tool calls and more tokens per read. `0` = unlimited. |
+| `CHAT_MADE_DOCUMENTS_LISTED` | `20` | How many of the documents a chat made itself (a page, a deck, the Documents copy of a Word file or workbook it built) each later turn of that chat names to the AI, newest first, so a follow-up changes the same document. `0` = all. |
 
 ## Per-user spend budgets
 

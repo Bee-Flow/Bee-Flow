@@ -697,6 +697,27 @@ test('the turn\'s document scope reaches the document tools through the call con
     }
 });
 
+test('a workbook the chat built and kept in Documents joins the scope and its tool history entry names it', async () => {
+    const id = 'aaaaaaaa-1111-4111-8111-111111111111';
+    dispatcher.impl = async () => ({ success: true, downloadUrl: '/api/storage/proxy/x.xlsx', filename: 'Uren.xlsx', size: 9, documentId: id, documentUrl: `/app/studio/documents/${id}` });
+    const { createDocumentScope } = require('../../../core/documents/aiDocumentScope');
+    const scope = createDocumentScope();
+    const { ctx } = mkCtx({ documentScope: scope });
+    await executeDirectChatToolCall(mkToolCall('create_spreadsheet', { title: 'Uren' }), ctx);
+    assert.ok(scope.createdInChat(id), 'in this turn');
+    const [entry] = ctx.collectedToolHistory;
+    assert.deepStrictEqual(entry.document, { id, name: 'Uren', kind: 'spreadsheet' });
+    // The next turn of this conversation reads it back from the stored entry.
+    const next = createDocumentScope({ history: [{ role: 'assistant', content: 'done', toolHistory: [JSON.parse(JSON.stringify(entry))] }] });
+    assert.ok(next.has(id) && next.createdInChat(id));
+
+    resetStubs();
+    dispatcher.impl = async () => ({ success: true, downloadUrl: '/x.xlsx', filename: 'Uren.xlsx' });
+    const notKept = mkCtx({ documentScope: createDocumentScope() }).ctx;
+    await executeDirectChatToolCall(mkToolCall('create_spreadsheet', { title: 'Uren' }), notKept);
+    assert.strictEqual(notKept.collectedToolHistory[0].document, undefined, 'a file not kept in Documents names no document');
+});
+
 test('Privacy Shield: template_fill_set_values gets the real values of this conversation\'s tokens, not the placeholders', async () => {
     documentTools.on = true;
     try {

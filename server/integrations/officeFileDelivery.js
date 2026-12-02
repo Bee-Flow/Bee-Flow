@@ -34,11 +34,11 @@ const { destinationPath, uploadToOneDrive } = require('./officeDestination');
 
 const FILE_TOOLS = {
     create_word_document: {
-        ext: 'docx', kind: 'word', noun: 'Word document', ncTool: 'nextcloud_create_document',
+        ext: 'docx', kind: 'word', noun: 'Word document', ncTool: 'nextcloud_create_document', changeWith: 'document_read and document_edit',
         build: (args, ctx) => require('./wordDocumentTools').buildWordDocument(args, ctx),
     },
     create_spreadsheet: {
-        ext: 'xlsx', kind: 'spreadsheet', noun: 'Excel workbook', ncTool: 'nextcloud_create_spreadsheet',
+        ext: 'xlsx', kind: 'spreadsheet', noun: 'Excel workbook', ncTool: 'nextcloud_create_spreadsheet', changeWith: 'document_read and document_write { documentId, tab, createTab, cells, charts }',
         build: (args) => require('./spreadsheetTools').buildSpreadsheetFile(args),
     },
 };
@@ -147,6 +147,8 @@ async function buildAndDeliver(toolName, args = {}, ctx = {}) {
         kind: spec.kind, userId, session: ctx.session, buffer: built.buffer, filename: built.filename, contentType: built.contentType, title: built.title,
     }) : null;
     const library = kept ? { documentId: kept.documentId, documentUrl: kept.url } : {};
+    // What the model changes when the person asks for a change later in the chat.
+    const keptNote = kept ? ` Its copy in Documents (documentId ${kept.documentId}) is what this chat changes when the user asks for a change: use ${spec.changeWith} on that documentId, not a new file.` : '';
     const fileCard = (fields) => ({ kind: spec.kind, mimeType: built.contentType, size: built.buffer.length, source: toolName, ...library, ...fields });
 
     const failures = [];
@@ -160,8 +162,8 @@ async function buildAndDeliver(toolName, args = {}, ctx = {}) {
                 ...up, filename: name, ...extra, ...library,
                 file: fileCard({ name, path, webUrl: up.webUrl }),
                 message: up.webUrl
-                    ? `Saved ${path}${note}.${contents} Tell the user: [Open in Nextcloud Office](${up.webUrl}).`
-                    : `Saved ${path}${note} to Nextcloud.${contents}`,
+                    ? `Saved ${path}${note}.${contents} Tell the user: [Open in Nextcloud Office](${up.webUrl}).${keptNote}`
+                    : `Saved ${path}${note} to Nextcloud.${contents}${keptNote}`,
             };
         }
         failures.push(`Nextcloud (${up.error})`);
@@ -172,7 +174,7 @@ async function buildAndDeliver(toolName, args = {}, ctx = {}) {
             return {
                 ...up, filename: up.name, onedrive: true, ...extra, ...library,
                 file: fileCard({ name: up.name, path: up.path, webUrl: up.webUrl }),
-                message: `Saved ${up.path} to OneDrive${note}.${contents}` + (up.webUrl ? ` Tell the user: [Open in OneDrive](${up.webUrl}).` : ''),
+                message: `Saved ${up.path} to OneDrive${note}.${contents}` + (up.webUrl ? ` Tell the user: [Open in OneDrive](${up.webUrl}).` : '') + keptNote,
             };
         }
         failures.push(`OneDrive (${up.error})`);
@@ -203,7 +205,7 @@ async function buildAndDeliver(toolName, args = {}, ctx = {}) {
         file: fileCard({ name: built.filename, url: downloadUrl }),
         message: `${spec.noun} "${built.title || built.filename}" built${note}.${contents}`
             + (failures.length ? ` It could NOT be saved to ${failures.join(' or ')} — tell the user.` : '')
-            + ` A chat shows it as a card with Open and Download, so write no link there; elsewhere the download link is [${built.filename}](${downloadUrl}).`,
+            + ` A chat shows it as a card with Open and Download, so write no link there; elsewhere the download link is [${built.filename}](${downloadUrl}).${keptNote}`,
     };
 }
 
