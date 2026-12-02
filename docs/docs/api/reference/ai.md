@@ -57,6 +57,7 @@ No request schema.
 | `timezone` | string or null |  |  |
 | `reasoningEffort` | string or null |  |  |
 | `webSearchEnabled` | boolean or null |  |  |
+| `createImage` | boolean or null |  |  |
 | `memoryWriteEnabled` | boolean or null |  |  |
 | `memoryReadEnabled` | boolean or null |  |  |
 | `disabledMedia` | object or null |  |  |
@@ -103,6 +104,7 @@ No request schema.
 | `timezone` | string or null |  |  |
 | `reasoningEffort` | string or null |  |  |
 | `webSearchEnabled` | boolean or null |  |  |
+| `createImage` | boolean or null |  |  |
 | `memoryWriteEnabled` | boolean or null |  |  |
 | `memoryReadEnabled` | boolean or null |  |  |
 | `disabledMedia` | object or null |  |  |
@@ -166,6 +168,7 @@ No request schema.
 | `timezone` | string or null |  |  |
 | `reasoningEffort` | string or null |  |  |
 | `webSearchEnabled` | boolean or null |  |  |
+| `createImage` | boolean or null |  |  |
 | `memoryWriteEnabled` | boolean or null |  |  |
 | `memoryReadEnabled` | boolean or null |  |  |
 | `disabledMedia` | object or null |  |  |

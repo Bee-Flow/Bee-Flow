@@ -3,6 +3,7 @@
  * body for the direct and the agent endpoint; the hook only posts it.
  */
 import { API_BASE } from '../../utils/helpers';
+import { imageRequestField } from './imageRequest';
 import scopedStorage from '../../utils/scopedStorage';
 import { readStoredMemoryFlags } from '../../utils/memoryMode';
 import { toHistoryAttachment, type ChatAttachment, type HistoryAttachment } from './historyAttachment';
@@ -152,6 +153,8 @@ function directPayload(input: TurnRequestInput, reasoningEffort: string | null):
         nanoBananaSettings: scopedStorage.getJSON('nanoBananaSettings', {}),
         disabledMedia: scopedStorage.getJSON('disabledMedia', {}),
         webSearchEnabled: readWebSearchEnabled(),
+        // The Image switch: told apart from the words, which stay the person's own.
+        ...imageRequestField(),
         ...readStoredMemoryFlags(),
         ...(chatProjectId ? { projectId: chatProjectId } : {}),
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,

@@ -36,6 +36,9 @@ test('"false" as text is read as false, and a host extra passes through', () => 
     assert.strictEqual(parsed.webSearchEnabled, false);
     assert.strictEqual(parsed.memoryWriteEnabled, false);
     assert.deepStrictEqual(parsed.sidePanelWebpage, { id: 'w1' });
+    // The Image switch rides as its own on/off flag, never as words added to the message.
+    assert.strictEqual(DirectTurnBody.parse({ message: 'a bee', createImage: true }).createImage, true);
+    assert.strictEqual(DirectTurnBody.parse({ message: 'a bee', createImage: 'false' }).createImage, false);
 });
 
 test('the session is checked before the body', async () => {

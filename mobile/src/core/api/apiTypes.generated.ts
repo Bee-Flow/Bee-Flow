@@ -327,6 +327,7 @@ export interface ApiOperations {
         chatSignalsNotice?: string | null;
         chatSignalsOptOut?: boolean | null;
         conversationId?: string | null;
+        createImage?: boolean | null;
         disabledMedia?: Record<string, unknown> | null;
         history?: Array<unknown> | null;
         imageGenSettings?: Record<string, unknown> | null;
@@ -356,6 +357,7 @@ export interface ApiOperations {
     'POST /ai/chat/notebook/stream': Op<NoParams, UndeclaredQuery, {
         attachments?: Array<Record<string, unknown>> | null;
         conversationId?: string | null;
+        createImage?: boolean | null;
         disabledMedia?: Record<string, unknown> | null;
         docVersion?: number | null;
         documentContent?: string | null;
@@ -410,6 +412,7 @@ export interface ApiOperations {
         attachments?: Array<Record<string, unknown>> | null;
         chatMode?: 'ask' | 'auto' | 'plan' | null;
         conversationId?: string | null;
+        createImage?: boolean | null;
         cssContent?: string | null;
         disabledMedia?: Record<string, unknown> | null;
         history?: Array<unknown> | null;

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { markImageRequest } from '@/hooks/useChatEngine/imageRequest';
 
 import { AppDef, seedTextForApp } from '../../apps/appCatalog';
 import CoworkComposer from '../../cowork/CoworkComposer';
@@ -246,8 +247,10 @@ const InputArea = ({
             return;
         }
         if ((!input.trim() && attachments.length === 0) || isLoading) return;
-        // Image on: the words typed are the description; the request says what to make with them.
-        onSendMessage(imageOn && input.trim() ? `${t('chat_state.seed_image', 'Create an image of ')}${input.trim()}` : input, attachments, activeThreadParent);
+        // Image on: the words go out as typed, and the request says separately that they describe an image. For this
+        // one message: the switch goes off after it, so a later question is never turned into a picture.
+        if (imageOn && input.trim()) { markImageRequest(); setImageMode(false); }
+        onSendMessage(input, attachments, activeThreadParent);
         setInput('');
         setAttachments([]);
         if (textareaRef.current) textareaRef.current.style.height = 'auto';

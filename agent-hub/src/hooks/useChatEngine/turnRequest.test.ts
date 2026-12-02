@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
+import { markImageRequest } from './imageRequest';
 import { buildTurnRequest, toHistory, type TurnRequestInput } from './turnRequest';
 import type { ChatMessage } from './types';
 
@@ -156,5 +157,14 @@ describe('buildTurnRequest: incognito', () => {
     it('still carries the chat-signals marker: usage counts apply to incognito too', () => {
         const getChatSignalsPayload = vi.fn(() => ({ signalsNotice: 'v1' }));
         expect(buildTurnRequest(base({ incognito, getChatSignalsPayload })).payload.signalsNotice).toBe('v1');
+    });
+});
+
+describe('the Image switch on a direct turn', () => {
+    it('is sent as its own flag, the words unchanged, for the marked message only', () => {
+        markImageRequest();
+        const marked = buildTurnRequest(base({ text: 'a bee on a sunflower', isDirectMode: true, directMode: { enabled: true } })).payload;
+        expect(marked).toMatchObject({ message: 'a bee on a sunflower', createImage: true });
+        expect(buildTurnRequest(base({ text: 'and now a question', isDirectMode: true, directMode: { enabled: true } })).payload).not.toHaveProperty('createImage');
     });
 });
