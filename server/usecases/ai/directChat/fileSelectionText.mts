@@ -37,22 +37,54 @@ function span(word: string, numbers: readonly number[]): string {
     return first === last ? `${word} ${first}` : `${word}s ${first}–${last}`;
 }
 
-/** Where the refs are: "slides 2–4", "page 3", "Sheet1, Data", or ''. */
-function whereText(refs: readonly string[]): string {
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** The format of the selected file, by its extension; the stub words each one its own way. */
+export type SelectionFormat = 'pptx' | 'xlsx' | 'docx' | 'pdf';
+
+/** "2 ranges on sheet Data", "2 ranges on sheets Q1 2026, Data". */
+function cellsText(refs: readonly string[]): string {
     const sheets = [...new Set(refs.map(sheetOfRef).filter((s): s is string => !!s))];
-    if (sheets.length) return sheets.join(', ');
-    const places = refs.map(placeOfRef).filter((p): p is { kind: 'slide' | 'page'; n: number } => !!p);
-    const slides = places.filter((p) => p.kind === 'slide').map((p) => p.n);
-    const pages = places.filter((p) => p.kind === 'page').map((p) => p.n);
-    return slides.length ? span('slide', slides) : span('page', pages);
+    const what = count(refs.length, 'range', 'ranges');
+    return sheets.length ? `${what} on ${sheets.length === 1 ? 'sheet' : 'sheets'} ${sheets.join(', ')}` : what;
 }
 
-/** The line the stored user message keeps: "[Selection: Deck.pptx v3, 3 items on slides 2–4]". */
+/** "2 paragraphs", "1 paragraph and 1 quote on page 3". */
+function wordsText(refs: readonly string[], roles: Record<string, string>): string {
+    const quotes = refs.filter((r) => roles[r] === 'quote');
+    const paragraphs = refs.length - quotes.length;
+    const pages = span('page', quotes.map(placeOfRef).filter((p): p is { kind: 'slide' | 'page'; n: number } => !!p).map((p) => p.n));
+    const quoteText = quotes.length ? `${count(quotes.length, 'quote', 'quotes')}${pages ? ` on ${pages}` : ''}` : '';
+    return [paragraphs ? count(paragraphs, 'paragraph', 'paragraphs') : '', quoteText].filter(Boolean).join(' and ');
+}
+
+/** "3 items on slides 2–4", "2 items on pages 1–2". */
+function placesText(refs: readonly string[]): string {
+    const places = refs.map(placeOfRef).filter((p): p is { kind: 'slide' | 'page'; n: number } => !!p);
+    const slides = places.filter((p) => p.kind === 'slide').map((p) => p.n);
+    const where = slides.length ? span('slide', slides) : span('page', places.filter((p) => p.kind === 'page').map((p) => p.n));
+    return `${count(refs.length, 'item', 'items')}${where ? ` on ${where}` : ''}`;
+}
+
+/**
+ * The line the stored user message keeps, worded per format: "[Selection: Deck.pptx v3, 3 items on
+ * slides 2–4]", "[Selection: Book.xlsx v1, 2 ranges on sheet Data]", "[Selection: Offer.docx v2,
+ * 2 paragraphs]", "[Selection: Offer.pdf v1, 2 items on pages 1–2]". The format comes from the name.
+ */
 export function selectionStub(name: string, version: number, refs: readonly string[], roles: Record<string, string> = {}): string {
-    const paragraphs = refs.length > 0 && refs.every((r) => roles[r] === 'paragraph');
-    const noun = paragraphs ? (refs.length === 1 ? 'paragraph' : 'paragraphs') : (refs.length === 1 ? 'item' : 'items');
-    const where = whereText(refs);
-    return `[Selection: ${name} v${version}, ${refs.length} ${noun}${where ? ` on ${where}` : ''}]`;
+    const format = selectionFormatOf(name);
+    const what = format === 'xlsx' ? cellsText(refs) : format === 'docx' ? wordsText(refs, roles) : placesText(refs);
+    return `[Selection: ${name} v${version}, ${what}]`;
+}
+
+const FORMAT_OF_EXTENSION: Readonly<Record<string, SelectionFormat>> = Object.freeze({
+    pptx: 'pptx', pptm: 'pptx', xlsx: 'xlsx', xlsm: 'xlsx', docx: 'docx', docm: 'docx', pdf: 'pdf',
+});
+
+/** The selection format of a file name ("Book.XLSM" → 'xlsx'), or null. */
+export function selectionFormatOf(name: string): SelectionFormat | null {
+    const dot = name.lastIndexOf('.');
+    return dot < 0 ? null : FORMAT_OF_EXTENSION[name.slice(dot + 1).toLowerCase()] ?? null;
 }
 
 const fraction = (n: number) => Math.min(1, Math.max(0, n)).toFixed(2);

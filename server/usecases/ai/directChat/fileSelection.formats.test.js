@@ -1,10 +1,9 @@
 /**
  * usecases/ai/directChat/fileSelection.mts for Excel, Word and PDF:
- *   - cells ("Sales!A2:C3") are described by the 'xlsx.selection' job when the build has it, else by a
- *     minimal block with the cells' values read from the latest version (the SELECTION SEAM);
+ *   - cells ("Sales!A2:C3") are described by the 'xlsx.selection' job over the latest version;
  *   - text selected on a Word file's pages is mapped to its paragraphs in the LATEST version; a quote
- *     that matches nothing stays as text on its page; the paragraph block comes from 'docx.selection'
- *     when the build has it, else from the paragraphs' own text;
+ *     that matches nothing stays as text on its page; the paragraph block comes from 'docx.selection';
+ *   - the stub is worded per format (ranges on a sheet, paragraphs, items on slides or pages);
  *   - a PDF's quotes and areas go to the model as they are, through the Privacy Shield scan;
  *   - the stored row keeps refs and roles, never the selected text.
  *
@@ -41,19 +40,18 @@ async function buildWordDoc() {
     return d.Packer.toBuffer(doc);
 }
 
-test('Excel without an xlsx.selection job: each range with its values, from the latest version', async () => {
+test('Excel: the xlsx.selection job describes the ranges of the latest version; a range on no sheet is left out', async () => {
     const files = [file('Book.xlsx', 'xlsx', 'users/ann/uploads/Book.xlsx'), file('Book.xlsx', 'xlsx', 'users/ann/documents/2_Book.xlsx', 2)];
-    const d = selectionDeps(() => X.exceljsWorkbookXlsx(), { hasJob: () => false });
+    const d = selectionDeps(() => X.exceljsWorkbookXlsx());
     const out = await resolveFileSelection({ name: 'Book.xlsx', version: 2, items: ['Sales!A2:C3', 'Nope!A1'] }, ctx(files), d);
     assert.deepEqual(d.calls.read, [['users/ann/documents/2_Book.xlsx', USER]]);
-    assert.ok(out.block.includes('Selection (Book.xlsx v2 = latest; cells):'), out.block);
-    assert.ok(out.block.includes('Sales!A2:C3: A2 "Pens"'), out.block);
-    assert.ok(out.block.includes('C3 2'), out.block);
-    assert.ok(out.block.includes('Not in v2, left out: Nope!A1.'));
-    assert.deepEqual(out.stored, { name: 'Book.xlsx', version: 2, items: ['Sales!A2:C3'], roles: { 'Sales!A2:C3': 'cells' }, stub: '[Selection: Book.xlsx v2, 1 item on Sales]' });
+    assert.ok(out.block.includes('Selection (Book.xlsx v2 = latest):'), out.block);
+    assert.ok(out.block.includes('"Pens"'), out.block);
+    assert.ok(out.block.includes('Not in v2, left out: Nope!A1.'), out.block);
+    assert.deepEqual(out.stored, { name: 'Book.xlsx', version: 2, items: ['Sales!A2:C3'], roles: { 'Sales!A2:C3': 'range' }, stub: '[Selection: Book.xlsx v2, 1 range on sheet Sales]' });
 });
 
-test('Excel with an xlsx.selection job in the build: that job\'s block is used', async () => {
+test('Excel: the job is asked with the refs and the file line', async () => {
     const files = [file('Book.xlsx', 'xlsx', 'users/ann/uploads/Book.xlsx')];
     const asked = [];
     const runJob = async (request) => {
@@ -62,14 +60,14 @@ test('Excel with an xlsx.selection job in the build: that job\'s block is used',
         return { result: { text: 'Selection (full): Sales!A2:C3', known: ['Sales!A2:C3'], unknown: [], roles: { 'Sales!A2:C3': 'range' } } };
     };
     const out = await resolveFileSelection({ name: 'Book.xlsx', version: 1, items: ['Sales!A2:C3'] }, ctx(files),
-        selectionDeps(() => X.exceljsWorkbookXlsx(), { hasJob: (n) => n === 'xlsx.selection', runJob }));
+        selectionDeps(() => X.exceljsWorkbookXlsx(), { runJob }));
     assert.deepEqual(asked, [{ refs: ['Sales!A2:C3'], file: 'Book.xlsx v1 = latest' }]);
     assert.ok(out.block.endsWith('Selection (full): Sales!A2:C3'));
 });
 
 test('Word: a quote maps to its paragraph in the latest version; one that matches nothing stays as text on its page', async () => {
     const files = [file('Offer.docx', 'docx', 'users/ann/uploads/Offer.docx'), file('Offer.docx', 'docx', 'users/ann/documents/3_Offer.docx', 3)];
-    const d = selectionDeps(() => wordDoc(), { hasJob: () => false });
+    const d = selectionDeps(() => wordDoc());
     const out = await resolveFileSelection({
         name: 'Offer.docx', version: 3, pageCount: 1,
         items: [{ page: 1, quote: 'Payment within 30\ndays' }, { page: 1, quote: 'Text that is not there' }],
@@ -79,20 +77,21 @@ test('Word: a quote maps to its paragraph in the latest version; one that matche
     assert.ok(paragraph.startsWith('p:'));
     assert.equal(loose, 'page:1/quote:2');
     assert.deepEqual(out.stored.roles, { [paragraph]: 'paragraph', 'page:1/quote:2': 'quote' });
-    assert.ok(out.block.includes(`${paragraph} "Payment within 30 days of the invoice date."`), out.block);
+    assert.ok(out.block.includes(`${paragraph} Normal "Payment within 30 days`), out.block);
+    assert.equal(out.stored.stub, '[Selection: Offer.docx v3, 1 paragraph and 1 quote on page 1]');
     assert.ok(out.block.includes('Page 1, no paragraph found; the selected text: "Text that is not there"'));
     assert.ok(!JSON.stringify(out.stored).includes('Payment'), 'the stored row keeps no text');
 });
 
-test('Word: a paragraph ref a resent message kept is checked against the latest version; docx.selection is used when there', async () => {
+test('Word: a paragraph ref a resent message kept is checked against the latest version and described by docx.selection', async () => {
     const files = [file('Offer.docx', 'docx', 'users/ann/uploads/Offer.docx')];
-    const first = await resolveFileSelection({ name: 'Offer.docx', version: 1, items: [{ page: 1, quote: 'Delivery in week 12' }] }, ctx(files), selectionDeps(() => wordDoc(), { hasJob: () => false }));
+    const first = await resolveFileSelection({ name: 'Offer.docx', version: 1, items: [{ page: 1, quote: 'Delivery in week 12' }] }, ctx(files), selectionDeps(() => wordDoc()));
     const ref = first.stored.items[0];
     const runJob = async (request) => (request.handler === 'docx.selection'
         ? { result: { text: `Selection (full): ${request.args.refs.join(',')}`, known: request.args.refs, unknown: [], roles: {} } }
         : runOoxmlJobInProcess(request));
     const again = await resolveFileSelection({ name: 'Offer.docx', version: 1, items: [ref, 'p:gone'] }, ctx(files),
-        selectionDeps(() => wordDoc(), { hasJob: (n) => n === 'docx.selection', runJob }));
+        selectionDeps(() => wordDoc(), { runJob }));
     assert.deepEqual(again.stored.items, [ref]);
     assert.ok(again.block.includes('Not in v1, left out: p:gone.'));
     assert.ok(again.block.includes(`Selection (full): ${ref}`));
@@ -114,8 +113,11 @@ test('PDF: quotes and areas as they are, through the Privacy Shield scan; no byt
     assert.equal(out.stored.stub, '[Selection: Offer.pdf v1, 2 items on pages 1–2]');
 });
 
-test('stubs: paragraphs are counted as such, sheets are named, pages and slides spanned', () => {
+test('stubs per format: paragraphs and quotes, ranges on sheets, items on slides or pages', () => {
     assert.equal(selectionStub('Offer.docx', 2, ['p:1', 'p:2'], { 'p:1': 'paragraph', 'p:2': 'paragraph' }), '[Selection: Offer.docx v2, 2 paragraphs]');
-    assert.equal(selectionStub('Book.xlsx', 1, ["'Q1 2026'!A1", 'Data!B2:D9']), '[Selection: Book.xlsx v1, 2 items on Q1 2026, Data]');
+    assert.equal(selectionStub('Offer.DOCM', 2, ['p:1', 'page:3/quote:2'], { 'p:1': 'paragraph', 'page:3/quote:2': 'quote' }), '[Selection: Offer.DOCM v2, 1 paragraph and 1 quote on page 3]');
+    assert.equal(selectionStub('Book.xlsx', 1, ["'Q1 2026'!A1", 'Data!B2:D9']), '[Selection: Book.xlsx v1, 2 ranges on sheets Q1 2026, Data]');
+    assert.equal(selectionStub('Book.xlsm', 1, ['Data!B2']), '[Selection: Book.xlsm v1, 1 range on sheet Data]');
+    assert.equal(selectionStub('Offer.pdf', 1, ['page:2/quote:1']), '[Selection: Offer.pdf v1, 1 item on page 2]');
     assert.equal(selectionStub('Deck.pptx', 3, ['s2/2', 's4/7']), '[Selection: Deck.pptx v3, 2 items on slides 2–4]');
 });

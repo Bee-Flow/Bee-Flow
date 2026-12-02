@@ -5,7 +5,7 @@
  *
  *   matchQuotes(stories, quotes, pageCount?)   pure: which paragraphs each quote covers
  *   run(pkg, args)                              the 'docx.quotes' worker job over a package
- *       args   { quotes: [{ quote, page }], refs?: ["p:<id>"], pageCount? }
+ *       args   { quotes: [{ quote, page }], refs?: ["p:<id>"], pageCount?, textClip? (300..4000, default 300) }
  *       result { matches: [{ page, refs, note? }], known: [ref], unknown: [ref], texts: { ref: text } }
  *
  * The match is a plain string search: both sides lose their whitespace and soft hyphens, are folded
@@ -159,11 +159,14 @@ export function storiesOf(model: DocxModel): QuoteStory[] {
     }));
 }
 
-function clip(text: string): string {
-    return text.length > TEXT_CLIP ? `${text.slice(0, TEXT_CLIP - 1)}…` : text;
+/** Longest paragraph text a caller may ask for (the file panel outlines a changed paragraph by it). */
+const MAX_TEXT_CLIP = 4000;
+
+function clip(text: string, max = TEXT_CLIP): string {
+    return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
-interface QuotesArgs { quotes?: unknown; refs?: unknown; pageCount?: unknown }
+interface QuotesArgs { quotes?: unknown; refs?: unknown; pageCount?: unknown; textClip?: unknown }
 
 function quotesOf(raw: unknown): QuoteInput[] {
     if (!Array.isArray(raw)) return [];
@@ -182,6 +185,7 @@ export function run(pkg: OoxmlPackage, args: unknown): { result: { matches: Quot
     const known: string[] = [];
     const unknown: string[] = [];
     for (const ref of [...new Set([...matches.flatMap((m) => m.refs), ...asked])]) (byRef.has(ref) ? known : unknown).push(ref);
-    const texts = Object.fromEntries(known.map((ref) => [ref, clip(byRef.get(ref) ?? '')]));
+    const textClip = typeof a.textClip === 'number' && Number.isInteger(a.textClip) ? Math.min(MAX_TEXT_CLIP, Math.max(TEXT_CLIP, a.textClip)) : TEXT_CLIP;
+    const texts = Object.fromEntries(known.map((ref) => [ref, clip(byRef.get(ref) ?? '', textClip)]));
     return { result: { matches, known, unknown, texts } };
 }

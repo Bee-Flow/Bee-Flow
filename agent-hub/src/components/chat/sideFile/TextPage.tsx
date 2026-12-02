@@ -7,10 +7,11 @@ import { useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointer
 import useTranslation from '@/hooks/useTranslation';
 import ViewerPage from '@/components/shared/pdf/ViewerPage';
 import type { PdfDocHandle } from '@/components/shared/pdf/pdfTypes';
-import type { Box } from '@/api/queries/filePreviews';
+import type { Box, WordParagraph } from '@/api/queries/filePreviews';
 import { rectBetween, type SelectedItem } from './fileSelection';
 import { AskButton, Outline, boxStyle } from './overlayParts';
 import { addTextItem, areaItem, quoteOfLine, quoteOfSelection } from './textSelection';
+import WordFlashOutlines from './WordFlashOutlines';
 
 const DRAG_START = 0.01;
 
@@ -28,6 +29,8 @@ export interface TextPageProps {
     onSelect: (items: SelectedItem[]) => void;
     askHere: boolean;
     onAsk: () => void;
+    /** Paragraphs a new version of a Word file changed, outlined for a moment where they are on this page. */
+    flashParagraphs?: readonly WordParagraph[];
 }
 
 const additiveOf = (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => e.shiftKey || e.ctrlKey || e.metaKey;
@@ -38,13 +41,17 @@ function pointIn(e: ReactPointerEvent<HTMLElement>): { x: number; y: number } {
     return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / (r.width || 1))), y: Math.min(1, Math.max(0, (e.clientY - r.top) / (r.height || 1))) };
 }
 
-function TextPageOverlay({ page, selected, drag, askHere, onAsk, pagePx }: {
+const NO_PARAGRAPHS: readonly WordParagraph[] = [];
+
+function TextPageOverlay({ page, selected, drag, askHere, onAsk, pagePx, flashParagraphs = NO_PARAGRAPHS }: {
     page: number; selected: readonly SelectedItem[]; drag: Box | null; askHere: boolean; onAsk: () => void; pagePx: { w: number; h: number };
+    flashParagraphs?: readonly WordParagraph[];
 }) {
     const here = selected.filter((i) => i.slide === page);
     const boxes = here.map((i) => i.box).filter((b): b is Box => !!b);
     return (
         <div className="pointer-events-none absolute inset-0" data-text-overlay={page}>
+            {flashParagraphs.length > 0 && <WordFlashOutlines paragraphs={flashParagraphs} />}
             {here.map((i) => (i.box ? <Outline key={i.ref} box={i.box} kind={i.role === 'area' ? 'selected' : 'quote'} refName={i.ref} /> : null))}
             {drag && <div aria-hidden="true" className="absolute border border-[#1d4ed8] bg-[#1d4ed8]/10 shadow-[0_0_0_1px_#ffffff]" style={boxStyle(drag)} />}
             {askHere && here.length > 0 && <AskButton selected={boxes.length ? boxes : [[0, 0, 1, 0]]} page={pagePx} onAsk={onAsk} />}
@@ -118,7 +125,7 @@ export default function TextPage(p: TextPageProps) {
                 root={p.root}
                 onAspect={p.onAspect}
                 onError={() => { /* one page that does not draw leaves the others */ }}
-                overlay={<TextPageOverlay page={p.pageNumber} selected={p.selected} drag={drag} askHere={p.askHere} onAsk={p.onAsk} pagePx={{ w: p.width, h: p.height }} />}
+                overlay={<TextPageOverlay page={p.pageNumber} selected={p.selected} drag={drag} askHere={p.askHere} onAsk={p.onAsk} pagePx={{ w: p.width, h: p.height }} flashParagraphs={p.flashParagraphs} />}
             />
         </div>
     );

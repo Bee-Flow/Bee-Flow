@@ -393,6 +393,7 @@ No request schema.
 | `sheet` | string |  | min length 1; max length 100 |
 | `rowsFrom` | integer |  | min 1; max 1048576 |
 | `rowsTo` | integer |  | min 1; max 1048576 |
+| `refs` | string |  | max length 4000 |
 
 ### `POST /api/file-previews/restore`
 

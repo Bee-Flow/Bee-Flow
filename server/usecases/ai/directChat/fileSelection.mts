@@ -9,9 +9,10 @@
  * The server
  *   - finds the file by name among the conversation's own files and takes its LATEST version
  *     (a selection made on an older version is resolved against the newest, which an edit writes);
- *   - builds the compact selection block from that version's bytes: 'pptx.selection' for shapes,
- *     ../../../core/documents/preview/selectionSources.mts for cells and for Word quotes (mapped to
- *     paragraphs by a plain string match); a PDF's quotes and areas are passed on as they are;
+ *   - builds the compact selection block from that version's bytes with the format's own worker job
+ *     ('pptx.selection' shapes, 'xlsx.selection' cells, 'docx.selection' paragraphs; Word quotes are
+ *     mapped to paragraphs first by a plain string match, ../../../core/documents/preview/
+ *     selectionSources.mts); a PDF's quotes and areas are passed on as they are;
  *     refs that name nothing there are dropped, with a note;
  *   - passes the block through the same Privacy Shield scan as a file's text (`scan`);
  *   - returns it for the per-turn (volatile) part of the prompt, with the rule that "this" means
@@ -143,12 +144,11 @@ export async function resolveFileSelection(
 /** Storage and the worker jobs; `scan` comes from the turn (it needs the turn's shield and conversation). */
 export function defaultFileSelectionDeps(scan: FileSelectionDeps['scan']): FileSelectionDeps {
     const storage = nodeRequire('../../../stores/storageStore.js') as OfficeStorage;
-    const worker = nodeRequire('../../../core/documents/ooxml/worker.mts') as typeof import('../../../core/documents/ooxml/worker.mts');
     const sources = nodeRequire('../../../core/documents/preview/selectionSources.mts') as typeof import('../../../core/documents/preview/selectionSources.mts');
     const jobs = sources.defaultSelectionJobs();
     return {
         readBytes: (key, userId) => readOwnFile(key, userId, storage, officeEditLimits().maxFileBytes),
-        describe: async (bytes, refs, file) => (await worker.runOoxmlJob({ handler: 'pptx.selection', buffer: bytes, args: { refs, file } })).result as DescribedSelection,
+        describe: (bytes, refs, file) => sources.selectionJob('pptx.selection', bytes, refs, file, jobs),
         describeCells: (bytes, refs, file) => sources.describeCells(bytes, refs, file, jobs),
         describeQuotes: (bytes, input, file) => sources.describeQuotes(bytes, input, file, jobs),
         scan,

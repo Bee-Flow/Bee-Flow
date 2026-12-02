@@ -5,6 +5,7 @@ import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'rea
 import useTranslation from '@/hooks/useTranslation';
 import type { OpenPdf } from '@/components/shared/pdf/usePdfDocument';
 import FilePages, { type PagesScroll } from './FilePages';
+import type { WordParagraph } from '@/api/queries/filePreviews';
 import FileVersionBar from './FileVersionBar';
 import type { HitMap, SelectedItem } from './fileSelection';
 import type { PanelMode } from './fileVersions';
@@ -34,6 +35,8 @@ export interface SideFileViewProps {
     selectable: boolean;
     selected: readonly SelectedItem[];
     flash: readonly string[];
+    /** The text of a Word file's changed paragraphs, so they can be found and outlined on the pages. */
+    flashParagraphs?: readonly WordParagraph[];
     onSelect: (items: SelectedItem[]) => void;
     onStep: (version: number) => void;
     onRestore: () => void;
@@ -138,7 +141,7 @@ function PanelPages(p: SideFileViewProps) {
     if (preview.status === 'failed' || mode === 'grid') return <Failed onRetry={p.onRetry} />;
     return (
         <FilePages blob={preview.blob} openPdf={p.openPdf} mode={mode} map={p.map} selectable={p.selectable} selected={p.selected} flash={p.flash}
-            onSelect={p.onSelect} onAsk={() => p.onAsk()} floatingAsk={!fullScreen} failedView={<Failed onRetry={p.onRetry} />}
+            flashParagraphs={p.flashParagraphs} onSelect={p.onSelect} onAsk={() => p.onAsk()} floatingAsk={!fullScreen} failedView={<Failed onRetry={p.onRetry} />}
             scroll={p.scroll} onPageCount={p.onPageCount} />
     );
 }
