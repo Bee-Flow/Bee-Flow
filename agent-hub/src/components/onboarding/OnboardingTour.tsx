@@ -34,10 +34,10 @@ import type { OnboardingTourProps } from './OnboardingTour.types';
 
 export default function OnboardingTour({ user, onNavigate, currentPage }: OnboardingTourProps) {
     const { t } = useTranslation();
-    const { active, steps, stepIndex, rect, setRect, step, targetElRef, navigatedRef, agentCreatedRef, finish, goNext, goPrev } = useTourRun({ user, onNavigate, currentPage });
+    const { active, steps, stepIndex, rect, setRect, step, targetElRef, navigatedRef, agentCreatedRef, finish, goNext, goPrev, skipStep } = useTourRun({ user, onNavigate, currentPage });
     const cardRef = useRef<HTMLDivElement>(null);
 
-    useTourStepTracking({ active, step, stepIndex, onNavigate, goNext, setRect, targetElRef, navigatedRef, agentCreatedRef });
+    useTourStepTracking({ active, step, stepIndex, onNavigate, goNext, skipStep, setRect, targetElRef, navigatedRef, agentCreatedRef });
     useTourStepInteraction({ active, step, stepIndex, finish, goNext, goPrev, cardRef });
     const cardStyle = useTourCardStyle(rect, step);
 

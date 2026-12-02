@@ -12,6 +12,8 @@ interface StepTrackingDeps {
     stepIndex: number;
     onNavigate: OnboardingTourProps['onNavigate'];
     goNext: () => void;
+    /** Drops the current step from the tour (it cannot be shown to this person). */
+    skipStep: () => void;
     setRect: Dispatch<SetStateAction<TargetRect | null>>;
     targetElRef: MutableRefObject<Element | null>;
     navigatedRef: MutableRefObject<boolean>;
@@ -19,13 +21,13 @@ interface StepTrackingDeps {
 }
 
 /** Navigate for the current step, then keep its target spotlighted (measure loop, scroll and resize). */
-export function useTourStepTracking({ active, step, stepIndex, onNavigate, goNext, setRect, targetElRef, navigatedRef, agentCreatedRef }: StepTrackingDeps) {
+export function useTourStepTracking({ active, step, stepIndex, onNavigate, goNext, skipStep, setRect, targetElRef, navigatedRef, agentCreatedRef }: StepTrackingDeps) {
     // ── Per-step: navigate, then a rAF resolve+measure loop ────────────
     useEffect(() => {
         if (!active || !step) return undefined;
 
         // Steps that need a precondition.
-        if (step.requiresAgentCreated && !agentCreatedRef.current) { goNext(); return undefined; }
+        if (step.requiresAgentCreated && !agentCreatedRef.current) { skipStep(); return undefined; }
 
         // Reveal the context an anchor needs BEFORE we try to target it. The
         // registry knows which Designer section / sidebar each anchor lives in, so
@@ -86,7 +88,7 @@ export function useTourStepTracking({ active, step, stepIndex, onNavigate, goNex
 
             // Before lock-on, honour the resolve deadline.
             if (!acquired && performance.now() > deadline) {
-                if (step.optional) { goNext(); return; }
+                if (step.optional) { skipStep(); return; }
                 setRect(null); targetElRef.current = null; return; // graceful centered fallback
             }
             // Once acquired we keep tracking (the element may be re-mounting).
@@ -95,7 +97,7 @@ export function useTourStepTracking({ active, step, stepIndex, onNavigate, goNex
 
         raf = requestAnimationFrame(frame);
         return () => { cancelled = true; if (raf) cancelAnimationFrame(raf); };
-    }, [active, stepIndex, step, onNavigate, goNext, agentCreatedRef, navigatedRef, setRect, targetElRef]);
+    }, [active, stepIndex, step, onNavigate, goNext, skipStep, agentCreatedRef, navigatedRef, setRect, targetElRef]);
 
     // ── Keep glued on scroll / resize ──────────────────────────────────
     useEffect(() => {

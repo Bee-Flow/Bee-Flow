@@ -42,6 +42,7 @@ module.exports = {
     "more_menu.shortcut_save": "Save the document you are editing",
     "more_menu.shortcut_meetings": "Find or record a meeting",
     "more_menu.tour_done": "That covers the basics, and it counts as your first lesson. Keep going under More → Learning Center: short hands-on courses with badges and certificates.",
+    "more_menu.tour_done_plain": "That covers the basics. Ask Bee in a chat whenever you want to know how something works.",
     "more_menu.lesson.webpages_title": "Webpages are under More",
     "more_menu.lesson.webpages": "Open More in the left menu and choose Webpages. The gallery shows the pages you can open, the most recently changed first, with a search field above it.",
     "more_menu.lesson.meetings": "**Meetings**, under **More** in the sidebar, is where every meeting lives. Use it often? Keep it in the menu with the pin beside it. **New meeting** at the top starts a capture — record, upload, or import a call — and two tabs, **Past** and **Upcoming**, hold the rest. From anywhere in the app, Ctrl+Shift+M opens a small palette with quick capture actions — \"Start recording\", \"Upload audio file\" — and your five most recent meetings.",

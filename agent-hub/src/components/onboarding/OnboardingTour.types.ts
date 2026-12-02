@@ -19,6 +19,10 @@ export interface TourStep {
     ensureSidebarOpen?: boolean;
     revealSection?: string;
     requiresAgentCreated?: boolean;
+    requiresStudio?: boolean;
+    requiresAgentBuild?: boolean;
+    requiresFeature?: string;
+    unlessFeature?: string;
     optional?: boolean;
     timeoutMs?: number;
     advanceOn?: TourAdvanceOn;
