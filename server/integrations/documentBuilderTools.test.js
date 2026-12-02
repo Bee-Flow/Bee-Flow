@@ -191,6 +191,17 @@ test('a document made from a file of the chat keeps it in its settings and its o
     assert.match((await executeDocumentTool('create_document', { name: 'X', basedOn: { name: 'Nope.pdf' } }, { ...CTX, chatFiles })).error, /^basedOn: There is no file/);
 });
 
+test('document_write with settings keeps basedOn (never the model\'s) and its house style off', async () => {
+    resetStore();
+    const chatFiles = [{ name: 'Offerte.pdf', kind: 'pdf', state: 'readable', storageKey: 'users/u1/uploads/Offerte.pdf', packageHash: 'h1' }];
+    const { documentId } = await executeDocumentTool('create_document', { name: 'Offerte', docType: 'quote', basedOn: { name: 'Offerte.pdf' } }, { ...CTX, chatFiles });
+    const basedOn = { name: 'Offerte.pdf', version: 1, storageKey: 'users/u1/uploads/Offerte.pdf', sha256: 'h1' };
+    await executeDocumentTool('document_write', { documentId, bodyHtml: '<p>a</p>', settings: { accent: '#123456' } }, CTX);
+    assert.deepStrictEqual(store.docs.get(documentId).settings, { accent: '#123456', houseStyle: false, basedOn });
+    await executeDocumentTool('document_write', { documentId, bodyHtml: '<p>b</p>', settings: { basedOn: { name: 'x', storageKey: 'users/other/x.pdf' }, houseStyle: true } }, CTX);
+    assert.deepStrictEqual(store.docs.get(documentId).settings, { houseStyle: true, basedOn });
+});
+
 // ── document_read ────────────────────────────────────────────────────
 
 test('document_read returns both slots', async () => {
