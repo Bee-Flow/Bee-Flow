@@ -55,6 +55,7 @@
     "documents_editor.problem.notebook_missing": "Notitieboek niet gevonden.",
     "documents_editor.sheet.error_no_model": "Er is nog geen AI-model ingesteld. Vraag het je beheerder.",
     "documents_editor.sheet.error_privacy": "Deze spreadsheet bevat persoonsgegevens die je organisatie eerst wil laten controleren. Er is niets verstuurd.",
+    "documents_editor.sheet.error_scan_unavailable": "De controle op persoonsgegevens kon niet draaien, dus er is niets verstuurd. Probeer het later opnieuw of vraag het je beheerder.",
     "documents_editor.sheet.error_too_many": "Daarmee veranderen te veel cellen tegelijk. Vraag om een kleiner deel van de spreadsheet.",
     "documents_editor.sheet.redo": "Opnieuw (Ctrl+Y)",
     "documents_editor.sheet.retry": "Opnieuw proberen",
