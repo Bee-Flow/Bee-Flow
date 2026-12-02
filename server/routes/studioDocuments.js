@@ -198,12 +198,14 @@ function pdfFilename(name, extension = 'pdf') {
  * The HTML a document shows on screen: the composed page, or for a
  * presentation the slide viewer — the outline as written (tokens and all)
  * unless `values` fills it. `draft` previews unsaved edits without storing.
+ * A presentation carries the AI-content marking its download carries, in the
+ * same footer line, so the viewer shows the slide the file holds.
  */
 async function previewHtmlFor(/** @type {import('express').Request} */ req, doc, { mode = 'print', values = null, sectionOverrides = {}, draft = null } = {}) {
     if (isDeckDocument(doc)) {
         const out = await renderDeckDocument({
             document: doc, values, sectionOverrides, draft, format: 'html', orgId: orgIdOf(req),
-            resolveImage: imageResolverFor(req, doc), assertFilled: false,
+            resolveImage: imageResolverFor(req, doc), assertFilled: false, marking: await markingFor(req),
         });
         return out.html;
     }

@@ -1,17 +1,9 @@
 // @typecheck
-const { resolveDeckTheme, templatePanelTop } = require('../deckThemeOptions');
+const { resolveDeckTheme } = require('../deckThemeOptions');
+// Every position comes from the geometry the HTML deck reads too, so the file and the viewer cannot drift apart.
+const { SLIDE_W, SLIDE_H, BAND_H, FOOTER_Y, BODY_BOTTOM, FONT, fitBox, panelTop, bodyTop, chromeLayout, contentMaster, coverLayout, sectionLayout } = require('../deckGeometry.mts');
 
 const NEUTRAL_DECK_THEME = Object.freeze(resolveDeckTheme(null));
-
-const SLIDE_W = 10;
-
-const SLIDE_H = 5.625;
-
-const BAND_H = 0.85;
-
-const FOOTER_Y = 5.15;
-
-const BODY_BOTTOM = 5.0;
 
 const DATA_IMAGE_RE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/;
 
@@ -142,37 +134,11 @@ function templateOverlayObjects(side) {
 }
 
 /**
- * A box of the image's own proportions that fits inside maxW × maxH,
- * anchored at (x, y) with `align` deciding where the slack goes. NEVER
- * pptxgenjs' `sizing:'contain'`: it fits with a negative srcRect crop that
- * Collabora ignores, and the picture comes out stretched to the box.
+ * @param {Array<{ text: string, level?: number }>} bullets
+ * @param {{ text: string, bodyFont: string }} th
+ * @param {{ fontSize?: number, subSize?: number }} [sizes]
  */
-function fitBox(aspect, x, y, maxW, maxH, { align = 'left', valign = 'middle' } = {}) {
-    const a = Number(aspect) > 0 ? Number(aspect) : 1;
-    let w = maxW; let h = w / a;
-    if (h > maxH) { h = maxH; w = h * a; }
-    const dx = align === 'center' ? (maxW - w) / 2 : (align === 'right' ? maxW - w : 0);
-    const dy = valign === 'middle' ? (maxH - h) / 2 : (valign === 'bottom' ? maxH - h : 0);
-    return { x: x + dx, y: y + dy, w, h };
-}
-
-/** The logo box for a placement: its width capped, its height by aspect. */
-function logoBox(th, x, y, maxW, maxH, opts) {
-    return fitBox(th.logoAspect, x, y, maxW, maxH, opts);
-}
-
-/** Where a template's body panel starts on a content slide (deckThemeOptions templatePanelTop). */
-function panelTop(th) {
-    return templatePanelTop(th.bodyInset);
-}
-
-/** Where the body of a content slide starts: under the band, or under a rule/plain title, and inside a template's panel. */
-function bodyTop(th) {
-    if (th.template) return panelTop(th) + 0.22;
-    return th.titleStyle === 'band' ? 1.1 : 1.35;
-}
-
-function bulletRuns(bullets, th, { fontSize = 20, subSize = 16 } = {}) {
+function bulletRuns(bullets, th, { fontSize = FONT.bullets, subSize = FONT.subBullets } = {}) {
     return bullets.map((b) => ({
         text: String(b.text),
         options: {
@@ -182,7 +148,7 @@ function bulletRuns(bullets, th, { fontSize = 20, subSize = 16 } = {}) {
             color: th.text,
             fontFace: th.bodyFont,
             breakLine: true,
-            paraSpaceAfter: b.level ? 2 : 6,
+            paraSpaceAfter: b.level ? FONT.subBulletAfter : FONT.bulletAfter,
         },
     }));
 }
@@ -191,7 +157,7 @@ function bulletRuns(bullets, th, { fontSize = 20, subSize = 16 } = {}) {
 function addBulletsBody(slide, s, th, box) {
     const runs = [];
     if (s.body) {
-        runs.push({ text: s.body, options: { fontSize: 16, color: th.text, fontFace: th.bodyFont, breakLine: true, paraSpaceAfter: 10 } });
+        runs.push({ text: s.body, options: { fontSize: FONT.body, color: th.text, fontFace: th.bodyFont, breakLine: true, paraSpaceAfter: FONT.bodyAfter } });
     }
     runs.push(...bulletRuns(s.bullets, th));
     if (!runs.length) return;
@@ -204,25 +170,25 @@ function footerLineFor(th, marking) {
     return parts.join('  ·  ');
 }
 
-/** The footer strip and the logo, as master objects, for a slide on `bg`; `color` is the footer's on that surface. */
-function chromeObjects(th, marking, { onDark = false, color: given = null } = {}) {
+/** A rectangle filled with one colour, no outline. */
+function filledRect(box, color) {
+    return { rect: { ...box, fill: { color }, line: { color, width: 0 } } };
+}
+
+/** The slide number of a master, in `color` (deckGeometry chromeLayout places it). */
+function slideNumberOptions(th, color) {
+    const box = chromeLayout(th).number;
+    return box ? { ...box, fontSize: FONT.number, color, fontFace: th.bodyFont, align: /** @type {'right'} */ ('right') } : undefined;
+}
+
+/** The footer strip and the logo, as master objects; `color` is the footer's on the slide's surface. */
+function chromeObjects(th, marking, { color = th.muted } = {}) {
     const objects = [];
-    const color = given || (onDark ? th.onAccent : th.muted);
-    const logo = th.logoDataUrl && (th.logoPlacement === 'footer' || th.logoPlacement === 'corner');
-    const logoW = th.logoWidthIn;
-    let footerX = 0.4;
-    if (logo && th.logoPlacement === 'footer') {
-        const box = logoBox(th, 0.4, FOOTER_Y - 0.05, logoW, 0.4);
-        objects.push({ image: { ...box, data: th.logoDataUrl } });
-        footerX = 0.4 + box.w + 0.15;
-    }
-    if (logo && th.logoPlacement === 'corner') {
-        const y = th.titleStyle === 'band' ? BAND_H + 0.12 : 0.15;
-        objects.push({ image: { ...logoBox(th, SLIDE_W - 0.4 - logoW, y, logoW, 0.4, { align: 'right', valign: 'top' }), data: th.logoDataUrl } });
-    }
+    const at = chromeLayout(th);
+    for (const box of [at.footerLogo, at.cornerLogo]) if (box) objects.push({ image: { ...box, data: th.logoDataUrl } });
     const footer = footerLineFor(th, marking);
     if (footer) {
-        objects.push({ text: { text: footer, options: { x: footerX, y: FOOTER_Y, w: 9.2 - footerX, h: 0.3, fontSize: 9, color, fontFace: th.bodyFont, valign: 'middle' } } });
+        objects.push({ text: { text: footer, options: { ...at.footer, fontSize: FONT.footer, color, fontFace: th.bodyFont, valign: 'middle' } } });
     }
     return objects;
 }
@@ -234,81 +200,64 @@ function chromeObjects(th, marking, { onDark = false, color: given = null } = {}
  * on a plain panel below the title strip, so no line or pattern of the
  * picture runs through a table or a sentence.
  */
-function defineTemplateMasters(pptx, th, marking, slideNumber) {
+function defineTemplateMasters(pptx, th, marking) {
     const t = th.template;
-    const chrome = (/** @type {string} */ color) => chromeObjects(th, marking, { color }).filter((o) => !o.image);
     const picture = (side) => (side.image ? { data: side.image } : { color: th.background });
     const top = panelTop(th);
-    const panel = { rect: { x: 0, y: top, w: SLIDE_W, h: SLIDE_H - top, fill: { color: th.background }, line: { color: th.background, width: 0 } } };
-    pptx.defineSlideMaster({ title: 'BF_COVER', background: picture(t.cover), objects: [...templateOverlayObjects(t.cover), ...chrome(th.coverMuted)] });
-    pptx.defineSlideMaster({ title: 'BF_CONTENT', background: picture(t.content), objects: [...templateOverlayObjects(t.content), panel, ...chrome(th.muted)], slideNumber });
+    const panel = filledRect({ x: 0, y: top, w: SLIDE_W, h: SLIDE_H - top }, th.background);
+    pptx.defineSlideMaster({ title: 'BF_COVER', background: picture(t.cover), objects: [...templateOverlayObjects(t.cover), ...chromeObjects(th, marking, { color: th.coverMuted })] });
+    pptx.defineSlideMaster({ title: 'BF_CONTENT', background: picture(t.content), objects: [...templateOverlayObjects(t.content), panel, ...chromeObjects(th, marking)], slideNumber: slideNumberOptions(th, th.muted) });
     pptx.defineSlideMaster({
         title: 'BF_SECTION',
         background: picture(t.content),
-        objects: [...templateOverlayObjects(t.content), { rect: { x: 0.6, y: 2.95, w: 1.6, h: 0.06, fill: { color: th.pictureText }, line: { color: th.pictureText, width: 0 } } }, ...chrome(th.pictureMuted)],
-        slideNumber: slideNumber && { ...slideNumber, color: th.pictureMuted },
+        objects: [...templateOverlayObjects(t.content), filledRect(sectionLayout().rule, th.pictureText), ...chromeObjects(th, marking, { color: th.pictureMuted })],
+        slideNumber: slideNumberOptions(th, th.pictureMuted),
     });
 }
 
-function defineMasters(pptx, th, marking) {
-    const slideNumber = th.slideNumbers
-        ? { x: 9.2, y: FOOTER_Y, w: 0.5, h: 0.3, fontSize: 9, color: th.muted, fontFace: th.bodyFont, align: 'right' }
-        : undefined;
+/** The cover master: an accent block, a light slide with an accent foot, or an accent column on the left. */
+function defineCoverMaster(pptx, th, marking) {
+    const at = coverLayout(th);
+    const objects = [];
+    if (at.block) objects.push(filledRect(at.block, th.accent));
+    if (at.logo) objects.push({ image: { ...at.logo, data: th.logoDataUrl } });
+    const footer = footerLineFor(th, marking);
+    const accent = th.coverStyle === 'accent';
+    if (footer) {
+        objects.push({ text: { text: footer, options: { ...at.footer, fontSize: FONT.footer, color: accent ? th.onAccent : th.muted, fontFace: th.bodyFont, valign: 'middle', ...(accent ? { transparency: 25 } : {}) } } });
+    }
+    pptx.defineSlideMaster({ title: 'BF_COVER', background: { color: accent ? th.accent : th.background }, objects });
+}
 
+function defineMasters(pptx, th, marking) {
     // A template deck: its pictures ARE the masters — the cover's under the
     // cover, the content's under everything else — with its overlays (a
     // logo) at their own places and only the footer line as chrome.
     if (th.template) {
-        defineTemplateMasters(pptx, th, marking, slideNumber);
+        defineTemplateMasters(pptx, th, marking);
         return;
     }
-
-    // ── Cover ──
-    const coverObjects = [];
-    let coverBg = th.background;
-    const showCoverLogo = th.logoDataUrl && th.logoPlacement !== 'none';
-    const logoW = th.logoWidthIn;
-    if (th.coverStyle === 'accent') {
-        coverBg = th.accent;
-        if (showCoverLogo) coverObjects.push({ image: { ...logoBox(th, 0.5, 4.6, logoW * 1.2, 0.55), data: th.logoDataUrl } });
-        const footer = footerLineFor(th, marking);
-        if (footer) coverObjects.push({ text: { text: footer, options: { x: showCoverLogo ? 0.5 + logoW * 1.2 + 0.2 : 0.5, y: 4.7, w: 8.5, h: 0.35, fontSize: 9, color: th.onAccent, fontFace: th.bodyFont, valign: 'middle', transparency: 25 } } });
-    } else if (th.coverStyle === 'light') {
-        if (showCoverLogo) coverObjects.push({ image: { ...logoBox(th, 0.6, 0.5, logoW * 1.8, 0.9, { valign: 'top' }), data: th.logoDataUrl } });
-        coverObjects.push({ rect: { x: 0, y: SLIDE_H - 0.3, w: SLIDE_W, h: 0.3, fill: { color: th.accent }, line: { color: th.accent, width: 0 } } });
-        const footer = footerLineFor(th, marking);
-        if (footer) coverObjects.push({ text: { text: footer, options: { x: 0.6, y: 4.8, w: 8.8, h: 0.35, fontSize: 9, color: th.muted, fontFace: th.bodyFont, valign: 'middle' } } });
-    } else { // split
-        coverObjects.push({ rect: { x: 0, y: 0, w: 3.6, h: SLIDE_H, fill: { color: th.accent }, line: { color: th.accent, width: 0 } } });
-        if (showCoverLogo) coverObjects.push({ image: { ...logoBox(th, 0.5, 2.3, 2.6, 1.0), data: th.logoDataUrl } });
-        const footer = footerLineFor(th, marking);
-        if (footer) coverObjects.push({ text: { text: footer, options: { x: 4.0, y: 4.8, w: 5.6, h: 0.35, fontSize: 9, color: th.muted, fontFace: th.bodyFont, valign: 'middle' } } });
-    }
-    pptx.defineSlideMaster({ title: 'BF_COVER', background: { color: coverBg }, objects: coverObjects });
+    defineCoverMaster(pptx, th, marking);
 
     // ── Content ──
     const contentObjects = [];
-    if (th.titleStyle === 'band') {
-        contentObjects.push({ rect: { x: 0, y: 0, w: SLIDE_W, h: BAND_H, fill: { color: th.bandColor }, line: { color: th.bandColor, width: 0 } } });
-        if (th.brandOnSlides && th.brandName) {
-            contentObjects.push({ text: { text: th.brandName, options: { x: 7.6, y: 0.22, w: 2.1, h: 0.4, fontSize: 10, color: th.titleColor, fontFace: th.bodyFont, align: 'right', valign: 'middle', charSpacing: 2, transparency: 15 } } });
-        }
-    } else if (th.brandOnSlides && th.brandName && !(th.logoDataUrl && th.logoPlacement === 'corner')) {
-        contentObjects.push({ text: { text: th.brandName, options: { x: 7.4, y: 0.18, w: 2.3, h: 0.3, fontSize: 9, color: th.muted, fontFace: th.bodyFont, align: 'right', valign: 'middle', charSpacing: 2 } } });
+    const master = contentMaster(th);
+    if (master.band) contentObjects.push(filledRect(master.band, th.bandColor));
+    if (master.brand) {
+        const band = th.titleStyle === 'band';
+        const look = band ? { color: th.titleColor, transparency: 15 } : { color: th.muted };
+        contentObjects.push({ text: { text: th.brandName, options: { ...master.brand.box, fontSize: master.brand.size, fontFace: th.bodyFont, align: 'right', valign: 'middle', charSpacing: 2, ...look } } });
     }
     contentObjects.push(...chromeObjects(th, marking));
-    pptx.defineSlideMaster({ title: 'BF_CONTENT', background: { color: th.background }, objects: contentObjects, slideNumber });
+    pptx.defineSlideMaster({ title: 'BF_CONTENT', background: { color: th.background }, objects: contentObjects, slideNumber: slideNumberOptions(th, th.muted) });
 
     // ── Section ──
     pptx.defineSlideMaster({
         title: 'BF_SECTION',
         background: { color: th.background },
-        objects: [
-            { rect: { x: 0.6, y: 2.95, w: 1.6, h: 0.06, fill: { color: th.accentOnSlide }, line: { color: th.accentOnSlide, width: 0 } } },
-            ...chromeObjects(th, marking),
-        ],
-        slideNumber,
+        objects: [filledRect(sectionLayout().rule, th.accentOnSlide), ...chromeObjects(th, marking)],
+        slideNumber: slideNumberOptions(th, th.muted),
     });
 }
 
-module.exports = { SLIDE_W, BAND_H, FOOTER_Y, BODY_BOTTOM, pptxHex, ensureResolvedTheme, deckTheme, assertDataImage, cardFill, fitBox, panelTop, bodyTop, bulletRuns, addBulletsBody, footerLineFor, chromeObjects, defineMasters };
+module.exports = { SLIDE_W, BAND_H, FOOTER_Y, BODY_BOTTOM, pptxHex, ensureResolvedTheme, deckTheme, assertDataImage, cardFill, fitBox, panelTop, bodyTop, bulletRuns, addBulletsBody, footerLineFor, filledRect, slideNumberOptions, chromeObjects, defineMasters };

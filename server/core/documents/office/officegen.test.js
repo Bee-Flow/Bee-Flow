@@ -279,8 +279,8 @@ test('buildPresentation — charts are NATIVE chart parts in the theme palette; 
 
 test('buildPresentation — logo and image boxes follow the measured aspect ratio; no srcRect trick Collabora would ignore', async () => {
     const { fitBox } = office._internal;
-    assert.deepStrictEqual(fitBox(2, 0, 0, 1, 1), { x: 0, y: 0.25, w: 1, h: 0.5 });
-    assert.deepStrictEqual(fitBox(0.5, 0, 0, 1, 1, { align: 'center', valign: 'top' }), { x: 0.25, y: 0, w: 0.5, h: 1 });
+    assert.deepStrictEqual(fitBox(2, { x: 0, y: 0, w: 1, h: 1 }), { x: 0, y: 0.25, w: 1, h: 0.5 });
+    assert.deepStrictEqual(fitBox(0.5, { x: 0, y: 0, w: 1, h: 1 }, { align: 'center', valign: 'top' }), { x: 0.25, y: 0, w: 0.5, h: 1 });
     const deck = sampleDeck();
     deck.slides[4].image.aspect = 1; // the 1×1 png
     const out = await office.buildPresentation({ deck, theme: { ...THEME, logoAspect: 1 } });

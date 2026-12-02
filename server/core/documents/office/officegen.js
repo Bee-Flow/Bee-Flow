@@ -23,7 +23,8 @@ const JSZip = require('jszip');
 const { documentPageSize } = require('../render/pageSize.mts');
 const { coerceCell, rowsToMatrix } = require('./rowsMatrix');
 const { xmlEscape, colLetter, sanitizeSheetName, buildXlsxWorkbook } = require('./xlsxWorkbook');
-const { FOOTER_Y, BODY_BOTTOM, pptxHex, ensureResolvedTheme, deckTheme, fitBox, bodyTop, addBulletsBody, footerLineFor, chromeObjects, defineMasters } = require('./officegenPptxBase');
+const { pptxHex, ensureResolvedTheme, deckTheme, fitBox, bodyTop, addBulletsBody, footerLineFor, chromeObjects, slideNumberOptions, defineMasters } = require('./officegenPptxBase');
+const { bodyBox } = require('../deckGeometry.mts');
 const { addTitle, addCover, addTableSlide, addImageSlide, addQuoteSlide, addTwoColumnSlide, addSectionSlide, addClosingSlide, addChartSlide, addStatsSlide, addCardsSlide, addTimelineSlide } = require('./officegenPptxSlides');
 const { CONTENT_TYPES, buildOds, buildOdt, parseBlocks } = require('./officegenOdf');
 
@@ -173,8 +174,9 @@ async function buildPresentation({ deck, theme = null, title = null, author = nu
             pptx.defineSlideMaster({
                 title: master,
                 background: { color: vt.background },
-                objects: chromeObjects(vt, marking, { onDark: true }),
-                slideNumber: vt.slideNumbers ? { x: 9.2, y: FOOTER_Y, w: 0.5, h: 0.3, fontSize: 9, color: vt.muted, fontFace: vt.bodyFont, align: 'right' } : undefined,
+                // The footer line and the number in the muted colour worked out against this surface.
+                objects: chromeObjects(vt, marking),
+                slideNumber: slideNumberOptions(vt, vt.muted),
             });
             variants[style] = { th: vt, master };
         }
@@ -199,7 +201,6 @@ async function buildPresentation({ deck, theme = null, title = null, author = nu
             default: {
                 slide = pptx.addSlide({ masterName: master });
                 addTitle(slide, s.title, st);
-                const box = { x: 0.5, y: top, w: 9, h: BODY_BOTTOM - top };
                 if (s.layout === 'chart' && s.chart) addChartSlide(pptx, slide, s, st, top);
                 else if (s.layout === 'stats' && s.stats) addStatsSlide(slide, s, st, top);
                 else if (s.layout === 'timeline' && s.steps) addTimelineSlide(slide, s, st, top);
@@ -208,7 +209,7 @@ async function buildPresentation({ deck, theme = null, title = null, author = nu
                 else if (s.layout === 'quote' && s.quote) addQuoteSlide(slide, s, st, top);
                 else if (s.layout === 'two_column' && s.columns) addTwoColumnSlide(slide, s, st, top);
                 else if (s.layout === 'cards' && s.cards) addCardsSlide(slide, s, st, top);
-                else addBulletsBody(slide, s, st, box);
+                else addBulletsBody(slide, s, st, bodyBox(top));
             }
         }
         if (s.notes) slide.addNotes(String(s.notes));

@@ -23,12 +23,12 @@ const MAX_CONTENT_CHARS = 2_000_000;
  * Render a normalised deck to a landscape PDF. Same two paths and the same
  * marking contract as renderDocument: Chromium when reachable, pdfkit (plain,
  * `degraded:true`) when not.
- * @param {{ deck?: import('../deckModel').Deck | null, theme?: Record<string, unknown> | null, title?: string, marking?: object | null, date?: string }} [input]
+ * @param {{ deck?: import('../deckModel').Deck | null, theme?: Record<string, unknown> | null, title?: string, marking?: object | null, date?: string, author?: string }} [input]
  */
-async function renderDeckPdf({ deck, theme = null, title = '', marking = null, date = '' } = {}) {
+async function renderDeckPdf({ deck, theme = null, title = '', marking = null, date = '', author = '' } = {}) {
     if (!deck || !Array.isArray(deck.slides)) throw Object.assign(new Error('There are no slides to put in the presentation.'), { errorClass: 'document_empty' });
     const mark = marking && /** @type {{ enabled?: boolean }} */ (marking).enabled !== false && markingText(marking) ? marking : null;
-    const html = deckToSlidesHtml(deck, { theme, marking: mark, date, title });
+    const html = deckToSlidesHtml(deck, { theme, marking: mark, date, author, title });
     let rendered;
     try {
         rendered = await renderPdfViaBrowser(html, { layout: 'deck', marking: mark });
