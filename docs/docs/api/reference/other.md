@@ -389,7 +389,10 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `file` | string | yes | min length 1; max length 1024 |
-| `part` | one of `"pdf"`, `"map"` | yes |  |
+| `part` | one of `"pdf"`, `"map"`, `"grid"` | yes |  |
+| `sheet` | string |  | min length 1; max length 100 |
+| `rowsFrom` | integer |  | min 1; max 1048576 |
+| `rowsTo` | integer |  | min 1; max 1048576 |
 
 ### `POST /api/file-previews/restore`
 

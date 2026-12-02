@@ -33,6 +33,27 @@ test('fileSelection is a closed shape of a name, a version and 1 to 20 refs', ()
     assert.equal(DirectTurnBody.safeParse({ message: 'x', fileSelection: null }).success, true);
 });
 
+test('fileSelection items may also be cells, a quote on a page or an area of a page; nothing else rides along', () => {
+    const items = ['Sheet1!B2:D9', { page: 2, quote: 'Payment within 30 days' }, { page: 1, area: [0.1, 0.2, 0.3, 0.4] }];
+    const ok = DirectTurnBody.safeParse({ message: 'x', fileSelection: { name: 'Offer.pdf', version: 1, items, pageCount: 3 } });
+    assert.equal(ok.success, true);
+    assert.deepEqual(ok.data.fileSelection.items, items);
+    const refused = [
+        { page: 0, quote: 'x' },
+        { page: 1, quote: '' },
+        { page: 1, quote: 'x'.repeat(2001) },
+        { page: 1, area: [0.1, 0.2, 0.3] },
+        { page: 1, area: [0.1, 0.2, 0.3, 1.5] },
+        { page: 1, quote: 'x', text: 'more' },
+        { page: 1, quote: 'x', area: [0, 0, 1, 1] },
+        { quote: 'x' },
+    ];
+    for (const item of refused) {
+        assert.equal(DirectTurnBody.safeParse({ message: 'x', fileSelection: { name: 'Offer.pdf', version: 1, items: [item] } }).success, false, JSON.stringify(item));
+    }
+    assert.equal(DirectTurnBody.safeParse({ message: 'x', fileSelection: { name: 'Offer.pdf', version: 1, items: ['s1/2'], pageCount: 0 } }).success, false);
+});
+
 test('the stored user row keeps the refs and the stub, not the selected text', () => {
     const base = { moderationViolation: null, tokenizedMessage: 'make it bigger', persistedAttachments: [], _userPrivacyMeta: null, piiTokenMap: null };
     const row = buildUserRow({ ...base, fileSelectionRow: STORED });

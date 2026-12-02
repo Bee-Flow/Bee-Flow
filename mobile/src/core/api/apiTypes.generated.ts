@@ -335,8 +335,15 @@ export interface ApiOperations {
         createImage?: boolean | null;
         disabledMedia?: Record<string, unknown> | null;
         fileSelection?: {
-            items: Array<string>;
+            items: Array<string | {
+                page: number;
+                quote: string;
+            } | {
+                area: [number, number, number, number];
+                page: number;
+            }>;
             name: string;
+            pageCount?: number | null;
             version: number;
         } | null;
         history?: Array<unknown> | null;
@@ -3176,7 +3183,10 @@ export interface ApiOperations {
     }>;
     'GET /api/file-previews': Op<NoParams, {
         file: string;
-        part: 'pdf' | 'map';
+        part: 'pdf' | 'map' | 'grid';
+        rowsFrom?: number;
+        rowsTo?: number;
+        sheet?: string;
     }>;
     'POST /api/file-previews/restore': Op<NoParams, UndeclaredQuery, {
         conversationId: string;

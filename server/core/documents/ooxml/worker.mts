@@ -44,6 +44,7 @@ export const OOXML_HANDLERS: OoxmlHandlerTable = Object.freeze({
     'package.signature': () => import('./signatureJob.mts'),
     'meta.inspect': () => import('./metaInspect.mts'),
     'meta.edit': () => import('./metaEdit.mts'),
+    'docx.quotes': () => import('../preview/docxQuotes.mts'),
     'docx.inspect': () => import('./docx/inspect.mts'),
     'docx.edit': () => import('./docx/edit.mts'),
     'pptx.inspect': () => import('./pptx/inspect.mts'),
