@@ -2,7 +2,7 @@
 /**
  * core/documents/ooxml/pptx/inspect.mts: slides in the order the presentation shows them, with
  * layout, hidden flag, shapes (id, name, kind, placeholder, autofit, text), tables and notes,
- * paged by the inspect caps, without changing anything.
+ * paged by the inspect caps, without changing anything; the layout view as compact text.
  *
  * Run: cd server && node --test core/documents/ooxml/pptx/inspect.test.js
  */
@@ -11,6 +11,7 @@ const assert = require('node:assert/strict');
 const { openPackage } = require('../package.mts');
 const { inspectPptx } = require('./inspect.mts');
 const F = require('../../../../testUtils/ooxmlFixtures');
+const P = require('../../../../testUtils/ooxmlPptxFixtures');
 
 let base;
 test.before(async () => { base = await F.richPptx(); });
@@ -33,10 +34,10 @@ test('slides view: shapes with placeholders, autofit, text per paragraph, tables
     assert.deepEqual(pkg.changes(), { touched: [], added: [], removed: [] });
 });
 
-test('slides come in slide-list order, not part-number order', async () => {
+test('slides come in slide-list order, not part-number order; a title in a plain text box is found by its role', async () => {
     const o = inspectPptx(await openPackage(await F.withSlideOrder(base, [3, 1, 2])), {});
-    assert.deepEqual(o.slides.map((s) => [s.number, s.title, s.hidden, s.tables]), [[1, '', true, 1], [2, 'Acme quarterly review', false, 0], [3, '', false, 0]]);
-    assert.deepEqual(o.slides[2], { number: 3, hidden: false, layout: 'DEFAULT', title: '', hasNotes: false, shapes: 3, pictures: 1, charts: 1, tables: 0 });
+    assert.deepEqual(o.slides.map((s) => [s.number, s.title, s.hidden, s.tables]), [[1, '', true, 1], [2, 'Acme quarterly review', false, 0], [3, 'Small box with Acme', false, 0]]);
+    assert.deepEqual(o.slides[2], { number: 3, hidden: false, layout: 'DEFAULT', title: 'Small box with Acme', hasNotes: false, shapes: 3, pictures: 1, charts: 1, tables: 0 });
 });
 
 test('a slide range and the page caps select and page the slides', async (t) => {
@@ -52,4 +53,15 @@ test('a slide range and the page caps select and page the slides', async (t) => 
 
 test('a file that is not a presentation is refused with a sentence', async () => {
     await assert.rejects(async () => inspectPptx(await openPackage(await F.docxLibraryDocx())), { code: 'unsupported_format', message: 'This file is not a PowerPoint presentation.' });
+});
+
+test('layout view: compact text without the package hash; overview by default, shape lines with slides', async () => {
+    const pkg = await openPackage(await P.layoutDeck());
+    const overview = inspectPptx(pkg, { view: 'layout' });
+    assert.deepEqual(Object.keys(overview), ['view', 'text', 'nextCursor']);
+    assert.match(overview.text, /^deck 4 slides \(1 hidden\)/);
+    assert.doesNotMatch(overview.text, /s1\/2 /);
+    const detail = inspectPptx(pkg, { view: 'layout', slides: '2' });
+    assert.match(detail.text, /^s2\/2 title "1971: De microprocessor" box 3\.8,6\.7,75,13\.3 f1$/m);
+    assert.equal(detail.nextCursor, null);
 });
