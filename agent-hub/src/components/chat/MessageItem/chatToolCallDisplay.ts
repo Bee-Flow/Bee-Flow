@@ -240,7 +240,7 @@ export function errorOf(result: unknown, preview?: unknown) {
 }
 
 /** A result that says a search ran and found nothing: that is an answer, not a failure. */
-export function foundNothing(result: unknown, preview?: unknown): boolean {
+function foundNothing(result: unknown, preview?: unknown): boolean {
     if (isPlainObject(result)) return result.noResults === true || /^Search returned 0 results/i.test(str(result.error) || '');
     const text = str(result) || str(preview);
     return !!text && (/^\s*\{\s*"error"\s*:\s*"Search returned 0 results/.test(text) || /"noResults"\s*:\s*true/.test(text));
@@ -254,7 +254,7 @@ const MODEL_ADVICE = /\b(do not|don't|pass|try:|retry|you (should|must|can)|inst
  * before the advice moved to its own field still carry it behind the first sentence or a dash; a first sentence
  * that is itself advice yields null, and the caller says it in its own plain words.
  */
-export function memberSafeError(error: string | null): string | null {
+function memberSafeError(error: string | null): string | null {
     if (!error) return null;
     const first = error.split(/\s[—–-]\s|(?<=[.!?])\s+/)[0].trim();
     if (!first || MODEL_ADVICE.test(first) || first.startsWith('[') || first.length > 160) return null;

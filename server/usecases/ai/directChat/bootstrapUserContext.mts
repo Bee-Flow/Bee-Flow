@@ -35,12 +35,12 @@ export interface BootstrapUserContext {
 export async function loadBootstrapUserContext(
     userStore: UserStoreLike,
     userId: string,
-    sessionLanguage?: string | null,
+    sessionLanguage?: unknown,
 ): Promise<BootstrapUserContext | null> {
     const u = await userStore.getUser(userId);
     if (!u) return null;
     const context: BootstrapUserContext = {
-        language: u.language || u.locale || sessionLanguage || null,
+        language: u.language || u.locale || (typeof sessionLanguage === 'string' && sessionLanguage) || null,
         role: u.orgRole || u.role || null,
     };
     if (u.organizationId) {
