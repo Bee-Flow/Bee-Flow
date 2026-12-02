@@ -81,10 +81,19 @@ h1, h2, h3, h4, h5, h6 { break-after: avoid-page; page-break-after: avoid; margi
 p { margin: 0 0 .7em; }
 /* Room under a table, so a line after it (a total) does not stick to its last row. */
 table { border-collapse: collapse; width: 100%; margin: 0 0 .9em; }
-/* Repeat the header row when a table of invoice lines runs over a page. */
+/* Repeat the header row when a table of invoice lines runs over a page. A footer row holds the totals and
+ * is printed once, under the last row: a table that wants its footer on every page says class="repeat-foot". */
 thead { display: table-header-group; }
-tfoot { display: table-footer-group; }
+tfoot { display: table-row-group; }
+table.repeat-foot tfoot { display: table-footer-group; }
 tr, img, figure, blockquote { break-inside: avoid; page-break-inside: avoid; }
+/* One piece that reads as a whole is not split over two pages (a signature block, a totals box, doc-keep), and
+ * what stands right before a signature block goes with it, so it never sits alone on a page. */
+.doc-keep, .doc-signature, .signature, .signature-block, .sign, .sign-block, .doc-sign, .doc-acceptance, .doc-totals, .totals { break-inside: avoid; page-break-inside: avoid; }
+:has(+ :is(.doc-signature, .signature, .signature-block, .sign, .sign-block, .doc-sign, .doc-acceptance)) { break-after: avoid; page-break-after: avoid; }
+/* A footer element (<footer> or class="doc-footer") is lifted into the footer of every page when the PDF is made
+ * (core/documents/render/pageFooter.mts, "Page <span class="pageNumber"></span>" is filled in); here it stays
+ * where the text puts it. class="doc-footer-flow" keeps it in the flow in the PDF too. */
 img { max-width: 100%; height: auto; }
 a { color: inherit; text-decoration: none; }
 /* A long IBAN or order reference must wrap rather than run off the sheet. */
