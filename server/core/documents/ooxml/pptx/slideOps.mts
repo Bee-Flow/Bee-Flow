@@ -252,7 +252,7 @@ function themeParts(ctx: PptxEditContext): string[] {
     return [...new Set([...ctx.model.masters.values()].map((m) => m.themePart).filter((p): p is string => Boolean(p)))];
 }
 
-function themeColors(a: OpArgs): Array<[string, string]> {
+export function themeColors(a: OpArgs): Array<[string, string]> {
     const c = a.op.colors;
     if (c !== undefined && (typeof c !== 'object' || c === null || Array.isArray(c))) {
         a.fail('"colors" must be {accent1: "#RRGGBB", ...}.');
@@ -268,7 +268,7 @@ function themeColors(a: OpArgs): Array<[string, string]> {
     return colors;
 }
 
-function themeFonts(a: OpArgs): Array<['majorFont' | 'minorFont', string]> {
+export function themeFonts(a: OpArgs): Array<['majorFont' | 'minorFont', string]> {
     const f = a.op.fonts;
     const raw = f && typeof f === 'object' ? f as Record<string, unknown> : {};
     const out: Array<['majorFont' | 'minorFont', string]> = [];

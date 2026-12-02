@@ -151,7 +151,7 @@ test('all or nothing: a conflict or a bad operation leaves the file untouched; r
     assert.match(conflict.result.errors[0].message, /^Operations 1 and 2 both change paragraph p\d+@[0-9a-f]{8}\./);
     assert.deepEqual(conflict.changes, { touched: [], added: [], removed: [] });
     const unknown = await edit(base, [{ op: 'replace_text', find: 'a', replace: 'b' }, { op: 'rotate_page' }]);
-    assert.deepEqual(unknown.result.errors, [{ i: 2, message: 'Operation 2: "rotate_page" is not an operation for Word documents. Use replace_text, set_paragraph_text, insert_paragraph_after, delete_paragraph, set_table_cell or add_table_row.' }]);
+    assert.deepEqual(unknown.result.errors, [{ i: 2, message: 'Operation 2: "rotate_page" is not an operation for Word documents. The operations: replace_text, set_paragraph_text, insert_paragraph_after, delete_paragraph, set_table_cell, add_table_row, set_style, apply_style, clear_direct_formatting, format_paragraph, format_runs, set_theme, set_table_style, format_table, set_page_setup, insert_picture, replace_picture.' }]);
     assert.equal(unknown.out, null);
     const both = await edit(base, [{ op: 'replace_text', find: 'Closing', replace: 'Final' }, { op: 'replace_text', find: 'paragraph', replace: 'words' }]);
     assert.ok((await raw(both.out)).includes('Final words'));
