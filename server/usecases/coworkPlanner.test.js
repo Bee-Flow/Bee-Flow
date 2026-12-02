@@ -221,6 +221,14 @@ test('a brief no plan came out of stores nothing, and passes on what the model s
     assert.deepStrictEqual([seen.persisted.length, seen.attached.length], [0, 0]);
 });
 
+test('a model that answered with raw output instead of a reason: the person gets the plain sentence, not the output', async () => {
+    for (const raw of ['</think> { "plan": { "steps": [] }, "table": "dt_8f2c" }', 'x'.repeat(400)]) {
+        const { deps, input } = world({ script: [says(raw)] });
+        await assert.rejects(makePlan(input(), deps), (err) => err.code === 'cowork_planner_empty'
+            && err.message === 'No plan could be made for this brief. Try describing the work step by step.', raw.slice(0, 20));
+    }
+});
+
 test('a model that never stops is stopped after the planner\'s rounds, and what it built is kept', async () => {
     const again = () => INSPECT;
     const { deps, seen, input } = world({ script: [INSPECT, calls(['builder_add_steps', { steps: BATCH }]), ...Array(20).fill(again)] });

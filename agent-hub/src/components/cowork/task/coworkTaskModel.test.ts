@@ -1,7 +1,7 @@
 // What an opened task says, from what the server sent (./coworkTaskModel.ts): its steps in run order with a kind word
 // and an app, never a tool name; what its last run did; and each run in one line.
 import { describe, expect, it } from 'vitest';
-import { inRunOrder, planSteps, runLine, runReason, runStatus, runSteps, stepWord, taskModeOf } from './coworkTaskModel';
+import { inRunOrder, planSteps, runLine, runMarkdown, runReason, runStatus, runSteps, stepWord, taskModeOf } from './coworkTaskModel';
 import type { PlanState, PlanStep } from '@/api/coworkPlan.types';
 import type { CoworkRun } from '@/api/cowork.types';
 
@@ -105,5 +105,14 @@ describe('coworkTaskModel', () => {
         expect(runStatus(stopped)).toBe('stopped');
         expect(runLine(stopped, t)).toBe('You stopped it.');
         expect(runReason(stopped, t)).toBe('You stopped this run. What it had already done stays done.');
+    });
+});
+
+describe('runMarkdown: a result keeps its lines', () => {
+    const done = (result: string) => ({ id: 'r1', status: 'success', result, producedOutput: true } as unknown as CoworkRun);
+    it('a line break the run wrote stays a line break; code and blank-line paragraphs are left as they are', () => {
+        expect(runMarkdown(done('Open tasks: 3\nOverdue: 1\nDue today: 2'))).toBe('Open tasks: 3  \nOverdue: 1  \nDue today: 2');
+        expect(runMarkdown(done('One.\n\nTwo.'))).toBe('One.\n\nTwo.');
+        expect(runMarkdown(done('```\na\nb\n```'))).toBe('```\na\nb\n```');
     });
 });
