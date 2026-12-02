@@ -15,6 +15,7 @@
  * without a restart of its own.
  */
 const log = require('../../telemetry/log');
+const { fetchFixedEndpoint } = require('../../utils/fixedEndpointFetch.mts');
 
 const DEFAULT_ORIGIN = process.env.AGENT_HUB_ORIGIN || 'http://agent-hub';
 const TTL_MS = Number(process.env.SEO_SHELL_TTL_MS || 60_000);
@@ -36,21 +37,14 @@ async function getShell({ origin = DEFAULT_ORIGIN, now = Date.now() } = {}) {
     if (cache.html && (now - cache.at) < TTL_MS) return cache.html;
 
     try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-        /** @type {Response} */
-        let res;
-        try {
-            res = await fetch(`${origin}/index.html`, {
-                signal: controller.signal,
-                headers: { 'X-Beeflow-Internal': 'seo-shell' },
-                // The shell is a file, never a redirect. Following one led to a
-                // rendered page (see the rendered-page check below).
-                redirect: 'manual',
-            });
-        } finally {
-            clearTimeout(timer);
-        }
+        // A fixed sidecar address set by the operator, never by a user.
+        const res = await fetchFixedEndpoint(`${origin}/index.html`, {
+            timeoutMs: FETCH_TIMEOUT_MS,
+            headers: { 'X-Beeflow-Internal': 'seo-shell' },
+            // The shell is a file, never a redirect. Following one led to a
+            // rendered page (see the rendered-page check below).
+            redirect: 'manual',
+        });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const html = await res.text();
         // A shell with no mount point is not a shell — refusing it here beats
