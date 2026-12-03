@@ -25,6 +25,7 @@
 import { createRequire } from 'node:module';
 import { templatePreviewValues } from './templatePlaceholders.mts';
 import { isObject, valuesOf, type Settings, type TemplateDoc } from './templateValues.mts';
+import { withDocumentPictures } from './pictures/inlinePictures.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -32,7 +33,7 @@ type Fill = { bodyHtml: string, issues?: Array<{ code: string, key?: string }> }
 export type FillPreviewDeps = {
     prepare: (doc: TemplateDoc, values: Settings, overrides: Settings) => Fill,
     setPath: (target: Settings, key: string, value: unknown) => void,
-    compose: (doc: TemplateDoc, options: { mode: 'preview', houseStyleCss: string }) => string,
+    compose: (doc: TemplateDoc, options: { mode: 'preview', houseStyleCss: string }) => string | Promise<string>,
     houseStyleCss: (doc: TemplateDoc, orgId: string | null) => Promise<string>,
 };
 export type FillPreview = {
@@ -49,8 +50,9 @@ function realDeps(): FillPreviewDeps {
     return {
         prepare: (doc, values, overrides) => nodeRequire('./documentContract').prepareDocument(doc, values, overrides),
         setPath: (target, key, value) => nodeRequire('./documentContract').setPath(target, key, value),
-        compose: (doc, options) => (featureModule('services/documentCompose') as { composeDocument: FillPreviewDeps['compose'] })
-            .composeDocument(nodeRequire('./pageDocument').forCompose(doc), options),
+        // The document's pictures inside the HTML (./pictures/inlinePictures.mts): the preview loads nothing from the network.
+        compose: async (doc, options) => (featureModule('services/documentCompose') as { composeDocument: (d: TemplateDoc, o: typeof options) => string })
+            .composeDocument(nodeRequire('./pageDocument').forCompose(await withDocumentPictures(doc)), options),
         houseStyleCss: (doc, orgId) => nodeRequire('./renderFilledDocument').houseStyleCssFor(doc, orgId),
     };
 }
@@ -111,6 +113,6 @@ export async function filledPreview(doc: TemplateDoc, orgId: string | null, deps
     }
     const { values, gaps, overrides } = previewValues(doc, deps);
     const fill = deps.prepare(doc, values, overrides);
-    const html = deps.compose({ ...doc, bodyHtml: fill.bodyHtml }, { mode: 'preview', houseStyleCss: await deps.houseStyleCss(doc, orgId) });
+    const html = await deps.compose({ ...doc, bodyHtml: fill.bodyHtml }, { mode: 'preview', houseStyleCss: await deps.houseStyleCss(doc, orgId) });
     return { html, gaps };
 }
