@@ -148,7 +148,7 @@ test('an Office file whose PDF is still being made: asked again until it is ther
     assert.deepStrictEqual(out.shown, [{ page: 1, covered: 3 }]);
     assert.strictEqual(asked, 3);
     s.deps.renderer = { renderOfficeToPdf: async () => ({ status: 'failed', retryAfterMs: 1000 }) };
-    assert.match((await executeViewFilePages({ pages: '1' }, s.ctx, s.deps)).error, /could not draw the pages/);
+    assert.match(String((await executeViewFilePages({ pages: '1' }, s.ctx, s.deps)).error), /could not draw the pages/);
 });
 
 

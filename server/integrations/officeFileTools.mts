@@ -31,7 +31,7 @@
  */
 import { createRequire } from 'node:module';
 import type { ChatFile } from '../core/documents/chatFiles.mts';
-import { applyEdit, checkOperations, type EditDeps, type Operation } from '../core/documents/officeEdit.mts';
+import { applyEdit, checkOperations, type EditDeps, type EditDone, type Operation } from '../core/documents/officeEdit.mts';
 import { latestVersionOf, latestVersionOfLine, lineOf, officeFilesOf, OFFICE_EDIT_TOOL_NAME, OFFICE_INSPECT_TOOL_NAME, resolveOfficeFile, type ResolvedOfficeFile } from '../core/documents/officeFileRef.mts';
 import {
     filesOfTurn, OfficeFileUnavailable, readOwnFile, sha256, storeVersion, versionCard, type OfficeStorage, type OfficeTurnFiles,
@@ -81,6 +81,9 @@ export interface OfficeToolDeps extends InspectDeps, EditDeps {
 }
 
 type Result = Record<string, unknown>;
+
+/** What changed() hands back: a result to answer with, or the engine's outcome with its answer. */
+type Changed = { result: Result } | { outcome: EditDone; answer: ReturnType<typeof editAnswer>; note: string | undefined };
 
 /** The real dependencies, read when a call needs them. */
 export function defaultOfficeToolDeps(): OfficeToolDeps {
@@ -175,7 +178,7 @@ function selectionOf(ops: Operation[], file: ResolvedOfficeFile, ctx: OfficeTool
 }
 
 /** The engine's work on the bytes, then the selection rules; the outcome, or a result to answer with. */
-async function changed(job: { file: ResolvedOfficeFile; bytes: Buffer; ops: Operation[]; args: Result }, ctx: OfficeToolContext & { userId: string }, deps: OfficeToolDeps) {
+async function changed(job: { file: ResolvedOfficeFile; bytes: Buffer; ops: Operation[]; args: Result }, ctx: OfficeToolContext & { userId: string }, deps: OfficeToolDeps): Promise<Changed> {
     const { file, bytes, ops, args } = job;
     const caller = { userId: ctx.userId, incognito: ctx.incognito === true, attachments: ctx.attachments, chatFiles: ctx.chatFiles ?? [], conversationId: ctx.conversationId ?? null };
     const { selection, refused } = selectionOf(ops, file, ctx);

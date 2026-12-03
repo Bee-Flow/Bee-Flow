@@ -27,8 +27,8 @@ test('a chat with only a workbook reads the Excel operations and recipe, in abou
     assert.ok(!defs.includes('format_text') && !defs.includes('set_paragraph_text'));
     const props = officeToolDefinitions(['xlsx'])[0].function.parameters.properties;
     assert.deepEqual(Object.keys(props), ['file', 'view', 'sheet', 'range', 'refs', 'fields', 'cursor']);
-    const both = officeToolDefinitions(['xlsx', 'pptx'])[0].function.parameters.properties;
-    assert.deepEqual(both.fields.items.enum, ['text', 'box', 'format', 'notes'], 'PowerPoint\'s fields already hold "format"');
+    const fields = /** @type {{ items: { enum: string[] } }} */ (officeToolDefinitions(['xlsx', 'pptx'])[0].function.parameters.properties.fields);
+    assert.deepEqual(fields.items.enum, ['text', 'box', 'format', 'notes'], 'PowerPoint\'s fields already hold "format"');
 });
 
 test('cells through office_inspect: the summary, then lines of a range', async () => {

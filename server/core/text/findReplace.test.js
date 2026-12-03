@@ -207,11 +207,13 @@ test('a stylesheet snippet that differs only in whitespace matches, and the file
 
 test('without the css flag only runs of whitespace are alike', () => {
     const out = applyFindReplace(CSS, { ...CSS_OPTS, findText: '.top{display:flex;margin-bottom:14px}', replaceText: 'x' });
+    assert.ok(out.error, 'refused');
     assert.match(out.error, /Could not find/);
 });
 
 test('a stylesheet snippet that is not there says what was searched and shows the nearest rule', () => {
     const out = applyFindReplace(CSS, { ...CSS_OPTS, css: true, findText: '.top { margin-bottom: 20px; }', replaceText: 'x' });
+    assert.ok(out.error, 'refused');
     assert.match(out.error, /Could not find the find_text snippet in The stylesheet\./);
     assert.match(out.error, /closest match is at line 2/);
     assert.match(out.error, /- \.top \{ margin-bottom: 20px; \}/, 'what was searched');
@@ -220,6 +222,7 @@ test('a stylesheet snippet that is not there says what was searched and shows th
 
 test('nothing alike: the error still says what was searched', () => {
     const out = applyFindReplace(CSS, { ...CSS_OPTS, css: true, findText: 'table.lines td { padding: 4px }', replaceText: 'x' });
+    assert.ok(out.error, 'refused');
     assert.match(out.error, /Searched for: "table\.lines td \{ padding: 4px \}"/);
     assert.match(out.error, /No similar snippet found/);
 });
@@ -227,5 +230,6 @@ test('nothing alike: the error still says what was searched', () => {
 test('a minified stylesheet is searched rule by rule', () => {
     const minified = Array.from({ length: 40 }, (_, i) => `.c${i}{color:#${String(i).padStart(6, '0')};margin:0 auto;padding:${i}px}`).join('');
     const out = applyFindReplace(minified, { ...CSS_OPTS, css: true, findText: '.c17 { color: #000018; margin: 0 auto }', replaceText: 'x' });
+    assert.ok(out.error, 'refused');
     assert.match(out.error, /\+ \.c17\{color:#000017/);
 });
