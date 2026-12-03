@@ -64,7 +64,9 @@ export function failedMark(result: unknown): { failed: true } | { steered: Steer
 export const RESULT_PREVIEW_CHARS = 200;
 
 /** What a chat's history row keeps of a tool's result: the start of its text and the verdict. */
-export function storedOutcome(result: unknown): { resultPreview: string } & ReturnType<typeof failedMark> {
+export interface StoredOutcome { resultPreview: string; failed?: true; steered?: SteerKind }
+
+export function storedOutcome(result: unknown): StoredOutcome {
     const text = typeof result === 'string' ? result : JSON.stringify(result || '');
     return { resultPreview: text.slice(0, RESULT_PREVIEW_CHARS), ...failedMark(result) };
 }

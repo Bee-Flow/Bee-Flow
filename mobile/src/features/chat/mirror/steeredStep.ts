@@ -47,8 +47,9 @@ function keptPdf(name: string, result: unknown, preview: unknown): { version: nu
         return { version: typeof kept?.version === 'number' ? kept.version : null, none: !kept && isPlainObject(result.renderLimit) };
     }
     const text = str(result) || str(preview);
+    if (!text) return null;
     const tight = text.split(' ').join('');
-    if (!text || !tight.includes('"delivered":false')) return null;
+    if (!tight.includes('"delivered":false')) return null;
     // kept follows renderLimit within the preview's first 200 characters, so a preview without it has none.
     return { version: keptVersionInText(text), none: tight.includes('"renderLimit":') && !tight.includes('"kept"') };
 }

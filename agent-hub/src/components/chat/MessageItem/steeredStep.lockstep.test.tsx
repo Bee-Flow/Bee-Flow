@@ -17,7 +17,7 @@ import PdfCheckLine, { type PdfCheck } from './PdfCheckLine';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SERVER = path.resolve(HERE, '../../../../../server/integrations');
 
-interface Row { name: string; args: Record<string, unknown>; status: string; resultPreview: string; steered?: string; failed?: boolean }
+interface Row { name: string; args: Record<string, unknown>; status: string; resultPreview: string; steered?: string; failed?: boolean; [key: string]: unknown }
 interface Case { kind?: string; case?: string; tool: string; result: Record<string, unknown>; row: Row }
 
 const read = (file: string): Case[] => JSON.parse(fs.readFileSync(path.join(SERVER, file), 'utf8')) as Case[];
