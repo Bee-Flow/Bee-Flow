@@ -12,7 +12,9 @@ import MessageItem from '../components/chat/MessageItem';
 import ChatTitleHome, { type ChatHomeActions, type ChatHomeSource } from '../components/chat/ChatTitleHome';
 import ProjectContextPill from '../components/chat/ProjectContextPill';
 import SharedChatReadOnly, { isReadOnlySharedChat } from '../components/chat/SharedChatReadOnly';
-import { deriveChatSources, lostSourceNotices } from '../components/chat/sources/chatSources';
+import { lostSourceNotices } from '../components/chat/sources/chatSources';
+import { chatFileList } from '../components/chat/sources/chatFileList';
+import { ChatFilesContext } from '../components/chat/sources/chatFilesContext';
 import SourceLostNotice from '../components/chat/sources/SourceLostNotice';
 import SourcesDrawer from '../components/chat/sources/SourcesDrawer';
 import SourcesMenu from '../components/chat/sources/SourcesMenu';
@@ -150,18 +152,17 @@ const DirectChatView = ({
     const tiers = (incognito ? incognitoModelTiers(modelTiers) : modelTiers) as RetryModelTiers;
     // The page's handle on its composer: the starter chips and "Add again" reach the box through it.
     const composerRef = useRef<ComposerHandle>(null);
-    // The chat's sources (every file, with its state) and where one stopped being usable.
-    const sources = useMemo(() => deriveChatSources(messages, isLoading), [messages, isLoading]);
+    // The chat's files (one row per file with its versions, and the pictures) and where one stopped being usable.
+    const chatFiles = useMemo(() => chatFileList(messages, isLoading), [messages, isLoading]);
     const lostNotices = useMemo(() => lostSourceNotices(messages), [messages]);
     const [sourcesFocus, setSourcesFocus] = useState<{ open: boolean; name: string | null }>({ open: false, name: null });
     const openSources = (name?: string) => setSourcesFocus({ open: true, name: name ?? null });
-    // "Use a project": the project this private chat draws on is a source too, first in the bar.
+    // "Use a project": the project this private chat draws on is a source too, listed after the files.
     const [pickingProject, setPickingProject] = useState(false);
     const projectSource = useMemo(() => projectSourceOf(activeProject, t), [activeProject, t]);
-    const barSources = useMemo(() => (projectSource ? [projectSource, ...sources] : sources), [projectSource, sources]);
+    const otherSources = useMemo(() => (projectSource ? [projectSource] : []), [projectSource]);
     const openSource = (name?: string) => {
-        const hit = name ? barSources.find(source => source.name === name) : undefined;
-        if (hit && hit === projectSource && activeProject) onOpenActiveProject?.(activeProject);
+        if (name && projectSource && name === projectSource.name && activeProject) onOpenActiveProject?.(activeProject);
         else openSources(name);
     };
     const useProject = onUseProject && !incognito
@@ -278,7 +279,7 @@ const DirectChatView = ({
                                     )}
                                 </div>
                                 <div className="flex shrink-0 items-center gap-2">
-                                    <SourcesMenu sources={barSources} onOpen={openSource} onAdd={incognito ? null : () => composerRef.current?.openFilePicker()} />
+                                    <SourcesMenu files={chatFiles} others={otherSources} onOpen={openSource} onAdd={incognito ? null : () => composerRef.current?.openFilePicker()} />
                                     {onIncognitoChange && (
                                         <IncognitoToggle on={incognito} onChange={onIncognitoChange} locked={conversationStarted} />
                                     )}
@@ -287,7 +288,8 @@ const DirectChatView = ({
                             </div>
                         )}
 
-                        {/* Split Panes: Chat + Workspace (the file panel lies over the chat when the row is narrow) */}
+                        {/* Split Panes: Chat + Workspace (the file panel lies over the chat when the row is narrow); both know the chat's files */}
+                        <ChatFilesContext.Provider value={chatFiles}>
                         <div className="relative flex-1 flex overflow-hidden">
                             {/* Chat Pane */}
                             <div className={`flex-1 flex flex-col min-w-0 [&:not(:last-child)]:border-r [border-color:var(--border-subtle)]! ${incognito ? INCOGNITO_FRAME_CLASS : ''}`} data-incognito={incognito || undefined}>
@@ -368,10 +370,12 @@ const DirectChatView = ({
                             {/* The side panels are workspaces stored with a conversation. */}
                             {!incognito && renderSidePanels('direct')}
                         </div>
+                        </ChatFilesContext.Provider>
                         <SourcesDrawer
                             open={sourcesFocus.open}
                             onClose={() => setSourcesFocus(f => ({ ...f, open: false }))}
-                            sources={sources}
+                            files={chatFiles}
+                            onAdd={incognito ? null : () => composerRef.current?.openFilePicker()}
                             focusName={sourcesFocus.name}
                         />
                         {pickingProject && onUseProject && <UseProjectDialog onPick={onUseProject} onClose={() => setPickingProject(false)} />}

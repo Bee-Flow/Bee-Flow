@@ -7,6 +7,7 @@ import { sentSelectionChips } from './sentSelection';
 import { attachmentKey, isPreviewableName } from '../sideFile/fileVersions';
 import { openFileBeside } from '../sideFile/sideFileEvents';
 import useTranslation from '@/hooks/useTranslation';
+import FileVersionsBadge from '../sources/FileVersionsBadge';
 import type { ChatMessage } from './messageTypes';
 
 interface ReadState { state?: string; pages?: number }
@@ -51,6 +52,7 @@ function AttachmentName({ att }: { att: Attachment }) {
             {status && (
                 <span className={`block text-[11px] ${warn ? 'text-[var(--warning)]' : ''}`} data-testid="attachment-read-state">{status}</span>
             )}
+            {opensBeside(att) && <FileVersionsBadge name={att.name} version={1} />}
         </div>
     );
 }
