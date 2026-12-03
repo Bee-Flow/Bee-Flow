@@ -41,9 +41,9 @@ export async function showArchive(u: User): Promise<void> {
     await u.click(await screen.findByTestId('overview-place-archive'));
 }
 
-/** The type chips' labels, without their counts. */
+/** The type chips' labels. */
 export function chipLabels(): string[] {
-    return within(screen.getByRole('radiogroup', { name: 'Type' })).getAllByRole('radio').map((b) => (b.textContent || '').replace(/\d+$/, ''));
+    return within(screen.getByRole('group', { name: 'Type' })).getAllByRole('button').map((b) => b.textContent || '');
 }
 
 interface ListAnswer { documents: unknown[]; total: number; people?: Record<string, { name?: string }>; notebooks?: boolean; spreadsheets?: boolean }

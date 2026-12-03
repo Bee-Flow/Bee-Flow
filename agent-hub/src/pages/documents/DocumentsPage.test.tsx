@@ -580,7 +580,7 @@ const ROWS = [
 /** The library as the server answers it (libraryTestKit.libraryServer). */
 const serve = (rows: Array<ReturnType<typeof row>>, extra: Record<string, unknown> = {}) => api.listDocumentsPage.mockImplementation(libraryServer(rows, extra));
 
-const chips = () => screen.getByRole('radiogroup', { name: 'Type' });
+const chips = () => screen.getByRole('group', { name: 'Type' });
 const rowNames = () => screen.getAllByTestId(/^library-row-/).map((r) => r.getAttribute('data-row-id'));
 
 /**
@@ -606,7 +606,7 @@ describe('the Documents overview', () => {
         it('lists the families by name alone, no counts, and asks the server for no counts', async () => {
             renderPage();
             await screen.findByTestId('library-row-text');
-            expect(within(chips()).getAllByRole('radio').map((c) => c.textContent)).toEqual(['All', 'Word', 'Excel', 'PowerPoint', 'PDF', 'Pictures', 'Notebooks']);
+            expect(within(chips()).getAllByRole('button').map((c) => c.textContent)).toEqual(['All', 'Word', 'Excel', 'PowerPoint', 'PDF', 'Pictures', 'Notebooks']);
             // One count request remains: what this reader may start (notebooks, sheets); none per chip.
             expect(api.listDocumentsPage.mock.calls.filter((c) => (c[0] as Record<string, unknown>).limit === 1 && (c[0] as Record<string, unknown>).family)).toHaveLength(0);
             // Colour only in the glyph: no chip, row or badge carries a coloured fill.
@@ -617,22 +617,21 @@ describe('the Documents overview', () => {
             renderPage();
             const u = userEvent.setup();
             await screen.findByTestId('library-row-text');
-            await u.click(within(chips()).getByRole('radio', { name: /^Excel/ }));
+            await u.click(within(chips()).getByRole('button', { name: /^Excel/ }));
             await waitFor(() => expect(lastList()).toMatchObject({ family: 'excel', files: '1' }));
             await waitFor(() => expect(rowNames()).toEqual(['sheet']));
             expect(screen.getByTestId('library-row-sheet')).toHaveTextContent('Bee Flow sheet');
-            expect(within(chips()).getByRole('radio', { name: /^Excel/ })).toHaveAttribute('aria-checked', 'true');
+            expect(within(chips()).getByRole('button', { name: /^Excel/ })).toHaveAttribute('aria-pressed', 'true');
         });
 
-        it('moves between the chips with the arrow keys, one Tab stop', async () => {
+        it('every chip is a Tab stop, as in any file app, and Enter chooses it', async () => {
             renderPage();
             const u = userEvent.setup();
             await screen.findByTestId('library-row-text');
-            const all = within(chips()).getByRole('radio', { name: /^All/ });
-            expect(within(chips()).getAllByRole('radio').filter((c) => c.tabIndex === 0)).toEqual([all]);
-            all.focus();
-            await u.keyboard('{ArrowRight}');
-            expect(within(chips()).getByRole('radio', { name: /^Word/ })).toHaveFocus();
+            within(chips()).getByRole('button', { name: /^All/ }).focus();
+            await u.tab();
+            expect(within(chips()).getByRole('button', { name: /^Word/ })).toHaveFocus();
+            await u.keyboard('{Enter}');
             await waitFor(() => expect(lastList()).toMatchObject({ family: 'word' }));
         });
     });
@@ -721,7 +720,7 @@ describe('the Documents overview', () => {
             await u.click(screen.getByRole('button', { name: 'Any time' }));
             await u.click(screen.getByRole('menuitemradio', { name: 'Today' }));
             expect(rowNames()).toEqual(['text', 'sheet']);
-            await u.click(within(chips()).getByRole('radio', { name: /^PowerPoint/ }));
+            await u.click(within(chips()).getByRole('button', { name: /^PowerPoint/ }));
             expect(await screen.findByText('Nothing here with these filters.')).toBeInTheDocument();
             await u.click(screen.getByRole('button', { name: 'Clear the filters' }));
             await waitFor(() => expect(rowNames()).toHaveLength(5));

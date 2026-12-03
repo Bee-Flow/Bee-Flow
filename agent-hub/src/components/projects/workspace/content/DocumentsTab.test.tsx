@@ -184,10 +184,10 @@ describe('DocumentsTab: list', () => {
         const user = userEvent.setup();
         renderTab('editor');
         await screen.findByRole('button', { name: 'Budget 2027' });
-        await user.click(screen.getByRole('radio', { name: /^PowerPoint/ }));
+        await user.click(screen.getByRole('button', { name: /^PowerPoint/ }));
         expect(screen.queryByRole('button', { name: 'Budget 2027' })).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Kick-off deck' })).toBeInTheDocument();
-        await user.click(screen.getByRole('radio', { name: /^All/ }));
+        await user.click(screen.getByTestId('overview-type-all'));
         await user.type(screen.getByRole('searchbox', { name: 'Search by name' }), 'budget');
         expect(screen.queryByRole('button', { name: 'Kick-off deck' })).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Budget 2027' })).toBeInTheDocument();
@@ -217,7 +217,7 @@ describe('DocumentsTab: list', () => {
         const row = await screen.findByTestId('project-notebook-nb1');
         expect(row).toHaveTextContent(/Notebook/);
         expect(row).toHaveTextContent(/You/);
-        await user.click(screen.getByRole('radio', { name: /^Notebooks/ }));
+        await user.click(screen.getByRole('button', { name: /^Notebooks/ }));
         expect(screen.queryByRole('button', { name: 'Budget 2027' })).not.toBeInTheDocument();
         await user.click(within(row).getByRole('button', { name: 'Interviews' }));
         expect(onOpenTab).toHaveBeenCalledWith('notebooks', 'nb1');
@@ -250,11 +250,11 @@ describe('DocumentsTab: the same actions as in the library', () => {
         client.get.mockImplementation(routes(() => ({ role: 'editor', documents })));
         const queries = testQueryClient();
         render(withQueryClient(<DocumentsTab {...tabProps('editor', { onOpenSub: vi.fn(), onNavigate: vi.fn() })} />, queries));
-        await user.click(await screen.findByRole('radio', { name: /^PowerPoint/ }));
+        await user.click(await screen.findByRole('button', { name: /^PowerPoint/ }));
         documents = [DOCS[0]];
         await queries.invalidateQueries();
         expect(await screen.findByText('Nothing matches these filters.')).toBeInTheDocument();
-        expect(screen.getByRole('radio', { name: /^PowerPoint/ })).toHaveAttribute('aria-checked', 'true');
+        expect(screen.getByRole('button', { name: /^PowerPoint/ })).toHaveAttribute('aria-pressed', 'true');
         await user.click(screen.getByRole('button', { name: 'Show everything' }));
         expect(await screen.findByRole('button', { name: 'Budget 2027' })).toBeInTheDocument();
     });

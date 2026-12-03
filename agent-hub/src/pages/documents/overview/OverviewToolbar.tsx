@@ -1,6 +1,6 @@
 // The overview's controls: the search field ("/" goes there), the period as a quiet menu, list or grid, and the type
-// chips (one Tab stop; the arrow keys move between them; one row that scrolls sideways where it does not fit, never
-// two). The list's column headings order it; the sort is a menu only where there are none (the grid). Where the
+// chips (each a Tab stop and a pressed or unpressed button, as filter chips are elsewhere; one row that scrolls
+// sideways where it does not fit, never two, with room for the focus ring). The list's column headings order it; the sort is a menu only where there are none (the grid). Where the
 // places column does not fit (a tablet, a phone) the place is one menu in the row, and the period sits in the sort
 // menu.
 import { useEffect, useRef, type RefObject } from 'react';
@@ -10,7 +10,6 @@ import { FileKindMark } from '@/components/files/fileParts';
 import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
 import { SearchField } from '@/ui/fields';
 import { Menu, type MenuItem } from '@/ui/Menu';
-import { onRovingKeyDown } from '@/ui/rovingFocus';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import { FAMILIES, kindOfFamily, type Family } from './families';
 import { PERIODS } from './rowGroups';
@@ -85,14 +84,13 @@ export function TypeChips({ f, families = FAMILIES }: { f: Pick<OverviewFilters,
     const current = f.family ?? 'all';
     const choose = (id: Family | 'all') => f.setFamily(id === 'all' ? null : id);
     return (
-        <div role="radiogroup" aria-label={t('documents_overview.types', 'Type')} data-testid="overview-type-chips"
-            className="flex min-w-0 items-center gap-2 overflow-x-auto pb-1 [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)]">
+        <div role="group" aria-label={t('documents_overview.types', 'Type')} data-testid="overview-type-chips"
+            className="-m-1 flex min-w-0 items-center gap-2 overflow-x-auto p-1 [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)]">
             {ids.map((id) => {
                 const on = current === id;
                 return (
-                    <button key={id} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} data-roving data-testid={`overview-type-${id}`}
-                        onClick={() => choose(id)} onKeyDown={(e) => onRovingKeyDown(e, ids, current, choose)}
-                        className={chipClass(on)}>
+                    <button key={id} type="button" aria-pressed={on} data-testid={`overview-type-${id}`}
+                        onClick={() => choose(id)} className={chipClass(on)}>
                         {id !== 'all' && <FileKindMark kind={kindOfFamily(id)} small inked />}
                         {familyLabel(id, t)}
                     </button>
