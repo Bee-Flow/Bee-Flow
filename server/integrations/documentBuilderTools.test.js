@@ -57,7 +57,10 @@ const restore = installResolveStub({
         },
         updateDocument: async (id, userId, updates) => {
             store.calls.push({ op: 'update', id, updates });
-            if (store.conflict) throw Object.assign(new Error('This document changed while you were editing.'), { status: 409, errorClass: 'document_conflict' });
+            if (store.conflict || store.conflictOnce) {
+                store.conflictOnce = false;
+                throw Object.assign(new Error('This document changed while you were editing.'), { status: 409, errorClass: 'document_conflict' });
+            }
             const d = store.docs.get(id);
             if (!d || (d.userId !== userId && !['editor', 'owner'].includes(roleOf(d, userId)))) return null;
             Object.assign(d, updates);
@@ -109,12 +112,12 @@ test('the dispatcher answers an unknown name and a missing user', async () => {
     assert.deepStrictEqual(await executeDocumentTool('document_read', { documentId: 'x' }, {}), { error: 'No user context for document tools.' });
 });
 
-test('document_download: scope first, unknown ids, and spreadsheets only', async () => {
+test('document_download: scope first, unknown ids, and xlsx for spreadsheets only', async () => {
     const { documentId } = await executeDocumentTool('create_document', { name: 'Letter', docType: 'letter' }, CTX);
     const closed = { has: (id) => id === documentId };
     assert.match((await executeDocumentTool('document_download', { documentId: 'other' }, { userId: 'u1', documentScope: closed })).error, /not been shared/);
     assert.match((await executeDocumentTool('document_download', { documentId: 'other' }, { userId: 'u1' })).error, /not been shared/);
-    assert.match((await executeDocumentTool('document_download', { documentId }, { userId: 'u1', documentScope: closed })).error, /for spreadsheets/);
+    assert.match((await executeDocumentTool('document_download', { documentId, format: 'xlsx' }, { userId: 'u1', documentScope: closed })).error, /for spreadsheets/);
     assert.strictEqual((await executeDocumentTool('document_download', { documentId: 'doc_999' }, CTX)).error, 'Document not found.');
 });
 
@@ -178,6 +181,28 @@ test('an opted-out document is told nothing about the letterhead', async () => {
     const out = await executeDocumentTool('create_document', { name: 'X', useHouseStyle: false }, { ...CTX, orgId: 'org1' });
     assert.strictEqual(out.houseStyle, null);
     assert.ok(!/var\(--doc-accent\)/.test(out.message));
+});
+
+test('a document made from a file of the chat keeps it in its settings and its own branding', async () => {
+    resetStore();
+    store.house = { enabled: true, companyName: 'Van Dijk Groep' };
+    const chatFiles = [{ name: 'Offerte.pdf', kind: 'pdf', state: 'readable', storageKey: 'users/u1/uploads/Offerte.pdf', packageHash: 'h1' }];
+    const out = await executeDocumentTool('create_document', { name: 'Offerte', docType: 'quote', basedOn: { name: 'Offerte.pdf' } }, { ...CTX, orgId: 'org1', chatFiles });
+    assert.deepStrictEqual(store.calls[0].settings, { houseStyle: false, basedOn: { name: 'Offerte.pdf', version: 1, storageKey: 'users/u1/uploads/Offerte.pdf', sha256: 'h1' } });
+    assert.strictEqual(out.houseStyle, null);
+    assert.match(out.message, /Made from "Offerte.pdf".*document_download/);
+    assert.match((await executeDocumentTool('create_document', { name: 'X', basedOn: { name: 'Nope.pdf' } }, { ...CTX, chatFiles })).error, /^basedOn: There is no file/);
+});
+
+test('document_write with settings keeps basedOn (never the model\'s) and its house style off', async () => {
+    resetStore();
+    const chatFiles = [{ name: 'Offerte.pdf', kind: 'pdf', state: 'readable', storageKey: 'users/u1/uploads/Offerte.pdf', packageHash: 'h1' }];
+    const { documentId } = await executeDocumentTool('create_document', { name: 'Offerte', docType: 'quote', basedOn: { name: 'Offerte.pdf' } }, { ...CTX, chatFiles });
+    const basedOn = { name: 'Offerte.pdf', version: 1, storageKey: 'users/u1/uploads/Offerte.pdf', sha256: 'h1' };
+    await executeDocumentTool('document_write', { documentId, bodyHtml: '<p>a</p>', settings: { accent: '#123456' } }, CTX);
+    assert.deepStrictEqual(store.docs.get(documentId).settings, { accent: '#123456', houseStyle: false, basedOn });
+    await executeDocumentTool('document_write', { documentId, bodyHtml: '<p>b</p>', settings: { basedOn: { name: 'x', storageKey: 'users/other/x.pdf' }, houseStyle: true } }, CTX);
+    assert.deepStrictEqual(store.docs.get(documentId).settings, { houseStyle: true, basedOn });
 });
 
 // ── document_read ────────────────────────────────────────────────────
@@ -381,6 +406,51 @@ test('a presentation: create explains the outline (no css), read returns it as `
     const edited = await executeDocumentTool('document_edit', { documentId: created.documentId, slot: 'body', find_text: '- b', replace_text: '- b\n- c', expectedVersionId: read.versionId }, CTX);
     assert.strictEqual(edited.error, undefined);
     assert.strictEqual(store.docs.get(created.documentId).bodyHtml, '# Kick-off\n\n## Goals\n- b\n- c');
+});
+
+// ── A stylesheet edit ────────────────────────────────────────────────
+
+function cssDocument(css) {
+    resetStore();
+    store.docs.set('inv', { id: 'inv', userId: 'u1', name: 'Offerte', docType: 'quote', bodyHtml: '<p>x</p>', css, settings: {}, versionId: 'v1', projectId: null });
+    const scope = createDocumentScope();
+    scope.markCreated('inv');
+    return { documentScope: scope };
+}
+
+test('a stylesheet edit needs no version token: the snippet is the guard', async () => {
+    const ctx = cssDocument('.top {\n  display: flex;\n  margin-bottom: 14px;\n}');
+    const out = await executeDocumentTool('document_edit', { documentId: 'inv', slot: 'css', find_text: '.top{display:flex;margin-bottom:14px;}', replace_text: '.top { margin-bottom: 8px; }' }, { ...CTX, ...ctx });
+    assert.ok(!out.error, out.error);
+    assert.strictEqual(store.docs.get('inv').css, '.top { margin-bottom: 8px; }', 'whitespace beside punctuation is no difference');
+});
+
+test('a stylesheet edit that does not match says what was searched and shows the nearest rule', async () => {
+    const ctx = cssDocument('h1 { font-size: 22pt; }\n.top {\n  display: flex;\n  margin-bottom: 14px;\n}');
+    const out = await executeDocumentTool('document_edit', { documentId: 'inv', slot: 'css', find_text: '.top { margin-bottom: 20px; }', replace_text: 'x', expectedVersionId: 'v1' }, { ...CTX, ...ctx });
+    assert.match(out.error, /Could not find the find_text snippet in The stylesheet/);
+    assert.match(out.error, /- \.top \{ margin-bottom: 20px; \}/);
+    assert.match(out.error, /\+ \.top \{⏎  display: flex;⏎  margin-bottom: 14px;⏎\}/);
+    assert.ok(!store.calls.some((c) => c.op === 'update'));
+});
+
+test('a second edit in the same round, with a version that has moved on, lands on the newer text', async () => {
+    const ctx = cssDocument('.a { color: red; }\n.b { color: blue; }');
+    store.conflictOnce = true;
+    const out = await executeDocumentTool('document_edit', { documentId: 'inv', slot: 'css', find_text: '.b { color: blue; }', replace_text: '.b { color: green; }', expectedVersionId: 'v1' }, { ...CTX, ...ctx });
+    assert.ok(!out.error, out.error);
+    assert.strictEqual(store.calls.filter((c) => c.op === 'update').length, 2, 'refused once, stored on the retry');
+    assert.strictEqual(store.docs.get('inv').css, '.a { color: red; }\n.b { color: green; }');
+});
+
+test('a conflict that stays is reported, not retried for ever', async () => {
+    const ctx = cssDocument('.a { color: red; }');
+    store.conflict = true;
+    try {
+        const out = await executeDocumentTool('document_edit', { documentId: 'inv', slot: 'css', find_text: 'red', replace_text: 'blue', expectedVersionId: 'v1' }, { ...CTX, ...ctx });
+        assert.match(out.error, /changed/);
+        assert.strictEqual(store.calls.filter((c) => c.op === 'update').length, 2);
+    } finally { store.conflict = false; }
 });
 
 // ── Pages ────────────────────────────────────────────────────────────

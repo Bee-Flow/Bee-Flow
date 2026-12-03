@@ -54,4 +54,7 @@ export default {
     "search.item.notebook": "Notebook",
     "search.item.meeting": "Meeting",
     "search.item.file": "File",
+    "search.day_today": "Today",
+    "search.day_yesterday": "Yesterday",
+    "search.days_ago": "{count}d ago",
 };

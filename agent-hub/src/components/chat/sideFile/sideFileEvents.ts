@@ -1,0 +1,61 @@
+// How the chat's cards and chips reach the file panel beside the chat, and how the panel reaches the
+// composer, without props through every layer in between:
+//
+//   beeflow:open-file-side  { name, version?, local? }  a card's or an attachment chip's Open (a file still in
+//                                                the composer brings its own bytes, `local`); the chat shell
+//                                                claims it (preventDefault) and opens the panel
+//   beeflow:composer-focus  { typed }            "Ask about this", or typing while something is
+//                                                selected: the composer takes the cursor (and the key)
+//   the shown file                               which file the panel shows, so its card in the chat
+//                                                can shrink to "Open on the right"
+import { useSyncExternalStore } from 'react';
+import { OPEN_FILE_SIDE_EVENT } from '@/hooks/useChatEngine/sse/showFile';
+
+export { OPEN_FILE_SIDE_EVENT };
+export const COMPOSER_FOCUS_EVENT = 'beeflow:composer-focus';
+
+export interface OpenFileDetail {
+    name: string;
+    /** A version to show; absent: the latest, and follow new ones. */
+    version?: number | null;
+    /** The panel opens by itself because this version just arrived in the chat (its changes are outlined). */
+    arrived?: number;
+    /** A file still in the composer, not sent yet: its own bytes, shown until the sent copy is there. */
+    local?: Blob;
+    /** Opened for the person without a click of theirs (the AI's show_file): the focus stays where it is. */
+    quiet?: boolean;
+}
+
+/** Ask the chat shell to show a file beside the chat. True when something took it. */
+export function openFileBeside(detail: OpenFileDetail): boolean {
+    if (typeof window === 'undefined') return false;
+    const event = new CustomEvent<OpenFileDetail>(OPEN_FILE_SIDE_EVENT, { detail, cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+}
+
+/** Move the cursor to the composer, with what was typed in the panel, if anything. */
+export function focusComposer(typed = ''): void {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(new CustomEvent<{ typed: string }>(COMPOSER_FOCUS_EVENT, { detail: { typed } }));
+}
+
+let shownName: string | null = null;
+const listeners = new Set<() => void>();
+
+/** The panel says which file it shows (null when closed). */
+export function setShownFile(name: string | null): void {
+    if (shownName === name) return;
+    shownName = name;
+    for (const l of listeners) l();
+}
+
+const subscribe = (l: () => void) => {
+    listeners.add(l);
+    return () => { listeners.delete(l); };
+};
+
+/** The name of the file the panel shows, or null. */
+export function useShownFile(): string | null {
+    return useSyncExternalStore(subscribe, () => shownName, () => null);
+}

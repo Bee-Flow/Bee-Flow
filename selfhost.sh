@@ -27,6 +27,10 @@
 # Profiles — choose once, reused by every later run (saved as PROFILES= in
 # .env; an explicit PROFILES="…" on the command line wins and is re-saved):
 #   PROFILES="core guard" ./selfhost.sh
+# A fresh install (no .env yet) starts "core office": core plus the document
+# converter for Word, Excel and PowerPoint previews (an office process runs
+# only while a file converts). An existing install keeps its saved PROFILES;
+# add the converter to one with PROFILES="<saved profiles> office".
 #
 # Several stacks on one machine (e.g. one reachable from the internet, one
 # for the sensitive data on the LAN only), each with its own env file
@@ -122,7 +126,12 @@ PROFILES_EXPLICIT=false
 if [ "$PROFILES_EXPLICIT" = false ]; then
     PROFILES="$(env_get PROFILES)"
 fi
-PROFILES="${PROFILES:-core}"
+# The default set: a fresh install (no env file yet) also gets the document
+# converter; an install that has an env file but never saved PROFILES keeps
+# the core-only set it has always run.
+DEFAULT_PROFILES="core"
+[ -f "$ENV_FILE" ] || DEFAULT_PROFILES="core office"
+PROFILES="${PROFILES:-$DEFAULT_PROFILES}"
 
 # Docker socket opt-in: same precedence as PROFILES (command line wins, else
 # the DOCKER_SOCKET= saved in .env, else off).
@@ -150,7 +159,7 @@ SHARED_OVERRIDE="$SCRIPT_DIR/docker-compose.shared-sidecars.override.yml"
 # Every profile declared in docker-compose.from-registry.yml — keep in sync
 # when a profile is added there. Used where the whole install must be covered
 # no matter which subset was started (--stop / --down / --uninstall).
-ALL_PROFILES="core guard classify local-llm analytics"
+ALL_PROFILES="core guard classify local-llm analytics office"
 
 # ── Compose command (v2 plugin or legacy binary) ─────────────────
 compose() {
@@ -231,6 +240,29 @@ wire_classify() {
     log "Classifier: wired to $CLASSIFY_SERVICE_URL (classify profile is up)"
 }
 
+# ── Document converter wiring ────────────────────────────────────
+# Same reasoning as wire_guard: the compose file leaves OFFICE_RENDER_URL
+# empty, because a URL that only resolves under `--profile office` would turn
+# "no converter" (previews say so) into "converter unreachable" on every run
+# without it. Set here only when the profile is part of this run, and never
+# over a value the operator already set.
+wire_office() {
+    case " $PROFILES " in
+        *" office "*) ;;
+        *) return 0 ;;
+    esac
+    if [ -n "${OFFICE_RENDER_URL:-}" ]; then
+        log "Document converter: using OFFICE_RENDER_URL from the environment"
+        return 0
+    fi
+    if grep -qE '^[[:space:]]*OFFICE_RENDER_URL=[^[:space:]]' "$ENV_FILE" 2>/dev/null; then
+        log "Document converter: using OFFICE_RENDER_URL from $ENV_FILE"
+        return 0
+    fi
+    export OFFICE_RENDER_URL="http://office-render:8400"
+    log "Document converter: wired to $OFFICE_RENDER_URL (office profile is up)"
+}
+
 # Export KEY=VALUE as a default: only when the environment does not set it and
 # the env file has no non-empty KEY= line (compose: environment beats the file,
 # so exporting over an operator's value would silently win).
@@ -261,6 +293,7 @@ wire_shared_sidecars() {
     for s in $SHARED_SIDECARS; do
         case "$s" in
             guard|classify|local-llm) ;;
+            office) err "SHARED_SIDECARS: the document converter (office) cannot be shared between stacks: one converter would see every stack's documents. Run it in each stack instead (PROFILES=\"$PROFILES office\") and drop office from SHARED_SIDECARS." ;;
             *) err "SHARED_SIDECARS: unknown sidecar \"$s\" (guard, classify, local-llm)" ;;
         esac
         case " $PROFILES " in
@@ -575,6 +608,7 @@ install() {
     ensure_services_api_key
     wire_guard
     wire_classify
+    wire_office
     wire_shared_sidecars
     wire_bind_host
     log "Pulling images from ghcr.io/bee-flow (public, no login needed)…"
@@ -622,6 +656,7 @@ upgrade() {
     # an empty one in the recreated container.
     wire_guard
     wire_classify
+    wire_office
     wire_shared_sidecars
     wire_bind_host
 

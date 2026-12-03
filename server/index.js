@@ -520,10 +520,9 @@ app.use('/api/notebooks', requireModule('notebooks'), requireCapability('noteboo
 // beta gate: it replaces the ```quote``` block that every chat could render, so
 // gating it would withdraw a capability rather than add one. requireAuth on each
 // route is the whole gate, and every store read is owner-scoped in SQL.
-// (The prefix is /api/studio-documents, not /api/documents — that one is the
-// legacy mobile "Generated" PDF lister above, whose /list this router's /:id
-// would otherwise swallow.)
+// (Not /api/documents: that is the legacy mobile "Generated" PDF lister above, whose /list this /:id would swallow.)
 app.use('/api/studio-documents', require('./routes/studioDocuments'));
+app.use('/api/file-previews', require('./routes/filePreviews.mts').makeFilePreviewsRouter()); // the file panel beside the chat; requireAuth on each route
 // Webpages — compound beta (license 'webpages' AND the webpages beta). The
 // unified gate enforces both via the resolver's effective.beta set and honours
 // per-group grants.

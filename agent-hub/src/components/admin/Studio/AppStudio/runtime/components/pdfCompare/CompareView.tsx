@@ -3,7 +3,7 @@ import useTranslation from '@/hooks/useTranslation';
 import ComparePanes from './ComparePanes';
 import { useChanges, useElementWidth } from './hooks';
 import { clampPage, nextChange, pageCssWidth } from './pdfCompareMath';
-import type { PdfDocHandle } from './pdfTypes';
+import type { PdfDocHandle } from '@/components/shared/pdf/pdfTypes';
 import ThumbStrip from './ThumbStrip';
 import Toolbar, { type DownloadLink, type Mode } from './Toolbar';
 

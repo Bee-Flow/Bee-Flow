@@ -1,4 +1,4 @@
-import { render, screen, cleanup, within, act } from '@testing-library/react';
+import { render, screen, cleanup, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import DeckSlidesCard from './DeckSlidesCard';
@@ -74,19 +74,47 @@ describe('the slides of a deck in its card', () => {
         expect(screen.getByRole('button', { name: 'Next slide' })).toBeDisabled();
     });
 
-    it('a click on the slide opens it larger, where the arrows step on, and Escape closes it', async () => {
+    it('a click on the slide opens the deck the way Open does; the arrows only step', async () => {
         const user = userEvent.setup();
-        render(<DeckSlidesCard file={file} loadHtml={vi.fn().mockResolvedValue(slides(4))} />);
-        await user.tab();
-        await screen.findByText('1 / 4');
-        await user.click(screen.getByRole('button', { name: 'Show slide 1 larger' }));
-        const dialog = screen.getByRole('dialog');
-        expect(within(dialog).getByText('1 / 4')).toBeInTheDocument();
-        await user.keyboard('{ArrowRight}');
-        expect(within(dialog).getByText('2 / 4')).toBeInTheDocument();
-        await user.keyboard('{Escape}');
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-        expect(screen.getByText('2 / 4')).toBeInTheDocument();
+        const asked: unknown[] = [];
+        const claim = (e: Event) => { asked.push((e as CustomEvent).detail); e.preventDefault(); };
+        window.addEventListener('beeflow:open-document-side', claim);
+        try {
+            render(<DeckSlidesCard file={file} loadHtml={vi.fn().mockResolvedValue(slides(4))} />);
+            await user.tab();
+            await screen.findByText('1 / 4');
+            await user.click(screen.getByRole('button', { name: 'Next slide' }));
+            expect(screen.getByText('2 / 4')).toBeInTheDocument();
+            expect(asked).toEqual([]);
+            const preview = screen.getByTestId('deck-card-preview');
+            expect(preview).toHaveAccessibleName('Open History.pptx beside the chat');
+            expect(preview.className).toContain('cursor-pointer');
+            await user.click(preview);
+            expect(asked).toEqual([{ id: 'doc-1', href: '/app/studio/documents/doc-1' }]);
+            await user.click(screen.getByTestId('generated-file-open'));
+            expect(asked[1]).toEqual(asked[0]);
+        } finally {
+            window.removeEventListener('beeflow:open-document-side', claim);
+        }
+    });
+
+    it('a deck that is a version of a file line opens that version beside the chat, also with Enter on the slide', async () => {
+        const user = userEvent.setup();
+        const asked: unknown[] = [];
+        const claim = (e: Event) => { asked.push((e as CustomEvent).detail); e.preventDefault(); };
+        window.addEventListener('beeflow:open-file-side', claim);
+        try {
+            const version = { ...file, officeOf: { name: 'History.pptx', version: 3 } };
+            render(<DeckSlidesCard file={version} loadHtml={vi.fn().mockResolvedValue(slides(2))} />);
+            await user.tab();
+            await screen.findByText('1 / 2');
+            screen.getByTestId('deck-card-preview').focus();
+            await user.keyboard('{Enter}');
+            expect(asked).toEqual([{ name: 'History.pptx', version: 3 }]);
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        } finally {
+            window.removeEventListener('beeflow:open-file-side', claim);
+        }
     });
 
     it('a deck that cannot be read (gone, no access) is the plain card again, without an error', async () => {

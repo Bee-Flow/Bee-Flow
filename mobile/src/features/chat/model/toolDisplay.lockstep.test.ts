@@ -9,6 +9,7 @@ import ts from 'typescript';
 
 import { AGENT_HUB_SRC, loadWebFunctions, loadWebModule } from '@/shared/testing/webModule';
 
+import { recoveredSteps, stepFileOf } from './officeSteps';
 import { describeTool, detailOf, errorOf, formatDurationMs, TOOL_NAME_MAP, toolLabel, toolPayload, visibleTools } from './toolDisplay';
 import type { ToolActivity } from './types';
 
@@ -36,6 +37,7 @@ const web = loadWebModule<{
     describeChatTool: (e: unknown, ctx: unknown) => { title: string; detail: string; status: string; error: string | null; durationMs: number | null };
     detailPayload: (e: unknown, r: unknown) => { args: unknown; result: unknown };
     visibleToolHistory: (m: unknown) => unknown[];
+    stepFileOf: (e: unknown) => string | null;
 }>('components/chat/MessageItem/chatToolCallDisplay.ts', { getToolLabel: helpers.getToolLabel });
 const timeline = loadWebFunctions<{ formatDurationMs: (ms: unknown) => string | null }>(
     'components/chat/MessageItem/timelineParts.tsx',
@@ -50,10 +52,36 @@ const CALLS: ToolActivity[] = [
     { id: '5', name: 'calc', status: 'done', result: { ok: false, reason: 'div by zero' } },
     { id: '6', name: 'x', status: 'done', resultPreview: '{"error":"boom","x":1}' },
     { id: '7', name: 'sequentialthinking', status: 'done' },
+    // An engine's wording is never a member's: one plain line instead, live and from a cut-off stored preview.
+    { id: '8', name: 'gmail_send', status: 'done', result: { error: 'Operations 1 and 4 both change <w:color> of a run, to different values.' } },
+    { id: '9', name: 'x', status: 'done', resultPreview: '{"error":"Say which file: this conversation has \\"a.docx\\" and' },
+    { id: '10', name: 'x', status: 'done', resultPreview: '{"error":"Gmail is not connected. Connect it first","code":1}' },
+    // A file that was not there: its name in plain words, never the tool's English sentence.
+    { id: '11', name: 'x', status: 'done', result: { error: 'There is no file called "Offer.pdf" in this conversation.' } },
+    { id: '12', name: 'x', status: 'done', result: { error: 'File not found.' } },
+    { id: '13', name: 'web_fetch_page', status: 'done', result: { error: 'Page not found.' } },
+    // The tools that work on a file of the chat say in words what they did to which file.
+    { id: '14', name: 'office_edit', status: 'done', args: { file: { name: 'Book.xlsx' }, operations: [{ op: 'set_cells' }] } },
+    { id: '15', name: 'office_edit', status: 'running', args: { file: 'Brief.docx', operations: [{ op: 'set_style' }, { op: 'format_paragraph' }] } },
+    { id: '16', name: 'office_edit', status: 'done', args: { file: 'Deck.pptx', operations: [{ op: 'format_text' }, { op: 'add_picture', image: 'logo.png' }] } },
+    { id: '17', name: 'office_inspect', status: 'done', args: { file: 'Deck.pptx', view: 'outline' } },
+    { id: '18', name: 'view_file_pages', status: 'done', args: { file: 'Offerte.pdf', pages: '1-2' } },
+    { id: '19', name: 'view_file_pages', status: 'running', args: { file: 'Offerte.pdf', region: { page: 2 } } },
+    { id: '20', name: 'show_file', status: 'done', args: { file: { name: 'brief.docx' } } },
+    { id: '21', name: 'undo_file_change', status: 'done', args: { file: { name: 'Deck.pptx' } } },
+    { id: '22', name: 'undo_file_change', status: 'done', args: {}, result: { name: 'Deck.pptx' } },
+    { id: '23', name: 'extract_file_images', status: 'done', args: {} },
+    // A refusal that steered the assistant, and a PDF render that kept the delivered version: one calm line, no failure.
+    { id: '24', name: 'create_word_document', status: 'done', args: { title: 'Brief' }, result: { error: 'This is the person\'s own file "Brief.docx".', steer: 'own_file' } },
+    { id: '25', name: 'office_edit', status: 'done', args: { file: 'Deck.pptx' }, result: { error: 'The person selected s2/2.', stored: false, steer: 'selection' } },
+    { id: '26', name: 'create_document', status: 'done', args: { docType: 'quote' }, steered: 'existing_document', resultPreview: '{"error":"\\"Offerte.pdf\\" already has its document' },
+    { id: '27', name: 'document_download', status: 'done', args: { documentId: 'd1', format: 'pdf' }, result: { success: true, delivered: false, kept: { name: 'Offerte.pdf', version: 2 } } },
+    { id: '28', name: 'document_download', status: 'done', args: { format: 'pdf' }, resultPreview: '{"success":true,"delivered":false,"kept":{"name":"Offerte.pdf","version":3}' },
+    { id: '29', name: 'document_download', status: 'done', args: { format: 'pdf' }, result: { success: true, delivered: false, renderLimit: { used: 3, max: 3 } } },
 ];
 
 /** The same call as a web toolHistory row, with its full result beside it. */
-const webEntry = (c: ToolActivity) => ({ name: c.name, args: c.args, status: c.status, startTime: c.startTime, endTime: c.endTime, resultPreview: c.resultPreview });
+const webEntry = (c: ToolActivity) => ({ name: c.name, args: c.args, status: c.status, startTime: c.startTime, endTime: c.endTime, resultPreview: c.resultPreview, steered: c.steered });
 
 describe('the tool rows match the web', () => {
     it('labels every tool the same, mapped or not', () => {
@@ -78,6 +106,23 @@ describe('the tool rows match the web', () => {
         const theirs = web.detailPayload(webEntry(call), call.result ?? null);
         const mine = toolPayload(call);
         expect(mine.result === null).toBe(theirs.result == null);
+    });
+
+    it('counts a step the assistant recovered from the same way: the same tool, or a later step on the same file', () => {
+        const steps = loadWebModule<{ recoveredSteps: typeof recoveredSteps }>('components/chat/MessageItem/stepRecovery.ts');
+        const calls = [
+            { name: 'office_edit', args: { file: 'Deck.pptx' }, status: 'failed' },
+            { name: 'office_inspect', args: { file: 'deck.pptx' }, status: 'done' },
+            { name: 'serper_search', args: { query: 'x' }, status: 'failed' },
+            { name: 'show_file', args: { file: { name: 'Other.docx' } }, status: 'failed' },
+            { name: 'serper_search', args: { query: 'y' }, status: 'done' },
+        ];
+        const names = calls.map((c) => c.name);
+        const statuses = calls.map((c) => c.status);
+        const files = calls.map((c) => stepFileOf(c.args));
+        expect([...recoveredSteps(names, statuses, files)]).toEqual([...steps.recoveredSteps(names, statuses, files)]);
+        expect([...recoveredSteps(names, statuses, files)]).toEqual([0, 2]);
+        expect(calls.map((c) => stepFileOf(c.args))).toEqual(calls.map((c) => web.stepFileOf({ name: c.name, args: c.args })));
     });
 
     it('formats durations the same', () => {

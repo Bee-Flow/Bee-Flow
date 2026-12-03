@@ -18,17 +18,20 @@ export interface MenuTriggerLabel {
 interface MenuTriggerProps {
     trigger?: MenuTriggerLabel | null;
     open: boolean;
-    onToggle: () => void;
+    onToggle: (e?: React.MouseEvent<HTMLButtonElement>) => void;
+    /** The arrow keys on the trigger open the menu (composerMenuKeys.ts). */
+    onKeyDown?: (e: React.KeyboardEvent<HTMLButtonElement>) => void;
     name: string;
     testId: string;
 }
 
 /** The "+" button, or a labelled one ("Tools · 2", "Tools · Handbook"). */
-export function MenuTrigger({ trigger = null, open, onToggle, name, testId }: MenuTriggerProps) {
+export function MenuTrigger({ trigger = null, open, onToggle, onKeyDown, name, testId }: MenuTriggerProps) {
     return trigger ? (
         <button
             type="button"
             onClick={onToggle}
+            onKeyDown={onKeyDown}
             aria-haspopup="menu"
             aria-expanded={open}
             data-testid={`${testId}-button`}
@@ -42,6 +45,7 @@ export function MenuTrigger({ trigger = null, open, onToggle, name, testId }: Me
         <button
             type="button"
             onClick={onToggle}
+            onKeyDown={onKeyDown}
             aria-haspopup="menu"
             aria-expanded={open}
             aria-label={name}

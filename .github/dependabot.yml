@@ -496,6 +496,7 @@ updates:
       - /nextcloud-connector
       - /guard-service
       - /classify-service
+      - /office-render
     # No advisory feed covers a base image, so it
     # never gets a security-update PR and this entry is the only thing that
     # moves one. When image-scan.yml reports a HIGH or CRITICAL that a newer

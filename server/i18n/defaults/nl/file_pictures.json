@@ -1,0 +1,10 @@
+{
+  "translations": {
+    "file_pictures.pages_covered": "Pagina's aan de AI getoond, {count} gegevens afgedekt",
+    "file_pictures.pages_covered_one": "Pagina's aan de AI getoond, 1 gegeven afgedekt",
+    "file_pictures.pages_covered_line": "{filename}: pagina {pages} ging als afbeelding naar de AI, Privacy Shield dekte {count} gegevens af",
+    "file_pictures.pages_covered_tooltip": "Privacy Shield vond de persoonsgegevens op deze pagina's en dekte ze af voordat de AI ze zag.",
+    "file_pictures.pages_not_shown_line": "{count} pagina's zijn niet aan de AI getoond, omdat Privacy Shield ze niet kon controleren"
+  },
+  "sameAsEnglish": []
+}

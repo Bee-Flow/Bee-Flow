@@ -1,8 +1,8 @@
 {
   "_comment": "Highest number of requires per upward (or feature-to-feature) pair of units server/ may still carry; a pair not listed has budget 0. Lower it with `node server/layering.test.js --update` after removing edges; raising a pair is a deliberate edit that belongs in a commit message with a reason. The layers are in the header of server/layering.test.js.",
   "_note": "2026-11-14: eight pairs were raised, 15 requires in total (95 -> 110). This corrects the measurement and adds no debt: the scan did not read nodeRequire(...), the call a .mts file loads CommonJS with, so these requires existed unseen. No require was added. appStudio -> automation 1 -> 5, appStudio -> services 6 -> 9, auth -> core 2 -> 3, core -> integrations 0 -> 1, core -> services 0 -> 1, projects -> agents 0 -> 2, projects -> integrations 0 -> 2, stores -> core 17 -> 18. Each number is the measured count, without slack.",
-  "_generated": "2026-11-14",
-  "total": 110,
+  "_generated": "2026-12-03",
+  "total": 108,
   "pairs": {
     "appStudio -> automation": 5,
     "appStudio -> integrations": 1,
@@ -20,7 +20,6 @@
     "compliance -> jobs": 1,
     "core -> integrations": 1,
     "core -> services": 1,
-    "core -> testUtils": 1,
     "core/entitlements -> services": 1,
     "integrations -> automation": 2,
     "integrations -> services": 2,
@@ -39,7 +38,7 @@
     "stores -> appStudio": 7,
     "stores -> automation": 9,
     "stores -> compliance": 2,
-    "stores -> core": 18,
+    "stores -> core": 17,
     "stores -> migrations": 1,
     "stores -> services": 1,
     "stores -> workers": 1,

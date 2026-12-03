@@ -55,6 +55,7 @@ const IGNORED: Record<string, string> = {
     memory_used: 'Which memories shaped a reply: a disclosure under the message in the web chat; the phone shows none yet.',
     attachments_read: 'Which of the files sent with a message were read: the web marks its file chips; the phone shows none yet.',
     chat_sources: 'The state of the chat’s earlier files for an answer (“Based on”): the phone shows none yet.',
+    file_pictures: 'Pages of a file the AI saw as pictures, with the values covered: a trust row under the message in the web chat; the phone shows none yet.',
 };
 
 /** The family maps dispatch.ts imports from ./handlers/ AND merges into SSE_HANDLERS. */

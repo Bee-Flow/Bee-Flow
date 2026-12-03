@@ -48,17 +48,17 @@ test('the caller\'s own storage URL is embedded; a URL into another user\'s fold
     assert.deepEqual(read, ['users/u1/images/img_1.png']);
 });
 
-test('in a document body, img sources that are references are embedded and everything else stays as written', async () => {
+test('in a document body, an own storage URL becomes the picture; a reference (kept by the document store) and everything else stay as written', async () => {
     stub({ assets: { img_0123456789abcdef01234567: { userId: 'u1', storageKey: 'users/u1/images/a.png' } } });
     const html = '<p>Hi</p><img alt="bee" src="asset:img_0123456789abcdef01234567"><img src=\'/api/storage/file/users/u1/uploads/b.jpg\'><img src="https://example.com/x.png">';
     const out = await embedImageRefsInHtml(html, 'u1');
-    assert.equal(out.html, `<p>Hi</p><img alt="bee" src="${PNG}"><img src='${PNG}'><img src="https://example.com/x.png">`);
+    assert.equal(out.html, `<p>Hi</p><img alt="bee" src="asset:img_0123456789abcdef01234567"><img src='${PNG}'><img src="https://example.com/x.png">`);
     assert.deepEqual(out.problems, []);
 });
 
-test('a reference that cannot be used is reported and left out of the body', async () => {
+test('a storage URL that is not the caller\'s is reported and left out of the body', async () => {
     stub();
-    const out = await embedImageRefsInHtml('<img src="asset:img_ffffffffffffffffffffffff">', 'u1');
+    const out = await embedImageRefsInHtml('<img src="/api/storage/file/users/u2/images/a.png">', 'u1');
     assert.equal(out.html, '<img src="">');
     assert.equal(out.problems.length, 1);
 });

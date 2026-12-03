@@ -2,11 +2,16 @@
  * The tool families that build a document file in a chat: a deck (.pptx), a Word document (.docx) and an Excel
  * workbook (.xlsx). Registered by integrations/toolFamilies.js.
  *
+ * A build whose content is the person's own uploaded file of that kind is refused (they get their file changed with
+ * office_edit), and a built file becomes a file of the conversation like an upload (./builtFileGuard.mts).
+ *
  * Each file also has a copy in the person's Documents, except in an incognito chat, which stores nothing of itself.
  * The card the chat shows carries `builtVersion`, a fingerprint of that copy when the file was built, so its Download
  * knows whether the file is still what the document says (routes/studioDocuments/chatFile.mts).
  */
 import { createRequire } from 'node:module';
+import type { BuilderCtx } from './builtFileGuard.mts';
+import { steered } from '../core/tools/toolOutcome.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -40,7 +45,13 @@ function withVersion<T>(result: T, context: FileToolContext): Promise<T> {
 // the file lands where the user asked and the reply gets a webUrl. A
 // Nextcloud that is not connected answers with its own error, and the
 // deck is then built locally with that error alongside — never lost.
-export async function executeCreatePresentation(_toolName: string, toolArgs: ToolArgs, context: FileToolContext): Promise<unknown> {
+export async function executeCreatePresentation(toolName: string, toolArgs: ToolArgs, context: FileToolContext): Promise<unknown> {
+    const refused = await builtFiles().builderGuard(toolName, toolArgs, context as BuilderCtx);
+    if (refused) return steered(refused, 'own_file');
+    return builtFiles().registerBuiltFile(await createPresentation(toolArgs, context), toolName, context as BuilderCtx);
+}
+
+async function createPresentation(toolArgs: ToolArgs, context: FileToolContext): Promise<unknown> {
     const { userId, session } = context;
     const { executePresentationTool } = nodeRequire('./presentationTools') as { executePresentationTool: (args: ToolArgs, ctx: object) => Promise<Result> };
     const args = withoutLibraryCopy(toolArgs, context);
@@ -64,6 +75,12 @@ export async function executeCreatePresentation(_toolName: string, toolArgs: Too
 // scope guard): integrations/officeFileDelivery.js.
 export async function executeOfficeFile(toolName: string, toolArgs: ToolArgs, context: FileToolContext): Promise<unknown> {
     const { userId, session } = context;
+    const refused = await builtFiles().builderGuard(toolName, toolArgs, context as BuilderCtx);
+    if (refused) return steered(refused, 'own_file');
     const { executeOfficeFileTool } = nodeRequire('./officeFileDelivery') as { executeOfficeFileTool: (name: string, args: ToolArgs, ctx: object) => Promise<unknown> };
-    return await withVersion(await executeOfficeFileTool(toolName, toolArgs, { userId, session, orgId: documentOrgId(context), incognito: context.incognito === true }), context);
+    const made = await withVersion(await executeOfficeFileTool(toolName, toolArgs, { userId, session, orgId: documentOrgId(context), incognito: context.incognito === true }), context);
+    return builtFiles().registerBuiltFile(made, toolName, context as BuilderCtx);
 }
+
+/** The guard and the registration of built files (./builtFileGuard.mts): the person's own file is changed, a built one is a file of the chat. */
+const builtFiles = () => nodeRequire('./builtFileGuard.mts') as typeof import('./builtFileGuard.mts');

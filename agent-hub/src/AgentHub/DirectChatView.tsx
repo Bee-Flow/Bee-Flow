@@ -1,4 +1,4 @@
-import { Menu, X } from 'lucide-react';
+import { Menu } from 'lucide-react';
 import React, { Suspense, useMemo, useRef, useState } from 'react';
 import DocumentPickerPopover from './DocumentPickerPopover';
 import EmptyChatState from './EmptyChatState';
@@ -6,13 +6,15 @@ import DocumentAskHome from '@/pages/documents/DocumentAskHome';
 import NoSavedMessagesNotice from './NoSavedMessagesNotice';
 import { useLeaveOnUnmount } from './useIncognitoSession';
 import ChatHome, { type StarterChipId } from '../components/chat/home/ChatHomeConnected';
-import InputArea from '../components/chat/InputArea';
+import ConversationComposer, { HomeComposer } from './ConversationComposer';
 import JumpToLatest from '../components/chat/JumpToLatest';
 import MessageItem from '../components/chat/MessageItem';
 import ChatTitleHome, { type ChatHomeActions, type ChatHomeSource } from '../components/chat/ChatTitleHome';
 import ProjectContextPill from '../components/chat/ProjectContextPill';
 import SharedChatReadOnly, { isReadOnlySharedChat } from '../components/chat/SharedChatReadOnly';
-import { deriveChatSources, lostSourceNotices } from '../components/chat/sources/chatSources';
+import { lostSourceNotices } from '../components/chat/sources/chatSources';
+import { chatFileList } from '../components/chat/sources/chatFileList';
+import { ChatFilesContext } from '../components/chat/sources/chatFilesContext';
 import SourceLostNotice from '../components/chat/sources/SourceLostNotice';
 import SourcesDrawer from '../components/chat/sources/SourcesDrawer';
 import SourcesMenu from '../components/chat/sources/SourcesMenu';
@@ -40,6 +42,8 @@ import { PhoneSearchButton } from '../components/shell/phone/PhoneTopBar';
 import type { FeedbackAgent } from '../components/chat/MessageItem/useMessageActions';
 import type { ComposerHandle } from '../components/chat/InputArea/index.types';
 import { directChatAddRows } from './directChatAddRows';
+import type { SideFileState } from './useSideFileState';
+import keepComposerFocus from './keepComposerFocus';
 
 const WebpagePickerPopover = lazy(() => import('../components/webpages/WebpagePickerPopover'));
 
@@ -98,6 +102,8 @@ interface DirectChatViewProps {
     clearWebpageSelection: React.MouseEventHandler<HTMLButtonElement>;
     attachedWebpageSelection: PreviewSelection | null;
     setAttachedWebpageSelection: (value: null) => void;
+    /** The file beside the chat and what is selected in it (useSideFileState). */
+    sideFile?: SideFileState | null;
     retryMessage: (idx: number, tierKey?: string, options?: ResendOptions) => void;
     editAndRegenerate: ((idx: number, text: string, options?: ResendOptions) => void) | null;
     renderSidePanels: (mode: 'agent' | 'direct') => ReactNode;
@@ -127,7 +133,7 @@ const DirectChatView = ({
     activeSkillIds, handleToggleSkill, handleVoiceTurnComplete,
     directSessionSkills, directActivatedSessionSkillIds, directCompletedSessionSkillIds,
     currentDirectConversation, currentDirectConversationRow = null, directChatKbs, directChatKBIds, setDirectChatKBIds,
-    attachedWebpageSelection, clearWebpageSelection, setAttachedWebpageSelection,
+    attachedWebpageSelection, setAttachedWebpageSelection, sideFile = null,
     retryMessage, editAndRegenerate, renderSidePanels,
     activeProject = null, onOpenActiveProject, onLeaveActiveProject, onUseProject,
     // useChatSignals() from useAgentHubData: the chat-signals notice for the
@@ -146,18 +152,17 @@ const DirectChatView = ({
     const tiers = (incognito ? incognitoModelTiers(modelTiers) : modelTiers) as RetryModelTiers;
     // The page's handle on its composer: the starter chips and "Add again" reach the box through it.
     const composerRef = useRef<ComposerHandle>(null);
-    // The chat's sources (every file, with its state) and where one stopped being usable.
-    const sources = useMemo(() => deriveChatSources(messages, isLoading), [messages, isLoading]);
+    // The chat's files (one row per file with its versions, and the pictures) and where one stopped being usable.
+    const chatFiles = useMemo(() => chatFileList(messages, isLoading), [messages, isLoading]);
     const lostNotices = useMemo(() => lostSourceNotices(messages), [messages]);
     const [sourcesFocus, setSourcesFocus] = useState<{ open: boolean; name: string | null }>({ open: false, name: null });
     const openSources = (name?: string) => setSourcesFocus({ open: true, name: name ?? null });
-    // "Use a project": the project this private chat draws on is a source too, first in the bar.
+    // "Use a project": the project this private chat draws on is a source too, listed after the files.
     const [pickingProject, setPickingProject] = useState(false);
     const projectSource = useMemo(() => projectSourceOf(activeProject, t), [activeProject, t]);
-    const barSources = useMemo(() => (projectSource ? [projectSource, ...sources] : sources), [projectSource, sources]);
+    const otherSources = useMemo(() => (projectSource ? [projectSource] : []), [projectSource]);
     const openSource = (name?: string) => {
-        const hit = name ? barSources.find(source => source.name === name) : undefined;
-        if (hit && hit === projectSource && activeProject) onOpenActiveProject?.(activeProject);
+        if (name && projectSource && name === projectSource.name && activeProject) onOpenActiveProject?.(activeProject);
         else openSources(name);
     };
     const useProject = onUseProject && !incognito
@@ -191,7 +196,9 @@ const DirectChatView = ({
             ),
         } : null,
     });
-    const sendFromHome = (text: string, attachments: ChatAttachment[]) => { shouldForceScrollRef.current = true; sendMessage(text, attachments); };
+    // A file shown beside the chat from the composer is the sent copy once the message goes.
+    // The home's box gives way to the conversation's: the focus follows (keepComposerFocus).
+    const sendFromHome = (text: string, attachments: ChatAttachment[]) => { shouldForceScrollRef.current = true; sendMessage(text, attachments); sideFile?.sent(); keepComposerFocus(); };
     const onChip = (chip: StarterChipId) => {
         const composer = composerRef.current;
         if (!composer) return;
@@ -272,7 +279,7 @@ const DirectChatView = ({
                                     )}
                                 </div>
                                 <div className="flex shrink-0 items-center gap-2">
-                                    <SourcesMenu sources={barSources} onOpen={openSource} onAdd={incognito ? null : () => composerRef.current?.openFilePicker()} />
+                                    <SourcesMenu files={chatFiles} others={otherSources} onOpen={openSource} onAdd={incognito ? null : () => composerRef.current?.openFilePicker()} />
                                     {onIncognitoChange && (
                                         <IncognitoToggle on={incognito} onChange={onIncognitoChange} locked={conversationStarted} />
                                     )}
@@ -281,8 +288,9 @@ const DirectChatView = ({
                             </div>
                         )}
 
-                        {/* Split Panes: Chat + Workspace */}
-                        <div className="flex-1 flex overflow-hidden">
+                        {/* Split Panes: Chat + Workspace (the file panel lies over the chat when the row is narrow); both know the chat's files */}
+                        <ChatFilesContext.Provider value={chatFiles}>
+                        <div className="relative flex-1 flex overflow-hidden">
                             {/* Chat Pane */}
                             <div className={`flex-1 flex flex-col min-w-0 [&:not(:last-child)]:border-r [border-color:var(--border-subtle)]! ${incognito ? INCOGNITO_FRAME_CLASS : ''}`} data-incognito={incognito || undefined}>
                                 <div ref={messagesContainerRef} className={`flex-1 overflow-y-auto overflow-x-hidden ${isMobile ? 'p-2' : 'p-4'} custom-scrollbar`}>
@@ -293,7 +301,7 @@ const DirectChatView = ({
                                             {sidePanelDocumentId && !isMobile ? (
                                                 // "Ask Bee" on a page: the chat names the page beside it instead of the general home.
                                                 <DocumentAskHome documentId={sidePanelDocumentId} onAsk={(text) => sendFromHome(text, [])}>
-                                                    <InputArea {...composerProps} onSendMessage={sendFromHome} shieldApplies />
+                                                    <HomeComposer composerProps={composerProps} composerRef={composerRef} onSend={sendFromHome} sideFile={sideFile} />
                                                 </DocumentAskHome>
                                             ) : (
                                             <ChatHome
@@ -302,7 +310,7 @@ const DirectChatView = ({
                                                 disabledChips={incognito ? ['document', 'meeting', 'template'] : []}
                                                 disabledReason={t('chat_state.chip_off_incognito', 'Not in an incognito chat: files and templates have to be stored.')}
                                             >
-                                                <InputArea {...composerProps} onSendMessage={sendFromHome} shieldApplies />
+                                                <HomeComposer composerProps={composerProps} composerRef={composerRef} onSend={sendFromHome} sideFile={sideFile} />
                                             </ChatHome>
                                             )}
                                         </EmptyChatState>
@@ -344,38 +352,16 @@ const DirectChatView = ({
                                 {/* A viewer reading a colleague's shared chat cannot post into it. */}
                                 {messages.length > 0 && isReadOnlySharedChat(currentDirectConversation) && <SharedChatReadOnly />}
                                 {messages.length > 0 && !isReadOnlySharedChat(currentDirectConversation) && (
-                                    <div className="relative w-full flex flex-col shrink-0">
+                                    <div className="relative w-full flex flex-col shrink-0" data-chat-composer>
                                         <JumpToLatest containerRef={messagesContainerRef} endRef={messagesEndRef} />
-                                        {attachedWebpageSelection && sidePanelWebpageId && (
-                                            <div className="mx-4 mb-2 px-3 py-2 rounded-lg border flex items-start gap-2 [border-color:var(--border-subtle)] [background:var(--bg-secondary)]">
-                                                <div className="text-[11px] mt-0.5 text-[var(--accent-primary)]">↳</div>
-                                                <div className="flex-1 min-w-0">
-                                                    <div className="text-[11px] font-medium mb-0.5 text-[var(--text-secondary)]">
-                                                        {t('chat.direct_selection_from_page', 'Selection from page')}{attachedWebpageSelection.tagName ? ` · <${attachedWebpageSelection.tagName}>` : ''}
-                                                    </div>
-                                                    <div className="text-[12px] truncate text-[var(--text-primary)]">
-                                                        {attachedWebpageSelection.text.length > 140 ? attachedWebpageSelection.text.slice(0, 140) + '…' : attachedWebpageSelection.text}
-                                                    </div>
-                                                </div>
-                                                <button
-                                                    onClick={clearWebpageSelection}
-                                                    className="p-0.5 rounded hover:bg-[var(--bg-tertiary)]"
-                                                    title={t('webpages.chat.selection_remove', 'Remove selection')}
-                                                    aria-label={t('webpages.chat.selection_remove', 'Remove selection')}
-                                                >
-                                                    <X className="w-3.5 h-3.5 text-[var(--text-tertiary)]" />
-                                                </button>
-                                            </div>
-                                        )}
-                                        <InputArea
-                                            onSendMessage={(text: string, attachments: ChatAttachment[]) => {
-                                                shouldForceScrollRef.current = true;
-                                                sendMessage(text, attachments);
-                                                // Single-shot — the user implicitly cleared their pick
-                                                // by sending; next message starts fresh.
-                                                if (attachedWebpageSelection) setAttachedWebpageSelection(null);
-                                            }}
-                                            {...composerProps}
+                                        <ConversationComposer
+                                            composerProps={composerProps}
+                                            composerRef={composerRef}
+                                            onSend={(text: string, attachments: ChatAttachment[]) => { shouldForceScrollRef.current = true; sendMessage(text, attachments); }}
+                                            attachedWebpageSelection={attachedWebpageSelection}
+                                            sidePanelWebpageId={sidePanelWebpageId}
+                                            clearWebpageSelection={() => setAttachedWebpageSelection(null)}
+                                            sideFile={sideFile}
                                         />
                                     </div>
                                 )}
@@ -384,10 +370,12 @@ const DirectChatView = ({
                             {/* The side panels are workspaces stored with a conversation. */}
                             {!incognito && renderSidePanels('direct')}
                         </div>
+                        </ChatFilesContext.Provider>
                         <SourcesDrawer
                             open={sourcesFocus.open}
                             onClose={() => setSourcesFocus(f => ({ ...f, open: false }))}
-                            sources={sources}
+                            files={chatFiles}
+                            onAdd={incognito ? null : () => composerRef.current?.openFilePicker()}
                             focusName={sourcesFocus.name}
                         />
                         {pickingProject && onUseProject && <UseProjectDialog onPick={onUseProject} onClose={() => setPickingProject(false)} />}

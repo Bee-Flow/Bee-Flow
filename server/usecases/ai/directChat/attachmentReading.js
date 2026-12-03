@@ -169,6 +169,18 @@ async function handleExtractable(att, ctx) {
 }
 
 /**
+ * What a kept original is (an Office file or PDF), for office_inspect / office_edit.
+ * @param {StoredSidecar} att
+ */
+function keptOriginalFacts(att) {
+    /** @type {Record<string, string>} */
+    const out = {};
+    if (typeof att.format === 'string') out.format = att.format;
+    if (typeof att.packageHash === 'string') out.packageHash = att.packageHash;
+    return out;
+}
+
+/**
  * The fields of a sent-back sidecar this person may carry: storage keys under
  * their own prefix, a link to our own file route, the stored text and state.
  * @param {ChatAttachment & StoredSidecar} att
@@ -178,7 +190,7 @@ function ownStoredSidecar(att, userId) {
     const own = /** @param {unknown} k */ (k) => typeof k === 'string' && !!userId && k.startsWith(`users/${userId}/`);
     /** @type {Record<string, unknown> & { name: string }} */
     const sidecar = { name: att.name, type: att.type };
-    if (own(att.storageKey)) sidecar.storageKey = att.storageKey;
+    if (own(att.storageKey)) Object.assign(sidecar, { storageKey: att.storageKey, ...keptOriginalFacts(att) });
     if (typeof att.url === 'string' && att.url.startsWith('/api/storage/file/')) sidecar.url = att.url;
     if (own(att.extractionKey)) sidecar.extractionKey = att.extractionKey;
     if (typeof att.extractedText === 'string' && att.extractedText) sidecar.extractedText = att.extractedText;

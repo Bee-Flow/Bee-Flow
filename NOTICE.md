@@ -27,6 +27,7 @@ AGPL applies to the connector source as published in [nextcloud-connector/](next
 - The Bee Flow server (`server/`),
 - The Bee Flow frontend (`agent-hub/`),
 - The Python sidecar services (`guard-service/`, `classify-service/`),
+- The document converter sidecar (`office-render/`),
 - The components (`components/`).
 
 These components are licensed under the Sustainable Use License v1.0.

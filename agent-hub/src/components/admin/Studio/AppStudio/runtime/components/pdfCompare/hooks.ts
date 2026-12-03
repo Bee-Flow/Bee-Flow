@@ -2,8 +2,8 @@ import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { descriptorKey, fetchFileBlob, friendlyError, type FileEntry } from '../fileLoading';
 import { diffRegions, sameGeometry, type ChangeRegion } from './pdfCompareMath';
-import { isRenderCancelled, openPdf } from './pdfEngine';
-import type { PdfDocHandle } from './pdfTypes';
+import { isRenderCancelled } from '@/components/shared/pdf/pdfEngine';
+import type { PdfDocHandle } from '@/components/shared/pdf/pdfTypes';
 
 export interface BlobState { status: 'idle' | 'loading' | 'ready' | 'error'; blob: Blob | null; url: string | null; name: string; error: string | null }
 const IDLE: BlobState = { status: 'idle', blob: null, url: null, name: '', error: null };
@@ -33,33 +33,6 @@ export function useFileBlob(descriptor: FileEntry, live: boolean, appId: string 
     }, [request, appId]);
     if (!request) return IDLE;
     return result && result.request === request ? result.state : LOADING;
-}
-
-export interface DocState { status: 'idle' | 'loading' | 'ready' | 'error'; doc: PdfDocHandle | null; error: string | null }
-
-/** Open a PDF blob with pdf.js (lazy). An engine failure is a state, never a throw. */
-export function usePdfDocument(blob: Blob | null): DocState {
-    // The result is stored with the blob it belongs to; anything else is "loading".
-    const [result, setResult] = useState<{ blob: Blob; doc: PdfDocHandle | null; error: string | null } | null>(null);
-    useEffect(() => {
-        if (!blob) return undefined;
-        let alive = true;
-        let opened: PdfDocHandle | null = null;
-        (async () => {
-            try {
-                const doc = await openPdf(await blob.arrayBuffer());
-                if (!alive) { doc.destroy(); return; }
-                opened = doc;
-                setResult({ blob, doc, error: null });
-            } catch (err) {
-                if (alive) setResult({ blob, doc: null, error: err instanceof Error ? err.message : 'error' });
-            }
-        })();
-        return () => { alive = false; if (opened) opened.destroy(); };
-    }, [blob]);
-    if (!blob) return { status: 'idle', doc: null, error: null };
-    if (!result || result.blob !== blob) return { status: 'loading', doc: null, error: null };
-    return result.doc ? { status: 'ready', doc: result.doc, error: null } : { status: 'error', doc: null, error: result.error };
 }
 
 /** Width of an element, updated by ResizeObserver. 0 until measured. */

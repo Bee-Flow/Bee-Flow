@@ -11,11 +11,10 @@
  *
  * Two choices worth stating:
  *
- *  - Slides are ordered NUMERICALLY by their part name. A lexical sort puts
- *    slide10 before slide2; a deck read in that order summarises wrong.
- *    (`presentation.xml`'s sldIdLst is the authoritative order, but the part
- *    numbers follow it in every writer we have met, and reading the list
- *    adds a second rels hop for no observed gain.)
+ *  - Slides are read in the order of `presentation.xml`'s slide list
+ *    (sldIdLst, through the presentation's relationships): a slide moved in
+ *    PowerPoint keeps its part name. A deck without a readable list falls
+ *    back to the part numbers, sorted numerically (slide10 after slide2).
  *  - Every slide becomes a `## Slide N: <title>` section and the notes a
  *    labelled block under it, so a model asked to "summarise per slide" has
  *    the boundaries it needs and never quotes a speaker note as slide text.
@@ -41,8 +40,26 @@ function decodeXml(s) {
         .replace(/&amp;/g, '&');
 }
 
+/**
+ * `<a:br>…</a:br>` (a break that carries run properties) as `<a:br/>`, so the
+ * break is read like the self-closing one. Plain string search.
+ * @param {string} pXml
+ */
+function selfClosingBreaks(pXml) {
+    let out = '';
+    let at = 0;
+    for (let open = pXml.indexOf('<a:br>', at); open >= 0; open = pXml.indexOf('<a:br>', at)) {
+        const close = pXml.indexOf('</a:br>', open);
+        if (close < 0) break;
+        out += `${pXml.slice(at, open)}<a:br/>`;
+        at = close + '</a:br>'.length;
+    }
+    return out + pXml.slice(at);
+}
+
 /** The text of one paragraph: its runs joined, line breaks honoured. */
-function paragraphText(pXml) {
+function paragraphText(rawXml) {
+    const pXml = selfClosingBreaks(rawXml);
     const parts = [];
     const re = /<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>|<a:br\s*\/>|<a:tab\s*\/>/g;
     let m;
@@ -143,6 +160,30 @@ async function notesPartFor(zip, slideName, maxPartBytes) {
     return target.startsWith('ppt/') ? target : `ppt/slides/${target}`;
 }
 
+/**
+ * The slide parts in the order of presentation.xml's slide list, or null when
+ * the list cannot be read (the caller then sorts by part number). Every part
+ * named must exist; a slide list that names none is not used.
+ * @param {JSZip} zip
+ * @param {number} maxPartBytes
+ * @returns {Promise<string[] | null>}
+ */
+async function slideListOrder(zip, maxPartBytes) {
+    try {
+        const presentation = await readPart(zip, 'ppt/presentation.xml', maxPartBytes);
+        const rels = await readPart(zip, 'ppt/_rels/presentation.xml.rels', maxPartBytes);
+        if (!presentation || !rels) return null;
+        const { parseXml, childElements, firstChild, attributeValue } = require('./ooxml/xmlSpans.mts');
+        const { parseRelationships } = require('./ooxml/rels.mts');
+        const targets = new Map(parseRelationships(rels, 'ppt/presentation.xml').map((r) => [r.id, r.partName]));
+        const list = firstChild(parseXml(presentation, { partName: 'ppt/presentation.xml' }).root, 'sldIdLst');
+        const names = list ? childElements(list, 'sldId').map((el) => targets.get(attributeValue(el, 'r:id') || '')).filter((n) => !!n && !!zip.file(n)) : [];
+        return names.length ? names : null;
+    } catch {
+        return null;
+    }
+}
+
 /** True for a ZIP that carries a presentation part. */
 async function isPptxBuffer(buffer) {
     if (!Buffer.isBuffer(buffer) || buffer.length < 4 || buffer[0] !== 0x50 || buffer[1] !== 0x4b) return false;
@@ -160,11 +201,12 @@ async function isPptxBuffer(buffer) {
 async function extractPptxText(buffer, opts = {}) {
     const { maxSlides, maxPartBytes } = { ...DEFAULTS, ...opts };
     const zip = await JSZip.loadAsync(buffer);
-    const slideNames = Object.keys(zip.files)
+    const byNumber = Object.keys(zip.files)
         .map((n) => ({ n, m: /^ppt\/slides\/slide(\d+)\.xml$/.exec(n) }))
         .filter((x) => x.m)
         .sort((a, b) => Number(a.m[1]) - Number(b.m[1]))
         .map((x) => x.n);
+    const slideNames = (await slideListOrder(zip, maxPartBytes)) || byNumber;
 
     const sections = [];
     let notesCount = 0;

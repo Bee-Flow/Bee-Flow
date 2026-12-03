@@ -67,6 +67,16 @@ async function resolveHistory({ req, userId, conversationId, history }) {
 }
 
 /**
+ * A user message sent with a selection in the file panel reads back with its one-line stub
+ * ("[Selection: Deck.pptx v3, 2 items on slide 4]"), so a later "a bit bigger" still knows what "it" was.
+ * @param {HistoryMessage} msg
+ */
+function withSelectionStub(msg) {
+    const stub = /** @type {{ stub?: unknown } | undefined} */ (msg.fileSelection)?.stub;
+    return msg.role === 'user' && typeof stub === 'string' && stub && typeof msg.content === 'string' ? `${msg.content}\n${stub}` : msg.content;
+}
+
+/**
  * Append the history to `messages`, preserving the `attachments` sidecar so
  * the hydrator can rebuild multimodal content (images stay visible across
  * turns). Stripping sidecar fields here would make the AI "lose"
@@ -83,7 +93,7 @@ async function appendHistory(messages, resolvedHistory, userId, { filesOnDemand 
     for (const msg of resolvedHistory) {
         if (msg.role === 'user' || msg.role === 'assistant') {
             /** @type {HistoryMessage} */
-            const entry = { role: msg.role, content: msg.content };
+            const entry = { role: msg.role, content: withSelectionStub(msg) };
             if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {
                 entry.attachments = msg.attachments;
             }

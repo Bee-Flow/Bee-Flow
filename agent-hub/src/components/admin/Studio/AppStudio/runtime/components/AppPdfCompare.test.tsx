@@ -18,7 +18,7 @@ vi.mock('@/utils/helpers', () => ({
 }));
 
 const engine = vi.hoisted(() => ({ openPdf: vi.fn() }));
-vi.mock('./pdfCompare/pdfEngine', () => ({ openPdf: engine.openPdf, isRenderCancelled: () => false }));
+vi.mock('@/components/shared/pdf/pdfEngine', () => ({ openPdf: engine.openPdf, isRenderCancelled: () => false }));
 
 const W = 1600, H = 1131;
 function fakeDoc(numPages = 2) {

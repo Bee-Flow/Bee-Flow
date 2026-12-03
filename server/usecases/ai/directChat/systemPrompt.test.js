@@ -58,3 +58,25 @@ test('several small pictures come from one sheet that is cut up, one crop per sl
     assert.match(DEFAULT_SYSTEM_PROMPT, /make ONE sheet, not one image per picture, and never put the same picture on several slides/);
     assert.match(DEFAULT_SYSTEM_PROMPT, /cut each panel out with crop_image/);
 });
+
+test('a change to the person\'s own file keeps their file: a short pointer to the office tools; create_* only for new files', () => {
+    assert.match(DEFAULT_SYSTEM_PROMPT, /Change it in the file itself with `office_inspect` and `office_edit`; their descriptions say how, formatting and pictures included/);
+    assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /Never rebuild it with create_word_document/, 'the how lives in the tool descriptions, built per format');
+    assert.match(DEFAULT_SYSTEM_PROMPT, /The create_\* tools are for NEW files and for files Bee Flow built; a completely new look is a new file, made only on request/);
+    assert.match(DEFAULT_SYSTEM_PROMPT, /its `document_download` loses the workbook's formatting, so only when they ask for that copy/);
+    assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /rebuild the WHOLE workbook \(every sheet, every row\)/, 'an uploaded workbook is never rebuilt');
+});
+
+test('an uploaded workbook opens in the file panel; the analysis copy never opens by itself and is only for analysis', () => {
+    const at = DEFAULT_SYSTEM_PROMPT.indexOf('An UPLOADED workbook');
+    assert.ok(at > 0, 'the sentence is there');
+    const sentence = DEFAULT_SYSTEM_PROMPT.slice(at, DEFAULT_SYSTEM_PROMPT.indexOf('A NEW tab', at));
+    assert.match(sentence, /opens in the file panel and is changed with office_edit/);
+    assert.match(sentence, /it never opens by itself/);
+    assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /side panel/i, 'the stable prompt does not say an upload is imported into a side panel');
+    assert.ok(sentence.length < 450, `the sentence is ${sentence.length} characters`);
+});
+
+test('the tone is informal, as the app speaks: "je", never "u"', () => {
+    assert.ok(DEFAULT_SYSTEM_PROMPT.includes('Address the person informally, as the app does: in Dutch "je" and "jij", never "u".'));
+});

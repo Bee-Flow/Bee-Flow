@@ -68,7 +68,7 @@ router.use(require('../stores/lib/documentCrypto').withDocumentEncryptionSession
 
 const { requireAuth, requirePermission, hasPermission } = require('../auth/permissions');
 const documentStore = require('../stores/documentStore');
-const { composeDocument } = require('../services/documentCompose');
+const { composeDocument } = require('../services/documentCompose'), { withDocumentPictures } = require('../core/documents/pictures/inlinePictures.mts');
 const houseStyle = require('../core/documents/documentHouseStyle');
 const { prepareDocument, getContract } = require('../core/documents/documentContract');
 const { extractSection, insertSection } = require('../core/documents/documentSections');
@@ -209,7 +209,7 @@ async function previewHtmlFor(/** @type {import('express').Request} */ req, doc,
         });
         return out.html;
     }
-    return composeDocument(forCompose(doc), { mode: /** @type {'preview'|'print'} */ (mode), houseStyleCss: await houseStyleCssFor(req, doc) });
+    return composeDocument(forCompose(await withDocumentPictures(doc)), { mode: /** @type {'preview'|'print'} */ (mode), houseStyleCss: await houseStyleCssFor(req, doc) });
 }
 
 /**
@@ -524,7 +524,7 @@ router.post('/:id/validate', requireAuth, validate({ body: bodies.check }), asyn
         const values = req.body?.values || doc.settings.sampleValues || {};
         const sectionOverrides = req.body?.sectionOverrides || doc.settings.sectionOverrides || {};
         const fill = prepareDocument(doc,values,sectionOverrides);
-        const html = isDeckDocument(doc) ? await previewHtmlFor(req,doc,{ values, sectionOverrides }) : composeDocument({ ...doc, bodyHtml:fill.bodyHtml },{ mode:'print', houseStyleCss:await houseStyleCssFor(req,doc) });
+        const html = isDeckDocument(doc) ? await previewHtmlFor(req,doc,{ values, sectionOverrides }) : composeDocument(await withDocumentPictures({ ...doc, bodyHtml:fill.bodyHtml }),{ mode:'print', houseStyleCss:await houseStyleCssFor(req,doc) });
         res.json({ ...fill, html });
     } catch(e) { sendStoreError(res,e,'Failed to validate document'); }
 });
@@ -793,6 +793,7 @@ router.get('/:id/pdf', requireAuth, validate({ query: VersionQuery }), async (re
         res.set('Content-Type', out.contentType);
         res.set('Content-Disposition', `attachment; filename="${pdfFilename(doc.name)}"`);
         if (out.degraded) res.set('X-Document-Degraded', '1');
+        // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write -- a rendered PDF buffer sent as an attachment with its own Content-Type, not HTML built from the request
         res.send(out.buffer);
     } catch (err) {
         if (err && err.errorClass) {

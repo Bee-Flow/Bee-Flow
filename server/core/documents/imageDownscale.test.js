@@ -94,3 +94,13 @@ test('URL-source images are not touched', { skip: !sharp && 'sharp unavailable' 
     await downscaleClaudeMessages(messages);
     assert.deepStrictEqual(messages[0].content[0].source, { type: 'url', url: 'https://example.test/a.png' });
 });
+
+test('a picture a tool answered with (inside a tool_result) is shrunk and counted like any other', { skip: !sharp && 'sharp unavailable' }, async () => {
+    const png = await noisyPng(2400, 1200);
+    const messages = [{ role: 'user', content: [{ type: 'tool_result', tool_use_id: 'call_a', content: [{ type: 'text', text: '{"seen":"page 1"}' }, imageBlock(png)] }] }];
+    await downscaleClaudeMessages(messages);
+    const inner = /** @type {any} */ (messages[0].content[0]).content[1];
+    assert.strictEqual(inner.type, 'image');
+    const meta = await sharp(Buffer.from(inner.source.data, 'base64')).metadata();
+    assert.ok(Math.max(meta.width || 0, meta.height || 0) <= 2000, `within the dimension cap: ${meta.width}×${meta.height}`);
+});

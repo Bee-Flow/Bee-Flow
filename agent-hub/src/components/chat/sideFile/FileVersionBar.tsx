@@ -1,0 +1,148 @@
+// The top bar of the file panel: the file's name, ‹ Version N › (the label opens every version when the chat knows
+// more than one), Download and close; as a layer over the chat also "Back to the chat". The name is the panel's
+// heading: the focus goes there when a person opens the panel.
+// The person's upload is "Original"; the file a rebuilt file was made from is "Original: <its name>", one step
+// before the first version (fileVersions.ts). The name is the one the file goes by now.
+// The arrows never become `disabled`: a disabled control drops the focus, and the person stepping back to the
+// first version would land at the top of the page. At an end they say so (aria-disabled) and do nothing.
+import { ArrowLeft, ChevronLeft, ChevronRight, Download, X } from 'lucide-react';
+import type { ReactNode, Ref } from 'react';
+import useTranslation from '@/hooks/useTranslation';
+import { toast } from '@/components/shared/Toast';
+import { FOCUS_RING } from '@/ui/cx';
+import type { VersionStep } from './fileVersions';
+import PanelVersionLabel from '../sources/PanelVersionLabel';
+import { FileKindMark, fileKindOf } from '@/components/files/fileParts';
+
+interface FileVersionBarProps {
+    name: string;
+    /** The version numbers, oldest first. */
+    versions: number[];
+    shown: number | null;
+    onStep: (version: number) => void;
+    downloadUrl: string | null;
+    onClose: () => void;
+    /** False when there is nothing to show (no preview here): no arrows, only the version. */
+    stepping?: boolean;
+    /** What each version is (fileVersions.ts fileVersionsOf), oldest first; without it the bar shows numbers only. */
+    steps?: readonly VersionStep[];
+    /** The panel lies over the chat: a way back to it (the selection stays). */
+    onBack?: (() => void) | null;
+    headingRef?: Ref<HTMLHeadingElement>;
+    headingId?: string;
+    /** An older version's banner: drawn under the bar, reached with Tab right after the version arrows. */
+    banner?: ReactNode;
+}
+
+type T = ReturnType<typeof useTranslation>['t'];
+
+const iconButton = `p-1.5 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:cursor-default ${FOCUS_RING}`;
+
+function StepButton({ to, label, onStep, children, testId }: { to: number | undefined; label: string; onStep: (version: number) => void; children: React.ReactNode; testId?: string }) {
+    const off = to === undefined;
+    return (
+        <button type="button" className={iconButton} aria-disabled={off || undefined} onClick={() => { if (!off) onStep(to); }} aria-label={label} title={label} data-testid={testId}>
+            {children}
+        </button>
+    );
+}
+
+/** "Original" or "Original: Offer.pdf" for the person's upload or a rebuilt file's source; null for any other version. */
+function originLabel(step: VersionStep | null | undefined, t: T): string | null {
+    if (step?.origin === 'source') return t('chat_file_versions.original_of', 'Original: {name}', { name: step.name });
+    if (step?.origin === 'upload') return t('chat_file_versions.original', 'Original');
+    return null;
+}
+
+/** The banner's words for an older version: the original by its name, any other version by its number. */
+export function olderVersionText(step: VersionStep | null | undefined, version: number, t: T): string {
+    if (step?.origin === 'source') return t('chat_file_versions.source_banner', 'You are looking at the original this file was made from. It is another file, so it cannot be restored here.');
+    if (step?.origin === 'upload') return t('chat_file_versions.original_banner', 'You are looking at the original.');
+    return t('chat_file_viewer.older_banner', 'You are looking at version {version}.', { version });
+}
+
+function versionLabel(versions: number[], shown: number | null, step: VersionStep | undefined, t: T): string | null {
+    if (shown === null) return null;
+    const origin = originLabel(step, t);
+    if (origin) return origin;
+    const latest = versions.length > 0 && versions.indexOf(shown) === versions.length - 1;
+    return latest
+        ? t('chat_file_viewer.version', 'Version {version}', { version: shown })
+        : t('chat_file_viewer.version_of', 'Version {version} of {count}', { version: shown, count: versions[versions.length - 1] });
+}
+
+/** What Download says and what confirms a download: the version on screen, or the original by that word. */
+function downloadWords(name: string, shown: number | null, step: VersionStep | undefined, t: T) {
+    if (shown === null) return { download: t('chat_file_viewer.download', 'Download'), downloading: t('chat_file_panel.downloading', 'Downloading {name}', { name }) };
+    if (step?.origin) {
+        return {
+            download: t('chat_file_panel.download_original', 'Download the original'),
+            downloading: t('chat_file_panel.downloading_original', 'Downloading the original: {name}', { name }),
+        };
+    }
+    return {
+        download: t('chat_file_panel.download_version', 'Download version {version}', { version: shown }),
+        downloading: t('chat_file_panel.downloading_version', 'Downloading version {version} of {name}', { version: shown, name }),
+    };
+}
+
+/** The bar's words: where the shown version sits, its label, the title, and the download's name and words. */
+function useBarWords(p: FileVersionBarProps) {
+    const { versions, shown, steps } = p;
+    const { t } = useTranslation();
+    const at = shown === null ? -1 : versions.indexOf(shown);
+    const latest = versions.length > 0 && at === versions.length - 1;
+    const step = shown === null ? undefined : steps?.find((s) => s.version === shown);
+    // The name the file goes by now (a copy saved under another name continues its line), and the shown version's own for its download.
+    const title = steps?.length ? (steps[steps.length - 1] as VersionStep).name : p.name;
+    const fileName = step?.name ?? title;
+    return { t, at, latest, title, fileName, label: versionLabel(versions, shown, step, t), ...downloadWords(fileName, shown, step, t) };
+}
+
+export default function FileVersionBar(p: FileVersionBarProps) {
+    const { versions, onStep, downloadUrl, onClose, stepping = true, onBack = null, headingRef, headingId, banner = null } = p;
+    const { t, at, latest, title, fileName, label, download: downloadLabel, downloading } = useBarWords(p);
+    const downloaded = () => toast.info(downloading);
+    return (
+        // An older version's banner wraps to its own line under the bar (order-last, full width) but sits after the
+        // version arrows in the page, so Tab reaches its Restore right after them.
+        <div className={`flex min-h-12 shrink-0 flex-wrap items-center gap-x-2 px-4 pt-1.5 ${banner ? '' : 'border-b border-[var(--border-subtle)] pb-1.5'}`} data-testid="file-panel-bar">
+            {onBack && (
+                <button type="button" onClick={onBack} data-testid="file-panel-back"
+                    className={`-ml-2 flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] ${FOCUS_RING}`}>
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    {t('chat_file_panel.back_to_chat', 'Back to the chat')}
+                </button>
+            )}
+            <FileKindMark kind={fileKindOf(title)} small />
+            <h2 ref={headingRef} id={headingId} tabIndex={-1} title={title}
+                className={`min-w-0 flex-1 break-words text-sm font-semibold leading-snug line-clamp-2 rounded-sm ${FOCUS_RING}`}>{title}</h2>
+            {label && (
+                <div className="flex shrink-0 items-center gap-1.5 text-[13px] text-[var(--text-secondary)]">
+                    {stepping && (
+                        <StepButton to={at > 0 ? versions[at - 1] : undefined} label={t('chat_file_viewer.previous_version', 'Previous version')} onStep={onStep} testId="file-panel-previous">
+                            <ChevronLeft className="h-4 w-4" />
+                        </StepButton>
+                    )}
+                    <PanelVersionLabel name={p.name} label={label} shown={p.shown} onStep={onStep} />
+                    {stepping && (
+                        <StepButton to={at >= 0 && !latest ? versions[at + 1] : undefined} label={t('chat_file_viewer.next_version', 'Next version')} onStep={onStep}>
+                            <ChevronRight className="h-4 w-4" />
+                        </StepButton>
+                    )}
+                </div>
+            )}
+            {banner && <div className="order-last -mx-4 mt-1.5 basis-[calc(100%+2rem)]">{banner}</div>}
+            {downloadUrl && (
+                <a href={downloadUrl} download={fileName} className={`shrink-0 ${iconButton}`} onClick={downloaded}
+                    aria-label={downloadLabel} title={downloadLabel} data-testid="file-panel-download">
+                    <Download className="h-4 w-4" />
+                </a>
+            )}
+            <button type="button" className={`shrink-0 ${iconButton}`} onClick={onClose}
+                aria-label={t('chat_file_viewer.close', 'Close')} title={t('chat_file_viewer.close', 'Close')}>
+                <X className="h-4 w-4" />
+            </button>
+        </div>
+    );
+}

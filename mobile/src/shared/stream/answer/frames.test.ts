@@ -45,7 +45,7 @@ describe('citations and media', () => {
         expect(turn.sources.map((s) => s.title)).toEqual(['A', 'B']);
     });
 
-    it('keeps audio, video, a built file and a map, and drops the ones with nothing to open', () => {
+    it('keeps audio, video, a built file and a map, and drops the ones with nothing to open and a file only shown beside the chat', () => {
         const turn = fold([
             ['audio', { url: '/api/storage/a.mp3', source: 'elevenlabs_tts' }],
             ['audio', {}],
@@ -53,12 +53,24 @@ describe('citations and media', () => {
             ['video', { url: '/api/storage/v.mp4' }],
             ['file', { url: '/api/files/deck.pptx', name: 'Deck.pptx', kind: 'presentation', slideCount: 12 }],
             ['file', { name: 'nothing to open' }],
+            ['file', { url: '/api/files/old.pptx', name: 'Old.pptx', source: 'show_file' }],
             ['map_embed', { embedUrl: 'https://maps', title: 'Utrecht', mapsLink: 'https://maps.google.com/?q=Utrecht' }],
         ]);
         expect(turn.audio).toEqual([{ url: '/api/storage/a.mp3', mimeType: 'audio/mpeg', source: 'elevenlabs_tts' }]);
         expect(turn.video).toEqual([{ url: '/api/storage/v.mp4', mimeType: 'video/mp4' }]);
         expect(turn.files).toEqual([expect.objectContaining({ name: 'Deck.pptx', slideCount: 12 })]);
         expect(turn.maps).toEqual([{ embedUrl: 'https://maps', title: 'Utrecht', mapsLink: 'https://maps.google.com/?q=Utrecht' }]);
+    });
+});
+
+describe('file cards that replace another', () => {
+    it('a change taken back drops its card, and the version before is not drawn twice', () => {
+        const turn = fold([
+            ['file', { url: '/api/storage/file/users/u/v2.docx', name: 'Brief.docx', source: 'office_edit' }],
+            ['file', { url: '/api/storage/file/users/u/v3.docx', name: 'Brief.docx', source: 'office_edit' }],
+            ['file', { url: '/api/storage/file/users/u/v2.docx', name: 'Brief.docx', source: 'office_edit', replaces: '/api/storage/file/users/u/v3.docx' }],
+        ]);
+        expect(turn.files.map((f) => f.url)).toEqual(['/api/storage/file/users/u/v2.docx']);
     });
 });
 

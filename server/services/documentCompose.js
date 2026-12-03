@@ -81,10 +81,39 @@ h1, h2, h3, h4, h5, h6 { break-after: avoid-page; page-break-after: avoid; margi
 p { margin: 0 0 .7em; }
 /* Room under a table, so a line after it (a total) does not stick to its last row. */
 table { border-collapse: collapse; width: 100%; margin: 0 0 .9em; }
-/* Repeat the header row when a table of invoice lines runs over a page. */
+/* Repeat the header row when a table of invoice lines runs over a page. A footer row holds the totals and
+ * is printed once, under the last row: a table that wants its footer on every page says class="repeat-foot". */
 thead { display: table-header-group; }
-tfoot { display: table-footer-group; }
+tfoot { display: table-row-group; }
+table.repeat-foot tfoot { display: table-footer-group; }
 tr, img, figure, blockquote { break-inside: avoid; page-break-inside: avoid; }
+/* One piece that reads as a whole is not split over two pages (a signature block, a totals box, doc-keep), and
+ * what stands right before a signature block goes with it, so it never sits alone on a page. */
+.doc-keep, .doc-signature, .signature, .signature-block, .sign, .sign-block, .doc-sign, .doc-acceptance, .doc-totals, .totals { break-inside: avoid; page-break-inside: avoid; }
+:has(+ :is(.doc-signature, .signature, .signature-block, .sign, .sign-block, .doc-sign, .doc-acceptance)) { break-after: avoid; page-break-after: avoid; }
+/* Signature fields in a signature block: class="sign-row" holds one class="sign-field" per signer. Each field leaves
+ * room to sign, draws the line, and has under the line what the field holds (a name and role, or the label of the
+ * field), as on a paper form. */
+.sign-row { display: flex; gap: 12mm; align-items: flex-start; margin: 0 0 .9em; }
+.sign-field { flex: 1 1 0; min-width: 0; padding-top: 14mm; }
+.sign-field::before { content: ""; display: block; border-top: 1px solid currentColor; margin-bottom: 1.5mm; }
+.sign-field > * { margin: 0; }
+/* A footer element (<footer> or class="doc-footer") is lifted into the footer of every page when the PDF is made
+ * (core/documents/render/pageFooter.mts, "Page <span class="pageNumber"></span>" is filled in); here it stays
+ * where the text puts it. class="doc-footer-flow" keeps it in the flow in the PDF too. */
+/* A header that must repeat is class="doc-header-repeat" (every page) or class="doc-header-rest" (from page 2 on, a
+ * small running line while page 1 has its own letterhead): it is lifted into the header of every page the same way
+ * (core/documents/render/pageHeader.mts). A plain <header> or class="doc-header" is a letterhead and stays where the
+ * text puts it, on page 1. */
+/* Label and value pairs (number, date, valid until): class="doc-meta" on a <dl> or on a two-column table. The label
+ * sits right next to its value, the pairs stay together, and the block is only as wide as its text, so it fits
+ * beside a title (a flex row with justify-content: space-between puts it at the right). */
+dl.doc-meta { display: grid; grid-template-columns: max-content max-content; gap: .15em 3mm; width: fit-content; margin: 0 0 .9em; break-inside: avoid; page-break-inside: avoid; }
+dl.doc-meta dt { margin: 0; font-weight: 400; color: var(--doc-muted); }
+dl.doc-meta dd { margin: 0; }
+table.doc-meta { width: auto; flex: 0 0 auto; margin: 0 0 .9em; break-inside: avoid; page-break-inside: avoid; }
+table.doc-meta th { text-align: left; font-weight: 400; color: var(--doc-muted); padding: 0 3mm 0 0; white-space: nowrap; }
+table.doc-meta td { padding: 0; text-align: left; }
 img { max-width: 100%; height: auto; }
 a { color: inherit; text-decoration: none; }
 /* A long IBAN or order reference must wrap rather than run off the sheet. */
