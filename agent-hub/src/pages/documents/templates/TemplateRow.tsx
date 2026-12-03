@@ -1,5 +1,5 @@
-// One template as a calm row: the glyph of what it makes, its name, one line of what it is for, who may use it and
-// when it changed; "Use" and, where there is something to do with it, the menu. One wrapper per kind of template
+// One template as a calm row: the coloured glyph of what it makes, its name, and one quiet line: what it is for, who
+// may use it and when it changed; "Use" and, where there is something to do with it, the menu. One wrapper per kind of template
 // says what goes in the row (a library template, one of the person's Word templates, a built-in one).
 
 import { Download, PencilLine, SquareArrowOutUpRight, Trash2 } from 'lucide-react';
@@ -10,7 +10,7 @@ import useRelativeTime from '@/hooks/useRelativeTime';
 import useTranslation from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
 import { Checkbox } from '@/ui/fields';
-import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { cx, TEXT_MD, TEXT_XS } from '@/ui/cx';
 import { Menu, type MenuItem } from '@/ui/Menu';
 import type { Starter } from '../documentQueries';
 import { useDocTypeLabel } from '../library/labels';
@@ -33,6 +33,8 @@ interface RowProps {
     select?: { checked: boolean; any: boolean; onChange: (checked: boolean) => void; label: string };
 }
 
+const join = (...parts: Array<string | null | undefined | false>) => parts.filter(Boolean).join(' · ');
+
 function TemplateRow({ item, purpose, meta, query, busy = false, onUse, menu, select }: RowProps) {
     const { t } = useTranslation();
     return (
@@ -46,13 +48,12 @@ function TemplateRow({ item, purpose, meta, query, busy = false, onUse, menu, se
                     <Checkbox checked={select.checked} aria-label={select.label} onChange={(e) => select.onChange(e.target.checked)} />
                 </span>
             )}
-            <FileKindMark kind={GLYPH[item.output]} />
+            <FileKindMark kind={GLYPH[item.output]} inked />
             <div className="min-w-0 flex-1">
                 <p className={cx('m-0 truncate font-medium text-[var(--ui-text)] max-sm:line-clamp-2 max-sm:whitespace-normal', TEXT_MD)} title={item.name}>
                     <NameMatch name={item.name} query={query} />
                 </p>
-                {purpose && <p className={cx('m-0 truncate text-[var(--ui-text-muted)] max-sm:whitespace-normal', TEXT_SM)} title={purpose}>{purpose}</p>}
-                {meta && <p className={cx('m-0 truncate text-[var(--ui-text-muted)] max-sm:whitespace-normal', TEXT_XS)}>{meta}</p>}
+                <p className={cx('m-0 truncate text-[var(--ui-text-muted)]', TEXT_XS)} title={join(purpose, meta)}>{join(purpose, meta)}</p>
             </div>
             <Button size="sm" onClick={onUse} disabled={busy} aria-label={t('documents_templates.use_label', 'Use {name}', { name: item.name })} data-testid={`template-use-${item.id}`} {...rowTarget}>
                 {t('documents_templates.use', 'Use')}
@@ -63,8 +64,6 @@ function TemplateRow({ item, purpose, meta, query, busy = false, onUse, menu, se
         </li>
     );
 }
-
-const join = (...parts: Array<string | null | undefined | false>) => parts.filter(Boolean).join(' · ');
 
 function useFieldsText() {
     const { t } = useTranslation();

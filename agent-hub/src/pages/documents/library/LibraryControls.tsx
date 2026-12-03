@@ -15,7 +15,6 @@ import { Button } from '@/ui/Button';
 import { Drawer } from '@/ui/Drawer';
 import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
 import { FIELD, SearchField, Select } from '@/ui/fields';
-import { FilterChip } from '@/ui/FilterChip';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import scopedStorage from '@/utils/scopedStorage';
 import type { Folder } from '../documentQueries';
@@ -189,8 +188,9 @@ function TemplateKindChips({ f }: { f: ToolbarFilters }) {
     // Another kind is another list: the folder and category of the one do not carry over.
     const choose = (kind: 'template' | 'section') => { f.setCategory(''); f.setPlace({ kind, folderId: undefined }); };
     return (
-        <div role="group" aria-label={t('doc_library.template_kind', 'Templates or text blocks')} className="flex min-w-0 flex-1 items-center gap-1" data-testid="documents-template-kinds">
-            {kinds.map(({ kind, label }) => <FilterChip key={kind} label={label} selected={f.kind === kind} onChange={() => choose(kind)} />)}
+        <div className="flex min-w-0 flex-1 items-center" data-testid="documents-template-kinds">
+            <SegmentedControl label={t('doc_library.template_kind', 'Templates or text blocks')} value={f.kind === 'section' ? 'section' : 'template'}
+                options={kinds.map(({ kind, label }) => ({ id: kind, label }))} onChange={choose} />
         </div>
     );
 }
@@ -259,7 +259,7 @@ export function LibraryToolbar({ f, tab, notebooks, spreadsheets, folders, categ
     return (
         <div className="@container w-full min-w-0"><div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap" data-testid="documents-toolbar">
             <SearchField value={f.query} onChange={f.setQuery} label={t('find.filter.documents', 'Filter documents')}
-                placeholder={t('doc_redesign.filter.placeholder', 'Filter by title…')} wrapperClassName="w-full min-w-0 sm:w-[200px] sm:flex-none" />
+                placeholder={t('doc_redesign.filter.placeholder', 'Filter by title…')} wrapperClassName="w-full min-w-0 sm:min-w-[240px] sm:flex-[0_1_420px]" />
             {tab === 'documents' ? (
                 <>
                     <TypeChips f={f} notebooks={notebooks} spreadsheets={spreadsheets} />

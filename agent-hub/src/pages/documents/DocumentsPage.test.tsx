@@ -79,7 +79,7 @@ const templatesTab = (u: ReturnType<typeof userEvent.setup>) => u.click(screen.g
 /** Text blocks are a kind of the Templates tab: its chip. */
 const textBlocks = async (u: ReturnType<typeof userEvent.setup>) => {
     await templatesTab(u);
-    await u.click(within(screen.getByRole('group', { name: 'Templates or text blocks' })).getByRole('button', { name: 'Text blocks' }));
+    await u.click(within(screen.getByRole('radiogroup', { name: 'Templates or text blocks' })).getByRole('radio', { name: 'Text blocks' }));
 };
 
 describe('DocumentsPage: workspace and Studio management', () => {

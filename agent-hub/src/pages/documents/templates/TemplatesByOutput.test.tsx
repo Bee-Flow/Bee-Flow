@@ -172,7 +172,7 @@ describe('the Templates tab by output', () => {
         expect(help).toHaveTextContent('{{client}}');
         expect(help).toHaveTextContent('{{#lines}}');
         expect(help).toHaveTextContent('{{^discount}}');
-        await u.click(screen.getByRole('button', { name: 'Close' }));
+        await u.click(screen.getAllByRole('button', { name: 'Close' }).find((b) => !dialog.closest('[role="dialog"]')?.contains(b)) as HTMLElement);
         await u.click(within(dialog).getByTestId('new-template-pptx'));
         await waitFor(() => expect(list.onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 'new-1' })));
         expect(calls.find((c) => c.method === 'POST' && c.url.endsWith('/api/studio-documents'))?.body).toMatchObject({ kind: 'template', docType: 'presentation' });
@@ -207,7 +207,7 @@ describe('the Templates tab by output', () => {
         renderTab(listProps({ rows: [...many, ROWS[1]] }));
         const u = userEvent.setup();
         await screen.findByTestId('template-row-word:w1');
-        await u.click(within(screen.getByRole('group', { name: 'Show templates that make' })).getByRole('button', { name: 'Makes a PowerPoint' }));
+        await u.click(within(screen.getByRole('radiogroup', { name: 'Show templates that make' })).getByRole('radio', { name: 'Makes a PowerPoint' }));
         expect(screen.queryByRole('region', { name: 'Makes a PDF' })).toBeNull();
         expect(screen.getByTestId('template-row-deck')).toBeInTheDocument();
     });
@@ -221,6 +221,24 @@ describe('the Templates tab by output', () => {
         expect(await screen.findByTestId('template-row-word:w1')).toBeInTheDocument();
         expect(screen.queryByTestId('template-row-builtin:invoice')).toBeNull();
         expect(screen.queryByRole('region', { name: 'Makes a PowerPoint' })).toBeNull();
+    });
+
+    it('every row has the coloured glyph of what it makes and one quiet line under its name, so rows are of one height', async () => {
+        renderTab();
+        const quote = await screen.findByTestId('template-row-quote');
+        const invoice = await screen.findByTestId('template-row-builtin:invoice');
+        expect(quote.querySelector('[data-file-kind="pdf"]')?.className).not.toContain('text-[var(--text-secondary)]');
+        for (const row of [quote, invoice]) expect(row.querySelectorAll('p')).toHaveLength(2);
+        expect(quote).toHaveTextContent('Quote · ');
+    });
+
+    it('"New template" can be closed with its own close button', async () => {
+        renderTab();
+        await screen.findByTestId('template-row-quote');
+        act(() => openNewTemplate());
+        const dialog = await screen.findByRole('dialog', { name: 'New template' });
+        await userEvent.setup().click(within(dialog).getByRole('button', { name: 'Close' }));
+        await waitFor(() => expect(screen.queryByTestId('new-template-dialog')).toBeNull());
     });
 
     it('rows wrap the name on a phone and are tall enough to touch', async () => {

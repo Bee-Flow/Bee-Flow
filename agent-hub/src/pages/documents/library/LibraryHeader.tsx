@@ -26,7 +26,8 @@ export default function LibraryHeader({ p, tab, onHouseStyle, onNew, onImport, o
         <PageHeader title={t('documents.title', 'Documents')}
             primary={newMenu ?? (
                 <Button variant="primary" size="sm" icon={Plus} onClick={onNew} data-testid="documents-new">
-                    {p.f.kind === 'template' ? t('doc_redesign.templates.new', 'New template') : p.f.kind === 'section' ? t('doc_redesign.gallery.new_text_block', 'New text block') : t('documents.new_button', 'New document')}
+                    {/* On a phone the icon alone, so the page's title keeps its room; the words stay its name. */}
+                    <span className="max-sm:sr-only">{p.f.kind === 'template' ? t('doc_redesign.templates.new', 'New template') : p.f.kind === 'section' ? t('doc_redesign.gallery.new_text_block', 'New text block') : t('documents.new_button', 'New document')}</span>
                 </Button>
             )}
             more={<Menu items={more} />} />

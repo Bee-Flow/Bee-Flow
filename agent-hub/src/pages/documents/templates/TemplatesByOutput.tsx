@@ -16,7 +16,8 @@ import { useRowKeys } from '@/components/files/rowKeys';
 import useTranslation from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
 import { cx, TEXT_SM } from '@/ui/cx';
-import { FilterChip } from '@/ui/FilterChip';
+import { onRovingKeyDown } from '@/ui/rovingFocus';
+import { chipClass } from '../overview/OverviewToolbar';
 import { Skeleton } from '@/ui/Skeleton';
 import TemplatesView, { type TemplatesViewProps } from '../library/TemplatesView';
 import NewTemplateDialog from './NewTemplateDialog';
@@ -37,12 +38,20 @@ export function openNewTemplate(): void {
     window.dispatchEvent(new Event(NEW_TEMPLATE_EVENT));
 }
 
+/** One row of chips, as the Documents tab's type chips: All, then each output; one Tab stop, the arrow keys between them. */
 function OutputChips({ g }: { g: Groups }) {
     const { t } = useTranslation();
+    const ids: Array<TemplateOutput | 'all'> = ['all', ...OUTPUTS.filter((o) => g.canAdd[o] || g.groups[o].length > 0)];
+    const current = g.output ?? 'all';
+    const choose = (id: TemplateOutput | 'all') => g.setOutput(id === 'all' ? null : id);
     return (
-        <div role="group" aria-label={t('documents_templates.filter_label', 'Show templates that make')} className="flex min-w-0 gap-1 overflow-x-auto max-sm:-mx-1 max-sm:px-1">
-            <FilterChip label={t('documents_templates.all', 'All')} selected={!g.output} onChange={() => g.setOutput(null)} />
-            {OUTPUTS.filter((o) => g.canAdd[o] || g.groups[o].length > 0).map((o) => <FilterChip key={o} label={t(...groupTitleKey(o))} selected={g.output === o} onChange={(on) => g.setOutput(on ? o : null)} />)}
+        <div role="radiogroup" aria-label={t('documents_templates.filter_label', 'Show templates that make')} className="flex min-w-0 gap-2 overflow-x-auto pb-1">
+            {ids.map((id) => (
+                <button key={id} type="button" role="radio" aria-checked={current === id} tabIndex={current === id ? 0 : -1} data-roving
+                    onClick={() => choose(id)} onKeyDown={(e) => onRovingKeyDown(e, ids, current, choose)} className={chipClass(current === id)}>
+                    {id === 'all' ? t('documents_templates.all', 'All') : t(...groupTitleKey(id))}
+                </button>
+            ))}
         </div>
     );
 }

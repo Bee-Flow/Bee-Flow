@@ -2,13 +2,14 @@
 // before (made, then opened in their editor); a Word file is an upload of a .docx with fields, with a link to how
 // fields are written.
 
-import { ChevronRight, FileUp } from 'lucide-react';
+import { ChevronRight, FileUp, X } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import Modal from '@/components/shared/Modal';
 import { FileKindMark, type FileKind } from '@/components/files/fileParts';
 import { useUploadWordTemplate, type WordTemplate } from '@/api/queries/wordTemplates';
 import useTranslation from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
+import { IconButton } from '@/ui/IconButton';
 import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import { Checkbox } from '@/ui/fields';
 import type { TemplateOutput } from './templateOutputs';
@@ -84,7 +85,8 @@ export default function NewTemplateDialog({ open, onClose, canAdd, initial = nul
     const ex = useFieldExamples();
     const [wordOpen, setWordOpen] = useState(initial === 'word');
     return (
-        <Modal open={open} onClose={onClose} size="md" title={t('documents_templates.new', 'New template')} disableEscapeClose={busy}>
+        <Modal open={open} onClose={onClose} size="md" title={t('documents_templates.new', 'New template')} disableEscapeClose={busy}
+            headerActions={<IconButton icon={X} label={t('common.close', 'Close')} onClick={onClose} disabled={busy} />}>
             <div className="flex flex-col gap-3" data-testid="new-template-dialog">
                 <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('documents_templates.new.intro', 'What should the template make?')}</p>
                 {canAdd.pdf && <Choice output="pdf" title={t('documents_templates.new.pdf_title', 'A PDF')} onClick={() => onStart('pdf')}

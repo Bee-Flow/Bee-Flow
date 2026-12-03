@@ -70,6 +70,13 @@ export function OverviewToolbar({ f, places }: { f: OverviewFilters; places: Men
     );
 }
 
+/** A type chip's look, also the Templates tab's output chips: white with a border, the chosen one in the app's selected state. */
+export function chipClass(on: boolean): string {
+    return cx('inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 transition-colors duration-[var(--ui-motion-fast)] pointer-coarse:h-10', TEXT_SM, FOCUS_RING,
+        on ? 'border-[var(--ui-primary)] bg-[var(--ui-primary)] font-medium text-[var(--ui-on-primary)]'
+            : 'border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] text-[var(--ui-text)] hover:bg-[var(--ui-bg-subtle)]');
+}
+
 /** The type chips: All, then each family with how many it holds; the chosen one in the app's selected state. */
 export function TypeChips({ f, counts, families = FAMILIES }: { f: Pick<OverviewFilters, 'family' | 'setFamily'>; counts: Partial<Record<Family | 'all', number>>; families?: readonly Family[] }) {
     const { t } = useTranslation();
@@ -85,9 +92,7 @@ export function TypeChips({ f, counts, families = FAMILIES }: { f: Pick<Overview
                 return (
                     <button key={id} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} data-roving data-testid={`overview-type-${id}`}
                         onClick={() => choose(id)} onKeyDown={(e) => onRovingKeyDown(e, ids, current, choose)}
-                        className={cx('inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 transition-colors duration-[var(--ui-motion-fast)] pointer-coarse:h-10', TEXT_SM, FOCUS_RING,
-                            on ? 'border-[var(--ui-primary)] bg-[var(--ui-primary)] font-medium text-[var(--ui-on-primary)]'
-                                : 'border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] text-[var(--ui-text)] hover:bg-[var(--ui-bg-subtle)]')}>
+                        className={chipClass(on)}>
                         {id !== 'all' && <FileKindMark kind={kindOfFamily(id)} small inked />}
                         {familyLabel(id, t)}
                         {/* The count's room is there before the count, so the chips do not move when it arrives. */}
