@@ -268,7 +268,8 @@ async function executeChatFileTool(toolName, toolArgs, context) {
         return executeViewImage(toolArgs, context?.chatFiles || [], { onViewImage: context?.onViewImage || null });
     }
     const { executeReadFile } = require('../documents/chatFileRead.mts');
-    return await executeReadFile(toolArgs, context?.chatFiles || []);
+    // A file from Documents opens for the person who asked (an agent's lent identity decides no access).
+    return await executeReadFile(toolArgs, context?.chatFiles || [], { userId: context?.askerUserId ?? context?.userId ?? null });
 }
 
 // ─── view_file_pages / extract_file_images (pages and pictures of a file of this conversation) ────

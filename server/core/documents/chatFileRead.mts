@@ -12,6 +12,7 @@ import { envInt } from '../../utils/envNumber.mts';
 import { pagesOf, parsePageRange, BLOCK_CHARS, type FilePage } from './pageMarks.mts';
 import { rankPages } from './passageRanking.mts';
 import { findFile, latestFiles, MIDDLE_LEFT_OUT, VIEW_IMAGE_TOOL_NAME, type ChatFile } from './chatFiles.mts';
+import { isLibraryFileKey, readLibraryText } from './libraryFileSource.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -37,15 +38,25 @@ export interface ReadFileResult {
 
 export interface ReadFileDeps {
     load?: (key: string) => Promise<string | null>;
+    /** Who reads: a file from Documents opens through its document's read rule for this person. */
+    userId?: string | null;
+    /** The text of a Documents file version (./libraryFileSource.mts readLibraryText by default). */
+    readLibrary?: (key: string, userId: string) => Promise<{ text: string } | { error: string }>;
     /** The per-call cap in characters (0 = none); the env setting by default. */
     maxChars?: number;
 }
 
 /**
- * The text a file can be read from: the stored full text, else what the
- * conversation kept inline (then `complete` says whether that is all of it).
+ * The text a file can be read from: a Documents file's own version, else the
+ * stored full text, else what the conversation kept inline (then `complete`
+ * says whether that is all of it).
  */
-async function textOfFile(file: ChatFile, deps: ReadFileDeps): Promise<{ text: string, complete: boolean }> {
+async function textOfFile(file: ChatFile, deps: ReadFileDeps): Promise<{ text: string, complete: boolean } | { error: string }> {
+    if (isLibraryFileKey(file.storageKey)) {
+        if (!deps.userId) return { error: 'Sign in to read this file.' };
+        const read = await (deps.readLibrary ?? readLibraryText)(file.storageKey, deps.userId);
+        return 'error' in read ? read : { text: read.text, complete: true };
+    }
     if (file.extractionKey) {
         const load = deps.load || nodeRequire('./extractedTextStore').loadExtractedTextCached as (key: string) => Promise<string | null>;
         let full: string | null = null;
@@ -134,6 +145,12 @@ function fileToRead(list: ChatFile[], rawName: unknown): ChatFile | ReadFileResu
     return file;
 }
 
+/** The pages a call asks for: those that best match its query, else its page range (or the start). */
+function readBody(pages: FilePage[], unit: 'page' | 'part', a: { query?: unknown, pages?: unknown }, cap: number): ReadFileResult {
+    const query = typeof a.query === 'string' ? a.query.trim() : '';
+    return query && isBlank(a.pages) ? readQuery(pages, unit, query, cap) : readRange(pages, unit, a.pages, cap);
+}
+
 /**
  * Run one read_file call against the turn's files. Never throws: a problem is
  * an `{ error }` the model can relay.
@@ -143,13 +160,13 @@ export async function executeReadFile(args: unknown, files: ChatFile[] | null | 
     const found = fileToRead(Array.isArray(files) ? files : [], a.name);
     if ('error' in found) return found as ReadFileResult;
     const file = found as ChatFile;
-    const { text, complete } = await textOfFile(file, deps);
+    const source = await textOfFile(file, deps);
+    if ('error' in source) return { error: source.error };
+    const { text, complete } = source;
     const { pages, numbered } = pagesOf(text);
     if (pages.length === 0) return { error: `The text of "${file.name}" could not be read back.` };
     const unit = numbered ? 'page' : 'part';
-    const cap = deps.maxChars ?? READ_MAX_CHARS;
-    const query = typeof a.query === 'string' ? a.query.trim() : '';
-    const body = query && isBlank(a.pages) ? readQuery(pages, unit, query, cap) : readRange(pages, unit, a.pages, cap);
+    const body = readBody(pages, unit, a, deps.maxChars ?? READ_MAX_CHARS);
     if (body.error) return body;
     const notes = [...fileNotes(unit, complete), ...(body.note ? [body.note] : [])];
     return { name: file.name, unit, totalPages: pages.length, ...body, ...(notes.length ? { note: notes.join(' ') } : {}) };
