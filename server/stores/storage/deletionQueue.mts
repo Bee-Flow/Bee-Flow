@@ -51,12 +51,23 @@ export async function dueDeletions(query: Query, limit: number): Promise<DueDele
     return rows.map((r) => ({ key: String(r.storage_key), attempts: Number(r.attempts) || 0 }));
 }
 
+/** The `table.column` pairs of REFERENCE_COLUMNS this database has (a feature's table or column may not exist yet). */
+async function presentColumns(query: Query): Promise<Set<string>> {
+    const { rows } = await query(
+        `SELECT c.table_name, c.column_name FROM information_schema.columns c
+           JOIN unnest($1::text[], $2::text[]) AS t(tb, col) ON c.table_name = t.tb AND c.column_name = t.col
+          WHERE c.table_schema = current_schema()`,
+        [REFERENCE_COLUMNS.map(([table]) => table), REFERENCE_COLUMNS.map(([, column]) => column)],
+    );
+    return new Set(rows.map((r) => `${String(r.table_name)}.${String(r.column_name)}`));
+}
+
 /** Which of `keys` something in the database still refers to. */
 export async function referencedKeys(query: Query, keys: readonly string[]): Promise<Set<string>> {
     if (keys.length === 0) return new Set();
-    const present = await presentTables(query, REFERENCE_COLUMNS.map(([table]) => table));
+    const present = await presentColumns(query);
     // Table and column names come from REFERENCE_COLUMNS above, never from a caller.
-    const parts = REFERENCE_COLUMNS.filter(([table]) => present.has(table))
+    const parts = REFERENCE_COLUMNS.filter(([table, column]) => present.has(`${table}.${column}`))
         .map(([table, column]) => `SELECT ${column} AS k FROM ${table} WHERE ${column} = ANY($1::text[])`);
     if (parts.length === 0) return new Set();
     const { rows } = await query(parts.join(' UNION '), [keys]);
