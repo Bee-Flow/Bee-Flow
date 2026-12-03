@@ -1,0 +1,192 @@
+/**
+ * A person's connected drive folders (Nextcloud, OneDrive) for the live folder view of Documents, mounted at
+ * /api/drive-connections. Every route needs a session; everything is the caller's own, in their own organisation
+ * (auth/orgScope.js, re-read per request, never taken from the request). The logic is core/documents/drives/.
+ *
+ *   GET    /                    the caller's connections, and per provider what the organisation lets them connect
+ *   GET    /browse              the folder picker: folders the caller's own drive account reaches, inside the policy
+ *   POST   /                    connect a folder                         → { connection, alreadyConnected }
+ *   GET    /:id                 one connection
+ *   PATCH  /:id                 rename it in Bee Flow, or narrow its access
+ *   DELETE /:id                 disconnect it
+ *   GET    /:id/items           one level of it, live from the drive    ?parent=<ref>&page=<token>
+ *   GET    /:id/file            one file of it, read-only, streamed      ?item=<ref>&download=1
+ *
+ * Nothing about a folder or a file is stored beyond the connection itself. With DRIVE_CONNECTIONS_ENABLED off every
+ * route answers 404. A drive that asked to slow down comes back as a 503 with Retry-After.
+ */
+
+import { createRequire } from 'node:module';
+import { once } from 'node:events';
+import type { NextFunction, Request, RequestHandler, Response, Router } from 'express';
+import { browse, listItems } from '../core/documents/drives/driveListing.mts';
+import { connect, disconnect, getConnection, overview, updateConnection } from '../core/documents/drives/driveConnect.mts';
+import { openFile } from '../core/documents/drives/driveOpen.mts';
+import { defaultDriveDeps, type DriveDeps } from '../core/documents/drives/driveDeps.mts';
+import { drivesEnabled } from '../core/documents/drives/driveLimits.mts';
+import { MAX_ID, MAX_LABEL } from '../core/documents/drives/drivePolicy.mts';
+import type { Viewer } from '../core/documents/drives/driveAccess.mts';
+
+const nodeRequire = createRequire(import.meta.url);
+const express = nodeRequire('express') as typeof import('express');
+const { HttpError } = nodeRequire('../core/http/errors.js') as { HttpError: new (status: number, code: string, message: string) => Error };
+const { validate } = nodeRequire('../core/http/validate.js') as { validate: (schemas: Record<string, unknown>) => RequestHandler };
+const { bodyOf, queryOf } = nodeRequire('../core/http/schemaParts.js') as {
+    bodyOf: <S extends import('zod').ZodRawShape>(shape: S, subject?: string) => import('zod').ZodType;
+    queryOf: <S extends import('zod').ZodRawShape>(shape: S, subject?: string) => import('zod').ZodType;
+};
+const { z } = nodeRequire('../utils/zod.js') as { z: typeof import('zod').z };
+const { contentDisposition } = nodeRequire('../core/http/contentDisposition.js') as { contentDisposition: (name: unknown, opts?: { inline?: boolean }) => string };
+const { perUserRateLimit } = nodeRequire('../utils/perUserRateLimit.js') as {
+    perUserRateLimit: (opts: { windowMs: number; max: number; name: string }) => RequestHandler;
+};
+const log = nodeRequire('../telemetry/log.js') as { warn: (msg: string) => void };
+
+// ─── What a caller may send ─────────────────────────────────────────────
+
+const PROVIDER = () => z.enum(['nextcloud', 'onedrive'], { error: () => 'provider is "nextcloud" or "onedrive".' });
+const ACCESS = () => z.enum(['read', 'read_write'], { error: () => 'access is "read" or "read_write".' });
+const REF = (what: string) => z.string({ error: `${what} is text.` }).max(MAX_ID, `${what} is too long.`);
+const TOKEN = z.string({ error: 'page is the token of the previous answer.' }).max(8192, 'That page token is too long.');
+
+const IdParams = z.object({ id: z.string().min(1).max(80, 'That is not a connection id.') }).strict();
+
+const ConnectBody = bodyOf({
+    provider: PROVIDER(),
+    locationId: z.string().min(1).max(80).optional(),
+    path: REF('path').optional(),
+    driveId: REF('driveId').optional(),
+    itemId: REF('itemId').optional(),
+    label: z.string().max(MAX_LABEL, `A name is at most ${MAX_LABEL} characters.`).optional(),
+    access: ACCESS().optional(),
+}, 'Connecting a folder');
+
+const PatchBody = bodyOf({
+    label: z.string().max(MAX_LABEL, `A name is at most ${MAX_LABEL} characters.`).optional(),
+    access: ACCESS().optional(),
+}, 'Changing a connected folder').refine((b: { label?: string; access?: string }) => b.label !== undefined || b.access !== undefined, 'Send a label or an access to change.');
+
+const BrowseQuery = queryOf({
+    provider: PROVIDER(),
+    location: z.string().min(1).max(80).optional(),
+    parent: REF('parent').optional(),
+    drive: REF('drive').optional(),
+    view: z.enum(['mine', 'shared'], { error: () => 'view is "mine" or "shared".' }).optional(),
+    page: TOKEN.optional(),
+}, 'The folder picker');
+
+const ItemsQuery = queryOf({ parent: REF('parent').optional(), page: TOKEN.optional() }, 'A folder listing');
+const FileQuery = queryOf({
+    item: REF('item'),
+    download: z.enum(['0', '1'], { error: () => 'download is 0 or 1.' }).optional(),
+}, 'Opening a file');
+const NoQuery = queryOf({}, 'This request');
+
+// ─── The router ─────────────────────────────────────────────────────────
+
+export interface DriveRouterDeps {
+    requireAuth?: RequestHandler;
+    drive?: () => DriveDeps;
+    /** The caller's own organisation, or null. */
+    homeOrgOf?: (req: Request) => Promise<string | null>;
+}
+
+async function realHomeOrg(req: Request): Promise<string | null> {
+    const { orgScope } = nodeRequire('../auth/orgScope.js') as { orgScope: (r: Request, o: { strict: boolean }) => Promise<{ homeOrgId: string | null }> };
+    return (await orgScope(req, { strict: true })).homeOrgId;
+}
+
+type TypedReq<P = Record<string, string>, B = unknown, Q = Record<string, unknown>> = Request<P, unknown, B, Q>;
+
+export function makeDriveConnectionsRouter(deps: DriveRouterDeps = {}): Router {
+    const router = express.Router();
+    const requireAuth: RequestHandler = deps.requireAuth || (nodeRequire('../auth/permissions.js') as { requireAuth: RequestHandler }).requireAuth;
+    const drive = deps.drive || defaultDriveDeps;
+    const homeOrgOf = deps.homeOrgOf || realHomeOrg;
+    const readLimit = perUserRateLimit({ name: 'drive-read', windowMs: 60_000, max: 240 });
+    const openLimit = perUserRateLimit({ name: 'drive-open', windowMs: 60_000, max: 60 });
+    const changeLimit = perUserRateLimit({ name: 'drive-change', windowMs: 60_000, max: 30 });
+
+    router.use((_req: Request, _res: Response, next: NextFunction) => {
+        if (!drivesEnabled()) return next(new HttpError(404, 'not_found', 'Not found'));
+        return next();
+    });
+
+    async function viewerOf(req: Request): Promise<Viewer> {
+        const userId = (req as Request & { session?: { user?: { id?: string } } }).session?.user?.id;
+        if (!userId) throw new HttpError(401, 'unauthorized', 'Authentication required');
+        const orgId = await homeOrgOf(req);
+        if (!orgId) throw new HttpError(403, 'drive_no_organisation', 'Connected folders belong to an organisation, and this account has none.');
+        return { userId, orgId };
+    }
+
+    router.get('/', requireAuth, readLimit, validate({ query: NoQuery }), async (req: Request, res: Response) => {
+        res.json(await overview(drive(), await viewerOf(req)));
+    });
+
+    router.get('/browse', requireAuth, readLimit, validate({ query: BrowseQuery }), async (req: TypedReq<Record<string, string>, unknown, import('../core/documents/drives/driveListing.mts').BrowseQuery>, res: Response) => {
+        res.json(await browse(drive(), await viewerOf(req), req.query));
+    });
+
+    router.post('/', requireAuth, changeLimit, validate({ body: ConnectBody }), async (req: TypedReq<Record<string, string>, import('../core/documents/drives/driveConnect.mts').ConnectBody>, res: Response) => {
+        const result = await connect(drive(), await viewerOf(req), req.body);
+        res.status(result.alreadyConnected ? 200 : 201).json(result);
+    });
+
+    router.get('/:id', requireAuth, readLimit, validate({ params: IdParams, query: NoQuery }), async (req: TypedReq<{ id: string }>, res: Response) => {
+        res.json({ connection: await getConnection(drive(), await viewerOf(req), req.params.id) });
+    });
+
+    router.patch('/:id', requireAuth, changeLimit, validate({ params: IdParams, body: PatchBody }), async (req: TypedReq<{ id: string }, { label?: string; access?: 'read' | 'read_write' }>, res: Response) => {
+        res.json({ connection: await updateConnection(drive(), await viewerOf(req), req.params.id, req.body) });
+    });
+
+    router.delete('/:id', requireAuth, changeLimit, validate({ params: IdParams, query: NoQuery }), async (req: TypedReq<{ id: string }>, res: Response) => {
+        res.json(await disconnect(drive(), await viewerOf(req), req.params.id));
+    });
+
+    router.get('/:id/items', requireAuth, readLimit, validate({ params: IdParams, query: ItemsQuery }), async (req: TypedReq<{ id: string }, unknown, { parent?: string; page?: string }>, res: Response) => {
+        res.json(await listItems(drive(), await viewerOf(req), req.params.id, req.query));
+    });
+
+    router.get('/:id/file', requireAuth, openLimit, validate({ params: IdParams, query: FileQuery }), async (req: TypedReq<{ id: string }, unknown, { item: string; download?: '0' | '1' }>, res: Response) => {
+        const opened = await openFile(drive(), await viewerOf(req), req.params.id, { item: req.query.item });
+        await sendFile(req, res, opened, { connectionId: req.params.id, download: req.query.download === '1' });
+    });
+
+    // A drive that throttled: the Retry-After it asked for goes back to the client with the 503.
+    router.use((err: Error & { retryAfterSeconds?: number }, _req: Request, res: Response, next: NextFunction) => {
+        if (err && typeof err.retryAfterSeconds === 'number' && !res.headersSent) res.setHeader('Retry-After', String(err.retryAfterSeconds));
+        next(err);
+    });
+
+    return router;
+}
+
+/**
+ * Stream a checked file to the caller. The first chunk is pulled before any header goes out, so a file whose bytes
+ * do not fit its type, or that is too large, is still a clean error response; past that point a failure ends the
+ * connection (the size cap included), and the drive request is stopped when the caller goes away.
+ */
+async function sendFile(req: Request, res: Response, opened: Awaited<ReturnType<typeof openFile>>, opts: { connectionId: string; download: boolean }): Promise<void> {
+    const it = opened.chunks[Symbol.asyncIterator]();
+    const first = await it.next();
+    res.setHeader('Content-Type', opened.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Disposition', contentDisposition(opened.name, { inline: !opts.download }));
+    req.on('close', () => { if (!res.writableEnded) opened.abort(); });
+    try {
+        if (!first.done) res.write(first.value);
+        for (let next = await it.next(); !next.done; next = await it.next()) {
+            if (!res.write(next.value)) await once(res, 'drain');
+        }
+        res.end();
+    } catch (err) {
+        log.warn(`[Drive] a file stream of connection ${opts.connectionId} stopped: ${(err as { code?: string }).code || 'error'}`);
+        opened.abort();
+        res.destroy();
+    }
+}
+
+export const driveConnectionsRouter: Router = makeDriveConnectionsRouter();

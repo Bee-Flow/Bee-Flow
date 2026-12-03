@@ -465,6 +465,11 @@ app.use('/api/mcp-server', requireAuthedUser, require('./routes/mcpServerTokens'
 // The org-wide policy those tokens answer to is org-admin only, on the caller's own org.
 app.use('/api/mcp-tokens', requireAuthedUser, require('./routes/mcpTokens'));
 app.use('/api/org/mcp-access', requireAuthedUser, require('./routes/orgMcpAccess'));
+// Connected drive folders (Nextcloud, OneDrive) for the live folder view of Documents: the organisation's policy
+// (org admins) and a person's own connections. No licence gate: the built-in integrations are Community, and the
+// administrator's control over which folders may appear is a privacy control, never a paid feature.
+app.use('/api/org/drive-policy', requireAuthedUser, require('./routes/orgDrivePolicy.mts').orgDrivePolicyRouter);
+app.use('/api/drive-connections', requireAuthedUser, require('./routes/driveConnections.mts').driveConnectionsRouter);
 // BFSF-255: hydrate password-account sessions from the encrypted vault so the
 // session-based Google surfaces (pickers, /status) work after connecting via
 // Settings → Connections, not only after Google-SSO login.
