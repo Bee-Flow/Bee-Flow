@@ -20,6 +20,8 @@ export interface SkeletonOfficeOf {
     storageKey?: string;
     line?: string;
     derivedFrom?: { name: string; version: number };
+    /** A version of a Documents file: its document (the overview folds the chat's row under that file). */
+    library?: { documentId: string };
 }
 export interface SkeletonCard {
     name: string;
@@ -100,7 +102,11 @@ function officeOfOf(raw: unknown, userId: string): { officeOf?: SkeletonOfficeOf
     const name = textOf(of?.name);
     const version = numberOf(of?.version);
     if (!of || !name || version === null) return {};
-    return { officeOf: { name, version, ...some('storageKey', ownKeyText(of.storageKey, userId)), ...some('line', textOf(of.line)), ...derivedFromOf(of.derivedFrom) } };
+    const documentId = textOf(recordOf(of.library)?.documentId);
+    return { officeOf: {
+        name, version, ...some('storageKey', ownKeyText(of.storageKey, userId)), ...some('line', textOf(of.line)), ...derivedFromOf(of.derivedFrom),
+        ...(documentId ? { library: { documentId } } : {}),
+    } };
 }
 
 function cardOf(raw: unknown, userId: string): SkeletonCard | null {

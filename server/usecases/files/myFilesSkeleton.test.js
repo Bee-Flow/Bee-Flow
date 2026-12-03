@@ -77,3 +77,12 @@ test('a stored-file address counts as own only under the person\'s prefix, witho
     assert.equal(ownStorageUrl('data:image/png;base64,QUJD', ME), false);
     assert.equal(ownStorageUrl(url('users/ann/a.pdf'), ''), false);
 });
+
+test('a card of a Documents file keeps the document it is a version of, so the overview folds it under that file', () => {
+    const out = fileSkeletonOf({
+        role: 'assistant',
+        files: [{ name: 'Memo.docx', url: '/api/studio-documents/doc-9/file/download?version=3', source: 'office_edit', documentId: 'doc-9',
+            officeOf: { name: 'Memo.docx', version: 3, storageKey: 'users/bob/library/doc-9/v3-x.docx', library: { documentId: 'doc-9', other: 'x' } } }],
+    }, ME);
+    assert.deepEqual(out.files[0].officeOf, { name: 'Memo.docx', version: 3, library: { documentId: 'doc-9' } }, 'another person\'s key stays out; the document id comes along');
+});
