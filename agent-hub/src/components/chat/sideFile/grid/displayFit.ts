@@ -5,7 +5,7 @@
 // the text wraps between its words. Only the drawing changes: the file and what the AI reads are untouched.
 import type { GridCell, GridStyle } from '@/api/queries/filePreviews';
 import { fitNumber, isNumberText } from './cellOverflow';
-import { cellKey, mergesOf, type GridMeta } from './gridLayout';
+import { cellKey, geometryOf, mergesOf, type GridGeometry, type GridMeta } from './gridLayout';
 
 /** The widest a column is drawn for its numbers (px). */
 export const MAX_FIT_PX = 240;
@@ -117,4 +117,10 @@ export function fitForDisplay(meta: GridMeta, rows: Rows): DisplayFit {
     }
     if (!widened && !wrapRows.size) return { meta, wrapRows };
     return { meta: { ...meta, columns: [...columns].map(([column, w]) => ({ column, width: w })), heights }, wrapRows };
+}
+
+/** The grid's geometry as drawn (fitForDisplay), and the header rows that wrap. */
+export function fittedGeometry(meta: GridMeta, rows: Rows): { g: GridGeometry; wrapRows: ReadonlySet<number> } {
+    const fit = fitForDisplay(meta, rows);
+    return { g: geometryOf(fit.meta), wrapRows: fit.wrapRows };
 }
