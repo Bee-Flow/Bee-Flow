@@ -42,7 +42,7 @@ const IMAGE_ERROR_LEAD = {
 /** The prompt goes to an image service outside Bee Flow, and the image shows its text: no hidden value in it, ever. */
 const PROMPT_TEXT = 'A detailed description of the image to generate. Be specific about style, colors, composition, lighting, and subject. Placeholders such as [person_1] or [organization_2] stand for hidden values: never put them in the prompt or in text on the image; describe people and organisations in general words instead.';
 const SHAPE_TEXT = 'The shape of the image. Choose it from the request and its purpose: a slide or a banner 16:9, a phone screen or a story 9:16, a portrait photo 3:4, otherwise 1:1.';
-const REUSE_TEXT = 'Each image is shown to the user right away and gets a reference (ref, like asset:img_…): use that ref as the <img src> in a document, or as the value of an image field of a template, instead of generating the image again. Use the filename when speaking to the user. Call list_images to find images from earlier in the conversation or uploaded by the user.';
+const REUSE_TEXT = 'Each image is shown to the user right away and gets a reference (ref, like asset:img_…): use that ref as the <img src> in a document (src="asset:img_…"; the document keeps the picture and fits it for print, never paste its bytes), or as the value of an image field of a template, instead of generating the image again. Use the filename when speaking to the user. Call list_images to find images from earlier in the conversation or uploaded by the user.';
 
 /** The tool as the automations catalogue and the integration registry list it: no per-member choices. */
 const IMAGE_GEN_TOOLS = [

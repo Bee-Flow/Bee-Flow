@@ -1,7 +1,7 @@
 import useTranslation from '@/hooks/useTranslation';
 import PageCanvas from './PageCanvas';
 import type { ChangeRegion } from './pdfCompareMath';
-import type { PdfDocHandle } from './pdfTypes';
+import type { PdfDocHandle } from '@/components/shared/pdf/pdfTypes';
 
 const MAX_THUMBS = 80;
 

@@ -1,17 +1,26 @@
 // @typecheck
 /**
- * PDF → PNG page images — last-resort fallback for scanned PDFs when
- * Azure Document Intelligence and Mistral OCR are both unavailable.
+ * PDF → PNG page images, and the pdf.js document and canvas every page
+ * picture is drawn with.
  *
- * Renders with pdfjs-dist's built-in page.render() against an off-screen
- * canvas from @napi-rs/canvas (prebuilt native Rust binary, no system deps).
- * If @napi-rs/canvas isn't installed, we return null — the caller should
- * degrade gracefully rather than crash.
+ *   openPdfDocument(bytes)       a pdf.js loading task with the font data pdf.js ships set
+ *                                (standard fonts and CMaps), so a PDF that names Helvetica or
+ *                                Arial without embedding it draws its text from those files and
+ *                                never depends on fonts installed on the host.
+ *   drawPdfPage(page, canvasMod, { scale, region?, background? })
+ *                                one page (or a clipped region of it) on a new canvas
+ *   renderPdfPagesToImages       the last-resort fallback for scanned PDFs when Azure Document
+ *                                Intelligence and Mistral OCR are both unavailable (at most
+ *                                `maxPages`, 20 by default: a 100-page scan as pictures is a
+ *                                context-window and cost disaster; `truncated` says so)
+ *   renderPdfRegions             clipped regions of pages, one at a time
  *
- * Cap at 20 pages because a single 100-page scanned manual rendered as
- * high-resolution images is a context-window and cost disaster. The
- * 'truncated' flag lets the caller warn the user.
+ * Renders with pdfjs-dist's page.render() against an off-screen canvas from
+ * @napi-rs/canvas (prebuilt native binary, no system deps; it works inside a
+ * worker thread too). If @napi-rs/canvas isn't installed, the renderers return
+ * null and the caller degrades gracefully rather than crashing.
  */
+const path = require('path');
 const log = require('../../telemetry/log');
 
 /**
@@ -33,15 +42,72 @@ function loadCanvas() {
     }
 }
 
-let _getDocument = null;
-async function loadGetDocument() {
-    if (_getDocument) return _getDocument;
+/** @type {typeof import('pdfjs-dist/legacy/build/pdf.mjs') | null} */
+let _pdfjs = null;
+/** The pdf.js module (getDocument, OPS), imported once. */
+async function loadPdfjs() {
+    if (_pdfjs) return _pdfjs;
     const mod = await Promise.race([
         import('pdfjs-dist/legacy/build/pdf.mjs'),
         new Promise((_, reject) => setTimeout(() => reject(new Error('pdfjs-dist import timed out after 10s')), 10000)),
     ]);
-    _getDocument = mod.getDocument;
-    return _getDocument;
+    _pdfjs = /** @type {typeof import('pdfjs-dist/legacy/build/pdf.mjs')} */ (mod);
+    return _pdfjs;
+}
+
+/** The folder pdfjs-dist is installed in (its build files sit two levels down). */
+const PDFJS_ROOT = path.resolve(path.dirname(require.resolve('pdfjs-dist/legacy/build/pdf.mjs')), '..', '..');
+
+/**
+ * Where pdf.js reads the 14 standard fonts and the CMaps from: the files it ships.
+ * `useSystemFonts: false` makes it use them even where the host has fonts, so a picture
+ * looks the same on a desktop and in a container without any font package.
+ */
+const PDF_FONT_OPTIONS = Object.freeze({
+    standardFontDataUrl: path.join(PDFJS_ROOT, 'standard_fonts') + path.sep,
+    cMapUrl: path.join(PDFJS_ROOT, 'cmaps') + path.sep,
+    cMapPacked: true,
+    useSystemFonts: false,
+});
+
+/**
+ * Open a PDF with the shipped font data. The caller destroys the returned task when done.
+ * `extra` adds pdf.js options (fontExtraProperties for the font names of a layout).
+ * @param {Buffer|Uint8Array} pdfBuffer
+ * @param {Record<string, unknown>} [extra]
+ */
+async function openPdfDocument(pdfBuffer, extra = {}) {
+    const { getDocument } = await loadPdfjs();
+    return getDocument({ ...extra, data: new Uint8Array(pdfBuffer), ...PDF_FONT_OPTIONS, verbosity: 0 });
+}
+
+/**
+ * A rectangle of a page as fractions (0..1) from the top-left of the page as displayed.
+ * @typedef {{ x: number, y: number, w: number, h: number }} PageFraction
+ */
+
+/**
+ * Draw one page, or the `region` of it, at `scale` on a new canvas just large enough.
+ * pdf.js clips by viewport: `offsetX/offsetY` shift the page so the region starts at the
+ * canvas origin. `background` fills the canvas first (pdf.js leaves it transparent).
+ * @param {{ getViewport: Function, render: Function }} page  a pdf.js page
+ * @param {typeof import("@napi-rs/canvas")} canvasMod
+ * @param {{ scale: number, region?: PageFraction | null, background?: string | null }} opts
+ */
+async function drawPdfPage(page, canvasMod, { scale, region = null, background = null }) {
+    const base = page.getViewport({ scale: 1 });
+    const r = region || { x: 0, y: 0, w: 1, h: 1 };
+    const viewport = page.getViewport({ scale, offsetX: -r.x * base.width * scale, offsetY: -r.y * base.height * scale });
+    const width = Math.max(1, Math.ceil(r.w * base.width * scale));
+    const height = Math.max(1, Math.ceil(r.h * base.height * scale));
+    const canvas = canvasMod.createCanvas(width, height);
+    const ctx = canvas.getContext('2d');
+    if (background) {
+        ctx.fillStyle = background;
+        ctx.fillRect(0, 0, width, height);
+    }
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    return { canvas, ctx, width, height };
 }
 
 /**
@@ -79,9 +145,7 @@ async function renderPdfPagesToImages(pdfBuffer, { maxPages = 20, scale = null, 
     if (!canvasMod) return null;
 
     try {
-        const getDocument = await loadGetDocument();
-        const data = new Uint8Array(pdfBuffer);
-        const doc = await getDocument({ data, useSystemFonts: true }).promise;
+        const doc = await (await openPdfDocument(pdfBuffer)).promise;
 
         const totalPages = doc.numPages;
         const pageCount = Math.min(totalPages, maxPages);
@@ -93,19 +157,7 @@ async function renderPdfPagesToImages(pdfBuffer, { maxPages = 20, scale = null, 
             const page = await doc.getPage(i);
             const base = page.getViewport({ scale: 1 });
             const pageScale = computeRenderScale({ width: base.width, height: base.height, scale, targetLongEdge });
-            const viewport = page.getViewport({ scale: pageScale });
-
-            // Create an off-screen canvas sized to the viewport.
-            const canvas = canvasMod.createCanvas(
-                Math.ceil(viewport.width),
-                Math.ceil(viewport.height),
-            );
-            const ctx = canvas.getContext('2d');
-
-            // pdfjs uses DOMMatrix on the transform; @napi-rs/canvas is DOM-compatible.
-            await page.render({ canvasContext: ctx, viewport }).promise;
-
-            // Encode to PNG base64.
+            const { canvas } = await drawPdfPage(page, canvasMod, { scale: pageScale });
             const pngBuffer = canvas.toBuffer('image/png');
             images.push({ base64: pngBuffer.toString('base64'), mimeType: 'image/png' });
         }
@@ -145,8 +197,7 @@ async function renderPdfRegions(pdfBuffer, { maxPages, targetLongEdge, filename 
     /** @type {{ destroy?: () => Promise<void> } | null} */
     let task = null;
     try {
-        const getDocument = await loadGetDocument();
-        const loading = getDocument({ data: new Uint8Array(pdfBuffer), useSystemFonts: true });
+        const loading = await openPdfDocument(pdfBuffer);
         task = loading;
         const doc = await loading.promise;
         const sizes = [];
@@ -161,13 +212,9 @@ async function renderPdfRegions(pdfBuffer, { maxPages, targetLongEdge, filename 
             const page = await doc.getPage(req.pageNumber);
             const regionLong = Math.max(req.w * size.width, req.h * size.height);
             const s = Math.min(6, Math.max(1, targetLongEdge / regionLong));
-            const viewport = page.getViewport({ scale: s, offsetX: -req.x * size.width * s, offsetY: -req.y * size.height * s });
-            const width = Math.ceil(req.w * size.width * s);
-            const height = Math.ceil(req.h * size.height * s);
-            let canvas = canvasMod.createCanvas(width, height);
-            await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-            const png = canvas.toBuffer('image/png');
-            canvas = canvasMod.createCanvas(1, 1); // drop the big bitmap before the next region
+            const drawn = await drawPdfPage(page, canvasMod, { scale: s, region: req });
+            const { width, height } = drawn;
+            const png = drawn.canvas.toBuffer('image/png');
             page.cleanup();
             out.push({ pageNumber: req.pageNumber, label: req.label, base64: png.toString('base64'), mimeType: /** @type {const} */ ('image/png'), width, height });
         }
@@ -183,4 +230,4 @@ async function renderPdfRegions(pdfBuffer, { maxPages, targetLongEdge, filename 
     }
 }
 
-module.exports = { renderPdfPagesToImages, renderPdfRegions, computeRenderScale };
+module.exports = { renderPdfPagesToImages, renderPdfRegions, computeRenderScale, openPdfDocument, drawPdfPage, loadCanvas, loadPdfjs, PDF_FONT_OPTIONS, PDFJS_ROOT };

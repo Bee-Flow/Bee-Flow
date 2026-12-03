@@ -1,0 +1,235 @@
+[
+ {
+  "case": "delivered",
+  "tool": "document_download",
+  "result": {
+   "success": true,
+   "pdf": {
+    "name": "Offerte (nieuwe opmaak).pdf",
+    "pages": 2,
+    "size": 6,
+    "version": 1
+   },
+   "check": {
+    "ok": false,
+    "wordForWord": false,
+    "summary": "check: 4 of 4 facts match Offerte.pdf; 2 labels renamed; 2 texts added",
+    "changedLabels": [
+     "Omschrijving → Omschrijving Prijs excl. btw",
+     "Prijs → Omschrijving Prijs excl. btw"
+    ],
+    "added": [
+     "Omschrijving Prijs excl. btw",
+     "Naam en handtekening"
+    ]
+   },
+   "pages": [
+    "1: no heading, starts \"Offerte\""
+   ],
+   "layoutWarnings": [
+    "Wider than the page by 30 px: table \"Totaal\". Make it fit the content width (680 px): max-width: 100%, narrower columns or smaller type.",
+    "The last page (2) holds only 20 characters: tighten spacing or shorten so it fits on 1 page."
+   ],
+   "file": {
+    "kind": "pdf",
+    "name": "Offerte (nieuwe opmaak).pdf",
+    "mimeType": "application/pdf",
+    "url": "/api/storage/file/users/alice/documents/s0_Offerte (nieuwe opmaak).pdf",
+    "size": 6,
+    "pages": 2,
+    "documentId": "doc1",
+    "builtVersion": "fp-doc1",
+    "source": "document_download",
+    "basedOn": {
+     "name": "Offerte.pdf"
+    },
+    "check": {
+     "ok": false,
+     "source": "Offerte.pdf",
+     "facts": 4,
+     "kept": 4,
+     "sentences": 1,
+     "sentencesKept": 1,
+     "missing": [],
+     "changed": [],
+     "fewer": [],
+     "reworded": [],
+     "changedLabels": [
+      {
+       "kind": "text",
+       "text": "Omschrijving",
+       "now": "Omschrijving Prijs excl. btw"
+      },
+      {
+       "kind": "text",
+       "text": "Prijs",
+       "now": "Omschrijving Prijs excl. btw"
+      }
+     ],
+     "added": [
+      {
+       "kind": "text",
+       "text": "Omschrijving Prijs excl. btw"
+      },
+      {
+       "kind": "text",
+       "text": "Naam en handtekening"
+      }
+     ],
+     "wordForWord": false,
+     "counts": {
+      "missing": 0,
+      "changed": 0,
+      "changedLabels": 2,
+      "added": 2,
+      "reworded": 0
+     },
+     "placeholders": []
+    },
+    "layoutWarnings": [
+     "Wider than the page by 30 px: table \"Totaal\". Make it fit the content width (680 px): max-width: 100%, narrower columns or smaller type.",
+     "The last page (2) holds only 20 characters: tighten spacing or shorten so it fits on 1 page."
+    ],
+    "officeOf": {
+     "name": "Offerte (nieuwe opmaak).pdf",
+     "version": 1,
+     "storageKey": "users/alice/documents/s0_Offerte (nieuwe opmaak).pdf",
+     "format": "pdf",
+     "packageHash": "21af8e71c8703196df7fe1ff901869a88fe64c07bbaa83d838efb45a52b4f303",
+     "derivedFrom": {
+      "name": "Offerte.pdf",
+      "version": 1
+     },
+     "built": {
+      "documentId": "doc1",
+      "fingerprint": "fp-doc1"
+     },
+     "facts": "check: 4 of 4 facts match Offerte.pdf; 2 labels renamed; 2 texts added. pages: 1: no heading, starts \"Offerte\"",
+     "quality": {
+      "pages": 2,
+      "measured": true,
+      "cut": 1,
+      "overlaps": 0,
+      "header": null,
+      "lost": 0,
+      "pictures": 0,
+      "doubled": 0
+     }
+    }
+   },
+   "message": "card: \"Offerte (nieuwe opmaak).pdf\" (2 pages) is in the chat with Open and Download; no link, not Documents\nchecks: 3 problems (check, layoutWarnings)\nrenders_left: 2 for this document in this turn\nnext: put right what check and layoutWarnings list with document_edit (values verbatim from the original), then document_download\nanswer_in: nl; what improved and what was kept; places on pages only from \"pages\"; \"word for word\" only when check.wordForWord"
+  },
+  "row": {
+   "name": "document_download",
+   "args": {},
+   "status": "done",
+   "resultPreview": "{\"success\":true,\"pdf\":{\"name\":\"Offerte (nieuwe opmaak).pdf\",\"pages\":2,\"size\":6,\"version\":1},\"check\":{\"ok\":false,\"wordForWord\":false,\"summary\":\"check: 4 of 4 facts match Offerte.pdf; 2 labels renamed; "
+  }
+ },
+ {
+  "case": "kept",
+  "tool": "document_download",
+  "result": {
+   "success": true,
+   "delivered": false,
+   "kept": {
+    "name": "Offerte (nieuwe opmaak).pdf",
+    "version": 1
+   },
+   "regression": [
+    "cut-off content 0 → 2"
+   ],
+   "documentRestored": true,
+   "layoutWarnings": [
+    "Wider than the page by 4 px: div.totals \"Totalen\". Make it fit the content width (680 px): max-width: 100%, narrower columns or smaller type.",
+    "Cut off: div.side \"Totalen\" hides part of its content (overflow hidden). Give it room or remove the fixed height."
+   ],
+   "file": {
+    "kind": "pdf",
+    "name": "Offerte (nieuwe opmaak).pdf",
+    "mimeType": "application/pdf",
+    "url": "/api/storage/file/users/alice/documents/s0_Offerte (nieuwe opmaak).pdf",
+    "documentId": "doc1",
+    "builtVersion": "fp-doc1",
+    "source": "document_download",
+    "officeOf": {
+     "name": "Offerte (nieuwe opmaak).pdf",
+     "version": 1,
+     "storageKey": "users/alice/documents/s0_Offerte (nieuwe opmaak).pdf",
+     "format": "pdf",
+     "packageHash": "21af8e71c8703196df7fe1ff901869a88fe64c07bbaa83d838efb45a52b4f303",
+     "derivedFrom": {
+      "name": "Offerte.pdf",
+      "version": 1
+     },
+     "built": {
+      "documentId": "doc1",
+      "fingerprint": "fp-doc1",
+      "versionId": "rev-1"
+     },
+     "facts": "check: 3 of 3 facts match Offerte.pdf",
+     "quality": {
+      "pages": 2,
+      "measured": true,
+      "cut": 0,
+      "overlaps": 0,
+      "header": null,
+      "lost": 0,
+      "pictures": 0,
+      "doubled": 0
+     }
+    }
+   },
+   "message": "outcome: not delivered; this render is worse than \"Offerte (nieuwe opmaak).pdf\" version 1 (cut-off content 0 → 2)\ndelivered: \"Offerte (nieuwe opmaak).pdf\" version 1, unchanged; its card stands\ndocument: put back to the content of \"Offerte (nieuwe opmaak).pdf\" version 1\nrenders_left: 2 for this document in this turn\nnext: make the change again in a way that keeps the layout, then document_download; or answer\nanswer_in: nl; the first sentence says that \"Offerte (nieuwe opmaak).pdf\" version 1 stays the delivered PDF and why"
+  },
+  "row": {
+   "name": "document_download",
+   "args": {},
+   "status": "done",
+   "resultPreview": "{\"success\":true,\"delivered\":false,\"kept\":{\"name\":\"Offerte (nieuwe opmaak).pdf\",\"version\":1},\"regression\":[\"cut-off content 0 → 2\"],\"documentRestored\":true,\"layoutWarnings\":[\"Wider than the page by 4 p"
+  }
+ },
+ {
+  "case": "limitKept",
+  "tool": "document_download",
+  "result": {
+   "success": true,
+   "delivered": false,
+   "renderLimit": {
+    "used": 3,
+    "max": 3
+   },
+   "kept": {
+    "name": "Offerte (nieuwe opmaak).pdf",
+    "version": 1
+   },
+   "facts": "check: 3 of 3 facts match Offerte.pdf",
+   "message": "render_limit: 3 of 3 PDFs of this document made in this turn; no render made\ndelivered: \"Offerte (nieuwe opmaak).pdf\" version 1 stands as it is (see facts)\nnext: answer from the facts of the delivered version and the latest layoutWarnings; no offer to make it again\nanswer_in: nl"
+  },
+  "row": {
+   "name": "document_download",
+   "args": {},
+   "status": "done",
+   "resultPreview": "{\"success\":true,\"delivered\":false,\"renderLimit\":{\"used\":3,\"max\":3},\"kept\":{\"name\":\"Offerte (nieuwe opmaak).pdf\",\"version\":1},\"facts\":\"check: 3 of 3 facts match Offerte.pdf\",\"message\":\"render_limit: 3 "
+  }
+ },
+ {
+  "case": "limitNone",
+  "tool": "document_download",
+  "result": {
+   "success": true,
+   "delivered": false,
+   "renderLimit": {
+    "used": 3,
+    "max": 3
+   },
+   "message": "render_limit: 3 of 3 PDFs of this document made in this turn; no render made\ndelivered: none in this conversation\nnext: answer from the facts of the delivered version and the latest layoutWarnings; no offer to make it again\nanswer_in: nl"
+  },
+  "row": {
+   "name": "document_download",
+   "args": {},
+   "status": "done",
+   "resultPreview": "{\"success\":true,\"delivered\":false,\"renderLimit\":{\"used\":3,\"max\":3},\"message\":\"render_limit: 3 of 3 PDFs of this document made in this turn; no render made\\ndelivered: none in this conversation\\nnext: "
+  }
+ }
+]

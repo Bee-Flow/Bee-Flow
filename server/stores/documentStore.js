@@ -43,11 +43,15 @@ const notebookLibrary = require('./notebookLibrary');
 const { sharingDdl, sharingSql, editSharingSql, visibilitySql, audienceSql, audienceFilterSql } = require('./lib/documentSharing');
 const { SHEET_DOC_TYPE, applySheetRules, keepSheetOnUpdate, sheetSettingsForCreate } = require('./lib/sheetDocument');
 
-// A document is a person-sized artefact. 512 KB of markup is already a very
-// long invoice; the cap exists so a runaway model or a paste-bomb cannot turn
-// a Postgres row into something the PDF renderer will choke on anyway.
-const MAX_HTML_BYTES = 512 * 1024;
-const MAX_CSS_BYTES = 128 * 1024;
+// A document is a person-sized artefact. 512 KB of markup (DOCUMENT_MAX_BODY_KB) is already a
+// very long invoice; the cap exists so a runaway model or a paste-bomb cannot turn a Postgres row
+// into something the PDF renderer will choke on anyway. A designed document's pictures are kept
+// apart (document/documentPictures.mts) and do not count.
+const documentPictures = require('./document/documentPictures.mts');
+const MAX_HTML_BYTES = documentPictures.documentPictureLimits().bodyBytes;
+const { MAX_CSS_BYTES } = documentPictures;
+// The house style a document is stored with (the organisation's, or none when it opts out).
+const houseStyleCssFor = (doc, orgId) => require('../core/documents/renderFilledDocument').houseStyleCssFor(doc, orgId);
 // Far deeper than anything the editor makes.
 const MAX_PAGE_DEPTH = 500;
 
@@ -178,6 +182,7 @@ const initDB = makeStoreInit('DocumentStore', async () => { // stepwise: a boot 
         // Version rows describe their making (documentVersions.js), and a
         // document remembers who changed it last.
         ...versions.VERSION_DDL,
+        ...documentPictures.PICTURES_DDL,
     ]);
     // Claim to be initialised only when the column really exists: every read
     // below names it, and a memo resolved over a half-migrated table would
@@ -201,7 +206,7 @@ const initDB = makeStoreInit('DocumentStore', async () => { // stepwise: a boot 
         if (!revisions.length) break;
         for (const revision of revisions) {
             const snapshot = { ...(revision.snapshot || revision.baseline), bodyHtml: revision.body_html, css: revision.css, versionId: revision.id };
-            snapshot.settings = { ...snapshot.settings, resolvedHouseStyleCss: await require('../core/documents/renderFilledDocument').houseStyleCssFor(snapshot, revision.organization_id) };
+            snapshot.settings = { ...snapshot.settings, resolvedHouseStyleCss: await houseStyleCssFor(snapshot, revision.organization_id) };
             await run(`UPDATE studio_document_versions SET snapshot = $2::jsonb WHERE id = $1
                 AND (snapshot IS NULL OR NOT (COALESCE(snapshot->'settings','{}'::jsonb) ? 'resolvedHouseStyleCss'))`, [revision.id, JSON.stringify(snapshot)]);
         }
@@ -219,24 +224,14 @@ const { mapRow, mapListRow, mapProjectCard } = require('./document/rowMappers');
 const { librarySearch } = require('./documentSearch');
 
 /**
- * Refuse oversized slot content rather than truncating it. A silently cut-off
- * invoice is worse than an error: it looks complete and is missing its total.
+ * Refuse oversized slot content rather than truncating it (core/documents/pictures/sizeCheck.mts). A designed
+ * document's pictures are taken out first (document/documentPictures.mts), so its limit counts the markup only.
+ * @param {{ bodyHtml?: string, css?: string }} slots @param {unknown} [docType]
  */
-/** @param {{ bodyHtml?: string, css?: string }} slots */
-function assertWithinCaps({ bodyHtml, css }) {
-    if (typeof bodyHtml === 'string' && Buffer.byteLength(bodyHtml, 'utf8') > MAX_HTML_BYTES) {
-        throw Object.assign(
-            new Error(`The document body is larger than the ${Math.round(MAX_HTML_BYTES / 1024)} KB limit.`),
-            { errorClass: 'document_too_large', status: 413 },
-        );
-    }
-    if (typeof css === 'string' && Buffer.byteLength(css, 'utf8') > MAX_CSS_BYTES) {
-        throw Object.assign(
-            new Error(`The document stylesheet is larger than the ${Math.round(MAX_CSS_BYTES / 1024)} KB limit.`),
-            { errorClass: 'document_too_large', status: 413 },
-        );
-    }
+function assertWithinCaps(slots, docType) {
+    documentPictures.assertSlotSizes(slots, { picturesApart: docType === undefined || documentPictures.holdsPictures(docType) });
 }
+const pictures = documentPictures.makeDocumentPictures({ getDocument: (id, userId) => getDocument(id, userId) });
 
 // ── CRUD ─────────────────────────────────────────────────────────────
 
@@ -281,8 +276,10 @@ function normaliseCategories(list) {
  */
 async function createDocument(input) {
     await initDB();
-    const d = metadata({ ...input }); assertWithinCaps(d);
+    const d = metadata({ ...input });
     const id = crypto.randomUUID(); const versionId = crypto.randomUUID();
+    const taken = await pictures.takeOut(id, d.userId, d, { docType: normaliseType(d.docType), fresh: true });
+    Object.assign(d, taken.updates); assertWithinCaps(d, normaliseType(d.docType));
     // Verify membership even when a trusted caller supplies an organization.
     const owner = await getOne('SELECT "organizationId" FROM users WHERE id = $1', [d.userId]);
     let org = d.organizationId || owner?.organizationId || null;
@@ -310,7 +307,7 @@ async function createDocument(input) {
         bodyHtml: isPage ? sanitizePageBody(d.bodyHtml) : (d.bodyHtml || ''), css: isPage ? '' : (d.css || ''),
         settings: sheetSettingsForCreate(d.settings, docType, input.sheetTableId, failure, { tabName: input.sheetTabName, locale: input.sheetLocale }), kind: d.kind || 'document', visibility: d.visibility || 'private',
         folderId: d.folderId || null, categories: d.categories, versionId, baselineVersionId: versionId };
-    doc.settings = { ...doc.settings, resolvedHouseStyleCss: await require('../core/documents/renderFilledDocument').houseStyleCssFor(doc,org) };
+    doc.settings = { ...doc.settings, resolvedHouseStyleCss: await houseStyleCssFor(doc,org) };
     return withTransaction(async client => {
         const resource = { ...contentCrypto.resourceOfDocument(doc), projectId };
         const stored = await contentCrypto.sealFields({ body_html: doc.bodyHtml, css: doc.css, settings: doc.settings }, resource, contentCrypto.DOCUMENT_FIELDS);
@@ -319,9 +316,10 @@ async function createDocument(input) {
             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$14,$15,$2)`,
         [id,d.userId,org,doc.name,doc.docType,doc.description,stored.body_html,stored.css,JSON.stringify(stored.settings),doc.kind,doc.visibility,doc.folderId,JSON.stringify(doc.categories),versionId,projectId]);
         if (docType === SHEET_DOC_TYPE) await require('./lib/sheetCrypto').attach(client, doc);
+        await pictures.keep(client, { ...doc, projectId }, taken.taken);
         await versions.writeRevision(client, { ...doc, projectId }, { summary: 'Created', source: 'created', actorId: d.userId });
         const { rows } = await client.query('SELECT * FROM studio_documents WHERE id = $1', [id]);
-        return rows[0] ? mapRow(rows[0]) : { ...doc, projectId };
+        return { ...(rows[0] ? mapRow(rows[0]) : { ...doc, projectId }), ...(taken.taken?.facts ? { pictures: taken.taken.facts } : {}) };
     });
 }
 function accessSql(alias = 'd', write = false) {
@@ -516,13 +514,16 @@ const { mergeStale, keepSentBody } = require('./document/staleMerge.mts').makeSt
  *
  * `options` is for server code only, never filled from a request body:
  * `tabsChangedByServer` lets a caller that made or dropped a spreadsheet's
- * tables itself add or remove tabs (stores/lib/sheetDocument.keepSheetOnUpdate).
+ * tables itself add or remove tabs (stores/lib/sheetDocument.keepSheetOnUpdate);
+ * `strictPictures` refuses a picture the writer may not use (document/documentPictures.mts).
  *
- * @param {{ tabsChangedByServer?: boolean }} [options]
+ * @param {{ tabsChangedByServer?: boolean, strictPictures?: boolean }} [options]
  */
 async function updateDocument(documentId, context, updates = {}, options = {}) {
     if (isFilingOnly(updates)) return fileDocument(documentId, context, updates);
-    await initDB(); const a = actor(context); assertWithinCaps(updates);
+    await initDB(); const a = actor(context);
+    const taken = await pictures.takeOut(documentId, a.userId, updates, { strict: options.strictPictures === true });
+    updates = taken.updates; assertWithinCaps(updates, taken.docType);
     return withTransaction(async client => {
         // Order-independent (jsonb returns its own key order): a resent, unchanged settings object is no change.
         const changedKeysOf = (row) => managedParts.changedKeysOf(mapRow(row), Object.fromEntries(CONTENT_KEYS.map(k => [k, updates[k]])));
@@ -558,7 +559,6 @@ async function updateDocument(documentId, context, updates = {}, options = {}) {
         if (next.visibility === 'team' && !current.organizationId) throw failure('Team libraries require an organization');
         if (next.folderId) await assertFolder(next.folderId, current.userId);
         if (CONTENT_KEYS.every(k => JSON.stringify(current[k]) === JSON.stringify(next[k]))) return merge ? { ...current, merge } : current;
-        const { houseStyleCssFor } = require('../core/documents/renderFilledDocument');
         next.settings = { ...next.settings, resolvedHouseStyleCss: await houseStyleCssFor(next, next.organizationId) };
         if (updates.source === 'restore') await writePreRestore(client, current, a.userId);
         next.versionId = crypto.randomUUID();
@@ -577,13 +577,14 @@ async function updateDocument(documentId, context, updates = {}, options = {}) {
             saved = mapRow((await client.query('SELECT * FROM studio_documents WHERE id = $1', [documentId])).rows[0]);
         }
         if (saved.docType === SHEET_DOC_TYPE) await require('./lib/sheetCrypto').attach(client, saved);
+        await pictures.keep(client, saved, taken.taken);
         if (merge) merge = await keepSentBody(client, saved, sentHtml, merge, a.userId || null);
         await versions.writeRevision(client, saved, {
             summary: updates.summary || (merge ? 'Merged with changes made meanwhile' : 'Edited'),
             source: updates.source || 'autosave', actorId: a.userId || null,
             contributors: updates.contributors, restoredFrom: updates.restoredFrom || null,
         }, current);
-        return merge ? { ...saved, merge } : saved;
+        return { ...saved, ...(merge ? { merge } : {}), ...(taken.taken?.facts ? { pictures: taken.taken.facts } : {}) };
     });
 }
 
@@ -697,9 +698,15 @@ const { searchDocumentBodies } = require('./document/bodySearch.mts').makeBodySe
 // The history API and the live co-editing hooks live in documentHistory.js,
 // built here over this store's own access rules.
 
+// A picture only pruned or deleted revisions placed goes with them (document/documentPictures.mts).
+const withoutOrphans = (fn) => async (documentId, ...rest) => {
+    const removed = await fn(documentId, ...rest);
+    if (removed) await documentPictures.pruneOrphanPictures(getAll, documentId);
+    return removed;
+};
 const history = require('./documentHistory').makeDocumentHistory({
     initDB, withTransaction, getAll, getOne, run, getDocument, getDocumentVersion, updateDocument, lockForWrite,
-    mapRow, sanitizePageBody, assertWithinCaps, failure, PAGE_DOC_TYPE,
+    mapRow, sanitizePageBody, assertWithinCaps: (slots) => assertWithinCaps(slots, PAGE_DOC_TYPE), failure, PAGE_DOC_TYPE,
 });
 
 /**
@@ -741,11 +748,11 @@ module.exports = {
     createNamedVersion: history.createNamedVersion,
     nameVersion: history.nameVersion,
     restoreVersion: history.restoreVersion,
-    deleteVersion: history.deleteVersion,
+    deleteVersion: withoutOrphans(history.deleteVersion),
     writeCollabBody: history.writeCollabBody,
     recordVersion: history.recordVersion,
     keepConflictCopy: history.keepConflictCopy,
-    pruneVersions: history.pruneVersions,
+    pruneVersions: withoutOrphans(history.pruneVersions),
     firstAuthorOf: history.firstAuthorOf,
     revisionSeqOf: history.revisionSeqOf,
     setDocumentProject,
@@ -754,7 +761,7 @@ module.exports = {
     countProjectDocuments,
     clearProjectFromDocuments,
     searchDocumentBodies, ...libraryExtras,
-    mapRow, assertWithinCaps,
+    mapRow, assertWithinCaps, pictures,
     _test: { mapRow, mapListRow, mapProjectCard, normaliseType, assertWithinCaps, sanitizePageBody },
 };
 

@@ -7,22 +7,23 @@
 
 /**
  * Build a short, TOOL-FREE transcript for conversation-title generation:
- * the first two user+assistant exchanges as plain "User:/Assistant:" lines,
+ * the first `exchanges` user+assistant exchanges (two by default) as plain "User:/Assistant:" lines,
  * with any tool calls/results stripped. The title model has no tools and must
  * not be primed with tool noise (it otherwise hallucinates code blocks in
  * tool-heavy chats). Each line is capped so the whole thing stays tiny.
  * @param {import('../../../core/conversation/historyMerge').HistoryMessage[]} savedMessages
+ * @param {number} [exchanges]
  */
 
-function buildTitleTranscript(savedMessages) {
+function buildTitleTranscript(savedMessages, exchanges = 2) {
     if (!Array.isArray(savedMessages)) return '';
     /** @type {string[]} */
     const lines = [];
     let users = 0, assistants = 0;
     for (const m of savedMessages) {
         if (!m || (m.role !== 'user' && m.role !== 'assistant')) continue;
-        if (m.role === 'user' && users >= 2) continue;
-        if (m.role === 'assistant' && assistants >= 2) continue;
+        if (m.role === 'user' && users >= exchanges) continue;
+        if (m.role === 'assistant' && assistants >= exchanges) continue;
         let text = '';
         if (typeof m.content === 'string') text = m.content;
         else if (Array.isArray(m.content)) {
@@ -35,7 +36,7 @@ function buildTitleTranscript(savedMessages) {
         if (text.length > 500) text = text.slice(0, 500);
         lines.push(`${m.role === 'user' ? 'User' : 'Assistant'}: ${text}`);
         if (m.role === 'user') users++; else assistants++;
-        if (users >= 2 && assistants >= 2) break;
+        if (users >= exchanges && assistants >= exchanges) break;
     }
     return lines.join('\n');
 }

@@ -111,9 +111,9 @@ async function loadMembers(projectId) {
             return scope ? await skillStore.getSkill(card.id, scope.org_id, scope.user_id) : null;
         } catch { return null; }
     }))).filter(Boolean);
-    // A template card carries no slots; the body is read as its owner.
+    // A template card carries no slots; the body is read as its owner, its pictures inside (pictures/inlinePictures.mts).
     const documents = (await Promise.all(
-        (templateCards || []).map(c => documentStore.getDocument(c.id, c.userId).catch((e) => fallback('projects/packaging/capture:loadMembers#4', e, null))),
+        (templateCards || []).map(c => documentStore.getDocument(c.id, c.userId).then((d) => d && require('../../core/documents/pictures/inlinePictures.mts').withDocumentPictures(d)).catch((e) => fallback('projects/packaging/capture:loadMembers#4', e, null))),
     )).filter(Boolean);
 
     // An app's own data model (F13): the SHAPE from studio_app_data_meta,

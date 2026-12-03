@@ -10,6 +10,7 @@ import {
 } from './MessageChrome';
 import { errorCardActions } from './ChatErrorCard';
 import MessageContentBody from './MessageContentBody';
+import { cardFileNames } from './fileLinks';
 import StoppedNote from './StoppedNote';
 import { CompactionDivider, RemovedUserMessage } from './MessageNotices';
 import type { ChatMessage } from './messageTypes';
@@ -307,12 +308,13 @@ function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, render
                 {isTool ? renderToolOutput() : (
                     <MessageContentBody
                         msg={msg}
+                        fileNames={isAssistant ? cardFileNames(allMessages) : undefined}
                         reasoningVisible={reasoningVisible}
                         sessionSkills={sessionSkills}
                         {...errorCardActions(isAssistant, p.idx, p.onRetry, onReport, p.modelTiers)}
                     />
                 )}
-                {!isUser && <GeneratedMediaBlock msg={msg} setLightboxImage={setLightboxImage} />}
+                {!isUser && <GeneratedMediaBlock msg={msg} allMessages={allMessages} setLightboxImage={setLightboxImage} />}
             </div>
 
             <ErrorPrivacyInfo msg={msg} idx={idx} allMessages={allMessages} isAssistant={isAssistant} simpleMode={simpleMode} hasPrivacyInfo={hasPrivacyInfoOf(msg)} t={t} />
@@ -352,10 +354,8 @@ function BubbleTail({ p, isUser, setLightboxImage, rowActions, feedback, onRepor
     const { msg, idx, modelTiers = {} } = p;
     return (
         <>
-            {/* Attachments */}
-            {msg.attachments && msg.attachments.length > 0 && (
-                <MessageAttachments msg={msg} isUser={isUser} setLightboxImage={setLightboxImage} />
-            )}
+            {/* What the message was about in a file beside the chat, and its attachments */}
+            <MessageAttachments msg={msg} isUser={isUser} setLightboxImage={setLightboxImage} />
 
             {!isUser && <StoppedNote msg={msg} allMessages={p.allMessages} onContinue={p.onContinue} />}
 

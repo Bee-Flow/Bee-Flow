@@ -15,6 +15,7 @@ line says otherwise.
 | `mobile/` | Expo / React Native | Native Android client (APK). Not a WebView wrapper |
 | `guard-service/` | Python FastAPI (GLiNER) | PII detection (CPU) |
 | `classify-service/` | Python FastAPI | Zero-shot topic classification |
+| `office-render/` | Node / LibreOffice | Document converter: Office files to PDF for previews, one office process per file (`office` profile) |
 | `nextcloud-connector/` | Node | Nextcloud ExApp wrapper (AGPL) |
 | `hub-module-sdk/` | Node | Build, pack and sign Bee Flow Hub modules |
 | `installer/` | Bash / Docker | The self-host installer image: `beeflow-install.sh` (repository root) with one release's files, built by `release-latest.yml` |

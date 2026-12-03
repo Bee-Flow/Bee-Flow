@@ -1,0 +1,8 @@
+{
+  "translations": {
+    "chat_file_grid.pending_formula": "Wordt berekend in Excel",
+    "chat_file_grid.select_sheet": "Hele blad selecteren",
+    "chat_file_grid.active_cell_empty": "{cell} leeg"
+  },
+  "sameAsEnglish": ["chat_file_grid.active_cell"]
+}

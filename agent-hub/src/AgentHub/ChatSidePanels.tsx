@@ -10,7 +10,10 @@ const WorkspaceNotebook = lazy(() => import('../components/chat/WorkspaceNoteboo
 const GammaPreviewPanel = lazy(() => import('../components/chat/GammaPreviewPanel'));
 const SideWebpagePanel = lazy(() => import('../components/webpages/SideWebpagePanel'));
 const SideDocumentPanel = lazy(() => import('../components/documents/SideDocumentPanel'));
+const SideFilePanel = lazy(() => import('../components/chat/sideFile/SideFilePanel'));
 import ResizableSidePanel from './ResizableSidePanel';
+import type { SideFileState } from './useSideFileState';
+import type { ChatMessage } from '../hooks/useChatEngine/types';
 
 interface IdRef { id?: string | null }
 
@@ -49,6 +52,11 @@ interface ChatSidePanelsProps {
     onNavigate: (page: string) => void;
     sidePanelDocumentId: string | null;
     closeDocumentPanel: () => void;
+    /** A person's PDF or Office file beside the chat (direct chat only); full screen on a phone. */
+    sideFile?: SideFileState | null;
+    /** The chat's messages: the file panel reads a file's versions from them, and a restore adds one. */
+    messages?: readonly unknown[];
+    setMessages?: Dispatch<SetStateAction<ChatMessage[]>>;
 }
 
 // Right-hand split column shared by the agent-chat and direct-chat layouts.
@@ -69,6 +77,7 @@ const ChatSidePanels = ({
     setSidePanelWebpageFiles, setAttachedWebpageSelection,
     sidePanelReloadKey, onNavigate,
     sidePanelDocumentId, closeDocumentPanel,
+    sideFile = null, messages = [], setMessages,
 }: ChatSidePanelsProps) => {
         const conversationId = mode === 'agent'
             ? currentConversation?.id
@@ -140,6 +149,17 @@ const ChatSidePanels = ({
                             onNavigate={onNavigate}
                         />
                     </ResizableSidePanel>
+                )}
+                {mode === 'direct' && sideFile?.file && !showNotebook && !showGammaPreview && !sidePanelWebpageId && !sidePanelDocumentId && (
+                    isMobile ? (
+                        <SideFilePanel state={sideFile} messages={messages} conversationId={conversationId ?? null} fullScreen
+                            onRestored={(m) => setMessages?.((prev) => [...prev, m as ChatMessage])} />
+                    ) : (
+                        <ResizableSidePanel className={documentWrapperClass} storageKey="fileViewerWidth" layer>
+                            <SideFilePanel state={sideFile} messages={messages} conversationId={conversationId ?? null}
+                                onRestored={(m) => setMessages?.((prev) => [...prev, m as ChatMessage])} />
+                        </ResizableSidePanel>
+                    )
                 )}
             </>
         );

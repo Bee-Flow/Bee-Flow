@@ -170,6 +170,11 @@ services:
       # CLASSIFY_SERVICE_URL=http://classify-service:8300 with that profile.
       - CLASSIFY_SERVICE_URL=${CLASSIFY_SERVICE_URL:-}
       - CLASSIFY_SERVICE_API_KEY=${CLASSIFY_SERVICE_API_KEY:-}
+      # Document converter for Office previews. Empty by default, like the
+      # classifier: office-render sits behind `--profile office`. Set
+      # OFFICE_RENDER_URL=http://office-render:8400 with that profile.
+      - OFFICE_RENDER_URL=${OFFICE_RENDER_URL:-}
+      - OFFICE_RENDER_API_KEY=${OFFICE_RENDER_API_KEY:-${SERVICES_API_KEY:-}}
       # Search service is self-hosted INSIDE this server at /api/search
       # (routes/search.js); no separate container needed.
       - SEARCH_SERVICE_URL=http://localhost:${SERVER_PORT:-3001}/api/search
@@ -221,6 +226,7 @@ services:
     networks:
       - beeflow-network
       - beeflow-browser-network
+      - beeflow-office-network
     restart: unless-stopped
     # Room for the graceful shutdown (up to about 40 s); Docker's default is 10 s.
     stop_grace_period: 45s
@@ -428,6 +434,40 @@ services:
       start_period: 120s
       retries: 3
 
+  # Document converter — Word, Excel and PowerPoint to PDF for previews
+  # (LibreOffice headless; an office process runs only while a file converts).
+  # Opt-in: `--profile office`. NOT built from this checkout: CI builds the
+  # image (build-push-ghcr.yml), so this pulls it. Locked down like in
+  # docker-compose.from-registry.yml: its own internal network, read-only root,
+  # no capabilities. Wire the server with OFFICE_RENDER_URL=http://office-render:8400.
+  office-render:
+    image: ${REGISTRY:-ghcr.io/bee-flow}/office-render:${TAG:-latest}
+    container_name: beeflow-office-render
+    profiles: [ "office" ]
+    environment:
+      # Empty = derived from the container's CPU quota and memory limit (2 with the
+      # defaults below); see docs/docs/self-hosting/env.md.
+      - OFFICE_RENDER_CONCURRENCY=${OFFICE_RENDER_CONCURRENCY:-}
+      - OFFICE_RENDER_JOB_MEMORY_MB=${OFFICE_RENDER_JOB_MEMORY_MB:-300}
+      - OFFICE_RENDER_BATCH_MAX=${OFFICE_RENDER_BATCH_MAX:-8}
+      - OFFICE_RENDER_QUEUE_MAX=${OFFICE_RENDER_QUEUE_MAX:-8}
+      - OFFICE_RENDER_TIMEOUT_MS=${OFFICE_RENDER_TIMEOUT_MS:-60000}
+      - OFFICE_RENDER_NICE=${OFFICE_RENDER_NICE:-10}
+      - OFFICE_RENDER_API_KEY=${OFFICE_RENDER_API_KEY:-${SERVICES_API_KEY:-}}
+    mem_limit: ${OFFICE_RENDER_MEM:-1g}
+    mem_reservation: 96m
+    cpus: ${OFFICE_RENDER_CPUS:-2}
+    pids_limit: 256
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=${OFFICE_RENDER_TMP_SIZE:-512m}
+    cap_drop: [ ALL ]
+    security_opt: [ "no-new-privileges:true" ]
+    networks:
+      - beeflow-office-network
+    restart: unless-stopped
+
 volumes:
   beeflow-data:
     name: beeflow-data
@@ -448,3 +488,7 @@ networks:
   # Only the server and the browser sidecar. See the `browser` service.
   beeflow-browser-network:
     name: beeflow-browser-network
+  # Only the server and the document converter, with no route out.
+  beeflow-office-network:
+    name: beeflow-office-network
+    internal: true

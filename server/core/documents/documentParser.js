@@ -12,8 +12,56 @@ const XLSX = require('@e965/xlsx');
 const log = require('../../telemetry/log');
 const { bestEffort } = require('../../utils/bestEffort');
 
-const PARSED_TYPE_MARKERS = ['officedocument', 'ms-excel', 'opendocument', 'csv', 'pdf'];
-const PARSED_EXTENSIONS = ['.docx', '.pptx', '.xlsx', '.xls', '.ods', '.csv', '.pdf'];
+const PARSED_TYPE_MARKERS = ['officedocument', 'ms-excel', 'ms-word', 'msword', 'ms-powerpoint', 'opendocument', 'csv', 'pdf'];
+const PARSED_EXTENSIONS = ['.docx', '.docm', '.dotx', '.dotm', '.pptx', '.pptm', '.ppsx', '.potx', '.xlsx', '.xlsm', '.xltx', '.xlsb', '.xls', '.ods',
+    '.odt', '.odp', '.doc', '.ppt', '.csv', '.pdf'];
+
+/**
+ * Which parser reads a file, by its exact MIME type first and then its name ending; null for
+ * text. The macro-enabled and template kinds of an Office format go to that format's parser.
+ * @type {Array<{ parser: 'docx' | 'pptx' | 'sheet' | 'pdf' | 'odf', types: string[], ends: string[] }>}
+ */
+const PARSERS = [
+    {
+        parser: 'docx',
+        types: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.wordprocessingml.template',
+            'application/vnd.ms-word.document.macroenabled.12', 'application/vnd.ms-word.template.macroenabled.12'],
+        ends: ['.docx', '.docm', '.dotx', '.dotm'],
+    },
+    {
+        parser: 'pptx',
+        types: ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/vnd.openxmlformats-officedocument.presentationml.slideshow',
+            'application/vnd.openxmlformats-officedocument.presentationml.template', 'application/vnd.ms-powerpoint.presentation.macroenabled.12',
+            'application/vnd.ms-powerpoint.slideshow.macroenabled.12'],
+        ends: ['.pptx', '.pptm', '.ppsx', '.potx'],
+    },
+    {
+        parser: 'sheet',
+        types: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.openxmlformats-officedocument.spreadsheetml.template',
+            'application/vnd.ms-excel', 'application/vnd.ms-excel.sheet.macroenabled.12', 'application/vnd.ms-excel.sheet.binary.macroenabled.12',
+            'application/vnd.oasis.opendocument.spreadsheet', 'text/csv', 'application/csv'],
+        ends: ['.xlsx', '.xlsm', '.xltx', '.xlsb', '.xls', '.ods', '.csv'],
+    },
+    { parser: 'odf', types: ['application/vnd.oasis.opendocument.text', 'application/vnd.oasis.opendocument.presentation'], ends: ['.odt', '.odp'] },
+    { parser: 'pdf', types: ['application/pdf'], ends: ['.pdf'] },
+];
+
+/**
+ * @param {string} type  lower-cased MIME type
+ * @param {string | undefined} filename
+ */
+function parserFor(type, filename) {
+    const name = (filename || '').toLowerCase();
+    const byType = PARSERS.find((p) => p.types.includes(type));
+    if (byType) return byType.parser;
+    const byName = PARSERS.find((p) => p.ends.some((e) => name.endsWith(e)));
+    return byName ? byName.parser : null;
+}
+
+/** A zip package or an OLE compound file: bytes, never text. @param {Buffer} buffer */
+function isContainer(buffer) {
+    return buffer.length >= 4 && ((buffer[0] === 0x50 && buffer[1] === 0x4b) || (buffer[0] === 0xd0 && buffer[1] === 0xcf && buffer[2] === 0x11 && buffer[3] === 0xe0));
+}
 
 /** Does this document go through a parser (as opposed to being read as text)? */
 function needsParser(mimeType, filename) {
@@ -88,46 +136,17 @@ async function parseInProcess(buffer, mimeType, filename, options = {}) {
         return JSON.stringify(await require('./filePage.mts').fileAsPage(buffer, filename, word, options.page.maxBytes));
     }
 
-    // ── DOCX ──
-    if (
-        type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
-        filename?.toLowerCase().endsWith('.docx')
-    ) {
-        return parseDocx(buffer, filename, options);
+    switch (parserFor(type, filename)) {
+        case 'docx': return parseDocx(buffer, filename, options);
+        case 'pptx': return parsePptx(buffer, filename);
+        case 'sheet': return parseSpreadsheet(buffer, filename);
+        case 'pdf': return parsePdf(buffer, filename);
+        case 'odf': return parseOdf(buffer, filename);
+        default: break;
     }
-
-    // ── PPTX ──
-    if (
-        type === 'application/vnd.openxmlformats-officedocument.presentationml.presentation' ||
-        filename?.toLowerCase().endsWith('.pptx')
-    ) {
-        return parsePptx(buffer, filename);
-    }
-
-    // ── XLSX / XLS / ODS ──
-    if (
-        type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
-        type === 'application/vnd.ms-excel' ||
-        type === 'application/vnd.oasis.opendocument.spreadsheet' ||
-        filename?.toLowerCase().endsWith('.xlsx') ||
-        filename?.toLowerCase().endsWith('.xls') ||
-        filename?.toLowerCase().endsWith('.ods')
-    ) {
-        return parseSpreadsheet(buffer, filename);
-    }
-
-    // ── CSV ──
-    if (
-        type === 'text/csv' ||
-        type === 'application/csv' ||
-        filename?.toLowerCase().endsWith('.csv')
-    ) {
-        return parseSpreadsheet(buffer, filename);
-    }
-
-    // ── PDF ── (fallback parser using pdf-parse; Mistral OCR handled upstream)
-    if (type === 'application/pdf' || filename?.toLowerCase().endsWith('.pdf')) {
-        return parsePdf(buffer, filename);
+    // An Office container no parser here reads (a drawing, an old binary .doc or .ppt): a note, never its bytes.
+    if (isContainer(buffer) && needsParser(mimeType, filename)) {
+        return `[Document: ${filename} — this kind of file cannot be read as text here]`;
     }
 
     // ── Text-based (txt, md, json, code, etc.) ──
@@ -179,6 +198,24 @@ async function parsePptx(buffer, filename) {
     }
 }
 
+// ── OpenDocument text and presentations ────────────────────────
+/**
+ * @param {Buffer<ArrayBufferLike>} buffer
+ * @param {string} filename
+ */
+async function parseOdf(buffer, filename) {
+    try {
+        const { extractOdfText } = require('./odfExtractor.mts');
+        const { text } = await extractOdfText(Buffer.from(buffer));
+        if (!text.trim()) return `[Document: ${filename} — no extractable text content]`;
+        log.info(`[DocumentParser] Extracted ${text.length} chars from OpenDocument: ${log.nameForLog(filename)}`);
+        return text;
+    } catch (err) {
+        log.error(`[DocumentParser] Failed to parse OpenDocument "${log.nameForLog(filename)}":`, /** @type {Error} */ (err).message);
+        return `[Document: ${filename} — failed to parse: ${/** @type {Error} */ (err).message}]`;
+    }
+}
+
 // ── Spreadsheet Parser (XLSX / XLS / CSV) ───────────────────────
 /**
  * SheetJS reads a CSV buffer as codepage 1252, so "é" arrives as "Ã©". Delimited
@@ -200,7 +237,33 @@ function readWorkbook(buffer) {
             bestEffort('core/documents/documentParser:readWorkbook', e); // [DocumentParser] CSV is not valid UTF-8, reading it as a legacy encoding:
         }
     }
-    return XLSX.read(buffer, { type: 'buffer' });
+    // cellStyles: the row and column properties, which say which rows and columns are hidden.
+    return XLSX.read(buffer, { type: 'buffer', cellStyles: true });
+}
+
+/**
+ * "Name", or "Name (hidden)" / "Name (very hidden)" for a sheet the workbook hides.
+ * @param {import('@e965/xlsx').WorkBook} workbook
+ * @param {number} index
+ * @param {string} name
+ */
+function sheetLabel(workbook, index, name) {
+    const hidden = workbook.Workbook?.Sheets?.[index]?.Hidden;
+    if (hidden === 2) return `${name} (very hidden)`;
+    return hidden === 1 ? `${name} (hidden)` : name;
+}
+
+/**
+ * The line that names a sheet's hidden rows and columns, by their sheet numbers and letters; '' when none.
+ * @param {import('@e965/xlsx').WorkSheet} sheet
+ */
+function hiddenNote(sheet) {
+    const rows = (sheet['!rows'] || []).flatMap((r, i) => (r && r.hidden ? [String(i + 1)] : []));
+    const cols = (sheet['!cols'] || []).flatMap((c, i) => (c && c.hidden ? [XLSX.utils.encode_col(i)] : []));
+    const lines = [];
+    if (rows.length) lines.push(`Hidden rows in this sheet: ${rows.join(', ')}.`);
+    if (cols.length) lines.push(`Hidden columns in this sheet: ${cols.join(', ')}.`);
+    return lines.length ? `\n${lines.join(' ')}` : '';
 }
 
 /**
@@ -219,12 +282,13 @@ function parseSpreadsheet(buffer, filename) {
         /** @type {string[]} */
         const parts = [];
 
-        for (const sheetName of sheets) {
+        for (const [index, sheetName] of sheets.entries()) {
             const sheet = workbook.Sheets[sheetName];
             const jsonData = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+            const label = sheetLabel(workbook, index, sheetName);
 
             if (jsonData.length === 0) {
-                parts.push(`### Sheet: ${sheetName}\n(empty)`);
+                parts.push(`### Sheet: ${label}\n(empty)`);
                 continue;
             }
 
@@ -246,8 +310,9 @@ function parseSpreadsheet(buffer, filename) {
                 log.warn(`[DocumentParser] Large sheet "${sheetName}" in "${log.nameForLog(filename)}": ${rows.length} rows — token usage will be high`);
             }
 
+            table += hiddenNote(sheet);
             if (sheets.length > 1) {
-                parts.push(`### Sheet: ${sheetName}\n${table}`);
+                parts.push(`### Sheet: ${label}\n${table}`);
             } else {
                 parts.push(table);
             }

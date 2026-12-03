@@ -3,8 +3,9 @@
  * Mounted by routes/studioDocuments.js.
  *
  *   GET  /:id/export   the document as a template file, to download
- *                      (header X-Skipped-Images: how many pictures stayed out)
- *   POST /import       { file: <the parsed file>, folderId? } → { document }
+ *                      (header X-Skipped-Images: how many pictures stayed out);
+ *                      a designed document's own pictures go inside the file
+ *   POST /import      { file: <the parsed file>, folderId? } → { document }
  *                      a new private template of the caller
  *
  * ACCESS. Export reads only a document the caller may see (owner, shared,
@@ -21,6 +22,7 @@ import {
     canExport, inlineImages, parseTemplateFile, templateFileOf, TEMPLATE_FILE_EXTENSION, TEMPLATE_FILE_MIME,
     type ExportableDoc,
 } from '../../core/documents/templateFile.mts';
+import { withDocumentPictures } from '../../core/documents/pictures/inlinePictures.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const express = nodeRequire('express') as typeof import('express');
@@ -87,7 +89,7 @@ export function makeTemplateFileRouter(deps: Deps = {}): Router {
         const doc = await store().getDocument(req.params.id, userId);
         if (!doc) throw notFound('document_not_found', 'Document not found');
         if (!canExport(doc.docType)) throw badRequest('template_export_unsupported', 'Only a designed document or a presentation can be saved as a template file.');
-        const { file, skippedImages } = await inlineImages(templateFileOf(doc), resolverFor(userId, doc));
+        const { file, skippedImages } = await inlineImages(templateFileOf(await withDocumentPictures(doc)), resolverFor(userId, doc));
         res.set('Content-Type', `${TEMPLATE_FILE_MIME}; charset=utf-8`);
         res.set('Content-Disposition', `attachment; filename="${fileNameOf(file.template.name)}"`);
         res.set('X-Skipped-Images', String(skippedImages.length));

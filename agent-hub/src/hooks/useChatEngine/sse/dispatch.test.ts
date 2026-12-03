@@ -11,6 +11,8 @@ const SWITCH_EVENTS = [
     'attachments_read',
     // Since the switch: the state of the chat's earlier files for this answer (handlers/attachments.ts).
     'chat_sources',
+    // Since the switch: pages of a file the AI saw as pictures, with what was covered (handlers/filePictures.ts).
+    'file_pictures',
     'ping', 'content', 'phase', 'thinking_start', 'thinking', 'thinking_stop',
     'content_replace', 'content_redact', 'swarm_started', 'swarm_phase_started',
     'swarm_phase_completed', 'swarm_clarification_required', 'swarm_completed',

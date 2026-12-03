@@ -1,0 +1,22 @@
+{
+  "translations": {
+    "chat_file_panel.back_to_chat": "Terug naar de chat",
+    "chat_file_panel.download_original": "Het origineel downloaden",
+    "chat_file_panel.download_version": "Versie {version} downloaden",
+    "chat_file_panel.downloading": "{name} wordt gedownload",
+    "chat_file_panel.downloading_original": "Het origineel wordt gedownload: {name}",
+    "chat_file_panel.downloading_version": "Versie {version} van {name} wordt gedownload",
+    "chat_file_panel.shortcut_hint": "{keys} wisselt tussen de chat en het bestand.",
+    "chat_file_panel.unsent": "Je ziet dit bestand hier zodra je bericht is verstuurd.",
+    "chat_file_panel.ask_about": "Vraag hierover",
+    "chat_file_panel.hint_ask": "Klik iets aan in het bestand om er iets over te vragen of het te laten aanpassen.",
+    "chat_file_panel.hint_ask_more": "Klik iets aan in het bestand om er iets over te vragen of het te laten aanpassen. Met Shift-klik kies je er meer.",
+    "chat_file_panel.restored_toast": "Versie {from} teruggezet als versie {version}.",
+    "chat_file_panel.chip_sheet": "Blad {sheet}",
+    "chat_file_panel.zoom_in": "Inzoomen",
+    "chat_file_panel.zoom_out": "Uitzoomen",
+    "chat_file_panel.pages_label": "Pagina’s van {name}",
+    "chat_file_panel.pages_older": "Je bekijkt een oudere versie: aanwijzen kan in de nieuwste."
+  },
+  "sameAsEnglish": []
+}

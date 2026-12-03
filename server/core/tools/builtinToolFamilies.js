@@ -271,6 +271,14 @@ async function executeChatFileTool(toolName, toolArgs, context) {
     return await executeReadFile(toolArgs, context?.chatFiles || []);
 }
 
+// ─── view_file_pages / extract_file_images (pages and pictures of a file of this conversation) ────
+// Page pictures with the Privacy Shield's covers (./viewFilePagesTool.mts), pictures kept as
+// assets (./extractFileImagesTool.mts). Both read `context.chatFiles` / `context.officeFiles`.
+async function executeFilePictureTool(toolName, toolArgs, context) {
+    if (toolName === 'extract_file_images') return require('./extractFileImagesTool.mts').executeExtractFileImages(toolArgs, context || {});
+    return require('./viewFilePagesTool.mts').executeViewFilePages(toolArgs, context || {});
+}
+
 const BUILTIN_TOOL_FAMILIES = [
     { name: 'activate_skill', order: 10, isTool: n => n === require('./skillInjection').ACTIVATE_SKILL_TOOL_NAME, execute: executeActivateSkillTool },
     { name: 'cowork_review', order: 15, isTool: n => n === 'cowork_request_review', execute: executeCoworkReview },
@@ -284,6 +292,7 @@ const BUILTIN_TOOL_FAMILIES = [
     { name: 'set_reminder', order: 400, isTool: n => n === 'set_reminder', execute: executeSetReminder },
     { name: 'set_ai_task', order: 410, isTool: n => n === 'set_ai_task', execute: executeSetAiTask },
     { name: 'chat_files', order: 415, isTool: n => require('../documents/chatFiles.mts').CHAT_FILE_TOOL_NAMES.has(n), execute: executeChatFileTool },
+    { name: 'file_pictures', order: 416, isTool: n => n === 'view_file_pages' || n === 'extract_file_images', execute: executeFilePictureTool },
     { name: 'datatable', order: 460, isTool: n => require('./datatableTools').isDatatableTool(n), execute: executeDatatable },
 ];
 

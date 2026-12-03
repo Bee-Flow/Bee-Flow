@@ -19,6 +19,10 @@
  *   DOCUMENT_PARSE_MEMORY_MB    old-space ceiling per worker (default 1024;
  *                               0 = V8's own default)
  *   DOCUMENT_PARSE_WORKERS      workers side by side (default 2)
+ *
+ * Besides parses, the same workers run the Office package jobs of
+ * ./ooxml/worker.mts (runJobInWorker): a job with `kind: 'ooxml'`, its own
+ * deadline, and the worker's reply handed back as it came.
  */
 
 const path = require('path');
@@ -49,7 +53,9 @@ class DocumentParseError extends Error {
 
 /**
  * @typedef {{ worker: Worker, busy: boolean, idleTimer: NodeJS.Timeout | null }} Slot
- * @typedef {{ job: { buffer: Buffer, mimeType: string, filename: string, options: object }, resolve: (v: string) => void, reject: (e: Error) => void }} Queued
+ * @typedef {{ buffer: Buffer, mimeType: string, filename: string, options: object }} ParseJob
+ * @typedef {{ kind: 'ooxml', handler: string, buffer: Buffer }} OoxmlJob
+ * @typedef {{ job: ParseJob | OoxmlJob, timeoutMs?: number, raw?: boolean, resolve: (v: any) => void, reject: (e: Error) => void }} Queued
  */
 
 /** @type {Slot[]} */
@@ -121,7 +127,11 @@ function runOn(slot, item, timeoutMs) {
         pump();
     };
     /** @param {{ ok: boolean, text?: string, error?: string }} msg */
-    const onMessage = (msg) => finish(() => (msg.ok ? resolve(String(msg.text)) : reject(new Error(msg.error || 'parse failed'))));
+    const onMessage = (msg) => finish(() => {
+        if (item.raw) resolve(msg);
+        else if (msg.ok) resolve(String(msg.text));
+        else reject(new Error(msg.error || 'parse failed'));
+    });
     /** @param {Error & { code?: string }} err */
     const onError = (err) => {
         const memory = err?.code === 'ERR_WORKER_OUT_OF_MEMORY';
@@ -130,7 +140,7 @@ function runOn(slot, item, timeoutMs) {
     };
     const onExit = () => finish(() => reject(new DocumentParseError('the parser stopped before answering', 'worker')));
     const timer = setTimeout(() => {
-        log.warn(`[DocumentParser] parsing ${log.nameForLog(job.filename)} exceeded ${timeoutMs} ms; stopping its worker`);
+        log.warn(`[DocumentParser] ${'kind' in job ? `the ${job.handler} job` : `parsing ${log.nameForLog(job.filename)}`} exceeded ${timeoutMs} ms; stopping its worker`);
         discard(slot);
         slot.worker.terminate().catch((e) => bestEffort('documentParsePool:terminate', e));
         finish(() => reject(new DocumentParseError(`parsing took longer than ${Math.round(timeoutMs / 1000)} s`, 'timeout')));
@@ -147,7 +157,7 @@ function pump() {
         const slot = free || (slots.length < envNumber('DOCUMENT_PARSE_WORKERS', DEFAULT_WORKERS) ? spawnSlot() : null);
         if (!slot) return;
         const item = /** @type {Queued} */ (queue.shift());
-        runOn(slot, item, parseTimeoutMs());
+        runOn(slot, item, item.timeoutMs || parseTimeoutMs());
     }
 }
 
@@ -159,6 +169,22 @@ function pump() {
 function parseInWorker(job) {
     return new Promise((resolve, reject) => {
         queue.push({ job, resolve, reject });
+        pump();
+    });
+}
+
+/**
+ * Run an Office package job (./ooxml/worker.mts) in a worker under `timeoutMs`
+ * (0 = the parse deadline) and the memory ceiling. Resolves with the worker's
+ * reply as it crossed the thread boundary; rejects with DocumentParseError when
+ * the worker ran out of time or memory, or stopped.
+ * @param {OoxmlJob} job
+ * @param {number} timeoutMs
+ * @returns {Promise<unknown>}
+ */
+function runJobInWorker(job, timeoutMs) {
+    return new Promise((resolve, reject) => {
+        queue.push({ job, timeoutMs, raw: true, resolve, reject });
         pump();
     });
 }
@@ -180,4 +206,4 @@ async function _useWorkerScript(script) {
     workerScript = script || path.join(__dirname, 'documentParseWorker.js');
 }
 
-module.exports = { parseInWorker, parseTimeoutMs, closeDocumentParsePool, DocumentParseError, DEFAULT_TIMEOUT_MS, DEFAULT_MEMORY_MB, _useWorkerScript };
+module.exports = { parseInWorker, runJobInWorker, parseTimeoutMs, closeDocumentParsePool, DocumentParseError, DEFAULT_TIMEOUT_MS, DEFAULT_MEMORY_MB, _useWorkerScript };

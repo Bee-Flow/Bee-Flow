@@ -19,6 +19,7 @@ top-level directories and explains how paid features are gated by license keys.
 | `nextcloud-connector/` | Node | Nextcloud ExApp wrapper (reverse proxy + AppAPI lifecycle), published to the Nextcloud App Store as `bee_flow`. It has no Bee Flow server until a Nextcloud administrator chooses one. See [`nextcloud-connector/README.md`](nextcloud-connector/README.md) and [`docs/docs/connector/`](docs/docs/connector/index.md). |
 | `guard-service/` | Python / FastAPI | PII detection (GLiNER, CPU). |
 | `classify-service/` | Python / FastAPI | Zero-shot topic classification (CPU). |
+| `office-render/` | Node / LibreOffice | Document converter: Word, Excel and PowerPoint to PDF for previews (`office` profile). |
 | `components/` | Node | n8n-compatible component nodes shipped by Bee Flow. |
 | `hub-module-sdk/` | Node | Build, pack and sign Bee Flow Hub modules (`.bfmod` packages). |
 | `installer/` | Bash / Docker | The self-host installer as a container: `beeflow-install.sh` (repository root) with the files of one release. Built and attached to each release by `release-latest.yml`. |

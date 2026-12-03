@@ -29,7 +29,7 @@ test('the walk keeps the order of the former dispatcher chain', () => {
     assert.deepEqual(listToolFamilies().map(f => f.name), [
         'custom_integration',
         'activate_skill', 'cowork_review', 'cowork_outcome', 'session_skills', 'generate_image', 'list_images', 'crop_image',
-        'create_presentation', 'create_word_document',
+        'create_presentation', 'create_word_document', 'office_files',
         'generate_video', 'elevenlabs',
         'fireflies', 'regex_generator', 'youtrack', 'signrequest', 'gamma', 'afas', 'nmbrs', 'vplan', 'firebird', 'frappe_crm', 'twoba',
         'scaleway_billing', 'withings',
@@ -37,7 +37,7 @@ test('the walk keeps the order of the former dispatcher chain', () => {
         'google_contacts', 'google_keep', 'google_groups',
         'n8n_workflow', 'n8n',
         'agent_search', 'read_url', 'browse_web',
-        'set_reminder', 'set_ai_task', 'chat_files',
+        'set_reminder', 'set_ai_task', 'chat_files', 'file_pictures',
         'notebook', 'memory', 'automation_evolution', 'kb_search',
         'datatable',
         'kb_ingest', 'sanctions', 'maps', 'linkedin', 'github',
@@ -56,12 +56,16 @@ test('names on an overlap go to the family that used to win', () => {
     assert.equal(ownerOf('generate_image'), 'generate_image');
     assert.equal(ownerOf('crop_image'), 'crop_image');
     assert.equal(ownerOf('create_spreadsheet'), 'create_word_document');
+    assert.equal(ownerOf('office_inspect'), 'office_files');
+    assert.equal(ownerOf('office_edit'), 'office_files');
     assert.equal(ownerOf('notebook_write'), 'notebook');
     assert.equal(ownerOf('workspace_read'), 'notebook');
     assert.equal(ownerOf('set_ai_task'), 'set_ai_task');
     assert.equal(ownerOf('read_file'), 'chat_files');
     assert.equal(ownerOf('view_image'), 'chat_files');
     assert.equal(ownerOf('read_attachment'), 'chat_files');
+    assert.equal(ownerOf('view_file_pages'), 'file_pictures');
+    assert.equal(ownerOf('extract_file_images'), 'file_pictures');
     assert.equal(ownerOf('no_such_tool_anywhere'), null);
 });
 

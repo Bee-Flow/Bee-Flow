@@ -2,6 +2,7 @@ import React from 'react';
 import type { ChatMessage, MessageT } from './messageTypes';
 import { describePrivacyLine, messageTextOf } from './privacyLine';
 import type { TokenisationInfo } from '@/hooks/useChatEngine/types';
+import { filePictureRowsOf, pagesText, PAGES_COVERED } from '@/hooks/useChatEngine/filePictureRows';
 import { nOf } from '../../admin/Studio/KnowledgeStudio/plural';
 import { logger } from '@/utils/logger';
 
@@ -51,8 +52,9 @@ const PrivacyPanel = ({ msg, idx, allMessages, t }: PrivacyPanelProps) => {
     // Did any attachment fail to be checked end to end? Drives the
     // explainer below: we may only promise full placeholder coverage
     // when there is full coverage.
+    // Pages shown as pictures with their values covered (reason "pages_covered") are a check that held, not a gap.
     const anyIncompleteAttachment = Array.isArray(info.attachments)
-        && (info.attachments as ScannedAttachment[]).some((a: ScannedAttachment) => a?.reason || a?.timeout || a?.overflow || a?.truncated);
+        && (info.attachments as ScannedAttachment[]).some((a: ScannedAttachment) => (a?.reason && a.reason !== PAGES_COVERED) || a?.timeout || a?.overflow || a?.truncated);
     // C7 — which stand-ins this panel MAY name. The same measurement as
     // the line under the message (privacyLine.js): a token only counts if the
     // real value literally appears in the user message of this turn. The closing
@@ -115,6 +117,15 @@ const PrivacyPanel = ({ msg, idx, allMessages, t }: PrivacyPanelProps) => {
                                 const fileLine = Object.entries(att.byCategory || {})
                                     .map(([cat, n]: [string, number]) => `${n} ${cat.toLowerCase()}${n > 1 ? 's' : ''}`).join(', ');
                                 const pageEntries = Object.entries(att.pages || {});
+                                const pictureRow = filePictureRowsOf([att])[0];
+                                if (pictureRow) {
+                                    return (
+                                        <li key={`${att.filename}-${i}`}>
+                                            {t('file_pictures.pages_covered_line', '{filename}: page {pages} went to the AI as a picture, with {count} values covered by Privacy Shield',
+                                                { filename: pictureRow.filename, pages: pagesText(pictureRow.pagesShown), count: pictureRow.count })}
+                                        </li>
+                                    );
+                                }
                                 const incompleteReason = att.reason || (att.timeout ? 'timeout' : (att.overflow ? 'overflow' : null));
                                 const incompleteMsg = incompleteReason === 'image_not_checked'
                                     ? t('trust.image_not_checked_line', 'a picture: Privacy Shield cannot read pictures, so it went to the AI as it is')

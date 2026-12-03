@@ -41,10 +41,36 @@ function filesOnDemandFor(turn) {
 }
 
 /**
+ * Whether this conversation holds a Word, Excel or PowerPoint file or a PDF office_inspect / office_edit
+ * can open: an earlier one whose original was kept, or one attached to this very message
+ * (integrations/officeFileTools.mts). A picture alone does not offer them.
+ * @param {{ chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], attachments?: Array<{ name?: unknown, type?: unknown }> | null }} turn
+ * @param {string} userId
+ */
+function hasOfficeFile(turn, userId) {
+    const { officeFilesOf, isOfficeCandidateName } = require('../../../core/documents/officeFileRef.mts');
+    if (officeFilesOf(turn.chatFiles, userId).some((f) => f.kind !== 'image')) return true;
+    return (Array.isArray(turn.attachments) ? turn.attachments : []).some((a) => !!a && isOfficeCandidateName(a.name, a.type));
+}
+
+/**
+ * The office formats this conversation holds (its kept files and this message's attachments), for
+ * the per-format office tool descriptions (integrations/officeFileToolDefs.mts).
+ * @param {{ chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], attachments?: Array<{ name?: unknown, type?: unknown }> | null }} turn
+ * @param {string} userId
+ */
+function officeFormats(turn, userId) {
+    const { officeFilesOf } = require('../../../core/documents/officeFileRef.mts');
+    const kept = officeFilesOf(turn.chatFiles, userId).filter((f) => f.kind !== 'image').flatMap((f) => [f.format, f.name]);
+    const attached = (Array.isArray(turn.attachments) ? turn.attachments : []).map((a) => (a && typeof a.name === 'string' ? a.name : ''));
+    return [...kept, ...attached].filter((x) => typeof x === 'string' && x);
+}
+
+/**
  * The earlier files of this conversation, the tools that read them back and
  * the list of them in the volatile system block (core/documents/chatFiles.mts,
  * chatFilesPrompt.mts). Only on demand, and only when there is a file.
- * @param {{ resolvedHistory: unknown, directChatTools: Array<{ function?: { name?: string } }>, chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], filesOnDemand?: boolean, volatileMessage?: { content?: unknown } | null, adapter?: { supportsVision?: (modelId: string) => boolean } | null, modelId?: string }} turn
+ * @param {{ resolvedHistory: unknown, directChatTools: Array<{ function?: { name?: string } }>, chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], filesOnDemand?: boolean, volatileMessage?: { content?: unknown } | null, adapter?: { supportsVision?: (modelId: string) => boolean } | null, modelId?: string, attachments?: Array<{ name?: unknown, type?: unknown }> | null }} turn
  * @param {string} userId
  */
 function offerChatFiles(turn, userId) {
@@ -56,10 +82,16 @@ function offerChatFiles(turn, userId) {
     const offered = new Set(turn.directChatTools.map(t => t?.function?.name));
     const tools = chatFileTools(turn.chatFiles);
     if (vision) tools.push(viewImageTool());
+    if (hasOfficeFile(turn, userId)) {
+        tools.push(...require('../../../integrations/officeFileToolDefs.mts').officeToolDefinitions(officeFormats(turn, userId)));
+        tools.push(require('../../../integrations/showFileTool.mts').showFileTool(), require('../../../integrations/undoFileChangeTool.mts').undoFileChangeTool());
+    }
+    tools.push(...require('../../../core/tools/viewFilePagesTool.mts').filePictureTools(turn.chatFiles, userId, { vision, attachments: turn.attachments }));
     for (const tool of tools) {
         if (!offered.has(tool.function.name)) turn.directChatTools.push(tool);
     }
-    const manifest = filesManifest(turn.chatFiles, { vision });
+    const images = require('../../../core/media/imageHistory.mts').madeImages(turn.resolvedHistory);
+    const manifest = filesManifest(turn.chatFiles, { vision, images, attached: turn.attachments });
     if (manifest && turn.volatileMessage && typeof turn.volatileMessage.content === 'string') turn.volatileMessage.content += manifest;
 }
 
@@ -75,13 +107,43 @@ function noteMadeDocuments(turn) {
     if (note && turn.volatileMessage && typeof turn.volatileMessage.content === 'string') turn.volatileMessage.content += note;
 }
 
+/**
+ * A selection in the file panel beside the chat (usecases/ai/directChat/fileSelection.mts): resolved
+ * against the latest version of that file and scanned by the Privacy Shield like a file's text; the block
+ * (turn.fileSelectionBlock) goes in front of the person's message once the input gates ran
+ * (./toolLoopSetup.js); the user row keeps only its refs and a stub (turn.fileSelectionRow).
+ * Runs after attachment intake, so the scan merges its tokens into this conversation's map, and a file
+ * attached to this very message (selected in the panel before it was sent) is found among its kept uploads.
+ * @param {{ req: import('express').Request, convId?: string | null, chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], persistedAttachments?: unknown[], fileSelectionRow: unknown, fileSelectionBlock?: string | null }} turn
+ * @param {string} userId
+ * @param {import('../../../usecases/ai/directChat/fileSelection.mts').FileSelectionInput | null | undefined} fileSelection
+ */
+async function noteFileSelection(turn, userId, fileSelection) {
+    if (!fileSelection) return;
+    const { resolveFileSelection, defaultFileSelectionDeps } = require('../../../usecases/ai/directChat/fileSelection.mts');
+    const scan = async (/** @type {string} */ text, /** @type {string} */ filename) => {
+        const { shield } = await require('./attachmentScan').resolveAttachmentShield(turn.req);
+        if (!shield) return { text };
+        const r = await require('../../../core/dlp/attachmentScanner').scanAttachmentText({ text, filename, orgShield: shield, conversationId: turn.convId || null, allowAsk: false });
+        return r.action === 'block' ? { blocked: /** @type {const} */ (true) } : { text: typeof r.text === 'string' ? r.text : text };
+    };
+    try {
+        const out = await resolveFileSelection(fileSelection, { chatFiles: turn.chatFiles, userId, uploads: turn.persistedAttachments }, defaultFileSelectionDeps(scan));
+        if (!out) return;
+        turn.fileSelectionRow = out.stored;
+        turn.fileSelectionBlock = out.block;
+    } catch (e) {
+        log.warn('[DirectChat] The file selection could not be read:', /** @type {Error} */ (e).message);
+    }
+}
+
 async function runSetupPhases(turn, body) {
     const { req, send, userId } = turn;
     const {
         message, conversationId, modelTier, history, attachments, disabledMedia, webSearchEnabled,
         notebookspaceContent, notebookspaceSelection, notebookspaceAvailable, sidePanelWebpage, sidePanelDocument,
         projectId, timezone, requestSystemPrompt, activeSkillIds, requestSessionSkills, requestActivatedSessionSkillIds,
-        requestedKbIds, webpagePlanExecution, createImage, browseWebEnabled,
+        requestedKbIds, webpagePlanExecution, createImage, browseWebEnabled, fileSelection,
     } = body;
 
     Object.assign(turn, await assembleToolStack({
@@ -121,7 +183,9 @@ async function runSetupPhases(turn, body) {
         disableSearchOnUpload: turn.disableSearchOnUpload, directChatTools: turn.directChatTools,
         resolvedTier: turn.resolvedTier, requestSessionSkills, requestActivatedSessionSkillIds, message, timezone,
         tier: turn.tier, adapter: turn.adapter, apiKey: turn.apiKey, apiUrl: turn.apiUrl,
-        messages: turn.messages, volatileMessage: turn.volatileMessage,
+        messages: turn.messages, volatileMessage: turn.volatileMessage, autoSelected: modelTier === 'auto',
+        // A turn that works on a file goes straight to the file tools: Auto starts no step pipeline for it.
+        worksOnFile: require('../../../usecases/ai/directChat/sessionBootstrapRule.mts').turnWorksOnFile({ attachments, fileSelection, hasOfficeFile: hasOfficeFile(turn, userId) }),
     }));
 
     // Reassigns the turn's model/adapter when a Flow stage asked for its own
@@ -137,6 +201,7 @@ async function runSetupPhases(turn, body) {
     });
     if (!attachmentIntake) return false;
     Object.assign(turn, attachmentIntake);
+    await noteFileSelection(turn, userId, fileSelection);
     try { await applyMemorySwap(turn, userId); } catch (e) { log.warn('[DirectChat] Memory token swap failed (labels stay):', /** @type {Error} */ (e).message); }
 
     // NOTE: a previous block here tried to inject TERMINAL_TOOLS
@@ -150,4 +215,4 @@ async function runSetupPhases(turn, body) {
     return true;
 }
 
-module.exports = { runSetupPhases, offerChatFiles, announceChatSources, filesOnDemandFor, noteMadeDocuments };
+module.exports = { runSetupPhases, noteFileSelection, offerChatFiles, announceChatSources, filesOnDemandFor, noteMadeDocuments };

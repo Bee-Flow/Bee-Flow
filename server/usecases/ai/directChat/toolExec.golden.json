@@ -1996,7 +1996,8 @@
     "name": "update_notebook",
     "args": {},
     "status": "done",
-    "resultPreview": "{\"_nbWriteFailed\":true,\"_revertContent\":\"before\",\"error\":\"conflict\"}"
+    "resultPreview": "{\"_nbWriteFailed\":true,\"_revertContent\":\"before\",\"error\":\"conflict\"}",
+    "failed": true
    }
   ],
   "guardrails": [],
@@ -2138,7 +2139,8 @@
     "name": "update_notebook",
     "args": {},
     "status": "done",
-    "resultPreview": "{\"_nbWriteFailed\":true,\"_revertContent\":\"before\",\"error\":\"conflict\"}"
+    "resultPreview": "{\"_nbWriteFailed\":true,\"_revertContent\":\"before\",\"error\":\"conflict\"}",
+    "failed": true
    }
   ],
   "guardrails": [],
@@ -6859,7 +6861,21 @@
      "roundsInCurrentStep": 3,
      "timezone": "Europe/Amsterdam",
      "chatFiles": [],
-     "onViewImage": null
+     "onViewImage": null,
+     "orgShield": {
+      "enabled": true,
+      "privacyAction": "redact",
+      "toolPiiPolicy": {
+       "external": {
+        "blockCategories": []
+       },
+       "internal": {
+        "blockCategories": [
+         "Email"
+        ]
+       }
+      }
+     }
     }
    }
   ],
@@ -7016,7 +7032,21 @@
      "roundsInCurrentStep": 3,
      "timezone": "Europe/Amsterdam",
      "chatFiles": [],
-     "onViewImage": null
+     "onViewImage": null,
+     "orgShield": {
+      "enabled": true,
+      "privacyAction": "redact",
+      "toolPiiPolicy": {
+       "external": {
+        "blockCategories": []
+       },
+       "internal": {
+        "blockCategories": [
+         "Email"
+        ]
+       }
+      }
+     }
     }
    }
   ],
@@ -11405,7 +11435,8 @@
     "name": "propose_webpage_plan",
     "args": {},
     "status": "done",
-    "resultPreview": "{\"error\":\"A plan needs a title.\"}"
+    "resultPreview": "{\"error\":\"A plan needs a title.\"}",
+    "failed": true
    }
   ],
   "guardrails": [],
@@ -11501,7 +11532,8 @@
     "name": "propose_webpage_plan",
     "args": {},
     "status": "done",
-    "resultPreview": "{\"error\":\"A plan needs a title.\"}"
+    "resultPreview": "{\"error\":\"A plan needs a title.\"}",
+    "failed": true
    }
   ],
   "guardrails": [],
@@ -12295,7 +12327,8 @@
      "documentId": "d1"
     },
     "status": "done",
-    "resultPreview": "{\"error\":\"Not found\",\"documentId\":\"d1\",\"suggested\":2,\"batchId\":\"b2\"}"
+    "resultPreview": "{\"error\":\"Not found\",\"documentId\":\"d1\",\"suggested\":2,\"batchId\":\"b2\"}",
+    "failed": true
    }
   ],
   "guardrails": [],
@@ -12405,7 +12438,8 @@
      "documentId": "d1"
     },
     "status": "done",
-    "resultPreview": "{\"error\":\"Not found\",\"documentId\":\"d1\",\"suggested\":2,\"batchId\":\"b2\"}"
+    "resultPreview": "{\"error\":\"Not found\",\"documentId\":\"d1\",\"suggested\":2,\"batchId\":\"b2\"}",
+    "failed": true
    }
   ],
   "guardrails": [],
@@ -12959,7 +12993,8 @@
     "name": "write_webpage",
     "args": {},
     "status": "done",
-    "resultPreview": "{\"error\":\"Read the file first.\"}"
+    "resultPreview": "{\"error\":\"Read the file first.\"}",
+    "failed": true
    }
   ],
   "guardrails": [],
@@ -13060,7 +13095,8 @@
     "name": "write_webpage",
     "args": {},
     "status": "done",
-    "resultPreview": "{\"error\":\"Read the file first.\"}"
+    "resultPreview": "{\"error\":\"Read the file first.\"}",
+    "failed": true
    }
   ],
   "guardrails": [],
@@ -13165,7 +13201,8 @@
      "sql": "select 1"
     },
     "status": "done",
-    "resultPreview": "{\"error\":\"webpageId is required — pass the id returned by create_webpage.\"}"
+    "resultPreview": "{\"error\":\"webpageId is required — pass the id returned by create_webpage.\"}",
+    "failed": true
    }
   ],
   "guardrails": [],
@@ -13262,7 +13299,8 @@
      "sql": "select 1"
     },
     "status": "done",
-    "resultPreview": "{\"error\":\"webpageId is required — pass the id returned by create_webpage.\"}"
+    "resultPreview": "{\"error\":\"webpageId is required — pass the id returned by create_webpage.\"}",
+    "failed": true
    }
   ],
   "guardrails": [],
@@ -14015,7 +14053,8 @@
     "name": "gmail_send",
     "args": {},
     "status": "done",
-    "resultPreview": "{\"error\":\"mail server refused\"}"
+    "resultPreview": "{\"error\":\"mail server refused\"}",
+    "failed": true
    }
   ],
   "guardrails": [],
@@ -14152,7 +14191,8 @@
     "name": "gmail_send",
     "args": {},
     "status": "done",
-    "resultPreview": "{\"error\":\"mail server refused\"}"
+    "resultPreview": "{\"error\":\"mail server refused\"}",
+    "failed": true
    }
   ],
   "guardrails": [],
@@ -14289,7 +14329,8 @@
     "name": "load_tools",
     "args": {},
     "status": "done",
-    "resultPreview": "{\"error\":\"unknown tool group\"}"
+    "resultPreview": "{\"error\":\"unknown tool group\"}",
+    "failed": true
    }
   ],
   "guardrails": [],
@@ -14381,7 +14422,8 @@
     "name": "load_tools",
     "args": {},
     "status": "done",
-    "resultPreview": "{\"error\":\"unknown tool group\"}"
+    "resultPreview": "{\"error\":\"unknown tool group\"}",
+    "failed": true
    }
   ],
   "guardrails": [],
@@ -15649,7 +15691,8 @@
      "skill_id": "zz"
     },
     "status": "done",
-    "resultPreview": "{\"error\":\"Unknown skill.\"}"
+    "resultPreview": "{\"error\":\"Unknown skill.\"}",
+    "failed": true
    }
   ],
   "guardrails": [],
@@ -15793,7 +15836,8 @@
      "skill_id": "zz"
     },
     "status": "done",
-    "resultPreview": "{\"error\":\"Unknown skill.\"}"
+    "resultPreview": "{\"error\":\"Unknown skill.\"}",
+    "failed": true
    }
   ],
   "guardrails": [],
@@ -17287,7 +17331,8 @@
     "name": "gmail_send",
     "args": {},
     "status": "done",
-    "resultPreview": "{\"error\":\"Cannot read properties of null (reading 'session')\"}"
+    "resultPreview": "{\"error\":\"Cannot read properties of null (reading 'session')\"}",
+    "failed": true
    }
   ],
   "guardrails": [],
@@ -17381,7 +17426,8 @@
     "name": "gmail_send",
     "args": {},
     "status": "done",
-    "resultPreview": "{\"error\":\"Cannot read properties of null (reading 'session')\"}"
+    "resultPreview": "{\"error\":\"Cannot read properties of null (reading 'session')\"}",
+    "failed": true
    }
   ],
   "guardrails": [],

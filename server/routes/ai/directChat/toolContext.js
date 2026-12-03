@@ -12,10 +12,20 @@
 const configStore = require('../../../stores/configStore');
 const { makeTierToolParamsGetter } = require('../../../usecases/ai/directChat/toolExec');
 const { handleSessionSkillCompleteResult } = require('../../../usecases/ai/directChat/stepMachine');
+const { keepPageRows } = require('../../../core/documents/pagePictures/trustRow.mts');
 
 /** @param {ReturnType<typeof import('./turnState').createTurnState>} turn */
 function createToolContextFactory(turn) {
     const getTierToolParams = makeTierToolParamsGetter(configStore);
+    // What this turn adds to the conversation's files for office_inspect / office_edit: its own uploads
+    // (kept once the attachments are read) and the versions it stores (core/documents/officeFileVersions.mts).
+    const officeFiles = require('../../../core/documents/officeFileVersions.mts').createOfficeTurnFiles(() => turn.persistedAttachments);
+    // The selection an edit must change (integrations/officeEditGuards.mts), and whether pages can be looked at.
+    officeFiles.selection = () => turn.fileSelectionRow ?? null;
+    officeFiles.pagesViewable = () => (turn.directChatTools || []).some((t) => t?.function?.name === 'view_file_pages');
+    officeFiles.message = () => (typeof turn.message === 'string' ? turn.message : '');
+    // PDFs made per document this turn (document_download pdf, DOCUMENT_REVIEW_MAX_RENDERS).
+    const documentRenders = new Map();
     /** @param {{ userAuth: Awaited<ReturnType<typeof import('../../../utils/routeHelpers').getUserAuth>>, streamed: boolean }} opts */
     return ({ userAuth, streamed }) => ({
         streamed, userAuth,
@@ -32,6 +42,7 @@ function createToolContextFactory(turn) {
         // The earlier files of this conversation (read_file / view_image); view_image's
         // picture goes on this turn's own messages, never on a stored row.
         chatFiles: turn.chatFiles,
+        officeFiles, documentRenders,
         onViewImage: turn.adapter?.supportsVision?.(turn.modelId) ? /** @param {import('../../../core/documents/chatFiles.mts').ImagePart} part @param {string} name */ (part, name) => {
             require('../../../core/documents/chatFilesPrompt.mts').addImageToLatestUserMessage(turn.messages, part, name);
         } : null,
@@ -52,7 +63,8 @@ function createToolContextFactory(turn) {
         setRoundsInCurrentStep: /** @param {number} n */ (n) => { turn.roundsInCurrentStep = n; },
         markWebpagePlanProposed: () => { turn.webpagePlanProposedThisTurn = true; },
         onImageGenerated: /** @param {{ data: string, mimeType: string | null, url?: string, filename?: string }} data */ (data) => turn.generatedImages.push(data),
-        send: turn.send,
+        // Page pictures' trust rows (view_file_pages) are also kept with the stored answer.
+        send: /** @type {typeof turn.send} */ ((event, data) => { keepPageRows(turn, event, data); return turn.send(event, data); }),
         applyLoadTools: turn.applyLoadTools,
         swapModelForActiveStage: turn.swapModelForActiveStage,
         handleSessionSkillCompleteResult: /** @param {Parameters<typeof handleSessionSkillCompleteResult>[1]} toolArgs @param {Parameters<typeof handleSessionSkillCompleteResult>[2]} toolResult */ (toolArgs, toolResult) => handleSessionSkillCompleteResult(turn, toolArgs, toolResult),

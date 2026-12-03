@@ -107,20 +107,22 @@ async function houseStyleCssFor(doc, orgId) {
  *
  * @param {{ document: import('../../stores/documentStore').DocumentView, values?: Record<string, unknown>, orgId?: string | null,
  *   marking?: import('./render/documentRenderer').AiMarking | null, sectionOverrides?: Record<string, any>, format?: 'pptx'|'pdf'|'html'|null,
- *   resolveImage?: ((ref: unknown) => Promise<string|null>) | null, placeholders?: boolean }} args  `document` is a documentStore
+ *   resolveImage?: ((ref: unknown) => Promise<string|null>) | null, placeholders?: boolean,
+ *   inspectPage?: ((page: any) => Promise<unknown>) | null }} args  `document` is a documentStore
  *   document (both slots); `values` the run's data for the placeholders; `orgId` whose letterhead applies;
  *   `marking` the resolved AI-content marking, or null; `format` a presentation's output format;
  *   `placeholders` prints a value nobody gave as its label in brackets instead of refusing (the
- *   editor's download of a TEMPLATE only, core/documents/templatePlaceholders.mts)
+ *   editor's download of a TEMPLATE only, core/documents/templatePlaceholders.mts); `inspectPage` runs on the
+ *   laid-out page of a designed document before its PDF is made (render/layoutLint.mts), its answer is `inspected`
  * @returns {Promise<{buffer: Buffer, contentType: string, degraded: boolean,
- *                    marking: any|null, fill: any, empty?: boolean, extension?: string}>}
+ *                    marking: any|null, fill: any, empty?: boolean, extension?: string, inspected?: unknown}>}
  *
  * `fill` is documentTemplate's report — which placeholders had no value, which
  * asked for a list and got something else. It rides back to the caller rather
  * than being logged here, because only the caller knows where a person will
  * read it: a run log line, a step output, a toast.
  */
-async function renderFilledDocument({ document: doc, values = {}, orgId = null, marking = null, sectionOverrides = {}, format = null, resolveImage = null, placeholders = false }) {
+async function renderFilledDocument({ document: doc, values = {}, orgId = null, marking = null, sectionOverrides = {}, format = null, resolveImage = null, placeholders = false, inspectPage = null }) {
     if (!doc || typeof doc !== 'object') {
         throw Object.assign(new Error('There is no document to render.'), { errorClass: 'document_missing' });
     }
@@ -156,12 +158,13 @@ async function renderFilledDocument({ document: doc, values = {}, orgId = null, 
     const renderStyledHtmlToPdf = depsOverride?.renderStyledHtmlToPdf || require('./render/documentRenderer').renderStyledHtmlToPdf;
 
     // A page has no stylesheet of its own; it prints with the page sheet
-    // (core/documents/pageDocument.js) under the same house style.
+    // (core/documents/pageDocument.js) under the same house style. The
+    // document's pictures go inside the HTML (./pictures/inlinePictures.mts).
     const html = composeDocument(
-        require('./pageDocument').forCompose({ ...doc, bodyHtml: fill.bodyHtml }),
+        require('./pageDocument').forCompose(await require('./pictures/inlinePictures.mts').withDocumentPictures({ ...doc, bodyHtml: fill.bodyHtml })),
         { mode: 'print', houseStyleCss: await houseStyleCssFor(doc, orgId) },
     );
-    const out = await renderStyledHtmlToPdf({ html, title: doc.name || '', marking, allowFallback:false });
+    const out = await renderStyledHtmlToPdf({ html, title: doc.name || '', marking, allowFallback:false, inspectPage });
     if (out.degraded) throw Object.assign(new Error('Styled PDF rendering is unavailable. Please retry when the renderer is available.'), { status: 503, errorClass: 'document_renderer_unavailable' });
     return { ...out, extension: 'pdf', fill };
 }

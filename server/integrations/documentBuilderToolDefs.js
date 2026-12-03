@@ -36,7 +36,14 @@ const DOCUMENT_TOOLS = [
                     },
                     useHouseStyle: {
                         type: 'boolean',
-                        description: "Whether this document wears the organisation's letterhead (logo, brand colour, fonts). Defaults to TRUE and you should almost always leave it alone. Pass false ONLY when the user explicitly asks for a document in someone else's branding, or for a plain unbranded one — never because you think the design would look better without it.",
+                        description: "The organisation's letterhead (logo, brand colour, fonts). Default true (false with basedOn: a restyled file keeps its own branding); false only when the person asks for another branding or none, never for looks.",
+                    },
+                    newFile: { type: 'boolean', description: 'Only when the person asked for another document from a file that already has one.' },
+                    basedOn: {
+                        type: 'object',
+                        properties: { name: { type: 'string' }, version: { type: 'integer' } },
+                        required: ['name'],
+                        description: 'RESTYLE A PDF the person gave the chat as a new designed document (their Word or PowerPoint file is changed with office_edit instead): that file, by name; one document per file. It is also how anything else in a PDF is changed (a logo moved, a line of text): do it when asked, without asking first; a PDF made from a document in this chat is changed in that document instead. Then: 1. look at its pages (view_file_pages) and judge in a few lines; 2. its logos via extract_file_images, as <img src="asset:img_…"> at their shownMm width; 3. every amount, name, date and condition copied verbatim; a header that must repeat on every page: class doc-header-repeat; a small running line from page 2 on: doc-header-rest; label–value pairs (number, date, valid until): <dl class="doc-meta"> or <table class="doc-meta">; body text at least 8 pt; 4. document_download format "pdf" (checks the facts against this file); 5. fix every layout warning before delivering; 6. say briefly what improved and what was kept.',
                     },
                 },
                 required: ['name'],
@@ -66,7 +73,7 @@ const DOCUMENT_TOOLS = [
                 type: 'object',
                 properties: {
                     documentId: { type: 'string', description: 'The document to write to.' }, tab: { type: 'string', description: 'SPREADSHEETS ONLY: the tab to write cells to, by id or name (any case). Default: the first tab.' }, createTab: { type: 'boolean', description: 'SPREADSHEETS ONLY: true adds `tab` as a NEW tab when the sheet has none by that name (e.g. a summary or pivot table next to the data), then writes the cells there.' }, charts: { type: 'array', description: 'SPREADSHEETS ONLY: charts to place IN the sheet, on `tab`, drawn from ITS cells (all ranges on that tab): [{ type: "bar"|"hbar"|"line"|"area"|"pie"|"doughnut"|"scatter"|"stacked"|"kpi", dataRange: "B2:C10" (numbers; each column a series; kpi = one cell), categoriesRange: "A2:A10" (labels; numeric x for scatter), anchor: "E2", size: { cols: 6, rows: 14 }, title, format: "number"|"currency"|"percent", label + compareRange (kpi) }]. An item with an existing chart `id` updates it. `cells` may be left out.', items: { type: 'object' } }, removeCharts: { type: 'array', description: 'SPREADSHEETS ONLY: ids of charts on `tab` to delete (document_read lists them).', items: { type: 'string' } },
-                    bodyHtml: { type: 'string', description: 'The document body markup. Omit to leave the current body untouched. A picture: <img src="asset:img_…"> with the ref from generate_image or list_images (or the imageUrl of generate_image); it is embedded in the document, so it shows in the preview, in the PDF and for everyone the document is shared with. Remote http(s) pictures are not loaded.' },
+                    bodyHtml: { type: 'string', description: 'The document body markup. Omit to leave the current body untouched. A picture: <img src="asset:img_…" style="width:60mm"> with the ref from generate_image, list_images or extract_file_images (or the imageUrl of generate_image); never paste image bytes (data: URLs). The picture is kept with the document and fitted for print at the width it is shown, so it shows in the preview, in the PDF and for everyone the document is shared with. Remote http(s) pictures are not loaded.' },
                     css: { type: 'string', description: 'The document stylesheet. Omit to leave the current stylesheet untouched.' },
                     summary: { type: 'string', description: 'A short note for the version history, e.g. "Added VAT row".' },
                     cells: { type: 'object', additionalProperties: { type: 'string' }, description: 'SPREADSHEETS ONLY (docType "spreadsheet", which has no bodyHtml or css): the cells to set, e.g. { "A1": "Rent", "B1": "1200", "B3": "=SUM(B1:B2)" }. Columns A–Z, rows from 1; "" clears a cell. At most 5000 cells per call.' },
@@ -90,7 +97,7 @@ const DOCUMENT_TOOLS = [
                         description: '"body" for the markup and its text, "css" for the stylesheet. Editing one never touches the other.',
                     },
                     find_text: { type: 'string', description: 'The exact text to find, copied verbatim from document_read. Whitespace-normalized matching is a fallback when verbatim fails.' },
-                    replace_text: { type: 'string', description: 'What to put in its place. Empty string deletes. A picture: <img src="asset:img_…"> with the ref from generate_image or list_images; it is embedded in the document.' },
+                    replace_text: { type: 'string', description: 'What to put in its place. Empty string deletes. A picture: <img src="asset:img_…" style="width:60mm"> with the ref from generate_image, list_images or extract_file_images, never image bytes (data: URLs); it is kept with the document and fitted for print.' },
                     replace_all: { type: 'boolean', description: 'When true, replace every occurrence. Default false — a single match is required.' },
                     summary: { type: 'string', description: 'A short note for the version history, e.g. "Corrected the VAT total".' },
                 },

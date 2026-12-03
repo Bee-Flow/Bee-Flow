@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { isRenderCancelled } from './pdfEngine';
-import type { PdfDocHandle, PdfPageHandle, RenderJob } from './pdfTypes';
+import { isRenderCancelled } from '@/components/shared/pdf/pdfEngine';
+import type { PdfDocHandle, PdfPageHandle, RenderJob } from '@/components/shared/pdf/pdfTypes';
 
 /**
  * One PDF page on a high-DPI canvas, with an overlay slot that is exactly the

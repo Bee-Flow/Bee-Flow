@@ -6,8 +6,13 @@ import type { TranslateFn } from '../../hooks/useTranslation';
 import type { SearchHit } from '../../api/queries/shellSearch';
 import type { ResultRowProps } from './SearchOverlay.types';
 
-const formatDate = (dateStr: string | number | Date | null) => formatRelativeDate(dateStr, {
+const formatDate = (dateStr: string | number | Date | null, t: TranslateFn) => formatRelativeDate(dateStr, {
     fallbackOptions: { year: 'numeric', month: 'short', day: 'numeric' },
+    words: {
+        today: t('search.day_today', 'Today'),
+        yesterday: t('search.day_yesterday', 'Yesterday'),
+        daysAgo: (count) => t('search.days_ago', '{count}d ago', { count }),
+    },
 });
 
 /**
@@ -22,7 +27,7 @@ function metaOf(kind: string, hit: SearchHit, t: TranslateFn): string {
     if (kind === 'meetingNotes' && hit.matchIn === 'transcript') parts.push(t('find.match.transcript', 'In the transcript'));
     if (kind === 'meetingNotes' && hit.matchIn === 'notes') parts.push(t('find.match.notes', 'In the notes'));
     if (hit.projectName) parts.push(hit.projectName);
-    if (hit.updatedAt) parts.push(formatDate(hit.updatedAt));
+    if (hit.updatedAt) parts.push(formatDate(hit.updatedAt, t));
     return parts.join(' · ');
 }
 

@@ -210,8 +210,8 @@ const EXPORT_KINDS = Object.freeze([
         heldScope: 'org', gapKey: 'compliance.pf_gap_project_files',
     },
     {
-        // Studio documents: a PDF render per document exists, which is not a
-        // portable export — declared so the probe keeps it honest.
+        // Studio documents: a PDF render per document (its pictures inside), which is
+        // not a portable export — declared so the probe keeps it honest.
         kind: 'studio_documents', labelKey: 'compliance.pf_kind_studio_documents',
         route: null, formats: [], scope: 'per-item',
         renderOnly: { method: 'GET', path: '/api/studio-documents/:id/pdf', formats: ['pdf'] },

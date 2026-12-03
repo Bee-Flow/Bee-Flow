@@ -259,8 +259,19 @@ function carriedFields(fields) {
         settings,
         kind,
     };
-    documentStore().assertWithinCaps(out);
     return out;
+}
+
+/**
+ * The fields with their pictures taken out (document/documentPictures.mts), checked against the size limits: a
+ * template carried in a package holds its pictures inline, the stored body holds references.
+ * @param {string} documentId @param {string} ownerId @param {ReturnType<typeof carriedFields>} carried @param {boolean} fresh
+ */
+async function takeOutPictures(documentId, ownerId, carried, fresh) {
+    const taken = await documentStore().pictures.takeOut(documentId, ownerId, carried, { docType: carried.docType, fresh });
+    Object.assign(carried, taken.updates);
+    documentStore().assertWithinCaps(carried, carried.docType);
+    return taken.taken;
 }
 
 /**
@@ -284,6 +295,7 @@ async function writeManagedTemplate(client, { id = null, ownerId, orgId = null, 
     const versionId = crypto.randomUUID();
     if (!id) {
         const newId = crypto.randomUUID();
+        const taken = await takeOutPictures(newId, ownerId, carried, true);
         const stored = await contentCrypto.sealFields({ body_html: carried.bodyHtml, css: carried.css, settings: carried.settings }, { type: 'document', id: newId, userId: ownerId, organizationId: orgId, projectId }, contentCrypto.DOCUMENT_FIELDS);
         await client.query(
             `INSERT INTO studio_documents
@@ -294,9 +306,11 @@ async function writeManagedTemplate(client, { id = null, ownerId, orgId = null, 
                 stored.css, JSON.stringify(stored.settings), carried.kind, versionId, projectId],
         );
         const { rows } = await client.query('SELECT * FROM studio_documents WHERE id = $1', [newId]);
+        await documentStore().pictures.keep(client, mapRow(rows[0]), taken);
         await versions.writeRevision(client, mapRow(rows[0]), { summary: 'Deployed', source: 'import', actorId: ownerId });
         return { id: newId, versionId, created: true };
     }
+    const taken = await takeOutPictures(id, ownerId, carried, false);
     const { rows: lockedRows } = await client.query(
         'SELECT * FROM studio_documents WHERE id = $1 AND solution_project_id = $2 FOR UPDATE', [id, projectId]);
     if (!lockedRows[0]) throw failure('Template not found in this stage.', 404, 'document_not_found');
@@ -309,6 +323,7 @@ async function writeManagedTemplate(client, { id = null, ownerId, orgId = null, 
         [id, carried.name, carried.docType, carried.description, stored.body_html, stored.css,
             JSON.stringify(stored.settings), carried.kind, versionId, ownerId],
     );
+    await documentStore().pictures.keep(client, mapRow(rows[0]), taken);
     await versions.writeRevision(client, mapRow(rows[0]), { summary: 'Deployed', source: 'import', actorId: ownerId }, previous);
     return { id, versionId, created: false };
 }
@@ -326,8 +341,10 @@ async function writeManagedTemplate(client, { id = null, ownerId, orgId = null, 
  */
 async function createVersionRow(documentId, { bodyHtml = '', css = '', settings = {}, summary = 'Release' } = {}, opts = {}) {
     await documentStore().initDB();
-    const { mapRow, assertWithinCaps } = documentStore();
-    assertWithinCaps({ bodyHtml, css });
+    const { mapRow, assertWithinCaps, pictures } = documentStore();
+    const takenOut = await pictures.takeOut(documentId, opts.actorId || '', { bodyHtml: String(bodyHtml ?? ''), css: String(css ?? '') });
+    ({ bodyHtml, css } = /** @type {{ bodyHtml: string, css: string }} */ (takenOut.updates));
+    assertWithinCaps({ bodyHtml, css }, takenOut.docType);
     const write = async (client) => {
         const { rows } = await client.query('SELECT * FROM studio_documents WHERE id = $1 FOR UPDATE', [documentId]);
         if (!rows[0]) return null;
@@ -347,6 +364,8 @@ async function createVersionRow(documentId, { bodyHtml = '', css = '', settings 
         const written = await versions.writeRevision(client, revision, {
             summary: String(summary || 'Release'), source: 'import', actorId: opts.actorId ?? current.userId ?? null,
         });
+        // The pictures the pinned revision places, kept with the document (the revision is written, so none is an orphan).
+        await pictures.keep(client, current, takenOut.taken);
         return written.id;
     };
     return opts.client ? write(opts.client) : withTransaction(write);

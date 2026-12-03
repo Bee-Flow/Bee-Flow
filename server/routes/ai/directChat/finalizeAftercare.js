@@ -142,8 +142,8 @@ async function generateTitle({ convId, userId, userOrgId, savedMessages, send, .
         const llmClient = require('../../../core/llm/llmClient');
         const titleAgent = await agents.getSystemAgent('system-title-generator');
         const provider = await resolveTitleModel({ titleAgent, ...modelCtx }, deps);
-        // Tool-free transcript of the first two exchanges.
-        const transcript = buildTitleTranscript(savedMessages);
+        // Tool-free transcript of the first exchange: what the chat is about, and nothing the model could take as its task.
+        const transcript = buildTitleTranscript(savedMessages, 1);
         if (transcript && transcript.trim()) {
             log.info(`[DirectChat] Title: generating with model=${provider.modelId}`);
             const startedAt = Date.now();
