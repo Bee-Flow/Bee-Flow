@@ -16,12 +16,31 @@ import type { ListSection } from './OverviewList';
 import { menuItemsOf, openLibraryItem, type RowContext } from './OverviewRow';
 import { familyLabel, useKindLabel } from './overviewWords';
 import { useFileMenu, useRowMenu } from './rowMenu';
+import FileTile from './FileTile';
+import { libraryFileDownloadUrl } from '@/api/libraryFilesApi';
+import { storageFileUrl } from '@/components/chat/sideFile/fileVersions';
+import { resolveUrl } from '@/components/chat/MessageItem/messageItemHelpers';
 
 const STRETCH = "line-clamp-1 min-w-0 text-left font-medium text-[var(--ui-text)] after:absolute after:inset-0 after:rounded-[var(--ui-radius-lg)] after:content-[''] focus-visible:outline-none focus-visible:after:outline-[length:var(--ui-focus-width)] focus-visible:after:outline-solid focus-visible:after:outline-[color:var(--ui-focus)]";
 const NEUTRAL_BADGE = cx('absolute right-2 top-2 rounded-full border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] px-2 leading-5 text-[var(--ui-text)]', TEXT_XS);
 
+/** A real file's miniature: a library file's (its newest version looked up near the screen) or a chat file's. */
+function FilePicture({ item }: { item: OverviewItem }) {
+    const kind = kindOfFamily(item.family);
+    if (item.source === 'library') {
+        const picture = item.family === 'image' ? libraryFileDownloadUrl(item.row.id) : null;
+        return <FileTile name={item.name} kind={kind} libraryId={item.row.id} pictureSrc={picture} />;
+    }
+    if (item.source !== 'chat') return null;
+    const newest = item.file.versions[0];
+    const stored = newest ? newest.key : null;
+    const picture = item.family === 'image' && stored ? resolveUrl(storageFileUrl(stored)) : null;
+    return <FileTile name={item.name} kind={kind} fileKey={stored} pictureSrc={picture} />;
+}
+
 function Picture({ item }: { item: OverviewItem }) {
     if (item.source === 'library' && item.row.docType !== 'file') return <DocThumbnail row={item.row} />;
+    if (item.source === 'library' || item.source === 'chat') return <FilePicture item={item} />;
     if (item.source === 'picture') {
         return <span className="flex aspect-[4/3] w-full items-center justify-center bg-[var(--ui-bg-subtle)] p-3"><img src={item.picture.src} alt="" className="max-h-full max-w-full object-contain" /></span>;
     }

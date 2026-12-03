@@ -2,7 +2,7 @@
  * The file panel beside the chat: the picture of a person's file and what can be selected on it.
  * Mounted at /api/file-previews by index.js.
  *
- *   GET  /?file=<storage key>&part=pdf
+ *   GET  /?file=<storage key>&part=pdf[&priority=background]
  *        200 application/pdf  the file itself (a PDF) or what the renderer made of it (an Office file); the
  *            ask waits up to PDF_FIRST_WAIT_MS on a conversion on its way, so a small file comes back at once
  *        202 { status: 'queued'|'rendering'|'busy', position, retryAfterMs }  ask again after retryAfterMs
@@ -93,6 +93,8 @@ const PreviewQuery = queryOf({
     rowsFrom: wholeNumber('rowsFrom is the first row to send, from 1.', { min: 1, max: 1_048_576 }).optional(),
     rowsTo: wholeNumber('rowsTo is the last row to send, from 1.', { min: 1, max: 1_048_576 }).optional(),
     refs: worded('refs is a comma-separated list of paragraph refs such as p:1A2B3C4D.').max(4000, 'refs is a comma-separated list of paragraph refs such as p:1A2B3C4D.').optional(),
+    // A miniature asks ahead of need (background): the converter serves everybody who opened a file first.
+    priority: choice(['interactive', 'background'], 'priority is interactive or background.').optional(),
 }, 'A file preview');
 
 const GRID_FIRST_WINDOW = 100;
@@ -176,10 +178,11 @@ function sendNotReady(res: Response, made: Exclude<RenderResult, { status: 'read
     res.status(202).json({ status: made.status, position: made.position ?? null, retryAfterMs: retryAfterMs(made.position, made.retryAfterMs) });
 }
 
-async function sendPdf(res: Response, key: string, userId: string, format: string, deps: FilePreviewDeps): Promise<void> {
+async function sendPdf(res: Response, ask: { key: string; userId: string; format: string; priority?: 'interactive' | 'background' }, deps: FilePreviewDeps): Promise<void> {
+    const { key, userId, format, priority } = ask;
     // A sealed library file is cached under its keyed id, its picture encrypted (core/documents/libraryFileSource.mts).
     const source = await previewSourceOf(key, userId, () => bytesOf(key, userId, deps), notFound);
-    const input = { ...source, format, ownerPrefix: `users/${userId}/` };
+    const input = { ...source, format, ownerPrefix: `users/${userId}/`, ...(priority === 'background' ? { priority } : {}) };
     const made = await pdfPreviewWithin(input, deps.renderer, { waitMs: deps.pdfWaitMs ?? PDF_FIRST_WAIT_MS });
     if (made.status !== 'ready') return sendNotReady(res, made);
     res.setHeader('Content-Type', 'application/pdf');
@@ -190,7 +193,7 @@ async function sendPdf(res: Response, key: string, userId: string, format: strin
     res.send(made.pdf);
 }
 
-type PreviewQueryShape = { file: string; part: 'pdf' | 'map' | 'grid'; sheet?: string; rowsFrom?: number; rowsTo?: number; refs?: string };
+type PreviewQueryShape = { file: string; part: 'pdf' | 'map' | 'grid'; sheet?: string; rowsFrom?: number; rowsTo?: number; refs?: string; priority?: 'interactive' | 'background' };
 
 const WORD_FORMATS = new Set(['docx', 'docm']);
 
@@ -229,7 +232,7 @@ export function makeFilePreviewsRouter(over: Partial<FilePreviewDeps> = {}): Rou
         }
         if (!format) throw new HttpError(415, 'preview_unsupported', 'There is no preview for this kind of file.');
         if (query.part === 'grid') return void await sendGrid(req, res, { storageKey: key, userId, format }, query, deps);
-        await sendPdf(res, key, userId, format, deps);
+        await sendPdf(res, { key, userId, format, priority: query.priority }, deps);
     });
 
     router.post('/restore', deps.requireAuth, validate({ body: RestoreBody }), async (req: Request, res: Response) => {

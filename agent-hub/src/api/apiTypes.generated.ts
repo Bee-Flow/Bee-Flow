@@ -3184,6 +3184,7 @@ export interface ApiOperations {
     'GET /api/file-previews': Op<NoParams, {
         file: string;
         part: 'pdf' | 'map' | 'grid';
+        priority?: 'interactive' | 'background';
         refs?: string;
         rowsFrom?: number;
         rowsTo?: number;

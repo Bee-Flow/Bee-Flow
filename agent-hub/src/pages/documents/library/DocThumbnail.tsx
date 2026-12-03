@@ -74,7 +74,7 @@ function MiniSheet({ thumb }: { thumb: Extract<Thumb, { kind: 'sheet' }> }) {
 }
 
 /** The picture itself: a sheet of paper, a slide, or a grid of cells, on the card's desk. */
-function Drawn({ thumb, title }: { thumb: Exclude<Thumb, { kind: 'blank' }>; title: string }) {
+export function Drawn({ thumb, title }: { thumb: Exclude<Thumb, { kind: 'blank' }>; title: string }) {
     if (thumb.kind === 'sheet') {
         return (
             <span className="thumb-sheet absolute inset-x-[9%] top-4 bottom-0 overflow-hidden rounded-t-[4px] bg-white shadow-[0_1px_3px_rgba(27,26,23,.16)]">

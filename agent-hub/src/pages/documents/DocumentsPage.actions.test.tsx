@@ -18,7 +18,7 @@ import { takeComposerHandoff } from '@/components/chat/composerHandoff';
 
 const api = {
     list: vi.fn(), deleteDocument: vi.fn(), unarchive: vi.fn(), get: vi.fn(), update: vi.fn(), makeFolder: vi.fn(), renameFolder: vi.fn(), deleteForGood: vi.fn(), importFile: vi.fn(),
-    addFile: vi.fn(), file: vi.fn(), fileAct: vi.fn(), chats: vi.fn(),
+    addFile: vi.fn(), file: vi.fn(), fileAct: vi.fn(), chats: vi.fn(), previews: vi.fn(),
 };
 let folders: Array<{ id: string; name: string; parentId: string | null }> = [];
 
@@ -33,6 +33,7 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     const id = path.split('/')[1] || '';
     if (url.pathname === '/auth/user') return json({ user: { id: 'me', displayName: 'Me' } });
     if (url.pathname === '/api/me/files') return json({ conversations: api.chats(), window: 100, more: false, before: null });
+    if (url.pathname === '/api/file-previews') return api.previews(Object.fromEntries(url.searchParams)) ?? json({ code: 'renderer_unavailable' }, 503);
     if (!url.pathname.startsWith('/api/studio-documents')) return json({});
     switch (`${method} ${path.replace(id, id ? ':id' : '')}`) {
         case 'GET ': return json(api.list(Object.fromEntries(url.searchParams)));
@@ -70,6 +71,7 @@ beforeEach(() => {
     api.importFile.mockImplementation(() => json({ document: { id: 'new', name: 'Plan' }, picturesLeftOut: false }, 201));
     api.addFile.mockImplementation((file: File) => json({ document: { id: `kept-${file.name}`, name: file.name, docType: 'file' } }, 201));
     api.chats.mockReturnValue([]);
+    api.previews.mockReturnValue(null);
     vi.stubGlobal('fetch', vi.fn(answer));
 });
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -416,6 +418,24 @@ describe('real files in Documents', () => {
         await u.click(within(card).getByRole('button', { name: 'Jaarrekening.docx' }));
         expect(await screen.findByTestId('side-file-panel')).toBeInTheDocument();
         expect(opened).not.toHaveBeenCalled();
+    });
+
+    it('a file\'s card in the grid shows its first rows or page, asked ahead of need, the glyph until then and when there is none', async () => {
+        vi.stubGlobal('IntersectionObserver', class { constructor(private cb: (e: Array<{ isIntersecting: boolean }>) => void) {} observe() { this.cb([{ isIntersecting: true }]); } disconnect() {} });
+        const xlsx = { file: { format: 'xlsx', family: 'excel', version: 1, size: 9 } };
+        api.list.mockReturnValue({ documents: [fileRow('f1', 'Uren.xlsx', xlsx), fileRow('f2', 'Plan.docx')], total: 2, people: {} });
+        api.file.mockImplementation((id: string) => ({ document: { id, name: id }, canEdit: true, versions: [version(1, 'upload', { storageKey: `users/me/library/${id}/v1` })] }));
+        api.previews.mockImplementation((q: Record<string, string>) => (q.part === 'grid'
+            ? json({ sheets: [{ name: 'Blad1' }], sheet: 'Blad1', size: { rows: 2, columns: 2 }, frozen: null, columns: [], merges: [], styles: [], from: 1, to: 10,
+                rows: [{ row: 1, cells: [{ column: 1, text: 'Week' }, { column: 2, text: 'Uren' }] }, { row: 2, cells: [{ column: 1, text: '49' }, { column: 2, text: '38' }] }] })
+            : null));
+        renderPage();
+        await screen.findByTestId('library-row-f1');
+        await userEvent.click(screen.getByRole('radio', { name: 'Grid' }));
+        const [sheet, plan] = await screen.findAllByTestId('overview-card');
+        await waitFor(() => expect(within(sheet as HTMLElement).getByTestId('file-tile-sheet')).toHaveTextContent(/Week\s*Uren.*49\s*38/));
+        await waitFor(() => expect(api.previews).toHaveBeenCalledWith(expect.objectContaining({ file: 'users/me/library/f2/v1', part: 'pdf', priority: 'background' })));
+        expect(within(plan as HTMLElement).getByTestId('file-tile-glyph')).toBeInTheDocument();
     });
 
     it('says of each row folded under a name what it is and where it came from', async () => {
