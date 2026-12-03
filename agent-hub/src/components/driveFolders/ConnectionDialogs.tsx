@@ -47,6 +47,7 @@ export function DisconnectDialog({ connection, onClose }: { connection: DriveCon
             title={t('documents_drives.mine.disconnect_title', { label })}
             description={t('documents_drives.mine.disconnect_body', { provider: providerName(t, connection.provider) })}
             confirmLabel={t('documents_drives.mine.disconnect_confirm')}
+            destructive
             cancelLabel={t('documents_drives.cancel')}
             onCancel={onClose}
             onConfirm={async () => {

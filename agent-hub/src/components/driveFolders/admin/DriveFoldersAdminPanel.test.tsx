@@ -98,6 +98,7 @@ describe('the administrator screen for folders from OneDrive and Nextcloud', () 
         await userEvent.click(await within(card).findByRole('button', { name: 'Remove Money' }));
         const confirm = await screen.findByRole('dialog', { name: 'Remove “Money”?' });
         expect(within(confirm).getByText(/their connections to it are removed \(0\)/)).toBeInTheDocument();
+        expect(within(confirm).getByRole('button', { name: 'Remove' }).className).toContain('var(--ui-danger)');
         await userEvent.click(within(confirm).getByRole('button', { name: 'Remove' }));
         await waitFor(() => expect(puts(calls)).toHaveLength(2));
         expect((puts(calls)[1].body as { locations: unknown[] }).locations).toEqual([]);
@@ -119,6 +120,7 @@ describe('the administrator screen for folders from OneDrive and Nextcloud', () 
 
         await userEvent.click(within(card).getByRole('button', { name: 'Disconnect everything' }));
         dialog = await screen.findByRole('alertdialog', { name: 'Disconnect everything from OneDrive?' });
+        expect(within(dialog).getByRole('button', { name: 'Disconnect everything' }).className).toContain('var(--ui-danger)');
         await userEvent.click(within(dialog).getByRole('button', { name: 'Disconnect everything' }));
         await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1));
         expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ provider: 'onedrive' });

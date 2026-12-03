@@ -109,6 +109,7 @@ describe('Connected folders', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Disconnect Plans' }));
         const confirm = await screen.findByRole('dialog', { name: 'Disconnect “Plans”?' });
         expect(within(confirm).getByText(/Nothing changes in OneDrive/)).toBeInTheDocument();
+        expect(within(confirm).getByRole('button', { name: 'Disconnect' }).className).toContain('var(--ui-danger)');
         await userEvent.click(within(confirm).getByRole('button', { name: 'Disconnect' }));
         await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path === '/api/drive-connections/dc_1')).toBe(true));
     });
