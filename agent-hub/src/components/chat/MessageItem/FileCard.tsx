@@ -11,6 +11,7 @@ import { openFileBeside, useShownFile } from '../sideFile/sideFileEvents';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { PdfCheck } from './PdfCheckLine';
+import FileVersionsBadge from '../sources/FileVersionsBadge';
 
 export interface GeneratedFile {
     kind?: string;
@@ -142,12 +143,13 @@ export function FileMetaLine({ file, meta }: { file: GeneratedFile; meta: string
     const version = badgeVersion(file);
     if (version === null && !meta) return null;
     return (
-        <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
             {version !== null && (
                 <span className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-1.5 leading-4" data-testid="file-version-badge">
                     {t('chat_file_viewer.version', 'Version {version}', { version })}
                 </span>
             )}
+            {version !== null && <FileVersionsBadge name={file.officeOf?.name || file.name} version={version} />}
             {meta && <span className="min-w-0 truncate">{meta}</span>}
         </div>
     );

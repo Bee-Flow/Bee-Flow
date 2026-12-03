@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from 'react';
+import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { Check, ChevronDown, MoreHorizontal, type LucideIcon } from 'lucide-react';
 import AnchoredMenu from '@/components/shared/AnchoredMenu';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -21,6 +21,10 @@ export interface MenuItem {
     id: string;
     label: string;
     icon?: LucideIcon;
+    /** Drawn in the icon's place when the item needs more than an icon (a file type, a thumbnail). */
+    leading?: ReactNode;
+    /** A quiet word at the end of the row ("3 versions"). */
+    hint?: string;
     onSelect: () => void;
     danger?: boolean;
     disabled?: boolean;
@@ -72,7 +76,7 @@ export function Menu({ items, label, icon, button }: MenuProps) {
                 aria-label={name}
                 className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-1 shadow-[var(--ui-shadow-float)]"
             >
-                {items.map(({ id, label: text, icon: Icon, onSelect, danger, disabled, group, checked }, i) => (
+                {items.map(({ id, label: text, icon: Icon, leading, hint, onSelect, danger, disabled, group, checked }, i) => (
                     <Fragment key={id}>
                     {group && group !== items[i - 1]?.group && (
                         <div role="presentation" className={cx('mt-1 border-t border-[var(--ui-border)] px-3 pb-1 pt-2 font-medium text-[var(--ui-text-muted)]', TEXT_XS)}>{group}</div>
@@ -81,6 +85,7 @@ export function Menu({ items, label, icon, button }: MenuProps) {
                         type="button"
                         role={checked === undefined ? 'menuitem' : 'menuitemradio'}
                         aria-checked={checked}
+                        aria-label={hint ? `${text}, ${hint}` : undefined}
                         disabled={disabled}
                         // The trigger takes the focus before the action runs: a dialog the action opens
                         // then remembers the trigger (not this item, gone once the menu closes) as its opener.
@@ -92,8 +97,9 @@ export function Menu({ items, label, icon, button }: MenuProps) {
                             TEXT_MD,
                         )}
                     >
-                        {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
-                        <span className="min-w-0 flex-1 truncate">{text}</span>
+                        {leading ?? (Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />)}
+                        <span className="min-w-0 flex-1 truncate" title={text}>{text}</span>
+                        {hint && <span className={cx('shrink-0 text-[var(--ui-text-muted)]', TEXT_XS)}>{hint}</span>}
                         {checked && <Check aria-hidden="true" className="size-4 shrink-0" />}
                     </button>
                     </Fragment>
