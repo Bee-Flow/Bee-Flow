@@ -680,3 +680,17 @@ describe('finding the way as in any file app', () => {
         expect(await screen.findByTestId('document-preview-frame')).toHaveAttribute('title', 'Doc b');
     });
 });
+
+describe('the file on the right, by keyboard', () => {
+    it('Escape closes it and the focus goes back to the row that opened it', async () => {
+        renderPage();
+        const u = userEvent.setup();
+        const rowEl = await screen.findByTestId('library-row-b');
+        within(rowEl).getByRole('button', { name: /^Doc b/ }).focus();
+        await u.keyboard('{Enter}');
+        await screen.findByTestId('file-viewer-frame');
+        await u.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByTestId('file-viewer-frame')).not.toBeInTheDocument());
+        await waitFor(() => expect(within(screen.getByTestId('library-row-b')).getByRole('button', { name: /^Doc b/ })).toHaveFocus());
+    });
+});

@@ -2,7 +2,7 @@
 // in the grid, the column headings in the list), the type chips, the places column (whose and where, the folders, the archive; one menu in the
 // toolbar on a tablet or phone), then the rows: grouped by when they changed, or by where the search found them,
 // rows of the same name folded, and "Load more" at the end while the library has more.
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { cx, TEXT_SM } from '@/ui/cx';
 import { Button } from '@/ui/Button';
@@ -31,6 +31,7 @@ import { inPeriod, newestFirst, periodStart } from './rowGroups';
 import { useOverviewLibrary, useTextMatches } from './useOverviewData';
 import { useLocations, type Locations } from './useLocations';
 import { useSteadyOrder } from './useSteadyOrder';
+import { usePanelKeys } from './usePanelKeys';
 import type { OverviewFilters } from './useOverviewFilters';
 
 export interface DocumentsOverviewProps {
@@ -239,18 +240,23 @@ function placesPropsOf(props: DocumentsOverviewProps, locations: Locations, cate
     };
 }
 
-/** The list with a file open beside it: on a wide screen a column of names and the panel; else the panel over all. */
+/**
+ * The list with a file open beside it: on a wide screen a column of names and the panel; else the panel over all.
+ * Escape closes the panel and the focus goes back to its row; over the whole screen Tab stays inside it (usePanelKeys).
+ */
 export function WithViewer({ viewer, wide, libraryLine, onEdit, children }: { viewer: Viewer; wide: boolean; libraryLine: (item: LibraryItem) => string; onEdit: (item: LibraryItem) => void; children: ReactNode }) {
     const { t } = useTranslation();
+    const frame = useRef<HTMLDivElement>(null);
+    usePanelKeys(viewer, !wide, frame);
     const viewed = viewer.viewed;
     if (!viewed) return <>{children}</>;
     const panel = <FileViewer viewer={viewer} viewed={viewed} libraryLine={libraryLine} fullScreen={!wide} onEdit={onEdit}
         onAskBee={(v, version) => askFromViewer(v, version, (e) => toast.error(libraryFileErrorText(t, e)))} />;
-    if (!wide) return <>{children}{panel}</>;
+    if (!wide) return <>{children}<div ref={frame} data-testid="file-viewer-frame">{panel}</div></>;
     return (
         <div className="grid min-w-0 grid-cols-[360px_minmax(0,1fr)] gap-0 border-t border-[var(--ui-border)]" data-testid="overview-with-viewer">
             <div className="min-w-0 overflow-y-auto border-r border-[var(--ui-border)] pr-3 pt-2 lg:max-h-[calc(100dvh-140px)]">{children}</div>
-            <div className="sticky top-0 h-[calc(100dvh-140px)] min-w-0">{panel}</div>
+            <div ref={frame} className="sticky top-0 h-[calc(100dvh-140px)] min-w-0" data-testid="file-viewer-frame">{panel}</div>
         </div>
     );
 }
