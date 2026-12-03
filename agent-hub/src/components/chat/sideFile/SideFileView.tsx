@@ -141,9 +141,11 @@ const touchScreen = () => typeof window !== 'undefined' && window.matchMedia?.('
  * The one-time hint under the pages; on a presentation in a wide panel with a mouse it also says that Shift-click
  * adds. It wraps rather than being cut.
  */
-function Hint({ mode, short }: { mode: PanelMode; short: boolean }) {
+function Hint({ mode, fullScreen }: { mode: PanelMode; fullScreen: boolean }) {
     const { t } = useTranslation();
-    const text = mode === 'objects' && !short && !touchScreen()
+    const { layer } = usePanelLayout();
+    const short = fullScreen || layer || touchScreen();
+    const text = mode === 'objects' && !short
         ? t('chat_file_panel.hint_ask_more', 'Click something in the file to ask about it or have it changed. Shift-click adds more.')
         : t('chat_file_panel.hint_ask', 'Click something in the file to ask about it or have it changed.');
     return (
@@ -219,7 +221,6 @@ export default function SideFileView(p: SideFileViewProps) {
     // The hint has done its work once something was selected, in the pages or in a workbook's grid.
     const hintDone = useEffectEvent(() => { if (!p.hintSeen) p.onHintSeen(); });
     useEffect(() => { if (selected.length) hintDone(); }, [selected.length]);
-    const { layer } = usePanelLayout();
     const showHint = selectable && !p.hintSeen && preview.status === 'ready' && !selected.length;
     const frame = fullScreen ? 'fixed inset-0 z-50' : 'h-full';
     return (
@@ -242,7 +243,7 @@ export default function SideFileView(p: SideFileViewProps) {
                 </div>
             )}
             {showHint && (
-                <Hint mode={p.mode ?? 'objects'} short={fullScreen || layer} />
+                <Hint mode={p.mode ?? 'objects'} fullScreen={fullScreen} />
             )}
         </section>
     );

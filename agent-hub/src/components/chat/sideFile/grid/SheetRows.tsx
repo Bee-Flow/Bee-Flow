@@ -95,11 +95,15 @@ function cellContent(look: RowLook, row: number, col: number, cells: ReadonlyMap
     if (active && text) return { body: <span className="relative z-[3] w-max min-w-full bg-inherit pr-1">{text}</span>, text, shown: text, open: true };
     const shown = shownText(look, cell, width);
     const spill = cell?.pending ? null : spillOf({ g: look.g, merges: look.merges, styles: look.styles, cells, row, col });
-    const wraps = !spill && look.wrapRows?.has(row) === true && !isNumberText(text);
-    let body: ReactNode = <span className="min-w-0 flex-1 overflow-hidden">{shown}</span>;
-    if (spill) body = <span data-spill className="pointer-events-none absolute top-0 overflow-hidden whitespace-nowrap px-1" style={spillBox(spill, width, Number(css.height) || ROW_H)}>{text}</span>;
-    else if (wraps) body = <span data-wrap className="line-clamp-2 min-w-0 flex-1 whitespace-normal leading-tight">{shown}</span>;
+    const body = cellBody({ spill, wrapRow: look.wrapRows?.has(row) === true, text, shown, width, height: Number(css.height) || ROW_H });
     return { body, text, shown, open: Boolean(spill) };
+}
+
+/** A cell's text in its box: running on over its neighbours, wrapped on two lines (a header), or cut at its edge. */
+function cellBody(c: { spill: Spill | null; wrapRow: boolean; text: string; shown: string; width: number; height: number }): ReactNode {
+    if (c.spill) return <span data-spill className="pointer-events-none absolute top-0 overflow-hidden whitespace-nowrap px-1" style={spillBox(c.spill, c.width, c.height)}>{c.text}</span>;
+    if (c.wrapRow && !isNumberText(c.text)) return <span data-wrap className="line-clamp-2 min-w-0 flex-1 whitespace-normal leading-tight">{c.shown}</span>;
+    return <span className="min-w-0 flex-1 overflow-hidden">{c.shown}</span>;
 }
 
 function CellView({ look, row, col, cells }: { look: RowLook; row: number; col: number; cells: ReadonlyMap<number, GridCell> | undefined }) {

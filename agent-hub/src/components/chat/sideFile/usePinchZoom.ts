@@ -13,7 +13,7 @@ const DOUBLE_TAP_MS = 320;
 const DOUBLE_TAP_PX = 28;
 const TAP_MOVE_PX = 10;
 /** A button press zooms by this much. */
-export const ZOOM_STEP = 0.5;
+const ZOOM_STEP = 0.5;
 /** A double click this soon after a finger touched the pages is the browser's echo of a double tap. */
 const TOUCH_ECHO_MS = 800;
 

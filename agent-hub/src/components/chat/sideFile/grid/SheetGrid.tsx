@@ -15,8 +15,8 @@ import type { SelectedItem } from '../fileSelection';
 import { ASK_BUTTON_CLASS } from '../overlayParts';
 import { cellRange, columnName, inRange, parseSheetRef, type Cell, type CellRange } from './cellRefs';
 import { clickCell, clickColumn, clickRow, dragTo, itemsOf, rangesOf, type GridSel, type Mods } from './gridSelection';
-import { fitForDisplay } from './displayFit';
-import { geometryOf, HEADER_H, mergesOf, ROW_H, visibleRows, type GridGeometry, type GridMeta } from './gridLayout';
+import { fittedGeometry } from './displayFit';
+import { HEADER_H, mergesOf, ROW_H, visibleRows, type GridGeometry, type GridMeta } from './gridLayout';
 import { GridRow, HeaderRow, SheetTabs, type RowLook } from './SheetRows';
 import { flashedSheets, keyScrollTop, scrollToBlock } from './gridFlash';
 import { navKey, originOf, selectSheet, type NavContext } from './gridKeys';
@@ -143,8 +143,7 @@ export default function SheetGrid(p: SheetGridProps) {
     const { t } = useTranslation();
     const { meta } = p;
     // Dates and amounts that do not fit are drawn in a wider column, a cut header on two lines (display only).
-    const fit = fitForDisplay(meta, p.cells);
-    const g = geometryOf(fit.meta);
+    const { g, wrapRows } = fittedGeometry(meta, p.cells);
     const scroller = useRef<HTMLDivElement>(null);
     const flash = rangesOf(meta.sheet, p.flash);
     useScrollToChange(scroller, g, flash[0]);
@@ -187,7 +186,7 @@ export default function SheetGrid(p: SheetGridProps) {
         apply(() => next);
         if (next.active) keepInView(scroller.current, g, next.active);
     };
-    const look: RowLook = { g, merges: mergesOf(meta.merges), styles: meta.styles, ranges, flash, active: cursor.active, wrapRows: fit.wrapRows };
+    const look: RowLook = { g, merges: mergesOf(meta.merges), styles: meta.styles, ranges, flash, active: cursor.active, wrapRows };
     const frozen = Array.from({ length: g.frozenRows }, (_, i) => i + 1);
     const body = Array.from({ length: last - first + 1 }, (_, i) => first + i);
     const place = p.floatingAsk !== false && p.selected.length > 0 ? askAtBlock(g, ranges, textAt) : null;
