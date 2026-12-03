@@ -102,7 +102,7 @@ async function authorizeKbIds(/** @type {import('express').Request} */ req, ids)
 
 /**
  * A template with the fields a form asks for (core/documents/wordTemplateFill.mts): text, lists and yes/no choices.
- * @template {{ parameters?: any }} T
+ * @template {{ parameters?: import('../core/documents/wordTemplateFill.mts').WordParameter[] | null }} T
  * @param {T} template
  */
 const withFields = (template) => ({ ...template, fields: wordTemplateFields(template.parameters) });
@@ -282,7 +282,7 @@ router.get('/:id/download', requireAuth, async (req, res) => {
 /**
  * Load a template's .docx and render `values` into it. Shared by /fill and
  * /fill-and-store, which differ only in where the result goes.
- * @param {any} template
+ * @param {import('../core/documents/wordTemplateFill.mts').WordTemplate} template
  * @param {Record<string, unknown>} values
  */
 async function renderTemplate(template, values) {

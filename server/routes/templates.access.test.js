@@ -4,7 +4,8 @@
  *   - They are part of Documents → Templates and ungated like the library: a signed-in member without any beta
  *     feature lists, opens and fills their own templates; without a session it is a 401.
  *   - Every template carries the fields a form asks for (text, lists, yes/no choices), read from its tags.
- *   - Only the caller's own templates are read: the store query is scoped to the session's user.
+ *   - Only the caller's own templates are read: tenantIsolation.matrix.test.js drives every route by id (kind
+ *     wordTemplate) as a member of another organisation.
  *
  * Run: cd server && node --test routes/templates.access.test.js
  */
@@ -42,8 +43,6 @@ test('a member without any beta feature lists their templates, each with its for
         { kind: 'list', key: 'regels', help: '', columns: [{ key: 'omschrijving', help: '' }] },
         { kind: 'yesno', key: 'korting', help: '' },
     ]);
-    const read = db.queries.find((q) => /FROM word_templates/i.test(q));
-    assert.match(read, /WHERE user_id = \$1/, 'only the caller\'s own');
 });
 
 test('one template opens with its fields too', async () => {
@@ -53,7 +52,8 @@ test('one template opens with its fields too', async () => {
 });
 
 test('without a session it is a 401, before the store is read', async () => {
+    const readsBefore = db.queries.filter((q) => q.includes('word_templates')).length;
     const res = await api.call('GET', '/api/templates', { user: null });
     assert.strictEqual(res.status, 401);
-    assert.deepStrictEqual(db.queries.filter((q) => /word_templates/.test(q) && !/CREATE|ALTER/i.test(q)), []);
+    assert.strictEqual(db.queries.filter((q) => q.includes('word_templates')).length, readsBefore);
 });

@@ -1,4 +1,4 @@
-// @typecheck
+// @typecheck strict
 /**
  * A minimal .docx whose body is one paragraph per line, each line one run: the template the Word-template tests fill.
  */
