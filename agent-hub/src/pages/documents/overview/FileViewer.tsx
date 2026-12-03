@@ -1,14 +1,20 @@
 // A file open on the right, in the chat's own file panel (SideFilePanel) inside Documents: a file from a chat
 // read-only (it is changed in its chat), a file in the library with its versions' own download and, for whoever may
-// change it, its restore. Under the bar where it came from as plain text, and the one "Ask Bee" button.
+// change it, its restore. A picture shows in the same frame (PicturePanel), fitted, with zoom. Under the bar where
+// it came from as plain text, and the one "Ask Bee" button.
+import type { ReactNode } from 'react';
 import { MessageCircle } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { libraryFileDownloadUrl, restoreLibraryFile } from '@/api/libraryFilesApi';
 import SideFilePanel, { type LibraryFileHooks } from '@/components/chat/sideFile/SideFilePanel';
+import PicturePanel from '@/components/chat/sideFile/PicturePanel';
+import { storageFileUrl } from '@/components/chat/sideFile/fileVersions';
+import { resolveUrl } from '@/components/chat/MessageItem/messageItemHelpers';
 import useTranslation from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
 import { cx, TEXT_SM } from '@/ui/cx';
 import { docKeys } from '../documentQueries';
+import type { ChatItem, PictureItem } from './chatItems';
 import { libraryMessages, useLibraryFile } from './libraryFile';
 import type { LibraryItem } from './overviewItems';
 import type { FileViewer as Viewer, Viewed } from './useFileViewer';
@@ -34,11 +40,34 @@ function Toolbar({ line, onAsk, title }: { line: string; onAsk: () => void; titl
     );
 }
 
+/** A library picture: its versions, each read from the library's own download. */
+function LibraryPicture({ props, item, toolbar }: { props: FileViewerProps; item: LibraryItem; toolbar: ReactNode }) {
+    const view = useLibraryFile(item.row.id).data;
+    const versions = view ? view.versions.map((v) => v.version).sort((a, b) => a - b) : [item.row.file?.version ?? 1];
+    const shown = props.viewer.side.file?.version ?? null;
+    return <PicturePanel state={props.viewer.side} name={item.name} versions={versions} shown={shown} src={libraryFileDownloadUrl(item.row.id, shown)}
+        toolbar={toolbar} fullScreen={props.fullScreen} />;
+}
+
+/** A chat's picture: one the chat made, or one uploaded in it, with the versions made of it. */
+function ChatPicture({ props, item, toolbar }: { props: FileViewerProps; item: PictureItem | ChatItem; toolbar: ReactNode }) {
+    const shown = props.viewer.side.file?.version ?? null;
+    if (item.source === 'picture') {
+        return <PicturePanel state={props.viewer.side} name={item.name} versions={[1]} shown={null} src={item.picture.src} toolbar={toolbar} fullScreen={props.fullScreen} />;
+    }
+    const lines = [...item.file.versions].reverse();
+    const on = lines.find((v) => v.version === shown) ?? lines[lines.length - 1];
+    const stored = on ? on.key : '';
+    return <PicturePanel state={props.viewer.side} name={item.name} versions={lines.map((v) => v.version)} shown={shown}
+        src={stored ? resolveUrl(storageFileUrl(stored)) : ''} toolbar={toolbar} fullScreen={props.fullScreen} />;
+}
+
 function LibraryPanel({ props, item }: { props: FileViewerProps; item: LibraryItem }) {
     const { t } = useTranslation();
     const qc = useQueryClient();
     const id = item.row.id;
-    const file = useLibraryFile(id);
+    const picture = item.row.file?.family === 'picture';
+    const file = useLibraryFile(picture ? null : id);
     const view = file.data;
     const hooks: LibraryFileHooks = {
         downloadUrl: (version) => libraryFileDownloadUrl(id, version),
@@ -46,6 +75,7 @@ function LibraryPanel({ props, item }: { props: FileViewerProps; item: LibraryIt
     };
     const toolbar = <Toolbar line={props.libraryLine(item)} title={t('documents_overview.ask_bee_new_chat', 'New chat with this file')}
         onAsk={() => props.onAskBee(props.viewed, props.viewer.side.file?.version ?? null)} />;
+    if (picture) return <LibraryPicture props={props} item={item} toolbar={toolbar} />;
     return <SideFilePanel state={props.viewer.side} messages={view ? libraryMessages(view, item.name) : []} conversationId={null} readOnly library={hooks} toolbar={toolbar} fullScreen={props.fullScreen} />;
 }
 
@@ -58,5 +88,6 @@ export default function FileViewer(props: FileViewerProps) {
     const where = conversation.projectId ? t('documents_overview.where.project', 'In a project') : t('documents_overview.where.private', 'Private');
     const toolbar = <Toolbar line={`${t('documents_overview.origin.from_chat', 'From chat ‘{title}’', { title })} · ${where}`} title={t('documents_overview.ask_bee_open_chat', 'Opens the chat ‘{title}’', { title })}
         onAsk={() => props.onAskBee(viewed, viewer.side.file?.version ?? null)} />;
+    if (viewed.kind === 'picture') return <ChatPicture props={props} item={viewed.item} toolbar={toolbar} />;
     return <SideFilePanel state={viewer.side} messages={conversation.messages} conversationId={null} readOnly toolbar={toolbar} fullScreen={props.fullScreen} />;
 }

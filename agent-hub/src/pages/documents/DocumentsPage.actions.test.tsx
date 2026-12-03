@@ -6,6 +6,7 @@ import { withQueryClient } from '../../test/queryWrapper';
 import DocumentsPage from './DocumentsPage';
 import { rowAction, rowActions, showArchive } from './library/libraryTestKit';
 import { takeFileOpen } from '@/components/chat/sideFile/fileOpenHandoff';
+import { takeComposerHandoff } from '@/components/chat/composerHandoff';
 
 /**
  * What a document's menu does in the library: renaming, deleting for good from
@@ -48,6 +49,7 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
         case 'POST /:id/unarchive': api.unarchive(id); return json({ document: { id } });
         case 'DELETE /:id/permanently': api.deleteForGood(id); return json({ success: true });
         case 'GET /:id/file': return json(api.file(id));
+        case 'GET /:id/file/download': return new Response('PNG', { headers: { 'Content-Type': 'image/png' } });
         case 'POST /:id/file/restore': case 'POST /:id/file/convert': case 'POST /:id/file/chat': return api.fileAct(path.split('/').pop(), id, body);
         default: return json({}, 404);
     }
@@ -317,7 +319,7 @@ describe('real files in Documents', () => {
         await waitFor(() => expect(api.fileAct).toHaveBeenCalledWith('restore', 'f1', { version: 2 }));
     });
 
-    it('"Ask Bee" puts the file in a regular chat and opens it there; "Make it a text" opens the text made from it; a picture has neither', async () => {
+    it('"Ask Bee" puts the file in a regular chat and opens it there; "Make it a text" opens the text made from it; a picture is attached to a new chat', async () => {
         api.list.mockReturnValue({ documents: [fileRow('f1', 'Jaarrekening.docx'), fileRow('p1', 'Logo.png', { file: { format: 'png', family: 'picture', version: 1, size: 3 } })], total: 2, people: {} });
         api.fileAct.mockImplementation((act: string) => (act === 'chat'
             ? json({ conversationId: 'c9', card: { name: 'Jaarrekening.docx', officeOf: { name: 'Jaarrekening.docx' } } })
@@ -325,8 +327,10 @@ describe('real files in Documents', () => {
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-f1');
-        expect(await rowActions(u, 'Logo.png')).not.toContain('Ask Bee');
         expect(await rowActions(u, 'Logo.png')).not.toContain('Make it a text to type in');
+        await rowAction(u, 'Logo.png', 'Ask Bee');
+        await waitFor(() => expect(takeComposerHandoff()?.files.map((f) => f.name)).toEqual(['Logo.png']));
+        expect(api.fileAct).not.toHaveBeenCalled();
         await rowAction(u, 'Jaarrekening.docx', 'Ask Bee');
         await waitFor(() => expect(window.location.pathname).toBe('/app/d/c9'));
         expect(takeFileOpen('c9')).toEqual({ conversationId: 'c9', name: 'Jaarrekening.docx', version: null });
@@ -341,6 +345,25 @@ describe('real files in Documents', () => {
         expect(screen.queryByTestId('library-row-t1')).not.toBeInTheDocument();
         await userEvent.click(within(fileRowEl).getByRole('button', { name: 'Also as a Bee Flow text' }));
         await waitFor(() => expect(opened).toHaveBeenLastCalledWith('t1'));
+    });
+
+    it('a picture opens on the right like any file: its name, download, close and Ask Bee, the picture fitted with zoom', async () => {
+        const pic = fileRow('p1', 'Logo.png', { file: { format: 'png', family: 'picture', version: 2, size: 3 } });
+        api.list.mockReturnValue({ documents: [pic], total: 1, people: {} });
+        api.file.mockReturnValue({ document: { id: 'p1', name: 'Logo.png' }, canEdit: true, versions: [version(1, 'upload', { format: 'png' }), version(2, 'edit', { format: 'png' })] });
+        renderPage();
+        const u = userEvent.setup();
+        await u.click(within(await screen.findByTestId('library-row-p1')).getByRole('button', { name: 'Logo.png' }));
+        const panel = await screen.findByTestId('side-file-panel');
+        expect(within(panel).getByRole('heading', { name: 'Logo.png' })).toBeInTheDocument();
+        expect(within(panel).getByRole('img', { name: 'Logo.png' })).toHaveAttribute('src', expect.stringContaining('/api/studio-documents/p1/file/download'));
+        expect(within(panel).getByRole('button', { name: 'Zoom in' })).toBeInTheDocument();
+        expect(within(panel).getByRole('button', { name: /Ask Bee/ })).toBeInTheDocument();
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        api.addFile.mockClear();
+        await u.click(within(panel).getByRole('button', { name: /Ask Bee/ }));
+        await waitFor(() => expect(takeComposerHandoff()?.files.map((f) => f.name)).toEqual(['Logo.png']));
+        expect(api.fileAct).not.toHaveBeenCalled();
     });
 
     it('beside an open file the list is a calm column: the name on one line, type, versions and when under it, the open one marked', async () => {

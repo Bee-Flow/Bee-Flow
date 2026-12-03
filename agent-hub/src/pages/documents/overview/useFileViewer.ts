@@ -1,19 +1,21 @@
-// Which file the overview shows on the right: a file from a chat, or a file in the library, in the chat's own file
-// panel (the panel's state is the chat's, useSideFileState); or a picture, in the chat's picture viewer.
+// Which file the overview shows on the right, in the chat's own file panel (the panel's state is the chat's,
+// useSideFileState): a file from a chat, a file in the library, or a picture from a chat (a picture in the library is
+// a library file). A picture shows in the same frame as a file (PicturePanel).
 import { useCallback, useState } from 'react';
 import useSideFileState from '@/AgentHub/useSideFileState';
-import type { ChatImageItem } from '@/components/chat/sources/chatFileList';
-import type { ChatItem } from './chatItems';
+import type { ChatItem, PictureItem } from './chatItems';
 import type { LibraryItem } from './overviewItems';
 
-export type Viewed = { kind: 'chat'; item: ChatItem } | { kind: 'library'; item: LibraryItem };
+export type Viewed =
+    | { kind: 'chat'; item: ChatItem }
+    | { kind: 'library'; item: LibraryItem }
+    | { kind: 'picture'; item: PictureItem | ChatItem };
 
 const noop = () => undefined;
 
 export function useFileViewer() {
     const side = useSideFileState(noop);
     const [viewed, setViewed] = useState<Viewed | null>(null);
-    const [picture, setPicture] = useState<ChatImageItem | null>(null);
     const openChat = useCallback((item: ChatItem, version: number | null) => {
         setViewed({ kind: 'chat', item });
         side.open({ name: item.name, version });
@@ -22,11 +24,12 @@ export function useFileViewer() {
         setViewed({ kind: 'library', item });
         side.open({ name: item.name, version });
     }, [side]);
-    /** A picture: the chat's picture viewer, from its own address. */
-    const showPicture = useCallback((src: string, name: string) => {
-        setPicture({ id: src, name, src, img: { url: src, filename: name }, last: 0 });
-    }, []);
-    return { side, viewed: side.file && viewed ? viewed : null, openChat, openLibrary, picture, showPicture, closePicture: () => setPicture(null) };
+    /** A picture from a chat: one it made, or one uploaded in it (with its versions). */
+    const openPicture = useCallback((item: PictureItem | ChatItem, version: number | null = null) => {
+        setViewed({ kind: 'picture', item });
+        side.open({ name: item.name, version });
+    }, [side]);
+    return { side, viewed: side.file && viewed ? viewed : null, openChat, openLibrary, openPicture };
 }
 
 export type FileViewer = ReturnType<typeof useFileViewer>;

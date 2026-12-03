@@ -52,6 +52,13 @@ export async function chatFileBytes(key: string, name: string): Promise<File> {
     return new File([blob], name, { type: blob.type || 'application/octet-stream' });
 }
 
+/** A version (null: the newest) of a library file as a file of this name (to attach it to a new chat). */
+export async function libraryFileBytes(id: string, name: string, version: number | null = null): Promise<File> {
+    const res = await apiRequest('GET /api/studio-documents/{id}/file/download', { params: { id }, ...(version ? { query: { version } } : {}) });
+    const blob = await res.blob();
+    return new File([blob], name, { type: blob.type || 'application/octet-stream' });
+}
+
 /** Keep this file in Documents, as it is. */
 export async function addLibraryFile(file: File, { folderId }: { folderId?: string } = {}): Promise<DocumentAnswer['document']> {
     const form = new FormData();

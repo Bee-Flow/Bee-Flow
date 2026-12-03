@@ -7,7 +7,6 @@ import type { ProjectDocument, ProjectNotebook } from '@/api/queries/projectCont
 import type { RowItem } from '@/components/projects/frame/ProjectItemRows';
 import type { ItemPin } from '@/components/projects/frame/useItemPin';
 import { Pin } from 'lucide-react';
-import PictureViewer from '@/components/chat/sources/PictureViewer';
 import useTranslation from '@/hooks/useTranslation';
 import { useViewport } from '@/hooks/useViewport';
 import type { MenuItem } from '@/ui/Menu';
@@ -82,7 +81,6 @@ export default function ProjectLibraryList(props: ProjectLibraryListProps) {
     return (
         <div data-testid="project-documents">
             <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine}>{list}</WithViewer>
-            {viewer.picture && <PictureViewer images={[viewer.picture]} at={0} onAt={(at) => { if (at === null) viewer.closePicture(); }} />}
         </div>
     );
 }

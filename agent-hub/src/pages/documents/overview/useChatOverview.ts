@@ -6,7 +6,7 @@
 import { useCallback, useMemo } from 'react';
 import { rowDownloadUrl } from '@/components/chat/sources/fileRowParts';
 import type { LibraryRow } from '../documentQueries';
-import { askBeeInChat } from './askBee';
+import { askBeeAboutChatPicture, askBeeInChat } from './askBee';
 import { useSaveChatFile } from '@/components/files/useSaveChatFile';
 import type { FileViewer } from './useFileViewer';
 import { chatItemsOf, storedKeyOf, type ChatItem, type PictureItem } from './chatItems';
@@ -61,7 +61,7 @@ export function useChatOverview(where: Where, f: OverviewFilters, libraryRows: r
     const counts = useMemo(() => (shown ? countsOf(all, where) : {}), [shown, all, where]);
     const save = useSaveChatFile();
     const open = useCallback((item: FileItem, version: number | null) => {
-        if (item.source === 'picture') { viewer.showPicture(item.picture.src, item.name); return; }
+        if (item.source === 'picture' || item.family === 'image') { viewer.openPicture(item, version); return; }
         if (!item.file.previewable) {
             const href = rowDownloadUrl(item.file);
             if (href) window.open(href, '_blank', 'noopener');
@@ -77,7 +77,11 @@ export function useChatOverview(where: Where, f: OverviewFilters, libraryRows: r
     }, [all, open]);
     const { t } = useTranslation();
     const ask = useCallback((item: FileItem, version: number | null) => {
-        askBeeInChat(item.conversation, item.name, version, storedKeyOf(item, version)).catch((e: unknown) => { toast.error(libraryFileErrorText(t, e)); });
+        const stored = storedKeyOf(item, version);
+        const asked = item.source === 'picture' || item.family === 'image'
+            ? askBeeAboutChatPicture(item.conversation, item.name, stored)
+            : askBeeInChat(item.conversation, item.name, version, stored);
+        asked.catch((e: unknown) => { toast.error(libraryFileErrorText(t, e)); });
     }, [t]);
     return {
         shown, chats, items, counts, copies, folded,

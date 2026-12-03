@@ -51,12 +51,12 @@ export interface FileActs {
 const NOT_FOR_FILES = new Set(['copy', 'exportFile']);
 const CONVERTIBLE = new Set(['docx', 'docm', 'pdf']);
 
-/** A file's own items (Ask Bee but not for a picture, Download, a text of a Word or PDF file) after Open in a menu. */
+/** A file's own items (Ask Bee, Download, a text of a Word or PDF file) after Open in a menu. */
 export function withFileItems(items: MenuItem[], row: LibraryRow, files: FileActs, t: TranslateFn): MenuItem[] {
     const kept = items.filter((i) => !NOT_FOR_FILES.has(i.id));
     const format = row.file?.format ?? '';
     const own: MenuItem[] = [
-        ...(row.file?.family !== 'picture' ? [{ id: 'ask', label: t('documents_overview.ask_bee', 'Ask Bee'), icon: MessageCircle, onSelect: () => files.askBee(row) }] : []),
+        { id: 'ask', label: t('documents_overview.ask_bee', 'Ask Bee'), icon: MessageCircle, onSelect: () => files.askBee(row) },
         { id: 'download', label: t('chat_file_viewer.download', 'Download'), icon: Download, onSelect: () => files.download(row) },
         ...(CONVERTIBLE.has(format) ? [{ id: 'convert', label: t('documents_overview.menu.convert_file', 'Make it a text to type in'), icon: FileText, onSelect: () => files.convert(row) }] : []),
     ];

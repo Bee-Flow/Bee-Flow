@@ -11,13 +11,12 @@ import { FAMILIES, type Family } from './families';
 import FileViewer from './FileViewer';
 import { useFileViewer, type FileViewer as Viewer, type Viewed } from './useFileViewer';
 import { useLibraryFileActs } from './useLibraryFileActs';
-import { askBeeAboutLibraryFile, askBeeInChat } from './askBee';
+import { askBeeAboutChatPicture, askBeeAboutLibraryFile, askBeeAboutLibraryPicture, askBeeInChat } from './askBee';
 import { libraryFileErrorText } from '@/components/files/libraryFileError';
 import toast from '@/components/shared/Toast';
 import { ChatFilesBanner, OlderChats } from './ChatFilesStatus';
 import { useChatOverview, type ChatOverview } from './useChatOverview';
 import { storedKeyOf } from './chatItems';
-import PictureViewer from '@/components/chat/sources/PictureViewer';
 import { useViewport } from '@/hooks/useViewport';
 import { libraryItem, textItem, type LibraryItem, type OverviewItem } from './overviewItems';
 import OverviewGrid from './OverviewGrid';
@@ -156,6 +155,8 @@ function addCounts(a: Partial<Record<Family | 'all', number>>, b: Partial<Record
 /** "Ask Bee" from the panel: a chat file in its own chat at the version shown, a library file in a chat the server makes. */
 function askFromViewer(viewed: Viewed, version: number | null, fail: (e: unknown) => void): void {
     if (viewed.kind === 'chat') askBeeInChat(viewed.item.conversation, viewed.item.name, version, storedKeyOf(viewed.item, version)).catch(fail);
+    else if (viewed.kind === 'picture') askBeeAboutChatPicture(viewed.item.conversation, viewed.item.name, storedKeyOf(viewed.item, version)).catch(fail);
+    else if (viewed.item.row.file?.family === 'picture') askBeeAboutLibraryPicture(viewed.item.row.id, viewed.item.name, version).catch(fail);
     else askBeeAboutLibraryFile(viewed.item.row.id, viewed.item.name).catch(fail);
 }
 
@@ -232,7 +233,6 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
                     <OlderChats chat={chat} />
                 </div>
             </div>
-            {viewer.picture && <PictureViewer images={[viewer.picture]} at={0} onAt={(at) => { if (at === null) viewer.closePicture(); }} />}
         </div>
     );
 }
