@@ -19,6 +19,7 @@ import { createRequire } from 'node:module';
 import type { ChatFile } from '../core/documents/chatFiles.mts';
 import { isOwnKey } from '../core/documents/chatFiles.mts';
 import { scanFacts } from '../core/documents/factsScan.mts';
+import { steered } from '../core/tools/toolOutcome.mts';
 import { latestVersionOf, lineOf, officeFilesOf, resolveOfficeFile, type ResolvedOfficeFile } from '../core/documents/officeFileRef.mts';
 import { filesOfTurn, type OfficeTurnFiles } from '../core/documents/officeFileVersions.mts';
 import { MIN_FACTS, MIN_SHARE } from './documentSourceGuess.mts';
@@ -160,10 +161,10 @@ export async function createDocumentGuard(args: Record<string, unknown>, ctx: Bu
     const found = resolveOfficeFile(args.basedOn, files);
     if ('error' in found) return null;
     const source = found.file;
-    if (source.kind === 'office' && formatFamily(source.format || source.name) === KIND_OF_DOCTYPE(args.docType) && startsWithUpload(files, lineOf(source))) return { error: refusal(source.name) };
+    if (source.kind === 'office' && formatFamily(source.format || source.name) === KIND_OF_DOCTYPE(args.docType) && startsWithUpload(files, lineOf(source))) return steered({ error: refusal(source.name) }, 'own_file');
     const existing = await documentFrom(source.name, files, chat, deps);
     if (!existing) return null;
-    return { error: `"${source.name}" already has its document in this conversation (documentId ${existing}). Change that one (document_read, then document_edit or document_write) and deliver it again with document_download: the person gets its next version under the same name. A second document only when they ask for one (newFile:true).` };
+    return steered({ error: `"${source.name}" already has its document in this conversation (documentId ${existing}). Change that one (document_read, then document_edit or document_write) and deliver it again with document_download: the person gets its next version under the same name. A second document only when they ask for one (newFile:true).` }, 'existing_document');
 }
 
 const PROXY_PREFIX = '/api/storage/file/';

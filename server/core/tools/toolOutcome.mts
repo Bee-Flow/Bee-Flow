@@ -3,6 +3,11 @@
  * (`failed: true` on the stored history row), so the count of failed steps reads the same while the
  * answer streams and after a reload, when only the first 200 characters of the result are left.
  *
+ * A guard's refusal that steers the model to the right way (the person's own file is changed, not rebuilt; the
+ * document a source already has; the selection; a picture nobody pointed at; a per-turn cap) carries `steer: <kind>`
+ * (`steered`). For the person that is no failed step: the row keeps the kind (`steered: <kind>`) and the chat shows
+ * one calm line for it, without the model-facing text.
+ *
  * Only plain string operations read the text: it is a tool's own answer, not a request, but the
  * checks are the same ones the chat applies to a live result (agent-hub chatToolCallDisplay.ts errorOf).
  */
@@ -32,7 +37,25 @@ export function toolFailed(result: unknown): boolean {
     return typeof result === 'string' && textFailed(result);
 }
 
-/** The history row's `failed` field: present only for a step that did not work. */
-export function failedMark(result: unknown): { failed: true } | Record<string, never> {
+/** The kinds of refusal that steer the model; the chat has a line of its own for each. */
+export const STEER_KINDS = ['own_file', 'existing_document', 'selection', 'picture', 'cap'] as const;
+export type SteerKind = (typeof STEER_KINDS)[number];
+
+/** A guard's refusal marked as one that steers the model, not a failure. */
+export function steered<T extends Record<string, unknown>>(result: T, kind: SteerKind): T & { steer: SteerKind } {
+    return { ...result, steer: kind };
+}
+
+/** The steer kind of a result object, or null. */
+export function steerOf(result: unknown): SteerKind | null {
+    if (!result || typeof result !== 'object' || Array.isArray(result)) return null;
+    const kind = (result as Record<string, unknown>).steer;
+    return (STEER_KINDS as readonly unknown[]).includes(kind) ? kind as SteerKind : null;
+}
+
+/** The history row's verdict: `steered: <kind>` for a refusal that steers the model, `failed: true` for a step that did not work. */
+export function failedMark(result: unknown): { failed: true } | { steered: SteerKind } | Record<string, never> {
+    const steer = steerOf(result);
+    if (steer) return { steered: steer };
     return toolFailed(result) ? { failed: true } : {};
 }

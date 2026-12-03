@@ -11,6 +11,7 @@
  */
 import { createRequire } from 'node:module';
 import type { BuilderCtx } from './builtFileGuard.mts';
+import { steered } from '../core/tools/toolOutcome.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -46,7 +47,7 @@ function withVersion<T>(result: T, context: FileToolContext): Promise<T> {
 // deck is then built locally with that error alongside — never lost.
 export async function executeCreatePresentation(toolName: string, toolArgs: ToolArgs, context: FileToolContext): Promise<unknown> {
     const refused = await builtFiles().builderGuard(toolName, toolArgs, context as BuilderCtx);
-    if (refused) return refused;
+    if (refused) return steered(refused, 'own_file');
     return builtFiles().registerBuiltFile(await createPresentation(toolArgs, context), toolName, context as BuilderCtx);
 }
 
@@ -75,7 +76,7 @@ async function createPresentation(toolArgs: ToolArgs, context: FileToolContext):
 export async function executeOfficeFile(toolName: string, toolArgs: ToolArgs, context: FileToolContext): Promise<unknown> {
     const { userId, session } = context;
     const refused = await builtFiles().builderGuard(toolName, toolArgs, context as BuilderCtx);
-    if (refused) return refused;
+    if (refused) return steered(refused, 'own_file');
     const { executeOfficeFileTool } = nodeRequire('./officeFileDelivery') as { executeOfficeFileTool: (name: string, args: ToolArgs, ctx: object) => Promise<unknown> };
     const made = await withVersion(await executeOfficeFileTool(toolName, toolArgs, { userId, session, orgId: documentOrgId(context), incognito: context.incognito === true }), context);
     return builtFiles().registerBuiltFile(made, toolName, context as BuilderCtx);

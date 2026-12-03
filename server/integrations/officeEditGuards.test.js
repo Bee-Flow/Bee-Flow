@@ -36,7 +36,7 @@ test('a selection is binding: an edit of another slide is refused and nothing is
     const { kit, turn } = await deckTurn({ items: ['s2/2'] });
     const stored = kit.files.size;
     const out = /** @type {any} */ (await kit.edit(turn, { file: DECK, operations: [{ op: 'format_text', refs: ['s3/2'], bold: true }] }));
-    assert.deepEqual(out, { error: 'The person selected s2/2 in Historie.pptx. Outside it: #1 format_text s3/2. Change only the selection, or, when the person plainly asked for more, repeat with outsideSelection:true.', stored: false });
+    assert.deepEqual(out, { error: 'The person selected s2/2 in Historie.pptx. Outside it: #1 format_text s3/2. Change only the selection, or, when the person plainly asked for more, repeat with outsideSelection:true.', stored: false, steer: 'selection' });
     assert.equal(kit.files.size, stored, 'no version stored');
     const own = /** @type {any} */ (await kit.edit(turn, { file: DECK, operations: [{ op: 'format_text', refs: ['s2/2'], italic: true }] }));
     assert.equal(own.error, undefined, own.error);
