@@ -51,3 +51,21 @@ test('a failing usage row does not surface as an unhandled rejection', async (t)
         process.off('unhandledRejection', onUnhandled);
     }
 });
+
+test('an incognito chat: the sound reaches the browser as a data: address and is stored nowhere; the model gets no address', async (t) => {
+    t.mock.method(configStore, 'getSecret', async () => 'key');
+    t.mock.method(elevenlabsProvider, 'generateSoundEffect', async () => ({ audioBase64: Buffer.from('mp3-bytes').toString('base64'), mimeType: 'audio/mpeg' }));
+    t.mock.method(storageStore, 'isAvailable', () => true);
+    const upload = t.mock.method(storageStore, 'uploadFile', async () => {});
+    t.mock.method(usageStore, 'logUsage', async () => {});
+    const sent = [];
+    const out = await runElevenLabsTool({
+        toolName: 'elevenlabs_sfx', toolArgs: { prompt: 'rain' }, send: (event, data) => sent.push({ event, data }), req: null, nanoBananaSettings: null,
+        caller: { userId: 'u1', incognito: true },
+    });
+    assert.strictEqual(out.success, true);
+    assert.strictEqual(out.audioUrl, null);
+    assert.strictEqual(upload.mock.callCount(), 0);
+    assert.deepStrictEqual(sent.map((s) => s.event), ['audio']);
+    assert.strictEqual(sent[0].data.url, `data:audio/mpeg;base64,${Buffer.from('mp3-bytes').toString('base64')}`);
+});

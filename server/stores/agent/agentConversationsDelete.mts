@@ -5,16 +5,26 @@
  * ./directConversations.js), agent deletion (./agentCrud.js) and organisation
  * deletion (../user/organizations.js).
  *
+ * Their objects in storage go to the sweeper's queue in the same transaction
+ * (./conversationFiles.mts, jobs/conversationFileSweep.mts).
+ *
  * conversation_messages is created by its own store, which may not have run on
  * a fresh install. Its presence is asked, not caught: a failed statement would
  * abort the caller's transaction.
  */
 
+import { queueConversationFiles } from './conversationFiles.mts';
+
 type Run = (sql: string, params?: unknown[]) => Promise<unknown>;
 type WithTransaction = <T>(fn: (client: { query: (sql: string, params?: unknown[]) => Promise<{ rowCount?: number | null, rows?: unknown[] }> }) => Promise<T>) => Promise<T>;
 
-/** Delete the conversation_messages rows `where` picks through the caller's `run`, when the table exists. */
+/**
+ * Delete the conversation_messages rows `where` picks through the caller's `run`, when the table exists. Their
+ * conversations' objects in storage are queued for the sweeper first (./conversationFiles.mts), in the same
+ * transaction: the writers it checks are read from these messages.
+ */
 export async function deleteMessagesWhere(run: Run, where: string, params: unknown[]): Promise<void> {
+    await queueConversationFiles(run, where, params);
     // A parameter keeps db.run from reading the statement as schema work (it does so for a bare one).
     const res = await run('SELECT to_regclass($1::text) IS NOT NULL AS present', ['conversation_messages']) as { rows?: { present?: boolean }[] } | null;
     if (res?.rows?.[0]?.present) await run(`DELETE FROM conversation_messages WHERE ${where}`, params);

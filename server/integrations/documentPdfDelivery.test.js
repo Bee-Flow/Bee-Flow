@@ -306,3 +306,19 @@ test('the results the chat reads: a delivered card with its check, a kept versio
     if (process.env.UPDATE_GOLDEN === '1') require('node:fs').writeFileSync(LOCKSTEP_GOLDEN, text);
     assert.deepStrictEqual(cases, JSON.parse(require('node:fs').readFileSync(LOCKSTEP_GOLDEN, 'utf8')), 'the chat reads this file: UPDATE_GOLDEN=1 rewrites it');
 });
+
+test('an incognito chat: the PDF reaches the browser on its card and is stored nowhere, also without storage on the server', async () => {
+    const w = world();
+    w.deps.storage.isAvailable = () => false;
+    const sent = [];
+    const ctx = { ...w.ctx, incognito: true, send: (event, data) => sent.push({ event, data }) };
+    const out = await deliverDocumentPdf(DOC, {}, ctx, w.deps);
+    assert.strictEqual(out.success, true, JSON.stringify(out).slice(0, 300));
+    assert.deepStrictEqual(w.uploads, [], 'no object in storage');
+    assert.deepStrictEqual(ctx.officeFiles.versions, [], 'no version of the chat');
+    assert.deepStrictEqual([out.file, out.downloadUrl], [undefined, undefined]);
+    assert.doesNotMatch(JSON.stringify(out), /data:|api\/storage/);
+    assert.match(out.message, /stores nothing/);
+    assert.deepStrictEqual(sent.map((s) => [s.event, s.data.kind, s.data.name, s.data.documentId, s.data.source]), [['file', 'pdf', 'Offerte (nieuwe opmaak).pdf', 'doc1', 'document_download']]);
+    assert.strictEqual(Buffer.from(sent[0].data.url.split(',')[1], 'base64').toString(), '%PDF-1');
+});
