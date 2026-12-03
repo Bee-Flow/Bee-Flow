@@ -13,8 +13,12 @@
  *   breaks     where a forced page break falls
  *   overlaps   lines of text of two different blocks that cross, or touch with no space between
  *   blocks     the top-level blocks with their text length, for naming what sits on the last page
- *   footerChars the text of a footer that was lifted into the page footer (./pageFooter.mts)
+ *   footerChars the text of a footer or header that was lifted into the page footer / header (./pageBand.mts)
+ *   header     the lifted header: whether it shows from page 2 only, and its text
+ *   small, labels   text below 8 pt, and labels far from their values (./layoutLabels.mts)
  */
+
+import { LABEL_HELPERS_JS, LABEL_PAIRS_JS } from './layoutLabels.mts';
 
 /** Sets `w`, `h` (page size) and `m` (margins top, right, bottom, left) in CSS pixels from the @page rules. */
 export const GEOMETRY_JS = `
@@ -48,6 +52,7 @@ export const TOUCH_PX = 1.5;
 const OVERLAP_JS = `
     const inlineLike = (d) => d.startsWith('inline') && d !== 'inline-block' && d !== 'inline-flex' && d !== 'inline-grid' && d !== 'inline-table' || d === 'contents';
     const ownerOf = (el) => { let e = el; while (e && e !== document.body) { if (!inlineLike(getComputedStyle(e).display)) return e; e = e.parentElement; } return document.body; };
+    ${LABEL_HELPERS_JS}
     const hidden = (el) => { for (let e = el; e && e !== document.documentElement; e = e.parentElement) { const s = getComputedStyle(e);
       if (s.display === 'none' || s.visibility === 'hidden' || s.position === 'fixed' || parseFloat(s.opacity) < 0.5 || (s.transform && s.transform !== 'none')) return true; } return false; };
     const boxes = []; const owners = new Map(); const skipped = new Set();
@@ -57,9 +62,10 @@ const OVERLAP_JS = `
       let id = owners.get(parent);
       if (id === undefined) { if (hidden(parent)) { skipped.add(parent); continue; } id = ownerOf(parent); owners.set(parent, id); }
       const range = document.createRange(); range.selectNodeContents(node);
-      const text = value.replace(/\\s+/g, ' ').trim().slice(0, 32);
+      const full = value.replace(/\\s+/g, ' ').trim(); const text = full.slice(0, 32);
+      const fs = parseFloat(getComputedStyle(parent).fontSize) || 16; const lab = labelLike(full, parent);
       for (const r of Array.from(range.getClientRects())) { if (r.width < 1 || r.height < 1) continue;
-        boxes.push({ l: r.left - base.left, t: r.top - base.top, r: r.right - base.left, b: r.bottom - base.top, o: id, text }); }
+        boxes.push({ l: r.left - base.left, t: r.top - base.top, r: r.right - base.left, b: r.bottom - base.top, o: id, text, e: parent, n: node, fs, lab }); }
     }
     boxes.sort((a, b) => a.l - b.l);
     const found = new Map();
@@ -76,6 +82,7 @@ const OVERLAP_JS = `
       }
     }
     out.overlaps = Array.from(found.values()).slice(0, ${MAX_ITEMS});
+    ${LABEL_PAIRS_JS}
 `;
 
 /** The top-level blocks with their text length (the last page is named from them), and the lifted footer's text. */
@@ -87,8 +94,13 @@ const BLOCKS_JS = `
     const blockLabel = (el) => { const l = label(el); const at = l.indexOf(' "'); const head = at < 0 ? l : l.slice(0, at); const text = heading(el) || (at < 0 ? '' : l.slice(at + 2, -1).slice(0, 28)); return text ? head + ' "' + text + '"' : head; };
     out.blocks = Array.from(level.children).filter(visible).map((el) => ({ what: blockLabel(el), chars: (el.textContent || '').replace(/\\s+/g, ' ').trim().length }))
       .filter((b) => b.chars > 0).slice(0, ${MAX_ITEMS});
-    const lifted = document.querySelector('[data-bf-lifted]');
-    out.footerChars = lifted ? (lifted.textContent || '').replace(/\\s+/g, ' ').trim().length : 0;
+    const squash = (el) => (el.textContent || '').replace(/\\s+/g, ' ').trim();
+    out.footerChars = Array.from(document.querySelectorAll('[data-bf-lifted]')).reduce((n, el) => n + squash(el).length, 0);
+    const band = document.querySelector('[data-bf-lifted^="header"]');
+    out.header = band ? { firstPageOnly: band.getAttribute('data-bf-lifted') === 'header-rest', text: squash(band).slice(0, 300) } : null;
+    for (const img of Array.from(document.querySelectorAll('[data-bf-lifted] img[data-bf-w]'))) {
+      if (out.images.length < ${MAX_ITEMS}) out.images.push({ what: label(img), width: Number(img.getAttribute('data-bf-w')) || 0, natural: img.naturalWidth || 0 });
+    }
 `;
 
 /**
@@ -105,7 +117,7 @@ export const MEASURE_SCRIPT = `(() => {
     const label = (el) => { const cls = typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\\s+/)[0] : '';
       const text = (el.textContent || el.getAttribute('alt') || '').replace(/\\s+/g, ' ').trim().slice(0, 40);
       return el.tagName.toLowerCase() + cls + (text ? ' "' + text + '"' : ''); };
-    const out = { contentW, contentH, height: root.scrollHeight, overflow: [], outside: [], clipped: [], images: [], rows: [], breaks: [], overlaps: [], blocks: [], footerChars: 0 };
+    const out = { contentW, contentH, height: root.scrollHeight, overflow: [], outside: [], clipped: [], images: [], rows: [], breaks: [], overlaps: [], blocks: [], footerChars: 0, header: null, small: [], labels: [] };
     const wide = new Set();
     for (const el of Array.from(document.body.querySelectorAll('*'))) {
       const r = el.getBoundingClientRect(); if (!r.width && !r.height) continue;
