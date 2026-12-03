@@ -16,7 +16,7 @@ import type { ChatItem, PictureItem } from './chatItems';
 import { kindOfFamily } from './families';
 import type { OverviewItem } from './overviewItems';
 import { CELL, COLUMNS, UnderName } from './rowParts';
-import { familyLabel } from './overviewWords';
+import { alsoAsLabel, familyLabel } from './overviewWords';
 
 /** What a chat row can do, besides opening: Ask Bee, open another file of its chat, open its library copy. */
 export interface ChatRowActs {
@@ -114,7 +114,7 @@ function FileRowView({ item, acts, query }: { item: ChatItem; acts: ChatRowActs;
     const details = (item.file.madeFrom || copy) ? (
         <div className={DETAILS}>
             {item.file.madeFrom && <LineLinks row={{ ...item.file, derived: [] }} onOpenName={(name) => acts.onOpenName(item, name)} />}
-            {copy && <button type="button" className={LINK} onClick={() => acts.onOpenRow(copy)}>{t('documents_overview.row.also_text', 'Also as a Bee Flow text')}</button>}
+            {copy && <button type="button" className={LINK} onClick={() => acts.onOpenRow(copy)}>{alsoAsLabel(copy.docType, t)}</button>}
         </div>
     ) : null;
     return (

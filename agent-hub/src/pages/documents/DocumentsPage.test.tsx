@@ -92,6 +92,7 @@ describe('DocumentsPage: workspace and Studio management', () => {
         await userEvent.keyboard('{Escape}');
         expect(screen.getByTestId('documents-new')).toBeInTheDocument();
         await userEvent.click(within(screen.getByTestId('library-row-b')).getByRole('button', { name: /^Doc b/ }));
+        await userEvent.click(await screen.findByTestId('document-edit'));
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor b');
         expect(onDocumentChange).toHaveBeenCalledWith('b');
     });
@@ -758,10 +759,11 @@ describe('the Documents overview', () => {
             expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor old');
         });
 
-        it('opens each old kind in its own editor', async () => {
+        it('shows each old kind on the right, and opens it in its own editor with Edit', async () => {
             renderPage();
             const u = userEvent.setup();
             await u.click(within(await screen.findByTestId('library-row-text')).getByRole('button', { name: 'Notulen overleg' }));
+            await u.click(await screen.findByTestId('document-edit'));
             expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor text');
         });
 
@@ -786,6 +788,8 @@ describe('the Documents overview', () => {
             await u.keyboard('{Escape}');
             first.focus();
             await u.keyboard('{Enter}');
+            expect(await screen.findByTestId('side-file-panel')).toBeInTheDocument();
+            await u.click(screen.getByTestId('document-edit'));
             expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor text');
         });
     });
@@ -867,7 +871,8 @@ describe('files from chats', () => {
         const u = userEvent.setup();
         const book = await waitFor(() => chatRow('Begroting.xlsx'));
         expect(screen.queryByTestId('library-row-copy1')).not.toBeInTheDocument();
-        await u.click(within(book).getByRole('button', { name: 'Also as a Bee Flow text' }));
+        await u.click(within(book).getByRole('button', { name: 'Also as a Bee Flow sheet' }));
+        await u.click(await screen.findByTestId('document-edit'));
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor copy1');
     });
 

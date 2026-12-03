@@ -10,10 +10,10 @@ import { downloadDocx, downloadPdf, downloadPptx } from '../documentsApi';
 import type { LibraryRow } from '../documentQueries';
 import { useDocumentMenu, type DocumentActs, type DocumentRights } from '../library/documentMenu';
 
-interface Export { label: string; run: () => Promise<unknown> }
+export interface Export { label: string; run: () => Promise<unknown> }
 
 /** What a row downloads as, or null when it has no export here. */
-function exportOf(row: LibraryRow, t: TranslateFn): Export | null {
+export function exportOf(row: LibraryRow, t: TranslateFn): Export | null {
     if (row.kind === 'template' || row.kind === 'section' || row.archived) return null;
     switch (row.docType) {
         case 'notebook': case 'file': return null;

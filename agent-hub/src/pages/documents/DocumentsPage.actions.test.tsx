@@ -18,7 +18,7 @@ import { takeComposerHandoff } from '@/components/chat/composerHandoff';
 
 const api = {
     list: vi.fn(), deleteDocument: vi.fn(), unarchive: vi.fn(), get: vi.fn(), update: vi.fn(), makeFolder: vi.fn(), renameFolder: vi.fn(), deleteForGood: vi.fn(), importFile: vi.fn(),
-    addFile: vi.fn(), file: vi.fn(), fileAct: vi.fn(),
+    addFile: vi.fn(), file: vi.fn(), fileAct: vi.fn(), chats: vi.fn(),
 };
 let folders: Array<{ id: string; name: string; parentId: string | null }> = [];
 
@@ -32,6 +32,7 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) as Record<string, unknown> : init?.body;
     const id = path.split('/')[1] || '';
     if (url.pathname === '/auth/user') return json({ user: { id: 'me', displayName: 'Me' } });
+    if (url.pathname === '/api/me/files') return json({ conversations: api.chats(), window: 100, more: false, before: null });
     if (!url.pathname.startsWith('/api/studio-documents')) return json({});
     switch (`${method} ${path.replace(id, id ? ':id' : '')}`) {
         case 'GET ': return json(api.list(Object.fromEntries(url.searchParams)));
@@ -49,6 +50,7 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
         case 'POST /:id/unarchive': api.unarchive(id); return json({ document: { id } });
         case 'DELETE /:id/permanently': api.deleteForGood(id); return json({ success: true });
         case 'GET /:id/file': return json(api.file(id));
+        case 'GET /:id/preview': return new Response('<html><body><h1>Hello</h1></body></html>', { headers: { 'Content-Type': 'text/html' } });
         case 'GET /:id/file/download': return new Response('PNG', { headers: { 'Content-Type': 'image/png' } });
         case 'POST /:id/file/restore': case 'POST /:id/file/convert': case 'POST /:id/file/chat': return api.fileAct(path.split('/').pop(), id, body);
         default: return json({}, 404);
@@ -67,6 +69,7 @@ beforeEach(() => {
     api.list.mockReturnValue({ documents: [row('a'), row('b')], total: 2, people: {}, categories: ['Legal', 'Sales'] });
     api.importFile.mockImplementation(() => json({ document: { id: 'new', name: 'Plan' }, picturesLeftOut: false }, 201));
     api.addFile.mockImplementation((file: File) => json({ document: { id: `kept-${file.name}`, name: file.name, docType: 'file' } }, 201));
+    api.chats.mockReturnValue([]);
     vi.stubGlobal('fetch', vi.fn(answer));
 });
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -80,7 +83,7 @@ const placeOf = (name: string) => screen.getByTestId(`overview-place-${name}`);
 describe('a document\'s menu', () => {
     it('offers the owner sharing, renaming, a copy, a project, a folder, the template file and the archive', async () => {
         renderPage();
-        expect(await rowActions(userEvent.setup(), 'Doc a')).toEqual(['Open', 'Share', 'Rename', 'Make a copy', 'Move to project…', 'Folder and categories…', 'Template file', 'Download as PDF', 'Archive']);
+        expect(await rowActions(userEvent.setup(), 'Doc a')).toEqual(['Open in editor', 'Share', 'Rename', 'Make a copy', 'Move to project…', 'Folder and categories…', 'Template file', 'Download as PDF', 'Archive']);
     });
 
     it('moves out instead of in when it is in a project', async () => {
@@ -344,7 +347,23 @@ describe('real files in Documents', () => {
         const fileRowEl = await screen.findByTestId('library-row-f1');
         expect(screen.queryByTestId('library-row-t1')).not.toBeInTheDocument();
         await userEvent.click(within(fileRowEl).getByRole('button', { name: 'Also as a Bee Flow text' }));
+        await userEvent.click(await screen.findByTestId('document-edit'));
         await waitFor(() => expect(opened).toHaveBeenLastCalledWith('t1'));
+    });
+
+    it('a Bee Flow document opens on the right too, read-only, with Edit for its editor; a notebook opens as before', async () => {
+        api.list.mockReturnValue({ documents: [row('t1', { name: 'Notulen', docType: 'page' }), row('n1', { name: 'Onderzoek', docType: 'notebook' })], total: 2, people: {} });
+        renderPage();
+        const u = userEvent.setup();
+        await u.click(within(await screen.findByTestId('library-row-t1')).getByRole('button', { name: 'Notulen' }));
+        const panel = await screen.findByTestId('side-file-panel');
+        expect(within(panel).getByRole('heading', { name: 'Notulen' })).toBeInTheDocument();
+        expect(await within(panel).findByTestId('document-preview-frame')).toHaveAttribute('srcdoc', expect.stringContaining('Hello'));
+        expect(within(panel).getByRole('button', { name: /Ask Bee/ })).toBeInTheDocument();
+        expect(within(panel).getByRole('button', { name: 'Download' })).toBeInTheDocument();
+        expect(opened).not.toHaveBeenCalled();
+        await u.click(within(panel).getByRole('button', { name: 'Edit' }));
+        expect(opened).toHaveBeenLastCalledWith('t1');
     });
 
     it('a picture opens on the right like any file: its name, download, close and Ask Bee, the picture fitted with zoom', async () => {
@@ -406,6 +425,20 @@ describe('real files in Documents', () => {
         const head = await screen.findByTestId('library-row-f1');
         await userEvent.click(within(head).getByRole('button', { name: '1 more with the name Offerte.docx' }));
         expect(within(head).getByTestId('same-name-rows')).toHaveTextContent('Offerte.docxBee Flow text · Made by you');
+    });
+
+    it('a sheet a chat made of an uploaded workbook folds under that file, not as a row of its own', async () => {
+        const key = 'users/me/uploads/1_Uren.xlsx';
+        api.chats.mockReturnValue([{ id: 'c1', kind: 'direct', title: 'Uren', updatedAt: new Date().toISOString(), messages: [
+            { role: 'user', content: 'hier', timestamp: new Date().toISOString(), attachments: [{ name: 'Uren.xlsx', type: 'x', storageKey: key, url: `/api/storage/file/${key}` }] },
+        ] }]);
+        api.list.mockReturnValue({ documents: [row('s1', { name: 'Uren', docType: 'spreadsheet', copyOf: 'conversation:c1' }), row('s2', { name: 'Uren', docType: 'spreadsheet' })], total: 2, people: {} });
+        renderPage();
+        const chatRow = await screen.findByTestId(/^chat-row-/);
+        expect(screen.queryByTestId('library-row-s1')).not.toBeInTheDocument();
+        expect(screen.getByTestId('library-row-s2')).toBeInTheDocument();
+        await userEvent.click(within(chatRow).getByRole('button', { name: 'Also as a Bee Flow sheet' }));
+        expect(await screen.findByTestId('side-file-panel')).toBeInTheDocument();
     });
 
     it('does not claim nothing exists when the server could not search every protected name', async () => {

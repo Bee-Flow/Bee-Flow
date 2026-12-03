@@ -42,20 +42,35 @@ function countsOf(items: readonly FileItem[], where: Where): Partial<Record<Fami
     return counts;
 }
 
+/** A name without its extension, for comparing a file with the copy a chat made of it ("Uren.xlsx", "Uren"). */
+const baseName = (name: string): string => {
+    const dot = name.lastIndexOf('.');
+    return (dot > 0 ? name.slice(0, dot) : name).trim().toLowerCase();
+};
+
+/**
+ * The library copy of each chat file: the one its card names (a build's copy), or one linked to its conversation
+ * (`copyOf: conversation:<id>`, the sheet an uploaded workbook was imported as) under the file's own name.
+ */
+function copiesOf(all: readonly FileItem[], libraryRows: readonly LibraryRow[]): Map<string, LibraryRow> {
+    const byId = new Map(libraryRows.map((r) => [r.id, r]));
+    const linked = libraryRows.filter((r) => r.copyOf?.startsWith('conversation:') && r.docType !== 'file');
+    const out = new Map<string, LibraryRow>();
+    for (const item of all) {
+        if (item.source !== 'chat') continue;
+        const named = item.file.documentId ? byId.get(item.file.documentId) : undefined;
+        const copy = named ?? linked.find((r) => r.copyOf === `conversation:${item.conversation.id}` && baseName(r.name) === baseName(item.name));
+        if (copy) out.set(item.id, copy);
+    }
+    return out;
+}
+
 export function useChatOverview(where: Where, f: OverviewFilters, libraryRows: readonly LibraryRow[], viewer: FileViewer) {
     const shown = shownIn(where, f.category);
     const chats = useChatFiles(shown);
     const all = useMemo(() => chatItemsOf(chats.conversations), [chats.conversations]);
     // The library copy of each built file, by the file row's item; those rows are not listed on their own.
-    const copies = useMemo(() => {
-        const byId = new Map(libraryRows.map((r) => [r.id, r]));
-        const out = new Map<string, LibraryRow>();
-        for (const item of all) {
-            const copy = item.source === 'chat' && item.file.documentId ? byId.get(item.file.documentId) : undefined;
-            if (copy) out.set(item.id, copy);
-        }
-        return out;
-    }, [all, libraryRows]);
+    const copies = useMemo(() => copiesOf(all, libraryRows), [all, libraryRows]);
     const folded = useMemo(() => new Set([...copies.values()].map((r) => r.id)), [copies]);
     const items = useMemo(() => (shown ? all.filter((item) => matchesFilters(item, where, f)) : []), [shown, all, where, f]);
     const counts = useMemo(() => (shown ? countsOf(all, where) : {}), [shown, all, where]);

@@ -43,6 +43,11 @@ test('only a copy a stored card proves is linked, once', async () => {
     assert.equal(await backfillChatCopyLinks(), 0, 'a second run links nothing');
 });
 
+test('an uploaded workbook names the sheet it was imported as: that sheet is linked too, and nothing else an upload names', () => {
+    const upload = (name, documentId) => ({ name, type: 'x', storageKey: `users/ann/uploads/${name}`, documentId });
+    assert.deepEqual(copiesNamedIn(JSON.stringify({ attachments: [upload('Uren.xlsx', 's1'), upload('Plan.docx', 'p1'), { name: 'Cijfers.csv' }] })), [['s1', 'spreadsheet']]);
+});
+
 test('the cards a message names: copying tools only, nothing from a sealed message', () => {
     assert.deepEqual(copiesNamedIn(JSON.stringify({ files: [card('create_presentation', 'd1'), card('show_file', 'd2')] })), [['d1', 'presentation']]);
     assert.deepEqual(copiesNamedIn('{"_bfenc":1,"ct":"00"}'), []);

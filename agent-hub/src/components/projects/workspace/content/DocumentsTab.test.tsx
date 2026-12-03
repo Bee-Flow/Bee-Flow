@@ -118,7 +118,7 @@ describe('DocumentsTab: list', () => {
         expect(screen.getByTestId('project-document-d-theirs')).toHaveTextContent(/Olivia Owner/);
     });
 
-    it('lists kind and who added it on the row, and opens a document in place', async () => {
+    it('lists kind and who added it on the row, shows a document on the right and opens it in place with Edit', async () => {
         const user = userEvent.setup();
         const { onOpenSub } = renderTab('editor');
         const row = await screen.findByTestId('project-document-d-theirs');
@@ -127,6 +127,8 @@ describe('DocumentsTab: list', () => {
         expect(screen.getByTestId('project-document-d-mine')).toHaveTextContent(/Designed document/);
         expect(screen.getByTestId('project-document-d-mine')).toHaveTextContent(/You/);
         await user.click(within(row).getByRole('button', { name: 'Kick-off deck' }));
+        expect(onOpenSub).not.toHaveBeenCalled();
+        await user.click(await screen.findByTestId('document-edit'));
         expect(onOpenSub).toHaveBeenCalledWith('d-theirs');
     });
 
@@ -221,15 +223,15 @@ describe('DocumentsTab: the same actions as in the library', () => {
     it('offers the owner of a document everything, and an editor of a colleague\'s what an editor may', async () => {
         const user = userEvent.setup();
         renderTab('editor');
-        expect(await open(user, 'Budget 2027')).toEqual(['Open', 'Pin for everyone', 'Share', 'Rename', 'Make a copy', 'Move out of project', 'Put in a project folder…', 'Archive']);
+        expect(await open(user, 'Budget 2027')).toEqual(['Open in editor', 'Pin for everyone', 'Share', 'Rename', 'Make a copy', 'Move out of project', 'Put in a project folder…', 'Archive']);
         await user.keyboard('{Escape}');
-        expect(await open(user, 'Kick-off deck')).toEqual(['Open', 'Pin for everyone', 'Share', 'Rename', 'Make a copy', 'Put in a project folder…']);
+        expect(await open(user, 'Kick-off deck')).toEqual(['Open in editor', 'Pin for everyone', 'Share', 'Rename', 'Make a copy', 'Put in a project folder…']);
     });
 
     it('offers a viewer to open, see who can open it, and copy', async () => {
         const user = userEvent.setup();
         renderTab('viewer');
-        expect(await open(user, 'Budget 2027')).toEqual(['Open', 'Share', 'Make a copy']);
+        expect(await open(user, 'Budget 2027')).toEqual(['Open in editor', 'Share', 'Make a copy']);
     });
 
     it('keeps the chosen kind in sight when its last document goes, so it can be let go of', async () => {

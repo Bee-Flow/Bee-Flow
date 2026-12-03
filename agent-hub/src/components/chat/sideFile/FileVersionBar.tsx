@@ -21,6 +21,8 @@ interface FileVersionBarProps {
     shown: number | null;
     onStep: (version: number) => void;
     downloadUrl: string | null;
+    /** Download made on request (a document exported in its format), where there is no URL to link to. */
+    onDownload?: (() => void) | null;
     onClose: () => void;
     /** False when there is nothing to show (no preview here): no arrows, only the version. */
     stepping?: boolean;
@@ -99,8 +101,27 @@ function useBarWords(p: FileVersionBarProps) {
     return { t, at, latest, title, fileName, label: versionLabel(versions, shown, step, t), ...downloadWords(fileName, shown, step, t) };
 }
 
+/** Download: a link to the file, or (a document exported in its format) a button that makes it. */
+function DownloadControl({ url, onDownload, fileName, label, onDownloaded }: { url: string | null; onDownload: (() => void) | null; fileName: string; label: string; onDownloaded: () => void }) {
+    const { t } = useTranslation();
+    if (url) {
+        return (
+            <a href={url} download={fileName} className={`shrink-0 ${iconButton}`} onClick={onDownloaded} aria-label={label} title={label} data-testid="file-panel-download">
+                <Download className="h-4 w-4" />
+            </a>
+        );
+    }
+    if (!onDownload) return null;
+    return (
+        <button type="button" className={`shrink-0 ${iconButton}`} onClick={onDownload}
+            aria-label={t('chat_file_viewer.download', 'Download')} title={t('chat_file_viewer.download', 'Download')} data-testid="file-panel-download">
+            <Download className="h-4 w-4" />
+        </button>
+    );
+}
+
 export default function FileVersionBar(p: FileVersionBarProps) {
-    const { versions, onStep, downloadUrl, onClose, stepping = true, onBack = null, headingRef, headingId, banner = null } = p;
+    const { versions, onStep, downloadUrl, onDownload = null, onClose, stepping = true, onBack = null, headingRef, headingId, banner = null } = p;
     const { t, at, latest, title, fileName, label, download: downloadLabel, downloading } = useBarWords(p);
     const downloaded = () => toast.info(downloading);
     return (
@@ -134,12 +155,7 @@ export default function FileVersionBar(p: FileVersionBarProps) {
                 </div>
             )}
             {banner && <div className="order-last -mx-4 mt-1.5 basis-[calc(100%+2rem)]">{banner}</div>}
-            {downloadUrl && (
-                <a href={downloadUrl} download={fileName} className={`shrink-0 ${iconButton}`} onClick={downloaded}
-                    aria-label={downloadLabel} title={downloadLabel} data-testid="file-panel-download">
-                    <Download className="h-4 w-4" />
-                </a>
-            )}
+            <DownloadControl url={downloadUrl} onDownload={onDownload} fileName={fileName} label={downloadLabel} onDownloaded={downloaded} />
             <button type="button" className={`shrink-0 ${iconButton}`} onClick={onClose}
                 aria-label={t('chat_file_viewer.close', 'Close')} title={t('chat_file_viewer.close', 'Close')}>
                 <X className="h-4 w-4" />

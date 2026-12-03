@@ -18,6 +18,7 @@ module.exports = {
     "chat_file_panel.chip_sheet": "Sheet {sheet}",
     "chat_file_panel.zoom_in": "Zoom in",
     "chat_file_panel.zoom_out": "Zoom out",
+    "chat_file_panel.picture_label": "Picture {name}",
     "chat_file_panel.pages_label": "Pages of {name}",
     "chat_file_panel.pages_older": "You are looking at an older version: you can point at things in the newest one."
 };

@@ -81,13 +81,14 @@ function useVersionsWord() {
 }
 
 function LibraryLine({ item, same, ctx }: { item: LibraryItem; same: OverviewItem[]; ctx: RowContext }) {
+    const { t } = useTranslation();
     const words = useWordsOf(ctx)(item);
     const versions = useVersionsWord();
     const menus = { menu: useRowMenu(), fileMenu: useFileMenu() };
     const open = () => openLibraryItem(item, ctx);
     const count = item.row.docType === 'file' ? item.row.file?.version ?? 1 : 1;
     return <Line item={item} same={same} ctx={ctx} testId={ctx.testIdOf?.(item) ?? `library-row-${item.id}`} words={[words.kind, versions(count), words.when]}
-        open={open} menu={menuItemsOf(item, ctx, { ...menus, open })} />;
+        open={open} menu={menuItemsOf(item, ctx, { ...menus, open: () => ctx.onOpen(item), edit: t('documents_overview.open_in_editor', 'Open in editor') })} />;
 }
 
 function ChatLine({ item, same, ctx, acts }: { item: ChatItem | PictureItem; same: OverviewItem[]; ctx: RowContext; acts: NonNullable<RowContext['chat']> }) {

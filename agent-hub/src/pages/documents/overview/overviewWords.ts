@@ -90,3 +90,10 @@ export function useOriginLabel(me: string | null, people: People) {
         return name ? t('documents_overview.origin.shared_by', 'Shared by {name}', { name }) : t('documents_overview.origin.shared', 'Shared with you');
     };
 }
+
+/** The Bee Flow copy inside a file's row, by its kind: "Also as a Bee Flow text", "… sheet", "… presentation". */
+export function alsoAsLabel(docType: string, t: TranslateFn): string {
+    if (docType === 'spreadsheet') return t('documents_overview.row.also_sheet', 'Also as a Bee Flow sheet');
+    if (docType === 'presentation') return t('documents_overview.row.also_presentation', 'Also as a Bee Flow presentation');
+    return t('documents_overview.row.also_text', 'Also as a Bee Flow text');
+}

@@ -13,7 +13,7 @@ import type { LibraryRow, People } from '../documentQueries';
 import type { DocumentActs, DocumentRights } from '../library/documentMenu';
 import { kindOfFamily } from './families';
 import type { LibraryItem, OverviewItem, TextItem } from './overviewItems';
-import { familyLabel, useKindLabel, useOriginLabel, useWhereLabel } from './overviewWords';
+import { alsoAsLabel, familyLabel, useKindLabel, useOriginLabel, useWhereLabel } from './overviewWords';
 import { useFileMenu, useRowMenu, type FileActs } from './rowMenu';
 import { libraryTimeline, useLibraryFile, versionNumbers } from './libraryFile';
 import { CELL, COLUMNS, QUIET, UnderName } from './rowParts';
@@ -42,6 +42,8 @@ export interface RowContext {
     trailingOf?: (item: LibraryItem) => ReactNode;
     /** The row's test id where a place names its rows its own way. */
     testIdOf?: (item: LibraryItem) => string;
+    /** Show a Bee Flow document read-only on the right (a click on its row or card); without it a click opens the editor. */
+    preview?: (item: LibraryItem) => void;
     /** Beside an open file: one calm line per name (CompactRow), the open one marked as the current one. */
     compact?: boolean;
     /** The item open beside the list. */
@@ -84,24 +86,34 @@ export function SameNameList({ items, ctx }: { items: OverviewItem[]; ctx: RowCo
 }
 
 /** A row's menu: the place's own, a file's (with Ask Bee, Download, a text of it), or the document menu. */
-export function menuItemsOf(item: LibraryItem, ctx: RowContext, use: { open: () => void; menu: ReturnType<typeof useRowMenu>; fileMenu: ReturnType<typeof useFileMenu> }): MenuItem[] {
+export function menuItemsOf(item: LibraryItem, ctx: RowContext, use: { open: () => void; menu: ReturnType<typeof useRowMenu>; fileMenu: ReturnType<typeof useFileMenu>; edit: string }): MenuItem[] {
+    const items = ownMenuOf(item, ctx, use);
+    // Where a click shows a document on the right, the menu's first item is the way into its editor, and says so.
+    return ctx.preview && isBeeFlowKind(item) ? items.map((i) => (i.id === 'open' ? { ...i, label: use.edit } : i)) : items;
+}
+
+function ownMenuOf(item: LibraryItem, ctx: RowContext, use: { open: () => void; menu: ReturnType<typeof useRowMenu>; fileMenu: ReturnType<typeof useFileMenu> }): MenuItem[] {
     if (ctx.menuOf) return ctx.menuOf(item);
     if (ctx.files && item.row.docType === 'file') return use.fileMenu(item.row, { ...ctx.acts, open: use.open }, ctx.rights, ctx.files);
     return use.menu(item.row, { ...ctx.acts, open: use.open }, ctx.rights);
 }
 
-/** Open a library row: a file on the right (at a version), anything else in its own editor. */
+/** Open a library row: a file on the right (at a version), a Bee Flow document read-only beside it, a notebook in its workspace. */
 export function openLibraryItem(item: LibraryItem, ctx: RowContext, version: number | null = null): void {
     if (ctx.files && item.row.docType === 'file') ctx.files.open(item, version);
+    else if (ctx.preview && isBeeFlowKind(item)) ctx.preview(item);
     else ctx.onOpen(item);
 }
+
+/** A text, a designed document, a presentation or a spreadsheet: shown read-only on the right, changed in its editor. */
+const isBeeFlowKind = (item: LibraryItem): boolean => item.row.docType !== 'file' && item.row.docType !== 'notebook';
 
 function RowMenu({ item, ctx }: { item: LibraryItem; ctx: RowContext }) {
     const { t } = useTranslation();
     const menu = useRowMenu();
     const fileMenu = useFileMenu();
     const open = () => ctx.onOpen(item);
-    const items = menuItemsOf(item, ctx, { open, menu, fileMenu });
+    const items = menuItemsOf(item, ctx, { open, menu, fileMenu, edit: t('documents_overview.open_in_editor', 'Open in editor') });
     if (!items.length) return <span className="size-8 shrink-0" aria-hidden="true" />;
     return (
         <span data-row-menu className="relative z-10 shrink-0">
@@ -155,9 +167,9 @@ function TextCopy({ item, ctx }: { item: LibraryItem; ctx: RowContext }) {
     if (!copy) return null;
     return (
         <div className={QUIET}>
-            <button type="button" onClick={() => ctx.onOpen({ ...item, id: copy.id, name: copy.name, row: copy })}
+            <button type="button" onClick={() => openLibraryItem({ ...item, id: copy.id, name: copy.name, row: copy }, ctx)}
                 className={cx('relative z-10 truncate rounded-sm text-left underline-offset-2 hover:text-[var(--ui-text)] hover:underline', FOCUS_RING)}>
-                {t('documents_overview.row.also_text', 'Also as a Bee Flow text')}
+                {alsoAsLabel(copy.docType, t)}
             </button>
         </div>
     );

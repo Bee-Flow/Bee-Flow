@@ -58,7 +58,7 @@ export default function ProjectLibraryList(props: ProjectLibraryListProps) {
     }, [rows, documents, notebooks, projectId]);
     const row = (item: LibraryItem) => byId.get(item.id) as RowItem;
     const ctx: RowContext = {
-        me, people: {}, query: '', acts: {}, rights: { me }, files, ...compactBeside(viewer, wide),
+        me, people: {}, query: '', acts: {}, rights: { me }, files, preview: viewer.openDocument, ...compactBeside(viewer, wide),
         onOpen: (item) => { if (item.source === 'library') props.onOpen(row(item)); },
         menuOf: (item) => (item.row.docType === 'file' ? withFileItems(props.menuOf(row(item)), item.row, files, t) : props.menuOf(row(item))),
         // Inside a project "where" is known: the column says who added it.
@@ -80,7 +80,7 @@ export default function ProjectLibraryList(props: ProjectLibraryListProps) {
     const list = props.layout === 'grid' && !viewer.viewed ? <OverviewGrid sections={sections} ctx={ctx} /> : <OverviewList sections={sections} ctx={ctx} />;
     return (
         <div data-testid="project-documents">
-            <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine}>{list}</WithViewer>
+            <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine} onEdit={(item) => props.onOpen(row(item))} me={me}>{list}</WithViewer>
         </div>
     );
 }

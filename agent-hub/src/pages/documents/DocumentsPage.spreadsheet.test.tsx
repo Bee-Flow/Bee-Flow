@@ -47,13 +47,17 @@ beforeEach(() => {
 const renderPage = () => render(withQueryClient(<DocumentsPage />));
 
 describe('DocumentsPage: spreadsheets', () => {
-    it('lists a spreadsheet as a Bee Flow sheet under Excel, and opens it in the editor', async () => {
+    it('lists a spreadsheet as a Bee Flow sheet under Excel, shows it on the right, and opens it in the editor with Edit', async () => {
         renderPage();
         const row = await screen.findByTestId('library-row-s1');
         expect(row).toHaveTextContent('Bee Flow sheet');
         expect(row).toHaveTextContent('Private');
         expect(row.querySelector('[data-file-kind="spreadsheet"]')).not.toBeNull();
-        await userEvent.setup().click(within(row).getByText('Budget'));
+        const u = userEvent.setup();
+        await u.click(within(row).getByText('Budget'));
+        expect(await screen.findByTestId('side-file-panel')).toBeInTheDocument();
+        expect(screen.queryByTestId('editor-stub')).not.toBeInTheDocument();
+        await u.click(screen.getByTestId('document-edit'));
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor s1');
     });
 

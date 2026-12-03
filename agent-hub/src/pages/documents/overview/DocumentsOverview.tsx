@@ -108,7 +108,8 @@ function Body({ props, sections, library, nothing, chat, files, viewer, textCopi
     const { f, me, rowActs, rights, onOpen } = props;
     const ctx: RowContext = {
         me, people: library.people, query: f.search, acts: rowActs, rights, onOpen, selection: props.selection, files, textCopies,
-        chat: { ...chat.acts, onOpenRow: (row) => onOpen(libraryItem(row)), boxRoom: !!props.selection && !rights.archived },
+        chat: { ...chat.acts, onOpenRow: (row) => (row.docType === 'notebook' ? onOpen(libraryItem(row)) : viewer.openDocument(libraryItem(row))), boxRoom: !!props.selection && !rights.archived },
+        preview: viewer.openDocument,
         ...compactBeside(viewer, wide),
     };
     if (library.status === 'loading') return <SkeletonRows />;
@@ -154,6 +155,7 @@ function addCounts(a: Partial<Record<Family | 'all', number>>, b: Partial<Record
 
 /** "Ask Bee" from the panel: a chat file in its own chat at the version shown, a library file in a chat the server makes. */
 function askFromViewer(viewed: Viewed, version: number | null, fail: (e: unknown) => void): void {
+    if (viewed.kind === 'document') return;
     if (viewed.kind === 'chat') askBeeInChat(viewed.item.conversation, viewed.item.name, version, storedKeyOf(viewed.item, version)).catch(fail);
     else if (viewed.kind === 'picture') askBeeAboutChatPicture(viewed.item.conversation, viewed.item.name, storedKeyOf(viewed.item, version)).catch(fail);
     else if (viewed.item.row.file?.family === 'picture') askBeeAboutLibraryPicture(viewed.item.row.id, viewed.item.name, version).catch(fail);
@@ -167,11 +169,11 @@ export function compactBeside(viewer: Viewer, wide: boolean): Pick<RowContext, '
 }
 
 /** The list with a file open beside it: on a wide screen a column of names and the panel; else the panel over all. */
-export function WithViewer({ viewer, wide, libraryLine, children }: { viewer: Viewer; wide: boolean; libraryLine: (item: LibraryItem) => string; children: ReactNode }) {
+export function WithViewer({ viewer, wide, libraryLine, onEdit, me, children }: { viewer: Viewer; wide: boolean; libraryLine: (item: LibraryItem) => string; onEdit: (item: LibraryItem) => void; me: string | null; children: ReactNode }) {
     const { t } = useTranslation();
     const viewed = viewer.viewed;
     if (!viewed) return <>{children}</>;
-    const panel = <FileViewer viewer={viewer} viewed={viewed} libraryLine={libraryLine} fullScreen={!wide}
+    const panel = <FileViewer viewer={viewer} viewed={viewed} libraryLine={libraryLine} fullScreen={!wide} onEdit={onEdit} me={me}
         onAskBee={(v, version) => askFromViewer(v, version, (e) => toast.error(libraryFileErrorText(t, e)))} />;
     if (!wide) return <>{children}{panel}</>;
     return (
@@ -222,7 +224,7 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
                     )}
                     <ChatFilesBanner chat={chat} />
                     {props.top?.(library.rows)}
-                    <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine}>{list}</WithViewer>
+                    <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine} onEdit={props.onOpen} me={props.me}>{list}</WithViewer>
                     {library.hasMore && moreInPeriod(library.rows, f) && (
                         <div className="flex justify-center pt-2">
                             <Button variant="secondary" size="sm" busy={library.loadingMore} onClick={library.loadMore} data-testid="overview-load-more">

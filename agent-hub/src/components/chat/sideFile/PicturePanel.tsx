@@ -1,4 +1,4 @@
-// A picture on the right, in the frame of the file panel: the same bar (its name, the versions when it has more than
+// A picture on the right, in the frame of the file panel (PanelFrame, also around a document's preview): the same bar (its name, the versions when it has more than
 // one, download, close), the page's own toolbar under it ("Ask Bee"), and the picture fitted into the room left,
 // zoomed with "+" and "−", a double click, or two fingers on a touch screen (usePinchZoom, as the pages of a file).
 import { useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -53,7 +53,11 @@ function Picture({ src, name }: { src: string; name: string }) {
     );
 }
 
-export default function PicturePanel({ state, name, versions, shown, src, toolbar, fullScreen = false }: PicturePanelProps) {
+/** The file panel's frame around anything shown on the right: the bar, the page's toolbar, then what it shows. */
+export function PanelFrame({ state, name, versions, shown, downloadUrl = null, onDownload = null, toolbar, fullScreen = false, children }: {
+    state: SideFileState; name: string; versions: number[]; shown: number | null; downloadUrl?: string | null; onDownload?: (() => void) | null;
+    toolbar?: ReactNode; fullScreen?: boolean; children: ReactNode;
+}) {
     const { t } = useTranslation();
     const focus = usePanelFocus(state);
     const ids = useId();
@@ -64,10 +68,18 @@ export default function PicturePanel({ state, name, versions, shown, src, toolba
         <section className={`${frame} flex min-w-0 flex-col bg-[var(--bg-primary)] outline-none`} tabIndex={-1}
             aria-label={t('chat_file_viewer.panel_label', 'File preview')} data-testid="side-file-panel">
             <FileVersionBar name={name} versions={versions} shown={shown ?? latest} stepping={versions.length > 1}
-                onStep={(v) => state.showVersion(v === latest ? null : v)} downloadUrl={src} onClose={focus.close} onBack={focus.back}
+                onStep={(v) => state.showVersion(v === latest ? null : v)} downloadUrl={downloadUrl} onDownload={onDownload} onClose={focus.close} onBack={focus.back}
                 headingRef={focus.headingRef} headingId={`${ids}-name`} />
             {toolbar}
-            <Picture src={src} name={name} />
+            {children}
         </section>
+    );
+}
+
+export default function PicturePanel({ state, name, versions, shown, src, toolbar, fullScreen = false }: PicturePanelProps) {
+    return (
+        <PanelFrame state={state} name={name} versions={versions} shown={shown} downloadUrl={src} toolbar={toolbar} fullScreen={fullScreen}>
+            <Picture src={src} name={name} />
+        </PanelFrame>
     );
 }

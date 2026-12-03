@@ -109,7 +109,8 @@ export function sheetThumb(data: SheetData): Thumb {
 /** What is laid out with fields: its card shows the values filled in, not the names of the fields. */
 const hasFields = (row: Pick<LibraryRow, 'docType' | 'kind'>) => row.docType !== 'page' && (!row.kind || row.kind === 'document');
 
-async function paperHtml(row: Pick<LibraryRow, 'id' | 'docType' | 'kind'>, signal: AbortSignal): Promise<string> {
+/** A page or designed document as the server composes it (filled in, for one laid out with fields), without the editing bridge. */
+export async function paperHtml(row: Pick<LibraryRow, 'id' | 'docType' | 'kind'>, signal: AbortSignal): Promise<string> {
     if (hasFields(row)) {
         try {
             const filled = await templateFillApi.preview?.(row.id);

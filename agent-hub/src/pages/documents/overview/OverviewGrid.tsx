@@ -37,7 +37,7 @@ function kindOf(item: OverviewItem, kindLabel: ReturnType<typeof useKindLabel>, 
 
 /** A card's menu: a library row's own menu, or for a chat file Open and the one "Ask Bee". */
 function cardMenu(item: OverviewItem, ctx: RowContext, menus: { menu: ReturnType<typeof useRowMenu>; fileMenu: ReturnType<typeof useFileMenu> }, open: () => void, t: ReturnType<typeof useTranslation>['t']): MenuItem[] {
-    if (item.source === 'library') return menuItemsOf(item, ctx, { ...menus, open });
+    if (item.source === 'library') return menuItemsOf(item, ctx, { ...menus, open: () => ctx.onOpen(item), edit: t('documents_overview.open_in_editor', 'Open in editor') });
     if (item.source === 'text' || !ctx.chat) return [];
     const ask = ctx.chat.onAskBee;
     return [

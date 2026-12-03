@@ -1,11 +1,14 @@
 /**
  * The page, sheet and deck copies a chat build left in Documents beside its file (create_word_document,
- * create_spreadsheet, create_presentation made one per build), linked to the conversation that made them, so the
- * library list can fold them under the file (`studio_documents.copy_of = 'conversation:<id>'`, ./libraryFiles.mts).
- * Nothing is deleted and nothing is hidden: the rows stay as they are, with a link.
+ * create_spreadsheet, create_presentation made one per build), and the sheet an uploaded workbook was imported as,
+ * linked to the conversation that made them, so the library list can fold them under the file
+ * (`studio_documents.copy_of = 'conversation:<id>'`, ./libraryFiles.mts). Nothing is deleted and nothing is hidden:
+ * the rows stay as they are, with a link (an imported sheet opened beside its chat to be worked in, so it may hold
+ * the person's own changes).
  *
  * Only what can be proven is linked: a file card stored in a conversation names the copy (`documentId`) and the tool
- * that built it (`source`), and the copy is owned by the conversation's owner and has the kind that tool makes. A
+ * that built it (`source`), or a stored upload of a workbook names the sheet it was imported as; the copy is owned by
+ * the conversation's owner and has the kind that tool (or that import) makes. A
  * message whose stored data is sealed (an organisation with encryption) cannot be read here, so its copy stays
  * unlinked; no row is linked by a guess (a name, a date, a marker in its settings).
  *
@@ -33,18 +36,30 @@ const OWNER_SQL: Readonly<Record<string, string>> = Object.freeze({
     agent: 'SELECT user_id FROM agent_conversations WHERE id = $1',
 });
 
-/** The copies a stored message's cards name: [documentId, kind], from cards of a copying tool only. */
+/** A workbook's own endings: an upload with one of them was imported as a spreadsheet document. */
+const WORKBOOK_ENDINGS = ['.xlsx', '.xlsm', '.xls', '.ods'];
+
+const isWorkbookName = (name: unknown): boolean => typeof name === 'string' && WORKBOOK_ENDINGS.some((end) => name.toLowerCase().endsWith(end));
+
+/** The sheets the stored uploads of workbooks name as their import: [documentId, 'spreadsheet']. */
+function importsNamed(attachments: unknown): Array<[string, string]> {
+    const list = Array.isArray(attachments) ? attachments as Array<Record<string, unknown>> : [];
+    return list.filter((a) => isWorkbookName(a?.name) && typeof a.documentId === 'string' && a.documentId)
+        .map((a) => [String(a.documentId), 'spreadsheet']);
+}
+
+/** The copies a stored message names: [documentId, kind], from cards of a copying tool and from uploaded workbooks. */
 export function copiesNamedIn(metaJson: unknown): Array<[string, string]> {
     if (typeof metaJson !== 'string' || !metaJson.startsWith('{') || metaJson.includes('"_bfenc"')) return [];
-    let meta: { files?: unknown };
-    try { meta = JSON.parse(metaJson) as { files?: unknown }; } catch { return []; }
+    let meta: { files?: unknown; attachments?: unknown };
+    try { meta = JSON.parse(metaJson) as { files?: unknown; attachments?: unknown }; } catch { return []; }
     const cards = Array.isArray(meta.files) ? meta.files as Array<Record<string, unknown>> : [];
     const out: Array<[string, string]> = [];
     for (const card of cards) {
         const kind = typeof card?.source === 'string' ? COPY_KIND[card.source] : undefined;
         if (kind && typeof card.documentId === 'string' && card.documentId) out.push([card.documentId, kind]);
     }
-    return out;
+    return [...out, ...importsNamed(meta.attachments)];
 }
 
 async function present(db: BackfillDb, table: string): Promise<boolean> {
