@@ -177,8 +177,13 @@ const TRIGGER_PROMPT_NOTES = Object.freeze({
     },
     'msgraph.event.created': { group: 'msgraph' },
     'msgraph.event.changed': { group: 'msgraph' },
-    'msgraph.file.new': { group: 'msgraph' },
-    'msgraph.file.changed': { group: 'msgraph' },
+    // One event per file from the drive's delta feed (triggerBus/pollers/msGraphDrive.mts).
+    'msgraph.file.new': {
+        group: 'msgraph-drive', filters: [],
+        fields: ['resourceData.id', 'name', 'webUrl', 'mimeType'],
+        note: 'one event per file; read it with onedrive_get_file {fileId: trigger.output.resourceData.id}.',
+    },
+    'msgraph.file.changed': { group: 'msgraph-drive' },
     'google-sheets.spreadsheet.changed': { group: 'gsheets', filters: [], fields: ['id', 'name', 'url', 'modifiedTime'] },
     'google-sheets.spreadsheet.new': { group: 'gsheets' },
     'google-slides.presentation.changed': { group: 'gslides', filters: [], fields: ['id', 'name', 'url', 'modifiedTime'] },
