@@ -30,4 +30,6 @@ export default {
     "chat_pdf_card.placeholder": "Not filled in: {text}",
     "chat_pdf_card.step_doing": "Making a PDF",
     "chat_pdf_card.step_done": "Made a PDF",
+    "chat_pdf_card.kept_version": "Version {version} stays the delivered PDF",
+    "chat_pdf_card.kept_delivered": "The delivered PDF stays as it was",
 };

@@ -20,6 +20,7 @@ import { getToolLabel } from '@/utils/helpers';
 import { documentStepTitle, isDocumentStep, isSkillStep, skillStepTitle } from './documentSteps';
 import { isOfficeStep, officeStepRow } from './officeSteps';
 import { pdfDownloadStep } from './pdfDownloadStep';
+import { steeredLine } from './steeredStep';
 import { isPlainObject, say as sayWith, str } from './stepText';
 import { errorOf, foundNothing, memberSafeError, missingOf } from './toolFailure';
 
@@ -244,10 +245,13 @@ export function describeChatTool(entry: ToolEntry | null | undefined, { t = null
         ? (entry as ToolTimes).endTime - (entry as ToolTimes).startTime
         : null;
     const done = entry?.status === 'done';
+    // A refusal that steered the assistant, or a PDF render that kept the delivered version: one calm line, no failure.
+    const steered = done ? steeredLine(entry, result, t) : null;
+    if (steered) return { title: steered, detail: '', status: 'steered' as const, error: null, outcome: null, durationMs };
     const nothing = done && foundNothing(result, entry?.resultPreview);
     const reason = done && !nothing ? failureOf(entry, result) : null;
     const error = reason === null ? null : reasonForMember(reason, t);
-    let status: 'running' | 'interrupted' | 'failed' | 'empty' | 'done';
+    let status: 'running' | 'interrupted' | 'failed' | 'empty' | 'done' | 'steered';
     if (entry?.status === 'running') status = streaming ? 'running' : 'interrupted';
     else if (nothing) status = 'empty';
     else status = error ? 'failed' : 'done';

@@ -212,7 +212,7 @@ interface StatusGlyphProps {
 function StatusGlyph({ status }: StatusGlyphProps) {
     if (status === 'running') return <Loader2 size={12} className="flex-shrink-0 animate-spin motion-reduce:animate-none text-[var(--accent-primary)]" />;
     if (status === 'failed') return <TriangleAlert size={12} className="flex-shrink-0 [color:var(--warning)]" />;
-    if (status === 'interrupted' || status === 'empty') return <Minus size={12} className="flex-shrink-0 text-[var(--text-tertiary)]" />;
+    if (status === 'interrupted' || status === 'empty' || status === 'steered') return <Minus size={12} className="flex-shrink-0 text-[var(--text-tertiary)]" />;
     return <Check size={12} className="flex-shrink-0 text-emerald-500" />;
 }
 
@@ -238,6 +238,16 @@ interface ActivityRowProps {
 
 function ActivityRow({ row, entry, result, t }: ActivityRowProps) {
     const failed = row.status === 'failed';
+    // A step that steered the assistant is one calm line: nothing to open, no arguments.
+    if (row.status === 'steered') {
+        return (
+            <div className="bf-step-in flex items-center gap-2 rounded-[var(--ui-radius-md)] px-2 py-1.5" data-testid="chat-activity-row" data-status={row.status}>
+                <ToolTile name={entry.name} failed={false} />
+                <span className="min-w-0 flex-1 truncate text-[var(--ui-text-subtle)]" title={row.title}>{row.title}</span>
+                <StatusGlyph status={row.status} />
+            </div>
+        );
+    }
     return (
         <details
             // `bf-step-in` fires on MOUNT only. Rows are keyed by index and the

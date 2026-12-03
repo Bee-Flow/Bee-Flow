@@ -71,10 +71,17 @@ const CALLS: ToolActivity[] = [
     { id: '21', name: 'undo_file_change', status: 'done', args: { file: { name: 'Deck.pptx' } } },
     { id: '22', name: 'undo_file_change', status: 'done', args: {}, result: { name: 'Deck.pptx' } },
     { id: '23', name: 'extract_file_images', status: 'done', args: {} },
+    // A refusal that steered the assistant, and a PDF render that kept the delivered version: one calm line, no failure.
+    { id: '24', name: 'create_word_document', status: 'done', args: { title: 'Brief' }, result: { error: 'This is the person\'s own file "Brief.docx".', steer: 'own_file' } },
+    { id: '25', name: 'office_edit', status: 'done', args: { file: 'Deck.pptx' }, result: { error: 'The person selected s2/2.', stored: false, steer: 'selection' } },
+    { id: '26', name: 'create_document', status: 'done', args: { docType: 'quote' }, steered: 'existing_document', resultPreview: '{"error":"\\"Offerte.pdf\\" already has its document' },
+    { id: '27', name: 'document_download', status: 'done', args: { documentId: 'd1', format: 'pdf' }, result: { success: true, delivered: false, kept: { name: 'Offerte.pdf', version: 2 } } },
+    { id: '28', name: 'document_download', status: 'done', args: { format: 'pdf' }, resultPreview: '{"success":true,"delivered":false,"kept":{"name":"Offerte.pdf","version":3}' },
+    { id: '29', name: 'document_download', status: 'done', args: { format: 'pdf' }, result: { success: true, delivered: false, renderLimit: { used: 3, max: 3 } } },
 ];
 
 /** The same call as a web toolHistory row, with its full result beside it. */
-const webEntry = (c: ToolActivity) => ({ name: c.name, args: c.args, status: c.status, startTime: c.startTime, endTime: c.endTime, resultPreview: c.resultPreview });
+const webEntry = (c: ToolActivity) => ({ name: c.name, args: c.args, status: c.status, startTime: c.startTime, endTime: c.endTime, resultPreview: c.resultPreview, steered: c.steered });
 
 describe('the tool rows match the web', () => {
     it('labels every tool the same, mapped or not', () => {
