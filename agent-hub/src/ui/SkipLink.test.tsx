@@ -19,4 +19,18 @@ describe('ui/SkipLink', () => {
         expect(screen.getByRole('main')).toHaveFocus();
         expect(window.location.hash).toBe('');
     });
+
+    it('in a chat, lands in the message box', async () => {
+        const user = userEvent.setup();
+        render(
+            <>
+                <SkipLink />
+                <nav aria-label="Main navigation"><button type="button">Chats</button></nav>
+                <main id={MAIN_ID} tabIndex={-1}><p>Answer</p><textarea aria-label="Message" data-testid="chat-message-input" /></main>
+            </>,
+        );
+        await user.tab();
+        await user.keyboard('{Enter}');
+        expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
+    });
 });

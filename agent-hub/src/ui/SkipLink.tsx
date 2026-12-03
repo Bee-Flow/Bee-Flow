@@ -4,6 +4,8 @@ import { cx, FOCUS_RING, TEXT_MD } from './cx';
 
 /** The id of the app's one <main>: the content column next to the sidebar (AgentHub). */
 export const MAIN_ID = 'main';
+/** A chat's message box. */
+const MESSAGE_BOX = '[data-testid="chat-message-input"]';
 
 /**
  * "Skip to content": the first stop of the Tab key on every page, hidden
@@ -12,6 +14,7 @@ export const MAIN_ID = 'main';
  *
  * It moves the focus to the <main> itself rather than following its #main
  * address: the router owns the address bar, and a hash there is not a page.
+ * In a chat it lands in the message box, where the person goes to type.
  */
 export function SkipLink() {
     const { t } = useTranslation();
@@ -19,7 +22,8 @@ export function SkipLink() {
         const main = document.getElementById(MAIN_ID);
         if (!main) return;
         e.preventDefault();
-        main.focus();
+        const box = main.querySelector<HTMLTextAreaElement>(`${MESSAGE_BOX}:not(:disabled)`);
+        (box ?? main).focus();
     };
     return (
         <a
