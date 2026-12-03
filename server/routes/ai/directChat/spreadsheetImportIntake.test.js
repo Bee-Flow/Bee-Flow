@@ -24,12 +24,13 @@ const NOTHING = { base: {}, note: '' };
 const att = { name: 'Budget.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
 
 test('a workbook the file panel shows: the copy opens nothing, links nothing, and the note sends changes to office_edit', async () => {
-    const events = []; const marked = [];
+    const events = []; const marked = []; const hidden = [];
     const out = await importUploadedSpreadsheet({
         req: {}, send: (e, d) => events.push([e, d]), userId: 'u', buffer: Buffer.from('x'), att, beside: false,
         documentScope: { markCreated: (id) => marked.push(id) },
-        deps: { sheetsAllowedFor: async () => true, importWorkbook: async () => result },
+        deps: { sheetsAllowedFor: async () => true, importWorkbook: async () => result, markCopy: async (id, owner) => { hidden.push([id, owner]); } },
     });
+    assert.deepStrictEqual(hidden, [[result.documentId, 'u']], 'the analysis copy is kept out of the Documents list');
     assert.deepStrictEqual(events, [], 'nothing opens beside the chat');
     assert.deepStrictEqual(out.base, {}, 'the chip keeps opening the file itself');
     assert.deepStrictEqual(marked, [result.documentId], 'the copy stays usable for analysis');

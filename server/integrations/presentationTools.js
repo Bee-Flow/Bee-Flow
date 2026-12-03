@@ -192,6 +192,8 @@ async function executePresentationTool(args = {}, ctx = {}) {
     const kept = args.saveToLibrary === false ? null : await require('../core/documents/deckDocument').keepDeckInLibrary({
         userId, deck: out.deck, title: title || filename.replace(/\.pptx$/i, ''),
         theme: args.theme && typeof args.theme === 'object' ? args.theme : null, houseStyle: args.houseStyle !== false, source: 'create_presentation',
+        // In a chat the deck file is the person's file (its card draws the slides from this copy): no second row in Documents.
+        copyOf: ctx.session ? 'conversation' : '',
     });
 
     const onedrive = await saveToOneDrive(args, ctx, { buffer: out.buffer, contentType: out.contentType }, filename);
