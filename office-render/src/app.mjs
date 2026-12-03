@@ -2,9 +2,12 @@
 /**
  * The HTTP wrapper around the converter (node:http, no framework).
  *
- *   GET  /health                       200 { status, version, active, queued }
+ *   GET  /health                       200 { status, version, active, queued, concurrency }
  *   POST /convert?format=docx          body = the file; 200 application/pdf
  *        (or the header X-Office-Format)
+ *        X-Office-Priority: interactive | background
+ *                                      `background` for a conversion made ahead of need; it waits behind every
+ *                                      interactive one (src/limiter.mjs). Absent or anything else: interactive.
  *
  * Refusals: 401 a key is configured and the request does not carry it; 413 the file is larger than
  * OFFICE_RENDER_MAX_INPUT_BYTES; 415 a format it does not convert; 429 every slot and queue place is taken
@@ -12,7 +15,9 @@
  * conversion ran past OFFICE_RENDER_TIMEOUT_MS.
  *
  * The file is written to a job directory of its own only once a slot is free, and the directory is deleted when
- * the answer has been sent (or the caller went away). The PDF is accepted only when it starts with `%PDF-`.
+ * the answer has been sent (or the caller went away). Files of one kind that wait together may be converted in
+ * one office process (conversionExecutor, src/batch.mjs; OFFICE_RENDER_BATCH_MAX); files over
+ * BATCH_FILE_MAX_BYTES always get a process of their own. The PDF is accepted only when it starts with `%PDF-`.
  * Nothing about a file (name, content) is logged: only its format, size and how long it took.
  */
 
@@ -22,23 +27,54 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
-import { normaliseFormat } from './formats.mjs';
-import { BusyError } from './limiter.mjs';
+import { moduleOf, normaliseFormat } from './formats.mjs';
+import { BusyError, priorityOf } from './limiter.mjs';
 import { ConversionFailedError, ConversionTimeoutError } from './soffice.mjs';
 
 class TooLargeError extends Error {}
 
+/** Files larger than this are never batched: the start-up they would share is small next to their own work. */
+export const BATCH_FILE_MAX_BYTES = 5 * 1024 * 1024;
+
 /**
- * @typedef {(job: { jobDir: string, inputPath: string, format: string }) => Promise<string>} Converter
+ * @typedef {{ jobDir: string, inputPath: string, format: string }} Job
+ * @typedef {(job: Job) => Promise<string>} Converter
+ * @typedef {(jobs: Job[], done: (i: number, err: Error | null, pdf?: string) => void) => Promise<number[]>} BatchConverter
  * @typedef {{ info: (msg: string, fields?: object) => void, warn: (msg: string, fields?: object) => void }} Log
  * @typedef {{
  *   config: import('./config.mjs').RenderConfig,
- *   converter: Converter,
  *   limiter: ReturnType<typeof import('./limiter.mjs').createLimiter>,
  *   version: string,
  *   log: Log,
  * }} AppDeps
  */
+
+/**
+ * What runs in one slot (the limiter's `execute`): every item first writes its input (`prepare`); one item is
+ * converted on its own, several together by `batchConverter`, and whatever the batch hands back is converted on
+ * its own, one after the other.
+ * @param {{ converter: Converter, batchConverter?: BatchConverter }} deps
+ * @returns {import('./limiter.mjs').Execute}
+ */
+export function conversionExecutor({ converter, batchConverter }) {
+    return async (items, done) => {
+        /** @type {Array<{ i: number, job: Job }>} */
+        const ready = [];
+        await Promise.all(items.map(async (item, i) => {
+            try { ready.push({ i, job: await /** @type {{ prepare: () => Promise<Job> }} */ (item).prepare() }); } catch (err) { done(i, err); }
+        }));
+        ready.sort((a, b) => a.i - b.i);
+        let alone = ready;
+        if (ready.length > 1 && batchConverter) {
+            const left = await batchConverter(ready.map((r) => r.job), (k, err, pdf) => done(ready[k].i, err, pdf))
+                .catch(() => ready.map((_, k) => k));
+            alone = left.map((k) => ready[k]);
+        }
+        for (const { i, job } of alone) {
+            try { done(i, null, await converter(job)); } catch (err) { done(i, err); }
+        }
+    };
+}
 
 const digest = (/** @type {string} */ s) => crypto.createHash('sha256').update(s).digest();
 
@@ -97,28 +133,32 @@ async function checkedPdf(/** @type {string} */ file, /** @type {number} */ maxB
 }
 
 /** @param {AppDeps} deps */
-export function createApp({ config, converter, limiter, version, log }) {
+export function createApp({ config, limiter, version, log }) {
     /**
      * @param {import('node:http').IncomingMessage} req
      * @param {import('node:http').ServerResponse} res
      * @param {string} format
      */
     async function convert(req, res, format) {
+        const priority = priorityOf(req.headers['x-office-priority']);
+        const declared = Number(req.headers['content-length']);
+        const group = Number.isFinite(declared) && declared <= BATCH_FILE_MAX_BYTES ? moduleOf(format) : '';
         const started = Date.now();
         const jobDir = await fsp.mkdtemp(path.join(config.workDir, 'office-job-'));
+        const inputPath = path.join(jobDir, `input.${format}`);
         const cleanup = () => { fsp.rm(jobDir, { recursive: true, force: true }).catch(() => {}); };
+        const prepare = async () => {
+            await pipeline(req, byteCap(config.maxInputBytes), fs.createWriteStream(inputPath));
+            return { jobDir, inputPath, format };
+        };
         try {
-            const result = await limiter.run(async () => {
-                const inputPath = path.join(jobDir, `input.${format}`);
-                await pipeline(req, byteCap(config.maxInputBytes), fs.createWriteStream(inputPath));
-                const pdf = await converter({ jobDir, inputPath, format });
-                const size = await checkedPdf(pdf, config.maxOutputBytes);
-                return { pdf, size, inputBytes: (await fsp.stat(inputPath)).size };
-            });
-            log.info('converted', { format, inputBytes: result.inputBytes, pdfBytes: result.size, ms: Date.now() - started });
-            res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': result.size, 'X-Converter-Version': version });
+            const pdf = /** @type {string} */ (await limiter.run({ prepare }, { priority, group }));
+            const size = await checkedPdf(pdf, config.maxOutputBytes);
+            const inputBytes = (await fsp.stat(inputPath)).size;
+            log.info('converted', { format, priority, inputBytes, pdfBytes: size, ms: Date.now() - started });
+            res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': size, 'X-Converter-Version': version });
             res.on('close', cleanup);
-            fs.createReadStream(result.pdf).on('error', () => res.destroy()).pipe(res);
+            fs.createReadStream(pdf).on('error', () => res.destroy()).pipe(res);
         } catch (err) {
             cleanup();
             answerError(req, res, err, format, started);
@@ -151,7 +191,7 @@ export function createApp({ config, converter, limiter, version, log }) {
         const url = new URL(req.url ?? '/', 'http://office-render');
         if (url.pathname === '/health') {
             if (req.method !== 'GET' && req.method !== 'HEAD') return refuse(req, res, 405, 'method_not_allowed');
-            return json(res, 200, { status: 'ok', version, active: limiter.active, queued: limiter.queued });
+            return json(res, 200, { status: 'ok', version, active: limiter.active, queued: limiter.queued, concurrency: config.concurrency });
         }
         if (url.pathname !== '/convert') return refuse(req, res, 404, 'not_found');
         if (req.method !== 'POST') return refuse(req, res, 405, 'method_not_allowed');
