@@ -42,7 +42,9 @@ function world(recognised) {
     w.deps = {
         render: async () => ({ buffer: Buffer.from('%PDF-1'), inspected: null }),
         pdfFacts: async () => ({ pages: 1, pageChars: [1500] }),
-        headings: async () => [['Offerte']],
+        pages: async () => [],
+        sourcePages: async () => null,
+        language: async () => 'nl',
         recognise: async () => { w.recogniseCalls += 1; return recognised; },
         saveSettings: async (doc, settings, userId) => { w.saved = { id: doc.id, settings, userId }; },
         sourceText: async () => OFFER,

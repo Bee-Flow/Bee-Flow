@@ -2,7 +2,7 @@
 /**
  * What office_edit checks around the engine (integrations/officeEditGuards.mts, officeEditAnswer.mts,
  * showFileTool.mts), through the tool with the real engine:
- *   - a turn with a selection: an edit that touches none of it is refused before anything is stored;
+ *   - a turn with a selection: an edit that reaches outside it is refused before anything is stored;
  *     with outsideSelection the change is made and the answer's first field says it was outside;
  *   - an Excel operation without a sheet takes the selected sheet;
  *   - after a visual change: look once when page pictures are offered, else report without checking;
@@ -36,7 +36,7 @@ test('a selection is binding: an edit of another slide is refused and nothing is
     const { kit, turn } = await deckTurn({ items: ['s2/2'] });
     const stored = kit.files.size;
     const out = /** @type {any} */ (await kit.edit(turn, { file: DECK, operations: [{ op: 'format_text', refs: ['s3/2'], bold: true }] }));
-    assert.deepEqual(out, { error: 'The person selected s2/2 in Historie.pptx. Change those, or if they asked for something else say so in your call with outsideSelection:true.', stored: false });
+    assert.deepEqual(out, { error: 'The person selected s2/2 in Historie.pptx. Outside it: #1 format_text s3/2. Change only the selection, or, when the person plainly asked for more, repeat with outsideSelection:true.', stored: false });
     assert.equal(kit.files.size, stored, 'no version stored');
     const own = /** @type {any} */ (await kit.edit(turn, { file: DECK, operations: [{ op: 'format_text', refs: ['s2/2'], italic: true }] }));
     assert.equal(own.error, undefined, own.error);
@@ -48,7 +48,7 @@ test('outsideSelection: the change is made and the answer starts by saying it wa
     const out = /** @type {any} */ (await kit.edit(turn, { file: DECK, outsideSelection: true, operations: [{ op: 'format_text', refs: ['s3/2'], bold: true }] }));
     assert.equal(out.error, undefined, out.error);
     assert.equal(Object.keys(out)[0], 'note');
-    assert.equal(out.note, 'Changed outside the person\'s selection (s2/2, s2/3 in Historie.pptx): say so in your answer.');
+    assert.equal(out.note, 'Changed outside the person\'s selection (s2/2, s2/3 in Historie.pptx: #1 format_text s3/2): say so first in your answer.');
     assert.equal(out.version, 2);
 });
 
@@ -63,7 +63,7 @@ test('a whole selected slide covers its shapes; a metadata-only edit with a sele
 test('after a visual change: look at the changed slides when pictures are offered; otherwise no talk of checking', async () => {
     const offered = await deckTurn({ pages: true });
     const look = /** @type {any} */ (await offered.kit.edit(offered.turn, { file: DECK, operations: [{ op: 'format_text', refs: ['s2/2', 's3/2'], color: '#C00000' }] }));
-    assert.equal(look.look, 'Look once with view_file_pages pages:"2-3", then say in a line what you saw.');
+    assert.equal(look.look, 'Look once with view_file_pages pages:"2-3", then say in a line what you saw; if it came out worse, take it back with undo_file_change.');
     const none = await deckTurn({ pages: false });
     const plain = /** @type {any} */ (await none.kit.edit(none.turn, { file: DECK, operations: [{ op: 'format_text', refs: ['s2/2'], color: '#C00000' }] }));
     assert.ok(plain.look.includes('say nothing about checking it, and never ask the person to check'), plain.look);

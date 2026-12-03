@@ -414,6 +414,10 @@ async function executeDocumentTool(toolName, args = {}, ctx = {}) {
     if (outsideScope(toolName, args, ctx.documentScope)) return { error: NOT_SHARED };
     const handler = Object.hasOwn(HANDLERS, toolName) ? HANDLERS[toolName] : null;
     if (!handler) return { error: `Unknown document tool: ${toolName}` };
+    // The person's own Word/PowerPoint file is changed, not rebuilt; one document per source (./builtFileGuard.mts).
+    const guard = toolName === 'create_document' ? require('./builtFileGuard.mts') : null;
+    const refused = guard ? await guard.createDocumentGuard(args, ctx, guard.createDocumentDeps(ctx, userId)) : null;
+    if (refused) return refused;
     // Image references become embedded pictures first: documents load nothing from the network.
     const embedded = await require('../core/media/documentImageArgs.mts').embedDocumentToolImages(toolName, args, userId);
     return 'error' in embedded ? { error: embedded.error } : handler(/** @type {DocumentToolArgs} */ (embedded.args), ctx, userId);

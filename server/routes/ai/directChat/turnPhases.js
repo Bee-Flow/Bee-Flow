@@ -84,14 +84,14 @@ function offerChatFiles(turn, userId) {
     if (vision) tools.push(viewImageTool());
     if (hasOfficeFile(turn, userId)) {
         tools.push(...require('../../../integrations/officeFileToolDefs.mts').officeToolDefinitions(officeFormats(turn, userId)));
-        tools.push(require('../../../integrations/showFileTool.mts').showFileTool());
+        tools.push(require('../../../integrations/showFileTool.mts').showFileTool(), require('../../../integrations/undoFileChangeTool.mts').undoFileChangeTool());
     }
     tools.push(...require('../../../core/tools/viewFilePagesTool.mts').filePictureTools(turn.chatFiles, userId, { vision, attachments: turn.attachments }));
     for (const tool of tools) {
         if (!offered.has(tool.function.name)) turn.directChatTools.push(tool);
     }
     const images = require('../../../core/media/imageHistory.mts').madeImages(turn.resolvedHistory);
-    const manifest = filesManifest(turn.chatFiles, { vision, images });
+    const manifest = filesManifest(turn.chatFiles, { vision, images, attached: turn.attachments });
     if (manifest && turn.volatileMessage && typeof turn.volatileMessage.content === 'string') turn.volatileMessage.content += manifest;
 }
 
@@ -182,6 +182,8 @@ async function runSetupPhases(turn, body) {
         resolvedTier: turn.resolvedTier, requestSessionSkills, requestActivatedSessionSkillIds, message, timezone,
         tier: turn.tier, adapter: turn.adapter, apiKey: turn.apiKey, apiUrl: turn.apiUrl,
         messages: turn.messages, volatileMessage: turn.volatileMessage, autoSelected: modelTier === 'auto',
+        // A turn that works on a file goes straight to the file tools: Auto starts no step pipeline for it.
+        worksOnFile: require('../../../usecases/ai/directChat/sessionBootstrapRule.mts').turnWorksOnFile({ attachments, fileSelection, hasOfficeFile: hasOfficeFile(turn, userId) }),
     }));
 
     // Reassigns the turn's model/adapter when a Flow stage asked for its own

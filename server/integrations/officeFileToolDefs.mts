@@ -102,7 +102,7 @@ const EDIT_BLOCKS: Readonly<Record<OfficeFormat, string>> = Object.freeze({
         + 'format_text {refs|slides+match, size?, color? (#hex, or accent1..6/tx1/bg1 to follow the theme), bold?, italic?, font?, align?: left|center|right, spaceBefore?, spaceAfter?, lineSpacing?, bullet?: none|char|number, paragraphs?:[n]}; '
         + 'set_geometry {refs|slides+match, x?, y?, w?, h?}; copy_geometry {from:"s2/3", refs|slides+match} (the same place on every slide); '
         + 'add_shape {slides, kind: rect|roundRect|ellipse|textbox|line, box:{x,y,w,h}, fill?, text?, textPerSlide?:{"2":"1956"}, size?, color?, bold?, align?}; '
-        + 'set_fill_line {refs|slides+match, fill?: colour|none, line?: {color, width}|none}; set_background {slides?, image | fill}; replace_picture {refs, image}; add_picture {slides, image, box}; '
+        + 'set_fill_line {refs|slides+match, fill?: colour|none, line?: {color, width}|none}; set_background {slides?, image | fill}; replace_picture {refs, image} (a picture the person selected or asked to swap); add_picture {slides, image, box}; '
         + 'replace_text {find, replace, scope?}, set_shape_text {slide, shape, paragraphs}, set_notes {slide, text}. Also align, distribute, set_slide_layout, set_theme. '
         + 'An image is an "asset:img_…" ref (from generate_image or crop_image) or the name of an attached picture. '
         + 'How: (1) office_inspect "overview", then "layout" with slides for the slides you change; with a selection from the person, skip inspecting. (2) Say in at most three short lines what you will change. '
@@ -116,7 +116,7 @@ const ACKNOWLEDGE: Readonly<Partial<Record<OfficeFormat, string>>> = Object.free
 });
 
 /** Only for Word, Excel and PowerPoint: a PDF's text is not changed here at all. */
-const THEIR_FILE = 'Use this, not create_word_document / create_spreadsheet / create_presentation, whenever the person wants THEIR file changed, formatting included: never say formatting cannot be changed without trying; only a refusal from this tool is a limit, and a refusal stores nothing. ';
+const THEIR_FILE = 'Their own file is changed here, formatting included; only a refusal from this tool is a limit, and a refusal stores nothing. ';
 
 /** office_edit for the formats present. */
 export function editTool(formats: readonly OfficeFormat[]) {
@@ -128,9 +128,9 @@ export function editTool(formats: readonly OfficeFormat[]) {
             name: OFFICE_EDIT_TOOL_NAME,
             description: 'Change a file the person gave this chat, in the file itself: everything not named in an operation stays exactly as it was. '
                 + (formats.some((f) => f !== 'pdf') ? THEIR_FILE : '')
-                + 'All operations apply together or none do. The result is a new version, shown as a card with Download under your reply (write no link yourself); the original stays. A wrong operation is answered with its signature and an example: fix the call. '
+                + 'All operations apply together or none do. The result is a new version (one per request, however many calls), shown as a card under your reply; the original stays. A wrong operation is answered with its signature and an example: fix the call. '
                 + `Operations ("op"): ${formats.map((f) => EDIT_BLOCKS[f]).join(' ')} Only when the person asks to change properties or authors: set_properties, remove_personal_info. `
-                + 'A question, or a yes to "make it available", changes nothing: the card is the file. '
+                + 'A question changes nothing. The card is the file: never write a link to it. Do the work, never hand it back to the person or ask again after a yes; what you cannot do, say in one sentence with what you can. '
                 + `A refusal that names acknowledge is a question for the person: repeat with it only after they agreed: ${acks.join(', ')}.`,
             parameters: {
                 type: 'object',

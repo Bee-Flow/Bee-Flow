@@ -62,6 +62,7 @@ export function showCard(file: ResolvedOfficeFile, storage: ShowFileStorage): Re
         officeOf: {
             name: file.name, version: file.version, storageKey: file.storageKey, ...(format ? { format } : {}),
             ...(file.packageHash ? { packageHash: file.packageHash } : {}), ...(file.derivedFrom ? { derivedFrom: file.derivedFrom } : {}),
+            ...(file.line ? { line: file.line } : {}),
         },
     };
 }

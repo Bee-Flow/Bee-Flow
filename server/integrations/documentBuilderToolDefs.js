@@ -36,13 +36,14 @@ const DOCUMENT_TOOLS = [
                     },
                     useHouseStyle: {
                         type: 'boolean',
-                        description: "Whether this document wears the organisation's letterhead (logo, brand colour, fonts). Defaults to TRUE (FALSE with basedOn: a restyled file keeps its own branding) and you should almost always leave it alone. Pass false ONLY when the user explicitly asks for a document in someone else's branding, or for a plain unbranded one — never because you think the design would look better without it.",
+                        description: "The organisation's letterhead (logo, brand colour, fonts). Default true (false with basedOn: a restyled file keeps its own branding); false only when the person asks for another branding or none, never for looks.",
                     },
+                    newFile: { type: 'boolean', description: 'Only when the person asked for another document from a file that already has one.' },
                     basedOn: {
                         type: 'object',
                         properties: { name: { type: 'string' }, version: { type: 'integer' } },
                         required: ['name'],
-                        description: 'RESTYLE A FILE the person gave the chat (PDF, Word, PowerPoint) as a new designed document: that file, by name. Then: 1. look at its pages (view_file_pages) or its layout facts and judge in a few lines; 2. take its logos out with extract_file_images, use them as <img src="asset:img_…"> at their shownMm width; 3. write it with every amount, name, date and condition copied verbatim; 4. document_download format "pdf" (checks the facts against this file); 5. fix every layoutWarning (overlaps too) and look once at the result before delivering; 6. say briefly what improved and what was kept.',
+                        description: 'RESTYLE A PDF the person gave the chat as a new designed document (their Word or PowerPoint file is changed with office_edit instead): that file, by name; one document per file. Then: 1. look at its pages (view_file_pages) and judge in a few lines; 2. its logos via extract_file_images, as <img src="asset:img_…"> at their shownMm width; 3. every amount, name, date and condition copied verbatim; a header that must repeat on every page: class doc-header-repeat; a small running line from page 2 on: doc-header-rest; label–value pairs (number, date, valid until): <dl class="doc-meta"> or <table class="doc-meta">; body text at least 8 pt; 4. document_download format "pdf" (checks the facts against this file); 5. fix every layout warning before delivering; 6. say briefly what improved and what was kept.',
                     },
                 },
                 required: ['name'],
