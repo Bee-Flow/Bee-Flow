@@ -1,7 +1,8 @@
 // The places column: whose and where, in words a person already uses (All, Mine, Shared with me, In projects; one
-// Tab stop, the arrow keys move), then the folders (the library's own folder tree, with a new folder), then the
-// archive. On a tablet or phone the same places are one menu in the toolbar (placeMenuItems).
+// Tab stop, the arrow keys move), then the folders (the library's own folder tree, with a new folder), the
+// categories, the places outside Bee Flow when a page hands them in (`locations`), then the archive. On a tablet or phone the same places are one menu in the toolbar (placeMenuItems).
 import { Archive, File, FolderOpen, FolderPlus, Lock, Tag, Users, type LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { cx, FOCUS_RING, TEXT_MD, TEXT_XS } from '@/ui/cx';
 import { IconButton } from '@/ui/IconButton';
@@ -38,6 +39,11 @@ export interface PlacesProps {
     categories: string[];
     category: string;
     onCategory: (category: string) => void;
+    /**
+     * The places outside Bee Flow (connected OneDrive and Nextcloud folders, "Locations"), between the categories and
+     * the archive. Absent today: nothing is drawn for it.
+     */
+    locations?: ReactNode;
 }
 
 /** The categories in use, under the folders: one narrows the list, again lets go. */
@@ -89,6 +95,7 @@ export default function PlacesNav(props: PlacesProps) {
             <FolderSidebar folders={folders} folderId={where.archived ? undefined : where.folderId} onFolder={props.onFolder} showAll={false}
                 onDelete={props.folderActs.remove} onRename={props.folderActs.rename} onNew={props.folderActs.newIn} />
             <Categories props={props} />
+            {props.locations && <div className="mt-4 flex flex-col gap-0.5" data-testid="overview-locations">{props.locations}</div>}
             <div className="my-2 border-t border-[var(--ui-border)]" />
             <button type="button" className={cx(ROW, where.archived && ACTIVE)} aria-current={where.archived ? 'true' : undefined} onClick={props.onArchive} data-testid="overview-place-archive">
                 <Archive className="size-[15px] shrink-0 text-[var(--ui-text-muted)]" aria-hidden="true" />
