@@ -12,34 +12,14 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const { execFileSync } = require('node:child_process');
 const ExcelJS = require('exceljs');
 const { openPackage } = require('../package.mts');
 const { applyXlsxEdits } = require('./edit.mts');
 const { attributeValue, walkXml } = require('../xmlSpans.mts');
 const { quarterXlsx } = require('../../../../testUtils/ooxmlXlsxQuarterFixture');
+const { officeSuite } = require('./officeSuite.testkit');
 
-const SOFFICE = process.env.OFFICE_TEST_SOFFICE && fs.existsSync(process.env.OFFICE_TEST_SOFFICE) ? process.env.OFFICE_TEST_SOFFICE : null;
-const skip = process.env.OOXML_OFFICE_SUITE_TEST === '1' && SOFFICE ? false : 'opt-in: set OOXML_OFFICE_SUITE_TEST=1 and OFFICE_TEST_SOFFICE';
-const work = skip ? '' : fs.mkdtempSync(path.join(os.tmpdir(), 'xlsx-calc-'));
-let runs = 0;
-
-test.after(() => {
-    if (work) fs.rmSync(work, { recursive: true, force: true });
-});
-
-function throughLibreOffice(buffer) {
-    runs += 1;
-    const dir = path.join(work, `run${runs}`);
-    fs.mkdirSync(path.join(dir, 'out'), { recursive: true });
-    const input = path.join(dir, 'in.xlsx');
-    fs.writeFileSync(input, buffer);
-    execFileSync(SOFFICE, [`-env:UserInstallation=file://${path.join(work, 'profile')}`, '--headless', '--convert-to', 'xlsx', '--outdir', path.join(dir, 'out'), input], { timeout: 120_000, stdio: 'pipe' });
-    return fs.readFileSync(path.join(dir, 'out', 'in.xlsx'));
-}
+const { skip, throughLibreOffice } = officeSuite({ prefix: 'xlsx-calc-', optIn: true });
 
 /** The workbook with every stored formula result (and the type that described it) removed. */
 async function withoutResults(buffer) {
