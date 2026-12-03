@@ -108,7 +108,7 @@ const EDIT_BLOCKS: Readonly<Record<OfficeFormat, string>> = Object.freeze({
         + 'How: (1) office_inspect "overview", then "layout" with slides for the slides you change; with a selection from the person, skip inspecting. (2) Say in at most three short lines what you will change. '
         + '(3) ONE office_edit with every operation for all slides. (4) After a background or picture change read the contrast warnings: fix them with format_text color, or say what stays hard to read. '
         + '(5) A new picture IN the file: generate_image, then office_edit with its ref in the SAME turn; never stop at "the picture is not placed yet". Masters and layouts are not changed; a completely new look is a NEW file, made only on request.',
-    pdf: 'PDF: only its properties (set_properties: title, subject, keywords, author; remove_personal_info), not its text or pages.',
+    pdf: 'PDF: set_properties (title, subject, keywords, author), remove_personal_info; any other change is a rebuild (files list).',
 });
 
 const ACKNOWLEDGE: Readonly<Partial<Record<OfficeFormat, string>>> = Object.freeze({

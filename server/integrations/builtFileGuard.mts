@@ -11,7 +11,8 @@
  *   createDocumentGuard(args, ctx, …)    create_document `basedOn` an uploaded Word/PowerPoint file of the same kind
  *                                        is refused the same way (a PDF can only be rebuilt, so it is exempt); a
  *                                        second document from the same source in one conversation is refused,
- *                                        naming the document it already has
+ *                                        naming the document it already has, and so is a document from a PDF this
+ *                                        chat made from a document (that document is changed and rendered again)
  *   registerBuiltFile(result, tool, ctx) a built file is a file of the conversation like an upload: its card gets
  *                                        `officeOf` (name, version, storage key, format) and the turn knows it at once,
  *                                        so office_inspect, office_edit, view_file_pages, extract_file_images and
@@ -21,6 +22,7 @@ import { createRequire } from 'node:module';
 import type { ChatFile } from '../core/documents/chatFiles.mts';
 import { isOwnKey } from '../core/documents/chatFiles.mts';
 import { scanFacts } from '../core/documents/factsScan.mts';
+import { documentOfPdf } from '../core/documents/pdfChangePath.mts';
 import { steered, type SteerKind } from '../core/tools/toolOutcome.mts';
 import { latestVersionOf, lineOf, officeFilesOf, resolveOfficeFile, type ResolvedOfficeFile } from '../core/documents/officeFileRef.mts';
 import { filesOfTurn, type OfficeTurnFiles } from '../core/documents/officeFileVersions.mts';
@@ -155,6 +157,8 @@ export async function createDocumentGuard(args: Record<string, unknown>, ctx: Bu
     if ('error' in found) return null;
     const source = found.file;
     if (source.kind === 'office' && formatFamily(source.format || source.name) === KIND_OF_DOCTYPE(args.docType) && startsWithUpload(files, lineOf(source))) return steered({ error: refusal(source.name) }, 'own_file');
+    const madeFrom = source.kind === 'pdf' ? documentOfPdf(chat, source.name) : null;
+    if (madeFrom) return steered({ error: `"${source.name}" was made from document ${madeFrom} in this conversation. Change that document (document_read, then document_edit) and deliver it again with document_download "pdf": that is the next version of "${source.name}".` }, 'existing_document');
     const existing = await documentFrom(source.name, files, chat, deps);
     if (!existing) return null;
     return steered({ error: `"${source.name}" already has its document in this conversation (documentId ${existing}). Change that one (document_read, then document_edit or document_write) and deliver it again with document_download: the person gets its next version under the same name. A second document only when they ask for one (newFile:true).` }, 'existing_document');

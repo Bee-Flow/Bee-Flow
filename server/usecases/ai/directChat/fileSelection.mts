@@ -13,7 +13,8 @@
  *   - builds the compact selection block from that version's bytes with the format's own worker job
  *     ('pptx.selection' shapes, 'xlsx.selection' cells, 'docx.selection' paragraphs; Word quotes are
  *     mapped to paragraphs first by a plain string match, ../../../core/documents/preview/
- *     selectionSources.mts); a PDF's quotes and areas are passed on as they are;
+ *     selectionSources.mts); a PDF's quotes and areas are passed on as they are, with how a PDF is changed
+ *     (../../../core/documents/pdfChangePath.mts);
  *     refs that name nothing there are dropped, with a note;
  *   - passes the block through the same Privacy Shield scan as a file's text (`scan`);
  *   - returns it for the per-turn (volatile) part of the prompt, with the rule that "this" means
@@ -27,6 +28,7 @@ import { collectChatFiles, type ChatFile } from '../../../core/documents/chatFil
 import { latestVersionOf, officeFilesOf, resolveOfficeFile, type ResolvedOfficeFile } from '../../../core/documents/officeFileRef.mts';
 import { readOwnFile, type OfficeStorage } from '../../../core/documents/officeFileVersions.mts';
 import { officeEditLimits } from '../../../core/documents/ooxml/limits.mts';
+import { documentOfPdf, pdfChangePath } from '../../../core/documents/pdfChangePath.mts';
 import { previewFormatOf } from '../../../core/documents/preview/previewSource.mts';
 import type { DescribedSelection, QuoteSelectionInput } from '../../../core/documents/preview/selectionSources.mts';
 import { pdfSelection, quoteGlance, selectionStub, type PdfItem } from './fileSelectionText.mts';
@@ -185,7 +187,8 @@ export async function resolveFileSelection(
         ...(described.columns ? { columns: described.columns } : {}),
         stub: selectionStub(file.name, latest, described.known, described.roles),
     };
-    return { block: await blockOf(described, input, latest, file.name, deps.scan), stored };
+    const block = await blockOf(described, input, latest, file.name, deps.scan);
+    return { block: kind === 'pdf' ? `${block}\n${pdfChangePath(file.name, documentOfPdf(ctx.chatFiles ?? [], file.name))}` : block, stored };
 }
 
 /** Storage and the worker jobs; `scan` comes from the turn (it needs the turn's shield and conversation). */
