@@ -22,6 +22,9 @@
  * OFFICE_EDIT_MAX_VERSIONS, OFFICE_EDIT_MAX_FILE_BYTES) are enforced here. The source of every
  * edit passes the upload guard's malware check (UPLOAD_AV_HOOK) before a version is stored.
  *
+ * Every argument that names a place takes the ref form the selection block and the views print ("p:<id>", "s2/7",
+ * "Data!B2"); ../core/documents/ooxml/opRefs.mts rewrites it into the engine's form first.
+ *
  * In a turn with a selection, every operation stays inside what the person selected, and replace_picture needs
  * a picture they selected or asked to replace (./officeEditGuards.mts). All edits of one file in one turn make ONE
  * version (./officeTurnVersion.mts); undo_file_change takes it back (./undoFileChangeTool.mts).
@@ -38,6 +41,7 @@ import {
 } from '../core/documents/officeFileVersions.mts';
 import { inspectFile, type InspectDeps } from '../core/documents/officeInspect.mts';
 import { isOfficeFileError } from '../core/documents/ooxml/errors.mts';
+import { normaliseOpRefs } from '../core/documents/ooxml/opRefs.mts';
 import { exceeds, officeEditLimits } from '../core/documents/ooxml/limits.mts';
 import { OOXML_HANDLERS, runOoxmlJob } from '../core/documents/ooxml/worker.mts';
 import { compareView } from './officeCompareView.mts';
@@ -128,6 +132,9 @@ function filesFor(ctx: OfficeToolContext, userId: string): ResolvedOfficeFile[] 
     return officeFilesOf(filesOfTurn(ctx.chatFiles, ctx.officeFiles, userId), userId);
 }
 
+/** The file a call names; without a name, the file the person selected in the panel this turn. */
+const fileFor = (raw: unknown, ctx: OfficeToolContext, userId: string) => resolveOfficeFile(raw, filesFor(ctx, userId), ctx.officeFiles?.selection?.()?.name);
+
 const argsOf = (raw: unknown): Result => (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Result : {});
 
 /** office_inspect. Never throws. */
@@ -136,7 +143,7 @@ export async function executeOfficeInspect(raw: unknown, ctx: OfficeToolContext,
     if (!userId) return { error: 'Sign in to open a file.' };
     const args = argsOf(raw);
     const files = filesFor(ctx, userId);
-    const found = resolveOfficeFile(args.file, files);
+    const found = resolveOfficeFile(args.file, files, ctx.officeFiles?.selection?.()?.name);
     if ('error' in found) return found;
     try {
         if (args.view === 'compare') return await compareView(found.file, args, files, userId, deps);
@@ -183,7 +190,9 @@ function selectionOf(ops: Operation[], file: ResolvedOfficeFile, ctx: OfficeTool
 
 /** The engine's work on the bytes, then the selection rules; the outcome, or a result to answer with. */
 async function changed(job: { file: ResolvedOfficeFile; bytes: Buffer; ops: Operation[]; args: Result }, ctx: OfficeToolContext & { userId: string }, deps: OfficeToolDeps): Promise<Changed> {
-    const { file, bytes, ops, args } = job;
+    const { file, bytes, args } = job;
+    const family = formatFamily(file.format || file.name);
+    const ops = normaliseOpRefs(family === 'pdf' ? null : family, job.ops);
     const caller = { userId: ctx.userId, incognito: ctx.incognito === true, attachments: ctx.attachments, chatFiles: ctx.chatFiles ?? [], conversationId: ctx.conversationId ?? null };
     const { selection, refused } = selectionOf(ops, file, ctx);
     if (refused) return { result: steered({ ...refused, stored: false }, 'picture') };
@@ -194,7 +203,7 @@ async function changed(job: { file: ResolvedOfficeFile; bytes: Buffer; ops: Oper
     const scope = checkSelection({ file, ops: prepared.ops, outcome, outsideSelection: args.outsideSelection === true, message: ctx.officeFiles?.message?.() }, selection);
     if (scope.ok === false) return { result: steered({ error: scope.error, stored: false }, 'selection') };
     const said = await inNotation(editAnswer(outcome), file, ctx, deps);
-    const answer = outcome.bytes && formatFamily(file.format || file.name) === 'docx' ? withNewParagraphIds(said, prepared.ops, sha256(bytes), sha256(outcome.bytes)) : said;
+    const answer = outcome.bytes && family === 'docx' ? withNewParagraphIds(said, prepared.ops, sha256(bytes), sha256(outcome.bytes)) : said;
     return { outcome, answer, note: scope.note };
 }
 
@@ -238,11 +247,11 @@ export async function executeOfficeEdit(raw: unknown, ctx: OfficeToolContext, de
     if (!userId) return { error: 'Sign in to change a file.' };
     if (ctx.incognito) return { error: 'An incognito chat keeps nothing, so a changed copy of the file cannot be stored here. The person can make this change in a normal chat.' };
     const args = argsOf(raw);
-    const first = resolveOfficeFile(args.file, filesFor(ctx, userId));
+    const first = fileFor(args.file, ctx, userId);
     if ('error' in first) return first;
     const run = async (): Promise<Result> => {
         // Resolved again in the queue: an edit before this one may have stored a newer version.
-        const again = resolveOfficeFile(args.file, filesFor(ctx, userId));
+        const again = fileFor(args.file, ctx, userId);
         if ('error' in again) return again;
         try {
             return await editOne(again.file, args, { ...ctx, userId }, deps);

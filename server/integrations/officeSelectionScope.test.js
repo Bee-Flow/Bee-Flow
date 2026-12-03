@@ -127,3 +127,29 @@ test('undo_file_change takes back this turn\'s version: its card is replaced by 
     const later = /** @type {any} */ (await kit.edit(turn, { file: DECK, operations: [{ op: 'format_text', refs: ['s1/2'], color: '#00C000' }] }));
     assert.equal(later.version, 2, 'the next edit takes the dropped number again');
 });
+
+test('replay: after an undo and a picture on every slide (v3), the selected title with "maak dit korter" is inspected and changed without naming the file', async () => {
+    const kit = officeKit();
+    const upload = kit.upload(DECK.name, await layoutDeck());
+    const logo = kit.upload('logo.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'), { type: 'image/png' });
+    const first = kit.turn([{ role: 'user', attachments: [upload] }]);
+    const v2 = /** @type {any} */ (await kit.edit(first, { file: DECK, operations: [{ op: 'format_text', slides: 'all', match: { role: 'title' }, color: '#1F3864' }] }));
+    const second = kit.turn([{ role: 'user', attachments: [upload] }, { role: 'assistant', content: 'done', files: [v2.file] }, { role: 'user', attachments: [logo] }]);
+    await kit.edit(second, { file: DECK, operations: [{ op: 'add_shape', slides: 'all', kind: 'rect', box: { x: 0, y: 0, w: 100, h: 100 }, fill: '#FFFFFF' }] });
+    const undone = /** @type {any} */ (executeUndoFileChange({ file: DECK }, second, kit.storage));
+    assert.equal(undone.version, 2);
+    const v3 = /** @type {any} */ (await kit.edit(second, { file: DECK, operations: [{ op: 'add_shape', slides: 'all', kind: 'rect', box: { x: 80, y: 3, w: 17, h: 10 }, fill: '#FFFFFF', name: 'Logo' }] }));
+    assert.equal(v3.version, 3);
+    const third = kit.turn([...second.history, { role: 'assistant', content: 'done', files: [v3.file] }]);
+    third.officeFiles.selection = () => ({ name: DECK.name, version: 3, items: ['s1/2'], roles: { 's1/2': 'title' } });
+    third.officeFiles.message = () => 'maak dit korter';
+    const look = /** @type {any} */ (await kit.inspect(third, { view: 'layout', slides: '1-2' }));
+    assert.equal(look.error, undefined, 'the file is the one the person selected, not "Say which file" because of the logo beside it');
+    assert.equal(look.file.version, 3);
+    const shorter = /** @type {any} */ (await kit.edit(third, { operations: [{ op: 'set_shape_text', shape: 's1/2', paragraphs: ['AI-geschiedenis'] }] }));
+    assert.equal(shorter.error, undefined, shorter.error);
+    assert.equal(shorter.version, 4);
+    assert.deepEqual(shorter.file.officeOf.changed, ['s1/2'], 'the same shape in the newest version');
+    const now = /** @type {any} */ (await kit.inspect(third, { view: 'layout', refs: ['s1/2'], fields: ['text'] }));
+    assert.ok(now.text.includes('"AI-geschiedenis"'), now.text);
+});

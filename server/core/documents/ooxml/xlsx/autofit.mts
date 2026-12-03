@@ -24,7 +24,7 @@ function columnsOf(raw: unknown): { from: number; to: number } | null {
     const strip = (s: string): string => (s.trim().startsWith('$') ? s.trim().slice(1) : s.trim());
     const from = columnIndex(strip(a));
     const to = columnIndex(strip(b));
-    if (!from || !to) throw new XlsxArgError(`"${String(raw)}" is not a column or a range of columns such as "A:D".`);
+    if (!from || !to) throw new XlsxArgError(`"${String(raw)}" is not a column or a range of columns such as "A:D" or "Data!A:D".`);
     return { from: Math.min(from, to), to: Math.max(from, to) };
 }
 
