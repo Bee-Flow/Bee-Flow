@@ -23,8 +23,7 @@ const { overlaps } = require('./officeEditGuards.mts');
 
 const DECK = { name: 'Historie.pptx' };
 
-/** A deck in the chat with the person's selection on it (and page pictures offered or not). @param {{ items?: string[], pages?: boolean }} [o] */
-/** @param {{ items?: string[], pages?: boolean, message?: string }} [o] */
+/** A deck in the chat with the person's selection on it (page pictures offered or not, the person's message). @param {{ items?: string[], pages?: boolean, message?: string }} [o] */
 async function deckTurn(o = {}) {
     const kit = officeKit();
     const upload = kit.upload('Historie.pptx', await layoutDeck());
