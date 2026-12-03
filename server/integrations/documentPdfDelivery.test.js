@@ -2,6 +2,9 @@
  * document_download format "pdf" (integrations/documentPdfDelivery.mts): a designed document becomes a PDF card in
  * the chat, checked against the file it was made from, with layout warnings, at most DOCUMENT_REVIEW_MAX_RENDERS
  * times per document per turn. The renderer, the PDF reader, the source reader and the storage are injected.
+ *
+ * The last test writes the results the chat reads to documentPdfDelivery.lockstep.golden.json (agent-hub
+ * steeredStep.lockstep.test.ts reads it). Update: UPDATE_GOLDEN=1 node --test integrations/documentPdfDelivery.test.js
  */
 
 'use strict';
@@ -241,4 +244,65 @@ test('fewer pages or a picture gone is told, not refused; a header lost from a p
     h.deps.headerPresence = () => [true, false];
     const lost = await deliverDocumentPdf({ ...DOC, rev: 2 }, {}, h.ctx, h.deps);
     assert.deepStrictEqual([lost.delivered, lost.regression], [false, ['page header on every page → on some pages']]);
+});
+
+test('page pictures of the PDF collapse after a delivered version; a render that stored nothing leaves them', async () => {
+    const { collapseAfterOfficeEdits } = require('../core/documents/chatFilesPrompt.mts');
+    const picture = { type: 'image_url', image_url: { url: 'data:image/png;base64,QUJD', detail: 'auto' } };
+    /** A prompt with a look at page 1 of the delivered PDF, its picture inside the call's result. */
+    const looked = () => [{ role: 'tool', tool_call_id: 'look', content: [{ type: 'text', text: '{"seen":"page 1"}' }, { type: 'text', text: '[view_file_pages: Offerte (nieuwe opmaak).pdf page 1 (version 1)]' }, picture] }];
+    const collapsed = (/** @type {any} */ result) => collapseAfterOfficeEdits(looked(), [{ _toolName: 'document_download', _toolResult: result }]);
+
+    const w = remakes([GOOD, CUT]);
+    const first = await deliverDocumentPdf({ ...DOC, versionId: 'rev-1' }, {}, w.ctx, w.deps);
+    assert.strictEqual(collapsed(first), 1, 'a delivered PDF is a new version: the pictures of the one before go');
+
+    const next = remakes([CUT]);
+    next.ctx.chatFiles = require('../core/documents/chatFiles.mts').collectChatFiles([{ role: 'assistant', files: [first.file] }], 'alice');
+    const worse = await deliverDocumentPdf({ ...DOC, rev: 2, versionId: 'rev-2' }, {}, next.ctx, next.deps);
+    assert.deepStrictEqual([worse.delivered, typeof worse.file?.officeOf?.storageKey], [false, 'string'], 'the card of the version that stays comes again');
+    assert.strictEqual(collapsed(worse), 0, 'nothing stored: the pictures still show the delivered PDF');
+
+    next.ctx.renders.set('doc1', 3);
+    const limit = await deliverDocumentPdf({ ...DOC, rev: 3 }, {}, next.ctx, next.deps);
+    assert.deepStrictEqual([limit.delivered, limit.renderLimit], [false, { used: 3, max: 3 }]);
+    assert.strictEqual(collapsed(limit), 0);
+    const later = remakes([GOOD]);
+    later.ctx.chatFiles = next.ctx.chatFiles;
+    const same = await deliverDocumentPdf({ ...DOC, versionId: 'rev-1' }, {}, later.ctx, later.deps);
+    assert.deepStrictEqual([same.unchanged, same.file?.officeOf?.storageKey], [true, first.file.officeOf.storageKey]);
+    assert.strictEqual(collapsed(same), 0, 'the same card again is no new version');
+});
+
+// ── The results the chat reads (agent-hub components/chat/MessageItem/steeredStep.lockstep.test.ts) ────────────────
+
+const LOCKSTEP_GOLDEN = require('node:path').join(__dirname, 'documentPdfDelivery.lockstep.golden.json');
+const LABELLED_SOURCE = 'Offerte\nDatum: 24 november 2026\nOmschrijving\tPrijs\nMontage\t€ 348,00\nTotaal incl. btw € 1.975,30\nDe meterkast is leeg bij aankomst en goed bereikbaar voor de monteur.';
+/** The made PDF's lines: a column header renamed and a text added. */
+const RENAMED_LINES = ['Offerte', 'Datum: 24 november 2026', 'Omschrijving Prijs excl. btw', 'Montage € 348,00', 'Totaal incl. btw € 1.975,30', 'De meterkast is leeg bij aankomst en goed bereikbaar voor de monteur.', 'Naam en handtekening'];
+
+test('the results the chat reads: a delivered card with its check, a kept version, the render limit with and without a PDF', async () => {
+    const { storedOutcome } = require('../core/tools/toolOutcome.mts');
+    const lines = RENAMED_LINES.map((text, i) => ({ text, x: 50, endX: 400, y: 50 + i * 20, size: 11, columns: false }));
+    const labelled = world({ sourceText: async () => LABELLED_SOURCE, pages: async () => [{ height: 842, lines }] });
+    const card = await deliverDocumentPdf(DOC, {}, labelled.ctx, labelled.deps);
+    assert.deepStrictEqual([card.file.check.counts.changedLabels > 0, card.file.check.counts.added > 0, card.file.check.wordForWord], [true, true, false]);
+
+    const w = remakes([GOOD, CUT]);
+    const first = await deliverDocumentPdf({ ...DOC, versionId: 'rev-1' }, {}, w.ctx, w.deps);
+    const next = remakes([CUT]);
+    next.ctx.chatFiles = require('../core/documents/chatFiles.mts').collectChatFiles([{ role: 'assistant', files: [first.file] }], 'alice');
+    const kept = await deliverDocumentPdf({ ...DOC, rev: 2, versionId: 'rev-2' }, {}, next.ctx, next.deps);
+    next.ctx.renders.set('doc1', 3);
+    const limitKept = await deliverDocumentPdf({ ...DOC, rev: 3 }, {}, next.ctx, next.deps);
+    const fresh = world();
+    fresh.ctx.renders.set('doc1', 3);
+    const limitNone = await deliverDocumentPdf(DOC, {}, fresh.ctx, fresh.deps);
+    assert.deepStrictEqual([kept.kept?.version, limitKept.kept?.version, limitNone.kept, limitNone.delivered], [1, 1, undefined, false]);
+
+    const cases = Object.entries({ delivered: card, kept, limitKept, limitNone })
+        .map(([name, result]) => ({ case: name, tool: 'document_download', result, row: { name: 'document_download', args: {}, status: 'done', ...storedOutcome(result) } }));
+    const text = `${JSON.stringify(cases, null, 1)}\n`;
+    if (process.env.UPDATE_GOLDEN === '1') require('node:fs').writeFileSync(LOCKSTEP_GOLDEN, text);
+    assert.deepStrictEqual(cases, JSON.parse(require('node:fs').readFileSync(LOCKSTEP_GOLDEN, 'utf8')), 'the chat reads this file: UPDATE_GOLDEN=1 rewrites it');
 });

@@ -59,3 +59,12 @@ export function failedMark(result: unknown): { failed: true } | { steered: Steer
     if (steer) return { steered: steer };
     return toolFailed(result) ? { failed: true } : {};
 }
+
+/** How many characters of a result a history row keeps. */
+export const RESULT_PREVIEW_CHARS = 200;
+
+/** What a chat's history row keeps of a tool's result: the start of its text and the verdict. */
+export function storedOutcome(result: unknown): { resultPreview: string } & ReturnType<typeof failedMark> {
+    const text = typeof result === 'string' ? result : JSON.stringify(result || '');
+    return { resultPreview: text.slice(0, RESULT_PREVIEW_CHARS), ...failedMark(result) };
+}

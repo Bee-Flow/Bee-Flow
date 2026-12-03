@@ -28,7 +28,9 @@ describe('a step that steered the assistant', () => {
         expect(describeChatTool({ name: 'document_download', args: PDF_ARGS, status: 'done', resultPreview: preview }).title).toBe('Version 2 stays the delivered PDF');
         const limit = { success: true, delivered: false, renderLimit: { used: 3, max: 3 } };
         expect(describeChatTool({ name: 'document_download', args: PDF_ARGS, status: 'done' }, { result: limit }))
-            .toMatchObject({ status: 'steered', title: 'The delivered PDF stays as it was' });
+            .toMatchObject({ status: 'steered', title: 'Limit for this answer reached' });
+        const keptUnnamed = { success: true, delivered: false, kept: { name: 'Offerte.pdf' } };
+        expect(describeChatTool({ name: 'document_download', args: PDF_ARGS, status: 'done' }, { result: keptUnnamed }).title).toBe('The delivered PDF stays as it was');
         expect(describeChatTool({ name: 'document_download', args: PDF_ARGS, status: 'done' }, { result: { success: true, delivered: true } }).title).toBe('Made a PDF');
     });
 
