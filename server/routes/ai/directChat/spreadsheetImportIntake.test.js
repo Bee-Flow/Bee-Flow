@@ -40,6 +40,15 @@ test('a workbook the file panel shows: the copy opens nothing, links nothing, an
     assert.doesNotMatch(out.note, /opened in the side panel/);
 });
 
+test('a copy that could not be kept out of the Documents list is still told to the model', async () => {
+    const out = await importUploadedSpreadsheet({
+        req: {}, send: () => {}, userId: 'u', buffer: Buffer.from('x'), att, beside: false, documentScope: undefined,
+        deps: { sheetsAllowedFor: async () => true, importWorkbook: async () => result, markCopy: async () => { throw new Error('store down'); } },
+    });
+    assert.match(out.note, /An analysis copy of "Budget\.xlsx" is kept as document/);
+    assert.deepStrictEqual(out.base, {});
+});
+
 test('the file panel route is for a kept xlsx or xlsm original only', () => {
     assert.ok(opensInFilePanel({ storageKey: 'users/u/uploads/a.xlsx', format: 'xlsx' }));
     assert.ok(opensInFilePanel({ storageKey: 'users/u/uploads/a.xlsm', format: 'xlsm' }));

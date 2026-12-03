@@ -124,7 +124,10 @@ async function importUploadedSpreadsheet({ req, send, userId, buffer, att, docum
         // The analysis copy is the chat's own working copy of the person's workbook: kept out of the Documents list.
         if (!beside) {
             const markCopy = deps.markCopy || ((id, owner) => require('../../../stores/documentStore').libraryFiles.markCopy(id, owner, 'conversation', { hidden: true }));
-            await markCopy(result.documentId, userId);
+            // The import itself succeeded: a copy that could not be hidden stays usable, and the model still hears of it.
+            await markCopy(result.documentId, userId).catch((/** @type {unknown} */ e) => {
+                log.warn(`[DirectChat] The analysis copy ${result.documentId} could not be kept out of the Documents list: ${/** @type {Error} */ (e).message}`);
+            });
             return { base: {}, note };
         }
         // filename: the upload's own name, so the client can put the Open button on its chip right away
