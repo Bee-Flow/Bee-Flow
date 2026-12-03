@@ -22,6 +22,7 @@ import useFileIntake from './useFileIntake';
 import useKnowledgeBaseSelection from './useKnowledgeBaseSelection';
 import usePasteAttachments from './usePasteAttachments';
 import useComposerHandle from './useComposerHandle';
+import { useComposerHandoff } from '../composerHandoff';
 import { composerPlaceholderOf } from './composerPlaceholder';
 import useTemplateFill from './useTemplateFill';
 import { isImeEnter } from '@/components/projects/workspace/chat/ime';
@@ -223,6 +224,8 @@ const InputArea = ({
     // quirk that stands between a Ctrl+V and a File — see
     // usePasteAttachments.js and clipboardFiles.js.
     const handlePaste = usePasteAttachments({ processFiles, textareaRef });
+    // Files another page handed to a new chat ("Ask Bee" with a filled-in template).
+    useComposerHandoff(!!directMode && !incognito && !teamChat, (files, text) => { void processFiles(files); if (text) setInput(text); });
     const removeAttachment = (index: number) => {
         setAttachments(prev => prev.filter((_, i) => i !== index));
     };
