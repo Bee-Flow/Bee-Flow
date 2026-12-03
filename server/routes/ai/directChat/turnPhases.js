@@ -111,8 +111,9 @@ function noteMadeDocuments(turn) {
  * A selection in the file panel beside the chat (usecases/ai/directChat/fileSelection.mts): resolved
  * against the latest version of that file, scanned by the Privacy Shield like a file's text, and put
  * in the volatile system block; the user row keeps only its refs and a stub (turn.fileSelectionRow).
- * Runs after attachment intake, so the scan merges its tokens into this conversation's map.
- * @param {{ req: import('express').Request, convId?: string | null, chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], volatileMessage?: { content?: unknown } | null, fileSelectionRow: unknown }} turn
+ * Runs after attachment intake, so the scan merges its tokens into this conversation's map, and a file
+ * attached to this very message (selected in the panel before it was sent) is found among its kept uploads.
+ * @param {{ req: import('express').Request, convId?: string | null, chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], persistedAttachments?: unknown[], volatileMessage?: { content?: unknown } | null, fileSelectionRow: unknown }} turn
  * @param {string} userId
  * @param {import('../../../usecases/ai/directChat/fileSelection.mts').FileSelectionInput | null | undefined} fileSelection
  */
@@ -126,7 +127,7 @@ async function noteFileSelection(turn, userId, fileSelection) {
         return r.action === 'block' ? { blocked: /** @type {const} */ (true) } : { text: typeof r.text === 'string' ? r.text : text };
     };
     try {
-        const out = await resolveFileSelection(fileSelection, { chatFiles: turn.chatFiles, userId }, defaultFileSelectionDeps(scan));
+        const out = await resolveFileSelection(fileSelection, { chatFiles: turn.chatFiles, userId, uploads: turn.persistedAttachments }, defaultFileSelectionDeps(scan));
         if (!out) return;
         turn.fileSelectionRow = out.stored;
         if (turn.volatileMessage && typeof turn.volatileMessage.content === 'string') turn.volatileMessage.content += out.block;

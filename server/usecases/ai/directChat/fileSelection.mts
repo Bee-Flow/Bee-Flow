@@ -7,7 +7,8 @@
  *   - { page, quote }: text selected on a page of a Word file or a PDF;
  *   - { page, area: [x, y, w, h] }: a rectangle dragged on a PDF page, fractions of the page.
  * The server
- *   - finds the file by name among the conversation's own files and takes its LATEST version
+ *   - finds the file by name among the conversation's own files, this message's own attachments included
+ *     (a file selected in the panel before it was sent), and takes its LATEST version
  *     (a selection made on an older version is resolved against the newest, which an edit writes);
  *   - builds the compact selection block from that version's bytes with the format's own worker job
  *     ('pptx.selection' shapes, 'xlsx.selection' cells, 'docx.selection' paragraphs; Word quotes are
@@ -22,7 +23,7 @@
  * Dependencies are injected; the defaults read storage and run the worker jobs.
  */
 import { createRequire } from 'node:module';
-import type { ChatFile } from '../../../core/documents/chatFiles.mts';
+import { collectChatFiles, type ChatFile } from '../../../core/documents/chatFiles.mts';
 import { latestVersionOf, officeFilesOf, resolveOfficeFile, type ResolvedOfficeFile } from '../../../core/documents/officeFileRef.mts';
 import { readOwnFile, type OfficeStorage } from '../../../core/documents/officeFileVersions.mts';
 import { officeEditLimits } from '../../../core/documents/ooxml/limits.mts';
@@ -104,9 +105,18 @@ async function describeFor(kind: Kind, input: FileSelectionInput, read: () => Pr
     return deps.describeQuotes(await read(), { quotes, refs, ...(pageCount ? { pageCount } : {}) }, file);
 }
 
+/** Where the selected file is looked for: the conversation's earlier files, and this message's attachments as the turn kept them. */
+export interface SelectionCtx {
+    chatFiles: readonly ChatFile[] | null | undefined;
+    userId: string;
+    /** The sidecars this turn kept of its own attachments (a file selected in the panel before the message was sent). */
+    uploads?: readonly unknown[] | null;
+}
+
 /** The conversation's file the selection names, and how it is read; null when it has none. */
-function selectedFile(input: FileSelectionInput, ctx: { chatFiles: readonly ChatFile[] | null | undefined; userId: string }) {
-    const files = officeFilesOf([...(ctx.chatFiles ?? [])], ctx.userId);
+function selectedFile(input: FileSelectionInput, ctx: SelectionCtx) {
+    const current = ctx.uploads?.length ? collectChatFiles([{ attachments: [...ctx.uploads] }], ctx.userId, { trusted: true }) : [];
+    const files = officeFilesOf([...(ctx.chatFiles ?? []), ...current], ctx.userId);
     const file = fileOf(input, files);
     if (!file || (file.kind !== 'office' && file.kind !== 'pdf')) return null;
     const kind = KIND_OF[file.format || previewFormatOf(file.name) || ''];
@@ -160,7 +170,7 @@ async function quoteLabels(kind: Kind, input: FileSelectionInput, described: Des
 /** The block for the volatile prompt and the stored stub, or null when there is nothing to say. */
 export async function resolveFileSelection(
     input: FileSelectionInput | null | undefined,
-    ctx: { chatFiles: readonly ChatFile[] | null | undefined; userId: string },
+    ctx: SelectionCtx,
     deps: FileSelectionDeps,
 ): Promise<{ block: string; stored: StoredFileSelection } | null> {
     if (!input || !Array.isArray(input.items) || input.items.length === 0) return null;

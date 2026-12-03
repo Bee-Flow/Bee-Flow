@@ -86,3 +86,17 @@ test('the stub counts items and names the slides', () => {
     assert.equal(selectionStub('Historie.pptx', 3, ['s2/2', 's3/2', 's4/7']), '[Selection: Historie.pptx v3, 3 items on slides 2–4]');
     assert.equal(selectionStub('Historie.pptx', 1, ['s5/bg']), '[Selection: Historie.pptx v1, 1 item on slide 5]');
 });
+
+test('attach → select → send in one message: the selection finds the file this message carries', async () => {
+    // The panel showed the file from the composer; the message carries it and the selection made on it.
+    const kept = { name: 'Plan.pptx', type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', storageKey: 'users/ann/uploads/7_Plan.pptx', format: 'pptx', extractedText: 'Plan' };
+    const input = { name: 'Plan.pptx', version: 1, items: ['s2/2'] };
+    assert.equal(await resolveFileSelection(input, { chatFiles: [], userId: USER }, deps()), null, 'without the turn\'s own uploads it is not found');
+    const d = deps();
+    const out = await resolveFileSelection(input, { chatFiles: [], userId: USER, uploads: [kept] }, d);
+    assert.deepEqual(d.calls.read, [['users/ann/uploads/7_Plan.pptx', USER]]);
+    assert.ok(out.block.includes('Selection (Plan.pptx v1 = latest;'), out.block);
+    assert.deepEqual(out.stored.items, ['s2/2']);
+    const foreign = { ...kept, storageKey: 'users/bob/uploads/7_Plan.pptx' };
+    assert.equal(await resolveFileSelection(input, { chatFiles: [], userId: USER, uploads: [foreign] }, deps()), null, 'only a file under the person\'s own prefix');
+});
