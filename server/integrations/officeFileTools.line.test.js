@@ -20,7 +20,7 @@ async function chat() {
     return { kit, upload, original, turn: kit.turn([{ role: 'user', content: 'here', attachments: [upload] }]) };
 }
 
-test('saveAs makes version 2 of the upload\'s line, and the next edit of the new name version 3', async () => {
+test('saveAs makes version 2 of the upload\'s line; the next edit in the same turn stays version 2', async () => {
     const { kit, turn } = await chat();
     const copy = /** @type {any} */ (await kit.edit(turn, { file: { name: 'Letter.docx' }, saveAs: 'Letter-neat', operations: EDIT }));
     assert.equal(copy.error, undefined, copy.error);
@@ -30,7 +30,7 @@ test('saveAs makes version 2 of the upload\'s line, and the next edit of the new
     assert.deepEqual(copy.file.officeOf.derivedFrom, { name: 'Letter.docx', version: 1 });
 
     const again = /** @type {any} */ (await kit.edit(turn, { file: { name: 'Letter-neat.docx' }, operations: [{ op: 'replace_text', find: 'Start', replace: 'Opening' }] }));
-    assert.equal(again.version, 3);
+    assert.equal(again.version, 2, 'one request, one version');
     assert.equal(again.file.name, 'Letter-neat.docx');
     assert.equal(again.file.officeOf.line, 'Letter.docx');
 });
@@ -47,8 +47,8 @@ test('in the next turn, with only the newest card stored, version 1 of the new n
     assert.equal(first.file.name, 'Letter.docx');
     assert.equal(first.file.version, 1);
 
-    const v4 = /** @type {any} */ (await kit.edit(next, { file: { name: 'Letter-neat.docx' }, operations: [{ op: 'replace_text', find: 'Opening', replace: 'Hello' }] }));
-    assert.equal(v4.version, 4);
+    const v3 = /** @type {any} */ (await kit.edit(next, { file: { name: 'Letter-neat.docx' }, operations: [{ op: 'replace_text', find: 'Opening', replace: 'Hello' }] }));
+    assert.equal(v3.version, 3);
     assert.deepEqual(kit.files.get(upload.storageKey), original, 'the upload is never changed');
 });
 

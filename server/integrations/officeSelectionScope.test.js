@@ -1,0 +1,125 @@
+// @typecheck
+/**
+ * A selection binds (integrations/officeEditGuards.mts): in a turn with a selection every operation stays inside it.
+ * Replays of persona turns that went wrong, with the calls the model made fed back through the real tool and engine:
+ *   - two slide titles selected, "make this catchier": the model changed the titles of every slide → refused, naming
+ *     the titles outside; the same change on the two selected titles goes through;
+ *   - column D selected, "make this look nicer": the model restyled the whole sheet → refused;
+ *   - the header cell "VAT" (F1) selected, "this column": the selection block says F1 is the header of column F and an
+ *     edit of F2:F41 goes through (it was refused as "outside your selection (F1)");
+ *   - a logo attached with "put it as the background": the model replaced the deck's own pictures → refused, with
+ *     set_background named; set_background goes through;
+ *   - one request, one version, and undo_file_change takes this turn's version back.
+ *
+ * Run: cd server && node --test integrations/officeSelectionScope.test.js
+ */
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const ExcelJS = require('exceljs');
+const { officeKit } = require('../testUtils/officeToolKit');
+const { layoutDeck } = require('../testUtils/ooxmlPptxFixtures');
+const { runOoxmlJobInProcess } = require('../core/documents/ooxml/worker.mts');
+const { executeUndoFileChange } = require('./undoFileChangeTool.mts');
+const { addGeneratedFile } = require('../core/agentRuntime/generatedFiles.mts');
+
+const DECK = { name: 'Geschiedenis-van-AI.pptx' };
+
+async function deck(/** @type {string[] | null} */ items, message = '') {
+    const kit = officeKit();
+    const upload = kit.upload(DECK.name, await layoutDeck());
+    const turn = kit.turn([{ role: 'user', attachments: [upload] }]);
+    if (items) turn.officeFiles.selection = () => ({ name: DECK.name, version: 1, items, roles: {} });
+    turn.officeFiles.message = () => message;
+    return { kit, turn };
+}
+
+test('replay: two titles selected, "dit moet pakkender" → the edit of every title is refused, naming what is outside', async () => {
+    const { kit, turn } = await deck(['s1/2', 's2/2'], 'dit moet pakkender');
+    const all = /** @type {any} */ (await kit.edit(turn, { file: DECK, operations: [{ op: 'format_text', slides: '1-4', match: { role: 'title' }, bold: true }] }));
+    assert.equal(all.stored, false);
+    assert.match(all.error, /^The person selected s1\/2, s2\/2 in Geschiedenis-van-AI\.pptx\. Outside it: #1 format_text s3\/2, s4\/3\./);
+    const own = /** @type {any} */ (await kit.edit(turn, { file: DECK, operations: [{ op: 'format_text', refs: ['s1/2', 's2/2'], bold: true }] }));
+    assert.equal(own.error, undefined, own.error);
+});
+
+test('a selected slide holds its shapes; another slide\'s shape is outside', async () => {
+    const { kit, turn } = await deck(['s2/bg']);
+    const inside = /** @type {any} */ (await kit.edit(turn, { file: DECK, operations: [{ op: 'format_text', refs: ['s2/6'], italic: true }] }));
+    assert.equal(inside.error, undefined, inside.error);
+    const outside = /** @type {any} */ (await kit.edit(turn, { file: DECK, operations: [{ op: 'format_text', refs: ['s2/6', 's1/3'], italic: true }] }));
+    assert.match(outside.error, /Outside it: #1 format_text s1\/3\./);
+});
+
+/** A quarter's bookings: header row 1, 40 rows, column F "Btw". */
+async function bookings() {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Q3');
+    ws.addRow(['Datum', 'Omschrijving', 'Klant', 'Bedrag', 'Tarief', 'Btw', 'Totaal']);
+    for (let i = 1; i <= 40; i += 1) ws.addRow([`2026-07-${String((i % 28) + 1).padStart(2, '0')}`, `Post ${i}`, 'Klant', 100 + i, 0.21, (100 + i) * 0.21, (100 + i) * 1.21]);
+    return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+test('replay: the header cell F1 selected, "deze kolom" → the block says it is the header of column F, and F2:F41 is inside', async () => {
+    const bytes = await bookings();
+    const { result } = /** @type {any} */ (await runOoxmlJobInProcess({ handler: 'xlsx.selection', buffer: bytes, args: { refs: ['Q3!F1'], file: 'Kwartaaloverzicht.xlsx v1' } }));
+    assert.ok(result.text.includes("'Q3'!F1 is the header of column F (F2:F41)."), result.text);
+    assert.deepEqual(result.columns, { 'Q3!F1': "'Q3'!F1:F41" });
+
+    const kit = officeKit();
+    const upload = kit.upload('Kwartaaloverzicht.xlsx', bytes);
+    const turn = kit.turn([{ role: 'user', attachments: [upload] }]);
+    turn.officeFiles.selection = () => ({ name: 'Kwartaaloverzicht.xlsx', version: 1, items: ['Q3!F1'], roles: { 'Q3!F1': 'cell' }, columns: result.columns });
+    const column = /** @type {any} */ (await kit.edit(turn, { operations: [{ op: 'format_range', range: 'F2:F41', numberFormat: '€ #,##0.00' }] }));
+    assert.equal(column.error, undefined, column.error);
+    const next = /** @type {any} */ (await kit.edit(turn, { operations: [{ op: 'format_range', range: 'G2:G41', bold: true }] }));
+    assert.match(next.error, /Outside it: #1 format_range 'Q3'!G2:G41\./);
+});
+
+test('replay: column D selected, "dit moet er mooier uitzien" → a restyle of the whole sheet is refused; outsideSelection says so first', async () => {
+    const kit = officeKit();
+    const upload = kit.upload('Kwartaaloverzicht.xlsx', await bookings());
+    const turn = kit.turn([{ role: 'user', attachments: [upload] }]);
+    turn.officeFiles.selection = () => ({ name: 'Kwartaaloverzicht.xlsx', version: 1, items: ['Q3!D:D'], roles: { 'Q3!D:D': 'columns' } });
+    const ops = [{ op: 'format_range', range: 'A1:G1', bold: true, fill: '#1F3864', color: '#FFFFFF' }, { op: 'format_range', range: 'D2:D41', numberFormat: '€ #,##0.00' }];
+    const whole = /** @type {any} */ (await kit.edit(turn, { operations: ops }));
+    assert.match(whole.error, /Outside it: #1 format_range 'Q3'!A1:G1\./);
+    const asked = /** @type {any} */ (await kit.edit(turn, { operations: ops, outsideSelection: true }));
+    assert.equal(Object.keys(asked)[0], 'note');
+    assert.match(asked.note, /^Changed outside the person's selection \(Q3!D:D in Kwartaaloverzicht\.xlsx: #1 format_range 'Q3'!A1:G1\): say so first/);
+});
+
+test('replay: a logo with "zet het als achtergrond" → replace_picture on the deck\'s picture is refused, set_background is named', async () => {
+    const { kit, turn } = await deck(null, 'ok dan gebruik ik dit logo. zet het als achtergrond op alle slides, mooi groot en niet te druk');
+    const replaced = /** @type {any} */ (await kit.edit(turn, { file: DECK, operations: [{ op: 'replace_picture', refs: ['s2/7'], image: 'logo.png' }] }));
+    assert.equal(replaced.stored, false);
+    assert.match(replaced.error, /For a background use set_background \{slides, image\}/);
+    const asked = await deck(null, 'vervang de foto op dia 2 door het logo');
+    const refusedOnlyForImage = /** @type {any} */ (await asked.kit.edit(asked.turn, { file: DECK, operations: [{ op: 'replace_picture', refs: ['s2/7'], image: 'logo.png' }] }));
+    assert.doesNotMatch(refusedOnlyForImage.error ?? '', /set_background/, 'asked for: only the missing picture stops it');
+    const selected = await deck(['s2/7'], 'deze');
+    const viaSelection = /** @type {any} */ (await selected.kit.edit(selected.turn, { file: DECK, operations: [{ op: 'replace_picture', refs: ['s2/7'], image: 'logo.png' }] }));
+    assert.doesNotMatch(viaSelection.error ?? '', /set_background/);
+});
+
+test('undo_file_change takes back this turn\'s version: its card is replaced by the version before, nothing older is touched', async () => {
+    const { kit, turn } = await deck(null);
+    const v2 = /** @type {any} */ (await kit.edit(turn, { file: DECK, operations: [{ op: 'format_text', refs: ['s1/2'], color: '#C00000' }] }));
+    const again = /** @type {any} */ (await kit.edit(turn, { file: DECK, operations: [{ op: 'format_text', refs: ['s2/2'], color: '#C00000' }] }));
+    assert.deepEqual([v2.version, again.version], [2, 2]);
+    /** @type {any[]} */
+    const cards = [];
+    addGeneratedFile(cards, again.file);
+    const out = /** @type {any} */ (executeUndoFileChange({ file: DECK }, turn, kit.storage));
+    assert.equal(out.undone, 'Version 2 of "Geschiedenis-van-AI.pptx" is taken back; the person sees version 1 of "Geschiedenis-van-AI.pptx" again. Say so in one line.');
+    assert.equal(out.file.officeOf.version, 1);
+    assert.equal(out.file.drops, again.file.url);
+    const replaced = addGeneratedFile(cards, out.file);
+    assert.equal(replaced, again.file, 'the stored answer keeps the version before');
+    assert.deepEqual(cards, [out.file]);
+    const inspect = /** @type {any} */ (await kit.inspect(turn, { file: DECK, view: 'overview' }));
+    assert.equal(inspect.file.version, 1);
+    const nothing = /** @type {any} */ (executeUndoFileChange({ file: DECK }, turn, kit.storage));
+    assert.match(nothing.error, /This turn made no new version/);
+    const later = /** @type {any} */ (await kit.edit(turn, { file: DECK, operations: [{ op: 'format_text', refs: ['s1/2'], color: '#00C000' }] }));
+    assert.equal(later.version, 2, 'the next edit takes the dropped number again');
+});

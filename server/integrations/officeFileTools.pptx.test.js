@@ -71,6 +71,7 @@ test('AT-3 through the tool: the generated image ref becomes the background of e
 
 test('an image that cannot be resolved, or too many pictures, is refused before anything is stored', async () => {
     const { kit, turn } = await kitWithImages();
+    turn.officeFiles.message = () => 'Replace the picture on slide 2';
     const missing = /** @type {any} */ (await kit.edit(turn, { file: FILE, operations: [{ op: 'replace_picture', refs: ['s2/7'], image: 'asset:img_other01' }] }));
     assert.deepEqual(missing, { error: 'Operation 1: This image is unavailable.', stored: false });
     process.env.OFFICE_EDIT_MAX_IMAGES = '1';

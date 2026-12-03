@@ -5,7 +5,7 @@
  *
  *   - the stored version differs from the original only in the declared parts; the original
  *     stays as it was; the card carries the version and what it was made from
- *   - a second edit makes version 3 from version 2 (in the same turn, and in the next one)
+ *   - a second edit in the same turn stays in version 2 (one request, one version); the next turn's makes version 3
  *   - a refusal stores nothing; another person's key is never read; an incognito chat stores nothing
  *   - names from the metadata appear only in the metadata view
  *   - a signed file needs the acknowledgement, and the signature goes once
@@ -57,21 +57,26 @@ test('inspect, then edit: version 2 changes only the paragraph, the original sta
     assert.deepEqual(kit.files.get(upload.storageKey), original, 'the original is untouched');
 });
 
-test('a second edit makes version 3 from version 2, in the same turn and in the next one', async () => {
-    const { kit, turn } = chatWith(await F.richDocx());
+test('a second edit in the same turn stays version 2 (made from version 1); the next turn makes version 3', async () => {
+    const original = await F.richDocx();
+    const { kit, upload, turn } = chatWith(original);
     const first = /** @type {any} */ (await kit.edit(turn, { file: FILE, operations: [{ op: 'replace_text', find: 'Closing paragraph', replace: 'Closing text' }] }));
     const second = /** @type {any} */ (await kit.edit(turn, { file: FILE, operations: [{ op: 'replace_text', find: 'Closing text', replace: 'Final text' }] }));
-    assert.equal(second.file.officeOf.version, 3);
-    assert.deepEqual(second.file.officeOf.derivedFrom, { name: 'report.docx', version: 2 });
+    assert.equal(second.file.officeOf.version, 2);
+    assert.deepEqual(second.file.officeOf.derivedFrom, { name: 'report.docx', version: 1 });
+    assert.equal(second.madeFrom, 'report.docx v1');
+    assert.equal(second.sameVersion, 'Version 2 holds all 2 edits of this turn: describe them together, once.');
+    assert.ok(second.file.officeOf.lastChange.includes(';'), 'the files list keeps both edits');
     assertPackageDiff(kit.bytesOf(first.file), kit.bytesOf(second.file), { touched: ['word/document.xml'] });
     assert.equal(turn.cards.length, 1, 'within one turn the newest version takes the earlier card\'s place');
+    assert.deepEqual(kit.files.get(upload.storageKey), original, 'the upload is untouched');
 
     const next = kit.nextTurn(turn);
     const look = /** @type {any} */ (await kit.inspect(next, { file: FILE, view: 'outline' }));
-    assert.equal(look.file.version, 3, 'a name finds its latest version');
+    assert.equal(look.file.version, 2, 'a name finds its latest version');
     assert.ok(paragraphId(look, 'Final text'));
     const third = /** @type {any} */ (await kit.edit(next, { file: FILE, operations: [{ op: 'replace_text', find: 'Final text', replace: 'Last text' }] }));
-    assert.equal(third.file.officeOf.version, 4);
+    assert.equal(third.file.officeOf.version, 3);
     const v1 = /** @type {any} */ (await kit.inspect(next, { file: { name: 'report.docx', version: 1 }, view: 'outline' }));
     assert.ok(paragraphId(v1, 'Closing paragraph'), 'version 1 is still the upload');
 });
@@ -83,7 +88,7 @@ test('two edits at the same time on one file run one after the other', async () 
         kit.edit(turn, { file: FILE, operations: [{ op: 'replace_text', find: 'Introduction', replace: 'Opening' }] }),
     ]));
     assert.equal(a.file.officeOf.version, 2);
-    assert.equal(b.file.officeOf.version, 3);
+    assert.equal(b.file.officeOf.version, 2, 'one turn, one version');
     const text = partText(kit.bytesOf(b.file), 'word/document.xml');
     assert.ok(text.includes('>One<') && text.includes('Opening'), 'the second edit was made on the first one\'s version');
 });
@@ -159,7 +164,10 @@ test('the version cap and the operation cap hold', async () => {
     assert.match(tooMany.error, /at most 2 operations/);
     const first = /** @type {any} */ (await kit.edit(turn, { file: FILE, operations: [{ op: 'replace_text', find: 'Introduction', replace: 'Start' }] }));
     assert.equal(first.file.officeOf.version, 2);
-    const second = /** @type {any} */ (await kit.edit(turn, { file: FILE, operations: [{ op: 'replace_text', find: 'Start', replace: 'Begin' }] }));
+    const sameTurn = /** @type {any} */ (await kit.edit(turn, { file: FILE, operations: [{ op: 'replace_text', find: 'Start', replace: 'Begin' }] }));
+    assert.equal(sameTurn.version, 2, 'a later edit in the same turn makes no new version, so the cap does not stop it');
+    const next = kit.nextTurn(turn);
+    const second = /** @type {any} */ (await kit.edit(next, { file: FILE, operations: [{ op: 'replace_text', find: 'Begin', replace: 'Go' }] }));
     assert.match(second.error, /already has 1 changed versions/);
 });
 

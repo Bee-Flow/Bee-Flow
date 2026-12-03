@@ -19,3 +19,13 @@ test('a fresh Flow conversation starts its steps; Auto picking Flow mid-conversa
     assert.equal(shouldBootstrapSessionSkills({ ...base, sessionSkills: 2 }), false, 'already has steps');
     assert.equal(shouldBootstrapSessionSkills({ ...base, isStandardTier: false }), false);
 });
+
+test('Auto never starts the steps for a turn that works on a file, also on the first message (G5)', () => {
+    const { turnWorksOnFile } = require('./sessionBootstrapRule.mts');
+    const first = { ...base, worksOnFile: turnWorksOnFile({ attachments: [{ name: 'Geschiedenis-van-AI.pptx' }] }) };
+    assert.equal(shouldBootstrapSessionSkills(first), false, 'a first message with a deck');
+    assert.equal(shouldBootstrapSessionSkills({ ...base, worksOnFile: turnWorksOnFile({ fileSelection: { name: 'a.xlsx', items: ['A1'] } }) }), false);
+    assert.equal(shouldBootstrapSessionSkills({ ...base, worksOnFile: turnWorksOnFile({ hasOfficeFile: true }) }), false);
+    assert.equal(shouldBootstrapSessionSkills({ ...base, worksOnFile: turnWorksOnFile({}) }), true, 'a first message without files still starts them');
+    assert.equal(shouldBootstrapSessionSkills({ ...base, autoSelected: false, worksOnFile: true }), true, 'chosen by the person');
+});
