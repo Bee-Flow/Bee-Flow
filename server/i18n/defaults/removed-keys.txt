@@ -3918,3 +3918,9 @@ apps.footnote
 documents_editor.bee.designed_intro
 learn.chat-voice-and-dictation.voice.title
 learn.chat-voice-and-dictation.voice.body
+
+# The chat's Files overview (chat_sources) replaced the old Sources drawer and menu texts.
+chat_state.source_open
+chat_state.source_pages
+chat_state.sources_show_all
+chat_state.sources_empty
