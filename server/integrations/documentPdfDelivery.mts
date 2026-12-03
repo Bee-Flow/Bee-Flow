@@ -160,8 +160,11 @@ function limitReached(used: number, doc: PdfDocument, ctx: PdfDeliveryCtx, langu
     };
 }
 
+/** One render and what goes with it: the document, the turn, the deps, the renders left and the person's language. */
+interface Turn { doc: PdfDocument; ctx: PdfDeliveryCtx; deps: PdfDeliveryDeps; left: number; language: string }
+
 /** This render is worse than the PDF the person has: that one stays, the document goes back to its revision. */
-async function keepDelivered(before: ChatFile, made: Made, regression: Regression, doc: PdfDocument, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps, more: { left: number; language: string }): Promise<Result> {
+async function keepDelivered(before: ChatFile, made: Made, regression: Regression, { doc, ctx, deps, left, language }: Turn): Promise<Result> {
     const versionId = before.built?.versionId;
     const restored = versionId && deps.restore ? await deps.restore(doc, versionId, ctx.userId).catch(() => false) : false;
     const madeNow = (ctx.officeFiles?.versions ?? []).includes(before);
@@ -170,12 +173,35 @@ async function keepDelivered(before: ChatFile, made: Made, regression: Regressio
         success: true, delivered: false, kept, regression: regression.facts, documentRestored: restored,
         ...(made.warnings.length ? { layoutWarnings: made.warnings } : {}),
         ...(madeNow ? {} : { file: cardAgain(before, doc, deps.storage) }),
-        message: keptMessage({ ...kept, regression: regression.facts, restored, left: more.left, language: more.language }),
+        message: keptMessage({ ...kept, regression: regression.facts, restored, left, language }),
     };
 }
 
 /** How many things the check against the original and the layout check ask to put right. */
 const problemsOf = (made: Made): number => made.warnings.length + (made.check && !made.check.ok ? 1 : 0);
+
+/** Store the PDF as the next version of its name, its card in the turn, and the result the model reads. */
+async function deliver(made: Made, turn: Turn, more: { args: { fileName?: unknown }; builtVersion?: string; recognised: boolean; regression: Regression | null }): Promise<Result> {
+    const { doc, ctx, deps, left, language } = turn;
+    const name = nameOf(doc, made.basedOn, more.args, language, deps);
+    const storageKey = deps.storage.buildKey(ctx.userId, 'documents', `${deps.stamp()}_${name}`);
+    await deps.storage.uploadFile(storageKey, made.buffer, PDF_MIME);
+    const version = versionFor(ctx, name);
+    const known = filesOfTurn(ctx.chatFiles, ctx.officeFiles, ctx.userId);
+    const file = cardOf(made, doc, { name, storageKey, url: deps.storage.buildProxyUrl(storageKey), version, ...(more.builtVersion ? { builtVersion: more.builtVersion } : {}) });
+    rememberVersion(ctx.officeFiles, file, known, ctx.userId);
+    const source = more.recognised && made.basedOn ? { basedOn: `based on ${made.basedOn.name} (recognised from its content)` } : {};
+    return {
+        success: true,
+        pdf: { name, pages: made.pages, size: made.buffer.length, version },
+        ...source,
+        ...modelFactsOf(made),
+        ...(made.warnings.length ? { layoutWarnings: made.warnings } : {}),
+        ...(more.regression?.facts.length ? { sinceDelivered: more.regression.facts } : {}),
+        file,
+        message: deliveredMessage({ name, pages: made.pages, problems: problemsOf(made), left, canLook: ctx.officeFiles?.pagesViewable?.() !== false, language }),
+    };
+}
 
 /** Hand a designed document (or a page) over as a PDF card. Never throws. */
 export async function deliverDocumentPdf(given: PdfDocument, args: { fileName?: unknown }, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps = defaultPdfDeliveryDeps()): Promise<Result> {
@@ -188,26 +214,9 @@ export async function deliverDocumentPdf(given: PdfDocument, args: { fileName?: 
     if ('used' in taken) return limitReached(taken.used, doc, ctx, language);
     const made = await renderAndCheck(doc, ctx, deps);
     if ('error' in made) return made;
+    const turn: Turn = { doc, ctx, deps, left: taken.left, language };
     const delivered = deliveredOf(ctx, doc.id);
     const regression = delivered?.quality ? regressionOf(delivered.quality, made.quality) : null;
-    if (delivered && regression?.worse) return keepDelivered(delivered, made, regression, doc, ctx, deps, { left: taken.left, language });
-
-    const name = nameOf(doc, made.basedOn, args, language, deps);
-    const storageKey = deps.storage.buildKey(ctx.userId, 'documents', `${deps.stamp()}_${name}`);
-    await deps.storage.uploadFile(storageKey, made.buffer, PDF_MIME);
-    const version = versionFor(ctx, name);
-    const known = filesOfTurn(ctx.chatFiles, ctx.officeFiles, ctx.userId);
-    const file = cardOf(made, doc, { name, storageKey, url: deps.storage.buildProxyUrl(storageKey), version, ...(builtVersion ? { builtVersion } : {}) });
-    rememberVersion(ctx.officeFiles, file, known, ctx.userId);
-    const source = recognised && made.basedOn ? { basedOn: `based on ${made.basedOn.name} (recognised from its content)` } : {};
-    return {
-        success: true,
-        pdf: { name, pages: made.pages, size: made.buffer.length, version },
-        ...source,
-        ...modelFactsOf(made),
-        ...(made.warnings.length ? { layoutWarnings: made.warnings } : {}),
-        ...(regression?.facts.length ? { sinceDelivered: regression.facts } : {}),
-        file,
-        message: deliveredMessage({ name, pages: made.pages, problems: problemsOf(made), left: taken.left, canLook: ctx.officeFiles?.pagesViewable?.() !== false, language }),
-    };
+    if (delivered && regression?.worse) return keepDelivered(delivered, made, regression, turn);
+    return deliver(made, turn, { args, builtVersion, recognised, regression });
 }
