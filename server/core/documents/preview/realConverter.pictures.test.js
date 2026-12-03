@@ -10,7 +10,10 @@
  *      from the converter PDF's own text layer);
  *   3. right after an office_edit, view_file_pages on the new version waits for the converter (the edit only
  *      started the conversion) and returns its picture with the `seen` line;
- *   4. document_download pdf of a two-page quote: the real Chromium render, the real layout lint and
+ *   4. the same on a deck through a tool round as the chat runs it: the picture goes inside the result of the
+ *      view_file_pages call, after its label with the version, and the Claude adapter sends it in that call's
+ *      tool_result (OFFICE_TEST_DECK=<a .pptx> takes that deck instead of the generated one);
+ *   5. document_download pdf of a two-page quote: the real Chromium render, the real layout lint and
  *      the fact check against the original's text; what the model reads of it.
  *
  * Run: cd server && OFFICE_TEST_SOFFICE=/path/to/soffice OFFICE_TEST_CHROMIUM=/path/to/chrome-headless-shell \
@@ -23,6 +26,9 @@ const { runPagePicturesJob } = require('../pagePictures/job.mts');
 const { VALUE_FILL, VALUE_INK } = require('../pagePictures/render.mts');
 const { executeViewFilePages } = require('../../tools/viewFilePagesTool.mts');
 const { modelCopyOf } = require('../../../usecases/ai/directChat/toolModelCopy.mts');
+const { createPictureTray, trayed, placeRoundPictures } = require('../../../usecases/ai/directChat/roundPictures.mts');
+const ClaudeProvider = require('../../providers/claude');
+const { layoutDeck } = require('../../../testUtils/ooxmlPptxFixtures');
 const { skip, startConverter, harness, textLayer } = require('./realConverter.testkit');
 
 const chromium = process.env.OFFICE_TEST_CHROMIUM || '';
@@ -58,6 +64,15 @@ function coverShare(img, r) {
         for (let x = Math.ceil(r.x0); x < Math.floor(r.x1); x += 1) { all += 1; if (isCover(img.at(x, y))) cover += 1; }
     }
     return { all, share: all ? cover / all : 0 };
+}
+
+/** The page-picture dependencies over the harness's storage and converter, the Privacy Shield off. */
+function shieldOffDeps(h) {
+    return {
+        storage: h.kit.storage, renderer: h.renderer, limits: LIMITS,
+        runJob: (hd, b, a) => runPagePicturesJob(hd, b, a, { timeoutMs: 0 }),
+        maskDeps: async () => { throw new Error('the shield is off in this test'); },
+    };
 }
 
 /** view_file_pages over one file, the shield on with the stub detector; the pictures and the trust rows it sent. */
@@ -141,11 +156,7 @@ test('view_file_pages right after an office_edit waits for the new version\'s co
     assert.equal(edited.error, undefined, edited.error);
     assert.equal(edited.version, 2);
     const pictures = [];
-    const deps = {
-        storage: h.kit.storage, renderer: h.renderer, limits: LIMITS,
-        runJob: (hd, b, a) => runPagePicturesJob(hd, b, a, { timeoutMs: 0 }),
-        maskDeps: async () => { throw new Error('the shield is off in this test'); },
-    };
+    const deps = shieldOffDeps(h);
     const ctx = { ...turn, orgShield: null, onViewImage: (part, n) => pictures.push({ part, name: n }), send: () => {} };
     // The converter has not drawn version 2 yet: the edit only started it (warmPreview), so the call must wait.
     const first = await h.renderer.renderOfficeToPdf({ bytes: h.kit.bytesOf(edited.file), format: 'docx', ownerPrefix: `users/${h.kit.userId}/` });
@@ -156,6 +167,40 @@ test('view_file_pages right after an office_edit waits for the new version\'s co
     assert.equal(out.error, undefined, out.error);
     assert.match(out.seen, /^You are looking at page 1 of "Brief\.docx" \(version 2, \d+ pages?\)/);
     assert.equal(pictures.length, 1, 'the picture reaches the turn');
+});
+
+test('after an office_edit on a deck, view_file_pages puts its picture inside its own tool result, labelled with the version', { skip, timeout: 300_000 }, async (t) => {
+    const started = await startConverter(t);
+    const h = await harness(t, started.client);
+    const given = process.env.OFFICE_TEST_DECK || '';
+    const name = given ? require('node:path').basename(given) : 'Deck.pptx';
+    const bytes = given ? await require('node:fs/promises').readFile(given) : await layoutDeck();
+    const turn = { ...h.kit.turn([{ role: 'user', attachments: [h.kit.upload(name, bytes)] }]), conversationId: 'conv-deck' };
+    const edited = await h.kit.edit(turn, { file: { name }, operations: [{ op: 'format_text', slides: '1', match: { role: 'title' }, bold: true }] });
+    assert.equal(edited.error, undefined, edited.error);
+    assert.equal(edited.version, 2);
+
+    const messages = [
+        { role: 'user', content: 'Maak de titel vet en kijk of het goed staat' },
+        { role: 'assistant', content: null, tool_calls: [{ id: 'look', type: 'function', function: { name: 'view_file_pages', arguments: '{"pages":"1"}' } }] },
+    ];
+    const tray = createPictureTray();
+    const elsewhere = [];
+    const ctx = trayed({ ...turn, orgShield: null, onViewImage: (part, label) => elsewhere.push(label), send: () => {} }, tray, 'look');
+    const out = await executeViewFilePages({ file: { name }, pages: '1' }, ctx, shieldOffDeps(h));
+    assert.equal(out.error, undefined, out.error);
+    messages.push({ role: 'tool', tool_call_id: 'look', content: JSON.stringify(modelCopyOf(out)) });
+    const placed = placeRoundPictures(messages, tray, { inResult: true, results: [{ _toolName: 'view_file_pages', _toolResult: out }] });
+    t.diagnostic(`deck ${name}: seen ${out.seen}`);
+    assert.equal(placed, 1);
+    assert.deepEqual(elsewhere, [], 'no picture on the person\'s message');
+    const content = /** @type {any[]} */ (messages[2].content);
+    assert.equal(content[1].text, `[view_file_pages: ${name} page 1 (version 2)]`);
+    assert.match(String(content[2].image_url.url), /^data:image\/(png|jpeg|webp);base64,/);
+    const sent = new ClaudeProvider().normalizeMessages(messages);
+    const result = sent.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).find((b) => b.type === 'tool_result');
+    assert.equal(result.tool_use_id, 'look');
+    assert.deepEqual(result.content.map((c) => c.type), ['text', 'text', 'image'], 'the picture travels in the tool_result of its own call');
 });
 
 const QUOTE_CSS = '@page { size: A4; margin: 18mm 16mm; } body { font: 10.5pt/1.45 Arial, sans-serif; color: #1F2937; } h1 { font-size: 20pt; color: #1D3A8A; } table { width: 100%; border-collapse: collapse; } td, th { border-bottom: 1px solid #E5E7EB; padding: 4px 6px; text-align: left; } td.n { text-align: right; } .totals td { font-weight: bold; }';
