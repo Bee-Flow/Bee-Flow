@@ -1,4 +1,4 @@
-// Where the list is, above it, as any file app shows it: "Documents › Customers › 2026" inside a folder, "Documents ›
+// Where the list is, above it, the way file apps show it: "Documents › Customers › 2026" inside a folder, "Documents ›
 // Archive" in the archive, "Documents › Not in a folder". Every step but the last goes back up; on a phone, where the
 // places are a menu, this is the only line that says where you are.
 import { ChevronRight } from 'lucide-react';
