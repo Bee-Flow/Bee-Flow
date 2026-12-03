@@ -3,7 +3,11 @@ import { isRenderCancelled } from './pdfEngine';
 import type { PdfDocHandle, PdfPageHandle, RenderJob } from './pdfTypes';
 
 const ROOT_MARGIN = '800px 0px';
-const TEXT_LAYER = 'absolute inset-0 overflow-hidden leading-none [&_span]:absolute [&_span]:origin-top-left [&_span]:cursor-text [&_span]:whitespace-pre [&_span]:text-transparent [&_br]:hidden';
+// The spans are sized as pdf.js's own stylesheet sizes them (its variables, set by TextLayer per span and by
+// pdfEngine.renderText on the layer): the font height times the page's scale, stretched to the drawn text's width.
+const SPAN_SIZE = '[&_span]:text-[length:calc(var(--total-scale-factor,1)*var(--min-font-size,1)*var(--font-height,0px))] '
+    + '[&_span]:[transform:rotate(var(--rotate,0deg))_scaleX(var(--scale-x,1))_scale(calc(1/var(--min-font-size,1)))]';
+const TEXT_LAYER = `absolute inset-0 overflow-hidden leading-none [&_span]:absolute [&_span]:origin-top-left [&_span]:cursor-text [&_span]:whitespace-pre [&_span]:text-transparent [&_br]:hidden ${SPAN_SIZE}`;
 
 interface ViewerPageProps {
     doc: PdfDocHandle;
