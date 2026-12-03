@@ -19,7 +19,7 @@ export interface VersionPopoverProps extends Omit<VersionTimelineProps, 'standal
 }
 
 /** The neutral "5 versions" look: a thin border, the normal text colour, no fill (here without its touch height). */
-export const VERSION_BADGE_LOOK = cx(
+const VERSION_BADGE_LOOK = cx(
     'inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--ui-border-strong)] px-2 leading-5 text-[var(--ui-text)] hover:bg-[var(--ui-bg-subtle)]',
     TEXT_XS, FOCUS_RING,
 );

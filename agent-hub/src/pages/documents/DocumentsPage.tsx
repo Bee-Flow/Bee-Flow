@@ -1,8 +1,9 @@
 // Studio → Documents: the library. The Documents tab is the overview (overview/DocumentsOverview): every
 // document in one list with type chips, places (mine, shared with me, in projects, folders, the archive), period,
 // sort, search, list or grid, and a "New" menu (upload a file, from a template, start empty). The Templates tab
-// keeps its own toolbar, cards and filing bar. Opening one shows the editor for its kind (DocumentEditor), or, for
-// a notebook, the notebook workspace (pages/documents/notebook/detail).
+// (templates/TemplatesByOutput) has the same toolbar and look; a document made there shows in Documents. Opening one
+// shows the editor for its kind (DocumentEditor), or, for a notebook, the notebook workspace
+// (pages/documents/notebook/detail).
 
 import type React from 'react';
 import { Suspense, useEffect, useRef, useState } from 'react';
@@ -13,7 +14,7 @@ import { projectRoutePath } from '../../utils/projectRoutes';
 import { projectErrorText } from '../../components/projects/workspace/projectErrorText';
 import DocumentEditor from './DocumentEditor';
 import HouseStylePanel from './HouseStylePanel';
-import { type Folder, type LibraryRow, type Starter } from './documentQueries';
+import { type Folder, type LibraryRow } from './documentQueries';
 import toast from '@/components/shared/Toast';
 import FileRowDialog from './library/FileRowDialog';
 import LibraryHeader from './library/LibraryHeader';
@@ -23,19 +24,21 @@ import { useListProps } from './library/useListProps';
 import useDocumentDialogs from './library/useDocumentDialogs';
 import useTemplateFile from './library/useTemplateFile';
 import { TEMPLATE_FILE_ACCEPT } from '@/api/templateFileApi';
-import { BulkBar, LibraryToolbar, useLibraryLayout } from './library/LibraryControls';
+import { BulkBar, type LibraryLayout } from './library/LibraryControls';
 import type { LibraryListProps } from './library/LibraryList';
 import TemplatesByOutput, { openNewTemplate } from './templates/TemplatesByOutput';
+import TextBlocksView from './library/TextBlocksView';
 import EncryptionUnlock, { isKeyUnavailable } from './library/EncryptionUnlock';
 import StarterGallery, { type NewChoice } from './library/StarterGallery';
 import { addCategories } from './library/categoryFiling';
 import { useTemplateCopy } from './library/useTemplateCopy';
 import { useMyTemplatesQuery } from '@/api/queries/projectPickers';
 import LibraryPager from './library/LibraryPager';
-import { PAGE_SIZE, isNotebookRow, kindOfTab, tabOfKind, type useLibraryFilters, type LibraryKind, type LibraryTab, type NewDocumentInput } from './library/useLibrary';
+import { PAGE_SIZE, isNotebookRow, kindOfTab, tabOfKind, type LibraryKind, type LibraryTab, type NewDocumentInput } from './library/useLibrary';
 import { notebookIdOf, notebookRef } from './notebookRef';
 import type { FilingResult } from './library/useLibrary';
 import DocumentsTab from './overview/DocumentsTab';
+import { showNextInOverview } from './overview/showNext';
 import NewMenu, { type NewAction } from './overview/NewMenu';
 import { useStartNewFile } from './overview/newFile';
 import { useLibraryAbilities } from './overview/useOverviewData';
@@ -112,21 +115,6 @@ function FilingBar({ p, rows, onArchive }: { p: LibraryPageState; rows: LibraryR
             onArchive={() => { void onArchive(selectedRows).then(() => p.setSelection([])); }}
             onMove={(folderId) => file({ folderId }, 'move')} onAddCategories={addTo} onClearCategories={() => file({ categories: [] }, 'categorise')} />
     );
-}
-
-/**
- * What the built-in templates are narrowed to: the filter field's text (the built-ins are no rows of
- * the server's list, so they are matched here), or null under any other filter, which they never meet.
- */
-function builtInQuery(f: ReturnType<typeof useLibraryFilters>): string | null {
-    if (f.category.trim() || f.visibility || f.format || f.folderId !== undefined) return null;
-    return f.query.trim();
-}
-
-/** A built-in template from the Templates view: a document to fill in, filed where the person is. */
-function startFromBuiltIn(p: LibraryPageState, starter: Starter, select: (id: string) => void) {
-    p.actions.create.mutateAsync({ name: starter.name, starterId: starter.id, kind: 'document', locale: p.locale, folderId: p.f.folderId || undefined })
-        .then((doc) => select(doc.id), p.fail);
 }
 
 function OpeningNotebook() {
@@ -211,7 +199,7 @@ export default function DocumentsPage({ mode = 'workspace', initialDocumentId = 
 
     return (
         <LibraryView p={p} abilities={{ notebooks, spreadsheets }} onOpen={open} onOpenId={select} onGallery={openGallery} onChoose={made.choose} busy={made.busy}
-            onExport={(row) => { void exportRow(row); }} onUseStarter={(starter) => startFromBuiltIn(p, starter, select)}
+            onExport={(row) => { void exportRow(row); }}
             onHouseStyle={mode === 'studio' ? () => setShowHouseStyle(true) : undefined} onImport={pickTemplateFile} importing={importing}>
             <input ref={importInputRef} type="file" accept={TEMPLATE_FILE_ACCEPT} className="hidden" data-testid="documents-import-input"
                 onChange={(e) => { void importFile(e.target.files?.[0]); }} />
@@ -235,33 +223,29 @@ interface LibraryViewProps {
     onChoose: (choice: NewChoice) => void;
     busy: boolean;
     onExport: (row: LibraryRow) => void;
-    onUseStarter: (starter: Starter) => void;
     onHouseStyle?: () => void;
     onImport: () => void;
     importing: boolean;
     children: React.ReactNode;
 }
 
-/** The Templates tab: its toolbar, the filing bar, the templates grouped by what they make (TemplatesByOutput) and the pager. */
-function TemplatesTab({ p, listProps, documents, onUseStarter }: { p: LibraryPageState; listProps: LibraryListProps; documents: ReturnType<typeof useDocumentDialogs>; onUseStarter: (starter: Starter) => void }) {
-    const { f, actions } = p;
-    const [layout, setLayout] = useLibraryLayout();
-    const folders = p.folders.data || [];
-    const categories = p.list.data?.categories ?? [...new Set(listProps.rows.flatMap((r) => r.categories || []))].sort((a, b) => a.localeCompare(b));
+/** The Templates tab: the templates or the text blocks (TemplatesByOutput), the filing bar and the pager. */
+function TemplatesTab({ p, listProps, documents, onMade }: { p: LibraryPageState; listProps: LibraryListProps; documents: ReturnType<typeof useDocumentDialogs>; onMade: (row: LibraryRow) => void }) {
+    const { f } = p;
+    const textBlocks = (layout: LibraryLayout) => <TextBlocksView list={listProps} layout={layout} />;
     return (
         <>
-            <LibraryToolbar f={f} tab="templates" notebooks={p.notebooks} spreadsheets={p.spreadsheets} categories={categories} folders={f.kind === 'template' ? folders : undefined}
-                layout={f.kind === 'template' ? undefined : layout} onLayout={setLayout} />
             <FilingBar p={p} rows={listProps.rows} onArchive={documents.archiveAll} />
-            <TemplatesByOutput part={f.kind === 'section' ? 'section' : 'template'} list={listProps}
-                locale={p.locale} busy={actions.create.isPending} onUseStarter={onUseStarter} builtInQuery={builtInQuery(f)} layout={layout} />
+            <TemplatesByOutput kind={f.kind === 'section' ? 'section' : 'template'} onKind={(kind) => { f.setCategory(''); f.setPlace({ kind, folderId: undefined }); }}
+                list={listProps} locale={p.locale} query={f.query} onQuery={f.setQuery} sort={f.sort === 'name' ? 'name' : 'updated'} onSort={f.setSort}
+                textBlocks={textBlocks} onMade={onMade} />
             <LibraryPager offset={f.offset} limit={PAGE_SIZE} total={p.list.data?.total} onOffset={f.setOffset} testId="documents-pager" />
         </>
     );
 }
 
 /** The library itself: header, tabs, then the Documents overview or the templates. */
-function LibraryView({ p, abilities, onOpen, onOpenId, onGallery, onChoose, busy, onExport, onUseStarter, onHouseStyle, onImport, importing, children }: LibraryViewProps) {
+function LibraryView({ p, abilities, onOpen, onOpenId, onGallery, onChoose, busy, onExport, onHouseStyle, onImport, importing, children }: LibraryViewProps) {
     const { t, f, actions } = p;
     const [fileRow, setFileRow] = useState<LibraryRow | null>(null);
     const overview = useOverviewFilters();
@@ -297,7 +281,7 @@ function LibraryView({ p, abilities, onOpen, onOpenId, onGallery, onChoose, busy
                             spreadsheets={abilities.spreadsheets} onOpenRow={onOpen} onOpenId={onOpenId} onFile={setFileRow} onExport={onExport}
                             onTemplate={() => onGallery('templates')} uploadRef={uploadRef}
                             filing={(rows) => <FilingBar p={p} rows={rows} onArchive={documents.archiveAll} />} />
-                    ) : <TemplatesTab p={p} listProps={listProps} documents={documents} onUseStarter={onUseStarter} />}
+                    ) : <TemplatesTab p={p} listProps={listProps} documents={documents} onMade={(row) => { showNextInOverview(row); onTab('documents'); }} />}
                 </div>
             </div>
             {documents.dialogs}

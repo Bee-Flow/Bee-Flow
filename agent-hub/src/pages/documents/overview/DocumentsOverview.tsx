@@ -33,6 +33,7 @@ import { useLocations, type Locations } from './useLocations';
 import { useSteadyOrder } from './useSteadyOrder';
 import { usePanelKeys } from './usePanelKeys';
 import { useViewerAddress } from './useViewerAddress';
+import { useShowNext } from './showNext';
 import type { OverviewFilters } from './useOverviewFilters';
 
 export interface DocumentsOverviewProps {
@@ -290,7 +291,8 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
     const wide = useViewport().isDesktop;
     const scope = { place: where.place, folderId: where.folderId, archived: where.archived, category: f.category };
     const library = useOverviewLibrary(scope, f.family, f.search, f.sort);
-    const viewer = useFileViewer();
+    // A document another tab handed over (one just made from a template) shows on the right at once.
+    const viewer = useShowNext(useFileViewer());
     const chat = useChatOverview(where, f, library.rows, viewer, useKeptActs(props.rowActs));
     const files = useLibraryFileActs(viewer, props.onOpenDocument);
     const textCopies = useMemo(() => textCopiesOf(library.rows), [library.rows]);
@@ -313,7 +315,7 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
     }
     return (
         <div className="flex min-w-0 flex-col gap-3" data-testid="documents-overview">
-            {!bare && <OverviewToolbar f={f} places={placeMenuItems(placesProps, t)} />}
+            {!bare && <OverviewToolbar f={f} places={placeMenuItems(placesProps, t)} headingsSort />}
             {!bare && <TypeChips f={f} families={FAMILIES.filter((x) => x !== 'notebook' || library.notebooks)} />}
             <div className={cx('grid min-w-0 gap-6', column && 'lg:grid-cols-[200px_minmax(0,1fr)]')}>
                 {/* The places stay in sight while the list or the grid scrolls. */}

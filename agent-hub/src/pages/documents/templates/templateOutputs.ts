@@ -1,21 +1,32 @@
-// Templates sorted by what they make: a PDF (the designed templates of the library and the built-in quote, invoice,
-// letter, …), a Word file (the person's Word templates, a .docx with {{fields}}) or a PowerPoint (deck templates of
-// the library and the built-in decks). Pure, so the grouping is tested without a page.
+// The templates of the Templates tab: what each makes (a PDF: the designed templates of the library and the built-in
+// quote, invoice, letter, …; a Word file: the person's Word templates, a .docx with {{fields}}; a PowerPoint: deck
+// templates of the library and the built-in decks), how the search and an output chip narrow them, the counts on the
+// chips, their order (the built-ins last, in a section of their own) and what a built-in one asks for. Pure, so it is
+// tested without a page.
 
 import type { WordTemplate } from '@/api/queries/wordTemplates';
 import type { LibraryRow, Starter } from '../documentQueries';
+import type { Family } from '../overview/families';
 
 export type TemplateOutput = 'pdf' | 'word' | 'pptx';
 export const OUTPUTS: readonly TemplateOutput[] = ['pdf', 'word', 'pptx'];
 
-/** A library template row; the list answer carries its description too. */
-export type TemplateRow = LibraryRow & { description?: string };
+/** The family of the Documents tab a template's output belongs to: its chip's glyph and name. */
+export const FAMILY_OF_OUTPUT: Record<TemplateOutput, Family> = { pdf: 'pdf', word: 'word', pptx: 'powerpoint' };
 
-/** One template of any kind, as a row of the Templates tab shows it. */
+/** How the tab orders its templates: by when they changed (newest first) or by name. */
+export type TemplateSort = 'updated' | 'name';
+
+/** A library template row; the list answer carries its description too. */
+type TemplateRow = LibraryRow & { description?: string };
+
+interface ItemBase { id: string; name: string; updatedAt?: string | null }
+
+/** One template of any kind, as a row or card of the Templates tab shows it. */
 export type TemplateItem =
-    | { source: 'library'; id: string; name: string; output: TemplateOutput; row: TemplateRow }
-    | { source: 'builtin'; id: string; name: string; output: TemplateOutput; starter: Starter }
-    | { source: 'word'; id: string; name: string; output: 'word'; template: WordTemplate };
+    | ItemBase & { source: 'library'; output: TemplateOutput; row: TemplateRow }
+    | ItemBase & { source: 'builtin'; output: TemplateOutput; starter: Starter }
+    | ItemBase & { source: 'word'; output: 'word'; template: WordTemplate };
 
 /** What a designed template or a built-in makes when it is used: a deck makes a PowerPoint, everything else a PDF. */
 export const outputOfDocType = (docType: string | undefined): TemplateOutput => (docType === 'presentation' ? 'pptx' : 'pdf');
@@ -35,8 +46,10 @@ const matchesQuery = (query: string, ...texts: Array<string | undefined>): boole
 export function templateItems({ rows, starters, word }: TemplateSources): TemplateItem[] {
     return [
         ...rows.filter((r) => r.kind !== 'section' && r.docType !== 'spreadsheet' && r.docType !== 'notebook')
-            .map((row): TemplateItem => ({ source: 'library', id: row.id, name: row.name, output: outputOfDocType(row.docType), row })),
-        ...word.map((template): TemplateItem => ({ source: 'word', id: `word:${template.id}`, name: template.name || template.fileName || '', output: 'word', template })),
+            .map((row): TemplateItem => ({ source: 'library', id: row.id, name: row.name, output: outputOfDocType(row.docType), updatedAt: row.updatedAt ?? null, row })),
+        ...word.map((template): TemplateItem => ({
+            source: 'word', id: `word:${template.id}`, name: template.name || template.fileName || '', output: 'word', updatedAt: template.updatedAt || template.createdAt || null, template,
+        })),
         ...starters.map((starter): TemplateItem => ({ source: 'builtin', id: `builtin:${starter.id}`, name: starter.name, output: outputOfDocType(starter.docType), starter })),
     ];
 }
@@ -49,29 +62,117 @@ function searchTextOf(item: TemplateItem): Array<string | undefined> {
     return item.source === 'word' ? [item.name, item.template.fileName] : [item.name];
 }
 
-export type TemplateGroups = Record<TemplateOutput, TemplateItem[]>;
+/** The items narrowed to the search and to one output when one is chosen. */
+export function narrowTemplates(items: readonly TemplateItem[], { query = '', output = null }: { query?: string; output?: TemplateOutput | null } = {}): TemplateItem[] {
+    return items.filter((item) => (!output || item.output === output) && matchesQuery(query, ...searchTextOf(item)));
+}
 
-/** The items in their three groups, narrowed to the search and to one output when one is chosen. */
-export function groupTemplates(items: readonly TemplateItem[], { query = '', output = null }: { query?: string; output?: TemplateOutput | null } = {}): TemplateGroups {
-    const groups: TemplateGroups = { pdf: [], word: [], pptx: [] };
-    for (const item of items) {
-        if (output && item.output !== output) continue;
-        if (!matchesQuery(query, ...searchTextOf(item))) continue;
-        groups[item.output].push(item);
+/** How many templates each output chip holds, and "All". */
+export function outputCounts(items: readonly TemplateItem[]): Record<TemplateOutput | 'all', number> {
+    const counts = { all: items.length, pdf: 0, word: 0, pptx: 0 };
+    for (const item of items) counts[item.output] += 1;
+    return counts;
+}
+
+const timeOf = (item: TemplateItem): number => {
+    const at = item.updatedAt ? Date.parse(item.updatedAt) : Number.NaN;
+    return Number.isNaN(at) ? Number.NEGATIVE_INFINITY : at;
+};
+
+/**
+ * The order on screen: the templates of the reader and the organisation by when they changed (newest first, one
+ * without a date last) or by name; the built-ins after them, in their own order, or by name.
+ */
+export function sortTemplates(items: readonly TemplateItem[], sort: TemplateSort): TemplateItem[] {
+    const byName = (a: TemplateItem, b: TemplateItem) => a.name.localeCompare(b.name);
+    const own = items.filter((i) => i.source !== 'builtin');
+    const builtins = items.filter((i) => i.source === 'builtin');
+    if (sort === 'name') return [...own.sort(byName), ...builtins.sort(byName)];
+    return [...own.sort((a, b) => timeOf(b) - timeOf(a)), ...builtins];
+}
+
+export interface TemplateSection { id: 'own' | 'builtin'; items: TemplateItem[] }
+
+/** What the reader and the organisation made, then the built-ins under their own heading; an empty one is left out. */
+export function templateSections(items: readonly TemplateItem[]): TemplateSection[] {
+    const sections: TemplateSection[] = [
+        { id: 'own', items: items.filter((i) => i.source !== 'builtin') },
+        { id: 'builtin', items: items.filter((i) => i.source === 'builtin') },
+    ];
+    return sections.filter((s) => s.items.length > 0);
+}
+
+/** A built-in template as the server sends it: its body (a page's HTML, a deck's outline) and styles besides its fields. */
+type StarterBody = Starter & { bodyHtml?: string; css?: string };
+
+/** What a field is called on the form: its label, else its key. */
+function labelOf(parameter: unknown): string {
+    if (!parameter || typeof parameter !== 'object') return '';
+    const { label, key } = parameter as Record<string, unknown>;
+    if (typeof label === 'string' && label) return label;
+    return typeof key === 'string' ? key : '';
+}
+
+/** The label every field of a template defines, by its key, the fields of a repeated row included. */
+export function fieldLabels(parameters: readonly unknown[], into = new Map<string, string>()): Map<string, string> {
+    for (const parameter of parameters) {
+        if (!parameter || typeof parameter !== 'object') continue;
+        const { key, label, fields } = parameter as Record<string, unknown>;
+        if (typeof key === 'string' && typeof label === 'string' && label.trim()) into.set(key, label.trim());
+        if (Array.isArray(fields)) fieldLabels(fields, into);
     }
-    return groups;
+    return into;
+}
+
+/** A field's path as words, for a field without a label: "customer.name" and "customerName" read "Customer name". */
+export function readablePath(key: string): string {
+    const words = key.replace(/([a-z])([A-Z])/g, '$1 $2').split(/[._\-\s]+/).filter(Boolean).join(' ').toLocaleLowerCase();
+    return words.charAt(0).toLocaleUpperCase() + words.slice(1);
+}
+
+const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/**
+ * A template's page with its gaps shown the way the server prints a template's PDF (core/documents/templatePlaceholders
+ * placeholderText): every {{field}} as its [label], or its path made readable where it has none; the tags of a
+ * repeated row or a condition are left out, so the row shows once.
+ */
+export function showGaps(html: string, labels: ReadonlyMap<string, string>): string {
+    return html.replace(/\{\{\s*([^}]*?)\s*\}\}/g, (_, token: string) => {
+        if (/^[#/^]/.test(token)) return '';
+        return `[${escapeHtml(labels.get(token) || readablePath(token))}]`;
+    });
+}
+
+/** A plain sheet of A4 for a built-in page: no house style yet (it gets the reader's once a document is made). */
+const STARTER_PAPER_CSS = ':root{--doc-accent:#1f2937;--doc-muted:#6b7280}html,body{margin:0;background:#fff}'
+    + 'body{box-sizing:border-box;width:794px;min-height:1123px;padding:60px;font:11pt/1.5 ui-sans-serif,system-ui,sans-serif;color:#1a1d21}'
+    + '.doc-header{display:flex;justify-content:space-between;color:var(--doc-muted);font-size:9pt}h1{margin:12pt 0}';
+
+/**
+ * A built-in page template as a page to look at: its own body and styles on a plain sheet, every field shown as its
+ * [label] and a repeated row once. Null for a deck (an outline, not a page) or a starter without a body.
+ */
+export function starterPaperHtml(starter: StarterBody): string | null {
+    const body = starter.bodyHtml ?? '';
+    if (starter.docType === 'presentation' || !body.trim().startsWith('<')) return null;
+    const filled = showGaps(body, fieldLabels(starter.settings?.contract?.parameters ?? []));
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${STARTER_PAPER_CSS}${starter.css ?? ''}</style></head><body>${filled}</body></html>`;
 }
 
 /**
- * The groups to show: one that has templates, or one the person may add to while nothing narrows the list (an empty
- * group then says how to start one). A search or an output chip hides the empty ones.
+ * What a built-in template is made of, in words: what the person fills in and, for a deck, its slides (the "## "
+ * headings of its outline that are not a {{field}} of their own).
  */
-export function shownOutputs(groups: TemplateGroups, { canAdd, narrowed }: { canAdd: Record<TemplateOutput, boolean>; narrowed: boolean }): TemplateOutput[] {
-    return OUTPUTS.filter((o) => groups[o].length > 0 || (!narrowed && canAdd[o]));
+export function builtinOutline(starter: StarterBody): { fields: string[]; slides: string[] } {
+    const fields = (starter.settings?.contract?.parameters ?? []).map(labelOf).filter(Boolean);
+    if (starter.docType !== 'presentation') return { fields, slides: [] };
+    const slides = (starter.bodyHtml ?? '').split('\n')
+        .filter((line) => line.startsWith('## '))
+        .map((line) => line.slice(3).trim())
+        .filter((title) => title && !title.includes('{{'));
+    return { fields, slides };
 }
-
-/** From this many templates on, the tab offers a chip per output. */
-export const LONG_LIST = 7;
 
 /** How many fields a template asks for: a designed or built-in one from its contract, a Word one from its tags. */
 export function fieldCountOf(item: TemplateItem): number | null {

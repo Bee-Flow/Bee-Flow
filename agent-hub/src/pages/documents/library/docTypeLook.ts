@@ -36,9 +36,3 @@ export function docTypeLook(row: Pick<LibraryRow, 'docType' | 'kind'>): DocTypeL
     if (row.kind === 'section') return { ...NEUTRAL, icon: TextCursorInput };
     return LOOKS[row.docType] || DESIGNED;
 }
-
-/** The look of a type filter's value ('' all, 'designed' the laid-out documents). */
-export function formatLook(format: string): DocTypeLook | null {
-    if (!format) return null;
-    return format === 'designed' ? DESIGNED : LOOKS[format] || null;
-}

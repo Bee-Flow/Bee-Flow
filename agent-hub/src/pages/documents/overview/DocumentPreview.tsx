@@ -75,7 +75,7 @@ function SheetPreview({ id }: { id: string }) {
     return <SheetGrid meta={meta} cells={cells} selected={[]} flash={[]} selectable={false} onSelect={noop} onAsk={noop} onRows={noop} onSheet={noop} />;
 }
 
-function PagesPreview({ item, deck }: { item: LibraryItem; deck: boolean }) {
+function PagesPreview({ item, deck, page }: { item: LibraryItem; deck: boolean; page?: (html: string) => string }) {
     const { row } = item;
     const html = useQuery({
         queryKey: ['documents', 'preview-html', row.id, row.versionId || row.updatedAt || ''],
@@ -86,7 +86,7 @@ function PagesPreview({ item, deck }: { item: LibraryItem; deck: boolean }) {
     if (html.isError) return <Said what="failed" />;
     if (html.data === undefined) return <Said what="loading" />;
     return (
-        <iframe title={item.name} srcDoc={html.data} sandbox={deck ? 'allow-scripts' : ''} data-testid="document-preview-frame"
+        <iframe title={item.name} srcDoc={page ? page(html.data) : html.data} sandbox={deck ? 'allow-scripts' : ''} data-testid="document-preview-frame"
             className="min-h-0 w-full flex-1 border-0 bg-[var(--bg-secondary)]" />
     );
 }
@@ -100,8 +100,9 @@ function Said({ what }: { what: 'loading' | 'failed' }) {
     );
 }
 
-export default function DocumentPreview({ item }: { item: LibraryItem }) {
+/** `page`: a place's own change to the page's markup (the Templates tab shows a gap as its label). */
+export default function DocumentPreview({ item, page }: { item: LibraryItem; page?: (html: string) => string }) {
     const kind = thumbKindOf(item.row);
     if (kind === 'sheet') return <SheetPreview id={item.row.id} />;
-    return <PagesPreview item={item} deck={kind === 'deck'} />;
+    return <PagesPreview item={item} deck={kind === 'deck'} page={page} />;
 }
