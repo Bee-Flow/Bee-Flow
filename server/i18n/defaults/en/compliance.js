@@ -2811,6 +2811,7 @@ module.exports = {
     'compliance.tab_kb_query_log_entries': 'Entries',
     'compliance.tab_kb_query_log_requests': 'GDPR requests',
     'compliance.dsr_discovery_kb_query_log': 'Knowledge base search log entries',
+    'compliance.dsr_discovery_drive_connections': 'Connected folders from OneDrive or Nextcloud',
     'compliance.aa_action_kb_query_log_enabled': 'Search log switched on',
     'compliance.aa_action_kb_query_log_disabled': 'Search log switched off',
     'compliance.aa_action_kb_query_log_retention_changed': 'Search log term changed',

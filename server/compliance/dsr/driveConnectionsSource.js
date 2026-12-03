@@ -16,7 +16,7 @@ const { fallback } = require('../../utils/bestEffort');
  * @returns {Promise<{ kind: string, label_key: string, href: string | null, count: number | null }>}
  */
 async function scanDriveConnections(orgId, userId, deps) {
-    const source = { kind: 'drive_connections', label_key: 'documents_drives.dsr_discovery_connections', href: null };
+    const source = { kind: 'drive_connections', label_key: 'compliance.dsr_discovery_drive_connections', href: null };
     if (!userId) return { ...source, count: 0 };
     const store = deps.driveConnectionStore;
     if (!store?.countForUser) return { ...source, count: null };

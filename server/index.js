@@ -290,19 +290,14 @@ app.use('/api/web-vitals', require('./routes/webVitals'));
 app.use('/api/csp-report', require('./routes/cspReport'));
 // Anonymous marketing endpoint (github-stats block on the public site).
 app.use('/api/public', require('./routes/publicGithubStats'));
-app.use('/api/org-privacy-shield', require('./routes/orgPrivacyShield'));
-app.use('/api/org-ai-context', require('./routes/orgAiContext'));
-app.use('/api/org-memory', require('./routes/orgMemory'));
+// The organisation's own settings (Privacy Shield, AI context, memory, co-editing, images to AI, integration cache,
+// Azure, connected drive folders) and a person's connected drive folders: boot/orgSettingsRoutes.js.
+require('./boot/orgSettingsRoutes').mountOrgSettingsRoutes(app, { requireAuthedUser: require('./auth').requireAuth });
 // The AI that decides by itself when to join a team chat or comment thread:
 // the org policy (members read, admins write) and each person's own opt-out.
 // requireAuth sits on every route of the router.
 app.use('/api/ai-participation', require('./routes/aiParticipation'));
-// The org switches for co-editing notebooks and pages, and for showing images to AI in automations.
-app.use('/api/org-collab', require('./routes/orgCollab'));
 app.use('/api/groups/picker', require('./routes/groupPicker.mts').makeGroupPickerRouter()); // a sharing picker's groups; requireAuth on the route
-app.use('/api/org-automation-image-ai', require('./routes/orgAutomationImageAi.mts').orgAutomationImageAiRouter);
-app.use('/api/org-integration-cache', require('./routes/orgIntegrationCache'));
-app.use('/api/org-azure-config', require('./routes/orgAzureConfig'));
 app.use('/api/house-styles', require('./routes/houseStyles'));
 // Compliance Hub — Enterprise-tier feature.
 app.use('/api/compliance', requireModule('compliance'), (req, res, next) => require('./core/entitlements/entitlements').requireCapability('compliance_hub_gdpr')(req, res, next), require('./routes/compliance'));
@@ -465,9 +460,6 @@ app.use('/api/mcp-server', requireAuthedUser, require('./routes/mcpServerTokens'
 // The org-wide policy those tokens answer to is org-admin only, on the caller's own org.
 app.use('/api/mcp-tokens', requireAuthedUser, require('./routes/mcpTokens'));
 app.use('/api/org/mcp-access', requireAuthedUser, require('./routes/orgMcpAccess'));
-// Connected drive folders: the organisation's policy (org admins) and a person's own; no licence gate (Community).
-app.use('/api/org/drive-policy', requireAuthedUser, require('./routes/orgDrivePolicy.mts').orgDrivePolicyRouter);
-app.use('/api/drive-connections', requireAuthedUser, require('./routes/driveConnections.mts').driveConnectionsRouter);
 // BFSF-255: hydrate password-account sessions from the encrypted vault so the
 // session-based Google surfaces (pickers, /status) work after connecting via
 // Settings → Connections, not only after Google-SSO login.
