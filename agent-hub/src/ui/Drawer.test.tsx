@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Drawer } from './Drawer';
@@ -41,5 +41,24 @@ describe('ui/Drawer', () => {
         await user.click(screen.getByRole('button', { name: 'Sources' }));
         await user.keyboard('{Escape}');
         expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('on a phone, with a back label, closes with a back arrow that has the focus first', async () => {
+        const phone = vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+            matches: query.includes('max-width'), media: query, onchange: null,
+            addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+        }) as MediaQueryList);
+        try {
+            const user = userEvent.setup();
+            const onClose = vi.fn();
+            render(<Drawer open onClose={onClose} title="Files" backLabel="Back to the chat"><p>x</p></Drawer>);
+            const back = screen.getByRole('button', { name: 'Back to the chat' });
+            expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+            expect(document.activeElement).toBe(back);
+            await user.click(back);
+            expect(onClose).toHaveBeenCalled();
+        } finally {
+            phone.mockRestore();
+        }
     });
 });
