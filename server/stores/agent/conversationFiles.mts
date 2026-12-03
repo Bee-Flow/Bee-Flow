@@ -21,6 +21,10 @@
  * and image_assets both have a conversation_id column.
  */
 
+import { createRequire } from 'node:module';
+
+const nodeRequire = createRequire(import.meta.url);
+
 /** The folders under users/<id>/ that a chat writes to (stores/storageStore.js buildKey callers). */
 export const CHAT_FILE_FOLDERS: ReadonlySet<string> = new Set([
     'uploads', 'extractions', 'images', 'documents', 'presentations', 'audio', 'videos',
@@ -100,6 +104,53 @@ export async function recordConversationFiles(query: Query, pairs: ReadonlyArray
          ON CONFLICT DO NOTHING`,
         [pairs.map((p) => p[0]), pairs.map((p) => p[1])],
     );
+}
+
+/**
+ * A file of a conversation that its stored messages do not carry (a streamed image whose upload finished after the
+ * message was stored, a generated video): recorded while the conversation exists, so a delete that already ran
+ * leaves no record behind.
+ */
+export async function recordFileOfConversation(query: Query, conversationId: string | null | undefined, key: unknown): Promise<void> {
+    const k = chatFileKey(key);
+    if (!k || !conversationId) return;
+    await query(
+        `INSERT INTO conversation_files (conversation_id, storage_key)
+         SELECT $1::text, $2::text
+          WHERE EXISTS (SELECT 1 FROM direct_conversations WHERE id = $1::text)
+             OR EXISTS (SELECT 1 FROM agent_conversations WHERE id = $1::text)
+         ON CONFLICT DO NOTHING`,
+        [conversationId, k],
+    );
+}
+
+/** How long the object of a card a turn replaced waits before the sweeper looks at it (longer than any turn). */
+export const REPLACED_FILE_GRACE_SECONDS = 24 * 60 * 60;
+
+/**
+ * The object of a card a turn replaced (the same file built again, a version undo_file_change took back): queued
+ * for the sweeper after REPLACED_FILE_GRACE_SECONDS. A stored message that names it by then keeps it, as the sweep
+ * finds it in conversation_files. Only a chat file under `userId`'s own prefix.
+ */
+export async function queueReplacedFile(query: Query, key: unknown, userId: string | null | undefined, graceSeconds = REPLACED_FILE_GRACE_SECONDS): Promise<void> {
+    const k = chatFileKey(key);
+    if (!k || !userId || !k.startsWith(`users/${userId}/`)) return;
+    await query(
+        `INSERT INTO storage_object_deletions (storage_key, next_attempt_at) VALUES ($1, NOW() + make_interval(secs => $2))
+         ON CONFLICT (storage_key) DO NOTHING`,
+        [k, graceSeconds],
+    );
+}
+
+/** The two writes above on the server's pool, for callers outside a transaction; an object, so a test can replace them. */
+export const laterFileRecords = {
+    record: (conversationId: string | null | undefined, key: unknown): Promise<void> => recordFileOfConversation(poolRun(), conversationId, key),
+    queueReplaced: (key: unknown, userId: string | null | undefined): Promise<void> => queueReplacedFile(poolRun(), key, userId),
+};
+
+function poolRun(): Query {
+    const db = nodeRequire('../../db.js') as { run: Query };
+    return (sql, params) => db.run(sql, params);
 }
 
 interface Presence { files: boolean; assets: boolean; agent: boolean; direct: boolean }

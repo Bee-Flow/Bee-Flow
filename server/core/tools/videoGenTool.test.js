@@ -47,3 +47,18 @@ test('any other chat keeps the video in the person\'s own storage', async (t) =>
     assert.strictEqual(upload.mock.callCount(), 1);
     assert.match(String(out.videoUrl), /^\/api\/storage\/file\/users\/u1\/videos\//);
 });
+
+test('a video made in a conversation is recorded as a file of that conversation, so a delete removes it', async (t) => {
+    stubs(t);
+    const { laterFileRecords } = require('../../stores/agent/conversationFiles.mts');
+    const record = t.mock.method(laterFileRecords, 'record', async () => {});
+    await executeVideoGenTool({ prompt: 'waves' }, () => {}, /** @type {any} */ ({ session: { user: { id: 'u1' } } }), null, { userId: 'u1', conversationId: 'c1' });
+    assert.strictEqual(record.mock.callCount(), 1);
+    const [conversationId, key] = record.mock.calls[0].arguments;
+    assert.strictEqual(conversationId, 'c1');
+    assert.match(String(key), /^users\/u1\/videos\/video_\d+_[0-9a-f]+\.mp4$/);
+    // Without a conversation (or in an incognito chat) nothing is recorded.
+    await executeVideoGenTool({ prompt: 'waves' }, () => {}, /** @type {any} */ ({ session: { user: { id: 'u1' } } }), null, { userId: 'u1' });
+    await executeVideoGenTool({ prompt: 'waves' }, () => {}, /** @type {any} */ ({ session: { user: { id: 'u1' } } }), null, { userId: 'u1', conversationId: 'c1', incognito: true });
+    assert.strictEqual(record.mock.callCount(), 1);
+});

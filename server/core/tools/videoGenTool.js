@@ -115,7 +115,12 @@ async function executeVideoGenTool(args, send, /** @type {import('express').Requ
             const key = storageStore.buildKey(userId, 'videos', filename);
             await storageStore.uploadFile(key, Buffer.from(result.videoBase64, 'base64'), result.mimeType || 'video/mp4');
             videoUrl = storageStore.buildProxyUrl(key);
-            log.info(`[VideoGen Tool] Saved to RustFS: ${key}`);
+            log.info('[VideoGen Tool] Saved to storage');
+            // The stored answer does not carry a video: it is recorded as a file of its conversation (stores/agent/conversationFiles.mts).
+            if (caller?.conversationId) {
+                const record = require('../../stores/agent/conversationFiles.mts').laterFileRecords.record(caller.conversationId, key);
+                await record.catch((/** @type {unknown} */ e) => log.warn('[VideoGen Tool] the video was not recorded for its conversation:', /** @type {Error} */ (e).message));
+            }
         } else {
             // Fallback: local disk
             const genDir = path.join(__dirname, '..', '..', 'data', 'uploads', 'generated');

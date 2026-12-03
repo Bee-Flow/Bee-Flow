@@ -219,3 +219,70 @@ test('a bulk delete queues in one statement per table and calls storage only fro
     assert.deepEqual(await runSweep(), { deleted: 7, kept: 0, failed: 0 });
     assert.deepEqual([...objects], []);
 });
+
+test('a file recorded after its message was stored (a late image upload, a video) goes with its conversation; none is recorded for a conversation that is gone', async () => {
+    const { recordFileOfConversation } = require('./conversationFiles.mts');
+    const run = (sql, params) => pg.query(sql, params);
+    const [late, video, orphan] = stored('u9', 'images/img_late.png', 'videos/video_1.mp4', 'images/img_gone.png');
+    await directConversation('dc-late', 'u9');
+    await recordFileOfConversation(run, 'dc-late', late);
+    await recordFileOfConversation(run, 'dc-late', proxy(video));
+    await recordFileOfConversation(run, 'dc-missing', orphan);
+    assert.deepStrictEqual(await filesOf('dc-late'), [late, video].sort());
+    assert.deepStrictEqual(await filesOf('dc-missing'), []);
+    await deleteDirectConversation('dc-late', 'u9');
+    await runSweep();
+    assert.deepStrictEqual([...objects], [orphan]);
+});
+
+test('the object of a card a turn replaced is queued after a grace; the sweep keeps it when a stored message names it, and deletes it otherwise', async () => {
+    const { recordGeneratedFile } = require('../../core/agentRuntime/generatedFiles.mts');
+    const [first, second, undone] = stored('u10', 'documents/1_deck.pptx', 'documents/2_deck.pptx', 'documents/3_offer.docx');
+    const files = [];
+    const sent = [];
+    const send = (event, data) => sent.push({ event, data });
+    recordGeneratedFile(files, { name: 'deck.pptx', source: 'create_presentation', url: proxy(first) }, send, 'u10');
+    recordGeneratedFile(files, { name: 'deck.pptx', source: 'create_presentation', url: proxy(second) }, send, 'u10');
+    // undo_file_change: the card of the version before takes the place of the version this turn made.
+    recordGeneratedFile(files, { name: 'offer.docx', source: 'office_edit', url: proxy(undone) }, send, 'u10');
+    recordGeneratedFile(files, { name: 'offer.docx', source: 'undo_file_change', url: proxy(first), drops: proxy(undone) }, send, 'u10');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const rows = (await pg.query(`SELECT storage_key, next_attempt_at > NOW() + interval '23 hours' AS later FROM storage_object_deletions ORDER BY storage_key`)).rows;
+    assert.deepStrictEqual(rows, [{ storage_key: first, later: true }, { storage_key: undone, later: true }]);
+    // Not due yet: nothing is touched.
+    await runSweep();
+    assert.deepStrictEqual(calls, []);
+    // Due: the card the stored answer kept (the version before, `first`) stays; the one taken back goes.
+    await directConversation('dc-undo', 'u10');
+    await convMessages.appendMessages('dc-undo', 'direct', [{ role: 'assistant', content: 'x', files: files.map((f) => ({ name: f.name, url: f.url })) }]);
+    await pg.query('UPDATE storage_object_deletions SET next_attempt_at = NOW()');
+    await runSweep();
+    assert.deepStrictEqual([...objects].sort(), [first, second].sort());
+    assert.deepStrictEqual(await queued(), []);
+});
+
+test('the files of the file panel go with the conversation: office_edit and restored versions, a delivered PDF, a built file and extracted pictures; a version another conversation shows stays', async () => {
+    const { versionCard } = require('../../core/documents/officeFileVersions.mts');
+    const [upload, edited, restored, pdf, built, picture] = stored('u11',
+        'uploads/upload_1_offer.docx', 'documents/1_a_offer.docx', 'documents/2_b_offer.docx', 'documents/s0_offer.pdf', 'documents/3_c_budget.xlsx', 'images/0a1b--logo.png');
+    const card = (key, version, name = 'offer.docx', format = 'docx') => versionCard({ name, version, derivedFrom: { name, version: version - 1 }, key, url: proxy(key), format, bytes: Buffer.from('PK') });
+    await directConversation('dc-panel', 'u11');
+    await directConversation('dc-other', 'u11');
+    await convMessages.replaceMessages('dc-panel', 'direct', [
+        { role: 'user', content: 'change it', attachments: [{ name: 'offer.docx', url: proxy(upload), storageKey: upload }] },
+        { role: 'assistant', content: 'changed', files: [card(edited, 2)] },
+        // "Restore this version" (usecases/files/restoreFileVersion.mts): a row of its own with the copy's card.
+        { role: 'assistant', content: 'Version 1 of "offer.docx" was restored as version 3.', files: [card(restored, 3)], fileRestore: { name: 'offer.docx', from: 1, version: 3 } },
+        { role: 'assistant', content: 'pdf', files: [{ kind: 'pdf', name: 'offer.pdf', url: proxy(pdf), source: 'document_download', officeOf: { name: 'offer.pdf', version: 1, storageKey: pdf, format: 'pdf' } }] },
+        { role: 'assistant', content: 'built', files: [{ kind: 'spreadsheet', name: 'budget.xlsx', url: proxy(built), source: 'create_spreadsheet', officeOf: { name: 'budget.xlsx', version: 1, storageKey: built, format: 'xlsx' } }] },
+    ]);
+    // extract_file_images keeps pictures as assets of the conversation (stores/imageAssets.mts), named by ref only.
+    await imageAssets.imageAssetStore().register({ userId: 'u11', conversationId: 'dc-panel', origin: 'extracted', storageKey: picture, mimeType: 'image/png' });
+    // Another conversation of the same person shows the edited version.
+    await convMessages.appendMessages('dc-other', 'direct', [{ role: 'assistant', content: 'here', files: [{ name: 'offer.docx', url: proxy(edited), source: 'show_file' }] }]);
+
+    await deleteDirectConversation('dc-panel', 'u11');
+    assert.deepStrictEqual(calls, []);
+    await runSweep();
+    assert.deepStrictEqual([...objects], [edited], 'only the version the other conversation shows is left');
+});
