@@ -8,7 +8,9 @@
  *      model gets, and the trust row counts the values covered;
  *   2. the same for a Word file, whose pages come from the real converter (the value boxes taken
  *      from the converter PDF's own text layer);
- *   3. document_download pdf of a two-page quote: the real Chromium render, the real layout lint and
+ *   3. right after an office_edit, view_file_pages on the new version waits for the converter (the edit only
+ *      started the conversion) and returns its picture with the `seen` line;
+ *   4. document_download pdf of a two-page quote: the real Chromium render, the real layout lint and
  *      the fact check against the original's text; what the model reads of it.
  *
  * Run: cd server && OFFICE_TEST_SOFFICE=/path/to/soffice OFFICE_TEST_CHROMIUM=/path/to/chrome-headless-shell \
@@ -27,7 +29,7 @@ const chromium = process.env.OFFICE_TEST_CHROMIUM || '';
 // Read by the browser provider when it loads: with a local Chromium it may launch one here.
 if (chromium) process.env.BROWSER_ALLOW_LOCAL_LAUNCH = 'true';
 const VALUES = [{ text: 'Jan Jansen', category: 'person' }, { text: 'NL91 ABNA 0417 1643 00', category: 'iban' }, { text: 'jan.jansen@example.com', category: 'email' }];
-const LIMITS = { perCall: 4, perTurn: 6, longEdge: 1024, textLongEdge: 1568, regionMaxScale: 6, maxPixels: 4_000_000, timeoutMs: 0, maxFileBytes: 50_000_000, imagesPerCall: 20 };
+const LIMITS = { perCall: 4, perTurn: 6, longEdge: 1024, textLongEdge: 1568, regionMaxScale: 6, maxPixels: 4_000_000, timeoutMs: 0, maxFileBytes: 50_000_000, imagesPerCall: 20, renderWaitMs: 60_000 };
 
 const rgb = (hex) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
 
@@ -127,6 +129,33 @@ test('page pictures of a Word file through the converter: every value covered; t
     t.diagnostic(`Word: shown ${JSON.stringify(out.shown)}, picture ${img.width}×${img.height}, covered shares ${JSON.stringify(shares)}, trust row count ${row.count}`);
     for (const s of shares) assert.ok(s.share >= 0.98, `${s.value}: ${Math.round(s.share * 100)}% of its pixels covered`);
     assert.equal(row.count, 3);
+});
+
+test('view_file_pages right after an office_edit waits for the new version\'s conversion and shows it', { skip, timeout: 300_000 }, async (t) => {
+    const started = await startConverter(t);
+    const h = await harness(t, started.client);
+    const name = 'Brief.docx';
+    const upload = h.kit.upload(name, await wordLetter());
+    const turn = { ...h.kit.turn([{ role: 'user', attachments: [upload] }]), conversationId: 'conv-pages' };
+    const edited = await h.kit.edit(turn, { file: { name }, operations: [{ op: 'set_style', style: 'Normal', font: 'minor', size: 12 }] });
+    assert.equal(edited.error, undefined, edited.error);
+    assert.equal(edited.version, 2);
+    const pictures = [];
+    const deps = {
+        storage: h.kit.storage, renderer: h.renderer, limits: LIMITS,
+        runJob: (hd, b, a) => runPagePicturesJob(hd, b, a, { timeoutMs: 0 }),
+        maskDeps: async () => { throw new Error('the shield is off in this test'); },
+    };
+    const ctx = { ...turn, orgShield: null, onViewImage: (part, n) => pictures.push({ part, name: n }), send: () => {} };
+    // The converter has not drawn version 2 yet: the edit only started it (warmPreview), so the call must wait.
+    const first = await h.renderer.renderOfficeToPdf({ bytes: h.kit.bytesOf(edited.file), format: 'docx', ownerPrefix: `users/${h.kit.userId}/` });
+    const from = performance.now();
+    const out = await executeViewFilePages({ file: { name }, pages: '1' }, ctx, deps);
+    const took = Math.round(performance.now() - from);
+    t.diagnostic(`view_file_pages after office_edit: converter said "${first.status}" first; the call took ${took} ms; seen: ${out.seen}`);
+    assert.equal(out.error, undefined, out.error);
+    assert.match(out.seen, /^You are looking at page 1 of "Brief\.docx" \(version 2, \d+ pages?\)/);
+    assert.equal(pictures.length, 1, 'the picture reaches the turn');
 });
 
 const QUOTE_CSS = '@page { size: A4; margin: 18mm 16mm; } body { font: 10.5pt/1.45 Arial, sans-serif; color: #1F2937; } h1 { font-size: 20pt; color: #1D3A8A; } table { width: 100%; border-collapse: collapse; } td, th { border-bottom: 1px solid #E5E7EB; padding: 4px 6px; text-align: left; } td.n { text-align: right; } .totals td { font-weight: bold; }';
