@@ -133,7 +133,7 @@ function persistStreamedImage(turn, data) {
         const filename = `img_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
         if (storageStore.isAvailable() && data.data) {
             const key = storageStore.buildKey(userId, 'images', filename);
-            // The end of the turn waits for it, or records it when it finishes later (./streamedImageUploads.mts).
+            // Recorded for the conversation when it finishes (./streamedImageUploads.mts).
             (turn.imageUploads ??= []).push(storageStore.uploadFile(key, Buffer.from(data.data, 'base64'), data.mimeType || 'image/png')
                 .then(() => { imgEntry.url = storageStore.buildProxyUrl(key); imgEntry.storageKey = key; return key; })
                 .catch(e => { log.warn('[DirectChat] Failed to save inline image to RustFS:', e.message); return null; }));
