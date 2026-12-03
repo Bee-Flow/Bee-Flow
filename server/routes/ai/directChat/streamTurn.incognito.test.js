@@ -20,6 +20,10 @@
  *   - a tokenised message: the model gets the token preservation note and the
  *     stream restores the token live, from the turn's own map (there is no
  *     conversation map to read);
+ *   - a workbook the model builds: the `file` card carries the bytes as a
+ *     data: address (a download for as long as the chat is open), the model
+ *     reads no address, and nothing is written to storage, Documents or a
+ *     file record;
  *   - the same turn without `incognito` still creates its conversation (the
  *     control: the recorder sees writes when there are writes).
  *
@@ -39,18 +43,28 @@ const { ladderPglite } = require('../../../testUtils/pgliteTemplate');
 
 /** What the fake provider saw, per stream call; every memory extraction asked for. */
 const seen = { streams: [], extractions: 0 };
-/** The chunks the fake provider streams back; a test may set its own. */
-const reply = { chunks: ['Hello from the model.'] };
+/** The chunks the fake provider streams back; a test may set its own, and a tool call for its first round. */
+const reply = { chunks: ['Hello from the model.'], toolUse: /** @type {{ name: string, input: object } | null} */ (null) };
 
 const fakeAdapter = {
     name: 'fake',
     async stream(_key, _url, _model, messages, options, cb) {
         seen.streams.push({ messages, tools: (options?.tools || []).map((t) => t.function?.name || t.name) });
+        if (reply.toolUse) {
+            const { name, input } = reply.toolUse;
+            reply.toolUse = null;
+            cb('tool_use', { id: 'call_1', name, input });
+            cb('done', { usage: { input_tokens: 11, output_tokens: 5 } });
+            return;
+        }
         for (const text of reply.chunks) cb('text', { text });
         cb('done', { usage: { input_tokens: 11, output_tokens: 5 } });
     },
     async chat() { return { content: 'Hello from the model.' }; },
 };
+
+/** Tools a test adds to the offered stack (the stack builder is swapped once, before the route loads). */
+const extraTools = /** @type {object[]} */ ([]);
 
 /** @param {string} name */
 const tool = (name) => ({ type: 'function', function: { name, description: name, parameters: { type: 'object', properties: {} } } });
@@ -69,7 +83,7 @@ function swapSeams() {
     swaps.swap(aiAgent, 'getProviderForModel', async () => ({ providerType: 'fake', providerName: 'Fake', url: 'http://fake.invalid', apiKey: 'k', model: 'fake-model' }));
     swaps.swap(require('../../../core/providers'), 'getAdapter', () => fakeAdapter);
     swaps.swap(require('../../../core/tools/directChatToolStack'), 'buildDirectChatToolStack', async () => ({
-        tools: [tool('agent_search'), tool('memory_search'), tool('memory_remember'), tool('notebook_read')],
+        tools: [tool('agent_search'), tool('memory_search'), tool('memory_remember'), tool('notebook_read'), ...extraTools],
         n8nOrgId: null,
     }));
     // The extractor makes its own model call; counted, never run.
@@ -95,7 +109,7 @@ const contentReads = () => db.queries.filter((q) => /^\s*SELECT\b/i.test(q) && /
 /** Usage rows are written fire-and-forget; give them a moment to land. */
 const settled = () => new Promise((resolve) => setTimeout(resolve, 200));
 
-test.beforeEach(() => { seen.streams.length = 0; seen.extractions = 0; reply.chunks = ['Hello from the model.']; });
+test.beforeEach(() => { seen.streams.length = 0; seen.extractions = 0; reply.chunks = ['Hello from the model.']; reply.toolUse = null; });
 
 test('incognito refusals: a conversation id, attachments and Swarm are a 400 with their code, before anything is read', async () => {
     const cases = [
@@ -186,6 +200,48 @@ test('an incognito turn whose message is tokenised tells the model about the tok
         assert.strictEqual(await count('SELECT COUNT(*) AS n FROM direct_conversations'), 0, 'no conversation row');
     } finally {
         turnSwaps.restore();
+    }
+});
+
+test('a workbook the model builds in an incognito turn reaches the browser on its card and leaves nothing in storage or the database', async () => {
+    const turnSwaps = makeSwaps();
+    /** @type {string[]} */
+    const uploads = [];
+    try {
+        const storageStore = require('../../../stores/storageStore');
+        turnSwaps.swap(storageStore, 'isAvailable', () => true);
+        turnSwaps.swap(storageStore, 'uploadFile', async (/** @type {string} */ key) => { uploads.push(key); });
+        // The integration tool families, as boot registers them (boot/featureRegistrations.js).
+        require('../../../integrations/toolFamilies');
+        const { officeFileToolDefinitions } = require('../../../integrations/officeFileDelivery');
+        const sheetTool = officeFileToolDefinitions().find((d) => d.function.name === 'create_spreadsheet');
+        extraTools.push(sheetTool);
+        reply.toolUse = { name: 'create_spreadsheet', input: { title: 'Budget', sheets: [{ rows: [{ Item: 'Rent', Amount: 1200 }] }] } };
+        reply.chunks = ['Here is your workbook.'];
+
+        const res = await post({ message: 'Make me a budget workbook.', incognito: true, modelTier: 'fast' });
+        await settled();
+        assert.strictEqual(res.status, 200, res.text);
+        const events = eventsOf(res.text);
+
+        // During the chat: the card carries the file itself, so the person can download it.
+        const cards = events.filter((e) => e.event === 'file');
+        assert.strictEqual(cards.length, 1, `expected one file card: ${events.map((e) => e.event + (e.event === "tool_end" ? JSON.stringify(e.data).slice(0, 400) : "")).join(" ")}`);
+        assert.strictEqual(cards[0].data.name, 'Budget.xlsx');
+        assert.match(cards[0].data.url, /^data:application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet;base64,/);
+        assert.strictEqual(Buffer.from(cards[0].data.url.split(',')[1], 'base64').subarray(0, 2).toString(), 'PK');
+        // The model read that the file was built, without the bytes or an address.
+        const toolMessage = seen.streams[1].messages.find((m) => m.role === 'tool');
+        assert.ok(toolMessage && /stores nothing/.test(String(toolMessage.content)) && !/data:|api\/storage/.test(String(toolMessage.content)), 'the tool result carried the file');
+
+        // After the turn: nothing in storage, nothing in the database refers to it.
+        assert.deepStrictEqual(uploads, [], 'an object was written to storage');
+        assert.deepStrictEqual(contentWrites(), [], 'a conversation, message or memory was written');
+        assert.deepStrictEqual(db.queries.filter((q) => WRITE.test(q) && /\b(studio_documents|conversation_files|storage_object_deletions|image_assets|datatables)\b/i.test(q)), [], 'a document, file record or table was written');
+        assert.strictEqual(await count('SELECT COUNT(*) AS n FROM studio_documents'), 0, 'no copy in Documents');
+    } finally {
+        turnSwaps.restore();
+        extraTools.length = 0;
     }
 });
 

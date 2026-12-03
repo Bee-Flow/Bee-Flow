@@ -17,6 +17,7 @@ const { setupSessionSkills } = require('./sessionSkillSetup');
 const { claimSharedThreadTurn } = require('./sharedThreadLock');
 const { swapModelForActiveStage } = require('../../../usecases/ai/directChat/stageModelSwap');
 const { processAttachmentsAndUserMessage } = require('./attachmentIntake');
+const { withholdIncognitoTools } = require('../../../core/conversation/incognito.mts');
 
 /**
  * What the earlier files of this conversation are worth to this answer, for
@@ -70,7 +71,7 @@ function officeFormats(turn, userId) {
  * The earlier files of this conversation, the tools that read them back and
  * the list of them in the volatile system block (core/documents/chatFiles.mts,
  * chatFilesPrompt.mts). Only on demand, and only when there is a file.
- * @param {{ resolvedHistory: unknown, directChatTools: Array<{ function?: { name?: string } }>, chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], filesOnDemand?: boolean, volatileMessage?: { content?: unknown } | null, adapter?: { supportsVision?: (modelId: string) => boolean } | null, modelId?: string, attachments?: Array<{ name?: unknown, type?: unknown }> | null }} turn
+ * @param {{ resolvedHistory: unknown, directChatTools: Array<{ function?: { name?: string } }>, chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], filesOnDemand?: boolean, incognito?: boolean, volatileMessage?: { content?: unknown } | null, adapter?: { supportsVision?: (modelId: string) => boolean } | null, modelId?: string, attachments?: Array<{ name?: unknown, type?: unknown }> | null }} turn
  * @param {string} userId
  */
 function offerChatFiles(turn, userId) {
@@ -87,7 +88,8 @@ function offerChatFiles(turn, userId) {
         tools.push(require('../../../integrations/showFileTool.mts').showFileTool(), require('../../../integrations/undoFileChangeTool.mts').undoFileChangeTool());
     }
     tools.push(...require('../../../core/tools/viewFilePagesTool.mts').filePictureTools(turn.chatFiles, userId, { vision, attachments: turn.attachments }));
-    for (const tool of tools) {
+    // Incognito: none of the tools that store a file (core/conversation/incognito.mts).
+    for (const tool of withholdIncognitoTools(tools, turn.incognito === true)) {
         if (!offered.has(tool.function.name)) turn.directChatTools.push(tool);
     }
     const images = require('../../../core/media/imageHistory.mts').madeImages(turn.resolvedHistory);

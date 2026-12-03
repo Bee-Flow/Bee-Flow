@@ -72,6 +72,14 @@ function startRetentionAndComplianceJobs() {
     } catch (err) {
         log.warn('[Server] KB query log retention job load failed:', err.message);
     }
+    // Conversation file sweep: the objects in storage of deleted conversations,
+    // queued by the delete itself. Every minute in batches; not gated on a
+    // module or the licence (deleting must keep working). Advisory-locked.
+    try {
+        require('../jobs/conversationFileSweep.mts').start();
+    } catch (err) {
+        log.warn('[Server] Conversation file sweep job load failed:', err.message);
+    }
     // Document version retention: thin out long version histories (hourly,
     // daily, weekly with age), never a named, restore or pinned revision.
     // Daily, advisory-locked, not gated on a module.

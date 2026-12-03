@@ -82,11 +82,15 @@ test('the policy switches memory off whatever the client sent, and makes an agen
     assert.deepStrictEqual(plain, { memoryReadEnabled: true, ephemeral: true }, 'a turn that is not incognito is left alone');
 });
 
-test('the withheld list is exactly the memory tools and the notebook tools', () => {
+test('the withheld list is exactly the memory tools, the notebook tools and the file tools that store a file', () => {
     const { MEMORY_TOOLS } = require('../../integrations/memoryTools');
     const { WORKSPACE_TOOLS } = require('../../integrations/workspaceTools');
-    const real = [...MEMORY_TOOLS, ...WORKSPACE_TOOLS].map((t) => t.function.name).sort();
-    assert.deepStrictEqual([...INCOGNITO_WITHHELD_TOOLS].sort(), real, 'a memory or notebook tool was added or renamed: keep the list in step');
+    const { editTool } = require('../../integrations/officeFileToolDefs.mts');
+    const { undoFileChangeTool } = require('../../integrations/undoFileChangeTool.mts');
+    const { extractFileImagesTool } = require('../tools/extractFileImagesTool.mts');
+    const storing = [editTool(['docx']), undoFileChangeTool(), extractFileImagesTool()];
+    const real = [...MEMORY_TOOLS, ...WORKSPACE_TOOLS, ...storing].map((t) => t.function.name).sort();
+    assert.deepStrictEqual([...INCOGNITO_WITHHELD_TOOLS].sort(), real, 'a withheld tool was added or renamed: keep the list in step');
 });
 
 test('withholding drops those tools only on an incognito turn, and keeps everything else in order', () => {

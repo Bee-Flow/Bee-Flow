@@ -380,7 +380,7 @@
     "shared/expr/sheet.mjs": 1152,
     "stores/agent/agentConversations.js": 556,
     "stores/agent/agentCrud.js": 401,
-    "stores/agent/conversationMessages.js": 676,
+    "stores/agent/conversationMessages.js": 619,
     "stores/agent/directConversations.js": 766,
     "stores/automationStore/approvals.js": 684,
     "stores/automationStore/automations.js": 677,

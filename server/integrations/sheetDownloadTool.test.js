@@ -72,3 +72,16 @@ test('csv of a Dutch sheet computes numbers typed the Dutch way', async () => {
     await downloadSheetDocument(dutch, { format: 'csv' }, { userId: 'viewer1' }, { ...deps, cells: nlCells });
     assert.strictEqual(uploads[0].buffer.toString('utf8').replace(/^﻿/, ''), '"1,5"\r\n3\r\n');
 });
+
+test('an incognito chat: the download reaches the browser on its card and is stored nowhere', async () => {
+    uploads.length = 0;
+    /** @type {Array<{ event: string, data: Record<string, any> }>} */
+    const sent = [];
+    const out = await run(doc, { documentId: 's1', format: 'csv', tab: 'totals' }, { userId: 'viewer1', incognito: true, send: (event, data) => sent.push({ event, data }) });
+    assert.strictEqual(out.success, true);
+    assert.strictEqual(uploads.length, 0, 'no object in storage');
+    assert.deepStrictEqual([out.file, out.downloadUrl], [undefined, undefined]);
+    assert.doesNotMatch(JSON.stringify(out), /data:|api\/storage/);
+    assert.deepStrictEqual(sent.map((s) => [s.event, s.data.name, s.data.documentId, s.data.source]), [['file', 'Budget.csv', 's1', 'document_download']]);
+    assert.strictEqual(Buffer.from(sent[0].data.url.split(',')[1], 'base64').toString('utf8').replace(/^﻿/, ''), '12\r\n');
+});
