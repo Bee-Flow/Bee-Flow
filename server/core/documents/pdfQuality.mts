@@ -54,22 +54,35 @@ export function qualityFrom(value: unknown): PdfQuality | null {
 
 const HEADER_WORDS: Record<HeaderShown, string> = { all: 'on every page', some: 'on some pages', none: 'on no page' };
 
-export function regressionOf(before: PdfQuality, now: PdfQuality): Regression {
+/** Cut-off and crossing content, compared only when both layouts were measured. */
+function layoutRegression(before: PdfQuality, now: PdfQuality): Regression {
+    if (!before.measured || !now.measured) return { worse: false, facts: [] };
+    const facts: string[] = [];
+    if (now.cut !== before.cut) facts.push(`cut-off content ${before.cut} → ${now.cut}`);
+    if (now.overlaps !== before.overlaps) facts.push(`overlapping text ${before.overlaps} → ${now.overlaps}`);
+    return { worse: now.cut + now.overlaps > before.cut + before.overlaps, facts };
+}
+
+/** The page header and the facts of the original. */
+function contentRegression(before: PdfQuality, now: PdfQuality): Regression {
     const facts: string[] = [];
     let worse = false;
-    const both = before.measured && now.measured;
-    if (both && now.cut !== before.cut) facts.push(`cut-off content ${before.cut} → ${now.cut}`);
-    if (both && now.overlaps !== before.overlaps) facts.push(`overlapping text ${before.overlaps} → ${now.overlaps}`);
-    if (both && now.cut + now.overlaps > before.cut + before.overlaps) worse = true;
     if (before.header === 'all' && now.header !== null && now.header !== 'all') {
         facts.push(`page header ${HEADER_WORDS.all} → ${HEADER_WORDS[now.header]}`);
         worse = true;
     }
     if (before.lost !== null && now.lost !== null && now.lost !== before.lost) {
         facts.push(`facts of the original missing or changed ${before.lost} → ${now.lost}`);
-        if (now.lost > before.lost) worse = true;
+        worse = worse || now.lost > before.lost;
     }
+    return { worse, facts };
+}
+
+export function regressionOf(before: PdfQuality, now: PdfQuality): Regression {
+    const layout = layoutRegression(before, now);
+    const content = contentRegression(before, now);
+    const facts = [...layout.facts, ...content.facts];
     if (now.pages !== before.pages) facts.push(`pages ${before.pages} → ${now.pages}`);
     if (before.pictures > 0 && now.pictures === 0) facts.push(`pictures ${before.pictures} → 0`);
-    return { worse, facts };
+    return { worse: layout.worse || content.worse, facts };
 }

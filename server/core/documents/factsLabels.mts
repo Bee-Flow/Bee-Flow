@@ -32,7 +32,6 @@ const MAX_RENAMED_WORDS = 8;
 const SHORT_UNIT_WORDS = 12;
 const NEW_WORDS_IN_LONG_UNIT = 3;
 const MAX_ITEMS = 50;
-const WRAP_ENDS = ['-', '.', '@', '/'];
 
 const hasLetter = (s: string): boolean => [...s].some((ch) => ch.toLowerCase() !== ch.toUpperCase());
 const hasDigit = (s: string): boolean => [...s].some(isDigit);
@@ -46,23 +45,26 @@ function vocabularyOf(text: string): Set<string> {
     return new Set(normal(text));
 }
 
+/** The line with the next one joined to it when the word cut at its end is whole in `known`; null when it is not. */
+function joined(line: string, nextLine: string, known: ReadonlySet<string>): string | null {
+    const next = nextLine.trimStart();
+    const tail = line.trimEnd().split(' ').pop()?.split('\t').pop() ?? '';
+    const head = next.split(' ')[0]?.split('\t')[0] ?? '';
+    if (!tail || !head || known.has(normal(tail)[0] ?? tail.toLowerCase())) return null;
+    const kept = line.trimEnd();
+    if (known.has(normal(tail + head)[0] ?? '')) return kept + next;
+    // A hyphen the line end put in ("groepen-" / "kast"): the whole word has none.
+    return tail.endsWith('-') && known.has(normal(tail.slice(0, -1) + head)[0] ?? '') ? kept.slice(0, -1) + next : null;
+}
+
 export function joinWrapped(text: string, other: string): string {
     const known = vocabularyOf(other);
     const lines = text.split('\n');
     const out: string[] = [];
     for (let i = 0; i < lines.length; i += 1) {
         let line = lines[i] as string;
-        while (i + 1 < lines.length) {
-            const next = (lines[i + 1] as string).trimStart();
-            const tail = line.trimEnd().split(' ').pop()?.split('\t').pop() ?? '';
-            const head = next.split(' ')[0]?.split('\t')[0] ?? '';
-            if (!tail || !head || known.has(normal(tail)[0] ?? tail.toLowerCase())) break;
-            const whole = normal(tail + head)[0] ?? '';
-            const unhyphened = tail.endsWith('-') ? normal(tail.slice(0, -1) + head)[0] ?? '' : '';
-            const glue = known.has(whole) ? '' : (unhyphened && known.has(unhyphened) ? '-' : null);
-            if (glue === null || (!WRAP_ENDS.some((e) => tail.endsWith(e)) && !known.has(whole))) break;
-            const kept = line.trimEnd();
-            line = (glue === '-' ? kept.slice(0, -1) : kept) + next;
+        for (let next = i + 1 < lines.length ? joined(line, lines[i + 1] as string, known) : null; next !== null; next = i + 1 < lines.length ? joined(line, lines[i + 1] as string, known) : null) {
+            line = next;
             i += 1;
         }
         out.push(line);
