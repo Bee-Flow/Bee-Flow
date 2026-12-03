@@ -492,7 +492,7 @@ describe('real files in Documents', () => {
         expect(side).toContainElement(panel);
     });
 
-    it('a file\'s card in the grid says its type, opens on the right and has the file\'s menu', async () => {
+    it('a file\'s card in the grid says its type with its glyph and extension alone, opens on the right and has the file\'s menu', async () => {
         api.list.mockReturnValue({ documents: [fileRow('f1', 'Jaarrekening.docx')], total: 1, people: {} });
         api.file.mockReturnValue(fileView());
         renderPage();
@@ -500,8 +500,8 @@ describe('real files in Documents', () => {
         await screen.findByTestId('library-row-f1');
         await u.click(screen.getByRole('radio', { name: 'Grid' }));
         const card = await screen.findByTestId('overview-card');
-        expect(card).toHaveTextContent('Word');
-        expect(card).not.toHaveTextContent('Designed document');
+        expect(card.querySelector('[data-file-kind="word"]')).not.toBeNull();
+        expect(card).not.toHaveTextContent(/Word|Private|Designed document/);
         expect(await rowActions(u, 'Jaarrekening.docx')).toContain('Edit');
         await u.click(within(card).getByRole('button', { name: 'Jaarrekening.docx' }));
         expect(await screen.findByTestId('side-file-panel')).toBeInTheDocument();
@@ -518,7 +518,9 @@ describe('real files in Documents', () => {
         const name = within(card as HTMLElement).getByTitle(long);
         expect(name.className).not.toContain('line-clamp');
         expect(name.lastElementChild?.lastElementChild).toHaveTextContent('tief.pdf');
-        const meta = within(card as HTMLElement).getByText(/\+1 with the same name/);
+        const meta = within(card as HTMLElement).getByTestId('card-same-name');
+        expect(meta).toHaveTextContent(/^\+1$/);
+        expect(meta).toHaveAttribute('title', '+1 with the same name');
         expect(meta.closest('[class*="absolute"]')).toBeNull();
     });
 

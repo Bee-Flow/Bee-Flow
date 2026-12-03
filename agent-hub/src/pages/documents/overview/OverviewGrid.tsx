@@ -1,7 +1,8 @@
 // The overview as cards: a picture of each document (DocThumbnail, the real first page for a Bee Flow kind; the
-// type glyph on the neutral desk otherwise), its name on one line cut in the middle, its type and when it changed,
-// and its menu. Rows of the same name fold under the newest one, which says how many more there are on its line
-// under the name, off the picture. The arrow keys move between cards.
+// type glyph on the neutral desk otherwise), its name on one line cut in the middle, under it when it changed (a Bee
+// Flow kind says what it is first; a file says it with its glyph and extension), and its menu. Rows of the same name
+// fold under the newest one, which says "+2" at the end of that line, the whole sentence on hover. The arrow keys move
+// between cards.
 import { useRef } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { FileKindMark, MiddleName } from '@/components/files/fileParts';
@@ -15,7 +16,7 @@ import { kindOfFamily } from './families';
 import type { OverviewItem } from './overviewItems';
 import type { ListSection } from './OverviewList';
 import { menuItemsOf, openLibraryItem, type RowContext } from './OverviewRow';
-import { familyLabel, useKindLabel } from './overviewWords';
+import { useKindLabel } from './overviewWords';
 import { useFileMenu, useRowMenu } from './rowMenu';
 import FileTile from './FileTile';
 import { libraryFileDownloadUrl } from '@/api/libraryFilesApi';
@@ -47,11 +48,19 @@ function Picture({ item }: { item: OverviewItem }) {
     return <span className="flex aspect-[4/3] w-full items-center justify-center bg-[var(--ui-bg-subtle)]"><FileKindMark kind={kindOfFamily(item.family)} inked /></span>;
 }
 
-/** What a card says it is: a Bee Flow kind under its plain name, a file (kept or from a chat) by its family. */
-function kindOf(item: OverviewItem, kindLabel: ReturnType<typeof useKindLabel>, t: ReturnType<typeof useTranslation>['t']): string {
+/** What a card says it is: a Bee Flow kind under its plain name; a file (kept or from a chat) or a picture nothing, its glyph and extension say it. */
+function kindOf(item: OverviewItem, kindLabel: ReturnType<typeof useKindLabel>): string | null {
     if (item.source === 'library' && item.row.docType !== 'file') return kindLabel(item.row).kind;
     if (item.source === 'text') return kindLabel({ docType: item.hit.docType || '' }).kind;
-    return familyLabel(item.family, t);
+    return null;
+}
+
+/** "+2" after the card's line: the rows of the same name folded under it, said in full on hover and to a screen reader. */
+function SameName({ count }: { count: number }) {
+    const { t } = useTranslation();
+    if (!count) return null;
+    const whole = t('documents_overview.row.same_name', '+{count} with the same name', { count });
+    return <span className="shrink-0" title={whole} aria-label={whole} data-testid="card-same-name">+{count}</span>;
 }
 
 /** A card's menu: a library row's own menu, or for a chat file Open and the one "Edit" (in its chat). */
@@ -69,7 +78,7 @@ function Card({ item, same, ctx }: { item: OverviewItem; same: OverviewItem[]; c
     const { t, locale } = useTranslation();
     const kindLabel = useKindLabel();
     const menus = { menu: useRowMenu(), fileMenu: useFileMenu() };
-    const kind = kindOf(item, kindLabel, t);
+    const kind = kindOf(item, kindLabel);
     const open = () => {
         if (item.source === 'chat' || item.source === 'picture') ctx.chat?.onOpenFile(item, null);
         else if (item.source === 'library') openLibraryItem(item, ctx);
@@ -85,8 +94,10 @@ function Card({ item, same, ctx }: { item: OverviewItem; same: OverviewItem[]; c
                 <FileKindMark kind={kindOfFamily(item.family)} small inked />
                 <span className="flex min-w-0 flex-1 flex-col">
                     <button type="button" {...rowTarget} title={item.name} onClick={open} className={cx(STRETCH, TEXT_SM)}><MiddleName name={item.name} /></button>
-                    <span className={cx('truncate text-[var(--ui-text-muted)]', TEXT_XS)}>{[kind, item.source === 'library' ? ctx.whereOf?.(item) : null, fileWhen(item.updatedAt ?? undefined, t, locale),
-                        same.length > 0 && t('documents_overview.row.same_name', '+{count} with the same name', { count: same.length })].filter(Boolean).join(' · ')}</span>
+                    <span className={cx('flex min-w-0 gap-2 text-[var(--ui-text-muted)]', TEXT_XS)}>
+                        <span className="min-w-0 truncate">{[kind, fileWhen(item.updatedAt ?? undefined, t, locale)].filter(Boolean).join(' · ')}</span>
+                        <SameName count={same.length} />
+                    </span>
                 </span>
                 {item.source === 'library' && ctx.trailingOf?.(item)}
                 {items.length > 0 && (
