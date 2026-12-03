@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MetaFor, TierSliderProps } from '../TierSlider.types';
-import { TIER_META, customTierMeta, configuredTierKeys, tierCatalogId, tierDesc, DEPTH_TIER_KEYS, TierMeta } from '../tierMeta';
+import { TIER_META, customTierMeta, configuredTierKeys, tierCatalogId, tierDesc, inLanguage, DEPTH_TIER_KEYS, TierMeta } from '../tierMeta';
 import scopedStorage from '@/utils/scopedStorage';
 import MemoryModeControl from '../../chat/memory/MemoryModeControl';
 import AppEmoji from '../../icons/AppEmoji';
@@ -152,10 +152,9 @@ export default function TierSlider({ tiers = {}, value = 'fast', onChange, memor
     }, []);
 
     const metaFor = useCallback((key: string) => (
-        TIER_META[key]
-        || (key?.startsWith('custom:') ? customTierMeta(key, tiers[key]) : null)
-        || TIER_META.fast
-    ), [tiers]);
+        TIER_META[key] ? inLanguage(t, key, TIER_META[key])
+            : (key?.startsWith('custom:') ? customTierMeta(key, tiers[key]) : null) || inLanguage(t, 'fast', TIER_META.fast)
+    ), [tiers, t]);
 
     // configuredTierKeys already applies the canonical order and drops tiers
     // with no model configured, so the split below preserves both.

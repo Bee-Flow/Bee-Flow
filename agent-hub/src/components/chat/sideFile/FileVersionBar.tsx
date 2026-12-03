@@ -33,10 +33,10 @@ type T = ReturnType<typeof useTranslation>['t'];
 
 const iconButton = `p-1.5 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:cursor-default ${FOCUS_RING}`;
 
-function StepButton({ to, label, onStep, children }: { to: number | undefined; label: string; onStep: (version: number) => void; children: React.ReactNode }) {
+function StepButton({ to, label, onStep, children, testId }: { to: number | undefined; label: string; onStep: (version: number) => void; children: React.ReactNode; testId?: string }) {
     const off = to === undefined;
     return (
-        <button type="button" className={iconButton} aria-disabled={off || undefined} onClick={() => { if (!off) onStep(to); }} aria-label={label} title={label}>
+        <button type="button" className={iconButton} aria-disabled={off || undefined} onClick={() => { if (!off) onStep(to); }} aria-label={label} title={label} data-testid={testId}>
             {children}
         </button>
     );
@@ -99,7 +99,9 @@ export default function FileVersionBar(p: FileVersionBarProps) {
     const { t, at, latest, title, fileName, label, download: downloadLabel, downloading } = useBarWords(p);
     const downloaded = () => toast.info(downloading);
     return (
-        <div className="flex min-h-12 shrink-0 items-center gap-2 border-b border-[var(--border-subtle)] px-4 py-1.5" data-testid="file-panel-bar">
+        // -order-1: drawn first, though an older version's banner comes before it in the page (its Restore before Close
+        // in the Tab order).
+        <div className="-order-1 flex min-h-12 shrink-0 items-center gap-2 border-b border-[var(--border-subtle)] px-4 py-1.5" data-testid="file-panel-bar">
             {onBack && (
                 <button type="button" onClick={onBack} data-testid="file-panel-back"
                     className={`-ml-2 flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] ${FOCUS_RING}`}>
@@ -112,7 +114,7 @@ export default function FileVersionBar(p: FileVersionBarProps) {
             {label && (
                 <div className="flex shrink-0 items-center text-[13px] text-[var(--text-secondary)]">
                     {stepping && (
-                        <StepButton to={at > 0 ? versions[at - 1] : undefined} label={t('chat_file_viewer.previous_version', 'Previous version')} onStep={onStep}>
+                        <StepButton to={at > 0 ? versions[at - 1] : undefined} label={t('chat_file_viewer.previous_version', 'Previous version')} onStep={onStep} testId="file-panel-previous">
                             <ChevronLeft className="h-4 w-4" />
                         </StepButton>
                     )}

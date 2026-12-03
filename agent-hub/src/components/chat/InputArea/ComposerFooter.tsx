@@ -50,10 +50,10 @@ const ComposerFooter = ({ compact, warningText, footerLine, isTouchDevice, chatS
                     drawer — the notice above it is not optional,
                     the shortcut reminder is. */}
                 {!isTouchDevice && !compact && (
-                    <>
+                    <span data-composer-hint>
                         <span className="mx-1.5">·</span>
                         <span>{t('chat.composer.shift_enter_hint', 'Shift+Enter for new line')}</span>
-                    </>
+                    </span>
                 )}
             </p>
         </div>

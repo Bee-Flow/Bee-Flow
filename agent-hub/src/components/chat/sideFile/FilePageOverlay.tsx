@@ -6,11 +6,11 @@
 // (empty slide space: the slide). Shift / Ctrl / Cmd + click: add or remove it. Drag on empty space:
 // what is wholly inside the rectangle. Keyboard (the page is a Tab stop): the arrow keys move to the
 // next or previous object (Shift adds it), Enter asks for a change; Escape is the panel's. The
-// floating "Ask for a change" sits outside the selection on the page that holds the last item.
+// floating "Ask about this" sits outside the selection on the page that holds the last item.
 import { useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import {
-    clickSelect, drawOrder, itemOf, objectAt, objectsInRect, rectBetween, rectSelect,
+    TOUCH_TARGET_PX, clickSelect, drawOrder, itemOf, objectAt, objectAtTouch, objectsInRect, rectBetween, rectSelect,
     type Box, type HitObject, type HitPage, type SelectedItem,
 } from './fileSelection';
 import { stepObject } from './overlayGeometry';
@@ -22,7 +22,7 @@ const BACKWARD = new Set(['ArrowLeft', 'ArrowUp']);
 
 interface FilePageOverlayProps {
     page: HitPage | null;
-    /** The page as drawn, in CSS px (places "Ask for a change"). */
+    /** The page as drawn, in CSS px (places "Ask about this"). */
     pagePx: { w: number; h: number };
     /** Clicks select (the latest version of a selectable file); false: a quiet layer. */
     selectable: boolean;
@@ -30,7 +30,7 @@ interface FilePageOverlayProps {
     /** Refs the last change touched, outlined for a moment. */
     flash: readonly string[];
     onSelect: (items: SelectedItem[]) => void;
-    /** "Ask for a change" is shown on this page (it holds the last selected object). */
+    /** "Ask about this" is shown on this page (it holds the last selected object). */
     askHere: boolean;
     onAsk: () => void;
 }
@@ -70,7 +70,7 @@ export default function FilePageOverlay({ page, pagePx, selectable, selected, fl
     const { t } = useTranslation();
     const [hover, setHover] = useState<HitObject | null>(null);
     const [drag, setDrag] = useState<Box | null>(null);
-    const start = useRef<{ x: number; y: number; onEmpty: boolean } | null>(null);
+    const start = useRef<{ x: number; y: number; onEmpty: boolean; touch: boolean } | null>(null);
     const onKeyDown = usePageKeys(page, selected, onSelect, onAsk);
     if (!page) return null;
     const refs = new Set(selected.map((i) => i.ref));
@@ -85,7 +85,7 @@ export default function FilePageOverlay({ page, pagePx, selectable, selected, fl
         e.preventDefault();
         e.currentTarget.focus({ preventScroll: true });
         const p = pointOf(e);
-        start.current = { ...p, onEmpty: objectAt(page, p.x, p.y)?.kind === 'background' };
+        start.current = { ...p, onEmpty: objectAt(page, p.x, p.y)?.kind === 'background', touch: e.pointerType === 'touch' };
         e.currentTarget.setPointerCapture?.(e.pointerId);
     };
     const move = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -108,7 +108,9 @@ export default function FilePageOverlay({ page, pagePx, selectable, selected, fl
             setDrag(null);
             return;
         }
-        const o = objectAt(page, s.x, s.y);
+        // A finger takes a small object from a little beside it too (at least TOUCH_TARGET_PX); the outline stays its own size.
+        const min = { w: TOUCH_TARGET_PX / (pagePx.w || 1), h: TOUCH_TARGET_PX / (pagePx.h || 1) };
+        const o = s.touch ? objectAtTouch(page, s.x, s.y, min) : objectAt(page, s.x, s.y);
         if (o) onSelect(clickSelect(selected, itemOf(page, o), additiveOf(e)));
     };
 

@@ -7,7 +7,7 @@ import type { PdfDocHandle } from '@/components/shared/pdf/pdfTypes';
 
 /**
  * The file panel beyond a plain click: Word and PDF pages with their text layer (select text or click a line, drag
- * an area on a PDF), the keyboard on a slide (arrows between objects, Enter asks), "Ask for a change" outside the
+ * an area on a PDF), the keyboard on a slide (arrows between objects, Enter asks), "Ask about this" outside the
  * selection in fixed readable colours, no native selection from the overlay, the place in the pages kept across
  * versions and a changed object scrolled into view, and no version arrows when there is nothing to show.
  */
@@ -129,7 +129,7 @@ describe('SideFileView: slides, keyboard and polish', () => {
         expect(p.onAsk).toHaveBeenCalled();
     });
 
-    it('"Ask for a change" sits above the selected title, in its own colours, not over the text below it', async () => {
+    it('"Ask about this" sits above the selected title, in its own colours, not over the text below it', async () => {
         render(<SideFileView {...props({ selected: [{ ref: 's1/2', slide: 1, role: 'title' }] })} />);
         const ask = await screen.findByTestId('ask-for-change');
         expect(ask).toHaveAttribute('data-place', 'above');

@@ -1,7 +1,7 @@
 // What the file panel shows, from what it is given: the bar, the banner of an older version, the
 // pages with their selection layer, and the states before there are pages. SideFilePanel connects
 // it to the server and the chat; tests render it with a stand-in PDF engine.
-import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import type { OpenPdf } from '@/components/shared/pdf/usePdfDocument';
 import FilePages, { type PagesScroll } from './FilePages';
@@ -50,7 +50,7 @@ export interface SideFileViewProps {
     restoreFailed: boolean;
     onRetry: () => void;
     onClose: () => void;
-    /** "Ask for a change", or a key typed while something is selected. */
+    /** "Ask about this", or a key typed while something is selected. */
     onAsk: (typed?: string) => void;
     downloadUrl: string | null;
     /** The phone's full-screen viewer: one bar at the bottom instead of the floating button. */
@@ -63,6 +63,8 @@ export interface SideFileViewProps {
     onBack?: (() => void) | null;
     /** The panel's heading (the file's name): the focus goes there when the panel opens. */
     headingRef?: RefObject<HTMLHeadingElement | null>;
+    /** Counts the restores done here: after one the banner and its button are gone, and the focus goes to "Previous version". */
+    restored?: number;
 }
 
 const SLOW_MS = 10_000;
@@ -134,13 +136,30 @@ function OlderBanner({ version, steps, onRestore, restoring, failed }: { version
 /** The one-time hint under the pages; on a presentation it also says that Shift-click adds. */
 function Hint({ mode }: { mode: PanelMode }) {
     const { t } = useTranslation();
+    const text = mode === 'objects'
+        ? t('chat_file_panel.hint_ask_more', 'Click something in the file to ask about it or have it changed. Shift-click adds more.')
+        : t('chat_file_panel.hint_ask', 'Click something in the file to ask about it or have it changed.');
+    // One line, so the pages keep the room; cut with "…" in a narrow panel, the whole sentence on hover.
     return (
-        <div className="shrink-0 border-t border-[var(--border-subtle)] px-4 py-2.5 text-center text-xs text-[var(--text-secondary)]" data-testid="file-panel-hint">
-            {mode === 'objects'
-                ? t('chat_file_panel.hint_more', 'Click something in the file to ask for a change. Shift-click adds more.')
-                : t('chat_file_viewer.hint', 'Select something in the file to ask for a change.')}
+        <div className="shrink-0 truncate border-t border-[var(--border-subtle)] px-4 py-1.5 text-center text-xs text-[var(--text-secondary)]" title={text} data-testid="file-panel-hint">
+            {text}
         </div>
     );
+}
+
+/**
+ * A restore takes the banner, and the button that had the focus, away: the focus goes to "Previous version" in the bar,
+ * the control next to what changed, when it was on that button (not when the person had moved on).
+ */
+function useFocusAfterRestore(section: RefObject<HTMLElement | null>, restored = 0) {
+    const seen = useRef(restored);
+    useLayoutEffect(() => {
+        if (restored === seen.current) return;
+        seen.current = restored;
+        const active = document.activeElement;
+        const dropped = !active || active === document.body || !active.isConnected || !!section.current?.contains(active);
+        if (dropped) section.current?.querySelector<HTMLElement>('[data-testid="file-panel-previous"]')?.focus({ preventScroll: true });
+    }, [restored, section]);
 }
 
 /** A key that types something (not a shortcut, not a navigation key). */
@@ -184,6 +203,7 @@ export default function SideFileView(p: SideFileViewProps) {
     const ownHeading = useRef<HTMLHeadingElement>(null);
     const headingRef = p.headingRef ?? ownHeading;
     useFocusKept(keysRef, headingRef);
+    useFocusAfterRestore(keysRef, p.restored);
     const ids = useId();
     const select = (items: SelectedItem[]) => { if (items.length && !p.hintSeen) p.onHintSeen(); p.onSelect(items); };
     const showHint = selectable && !p.hintSeen && preview.status === 'ready' && !selected.length;
@@ -194,14 +214,14 @@ export default function SideFileView(p: SideFileViewProps) {
             <span id={`${ids}-keys`} className="sr-only">
                 {t('chat_file_panel.shortcut_hint', '{keys} moves between the chat and the file.', { keys: PANEL_SHORTCUT_LABEL })}
             </span>
+            {!p.isLatest && p.shown !== null && <OlderBanner version={p.shown} steps={p.steps} onRestore={p.onRestore} restoring={p.restoring} failed={p.restoreFailed} />}
             <FileVersionBar name={p.name} versions={p.versions} shown={p.shown} onStep={p.onStep} downloadUrl={p.downloadUrl} onClose={p.onClose}
                 stepping={preview.status !== 'unavailable' || !p.isLatest} steps={p.steps} onBack={p.onBack} headingRef={headingRef} headingId={`${ids}-name`} />
-            {!p.isLatest && p.shown !== null && <OlderBanner version={p.shown} steps={p.steps} onRestore={p.onRestore} restoring={p.restoring} failed={p.restoreFailed} />}
             {p.grid ?? <PanelPages {...p} onSelect={select} />}
             {fullScreen && selected.length > 0 && (
                 <div className="shrink-0 border-t border-[var(--border-subtle)] p-3">
                     <button type="button" onClick={() => p.onAsk()} className="w-full rounded-lg bg-[var(--text-primary)] py-2.5 text-sm font-medium text-[var(--bg-primary)]" data-testid="ask-for-change">
-                        {t('chat_file_viewer.ask_change', 'Ask for a change')}
+                        {t('chat_file_panel.ask_about', 'Ask about this')}
                     </button>
                 </div>
             )}

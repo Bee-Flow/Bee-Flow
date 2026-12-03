@@ -147,7 +147,7 @@ const ComposerBox = ({
 
             {/* Toolbar Row. ONE left-hand group (the "+" menu and the pills) and
                 the send cluster opposite: a third child would float in the middle. */}
-            <div className={`flex items-center justify-between gap-2 ${compact ? 'px-2 pb-2' : 'px-3 pb-3'}`}>
+            <div className={`flex items-center justify-between gap-2 ${compact ? 'px-2 pb-2' : 'px-3 pb-3'}`} data-composer-toolbar>
                 {tools}
 
                 {actions}

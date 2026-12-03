@@ -22,7 +22,7 @@ export interface AskPlacement {
 }
 
 /**
- * Where "Ask for a change" goes: outside what is selected, right-aligned to it. Above it when there is
+ * Where "Ask about this" goes: outside what is selected, right-aligned to it. Above it when there is
  * room, else below it, else pinned to the top edge of the page; never over a selected object.
  * `size` is the button's width and height as fractions of the page; `gap` the space to keep.
  */
