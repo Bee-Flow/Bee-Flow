@@ -69,4 +69,5 @@ module.exports = {
     "chat_file_steps.changes_in_answer": "{count} changes in this answer",
     // The message box after pointing at something in a file.
     "chat_file_steps.placeholder_pointed": "What do you want to know or change about this?",
+    "chat_file_steps.open_version": "Open version {version} of {name} beside the chat"
 };

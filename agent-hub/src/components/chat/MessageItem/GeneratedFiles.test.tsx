@@ -100,7 +100,9 @@ describe('GeneratedFiles', () => {
             { kind: 'spreadsheet', name: 'report.xlsx', size: 20480, url: '/api/storage/file/users/u1/documents/v2_report.xlsx', source: 'office_edit', officeOf: { name: 'report.xlsx', version: 2, derivedFrom: { name: 'report.xlsx', version: 1 } } },
             { kind: 'word', name: 'offer final.docx', url: '/api/storage/file/users/u1/documents/v1_offer.docx', source: 'office_edit', officeOf: { name: 'offer final.docx', version: 1, derivedFrom: { name: 'offer.docx', version: 3 } } },
         ] })} />);
-        expect(screen.getByText('Version 2 of report.xlsx · 20 KB')).toBeTruthy();
+        // The name first, the version as a badge beside what else the card says: nothing of the name is cut for it.
+        expect(screen.getByTestId('file-version-badge')).toHaveTextContent(/^Version 2$/);
+        expect(screen.getByText('20 KB')).toBeTruthy();
         expect(screen.getByText('Made from offer.docx (version 3)')).toBeTruthy();
         const downloads = screen.getAllByText('Download').map((d) => d.closest('a')!);
         expect(downloads[0].getAttribute('href')).toMatch(/\/documents\/v2_report\.xlsx\?name=report\.xlsx$/);
@@ -127,11 +129,12 @@ describe('GeneratedFiles', () => {
         it('shows the newest version once, with its version and how many changes went into it', () => {
             render(<GeneratedFiles msg={partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: files(2, 3, 4, 5) })} />);
             expect(screen.getAllByText('Brief-netjes.docx')).toHaveLength(1);
-            expect(screen.getByText('Version 5 of Brief-netjes.docx · 4 changes in this answer')).toBeTruthy();
+            expect(screen.getByTestId('file-version-badge')).toHaveTextContent(/^Version 5$/);
+            expect(screen.getByText('4 changes in this answer')).toBeTruthy();
             expect(screen.getAllByText('Download')).toHaveLength(1);
         });
 
-        it('says nothing false about a newer version: an older card names its own version and offers the newest', async () => {
+        it('an older version is one quiet line, "Version 3", that opens that version; no buttons, no "newer version" text', async () => {
             const user = userEvent.setup();
             const first = partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: files(3) });
             const later = partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: files(6) });
@@ -139,35 +142,29 @@ describe('GeneratedFiles', () => {
             const take = (e: Event) => { e.preventDefault(); opened.push((e as CustomEvent).detail); };
             window.addEventListener('beeflow:open-file-side', take);
             render(<GeneratedFiles msg={first} allMessages={[first, later]} />);
-            expect(screen.getByText('Version 3 of Brief-netjes.docx')).toBeTruthy();
-            await user.click(screen.getByRole('button', { name: 'Open the newest version of Brief-netjes.docx' }));
-            expect(opened).toEqual([{ name: 'Brief-netjes.docx', version: null }]);
+            const line = screen.getByTestId('generated-file-older');
+            expect(line).toHaveTextContent('Version 3');
+            expect(screen.queryByText('Download')).toBeNull();
+            expect(screen.queryByText(/newer version/i)).toBeNull();
+            await user.click(screen.getByRole('button', { name: 'Open version 3 of Brief-netjes.docx beside the chat' }));
+            expect(opened).toEqual([{ name: 'Brief-netjes.docx', version: 3 }]);
             window.removeEventListener('beeflow:open-file-side', take);
         });
 
-        it('the newest card has no newer-version hint', () => {
-            const latest = partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: files(6) });
-            render(<GeneratedFiles msg={latest} allMessages={[latest]} />);
-            expect(screen.queryByTestId('generated-file-newer')).toBeNull();
-        });
-
-        it('downloads as the name the person knows, with the version when it is not the newest, and says so', async () => {
+        it('the newest card carries the buttons and downloads under the name the person knows, and says so', async () => {
             const user = userEvent.setup();
             const first = partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: files(2) });
             const later = partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: files(3) });
             const toasts: string[] = [];
             const listen = (e: Event) => toasts.push((e as CustomEvent).detail.item.message);
             window.addEventListener('beeflow:toast', listen);
-            const { unmount } = render(<GeneratedFiles msg={first} allMessages={[first, later]} />);
+            render(<GeneratedFiles msg={later} allMessages={[first, later]} />);
+            expect(screen.queryByTestId('generated-file-older')).toBeNull();
             const link = screen.getByText('Download').closest('a')!;
             link.addEventListener('click', (e) => e.preventDefault());
-            expect(link.getAttribute('download')).toBe('Brief-netjes (version 2).docx');
-            expect(new URLSearchParams(link.getAttribute('href')!.split('?')[1]).get('name')).toBe('Brief-netjes (version 2).docx');
+            expect(link.getAttribute('download')).toBe('Brief-netjes.docx');
             await user.click(link);
-            expect(toasts).toEqual(['Downloaded: Brief-netjes (version 2).docx']);
-            unmount();
-            render(<GeneratedFiles msg={later} allMessages={[first, later]} />);
-            expect(screen.getByText('Download').closest('a')!.getAttribute('download')).toBe('Brief-netjes.docx');
+            expect(toasts).toEqual(['Downloaded: Brief-netjes.docx']);
             window.removeEventListener('beeflow:toast', listen);
         });
 
@@ -177,7 +174,7 @@ describe('GeneratedFiles', () => {
             expect(screen.getByRole('link', { name: 'Download' })).toBeTruthy();
         });
 
-        it('while the panel shows the file, the newest card says "Open on the right"; an older card keeps its actions', () => {
+        it('while the panel shows the file, the newest card says "Open on the right"; an older card stays its quiet line', () => {
             const first = partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: files(2) });
             const later = partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: files(3) });
             setShownFile('Brief-netjes.docx');
@@ -187,7 +184,7 @@ describe('GeneratedFiles', () => {
                 unmount();
                 render(<GeneratedFiles msg={first} allMessages={[first, later]} />);
                 expect(screen.queryByTestId('generated-file-shown')).toBeNull();
-                expect(screen.getByText('Download')).toBeTruthy();
+                expect(screen.getByTestId('generated-file-older')).toBeTruthy();
             } finally { setShownFile(null); }
         });
     });
