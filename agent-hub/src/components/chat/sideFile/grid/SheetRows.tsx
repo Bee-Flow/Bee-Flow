@@ -98,7 +98,7 @@ function cellContent(look: RowLook, row: number, col: number, cells: ReadonlyMap
     const wraps = !spill && look.wrapRows?.has(row) === true && !isNumberText(text);
     let body: ReactNode = <span className="min-w-0 flex-1 overflow-hidden">{shown}</span>;
     if (spill) body = <span data-spill className="pointer-events-none absolute top-0 overflow-hidden whitespace-nowrap px-1" style={spillBox(spill, width, Number(css.height) || ROW_H)}>{text}</span>;
-    else if (wraps) body = <span data-wrap className="line-clamp-2 min-w-0 flex-1 whitespace-normal break-words leading-tight">{shown}</span>;
+    else if (wraps) body = <span data-wrap className="line-clamp-2 min-w-0 flex-1 whitespace-normal leading-tight">{shown}</span>;
     return { body, text, shown, open: Boolean(spill) };
 }
 
