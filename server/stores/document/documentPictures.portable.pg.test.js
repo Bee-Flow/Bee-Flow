@@ -16,11 +16,11 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { usePglitePool } = require('../../testUtils/pglitePool');
-const { photoPng, logoPng, dataUrl } = require('../../testUtils/pictureFixtures');
+const { useDocumentPicturesDb } = require('../../testUtils/documentPicturesDb');
+const { dataUrl } = require('../../testUtils/pictureFixtures');
 
-const { pg, close } = usePglitePool();
-const store = require('../documentStore');
+const db = useDocumentPicturesDb([['ann', 'org1'], ['olga', 'org2']], { photo: [1200, 800], logo: [900, 300] });
+const { pg, close, store } = db;
 const solutionTemplates = require('./solutionTemplates');
 const { withDocumentPictures } = require('../../core/documents/pictures/inlinePictures.mts');
 const { readStageShape, canonicalOf, hashPayload } = require('../../projects/stages/stagePayload');
@@ -28,12 +28,7 @@ const { readStageShape, canonicalOf, hashPayload } = require('../../projects/sta
 let photo;
 let logo;
 
-before(async () => {
-    await pg.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, "organizationId" TEXT); INSERT INTO users VALUES ('ann','org1'), ('olga','org2');`);
-    await store.initDB();
-    photo = await photoPng(1200, 800);
-    logo = await logoPng(900, 300);
-});
+before(async () => { ({ photo, logo } = await db.ready()); });
 after(close);
 
 const PLAIN = { houseStyle: false };
