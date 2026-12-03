@@ -36,7 +36,7 @@ function round() {
 function twoLooks() {
     const tray = createPictureTray();
     const shownElsewhere = [];
-    const ctx = { onViewImage: (/** @type {any} */ part, /** @type {string} */ label) => shownElsewhere.push({ part, label }) };
+    const ctx = { onViewImage: (/** @type {any} */ part, /** @type {string} */ label, /** @type {unknown} */ _meta = undefined) => shownElsewhere.push({ part, label }) };
     const a = trayed(ctx, tray, 'call_a');
     const b = trayed(ctx, tray, 'call_b');
     // The second call finishes first: each picture still goes with its own call.

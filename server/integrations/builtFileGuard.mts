@@ -21,7 +21,7 @@ import { createRequire } from 'node:module';
 import type { ChatFile } from '../core/documents/chatFiles.mts';
 import { isOwnKey } from '../core/documents/chatFiles.mts';
 import { scanFacts } from '../core/documents/factsScan.mts';
-import { steered } from '../core/tools/toolOutcome.mts';
+import { steered, type SteerKind } from '../core/tools/toolOutcome.mts';
 import { latestVersionOf, lineOf, officeFilesOf, resolveOfficeFile, type ResolvedOfficeFile } from '../core/documents/officeFileRef.mts';
 import { filesOfTurn, type OfficeTurnFiles } from '../core/documents/officeFileVersions.mts';
 import { MIN_FACTS, MIN_SHARE } from './documentSourceGuess.mts';
@@ -146,7 +146,7 @@ async function documentFrom(source: string, files: readonly ResolvedOfficeFile[]
 const KIND_OF_DOCTYPE = (docType: unknown): OfficeFormat => (docType === 'presentation' ? 'pptx' : 'docx');
 
 /** create_document: refused when `basedOn` is the person's own Word or PowerPoint file of that kind, or a source that already has its document. */
-export async function createDocumentGuard(args: Record<string, unknown>, ctx: BuilderCtx, deps: CreateDocumentDeps): Promise<{ error: string } | null> {
+export async function createDocumentGuard(args: Record<string, unknown>, ctx: BuilderCtx, deps: CreateDocumentDeps): Promise<{ error: string; steer: SteerKind } | null> {
     const userId = ctx.userId;
     if (!userId || args.newFile === true || args.basedOn === undefined || args.basedOn === null) return null;
     const chat = filesOfTurn(ctx.chatFiles, ctx.officeFiles, userId);

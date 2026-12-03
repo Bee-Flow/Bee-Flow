@@ -160,8 +160,8 @@ function busyIssue(look: LookChange, s: DeckShape, part: Frac, color: string): C
 /** Whether a text shape above a new picture reads poorly on it. */
 function pictureIssue(deck: Deck, look: LookChange, s: DeckShape): ContrastIssue | null {
     const box = s.bbox ?? s.box;
-    if (!box || !checkedAbove(look, s)) return null;
-    const color = s.look.color as string;
+    const color = s.look?.color;
+    if (!box || !color || !checkedAbove(look, s)) return null;
     const part = intersect(box, look.box);
     if (!part) return null;
     const back = behind(look, part, deck);
