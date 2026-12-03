@@ -193,14 +193,47 @@ export function useDriveBrowse(source: PickerSource, params: BrowseParams, enabl
     });
 }
 
-/** One level of a connected folder, live from the drive, page by page. */
+const REAUTH_KEY = ['drive-folders', 'reauth'] as const;
+
+/** The connections whose listing said the person must sign in to the drive again (this session only). */
+export function useReauthNeeded(): Readonly<Record<string, true>> {
+    return useQuery<Record<string, true>>({ queryKey: REAUTH_KEY, queryFn: () => ({}), staleTime: Infinity, gcTime: Infinity }).data ?? {};
+}
+
+/** Remember (or forget) that a connection needs the person to sign in again. */
+function useNoteReauth(): (connectionId: string, needed: boolean) => void {
+    const qc = useQueryClient();
+    return (connectionId, needed) => qc.setQueryData<Record<string, true>>(REAUTH_KEY, (prev = {}) => {
+        if (!!prev[connectionId] === needed) return prev;
+        const next = { ...prev };
+        if (needed) next[connectionId] = true;
+        else delete next[connectionId];
+        return next;
+    });
+}
+
+/**
+ * One level of a connected folder, live from the drive, page by page. A listing that says the person must sign in to
+ * the drive again is remembered for the connection's row in the overview; a listing that works clears it.
+ */
 export function useDriveItems(connectionId: string, parent: string | undefined) {
+    const noteReauth = useNoteReauth();
     return useInfiniteQuery<DriveListing, Error>({
         queryKey: ['drive-folders', 'items', connectionId, parent ?? null],
-        queryFn: ({ pageParam }) => apiJson<'GET /api/drive-connections/{id}/items', DriveListing>('GET /api/drive-connections/{id}/items', {
-            params: { id: connectionId },
-            query: { parent, page: typeof pageParam === 'string' ? pageParam : undefined },
-        }),
+        queryFn: async ({ pageParam }) => {
+            try {
+                const listing = await apiJson<'GET /api/drive-connections/{id}/items', DriveListing>('GET /api/drive-connections/{id}/items', {
+                    params: { id: connectionId },
+                    query: { parent, page: typeof pageParam === 'string' ? pageParam : undefined },
+                });
+                noteReauth(connectionId, false);
+                return listing;
+            } catch (err) {
+                const p = driveProblemOf(err);
+                if (p.code === 'drive_not_connected' && p.reason === 'needs_reauth') noteReauth(connectionId, true);
+                throw err;
+            }
+        },
         initialPageParam: undefined,
         getNextPageParam: (last) => last.nextPage ?? undefined,
         retry: false,
@@ -230,25 +263,6 @@ export async function downloadDriveFile(connectionId: string, item: DriveItem): 
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
-}
-
-const REAUTH_KEY = ['drive-folders', 'reauth'] as const;
-
-/** The connections whose listing said the person must sign in to the drive again (this session only). */
-export function useReauthNeeded(): Readonly<Record<string, true>> {
-    return useQuery<Record<string, true>>({ queryKey: REAUTH_KEY, queryFn: () => ({}), staleTime: Infinity, gcTime: Infinity }).data ?? {};
-}
-
-/** Remember (or forget) that a connection needs the person to sign in again. */
-export function useNoteReauth(): (connectionId: string, needed: boolean) => void {
-    const qc = useQueryClient();
-    return (connectionId, needed) => qc.setQueryData<Record<string, true>>(REAUTH_KEY, (prev = {}) => {
-        if (!!prev[connectionId] === needed) return prev;
-        const next = { ...prev };
-        if (needed) next[connectionId] = true;
-        else delete next[connectionId];
-        return next;
-    });
 }
 
 export interface ConnectInput {

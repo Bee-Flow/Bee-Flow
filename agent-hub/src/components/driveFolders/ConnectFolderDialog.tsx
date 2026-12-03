@@ -53,15 +53,14 @@ function NameStep({ place, picked, onDone, onBack }: NameStepProps) {
     const { t } = useTranslation();
     const connect = useConnectFolder();
     const [label, setLabel] = useState(picked.name);
-    const submit = async () => {
-        try {
-            const result = await connect.mutateAsync(connectBodyOf(place, picked, label));
+    const submit = () => connect.mutate(connectBodyOf(place, picked, label), {
+        onSuccess: (result) => {
             toast.success(result.alreadyConnected ? t('documents_drives.connect.already') : t('documents_drives.connect.done', { label: result.connection.label ?? label }));
             onDone(result.connection);
-        } catch { /* shown below from the mutation's error */ }
-    };
+        },
+    });
     return (
-        <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+        <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
             <div>
                 <label className={FIELD_LABEL} htmlFor="drive-connect-label">{t('documents_drives.label')}</label>
                 <input id="drive-connect-label" className={TEXT_INPUT} value={label} maxLength={120} onChange={(e) => setLabel(e.target.value)} />

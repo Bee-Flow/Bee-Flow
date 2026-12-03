@@ -4,10 +4,10 @@
 //
 // Keyboard: Tab reaches the rows; ArrowUp/ArrowDown move between rows, Home/End jump, Enter opens.
 
-import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { useMemo, useState, type KeyboardEvent } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
-import { driveProblemOf, useDriveItems, useNoteReauth, type DriveConnection, type DriveItem } from '@/api/queries/driveFolders';
+import { useDriveItems, type DriveConnection, type DriveItem } from '@/api/queries/driveFolders';
 import DriveBreadcrumb from './DriveBreadcrumb';
 import DriveFileViewer from './DriveFileViewer';
 import DriveProblemNote from './DriveProblemNote';
@@ -31,16 +31,6 @@ function moveFocus(event: KeyboardEvent<HTMLButtonElement>) {
     if (pressed === 'Home') next = 0;
     if (pressed === 'End') next = rows.length - 1;
     rows[next]?.focus();
-}
-
-/** A listing that says the person must sign in again is remembered for the row in the overview. */
-function useReauthNote(connectionId: string, error: unknown, ok: boolean) {
-    const note = useNoteReauth();
-    useEffect(() => {
-        if (ok) { note(connectionId, false); return; }
-        const p = error ? driveProblemOf(error) : null;
-        if (p?.code === 'drive_not_connected' && p.reason === 'needs_reauth') note(connectionId, true);
-    }, [connectionId, error, ok, note]);
 }
 
 function ColumnHeads() {
@@ -105,7 +95,6 @@ export default function LiveFolderView({ connection, onBack, backLabel }: Props)
     const level = trail[trail.length - 1];
     const items = useDriveItems(connection.id, level.ref);
     const rows = useMemo(() => (items.data?.pages ?? []).flatMap((p) => p.items), [items.data]);
-    useReauthNote(connection.id, items.error, items.isSuccess && !items.isError);
 
     const onOpen = (item: DriveItem) => (item.type === 'folder' ? setTrail([...trail, { ref: item.ref, name: item.name }]) : setOpen(item));
     return (
