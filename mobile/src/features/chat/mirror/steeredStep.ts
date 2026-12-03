@@ -6,6 +6,7 @@
 // `kept`, `renderLimit`). One calm line in the person's language,
 // never the text written for the model. Pure, read live from the result and after a reload from the stored row.
 import type { TranslateFn } from '@/core/i18n';
+
 import { isPlainObject, say, str } from './stepText';
 
 const LINES: Readonly<Record<string, [string, string]>> = Object.freeze({
