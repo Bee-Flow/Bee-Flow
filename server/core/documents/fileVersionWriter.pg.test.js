@@ -96,3 +96,14 @@ test('undo in the chat takes the library version back; a restore in the chat is 
     assert.deepEqual(view.versions.map((v) => [v.version, v.by, v.from]), [[1, 'upload', null], [2, 'edit', null], [3, 'restore', 1]]);
     assert.equal(appended.length, 1);
 });
+
+test('an incognito chat stores nothing: no version of a library file, no copy of its own', async () => {
+    const { executeOfficeEdit } = require('../../integrations/officeFileTools.mts');
+    const { id, fileKey } = await sharedFile(null);
+    const before = kit.storage.objects.size;
+    const chatFiles = collectChatFiles([{ files: [versionCard({ name: 'Plan.docx', version: 1, derivedFrom: { name: 'Plan.docx', version: 1 }, key: fileKey, url: '', format: 'docx', bytes: V1 })] }], 'ann', { trusted: true });
+    const out = await executeOfficeEdit({ file: { name: 'Plan.docx' }, operations: [{ op: 'replace_text', find: 'a', replace: 'b' }] }, { userId: 'ann', incognito: true, chatFiles }, { storage: kit.storage });
+    assert.match(out.error, /incognito/i);
+    assert.equal(kit.storage.objects.size, before, 'no object was written');
+    assert.equal((await kit.files.getFile(id, 'ann')).versions.length, 1);
+});

@@ -32,7 +32,9 @@ const storage = {
     },
     uploadFile: async (key, buffer) => { files.set(key, buffer); },
     deleteFile: async (key) => { files.delete(key); },
+    listDated: async (prefix) => [...files.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key, lastModified: new Date() })),
 };
+const cleanup = require('../core/documents/preview/previewCleanup.mts');
 
 /** The draft index in memory: per person their keys, oldest first. */
 const rows = new Map();
@@ -59,6 +61,8 @@ const router = makeFilePreviewsRouter({
         rateLimit: (_req, _res, next) => next(),
         upload: uploadGuard({ maxBytes: 2 * 1024 * 1024, allow: Object.values(DRAFT_MIMES) }),
         maxPerUser: () => 2,
+        previewHash: (key) => cleanup.hashOfObject(key, storage),
+        removePreviews: (userId, hash) => cleanup.removePreviewsOf(userId, [hash], storage),
     },
 });
 const api = serve('/api/file-previews', router, { user: ANN });
@@ -95,11 +99,17 @@ test('a member of another organisation gets 404 for my draft: its picture, its m
     assert.ok(files.has(key), 'still there');
 });
 
-test('removing my draft deletes the file; a key that is not a draft of mine is a 404', async () => {
-    const key = (await upload(await P.layoutDeck())).body.file;
+test('removing my draft deletes the file and the previews made of it; a key that is not a draft of mine is a 404', async () => {
+    const deck = await P.layoutDeck();
+    const key = (await upload(deck)).body.file;
+    const sha = require('node:crypto').createHash('sha256').update(deck).digest('hex');
+    files.set(`users/ann/previews/${sha}-lo1.pdf`, Buffer.from('%PDF draft'));
+    files.set(`users/ann/previews/${'0'.repeat(64)}-lo1.pdf`, Buffer.from('%PDF other'));
     const res = await api.call('DELETE', `/api/file-previews/drafts?file=${encodeURIComponent(key)}`, { user: ANN });
     assert.equal(res.status, 204);
     assert.ok(!files.has(key));
+    assert.ok(!files.has(`users/ann/previews/${sha}-lo1.pdf`), 'nothing of a file that was not sent stays behind');
+    assert.ok(files.has(`users/ann/previews/${'0'.repeat(64)}-lo1.pdf`), 'another file\'s preview stays');
     files.set('users/ann/uploads/Deck.pptx', Buffer.from('PK'));
     assert.equal((await api.call('DELETE', `/api/file-previews/drafts?file=${encodeURIComponent('users/ann/uploads/Deck.pptx')}`, { user: ANN })).status, 404);
     assert.ok(files.has('users/ann/uploads/Deck.pptx'), 'an upload is never removed here');

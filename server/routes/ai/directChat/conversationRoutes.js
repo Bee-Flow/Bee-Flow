@@ -344,7 +344,9 @@ router.delete('/labels/:id', requireAuth, async (req, res) => {
 
 router.delete('/direct/conversations/:id', requireAuth, async (req, res) => {
     const userId = req.session.user.id;
-    const success = await agentStore.deleteDirectConversation(req.params.id, userId);
+    // With the versions and previews its files left in storage (usecases/files/conversationFileCleanup.mts).
+    const cleanup = require('../../../usecases/files/conversationFileCleanup.mts');
+    const success = await cleanup.deleteConversationWithFiles({ conversationId: req.params.id, userId }, cleanup.directConversationCleanupDeps(encryptionOpts(req).encryptionKey || null));
     if (!success) return res.status(404).json({ error: 'Conversation not found' });
     res.json({ success: true });
 });
