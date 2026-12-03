@@ -22,7 +22,7 @@ import { libraryItem, textItem, type LibraryItem, type OverviewItem } from './ov
 import OverviewGrid from './OverviewGrid';
 import Crumbs from './Crumbs';
 import OverviewList, { sectionsOf, type ListSection } from './OverviewList';
-import type { RowContext } from './OverviewRow';
+import { openLibraryItem, type RowContext } from './OverviewRow';
 import { FirstVisit, LoadFailed, NoResults, NothingHere, SkeletonRows } from './OverviewStates';
 import { OverviewToolbar, TypeChips } from './OverviewToolbar';
 import { periodLabel, placeLabel, useNotedOrigin, useWhereLabel } from './overviewWords';
@@ -32,6 +32,7 @@ import { useOverviewLibrary, useTextMatches } from './useOverviewData';
 import { useLocations, type Locations } from './useLocations';
 import { useSteadyOrder } from './useSteadyOrder';
 import { usePanelKeys } from './usePanelKeys';
+import { useViewerAddress } from './useViewerAddress';
 import type { OverviewFilters } from './useOverviewFilters';
 
 export interface DocumentsOverviewProps {
@@ -127,6 +128,20 @@ function useWhereOf(me: string | null, folders: readonly Folder[]) {
         const folder = folderId && !projectId ? folders.find((x) => x.id === folderId) : undefined;
         return folder ? folder.name : where(item.row);
     };
+}
+
+/** How a row opens on the right, for opening one by its id. */
+export type Opener = Pick<RowContext, 'files' | 'preview' | 'onOpen'> & { chat?: Pick<NonNullable<RowContext['chat']>, 'onOpenFile'> };
+
+/** Open on the right the row of the list on screen with this id (a link, Back or Forward); false when it is not there. */
+export function openOnScreen(id: string, sections: readonly ListSection[], ctx: Opener): boolean {
+    const item = sections.flatMap((s) => s.items.flatMap((f) => [f.row, ...f.same])).find((i) => i.id === id);
+    if (!item || item.source === 'text') return false;
+    if (item.source === 'library') {
+        if (item.row.docType === 'notebook') return false;
+        openLibraryItem(item, ctx);
+    } else ctx.chat?.onOpenFile(item, null);
+    return true;
 }
 
 function Body({ props, sections, library, nothing, chat, files, viewer, textCopies, wide }: BodyProps) {
@@ -244,10 +259,17 @@ function placesPropsOf(props: DocumentsOverviewProps, locations: Locations, cate
  * The list with a file open beside it: on a wide screen a column of names and the panel; else the panel over all.
  * Escape closes the panel and the focus goes back to its row; over the whole screen Tab stays inside it (usePanelKeys).
  */
-export function WithViewer({ viewer, wide, libraryLine, onEdit, children }: { viewer: Viewer; wide: boolean; libraryLine: (item: LibraryItem) => string; onEdit: (item: LibraryItem) => void; children: ReactNode }) {
+export function WithViewer({ viewer, wide, libraryLine, onEdit, openById, children }: {
+    viewer: Viewer; wide: boolean; libraryLine: (item: LibraryItem) => string; onEdit: (item: LibraryItem) => void;
+    /** Open a row of the list by its id (the file named in the address: a link, Back, Forward); false when it is not there. */
+    openById: (id: string) => boolean;
+    children: ReactNode;
+}) {
     const { t } = useTranslation();
     const frame = useRef<HTMLDivElement>(null);
     usePanelKeys(viewer, !wide, frame);
+    // Here, not in the list: the list is drawn anew when a file opens beside it, this stays.
+    useViewerAddress(viewer, openById);
     const viewed = viewer.viewed;
     if (!viewed) return <>{children}</>;
     const panel = <FileViewer viewer={viewer} viewed={viewed} libraryLine={libraryLine} fullScreen={!wide} onEdit={onEdit}
@@ -300,7 +322,8 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
                     <ListColumn props={props} library={library} chat={chat} heading={heading} bare={bare}>
                         {/* While the pointer is over the rows, an answer that reorders them waits (useSteadyOrder). */}
                         <div className="min-w-0" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}>
-                            <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine} onEdit={props.onOpen}>{list}<ListEnd library={library} chat={chat} f={f} /></WithViewer>
+                            <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine} onEdit={props.onOpen}
+                                openById={(id) => openOnScreen(id, sections, { files, preview: viewer.openDocument, onOpen: props.onOpen, chat: chat.acts })}>{list}<ListEnd library={library} chat={chat} f={f} /></WithViewer>
                         </div>
                     </ListColumn>
                 )}

@@ -104,7 +104,7 @@ function ownMenuOf(item: LibraryItem, ctx: RowContext, use: { open: () => void; 
 }
 
 /** Open a library row: a file on the right (at a version), a Bee Flow document read-only beside it, a notebook in its workspace. */
-export function openLibraryItem(item: LibraryItem, ctx: RowContext, version: number | null = null): void {
+export function openLibraryItem(item: LibraryItem, ctx: Pick<RowContext, 'files' | 'preview' | 'onOpen'>, version: number | null = null): void {
     if (ctx.files && item.row.docType === 'file') ctx.files.open(item, version);
     else if (ctx.preview && isBeeFlowKind(item)) ctx.preview(item);
     else ctx.onOpen(item);

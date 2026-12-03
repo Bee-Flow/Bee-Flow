@@ -694,3 +694,20 @@ describe('the file on the right, by keyboard', () => {
         await waitFor(() => expect(within(screen.getByTestId('library-row-b')).getByRole('button', { name: /^Doc b/ })).toHaveFocus());
     });
 });
+
+describe('the file on the right, in the address', () => {
+    it('opening puts it in the address, Back closes it on the same page, and a link to it opens it', async () => {
+        const view = renderPage();
+        const u = userEvent.setup();
+        await u.click(within(await screen.findByTestId('library-row-b')).getByRole('button', { name: /^Doc b/ }));
+        await screen.findByTestId('file-viewer-frame');
+        expect(new URLSearchParams(window.location.search).get('open')).toBe('b');
+        window.history.back();
+        await waitFor(() => expect(screen.queryByTestId('file-viewer-frame')).not.toBeInTheDocument());
+        expect(window.location.pathname).toBe('/app/documents');
+        view.unmount();
+        window.history.replaceState(null, '', '/app/documents?open=a');
+        renderPage();
+        expect(await screen.findByTestId('document-preview-frame')).toHaveAttribute('title', 'Doc a');
+    });
+});

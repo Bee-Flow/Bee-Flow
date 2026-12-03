@@ -58,6 +58,8 @@ function renderTab(role: ContentTabProps['role'], extra: Partial<ContentTabProps
 }
 
 beforeEach(() => {
+    // A file opened on the right is in the address: each test starts without one.
+    window.history.replaceState(null, '', '/app/projects/p1/library');
     for (const m of ['get', 'post', 'put', 'patch', 'delete'] as const) client[m] = vi.fn();
     client.get.mockImplementation(routes(DOCS));
     client.put.mockImplementation(async () => ({ success: true }));
@@ -326,6 +328,17 @@ describe('DocumentsTab: create failure and add', () => {
         expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Upload a file', 'From a template', 'Add an existing document', 'Move a notebook here', 'Word', 'Excel', 'PowerPoint', 'PDF', 'Notebook']);
         await user.click(within(menu).getByRole('menuitem', { name: 'Add an existing document' }));
         expect(await screen.findByRole('dialog', { name: 'Move a document here' })).toBeInTheDocument();
+    });
+
+    it('a document open on the right is in the address: Back closes it and stays in the Library', async () => {
+        const user = userEvent.setup();
+        renderTab('editor');
+        await user.click(await screen.findByRole('button', { name: 'Kick-off deck' }));
+        await screen.findByTestId('file-viewer-frame');
+        expect(window.location.search).toBe('?open=d-theirs');
+        window.history.back();
+        await waitFor(() => expect(screen.queryByTestId('file-viewer-frame')).not.toBeInTheDocument());
+        expect(window.location.pathname).toBe('/app/projects/p1/library');
     });
 
     it('the column headings order the project\'s list, as on the Documents page', async () => {

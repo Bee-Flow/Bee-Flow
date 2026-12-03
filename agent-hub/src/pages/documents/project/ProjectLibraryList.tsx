@@ -2,7 +2,8 @@
 // it (the type glyph, a file's versions, where it came from, who added it, when), grouped by when it changed, a file
 // opened on the right in the chat's file panel with the one "Ask Bee", and the project's own menu on each row (the
 // document menu with its pins). The list is what the tab hands in, already narrowed (folder, type, search); the
-// column headings order it here, as on the Documents page (the project's list is loaded whole).
+// column headings order it here, as on the Documents page (the project's list is loaded whole). The file open on the
+// right is in the address, so Back closes it and stays in the Library.
 import { useMemo, useState } from 'react';
 import type { ProjectDocument, ProjectNotebook } from '@/api/queries/projectContent';
 import type { RowItem } from '@/components/projects/frame/ProjectItemRows';
@@ -12,7 +13,7 @@ import useTranslation from '@/hooks/useTranslation';
 import { useViewport } from '@/hooks/useViewport';
 import type { MenuItem } from '@/ui/Menu';
 import type { LibraryRow } from '../documentQueries';
-import { compactBeside, useLibraryLine, WithViewer } from '../overview/DocumentsOverview';
+import { compactBeside, openOnScreen, useLibraryLine, WithViewer } from '../overview/DocumentsOverview';
 import OverviewGrid from '../overview/OverviewGrid';
 import OverviewList, { sectionsOf } from '../overview/OverviewList';
 import type { OverviewSort } from '../overview/useOverviewFilters';
@@ -90,7 +91,8 @@ export default function ProjectLibraryList(props: ProjectLibraryListProps) {
     const list = props.layout === 'grid' && !viewer.viewed ? <OverviewGrid sections={sections} ctx={ctx} /> : <OverviewList sections={sections} ctx={ctx} sort={{ value: sort, set: setSort }} whereHead={t('documents_library.column.owner', 'Owner')} />;
     return (
         <div data-testid="project-documents">
-            <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine} onEdit={(item) => props.onOpen(row(item))}>{list}</WithViewer>
+            <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine} onEdit={(item) => props.onOpen(row(item))}
+                openById={(id) => openOnScreen(id, sections, ctx)}>{list}</WithViewer>
         </div>
     );
 }
