@@ -1,11 +1,10 @@
 // The places column: whose and where, in words a person already uses (All, Mine, Shared with me, In projects; one
-// Tab stop, the arrow keys move), then the folders (the library's own folder tree, with a new folder), the
+// Tab stop, the arrow keys move), then the folders (the library's own folder tree; a new one is made from New), the
 // categories, the places outside Bee Flow when a page hands them in (`locations`), then the archive. On a tablet or phone the same places are one menu in the toolbar (placeMenuItems).
-import { Archive, File, FolderOpen, FolderPlus, Lock, Tag, Users, type LucideIcon } from 'lucide-react';
+import { Archive, File, FolderOpen, Lock, Tag, Users, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { cx, FOCUS_RING, TEXT_MD, TEXT_XS } from '@/ui/cx';
-import { IconButton } from '@/ui/IconButton';
 import type { MenuItem } from '@/ui/Menu';
 import { onRovingKeyDown } from '@/ui/rovingFocus';
 import type { Folder } from '../documentQueries';
@@ -33,7 +32,6 @@ export interface PlacesProps {
     onPlace: (place: Place) => void;
     onFolder: (id: string | undefined) => void;
     onArchive: () => void;
-    onNewFolder: () => void;
     folderActs: { remove: (folder: Folder) => Promise<unknown>; rename: (folder: Folder) => void; newIn: (parent: Folder) => void };
     /** Every category in use, and the one the list is narrowed to ('' for none). */
     categories: string[];
@@ -92,10 +90,7 @@ export default function PlacesNav(props: PlacesProps) {
                     );
                 })}
             </div>
-            <div className="mt-4 flex items-center justify-between pl-2.5">
-                <h3 className={cx('m-0 font-medium text-[var(--ui-text-muted)]', TEXT_XS)}>{t('documents_overview.folders', 'Folders')}</h3>
-                <IconButton icon={FolderPlus} label={t('doc_redesign.library.new_folder', 'New folder')} onClick={props.onNewFolder} />
-            </div>
+            <h3 className={cx('m-0 mt-4 pl-2.5 font-medium text-[var(--ui-text-muted)]', TEXT_XS)}>{t('documents_overview.folders', 'Folders')}</h3>
             <FolderSidebar folders={folders} folderId={where.archived ? undefined : where.folderId} onFolder={props.onFolder} showAll={false}
                 onDelete={props.folderActs.remove} onRename={props.folderActs.rename} onNew={props.folderActs.newIn} onDropDocument={props.onDropDocument} />
             <Categories props={props} />

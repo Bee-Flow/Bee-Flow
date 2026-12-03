@@ -96,7 +96,6 @@ export default function DocumentsTab(props: DocumentsTabProps) {
                     onPlace: (next) => { props.onPlace(next); p.f.setPlace({ archived: false, folderId: undefined }); },
                     onFolder: (id) => { props.onPlace('all'); p.f.setPlace({ archived: false, folderId: id }); },
                     onArchive: () => { props.onPlace('all'); p.f.setArchived(true); },
-                    onNewFolder: folderDialogs.newHere,
                     folderActs: { remove: folderDialogs.remove, rename: folderDialogs.rename, newIn: folderDialogs.newIn },
                     moveTo,
                 }}

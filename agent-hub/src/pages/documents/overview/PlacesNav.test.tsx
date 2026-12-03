@@ -6,7 +6,7 @@ import PlacesNav, { type PlacesProps } from './PlacesNav';
 
 const props = (extra: Partial<PlacesProps> = {}): PlacesProps => ({
     where: { place: 'all', folderId: undefined, archived: false }, folders: [{ id: 'f1', name: 'Klanten', parentId: null }],
-    onPlace: vi.fn(), onFolder: vi.fn(), onArchive: vi.fn(), onNewFolder: vi.fn(),
+    onPlace: vi.fn(), onFolder: vi.fn(), onArchive: vi.fn(),
     folderActs: { remove: vi.fn(async () => undefined), rename: vi.fn(), newIn: vi.fn() },
     categories: [], category: '', onCategory: vi.fn(), ...extra,
 });
@@ -25,5 +25,11 @@ describe('the places column', () => {
         const archive = screen.getByTestId('overview-place-archive');
         expect(folder.compareDocumentPosition(locations) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(locations.compareDocumentPosition(archive) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('names Folders without a tiny icon beside it: a new folder is made from New, where people look first', () => {
+        render(<PlacesNav {...props()} />);
+        expect(screen.getByRole('heading', { name: 'Folders' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'New folder' })).not.toBeInTheDocument();
     });
 });
