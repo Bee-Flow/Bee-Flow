@@ -80,10 +80,16 @@ function SameNameList({ items, ctx }: { items: OverviewItem[]; ctx: RowContext }
 }
 
 /** A row's menu: the place's own, a file's (with Ask Bee, Download, a text of it), or the document menu. */
-function menuItemsOf(item: LibraryItem, ctx: RowContext, use: { open: () => void; menu: ReturnType<typeof useRowMenu>; fileMenu: ReturnType<typeof useFileMenu> }): MenuItem[] {
+export function menuItemsOf(item: LibraryItem, ctx: RowContext, use: { open: () => void; menu: ReturnType<typeof useRowMenu>; fileMenu: ReturnType<typeof useFileMenu> }): MenuItem[] {
     if (ctx.menuOf) return ctx.menuOf(item);
     if (ctx.files && item.row.docType === 'file') return use.fileMenu(item.row, { ...ctx.acts, open: use.open }, ctx.rights, ctx.files);
     return use.menu(item.row, { ...ctx.acts, open: use.open }, ctx.rights);
+}
+
+/** Open a library row: a file on the right (at a version), anything else in its own editor. */
+export function openLibraryItem(item: LibraryItem, ctx: RowContext, version: number | null = null): void {
+    if (ctx.files && item.row.docType === 'file') ctx.files.open(item, version);
+    else ctx.onOpen(item);
 }
 
 function RowMenu({ item, ctx }: { item: LibraryItem; ctx: RowContext }) {
@@ -167,7 +173,7 @@ function LibraryRowView({ item, same, ctx }: { item: LibraryItem; same: Overview
     return (
         <FileVersionRow id={item.id} name={item.name || t('documents_overview.row.locked', 'Locked file')} kind={kindOfFamily(item.family)} inked badgeUnderName fold={fold} query={ctx.query}
             versions={versions} onVersionsOpen={onVersionsOpen} testId={ctx.testIdOf?.(item) ?? `library-row-${item.id}`} leading={<SelectBox item={item} ctx={ctx} />}
-            onOpen={(line) => (files ? files.open(item, line ? line.version : null) : ctx.onOpen(item))}
+            onOpen={(line) => openLibraryItem(item, ctx, line ? line.version : null)}
             selected={ctx.selection?.ids.includes(item.id)} details={<TextCopy item={item} ctx={ctx} />}
             origin={<UnderName narrow={[words.kind, words.when].filter(Boolean).join(' · ')} wide={words.origin} />}
             trailing={(

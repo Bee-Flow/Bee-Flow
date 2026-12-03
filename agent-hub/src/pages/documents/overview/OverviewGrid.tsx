@@ -13,31 +13,31 @@ import DocThumbnail from '../library/DocThumbnail';
 import { kindOfFamily } from './families';
 import type { OverviewItem } from './overviewItems';
 import type { ListSection } from './OverviewList';
-import type { RowContext } from './OverviewRow';
+import { menuItemsOf, openLibraryItem, type RowContext } from './OverviewRow';
 import { familyLabel, useKindLabel } from './overviewWords';
-import { useRowMenu } from './rowMenu';
+import { useFileMenu, useRowMenu } from './rowMenu';
 
 const STRETCH = "line-clamp-1 min-w-0 text-left font-medium text-[var(--ui-text)] after:absolute after:inset-0 after:rounded-[var(--ui-radius-lg)] after:content-[''] focus-visible:outline-none focus-visible:after:outline-[length:var(--ui-focus-width)] focus-visible:after:outline-solid focus-visible:after:outline-[color:var(--ui-focus)]";
 const NEUTRAL_BADGE = cx('absolute right-2 top-2 rounded-full border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] px-2 leading-5 text-[var(--ui-text)]', TEXT_XS);
 
 function Picture({ item }: { item: OverviewItem }) {
-    if (item.source === 'library') return <DocThumbnail row={item.row} />;
+    if (item.source === 'library' && item.row.docType !== 'file') return <DocThumbnail row={item.row} />;
     if (item.source === 'picture') {
         return <span className="flex aspect-[4/3] w-full items-center justify-center bg-[var(--ui-bg-subtle)] p-3"><img src={item.picture.src} alt="" className="max-h-full max-w-full object-contain" /></span>;
     }
     return <span className="flex aspect-[4/3] w-full items-center justify-center bg-[var(--ui-bg-subtle)]"><FileKindMark kind={kindOfFamily(item.family)} inked /></span>;
 }
 
-/** What a card says it is: a Bee Flow kind under its plain name, a chat file by its family. */
+/** What a card says it is: a Bee Flow kind under its plain name, a file (kept or from a chat) by its family. */
 function kindOf(item: OverviewItem, kindLabel: ReturnType<typeof useKindLabel>, t: ReturnType<typeof useTranslation>['t']): string {
-    if (item.source === 'library') return kindLabel(item.row).kind;
+    if (item.source === 'library' && item.row.docType !== 'file') return kindLabel(item.row).kind;
     if (item.source === 'text') return kindLabel({ docType: item.hit.docType || '' }).kind;
     return familyLabel(item.family, t);
 }
 
 /** A card's menu: a library row's own menu, or for a chat file Open and the one "Ask Bee". */
-function cardMenu(item: OverviewItem, ctx: RowContext, menu: ReturnType<typeof useRowMenu>, open: () => void, t: ReturnType<typeof useTranslation>['t']): MenuItem[] {
-    if (item.source === 'library') return ctx.menuOf ? ctx.menuOf(item) : menu(item.row, { ...ctx.acts, open: () => ctx.onOpen(item) }, ctx.rights);
+function cardMenu(item: OverviewItem, ctx: RowContext, menus: { menu: ReturnType<typeof useRowMenu>; fileMenu: ReturnType<typeof useFileMenu> }, open: () => void, t: ReturnType<typeof useTranslation>['t']): MenuItem[] {
+    if (item.source === 'library') return menuItemsOf(item, ctx, { ...menus, open });
     if (item.source === 'text' || !ctx.chat) return [];
     const ask = ctx.chat.onAskBee;
     return [
@@ -49,10 +49,14 @@ function cardMenu(item: OverviewItem, ctx: RowContext, menu: ReturnType<typeof u
 function Card({ item, same, ctx }: { item: OverviewItem; same: OverviewItem[]; ctx: RowContext }) {
     const { t, locale } = useTranslation();
     const kindLabel = useKindLabel();
-    const menu = useRowMenu();
+    const menus = { menu: useRowMenu(), fileMenu: useFileMenu() };
     const kind = kindOf(item, kindLabel, t);
-    const open = () => (item.source === 'chat' || item.source === 'picture' ? ctx.chat?.onOpenFile(item, null) : ctx.onOpen(item));
-    const items = cardMenu(item, ctx, menu, open, t);
+    const open = () => {
+        if (item.source === 'chat' || item.source === 'picture') ctx.chat?.onOpenFile(item, null);
+        else if (item.source === 'library') openLibraryItem(item, ctx);
+        else ctx.onOpen(item);
+    };
+    const items = cardMenu(item, ctx, menus, open, t);
     return (
         <li className="group relative flex min-w-0 flex-col gap-2" data-testid={item.source === 'library' && ctx.testIdOf ? ctx.testIdOf(item) : 'overview-card'}>
             <span className="relative block overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)]">

@@ -343,6 +343,22 @@ describe('real files in Documents', () => {
         await waitFor(() => expect(opened).toHaveBeenLastCalledWith('t1'));
     });
 
+    it('a file\'s card in the grid says its type, opens on the right and has the file\'s menu', async () => {
+        api.list.mockReturnValue({ documents: [fileRow('f1', 'Jaarrekening.docx')], total: 1, people: {} });
+        api.file.mockReturnValue(fileView());
+        renderPage();
+        const u = userEvent.setup();
+        await screen.findByTestId('library-row-f1');
+        await u.click(screen.getByRole('radio', { name: 'Grid' }));
+        const card = await screen.findByTestId('overview-card');
+        expect(card).toHaveTextContent('Word');
+        expect(card).not.toHaveTextContent('Designed document');
+        expect(await rowActions(u, 'Jaarrekening.docx')).toContain('Ask Bee');
+        await u.click(within(card).getByRole('button', { name: 'Jaarrekening.docx' }));
+        expect(await screen.findByTestId('side-file-panel')).toBeInTheDocument();
+        expect(opened).not.toHaveBeenCalled();
+    });
+
     it('says of each row folded under a name what it is and where it came from', async () => {
         const at = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
         api.list.mockReturnValue({ documents: [fileRow('f1', 'Offerte.docx', { updatedAt: at(1) }), row('t2', { name: 'Offerte.docx', docType: 'page', updatedAt: at(2) })], total: 2, people: {} });
