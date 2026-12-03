@@ -10,12 +10,19 @@
  * download. The mode is chosen per api instance (`forLinker(cred, { accept:
  * 'documents' })`); without it every provider behaves as before.
  *
+ * The "all" mode (`accept: 'all'`, the live folder view of Documents,
+ * core/documents/drives/) lists every file and folder: a file keeps its
+ * documents-mode format where it has one and `format: null` otherwise, and the
+ * ref carries its change `marker`, as in documents mode. Downloads are never
+ * exported in that mode: what is listed is what the storage holds.
+ *
  * Pure: names, MIME types and the export table. No client, no I/O.
  */
 
 'use strict';
 
 const ACCEPT_DOCUMENTS = 'documents';
+const ACCEPT_ALL = 'all';
 /** Documents mode lists a whole folder to enumerate it, so it asks for bigger pages than the browser does. */
 const DOCUMENTS_PAGE_SIZE = 200;
 
@@ -132,7 +139,12 @@ function isDocumentsMode(accept) {
     return accept === ACCEPT_DOCUMENTS;
 }
 
+/** @param {unknown} accept  does this api list every file (the live folder view)? */
+function isAllMode(accept) {
+    return accept === ACCEPT_ALL;
+}
+
 module.exports = {
-    ACCEPT_DOCUMENTS, DOCUMENTS_PAGE_SIZE, EXT_MIME, GOOGLE_EXPORTS, QUERY_MIMES,
-    documentFormatOf, isDocumentName, exportFor, mimeForFormat, isDocumentsMode,
+    ACCEPT_DOCUMENTS, ACCEPT_ALL, DOCUMENTS_PAGE_SIZE, EXT_MIME, GOOGLE_EXPORTS, QUERY_MIMES,
+    documentFormatOf, isDocumentName, exportFor, mimeForFormat, isDocumentsMode, isAllMode,
 };

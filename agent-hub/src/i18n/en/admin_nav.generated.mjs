@@ -32,6 +32,8 @@ export default {
     "admin_nav.privacy_shield": "Privacy Shield",
     "admin_nav.encryption": "Encryption",
     "admin_nav.mcp_client_access": "MCP client access",
+    "admin_nav.drive_folders": "Folders from OneDrive and Nextcloud",
+    "admin_nav.drive_folders_desc": "Which folders from OneDrive and Nextcloud people may see in Bee Flow.",
     "admin_nav.integration_status": "Integration status",
     "admin_nav.mcp_servers": "MCP servers",
     "admin_nav.nextcloud": "Nextcloud",

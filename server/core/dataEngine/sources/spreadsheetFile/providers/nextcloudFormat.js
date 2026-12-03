@@ -15,7 +15,8 @@ const documents = require('./documents');
 /**
  * A webdav.parsePropfind entry (integrations/nextcloudFiles/webdav.js).
  * @typedef {{ name?: string, path: string, type?: string, size?: number, contentType?: string|null, modified?: string|null,
- *             fileId?: string|number|null, etag?: string|null, permissions?: string|null, ownerId?: string|null }} NcEntry
+ *             fileId?: string|number|null, etag?: string|null, permissions?: string|null, ownerId?: string|null,
+ *             isEncrypted?: boolean, mountType?: string }} NcEntry
  */
 /** @typedef {{ etag: string|null, modified: string|null, size: number|null, fileId: string|null }} NcMarker */
 
@@ -117,18 +118,37 @@ function writableOf(entry, isFolder) {
 }
 
 /**
+ * Does the mode list this entry? Folders always; files with a format; every file in all mode.
+ * @param {boolean} isFolder
+ * @param {string | null} format
+ * @param {boolean} all
+ */
+function listed(isFolder, format, all) {
+    return isFolder || !!format || all;
+}
+
+/**
+ * The listing mode: all files (`all`), or documents (`asDocuments`, which all mode includes).
+ * @param {string | null} accept
+ */
+function modeOf(accept) {
+    const all = documents.isAllMode(accept);
+    return { all, asDocuments: all || documents.isDocumentsMode(accept) };
+}
+
+/**
  * A parsePropfind entry → FileRef. Non-spreadsheet files are dropped (in documents mode, `accept:
  * 'documents'`, the files the knowledge-base extractor cannot read; the ref then carries its change
- * `marker`). `linkBase` is the public URL (null = no deep link).
+ * `marker`; in all mode, `accept: 'all'`, nothing is dropped). `linkBase` is the public URL (null = no deep link).
  * @param {NcEntry} entry
  * @param {{ baseUrl: string, uid: string, linkBase?: string|null, accept?: string|null }} opts
  */
 function toFileRef(entry, { baseUrl, uid, linkBase = baseUrl, accept = null }) {
     if (!entry) return null;
     const isFolder = entry.type === 'folder';
-    const asDocuments = documents.isDocumentsMode(accept);
+    const { all, asDocuments } = modeOf(accept);
     const format = isFolder ? null : formatOfEntry(entry, asDocuments);
-    if (!isFolder && !format) return null;
+    if (!listed(isFolder, format, all)) return null;
     const path = normalizePath(entry.path);
     const parent = path.slice(0, path.lastIndexOf('/')) || '/';
     return {
@@ -148,7 +168,22 @@ function toFileRef(entry, { baseUrl, uid, linkBase = baseUrl, accept = null }) {
         owned: !!entry.ownerId && entry.ownerId === uid,
         writable: writableOf(entry, isFolder),
         ...(asDocuments ? { marker: markerOf(entry) } : {}),
+        ...storageFacts(entry),
     };
+}
+
+/**
+ * End-to-end encryption (nc:is-encrypted) and the kind of mount a node sits on (nc:mount-type: '' for the person's
+ * own storage, shared, group, external), only when Nextcloud says.
+ * @param {NcEntry} entry
+ * @returns {{ encrypted?: true, mountType?: string }}
+ */
+function storageFacts(entry) {
+    /** @type {{ encrypted?: true, mountType?: string }} */
+    const out = {};
+    if (entry.isEncrypted) out.encrypted = true;
+    if (entry.mountType) out.mountType = entry.mountType;
+    return out;
 }
 
 /**

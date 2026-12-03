@@ -36,7 +36,7 @@ describe('adminRailView: the Organisation sections as rows of the rail', () => {
             'organisation: organisation/info organisation/license people organisation/projects organisation/academy monitoring organisation/reports',
             'ai: agents/chat organisation/models organisation/conversations organisation/memory organisation/meeting-notes organisation/cowork',
             'security: organisation/auth access security/guardrails organisation/encryption organisation/mcp-access compliance',
-            'connections: organisation/integrations organisation/mcp organisation/nextcloud-sync organisation/azure organisation/github-sync organisation/integration-cache',
+            'connections: organisation/integrations organisation/drive-folders organisation/mcp organisation/nextcloud-sync organisation/azure organisation/github-sync organisation/integration-cache',
         ]);
         expect(rail.map(s => s.id)).toEqual(['org']);
     });

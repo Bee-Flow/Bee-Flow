@@ -1654,6 +1654,23 @@ declare namespace DbRow {
         organization_id: string | null;
         risk_level: string | null;
     }
+    /** Row of `drive_connections`. */
+    interface DriveConnections {
+        access: string;
+        created_at: Date;
+        id: string;
+        kind: string;
+        label: string;
+        location_id: string | null;
+        nc_instance_id: string | null;
+        organization_id: string;
+        provider: string;
+        target: Json;
+        target_key: string;
+        target_path: string | null;
+        updated_at: Date;
+        user_id: string;
+    }
     /** Row of `dsr_requests`. */
     interface DsrRequests {
         channel: string;

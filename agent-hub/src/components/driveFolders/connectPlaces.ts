@@ -1,0 +1,39 @@
+// Where a person may pick a folder from, from what the organisation offers them: their own drive (and, on OneDrive,
+// what is shared with them) when own folders are allowed, and every shared location they may see.
+
+import type { ConnectInput, DriveOverview, DriveProvider, VisibleLocation } from '@/api/queries/driveFolders';
+import type { PickedFolder } from './FolderPicker';
+
+export interface Place {
+    key: string;
+    provider: DriveProvider;
+    kind: 'own' | 'shared' | 'location';
+    location?: VisibleLocation;
+}
+
+export function placesOf(overview: DriveOverview): Place[] {
+    const places: Place[] = [];
+    for (const provider of ['onedrive', 'nextcloud'] as const) {
+        const offer = overview.providers[provider];
+        if (!offer?.enabled) continue;
+        if (offer.allowOwnFolders) {
+            places.push({ key: `${provider}:own`, provider, kind: 'own' });
+            if (provider === 'onedrive') places.push({ key: 'onedrive:shared', provider, kind: 'shared' });
+        }
+        for (const location of offer.locations) places.push({ key: `${provider}:loc:${location.id}`, provider, kind: 'location', location });
+    }
+    return places;
+}
+
+/** The body of the connect call for a folder picked in a place. */
+export function connectBodyOf(place: Place, picked: PickedFolder, label: string): ConnectInput {
+    const body: ConnectInput = { provider: place.provider, label: label.trim() || undefined };
+    if (place.kind === 'location' && place.location) body.locationId = place.location.id;
+    if (place.provider === 'nextcloud') {
+        if (picked.ref) body.path = picked.ref;
+        return body;
+    }
+    if (picked.ref) body.itemId = picked.ref;
+    if (place.kind !== 'location' && picked.driveId) body.driveId = picked.driveId;
+    return body;
+}

@@ -338,3 +338,38 @@ test('documents mode: changeCursor compares the folder etag with one PROPFIND De
     world.denial = { error: 'outside', nc_scope_denied: true };
     await assert.rejects(() => at('"e1"').changeCursor({ path: '/Docs' }, '"e1"'), (e) => e.code === 'nc_scope_denied');
 });
+
+test('all mode (the live folder view): every file is listed, with a format where there is one, and its marker', async () => {
+    const listing = [
+        { href: `${DOC_DIR}/Plan.pdf`, size: 20, type: 'application/pdf', fileId: 11, etag: '"p"' },
+        { href: `${DOC_DIR}/logo.png`, size: 5, type: 'image/png', fileId: 14, etag: '"i"' },
+        { href: `${DOC_DIR}/Sub/`, folder: true, fileId: 15, etag: '"s"' },
+    ];
+    const all = await nextcloudFiles.forLinker(makeAuth({ listing }), { ...ctx, accept: 'all' }).list({ view: 'mine', path: '/Documents' });
+    assert.deepEqual(all.items.map((i) => [i.fileId, i.isFolder, i.format]), [['15', true, null], ['14', false, null], ['11', false, 'pdf']]);
+    assert.equal(all.items.find((i) => i.fileId === '14').marker.etag, '"i"');
+});
+
+test('statFolder: a folder\'s own entry through the read guard, with its encryption and mount kind', async () => {
+    const encrypted = { href: '/remote.php/dav/files/alice/Secret/', folder: true, fileId: 7, etag: '"x"' };
+    const auth = makeAuth({ statEntry: encrypted });
+    const base = auth.fetch;
+    auth.fetch = async (url, opts = {}) => {
+        const res = await base(url, opts);
+        if ((opts.method || 'GET') !== 'PROPFIND') return res;
+        const xml = (await res.text()).replace('<oc:fileid>7</oc:fileid>', '<oc:fileid>7</oc:fileid><nc:is-encrypted>1</nc:is-encrypted><nc:mount-type>group</nc:mount-type>');
+        return response({ status: 207, body: xml });
+    };
+    const ref = await nextcloudFiles.forLinker(auth, ctx).statFolder('/Secret');
+    assert.equal(ref.isFolder, true);
+    assert.equal(ref.encrypted, true);
+    assert.equal(ref.mountType, 'group');
+    assert.deepEqual(calls.checks.map((c) => [c.toolName, c.toolArgs.path]), [['nextcloud_read_file', '/Secret']]);
+});
+
+test('a throttled PROPFIND keeps the Retry-After on the refusal', async () => {
+    const auth = makeAuth();
+    auth.fetch = async () => response({ status: 429, body: 'slow down', headers: { 'Retry-After': '12' } });
+    await assert.rejects(() => nextcloudFiles.forLinker(auth, ctx).statFolder('/Documents'),
+        (e) => e.code === 'spreadsheet_unavailable' && e.retryAfterMs === 12_000);
+});

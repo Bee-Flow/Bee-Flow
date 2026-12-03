@@ -2,13 +2,15 @@
 // the screen needs (GET /api/file-previews?part=grid, a hundred rows each; the first window always,
 // it holds the frozen rows) and hands the cells to SheetGrid.
 import { useCallback, useState, type ReactNode } from 'react';
-import { GRID_WINDOW_ROWS, useFileGridWindows, type GridWindow } from '@/api/queries/filePreviews';
+import { GRID_WINDOW_ROWS, storedFileGrid, useGridWindows, type GridSource, type GridWindow } from '@/api/queries/filePreviews';
 import type { SelectedItem } from '../fileSelection';
 import SheetGrid from './SheetGrid';
 import { cellsByRow, heightsByRow } from './gridLayout';
 
 interface SheetPanelProps {
     fileKey: string;
+    /** Where the windows come from when it is not a stored file of the chat (a file of a connected folder). */
+    source?: GridSource;
     /** The sheet on screen ('' : the first). */
     sheet: string;
     onSheet: (name: string) => void;
@@ -38,7 +40,7 @@ export default function SheetPanel(p: SheetPanelProps) {
         const want = windowsFor(first, last);
         setWindows((prev) => (prev.join(',') === want.join(',') ? prev : want));
     }, []);
-    const queries = useFileGridWindows(p.fileKey, p.sheet, windows);
+    const queries = useGridWindows(p.source ?? storedFileGrid(p.fileKey), p.sheet, windows);
     const grids = queries.map((q) => (q.data?.kind === 'ready' ? q.data.grid : undefined));
     const cells = cellsByRow(grids);
     const head = queries[0];

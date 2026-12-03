@@ -22,6 +22,7 @@ import type { SettingsUser } from '@/pages/settings/shell/settingsShellTypes';
 import AdminPage, { type AdminPageWidth } from '@/components/admin/dashboard/AdminPage';
 import HomeOrgOnlyNotice from './HomeOrgOnlyNotice';
 import ProblemReportsPanel from '@/components/feedback/ProblemReportsPanel';
+import DriveFoldersAdminPanel from '@/components/driveFolders/admin/DriveFoldersAdminPanel';
 
 /**
  * The sections at the settings width: the forms and the cards that read as one
@@ -31,7 +32,7 @@ import ProblemReportsPanel from '@/components/feedback/ProblemReportsPanel';
  */
 const SETTINGS_WIDTH_SECTIONS: ReadonlySet<string> = new Set([
     'info', 'auth', 'license', 'encryption', 'conversations', 'memory', 'projects', 'models', 'integration-cache', 'mcp-access',
-    'github-sync', 'nextcloud-sync', 'meeting-notes', 'azure', 'integrations', 'cowork', 'reports',
+    'github-sync', 'nextcloud-sync', 'meeting-notes', 'azure', 'integrations', 'cowork', 'reports', 'drive-folders',
 ]);
 
 /** The width of a section's page. */
@@ -59,6 +60,8 @@ export interface OrgSectionBodyProps {
 const DIRECT_PANELS: Readonly<Record<string, (p: OrgSectionBodyProps) => ReactNode>> = {
     // Integration status: the integrations' own settings. Who gets which integration is Access > Grants.
     integrations: (p) => <OrgIntegrationSettings user={p.user} orgId={p.orgId} homeOrg={p.homeOrg} />,
+    // Folders from OneDrive and Nextcloud: which folders people may see in Bee Flow.
+    'drive-folders': (p) => <DriveFoldersAdminPanel orgId={p.orgId} homeOrg={p.homeOrg} />,
     // Microsoft 365: the organisation's Microsoft identity, Teams meeting notes and Entra ID group sync.
     azure: (p) => <Microsoft365Panel user={p.user} orgId={p.orgId} />,
     conversations: (p) => <OrgAiContextEditor orgId={p.orgId} />,

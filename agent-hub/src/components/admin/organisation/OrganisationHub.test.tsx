@@ -81,7 +81,7 @@ describe('the Organisation tab for a platform admin', () => {
         expect(group('AI & agents')).toEqual(['Agents', 'Knowledge bases', 'Models', 'Conversations', 'Memory', 'Meetings', 'Cowork']);
         expect(group('Security & access')).toEqual(['Preferred sign-in method', 'Access', 'Privacy Shield', 'Encryption', 'MCP client access']);
         // Org A has GitHub (the kit's availability): the row follows the organisation, not the viewer's own link.
-        expect(group('Connections')).toEqual(['Integration status', 'MCP servers', 'Nextcloud', 'Microsoft 365', 'GitHub sync', 'Automations']);
+        expect(group('Connections')).toEqual(['Integration status', 'Folders from OneDrive and Nextcloud', 'MCP servers', 'Nextcloud', 'Microsoft 365', 'GitHub sync', 'Automations']);
         expect(nav().queryByText('Operations')).not.toBeInTheDocument();
         expect(nav().queryByRole('link', { name: 'Organisation' })).not.toBeInTheDocument();
         expect(nav().getByRole('link', { name: 'Organisation info' })).toHaveAttribute('aria-current', 'page');

@@ -180,6 +180,7 @@ jobs:
               - 'server/core/documents/deckColour.js'
               # read as text by src/api/serverContract.test.ts
               - 'server/index.js'
+              - 'server/boot/orgSettingsRoutes.js'
               - 'server/auth/login/setupRoutes.js'
               - 'server/core/{agentRuntime,dlp}/**'
               - 'server/core/meetingNotes/actionItems.js'
