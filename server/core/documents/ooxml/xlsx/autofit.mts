@@ -1,44 +1,22 @@
 /**
  * autofit_columns { sheet, columns?: "A:D" }: each column (default every column with data)
- * as wide as its widest shown value. A workbook stores no "autofit"; Excel measures the fonts
- * when a person double-clicks a column edge. This is an estimate from the displayed values
- * (number formats applied, ./displayValue.mts): narrow and wide letters weighted, the font
- * size and bold taken into account, wrapped and merged cells left out, between 2 and 80
- * characters. Every row is read once, a row at a time.
+ * as wide as its widest shown value (the estimate of ./columnFit.mts), between 2 and 80
+ * characters. What it set comes back as facts: the width per column, a column whose longest
+ * value needs more than the most it sets (still cut off, an issue of kind 'cut'), and the
+ * columns it left alone because all their cells wrap or are merged.
  */
-import { columnIndex, columnLetters, inRange, MAX_COL, MAX_ROW, type CellRange } from './cellRef.mts';
-import { rawValue } from './cellRead.mts';
+import { columnIndex, columnLetters, MAX_COL, MAX_ROW } from './cellRef.mts';
+import { cutColumns, cutIssue, measureColumns, type ColumnMeasure } from './columnFit.mts';
 import { columnWidthsSplices } from './dimensions.mts';
-import { displayText } from './displayValue.mts';
 import { XlsxArgError, XlsxRefusal, type OpOutcome, type XlsxEditContext } from './editContext.mts';
-import { WorkbookReader } from './reader.mts';
 import { mergedRanges } from './sheetFacts.mts';
 import { sheetHead } from './sheetHead.mts';
 import { sheetRef } from './sheetRef.mts';
-import type { SheetScan } from './sheetScan.mts';
 
 const MIN_WIDTH = 2;
 const MAX_WIDTH = 80;
-const PADDING = 1.2;
-const NARROW = new Set([...'iljtfrI!|.,:;\'"()[]{} ']);
-const WIDE = new Set([...'mwMW@%&']);
 
-/** The width of a text in characters of the default font's digit width. */
-export function textWidth(text: string, scale: number): number {
-    let longest = 0;
-    for (const line of text.split('\n')) {
-        let w = 0;
-        for (const ch of line) {
-            if (NARROW.has(ch)) w += 0.55;
-            else if (WIDE.has(ch)) w += 1.35;
-            else if (ch >= 'A' && ch <= 'Z') w += 1.15;
-            else if (ch.charCodeAt(0) > 0x2e7f) w += 1.8;
-            else w += 1;
-        }
-        longest = Math.max(longest, w);
-    }
-    return longest * scale;
-}
+export { textWidth } from './columnFit.mts';
 
 function columnsOf(raw: unknown): { from: number; to: number } | null {
     if (raw === undefined || raw === null || raw === '') return null;
@@ -50,29 +28,14 @@ function columnsOf(raw: unknown): { from: number; to: number } | null {
     return { from: Math.min(from, to), to: Math.max(from, to) };
 }
 
-/** The estimated width per column of [from, to], from one pass over every row. */
-function measure(ctx: XlsxEditContext, part: string, span: { from: number; to: number }, merges: readonly CellRange[]): Map<number, number> {
-    const { from, to } = span;
-    const reader = new WorkbookReader(ctx.draft, ctx.strings());
-    const base = reader.looks.defaultFont.size;
-    const widths = new Map<number, number>();
-    const env = reader.envOf({ shared: new Map() } as unknown as SheetScan);
-    ctx.scan(part, {
-        wantRow: () => true,
-        onRow: (row) => {
-            for (const cell of row.cells) {
-                if (cell.col < from || cell.col > to || !cell.hasData) continue;
-                const look = reader.looks.of(cell.style);
-                if (look.wrap || merges.some((m) => inRange(m, row.r, cell.col) && m.left !== m.right)) continue;
-                const text = displayText(rawValue(cell, env), look, reader.wb.date1904);
-                if (!text) continue;
-                const scale = ((look.size ?? base) / base) * (look.bold ? 1.08 : 1);
-                const w = textWidth(text, scale) + PADDING + (look.indent ?? 0) * 3;
-                if (w > (widths.get(cell.col) ?? 0)) widths.set(cell.col, w);
-            }
-        },
-    });
-    return widths;
+/** The columns autofit left alone: every cell of theirs wraps or is merged. */
+function leftAlone(measure: ColumnMeasure, sheet: string): string[] {
+    const out: string[] = [];
+    for (const [col, s] of measure.skipped) {
+        if (measure.needs.has(col)) continue;
+        out.push(`autofit left column ${columnLetters(col)} of "${sheet}" as it was: its ${s.wrapped ? 'cells wrap' : 'cells are merged'}.`);
+    }
+    return out;
 }
 
 export function autofitColumns(ctx: XlsxEditContext, args: Record<string, unknown>): OpOutcome {
@@ -80,15 +43,18 @@ export function autofitColumns(ctx: XlsxEditContext, args: Record<string, unknow
     const head = sheetHead(ctx.draft.text(entry.part), entry.part);
     const first = head.asScan();
     const span = columnsOf(args.columns) ?? { from: 1, to: MAX_COL };
-    const widths = measure(ctx, entry.part, span, mergedRanges(first));
-    if (!widths.size && args.columns === undefined) throw new XlsxRefusal(`"${entry.name}" has no data to fit columns to.`);
-    const spans = [...widths].sort((a, b) => a[0] - b[0]).map(([col, w]) => ({ from: col, to: col, width: Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, w)) * 100) / 100 }));
+    const measure = measureColumns(ctx, entry.part, span, mergedRanges(first));
+    if (!measure.needs.size && args.columns === undefined) throw new XlsxRefusal(`"${entry.name}" has no data to fit columns to.`);
+    const spans = [...measure.needs].sort((a, b) => a[0] - b[0]).map(([col, need]) => ({ from: col, to: col, width: Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, need.width)) * 100) / 100 }));
     if (!spans.length) throw new XlsxRefusal(`Columns ${columnLetters(span.from)}:${columnLetters(span.to)} of "${entry.name}" hold no values to fit to.`);
     ctx.draft.splice(entry.part, head.toFull(columnWidthsSplices(first, spans)));
+    const set = new Map(spans.map((s) => [s.from, s.width]));
+    const issues = cutColumns(measure, (col) => set.get(col) ?? null).map((cut) => cutIssue(entry.name, cut));
     const label = `${columnLetters(spans[0]?.from ?? span.from)}:${columnLetters(spans[spans.length - 1]?.to ?? span.to)}`;
     const ref = sheetRef(entry.name, { top: 1, left: spans[0]?.from ?? span.from, bottom: MAX_ROW, right: spans[spans.length - 1]?.to ?? span.to });
     return {
-        summary: `Fitted the width of ${spans.length} column${spans.length === 1 ? '' : 's'} (${label}) on "${entry.name}" to their values.`,
+        summary: `Fitted the width of ${spans.length} column${spans.length === 1 ? '' : 's'} (${label}) on "${entry.name}" to their values${issues.length ? `; ${issues.length} still too narrow` : ''}.`,
         refs: [ref], show: 'sheet', after: [`${ref} widths ${spans.map((s) => `${columnLetters(s.from)}=${s.width}`).join(' ')}`.slice(0, 300)],
+        warnings: leftAlone(measure, entry.name), issues,
     };
 }

@@ -4206,7 +4206,7 @@
   },
   "core/documents/imageDownscale.js": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "core/documents/office/officegen.js": {

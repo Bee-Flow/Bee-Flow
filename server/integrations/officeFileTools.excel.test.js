@@ -26,7 +26,7 @@ test('a chat with only a workbook reads the Excel operations and recipe, in abou
     }
     assert.ok(!defs.includes('format_text') && !defs.includes('set_paragraph_text'));
     const props = officeToolDefinitions(['xlsx'])[0].function.parameters.properties;
-    assert.deepEqual(Object.keys(props), ['file', 'view', 'sheet', 'range', 'refs', 'fields', 'cursor']);
+    assert.deepEqual(Object.keys(props), ['file', 'view', 'sheet', 'range', 'refs', 'against', 'fields', 'cursor']);
     const both = officeToolDefinitions(['xlsx', 'pptx'])[0].function.parameters.properties;
     assert.deepEqual(both.fields.items.enum, ['text', 'box', 'format', 'notes'], 'PowerPoint\'s fields already hold "format"');
 });
