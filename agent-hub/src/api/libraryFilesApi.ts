@@ -80,6 +80,17 @@ export async function addLibraryFile(file: File, { folderId }: { folderId?: stri
     return ((await res.json()) as DocumentAnswer).document;
 }
 
+/** What a new version of a file answers: its newest version, and whether these bytes were new (`added`). */
+export interface FileVersionAnswer { document: { id: string; name: string } & Record<string, unknown>; file: { version: number; added: boolean } & Record<string, unknown> }
+
+/** Put this file in as the next version of a file in Documents (the same guards as adding one). */
+export async function addLibraryFileVersion(id: string, file: File): Promise<FileVersionAnswer> {
+    const form = new FormData();
+    form.append('file', file);
+    const res = await apiRequest('POST /api/studio-documents/{id}/file/versions', { params: { id }, init: { body: form } });
+    return (await res.json()) as FileVersionAnswer;
+}
+
 /** A chat's file, every version of it, kept in Documents (or in a project). */
 /** A chat file kept in Documents; saved before, the same library file comes back (`alreadyInDocuments`) with the chat's newer versions added. */
 export async function saveChatFile(input: { conversationId: string; name: string; projectId?: string; folderId?: string }): Promise<DocumentAnswer & { alreadyInDocuments?: boolean }> {

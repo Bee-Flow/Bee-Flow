@@ -1,7 +1,8 @@
 // The Documents tab wired to the library: the overview's places in the address (the folder, the archive), each row's
 // menu with today's actions and safeguards (useDocumentDialogs), and "Upload a file": the file is kept in Documents
 // as it is, in the open folder, and shows in the list at once. Dropping files on the list does the same. A row dragged
-// onto a folder in the places column moves there, and a toast says where it went.
+// onto a folder in the places column moves there, and a toast says where it went. A file with the name of one already
+// in that folder asks whether it is a new version of it.
 import type { ChangeEvent, ReactNode, RefObject } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { cx, TEXT_SM } from '@/ui/cx';
@@ -14,6 +15,8 @@ import type useFolderDialogs from '../library/useFolderDialogs';
 import type { LibraryPageState } from '../library/useLibraryPage';
 import DocumentsOverview from './DocumentsOverview';
 import { useAddFiles } from './useAddFiles';
+import { libraryFileNamed } from './libraryFileNamed';
+import { useQueryClient } from '@tanstack/react-query';
 import type { OverviewItem } from './overviewItems';
 import type { RowContext } from './OverviewRow';
 import type { OverviewFilters, Place } from './useOverviewFilters';
@@ -69,7 +72,8 @@ export default function DocumentsTab(props: DocumentsTabProps) {
     const { p, f, place, documents, folderDialogs, uploadRef } = props;
     const moveTo = useMoveTo(p);
     const where = { place, folderId: p.f.folderId, archived: p.f.archived };
-    const files = useAddFiles({ folderId: p.f.folderId || undefined });
+    const qc = useQueryClient();
+    const files = useAddFiles({ folderId: p.f.folderId || undefined, sameName: (name) => libraryFileNamed(qc, name, p.f.folderId || '', p.me.data?.id || null) });
     const onOpen = (item: OverviewItem) => {
         if (item.source === 'library') props.onOpenRow(item.row);
         else if (item.source === 'text') props.onOpenId(item.hit.docType === 'notebook' ? notebookRef(item.hit.id) : item.hit.id);
@@ -87,6 +91,7 @@ export default function DocumentsTab(props: DocumentsTabProps) {
                     {t('documents_overview.adding', 'Adding {count} files…', { count: files.adding })}
                 </p>
             )}
+            {files.question}
             <input ref={uploadRef} type="file" multiple accept={UPLOAD_ACCEPT} className="hidden" tabIndex={-1} onChange={onPicked}
                 aria-label={t('documents_overview.new.upload', 'Upload a file')} data-testid="overview-upload-input" />
             <DocumentsOverview f={f} where={where} folders={p.folders.data || []} me={p.me.data?.id || null}

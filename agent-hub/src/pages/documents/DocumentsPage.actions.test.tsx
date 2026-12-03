@@ -19,7 +19,7 @@ import { takeDocumentHandoff } from '@/components/chat/documentHandoff';
 
 const api = {
     list: vi.fn(), deleteDocument: vi.fn(), unarchive: vi.fn(), get: vi.fn(), update: vi.fn(), makeFolder: vi.fn(), renameFolder: vi.fn(), deleteForGood: vi.fn(), importFile: vi.fn(),
-    addFile: vi.fn(), file: vi.fn(), fileAct: vi.fn(), chats: vi.fn(), previews: vi.fn(), newFile: vi.fn(), fromChat: vi.fn(),
+    addFile: vi.fn(), file: vi.fn(), fileAct: vi.fn(), chats: vi.fn(), previews: vi.fn(), newFile: vi.fn(), fromChat: vi.fn(), newVersion: vi.fn(),
 };
 let folders: Array<{ id: string; name: string; parentId: string | null }> = [];
 
@@ -55,6 +55,7 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
         case 'GET /:id/preview': return new Response('<html><body><h1>Hello</h1></body></html>', { headers: { 'Content-Type': 'text/html' } });
         case 'GET /:id/file/download': return new Response('PNG', { headers: { 'Content-Type': 'image/png' } });
         case 'POST /:id/new': return api.newFile(body);
+        case 'POST /:id/file/versions': api.newVersion(id, ((body as FormData).get('file') as File).name); return json({ document: { id, name: 'Jaarrekening.docx' }, file: { version: 4, added: true, versions: [], canEdit: true } }, 201);
         case 'POST /:id/from-chat': api.fromChat(body); return json({ document: { id: 'kept', name: (body as { name: string }).name, docType: 'file', userId: 'me' }, alreadyInDocuments: true });
         case 'POST /:id/file/restore': case 'POST /:id/file/convert': case 'POST /:id/file/chat': return api.fileAct(path.split('/').pop(), id, body);
         default: return json({}, 404);
@@ -719,5 +720,24 @@ describe('downloading a designed document', () => {
         await screen.findByTestId('library-row-a');
         await rowAction(u, 'Doc a', 'Download as PDF');
         await waitFor(() => expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url)).some((url) => url.includes('/a/pdf?placeholders=1'))).toBe(true));
+    });
+});
+
+describe('a file added where one of its name is', () => {
+    it('asks whether it is a new version of that file or a separate one, and puts it in as asked', async () => {
+        api.list.mockReturnValue({ documents: [fileRow('f1', 'Jaarrekening.docx')], total: 1, people: {} });
+        renderPage();
+        const u = userEvent.setup({ applyAccept: false });
+        await screen.findByTestId('library-row-f1');
+        await u.upload(screen.getByTestId('overview-upload-input'), new File(['PK'], 'Jaarrekening.docx'));
+        const question = await screen.findByRole('dialog', { name: 'A new version of "Jaarrekening.docx" or a separate file?' });
+        await u.click(within(question).getByRole('button', { name: 'New version' }));
+        await waitFor(() => expect(api.newVersion).toHaveBeenCalledWith('f1', 'Jaarrekening.docx'));
+        expect(await screen.findByText('Version 4 of "Jaarrekening.docx" is in Documents.')).toBeInTheDocument();
+        expect(api.addFile).not.toHaveBeenCalled();
+        await u.upload(screen.getByTestId('overview-upload-input'), new File(['PK'], 'Jaarrekening.docx'));
+        await u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Separate file' }));
+        await waitFor(() => expect(api.addFile).toHaveBeenCalledTimes(1));
+        expect(api.newVersion).toHaveBeenCalledTimes(1);
     });
 });
