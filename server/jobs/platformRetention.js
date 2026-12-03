@@ -76,6 +76,7 @@ let _running = false;
  *   pruneStudioWebhookDeliveries?: () => Promise<number>,
  *   pruneAutomationWebhookDeliveries?: () => Promise<number>,
  *   sweepTranscriptionAudio?: () => Promise<number>,
+ *   sweepChatDrafts?: () => Promise<number>,
  *   log: typeof import('../telemetry/log'),
  * }} PlatformRetentionDeps
  */
@@ -110,6 +111,8 @@ function deps() {
             pruneAutomationWebhookDeliveries: () => require('../stores/automationStore/webhookDeliveries').pruneAutomationWebhookDeliveries(),
             // Temporary recording copies of Azure Whisper batch jobs that a stopped process left behind.
             sweepTranscriptionAudio: () => require('../core/voice/whisperTempAudio.mts').sweepStaleWhisperAudio(),
+            // Files kept from the chat's composer for a look before sending, nobody came back for: CHAT_DRAFT_FILE_TTL_HOURS.
+            sweepChatDrafts: () => require('../core/documents/preview/chatDraftFiles.mts').sweepStaleChatDrafts(),
             log: require('../telemetry/log'),
         };
     }
@@ -247,6 +250,17 @@ async function _sweepTranscriptionAudio(d) {
     }
 }
 
+/** @param {PlatformRetentionDeps} d */
+async function _sweepChatDrafts(d) {
+    if (!d.sweepChatDrafts) return;
+    try {
+        const gone = await d.sweepChatDrafts();
+        if (gone) d.log.info(`[platformRetention] ${gone} file(s) kept from a chat composer and never sent deleted`);
+    } catch (e) {
+        d.log.warn('[platformRetention] chat draft sweep failed:', /** @type {Error} */ (e).message);
+    }
+}
+
 /** One pass of all of them. A failing pass never skips the ones after it. */
 async function runOnce() {
     if (_running) return;
@@ -262,6 +276,7 @@ async function runOnce() {
         await _pruneSuggestions(d);
         await _pruneStudioActionRuns(d);
         await _sweepTranscriptionAudio(d);
+        await _sweepChatDrafts(d);
     } finally {
         _running = false;
     }
