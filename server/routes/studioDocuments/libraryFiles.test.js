@@ -60,9 +60,9 @@ async function call(method, path, { user = 'ann', body } = {}) {
     const type = res.headers.get('content-type') || '';
     return { status: res.status, body: type.includes('json') ? await res.json() : Buffer.from(await res.arrayBuffer()), type };
 }
-async function upload(bytes, type, name) {
+async function upload(bytes, type, name, fileName = 'upload.bin') {
     const form = new FormData();
-    form.append('file', new Blob([bytes], { type }), 'upload.bin');
+    form.append('file', new Blob([bytes], { type }), fileName);
     if (name) form.append('name', name);
     const res = await fetch(`${base}/files`, { method: 'POST', headers: { 'x-user': 'ann' }, body: form });
     return { status: res.status, body: await res.json() };
@@ -158,4 +158,14 @@ test('Ask Bee puts the file\'s card into a new chat, for a reader too, and refus
     assert.match(appended.at(-1).row.content, /next version in Documents/);
     const png = await upload(Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), 'image/png', 'logo.png');
     assert.equal((await call('POST', `/${png.body.document.id}/file/chat`, { body: {} })).body.code, 'file_not_for_chat');
+});
+
+test('a file with macros is refused with its own sentence, whatever type it declares', async () => {
+    for (const [type, fileName] of [['application/vnd.ms-word.document.macroEnabled.12', 'Brief.docm'], ['application/octet-stream', 'Cijfers.xlsm'], [DOCX_MIME, 'Deck.pptm']]) {
+        const res = await upload(DOCX, type, undefined, fileName);
+        assert.equal(res.status, 415, fileName);
+        assert.equal(res.body.code, 'file_macro_unsupported', fileName);
+        assert.match(res.body.error, /macros/);
+    }
+    assert.equal((await upload(DOCX, DOCX_MIME, undefined, 'Brief.docx')).status, 201, 'a plain Word file is kept');
 });

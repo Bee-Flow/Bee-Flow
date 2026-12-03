@@ -1,7 +1,8 @@
 /**
  * Files in the Documents library (stores/document/libraryFiles.mts). Mounted by routes/studioDocuments.js.
  *
- *   POST   /files                        multipart `file` (+ name?, folderId?) → 201 { document }: kept as the file it is
+ *   POST   /files                        multipart `file` (+ name?, folderId?) → 201 { document }: kept as the file it is;
+ *                                        a file with macros is 415 `file_macro_unsupported`
  *   POST   /files/from-chat              { conversationId, name, projectId?, folderId? } → 201 { document }: a file of a
  *                                        conversation, with its versions, copied into Documents (or a project)
  *   GET    /:id/file                     → { document, versions, canEdit }
@@ -36,7 +37,22 @@ const { validate } = nodeRequire('../../core/http/validate.js') as { validate: (
 const { bodyOf, queryOf, worded, wholeNumber } = nodeRequire('../../core/http/schemaParts.js') as typeof import('../../core/http/schemaParts.js');
 const { lazyGate } = nodeRequire('../../auth/gateMeta.js') as { lazyGate: (load: () => RequestHandler, meta: Record<string, unknown>) => RequestHandler };
 const { HttpError, notFound } = nodeRequire('../../core/http/errors.js') as typeof import('../../shared/httpErrors.js');
-const { uploadGuard } = nodeRequire('../../middleware/uploadGuard.js') as { uploadGuard: (opts: { maxBytes: number; allow: readonly string[] }) => RequestHandler };
+type Refusal = { status: number; code: string; error: string };
+const { uploadGuard } = nodeRequire('../../middleware/uploadGuard.js') as {
+    uploadGuard: (opts: { maxBytes: number; allow: readonly string[]; refuse?: (file: { originalname: string; mimetype: string }) => Refusal | null }) => RequestHandler;
+};
+
+const MACRO_ENDINGS = ['.docm', '.xlsm', '.pptm'];
+/**
+ * A file with macros is not added to Documents (its code would run wherever it is opened); a chat keeps taking one, as
+ * it always did. Told apart by its name or its declared type, before the type check, so the person reads why.
+ */
+export function macroRefusal(file: { originalname: string; mimetype: string }): Refusal | null {
+    const name = String(file.originalname || '').toLowerCase();
+    const type = String(file.mimetype || '').toLowerCase();
+    if (!MACRO_ENDINGS.some((e) => name.endsWith(e)) && !type.includes('macroenabled')) return null;
+    return { status: 415, code: 'file_macro_unsupported', error: 'Files with macros (.docm, .xlsm, .pptm) cannot be added to Documents.' };
+}
 const { perUserRateLimit } = nodeRequire('../../utils/perUserRateLimit.js') as { perUserRateLimit: (opts: Record<string, unknown>) => RequestHandler };
 const { contentDisposition } = nodeRequire('../../core/http/contentDisposition.js') as { contentDisposition: (name: string) => string };
 
@@ -102,7 +118,7 @@ export function makeLibraryFilesRouter(deps: LibraryFileRouteDeps = {}): Router 
     const writing = perUserRateLimit({ windowMs: 60_000, max: 60, name: 'library-file-write' });
     const maxBytes = libraryFileLimits().maxBytes || Number.MAX_SAFE_INTEGER;
 
-    router.post('/files', requireAuth, adding, uploadGuard({ maxBytes, allow: LIBRARY_UPLOAD_TYPES }), validate({ body: UploadBody }), async (req: Request, res: Response) => {
+    router.post('/files', requireAuth, adding, uploadGuard({ maxBytes, allow: LIBRARY_UPLOAD_TYPES, refuse: macroRefusal }), validate({ body: UploadBody }), async (req: Request, res: Response) => {
         const { name, folderId } = req.body as { name?: string; folderId?: string };
         const document = await refused(() => addUploadedFile({ userId: userIdOf(req), file: req.file!, name, folderId }, acts()));
         res.status(201).json({ document });

@@ -7,6 +7,7 @@
 
 export default {
     "library_files.errors.file_type_unsupported": "Documents keeps Word, Excel, PowerPoint and PDF files and pictures.",
+    "library_files.errors.file_macro_unsupported": "Files with macros (.docm, .xlsm, .pptm) cannot be added to Documents.",
     "library_files.errors.file_too_large": "This file is larger than Documents keeps.",
     "library_files.errors.file_empty": "This file is empty.",
     "library_files.errors.file_unsafe": "This file did not pass the virus check.",

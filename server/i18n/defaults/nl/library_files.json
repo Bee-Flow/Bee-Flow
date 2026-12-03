@@ -1,6 +1,7 @@
 {
   "translations": {
     "library_files.errors.file_type_unsupported": "Documenten bewaart Word-, Excel-, PowerPoint- en PDF-bestanden en afbeeldingen.",
+    "library_files.errors.file_macro_unsupported": "Bestanden met macro's (.docm, .xlsm, .pptm) kun je niet aan Documenten toevoegen.",
     "library_files.errors.file_too_large": "Dit bestand is groter dan Documenten bewaart.",
     "library_files.errors.file_empty": "Dit bestand is leeg.",
     "library_files.errors.file_unsafe": "Dit bestand is niet door de viruscontrole gekomen.",
