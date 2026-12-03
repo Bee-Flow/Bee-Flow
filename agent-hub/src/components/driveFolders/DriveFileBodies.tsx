@@ -15,7 +15,7 @@ import { providerName, typeLabel } from './driveLook';
 
 const MESSAGE = 'm-0 py-10 px-4 text-center text-[13.5px] leading-relaxed text-[var(--text-secondary)]';
 /** The pages and the grid fill a fixed share of the screen, as they fill the chat's panel. */
-const STAGE = 'flex h-[min(70vh,52rem)] min-h-[16rem] flex-col overflow-hidden rounded-lg border border-[var(--border-default)]';
+const STAGE = 'flex h-[min(70vh,52rem)] max-sm:h-[52dvh] min-h-[16rem] flex-col overflow-hidden rounded-lg border border-[var(--border-default)]';
 const NOTHING: readonly never[] = [];
 const ignore = () => {};
 
