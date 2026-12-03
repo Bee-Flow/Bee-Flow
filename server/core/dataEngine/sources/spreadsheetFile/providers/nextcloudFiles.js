@@ -28,8 +28,10 @@
  * moved (→ spreadsheet_conflict), 423 while Nextcloud Office holds an edit
  * lock (→ spreadsheet_locked). The Buffer body satisfies ncSigning's
  * hashableBody on the connector hop. No cell API, no ensureParentFolders:
- * the file exists or the mirror is wrong. No SEARCH-by-fileid resolver in
- * v1 — a 404 on the path is spreadsheet_not_found and the owner re-points.
+ * the file exists or the mirror is wrong. A moved or renamed file is not
+ * looked up again: a 404 on the path is spreadsheet_not_found and the owner
+ * re-points. (WebDAV SEARCH accepts oc:fileid in its where clause, scoped to
+ * files/<user>, so a lookup by file id is possible; it is not built.)
  */
 
 'use strict';

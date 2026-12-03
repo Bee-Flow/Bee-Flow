@@ -2884,7 +2884,7 @@
         },
         {
           "key": "resource",
-          "sample": "Users('user-guid')/Drive/Root"
+          "sample": "me/drive/root"
         },
         {
           "key": "resourceData",
@@ -2892,16 +2892,51 @@
             "id": "01BYE5RZ…",
             "@odata.type": "#Microsoft.Graph.DriveItem"
           }
+        },
+        {
+          "key": "name",
+          "sample": "Report.xlsx"
+        },
+        {
+          "key": "webUrl",
+          "sample": "https://example-my.sharepoint.com/personal/user/Documents/Report.xlsx"
+        },
+        {
+          "key": "mimeType",
+          "sample": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        },
+        {
+          "key": "size",
+          "sample": 24576
+        },
+        {
+          "key": "createdDateTime",
+          "sample": "2026-12-03T09:05:00Z"
+        },
+        {
+          "key": "lastModifiedDateTime",
+          "sample": "2026-12-03T09:05:00Z"
+        },
+        {
+          "key": "driveId",
+          "sample": "b!a1b2c3…"
         }
       ],
       "sample": {
         "subscriptionId": "a1b2c3d4-0000-0000-0000-000000000006",
         "changeType": "created",
-        "resource": "Users('user-guid')/Drive/Root",
+        "resource": "me/drive/root",
         "resourceData": {
           "id": "01BYE5RZ…",
           "@odata.type": "#Microsoft.Graph.DriveItem"
-        }
+        },
+        "name": "Report.xlsx",
+        "webUrl": "https://example-my.sharepoint.com/personal/user/Documents/Report.xlsx",
+        "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "size": 24576,
+        "createdDateTime": "2026-12-03T09:05:00Z",
+        "lastModifiedDateTime": "2026-12-03T09:05:00Z",
+        "driveId": "b!a1b2c3…"
       }
     },
     "msgraph.file.changed": {
@@ -2916,7 +2951,7 @@
         },
         {
           "key": "resource",
-          "sample": "Users('user-guid')/Drive/Root"
+          "sample": "me/drive/root"
         },
         {
           "key": "resourceData",
@@ -2924,16 +2959,51 @@
             "id": "01BYE5RZ…",
             "@odata.type": "#Microsoft.Graph.DriveItem"
           }
+        },
+        {
+          "key": "name",
+          "sample": "Report.xlsx"
+        },
+        {
+          "key": "webUrl",
+          "sample": "https://example-my.sharepoint.com/personal/user/Documents/Report.xlsx"
+        },
+        {
+          "key": "mimeType",
+          "sample": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        },
+        {
+          "key": "size",
+          "sample": 24576
+        },
+        {
+          "key": "createdDateTime",
+          "sample": "2026-12-03T09:05:00Z"
+        },
+        {
+          "key": "lastModifiedDateTime",
+          "sample": "2026-12-03T09:05:00Z"
+        },
+        {
+          "key": "driveId",
+          "sample": "b!a1b2c3…"
         }
       ],
       "sample": {
         "subscriptionId": "a1b2c3d4-0000-0000-0000-000000000007",
         "changeType": "updated",
-        "resource": "Users('user-guid')/Drive/Root",
+        "resource": "me/drive/root",
         "resourceData": {
           "id": "01BYE5RZ…",
           "@odata.type": "#Microsoft.Graph.DriveItem"
-        }
+        },
+        "name": "Report.xlsx",
+        "webUrl": "https://example-my.sharepoint.com/personal/user/Documents/Report.xlsx",
+        "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "size": 24576,
+        "createdDateTime": "2026-12-03T09:05:00Z",
+        "lastModifiedDateTime": "2026-12-03T09:05:00Z",
+        "driveId": "b!a1b2c3…"
       }
     },
     "msgraph.event.updated": {
