@@ -14,6 +14,9 @@
  * one its preview.
  */
 
+import type { TranslateFn } from '@/core/i18n';
+
+import { isOfficeStep, officeStepTitle, say } from './officeSteps';
 import type { ToolActivity } from './types';
 
 /** The tool whose calls the thinking panel already narrates; never a row here. */
@@ -189,11 +192,11 @@ function missingOf(error: string): { name: string | null; file: boolean } | null
 }
 
 /** The reason a member reads (the web's reasonForMember): a missing file in plain words, a plain statement, else one plain line. */
-function reasonForMember(error: string): string {
+function reasonForMember(error: string, t: TranslateFn | null | undefined): string {
     const missing = missingOf(error);
-    if (missing?.name) return `Could not find ${missing.name}`;
-    if (missing?.file) return 'Could not find the file';
-    return (!missing && memberSafeError(error)) || 'This step did not work';
+    if (missing?.name) return say(t, 'chat_file_steps.not_found', 'Could not find {name}', { name: missing.name });
+    if (missing?.file) return say(t, 'chat_file_steps.not_found_any', 'Could not find the file');
+    return (!missing && memberSafeError(error)) || say(t, 'chat_steps.failed_line', 'This step did not work');
 }
 
 /** A title starts with a capital, unless it starts with a file's name (the web's startCapital). */
@@ -217,26 +220,29 @@ export interface ToolRow {
 }
 
 /** How a call ended, in the words the row shows: failed with its reason, found nothing, done, or still going. */
-function endOf(tool: ToolActivity, streaming: boolean): Pick<ToolRow, 'status' | 'error' | 'outcome'> {
+function endOf(tool: ToolActivity, streaming: boolean, t: TranslateFn | null | undefined): Pick<ToolRow, 'status' | 'error' | 'outcome'> {
     if (tool.status === 'running') return { status: streaming ? 'running' : 'interrupted', error: null, outcome: null };
-    if (foundNothing(tool.result ?? null, tool.resultPreview)) return { status: 'empty', error: null, outcome: 'Nothing found' };
+    if (foundNothing(tool.result ?? null, tool.resultPreview)) return { status: 'empty', error: null, outcome: say(t, 'chat_steps.nothing_found', 'Nothing found') };
     // The server's verdict on a saved row stands when its cut-off preview no longer shows the error.
     const rawError = errorOf(tool.result ?? null, tool.resultPreview) ?? (tool.failed === true ? '' : null);
-    const error = rawError !== null ? reasonForMember(rawError) : null;
+    const error = rawError !== null ? reasonForMember(rawError, t) : null;
     return { status: error || tool.status === 'error' ? 'failed' : 'done', error, outcome: null };
 }
 
 /**
  * The row for one call. `interrupted` is a call still running when the stream
  * ended — a stopped turn, a dropped connection — and gets no tick: nothing
- * says it finished.
+ * says it finished. A tool that works on a file of the chat says in words what
+ * it did to which file (./officeSteps.ts); `t` translates those words.
  */
-export function describeTool(tool: ToolActivity, { streaming = false }: { streaming?: boolean } = {}): ToolRow {
+export function describeTool(tool: ToolActivity, { streaming = false, t = null }: { streaming?: boolean; t?: TranslateFn | null } = {}): ToolRow {
     const durationMs =
         Number.isFinite(tool.startTime) && Number.isFinite(tool.endTime)
             ? (tool.endTime as number) - (tool.startTime as number)
             : null;
-    return { title: startCapital(toolLabel(tool.name)), detail: detailOf(tool.args), ...endOf(tool, streaming), durationMs };
+    const office = isOfficeStep(tool.name);
+    const title = office ? officeStepTitle(tool.name, tool.args, tool.result ?? null, t, tool.status === 'running' && streaming) : toolLabel(tool.name);
+    return { title: startCapital(title), detail: office ? '' : detailOf(tool.args), ...endOf(tool, streaming, t), durationMs };
 }
 
 /** Bounded: a search result is kilobytes of JSON, and the sheet is a glance, not a viewer. */

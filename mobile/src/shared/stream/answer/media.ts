@@ -56,11 +56,17 @@ export function readGeneratedFile(raw: unknown): GeneratedFile | null {
     return file.url || file.webUrl ? file : null;
 }
 
-/** Shown whether or not the model remembers to write the link. */
+/**
+ * Shown whether or not the model remembers to write the link. `replaces` (a card's address) takes that card out: a
+ * file built again in the same turn, or a change taken back (undo_file_change), after which the version before is
+ * the newest again. A card whose address is already there is not drawn twice (the web's sse/showFile withFileCard).
+ */
 export const fileAdded: FrameHandler<Pick<AnswerParts, 'files'>> = (turn, d) => {
     const file = readGeneratedFile(d);
     if (!file) return false;
-    turn.files = [...turn.files, file];
+    const replaces = str(d.replaces);
+    const kept = turn.files.filter((f) => (!replaces || f.url !== replaces) && (!file.url || f.url !== file.url));
+    turn.files = [...kept, file];
 };
 
 export const mapEmbedded: FrameHandler<Pick<AnswerParts, 'maps'>> = (turn, d) => {

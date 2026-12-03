@@ -63,6 +63,17 @@ describe('citations and media', () => {
     });
 });
 
+describe('file cards that replace another', () => {
+    it('a change taken back drops its card, and the version before is not drawn twice', () => {
+        const turn = fold([
+            ['file', { url: '/api/storage/file/users/u/v2.docx', name: 'Brief.docx', source: 'office_edit' }],
+            ['file', { url: '/api/storage/file/users/u/v3.docx', name: 'Brief.docx', source: 'office_edit' }],
+            ['file', { url: '/api/storage/file/users/u/v2.docx', name: 'Brief.docx', source: 'office_edit', replaces: '/api/storage/file/users/u/v3.docx' }],
+        ]);
+        expect(turn.files.map((f) => f.url)).toEqual(['/api/storage/file/users/u/v2.docx']);
+    });
+});
+
 describe('drafts', () => {
     it('stacks each kind, deduplicated on the web’s own keys', () => {
         const mail = { to: 'a@b.nl', subject: 'Hi', body: 'Hello' };
