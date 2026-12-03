@@ -68,7 +68,8 @@ function officeNote(f: ChatFile): string {
     }
     if (f.version && f.version > 1) {
         const last = f.lastChange ? ` Last change (v${f.version}): ${f.lastChange}.` : '';
-        return ` Latest version: ${f.version}, changed in this chat (${OFFICE_INSPECT_TOOL_NAME} reads it; ${READ_FILE_TOOL_NAME} gives the text of the upload). Change it further with ${OFFICE_EDIT_TOOL_NAME}.${last}`;
+        const compare = f.kind === 'spreadsheet' ? ` (${OFFICE_INSPECT_TOOL_NAME} view "compare" checks against it)` : '';
+        return ` Latest version: ${f.version}, changed in this chat (${OFFICE_INSPECT_TOOL_NAME} reads it; ${READ_FILE_TOOL_NAME} gives the text of the upload). Version 1 is the person's original${compare}. Change it further with ${OFFICE_EDIT_TOOL_NAME}.${last}`;
     }
     return ` The file itself is kept: ${OFFICE_INSPECT_TOOL_NAME} and ${OFFICE_EDIT_TOOL_NAME} work on it.`;
 }

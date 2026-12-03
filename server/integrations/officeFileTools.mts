@@ -40,6 +40,7 @@ import { inspectFile, type InspectDeps } from '../core/documents/officeInspect.m
 import { isOfficeFileError } from '../core/documents/ooxml/errors.mts';
 import { exceeds, officeEditLimits } from '../core/documents/ooxml/limits.mts';
 import { OOXML_HANDLERS, runOoxmlJob } from '../core/documents/ooxml/worker.mts';
+import { compareView } from './officeCompareView.mts';
 import { editAnswer, problemsLine, withNewParagraphIds } from './officeEditAnswer.mts';
 import { checkPictureOps, checkSelection, lookHint, withSelectionSheet } from './officeEditGuards.mts';
 import { keepTurnVersion, replaceTurnFile, turnSummary, turnVersionOf } from './officeTurnVersion.mts';
@@ -123,9 +124,11 @@ export async function executeOfficeInspect(raw: unknown, ctx: OfficeToolContext,
     const userId = ctx.userId;
     if (!userId) return { error: 'Sign in to open a file.' };
     const args = argsOf(raw);
-    const found = resolveOfficeFile(args.file, filesFor(ctx, userId));
+    const files = filesFor(ctx, userId);
+    const found = resolveOfficeFile(args.file, files);
     if ('error' in found) return found;
     try {
+        if (args.view === 'compare') return await compareView(found.file, args, files, userId, deps);
         const bytes = await readOwnFile(found.file.storageKey, userId, deps.storage, deps.limits.maxFileBytes);
         return await inspectFile(found.file, bytes, args, deps);
     } catch (err) {
