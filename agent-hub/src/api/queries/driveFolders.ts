@@ -91,18 +91,29 @@ export interface DriveProblem {
     status: number | null;
     retryAfterSeconds: number | null;
     reason: string | null;
+    /** A refused Nextcloud address: the caller runs the server (and may change its settings). */
+    operator: boolean;
+    /** A refused Nextcloud address: the host to allow (sent to the server's operator only). */
+    host: string | null;
     message: string;
 }
 
+type ProblemDetails = { retryAfterSeconds?: unknown; reason?: unknown; operator?: unknown; host?: unknown };
+
+const textOr = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
+
 export function driveProblemOf(err: unknown): DriveProblem {
     const refused = err instanceof RefusedError ? err : null;
-    const body = (refused?.body ?? null) as { code?: unknown; details?: { retryAfterSeconds?: unknown; reason?: unknown } } | null;
-    const wait = body?.details?.retryAfterSeconds;
+    const body = (refused?.body ?? null) as { code?: unknown; details?: ProblemDetails } | null;
+    const details: ProblemDetails = body?.details ?? {};
+    const wait = details.retryAfterSeconds;
     return {
-        code: typeof body?.code === 'string' ? body.code : null,
+        code: textOr(body?.code),
         status: refused ? refused.status : null,
         retryAfterSeconds: typeof wait === 'number' && wait > 0 ? wait : null,
-        reason: typeof body?.details?.reason === 'string' ? body.details.reason : null,
+        reason: textOr(details.reason),
+        operator: details.operator === true,
+        host: textOr(details.host),
         message: err instanceof Error ? err.message : String(err),
     };
 }

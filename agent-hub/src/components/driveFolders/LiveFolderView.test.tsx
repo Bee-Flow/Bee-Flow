@@ -78,14 +78,25 @@ describe('the live folder view', () => {
         expect(await screen.findByText(/Your encryption key is not loaded/)).toBeInTheDocument();
         unmount();
         stubDriveApi({ [ITEMS]: refusal(404, 'drive_no_access') });
+        renderDrive(<LiveFolderView connection={connection({ provider: 'nextcloud' })} />);
+        expect(await screen.findByText('This folder is no longer where it was in Nextcloud: it was renamed, moved or removed, or you lost access. Disconnect it and connect it again.')).toBeInTheDocument();
+    });
+
+    it('a subfolder that went away since the level was listed says so plainly', async () => {
+        stubDriveApi({
+            [ITEMS]: (call: DriveCall) => (call.query.get('parent') === '/Sub'
+                ? refusal(404, 'drive_no_access')
+                : jsonResponse(level([item('Sub', { ref: '/Sub', type: 'folder', size: null, format: null })]))),
+        });
         renderDrive(<LiveFolderView connection={connection()} />);
+        await userEvent.click(await screen.findByRole('button', { name: 'Open folder Sub' }));
         expect(await screen.findByText('This is no longer in OneDrive, or you no longer have access to it.')).toBeInTheDocument();
     });
 
     it('a drive on an internal address the server may not call says who can allow it', async () => {
         stubDriveApi({ [ITEMS]: refusal(503, 'drive_address_refused') });
         renderDrive(<LiveFolderView connection={connection({ provider: 'nextcloud' })} />);
-        expect(await screen.findByText(/Nextcloud is on an internal address that Bee Flow may not call yet/)).toBeInTheDocument();
+        expect(await screen.findByText('Nextcloud is on an internal network address that this Bee Flow server may not call yet. Your administrator must allow it first.')).toBeInTheDocument();
     });
 
     it('opens a picture and a text file read-only in the viewer, from the file route', async () => {

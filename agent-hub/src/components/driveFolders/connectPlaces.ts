@@ -34,9 +34,12 @@ export function offersFolders(overview: DriveOverview | null | undefined): boole
     return overview.connections.length > 0 || placesOf(overview).length > 0;
 }
 
-/** The body of the connect call for a folder picked in a place. */
-export function connectBodyOf(place: Place, picked: PickedFolder, label: string): ConnectInput {
-    const body: ConnectInput = { provider: place.provider, label: label.trim() || undefined };
+/**
+ * The body of the connect call for a folder picked in a place. No name: the server names it after the folder (or the
+ * shared location at its top), and the person renames it later if they like.
+ */
+export function connectBodyOf(place: Place, picked: PickedFolder): ConnectInput {
+    const body: ConnectInput = { provider: place.provider };
     if (place.kind === 'location' && place.location) body.locationId = place.location.id;
     if (place.provider === 'nextcloud') {
         if (picked.ref) body.path = picked.ref;

@@ -53,16 +53,18 @@ interface BodyProps {
     items: ReturnType<typeof useDriveItems>;
     rows: DriveItem[];
     levelName: string;
+    /** The top of the connected folder (a missing folder there has moved or gone). */
+    atRoot: boolean;
     onOpen: (item: DriveItem) => void;
 }
 
-function LevelBody({ connection, items, rows, levelName, onOpen }: BodyProps) {
+function LevelBody({ connection, items, rows, levelName, atRoot, onOpen }: BodyProps) {
     const { t } = useTranslation();
     const provider = providerName(t, connection.provider);
     if (items.isPending) return <p role="status" className={STATE_LINE}>{t('documents_drives.live.loading')}</p>;
     if (!rows.length) {
         return items.isError
-            ? <DriveProblemNote error={items.error} provider={connection.provider} at={items.errorUpdatedAt} onRetry={() => void items.refetch()} />
+            ? <DriveProblemNote error={items.error} provider={connection.provider} at={items.errorUpdatedAt} place={atRoot ? 'root' : 'other'} onRetry={() => void items.refetch()} />
             : <p className={STATE_LINE}>{t('documents_drives.live.empty', { provider })}</p>;
     }
     return (
@@ -113,7 +115,7 @@ export default function LiveFolderView({ connection, onBack, backLabel, openPdf 
                     <span className={BADGE}>{accessLabel(t, connection.access)}</span>
                 </span>
             </div>
-            <LevelBody connection={connection} items={items} rows={rows} levelName={level.name} onOpen={onOpen} />
+            <LevelBody connection={connection} items={items} rows={rows} levelName={level.name} atRoot={trail.length === 1} onOpen={onOpen} />
             {open && <DriveFileViewer connection={connection} item={open} onClose={() => setOpen(null)} openPdf={openPdf} />}
         </section>
     );

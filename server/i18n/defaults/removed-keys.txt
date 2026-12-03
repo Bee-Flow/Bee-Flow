@@ -3924,6 +3924,14 @@ chat_state.source_open
 chat_state.source_pages
 chat_state.sources_show_all
 chat_state.sources_empty
+# The folder picker selects with one click and connects with one button; drive refusals have their own sentences.
+documents_drives.picker.search
+documents_drives.picker.choose_this
+documents_drives.picker.chosen
+documents_drives.picker.open_to_choose
+documents_drives.picker.this_not_connectable
+documents_drives.problem.address_refused
+documents_drives.problem.generic
 
 # Templates tab in the look of Documents (2026-12): no groups by output, no "Use" button, "to fill in" instead of
 # "fields"; the output chips use the Documents family names.

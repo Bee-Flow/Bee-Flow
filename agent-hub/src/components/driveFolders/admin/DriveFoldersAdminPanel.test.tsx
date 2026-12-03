@@ -66,9 +66,9 @@ describe('the administrator screen for folders from OneDrive and Nextcloud', () 
         await userEvent.click(within(card).getByRole('button', { name: 'Add location' }));
         const dialog = await screen.findByRole('dialog', { name: 'Add a shared location' });
         expect(await within(dialog).findByText("Encrypted in Nextcloud: can't be connected")).toBeInTheDocument();
-        expect(within(dialog).getByRole('button', { name: 'Open Vault' })).toBeDisabled();
-        await userEvent.click(within(dialog).getByRole('button', { name: 'Open Team Finance' }));
-        await userEvent.click(await within(dialog).findByRole('button', { name: 'Choose this folder' }));
+        expect(within(dialog).getByRole('button', { name: 'Vault' })).toBeDisabled();
+        expect(within(dialog).queryByRole('button', { name: 'Open Vault' })).not.toBeInTheDocument();
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Team Finance' }));
         expect(within(dialog).getByLabelText('Name in Bee Flow')).toHaveValue('Team Finance');
         await userEvent.click(within(dialog).getByRole('radio', { name: 'Chosen groups' }));
         await userEvent.click(await within(dialog).findByRole('checkbox', { name: 'Sales' }));

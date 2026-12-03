@@ -32,13 +32,15 @@ function openLocations(overview: DriveOverview): Array<VisibleLocation & { provi
 function AvailableLocations({ overview }: { overview: DriveOverview }) {
     const { t } = useTranslation();
     const connect = useConnectFolder();
+    const [failed, setFailed] = useState<'onedrive' | 'nextcloud' | null>(null);
     const open = openLocations(overview);
     if (!open.length) return null;
-    const add = async (l: VisibleLocation & { provider: 'onedrive' | 'nextcloud' }) => {
-        try {
-            await connect.mutateAsync({ provider: l.provider, locationId: l.id });
-            toast.success(t('documents_drives.connect.done', { label: l.label }));
-        } catch (err) { toast.error(err instanceof Error ? err.message : undefined); }
+    const add = (l: VisibleLocation & { provider: 'onedrive' | 'nextcloud' }) => {
+        if (connect.isPending) return;
+        setFailed(l.provider);
+        connect.mutate({ provider: l.provider, locationId: l.id }, {
+            onSuccess: () => toast.success(t('documents_drives.connect.done', { label: l.label })),
+        });
     };
     return (
         <div className="mt-4">
@@ -53,12 +55,13 @@ function AvailableLocations({ overview }: { overview: DriveOverview }) {
                                 {t('documents_drives.connect.place_location', { provider: providerName(t, l.provider) })} · {accessLabel(t, l.access)}
                             </span>
                         </span>
-                        <button type="button" className={SECONDARY_ACTION} disabled={connect.isPending} onClick={() => void add(l)} aria-label={t('documents_drives.mine.available_connect', { label: l.label })}>
+                        <button type="button" className={SECONDARY_ACTION} disabled={connect.isPending} onClick={() => add(l)} aria-label={t('documents_drives.mine.available_connect', { label: l.label })}>
                             {t('documents_drives.mine.connect_short')}
                         </button>
                     </li>
                 ))}
             </ul>
+            {connect.isError && failed && <DriveProblemNote error={connect.error} provider={failed} at={connect.submittedAt} />}
         </div>
     );
 }
