@@ -25,6 +25,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { pdfChangePath } from './pdfChangePath.mts';
 import { latestFiles, type ChatFile, type ImagePart, READ_FILE_TOOL_NAME, VIEW_IMAGE_TOOL_NAME, LEGACY_READ_TOOL_NAME } from './chatFiles.mts';
 import { OFFICE_EDIT_TOOL_NAME, OFFICE_INSPECT_TOOL_NAME } from './officeFileRef.mts';
 import { collapseEarlierPagePictures } from './pagePictures/promptPictures.mts';
@@ -64,7 +65,7 @@ function officeNote(f: ChatFile): string {
     if (f.kind === 'pdf') {
         const made = f.version && f.version > 1 ? ` Latest version: ${f.version}.` : '';
         const facts = f.facts ? ` Facts (v${f.version ?? 1}): ${f.facts}.` : '';
-        return ` Its properties can be read and changed with ${OFFICE_INSPECT_TOOL_NAME} and ${OFFICE_EDIT_TOOL_NAME}.${made}${facts}`;
+        return ` Its properties can be read and changed with ${OFFICE_INSPECT_TOOL_NAME} and ${OFFICE_EDIT_TOOL_NAME}. ${pdfChangePath(f.name, f.built?.documentId)}${made}${facts}`;
     }
     if (f.version && f.version > 1) {
         const last = f.lastChange ? ` Last change (v${f.version}): ${f.lastChange}.` : '';
