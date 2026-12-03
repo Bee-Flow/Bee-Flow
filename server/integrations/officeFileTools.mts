@@ -40,7 +40,7 @@ import { inspectFile, type InspectDeps } from '../core/documents/officeInspect.m
 import { isOfficeFileError } from '../core/documents/ooxml/errors.mts';
 import { exceeds, officeEditLimits } from '../core/documents/ooxml/limits.mts';
 import { OOXML_HANDLERS, runOoxmlJob } from '../core/documents/ooxml/worker.mts';
-import { editAnswer, withNewParagraphIds } from './officeEditAnswer.mts';
+import { editAnswer, problemsLine, withNewParagraphIds } from './officeEditAnswer.mts';
 import { checkPictureOps, checkSelection, lookHint, withSelectionSheet } from './officeEditGuards.mts';
 import { keepTurnVersion, replaceTurnFile, turnSummary, turnVersionOf } from './officeTurnVersion.mts';
 import { defaultOfficeImageDeps, withResolvedImages, type OfficeImageDeps } from './officeFileImages.mts';
@@ -212,8 +212,9 @@ async function editOne(file: ResolvedOfficeFile, args: Result, ctx: OfficeToolCo
     if (earlier && earlier.name !== name) card.drops = earlier.url;
     replaceTurnFile(ctx.officeFiles, card, line, filesOfTurn(ctx.chatFiles, ctx.officeFiles, ctx.userId), ctx.userId);
     const look = lookHint(file, outcome, ctx.officeFiles?.pagesViewable?.());
+    const problems = problemsLine(answer.model.warnings, turn.version);
     const same = turn.edits > 1 ? { sameVersion: `Version ${turn.version} holds all ${turn.edits} edits of this turn: describe them together, once.` } : {};
-    return { ...(note ? { note } : {}), file: card, version: turn.version, madeFrom: `${turn.derivedFrom.name} v${turn.derivedFrom.version}`, ...same, ...answer.model, ...(look ? { look } : {}) };
+    return { ...(note ? { note } : {}), file: card, version: turn.version, madeFrom: `${turn.derivedFrom.name} v${turn.derivedFrom.version}`, ...same, ...answer.model, ...(problems ? { problems } : {}), ...(look ? { look } : {}) };
 }
 
 /** office_edit. Never throws. Edits of one file in one turn run one after the other. */
