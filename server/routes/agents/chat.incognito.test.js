@@ -32,6 +32,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const h = require('../../testUtils/routeHarness');
 const { parseSse } = require('../../testUtils/builderStreamHarness');
+const { WRITING_TOOL_SAMPLE, writersIn } = require('../../testUtils/incognitoWritingTools');
 const { installAgentTurnHarness, turnState, resetTurnState, fn } = require('../../core/agentRuntime/agentTurn.testkit');
 
 const S = { ...turnState(), writes: [], usage: [], memoryReads: 0, extractions: 0, };
@@ -73,12 +74,12 @@ const CONTENT_WRITE = /^\s*(INSERT|UPDATE|DELETE)\b[\s\S]*\b(agent_conversations
 /** Fire-and-forget writes (usage, extraction) get a moment to land. */
 const settled = () => new Promise((resolve) => setTimeout(resolve, 150));
 
-const TOOLS = [fn('crm_lookup'), fn('memory_search'), fn('memory_remember'), fn('notebook_write')];
+const TOOLS = [fn('crm_lookup'), fn('memory_search'), fn('memory_remember'), fn('notebook_write'), ...WRITING_TOOL_SAMPLE.map((name) => fn(name))];
 
 test.beforeEach(() => {
     resetTurnState(S, {
         tools: TOOLS,
-        drive: (cb) => { cb('text', { text: 'Hello from the agent.' }); cb('done', { usage: { input_tokens: 9, output_tokens: 4 } }); },
+        drive: (cb, _options, _round, messages) => { S.lastMessages = messages; cb('text', { text: 'Hello from the agent.' }); cb('done', { usage: { input_tokens: 9, output_tokens: 4 } }); },
     });
     S.writes.length = 0; S.usage.length = 0; S.memoryReads = 0; S.extractions = 0;
 });
@@ -127,6 +128,8 @@ test('an incognito agent turn answers and stores nothing of the conversation', a
     for (const name of ['memory_search', 'memory_remember', 'notebook_write']) {
         assert.ok(!offered.includes(name), `${name} was offered to an incognito turn`);
     }
+    assert.deepStrictEqual(writersIn(offered), [], 'a tool that keeps something was offered to an incognito turn');
+    assert.match(JSON.stringify(S.lastMessages), /This is an incognito chat/, 'the prompt does not say why');
 
     // The cost row is kept. Its conversation id is the session's in-memory
     // id, never a stored conversation.
@@ -151,6 +154,8 @@ test('control: the same turn without incognito saves the conversation', async ()
     assert.ok(S.writes.includes('createNewConversation'), `no conversation created: ${S.writes}`);
     assert.ok(S.writes.includes('saveConversationTurn') || S.writes.includes('updateConversation'), `the turn was not saved: ${S.writes}`);
     assert.ok(S.memoryReads > 0, 'without incognito the memories are read');
+    assert.deepStrictEqual(writersIn(S.toolsOfferedPerRound[0] || []), [...WRITING_TOOL_SAMPLE, 'set_reminder', 'set_ai_task'], 'without incognito the tools that keep something are offered');
+    assert.doesNotMatch(JSON.stringify(S.lastMessages), /This is an incognito chat/);
     const done = eventsOf(res.text).find((e) => e.event === 'done');
     assert.strictEqual(done.data.conversationId, 'c-stored');
 });

@@ -61,20 +61,37 @@ interface TurnBodyFields {
 }
 
 /**
- * The tools an incognito turn is not offered. Memory reads and writes the
- * person's long-term memory; the notebook tools keep the notebook on the
- * conversation row (and refuse without one); office_edit, undo_file_change
- * and extract_file_images exist to store a file or a version of one (each
- * also refuses an incognito call with its reason). Names, not modules:
- * requiring the tool modules here would pull core into the integrations
- * import cycle. incognito.test.js checks this list against the real tool
- * definitions.
+ * The tools an incognito turn is not offered: every tool that keeps something
+ * inside the product on the person's behalf. Memory (their long-term memory);
+ * the notebook tools (the notebook lives on the conversation row); the file
+ * tools that store a file or a version (office_edit, undo_file_change,
+ * extract_file_images, each of which also refuses an incognito call); the
+ * document tools that make or change a document in Documents; the web page
+ * tools that make or change a page; set_reminder and set_ai_task (a stored
+ * reminder, a scheduled task); knowledge_base_ingest; the regex tools that
+ * add rules; publishing a session skill to the library. Tools that read,
+ * build a file for the browser, or act in a system the person connected
+ * (mail, Nextcloud, OneDrive) stay. Names, not modules: requiring the tool
+ * modules here would pull core into the integrations import cycle.
+ * incognito.test.js checks this list against the real tool definitions.
  */
 export const INCOGNITO_WITHHELD_TOOLS: ReadonlySet<string> = new Set([
     'memory_search', 'memory_remember',
     'notebook_read', 'notebook_write', 'notebook_replace', 'notebook_insert',
     'office_edit', 'undo_file_change', 'extract_file_images',
+    'create_document', 'document_write', 'document_edit', 'document_add_to_project',
+    'template_fill_start', 'template_fill_set_values', 'template_fill_finish', 'template_fill_review',
+    'create_webpage', 'webpage_create', 'webpage_file_write', 'webpage_file_replace', 'webpage_file_patch',
+    'webpage_set_metadata', 'webpage_db_exec',
+    'set_reminder', 'set_ai_task', 'knowledge_base_ingest', 'regex_add_rules', 'regex_add_collection',
+    'publish_session_skill_to_library',
 ]);
+
+/** What an incognito turn's prompt says about the missing tools, in its per-turn system block; '' for any other turn. */
+export function incognitoPromptNote(incognito: boolean | null | undefined): string {
+    if (incognito !== true) return '';
+    return '\n\nThis is an incognito chat: nothing of it is stored, so no tool here saves anything (documents, web pages, reminders, scheduled tasks, memory, notebooks, knowledge bases, file versions). When the person asks for that, say in one sentence that it needs a normal chat.';
+}
 
 function fieldsOf(body: unknown): TurnBodyFields {
     return body && typeof body === 'object' ? body as TurnBodyFields : {};

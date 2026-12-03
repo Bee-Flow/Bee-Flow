@@ -13,6 +13,7 @@
 const agentStore = require('../../../stores/agentStore');
 const { encryptionOpts } = require('./shared');
 const log = require('../../../telemetry/log');
+const { isIncognitoWithheldTool } = require('../../../core/conversation/incognito.mts');
 
 /** @typedef {ReturnType<typeof import('./turnState').createTurnState>} Turn */
 
@@ -92,6 +93,8 @@ async function onSkillsActivated(turn, justActivatedIds) {
             const { _mcp, _n8n, ...clean } = def;
             const cname = clean.function?.name;
             if (!cname || baseDirectToolNames.has(cname) || loadedNames.has(cname)) continue;
+            // Incognito: the tools that keep something stay out mid-turn too (core/conversation/incognito.mts).
+            if (turn.incognito === true && isIncognitoWithheldTool(cname)) continue;
             directChatTools.push(clean);
             baseDirectToolNames.add(cname);
             result.addedTools.push(cname);
