@@ -115,7 +115,8 @@ async function call(g, path, options = {}, { what = 'file', file = null, okStatu
     const ok = okStatuses ? okStatuses.includes(res.status) : res.ok;
     if (!ok) {
         const { code, message } = await graphError(res);
-        const err = /** @type {InstanceType<typeof SpreadsheetSourceError> & { graphCode?: string }} */ (fromHttp(provider, res.status, message, what, { ref: g.refOf(file) }));
+        const retryAfter = res.headers && typeof res.headers.get === 'function' ? res.headers.get('retry-after') : null;
+        const err = /** @type {InstanceType<typeof SpreadsheetSourceError> & { graphCode?: string }} */ (fromHttp(provider, res.status, message, what, { ref: g.refOf(file), retryAfter }));
         if (code) err.graphCode = code;
         throw err;
     }
@@ -188,13 +189,18 @@ function listPath({ view, parentId, q, pageToken, mine, top }) {
     return `/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(id)}/children?$top=${top}&$select=${ITEM_SELECT}&$orderby=name`;
 }
 
+/** The largest page a caller may ask Graph for (its own ceiling on a children listing). */
+const MAX_PAGE_SIZE = 999;
+
 /**
  * @param {GraphCtx} g
- * @param {{ view?: string, parentId?: ParentId|null, q?: string|null, pageToken?: string|null }} [opts]
+ * @param {{ view?: string, parentId?: ParentId|null, q?: string|null, pageToken?: string|null, pageSize?: number|null }} [opts]
+ *   `pageSize`: the items per page a caller asks for (else the mode's default)
  */
-async function list(g, { view = 'mine', parentId = null, q = null, pageToken = null } = {}) {
+async function list(g, { view = 'mine', parentId = null, q = null, pageToken = null, pageSize = null } = {}) {
     const mine = await ownDriveId(g);
-    const path = listPath({ view, parentId, q, pageToken, mine, top: documents.isDocumentsMode(g.accept) ? documents.DOCUMENTS_PAGE_SIZE : PAGE_SIZE });
+    const modeSize = documents.isDocumentsMode(g.accept) || documents.isAllMode(g.accept) ? documents.DOCUMENTS_PAGE_SIZE : PAGE_SIZE;
+    const path = listPath({ view, parentId, q, pageToken, mine, top: pageSize && pageSize > 0 ? Math.min(pageSize, MAX_PAGE_SIZE) : modeSize });
     if (path === null) return { items: [], nextPageToken: null };
     const data = await json(g, path, {}, { what: 'folder', file: { fileId: /** @type {string|null} */ (parentId && typeof parentId === 'object' ? parentId.id : parentId) } });
     const items = (data.value || [])

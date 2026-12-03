@@ -11,7 +11,7 @@
 
 const { formulaShaped } = require('../cells');
 const { formatOf } = require('./index');
-const { documentFormatOf, isDocumentsMode } = require('./documents');
+const { documentFormatOf, isDocumentsMode, isAllMode } = require('./documents');
 const { fallback } = require('../../../../../utils/bestEffort');
 
 /** @typedef {import('./index').FileRef} FileRef */
@@ -128,7 +128,9 @@ function pathOf(item) {
  * under `remoteItem`; the ref then points at the remote drive + id.
  * @param {DriveItem} item
  * In documents mode (`accept: 'documents'`, the knowledge-base folder source) a file is
- * kept when the text extractor can read it, and the ref carries its change `marker`.
+ * kept when the text extractor can read it, and the ref carries its change `marker`. In
+ * all mode (`accept: 'all'`, the live folder view) every file is kept, with its documents
+ * format or null, and the ref carries its marker too.
  * @param {{ ownDriveId?: string|null, parentId?: string|null, accept?: string|null }} [opts]
  * @returns {FileRef|null} null for anything that is neither a folder nor a spreadsheet (a document, in documents mode)
  */
@@ -139,9 +141,10 @@ function toFileRef(item, { ownDriveId = null, parentId = null, accept = null } =
     const driveId = (src.parentReference && src.parentReference.driveId) || (item.remoteItem ? null : ownDriveId);
     const isFolder = !!src.folder;
     const mimeType = (src.file && src.file.mimeType) || null;
-    const documents = isDocumentsMode(accept);
+    const all = isAllMode(accept);
+    const documents = isDocumentsMode(accept) || all;
     const format = isFolder ? null : (documents ? documentFormatOf({ name: src.name, mimeType }) : formatOf({ name: src.name, mimeType }));
-    if (!isFolder && !format) return null;
+    if (!isFolder && !format && !all) return null;
     return {
         provider,
         fileId: src.id,

@@ -18,6 +18,7 @@
 'use strict';
 
 const { SourceError, MAX_DETAIL } = require('../mirror/errors');
+const { parseRetryAfter } = require('../../../http/retryAfter');
 
 /** @typedef {{ provider?: string, fileId?: string|null, sheet?: string|null, [k: string]: unknown }} ErrorRef */
 
@@ -82,9 +83,26 @@ function providerName(provider) {
  * @param {number} status
  * @param {unknown} text
  * @param {string} [what]
- * @param {{ ref?: ErrorRef|null }} [opts]
+ * @param {{ ref?: ErrorRef|null, retryAfter?: string|null }} [opts]  `retryAfter`: the storage's
+ *   Retry-After header on a 429/503, kept on the error as `retryAfterMs` so a caller can wait it out
  */
-function fromHttp(provider, status, text, what = 'file', { ref = null } = {}) {
+function fromHttp(provider, status, text, what = 'file', { ref = null, retryAfter = null } = {}) {
+    const err = fromHttpStatus(provider, status, text, what, ref);
+    if ((status === 429 || status === 503) && retryAfter) {
+        const ms = parseRetryAfter(retryAfter);
+        if (ms !== null) /** @type {SpreadsheetSourceError & { retryAfterMs?: number }} */ (err).retryAfterMs = ms;
+    }
+    return err;
+}
+
+/**
+ * @param {string} provider
+ * @param {number} status
+ * @param {unknown} text
+ * @param {string} what
+ * @param {ErrorRef|null} ref
+ */
+function fromHttpStatus(provider, status, text, what, ref) {
     const name = providerName(provider);
     const detail = typeof text === 'string' ? text.trim().slice(0, MAX_DETAIL) : '';
     const tail = detail ? `: ${detail}` : '';

@@ -82,6 +82,8 @@ const PROPFIND_BODY = `<?xml version="1.0"?>
     <d:getetag/>
     <oc:permissions/>
     <oc:owner-id/>
+    <nc:is-encrypted/>
+    <nc:mount-type/>
   </d:prop>
 </d:propfind>`;
 // The last three were added for the spreadsheet mirror (dataEngine/sources/
@@ -90,6 +92,10 @@ const PROPFIND_BODY = `<?xml version="1.0"?>
 // all (a 'W' in it), and the owner id says whose storage a write would land
 // in. They are harmless for the list tool: Nextcloud answers what it has and
 // a 404 propstat for the rest, which parseMultistatus already drops.
+// nc:is-encrypted marks an end-to-end encrypted folder (ciphertext to the server,
+// never opened by Bee Flow) and nc:mount-type the kind of storage a node sits on
+// ('' own, 'shared', 'group', 'external'): the live folder view of Documents
+// (core/documents/drives/) reads both. An entry carries them only when set.
 
 // ─── Helpers ──────────────────────────────────────────────────────
 
@@ -253,6 +259,8 @@ function parsePropfind(xml, baseUrl, uid) {
         const permissions = props.permissions || null;
         // removeNSPrefix turns <oc:owner-id> into the key 'owner-id'.
         const ownerId = props['owner-id'] || null;
+        const isEncrypted = String(props['is-encrypted'] ?? '') === '1';
+        const mountType = typeof props['mount-type'] === 'string' ? props['mount-type'] : '';
         const path = relativeFromRoot(href, baseUrl, uid);
         const name = path.replace(/\/$/, '').split('/').pop() || '/';
         return {
@@ -266,6 +274,8 @@ function parsePropfind(xml, baseUrl, uid) {
             etag,
             permissions,
             ownerId,
+            ...(isEncrypted ? { isEncrypted: true } : {}),
+            ...(mountType ? { mountType } : {}),
         };
     }).filter((e) => e !== null);
 }

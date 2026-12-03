@@ -60,6 +60,14 @@ const integrationAppIds = ['nextcloud'];
 const DOWNLOAD_TIMEOUT_MS = 60_000;
 const SEARCH_LIMIT = 50;
 
+/**
+ * The Retry-After header of a throttled answer (a test double may have no headers).
+ * @param {Response} res
+ */
+function retryAfterOf(res) {
+    return res && res.headers && typeof res.headers.get === 'function' ? res.headers.get('retry-after') : null;
+}
+
 const { integrationClient } = require('../../../../integrations/integrationClients');
 const { fallback } = require('../../../../../utils/bestEffort');
 
@@ -96,7 +104,7 @@ async function listFolder(n, { view = 'mine', path = '/', parentId = null, q = n
     const answer = await n.d.guard.guardedNcCall('nextcloud_list_files', { path: folder }, n.guardCtx, async () => {
         const res = await n.propfind(folder, '1');
         if (res.status === 404) throw new SpreadsheetSourceError(404, 'spreadsheet_not_found', `Nextcloud has no folder ${folder}.`, { ref: { provider, path: folder } });
-        if (!res.ok) throw fromHttp(provider, res.status, await res.text().catch(() => ''), 'folder', { ref: { provider, path: folder } });
+        if (!res.ok) throw fromHttp(provider, res.status, await res.text().catch(() => ''), 'folder', { ref: { provider, path: folder }, retryAfter: retryAfterOf(res) });
         const all = n.d.webdav.parsePropfind(await res.text(), n.baseUrl, n.uid);
         // The first entry is the folder itself — the same shape as the
         // list tool, so the guard's filter finds `items` and each `path`.
@@ -296,7 +304,7 @@ function makeApi(auth, ctx = {}) {
         await assertScope('nextcloud_read_file', path, file);
         const res = await propfind(path, '0');
         if (res.status === 404) throw new SpreadsheetSourceError(404, 'spreadsheet_not_found', `Nextcloud no longer has ${path}.`, { ref: refOf(file) });
-        if (!res.ok && res.status !== 207) throw fromHttp(provider, res.status, await res.text().catch(() => ''), 'file', { ref: refOf(file) });
+        if (!res.ok && res.status !== 207) throw fromHttp(provider, res.status, await res.text().catch(() => ''), 'file', { ref: refOf(file), retryAfter: retryAfterOf(res) });
         const entry = d.webdav.parsePropfind(await res.text(), baseUrl, uid)[0];
         if (!entry) throw new SpreadsheetSourceError(404, 'spreadsheet_not_found', `Nextcloud no longer has ${path}.`, { ref: refOf(file) });
         return entry;
@@ -321,6 +329,17 @@ function makeApi(auth, ctx = {}) {
             writable: ref.writable,
             file: ref,
         };
+    }
+
+    /**
+     * One folder's own entry as a FileRef (folders included, in every mode), through the read
+     * guard: the live folder view reads a level's encryption and mount kind from it before it
+     * lists or opens anything below.
+     * @param {string} path
+     */
+    async function statFolder(path) {
+        const entry = await stat({ path });
+        return toFileRef(entry, { baseUrl, uid, linkBase: await linkBase(), accept: documents.ACCEPT_ALL });
     }
 
     /**
@@ -353,7 +372,7 @@ function makeApi(auth, ctx = {}) {
             const etag = (await stat({ path: (folder && folder.path) || '/' })).etag || null;
             return { changed: !etag || etag !== cursor, cursor: etag };
         },
-        markerEquals, resolveByPath, root, baseUrl, uid,
+        markerEquals, resolveByPath, statFolder, root, baseUrl, uid,
     };
 }
 
