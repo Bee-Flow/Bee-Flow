@@ -37,36 +37,46 @@ interface ProviderOffer { enabled: boolean; allowOwnFolders: boolean; ownAccess:
 
 export interface DriveOverview { providers: Record<DriveProvider, ProviderOffer>; connections: DriveConnection[] }
 
+/** A folder in a picker: what it is called, how to go into it, and whether it may be connected (and if not, why). */
 export interface PickerFolder {
+    name: string;
+    connectable: boolean;
+    /** End-to-end encrypted in Nextcloud: listed, never connectable. */
+    encrypted?: true;
+    /** (the administrator's picker) a Nextcloud group folder or external storage. */
+    shared?: true;
+    /** An own folder that lies inside a shared location the person sees. */
+    locationId?: string;
     ref: string;
     driveId?: string;
     providerId: string | null;
-    name: string;
-    connectable: boolean;
-    encrypted?: true;
-    locationId?: string;
-    shared?: true;
 }
 
+/** One level of a picker; `nextPage` asks for the rest of a long level. */
 export interface PickerListing {
-    provider: DriveProvider;
-    location: { id: string; label: string } | null;
-    folder: { ref: string; driveId?: string };
     folders: PickerFolder[];
     nextPage: string | null;
+    folder: { ref: string; driveId?: string };
+    location: { id: string; label: string } | null;
+    provider: DriveProvider;
 }
 
+/** One row of a live folder: a file or a folder, as the drive reports it now. */
 export interface DriveItem {
-    ref: string;
-    providerId: string | null;
     name: string;
     type: 'folder' | 'file';
+    /** What to send back as `parent` (a folder) or `item` (a file). */
+    ref: string;
+    format: string | null;
     size: number | null;
     modifiedAt: string | null;
+    /** The drive's change marker: a new value is a new version of the file. */
     marker: string | null;
-    webUrl: string | null;
-    format: string | null;
+    /** The viewer shows it (a known format within the size cap). */
     canOpen: boolean;
+    /** The drive's own page of it. */
+    webUrl: string | null;
+    providerId: string | null;
     encrypted?: true;
     restricted?: true;
 }

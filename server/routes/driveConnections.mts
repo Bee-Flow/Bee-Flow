@@ -76,14 +76,18 @@ const PatchBody = bodyOf({
     return v.label !== undefined || v.access !== undefined;
 }, 'Send a label or an access to change.');
 
-const BrowseQuery = queryOf({
-    provider: PROVIDER(),
-    location: z.string().min(1).max(80).optional(),
-    parent: REF('parent').optional(),
-    drive: REF('drive').optional(),
-    view: z.enum(['mine', 'shared'], { error: () => 'view is "mine" or "shared".' }).optional(),
-    page: TOKEN.optional(),
-}, 'The folder picker');
+/** The query fields of a folder picker, shared with the administrator's picker (routes/orgDrivePolicy.mts). */
+export function pickerQueryFields() {
+    return {
+        provider: PROVIDER(),
+        parent: REF('parent').optional(),
+        drive: REF('drive').optional(),
+        view: z.enum(['mine', 'shared'], { error: () => 'view is "mine" or "shared".' }).optional(),
+        page: TOKEN.optional(),
+    };
+}
+
+const BrowseQuery = queryOf({ ...pickerQueryFields(), location: z.string().min(1).max(80).optional() }, 'The folder picker');
 
 const ItemsQuery = queryOf({ parent: REF('parent').optional(), page: TOKEN.optional() }, 'A folder listing');
 const FileQuery = queryOf({

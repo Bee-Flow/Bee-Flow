@@ -9,16 +9,16 @@
 
 'use strict';
 
-const { test, before, after, afterEach } = require('node:test');
-const assert = require('node:assert');
-const crypto = require('node:crypto');
-const content = require('./lib/documentCrypto');
-const { pgliteDb } = require('../testUtils/pgliteDb');
-const { makeDriveConnectionStore } = require('./driveConnections.mts');
-const { DRIVE_CONNECTIONS_DDL } = require('./ddl/drive-connections-2026-12.js');
 const { backfillDriveConnections } = require('./driveConnectionsBackfill.mts');
 const { makeEnv } = require('./encryptionBackfillEnv');
 const { RUNNERS } = require('./encryptionBackfill');
+const { makeDriveConnectionStore } = require('./driveConnections.mts');
+const { DRIVE_CONNECTIONS_DDL } = require('./ddl/drive-connections-2026-12.js');
+const content = require('./lib/documentCrypto');
+const { pgliteDb } = require('../testUtils/pgliteDb');
+const { test, before, after, afterEach } = require('node:test');
+const assert = require('node:assert');
+const crypto = require('node:crypto');
 
 const { pg, db } = pgliteDb();
 const store = makeDriveConnectionStore(db, { crypto: content });

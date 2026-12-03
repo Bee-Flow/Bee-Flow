@@ -362,11 +362,11 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `provider` | one of `"nextcloud"`, `"onedrive"` | yes |  |
-| `location` | string |  | min length 1; max length 80 |
 | `parent` | string |  | max length 500 |
 | `drive` | string |  | max length 500 |
 | `view` | one of `"mine"`, `"shared"` |  |  |
 | `page` | string |  | max length 8192 |
+| `location` | string |  | min length 1; max length 80 |
 
 ## `api/feedback`
 

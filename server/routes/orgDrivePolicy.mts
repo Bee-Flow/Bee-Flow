@@ -17,8 +17,7 @@ import { createRequire } from 'node:module';
 import type { NextFunction, Request, RequestHandler, Response, Router } from 'express';
 import { adminDisconnectAll, adminSave, adminView } from '../core/documents/drives/driveAdmin.mts';
 import { adminBrowse, type AdminBrowseQuery } from '../core/documents/drives/driveAdminBrowse.mts';
-import { MAX_ID } from '../core/documents/drives/drivePolicy.mts';
-import { retryAfterOnError } from './driveConnections.mts';
+import { pickerQueryFields, retryAfterOnError } from './driveConnections.mts';
 import { defaultDriveDeps, type DriveDeps } from '../core/documents/drives/driveDeps.mts';
 import { drivesEnabled } from '../core/documents/drives/driveLimits.mts';
 import { ProviderPolicyBody, type DriveProvider, type ProviderPolicyInput } from '../core/documents/drives/drivePolicy.mts';
@@ -41,16 +40,7 @@ const { perUserRateLimit } = nodeRequire('../utils/perUserRateLimit.js') as {
 const OrgQuery = queryOf({ orgId: z.string().max(80).optional() }, 'The drive policy');
 const DisconnectAllBody = bodyOf({ provider: z.enum(['nextcloud', 'onedrive'], { error: () => 'provider is "nextcloud" or "onedrive".' }) }, 'Disconnecting everything');
 
-const PROVIDER = () => z.enum(['nextcloud', 'onedrive'], { error: () => 'provider is "nextcloud" or "onedrive".' });
-const REF = (what: string) => z.string({ error: `${what} is text.` }).max(MAX_ID, `${what} is too long.`);
-const BrowseQuery = queryOf({
-    orgId: z.string().max(80).optional(),
-    provider: PROVIDER(),
-    parent: REF('parent').optional(),
-    drive: REF('drive').optional(),
-    view: z.enum(['mine', 'shared'], { error: () => 'view is "mine" or "shared".' }).optional(),
-    page: z.string({ error: 'page is the token of the previous answer.' }).max(8192, 'That page token is too long.').optional(),
-}, 'The folder picker');
+const BrowseQuery = queryOf({ orgId: z.string().max(80).optional(), ...pickerQueryFields() }, 'The folder picker');
 
 export interface OrgDrivePolicyRouterDeps {
     requirePrimaryOrgAdmin?: () => RequestHandler;
