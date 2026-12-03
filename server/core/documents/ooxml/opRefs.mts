@@ -167,16 +167,21 @@ function cellKeys(out: Op, sheets: string[]): void {
     if (sheet) sheets.push(sheet);
 }
 
+/** A sheet argument that holds a ref ("Data!B2:D9"): the sheet, and the range in the field this operation takes for it. */
+function sheetField(out: Op): void {
+    const ref = typeof out.sheet === 'string' && out.sheet.includes('!') ? parsed(out.sheet) : null;
+    if (!ref?.sheet) return;
+    out.sheet = ref.sheet;
+    if (!ref.range) return;
+    if (RANGE_OPS.has(out.op) && out.range === undefined && out.refs === undefined) out.range = rangeText(ref.range);
+    else if ((out.op === 'set_column_width' || out.op === 'autofit_columns') && out.columns === undefined) out.columns = columnsText(ref);
+    else if (out.op === 'set_row_height' && out.rows === undefined) out.rows = rowsText(ref);
+}
+
 function excelOp(op: Op): Op {
     const out: Op = { ...op };
     const sheets: string[] = [];
-    const sheetRefOf = typeof out.sheet === 'string' && out.sheet.includes('!') ? parsed(out.sheet) : null;
-    if (sheetRefOf?.sheet) {
-        out.sheet = sheetRefOf.sheet;
-        if (sheetRefOf.range && RANGE_OPS.has(out.op) && out.range === undefined && out.refs === undefined) out.range = rangeText(sheetRefOf.range);
-        if (sheetRefOf.range && (out.op === 'set_column_width' || out.op === 'autofit_columns') && out.columns === undefined) out.columns = columnsText(sheetRefOf);
-        if (sheetRefOf.range && out.op === 'set_row_height' && out.rows === undefined) out.rows = rowsText(sheetRefOf);
-    }
+    sheetField(out);
     lineField(out, 'columns', sheets);
     lineField(out, 'rows', sheets);
     cellKeys(out, sheets);
