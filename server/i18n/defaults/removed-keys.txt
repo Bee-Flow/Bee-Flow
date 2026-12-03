@@ -3924,3 +3924,21 @@ chat_state.source_open
 chat_state.source_pages
 chat_state.sources_show_all
 chat_state.sources_empty
+
+# Templates tab in the look of Documents (2026-12): no groups by output, no "Use" button, "to fill in" instead of
+# "fields"; the output chips use the Documents family names.
+documents_templates.group.pdf
+documents_templates.group.word
+documents_templates.group.pptx
+documents_templates.group_hint.pdf
+documents_templates.group_hint.word
+documents_templates.group_hint.pptx
+documents_templates.all
+documents_templates.filter_label
+documents_templates.use
+documents_templates.use_label
+documents_templates.edit
+documents_templates.view
+documents_templates.who.only_you
+documents_templates.fields
+documents_templates.fields_one

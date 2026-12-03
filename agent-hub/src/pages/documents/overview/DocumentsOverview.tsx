@@ -29,6 +29,7 @@ import PlacesNav, { placeMenuItems, type PlacesProps, type Where } from './Place
 import { inPeriod, newestFirst, periodStart } from './rowGroups';
 import { useFamilyCounts, useOverviewLibrary, useTextMatches } from './useOverviewData';
 import { useLocations, type Locations } from './useLocations';
+import { useShowNext } from './showNext';
 import type { OverviewFilters } from './useOverviewFilters';
 
 export interface DocumentsOverviewProps {
@@ -245,7 +246,8 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
     const wide = useViewport().isDesktop;
     const scope = { place: where.place, folderId: where.folderId, archived: where.archived, category: f.category };
     const library = useOverviewLibrary(scope, f.family, f.search, f.sort);
-    const viewer = useFileViewer();
+    // A document another tab handed over (one just made from a template) shows on the right at once.
+    const viewer = useShowNext(useFileViewer());
     const chat = useChatOverview(where, f, library.rows, viewer);
     const files = useLibraryFileActs(viewer, props.onOpenDocument);
     const textCopies = useMemo(() => textCopiesOf(library.rows), [library.rows]);

@@ -35,20 +35,27 @@ function useSlashToSearch(input: RefObject<HTMLDivElement | null>) {
     }, [input]);
 }
 
-function periodItems(f: OverviewFilters, t: ReturnType<typeof useTranslation>['t'], group?: string): MenuItem[] {
+function periodItems(f: Pick<OverviewFilters, 'period' | 'setPeriod'>, t: ReturnType<typeof useTranslation>['t'], group?: string): MenuItem[] {
     return PERIODS.map((p) => ({ id: `period-${p}`, label: periodLabel(p, t), checked: f.period === p, group, onSelect: () => f.setPeriod(p) }));
 }
 
+/** What the toolbar reads and sets; the period is left out where a list has none (the Templates tab). */
+type ToolbarFilters = Pick<OverviewFilters, 'query' | 'sort' | 'layout' | 'setLayout'> & Partial<Pick<OverviewFilters, 'period' | 'setPeriod'>> & {
+    setQuery: (query: string) => void;
+    setSort: (sort: OverviewSort) => void;
+};
+
 /**
  * The search, period, sort and view. Below the laptop width the place is one menu here (`places`) and the period
- * joins the sort menu.
+ * joins the sort menu. The Templates tab uses it too: no places, no period, its own sorts.
  */
-export function OverviewToolbar({ f, places }: { f: OverviewFilters; places: MenuItem[] }) {
+export function OverviewToolbar({ f, places, sorts = SORTS }: { f: ToolbarFilters; places?: MenuItem[]; sorts?: readonly OverviewSort[] }) {
     const { t } = useTranslation();
     const searchRef = useRef<HTMLDivElement>(null);
     useSlashToSearch(searchRef);
-    const sortItems = (group?: string): MenuItem[] => SORTS.map((s) => ({ id: `sort-${s}`, label: sortLabel(s, t), checked: f.sort === s, group, onSelect: () => f.setSort(s) }));
-    const narrowMenu = [...sortItems(t('documents_overview.sort.title', 'Sort')), ...periodItems(f, t, t('documents_overview.period.title', 'Period'))];
+    const sortItems = (group?: string): MenuItem[] => sorts.map((s) => ({ id: `sort-${s}`, label: sortLabel(s, t), checked: f.sort === s, group, onSelect: () => f.setSort(s) }));
+    const period = f.period && f.setPeriod ? { period: f.period, setPeriod: f.setPeriod } : null;
+    const narrowMenu = [...sortItems(t('documents_overview.sort.title', 'Sort')), ...(period ? periodItems(period, t, t('documents_overview.period.title', 'Period')) : [])];
     return (
         <div className="flex w-full min-w-0 items-center gap-2" data-testid="overview-toolbar">
             {/* The search is 420 wide where that fits and never under 240; what is left goes between it and the menus. */}
@@ -56,11 +63,13 @@ export function OverviewToolbar({ f, places }: { f: OverviewFilters; places: Men
                 <SearchField value={f.query} onChange={f.setQuery} label={t('documents_overview.search.label', 'Search names and text')} />
             </div>
             <span className="hidden min-w-0 flex-1 lg:block" />
-            <span className="shrink-0 lg:hidden" data-testid="overview-places-menu">
-                <Menu items={places} label={places.find((p) => p.checked)?.label ?? placeLabel('all', t)} button={{ variant: 'secondary', size: 'sm' }} />
-            </span>
+            {places && (
+                <span className="shrink-0 lg:hidden" data-testid="overview-places-menu">
+                    <Menu items={places} label={places.find((p) => p.checked)?.label ?? placeLabel('all', t)} button={{ variant: 'secondary', size: 'sm' }} />
+                </span>
+            )}
             <span className="shrink-0 lg:hidden"><Menu items={narrowMenu} icon={ArrowDownWideNarrow} label={t('documents_overview.sort.title', 'Sort')} /></span>
-            <span className="hidden shrink-0 lg:inline-flex"><Menu items={periodItems(f, t)} icon={CalendarDays} label={periodLabel(f.period, t)} button={{ variant: 'ghost', size: 'sm' }} /></span>
+            {period && <span className="hidden shrink-0 lg:inline-flex"><Menu items={periodItems(period, t)} icon={CalendarDays} label={periodLabel(period.period, t)} button={{ variant: 'ghost', size: 'sm' }} /></span>}
             <span className="hidden shrink-0 lg:inline-flex"><Menu items={sortItems()} icon={ArrowDownWideNarrow} label={sortLabel(f.sort, t)} button={{ variant: 'ghost', size: 'sm' }} /></span>
             <span className="hidden shrink-0 sm:inline-flex">
                 <SegmentedControl iconOnly label={t('documents_overview.view', 'Show as')} value={f.layout} onChange={f.setLayout}

@@ -166,10 +166,11 @@ describe('DocumentsPage: notebooks in the library', () => {
         await screen.findByTestId('library-row-nb1');
         await chooseKind(u, 'notebook');
         await waitFor(() => expect(lastList()).toMatchObject({ docType: 'notebook' }));
-        // Templates hold no notebooks: the type chips are no filter there.
+        // Templates hold no notebooks: the Documents type chips are no filter there, and the tab's own have no notebook.
         await u.click(screen.getByRole('tab', { name: 'Templates' }));
         await waitFor(() => expect(lastList()).toMatchObject({ kind: 'template', docType: undefined }));
-        expect(screen.queryByRole('radiogroup', { name: 'Type' })).not.toBeInTheDocument();
+        expect(within(screen.getByRole('radiogroup', { name: 'Type' })).queryByRole('radio', { name: /^Notebooks/ })).not.toBeInTheDocument();
+        expect(screen.queryByTestId('overview-type-chips')).not.toBeInTheDocument();
     });
 });
 

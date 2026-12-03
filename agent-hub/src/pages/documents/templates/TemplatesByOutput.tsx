@@ -1,35 +1,35 @@
-// The Templates tab of Documents, sorted by what a template makes: "Makes a PDF" (the designed templates and the
-// built-in quote, invoice, letter, …), "Makes a Word file" (the person's Word templates: their own .docx with
-// fields, filled in with its layout kept) and "Makes a PowerPoint" (deck templates). A group shows when it has
-// templates, or when the person may add one there. "Use" starts the fill of that kind; "New template" asks first
-// what it should make (the page header's button opens it: openNewTemplate). The page's filter field narrows all three
-// groups; a long list also gets a chip per output.
-// Text blocks keep their own view.
-//
-// The page mounts this in place of TemplatesView and hands it the same props: the library rows it lists (already
-// narrowed by the page's own filters), the built-in templates' search text (null while another filter is set, which
-// the built-ins and the Word templates never meet) and what to do with a built-in one.
+// The Templates tab of Documents, in the look of the Documents tab: its toolbar (the search, the sort, list or grid),
+// chips for what a template makes (PDF, Word, PowerPoint) with their glyphs and counts and one for the text blocks,
+// then the templates as rows or as cards with a picture, the built-ins last under one quiet heading. A click shows a
+// template read-only on the right, in the same panel as a document, with one action: "Make a document" makes the
+// reader's own document from it and shows it in Documents, where "Edit" lets Bee fill it in the regular chat; a Word
+// template opens its form instead. Editing the template itself is in the menu. "New template" (the page header's
+// button opens it: openNewTemplate) asks first what it should make.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { WordTemplate } from '@/api/queries/wordTemplates';
-import { useRowKeys } from '@/components/files/rowKeys';
 import useTranslation from '@/hooks/useTranslation';
+import { useViewport } from '@/hooks/useViewport';
 import { Button } from '@/ui/Button';
 import { cx, TEXT_SM } from '@/ui/cx';
-import { onRovingKeyDown } from '@/ui/rovingFocus';
-import { chipClass } from '../overview/OverviewToolbar';
 import { Skeleton } from '@/ui/Skeleton';
-import TemplatesView, { type TemplatesViewProps } from '../library/TemplatesView';
+import type { LibraryRow } from '../documentQueries';
+import { useLibraryLayout, type LibraryLayout } from '../library/LibraryControls';
+import type { LibraryListProps } from '../library/LibraryList';
+import { OverviewToolbar } from '../overview/OverviewToolbar';
 import NewTemplateDialog from './NewTemplateDialog';
-import TemplateGroup, { groupTitleKey } from './TemplateGroup';
-import { OUTPUTS, type TemplateOutput } from './templateOutputs';
-import { useTemplateGroups } from './useTemplateGroups';
-import { useTemplateUse } from './useTemplateUse';
+import TemplateChips, { type TemplateChip } from './TemplateChips';
+import TemplateGrid from './TemplateGrid';
+import TemplateList, { type TemplateViewContext } from './TemplateList';
+import { useTemplateMenu } from './templateMenu';
+import type { TemplateOutput, TemplateSort } from './templateOutputs';
+import TemplatePanel, { useTemplateViewer, type TemplateViewer } from './TemplatePanel';
+import { useTemplateList, type TemplateList as Templates } from './useTemplateList';
+import { useTemplateUse, type TemplateActs } from './useTemplateUse';
+import { useTemplateWords } from './templateWords';
 import WordFieldsHelp from './WordFieldsHelp';
 import WordFillDialog from './WordFillDialog';
 import WordTemplateEditDialog from './WordTemplateEditDialog';
-
-type Groups = ReturnType<typeof useTemplateGroups>;
 
 const NEW_TEMPLATE_EVENT = 'beeflow:new-template';
 
@@ -38,22 +38,24 @@ export function openNewTemplate(): void {
     window.dispatchEvent(new Event(NEW_TEMPLATE_EVENT));
 }
 
-/** One row of chips, as the Documents tab's type chips: All, then each output; one Tab stop, the arrow keys between them. */
-function OutputChips({ g }: { g: Groups }) {
-    const { t } = useTranslation();
-    const ids: Array<TemplateOutput | 'all'> = ['all', ...OUTPUTS.filter((o) => g.canAdd[o] || g.groups[o].length > 0)];
-    const current = g.output ?? 'all';
-    const choose = (id: TemplateOutput | 'all') => g.setOutput(id === 'all' ? null : id);
-    return (
-        <div role="radiogroup" aria-label={t('documents_templates.filter_label', 'Show templates that make')} className="flex min-w-0 gap-2 overflow-x-auto pb-1">
-            {ids.map((id) => (
-                <button key={id} type="button" role="radio" aria-checked={current === id} tabIndex={current === id ? 0 : -1} data-roving
-                    onClick={() => choose(id)} onKeyDown={(e) => onRovingKeyDown(e, ids, current, choose)} className={chipClass(current === id)}>
-                    {id === 'all' ? t('documents_templates.all', 'All') : t(...groupTitleKey(id))}
-                </button>
-            ))}
-        </div>
-    );
+const SORTS: readonly TemplateSort[] = ['updated', 'name'];
+
+export interface TemplatesByOutputProps {
+    /** The templates, or the text blocks (a chip of this tab). */
+    kind: 'template' | 'section';
+    onKind: (kind: 'template' | 'section') => void;
+    /** The library's rows of that kind, as the page lists them. */
+    list: LibraryListProps;
+    locale: string;
+    /** The search text, as typed. */
+    query: string;
+    onQuery: (query: string) => void;
+    sort: TemplateSort;
+    onSort: (sort: TemplateSort) => void;
+    /** The text blocks, as the library draws them, in the layout chosen here. */
+    textBlocks: (layout: LibraryLayout) => ReactNode;
+    /** A document was made from a template: Documents shows it. */
+    onMade: (doc: LibraryRow) => void;
 }
 
 function Problem({ text, onRetry }: { text: string; onRetry: () => void }) {
@@ -65,56 +67,131 @@ function Problem({ text, onRetry }: { text: string; onRetry: () => void }) {
     );
 }
 
-function NoMatches({ g }: { g: Groups }) {
+const EMPTY: Record<TemplateOutput, { text: [string, string]; add: [string, string] }> = {
+    pdf: { text: ['documents_templates.empty.pdf', 'No templates of your own that make a PDF yet.'], add: ['documents_templates.add.pdf', 'New PDF template'] },
+    word: { text: ['documents_templates.empty.word', 'No Word templates yet. Upload a Word file with fields and it is filled in exactly as you made it.'], add: ['documents_templates.add.word', 'Upload a Word file'] },
+    pptx: { text: ['documents_templates.empty.pptx', 'No templates of your own that make a PowerPoint yet.'], add: ['documents_templates.add.pptx', 'New PowerPoint template'] },
+};
+
+/** Nothing to show: what the search did not find, or an output with no templates yet and how to start one. */
+function Nothing({ searched, output, onAdd }: { searched: string; output: TemplateOutput | null; onAdd: (output: TemplateOutput | null) => void }) {
     const { t } = useTranslation();
+    const line = cx('m-0 flex flex-wrap items-center gap-3 px-2 py-3 text-[var(--ui-text-muted)]', TEXT_SM);
+    if (searched) return <p className={line} data-testid="templates-no-matches">{t('documents_templates.no_matches', 'No template matches “{query}”.', { query: searched })}</p>;
+    const empty = output ? EMPTY[output] : null;
     return (
-        <p className={cx('m-0 flex flex-wrap items-center gap-2 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="templates-no-matches">
-            {t('documents_templates.no_matches', 'No template matches “{query}”.', { query: g.searched })}
-            {g.long && g.output && <Button size="sm" variant="ghost" onClick={g.clear}>{t('documents_templates.all', 'All')}</Button>}
+        <p className={line} data-testid="templates-empty">
+            {empty ? t(...empty.text) : t('documents_templates.load_failed', 'The templates could not be loaded.')}
+            {empty && <Button size="sm" variant="secondary" onClick={() => onAdd(output)}>{t(...empty.add)}</Button>}
         </p>
     );
 }
 
-function OutputTemplates({ list, locale, onUseStarter, builtInQuery = '' }: TemplatesViewProps) {
+/** The list with a template open beside it: on a wide screen a column of rows and the panel; else the panel over all. */
+function WithPanel({ panel, wide, children }: { panel: ReactNode; wide: boolean; children: ReactNode }) {
+    if (!panel) return <>{children}</>;
+    if (!wide) return <>{children}{panel}</>;
+    return (
+        <div className="grid min-w-0 grid-cols-[360px_minmax(0,1fr)] border-t border-[var(--ui-border)]" data-testid="templates-with-panel">
+            <div className="min-w-0 overflow-y-auto border-r border-[var(--ui-border)] pr-3 pt-2 lg:max-h-[calc(100dvh-140px)]">{children}</div>
+            <div className="sticky top-0 h-[calc(100dvh-140px)] min-w-0">{panel}</div>
+        </div>
+    );
+}
+
+interface BodyProps { g: Templates; list: LibraryListProps; layout: LibraryLayout; ctx: TemplateViewContext; panel: ReactNode; wide: boolean; output: TemplateOutput | null; onAdd: (output: TemplateOutput | null) => void }
+
+/** The templates, or why there are none, with the one open on the right beside them. */
+function Body({ g, list, layout, ctx, panel, wide, output, onAdd }: BodyProps) {
     const { t } = useTranslation();
-    const g = useTemplateGroups({ list, locale, builtInQuery });
-    const acts = useTemplateUse({ list, locale, onUseStarter });
+    if (g.loading && !g.sections.length) return <Skeleton variant="rows" count={6} />;
+    // Beside an open template the list is a narrow column of names, always rows.
+    const shown = layout === 'grid' && !panel ? <TemplateGrid sections={g.sections} ctx={ctx} /> : <TemplateList sections={g.sections} ctx={ctx} />;
+    return (
+        <>
+            {list.status === 'error' && <Problem text={t('documents_templates.load_failed', 'The templates could not be loaded.')} onRetry={list.onRetry} />}
+            {g.word.isError && <Problem text={t('documents_templates.load_word_failed', 'Your Word templates could not be loaded.')} onRetry={() => { void g.word.refetch(); }} />}
+            {g.sections.length ? <WithPanel panel={panel} wide={wide}>{shown}</WithPanel> : <Nothing searched={g.searched} output={output} onAdd={onAdd} />}
+        </>
+    );
+}
+
+/** "New template" from the page header (or an empty output): which output, if one was already chosen. */
+function useAdding() {
     const [adding, setAdding] = useState<{ initial: TemplateOutput | null } | null>(null);
-    const [helpOpen, setHelpOpen] = useState(false);
-    const [editing, setEditing] = useState<WordTemplate | null>(null);
-    const root = useRef<HTMLDivElement>(null);
-    useRowKeys(root, true);
     useEffect(() => {
         const onNew = () => setAdding({ initial: null });
         window.addEventListener(NEW_TEMPLATE_EVENT, onNew);
         return () => window.removeEventListener(NEW_TEMPLATE_EVENT, onNew);
     }, []);
-    const wordActs = { onEdit: setEditing, onDownload: acts.download, onDelete: (tpl: WordTemplate) => { void acts.askDelete(tpl); } };
+    return { adding, add: (initial: TemplateOutput | null) => setAdding({ initial }), done: () => setAdding(null) };
+}
+
+/** The dialogs of the tab: a new template, how Word fields are written, a Word template's form and its editor. */
+function Dialogs({ acts, adding, canWord, editing, onEdited }: { acts: TemplateActs; adding: ReturnType<typeof useAdding>; canWord: boolean; editing: WordTemplate | null; onEdited: () => void }) {
+    const [helpOpen, setHelpOpen] = useState(false);
+    const shown = adding.adding;
     return (
-        <div ref={root} className="flex flex-col gap-5" data-testid="templates-by-output">
-            {g.long && <OutputChips g={g} />}
-            {acts.failure && <p role="alert" className={cx('m-0 text-[var(--ui-danger)]', TEXT_SM)}>{acts.failure}</p>}
-            {list.status === 'error' && <Problem text={t('documents_templates.load_failed', 'The templates could not be loaded.')} onRetry={list.onRetry} />}
-            {g.word.isError && <Problem text={t('documents_templates.load_word_failed', 'Your Word templates could not be loaded.')} onRetry={() => { void g.word.refetch(); }} />}
-            {g.loading && !g.items.length ? <Skeleton variant="rows" count={6} /> : g.shown.map((o) => (
-                <TemplateGroup key={o} output={o} items={g.groups[o]} list={list} query={g.searched} busy={acts.busy} word={wordActs}
-                    onUse={acts.use} onAdd={g.canAdd[o] ? () => setAdding({ initial: o }) : undefined} />
-            ))}
-            {!g.loading && g.narrowed && g.shown.length === 0 && <NoMatches g={g} />}
-            {adding && (
-                <NewTemplateDialog key={adding.initial || 'any'} open onClose={() => setAdding(null)} canAdd={g.canAdd} initial={adding.initial} busy={acts.busy}
-                    onStart={(o) => { void acts.start(o).then(() => setAdding(null)); }} onUploaded={() => setAdding(null)} onHelp={() => setHelpOpen(true)} />
+        <>
+            {shown && (
+                <NewTemplateDialog key={shown.initial || 'any'} open onClose={adding.done} canAdd={{ pdf: true, word: canWord, pptx: true }} initial={shown.initial} busy={acts.busy}
+                    onStart={(o) => { void acts.start(o).then(adding.done); }} onUploaded={adding.done} onHelp={() => setHelpOpen(true)} />
             )}
             <WordFieldsHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
             <WordFillDialog template={acts.filling} onClose={acts.closeFill} />
-            <WordTemplateEditDialog template={editing} onClose={() => setEditing(null)} />
+            <WordTemplateEditDialog template={editing} onClose={onEdited} />
             {acts.confirmDialog}
-        </div>
+        </>
     );
 }
 
-/** The tab's content: templates by what they make, or the text blocks. */
-export default function TemplatesByOutput(props: TemplatesViewProps) {
-    if (props.part === 'section') return <TemplatesView {...props} />;
-    return <OutputTemplates {...props} />;
+/** The panel of the template open on the right, if one is. */
+function panelOf(viewer: TemplateViewer, ctx: TemplateViewContext, acts: TemplateActs, wide: boolean): ReactNode {
+    const item = viewer.viewed;
+    if (!item) return null;
+    return <TemplatePanel viewer={viewer} item={item} line={ctx.words(item).panel} menu={ctx.menu} acts={acts} fullScreen={!wide} />;
+}
+
+/** The chip on: an output, All, or the text blocks; choosing one moves between the templates and the text blocks. */
+function useChip(props: TemplatesByOutputProps) {
+    const [output, setOutput] = useState<TemplateOutput | null>(null);
+    const templates = props.kind === 'template';
+    const chip: TemplateChip = templates ? output ?? 'all' : 'section';
+    const choose = (next: TemplateChip) => {
+        if (next === 'section') { props.onKind('section'); return; }
+        setOutput(next === 'all' ? null : next);
+        if (!templates) props.onKind('template');
+    };
+    return { output: templates ? output : null, chip, choose, templates };
+}
+
+export default function TemplatesByOutput(props: TemplatesByOutputProps) {
+    const { list, locale, query, sort } = props;
+    const [layout, setLayout] = useLibraryLayout();
+    const chips = useChip(props);
+    const g = useTemplateList({ list, locale, query, sort, output: chips.output, enabled: chips.templates });
+    const acts = useTemplateUse({ list, locale, onMade: props.onMade });
+    const viewer = useTemplateViewer();
+    const [editing, setEditing] = useState<WordTemplate | null>(null);
+    const adding = useAdding();
+    const wide = useViewport().isDesktop;
+    const ctx: TemplateViewContext = {
+        words: useTemplateWords({ me: list.currentUserId, people: list.people }), menu: useTemplateMenu({ list, acts, onEditWord: setEditing }),
+        onOpen: viewer.open, query: g.searched, currentId: viewer.viewed?.id ?? null, list,
+    };
+    const panel = panelOf(viewer, ctx, acts, wide);
+    // With a template open beside the list on a wide screen, the toolbar and the chips make room, as on Documents.
+    const bare = !!panel && wide && chips.templates;
+    const f = { query, setQuery: props.onQuery, sort, setSort: (s: string) => props.onSort(s === 'name' ? 'name' : 'updated'), layout, setLayout };
+    return (
+        <div className="flex min-w-0 flex-col gap-3" data-testid="templates-by-output">
+            {!bare && <OverviewToolbar f={f} sorts={SORTS} />}
+            {!bare && <TemplateChips value={chips.chip} onChange={chips.choose} counts={g.counts} word={g.wordOn} />}
+            {acts.failure && <p role="alert" className={cx('m-0 text-[var(--ui-danger)]', TEXT_SM)}>{acts.failure}</p>}
+            {chips.templates
+                ? <Body g={g} list={list} layout={layout} ctx={ctx} panel={panel} wide={wide} output={chips.output} onAdd={adding.add} />
+                : props.textBlocks(layout)}
+            <Dialogs acts={acts} adding={adding} canWord={g.wordOn} editing={editing} onEdited={() => setEditing(null)} />
+        </div>
+    );
 }

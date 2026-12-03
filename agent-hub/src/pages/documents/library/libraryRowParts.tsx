@@ -1,6 +1,6 @@
-// What a library row is and can do, shared by the list (LibraryList), the grid of cards (LibraryGrid)
-// and the template cards (TemplatesView): its actions in a menu, what it says about itself, its
-// categories as chips, and in the archive whether it is a template or a text block.
+// What a library row is and can do, shared by the list (LibraryList) and the grid of cards (LibraryGrid):
+// its actions in a menu, what it says about itself, its categories as chips, and in the archive whether it
+// is a template or a text block.
 
 import useRelativeTime from '@/hooks/useRelativeTime';
 import useTranslation from '@/hooks/useTranslation';

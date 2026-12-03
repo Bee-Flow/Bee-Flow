@@ -1,12 +1,13 @@
-// What the Templates tab does with a template: "Use" starts the flow of its kind (a library template is copied into
-// a new document and opened, a built-in one starts a document, a Word template opens its form), a new PDF or
-// PowerPoint template is made and opened in its editor, and a Word template's own file is downloaded or deleted.
+// What the Templates tab does with a template. "Make a document" makes the reader's own document from it, named after
+// it: a library template is copied, a built-in one starts a document; the new document goes to Documents, where it
+// shows on the right with "Edit" (`onMade`). A Word template opens its form instead. A new PDF or PowerPoint template
+// is made and opened in its editor, and a Word template's own file is downloaded or deleted.
 
 import { useState } from 'react';
 import { downloadWordTemplateFile, useDeleteWordTemplate, type WordTemplate } from '@/api/queries/wordTemplates';
 import useConfirm from '@/components/shared/useConfirm';
 import useTranslation from '@/hooks/useTranslation';
-import type { LibraryRow, Starter, StudioDocument } from '../documentQueries';
+import type { LibraryRow, StudioDocument } from '../documentQueries';
 import type { LibraryListProps } from '../library/LibraryList';
 import { useLibraryActions } from '../library/useLibrary';
 import { useTemplateCopy } from '../library/useTemplateCopy';
@@ -25,7 +26,7 @@ function save(blob: Blob, fileName: string): void {
     setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-export function useTemplateUse({ list, locale, onUseStarter }: { list: LibraryListProps; locale: string; onUseStarter: (starter: Starter) => void }) {
+export function useTemplateUse({ list, locale, onMade }: { list: LibraryListProps; locale: string; onMade: (doc: LibraryRow) => void }) {
     const { t } = useTranslation();
     const copy = useTemplateCopy();
     const { create } = useLibraryActions();
@@ -34,13 +35,17 @@ export function useTemplateUse({ list, locale, onUseStarter }: { list: LibraryLi
     const [filling, setFilling] = useState<WordTemplate | null>(null);
     const [failure, setFailure] = useState<string | null>(null);
     const failed = (e: unknown) => setFailure(e instanceof Error ? e.message : String(e));
+    const made = (doc: StudioDocument) => onMade({ ...rowOf(doc, list.currentUserId), kind: 'document', updatedAt: new Date().toISOString() });
 
-    const use = (item: TemplateItem) => {
+    const make = (item: TemplateItem) => {
         setFailure(null);
         if (item.source === 'word') { setFilling(item.template); return; }
-        if (item.source === 'builtin') { onUseStarter(item.starter); return; }
-        copy.mutateAsync({ template: { id: item.row.id, name: item.row.name, docType: item.row.docType } })
-            .then((doc) => list.onOpen({ ...item.row, ...rowOf(doc, list.currentUserId), kind: 'document' }), failed);
+        if (item.source === 'builtin') {
+            const { starter } = item;
+            create.mutateAsync({ name: starter.name, starterId: starter.id, kind: 'document', locale }).then(made, failed);
+            return;
+        }
+        copy.mutateAsync({ template: { id: item.row.id, name: item.row.name, docType: item.row.docType } }).then(made, failed);
     };
 
     const start = (output: 'pdf' | 'pptx') => {
@@ -66,7 +71,9 @@ export function useTemplateUse({ list, locale, onUseStarter }: { list: LibraryLi
     };
 
     return {
-        use, start, download, askDelete, filling, closeFill: () => setFilling(null), failure, clearFailure: () => setFailure(null),
+        make, start, download, askDelete, filling, closeFill: () => setFilling(null), failure,
         busy: copy.isPending || create.isPending, confirmDialog,
     };
 }
+
+export type TemplateActs = ReturnType<typeof useTemplateUse>;

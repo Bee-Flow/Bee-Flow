@@ -24,18 +24,6 @@ export async function rowAction(u: User, name: string, item: string): Promise<vo
     await u.click(await screen.findByRole('menuitem', { name: item }));
 }
 
-/** Open the Filter panel of the Templates tab (category, folder), unless it is open already. */
-export async function openFilter(u: User): Promise<void> {
-    if (screen.queryByRole('dialog', { name: 'Filter documents' })) return;
-    await u.click(await screen.findByTestId('documents-filter-button'));
-}
-
-/** One of the Filter panel's choices, by its name ("Category", "Folder"). */
-export async function filterChoice(u: User, name: string): Promise<HTMLElement> {
-    await openFilter(u);
-    return within(await screen.findByRole('dialog', { name: 'Filter documents' })).findByRole('combobox', { name });
-}
-
 /** The archive: the last place of the places column. */
 export async function showArchive(u: User): Promise<void> {
     await u.click(await screen.findByTestId('overview-place-archive'));
