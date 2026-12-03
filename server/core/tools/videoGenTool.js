@@ -107,7 +107,10 @@ async function executeVideoGenTool(args, send, /** @type {import('express').Requ
         const storageStore = require('../../stores/storageStore');
         const filename = `video_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.mp4`;
 
-        if (storageStore.isAvailable()) {
+        if (caller?.incognito === true) {
+            // An incognito chat stores nothing: the video goes to the browser as a data: address only.
+            videoUrl = require('../conversation/incognitoFile.mts').dataUrlOf(Buffer.from(result.videoBase64, 'base64'), result.mimeType || 'video/mp4');
+        } else if (storageStore.isAvailable()) {
             const userId = req?.session?.user?.id || 'anonymous';
             const key = storageStore.buildKey(userId, 'videos', filename);
             await storageStore.uploadFile(key, Buffer.from(result.videoBase64, 'base64'), result.mimeType || 'video/mp4');
@@ -153,7 +156,7 @@ async function executeVideoGenTool(args, send, /** @type {import('express').Requ
         prompt,
         aspectRatio,
         durationSeconds,
-        videoUrl: videoUrl || null,
+        videoUrl: caller?.incognito === true ? null : (videoUrl || null),
     };
 }
 

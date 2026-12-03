@@ -11,7 +11,9 @@
  * cost row (tokens, model; budgets need it), guardrail events (metadata), the
  * tool egress log (categories) and the KB query log (the organisation's own
  * attested compliance log). A tool the person asks for still has its real
- * effect, as in a normal chat.
+ * effect, as in a normal chat. A file a tool builds (a document, a workbook,
+ * a deck, a download, a sound, a video) is not stored either: it goes to the
+ * browser tab with its bytes (./incognitoFile.mts).
  *
  * Both turn routes call this module (routes/ai/directChat/streamTurn.js and
  * routes/agents/chat.js), so neither owns a copy of the rules:

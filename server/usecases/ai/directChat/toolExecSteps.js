@@ -182,7 +182,9 @@ function proposeWebpagePlan(toolArgs, ctx) {
  */
 async function runDocumentTool(toolName, toolArgs, ctx) {
     // orgId decides which letterhead a new document is handed.
-    const toolResult = await executeDocumentTool(toolName, toolArgs, { userId: ctx.userId, orgId: ctx.userOrgId || null, conversationId: /** @type {string | undefined} */ (/** @type {unknown} */ (ctx.convId || null)), documentScope: ctx.documentScope });
+    // An incognito chat's download goes to the browser on its card and nowhere else (core/conversation/incognitoFile.mts).
+    const incognito = ctx.incognito === true ? { incognito: true, send: ctx.send } : {};
+    const toolResult = await executeDocumentTool(toolName, toolArgs, { userId: ctx.userId, orgId: ctx.userOrgId || null, conversationId: /** @type {string | undefined} */ (/** @type {unknown} */ (ctx.convId || null)), documentScope: ctx.documentScope, ...incognito });
     if (toolResult && toolResult.suggested > 0 && toolResult.batchId && !toolResult.error) {
         ctx.send('document_suggestions', { documentId: toolResult.documentId, batchId: toolResult.batchId, count: toolResult.suggested });
     }

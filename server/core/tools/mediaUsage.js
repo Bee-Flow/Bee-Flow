@@ -14,8 +14,9 @@
 'use strict';
 
 /**
+ * `incognito`: the turn is an incognito chat, so the media tool stores nothing (never written to the ledger).
  * @typedef {{ userId?: string | null, orgId?: string | null, agentId?: string | null,
- *   agentName?: string | null, conversationId?: string | null }} MediaCaller
+ *   agentName?: string | null, conversationId?: string | null, incognito?: boolean }} MediaCaller
  */
 
 /**

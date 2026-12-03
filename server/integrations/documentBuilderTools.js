@@ -207,9 +207,9 @@ async function createDocument(args, ctx, userId) {
 }
 
 /** @type {DocumentHandler} */
-async function downloadDocument(args, _ctx, userId) {
+async function downloadDocument(args, ctx, userId) {
     const doc = await documentStore.getDocument(String(args.documentId || ''), userId);
-    return doc ? require('./sheetDownloadTool').downloadSheetDocument(doc, args, { userId }) : { error: 'Document not found.' };
+    return doc ? require('./sheetDownloadTool').downloadSheetDocument(doc, args, { userId, incognito: ctx.incognito === true, send: ctx.send }) : { error: 'Document not found.' };
 }
 
 /** @type {DocumentHandler} */
@@ -407,7 +407,7 @@ const HANDLERS = {
 /**
  * @param {string} toolName
  * @param {DocumentToolArgs} args
- * @param {{userId?: string, orgId?: string, conversationId?: string, agentId?: string, documentScope?: {has(id: string): boolean, add(id: string): void, markCreated?(id: string): void, createdInChat?(id: string): boolean}, suggestionStore?: any, announceSuggestions?: Function, engine?: any}} [ctx]
+ * @param {{userId?: string, orgId?: string, conversationId?: string, agentId?: string, incognito?: boolean, send?: (event: string, data: Record<string, unknown>) => void, documentScope?: {has(id: string): boolean, add(id: string): void, markCreated?(id: string): void, createdInChat?(id: string): boolean}, suggestionStore?: any, announceSuggestions?: Function, engine?: any}} [ctx]
  */
 async function executeDocumentTool(toolName, args = {}, ctx = {}) {
     const userId = ctx.userId;

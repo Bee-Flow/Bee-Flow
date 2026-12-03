@@ -51,7 +51,7 @@ function csvTab(tabs, wanted) {
  * @param {{ id?: string, userId: string, name?: string, docType?: string,
  *   settings?: { sheet?: import('./sheetDocumentTools').SheetSettings } }} doc   the document, already looked up and scope-checked
  * @param {{ format?: string, tab?: string }} args
- * @param {{ userId: string }} ctx
+ * @param {{ userId: string, incognito?: boolean, send?: (event: string, data: Record<string, unknown>) => void }} ctx
  * @param {{ cells?: any, storage?: any, evaluate?: (cells: Record<string, string>, options?: { locale?: string }) => Record<string, { display: string }> }} [deps]
  */
 async function downloadSheetDocument(doc, args, ctx, deps = {}) {
@@ -80,6 +80,12 @@ async function downloadSheetDocument(doc, args, ctx, deps = {}) {
         file = await exporter.buildSheetWorkbook(doc, { cells: sheetCells });
     }
 
+    // Incognito: the file goes to the browser on its card, never into storage (core/conversation/incognitoFile.mts).
+    if (ctx.incognito === true) {
+        const { sendIncognitoFile, incognitoFileMessage } = require('../core/conversation/incognitoFile.mts');
+        const sent = sendIncognitoFile(ctx.send, { kind: 'spreadsheet', name: file.filename, documentId: doc.id, source: 'document_download' }, file.buffer, file.contentType);
+        return { success: sent, filename: file.filename, size: file.buffer.length, message: incognitoFileMessage('The download', file.filename, sent) };
+    }
     const storage = deps.storage || require('../stores/storageStore');
     if (typeof storage.isAvailable === 'function' && !storage.isAvailable()) {
         return { error: 'File storage is not available on this server, so the download cannot be prepared. Ask an administrator to configure storage.' };
