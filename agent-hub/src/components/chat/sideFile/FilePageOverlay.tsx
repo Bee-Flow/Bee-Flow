@@ -5,7 +5,7 @@
 // Hover: a dashed outline of the topmost, smallest object under the pointer. Click: that object
 // (empty slide space: the slide). Shift / Ctrl / Cmd + click: add or remove it. Drag on empty space:
 // what is wholly inside the rectangle. Keyboard (the page is a Tab stop): the arrow keys move to the
-// next or previous object (Shift adds it), Enter asks for a change; Escape is the panel's. The
+// next or previous object (Shift adds it), Enter asks about the selection; Escape is the panel's. The
 // floating "Ask about this" sits outside the selection on the page that holds the last item.
 import { useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import useTranslation from '@/hooks/useTranslation';
@@ -44,7 +44,7 @@ function pointOf(e: ReactPointerEvent<HTMLElement>): { x: number; y: number } {
 
 const additiveOf = (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => e.shiftKey || e.ctrlKey || e.metaKey;
 
-/** The arrow keys and Enter on a page: move between objects, ask for a change. */
+/** The arrow keys and Enter on a page: move between objects, ask about the selection. */
 function usePageKeys(page: HitPage | null, selected: readonly SelectedItem[], onSelect: (items: SelectedItem[]) => void, onAsk: () => void) {
     return (e: KeyboardEvent<HTMLDivElement>) => {
         if (!page) return;
@@ -124,7 +124,7 @@ export default function FilePageOverlay({ page, pagePx, selectable, selected, fl
             onKeyDown={selectable ? onKeyDown : undefined}
             tabIndex={selectable ? 0 : -1}
             role={selectable ? 'group' : undefined}
-            aria-label={selectable ? t('chat_file_viewer.objects_label', 'Slide {slide}. Arrow keys pick an object, Enter asks for a change.', { slide: page.slide }) : undefined}
+            aria-label={selectable ? t('chat_file_viewer.objects_label', 'Slide {slide}. Arrow keys pick an object, Enter asks about it.', { slide: page.slide }) : undefined}
             data-file-overlay={page.slide}
         >
             {wholeSlide && <Outline box={[0, 0, 1, 1]} kind="selected" refName={wholeSlide.ref} />}

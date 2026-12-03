@@ -18,7 +18,7 @@ export interface SideFileState {
     selection: FileSelection | null;
     open: (detail: OpenFileDetail) => void;
     close: () => void;
-    /** Close the panel but keep what is selected (the phone viewer's "Ask for a change"). */
+    /** Close the panel but keep what is selected (the phone viewer's "Ask about this"). */
     dismiss: () => void;
     /** Step to a version (null: the latest). Selecting is for the latest only, so it clears. */
     showVersion: (version: number | null) => void;

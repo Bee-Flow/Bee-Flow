@@ -1,6 +1,6 @@
 // One page of a Word file or a PDF in the file panel, with the PDF's text layer: the person selects
 // text (or clicks a line) to point at it, and on a PDF drags an area on the page outside the text.
-// Shift / Ctrl / Cmd adds to what is selected. The page is a Tab stop: Enter asks for a change.
+// Shift / Ctrl / Cmd adds to what is selected. The page is a Tab stop: Enter asks about the selection.
 // What is selected stays outlined on the page (the browser's own highlight goes once the composer
 // takes the cursor), and "Ask about this" sits outside it.
 import { useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
@@ -103,8 +103,8 @@ export default function TextPage(p: TextPageProps) {
         if (e.key === 'Enter' && p.selected.length) { e.preventDefault(); p.onAsk(); }
     };
     const label = p.pdf
-        ? t('chat_file_viewer.text_area_label', 'Page {page}. Select text or drag an area to ask for a change.', { page: p.pageNumber })
-        : t('chat_file_viewer.text_label', 'Page {page}. Select text to ask for a change.', { page: p.pageNumber });
+        ? t('chat_file_viewer.text_area_label', 'Page {page}. Select text or drag an area to ask about it or have it changed.', { page: p.pageNumber })
+        : t('chat_file_viewer.text_label', 'Page {page}. Select text to ask about it or have it changed.', { page: p.pageNumber });
     return (
         <div
             className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8] focus-visible:ring-offset-2"
