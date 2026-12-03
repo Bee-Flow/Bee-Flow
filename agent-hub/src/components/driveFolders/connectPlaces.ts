@@ -25,6 +25,15 @@ export function placesOf(overview: DriveOverview): Place[] {
     return places;
 }
 
+/**
+ * Whether there is anything to show the person: a folder they connected, or a place they may connect one from. An
+ * answer without the overview's shape offers nothing.
+ */
+export function offersFolders(overview: DriveOverview | null | undefined): boolean {
+    if (!overview?.providers || !Array.isArray(overview.connections)) return false;
+    return overview.connections.length > 0 || placesOf(overview).length > 0;
+}
+
 /** The body of the connect call for a folder picked in a place. */
 export function connectBodyOf(place: Place, picked: PickedFolder, label: string): ConnectInput {
     const body: ConnectInput = { provider: place.provider, label: label.trim() || undefined };

@@ -41,9 +41,11 @@ export interface PlacesProps {
     onCategory: (category: string) => void;
     /**
      * The places outside Bee Flow (connected OneDrive and Nextcloud folders, "Locations"), between the categories and
-     * the archive. Absent today: nothing is drawn for it.
+     * the archive. Absent: nothing is drawn for it.
      */
     locations?: ReactNode;
+    /** The same places as items of the places menu (tablet and phone), before the archive. */
+    locationItems?: MenuItem[];
 }
 
 /** The categories in use, under the folders: one narrows the list, again lets go. */
@@ -105,7 +107,7 @@ export default function PlacesNav(props: PlacesProps) {
     );
 }
 
-/** The same places as one menu (tablet and phone): the places, the folders, the archive. */
+/** The same places as one menu (tablet and phone): the places, the folders, the categories, the locations, the archive. */
 export function placeMenuItems(props: PlacesProps, t: ReturnType<typeof useTranslation>['t']): MenuItem[] {
     const current = placeOf(props.where);
     const folderGroup = t('documents_overview.folders', 'Folders');
@@ -114,6 +116,7 @@ export function placeMenuItems(props: PlacesProps, t: ReturnType<typeof useTrans
         { id: 'folder-none', label: t('documents.library.root', 'Not in a folder'), group: folderGroup, checked: !props.where.archived && props.where.folderId === '', onSelect: () => props.onFolder('') },
         ...props.folders.map((folder): MenuItem => ({ id: `folder-${folder.id}`, label: folder.name, group: folderGroup, checked: !props.where.archived && props.where.folderId === folder.id, onSelect: () => props.onFolder(folder.id) })),
         ...props.categories.map((c): MenuItem => ({ id: `category-${c}`, label: c, group: t('documents_overview.categories', 'Categories'), checked: props.category === c, onSelect: () => props.onCategory(props.category === c ? '' : c) })),
+        ...(props.locationItems ?? []),
         { id: 'archive', label: t('documents_overview.archive', 'Archive'), group: ' ', checked: props.where.archived, onSelect: props.onArchive },
     ];
 }

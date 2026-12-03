@@ -84,6 +84,7 @@
     "documents_drives.picker.open_to_choose": "Open een map om hem te kiezen.",
     "documents_drives.picker.this_not_connectable": "Deze map is niet te koppelen.",
     "documents_drives.mine.title": "Gekoppelde mappen",
+    "documents_drives.places.title": "Locaties",
     "documents_drives.mine.intro": "Mappen uit OneDrive en Nextcloud die je in Bee Flow ziet. Ze blijven in OneDrive of Nextcloud; Bee Flow laat ze zien met je eigen rechten.",
     "documents_drives.mine.connect": "Map koppelen",
     "documents_drives.mine.empty": "Nog geen gekoppelde mappen.",
