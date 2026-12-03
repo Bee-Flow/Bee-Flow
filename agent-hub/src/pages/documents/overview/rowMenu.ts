@@ -19,8 +19,9 @@ export function exportOf(row: LibraryRow, t: TranslateFn): Export | null {
         case 'notebook': case 'file': return null;
         case 'page': return { label: t('documents_overview.menu.download_word', 'Download as Word'), run: () => downloadDocx(row.id, row.name) };
         case 'spreadsheet': return { label: t('documents_overview.menu.download_excel', 'Download as Excel'), run: () => downloadSheetXlsx(row.id, row.name) };
-        case 'presentation': return { label: t('documents_overview.menu.download_powerpoint', 'Download as PowerPoint'), run: () => downloadPptx(row.id, row.name, null) };
-        default: return { label: t('documents_overview.menu.download_pdf', 'Download as PDF'), run: () => downloadPdf(row.id, row.name, null) };
+        // As the viewer shows it: a value not filled in yet prints as [Label] instead of refusing the download.
+        case 'presentation': return { label: t('documents_overview.menu.download_powerpoint', 'Download as PowerPoint'), run: () => downloadPptx(row.id, row.name, null, { placeholders: true }) };
+        default: return { label: t('documents_overview.menu.download_pdf', 'Download as PDF'), run: () => downloadPdf(row.id, row.name, null, { placeholders: true }) };
     }
 }
 

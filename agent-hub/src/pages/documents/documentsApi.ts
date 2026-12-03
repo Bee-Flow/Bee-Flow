@@ -232,13 +232,13 @@ export async function previewDeckDraft(id: string, draft: { bodyHtml?: string; s
  * the screen when the pwt-runner container is absent and the server fell back
  * to pdfkit.
  */
-export async function downloadPdf(id: string, name: string | undefined, versionId: string | null | undefined) {
-    return downloadRendered(id, name, versionId, 'pdf');
+export async function downloadPdf(id: string, name: string | undefined, versionId: string | null | undefined, options: RenderOptions = {}) {
+    return downloadRendered(id, name, versionId, 'pdf', options);
 }
 
 /** A presentation as a real PowerPoint file — the same fetch-then-anchor path as the PDF. */
-export async function downloadPptx(id: string, name: string | undefined, versionId: string | null | undefined) {
-    return downloadRendered(id, name, versionId, 'pptx');
+export async function downloadPptx(id: string, name: string | undefined, versionId: string | null | undefined, options: RenderOptions = {}) {
+    return downloadRendered(id, name, versionId, 'pptx', options);
 }
 
 /** A page as a Word file, in the organisation's Word style. */
@@ -246,10 +246,16 @@ export async function downloadDocx(id: string, name: string | undefined) {
     return downloadRendered(id, name, null, 'docx');
 }
 
+/** How a download is drawn: `placeholders` prints a value not filled in yet as [Label], as the viewer shows it. */
+export interface RenderOptions { placeholders?: boolean }
+
 /** The rendered file as a Blob (PDF, or a presentation's .pptx). */
-export async function fetchRendered(id: string, versionId: string | null | undefined, format: string = 'pdf') {
-    const revision = versionId ? `?versionId=${encodeURIComponent(versionId)}` : '';
-    const res = await authFetch(`${BASE}/${encodeURIComponent(id)}/${format}${revision}`);
+export async function fetchRendered(id: string, versionId: string | null | undefined, format: string = 'pdf', options: RenderOptions = {}) {
+    const query = new URLSearchParams();
+    if (versionId) query.set('versionId', versionId);
+    if (options.placeholders) query.set('placeholders', '1');
+    const search = query.toString();
+    const res = await authFetch(`${BASE}/${encodeURIComponent(id)}/${format}${search ? `?${search}` : ''}`);
     if (!res.ok) {
         let body = null;
         try { body = await res.json(); } catch (err) { logger.debug('the error body may be bytes', err); }
@@ -261,8 +267,8 @@ export async function fetchRendered(id: string, versionId: string | null | undef
     return { blob: await res.blob(), degraded: res.headers.get('X-Document-Degraded') === '1' };
 }
 
-async function downloadRendered(id: string, name: string | undefined, versionId: string | null | undefined, format: string) {
-    const { blob, degraded } = await fetchRendered(id, versionId, format);
+async function downloadRendered(id: string, name: string | undefined, versionId: string | null | undefined, format: string, options: RenderOptions = {}) {
+    const { blob, degraded } = await fetchRendered(id, versionId, format, options);
     const url = URL.createObjectURL(blob);
     try {
         const a = document.createElement('a');

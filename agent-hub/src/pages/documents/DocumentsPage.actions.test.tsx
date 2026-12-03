@@ -711,3 +711,13 @@ describe('the file on the right, in the address', () => {
         expect(await screen.findByTestId('document-preview-frame')).toHaveAttribute('title', 'Doc a');
     });
 });
+
+describe('downloading a designed document', () => {
+    it('asks for it as the viewer shows it: a value not filled in yet prints as [Label]', async () => {
+        renderPage();
+        const u = userEvent.setup();
+        await screen.findByTestId('library-row-a');
+        await rowAction(u, 'Doc a', 'Download as PDF');
+        await waitFor(() => expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url)).some((url) => url.includes('/a/pdf?placeholders=1'))).toBe(true));
+    });
+});
