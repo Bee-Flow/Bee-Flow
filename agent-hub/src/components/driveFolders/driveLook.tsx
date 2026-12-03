@@ -22,10 +22,15 @@ export function familyOf(item: Pick<DriveItem, 'name' | 'format'>): FileFamily {
     return Object.hasOwn(EXT_FAMILY, ext) ? EXT_FAMILY[ext] : 'other';
 }
 
-/** The kind of in-app viewer a file opens in, or null when it opens in the drive. A csv is shown as text even though it belongs to the Excel family. */
-export function viewerKindOf(item: Pick<DriveItem, 'name' | 'format'>): 'pdf' | 'image' | 'text' | null {
+/** How the viewer shows a file: from its own bytes, as the converter's pages, as a grid; null when it opens in the drive. */
+export type ViewerKind = 'pdf' | 'image' | 'text' | 'pages' | 'grid';
+
+const KIND_BY_EXT: Readonly<Record<string, ViewerKind>> = { csv: 'text', docx: 'pages', pptx: 'pages', xls: 'pages', xlsx: 'grid' };
+
+/** The viewer of a file (a csv is shown as text although it belongs to the Excel family). */
+export function viewerKindOf(item: Pick<DriveItem, 'name' | 'format'>): ViewerKind | null {
     const ext = (item.format || item.name.split('.').pop() || '').toLowerCase();
-    if (ext === 'csv') return 'text';
+    if (Object.hasOwn(KIND_BY_EXT, ext)) return KIND_BY_EXT[ext];
     const family = familyOf(item);
     return family === 'pdf' || family === 'image' || family === 'text' ? family : null;
 }

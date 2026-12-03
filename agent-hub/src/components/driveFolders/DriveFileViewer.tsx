@@ -1,58 +1,20 @@
-// A file of a connected folder, opened read-only. PDF, pictures and text show here (the bytes come from the drive at
-// the moment it opens, through Bee Flow's own file route); Word, Excel and PowerPoint open in OneDrive or Nextcloud,
-// or download. Every file offers "Open in …" (the drive's own page) when the drive gave one.
+// A file of a connected folder, opened read-only with the chat's file viewer (DriveFileBodies.tsx): a PDF, a picture
+// or a text file from its own bytes, a Word, PowerPoint or .xls file as the document converter's pages, a workbook as
+// its grid. The bytes come from the drive at the moment it opens. Without a converter a Word or PowerPoint file says
+// where it opens instead. Every file offers "Open in …" (the drive's own page) when the drive gave one, and Download.
 
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Download, ExternalLink } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
 import Modal from '@/components/shared/Modal';
 import { toast } from '@/components/shared/Toast';
 import useTranslation from '@/hooks/useTranslation';
-import { lazy } from '@/utils/lazyWithReload';
-import { downloadDriveFile, useDriveFile, type DriveConnection, type DriveItem } from '@/api/queries/driveFolders';
-import DriveProblemNote from './DriveProblemNote';
-import { familyOf, providerName, typeLabel, viewerKindOf } from './driveLook';
+import type { OpenPdf } from '@/components/shared/pdf/usePdfDocument';
+import { downloadDriveFile, type DriveConnection, type DriveItem } from '@/api/queries/driveFolders';
+import { ConvertedBody, GridBody, OwnBytesBody } from './DriveFileBodies';
+import { providerName, viewerKindOf } from './driveLook';
 import { SECONDARY_ACTION } from './driveUi';
 
-const PdfViewer = lazy(() => import('@/components/admin/Studio/AppStudio/runtime/components/pdfViewer/PdfViewer'));
-
 const MESSAGE = 'm-0 py-10 px-4 text-center text-[13.5px] leading-relaxed text-[var(--text-secondary)]';
-
-/** An object URL for a blob, revoked when the blob changes or the viewer closes. */
-function useObjectUrl(blob: Blob | undefined): string | null {
-    const url = useMemo(() => (blob ? URL.createObjectURL(blob) : null), [blob]);
-    useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
-    return url;
-}
-
-function TextBody({ blob }: { blob: Blob }) {
-    const text = useQuery({ queryKey: ['drive-folders', 'text', blob], queryFn: () => blob.text(), staleTime: Infinity, gcTime: 0 });
-    return <pre className="m-0 max-h-[65vh] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] p-3 text-[12.5px] leading-relaxed text-[var(--text-primary)]">{text.data ?? ''}</pre>;
-}
-
-function ShownBody({ connection, item }: { connection: DriveConnection; item: DriveItem }) {
-    const { t } = useTranslation();
-    const kind = viewerKindOf(item);
-    const file = useDriveFile(connection.id, item, true);
-    const url = useObjectUrl(file.data);
-    if (file.isPending) return <p role="status" className={MESSAGE}>{t('documents_drives.viewer.loading')}</p>;
-    if (file.isError) return <DriveProblemNote error={file.error} provider={connection.provider} at={file.errorUpdatedAt} onRetry={() => void file.refetch()} />;
-    if (kind === 'image' && url) return <img src={url} alt={item.name} className="mx-auto block max-h-[65vh] max-w-full rounded-lg border border-[var(--border-default)] object-contain" />;
-    if (kind === 'text') return <TextBody blob={file.data} />;
-    return (
-        <Suspense fallback={<p role="status" className={MESSAGE}>{t('documents_drives.viewer.loading')}</p>}>
-            <PdfViewer blob={file.data} name={item.name} downloadUrl={null} textLayer={false} boxed={false}
-                fallback={<p className={MESSAGE}>{t('documents_drives.viewer.pdf_fallback')}</p>} />
-        </Suspense>
-    );
-}
-
-function NotShownBody({ connection, item }: { connection: DriveConnection; item: DriveItem }) {
-    const { t } = useTranslation();
-    const provider = providerName(t, connection.provider);
-    const office = ['word', 'excel', 'ppt'].includes(familyOf(item));
-    return <p className={MESSAGE}>{office && item.canOpen ? t('documents_drives.viewer.office', { type: typeLabel(t, item), provider }) : t('documents_drives.viewer.cannot_open', { provider })}</p>;
-}
 
 function ViewerActions({ connection, item }: { connection: DriveConnection; item: DriveItem }) {
     const { t } = useTranslation();
@@ -77,9 +39,25 @@ function ViewerActions({ connection, item }: { connection: DriveConnection; item
     );
 }
 
-export default function DriveFileViewer({ connection, item, onClose }: { connection: DriveConnection; item: DriveItem; onClose: () => void }) {
+interface Props {
+    connection: DriveConnection;
+    item: DriveItem;
+    onClose: () => void;
+    /** The PDF engine (tests pass a stand-in). */
+    openPdf?: OpenPdf;
+}
+
+function Body({ connection, item, openPdf }: Omit<Props, 'onClose'>) {
     const { t } = useTranslation();
-    const shows = item.canOpen && viewerKindOf(item) !== null;
+    const kind = item.canOpen ? viewerKindOf(item) : null;
+    if (kind === 'pages') return <ConvertedBody connection={connection} item={item} openPdf={openPdf} />;
+    if (kind === 'grid') return <GridBody connection={connection} item={item} />;
+    if (kind) return <OwnBytesBody connection={connection} item={item} openPdf={openPdf} kind={kind} />;
+    return <p className={MESSAGE}>{t('documents_drives.viewer.cannot_open', { provider: providerName(t, connection.provider) })}</p>;
+}
+
+export default function DriveFileViewer({ connection, item, onClose, openPdf }: Props) {
+    const { t } = useTranslation();
     const footer = (
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
             <ViewerActions connection={connection} item={item} />
@@ -88,7 +66,7 @@ export default function DriveFileViewer({ connection, item, onClose }: { connect
     );
     return (
         <Modal open onClose={onClose} size="xl" title={<span className="block break-words">{item.name}</span>} footer={footer}>
-            {shows ? <ShownBody connection={connection} item={item} /> : <NotShownBody connection={connection} item={item} />}
+            <Body connection={connection} item={item} openPdf={openPdf} />
         </Modal>
     );
 }

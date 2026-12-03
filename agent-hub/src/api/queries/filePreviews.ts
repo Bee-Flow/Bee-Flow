@@ -212,24 +212,49 @@ export type GridAnswer = { kind: 'ready'; grid: GridWindow } | { kind: 'unavaila
 /** Rows asked for at once. */
 export const GRID_WINDOW_ROWS = 100;
 
-async function fetchFileGrid(key: string, sheet: string, window: number): Promise<GridAnswer> {
+/** The query string of one window of rows of a sheet (`''`: the first sheet). */
+export function gridWindowQuery(sheet: string, window: number): { rowsFrom: number; rowsTo: number; sheet?: string } {
     const rowsFrom = window * GRID_WINDOW_ROWS + 1;
-    const query = { file: key, part: 'grid' as const, rowsFrom, rowsTo: rowsFrom + GRID_WINDOW_ROWS - 1, ...(sheet ? { sheet } : {}) };
-    const res = await apiFetch('GET /api/file-previews', { query });
+    return { rowsFrom, rowsTo: rowsFrom + GRID_WINDOW_ROWS - 1, ...(sheet ? { sheet } : {}) };
+}
+
+/** A grid answer from its response: a 503 or 415 is "no grid here". */
+export async function gridAnswerOf(res: Response): Promise<GridAnswer> {
     if (res.status === 503 || res.status === 415) return { kind: 'unavailable' };
     if (!res.ok) throw new Error(`grid ${res.status}`);
     return { kind: 'ready', grid: await res.json() as GridWindow };
 }
 
+async function fetchFileGrid(key: string, sheet: string, window: number): Promise<GridAnswer> {
+    return gridAnswerOf(await apiFetch('GET /api/file-previews', { query: { file: key, part: 'grid' as const, ...gridWindowQuery(sheet, window) } }));
+}
+
+/** Where a grid's windows come from: a stored file of the chat, or another route that answers the same windows. */
+export interface GridSource {
+    /** Names the file in the query cache. */
+    id: string;
+    fetchWindow: (sheet: string, window: number) => Promise<GridAnswer>;
+}
+
+/** The grid of a stored file of the chat. */
+export function storedFileGrid(key: string | null): GridSource | null {
+    return key ? { id: key, fetchWindow: (sheet, window) => fetchFileGrid(key, sheet, window) } : null;
+}
+
 /** The windows of rows of a sheet (`''`: the first) that are on screen, numbered from 0. */
-export function useFileGridWindows(key: string | null, sheet: string, windows: readonly number[]) {
+export function useGridWindows(source: GridSource | null, sheet: string, windows: readonly number[]) {
     return useQueries({
         queries: windows.map((w) => ({
-            queryKey: filePreviewKeys.grid(key ?? '', sheet, w),
-            queryFn: () => fetchFileGrid(key as string, sheet, w),
-            enabled: !!key,
+            queryKey: filePreviewKeys.grid(source?.id ?? '', sheet, w),
+            queryFn: () => (source as GridSource).fetchWindow(sheet, w),
+            enabled: !!source,
             staleTime: Infinity,
             retry: false,
         })),
     });
+}
+
+/** The windows of rows of a stored file's sheet that are on screen. */
+export function useFileGridWindows(key: string | null, sheet: string, windows: readonly number[]) {
+    return useGridWindows(storedFileGrid(key), sheet, windows);
 }

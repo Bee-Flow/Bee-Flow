@@ -3,10 +3,23 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse } from '@/test/recordingFetch';
 import { connection, item, refusal, renderDrive, stubDriveApi, type DriveCall } from '@/test/driveFoldersKit';
+import type { PdfDocHandle } from '@/components/shared/pdf/pdfTypes';
 import LiveFolderView from './LiveFolderView';
 
 const ITEMS = 'GET /api/drive-connections/dc_1/items';
 const FILE = 'GET /api/drive-connections/dc_1/file';
+const PREVIEW = 'GET /api/drive-connections/dc_1/preview';
+
+const engine = (pages: number) => vi.fn(async (): Promise<PdfDocHandle> => ({
+    numPages: pages,
+    getPage: async () => ({ width: 595, height: 842, render: () => ({ promise: Promise.resolve(), cancel: () => {} }) }),
+    destroy: () => {},
+}));
+
+const GRID = {
+    sheets: [{ name: 'Sheet1' }], sheet: 'Sheet1', size: { rows: 2, columns: 2 }, frozen: null, columns: [], merges: [], styles: [],
+    from: 1, to: 2, rows: [{ row: 1, cells: [{ column: 1, text: 'Total 2026' }, { column: 2, text: '1.975,30' }] }],
+};
 
 beforeEach(() => {
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:drive-file'), revokeObjectURL: vi.fn() }));
@@ -85,15 +98,42 @@ describe('the live folder view', () => {
         expect(calls.filter((c) => c.path.endsWith('/file')).map((c) => [c.query.get('item'), c.query.get('download')])).toEqual([['/Photo.png', null], ['/Notes.txt', null]]);
     });
 
-    it('a Word file says where it opens and offers the drive and a download, without fetching it', async () => {
-        const calls = stubDriveApi({ [ITEMS]: level([item('Letter.docx')]) });
-        renderDrive(<LiveFolderView connection={connection()} />);
+    it('a Word file opens read-only as the converter\'s pages, asked of the preview route', async () => {
+        let busy = true;
+        const calls = stubDriveApi({
+            [ITEMS]: level([item('Letter.docx')]),
+            [PREVIEW]: () => (busy ? jsonResponse({ status: 'rendering', position: 0, retryAfterMs: 1 }, 202) : new Response('%PDF-1.7 pages', { headers: { 'content-type': 'application/pdf' } })),
+        });
+        renderDrive(<LiveFolderView connection={connection()} openPdf={engine(2)} />);
         await userEvent.click(await screen.findByRole('button', { name: 'Open Letter.docx' }));
         const viewer = await screen.findByRole('dialog', { name: 'Letter.docx' });
-        expect(within(viewer).getByText("Word files don't open in Bee Flow yet. Open it in OneDrive or download it.")).toBeInTheDocument();
+        expect(await within(viewer).findByText('Preparing the preview…')).toBeInTheDocument();
+        busy = false;
+        expect(await within(viewer).findByRole('region', { name: 'Pages of Letter.docx' }, { timeout: 4000 })).toBeInTheDocument();
+        expect(within(viewer).queryByText(/don't open in Bee Flow/)).not.toBeInTheDocument();
         expect(within(viewer).getByRole('link', { name: 'Open in OneDrive' })).toBeInTheDocument();
-        expect(within(viewer).getByRole('button', { name: 'Download' })).toBeInTheDocument();
+        const asked = calls.filter((c) => c.path.endsWith('/preview'));
+        expect(asked.every((c) => c.query.get('part') === 'pdf' && c.query.get('item') === '/Letter.docx')).toBe(true);
         expect(calls.some((c) => c.path.endsWith('/file'))).toBe(false);
+    });
+
+    it('without a converter a Word file keeps saying where it opens', async () => {
+        stubDriveApi({ [ITEMS]: level([item('Letter.docx')]), [PREVIEW]: refusal(503, 'renderer_unavailable') });
+        renderDrive(<LiveFolderView connection={connection()} openPdf={engine(1)} />);
+        await userEvent.click(await screen.findByRole('button', { name: 'Open Letter.docx' }));
+        const viewer = await screen.findByRole('dialog', { name: 'Letter.docx' });
+        expect(await within(viewer).findByText('There is no preview of Word files on this server. Open it in OneDrive or download it.')).toBeInTheDocument();
+        expect(within(viewer).getByRole('button', { name: 'Download' })).toBeInTheDocument();
+    });
+
+    it('an Excel file opens read-only in the grid, a window of rows at a time', async () => {
+        const calls = stubDriveApi({ [ITEMS]: level([item('Prices.xlsx')]), [PREVIEW]: GRID });
+        renderDrive(<LiveFolderView connection={connection()} />);
+        await userEvent.click(await screen.findByRole('button', { name: 'Open Prices.xlsx' }));
+        const viewer = await screen.findByRole('dialog', { name: 'Prices.xlsx' });
+        expect(await within(viewer).findByText('Total 2026')).toBeInTheDocument();
+        const asked = calls.find((c) => c.path.endsWith('/preview'));
+        expect([asked?.query.get('part'), asked?.query.get('item'), asked?.query.get('rowsFrom'), asked?.query.get('rowsTo')]).toEqual(['grid', '/Prices.xlsx', '1', '100']);
     });
 
     it('moves between rows with the arrow keys, Home and End', async () => {

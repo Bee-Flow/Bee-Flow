@@ -5,7 +5,8 @@
 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefusedError } from '../mutate';
-import { apiJson, apiRequest } from '../typedRequest';
+import { apiFetch, apiJson, apiRequest } from '../typedRequest';
+import { gridAnswerOf, gridWindowQuery, nextPreviewWait, type GridSource, type PreviewAnswer } from './filePreviews';
 import { useAdminOrgScope } from '../adminOrgScope';
 
 export type DriveProvider = 'nextcloud' | 'onedrive';
@@ -250,6 +251,45 @@ export function useDriveFile(connectionId: string, item: DriveItem, enabled: boo
         gcTime: 60_000,
         retry: false,
     });
+}
+
+/**
+ * The document converter's PDF of a Word, PowerPoint or .xls file of a connected folder, asked again while the server
+ * says it is on its way (as the chat's file panel asks); `unavailable` when this server has no converter for it.
+ */
+export function useDriveOfficePreview(connectionId: string, item: DriveItem, enabled: boolean) {
+    return useQuery<PreviewAnswer, Error>({
+        queryKey: ['drive-folders', 'preview', connectionId, item.ref, item.marker],
+        queryFn: async () => {
+            const res = await apiFetch('GET /api/drive-connections/{id}/preview', { params: { id: connectionId }, query: { item: item.ref, part: 'pdf' } });
+            if (res.status === 202) {
+                const body = await res.json().catch(() => null) as { retryAfterMs?: unknown } | null;
+                const wait = typeof body?.retryAfterMs === 'number' && body.retryAfterMs > 0 ? body.retryAfterMs : 3000;
+                return { kind: 'waiting', retryAfterMs: wait };
+            }
+            if (res.status === 503 || res.status === 415) return { kind: 'unavailable' };
+            if (!res.ok) {
+                const body = await res.json().catch(() => null) as { error?: unknown } | null;
+                throw new RefusedError(typeof body?.error === 'string' ? body.error : `HTTP ${res.status}`, { status: res.status, body });
+            }
+            return { kind: 'ready', blob: await res.blob() };
+        },
+        enabled,
+        staleTime: 60_000,
+        gcTime: 60_000,
+        retry: false,
+        refetchInterval: (query) => (query.state.data?.kind === 'waiting' ? nextPreviewWait(query.state.dataUpdateCount, query.state.data.retryAfterMs) : false),
+    });
+}
+
+/** The grid windows of a workbook of a connected folder, for the chat's grid (SheetPanel). */
+export function driveGridSource(connectionId: string, item: DriveItem): GridSource {
+    return {
+        id: `drive:${connectionId}:${item.ref}:${item.marker ?? ''}`,
+        fetchWindow: async (sheet, window) => gridAnswerOf(await apiFetch('GET /api/drive-connections/{id}/preview', {
+            params: { id: connectionId }, query: { item: item.ref, part: 'grid', ...gridWindowQuery(sheet, window) },
+        })),
+    };
 }
 
 /** Hand the person a file of a connected folder as a download. */

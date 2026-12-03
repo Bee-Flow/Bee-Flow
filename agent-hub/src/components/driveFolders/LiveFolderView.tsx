@@ -7,6 +7,7 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
+import type { OpenPdf } from '@/components/shared/pdf/usePdfDocument';
 import { useDriveItems, type DriveConnection, type DriveItem } from '@/api/queries/driveFolders';
 import DriveBreadcrumb from './DriveBreadcrumb';
 import DriveFileViewer from './DriveFileViewer';
@@ -85,9 +86,11 @@ interface Props {
     connection: DriveConnection;
     onBack?: () => void;
     backLabel?: string;
+    /** The PDF engine of the file viewer (tests pass a stand-in). */
+    openPdf?: OpenPdf;
 }
 
-export default function LiveFolderView({ connection, onBack, backLabel }: Props) {
+export default function LiveFolderView({ connection, onBack, backLabel, openPdf }: Props) {
     const { t } = useTranslation();
     const rootName = connection.label ?? t('documents_drives.mine.locked_name');
     const [trail, setTrail] = useState<Level[]>([{ name: rootName }]);
@@ -111,7 +114,7 @@ export default function LiveFolderView({ connection, onBack, backLabel }: Props)
                 </span>
             </div>
             <LevelBody connection={connection} items={items} rows={rows} levelName={level.name} onOpen={onOpen} />
-            {open && <DriveFileViewer connection={connection} item={open} onClose={() => setOpen(null)} />}
+            {open && <DriveFileViewer connection={connection} item={open} onClose={() => setOpen(null)} openPdf={openPdf} />}
         </section>
     );
 }
