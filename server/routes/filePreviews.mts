@@ -3,7 +3,8 @@
  * Mounted at /api/file-previews by index.js.
  *
  *   GET  /?file=<storage key>&part=pdf
- *        200 application/pdf  the file itself (a PDF) or what the renderer made of it (an Office file)
+ *        200 application/pdf  the file itself (a PDF) or what the renderer made of it (an Office file); the
+ *            ask waits up to PDF_FIRST_WAIT_MS on a conversion on its way, so a small file comes back at once
  *        202 { status: 'queued'|'rendering'|'busy', position, retryAfterMs }  ask again after retryAfterMs
  *        503 { code: 'renderer_unavailable' }  nothing here turns this file into a picture
  *        415 { code: 'preview_unsupported' | 'preview_too_large' }  not a PDF, Word, Excel or PowerPoint
@@ -38,7 +39,7 @@ import { OfficeFileUnavailable, readOwnFile, type OfficeStorage } from '../core/
 import { officeEditLimits, officeGridMaxRows } from '../core/documents/ooxml/limits.mts';
 import { gridWindowOf, GRID_FORMATS } from '../core/documents/preview/gridSource.mts';
 import {
-    defaultOfficeRenderer, hitMapOf, pdfPreviewOf, previewFormatOf, retryAfterMs, type OfficeRenderer, type RenderResult, type RunHitMapJob,
+    defaultOfficeRenderer, hitMapOf, pdfPreviewWithin, previewFormatOf, retryAfterMs, type OfficeRenderer, type RenderResult, type RunHitMapJob,
 } from '../core/documents/preview/previewSource.mts';
 import { paragraphRefsOf, wordParagraphsOf } from '../core/documents/preview/wordParagraphs.mts';
 import { restoreFileVersion, type RestoreDeps } from '../usecases/files/restoreFileVersion.mts';
@@ -72,7 +73,15 @@ export interface FilePreviewDeps {
     localeOf: (req: Request, userId: string) => Promise<string>;
     /** What the drafts of files still in the composer use (routes/filePreviewDrafts.mts); the real ones when absent. */
     drafts?: Partial<Omit<FilePreviewDraftDeps, 'requireAuth'>>;
+    /** How long the PDF ask waits on a conversion on its way before it answers 202; PDF_FIRST_WAIT_MS when absent. */
+    pdfWaitMs?: number;
 }
+
+/**
+ * The PDF ask waits this long on a conversion on its way, so a small file (about half a second) is answered with its
+ * PDF at once instead of a 202 and a second ask; a longer one still answers 202 with when to ask again.
+ */
+export const PDF_FIRST_WAIT_MS = 1500;
 
 const KEY_TEXT = 'file is the storage key of one of your files.';
 const PreviewQuery = queryOf({
@@ -159,7 +168,8 @@ function sendNotReady(res: Response, made: Exclude<RenderResult, { status: 'read
 }
 
 async function sendPdf(res: Response, key: string, userId: string, format: string, deps: FilePreviewDeps): Promise<void> {
-    const made = await pdfPreviewOf({ bytes: await bytesOf(key, userId, deps), format, ownerPrefix: `users/${userId}/` }, deps.renderer);
+    const input = { bytes: await bytesOf(key, userId, deps), format, ownerPrefix: `users/${userId}/` };
+    const made = await pdfPreviewWithin(input, deps.renderer, { waitMs: deps.pdfWaitMs ?? PDF_FIRST_WAIT_MS });
     if (made.status !== 'ready') return sendNotReady(res, made);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', 'inline');
