@@ -1,8 +1,9 @@
 // A project's Library on the Documents overview's own rows: each document, file and notebook as the overview draws
 // it (the type glyph, a file's versions, where it came from, who added it, when), grouped by when it changed, a file
 // opened on the right in the chat's file panel with the one "Ask Bee", and the project's own menu on each row (the
-// document menu with its pins). The list is what the tab hands in, already narrowed (folder, type, search).
-import { useMemo } from 'react';
+// document menu with its pins). The list is what the tab hands in, already narrowed (folder, type, search); the
+// column headings order it here, as on the Documents page (the project's list is loaded whole).
+import { useMemo, useState } from 'react';
 import type { ProjectDocument, ProjectNotebook } from '@/api/queries/projectContent';
 import type { RowItem } from '@/components/projects/frame/ProjectItemRows';
 import type { ItemPin } from '@/components/projects/frame/useItemPin';
@@ -14,6 +15,7 @@ import type { LibraryRow } from '../documentQueries';
 import { compactBeside, useLibraryLine, WithViewer } from '../overview/DocumentsOverview';
 import OverviewGrid from '../overview/OverviewGrid';
 import OverviewList, { sectionsOf } from '../overview/OverviewList';
+import type { OverviewSort } from '../overview/useOverviewFilters';
 import { libraryItem, type LibraryItem } from '../overview/overviewItems';
 import type { RowContext } from '../overview/OverviewRow';
 import { useFileViewer } from '../overview/useFileViewer';
@@ -43,6 +45,13 @@ function rowOf(r: RowItem, projectId: string, doc: ProjectDocument | undefined, 
     };
 }
 
+/** The project's items in the order chosen: by name, the newest or the oldest change first. */
+function inOrder(items: LibraryItem[], sort: OverviewSort): LibraryItem[] {
+    if (sort === 'name') return [...items].sort((a, b) => a.name.localeCompare(b.name));
+    const newest = newestFirst(items);
+    return sort === 'oldest' ? newest.reverse() : newest;
+}
+
 export default function ProjectLibraryList(props: ProjectLibraryListProps) {
     const { t } = useTranslation();
     const { projectId, me, rows, documents, notebooks } = props;
@@ -51,11 +60,12 @@ export default function ProjectLibraryList(props: ProjectLibraryListProps) {
     const files = useLibraryFileActs(viewer, props.onOpenSub);
     const libraryLine = useLibraryLine(me, {});
     const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
+    const [sort, setSort] = useState<OverviewSort>('updated');
     const items = useMemo(() => {
         const docs = new Map(documents.map((d) => [d.id, d]));
         const nbs = new Map(notebooks.map((n) => [n.id, n]));
-        return newestFirst(rows.map((r) => libraryItem(rowOf(r, projectId, docs.get(r.id), nbs.get(r.id)))));
-    }, [rows, documents, notebooks, projectId]);
+        return inOrder(rows.map((r) => libraryItem(rowOf(r, projectId, docs.get(r.id), nbs.get(r.id)))), sort);
+    }, [rows, documents, notebooks, projectId, sort]);
     const row = (item: LibraryItem) => byId.get(item.id) as RowItem;
     const ctx: RowContext = {
         me, people: {}, query: '', acts: {}, rights: { me }, files, preview: viewer.openDocument, ...compactBeside(viewer, wide),
@@ -76,8 +86,8 @@ export default function ProjectLibraryList(props: ProjectLibraryListProps) {
             </>
         ),
     };
-    const sections = sectionsOf(items, true, t);
-    const list = props.layout === 'grid' && !viewer.viewed ? <OverviewGrid sections={sections} ctx={ctx} /> : <OverviewList sections={sections} ctx={ctx} />;
+    const sections = sectionsOf(items, sort !== 'name', t);
+    const list = props.layout === 'grid' && !viewer.viewed ? <OverviewGrid sections={sections} ctx={ctx} /> : <OverviewList sections={sections} ctx={ctx} sort={{ value: sort, set: setSort }} />;
     return (
         <div data-testid="project-documents">
             <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine} onEdit={(item) => props.onOpen(row(item))}>{list}</WithViewer>

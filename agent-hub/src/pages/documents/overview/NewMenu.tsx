@@ -11,7 +11,7 @@ import useTranslation from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
 import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
-export type NewAction = 'upload' | 'template' | 'folder' | 'existing' | 'word' | 'excel' | 'powerpoint' | 'pdf' | 'notebook';
+export type NewAction = 'upload' | 'template' | 'folder' | 'existing' | 'existing-notebook' | 'word' | 'excel' | 'powerpoint' | 'pdf' | 'notebook';
 
 export interface NewMenuProps {
     notebooks: boolean;
@@ -19,6 +19,8 @@ export interface NewMenuProps {
     folders?: boolean;
     /** Offer "Add an existing document" (a project: moves one of the reader's own in). */
     existing?: boolean;
+    /** Offer "Move a notebook here" (a project where notebooks are open to the reader). */
+    existingNotebook?: boolean;
     busy?: boolean;
     onChoose: (action: NewAction) => void;
 }
@@ -48,7 +50,7 @@ export function moveInMenu(e: KeyboardEvent<HTMLElement>): void {
     items[(at + (e.key === 'ArrowRight' ? 1 : -1) + items.length) % items.length]?.focus();
 }
 
-export default function NewMenu({ notebooks, folders = false, existing = false, busy = false, onChoose }: NewMenuProps) {
+export default function NewMenu({ notebooks, folders = false, existing = false, existingNotebook = false, busy = false, onChoose }: NewMenuProps) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const anchorRef = useRef<HTMLButtonElement | null>(null);
@@ -72,6 +74,7 @@ export default function NewMenu({ notebooks, folders = false, existing = false, 
                 <Item icon={Upload} label={t('documents_overview.new.upload', 'Upload a file')} testId="documents-new-upload" disabled={busy} onClick={() => choose('upload')} />
                 <Item icon={LayoutTemplate} label={t('documents_overview.new.template', 'From a template')} testId="documents-new-template" disabled={busy} onClick={() => choose('template')} />
                 {existing && <Item icon={FolderInput} label={t('documents_overview.new.existing', 'Add an existing document')} testId="documents-new-existing" disabled={busy} onClick={() => choose('existing')} />}
+                {existingNotebook && <Item icon={FolderInput} label={t('project_frame.move.existing_notebook', 'Move a notebook here')} testId="documents-new-existing-notebook" disabled={busy} onClick={() => choose('existing-notebook')} />}
                 {folders && <Item icon={FolderPlus} label={t('doc_redesign.library.new_folder', 'New folder')} testId="documents-new-folder" disabled={busy} onClick={() => choose('folder')} />}
                 <div className="mx-1.5 my-1.5 border-t border-[var(--ui-border)]" role="separator" />
                 <p className={cx('m-0 px-2 pb-1.5 text-[var(--ui-text-muted)]', TEXT_XS)}>{t('documents_overview.new.empty', 'Start empty')}</p>

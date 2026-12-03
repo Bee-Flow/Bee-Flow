@@ -29,9 +29,9 @@ const renderLibrary = () => {
 describe('LibraryTab', () => {
     it('holds the documents and the reference for Bee, each saying what it is for', async () => {
         renderLibrary();
-        expect(screen.getByText('Everything this project works with. Bee can read all of it.')).toBeInTheDocument();
+        expect(screen.queryByText('Everything this project works with. Bee can read all of it.')).not.toBeInTheDocument();
         expect(screen.getByRole('heading', { level: 2, name: 'Documents' })).toBeInTheDocument();
-        expect(screen.getByText(/What you work on together: documents, notebooks and spreadsheets/)).toBeInTheDocument();
+        expect(screen.getByText('What you work on together. Everyone in the project can open it.')).toBeInTheDocument();
         expect(screen.getByRole('heading', { level: 2, name: 'Reference for Bee' })).toBeInTheDocument();
         expect(screen.getByText(/What Bee looks things up in\. Nobody edits these here/)).toBeInTheDocument();
         expect(await screen.findByTestId('project-documents-tab')).toBeInTheDocument();

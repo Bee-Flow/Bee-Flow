@@ -1,11 +1,10 @@
-// Documents tab of the project workspace: the documents filed in the project
-// (a dot on the ones somebody else changed since the reader looked), "New
-// document" straight into it (the same "Start a document" gallery as the
-// Studio: every document type, a notebook, a spreadsheet, the starters and the
-// reader's own templates), "Add existing" from the caller's own, and the
-// document itself opened in place (sub = document id).
+// Documents tab of the project workspace, on the Documents page's own pieces: the search, list or grid (the same
+// remembered choice, the list until the reader chooses), the one "New" menu (upload a file into the project, from a
+// template, an existing document or notebook moved in, start empty as Word, Excel, PowerPoint, PDF or a notebook), the
+// type chips, and the rows (a dot on the ones somebody else changed since the reader looked). The document itself
+// opens in place (sub = document id).
 
-import { AlertTriangle, FilePlus2, FileUp, FolderInput, LayoutGrid, List } from 'lucide-react';
+import { AlertTriangle, LayoutGrid, List } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useCreateProjectDocument, useCreateProjectNotebook, useProjectSection, type NewDocumentVars, type ProjectDocument, type ProjectNotebook } from '@/api/queries/projectContent';
 import { useMyTemplatesQuery } from '@/api/queries/projectPickers';
@@ -13,11 +12,11 @@ import useTranslation, { readingLocale } from '@/hooks/useTranslation';
 import StarterGallery, { type NewChoice, type RealFileKind } from '@/pages/documents/library/StarterGallery';
 import { useStartNewFile } from '@/pages/documents/overview/newFile';
 import ImportDropArea from '@/pages/documents/library/ImportDropArea';
-import { useLibraryLayout, type LibraryLayout } from '@/pages/documents/library/LibraryControls';
-import { Menu } from '@/ui/Menu';
+import NewMenu, { type NewAction } from '@/pages/documents/overview/NewMenu';
+import { useOverviewLayout, type OverviewLayout } from '@/pages/documents/overview/useOverviewFilters';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import { projectErrorText } from '../projectErrorText';
-import { Notice, PrimaryButton, ViewerNote, WorkspaceColumn } from '../workspaceUi';
+import { Notice, ViewerNote, WorkspaceColumn } from '../workspaceUi';
 import SectionToolbar from '../SectionToolbar';
 import type { RowItem } from '../../frame/ProjectItemRows';
 import { useItemPin } from '../../frame/useItemPin';
@@ -141,27 +140,23 @@ function useDocumentRows({ projectId, documents, notebooks, kind, search, role, 
     return [...docs, ...nbs];
 }
 
-function AddButtons({ notebooks, onPick, onImport }: { notebooks: boolean; onPick: (kind: 'document' | 'notebook') => void; onImport: () => void }) {
+/** List or grid: the same control and the same remembered choice as on the Documents page. */
+function LayoutChoice({ value, onChange }: { value: OverviewLayout; onChange: (next: OverviewLayout) => void }) {
     const { t } = useTranslation();
     return (
-        // One quiet menu beside "New document": two more buttons in two more styles made the row a toolbar of its own.
-        <span data-testid="documents-add-existing">
-            <Menu label={t('documents_library.project.add_menu', 'Add existing')} icon={FolderInput} button={{ variant: 'secondary', size: 'sm' }} items={[
-                { id: 'move-document', label: t('project_frame.move.existing_document', 'Move an existing document here'), icon: FolderInput, onSelect: () => onPick('document') },
-                ...(notebooks ? [{ id: 'move-notebook', label: t('project_frame.move.existing_notebook', 'Move a notebook here'), icon: FolderInput, onSelect: () => onPick('notebook') }] : []),
-                { id: 'import', label: t('documents_overview.project.add_file', 'Add a file'), icon: FileUp, onSelect: onImport },
-            ]} />
-        </span>
+        <SegmentedControl iconOnly className="shrink-0" label={t('documents_overview.view', 'Show as')} value={value} onChange={onChange}
+            options={[{ id: 'list', label: t('documents_overview.view_list', 'List'), icon: List }, { id: 'grid', label: t('documents_overview.view_grid', 'Grid'), icon: LayoutGrid }]} />
     );
 }
 
-/** Cards or rows: the same choice as in the library (and kept with it). */
-function LayoutChoice({ value, onChange }: { value: LibraryLayout; onChange: (next: LibraryLayout) => void }) {
-    const { t } = useTranslation();
-    return (
-        <SegmentedControl iconOnly className="shrink-0" label={t('doc_library.layout', 'Show as')} value={value} onChange={onChange}
-            options={[{ id: 'grid', label: t('doc_library.layout_grid', 'Cards'), icon: LayoutGrid }, { id: 'list', label: t('doc_library.layout_list', 'List'), icon: List }]} />
-    );
+/** What a choice in "New" does in a project: everything lands in the project. */
+function runNew(action: NewAction, go: { upload: () => void; gallery: () => void; pick: (kind: 'document' | 'notebook') => void; realFile: (kind: RealFileKind) => void; notebook: () => void }): void {
+    if (action === 'upload') go.upload();
+    else if (action === 'template') go.gallery();
+    else if (action === 'existing') go.pick('document');
+    else if (action === 'existing-notebook') go.pick('notebook');
+    else if (action === 'notebook') go.notebook();
+    else if (action !== 'folder') go.realFile(action);
 }
 
 const pickerFromIntent = (canEdit: boolean, intent: ContentTabProps['intent']): 'document' | null => (canEdit && intent === 'add' ? 'document' : null);
@@ -196,7 +191,7 @@ function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpe
     const [kind, setKind] = useState<Family | null>(null);
     const [createOpen, setCreateOpen] = useState(() => canEdit && intent === 'create');
     const [picker, setPicker] = useState<'document' | 'notebook' | null>(() => pickerFromIntent(canEdit, intent));
-    const [layout, setLayout] = useLibraryLayout();
+    const [layout, setLayout] = useOverviewLayout();
     const section = useProjectSection<ProjectDocument>(projectId, 'documents');
     const unread = useProjectUnread(projectId);
     const pin = useItemPin(projectId, role);
@@ -225,16 +220,14 @@ function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpe
                 headed={!inLibrary}
                 count={null}
                 search={search} onSearch={total === 0 ? undefined : setSearch}
-                searchLabel={t('find.filter.documents', 'Filter documents')}
-                primary={canEdit && !empty && <PrimaryButton icon={FilePlus2} onClick={openCreate} testId="documents-new">{t('project_content.documents_new', 'New document')}</PrimaryButton>}
-                extras={canEdit && <AddButtons notebooks={notebooksOn} onPick={setPicker} onImport={() => fileInput.current?.click()} />}
-                filters={total > 0 && (
-                    <>
-                        <TypeChips f={{ family: kind, setFamily: setKind }} families={FAMILIES.filter((x) => x !== 'notebook' || notebooksOn)} />
-                        <LayoutChoice value={layout} onChange={setLayout} />
-                    </>
-                )}
+                searchLabel={t('documents_overview.search.label_name', 'Search by name')}
+                primary={canEdit && !empty && <NewMenu notebooks={notebooksOn} existing existingNotebook={notebooksOn} busy={create.busy} onChoose={(action) => runNew(action, {
+                    upload: () => fileInput.current?.click(), gallery: openCreate, pick: setPicker, realFile: create.realFile,
+                    notebook: () => create.choose({ type: 'notebook' }),
+                })} />}
+                filters={total > 0 && <LayoutChoice value={layout} onChange={setLayout} />}
             />
+            {total > 0 && <TypeChips f={{ family: kind, setFamily: setKind }} families={FAMILIES.filter((x) => x !== 'notebook' || notebooksOn)} />}
             {items.length > 0 && <FolderSection folders={folders} total={items.length} canEdit={canEdit} />}
             {!canEdit && <ViewerNote archived={!!project.archivedAt}>{t('project_content.documents_viewer_note', 'You can read the documents in this project. Ask the owner for editor access to add or change them.')}</ViewerNote>}
             <input ref={fileInput} type="file" multiple accept={PROJECT_FILE_ACCEPT} className="hidden" tabIndex={-1} data-testid="project-add-file-input"

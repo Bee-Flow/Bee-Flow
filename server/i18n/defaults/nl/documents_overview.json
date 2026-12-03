@@ -97,6 +97,7 @@
     "documents_overview.saved": "‘{name}’ staat in Documenten.",
     "documents_overview.saved_to_project": "‘{name}’ staat in de Bibliotheek van het project.",
     "documents_overview.search.clear": "Zoekopdracht wissen",
+    "documents_overview.search.label_name": "Zoek op naam",
     "documents_overview.search.heading": "{count} resultaten voor ‘{query}’ in {place}, {period}",
     "documents_overview.search.heading_short": "{count} resultaten voor ‘{query}’",
     "documents_overview.search.in_name": "In de naam",

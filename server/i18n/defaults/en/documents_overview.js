@@ -104,6 +104,7 @@ module.exports = {
     "documents_overview.saved": "\"{name}\" is in Documents.",
     "documents_overview.saved_to_project": "\"{name}\" is in the project's Library.",
     "documents_overview.search.clear": "Clear the search",
+    "documents_overview.search.label_name": "Search by name",
     "documents_overview.search.heading": "{count} results for ‘{query}’ in {place}, {period}",
     "documents_overview.search.heading_short": "{count} results for ‘{query}’",
     "documents_overview.search.in_name": "In the name",

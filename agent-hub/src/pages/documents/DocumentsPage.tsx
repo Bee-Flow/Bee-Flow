@@ -272,7 +272,7 @@ function LibraryView({ p, abilities, onOpen, onOpenId, onGallery, onChoose, busy
         if (action === 'template') { onGallery('all'); return; }
         if (action === 'notebook') { onChoose({ type: 'notebook' }); return; }
         if (action === 'folder') { folderDialogs.newHere(); return; }
-        if (action === 'existing') return;
+        if (action === 'existing' || action === 'existing-notebook') return;
         void startFile(action, { folderId: f.folderId || undefined });
     };
     const newMenu = tab === 'documents' ? <NewMenu notebooks={abilities.notebooks} folders busy={busy} onChoose={onNew} /> : undefined;

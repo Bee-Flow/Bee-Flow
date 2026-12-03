@@ -45,6 +45,12 @@ function routes(documents: RouteAnswer, extra: Record<string, RouteAnswer> = {})
     });
 }
 
+/** "New" → "From a template": the gallery with every Bee Flow kind and the reader's own templates. */
+async function fromTemplate(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByTestId('documents-new'));
+    await user.click(await screen.findByTestId('documents-new-template'));
+}
+
 function renderTab(role: ContentTabProps['role'], extra: Partial<ContentTabProps> = {}) {
     const handlers = { onOpenSub: vi.fn(), onNavigate: vi.fn() };
     render(withQueryClient(<DocumentsTab {...tabProps(role, handlers, extra)} />));
@@ -109,12 +115,14 @@ describe('DocumentsTab: states', () => {
 });
 
 describe('DocumentsTab: list', () => {
-    it('shows cards with a picture of each document, and rows once the reader chooses List', async () => {
+    it('opens as a list, as Documents does, and shows cards with a picture of each document once the reader chooses Grid', async () => {
         renderTab('editor');
         await screen.findByTestId('project-document-d-theirs');
+        expect(screen.queryByTestId('library-thumb-d-theirs')).not.toBeInTheDocument();
+        expect(screen.getByRole('radio', { name: 'List' })).toBeChecked();
+        await userEvent.setup().click(screen.getByRole('radio', { name: 'Grid' }));
         expect(screen.getByTestId('library-thumb-d-theirs')).toBeInTheDocument();
         await userEvent.setup().click(screen.getByRole('radio', { name: 'List' }));
-        expect(screen.queryByTestId('library-thumb-d-theirs')).not.toBeInTheDocument();
         expect(screen.getByTestId('project-document-d-theirs')).toHaveTextContent(/Bee Flow presentation/);
         expect(screen.getByTestId('project-document-d-theirs')).toHaveTextContent(/Olivia Owner/);
     });
@@ -180,7 +188,7 @@ describe('DocumentsTab: list', () => {
         expect(screen.queryByRole('button', { name: 'Budget 2027' })).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Kick-off deck' })).toBeInTheDocument();
         await user.click(screen.getByRole('radio', { name: /^All/ }));
-        await user.type(screen.getByRole('searchbox', { name: 'Filter documents' }), 'budget');
+        await user.type(screen.getByRole('searchbox', { name: 'Search by name' }), 'budget');
         expect(screen.queryByRole('button', { name: 'Kick-off deck' })).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Budget 2027' })).toBeInTheDocument();
     });
@@ -286,7 +294,7 @@ describe('DocumentsTab: create failure and add', () => {
         client.post.mockImplementation(async () => { throw new ApiError('nope', { status: 403, body: { error: 'Editors only.' } }); });
         const { onOpenSub } = renderTab('editor');
         client.get.mockImplementation(routes(DOCS, { '/api/studio-documents': { documents: [], spreadsheets: false } }));
-        await user.click(await screen.findByTestId('documents-new'));
+        await fromTemplate(user);
         await user.click(await screen.findByTestId('documents-new-page'));
         expect(await screen.findByText('Editors only.')).toBeInTheDocument();
         expect(onOpenSub).not.toHaveBeenCalled();
@@ -309,6 +317,29 @@ describe('DocumentsTab: create failure and add', () => {
             '/api/projects/p1/resources', { kind: 'document', id: 'd-other', attach: true },
         ));
     });
+
+    it('has the one New of Documents: upload into the project, from a template, an existing document or notebook moved in, start empty', async () => {
+        const user = userEvent.setup();
+        renderTab('editor');
+        await user.click(await screen.findByTestId('documents-new'));
+        const menu = await screen.findByRole('menu', { name: 'New' });
+        expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Upload a file', 'From a template', 'Add an existing document', 'Move a notebook here', 'Word', 'Excel', 'PowerPoint', 'PDF', 'Notebook']);
+        await user.click(within(menu).getByRole('menuitem', { name: 'Add an existing document' }));
+        expect(await screen.findByRole('dialog', { name: 'Move a document here' })).toBeInTheDocument();
+    });
+
+    it('the column headings order the project\'s list, as on the Documents page', async () => {
+        const user = userEvent.setup();
+        renderTab('editor');
+        await screen.findByTestId('project-document-d-theirs');
+        const names = () => [...screen.getByTestId('project-documents').querySelectorAll('[data-testid^="project-document-d-"]')].map((el) => el.getAttribute('data-testid'));
+        expect(names()).toEqual(['project-document-d-theirs', 'project-document-d-mine']);
+        await user.click(screen.getByRole('button', { name: 'Name' }));
+        expect(names()).toEqual(['project-document-d-mine', 'project-document-d-theirs']);
+        await user.click(screen.getByRole('button', { name: 'Changed' }));
+        await user.click(screen.getByRole('button', { name: 'Changed' }));
+        expect(names()).toEqual(['project-document-d-mine', 'project-document-d-theirs']);
+    });
 });
 
 describe('DocumentsTab: new document gallery', () => {
@@ -321,11 +352,11 @@ describe('DocumentsTab: new document gallery', () => {
         client.get.mockImplementation(routes(DOCS, { '/api/studio-documents': answer }));
     }
 
-    it('opens the same gallery as the Studio from New document', async () => {
+    it('opens the same gallery as the Studio from New → From a template', async () => {
         const user = userEvent.setup();
         withMine();
         renderTab('editor');
-        await user.click(await screen.findByTestId('documents-new'));
+        await fromTemplate(user);
         const gallery = await screen.findByTestId('document-gallery');
         expect(within(gallery).getByTestId('documents-new-page')).toBeInTheDocument();
         expect(within(gallery).getByTestId('documents-new-notebook')).toBeInTheDocument();
@@ -343,9 +374,9 @@ describe('DocumentsTab: new document gallery', () => {
             withMine();
             renderTab('editor');
             await user.click(await screen.findByTestId('documents-new'));
-            const gallery = await screen.findByTestId('document-gallery');
-            for (const kind of ['word', 'excel', 'powerpoint', 'pdf']) expect(within(gallery).getByTestId(`documents-new-file-${kind}`)).toBeInTheDocument();
-            await user.click(within(gallery).getByTestId('documents-new-file-word'));
+            const menu = await screen.findByRole('menu', { name: 'New' });
+            for (const kind of ['word', 'excel', 'powerpoint', 'pdf']) expect(within(menu).getByTestId(`documents-new-${kind}`)).toBeInTheDocument();
+            await user.click(within(menu).getByTestId('documents-new-word'));
             const started = () => (fetched.mock.calls as unknown as Array<[string, RequestInit]>).find(([u]) => String(u).includes('/api/studio-documents/files/new'));
             await waitFor(() => expect(started()).toBeDefined());
             const [url, init] = started() as [string, RequestInit];
@@ -362,7 +393,7 @@ describe('DocumentsTab: new document gallery', () => {
         const user = userEvent.setup();
         withMine();
         const { onOpenSub } = renderTab('editor');
-        await user.click(await screen.findByTestId('documents-new'));
+        await fromTemplate(user);
         await user.click(await screen.findByTestId('documents-new-page'));
         await waitFor(() => expect(onOpenSub).toHaveBeenCalledWith('d-new'));
         expect(client.post).toHaveBeenCalledWith('/api/projects/p1/documents', { name: 'Untitled page', docType: 'page', reuseBlank: true });
@@ -372,11 +403,11 @@ describe('DocumentsTab: new document gallery', () => {
         const user = userEvent.setup();
         withMine();
         const { onOpenSub } = renderTab('editor');
-        await user.click(await screen.findByTestId('documents-new'));
+        await fromTemplate(user);
         await user.click(await screen.findByTestId('documents-new-presentation'));
         await waitFor(() => expect(onOpenSub).toHaveBeenCalledWith('d-new'));
         expect(client.post).toHaveBeenCalledWith('/api/projects/p1/documents', { name: 'Untitled presentation', docType: 'presentation', reuseBlank: true });
-        await user.click(await screen.findByTestId('documents-new'));
+        await fromTemplate(user);
         await user.click(await screen.findByTestId('documents-new-spreadsheet'));
         await waitFor(() => expect(client.post).toHaveBeenCalledWith('/api/projects/p1/documents', { name: 'Untitled spreadsheet', docType: 'spreadsheet', locale: 'en', reuseBlank: true }));
     });
@@ -385,7 +416,7 @@ describe('DocumentsTab: new document gallery', () => {
         const user = userEvent.setup();
         withMine();
         const { onOpenSub } = renderTab('editor');
-        await user.click(await screen.findByTestId('documents-new'));
+        await fromTemplate(user);
         await user.click(await screen.findByRole('button', { name: 'Welcome letter' }));
         await waitFor(() => expect(onOpenSub).toHaveBeenCalledWith('d-new'));
         expect(client.post).toHaveBeenCalledWith('/api/projects/p1/documents', { name: 'Welcome letter', templateId: 't-letter' });
@@ -408,7 +439,7 @@ describe('DocumentsTab: new document gallery', () => {
         const user = userEvent.setup();
         withMine({ documents: [], spreadsheets: false, notebooks: true });
         renderTab('editor');
-        await user.click(await screen.findByTestId('documents-new'));
+        await fromTemplate(user);
         await screen.findByTestId('documents-new-page');
         expect(screen.queryByTestId('documents-new-spreadsheet')).not.toBeInTheDocument();
         expect(screen.queryByText('Your templates')).not.toBeInTheDocument();

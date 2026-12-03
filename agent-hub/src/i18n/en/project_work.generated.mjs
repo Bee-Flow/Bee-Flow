@@ -120,6 +120,7 @@ export default {
     "project_work.library.show": "Show",
     "project_work.library.show_all": "All",
     "project_work.library.documents_title": "Documents",
+    "project_work.library.documents_lead": "What you work on together. Everyone in the project can open it.",
     "project_work.library.documents_desc": "What you work on together: documents, notebooks and spreadsheets. Everyone in the project can open them.",
     "project_work.library.reference_title": "Reference for Bee",
     "project_work.library.reference_desc": "What Bee looks things up in. Nobody edits these here: a contract, a handbook, a knowledge base of your organisation.",

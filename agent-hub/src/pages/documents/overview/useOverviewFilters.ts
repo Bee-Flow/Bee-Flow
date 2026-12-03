@@ -14,8 +14,8 @@ export type OverviewLayout = 'list' | 'grid';
 const SEARCH_DEBOUNCE_MS = 250;
 const LAYOUT_KEY = 'documents.overviewLayout';
 
-/** List or grid: the person's own choice, kept on this device (the list until they choose). */
-function useOverviewLayout(): [OverviewLayout, (next: OverviewLayout) => void] {
+/** List or grid: the person's own choice, kept on this device (the list until they choose); a project's Library follows it. */
+export function useOverviewLayout(): [OverviewLayout, (next: OverviewLayout) => void] {
     const [layout, setLayout] = useState<OverviewLayout>(() => (scopedStorage.getItem(LAYOUT_KEY) === 'grid' ? 'grid' : 'list'));
     const choose = (next: OverviewLayout) => { setLayout(next); scopedStorage.setItem(LAYOUT_KEY, next); };
     return [layout, choose];
