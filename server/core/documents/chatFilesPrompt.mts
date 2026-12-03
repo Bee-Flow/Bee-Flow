@@ -84,7 +84,7 @@ function madeImagesLine(images: readonly MadeImage[]): string {
     const latest = images.slice(-MADE_IMAGES_LISTED);
     if (!latest.length) return '';
     const list = latest.map((img) => `${img.ref}${img.name ? ` (${img.name.slice(0, 80)})` : ''}`).join(', ');
-    return `\nImages made in this conversation (newest last; pass the ref as "image" to ${OFFICE_EDIT_TOOL_NAME}, or to crop_image): ${list}.`;
+    return `\nImages made in this conversation (newest last; pass the ref as "image" to ${OFFICE_EDIT_TOOL_NAME}, or to crop_image; in a designed document write <img src="the ref">): ${list}.`;
 }
 
 /** Pictures listed in the files block, at most (attached ones). */
@@ -111,7 +111,7 @@ function attachedPictures(files: readonly ChatFile[], attached: unknown): string
 
 function attachedPicturesLine(files: readonly ChatFile[], attached: unknown): string {
     const list = attachedPictures(files, attached);
-    return list.length ? `\nPictures the person attached (newest last; pass the name as "image" to ${OFFICE_EDIT_TOOL_NAME}: set_background, add_picture): ${list.join(', ')}.` : '';
+    return list.length ? `\nPictures the person attached (newest last; pass the name as "image" to ${OFFICE_EDIT_TOOL_NAME}: set_background, add_picture; for a designed document take its ref from list_images): ${list.join(', ')}.` : '';
 }
 
 /**
