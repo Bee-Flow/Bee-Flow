@@ -27,7 +27,7 @@ function Card({ item, ctx }: { item: TemplateItem; ctx: TemplateViewContext }) {
     return (
         <li className="relative flex min-w-0 flex-col gap-2" data-testid={`template-card-${item.id}`}>
             <span className="block overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)]">
-                <TemplatePicture item={item} />
+                <TemplatePicture item={item} page={ctx.page(item)} />
             </span>
             <span className="flex min-w-0 items-start gap-2 px-1">
                 <FileKindMark kind={kindOfFamily(FAMILY_OF_OUTPUT[item.output])} small inked />

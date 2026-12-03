@@ -99,7 +99,12 @@ export function Drawn({ thumb, title }: { thumb: Exclude<Thumb, { kind: 'blank' 
 /** What a miniature is drawn from: a library row, or a project's document or notebook in that shape. */
 export type ThumbnailRow = Pick<LibraryRow, 'id' | 'docType' | 'kind' | 'versionId' | 'updatedAt'> & { name: string };
 
-export default function DocThumbnail({ row }: { row: ThumbnailRow }) {
+/** A page or slide's markup as it is drawn: a place's own change to it (the Templates tab shows a gap as its label). */
+type PageMarkup = (html: string) => string;
+
+const shownThumb = (thumb: Thumb, page?: PageMarkup): Thumb => (page && (thumb.kind === 'paper' || thumb.kind === 'deck') ? { ...thumb, html: page(thumb.html) } : thumb);
+
+export default function DocThumbnail({ row, page }: { row: ThumbnailRow; page?: PageMarkup }) {
     const ref = useRef<HTMLSpanElement | null>(null);
     const near = useNearScreen(ref);
     const thumb = useThumbnail(row, near);
@@ -108,7 +113,7 @@ export default function DocThumbnail({ row }: { row: ThumbnailRow }) {
     return (
         <span ref={ref} aria-hidden="true" data-testid={`library-thumb-${row.id}`}
             className={`relative block aspect-[4/3] w-full overflow-hidden ${look.desk}`}>
-            {thumb.data && thumb.data.kind !== 'blank' ? <Drawn thumb={thumb.data} title={row.name} /> : (
+            {thumb.data && thumb.data.kind !== 'blank' ? <Drawn thumb={shownThumb(thumb.data, page) as Exclude<Thumb, { kind: 'blank' }>} title={row.name} /> : (
                 <span className={`absolute inset-0 flex items-center justify-center ${thumb.isFetching ? 'animate-pulse' : ''}`}>
                     <Icon className={`size-9 opacity-70 ${look.ink}`} strokeWidth={1.5} />
                 </span>

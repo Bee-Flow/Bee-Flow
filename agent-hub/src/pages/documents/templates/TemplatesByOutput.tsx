@@ -24,6 +24,7 @@ import TemplateList, { type TemplateViewContext } from './TemplateList';
 import { useTemplateMenu } from './templateMenu';
 import type { TemplateOutput, TemplateSort } from './templateOutputs';
 import TemplatePanel, { useTemplateViewer, type TemplateViewer } from './TemplatePanel';
+import { useTemplateLabels } from './useTemplateLabels';
 import { useTemplateList, type TemplateList as Templates } from './useTemplateList';
 import { useTemplateUse, type TemplateActs } from './useTemplateUse';
 import { useTemplateWords } from './templateWords';
@@ -149,7 +150,7 @@ function Dialogs({ acts, adding, canWord, editing, onEdited }: { acts: TemplateA
 function panelOf(viewer: TemplateViewer, ctx: TemplateViewContext, acts: TemplateActs, wide: boolean): ReactNode {
     const item = viewer.viewed;
     if (!item) return null;
-    return <TemplatePanel viewer={viewer} item={item} line={ctx.words(item).panel} menu={ctx.menu} acts={acts} fullScreen={!wide} />;
+    return <TemplatePanel viewer={viewer} item={item} line={ctx.words(item).panel} menu={ctx.menu} acts={acts} page={ctx.page(item)} fullScreen={!wide} />;
 }
 
 /** The chip on: an output, All, or the text blocks; choosing one moves between the templates and the text blocks. */
@@ -175,9 +176,10 @@ export default function TemplatesByOutput(props: TemplatesByOutputProps) {
     const [editing, setEditing] = useState<WordTemplate | null>(null);
     const adding = useAdding();
     const wide = useViewport().isDesktop;
+    const pageOf = useTemplateLabels(chips.templates);
     const ctx: TemplateViewContext = {
         words: useTemplateWords({ me: list.currentUserId, people: list.people }), menu: useTemplateMenu({ list, acts, onEditWord: setEditing }),
-        onOpen: viewer.open, query: g.searched, currentId: viewer.viewed?.id ?? null, list,
+        onOpen: viewer.open, page: (item) => pageOf(item.source === 'library' ? item.row.id : item.id), query: g.searched, currentId: viewer.viewed?.id ?? null, list,
     };
     const panel = panelOf(viewer, ctx, acts, wide);
     // With a template open beside the list on a wide screen, the toolbar and the chips make room, as on Documents.

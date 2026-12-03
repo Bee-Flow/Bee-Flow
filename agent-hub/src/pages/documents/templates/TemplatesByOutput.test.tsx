@@ -48,6 +48,8 @@ beforeEach(() => {
     calls = stubRecordingFetch((call) => {
         if (call.url.includes('/api/studio-documents/starters')) return jsonResponse({ starters: STARTERS });
         if (call.url.endsWith('/api/templates')) return jsonResponse({ templates: words });
+        if (call.url.includes('/api/studio-documents/templates')) return jsonResponse({ templates: [{ id: 'quote', parameters: [{ key: 'customer.name', label: 'Customer name' }] }] });
+        if (call.url.includes('/api/studio-documents/quote/preview')) return new Response('<html><body><h1>Offer for {{customer.name}}</h1><p>{{title}}</p></body></html>', { headers: { 'content-type': 'text/html' } });
         if (call.url.endsWith('/api/studio-documents/quote/duplicate')) return jsonResponse({ document: { id: 'copy-1', name: 'Office quote', docType: 'quote' } });
         if (call.url.endsWith('/api/templates/w1/fill')) {
             filledBody = call.body;
@@ -216,6 +218,19 @@ describe('the Templates tab in the look of Documents', () => {
         await u.click(within(panel).getByRole('button', { name: 'More actions for Office quote' }));
         await u.click(screen.getByRole('menuitem', { name: 'Edit the template itself' }));
         expect(list.onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 'quote' }));
+    });
+
+    it('a template of your own shows its gaps as [label] on its card and on the right, never as {{tokens}}', async () => {
+        vi.stubGlobal('IntersectionObserver', class { constructor(private cb: (e: Array<{ isIntersecting: boolean }>) => void) {} observe() { this.cb([{ isIntersecting: true }]); } disconnect() {} });
+        renderTab();
+        const u = userEvent.setup();
+        const card = await screen.findByTestId('template-card-quote');
+        await waitFor(() => expect(card.querySelector('iframe')?.getAttribute('srcdoc')).toContain('Offer for [Customer name]'));
+        expect(card.querySelector('iframe')?.getAttribute('srcdoc')).toContain('<p>[Title]</p>');
+        const panel = await openTemplate(u, 'Office quote');
+        const frame = await within(panel).findByTestId('document-preview-frame');
+        await waitFor(() => expect(frame.getAttribute('srcdoc')).toContain('Offer for [Customer name]'));
+        expect(frame.getAttribute('srcdoc')).not.toContain('{{');
     });
 
     it('"Make a document" on a library template makes your own copy, named after it, and hands it to Documents', async () => {

@@ -17,15 +17,15 @@ export function storedWordFile(item: TemplateItem): string | null {
     return stored && !stored.startsWith('local:') ? stored : null;
 }
 
-export default function TemplatePicture({ item }: { item: TemplateItem }) {
+export default function TemplatePicture({ item, page }: { item: TemplateItem; page?: (html: string) => string }) {
     const kind = kindOfFamily(FAMILY_OF_OUTPUT[item.output]);
-    if (item.source === 'library') return <DocThumbnail row={item.row} />;
+    if (item.source === 'library') return <DocThumbnail row={item.row} page={page} />;
     if (item.source === 'word') return <FileTile name={item.name} kind={kind} fileKey={storedWordFile(item)} />;
-    const page = starterPaperHtml(item.starter);
-    if (page) {
+    const sheet = starterPaperHtml(item.starter);
+    if (sheet) {
         return (
             <span aria-hidden="true" data-testid={`starter-thumb-${item.id}`} className={`relative block aspect-[4/3] w-full overflow-hidden ${docTypeLook(item.starter).desk}`}>
-                <Drawn thumb={{ kind: 'paper', html: page }} title={item.name} />
+                <Drawn thumb={{ kind: 'paper', html: sheet }} title={item.name} />
             </span>
         );
     }

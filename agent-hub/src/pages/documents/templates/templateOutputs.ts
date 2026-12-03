@@ -113,18 +113,36 @@ function labelOf(parameter: unknown): string {
     return typeof key === 'string' ? key : '';
 }
 
-/** Every field of a built-in by its key, the fields of a repeated row included, with what it is called. */
-function labelsByKey(parameters: readonly unknown[], into = new Map<string, string>()): Map<string, string> {
+/** The label every field of a template defines, by its key, the fields of a repeated row included. */
+export function fieldLabels(parameters: readonly unknown[], into = new Map<string, string>()): Map<string, string> {
     for (const parameter of parameters) {
         if (!parameter || typeof parameter !== 'object') continue;
-        const { key, fields } = parameter as Record<string, unknown>;
-        if (typeof key === 'string') into.set(key, labelOf(parameter));
-        if (Array.isArray(fields)) labelsByKey(fields, into);
+        const { key, label, fields } = parameter as Record<string, unknown>;
+        if (typeof key === 'string' && typeof label === 'string' && label.trim()) into.set(key, label.trim());
+        if (Array.isArray(fields)) fieldLabels(fields, into);
     }
     return into;
 }
 
+/** A field's path as words, for a field without a label: "customer.name" and "customerName" read "Customer name". */
+export function readablePath(key: string): string {
+    const words = key.replace(/([a-z])([A-Z])/g, '$1 $2').split(/[._\-\s]+/).filter(Boolean).join(' ').toLocaleLowerCase();
+    return words.charAt(0).toLocaleUpperCase() + words.slice(1);
+}
+
 const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/**
+ * A template's page with its gaps shown the way the server prints a template's PDF (core/documents/templatePlaceholders
+ * placeholderText): every {{field}} as its [label], or its path made readable where it has none; the tags of a
+ * repeated row or a condition are left out, so the row shows once.
+ */
+export function showGaps(html: string, labels: ReadonlyMap<string, string>): string {
+    return html.replace(/\{\{\s*([^}]*?)\s*\}\}/g, (_, token: string) => {
+        if (/^[#/^]/.test(token)) return '';
+        return `[${escapeHtml(labels.get(token) || readablePath(token))}]`;
+    });
+}
 
 /** A plain sheet of A4 for a built-in page: no house style yet (it gets the reader's once a document is made). */
 const STARTER_PAPER_CSS = ':root{--doc-accent:#1f2937;--doc-muted:#6b7280}html,body{margin:0;background:#fff}'
@@ -138,11 +156,7 @@ const STARTER_PAPER_CSS = ':root{--doc-accent:#1f2937;--doc-muted:#6b7280}html,b
 export function starterPaperHtml(starter: StarterBody): string | null {
     const body = starter.bodyHtml ?? '';
     if (starter.docType === 'presentation' || !body.trim().startsWith('<')) return null;
-    const labels = labelsByKey(starter.settings?.contract?.parameters ?? []);
-    const filled = body.replace(/\{\{\s*([^}]*?)\s*\}\}/g, (_, token: string) => {
-        if (/^[#/^]/.test(token)) return '';
-        return `[${escapeHtml(labels.get(token) || token)}]`;
-    });
+    const filled = showGaps(body, fieldLabels(starter.settings?.contract?.parameters ?? []));
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${STARTER_PAPER_CSS}${starter.css ?? ''}</style></head><body>${filled}</body></html>`;
 }
 

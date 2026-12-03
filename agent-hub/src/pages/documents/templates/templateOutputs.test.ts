@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtinOutline, fieldCountOf, narrowTemplates, outputCounts, outputOfDocType, sortTemplates, starterPaperHtml, templateItems, templateSections } from './templateOutputs';
+import { builtinOutline, fieldCountOf, fieldLabels, narrowTemplates, outputCounts, outputOfDocType, readablePath, showGaps, sortTemplates, starterPaperHtml, templateItems, templateSections } from './templateOutputs';
 import { initialWordValues, labelOfKey, withRow, wordValuesToSend } from './wordFieldValues';
 
 /**
@@ -74,12 +74,21 @@ describe('the templates of the tab', () => {
         });
         expect(html).toContain('<h2>[Customer &lt;name&gt;]</h2>');
         expect(html).toContain('<tr><td>[Description]</td></tr>');
-        expect(html).toContain('<p>[other]</p>');
+        expect(html).toContain('<p>[Other]</p>');
         expect(html).toContain('h1 { color: var(--doc-accent); }');
         expect(html).not.toContain('{{');
         // A deck is an outline, not a page: it has no picture of its own here.
         expect(starterPaperHtml({ id: 'pitch', name: 'Pitch', docType: 'presentation', bodyHtml: '# {{title}}' })).toBeNull();
         expect(starterPaperHtml({ id: 'x', name: 'X', docType: 'letter' })).toBeNull();
+    });
+
+    it('shows a template\'s gaps as the server\'s PDF does: [label], else the field\'s path made readable', () => {
+        const labels = fieldLabels([{ key: 'customer.name', label: 'Customer name' }, { key: 'lines', label: 'Lines', fields: [{ key: 'item', label: 'Item <b>' }] }]);
+        const html = showGaps('<h1>Report {{title}}</h1><p>{{ customer.name }}</p><ul>{{#each lines}}<li>{{item}}</li>{{/each}}</ul><p>{{customerContact}}</p>', labels);
+        expect(html).toBe('<h1>Report [Title]</h1><p>[Customer name]</p><ul><li>[Item &lt;b&gt;]</li></ul><p>[Customer contact]</p>');
+        expect(readablePath('customer.name')).toBe('Customer name');
+        expect(readablePath('client_vat-number')).toBe('Client vat number');
+        expect(showGaps('<p>No gaps</p>', new Map())).toBe('<p>No gaps</p>');
     });
 
     it('counts the fields a built-in or Word template asks for', () => {

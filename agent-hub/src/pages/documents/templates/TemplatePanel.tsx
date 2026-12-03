@@ -100,15 +100,17 @@ export interface TemplatePanelProps {
     line: string;
     menu: TemplateMenu;
     acts: TemplateActs;
+    /** The page's markup with its gaps as their labels. */
+    page: (html: string) => string;
     fullScreen: boolean;
 }
 
-export default function TemplatePanel({ viewer, item, line, menu, acts, fullScreen }: TemplatePanelProps) {
+export default function TemplatePanel({ viewer, item, line, menu, acts, page, fullScreen }: TemplatePanelProps) {
     const toolbar = <Toolbar item={item} line={line} busy={acts.busy} menu={menu(item, { withMake: false })} onMake={() => acts.make(item)} />;
     const stored = storedWordFile(item);
     if (stored) return <SideFilePanel state={viewer.side} messages={wordMessages(panelName(item), stored)} conversationId={null} readOnly toolbar={toolbar} fullScreen={fullScreen} />;
     let body = <NoPicture />;
-    if (item.source === 'library') body = <DocumentPreview item={libraryItem(item.row)} />;
+    if (item.source === 'library') body = <DocumentPreview item={libraryItem(item.row)} page={page} />;
     else if (item.source === 'builtin') body = <BuiltinOutline item={item} />;
     return (
         <PanelFrame state={viewer.side} name={item.name} kind={kindOfFamily(FAMILY_OF_OUTPUT[item.output])} versions={[]} shown={null} toolbar={toolbar} fullScreen={fullScreen}>

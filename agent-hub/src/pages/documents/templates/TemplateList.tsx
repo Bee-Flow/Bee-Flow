@@ -22,6 +22,8 @@ export interface TemplateViewContext {
     words: (item: TemplateItem) => TemplateWords;
     menu: TemplateMenu;
     onOpen: (item: TemplateItem) => void;
+    /** A template's page as it is shown: its gaps as their labels. */
+    page: (item: TemplateItem) => (html: string) => string;
     query: string;
     currentId: string | null;
     list: LibraryListProps;
