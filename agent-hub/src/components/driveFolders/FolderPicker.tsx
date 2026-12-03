@@ -79,7 +79,7 @@ function FolderRow({ folder, locations, connected, selected, onSelect, onOpen }:
                 <span className="grid size-9 shrink-0 place-items-center">{reason ? <Lock size={18} className="text-[var(--text-tertiary)]" aria-hidden="true" /> : <FolderGlyph />}</span>
                 <span className="min-w-0 flex-1">
                     <span className={`block truncate text-[13.5px] ${reason ? 'text-[var(--text-tertiary)]' : 'text-[var(--text-primary)]'} ${selected ? 'font-semibold' : ''}`} title={folder.name}>{folder.name}</span>
-                    {line && <span id={lineId} className="block truncate text-[12px] text-[var(--text-tertiary)]">{line}</span>}
+                    {line && <span id={lineId} className="line-clamp-2 break-words text-[12px] leading-snug text-[var(--text-tertiary)]">{line}</span>}
                 </span>
                 {folder.shared && <span className={BADGE}>{t('documents_drives.picker.group_folder')}</span>}
                 {selected && <Check size={16} className="shrink-0 text-[var(--text-primary)]" aria-hidden="true" />}

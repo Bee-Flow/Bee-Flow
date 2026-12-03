@@ -31,7 +31,7 @@ export default function DriveProblemNote({ error, provider, at, onRetry, place }
         <div role="alert" className="flex items-start gap-2.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-3 py-2.5 text-[13px] leading-snug text-[var(--text-primary)]" data-problem={problem.code ?? 'error'}>
             <AlertCircle size={16} className="mt-px shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
             <div className="min-w-0 flex-1">
-                <p className="m-0">{problemSentence(t, problem, provider, { locale, at, place })}</p>
+                <p className="m-0 [overflow-wrap:anywhere]">{problemSentence(t, problem, provider, { locale, at, place })}</p>
                 <div className="mt-1.5 flex flex-wrap gap-2 empty:hidden">
                     {wantsConnections(problem) && <a href={CONNECTIONS_HREF} className={QUIET_ACTION}>{t('documents_drives.problem.go_connections')}</a>}
                     {onRetry && <button type="button" className={QUIET_ACTION} onClick={onRetry}>{t('documents_drives.retry')}</button>}
