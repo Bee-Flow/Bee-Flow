@@ -17,13 +17,16 @@ const { registerFeatureModules } = require('../core/featureModules');
  * @returns {{ close: () => Promise<void> }}
  */
 function useLocalChromium(executablePath) {
-    /** @type {any} */
+    /** @typedef {{ close(): Promise<void> }} Context */
+    /** @typedef {{ newContext(): Promise<Context>, close(): Promise<void> }} Browser */
+    /** @type {Browser | null} */
     let browser = null;
+    /** @returns {Promise<Browser>} */
     const opened = async () => {
-        browser = browser || await require('playwright').chromium.launch({ executablePath, headless: true, args: ['--no-sandbox'] });
+        browser = browser || /** @type {Browser} */ (await require('playwright').chromium.launch({ executablePath, headless: true, args: ['--no-sandbox'] }));
         return browser;
     };
-    /** @param {unknown} _options @param {(context: any) => Promise<unknown>} run */
+    /** @param {unknown} _options @param {(context: Context) => Promise<unknown>} run */
     const withContext = async (_options, run) => {
         const context = await (await opened()).newContext();
         try { return await run(context); } finally { await context.close(); }
