@@ -28,8 +28,9 @@ describe('ChatActivity', () => {
         expect(render(<ChatActivity msg={{ toolHistory: [done('sequentialthinking')] }} />).container.firstChild).toBeNull();
     });
 
-    it('one row per call, named by the tool, with what it was asked', () => {
+    it('one row per call, named by the tool, with what it was asked', async () => {
         render(<ChatActivity msg={{ toolHistory: [done('agent_search', { query: 'vat rate 2026' }), done('file_read', { path: '/Invoices/Q3.pdf' })] }} />);
+        await userEvent.click(screen.getByTestId('chat-activity-fold'));
         const rows = screen.getAllByTestId('chat-activity-row');
         expect(rows).toHaveLength(2);
         expect(screen.getByText('Searched the internet')).toBeTruthy();
@@ -56,11 +57,13 @@ describe('ChatActivity', () => {
         expect(container.querySelector('[data-testid="chat-activity-row"]')!.getAttribute('data-status')).toBe('interrupted');
     });
 
-    it('a refusal opens with its reason in words and is counted in the header', () => {
+    it('a refusal is counted in the header, and its row opens with its reason in words', async () => {
         render(<ChatActivity msg={{
             toolHistory: [done('gmail_send', { to: 'x@y.z' })],
             toolResults: [{ name: 'gmail_send', result: { error: 'Gmail is not connected for this user.' } }],
         }} />);
+        expect(screen.getByText('1 failed')).toBeTruthy();
+        await userEvent.click(screen.getByTestId('chat-activity-fold'));
         expect(screen.getAllByText(/Gmail is not connected/).length).toBeGreaterThan(0);
         expect(screen.getByText('1 failed')).toBeTruthy();
         expect(screen.getByTestId('chat-activity-row').hasAttribute('open')).toBe(true);
@@ -132,26 +135,28 @@ describe('ChatActivity', () => {
         expect(detail.textContent).not.toContain('{');
     });
 
-    it('a refusal in engine words reads as one plain sentence for a member, and the same call done later is not counted', () => {
+    it('a refusal in engine words reads as one plain sentence for a member, and the same call done later is not counted', async () => {
         const engine = 'Operations 1 and 4 both change <w:color> of a run of paragraph p1@64064eaa, to different values.';
         render(asMember(<ChatActivity msg={{
             toolHistory: [done('office_edit', { file: { name: 'a.docx' } }), done('office_edit', { file: { name: 'a.docx' } }), done('office_inspect', { view: 'outline' })],
             toolResults: [{ name: 'office_edit', result: { error: engine } }, { name: 'office_edit', result: { version: 2 } }, { name: 'office_inspect', result: { outline: [] } }],
         }} />));
         expect(screen.queryByText(/failed|mislukt/i)).toBeNull();
+        await userEvent.click(screen.getByTestId('chat-activity-fold'));
         expect(screen.queryByText(/w:color/)).toBeNull();
         const rows = screen.getAllByTestId('chat-activity-row');
         expect(rows.map((r) => r.getAttribute('data-status'))).toEqual(['done', 'done', 'done']);
         expect(rows[0].textContent).toContain('after a second try');
     });
 
-    it('a refusal nothing made good stays a failure with a plain line, never the engine text', () => {
+    it('a refusal nothing made good stays a failure with a plain line, never the engine text', async () => {
         const engine = 'Operation 1 (add_conditional_format): Say which sheet to change.';
         render(asMember(<ChatActivity msg={{
             toolHistory: [done('office_edit', { file: { name: 'a.xlsx' } }), done('office_inspect', { view: 'cells' })],
             toolResults: [{ name: 'office_edit', result: { error: engine } }, { name: 'office_inspect', result: { cells: [] } }],
         }} />));
         expect(screen.getByText('1 failed')).toBeTruthy();
+        await userEvent.click(screen.getByTestId('chat-activity-fold'));
         expect(screen.getAllByText('This step did not work').length).toBeGreaterThan(0);
         expect(screen.queryByText(/add_conditional_format/)).toBeNull();
     });
@@ -162,5 +167,60 @@ describe('ChatActivity', () => {
         const stored = { toolHistory: [done('office_edit', {}, { resultPreview: long, failed: true }), done('agent_search', { query: 'x' }, { resultPreview: '# r' })] };
         const header = (msg: object) => { const { unmount } = render(asMember(<ChatActivity msg={msg} />)); const text = screen.getByText(/failed/).textContent; unmount(); return text; };
         expect(header(stored)).toBe(header(live));
+    });
+
+    describe('once the answer has finished, the list is folded', () => {
+        // The reported turn: read the document, change it, make a PDF as the last call, then the final text.
+        const answered = (isStreaming: boolean) => ({
+            isStreaming,
+            content: 'Here is the PDF.',
+            toolHistory: [
+                done('office_inspect', { file: { name: 'Offerte.docx' } }),
+                done('office_edit', { file: { name: 'Offerte.docx' } }),
+                done('document_download', { documentId: 'd1', format: 'pdf', fileName: 'Offerte.pdf' }),
+            ],
+            toolResults: [
+                { name: 'office_inspect', result: { outline: [] } },
+                { name: 'office_edit', result: { version: 2 } },
+                { name: 'document_download', result: { success: true, delivered: true } },
+            ],
+        });
+        const fold = () => screen.getByTestId('chat-activity-fold');
+
+        it('a short list (three steps) folds to its header too', () => {
+            render(<ChatActivity msg={answered(false)} />);
+            expect(screen.getByText('What I did')).toBeTruthy();
+            expect(screen.getByText('3 steps')).toBeTruthy();
+            expect(fold().getAttribute('aria-expanded')).toBe('false');
+            expect(screen.queryAllByTestId('chat-activity-row')).toHaveLength(0);
+        });
+
+        it('open while it runs, the person may fold it then, and it folds once when the turn ends', async () => {
+            const user = userEvent.setup();
+            const { rerender } = render(<ChatActivity msg={answered(true)} />);
+            expect(screen.getAllByTestId('chat-activity-row')).toHaveLength(3);
+            await user.click(fold());
+            expect(screen.queryAllByTestId('chat-activity-row')).toHaveLength(0);
+            await user.click(fold());
+            expect(screen.getAllByTestId('chat-activity-row')).toHaveLength(3);
+            rerender(<ChatActivity msg={answered(false)} />);
+            expect(fold().getAttribute('aria-expanded')).toBe('false');
+            expect(screen.queryAllByTestId('chat-activity-row')).toHaveLength(0);
+            // Opened after the turn, it stays open while the message changes around it (the file card arriving).
+            await user.click(fold());
+            const later = { ...answered(false), content: 'Here is the PDF. It has two pages.' };
+            rerender(<ChatActivity msg={later} />);
+            expect(screen.getAllByTestId('chat-activity-row')).toHaveLength(3);
+        });
+
+        it('a list with a step that failed folds as well; its header says how many failed', () => {
+            render(<ChatActivity msg={{
+                toolHistory: [done('agent_search', { query: 'a' }), done('gmail_send', { to: 'x@y.z' }), done('agent_search', { query: 'b' }), done('agent_search', { query: 'c' })],
+                toolResults: [{ name: 'agent_search', result: '# a' }, { name: 'gmail_send', result: { error: 'Gmail is not connected for this user.' } }, { name: 'agent_search', result: '# b' }, { name: 'agent_search', result: '# c' }],
+            }} />);
+            expect(screen.getByText('1 failed')).toBeTruthy();
+            expect(fold().getAttribute('aria-expanded')).toBe('false');
+            expect(screen.queryAllByTestId('chat-activity-row')).toHaveLength(0);
+        });
     });
 });
