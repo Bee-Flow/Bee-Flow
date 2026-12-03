@@ -98,7 +98,7 @@ const BLOCKS_JS = `
     const squash = (el) => (el.textContent || '').replace(/\\s+/g, ' ').trim();
     out.footerChars = Array.from(document.querySelectorAll('[data-bf-lifted]')).reduce((n, el) => n + squash(el).length, 0);
     const band = document.querySelector('[data-bf-lifted^="header"]');
-    out.header = band ? { firstPageOnly: band.getAttribute('data-bf-lifted') === 'header-rest', text: squash(band).slice(0, 300) } : null;
+    out.header = band ? { firstPageOnly: band.getAttribute('data-bf-lifted') === 'header-rest', text: (band.getAttribute('data-bf-text') || squash(band)).slice(0, 300) } : null;
     for (const img of Array.from(document.querySelectorAll('[data-bf-lifted] img[data-bf-w]'))) {
       if (out.images.length < ${MAX_ITEMS}) out.images.push({ what: label(img), width: Number(img.getAttribute('data-bf-w')) || 0, natural: img.naturalWidth || 0 });
     }

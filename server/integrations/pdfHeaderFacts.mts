@@ -9,7 +9,8 @@
  *   readSourcePages(basedOn, userId)             the lines per page of a kept source PDF
  *   designHeaderPresence(doc, pageTexts, layout) the design's answer (core/documents/render/pageHeader.mts): exact from
  *                                                the render's measured layout, else read from the document's markup;
- *                                                null when the document has no repeating header
+ *                                                null when the document has no repeating header, and null rather than
+ *                                                "missing" on a page where a lifted header's text cannot be read
  */
 import { createRequire } from 'node:module';
 import { readOwnFile, type OfficeStorage } from '../core/documents/officeFileVersions.mts';
@@ -52,6 +53,9 @@ export function designHeaderPresence(doc: PdfDocument, pageTexts: string[][], la
     const rows = headerPresence(info, pageTexts.map((lines) => lines.join('\n')));
     return pageTexts.map((_, i) => {
         const row = rows.find((r) => r.page === i + 1);
-        return row && row.expected ? row.found : null;
+        if (!row || !row.expected) return null;
+        // A header the render lifted is drawn on every page by the browser: text that cannot be found there means it
+        // could not be read, not that it is missing.
+        return row.found === false && layout?.header?.repeats ? null : row.found;
     });
 }

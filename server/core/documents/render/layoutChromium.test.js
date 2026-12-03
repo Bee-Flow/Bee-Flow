@@ -171,6 +171,19 @@ test('a header element repeats at the top of every page, once per page, and the 
     assert.deepStrictEqual(headerPresence(pageHeaderInfo(raw), withHeader.pages.map(join)).map((p) => [p.expected, p.found]), withHeader.pages.map(() => [true, true]));
 });
 
+test('replay: a letterhead with <br> lines repeats; its copy pasted above page 2\'s text leaves the flow, and the header is found on every page', { skip: !executablePath }, async () => {
+    const lines = ['Industrieweg 14 · 3846 AB Harderwijk', 'KvK 91234567 · btw NL864209317B01', 'info@voltaris-installatie.example'];
+    const letterhead = (logo) => `<header class="doc-header-repeat"><table class="letterhead"><tr><td><img src="${logo}" alt="Logo" style="width:60mm"></td><td style="text-align:right">${lines.join('<br>')}</td></tr></table></header>`;
+    const logo = await logoDataUrl();
+    const body = `${letterhead(logo)}<section class="page page-1"><h1>Offerte</h1>${rowsTable(12)}</section><section class="page page-2" style="break-before:page">${letterhead(logo)}<h2>Totalen</h2><p>Totaal incl. btw € 2.186,95</p></section>`;
+    const { out, pages } = await renderQuote({ css: '', body });
+    assert.strictEqual(pages.length, 2);
+    for (const [i, page] of pages.entries()) assert.strictEqual(join(page).split(lines[1]).length - 1, 1, `page ${i + 1}: the letterhead once`);
+    const raw = rawLayoutOf(out.inspected);
+    assert.strictEqual(raw.header.text, lines.join(' '), 'the <br> lines stay separate words');
+    assert.deepStrictEqual(headerPresence(pageHeaderInfo(raw), pages.map(join)).map((p) => [p.expected, p.found]), [[true, true], [true, true]]);
+});
+
 test('a logo in the header prints sharp on every page', { skip: !executablePath }, async () => {
     const logo = await logoDataUrl(600, 220);
     const { out, pages } = await renderQuote({ css: '', body: headerBody(logo) });

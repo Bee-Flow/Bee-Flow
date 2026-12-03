@@ -5,7 +5,11 @@
  *
  * The lifted element stays in the page as `display: none` with `data-bf-lifted` (`footer`, `header` or `header-rest`)
  * so the lint can tell how much of every page's text is the band (core/documents/render/layoutMeasure.mts). Every
- * picture in it carries `data-bf-w`, the width it was shown at, for the check that a picture prints sharp.
+ * picture in it carries `data-bf-w`, the width it was shown at, for the check that a picture prints sharp. Once a
+ * header is lifted it is on every page, so every other element that asks to repeat (a copy further down, inside a
+ * section) leaves the flow too (`display: none`, `data-bf-copy`): the page never shows the header twice. Its text
+ * is read as laid out (`innerText`) and kept in `data-bf-text`, so the lines of a header split by `<br>` stay separate
+ * words for the measurement too.
  */
 import { GEOMETRY_JS } from './layoutMeasure.mts';
 
@@ -79,8 +83,12 @@ export function bandScript(kind: BandKind): string {
   } finally { root.style.width = before; }
   if (clone.outerHTML.length > ${MAX_TEMPLATE_CHARS}) return null;
   ${header ? `if (height > h * ${MAX_HEADER_SHARE} || start > (h - m[0] - m[2]) * ${MAX_HEADER_START}) return null;` : ''}
-  const text = (el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 300);
-  el.setAttribute('data-bf-lifted', ${header ? "(rest ? 'header-rest' : 'header')" : "'footer'"}); el.style.setProperty('display', 'none', 'important');
+  const text = (el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 300);
+  el.setAttribute('data-bf-lifted', ${header ? "(rest ? 'header-rest' : 'header')" : "'footer'"}); el.setAttribute('data-bf-text', text); el.style.setProperty('display', 'none', 'important');
+  ${header ? `for (const copy of Array.from(document.body.querySelectorAll(SELECTOR))) {
+    if (copy === el || el.contains(copy) || copy.closest('${spec.flow}')) continue;
+    copy.setAttribute('data-bf-copy', 'header'); copy.style.setProperty('display', 'none', 'important');
+  }` : ''}
   const px = (mm) => mm * MM;
   const inset = ${header ? 'Math.max(px(' + INSET_MM + '), Math.min(m[0], px(2 * ' + INSET_MM + ')))' : 'px(' + INSET_MM + ')'};
   const side = ${header ? 0 : 2};
