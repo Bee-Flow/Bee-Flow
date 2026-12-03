@@ -1,0 +1,171 @@
+'use strict';
+
+/**
+ * The library file routes (libraryFiles.mts) over the real document store on PGlite and an object store in memory:
+ * an upload keeps the file byte for byte (sealed at rest under encryption), the list returns it on request, a reader
+ * cannot write a version, another organisation gets the 404, a conversion makes a page and keeps the file, a file of a
+ * conversation is saved with its versions, and "Ask Bee" puts the file's card into a conversation.
+ * Organisation isolation of every :id route: tenantIsolation.matrix.test.js (kind libraryFile).
+ *
+ * Run: cd server && node --test routes/studioDocuments/libraryFiles.test.js
+ */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const express = require('express');
+const { useLibraryFileKit } = require('../../testUtils/libraryFile.testkit');
+
+const kit = useLibraryFileKit();
+const DOCX = Buffer.concat([Buffer.from('PK\u0003\u0004'), Buffer.from('a word file, not converted on the way in')]);
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const pages = [];
+const appended = [];
+let messages = [];
+
+function server() {
+    const { makeLibraryFilesRouter } = require('./libraryFiles.mts');
+    const router = makeLibraryFilesRouter({
+        requireAuth: (req, res, next) => (req.session?.user ? next() : res.status(401).json({ error: 'Authentication required' })),
+        acts: {
+            scan: async () => ({ clean: true }),
+            importPage: async (input) => { pages.push(input); return { document: await kit.store.createDocument({ userId: input.userId, name: 'Page', docType: 'page', bodyHtml: '<p>x</p>', settings: input.settings }), picturesLeftOut: false }; },
+        },
+        chat: () => ({
+            files: kit.files,
+            readMessages: async (id, userId) => (id === 'c1' && userId === 'ann' ? messages : null),
+            appendRow: async (id, userId, row) => { appended.push({ id, userId, row }); },
+            createConversation: async () => 'new-chat',
+            conversationTitle: async () => 'Jaarrekening netjes maken',
+            mayAddToProject: async (userId, projectId) => projectId === 'p1' && userId === 'ann',
+            storage: kit.storage,
+            limits: { maxFileBytes: 0 },
+        }),
+        maxVersions: () => 20,
+    });
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => { const user = req.get('x-user'); if (user) req.session = { user: { id: user } }; next(); });
+    app.use('/api/studio-documents', router);
+    app.use((err, _req, res, _next) => res.status(err.status || 500).json({ code: err.code, error: err.message }));
+    return app.listen(0);
+}
+
+let http;
+let base;
+test.before(() => { http = server(); base = `http://127.0.0.1:${http.address().port}/api/studio-documents`; });
+test.after(() => http.close());
+
+async function call(method, path, { user = 'ann', body } = {}) {
+    const res = await fetch(`${base}${path}`, { method, headers: { 'x-user': user, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const type = res.headers.get('content-type') || '';
+    return { status: res.status, body: type.includes('json') ? await res.json() : Buffer.from(await res.arrayBuffer()), type };
+}
+async function upload(bytes, type, name, fileName = 'upload.bin') {
+    const form = new FormData();
+    form.append('file', new Blob([bytes], { type }), fileName);
+    if (name) form.append('name', name);
+    const res = await fetch(`${base}/files`, { method: 'POST', headers: { 'x-user': 'ann' }, body: form });
+    return { status: res.status, body: await res.json() };
+}
+
+test('an upload keeps the file: the same bytes come back, nothing readable at rest, listed on request', async () => {
+    kit.setTier('managed');
+    const made = await upload(DOCX, DOCX_MIME, 'Jaarrekening 2025.docx');
+    assert.equal(made.status, 201);
+    const id = made.body.document.id;
+    assert.equal(made.body.document.docType, 'file');
+    assert.equal(made.body.document.name, 'Jaarrekening 2025.docx');
+    const down = await call('GET', `/${id}/file/download`);
+    assert.equal(down.status, 200);
+    assert.equal(kit.sha(down.body), kit.sha(DOCX), 'sha before = sha after');
+    const { document, file } = await kit.rows(id);
+    assert.ok(!JSON.stringify([document, file]).includes('Jaarrekening'), 'no readable title at rest');
+    const view = await call('GET', `/${id}/file`);
+    assert.deepEqual(view.body.versions.map((v) => [v.version, v.by]), [[1, 'upload']]);
+    assert.equal(view.body.canEdit, true);
+    assert.equal((await upload(Buffer.from('a,b'), 'text/csv')).status, 415, 'a type the library does not keep');
+});
+
+test('a reader cannot restore, another organisation gets the 404, the owner restores', async () => {
+    const made = await upload(DOCX, DOCX_MIME, 'Offer.docx');
+    const id = made.body.document.id;
+    await require('../../stores/lib/documentSharing').setSharing('document', id, 'ann', { audience: 'organisation', access: 'view' });
+    await kit.files.addVersion(id, 'ann', { bytes: Buffer.from('PK v2'), format: 'docx', meta: { by: 'edit', conversationId: 'c1' }, maxVersions: 20 });
+    assert.equal((await call('GET', `/${id}/file`, { user: 'ben' })).body.canEdit, false);
+    const reader = await call('POST', `/${id}/file/restore`, { user: 'ben', body: { version: 1 } });
+    assert.deepEqual([reader.status, reader.body.code], [403, 'file_read_only']);
+    for (const [method, path] of [['GET', `/${id}/file`], ['GET', `/${id}/file/download`], ['POST', `/${id}/file/restore`], ['POST', `/${id}/file/convert`], ['POST', `/${id}/file/chat`]]) {
+        const res = await call(method, path, { user: 'eve', body: method === 'POST' ? (path.endsWith('restore') ? { version: 1 } : {}) : undefined });
+        assert.equal(res.status, 404, `${method} ${path}`);
+    }
+    const restored = await call('POST', `/${id}/file/restore`, { body: { version: 1 } });
+    assert.deepEqual([restored.status, restored.body.version], [200, 3]);
+});
+
+test('turning a Word file into a text makes a page made from it, and keeps the file', async () => {
+    const made = await upload(DOCX, DOCX_MIME, 'Brief.docx');
+    const id = made.body.document.id;
+    const page = await call('POST', `/${id}/file/convert`, { body: {} });
+    assert.equal(page.status, 201);
+    assert.equal(page.body.document.docType, 'page');
+    assert.equal(page.body.document.copyOf, `file:${id}`);
+    assert.deepEqual(pages.at(-1).settings, { convertedFrom: { documentId: id, version: 1 } });
+    assert.equal(kit.sha(pages.at(-1).file.buffer), kit.sha(DOCX), 'the page is read from the kept bytes');
+    assert.equal((await call('GET', `/${id}/file`)).status, 200, 'the file is still there');
+    const listed = await kit.store.listDocumentsPage('ann', { includeFiles: true });
+    assert.equal(listed.documents.find((d) => d.id === page.body.document.id).copyOf, `file:${id}`, 'the list can fold the page under its file');
+});
+
+test('a file of a conversation is saved with its versions; the chat keeps its own', async () => {
+    const upKey = 'users/ann/uploads/upload_1_offer.docx';
+    const editKey = 'users/ann/documents/2_ab_offer.docx';
+    kit.storage.objects.set(upKey, Buffer.from('PK upload'));
+    kit.storage.objects.set(editKey, Buffer.from('PK edited in chat'));
+    const card = (key, version) => ({ name: 'Offer.docx', source: 'office_edit', officeOf: { name: 'Offer.docx', version, storageKey: key, format: 'docx', derivedFrom: { name: 'Offer.docx', version: 1 } } });
+    messages = [{ id: 'm1', role: 'user', attachments: [{ name: 'Offer.docx', type: DOCX_MIME, storageKey: upKey, format: 'docx', extractedText: 'Offer' }] }, { id: 'm2', role: 'assistant', files: [card(editKey, 2)] }];
+    const saved = await call('POST', '/files/from-chat', { body: { conversationId: 'c1', name: 'Offer.docx' } });
+    assert.equal(saved.status, 201);
+    const view = await call('GET', `/${saved.body.document.id}/file`);
+    assert.deepEqual(view.body.versions.map((v) => [v.version, v.by, v.conversationId]), [[1, 'upload', 'c1'], [2, 'conversation', 'c1']]);
+    assert.deepEqual(view.body.document.file.origin, { kind: 'conversation', conversationId: 'c1', conversationTitle: 'Jaarrekening netjes maken' });
+    assert.equal(kit.storage.objects.has(editKey), true, 'the chat keeps its own versions');
+    // The conversation file sweep may delete the chat's objects once the chat is gone: the library has its own bytes.
+    kit.storage.objects.delete(upKey);
+    kit.storage.objects.delete(editKey);
+    for (const [version, bytes] of [[1, 'PK upload'], [2, 'PK edited in chat']]) {
+        const down = await call('GET', `/${saved.body.document.id}/file/download?version=${version}`);
+        assert.equal(down.status, 200);
+        assert.equal(down.body.toString(), bytes, `version ${version} still downloads after the chat object is gone`);
+    }
+    kit.storage.objects.set(upKey, Buffer.from('PK upload'));
+    kit.storage.objects.set(editKey, Buffer.from('PK edited in chat'));
+    assert.equal((await call('POST', '/files/from-chat', { user: 'ben', body: { conversationId: 'c1', name: 'Offer.docx' } })).status, 404, 'somebody else\'s conversation');
+    const project = await call('POST', '/files/from-chat', { body: { conversationId: 'c1', name: 'Offer.docx', projectId: 'p1' } });
+    assert.equal(project.status, 201);
+    assert.equal(project.body.document.projectId, 'p1', 'moved into the project');
+    assert.equal((await call('POST', '/files/from-chat', { body: { conversationId: 'c1', name: 'Offer.docx', projectId: 'p2' } })).body.code, 'project_role');
+});
+
+test('Ask Bee puts the file\'s card into a new chat, for a reader too, and refuses a picture', async () => {
+    const made = await upload(DOCX, DOCX_MIME, 'Plan');
+    const id = made.body.document.id;
+    const asked = await call('POST', `/${id}/file/chat`, { body: {} });
+    assert.equal(asked.status, 200);
+    assert.equal(asked.body.conversationId, 'new-chat');
+    const { officeOf } = asked.body.card;
+    assert.equal(officeOf.name, 'Plan.docx', 'the chat names it with its extension');
+    assert.match(officeOf.storageKey, new RegExp(`^users/ann/library/${id}/v1-`));
+    assert.match(appended.at(-1).row.content, /next version in Documents/);
+    const png = await upload(Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), 'image/png', 'logo.png');
+    assert.equal((await call('POST', `/${png.body.document.id}/file/chat`, { body: {} })).body.code, 'file_not_for_chat');
+});
+
+test('a file with macros is refused with its own sentence, whatever type it declares', async () => {
+    for (const [type, fileName] of [['application/vnd.ms-word.document.macroEnabled.12', 'Brief.docm'], ['application/octet-stream', 'Cijfers.xlsm'], [DOCX_MIME, 'Deck.pptm']]) {
+        const res = await upload(DOCX, type, undefined, fileName);
+        assert.equal(res.status, 415, fileName);
+        assert.equal(res.body.code, 'file_macro_unsupported', fileName);
+        assert.match(res.body.error, /macros/);
+    }
+    assert.equal((await upload(DOCX, DOCX_MIME, undefined, 'Brief.docx')).status, 201, 'a plain Word file is kept');
+});

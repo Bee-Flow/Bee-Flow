@@ -29,10 +29,12 @@ export type ArchiveDocument = (documentId: string, userId: string) => Promise<un
 
 const archiveInLibrary: ArchiveDocument = (documentId, userId) => (nodeRequire('../../stores/documentStore') as { deleteDocument: ArchiveDocument }).deleteDocument(documentId, userId);
 
+const laterFileRecords = () => (nodeRequire('../../stores/agent/conversationFiles.mts') as typeof import('../../stores/agent/conversationFiles.mts')).laterFileRecords;
+
 /**
  * Record a built file and tell the client: the `file` event carries `replaces` (the earlier card's address) when this
  * file takes an earlier one's place. The library copy of the replaced file is archived, never the one the new file
- * itself lives in.
+ * itself lives in, and the replaced file's object is queued for the sweeper after a grace.
  */
 export function recordGeneratedFile(
     files: GeneratedFile[], file: GeneratedFile, send: (event: string, data: Record<string, unknown>) => void,
@@ -40,7 +42,12 @@ export function recordGeneratedFile(
 ): void {
     const replaced = addGeneratedFile(files, file);
     send('file', replaced?.url ? { ...file, replaces: replaced.url } : file);
-    if (!replaced?.documentId || replaced.documentId === file.documentId || !userId) return;
+    if (!replaced || !userId) return;
     const { bestEffort } = nodeRequire('../../utils/bestEffort') as { bestEffort: (label: string, err: unknown) => void };
+    // The replaced card's object is in no answer any more: the sweeper looks at it after a grace (stores/agent/conversationFiles.mts).
+    if (replaced.url && replaced.url !== file.url) {
+        Promise.resolve().then(() => laterFileRecords().queueReplaced(replaced.url, userId)).catch((e: unknown) => bestEffort('agentRuntime/generatedFiles:queueReplaced', e));
+    }
+    if (!replaced.documentId || replaced.documentId === file.documentId) return;
     Promise.resolve().then(() => archive(replaced.documentId as string, userId)).catch((e: unknown) => bestEffort('agentRuntime/generatedFiles:archive', e));
 }

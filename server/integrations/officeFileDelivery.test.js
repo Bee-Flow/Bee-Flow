@@ -43,12 +43,7 @@ const ncScopeGuard = {
     checkToolCall: async (call) => { guardCalls.push(call); return call.toolArgs.path.startsWith('/Private') ? { error: 'outside the allowed folders' } : null; },
 };
 
-// Documents: what the file is kept as there (core/documents/officeFileLibrary.mts has its own test).
-const keptCalls = [];
-const library = { keepOfficeFileInLibrary: async (input) => { keptCalls.push(input); return library.down ? null : { documentId: `doc-${input.kind}`, name: 'x', url: `/app/studio/documents/doc-${input.kind}` }; }, down: false };
-
 installResolveStub({
-    '../core/documents/officeFileLibrary.mts': library,
     '../stores/storageStore': storage,
     './msGraphClient': msGraph,
     '../core/integrations/ncScopeGuard': ncScopeGuard,
@@ -139,46 +134,47 @@ test('the definitions offer oneDrivePath only while the OneDrive app is on', () 
     assert.ok(officeFileToolDefinitions()[0].function.parameters.properties.oneDrivePath, 'the shared definition is not mutated');
 });
 
-test('in a chat the file is also kept in Documents, so its card has Open; without a session, or when that fails, it is a download only', async () => {
-    reset(); keptCalls.length = 0;
+test('a chat build makes no copy in Documents beside the file; the model is told to change the file itself', async () => {
+    reset();
     const word = await executeOfficeFileTool('create_word_document', { title: 'Offerte', markdown: 'Tekst.' }, { userId: 'u1', session: { isAuthenticated: true } });
     assert.match(word.message, /It is a file of this chat: change it with office_edit on its name/, 'a built Word file is changed in place like an upload');
-    keptCalls.length = 0;
     const res = await executeOfficeFileTool('create_spreadsheet', SHEET, { userId: 'u1', session: { isAuthenticated: true } });
     assert.strictEqual(res.success, true);
-    assert.strictEqual(res.documentId, 'doc-spreadsheet');
-    assert.deepStrictEqual([res.file.documentId, res.file.documentUrl, !!res.file.url], ['doc-spreadsheet', '/app/studio/documents/doc-spreadsheet', true]);
-    assert.deepStrictEqual([keptCalls[0].kind, keptCalls[0].userId, keptCalls[0].filename, Buffer.isBuffer(keptCalls[0].buffer)], ['spreadsheet', 'u1', 'Klanten.xlsx', true]);
+    assert.deepStrictEqual([res.documentId, res.file.documentId, res.file.documentUrl, !!res.file.url], [undefined, undefined, undefined, true]);
     assert.match(res.message, /write no link there/);
-    // A built workbook is changed with office_edit, which keeps the formatting the editor copy cannot hold.
-    assert.match(res.message, /change it with office_edit on its name \(formatting, a new tab, a column: a new version of the same workbook\)\. Its copy in Documents \(documentId doc-spreadsheet\) is for reading\./);
-    assert.doesNotMatch(res.message, /rebuild only when/i);
-
-    keptCalls.length = 0;
+    assert.match(res.message, /change it with office_edit on its name \(formatting, a new tab, a column: a new version of the same workbook\)\./);
+    assert.doesNotMatch(res.message, /copy in Documents/);
     const background = await executeOfficeFileTool('create_spreadsheet', SHEET, { userId: 'u1' });
-    assert.deepStrictEqual([keptCalls.length, background.documentId, background.file.documentId, background.success], [0, undefined, undefined, true]);
-    assert.doesNotMatch(background.message, /copy in Documents/, 'nothing kept, nothing to change there');
-
-    library.down = true;
-    try {
-        const down = await executeOfficeFileTool('create_word_document', { title: 'Offerte', markdown: 'Tekst.' }, { userId: 'u1', session: { isAuthenticated: true } });
-        assert.deepStrictEqual([down.success, down.file.documentId, !!down.file.url], [true, undefined, true]);
-        assert.doesNotMatch(down.message, /copy in Documents/);
-    } finally { library.down = false; }
+    assert.deepStrictEqual([background.documentId, background.success], [undefined, true]);
+    assert.doesNotMatch(background.message, /office_edit/, 'outside a chat there is nothing to change later');
 });
 
-test('an incognito chat keeps nothing in Documents: the card has Download only', async () => {
-    reset(); keptCalls.length = 0;
+test('an incognito chat stores nothing: no copy in Documents, no object in storage; the file reaches the browser on its card', async () => {
+    reset();
     const session = { isAuthenticated: true };
-    for (const [tool, args] of [['create_spreadsheet', SHEET], ['create_word_document', { title: 'Offerte', markdown: 'Tekst.' }]]) {
-        const res = await executeOfficeFileTool(tool, args, { userId: 'u1', session, incognito: true });
+    for (const [tool, args, name] of [['create_spreadsheet', SHEET, 'Klanten.xlsx'], ['create_word_document', { title: 'Offerte', markdown: 'Tekst.' }, 'Offerte.docx']]) {
+        const sent = [];
+        const res = await executeOfficeFileTool(tool, args, { userId: 'u1', session, incognito: true, send: (event, data) => sent.push({ event, data }) });
         assert.strictEqual(res.success, true, JSON.stringify(res));
-        assert.deepStrictEqual([res.documentId, res.file.documentId, res.file.builtVersion], [undefined, undefined, undefined]);
-        assert.doesNotMatch(res.message, /copy in Documents/);
-        assert.ok(res.file.url, 'the download stays');
+        // Nothing the model reads or the turn records carries the file or an address of it.
+        assert.deepStrictEqual([res.file, res.downloadUrl, res.documentId], [undefined, undefined, undefined]);
+        assert.doesNotMatch(JSON.stringify(res), /data:|api\/storage/);
+        assert.match(res.message, /stores nothing.*Download, for as long as this chat stays open/);
+        // The browser gets the bytes themselves on the card.
+        assert.deepStrictEqual(sent.map((s) => [s.event, s.data.name, s.data.source]), [['file', name, tool]]);
+        const [head, base64] = sent[0].data.url.split(',');
+        assert.strictEqual(head, `data:${sent[0].data.mimeType};base64`);
+        const bytes = Buffer.from(base64, 'base64');
+        assert.strictEqual(bytes.subarray(0, 2).toString(), 'PK', 'an Office file (a zip)');
+        assert.strictEqual(sent[0].data.size, bytes.length);
     }
-    assert.strictEqual(keptCalls.length, 0, 'no copy was made');
-    // A chat that is not incognito still keeps its copy.
+    assert.strictEqual(uploads.length, 0, 'no object');
+    // Without a stream to send it on, the model is told it could not be handed over.
+    const lost = await executeOfficeFileTool('create_spreadsheet', SHEET, { userId: 'u1', session, incognito: true });
+    assert.strictEqual(lost.success, false);
+    assert.match(lost.message, /not available/);
+    assert.strictEqual(uploads.length, 0);
+    // A chat that is not incognito keeps its file in storage, and no copy in Documents.
     const kept = await executeOfficeFileTool('create_spreadsheet', SHEET, { userId: 'u1', session, incognito: false });
-    assert.strictEqual(kept.file.documentId, 'doc-spreadsheet');
+    assert.deepStrictEqual([!!kept.file.url, kept.file.documentId], [true, undefined]);
 });

@@ -108,7 +108,7 @@ function opensInFilePanel(kept) {
  *   att: { name: string, type?: string },
  *   documentScope: { markCreated(id: unknown): void } | undefined,
  *   beside?: boolean,
- *   deps?: { sheetsAllowedFor?: Function, importWorkbook?: Function } }} p
+ *   deps?: { sheetsAllowedFor?: Function, importWorkbook?: Function, markCopy?: (documentId: string, ownerId: string) => Promise<void> } }} p
  *   `beside`: the import opens beside the chat and the upload's chip links it (false: an analysis copy only)
  * @returns {Promise<{ base: { documentId?: string }, note: string }>}  empty when nothing was imported
  */
@@ -121,7 +121,12 @@ async function importUploadedSpreadsheet({ req, send, userId, buffer, att, docum
         documentScope?.markCreated(result.documentId);
         log.info(`[DirectChat] Imported spreadsheet ${log.nameForLog(att.name)} as document ${result.documentId} (${result.tabs.length} tab(s))`);
         const note = `\n${importNote(result, att.name, beside)}`;
-        if (!beside) return { base: {}, note };
+        // The analysis copy is the chat's own working copy of the person's workbook: kept out of the Documents list.
+        if (!beside) {
+            const markCopy = deps.markCopy || ((id, owner) => require('../../../stores/documentStore').libraryFiles.markCopy(id, owner, 'conversation', { hidden: true }));
+            await markCopy(result.documentId, userId);
+            return { base: {}, note };
+        }
         // filename: the upload's own name, so the client can put the Open button on its chip right away
         send('document_open', { documentId: result.documentId, name: result.name, docType: 'spreadsheet', filename: att.name });
         return { base: { documentId: result.documentId }, note };

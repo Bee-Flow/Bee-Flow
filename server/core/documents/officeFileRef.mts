@@ -15,7 +15,8 @@
  * it was made from (`line`, the name of the line's first file). Versions are numbered over the whole
  * line, so the person's upload stays version 1 of it, and `{ name: <new name>, version: 1 }` finds it.
  */
-import { isOwnKey, type ChatFile } from './chatFiles.mts';
+import type { ChatFile } from './chatFiles.mts';
+import { isFileKeyOf } from './libraryFileSource.mts';
 
 export const OFFICE_INSPECT_TOOL_NAME = 'office_inspect';
 export const OFFICE_EDIT_TOOL_NAME = 'office_edit';
@@ -59,7 +60,7 @@ export function isOfficeCandidateName(name: unknown, type?: unknown): boolean {
 
 /** What kind of file a chat file is for these tools, or null when they cannot open it. */
 export function officeKindOf(file: ChatFile, userId: string | null | undefined): OfficeFileKind | null {
-    if (!isOwnKey(file.storageKey, userId)) return null;
+    if (!isFileKeyOf(file.storageKey, userId)) return null;
     if (file.kind === 'image') return 'image';
     if (file.kind === 'pdf' || file.format === 'pdf') return 'pdf';
     if ((file.format && OFFICE_FORMATS.has(file.format)) || endsWithAny(file.name, OFFICE_ENDINGS)) return 'office';

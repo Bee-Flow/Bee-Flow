@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { dispatchSSEEvent } from '../dispatch';
 import type { ChatMessage, KbSource, SseDispatchContext, SseDispatchIds, SseEventData } from '../../types';
@@ -62,4 +62,16 @@ describe('file — the cards of the files a turn built', () => {
         expect(c.files().map(f => f.url)).toEqual(['/f/2', '/f/3']);
         expect(c.files()[1]).toEqual({ name: 'deck.pptx', url: '/f/3', slideCount: 4 });
     });
+
+    it('a card that carries the file itself (an incognito chat) gets a blob: address in this tab, with the same bytes', async () => {
+        const made: Blob[] = [];
+        vi.stubGlobal('URL', Object.assign(Object.create(URL), { createObjectURL: (b: Blob) => { made.push(b); return 'blob:tab/1'; } }));
+        const c = conversation();
+        c.file({ kind: 'word', name: 'report.docx', url: `data:application/msword;base64,${btoa('PK-bytes')}` });
+        expect(c.files().map(f => f.url)).toEqual(['blob:tab/1']);
+        expect(made[0].type).toBe('application/msword');
+        expect(await made[0].text()).toBe('PK-bytes');
+    });
 });
+
+afterEach(() => { vi.unstubAllGlobals(); });

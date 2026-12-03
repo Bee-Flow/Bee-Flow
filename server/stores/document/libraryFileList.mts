@@ -1,0 +1,94 @@
+/**
+ * The library list's part of files (documentStore.listDocumentsPage): what a file row shows, a name search that
+ * reaches sealed names, and the type chips by family.
+ *
+ *   - A row of the list carries `copyOf` (a document made beside a file: ./libraryFiles.mts FILES_DDL), and a file row
+ *     its title in `name` and `file: { format, family, version, size }`. A title that cannot be opened here (zero-
+ *     knowledge, the person's key not loaded) gives `name: ''` and `file.locked: true`, never a failed list.
+ *   - A file kept in clear is found by the list's own name search (its title is in the name column). A sealed one has
+ *     no name there: `sealedTitleMatches` opens the names of the reader's newest DOCUMENTS_FILE_SEARCH_WINDOW files
+ *     and answers the ids whose name holds the phrase (case-insensitive).
+ *   - `familyClause` is the SQL of one chip: files of that family and the Bee Flow kinds that download as it.
+ */
+import { createRequire } from 'node:module';
+import { DOC_TYPES_OF_FAMILY, FILE_FAMILIES, familyOfFormat, formatsOfFamily, type FileFamily } from './libraryFileFormats.mts';
+import { libraryFileLimits } from './libraryFileLimits.mts';
+import type { LibraryFileDeps, Row } from './libraryFiles.mts';
+
+const nodeRequire = createRequire(import.meta.url);
+const documentCrypto = (): { openRow(row: Row): Promise<Row> } => nodeRequire('../lib/documentCrypto.js') as { openRow(row: Row): Promise<Row> };
+
+export interface ListedRow { id: string; docType: string; name: string; [key: string]: unknown }
+
+/** A sealed title opened, or null when this request cannot open it. */
+async function openTitle(row: Row): Promise<string | null> {
+    try {
+        const opened = await documentCrypto().openRow({ id: row.id, title: row.title });
+        return typeof opened.title === 'string' ? opened.title : null;
+    } catch {
+        return null;
+    }
+}
+
+export const isFamily = (value: unknown): value is FileFamily => typeof value === 'string' && (FILE_FAMILIES as readonly string[]).includes(value);
+
+/** The SQL of a family chip over alias `d`, its values bound with `bind`. */
+export function familyClause(family: FileFamily, bind: (value: unknown) => string): string {
+    const types = DOC_TYPES_OF_FAMILY[family];
+    const files = `(d.doc_type = 'file' AND d.id IN (SELECT document_id FROM studio_document_files WHERE format = ANY(${bind(formatsOfFamily(family))}::text[])))`;
+    return types.length ? `(d.doc_type = ANY(${bind([...types])}::text[]) OR ${files})` : files;
+}
+
+export function makeFileList(deps: LibraryFileDeps) {
+    /** The file facts and copy marks of a page of list rows, read in two queries. */
+    async function decorateList<T extends ListedRow>(rows: T[]): Promise<T[]> {
+        const ids = rows.filter((r) => r.docType !== 'notebook').map((r) => r.id);
+        if (!ids.length) return rows;
+        const marks = await deps.rawGetAll('SELECT id, copy_of FROM studio_documents WHERE id = ANY($1::text[]) AND copy_of IS NOT NULL', [ids]);
+        const copyOf = new Map(marks.map((m) => [String(m.id), String(m.copy_of)]));
+        const fileIds = rows.filter((r) => r.docType === 'file').map((r) => r.id);
+        const files = fileIds.length ? await deps.rawGetAll(`SELECT f.id, f.document_id, f.title, f.format, f.current_version,
+                (SELECT v.size FROM studio_document_file_versions v WHERE v.document_id = f.document_id AND v.version = f.current_version) AS size
+            FROM studio_document_files f WHERE f.document_id = ANY($1::text[])`, [fileIds]) : [];
+        const byDoc = new Map(files.map((f) => [String(f.document_id), f]));
+        const out: T[] = [];
+        for (const row of rows) {
+            const file = byDoc.get(row.id);
+            const copy = copyOf.has(row.id) ? { copyOf: copyOf.get(row.id) } : {};
+            if (!file) { out.push({ ...row, ...copy }); continue; }
+            const title = await openTitle(file);
+            const format = String(file.format);
+            const facts = { format, family: familyOfFormat(format), version: Number(file.current_version) || 1, size: Number(file.size) || 0, ...(title === null ? { locked: true } : {}) };
+            out.push({ ...row, ...copy, name: title ?? '', file: facts });
+        }
+        return out;
+    }
+
+    /**
+     * The ids of the reader's sealed files whose name holds `phrase`: the newest DOCUMENTS_FILE_SEARCH_WINDOW of them
+     * the reader may read (archived ones in the archive view only), each name opened on its own.
+     */
+    async function sealedTitleMatches(userId: string, phrase: string, { archived = false }: { archived?: boolean } = {}): Promise<string[]> {
+        const wanted = phrase.trim().toLowerCase();
+        if (!wanted) return [];
+        const { searchWindow } = libraryFileLimits();
+        const limit = searchWindow > 0 ? `LIMIT ${Math.floor(searchWindow)}` : '';
+        // $1 is not used by the read rule; typed so the statement keeps the rule's parameter numbers.
+        const rows = await deps.rawGetAll(`SELECT f.id, f.document_id, f.title FROM studio_document_files f JOIN studio_documents d ON d.id = f.document_id
+            WHERE $1::text IS NULL AND ${deps.accessSql('d')} AND d.archived = $3 AND d.doc_type = 'file' AND left(f.title, 1) = '{'
+            ORDER BY d.updated_at DESC ${limit}`, [null, userId, archived]);
+        const ids: string[] = [];
+        for (const row of rows) {
+            const title = await openTitle(row);
+            if (title && title.toLowerCase().includes(wanted)) ids.push(String(row.document_id));
+        }
+        return ids;
+    }
+
+    /** Mark the owner's document as made beside a file (FILES_DDL `copy_of`); `hidden` keeps it out of the list. */
+    async function markCopy(documentId: string, ownerId: string, copyOf: string, { hidden = false }: { hidden?: boolean } = {}): Promise<void> {
+        await deps.rawGetAll('UPDATE studio_documents SET copy_of = $3, hidden_from_list = $4 WHERE id = $1 AND user_id = $2 RETURNING id', [documentId, ownerId, copyOf, hidden]);
+    }
+
+    return { decorateList, sealedTitleMatches, markCopy };
+}

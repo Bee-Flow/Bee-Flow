@@ -14,7 +14,8 @@ const name = worded(NAME_TEXT).trim().min(1, NAME_TEXT).max(200, NAME_TEXT);
 
 // Read from the store when a request arrives, not at load: the list is the
 // store's, and loading this file must not load the store.
-const docTypes = () => require('../../stores/documentStore').DOC_TYPES || [];
+// A file is added by uploading it (routes/studioDocuments/libraryFiles.mts), never made empty.
+const docTypes = () => (require('../../stores/documentStore').DOC_TYPES || []).filter((/** @type {string} */ t) => t !== 'file');
 const DOC_TYPE_TEXT = 'docType is a document type, like document, letter, report or presentation.';
 
 /** POST /:id/documents — a new document, owned by the caller, filed in the project. */

@@ -15,6 +15,7 @@
 import type { ChatFile } from '../core/documents/chatFiles.mts';
 import { officeFilesOf, resolveOfficeFile, type ResolvedOfficeFile } from '../core/documents/officeFileRef.mts';
 import { CONTENT_TYPES, filesOfTurn, type OfficeTurnFiles } from '../core/documents/officeFileVersions.mts';
+import { fileUrlOf } from '../core/documents/libraryFileSource.mts';
 
 export const SHOW_FILE_TOOL_NAME = 'show_file';
 
@@ -57,7 +58,7 @@ function formatOf(file: ResolvedOfficeFile): string {
 export function showCard(file: ResolvedOfficeFile, storage: ShowFileStorage): Record<string, unknown> {
     const format = formatOf(file);
     return {
-        kind: CARD_KIND[format] || 'file', name: file.name, url: storage.buildProxyUrl(file.storageKey),
+        kind: CARD_KIND[format] || 'file', name: file.name, url: fileUrlOf(file.storageKey, storage),
         mimeType: CONTENT_TYPES[format] || 'application/octet-stream', source: SHOW_FILE_TOOL_NAME,
         officeOf: {
             name: file.name, version: file.version, storageKey: file.storageKey, ...(format ? { format } : {}),

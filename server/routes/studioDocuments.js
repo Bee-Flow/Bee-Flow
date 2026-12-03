@@ -5,7 +5,7 @@
  *   GET    /house-style       the organisation's letterhead (any signed-in user)
  *   PUT    /house-style       change it (org_admin)
  *   GET    /templates        list + each document's placeholders (the pickers)
- *   GET    /                 list (no slots — see documentStore.mapListRow)
+ *   GET    /                 list (no slots — see documentStore.mapListRow); files=1 adds library files, family=… a chip
  *   POST   /                 create
  *   GET    /:id              one document, slots included
  *   PATCH  /:id              patch name/type/description/body/css
@@ -136,6 +136,7 @@ const ListQuery = queryOf({
     archived: choice(['0', '1'], 'archived is 1 for your archived documents.').optional(), mine: choice(['1'], 'mine is 1 for your own documents only.').optional(),
     place: choice(['mine', 'shared', 'projects'], 'place is mine (your own), shared (shared with you by somebody else) or projects (filed in a project).').optional(),
     notebooks: choice(['0'], 'notebooks is 0 to leave notebooks out.').optional(),
+    files: choice(['1'], 'files is 1 to list library files too.').optional(), family: choice(['word', 'excel', 'powerpoint', 'pdf', 'picture'], 'family is word, excel, powerpoint, pdf or picture.').optional(),
 }, 'The document list');
 const TemplatesQuery = queryOf({ ...listFilters, limit: pageOf('At most 200 are listed.').limit }, 'The template list');
 const StartersQuery = queryOf({ locale: docText('locale is a language code, like en or nl.', 20).optional() }, 'The starters');
@@ -390,11 +391,11 @@ router.get('/', requireAuth, validate({ query: ListQuery }), async (req, res) =>
     try {
         const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), 200);
         const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
-        const { archived, notebooks: withNotebooks, ...filters } = req.query;
+        const { archived, notebooks: withNotebooks, files: withFiles, ...filters } = req.query; // files=1: library files (document/libraryFiles.mts) too
         // A notebook is a document type, listed for whoever may open notebooks.
         const notebooks = await notebookLibraryRouter.notebooksVisible(req);
         const spreadsheets = await sheetRouter.sheetsVisible(req);
-        const { documents, total } = await documentStore.listDocumentsPage(req.session.user.id, { ...filters, archived: archived === '1', limit, offset, includeNotebooks: notebooks && withNotebooks !== '0' });
+        const { documents, total } = await documentStore.listDocumentsPage(req.session.user.id, { ...filters, archived: archived === '1', limit, offset, includeNotebooks: notebooks && withNotebooks !== '0', includeFiles: withFiles === '1' });
         // Owner and last editor are shown by name; the reader's organisation only.
         const people = await describePeople(documents.flatMap(d => [d.userId, d.updatedBy]), await readerOrgId(req.session));
         res.json({ documents, total, people, notebooks, spreadsheets, categories: await documentStore.listCategories(req.session.user.id, { archived: archived === '1', notebooks }) });
@@ -795,6 +796,7 @@ router.get('/:id/pdf', requireAuth, validate({ query: VersionQuery }), async (re
         res.set('Content-Type', out.contentType);
         res.set('Content-Disposition', `attachment; filename="${pdfFilename(doc.name)}"`);
         if (out.degraded) res.set('X-Document-Degraded', '1');
+        // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write -- a rendered PDF buffer sent as an attachment with its own Content-Type, not HTML built from the request
         res.send(out.buffer);
     } catch (err) {
         if (err && err.errorClass) {
@@ -812,9 +814,8 @@ router.get('/:id/pdf', requireAuth, validate({ query: VersionQuery }), async (re
 router.use('/:id/versions', require('./studioDocuments/versions'));
 router.use('/', require('./studioDocuments/presence'));
 router.use('/', require('./studioDocuments/stream'));
-router.use('/', require('./studioDocuments/templateValues.mts').templateValuesRouter, require('./studioDocuments/templateFile.mts').templateFileRouter, require('./studioDocuments/wordFile.mts').wordFileRouter, require('./studioDocuments/chatFile.mts').makeChatFileRouter({ renderPresentation: renderPptx }), require('./studioDocuments/valueRequests.mts').valueRequestsRouter, require('./studioDocuments/fieldNotes.mts').fieldNotesRouter, require('./studioDocuments/libraryItems.mts').libraryItemsRouter);
-router.use('/', notebookLibraryRouter);
-router.use('/', sheetRouter);
+router.use('/', require('./studioDocuments/templateValues.mts').templateValuesRouter, require('./studioDocuments/templateFile.mts').templateFileRouter, require('./studioDocuments/wordFile.mts').wordFileRouter, require('./studioDocuments/chatFile.mts').makeChatFileRouter({ renderPresentation: renderPptx }), require('./studioDocuments/valueRequests.mts').valueRequestsRouter, require('./studioDocuments/fieldNotes.mts').fieldNotesRouter, require('./studioDocuments/libraryItems.mts').libraryItemsRouter, require('./studioDocuments/libraryFiles.mts').libraryFilesRouter);
+router.use('/', notebookLibraryRouter, sheetRouter);
 
 module.exports = router;
 

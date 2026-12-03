@@ -33,7 +33,8 @@ before(async () => {
 after(async () => { restore(); await close(); });
 
 test('every document type can be shared to one user, groups, or the organisation', async () => {
-    for (const docType of documents.DOC_TYPES.filter((type) => type !== 'spreadsheet')) {
+    // A file is added by upload, not created; its sharing is in document/libraryFiles.versions.pg.test.js.
+    for (const docType of documents.DOC_TYPES.filter((type) => type !== 'spreadsheet' && type !== 'file')) {
         const doc = await make({ docType });
         assert.equal(await documents.getDocument(doc.id, 'bob'), null);
         await sharing.setSharing('document', doc.id, 'alice', { audience: 'restricted', sharedUserIds: ['bob'] });

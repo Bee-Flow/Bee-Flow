@@ -1,12 +1,14 @@
 /**
  * The library's own acts on a document. Mounted by routes/studioDocuments.js.
  *
- *   POST   /import-file           multipart `file` (.docx or .pdf), name?, folderId? → { document, picturesLeftOut }
+ *   POST   /import-file           multipart `file` (.docx or .pdf), name?, folderId? → { document, picturesLeftOut: false }:
+ *                                 the file is kept as the file it is (a library file, usecases/files/libraryFileActs.mts);
+ *                                 turning it into a page is its own act (POST /:id/file/convert)
  *   PATCH  /folders/:folderId     { name } → { folder }
  *   DELETE /:id/permanently       delete an ARCHIVED document for good → { success };
  *                                 a live one is a 409 document_not_archived
  *
- * ACCESS. All three are the person's own: an import is their private page, a
+ * ACCESS. All three are the person's own: an import is their private file, a
  * folder is its owner's, and deleting for good is the document's owner's; for
  * anybody else the document or folder is a 404.
  *
@@ -16,7 +18,8 @@
 import { createRequire } from 'node:module';
 import type { Request, RequestHandler, Response, Router } from 'express';
 import { deleteDocumentForGood } from '../../usecases/documentDelete.mts';
-import { DOCX_MIME, importAsPage, PDF_MIME, UnreadableFileError } from '../../usecases/documentImport.mts';
+import { DOCX_MIME, PDF_MIME, UnreadableFileError } from '../../usecases/documentImport.mts';
+import { addUploadedFile } from '../../usecases/files/libraryFileActs.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const express = nodeRequire('express') as typeof import('express');
@@ -42,7 +45,7 @@ interface Deps {
     requireAuth?: RequestHandler;
     limiter?: RequestHandler;
     deleteForGood?: typeof deleteDocumentForGood;
-    importFile?: typeof importAsPage;
+    importFile?: (input: { userId: string; folderId?: string; name?: string; file: { buffer: Buffer; mimetype: string; originalname: string } }) => Promise<unknown>;
     renameFolder?: (userId: string, folderId: string, name: string) => Promise<unknown>;
 }
 
@@ -66,9 +69,10 @@ export function makeLibraryItemsRouter(deps: Deps = {}): Router {
         const file = req.file!;
         if (!(await scanBuffer(file.buffer)).clean) throw new HttpError(422, 'document_import_unsafe', 'This file did not pass the virus check.');
         const { folderId, name } = req.body as { folderId?: string; name?: string };
-        let made;
-        try { made = await (deps.importFile || importAsPage)({ userId: userIdOf(req), folderId, name, file }); } catch (e) { throw refusalOf(e); }
-        res.status(201).json({ document: made.document, picturesLeftOut: made.picturesLeftOut });
+        const keep = deps.importFile || ((input) => addUploadedFile({ ...input, kind: 'import' }));
+        let document;
+        try { document = await keep({ userId: userIdOf(req), folderId, name, file }); } catch (e) { throw refusalOf(e); }
+        res.status(201).json({ document, picturesLeftOut: false });
     });
 
     router.patch('/folders/:folderId', requireAuth, validate({ body: FolderBody }), async (req: Request<{ folderId: string }>, res: Response) => {

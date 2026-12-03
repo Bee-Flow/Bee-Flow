@@ -23,11 +23,12 @@
  * alongside so the model tells the user. Without a named destination the file
  * is a download at once: the model never asks first.
  *
- * In a chat the file is also kept in the person's Documents (a Word file as a
- * page, a workbook as a spreadsheet: core/documents/officeFileLibrary.mts), so
- * its card has Open beside Download; an incognito chat keeps nothing there.
- * The card's Download serves the file as built until that copy changes
- * (routes/studioDocuments/chatFile.mts).
+ * The file is a file of the chat: its card opens it in the panel beside the
+ * chat and office_edit changes it in place. No page or sheet copy is made in
+ * Documents beside it; the person keeps the file itself in Documents with
+ * "Save to Documents" (routes/studioDocuments/libraryFiles.mts). An incognito
+ * chat keeps nothing: no object in storage; the bytes go to the browser on the
+ * card (core/conversation/incognitoFile.mts).
  */
 
 const crypto = require('crypto');
@@ -37,13 +38,13 @@ const { destinationPath, uploadToOneDrive } = require('./officeDestination');
 const FILE_TOOLS = {
     create_word_document: {
         ext: 'docx', kind: 'word', noun: 'Word document', ncTool: 'nextcloud_create_document',
-        // What the model is told about the Documents copy.
-        copyNote: (id) => `It is a file of this chat: change it with office_edit on its name (a new version of the same file). Its copy in Documents (documentId ${id}) is for reading.`,
+        // What the model is told about changing it later in the chat.
+        changeNote: 'It is a file of this chat: change it with office_edit on its name (a new version of the same file).',
         build: (args, ctx) => require('./wordDocumentTools').buildWordDocument(args, ctx),
     },
     create_spreadsheet: {
         ext: 'xlsx', kind: 'spreadsheet', noun: 'Excel workbook', ncTool: 'nextcloud_create_spreadsheet',
-        copyNote: (id) => `It is a file of this chat: change it with office_edit on its name (formatting, a new tab, a column: a new version of the same workbook). Its copy in Documents (documentId ${id}) is for reading.`,
+        changeNote: 'It is a file of this chat: change it with office_edit on its name (formatting, a new tab, a column: a new version of the same workbook).',
         build: (args) => require('./spreadsheetTools').buildSpreadsheetFile(args),
     },
 };
@@ -133,6 +134,7 @@ async function resolveDestinations(toolName, args, ctx, fileName) {
  * @param {string} toolName  create_word_document | create_spreadsheet
  * @param {Record<string, unknown>} args      tool arguments
  * @param {{ userId?: string, orgId?: string|null, session?: object, provider?: string, incognito?: boolean,
+ *   send?: (event: string, data: Record<string, unknown>) => void,
  *   nextcloudPath?: string, nextcloudError?: string, oneDrivePath?: string }} [ctx]
  */
 async function buildAndDeliver(toolName, args = {}, ctx = {}) {
@@ -147,15 +149,9 @@ async function buildAndDeliver(toolName, args = {}, ctx = {}) {
     const note = built.note || '';
     // What the file really contains, counted from it: the model repeats this instead of guessing.
     const contents = built.summary ? ` What the file contains: ${built.summary}.` : '';
-    // In a chat (a session), the file is also kept in Documents, so its card has Open: a preview without a download.
-    // An incognito chat stores nothing of itself: no copy, and the card has Download only.
-    const kept = ctx.session && ctx.incognito !== true ? await require('../core/documents/officeFileLibrary.mts').keepOfficeFileInLibrary({
-        kind: spec.kind, userId, session: ctx.session, buffer: built.buffer, filename: built.filename, contentType: built.contentType, title: built.title,
-    }) : null;
-    const library = kept ? { documentId: kept.documentId, documentUrl: kept.url } : {};
-    // What the model changes when the person asks for a change later in the chat.
-    const keptNote = kept ? ` ${spec.copyNote(kept.documentId)}` : '';
-    const fileCard = (fields) => ({ kind: spec.kind, mimeType: built.contentType, size: built.buffer.length, source: toolName, ...library, ...fields });
+    // In a chat (a session) the model is told how a later change is made; an incognito chat keeps no versions.
+    const keptNote = ctx.session && ctx.incognito !== true ? ` ${spec.changeNote}` : '';
+    const fileCard = (fields) => ({ kind: spec.kind, mimeType: built.contentType, size: built.buffer.length, source: toolName, ...fields });
 
     const failures = [];
     if (ctx.nextcloudError) failures.push(`Nextcloud (${ctx.nextcloudError})`);
@@ -165,7 +161,7 @@ async function buildAndDeliver(toolName, args = {}, ctx = {}) {
         if (!up.error) {
             const name = path.split('/').pop();
             return {
-                ...up, filename: name, ...extra, ...library,
+                ...up, filename: name, ...extra,
                 file: fileCard({ name, path, webUrl: up.webUrl }),
                 message: up.webUrl
                     ? `Saved ${path}${note}.${contents} Tell the user: [Open in Nextcloud Office](${up.webUrl}).${keptNote}`
@@ -178,13 +174,16 @@ async function buildAndDeliver(toolName, args = {}, ctx = {}) {
         const up = await uploadToOneDrive(built, ctx, ctx.oneDrivePath);
         if (!up.error) {
             return {
-                ...up, filename: up.name, onedrive: true, ...extra, ...library,
+                ...up, filename: up.name, onedrive: true, ...extra,
                 file: fileCard({ name: up.name, path: up.path, webUrl: up.webUrl }),
                 message: `Saved ${up.path} to OneDrive${note}.${contents}` + (up.webUrl ? ` Tell the user: [Open in OneDrive](${up.webUrl}).` : '') + keptNote,
             };
         }
         failures.push(`OneDrive (${up.error})`);
     }
+
+    // Incognito: no object in storage either; the bytes go to the browser on the card (core/conversation/incognitoFile.mts).
+    if (ctx.incognito === true) return deliverIncognito({ toolName, spec, built, ctx, failures, more: `${note ? ` It was built${note}.` : ''}${contents}` });
 
     const storageStore = require('../stores/storageStore');
     if (typeof storageStore.isAvailable === 'function' && !storageStore.isAvailable()) {
@@ -205,13 +204,32 @@ async function buildAndDeliver(toolName, args = {}, ctx = {}) {
         filename: built.filename,
         size: built.buffer.length,
         ...extra,
-        ...library,
         ...(ncFailure ? { nextcloud: { error: ncFailure.slice('Nextcloud ('.length, -1) } } : {}),
         // The card the chat shows under the reply, whatever the model writes.
         file: fileCard({ name: built.filename, url: downloadUrl }),
         message: `${spec.noun} "${built.title || built.filename}" built${note}.${contents}`
             + (failures.length ? ` It could NOT be saved to ${failures.join(' or ')} — tell the user.` : '')
             + ` A chat shows it as a card with Open and Download, so write no link there; elsewhere the download link is [${built.filename}](${downloadUrl}).${keptNote}`,
+    };
+}
+
+/**
+ * A file built in an incognito chat that no named destination took: sent to the browser with its bytes, stored
+ * nowhere. The result carries no card or address, so nothing of it is recorded for the chat.
+ * @param {{ toolName: string, spec: { noun: string, kind: string },
+ *   built: { buffer: Buffer, contentType: string, filename: string, title?: string, extra?: Record<string, unknown> },
+ *   ctx: { send?: (event: string, data: Record<string, unknown>) => void }, failures: string[], more: string }} p
+ */
+function deliverIncognito({ toolName, spec, built, ctx, failures, more }) {
+    const { sendIncognitoFile, incognitoFileMessage } = require('../core/conversation/incognitoFile.mts');
+    const sent = sendIncognitoFile(ctx.send, { kind: spec.kind, name: built.filename, source: toolName }, built.buffer, built.contentType);
+    return {
+        success: sent,
+        filename: built.filename,
+        size: built.buffer.length,
+        ...(built.extra || {}),
+        message: incognitoFileMessage(spec.noun, built.title || built.filename, sent) + more
+            + (failures.length ? ` It could NOT be saved to ${failures.join(' or ')}: tell the user.` : ''),
     };
 }
 

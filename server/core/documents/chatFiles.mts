@@ -19,13 +19,16 @@
  * is honoured only when it came from the stored conversation (a persisted
  * sidecar) or sits under the asking person's own users/<id>/ prefix, the same
  * rule the hydrator signs image URLs by. A key sent in a request body for
- * someone else's file is never read.
+ * someone else's file is never read. A file of the Documents library is named
+ * by its own key and read through its document's read rule
+ * (./libraryFileSource.mts), so a card of it only opens for a reader of it.
  */
 
 import { createRequire } from 'node:module';
 import { bodyOf, countPageMarks } from './pageMarks.mts';
 import { versionFacts, type OfficeOfLike } from './chatFileVersionFacts.mts';
 import type { PdfQuality } from './pdfQuality.mts';
+import { isFileKeyOf } from './libraryFileSource.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { isPersistedSidecar } = nodeRequire('../conversation/historyMerge') as { isPersistedSidecar: (att: unknown) => boolean };
@@ -191,7 +194,7 @@ function textFileOf(att: SidecarLike, name: string, kind: ChatFileKind, persiste
     const file: ChatFile = { name, kind, state: 'unavailable' };
     if (mayReadKey(att.extractionKey, userId, persisted)) file.extractionKey = att.extractionKey;
     if (typeof att.extractedText === 'string' && att.extractedText) file.text = att.extractedText;
-    if (isOwnKey(att.storageKey, userId)) {
+    if (isFileKeyOf(att.storageKey, userId)) {
         file.storageKey = att.storageKey;
         if (typeof att.format === 'string' && att.format) file.format = att.format;
         if (typeof att.packageHash === 'string' && att.packageHash) file.packageHash = att.packageHash;
@@ -247,7 +250,7 @@ function addCardVersions(msg: MessageLike | null | undefined, files: ChatFile[],
  */
 export function versionFileOf(officeOf: OfficeOfLike | null | undefined, earlier: ChatFile[], userId: string | null | undefined): ChatFile | null {
     if (!officeOf || typeof officeOf !== 'object' || typeof officeOf.name !== 'string' || !officeOf.name) return null;
-    if (!isOwnKey(officeOf.storageKey, userId) || typeof officeOf.version !== 'number' || officeOf.version < 1) return null;
+    if (!isFileKeyOf(officeOf.storageKey, userId) || typeof officeOf.version !== 'number' || officeOf.version < 1) return null;
     const before = findFile(earlier, officeOf.name);
     const base: ChatFile = before ? { ...before } : { name: officeOf.name, kind: kindOf(null, officeOf.name), state: 'unavailable' };
     const file: ChatFile = { ...base, name: officeOf.name, storageKey: officeOf.storageKey, version: officeOf.version };

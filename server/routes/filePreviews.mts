@@ -29,8 +29,9 @@
  *            (usecases/files/restoreFileVersion.mts)
  *
  * Who sees what: only a key under the caller's own users/<id>/ prefix, the rule of the storage proxy
- * and of a chat file card's Download (routes/studioDocuments/chatFile.mts ownStorageKey). Any other
- * key, a missing file and a file of another person all answer 404 alike. The renderer is the seam
+ * and of a chat file card's Download (routes/studioDocuments/chatFile.mts ownStorageKey), or a version
+ * of a library file the caller may read (its document's read rule; core/documents/libraryFileSource.mts).
+ * Any other key, a missing file and a file of another person all answer 404 alike. The renderer is the seam
  * of core/documents/preview/previewSource.mts.
  */
 import { createRequire } from 'node:module';
@@ -44,6 +45,7 @@ import {
 import { paragraphRefsOf, wordParagraphsOf } from '../core/documents/preview/wordParagraphs.mts';
 import { restoreFileVersion, type RestoreDeps } from '../usecases/files/restoreFileVersion.mts';
 import { ownStorageKey } from './studioDocuments/chatFile.mts';
+import { isLibraryFileKey, previewSourceOf } from '../core/documents/libraryFileSource.mts';
 import { makeFilePreviewDraftsRouter, type FilePreviewDraftDeps } from './filePreviewDrafts.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -101,8 +103,15 @@ const RestoreBody = bodyOf({
 
 const notFound = (): Error => new HttpError(404, 'file_not_found', 'File not found');
 
+/** A key of the caller's own files, or of a library file (its document's read rule decides when it is read); '' for anything else. */
+function fileKeyOf(raw: unknown, userId: string): string {
+    const own = ownStorageKey(raw, userId);
+    if (own) return own;
+    return typeof raw === 'string' && isLibraryFileKey(raw) ? raw : '';
+}
+
 /** The direct-chat conversation store, read and written with this request's encryption key. */
-function realConversations(req: Request): Pick<RestoreDeps, 'readMessages' | 'appendRow'> {
+export function realConversations(req: Request): Pick<RestoreDeps, 'readMessages' | 'appendRow'> {
     const agentStore = nodeRequire('../stores/agentStore.js') as {
         getDirectConversation: (id: string, userId: string, o: Record<string, unknown>) => Promise<{ messages?: unknown[] } | null>;
         placeDirectConversationTurn: (id: string, turn: Record<string, unknown>, userId: string, meta: null, o: Record<string, unknown>) => Promise<boolean>;
@@ -168,7 +177,9 @@ function sendNotReady(res: Response, made: Exclude<RenderResult, { status: 'read
 }
 
 async function sendPdf(res: Response, key: string, userId: string, format: string, deps: FilePreviewDeps): Promise<void> {
-    const input = { bytes: await bytesOf(key, userId, deps), format, ownerPrefix: `users/${userId}/` };
+    // A sealed library file is cached under its keyed id, its picture encrypted (core/documents/libraryFileSource.mts).
+    const source = await previewSourceOf(key, userId, () => bytesOf(key, userId, deps), notFound);
+    const input = { ...source, format, ownerPrefix: `users/${userId}/` };
     const made = await pdfPreviewWithin(input, deps.renderer, { waitMs: deps.pdfWaitMs ?? PDF_FIRST_WAIT_MS });
     if (made.status !== 'ready') return sendNotReady(res, made);
     res.setHeader('Content-Type', 'application/pdf');
@@ -207,7 +218,7 @@ export function makeFilePreviewsRouter(over: Partial<FilePreviewDeps> = {}): Rou
     router.get('/', deps.requireAuth, validate({ query: PreviewQuery }), async (req: Request, res: Response) => {
         const userId = String((req.session as unknown as Session).user.id);
         const query = req.query as unknown as PreviewQueryShape;
-        const key = ownStorageKey(query.file, userId);
+        const key = fileKeyOf(query.file, userId);
         if (!key) throw notFound();
         const format = previewFormatOf(key);
         if (query.part === 'map') {
@@ -224,7 +235,7 @@ export function makeFilePreviewsRouter(over: Partial<FilePreviewDeps> = {}): Rou
     router.post('/restore', deps.requireAuth, validate({ body: RestoreBody }), async (req: Request, res: Response) => {
         const userId = String((req.session as unknown as Session).user.id);
         const body = req.body as { file: string; conversationId: string };
-        const key = ownStorageKey(body.file, userId);
+        const key = fileKeyOf(body.file, userId);
         if (!key) throw notFound();
         const { card, row } = await restoreFileVersion({ key, conversationId: body.conversationId, userId }, { ...deps.conversations(req), storage: deps.storage, limits: deps.limits });
         res.json({ card, message: row });

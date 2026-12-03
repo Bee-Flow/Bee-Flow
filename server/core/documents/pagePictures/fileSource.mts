@@ -16,7 +16,8 @@
 import { createRequire } from 'node:module';
 import type { ChatFile } from '../chatFiles.mts';
 import { isOfficeCandidateName, officeFilesOf, resolveOfficeFile, type ResolvedOfficeFile } from '../officeFileRef.mts';
-import { filesOfTurn, readOwnFile, type OfficeStorage, type OfficeTurnFiles } from '../officeFileVersions.mts';
+import { filesOfTurn, OfficeFileUnavailable, readOwnFile, type OfficeStorage, type OfficeTurnFiles } from '../officeFileVersions.mts';
+import { previewSourceOf } from '../libraryFileSource.mts';
 import { defaultOfficeRenderer, pdfPreviewWithin, previewFormatOf, type OfficeRenderer } from '../preview/previewSource.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -75,13 +76,15 @@ const NOT_READY = 'The pages of this file were not drawn in time. Use office_ins
  * the PDF once it is done (the polling is the preview source's pdfPreviewWithin).
  */
 export async function pdfBytesOf(file: ResolvedOfficeFile, userId: string, deps: PictureFileDeps, maxBytes: number, wait: RenderWait = realWait(30_000)): Promise<{ bytes: Buffer } | { error: string }> {
-    const bytes = await readOwnFile(file.storageKey, userId, deps.storage, maxBytes);
+    // A sealed library file is drawn under its keyed id and its picture kept encrypted (../libraryFileSource.mts).
+    const source = await previewSourceOf(file.storageKey, userId, () => readOwnFile(file.storageKey, userId, deps.storage, maxBytes), (sentence) => new OfficeFileUnavailable(sentence));
+    const { bytes } = source;
     if (file.kind === 'pdf') return { bytes };
     const format = file.format ?? previewFormatOf(file.name);
     if (!format) return { error: NO_OFFICE_RENDERER };
     // A wait without a usable length asks once (a NaN would never run out).
     const waitMs = Number.isFinite(wait.maxMs) && wait.maxMs > 0 ? wait.maxMs : 0;
-    const r = await pdfPreviewWithin({ bytes, format, ownerPrefix: `users/${userId}/` }, deps.renderer, { waitMs, sleep: wait.sleep, now: wait.now });
+    const r = await pdfPreviewWithin({ ...source, format, ownerPrefix: `users/${userId}/` }, deps.renderer, { waitMs, sleep: wait.sleep, now: wait.now });
     if (r.status === 'ready') return { bytes: r.pdf };
     if (r.status === 'unavailable') return { error: NO_OFFICE_RENDERER };
     if (r.status === 'failed' || r.status === 'unsupported') return { error: NOT_DRAWABLE };

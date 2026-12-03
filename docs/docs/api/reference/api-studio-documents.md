@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/studio-documents`
 
-76 routes, 46 with a request schema. Back to the [endpoint reference](../reference.md).
+83 routes, 52 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -34,6 +34,8 @@ toc_max_heading_level: 2
 | `mine` | one of `"1"` |  |  |
 | `place` | one of `"mine"`, `"shared"`, `"projects"` |  |  |
 | `notebooks` | one of `"0"` |  |  |
+| `files` | one of `"1"` |  |  |
+| `family` | one of `"word"`, `"excel"`, `"powerpoint"`, `"pdf"`, `"picture"` |  |  |
 
 ### `POST /api/studio-documents`
 
@@ -129,6 +131,52 @@ No request schema.
 **Access:** Signed-in user
 
 No request schema.
+
+### `GET /api/studio-documents/:id/file`
+
+**Access:** Signed-in user
+
+No request schema.
+
+### `POST /api/studio-documents/:id/file/chat`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `conversationId` | string |  | min length 1; max length 200 |
+
+### `POST /api/studio-documents/:id/file/convert`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `version` | integer |  | min 1; max 1000000 |
+
+### `GET /api/studio-documents/:id/file/download`
+
+**Access:** Signed-in user
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `version` | integer |  | min 1; max 1000000 |
+
+### `POST /api/studio-documents/:id/file/restore`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `version` | integer | yes | min 1; max 1000000 |
 
 ### `POST /api/studio-documents/:id/insert-section`
 
@@ -495,6 +543,32 @@ No request schema.
 |-------|------|:--------:|-------|
 | `expectedVersion` | string |  | max length 200 |
 | `expectedVersionId` | string |  | max length 200 |
+
+## `files`
+
+### `POST /api/studio-documents/files`
+
+**Access:** Signed-in user · middleware `uploadGuardMiddleware`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `name` | string |  | max length 400 |
+| `folderId` | string |  | min length 1; max length 200 |
+
+### `POST /api/studio-documents/files/from-chat`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `conversationId` | string | yes | min length 1; max length 200 |
+| `name` | string | yes | min length 1; max length 400 |
+| `projectId` | string |  | min length 1; max length 200 |
+| `folderId` | string |  | min length 1; max length 200 |
 
 ## `folders`
 

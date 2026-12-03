@@ -29,6 +29,8 @@ export interface TurnVersion {
     /** The card's address, so an undo can take that card back. */
     url: string;
     edits: number;
+    /** A version of a library file: its document and the number the library gave it (core/documents/fileVersionWriter.mts). */
+    library?: { documentId: string; version: number };
 }
 
 const records = new WeakMap<OfficeTurnFiles, Map<string, TurnVersion>>();
@@ -52,11 +54,13 @@ const SUMMARY_CHARS = 200;
 /** Record this edit in the turn's version of its line; the merged record. */
 export function keepTurnVersion(
     turn: OfficeTurnFiles | null | undefined,
-    input: { line: string; name: string; version: number; derivedFrom: { name: string; version: number }; changed: readonly string[]; summary: string; url: string },
+    input: { line: string; name: string; version: number; derivedFrom: { name: string; version: number }; changed: readonly string[]; summary: string; url: string; library?: { documentId: string; version: number } },
 ): TurnVersion {
     const before = turnVersionOf(turn, input.line);
+    // The library numbers its own versions: its answer stands (another writer may have added one in between).
+    const version = input.library ? input.library.version : before?.version ?? input.version;
     const merged: TurnVersion = {
-        line: input.line, name: input.name, version: before?.version ?? input.version, derivedFrom: before?.derivedFrom ?? input.derivedFrom,
+        line: input.line, name: input.name, version, derivedFrom: before?.derivedFrom ?? input.derivedFrom, ...(input.library ? { library: input.library } : {}),
         changed: [...new Set([...(before?.changed ?? []), ...input.changed])],
         summaries: [...(before?.summaries ?? []), ...(input.summary ? [input.summary] : [])],
         url: input.url, edits: (before?.edits ?? 0) + 1,

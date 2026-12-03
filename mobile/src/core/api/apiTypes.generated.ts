@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2072 operations. */
+/** 2079 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -5666,6 +5666,8 @@ export interface ApiOperations {
         archived?: '0' | '1';
         category?: string;
         docType?: string;
+        family?: 'word' | 'excel' | 'powerpoint' | 'pdf' | 'picture';
+        files?: '1';
         folderId?: string;
         kind?: 'document' | 'template' | 'section';
         limit?: number;
@@ -5678,6 +5680,16 @@ export interface ApiOperations {
         visibility?: 'private' | 'team' | 'restricted' | 'organisation';
     }>;
     'POST /api/studio-documents': Op;
+    'POST /api/studio-documents/files': Op<NoParams, UndeclaredQuery, {
+        folderId?: string;
+        name?: string;
+    }>;
+    'POST /api/studio-documents/files/from-chat': Op<NoParams, UndeclaredQuery, {
+        conversationId: string;
+        folderId?: string;
+        name: string;
+        projectId?: string;
+    }>;
     'GET /api/studio-documents/folders': Op;
     'POST /api/studio-documents/folders': Op<NoParams, UndeclaredQuery, {
         name: string;
@@ -5763,6 +5775,19 @@ export interface ApiOperations {
         text: string;
     }>;
     'DELETE /api/studio-documents/{id}/field-notes/{noteId}': Op<{ id: string | number; noteId: string | number }>;
+    'GET /api/studio-documents/{id}/file': Op<{ id: string | number }>;
+    'POST /api/studio-documents/{id}/file/chat': Op<{ id: string | number }, UndeclaredQuery, {
+        conversationId?: string;
+    }>;
+    'POST /api/studio-documents/{id}/file/convert': Op<{ id: string | number }, UndeclaredQuery, {
+        version?: number;
+    }>;
+    'GET /api/studio-documents/{id}/file/download': Op<{ id: string | number }, {
+        version?: number;
+    }>;
+    'POST /api/studio-documents/{id}/file/restore': Op<{ id: string | number }, UndeclaredQuery, {
+        version: number;
+    }>;
     'POST /api/studio-documents/{id}/insert-section': Op<{ id: string | number }, UndeclaredQuery, {
         expectedVersionId?: string;
         sourceId: string;
