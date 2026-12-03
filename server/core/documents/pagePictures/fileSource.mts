@@ -79,7 +79,9 @@ export async function pdfBytesOf(file: ResolvedOfficeFile, userId: string, deps:
     if (file.kind === 'pdf') return { bytes };
     const format = file.format ?? previewFormatOf(file.name);
     if (!format) return { error: NO_OFFICE_RENDERER };
-    const r = await pdfPreviewWithin({ bytes, format, ownerPrefix: `users/${userId}/` }, deps.renderer, { waitMs: wait.maxMs, sleep: wait.sleep, now: wait.now });
+    // A wait without a usable length asks once (a NaN would never run out).
+    const waitMs = Number.isFinite(wait.maxMs) && wait.maxMs > 0 ? wait.maxMs : 0;
+    const r = await pdfPreviewWithin({ bytes, format, ownerPrefix: `users/${userId}/` }, deps.renderer, { waitMs, sleep: wait.sleep, now: wait.now });
     if (r.status === 'ready') return { bytes: r.pdf };
     if (r.status === 'unavailable') return { error: NO_OFFICE_RENDERER };
     if (r.status === 'failed' || r.status === 'unsupported') return { error: NOT_DRAWABLE };
