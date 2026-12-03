@@ -117,8 +117,9 @@ test('wire_office: wired only when the office profile runs, never over an operat
     assert.match(run('core office', { OFFICE_RENDER_URL: 'http://env:1' }).out, /OFFICE=http:\/\/env:1/);
 });
 
-test('a fresh install defaults to core plus the converter; an existing one keeps core', () => {
-    assert.match(selfhost, /DEFAULT_PROFILES="core"\n\[ -f "\$ENV_FILE" \] \|\| DEFAULT_PROFILES="core office"\nPROFILES="\$\{PROFILES:-\$DEFAULT_PROFILES\}"/);
+test('the default set is core while the converter is held out of releases; office stays a known profile', () => {
+    assert.match(selfhost, /DEFAULT_PROFILES="core"\nPROFILES="\$\{PROFILES:-\$DEFAULT_PROFILES\}"/);
+    assert.doesNotMatch(selfhost, /DEFAULT_PROFILES="core office"/);
     assert.match(selfhost, /^ALL_PROFILES="[^"]*\boffice\b[^"]*"$/m);
 });
 
