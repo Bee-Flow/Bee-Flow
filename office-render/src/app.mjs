@@ -21,8 +21,8 @@
  *
  * The file is written to a job directory of its own only once a slot is free, and the directory is deleted when
  * the answer has been sent (or the caller went away). Files of one kind that wait together may be converted in
- * one office process (conversionExecutor, src/batch.mjs; OFFICE_RENDER_BATCH_MAX); files over
- * BATCH_FILE_MAX_BYTES always get a process of their own. The PDF is accepted only when it starts with `%PDF-`.
+ * one office process (conversionExecutor, src/batch.mjs; OFFICE_RENDER_BATCH_MAX); spreadsheets and files over
+ * BATCH_FILE_MAX_BYTES always get a process of their own (batchGroupOf). The PDF is accepted only when it starts with `%PDF-`.
  * Nothing about a file (name, content) is logged: only its format, size and how long it took.
  */
 
@@ -40,6 +40,18 @@ class TooLargeError extends Error {}
 
 /** Files larger than this are never batched: the start-up they would share is small next to their own work. */
 export const BATCH_FILE_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * The batch a file may join: Word files with Word files, presentations with presentations. Spreadsheets always
+ * get a process of their own: measured with a LibreOffice development build, five workbooks in one process took
+ * 46 s against 10 s in five processes (each later load in the same process was slow).
+ * @param {string} format @param {number} declaredBytes
+ */
+export function batchGroupOf(format, declaredBytes) {
+    const module = moduleOf(format);
+    if (module === 'calc' || !Number.isFinite(declaredBytes) || declaredBytes > BATCH_FILE_MAX_BYTES) return '';
+    return module;
+}
 
 /**
  * @typedef {{ jobDir: string, inputPath: string, format: string }} Job
@@ -154,7 +166,7 @@ export function createApp({ config, limiter, version, log }) {
     async function convert(req, res, format) {
         const priority = priorityOf(req.headers['x-office-priority']);
         const declared = Number(req.headers['content-length']);
-        const group = Number.isFinite(declared) && declared <= BATCH_FILE_MAX_BYTES ? moduleOf(format) : '';
+        const group = batchGroupOf(format, declared);
         const started = Date.now();
         const jobDir = await fsp.mkdtemp(path.join(config.workDir, 'office-job-'));
         const inputPath = path.join(jobDir, `input.${format}`);
