@@ -445,14 +445,18 @@ services:
     container_name: beeflow-office-render
     profiles: [ "office" ]
     environment:
-      - OFFICE_RENDER_CONCURRENCY=${OFFICE_RENDER_CONCURRENCY:-1}
+      # Empty = derived from the container's CPU quota and memory limit (2 with the
+      # defaults below); see docs/docs/self-hosting/env.md.
+      - OFFICE_RENDER_CONCURRENCY=${OFFICE_RENDER_CONCURRENCY:-}
+      - OFFICE_RENDER_JOB_MEMORY_MB=${OFFICE_RENDER_JOB_MEMORY_MB:-300}
+      - OFFICE_RENDER_BATCH_MAX=${OFFICE_RENDER_BATCH_MAX:-8}
       - OFFICE_RENDER_QUEUE_MAX=${OFFICE_RENDER_QUEUE_MAX:-8}
       - OFFICE_RENDER_TIMEOUT_MS=${OFFICE_RENDER_TIMEOUT_MS:-60000}
       - OFFICE_RENDER_NICE=${OFFICE_RENDER_NICE:-10}
       - OFFICE_RENDER_API_KEY=${OFFICE_RENDER_API_KEY:-${SERVICES_API_KEY:-}}
     mem_limit: ${OFFICE_RENDER_MEM:-1g}
     mem_reservation: 96m
-    cpus: ${OFFICE_RENDER_CPUS:-1}
+    cpus: ${OFFICE_RENDER_CPUS:-2}
     pids_limit: 256
     init: true
     read_only: true

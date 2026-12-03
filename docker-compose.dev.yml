@@ -309,7 +309,7 @@ services:
     environment:
       - OFFICE_RENDER_API_KEY=${OFFICE_RENDER_API_KEY:-${SERVICES_API_KEY:-}}
     mem_limit: 1g
-    cpus: 1
+    cpus: 2
     pids_limit: 256
     init: true
     read_only: true

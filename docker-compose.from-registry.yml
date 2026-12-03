@@ -719,19 +719,23 @@ services:
     container_name: ${STACK_NAME:-beeflow}-office-render
     profiles: [ "office" ]
     environment:
-      - OFFICE_RENDER_CONCURRENCY=${OFFICE_RENDER_CONCURRENCY:-1}
+      # Empty = derived from the container's CPU quota and memory limit (2 with the
+      # defaults below); see docs/docs/self-hosting/env.md.
+      - OFFICE_RENDER_CONCURRENCY=${OFFICE_RENDER_CONCURRENCY:-}
+      - OFFICE_RENDER_JOB_MEMORY_MB=${OFFICE_RENDER_JOB_MEMORY_MB:-300}
+      - OFFICE_RENDER_BATCH_MAX=${OFFICE_RENDER_BATCH_MAX:-8}
       - OFFICE_RENDER_QUEUE_MAX=${OFFICE_RENDER_QUEUE_MAX:-8}
       - OFFICE_RENDER_TIMEOUT_MS=${OFFICE_RENDER_TIMEOUT_MS:-60000}
       - OFFICE_RENDER_MAX_INPUT_BYTES=${OFFICE_RENDER_MAX_INPUT_BYTES:-52428800}
       - OFFICE_RENDER_MAX_OUTPUT_BYTES=${OFFICE_RENDER_MAX_OUTPUT_BYTES:-104857600}
       - OFFICE_RENDER_NICE=${OFFICE_RENDER_NICE:-10}
       - OFFICE_RENDER_API_KEY=${OFFICE_RENDER_API_KEY:-${SERVICES_API_KEY:-}}
-    # Sized for one conversion at a time (measured: 200-270 MB per office
-    # process for ordinary files, about 60 MB for the idle wrapper). Raise both
-    # with OFFICE_RENDER_CONCURRENCY.
+    # Sized for two conversions at a time (measured: 200-420 MB RSS per office
+    # process, 100-200 MB of it its own; about 60 MB for the idle wrapper).
+    # Raise the memory with OFFICE_RENDER_CPUS or OFFICE_RENDER_CONCURRENCY.
     mem_limit: ${OFFICE_RENDER_MEM:-1g}
     mem_reservation: 96m
-    cpus: ${OFFICE_RENDER_CPUS:-1}
+    cpus: ${OFFICE_RENDER_CPUS:-2}
     pids_limit: 256
     init: true
     read_only: true
