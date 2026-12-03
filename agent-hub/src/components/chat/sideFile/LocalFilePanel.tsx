@@ -1,14 +1,18 @@
 // A file still in the composer, shown in the panel before the message is sent. A PDF is drawn from its own bytes
 // (pdf.js, like every PDF in the panel). A Word, Excel or PowerPoint file needs the server to make its picture: it is
 // kept for as long as the panel shows it under the person's own drafts (useFileDraft), and drawn through the same
-// preview routes as a sent file; when it cannot be kept the panel says it shows once the message is sent. Nothing can be
-// selected here: what is selected is read from the sent copy, and there is nothing to download (the person has the
+// preview routes as a sent file; when it cannot be kept the panel says it shows once the message is sent. What the
+// person selects here goes with the message that carries the file (the server finds the file among that message's own
+// attachments, usecases/ai/directChat/fileSelection.mts) as version 1; there is nothing to download (the person has the
 // file). Once sent, the panel switches to that copy by itself (useSideFileState `sent`), and the draft is removed.
 import { useState, type ReactNode } from 'react';
 import { useFilePreview, useFileHitMap } from '@/api/queries/filePreviews';
 import type { SideFileState } from '@/AgentHub/useSideFileState';
 import type { OpenPdf } from '@/components/shared/pdf/usePdfDocument';
+import { useStoredSwitch } from '@/hooks/useStoredSwitch';
 import { panelModeOf, type PanelMode } from './fileVersions';
+import type { SelectedItem } from './fileSelection';
+import { focusComposer } from './sideFileEvents';
 import SideFileView, { Failed, NoPreview, Preparing, type PreviewView } from './SideFileView';
 import SheetPanel from './grid/SheetPanel';
 import useFileDraft, { type FileDraft, type FileDraftApi } from './useFileDraft';
@@ -16,6 +20,9 @@ import usePanelFocus from './usePanelFocus';
 
 const NOTHING: readonly never[] = [];
 const ignore = () => undefined;
+
+/** A file not sent yet is version 1 of its name once the message carries it. */
+const DRAFT_VERSION = 1;
 
 /** What the panel shows of the kept draft: its picture as it comes, or that it shows once sent. */
 function draftView(mode: PanelMode | null, blob: Blob, draft: FileDraft, preview: ReturnType<typeof useFilePreview>): PreviewView {
@@ -28,14 +35,28 @@ function draftView(mode: PanelMode | null, blob: Blob, draft: FileDraft, preview
     return data.kind === 'ready' ? { status: 'ready', blob: data.blob } : { status: 'unavailable' };
 }
 
-/** A workbook's own grid, read from the kept draft; nothing selectable. */
-function DraftGrid({ fileKey, retry }: { fileKey: string; retry: () => void }): ReactNode {
+interface Selecting {
+    selected: SelectedItem[];
+    select: (items: SelectedItem[]) => void;
+    ask: () => void;
+    floatingAsk: boolean;
+}
+
+/** A workbook's own grid, read from the kept draft. */
+function DraftGrid({ fileKey, retry, selecting }: { fileKey: string; retry: () => void; selecting: Selecting }): ReactNode {
     const [sheet, setSheet] = useState('');
     return (
-        <SheetPanel key={fileKey} fileKey={fileKey} sheet={sheet} onSheet={setSheet} selected={NOTHING} flash={NOTHING}
-            selectable={false} onSelect={ignore} onAsk={ignore} floatingAsk={false}
+        <SheetPanel key={fileKey} fileKey={fileKey} sheet={sheet} onSheet={setSheet} selected={selecting.selected} flash={NOTHING}
+            selectable onSelect={selecting.select} onAsk={selecting.ask} floatingAsk={selecting.floatingAsk}
             loadingView={<Preparing shownKey={fileKey} />} unavailableView={<NoPreview downloadUrl={null} name="" />} failedView={<Failed onRetry={retry} />} />
     );
+}
+
+/** Whether the draft can be pointed at: a PDF always, an Office file once it is kept (a deck needs its object map). */
+function draftSelectable(mode: PanelMode | null, draft: FileDraft, mapSelectable: boolean): boolean {
+    if (mode === 'pdf') return true;
+    if (!draft.key) return false;
+    return mode === 'objects' ? mapSelectable : mode !== null;
 }
 
 interface LocalFilePanelProps {
@@ -54,16 +75,27 @@ export default function LocalFilePanel({ state, blob, fullScreen = false, openPd
     const draft = useFileDraft(mode && mode !== 'pdf' ? blob : null, name, draftApi);
     const preview = useFilePreview(mode === 'grid' ? null : draft.key);
     const map = useFileHitMap(draft.key, mode === 'objects');
+    const [pageCount, setPageCount] = useState(0);
+    const [hintSeen, setHintSeen] = useStoredSwitch('fileViewerHintSeen');
     const view = draftView(mode, blob, draft, preview);
     const retry = () => { void preview.refetch(); };
-    const grid = mode === 'grid' && draft.key ? <DraftGrid fileKey={draft.key} retry={retry} /> : undefined;
+    const selected: SelectedItem[] = state.selection?.name === name ? state.selection.items : [];
+    const select = (items: SelectedItem[]) => state.setSelection(items.length
+        ? { name, version: DRAFT_VERSION, items, ...(pageCount ? { pageCount } : {}) }
+        : null);
+    const ask = (typed?: string) => {
+        if (fullScreen) state.dismiss();
+        focusComposer(typed ?? '');
+    };
+    const selecting: Selecting = { selected, select, ask: () => ask(), floatingAsk: !fullScreen };
+    const grid = mode === 'grid' && draft.key ? <DraftGrid fileKey={draft.key} retry={retry} selecting={selecting} /> : undefined;
     return (
         <SideFileView
-            name={name} mode={mode ?? 'pdf'} grid={grid} versions={[]} shown={null} isLatest shownKey={draft.key}
-            preview={view} map={map.data ?? null} selectable={false} selected={NOTHING} flash={NOTHING}
-            onSelect={ignore} onStep={ignore} onRestore={ignore} restoring={false} restoreFailed={false} onRetry={retry}
-            onClose={focus.close} onBack={focus.back} headingRef={focus.headingRef} onAsk={ignore}
-            downloadUrl={null} fullScreen={fullScreen} openPdf={openPdf} hintSeen onHintSeen={ignore}
+            name={name} mode={mode ?? 'pdf'} grid={grid} versions={[]} shown={null} isLatest shownKey={draft.key} onPageCount={setPageCount}
+            preview={view} map={map.data ?? null} selectable={draftSelectable(mode, draft, map.data?.selectable === true)} selected={selected} flash={NOTHING}
+            onSelect={select} onStep={ignore} onRestore={ignore} restoring={false} restoreFailed={false} onRetry={retry}
+            onClose={focus.close} onBack={focus.back} headingRef={focus.headingRef} onAsk={ask}
+            downloadUrl={null} fullScreen={fullScreen} openPdf={openPdf} hintSeen={hintSeen} onHintSeen={() => setHintSeen(true)}
         />
     );
 }
