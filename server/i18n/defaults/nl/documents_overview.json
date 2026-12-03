@@ -50,6 +50,7 @@
     "documents_overview.menu.download_word": "Downloaden als Word",
     "documents_overview.new.button": "Nieuw",
     "documents_overview.new.empty": "Leeg beginnen",
+    "documents_overview.new.existing": "Bestaand document toevoegen",
     "documents_overview.new.notebook": "Notitieboek",
     "documents_overview.new.template": "Vanuit een sjabloon",
     "documents_overview.new.template_hint": "Offerte, factuur, brief of een sjabloon van jullie kantoor.",

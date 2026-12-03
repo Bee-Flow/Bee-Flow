@@ -271,12 +271,14 @@ function LibraryView({ p, abilities, onOpen, onOpenId, onGallery, onChoose, busy
         // The whole gallery: the templates, and the Bee Flow kinds (a text, a sheet) that are no longer in this menu.
         if (action === 'template') { onGallery('all'); return; }
         if (action === 'notebook') { onChoose({ type: 'notebook' }); return; }
+        if (action === 'folder') { folderDialogs.newHere(); return; }
+        if (action === 'existing') return;
         void startFile(action, { folderId: f.folderId || undefined });
     };
-    const newMenu = tab === 'documents' ? <NewMenu notebooks={abilities.notebooks} busy={busy} onChoose={onNew} /> : undefined;
+    const newMenu = tab === 'documents' ? <NewMenu notebooks={abilities.notebooks} folders busy={busy} onChoose={onNew} /> : undefined;
     return (
         <LibraryPage className="text-[var(--ui-text)]"
-            header={<LibraryHeader p={p} tab={tab} onHouseStyle={onHouseStyle} onNew={f.kind === 'template' ? openNewTemplate : () => onGallery('all')} onImport={onImport} onNewFolder={folderDialogs.newHere} importing={importing} newMenu={newMenu} />}
+            header={<LibraryHeader p={p} tab={tab} onHouseStyle={onHouseStyle} onNew={f.kind === 'template' ? openNewTemplate : () => onGallery('all')} onImport={onImport} importing={importing} newMenu={newMenu} />}
             tabs={<Tabs idPrefix="documents" label={t('doc_library.tabs', 'Documents, templates or text blocks')} value={tab} onChange={onTab}
                 items={[{ id: 'documents', label: t('documents.library.documents', 'Documents') }, { id: 'templates', label: t('documents.library.templates', 'Templates') }]} />}>
             <div className="flex flex-col gap-4" data-testid="documents-library">

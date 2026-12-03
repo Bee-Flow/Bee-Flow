@@ -284,6 +284,20 @@ describe('"New" starts a real file with Bee', () => {
         expect(takeFileOpen('c-new')).toEqual({ conversationId: 'c-new', name: 'Untitled document.docx', version: null, fresh: { documentId: 'w1' } });
     });
 
+    it('New is one line per item, a new folder among them, and the arrow keys walk the row of empty files left and right', async () => {
+        renderPage();
+        const u = userEvent.setup();
+        await u.click(await screen.findByTestId('documents-new'));
+        const menu = await screen.findByRole('menu', { name: 'New' });
+        expect(within(menu).getByRole('menuitem', { name: 'Upload a file' })).toHaveTextContent(/^Upload a file$/);
+        expect(within(menu).getByRole('menuitem', { name: 'New folder' })).toBeInTheDocument();
+        within(menu).getByTestId('documents-new-word').focus();
+        await u.keyboard('{ArrowRight}');
+        expect(within(menu).getByTestId('documents-new-excel')).toHaveFocus();
+        await u.keyboard('{ArrowLeft}{ArrowLeft}');
+        expect(within(menu).getByRole('menuitem', { name: 'New folder' })).toHaveFocus();
+    });
+
     it('PDF: a new regular chat that says it makes a PDF; Text and Sheet are under "From a template"', async () => {
         renderPage();
         const u = userEvent.setup();

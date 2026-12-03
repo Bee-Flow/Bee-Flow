@@ -87,9 +87,8 @@ describe('DocumentsPage: workspace and Studio management', () => {
         const onDocumentChange = vi.fn();
         render(withQueryClient(<DocumentsPage onDocumentChange={onDocumentChange} user={{ id: 'me', permissions: ['page_chat'] }} />));
         await screen.findByTestId('library-row-a');
-        await userEvent.click(screen.getByRole('button', { name: 'More' }));
-        expect(screen.queryByRole('menuitem', { name: 'House style' })).not.toBeInTheDocument();
-        await userEvent.keyboard('{Escape}');
+        // One button in the header: no menu beside it, so no house style either.
+        expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument();
         expect(screen.getByTestId('documents-new')).toBeInTheDocument();
         await userEvent.click(within(screen.getByTestId('library-row-b')).getByRole('button', { name: /^Doc b/ }));
         await rowAction(userEvent.setup(), 'Doc b', 'Open in editor');
@@ -123,7 +122,7 @@ describe('DocumentsPage: workspace and Studio management', () => {
     it('offers no converting import in the page\'s menu: a file is made a text from its own menu', async () => {
         renderPage();
         await screen.findByTestId('library-row-a');
-        await userEvent.click(screen.getByRole('button', { name: 'More' }));
+        await userEvent.click(screen.getByTestId('documents-new'));
         expect(screen.queryByRole('menuitem', { name: /Word or PDF/ })).not.toBeInTheDocument();
     });
 });
@@ -428,12 +427,13 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-    it('makes a folder from the header\'s menu; it shows under Folders in the places column', async () => {
+    it('makes a folder from New, the one button of the header; it shows under Folders in the places column', async () => {
         renderPage();
         await screen.findByTestId('library-row-a');
         const u = userEvent.setup();
-        await u.click(screen.getByRole('button', { name: 'More' }));
-        await u.click(await screen.findByRole('menuitem', { name: 'New folder' }));
+        expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument();
+        await u.click(screen.getByTestId('documents-new'));
+        await u.click(within(await screen.findByRole('menu', { name: 'New' })).getByRole('menuitem', { name: 'New folder' }));
         await u.type(screen.getByTestId('documents-new-folder-name'), 'Klanten');
         await u.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Create folder' }));
         await waitFor(() => expect(api.documentRequest).toHaveBeenCalledWith('/folders', { name: 'Klanten', parentId: null }));
@@ -822,14 +822,13 @@ describe('the Documents overview', () => {
     });
 
     describe('"New"', () => {
-        it('offers an upload, a template and starting empty, and nothing that makes something with Bee', async () => {
+        it('offers an upload, a template, a folder and starting empty, one line each, and nothing that makes something with Bee', async () => {
             renderPage();
             const u = userEvent.setup();
             await u.click(await screen.findByTestId('documents-new'));
             const menu = await screen.findByRole('menu', { name: 'New' });
             const items = within(menu).getAllByRole('menuitem');
-            expect(items.map((i) => i.querySelector('.font-medium')?.textContent ?? i.textContent)).toEqual(['Upload a file', 'From a template', 'Word', 'Excel', 'PowerPoint', 'PDF', 'Notebook']);
-            expect(within(menu).getByTestId('documents-new-upload')).toHaveTextContent('It stays exactly the file you had.');
+            expect(items.map((i) => i.textContent)).toEqual(['Upload a file', 'From a template', 'New folder', 'Word', 'Excel', 'PowerPoint', 'PDF', 'Notebook']);
             expect(within(menu).queryByRole('menuitem', { name: /make it with bee/i })).not.toBeInTheDocument();
             expect(within(menu).getByText('Start empty')).toBeInTheDocument();
         });
