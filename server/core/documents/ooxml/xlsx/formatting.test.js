@@ -145,11 +145,11 @@ test('an unknown operation close to a real one is answered with that operation; 
 test('column widths come back as facts: a value cut off by set_column_width, one autofit cannot fit, a column autofit left alone', async () => {
     const before = await fx.exceljsWorkbookXlsx();
     const narrow = await editAndCheck(before, [
-        { op: 'set_cells', sheet: 'Sales', cells: { B3: 'Tandartspraktijk Mondzorg Noord' } },
+        { op: 'set_cells', sheet: 'Sales', cells: { B3: 'A customer name far too long' } },
         { op: 'set_column_width', sheet: 'Sales', columns: 'B', width: 12 },
     ]);
     assert.deepEqual(narrow.result.issues, [{ ref: 'Sales!B3', kind: 'cut', detail: narrow.result.issues[0]?.detail }]);
-    assert.match(narrow.result.issues[0].detail, /^column B is 12 wide; "Tandartspraktijk Mondzorg Noord" \(B3\) needs about \d+(\.\d)?, so it is cut off\.$/);
+    assert.match(narrow.result.issues[0].detail, /^column B is 12 wide; "A customer name far too long" \(B3\) needs about \d+(\.\d)?, so it is cut off\.$/);
     const wide = await editAndCheck(before, [{ op: 'set_column_width', sheet: 'Sales', columns: 'A:B', width: 40 }]);
     assert.deepEqual(wide.result.issues, []);
     assert.match(wide.result.applied[0].summary, /to 40; every value fits\.$/);
