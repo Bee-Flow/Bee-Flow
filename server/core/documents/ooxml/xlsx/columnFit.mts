@@ -2,7 +2,7 @@
  * How wide a column's shown values need it to be, for autofit_columns (./autofit.mts) and the check after
  * set_column_width (./dimensions.mts). A workbook stores no "autofit"; Excel measures the fonts when a person
  * double-clicks a column edge. This is an estimate from the displayed values (number formats applied,
- * ./displayValue.mts): narrow and wide letters weighted, the font size and bold taken into account. Wrapped and
+ * ./displayValue.mts) at the font's own letter widths (./textWidth.mts), the font size, family and bold taken into account. Wrapped and
  * merged cells are left out (they do not widen a column) and counted per column. Every row is read once.
  *
  *   measureColumns(ctx, part, span, merges)   per column the width its longest shown value needs, with that value
@@ -16,30 +16,14 @@ import { displayText } from './displayValue.mts';
 import type { XlsxEditContext, XlsxIssue } from './editContext.mts';
 import { WorkbookReader } from './reader.mts';
 import { sheetRef } from './sheetRef.mts';
+import { familyFactor, textWidth } from './textWidth.mts';
 import type { SheetScan } from './sheetScan.mts';
 
 export const PADDING = 1.2;
-const NARROW = new Set([...'iljtfrI!|.,:;\'"()[]{} ']);
-const WIDE = new Set([...'mwMW@%&']);
-/** A width this much under what a value needs still shows it (the estimate is not exact). */
+/** A width this much under what a value needs still shows it (the estimate errs wide). */
 const TOLERANCE = 0.5;
 
-/** The width of a text in characters of the default font's digit width. */
-export function textWidth(text: string, scale: number): number {
-    let longest = 0;
-    for (const line of text.split('\n')) {
-        let w = 0;
-        for (const ch of line) {
-            if (NARROW.has(ch)) w += 0.55;
-            else if (WIDE.has(ch)) w += 1.35;
-            else if (ch >= 'A' && ch <= 'Z') w += 1.15;
-            else if (ch.charCodeAt(0) > 0x2e7f) w += 1.8;
-            else w += 1;
-        }
-        longest = Math.max(longest, w);
-    }
-    return longest * scale;
-}
+export { textWidth };
 
 export interface ColumnNeed { width: number; text: string; row: number; number: boolean }
 export interface ColumnMeasure {
@@ -59,6 +43,7 @@ export function measureColumns(ctx: XlsxEditContext, part: string, span: { from:
     const { from, to } = span;
     const reader = new WorkbookReader(ctx.draft, ctx.strings());
     const base = reader.looks.defaultFont.size;
+    const family = reader.looks.defaultFont.name;
     const out: ColumnMeasure = { needs: new Map(), skipped: new Map() };
     const env = reader.envOf({ shared: new Map() } as unknown as SheetScan);
     ctx.scan(part, {
@@ -72,7 +57,7 @@ export function measureColumns(ctx: XlsxEditContext, part: string, span: { from:
                 const value = rawValue(cell, env);
                 const text = displayText(value, look, reader.wb.date1904);
                 if (!text) continue;
-                const scale = ((look.size ?? base) / base) * (look.bold ? 1.08 : 1);
+                const scale = ((look.size ?? base) / base) * (look.bold ? 1.08 : 1) * (familyFactor(look.font ?? family) / familyFactor(family));
                 const width = textWidth(text, scale) + PADDING + (look.indent ?? 0) * 3;
                 if (width > (out.needs.get(cell.col)?.width ?? 0)) out.needs.set(cell.col, { width, text, row: row.r, number: typeof value === 'number' });
             }
