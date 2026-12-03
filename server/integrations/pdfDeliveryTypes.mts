@@ -31,6 +31,9 @@ export interface PdfDeliveryCtx {
     officeFiles?: OfficeTurnFiles | null;
     /** PDFs made per document in this turn. */
     renders?: Map<string, number> | null;
+    /** An incognito chat, and the stream its file goes to (core/conversation/incognitoFile.mts). */
+    incognito?: boolean;
+    send?: (event: string, data: Record<string, unknown>) => void;
 }
 
 export interface PdfDeliveryStorage {

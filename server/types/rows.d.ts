@@ -1195,6 +1195,12 @@ declare namespace DbRow {
         subject_kind: string;
         version_id: string | null;
     }
+    /** Row of `conversation_files`. */
+    interface ConversationFiles {
+        conversation_id: string;
+        created_at: Date;
+        storage_key: string;
+    }
     /** Row of `conversation_labels`. */
     interface ConversationLabels {
         color: string;
@@ -3434,6 +3440,14 @@ declare namespace DbRow {
         provider: string;
         subject: string;
         user_id: string;
+    }
+    /** Row of `storage_object_deletions`. */
+    interface StorageObjectDeletions {
+        attempts: number;
+        last_error: string | null;
+        next_attempt_at: Date;
+        queued_at: Date;
+        storage_key: string;
     }
     /** Row of `stripe_processed_events`. */
     interface StripeProcessedEvents {

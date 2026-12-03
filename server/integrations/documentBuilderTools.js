@@ -207,7 +207,10 @@ async function createDocument(args, ctx, userId) {
 /** @type {DocumentHandler} */
 async function downloadDocument(args, ctx, userId) {
     const doc = await documentStore.getDocument(String(args.documentId || ''), userId);
-    return doc ? require('./sheetDownloadTool').downloadDocumentFile(doc, args, { userId, orgId: ctx.orgId || null, chatFiles: ctx.chatFiles, officeFiles: ctx.officeFiles, renders: ctx.documentRenders }) : { error: 'Document not found.' };
+    return doc ? require('./sheetDownloadTool').downloadDocumentFile(doc, args, {
+        userId, orgId: ctx.orgId || null, chatFiles: ctx.chatFiles, officeFiles: ctx.officeFiles, renders: ctx.documentRenders,
+        incognito: ctx.incognito === true, send: ctx.send,
+    }) : { error: 'Document not found.' };
 }
 
 /** @type {DocumentHandler} */
@@ -402,7 +405,7 @@ const HANDLERS = {
 /**
  * @param {string} toolName
  * @param {DocumentToolArgs} args
- * @param {{userId?: string, orgId?: string, conversationId?: string, agentId?: string, documentScope?: {has(id: string): boolean, add(id: string): void, markCreated?(id: string): void, createdInChat?(id: string): boolean}, suggestionStore?: any, announceSuggestions?: Function, engine?: any,
+ * @param {{userId?: string, orgId?: string, conversationId?: string, agentId?: string, incognito?: boolean, send?: (event: string, data: Record<string, unknown>) => void, documentScope?: {has(id: string): boolean, add(id: string): void, markCreated?(id: string): void, createdInChat?(id: string): boolean}, suggestionStore?: any, announceSuggestions?: Function, engine?: any,
  *   chatFiles?: import('../core/documents/chatFiles.mts').ChatFile[] | null, officeFiles?: import('../core/documents/officeFileVersions.mts').OfficeTurnFiles | null, documentRenders?: Map<string, number> | null}} [ctx]
  *   the chat's files (create_document basedOn, document_download pdf) and the PDFs made per document this turn
  */

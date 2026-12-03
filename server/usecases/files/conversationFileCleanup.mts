@@ -1,23 +1,21 @@
 /**
- * Deleting a conversation also deletes what its files left in object storage that nothing else holds:
+ * Deleting a conversation also deletes the converted previews of its files (core/documents/preview/previewCleanup.mts),
+ * found by the hash of their bytes the cards and kept uploads carry. The files themselves (uploads, built files, the
+ * versions the chat stored) are not deleted here: the conversation delete queues them for the conversation file sweep
+ * (stores/agent/conversationFiles.mts, jobs/conversationFileSweep.mts), which deletes an object only when nothing else
+ * still refers to it.
  *
- *   - the versions the chat stored of a file (office_edit, a Restore in the panel: cards with `source: 'office_edit'`
- *     whose key sits under the person's own `users/<id>/documents/`);
- *   - the converted previews of every file of the conversation (core/documents/preview/previewCleanup.mts), found by
- *     the hash of their bytes the cards and kept uploads carry.
- *
- * A file the person saved to Documents was copied there (usecases/files/libraryFileChat.mts) and stays; a library
- * file the chat worked on is the library's and is never touched here. The messages are read before the conversation
- * goes (with the request's key); the objects go after, each on its own, so a storage hiccup never brings the
- * conversation back.
+ * A file the person saved to Documents was copied to its own key there (usecases/files/libraryFileChat.mts), so the
+ * chat's object may go; a library file the chat worked on lives under `users/<owner>/library/`, which the sweep never
+ * queues, and its versions are a reference column of the sweep besides (stores/storage/deletionQueue.mts). The
+ * messages are read before the conversation goes (with the request's key); the previews go after, best effort.
  */
 import { createRequire } from 'node:module';
-import { isLibraryFileKey } from '../../core/documents/libraryFileSource.mts';
 import { removePreviewsOf, type PreviewCleanupStorage } from '../../core/documents/preview/previewCleanup.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
-type Card = { source?: unknown; officeOf?: { storageKey?: unknown; packageHash?: unknown } | null };
+type Card = { officeOf?: { packageHash?: unknown } | null };
 type Message = { files?: unknown; attachments?: unknown };
 
 export interface ConversationCleanupDeps {
@@ -31,40 +29,23 @@ const isString = (v: unknown): v is string => typeof v === 'string' && v.length 
 
 const listOf = <T,>(value: unknown): T[] => (Array.isArray(value) ? value as T[] : []);
 
-/** A card's own version under the person's `documents/` (never a library file's), or null. */
-function ownVersionKey(card: Card, ownVersions: string): string | null {
-    const fileKey = card?.officeOf?.storageKey;
-    if (card?.source !== 'office_edit' || !isString(fileKey) || !fileKey.startsWith(ownVersions) || isLibraryFileKey(fileKey)) return null;
-    return fileKey;
-}
-
-/** The version objects and the byte hashes a conversation's messages name. */
-export function chatObjectsOf(messages: readonly unknown[], userId: string): { versionKeys: string[]; hashes: string[] } {
-    const versionKeys = new Set<string>();
+/** The byte hashes of the files a conversation's messages carry (their cards and kept uploads). */
+export function fileHashesOf(messages: readonly unknown[]): string[] {
     const hashes = new Set<string>();
-    const ownVersions = `users/${userId}/documents/`;
     for (const raw of messages) {
         const msg = (raw && typeof raw === 'object' ? raw : {}) as Message;
-        for (const card of listOf<Card>(msg.files)) {
-            const own = ownVersionKey(card, ownVersions);
-            if (own) versionKeys.add(own);
-            const hash = card?.officeOf?.packageHash;
-            if (isString(hash)) hashes.add(hash);
-        }
+        for (const card of listOf<Card>(msg.files)) if (isString(card?.officeOf?.packageHash)) hashes.add(card.officeOf.packageHash);
         for (const att of listOf<{ packageHash?: unknown }>(msg.attachments)) if (isString(att?.packageHash)) hashes.add(att.packageHash);
     }
-    return { versionKeys: [...versionKeys], hashes: [...hashes] };
+    return [...hashes];
 }
 
-/** Delete a conversation (the owner's) and what its files left behind; false when the caller may not delete it. */
+/** Delete a conversation (the owner's) and the previews of its files; false when the caller may not delete it. */
 export async function deleteConversationWithFiles(input: { conversationId: string; userId: string }, deps: ConversationCleanupDeps): Promise<boolean> {
     const messages = await deps.readMessages(input.conversationId, input.userId).catch(() => null);
     if (!await deps.deleteConversation(input.conversationId, input.userId)) return false;
-    const { versionKeys, hashes } = chatObjectsOf(messages ?? [], input.userId);
-    let gone = 0;
-    for (const versionKey of versionKeys) await deps.storage.deleteFile(versionKey).then(() => { gone += 1; }, () => undefined);
-    const previews = await removePreviewsOf(input.userId, hashes, deps.storage).catch(() => 0);
-    if (gone || previews) deps.log.info(`[Conversations] removed ${gone} file versions and ${previews} previews of a deleted conversation`);
+    const previews = await removePreviewsOf(input.userId, fileHashesOf(messages ?? []), deps.storage).catch(() => 0);
+    if (previews) deps.log.info(`[Conversations] removed ${previews} previews of a deleted conversation's files`);
     return true;
 }
 

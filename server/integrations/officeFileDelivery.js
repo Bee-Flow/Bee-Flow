@@ -26,7 +26,9 @@
  * The file is a file of the chat: its card opens it in the panel beside the
  * chat and office_edit changes it in place. No page or sheet copy is made in
  * Documents beside it; the person keeps the file itself in Documents with
- * "Save to Documents" (routes/studioDocuments/libraryFiles.mts).
+ * "Save to Documents" (routes/studioDocuments/libraryFiles.mts). An incognito
+ * chat keeps nothing: no object in storage; the bytes go to the browser on the
+ * card (core/conversation/incognitoFile.mts).
  */
 
 const crypto = require('crypto');
@@ -132,6 +134,7 @@ async function resolveDestinations(toolName, args, ctx, fileName) {
  * @param {string} toolName  create_word_document | create_spreadsheet
  * @param {Record<string, unknown>} args      tool arguments
  * @param {{ userId?: string, orgId?: string|null, session?: object, provider?: string, incognito?: boolean,
+ *   send?: (event: string, data: Record<string, unknown>) => void,
  *   nextcloudPath?: string, nextcloudError?: string, oneDrivePath?: string }} [ctx]
  */
 async function buildAndDeliver(toolName, args = {}, ctx = {}) {
@@ -179,6 +182,9 @@ async function buildAndDeliver(toolName, args = {}, ctx = {}) {
         failures.push(`OneDrive (${up.error})`);
     }
 
+    // Incognito: no object in storage either; the bytes go to the browser on the card (core/conversation/incognitoFile.mts).
+    if (ctx.incognito === true) return deliverIncognito({ toolName, spec, built, ctx, failures, more: `${note ? ` It was built${note}.` : ''}${contents}` });
+
     const storageStore = require('../stores/storageStore');
     if (typeof storageStore.isAvailable === 'function' && !storageStore.isAvailable()) {
         return { error: failures.length
@@ -204,6 +210,26 @@ async function buildAndDeliver(toolName, args = {}, ctx = {}) {
         message: `${spec.noun} "${built.title || built.filename}" built${note}.${contents}`
             + (failures.length ? ` It could NOT be saved to ${failures.join(' or ')} — tell the user.` : '')
             + ` A chat shows it as a card with Open and Download, so write no link there; elsewhere the download link is [${built.filename}](${downloadUrl}).${keptNote}`,
+    };
+}
+
+/**
+ * A file built in an incognito chat that no named destination took: sent to the browser with its bytes, stored
+ * nowhere. The result carries no card or address, so nothing of it is recorded for the chat.
+ * @param {{ toolName: string, spec: { noun: string, kind: string },
+ *   built: { buffer: Buffer, contentType: string, filename: string, title?: string, extra?: Record<string, unknown> },
+ *   ctx: { send?: (event: string, data: Record<string, unknown>) => void }, failures: string[], more: string }} p
+ */
+function deliverIncognito({ toolName, spec, built, ctx, failures, more }) {
+    const { sendIncognitoFile, incognitoFileMessage } = require('../core/conversation/incognitoFile.mts');
+    const sent = sendIncognitoFile(ctx.send, { kind: spec.kind, name: built.filename, source: toolName }, built.buffer, built.contentType);
+    return {
+        success: sent,
+        filename: built.filename,
+        size: built.buffer.length,
+        ...(built.extra || {}),
+        message: incognitoFileMessage(spec.noun, built.title || built.filename, sent) + more
+            + (failures.length ? ` It could NOT be saved to ${failures.join(' or ')}: tell the user.` : ''),
     };
 }
 

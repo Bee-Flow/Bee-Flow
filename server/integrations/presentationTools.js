@@ -134,7 +134,8 @@ function withoutRepeatedCover(slides, title) {
 
 /**
  * @param {{ slides?: object[], markdown?: string, title?: string, subtitle?: string, coverNotes?: string, houseStyle?: boolean, theme?: object|null, fileName?: string, saveToLibrary?: boolean, oneDrivePath?: string }} args   tool arguments
- * @param {{ userId?: string, orgId?: string|null, session?: Express.Session, provider?: string }} ctx
+ * @param {{ userId?: string, orgId?: string|null, session?: Express.Session, provider?: string, incognito?: boolean,
+ *   send?: (event: string, data: Record<string, unknown>) => void }} ctx
  */
 async function executePresentationTool(args = {}, ctx = {}) {
     const userId = ctx.userId;
@@ -150,7 +151,7 @@ async function executePresentationTool(args = {}, ctx = {}) {
     if (cover) args = { ...args, slides: cover.slides, subtitle: args.subtitle || cover.subtitle || undefined, coverNotes: args.coverNotes || cover.coverNotes || undefined };
 
     const storageStore = require('../stores/storageStore');
-    if (typeof storageStore.isAvailable === 'function' && !storageStore.isAvailable()) {
+    if (ctx.incognito !== true && typeof storageStore.isAvailable === 'function' && !storageStore.isAvailable()) {
         return { error: 'File storage is not available on this server, so the deck cannot be kept. Ask an administrator to configure storage, or save the deck into Nextcloud with nextcloud_create_presentation.' };
     }
 
@@ -182,6 +183,8 @@ async function executePresentationTool(args = {}, ctx = {}) {
     }
 
     const filename = safePresentationFileName(args.fileName || title);
+    // Incognito: no object in storage and no copy in Documents; the deck goes to the browser on its card.
+    if (ctx.incognito === true) return deliverIncognitoDeck(args, ctx, out, { title, filename });
     const stamp = `${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
     const key = storageStore.buildKey(userId, 'presentations', `${stamp}_${filename}`);
     await storageStore.uploadFile(key, out.buffer, out.contentType);
@@ -212,6 +215,29 @@ async function executePresentationTool(args = {}, ctx = {}) {
         // The card the chat shows under the reply, whatever the model writes.
         file: { kind: 'presentation', name: filename, mimeType: out.contentType, size: out.buffer.length, slideCount: out.slideCount, url: downloadUrl, source: 'create_presentation', ...(kept ? { documentId: kept.documentId, documentUrl: kept.url } : {}) },
         message: `Presentation "${title || filename}" built: ${deckBuildSummary(out)}${kept ? ' It is also in Studio → Documents.' : ''} A chat shows it as a card with ${kept ? 'Open and ' : ''}Download, so write no link there; elsewhere give ${kept ? `[${kept.name}](${kept.url}) (the slides in Bee Flow) and ` : ''}the download link [${filename}](${downloadUrl}).${warn}${onedriveNote(onedrive)}`,
+    };
+}
+
+/**
+ * A deck built in an incognito chat: sent to the browser with its bytes (core/conversation/incognitoFile.mts),
+ * stored nowhere. OneDrive, when the person named it, still gets it: that is where they asked it to go.
+ * @param {{ oneDrivePath?: string }} args
+ * @param {{ userId?: string, session?: Express.Session, send?: (event: string, data: Record<string, unknown>) => void }} ctx
+ * @param {{ buffer: Buffer, contentType: string, slideCount: number, warnings: string[] }} out
+ * @param {{ title: string, filename: string }} names
+ */
+async function deliverIncognitoDeck(args, ctx, out, { title, filename }) {
+    const { sendIncognitoFile, incognitoFileMessage } = require('../core/conversation/incognitoFile.mts');
+    const sent = sendIncognitoFile(ctx.send, { kind: 'presentation', name: filename, slideCount: out.slideCount, source: 'create_presentation' }, out.buffer, out.contentType);
+    const onedrive = await saveToOneDrive(args, ctx, { buffer: out.buffer, contentType: out.contentType }, filename);
+    const warn = out.warnings.length ? ` Notes: ${out.warnings.slice(0, 5).join('; ')}.` : '';
+    return {
+        success: sent,
+        filename,
+        size: out.buffer.length,
+        slideCount: out.slideCount,
+        ...(onedrive ? { onedrive } : {}),
+        message: `${incognitoFileMessage('Presentation', title || filename, sent)} ${deckBuildSummary(out)}${warn}${onedriveNote(onedrive)}`,
     };
 }
 

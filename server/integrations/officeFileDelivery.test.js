@@ -149,14 +149,32 @@ test('a chat build makes no copy in Documents beside the file; the model is told
     assert.doesNotMatch(background.message, /office_edit/, 'outside a chat there is nothing to change later');
 });
 
-test('an incognito chat keeps nothing in Documents: the card has Download only', async () => {
+test('an incognito chat stores nothing: no copy in Documents, no object in storage; the file reaches the browser on its card', async () => {
     reset();
     const session = { isAuthenticated: true };
-    for (const [tool, args] of [['create_spreadsheet', SHEET], ['create_word_document', { title: 'Offerte', markdown: 'Tekst.' }]]) {
-        const res = await executeOfficeFileTool(tool, args, { userId: 'u1', session, incognito: true });
+    for (const [tool, args, name] of [['create_spreadsheet', SHEET, 'Klanten.xlsx'], ['create_word_document', { title: 'Offerte', markdown: 'Tekst.' }, 'Offerte.docx']]) {
+        const sent = [];
+        const res = await executeOfficeFileTool(tool, args, { userId: 'u1', session, incognito: true, send: (event, data) => sent.push({ event, data }) });
         assert.strictEqual(res.success, true, JSON.stringify(res));
-        assert.deepStrictEqual([res.documentId, res.file.documentId, res.file.builtVersion], [undefined, undefined, undefined]);
-        assert.doesNotMatch(res.message, /office_edit/);
-        assert.ok(res.file.url, 'the download stays');
+        // Nothing the model reads or the turn records carries the file or an address of it.
+        assert.deepStrictEqual([res.file, res.downloadUrl, res.documentId], [undefined, undefined, undefined]);
+        assert.doesNotMatch(JSON.stringify(res), /data:|api\/storage/);
+        assert.match(res.message, /stores nothing.*Download, for as long as this chat stays open/);
+        // The browser gets the bytes themselves on the card.
+        assert.deepStrictEqual(sent.map((s) => [s.event, s.data.name, s.data.source]), [['file', name, tool]]);
+        const [head, base64] = sent[0].data.url.split(',');
+        assert.strictEqual(head, `data:${sent[0].data.mimeType};base64`);
+        const bytes = Buffer.from(base64, 'base64');
+        assert.strictEqual(bytes.subarray(0, 2).toString(), 'PK', 'an Office file (a zip)');
+        assert.strictEqual(sent[0].data.size, bytes.length);
     }
+    assert.strictEqual(uploads.length, 0, 'no object');
+    // Without a stream to send it on, the model is told it could not be handed over.
+    const lost = await executeOfficeFileTool('create_spreadsheet', SHEET, { userId: 'u1', session, incognito: true });
+    assert.strictEqual(lost.success, false);
+    assert.match(lost.message, /not available/);
+    assert.strictEqual(uploads.length, 0);
+    // A chat that is not incognito keeps its file in storage, and no copy in Documents.
+    const kept = await executeOfficeFileTool('create_spreadsheet', SHEET, { userId: 'u1', session, incognito: false });
+    assert.deepStrictEqual([!!kept.file.url, kept.file.documentId], [true, undefined]);
 });

@@ -129,6 +129,16 @@ test('a file of a conversation is saved with its versions; the chat keeps its ow
     assert.deepEqual(view.body.versions.map((v) => [v.version, v.by, v.conversationId]), [[1, 'upload', 'c1'], [2, 'conversation', 'c1']]);
     assert.deepEqual(view.body.document.file.origin, { kind: 'conversation', conversationId: 'c1', conversationTitle: 'Jaarrekening netjes maken' });
     assert.equal(kit.storage.objects.has(editKey), true, 'the chat keeps its own versions');
+    // The conversation file sweep may delete the chat's objects once the chat is gone: the library has its own bytes.
+    kit.storage.objects.delete(upKey);
+    kit.storage.objects.delete(editKey);
+    for (const [version, bytes] of [[1, 'PK upload'], [2, 'PK edited in chat']]) {
+        const down = await call('GET', `/${saved.body.document.id}/file/download?version=${version}`);
+        assert.equal(down.status, 200);
+        assert.equal(down.body.toString(), bytes, `version ${version} still downloads after the chat object is gone`);
+    }
+    kit.storage.objects.set(upKey, Buffer.from('PK upload'));
+    kit.storage.objects.set(editKey, Buffer.from('PK edited in chat'));
     assert.equal((await call('POST', '/files/from-chat', { user: 'ben', body: { conversationId: 'c1', name: 'Offer.docx' } })).status, 404, 'somebody else\'s conversation');
     const project = await call('POST', '/files/from-chat', { body: { conversationId: 'c1', name: 'Offer.docx', projectId: 'p1' } });
     assert.equal(project.status, 201);

@@ -23,6 +23,7 @@ const { run, getAll } = require('../../db');
 const log = require('../../telemetry/log');
 const { isMissingTable } = require('../../utils/isMissingTable');
 const { entriesOf } = require('./erasureCoverage');
+const { deleteMessagesWhere } = require('../agent/agentConversationsDelete.mts');
 
 /** @typedef {(name: string, fn: () => Promise<unknown>) => Promise<void>} Step */
 /** @typedef {import('./erasurePorts').ErasurePorts['content']} ContentPort */
@@ -38,15 +39,17 @@ const runIfPresent = (sql, params) => run(sql, params).catch((e) => { if (!isMis
  * conversation table, so the conversations alone are not the content. The
  * messages go first, by conversation id; a message the person wrote in a
  * colleague's conversation keeps its text and loses the author (the same
- * answer as project team chat).
+ * answer as project team chat). Their objects in storage are queued for the
+ * sweeper with the messages (../agent/agentConversationsDelete.mts); what is
+ * under the person's own prefix also goes with the prefix at the end.
  * @param {string} userId
  * @param {Step} step
  */
 async function eraseConversations(userId, step) {
     // stepwise: account erasure; each step is idempotent and reported, and erasing again finishes a failed one
     await step('conversations', async () => {
-        await runIfPresent(
-            `DELETE FROM conversation_messages WHERE conversation_id IN (
+        await deleteMessagesWhere(run,
+            `conversation_id IN (
                  SELECT id FROM agent_conversations WHERE user_id = $1
                  UNION SELECT id FROM direct_conversations WHERE user_id = $1)`,
             [userId]);

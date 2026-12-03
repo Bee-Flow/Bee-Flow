@@ -46,3 +46,10 @@ test('the formats the library keeps, their families, and a safe title', () => {
     assert.equal(fileTitle('  a\u0000b.docx ', 'File'), 'a b.docx');
     assert.equal(fileTitle('', 'File'), 'File');
 });
+
+test('the conversation file sweep never queues a library key, and keeps any key a library version names', () => {
+    const { chatFileKey } = require('../agent/conversationFiles.mts');
+    const { REFERENCE_COLUMNS } = require('../storage/deletionQueue.mts');
+    assert.equal(chatFileKey(libraryFileKey('ann', 'doc-1', 1, 'docx')), null, 'no conversation records it');
+    assert.ok(REFERENCE_COLUMNS.some(([table, column]) => table === 'studio_document_file_versions' && column === 'storage_key'));
+});

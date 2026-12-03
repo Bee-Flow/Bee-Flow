@@ -242,3 +242,22 @@ test('the look: the neutral theme without a house style, the organisation\'s tem
     const opted = await executePresentationTool({ ...deck, theme: { template: 'none' } }, { userId: 'u1', orgId: 'org-template' });
     assert.match(opted.message, /Look: the organisation's house style\./, '"none" leaves it off for one deck');
 });
+
+test('an incognito chat: the deck reaches the browser on its card and is stored nowhere, also without storage on the server', async () => {
+    uploads.length = 0; library.length = 0;
+    storage.available = false;
+    try {
+        const sent = [];
+        const res = await executePresentationTool({ title: 'Plan', slides: [{ title: 'Doel', bullets: ['Groei'] }], saveToLibrary: true },
+            { userId: 'u1', orgId: null, incognito: true, send: (event, data) => sent.push({ event, data }) });
+        assert.strictEqual(res.success, true, JSON.stringify(res).slice(0, 300));
+        assert.deepStrictEqual([uploads.length, library.length], [0, 0], 'no object, no copy in Documents');
+        assert.deepStrictEqual([res.file, res.downloadUrl, res.documentId], [undefined, undefined, undefined]);
+        assert.doesNotMatch(JSON.stringify(res), /data:|api\/storage/);
+        assert.match(res.message, /stores nothing/);
+        assert.deepStrictEqual(sent.map((s) => [s.event, s.data.kind, s.data.name, s.data.source]), [['file', 'presentation', 'Plan.pptx', 'create_presentation']]);
+        const bytes = Buffer.from(sent[0].data.url.split(',')[1], 'base64');
+        assert.strictEqual(bytes.subarray(0, 2).toString(), 'PK');
+        assert.strictEqual(sent[0].data.size, bytes.length);
+    } finally { storage.available = true; }
+});

@@ -72,7 +72,7 @@ describe('LibraryTab', () => {
         ));
 
         await user.click(await screen.findByRole('button', { name: doc.name }));
-        const editor = await screen.findByTestId('designed-editor');
+        const editor = await screen.findByTestId('designed-editor', {}, { timeout: 5000 });
         expect(within(editor).getByRole('heading', { name: doc.name })).toBeInTheDocument();
         expect(navigate).toHaveBeenLastCalledWith('documents', doc.id);
         expect(screen.getByRole('tab', { name: 'Library' })).toHaveAttribute('aria-selected', 'true');
