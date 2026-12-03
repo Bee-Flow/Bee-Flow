@@ -178,6 +178,9 @@ describe('DocumentsPage: starting a notebook', () => {
         await screen.findByTestId('library-row-d1');
         expect(chipLabels()).not.toContain('Notebooks');
         await u.click(screen.getByTestId('documents-new'));
+        expect(await screen.findByTestId('documents-new-word')).toBeInTheDocument();
+        expect(screen.queryByTestId('documents-new-notebook')).not.toBeInTheDocument();
+        await u.click(screen.getByTestId('documents-new-template'));
         expect(await screen.findByTestId('documents-new-page')).toBeInTheDocument();
         expect(screen.queryByTestId('documents-new-notebook')).not.toBeInTheDocument();
     });

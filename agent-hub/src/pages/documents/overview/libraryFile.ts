@@ -20,6 +20,7 @@ function whatOf(v: LibraryFileVersion, me: string | null, t: TranslateFn): strin
     if (v.by === 'restore') return t('chat_sources.restored_from', 'Restored from version {version}', { version: v.from ?? '' });
     if (v.by === 'edit') return t('chat_sources.made_by_bee', 'Made by Bee');
     if (v.by === 'conversation') return t('documents_overview.version.from_chat', 'From a chat');
+    if (v.by === 'blank') return t('documents_overview.version.blank', 'Started empty');
     return me && v.createdBy === me ? t('chat_sources.added_by_you', 'Added by you') : t('documents_overview.version.added', 'Added');
 }
 

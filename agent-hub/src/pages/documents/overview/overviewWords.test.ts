@@ -29,4 +29,9 @@ describe('where a library row came from', () => {
         const { result } = renderHook(() => useOriginLabel('me', {}));
         expect(result.current(row({ file: { format: 'docx', family: 'word', version: 1, size: 1, origin: { kind: 'upload' } } }))).toBe('Added by you');
     });
+
+    it('a file started empty from New was made by the person, not added', () => {
+        const { result } = renderHook(() => useOriginLabel('me', {}));
+        expect(result.current(row({ file: { format: 'docx', family: 'word', version: 1, size: 1, origin: { kind: 'blank' } } }))).toBe('Made by you');
+    });
 });

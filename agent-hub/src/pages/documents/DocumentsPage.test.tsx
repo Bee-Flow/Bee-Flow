@@ -273,17 +273,19 @@ describe('DocumentsPage: actions that ask first', () => {
 });
 
 describe('DocumentsPage: starting one', () => {
-    it('a text is one choice of "New", and opens straight away', async () => {
+    it('a text starts from "New" → "From a template", and opens straight away', async () => {
         api.createDocument.mockResolvedValue({ id: 'new-page' });
         renderPage();
         const u = userEvent.setup();
         await u.click(await screen.findByTestId('documents-new'));
+        expect(screen.queryByTestId('documents-new-page')).not.toBeInTheDocument();
+        await u.click(await screen.findByTestId('documents-new-template'));
         await u.click(await screen.findByTestId('documents-new-page'));
         await waitFor(() => expect(api.createDocument).toHaveBeenCalledWith(expect.objectContaining({ docType: 'page', name: 'Untitled page', kind: 'document' })));
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor new-page');
     });
 
-    it('"From a template" offers the reader\'s own templates and the starters, no blank kinds, and copies one into the open folder', async () => {
+    it('"From a template" offers the reader\'s own templates, the starters and the Bee Flow kinds, and copies one into the open folder', async () => {
         api.updateDocument.mockResolvedValue({});
         renderPage();
         const u = userEvent.setup();
@@ -291,10 +293,10 @@ describe('DocumentsPage: starting one', () => {
         await u.click(screen.getByRole('button', { name: 'Customers' }));
         await u.click(screen.getByTestId('documents-new'));
         await u.click(await screen.findByTestId('documents-new-template'));
-        const gallery = await screen.findByRole('dialog', { name: 'From a template' });
-        expect(within(gallery).queryByTestId('documents-new-page')).not.toBeInTheDocument();
-        expect(within(gallery).queryByTestId('documents-new-designed')).not.toBeInTheDocument();
-        expect(within(gallery).queryByTestId('documents-new-presentation')).not.toBeInTheDocument();
+        const gallery = await screen.findByTestId('document-gallery');
+        expect(within(gallery).getByTestId('documents-new-page')).toBeInTheDocument();
+        expect(within(gallery).getByTestId('documents-new-designed')).toBeInTheDocument();
+        expect(within(gallery).getByTestId('documents-new-presentation')).toBeInTheDocument();
         await u.click(await within(gallery).findByTestId('documents-new-template-tpl-1'));
         await waitFor(() => expect(api.documentRequest).toHaveBeenCalledWith('/tpl-1/duplicate', { kind: 'document', name: 'Welcome letter' }));
         expect(api.createDocument).not.toHaveBeenCalled();

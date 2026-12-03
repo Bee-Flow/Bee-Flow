@@ -60,8 +60,8 @@ export default function NewMenu({ notebooks, busy = false, onChoose }: NewMenuPr
                     hint={t('documents_overview.new.template_hint', 'A quote, invoice, letter or one of your office’s templates.')}
                     onClick={() => choose('template')} />
                 <div className="mx-1.5 my-1.5 border-t border-[var(--ui-border)]" role="separator" />
-                <p className={cx('m-0 px-2 pb-1.5 text-[var(--ui-text-muted)]', TEXT_XS)}>{t('documents_overview.new.with_bee', 'Make it with Bee, in a chat')}</p>
-                <div className="grid grid-cols-3 gap-1.5 px-1 pb-1" role="group" aria-label={t('documents_overview.new.with_bee', 'Make it with Bee, in a chat')}>
+                <p className={cx('m-0 px-2 pb-1.5 text-[var(--ui-text-muted)]', TEXT_XS)}>{t('documents_overview.new.empty', 'Start empty')}</p>
+                <div className="grid grid-cols-3 gap-1.5 px-1 pb-1" role="group" aria-label={t('documents_overview.new.empty', 'Start empty')}>
                     {empty.map(({ action, label, kind }) => (
                         <button key={action} type="button" role="menuitem" className={SMALL} disabled={busy} onClick={() => choose(action)} data-testid={`documents-new-${action}`}>
                             <FileKindMark kind={kind} small inked />{label}

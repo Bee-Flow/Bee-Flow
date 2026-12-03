@@ -61,12 +61,14 @@ describe('DocumentsPage: spreadsheets', () => {
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor s1');
     });
 
-    it('starts a sheet from "New", in the open folder', async () => {
+    it('starts a sheet from "New" → "From a template", in the open folder', async () => {
         api.createSpreadsheet.mockResolvedValue({ id: 's-new' });
         renderPage();
         const u = userEvent.setup();
         await u.click(await screen.findByRole('button', { name: 'Finance' }));
         await u.click(screen.getByTestId('documents-new'));
+        expect(screen.queryByTestId('documents-new-spreadsheet')).not.toBeInTheDocument();
+        await u.click(await screen.findByTestId('documents-new-template'));
         await u.click(await screen.findByTestId('documents-new-spreadsheet'));
         await waitFor(() => expect(api.createSpreadsheet).toHaveBeenCalledWith({ name: 'Untitled spreadsheet', folderId: 'f1', reuseBlank: true }));
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor s-new');
@@ -84,6 +86,7 @@ describe('DocumentsPage: spreadsheets', () => {
         const u = userEvent.setup();
         await screen.findByText('No documents yet');
         await u.click(screen.getByTestId('documents-new'));
+        await u.click(await screen.findByTestId('documents-new-template'));
         expect(await screen.findByTestId('documents-new-page')).toBeInTheDocument();
         expect(screen.queryByTestId('documents-new-spreadsheet')).not.toBeInTheDocument();
     });

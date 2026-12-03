@@ -28,7 +28,7 @@ export interface LibraryFileVersion {
     version: number;
     format: string;
     size: number;
-    by: 'upload' | 'edit' | 'restore' | 'conversation' | 'import';
+    by: 'upload' | 'edit' | 'restore' | 'conversation' | 'import' | 'blank';
     /** A restore: the version it brought back. */
     from?: number | null;
     conversationId?: string | null;

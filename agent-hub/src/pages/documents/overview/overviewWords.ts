@@ -89,10 +89,11 @@ export function useWhereLabel(me: string | null) {
 export function useOriginLabel(me: string | null, people: People) {
     const { t } = useTranslation();
     return (row: Pick<LibraryRow, 'userId' | 'docType' | 'file'>): string => {
-        // A file was added or kept from a chat, a Bee Flow kind was made.
+        // A file was added, kept from a chat or started empty; a Bee Flow kind was made.
         if (!me || row.userId === me) {
             const origin = row.file?.origin;
             if (origin?.kind === 'conversation') return t('documents_overview.origin.from_chat', 'From chat ‘{title}’', { title: origin.conversationTitle || t('documents_overview.origin.untitled_chat', 'Untitled chat') });
+            if (origin?.kind === 'blank') return t('documents_overview.origin.made_by_you', 'Made by you');
             return row.docType === 'file' ? t('chat_sources.added_by_you', 'Added by you') : t('documents_overview.origin.made_by_you', 'Made by you');
         }
         const name = people[row.userId]?.name;

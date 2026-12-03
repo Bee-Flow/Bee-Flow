@@ -173,7 +173,7 @@ function RealFileGroup({ props, t }: GroupProps) {
     const pick = props.onRealFile;
     if (!pick) return null;
     return (
-        <Group id="doc-gallery-real-file" title={t('documents_overview.new.with_bee', 'Make it with Bee, in a chat')}>
+        <Group id="doc-gallery-real-file" title={t('documents_overview.new.empty', 'Start empty')}>
             {REAL_FILES.map(({ kind, mark, label, fallback }) => (
                 <Tile key={kind} docType={undefined} mark={<FileKindMark kind={mark} inked />} title={t(label, fallback)} busy={props.busy} onClick={() => pick(kind)} testId={`documents-new-file-${kind}`} />
             ))}
