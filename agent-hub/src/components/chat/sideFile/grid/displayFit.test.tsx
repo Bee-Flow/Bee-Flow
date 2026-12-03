@@ -21,11 +21,12 @@ const WINDOW: GridWindow = {
 };
 
 describe('fitForDisplay', () => {
-    it('widens a column whose dates or amounts do not fit, never past the cap, and leaves text columns as they are', () => {
+    it('widens a column whose dates or amounts do not fit, never past the cap; a text column only to its header’s longest word', () => {
         const fit = fitForDisplay(WINDOW, cellsByRow([WINDOW]));
         const g = geometryOf(fit.meta);
         expect(g.widths[1]).toBeGreaterThan(50);
-        expect(g.widths[2]).toBe(80);
+        // A text column is only as wide as the longest word of its header ("Omschrijving"), never its whole text.
+        expect(g.widths[2]).toBe(Math.ceil(8 + 12 * 12 * 0.55));
         expect(g.widths[3]).toBe(MAX_FIT_PX);
         expect(WINDOW.columns).toEqual([{ column: 1, width: 50 }, { column: 3, width: 60 }]);
     });
@@ -36,6 +37,21 @@ describe('fitForDisplay', () => {
         expect(geometryOf(fit.meta).height(1)).toBe(44);
         const short: GridWindow = { ...WINDOW, rows: [{ row: 1, cells: [{ column: 1, text: 'Nr' }, { column: 2, text: 'Naam' }] }] };
         expect(fitForDisplay(short, cellsByRow([short])).wrapRows.size).toBe(0);
+    });
+});
+
+describe('a header word longer than its column', () => {
+    it('widens the column to the word (a word is never broken), and a cut header still wraps between its words', () => {
+        const narrow: GridWindow = {
+            ...WINDOW, columns: [{ column: 1, width: 50 }, { column: 2, width: 60 }, { column: 3, width: 60 }],
+            rows: [{ row: 1, cells: [{ column: 1, text: 'Datum' }, { column: 2, text: 'Omschrijving' }, { column: 3, text: 'Bedrag excl. btw' }, { column: 4, text: 'Klant' }] }],
+        };
+        const fit = fitForDisplay(narrow, cellsByRow([narrow]));
+        const g = geometryOf(fit.meta);
+        expect(g.widths[2]).toBeGreaterThanOrEqual(8 + 12 * 12 * 0.55);
+        expect(g.widths[3]).toBeGreaterThanOrEqual(8 + 'excl.'.length * 12 * 0.55);
+        expect(g.widths[3]).toBeLessThan(8 + 'Bedrag excl. btw'.length * 12 * 0.55);
+        expect([...fit.wrapRows]).toEqual([1]);
     });
 });
 

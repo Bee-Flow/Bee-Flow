@@ -1,7 +1,8 @@
 // What the panel's grid draws wider or taller than the workbook says, so looking never shows "####" or a cut header:
 // a column whose dates or amounts would show as "#" is drawn wider (up to MAX_FIT_PX; past that a number is still rounded or
-// shown as "#", cellOverflow.ts), and a header row whose text is cut (its neighbour holds something, or the text
-// wraps) gets a second line. Only the drawing changes: the file and what the AI reads are untouched.
+// shown as "#", cellOverflow.ts), a column narrower than the longest word of its header is drawn as wide as that word,
+// and a header row whose text is still cut (its neighbour holds something, or the text wraps) gets a second line, where
+// the text wraps between its words. Only the drawing changes: the file and what the AI reads are untouched.
 import type { GridCell, GridStyle } from '@/api/queries/filePreviews';
 import { fitNumber, isNumberText } from './cellOverflow';
 import { cellKey, mergesOf, type GridMeta } from './gridLayout';
@@ -66,6 +67,31 @@ function cutInRow(meta: GridMeta, cells: ReadonlyMap<number, GridCell> | undefin
     return false;
 }
 
+/** Per column, the width the longest word of its header needs (a word is never broken over two lines). */
+function headerWordWidths(meta: GridMeta, rows: Rows, headers: readonly number[]): Map<number, number> {
+    const need = new Map<number, number>();
+    for (const row of headers) {
+        for (const [col, cell] of rows.get(row) ?? []) {
+            if (!cell.text || isNumberText(cell.text)) continue;
+            const longest = cell.text.split(' ').reduce((a, w) => (w.length > a.length ? w : a), '');
+            need.set(col, Math.max(need.get(col) ?? 0, textPx(longest, fontPx(styleOf(meta, cell)), LETTER_EM)));
+        }
+    }
+    return need;
+}
+
+/** Draw each column at least as wide as asked (never past MAX_FIT_PX, never a hidden one); true when one was widened. */
+function widen(columns: Map<number, number>, needs: Map<number, number>, own: (col: number) => number): boolean {
+    let widened = false;
+    for (const [col, need] of needs) {
+        const width = columns.get(col) ?? own(col);
+        if (own(col) <= 0 || need <= width || width >= MAX_FIT_PX) continue;
+        columns.set(col, Math.min(MAX_FIT_PX, need));
+        widened = true;
+    }
+    return widened;
+}
+
 export interface DisplayFit {
     /** The sheet's layout as the grid draws it. */
     meta: GridMeta;
@@ -76,18 +102,15 @@ export interface DisplayFit {
 export function fitForDisplay(meta: GridMeta, rows: Rows): DisplayFit {
     const own = ownWidth(meta);
     const columns = new Map(meta.columns.map((c) => [c.column, c.width]));
-    let widened = false;
-    for (const [col, need] of numberWidths(meta, rows, own)) {
-        const width = own(col);
-        if (width <= 0 || need <= width || width >= MAX_FIT_PX) continue;
-        columns.set(col, Math.min(MAX_FIT_PX, need));
-        widened = true;
-    }
+    const headers = headerRows(meta, rows);
+    const numbers = widen(columns, numberWidths(meta, rows, own), own);
+    const words = widen(columns, headerWordWidths(meta, rows, headers), own);
+    const widened = numbers || words;
     const width = (col: number) => columns.get(col) ?? own(col);
     const base = meta.defaultHeight && meta.defaultHeight > 0 ? meta.defaultHeight : DEFAULT_ROW_PT;
     const heights: Record<string, number> = { ...meta.heights };
     const wrapRows = new Set<number>();
-    for (const row of headerRows(meta, rows)) {
+    for (const row of headers) {
         if (!cutInRow(meta, rows.get(row), width)) continue;
         wrapRows.add(row);
         heights[String(row)] = Math.max(heights[String(row)] ?? base, base * 2);
