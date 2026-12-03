@@ -90,7 +90,8 @@ export function TypeChips({ f, counts, families = FAMILIES }: { f: Pick<Overview
                                 : 'border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] text-[var(--ui-text)] hover:bg-[var(--ui-bg-subtle)]')}>
                         {id !== 'all' && <FileKindMark kind={kindOfFamily(id)} small inked />}
                         {familyLabel(id, t)}
-                        {typeof count === 'number' && <span className={cx('tabular-nums', TEXT_XS, on ? 'opacity-80' : 'text-[var(--ui-text-muted)]')}>{count}</span>}
+                        {/* The count's room is there before the count, so the chips do not move when it arrives. */}
+                        <span className={cx('min-w-[2ch] text-center tabular-nums', TEXT_XS, on ? 'opacity-80' : 'text-[var(--ui-text-muted)]')}>{typeof count === 'number' ? count : ''}</span>
                     </button>
                 );
             })}
