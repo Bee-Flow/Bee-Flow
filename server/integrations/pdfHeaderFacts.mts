@@ -7,11 +7,14 @@
  *                                                design's own answer (its repeating header), else the lines the
  *                                                source repeats at the top of every page are looked for
  *   readSourcePages(basedOn, userId)             the lines per page of a kept source PDF
- *   designHeaderPresence(doc, pageTexts)         the design's answer, from core/documents/render/pageHeader.mts when
- *                                                this server has it (null otherwise)
+ *   designHeaderPresence(doc, pageTexts, layout) the design's answer (core/documents/render/pageHeader.mts): exact from
+ *                                                the render's measured layout, else read from the document's markup;
+ *                                                null when the document has no repeating header
  */
 import { createRequire } from 'node:module';
 import { readOwnFile, type OfficeStorage } from '../core/documents/officeFileVersions.mts';
+import { headerPresence, pageHeaderInfo } from '../core/documents/render/pageHeader.mts';
+import type { RawLayout } from '../core/documents/render/layoutLint.mts';
 import type { BasedOn, PdfDocument } from './documentPdfDelivery.mts';
 import { headerFact, headerOnPages, repeatedHeader } from './pdfPageFacts.mts';
 
@@ -41,22 +44,12 @@ export async function readSourcePages(basedOn: BasedOn, userId: string): Promise
     return (await readPdf(bytes)).map((page) => page.lines.map((line) => line.text));
 }
 
-interface PageHeaderModule {
-    pageHeaderInfo(source: unknown): unknown;
-    headerPresence(info: unknown, pageTexts: string[]): Array<{ page: number; expected: boolean; found: boolean | null }>;
-}
-
-/** Whether each page shows the document's own repeating header, from the design's helper when this server has it. */
-export function designHeaderPresence(doc: PdfDocument, pageTexts: string[][]): Array<boolean | null> | null {
-    let mod: PageHeaderModule;
-    try {
-        mod = nodeRequire('../core/documents/render/pageHeader.mts') as PageHeaderModule;
-    } catch {
-        return null;
-    }
-    const info = mod.pageHeaderInfo({ bodyHtml: doc.bodyHtml ?? '', css: doc.css ?? '' }) as { repeats?: unknown } | null;
-    if (!info || !info.repeats) return null;
-    const rows = mod.headerPresence(info, pageTexts.map((lines) => lines.join('\n')));
+/** Whether each page shows the document's own repeating header; null when the document has none. */
+export function designHeaderPresence(doc: PdfDocument, pageTexts: string[][], layout: RawLayout | null = null): Array<boolean | null> | null {
+    const css = typeof doc.css === 'string' && doc.css ? `<style>${doc.css}</style>` : '';
+    const info = pageHeaderInfo(layout ?? `${css}${doc.bodyHtml ?? ''}`);
+    if (!info.repeats) return null;
+    const rows = headerPresence(info, pageTexts.map((lines) => lines.join('\n')));
     return pageTexts.map((_, i) => {
         const row = rows.find((r) => r.page === i + 1);
         return row && row.expected ? row.found : null;

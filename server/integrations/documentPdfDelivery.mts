@@ -36,7 +36,7 @@ import { designHeaderPresence, headerFactsOf, readSourcePages } from './pdfHeade
 import type { PdfPage } from '../core/documents/pdfPage.mts';
 import { deliveryName, languageOfText } from './pdfDeliveryName.mts';
 import { filesOfTurn, readOwnFile, rememberVersion, sha256, type OfficeStorage, type OfficeTurnFiles } from '../core/documents/officeFileVersions.mts';
-import { layoutWarnings, probeLayout, rawLayoutOf, type PdfFacts, type ProbePage } from '../core/documents/render/layoutLint.mts';
+import { layoutWarnings, probeLayout, rawLayoutOf, type PdfFacts, type ProbePage, type RawLayout } from '../core/documents/render/layoutLint.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -81,7 +81,7 @@ export interface PdfDeliveryDeps {
     /** The person's language ("nl", "en"): their account's, else the language of the document's text. */
     language(userId: string, text: string): Promise<string>;
     /** Per page whether the made PDF shows its own repeating header (true/false), null where it cannot say; null when unknown. */
-    headerPresence?(doc: PdfDocument, pageTexts: string[][]): Array<boolean | null> | null;
+    headerPresence?(doc: PdfDocument, pageTexts: string[][], layout: RawLayout | null): Array<boolean | null> | null;
     /** The chat file a document's text was made from, when the call did not say (null: none is clear). */
     recognise(docText: string, ctx: PdfDeliveryCtx): Promise<BasedOn | null>;
     /** Store a document's settings (its recognised `basedOn`). */
@@ -174,9 +174,10 @@ async function renderAndCheck(doc: PdfDocument, ctx: PdfDeliveryCtx, deps: PdfDe
     const basedOn = basedOnOf(doc.settings);
     const checked = await checkAgainst(basedOn, madeText(pageTexts, doc, deps), ctx, deps);
     const source = basedOn ? await deps.sourcePages(basedOn, ctx.userId).catch(() => null) : null;
-    const { header, fact } = headerFactsOf(source, deps.headerPresence ? (texts) => deps.headerPresence?.(doc, texts) ?? null : null, pageTexts);
+    const layout = rawLayoutOf(rendered.inspected);
+    const { header, fact } = headerFactsOf(source, deps.headerPresence ? (texts) => deps.headerPresence?.(doc, texts, layout) ?? null : null, pageTexts);
     return {
-        buffer: rendered.buffer, pages: pdf?.pages ?? 0, warnings: layoutWarnings(rawLayoutOf(rendered.inspected), pdf),
+        buffer: rendered.buffer, pages: pdf?.pages ?? 0, warnings: layoutWarnings(layout, pdf),
         basedOn, check: checked === 'unreadable' ? null : checked, unreadable: checked === 'unreadable',
         pageFacts: pageLines(pageTexts, pageHeadings(read), header), headerFact: fact,
     };
