@@ -138,7 +138,7 @@ test('what the page answers is checked field by field', () => {
     assert.strictEqual(rawLayoutOf(null), null);
     assert.strictEqual(rawLayoutOf({ contentW: 0, contentH: 10 }), null);
     const out = rawLayoutOf({ contentW: 600, contentH: 900, height: 'x', overflow: [{ what: 5, by: 'y' }, null], rows: 'no', breaks: [1, 'b'] });
-    assert.deepStrictEqual(out, { contentW: 600, contentH: 900, height: 0, overflow: [{ what: '', by: 0 }], outside: [], clipped: [], images: [], rows: [], breaks: [1, 0], overlaps: [], blocks: [], footerChars: 0 });
+    assert.deepStrictEqual(out, { contentW: 600, contentH: 900, height: 0, overflow: [{ what: '', by: 0 }], outside: [], clipped: [], images: [], rows: [], breaks: [1, 0], overlaps: [], blocks: [], footerChars: 0, small: [], labels: [], header: null });
 });
 
 test('the probe asks for print media and runs one script; a page that fails gives no measurements', async () => {
@@ -154,4 +154,34 @@ test('the probe asks for print media and runs one script; a page that fails give
 
 test('the in-page script is valid JavaScript', () => {
     assert.doesNotThrow(() => new Function(MEASURE_SCRIPT));
+});
+
+test('text below 8 pt is named with its size and what to set', () => {
+    const lines = layoutWarnings(raw({ small: [{ text: 'Offertenummer', pt: 6 }, { text: 'Datum', pt: 6 }, { text: 'Geldig tot', pt: 7.2 }] }), null);
+    assert.strictEqual(lines.length, 2, 'the smallest two');
+    assert.match(lines[0], /^'Offertenummer' is 6 pt: too small to read in print\. Set it to at least 8 pt/);
+    assert.match(lines[1], /^'Datum' is 6 pt/);
+});
+
+test('a label far from its value is named with the distance and the class that fixes it', () => {
+    const lines = layoutWarnings(raw({ labels: [{ label: 'Offertenummer', value: '2026-0412', mm: 86 }] }), null);
+    assert.match(lines[0], /^'Offertenummer' sits 86 mm from its value '2026-0412'\./);
+    assert.match(lines[0], /doc-meta/);
+});
+
+test('a page answer without small or labels (an older probe) still gives warnings', () => {
+    const { small, labels, header, ...older } = raw({ overflow: [{ what: 'div.x', by: 5 }] });
+    assert.strictEqual(layoutWarnings(older, null).length, 1);
+});
+
+test('every kind of warning says what to change', () => {
+    const lines = layoutWarnings(raw({
+        overflow: [{ what: 'table.a', by: 40 }], outside: [{ what: 'div.b', by: 9 }], clipped: [{ what: 'div.c' }],
+        images: [{ what: 'img.d', width: 900, natural: 2000 }], overlaps: [{ a: 'A', b: 'B', kind: 'overlap', by: 4, top: 1 }],
+        rows: [{ what: 'tr "R"', top: 980, bottom: 1060, avoid: false, lineH: 15 }],
+        small: [{ text: 'Klein', pt: 6 }], labels: [{ label: 'Datum', value: '1 mei', mm: 90 }],
+    }), { pages: 2, pageChars: [2000, 0] });
+    assert.ok(lines.length >= 7);
+    for (const line of lines) assert.match(line, /\b(Set|Make|Remove|Give|Add|Separate|Keep|Show|Put|Tighten|Use)\b/, line);
+    for (const line of lines) assert.ok(line.length <= 260, `short enough to read: ${line}`);
 });

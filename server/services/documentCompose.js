@@ -94,6 +94,18 @@ tr, img, figure, blockquote { break-inside: avoid; page-break-inside: avoid; }
 /* A footer element (<footer> or class="doc-footer") is lifted into the footer of every page when the PDF is made
  * (core/documents/render/pageFooter.mts, "Page <span class="pageNumber"></span>" is filled in); here it stays
  * where the text puts it. class="doc-footer-flow" keeps it in the flow in the PDF too. */
+/* A header element (<header> or class="doc-header") that sits at the top is lifted into the header of every page the
+ * same way (core/documents/render/pageHeader.mts). class="doc-header-flow" keeps it in the flow (page 1 only);
+ * class="doc-header-rest" shows it from page 2 on, for a small running line when page 1 has its own letterhead. */
+/* Label and value pairs (number, date, valid until): class="doc-meta" on a <dl> or on a two-column table. The label
+ * sits right next to its value, the pairs stay together, and the block is only as wide as its text, so it fits
+ * beside a title (a flex row with justify-content: space-between puts it at the right). */
+dl.doc-meta { display: grid; grid-template-columns: max-content max-content; gap: .15em 3mm; width: fit-content; margin: 0 0 .9em; break-inside: avoid; page-break-inside: avoid; }
+dl.doc-meta dt { margin: 0; font-weight: 400; color: var(--doc-muted); }
+dl.doc-meta dd { margin: 0; }
+table.doc-meta { width: auto; flex: 0 0 auto; margin: 0 0 .9em; break-inside: avoid; page-break-inside: avoid; }
+table.doc-meta th { text-align: left; font-weight: 400; color: var(--doc-muted); padding: 0 3mm 0 0; white-space: nowrap; }
+table.doc-meta td { padding: 0; text-align: left; }
 img { max-width: 100%; height: auto; }
 a { color: inherit; text-decoration: none; }
 /* A long IBAN or order reference must wrap rather than run off the sheet. */
