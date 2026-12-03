@@ -130,13 +130,16 @@ const browseStepLimiter = perUserRateLimit({ windowMs: 60_000, max: BROWSE_RPM, 
 // Polling a background job's status (GET /:id/actions/jobs[/:jobId]): the browser polls every
 // 1.5-5 s per running job, so this is far above one tab's need and below a scraper's.
 const jobStatusLimiter = spendLimiter({ env: 'STUDIO_APP_JOB_STATUS_RPM', fallback: 120, name: 'studio-job-status', keyFn: actionRunKey });
+// "Import again" on a skipped file of a mailbox import: one file fetched and written per hit, a
+// bucket of its own so it never spends the sync budget (STUDIO_APP_IMPORT_AGAIN_RPM, default 6).
+const importAgainLimiter = spendLimiter({ env: 'STUDIO_APP_IMPORT_AGAIN_RPM', fallback: 6, name: 'studio-import-again', keyFn: actionRunKey });
 
 module.exports = {
     actionRunKey,
     actionRunLimiter, stepLimiter, connectorRunLimiter, connectorSyncLimiter,
     sendEmailLimiter, sendEmailDailyLimiter, fileIntakeLimiter, aiStepLimiter,
     datasetInitLimiter, datasetPartLimiter, datasetCompleteLimiter, datasetStatusLimiter, datasetQueryLimiter,
-    browseStepLimiter, jobStatusLimiter,
+    browseStepLimiter, jobStatusLimiter, importAgainLimiter,
     ACTION_RUN_RPM, STEP_RPM, CONNECTOR_RUN_RPM, CONNECTOR_SYNC_RPM,
     SEND_EMAIL_RPM, SEND_EMAIL_PER_DAY, FILE_INTAKE_RPM, AI_STEP_RPM,
     DATASET_INIT_RPM, DATASET_PART_RPM, DATASET_COMPLETE_RPM, DATASET_STATUS_RPM, DATASET_QUERY_RPM, BROWSE_RPM,

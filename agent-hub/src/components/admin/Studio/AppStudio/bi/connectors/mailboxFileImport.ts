@@ -18,6 +18,10 @@ export interface FileImportSetting {
     headerRow?: number;
     columns?: Record<string, string>;
     fileNameField?: string;
+    /** Field keys whose values identify a row; without them every row is added. */
+    matchOn?: string[];
+    /** Rows an earlier file of the import added that the new file lacks are removed. */
+    removeMissing?: boolean;
 }
 
 /** The field types a column of a file can fill (IMPORTABLE_FIELD_TYPES on the server). */

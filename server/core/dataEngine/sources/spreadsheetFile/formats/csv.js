@@ -38,6 +38,7 @@
 const { SpreadsheetSourceError } = require('../errors');
 const { isBlank, hasTime, partsOf, formulaShaped, FORMULA_TRIGGER_RE } = require('../cells');
 const { headerText } = require('../columns');
+const { scanRecords } = require('./csvScan.mts');
 
 // Sniffed in this order, so a tab-separated file is never read as a CSV.
 const DELIMITERS = ['\t', ';', ',', '|'];
@@ -136,44 +137,13 @@ function encode(text, { encoding = 'utf-8', bom = false } = {}) {
 function parseRecords(text, delimiter, { maxRecords = Infinity, maxCells = Infinity } = {}) {
     /** @type {CsvRecord[]} */
     const records = [];
-    /** @type {string[]} */
-    let fields = [];
-    let field = '';
-    let quoted = false;
-    let recStart = 0;
     let cellCount = 0;
-    let i = 0;
-    const n = text.length;
-    const endRecord = (/** @type {number} */ end) => {
-        fields.push(field);
-        cellCount += fields.length;
-        records.push({ raw: text.slice(recStart, end), fields });
-        fields = [];
-        field = '';
-        recStart = end;
-    };
-    for (; i < n; i += 1) {
-        const ch = text[i];
-        if (quoted) {
-            if (ch !== QUOTE) { field += ch; continue; }
-            if (text[i + 1] === QUOTE) { field += QUOTE; i += 1; continue; }
-            quoted = false;
-            continue;
-        }
-        if (ch === QUOTE && field === '') { quoted = true; continue; }
-        if (ch === delimiter) { fields.push(field); field = ''; continue; }
-        if (ch === '\r' || ch === '\n') {
-            const end = (ch === '\r' && text[i + 1] === '\n') ? i + 2 : i + 1;
-            endRecord(end);
-            i = end - 1;
-            if (records.length >= maxRecords || cellCount >= maxCells) { i += 1; break; }
-            continue;
-        }
-        field += ch;
+    for (const rec of scanRecords(text, delimiter)) {
+        records.push({ raw: text.slice(rec.start, rec.end), fields: rec.fields });
+        cellCount += rec.fields.length;
+        if (records.length >= maxRecords || cellCount >= maxCells) return { records, truncated: rec.end < text.length };
     }
-    const consumedAll = i >= n;
-    if (consumedAll && (recStart < n)) endRecord(n);      // a last record without a line ending
-    return { records, truncated: !consumedAll };
+    return { records, truncated: false };
 }
 
 /** @param {CsvRecord | null | undefined} rec */
@@ -508,7 +478,7 @@ async function editInPlace(buffer, { headerRow = 1, ops = [], columns = {}, csv:
 
 module.exports = {
     DELIMITERS, QUOTE, QUOTE_PREFIX,
-    decode, encode, parseRecords, isBlankRecord, unprefixField,
+    decode, encode, parseRecords, scanRecords, isBlankRecord, unprefixField,
     sniff, sniffDelimiter, sniffDelimiterDetailed, sniffDecimal, sniffDecimalDetailed, sniffEol,
     readSheet, formatField, formatDate, quoteField, serialise, editInPlace,
 };

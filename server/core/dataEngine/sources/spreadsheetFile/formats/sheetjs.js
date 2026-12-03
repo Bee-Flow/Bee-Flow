@@ -77,13 +77,16 @@ function assertPackage(buffer, format) {
  * a parser inflates the package in full: entry count, inflated size against
  * AUTOMATION_TABLE_MAX_UNCOMPRESSED_BYTES, compression ratio, no DOCTYPE or
  * ENTITY in an XML part. A refusal is a 422, a zip that holds no workbook a 415.
+ * `maxUncompressedBytes` overrides the inflated-size cap for a caller that streams the
+ * package instead of materialising it (bulkRead.mts); the other checks stay.
  * @param {Buffer} buffer
+ * @param {{ maxUncompressedBytes?: number }} [opts]
  */
-async function assertSafeWorkbookPackage(buffer) {
+async function assertSafeWorkbookPackage(buffer, opts = {}) {
     const { assertSafePackage } = require('../../../../automationRunner/tables/workbookZipGuard');
     const { tableLimits } = require('../../../../automationRunner/tables/limits');
     try {
-        await assertSafePackage(buffer, { maxUncompressedBytes: tableLimits().maxUncompressedBytes });
+        await assertSafePackage(buffer, { maxUncompressedBytes: opts.maxUncompressedBytes || tableLimits().maxUncompressedBytes });
     } catch (e) {
         const err = /** @type {Error & { errorClass?: string }} */ (e);
         if (err.errorClass === 'table_source_unsupported') throw new SpreadsheetSourceError(415, 'format_unsupported', err.message);

@@ -20,6 +20,7 @@
 import { createRequire } from 'node:module';
 import type { Capture, Segment, WriteBy } from '../triggers/recordCapture.mts';
 import type { WriteThrough } from '../triggers/recordOutbox.mts';
+import { mergeInserts } from './multiRowInsert.mts';
 
 export type { Segment, WriteBy };
 
@@ -82,7 +83,13 @@ export async function execSegments(db: BatchDb, app: App, segments: Segment[], b
     return (await run(segments.flatMap((s) => s.statements)) ?? []) as BatchResult[];
 }
 
-/** N creates of one table, with their link statements, as one batch (writeRecordBatch). */
-export async function execCreates(db: BatchDb, app: App, table: unknown, statements: Statement[], ids: string[], by: WriteBy): Promise<void> {
-    await execSegments(db, app, [{ statements, rows: { table, event: 'create', ids } }], by);
+/**
+ * N creates of one table, with their link statements, as one batch (writeRecordBatch). `multiRow`:
+ * a bulk writer without an origin asks for the inserts joined into multi-row statements
+ * (multiRowInsert.mts); a write with an origin is recorded row by row for its triggers, as it was.
+ */
+export async function execCreates(db: BatchDb, app: App, table: unknown, statements: Statement[], ids: string[], by: WriteBy & { multiRow?: boolean }): Promise<void> {
+    const { multiRow, ...writer } = by;
+    const joined = multiRow && (writer.source === undefined || writer.source === null) ? mergeInserts(statements) : statements;
+    await execSegments(db, app, [{ statements: joined, rows: { table, event: 'create', ids } }], writer);
 }

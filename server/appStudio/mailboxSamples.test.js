@@ -142,3 +142,16 @@ test('the limits are env tunables with generous defaults', () => {
     assert.deepEqual(sampleCaps({}), { messages: 10, sampleRows: 500, previewRows: 20 });
     assert.deepEqual(sampleCaps({ STUDIO_MAIL_SAMPLE_MESSAGES: '3', STUDIO_MAIL_IMPORT_SAMPLE_ROWS: '50', STUDIO_MAIL_IMPORT_PREVIEW_ROWS: '5' }), { messages: 3, sampleRows: 50, previewRows: 5 });
 });
+
+test('a key is proposed from a text or whole-number column that is filled and different on every sampled row', () => {
+    const { proposedKeyOf } = require('./mailboxSamples.mts');
+    const columns = [
+        { header: 'Price', key: 'price', kind: 'amount' },
+        { header: 'Supplier', key: 'supplier', kind: 'text' },
+        { header: 'Order number', key: 'order_number', kind: 'text' },
+    ];
+    const rows = [[1, 'North', '00000010'], [2, 'North', '00000012'], [3, 'South', '00000022']];
+    assert.deepEqual(proposedKeyOf(rows, columns), { proposedKey: { field: 'order_number', column: 'Order number' } });
+    assert.deepEqual(proposedKeyOf([[1, 'North', '1'], [2, 'North', '']], columns), {}, 'an empty value is no key, a repeated one neither');
+    assert.deepEqual(proposedKeyOf([[1, 'North', 'A']], columns), {}, 'one row proves nothing');
+});

@@ -30,6 +30,8 @@ const MAILBOX_IMPORT_SCHEMA = {
         headerRow: { type: 'integer', description: 'The row that holds the column names, from 1. Default 1.' },
         columns: { type: 'object', description: '{ "<field key>": "<column name in the file>" } for fields whose column has another name. Other fields match a column by name.' },
         fileNameField: { type: 'string', description: 'A text field of the table that gets the attachment\'s file name. Optional.' },
+        matchOn: { type: 'array', items: { type: 'string' }, description: 'Field keys whose values identify a row (e.g. an article number, or article number + supplier). With it a row whose key is in the table already is updated (only the fields the file fills; unchanged rows are not touched), a new key is added, and nothing is duplicated; a key twice in the file keeps its last row; a row without a key is skipped. Keys compare as text exactly as written ("00000010" is not "10"). With createTable you may name the columns of the file instead. Leave out to add every row.' },
+        removeMissing: { type: 'boolean', description: 'true: rows an earlier import of this connector added that the new file no longer has are removed ("the file is the whole list"). Never touches rows people added by hand, and only after a complete read. Default false.' },
         off: { type: 'boolean', description: 'app_set_mailbox_import only: true switches the file import of connectorId off.' },
     },
 };

@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/studio-apps`
 
-98 routes, 66 with a request schema. Back to the [endpoint reference](../reference.md).
+99 routes, 67 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -468,6 +468,20 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `limit` | integer |  | min 1; max 200 |
+
+### `POST /api/studio-apps/:id/data/connectors/:connectorId/import-log/:entryId/import-again`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `connectorId` | string | yes | min length 1; max length 200 |
+| `entryId` | integer | yes | min 1; max 9007199254740991 |
+
+**Body:** object (no other keys)
 
 ### `POST /api/studio-apps/:id/data/connectors/:connectorId/import-preview`
 

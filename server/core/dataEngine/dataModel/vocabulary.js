@@ -256,9 +256,16 @@ const DATA_LIMITS = Object.freeze({
     // ships ~15 actions; 20 would be spent on a single integration.
     MAX_CONNECTORS: 50,
     MAX_FIELDS_PER_TABLE: 100,
-    MAX_ROWS_PER_TABLE: 100_000,
-    MAX_ROWS_PER_APP: 500_000,
-    MAX_DB_BYTES: 256 * 1024 * 1024,
+    // Rows and bytes of one app's own storage, read once at start; 0 = no limit (studioAppQuota.js).
+    // Measured with the mailbox file import's writer: a 7-column price-list row takes about
+    // 330 bytes with its indexes on either engine (300,000 rows: 98 MB on SQLite, 97 MB on
+    // Postgres), so the byte cap is the one that binds first. On the SQLite engine the whole app
+    // database is one file that is flushed to object storage after writes, which is why its byte
+    // cap stays at 256 MB (about 780,000 such rows); a Postgres schema has no such whole-file
+    // cost, so its default is 2 GB. The row caps sit above what those bytes hold.
+    MAX_ROWS_PER_TABLE: envInt('STUDIO_APP_MAX_ROWS_PER_TABLE', 1_000_000, { min: 0 }),
+    MAX_ROWS_PER_APP: envInt('STUDIO_APP_MAX_ROWS_PER_APP', 2_000_000, { min: 0 }),
+    MAX_DB_BYTES: envInt('STUDIO_APP_MAX_DB_BYTES', process.env.STUDIO_APP_ENGINE === 'pg' ? 2048 * 1024 * 1024 : 256 * 1024 * 1024, { min: 0 }),
     MAX_ATTACHMENT_BYTES: 25 * 1024 * 1024,
     // Env-tunable (same idiom as STUDIO_APP_ATTACHMENT_TOTAL_BYTES in
     // mailboxAttachments.js): a CAD-order workload (~20 mailed files per order)

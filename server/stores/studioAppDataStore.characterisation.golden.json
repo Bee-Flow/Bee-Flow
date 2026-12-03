@@ -1855,6 +1855,14 @@
      "app-1",
      "con-1"
     ]
+   },
+   {
+    "ch": "run",
+    "sql": "DELETE FROM studio_app_mail_import_rows WHERE app_id = $1 AND connector_id = $2",
+    "params": [
+     "app-1",
+     "con-1"
+    ]
    }
   ]
  },
@@ -1881,6 +1889,17 @@
    {
     "ch": "run",
     "sql": "DELETE FROM studio_app_mail_file_imports WHERE app_id = $1 AND NOT (connector_id = ANY($2::text[]))",
+    "params": [
+     "app-1",
+     [
+      "con-1",
+      "con-2"
+     ]
+    ]
+   },
+   {
+    "ch": "run",
+    "sql": "DELETE FROM studio_app_mail_import_rows WHERE app_id = $1 AND NOT (connector_id = ANY($2::text[]))",
     "params": [
      "app-1",
      [
@@ -1925,6 +1944,13 @@
    {
     "ch": "run",
     "sql": "DELETE FROM studio_app_mail_file_imports WHERE app_id = $1",
+    "params": [
+     "app-1"
+    ]
+   },
+   {
+    "ch": "run",
+    "sql": "DELETE FROM studio_app_mail_import_rows WHERE app_id = $1",
     "params": [
      "app-1"
     ]
