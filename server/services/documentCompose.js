@@ -91,6 +91,13 @@ tr, img, figure, blockquote { break-inside: avoid; page-break-inside: avoid; }
  * what stands right before a signature block goes with it, so it never sits alone on a page. */
 .doc-keep, .doc-signature, .signature, .signature-block, .sign, .sign-block, .doc-sign, .doc-acceptance, .doc-totals, .totals { break-inside: avoid; page-break-inside: avoid; }
 :has(+ :is(.doc-signature, .signature, .signature-block, .sign, .sign-block, .doc-sign, .doc-acceptance)) { break-after: avoid; page-break-after: avoid; }
+/* Signature fields in a signature block: class="sign-row" holds one class="sign-field" per signer. Each field leaves
+ * room to sign, draws the line, and has under the line what the field holds (a name and role, or the label of the
+ * field), as on a paper form. */
+.sign-row { display: flex; gap: 12mm; align-items: flex-start; margin: 0 0 .9em; }
+.sign-field { flex: 1 1 0; min-width: 0; padding-top: 14mm; }
+.sign-field::before { content: ""; display: block; border-top: 1px solid currentColor; margin-bottom: 1.5mm; }
+.sign-field > * { margin: 0; }
 /* A footer element (<footer> or class="doc-footer") is lifted into the footer of every page when the PDF is made
  * (core/documents/render/pageFooter.mts, "Page <span class="pageNumber"></span>" is filled in); here it stays
  * where the text puts it. class="doc-footer-flow" keeps it in the flow in the PDF too. */
