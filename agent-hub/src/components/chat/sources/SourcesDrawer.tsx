@@ -48,7 +48,7 @@ function Overview({ files, focusName, onClose, onAdd }: Omit<SourcesDrawerProps,
     const [picture, setPicture] = useState<number | null>(null);
     const focusedRow = focusName ? rowNamed(files.rows, focusName) : null;
     const listRef = useRef<HTMLDivElement>(null);
-    useRowKeys(listRef);
+    useRowKeys(listRef, fileCount(files) > 0);
     useEffect(() => {
         listRef.current?.querySelector('[data-focused]')?.scrollIntoView?.({ block: 'nearest' });
     }, [focusedRow]);

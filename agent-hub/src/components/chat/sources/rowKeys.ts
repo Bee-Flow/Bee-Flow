@@ -24,13 +24,13 @@ export function moveBetweenRows(e: KeyboardEvent, root: HTMLElement): void {
     all[next]?.focus();
 }
 
-/** Arrow keys between the files inside `root` while it is mounted. */
-export function useRowKeys(root: RefObject<HTMLElement | null>): void {
+/** Arrow keys between the files inside `root` while it is mounted; `shown` changes when the list appears or goes. */
+export function useRowKeys(root: RefObject<HTMLElement | null>, shown: boolean): void {
     useEffect(() => {
         const el = root.current;
         if (!el) return undefined;
         const onKey = (e: KeyboardEvent) => moveBetweenRows(e, el);
         el.addEventListener('keydown', onKey);
         return () => el.removeEventListener('keydown', onKey);
-    }, [root]);
+    }, [root, shown]);
 }
