@@ -212,6 +212,14 @@ async function waitFor(cond, ms = 2000) {
     }
 }
 
+// A run is over when the route's `finally` stops its tracking: after the final
+// write, the log line and the processed event. A test that returns earlier
+// leaves that tail to land in the recorders of the next one.
+const { inFlightIds } = require('../core/meetingNotes/processingRuns.mts');
+test.afterEach(async () => {
+    await waitFor(() => inFlightIds().length === 0);
+});
+
 test.beforeEach(() => {
     runCalls.length = 0;
     statusUpdates.length = 0;
