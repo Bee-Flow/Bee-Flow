@@ -14,7 +14,9 @@
     "chat_file_panel.restored_toast": "Versie {from} teruggezet als versie {version}.",
     "chat_file_panel.chip_sheet": "Blad {sheet}",
     "chat_file_panel.zoom_in": "Inzoomen",
-    "chat_file_panel.zoom_out": "Uitzoomen"
+    "chat_file_panel.zoom_out": "Uitzoomen",
+    "chat_file_panel.pages_label": "Pagina’s van {name}",
+    "chat_file_panel.pages_older": "Je bekijkt een oudere versie: aanwijzen kan in de nieuwste."
   },
   "sameAsEnglish": []
 }

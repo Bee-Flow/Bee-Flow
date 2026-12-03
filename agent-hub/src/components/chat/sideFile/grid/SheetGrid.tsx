@@ -190,18 +190,23 @@ export default function SheetGrid(p: SheetGridProps) {
     const ask: ReactNode = place ? <AskButton place={place} onAsk={p.onAsk} label={t('chat_file_panel.ask_about', 'Ask about this')} /> : null;
     return (
         <div className="flex min-h-0 flex-1 flex-col" data-testid="sheet-grid">
-            <div ref={scroller} role="grid" tabIndex={0} aria-multiselectable="true"
-                aria-label={t('chat_file_viewer.grid_label', 'Sheet {sheet}. Arrow keys move, Shift extends, Enter asks about it.', { sheet: meta.sheet })}
-                className="relative min-h-0 flex-1 select-none overflow-auto bg-[#ffffff] text-[12px] text-[#111827] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1d4ed8] custom-scrollbar"
-                onScroll={(e) => setScroll({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })} onFocus={onFocus}
-                onPointerDown={(e) => pointer.down(e, scroller.current)} onPointerMove={pointer.move} onKeyDown={onKeyDown}>
-                <div className="relative" style={box(g.totalWidth, HEADER_H + g.top(g.rows + 1))}>
-                    <HeaderRow look={look} ask={place?.where === 'header' ? ask : null} />
-                    {frozen.map((row) => <GridRow key={row} look={look} row={row} cells={p.cells.get(row)} stickyTop={HEADER_H + g.top(row)} />)}
-                    <div aria-hidden="true" style={box(1, g.top(first) - g.top(g.frozenRows + 1))} />
-                    {body.map((row) => <GridRow key={row} look={look} row={row} cells={p.cells.get(row)} stickyTop={null} />)}
-                    {place?.where !== 'header' && ask}
+            <div className="relative flex min-h-0 flex-1 flex-col">
+                <div ref={scroller} role="grid" tabIndex={0} aria-multiselectable="true"
+                    aria-label={t('chat_file_viewer.grid_label', 'Sheet {sheet}. Arrow keys move, Shift extends, Enter asks about it.', { sheet: meta.sheet })}
+                    className="peer relative min-h-0 flex-1 select-none overflow-auto bg-[#ffffff] text-[12px] text-[#111827] outline-none custom-scrollbar"
+                    onScroll={(e) => setScroll({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })} onFocus={onFocus}
+                    onPointerDown={(e) => pointer.down(e, scroller.current)} onPointerMove={pointer.move} onKeyDown={onKeyDown}>
+                    <div className="relative" style={box(g.totalWidth, HEADER_H + g.top(g.rows + 1))}>
+                        <HeaderRow look={look} ask={place?.where === 'header' ? ask : null} />
+                        {frozen.map((row) => <GridRow key={row} look={look} row={row} cells={p.cells.get(row)} stickyTop={HEADER_H + g.top(row)} />)}
+                        <div aria-hidden="true" style={box(1, g.top(first) - g.top(g.frozenRows + 1))} />
+                        {body.map((row) => <GridRow key={row} look={look} row={row} cells={p.cells.get(row)} stickyTop={null} />)}
+                        {place?.where !== 'header' && ask}
+                    </div>
                 </div>
+                {/* The keyboard focus ring, a layer over the grid: drawn on the grid itself the sticky headers cover it. */}
+                <div aria-hidden="true" data-testid="grid-focus-ring"
+                    className="pointer-events-none absolute inset-0 z-40 hidden shadow-[inset_0_0_0_2px_#1d4ed8,inset_0_0_0_3px_#ffffff] peer-focus-visible:block" />
             </div>
             <div className="sr-only" aria-live="polite" data-testid="grid-active-cell">{said}</div>
             <SheetTabs sheets={meta.sheets} current={meta.sheet} onSheet={p.onSheet} flashed={flashedSheets(meta.sheet, p.flash)} />

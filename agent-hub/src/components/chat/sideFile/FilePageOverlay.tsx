@@ -14,7 +14,7 @@ import {
     type Box, type HitObject, type HitPage, type SelectedItem,
 } from './fileSelection';
 import { stepObject } from './overlayGeometry';
-import { ASK_BUTTON_ATTR, AskButton, Outline, boxStyle } from './overlayParts';
+import { ASK_BUTTON_ATTR, AskButton, Outline, PAGE_FOCUS_RING, boxStyle } from './overlayParts';
 
 const DRAG_START = 0.01;
 const FORWARD = new Set(['ArrowRight', 'ArrowDown']);
@@ -119,7 +119,7 @@ export default function FilePageOverlay({ page, pagePx, selectable, selected, fl
 
     return (
         <div
-            className={`absolute inset-0 select-none touch-none outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8] focus-visible:ring-offset-2 ${selectable ? 'cursor-pointer' : ''}`}
+            className={`absolute inset-0 select-none touch-none ${PAGE_FOCUS_RING} ${selectable ? 'cursor-pointer' : ''}`}
             onPointerDown={down}
             onPointerMove={move}
             onPointerUp={up}

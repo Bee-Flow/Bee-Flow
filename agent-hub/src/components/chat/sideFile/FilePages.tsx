@@ -54,6 +54,8 @@ interface FilePagesProps {
     failedView: ReactNode;
     scroll?: PagesScroll;
     onPageCount?: (count: number) => void;
+    /** What the pages are called; where nothing on them can be pointed at, the box is a Tab stop (it scrolls with the arrow keys). */
+    label?: string;
 }
 
 const slots = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('[data-page-slot]')];
@@ -162,7 +164,8 @@ export default function FilePages(p: FilePagesProps) {
     return (
         <div className="relative flex min-h-0 flex-1 flex-col">
             <div ref={ref} onScroll={onScroll} data-testid="file-pages" data-zoom={zoom > 1 ? zoom.toFixed(2) : undefined}
-                className={`relative flex-1 overflow-y-auto ${zoom > 1 ? 'overflow-x-auto' : 'overflow-x-hidden'} [touch-action:pan-x_pan-y] px-6 py-5 custom-scrollbar bg-[var(--bg-secondary)]`}>
+                role="region" aria-label={p.label} tabIndex={p.selectable ? undefined : 0}
+                className={`relative flex-1 overflow-y-auto ${zoom > 1 ? 'overflow-x-auto' : 'overflow-x-hidden'} [touch-action:pan-x_pan-y] px-6 py-5 custom-scrollbar bg-[var(--bg-secondary)] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ui-focus)]`}>
                 <div ref={setContent} className="w-max min-w-full">
                     {doc.doc && width > 0 && Array.from({ length: count }, (_, i) => i + 1).map((n) => (
                         <div key={n} className="mb-5" data-page-slot={n}>
