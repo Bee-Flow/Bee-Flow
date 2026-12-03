@@ -23,14 +23,18 @@ const STRETCH = cx(
     TEXT_SM,
 );
 
-/** The name on one line, cut in the middle: the start shortens, the last characters and the extension stay. */
+/**
+ * The name on one line, cut in the middle: the start shortens, the last characters and the extension stay. A space at
+ * the cut ends the first part (kept in sight there), so a shortened start runs straight into the end without a gap.
+ */
 export function MiddleName({ name }: { name: string }) {
     const dot = name.lastIndexOf('.');
-    const keep = Math.min(name.length, dot > 0 ? name.length - dot + 4 : 6);
+    let cut = name.length - Math.min(name.length, dot > 0 ? name.length - dot + 4 : 6);
+    while (cut < name.length && /\s/.test(name.charAt(cut))) cut += 1;
     return (
         <span className="flex min-w-0">
-            <span className="min-w-0 truncate">{name.slice(0, name.length - keep)}</span>
-            <span className="shrink-0 whitespace-pre">{name.slice(name.length - keep)}</span>
+            <span className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{name.slice(0, cut)}</span>
+            <span className="shrink-0 whitespace-pre">{name.slice(cut)}</span>
         </span>
     );
 }
