@@ -6,8 +6,11 @@
  * drawn on every page. The PDF is then made twice with the same page geometry, once without the header and once with
  * it, and the first page of the first replaces the first page of the second.
  */
+import { createRequire } from 'node:module';
 import type { LiftedFooter } from './pageFooter.mts';
 import type { LiftedHeader } from './pageHeader.mts';
+
+const nodeRequire = createRequire(import.meta.url);
 
 /** What printing needs of a Playwright page. */
 export interface PrintPage {
@@ -16,12 +19,22 @@ export interface PrintPage {
 
 const BLANK = '<span></span>';
 
-type PdfLib = typeof import('pdf-lib');
-const pdfLib = async (): Promise<PdfLib> => (await import('pdf-lib')) as PdfLib;
+// The part of pdf-lib used here, as a local shape: the frontend typecheck follows server test imports
+// without installing server dependencies, so this file names no package type.
+interface PdfPageRef { readonly ref: unknown }
+interface PdfDoc {
+    getPageCount(): number;
+    copyPages(source: PdfDoc, indices: number[]): Promise<PdfPageRef[]>;
+    insertPage(index: number, page: PdfPageRef): unknown;
+    removePage(index: number): void;
+    save(options: { useObjectStreams: boolean }): Promise<Uint8Array>;
+}
+interface PdfLib { PDFDocument: { load(bytes: Buffer, options: { updateMetadata: boolean }): Promise<PdfDoc> } }
+const pdfLib = (): PdfLib => nodeRequire('pdf-lib') as PdfLib;
 
 /** The PDF with the header on every page, its first page taken from the PDF without a header. */
 export async function withoutHeaderOnFirstPage(withHeader: Buffer, withoutHeader: Buffer): Promise<Buffer> {
-    const { PDFDocument } = await pdfLib();
+    const { PDFDocument } = pdfLib();
     const base = await PDFDocument.load(withHeader, { updateMetadata: false });
     const plain = await PDFDocument.load(withoutHeader, { updateMetadata: false });
     if (base.getPageCount() !== plain.getPageCount() || base.getPageCount() < 2) return withHeader;
@@ -48,7 +61,7 @@ export async function printWithBands(
     const plain = await page.pdf(options(false));
     let full: Buffer | null = null;
     try {
-        const { PDFDocument } = await pdfLib();
+        const { PDFDocument } = pdfLib();
         if ((await PDFDocument.load(plain, { updateMetadata: false })).getPageCount() < 2) return plain;
         full = await page.pdf(options(true));
         return await withoutHeaderOnFirstPage(full, plain);

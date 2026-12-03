@@ -15,13 +15,11 @@
  *   unreadable pdf.js holds no bitmap for it (an unsupported encoding)
  * Photos are returned with likely "photo"; the tool decides whether they are kept.
  */
-import { createRequire } from 'node:module';
 import { classifyPixels, looksLikeSignature, nearSignatureLabel, type ImageLikely } from '../../media/imageKind.mts';
 import { pixelsOf, type ImagePlacement } from '../pdfImages.mts';
+import { loadSharp } from '../sharpPipeline.mts';
 import { readPage, withPdf } from './pdfPages.mts';
 import { textsNear, type Box } from './textBoxes.mts';
-
-const nodeRequire = createRequire(import.meta.url);
 
 export interface ExtractRequest { pages?: number[] | null; minPx?: number; maxImages?: number }
 /** The size the page shows a picture at, in millimetres: a rebuilt document shows its logo as large. */
@@ -43,7 +41,7 @@ export function shownMmOf(box: Box, width: number, height: number): ShownMm {
 }
 
 async function encodePng(rgba: Uint8ClampedArray, width: number, height: number, hasAlpha: boolean): Promise<Buffer> {
-    const sharp = nodeRequire('sharp') as typeof import('sharp').default;
+    const sharp = loadSharp();
     const raw = sharp(Buffer.from(rgba.buffer, rgba.byteOffset, rgba.byteLength), { raw: { width, height, channels: 4 } });
     return (hasAlpha ? raw : raw.removeAlpha()).png().toBuffer();
 }

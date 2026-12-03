@@ -27,6 +27,26 @@ import type { PageHeaderFacts, RawLayout } from './layoutLint.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
+// The part of cheerio pageHeaderInfo uses, as a local shape: the frontend typecheck follows server test imports
+// without installing server dependencies, so this file names no package type.
+type DomNode = object;
+interface Selection {
+    readonly length: number;
+    find(selector: string): Selection;
+    filter(test: (index: number, node: DomNode) => boolean): Selection;
+    first(): Selection;
+    closest(selector: string): Selection;
+    parent(): Selection;
+    is(selector: string): boolean;
+    prop(name: 'tagName'): string | undefined;
+    attr(name: string): string | undefined;
+    hasClass(name: string): boolean;
+    text(): string;
+    toArray(): DomNode[];
+}
+type Query = (target: string | DomNode) => Selection;
+const loadHtml = (source: string): Query => (nodeRequire('cheerio') as { load(html: string): Query }).load(source);
+
 export type HeaderPage = BandPage;
 
 export interface LiftedHeader {
@@ -76,7 +96,7 @@ function cssHides(css: string, selector: string): boolean {
 export function pageHeaderInfo(source: string | RawLayout | null | undefined): PageHeaderFacts {
     if (source && typeof source === 'object') return source.header ?? NONE;
     if (typeof source !== 'string' || !source.trim()) return NONE;
-    const $ = (nodeRequire('cheerio') as typeof import('cheerio')).load(source);
+    const $ = loadHtml(source);
     const el = $('body').find(CANDIDATE).filter((_, node) => {
         const n = $(node);
         if (n.closest(FLOW).length) return false;

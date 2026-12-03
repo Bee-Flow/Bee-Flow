@@ -31,9 +31,22 @@ export * from './xmlEdit.mts';
 export * from './xmlEscape.mts';
 
 const nodeRequire = createRequire(import.meta.url);
-const { SaxesParser } = nodeRequire('saxes') as typeof import('saxes');
-type SaxesTagNS = import('saxes').SaxesTagNS;
-type SaxesAttributeNS = import('saxes').SaxesAttributeNS;
+
+// The part of saxes this walker uses, as local shapes: the frontend typecheck follows server test
+// imports without installing server dependencies, so this file names no package type.
+interface SaxesAttributeNS { uri: string; value: string }
+interface SaxesTagNS { name: string; prefix: string; local: string; uri: string; attributes: Record<string, SaxesAttributeNS>; isSelfClosing: boolean }
+interface SaxParser {
+    readonly position: number;
+    on(event: 'doctype' | 'closetag', handler: () => void): void;
+    on(event: 'error', handler: (err: Error) => void): void;
+    on(event: 'xmldecl', handler: (decl: { version?: string; encoding?: string; standalone?: string }) => void): void;
+    on(event: 'opentag', handler: (tag: SaxesTagNS) => void): void;
+    on(event: 'comment' | 'cdata', handler: (text: string) => void): void;
+    on(event: 'processinginstruction', handler: (pi: { target: string; body: string }) => void): void;
+    write(chunk: string): { close(): unknown };
+}
+const { SaxesParser } = nodeRequire('saxes') as { SaxesParser: new (options: { xmlns: true; position: true }) => SaxParser };
 
 export const XMLNS_URI = 'http://www.w3.org/2000/xmlns/';
 
@@ -195,7 +208,7 @@ class SpanWalker {
         const openTag = { start, end };
         const el: XmlElement = {
             kind: 'element', name: tag.name, prefix: tag.prefix, local: tag.local, uri: tag.uri,
-            attributes: makeAttributes(this.source, openTag, tag.attributes as Record<string, SaxesAttributeNS>),
+            attributes: makeAttributes(this.source, openTag, tag.attributes),
             span: { start, end: tag.isSelfClosing ? end : -1 }, openTag, closeTag: null,
             inner: { start: end, end: tag.isSelfClosing ? end : -1 }, selfClosing: Boolean(tag.isSelfClosing),
             children: [], parent, depth: this.stack.length,
@@ -226,14 +239,14 @@ function malformed(partName: string | undefined, reason: string): OfficeFileErro
     return officeError('malformed_xml', partName ? `${partName}: ${reason}` : reason);
 }
 
-function attach(parser: InstanceType<typeof SaxesParser>, walker: SpanWalker, partName: string | undefined): void {
+function attach(parser: SaxParser, walker: SpanWalker, partName: string | undefined): void {
     parser.on('doctype', () => { throw officeError('xml_doctype', partName); });
     parser.on('error', (err: Error) => { throw malformed(partName, err.message); });
     parser.on('xmldecl', (decl) => {
         const span = walker.delimited(2, '?>');
         walker.declaration = { span, version: decl.version, encoding: decl.encoding, standalone: decl.standalone };
     });
-    parser.on('opentag', (tag) => walker.openTag(tag as SaxesTagNS, parser.position));
+    parser.on('opentag', (tag) => walker.openTag(tag, parser.position));
     parser.on('closetag', () => walker.closeTag(parser.position));
     parser.on('comment', (text) => {
         const span = walker.delimited(4, '-->');
