@@ -224,6 +224,9 @@
       "gate": "scoped",
       "via": "editor"
     },
+    "DELETE /api/file-previews/drafts": {
+      "gate": "auth"
+    },
     "DELETE /api/house-styles/:orgId/:id": {
       "gate": "auth"
     },
@@ -5839,6 +5842,9 @@
       "gate": "auth"
     },
     "POST /api/feedback/report": {
+      "gate": "auth"
+    },
+    "POST /api/file-previews/drafts": {
       "gate": "auth"
     },
     "POST /api/file-previews/restore": {
