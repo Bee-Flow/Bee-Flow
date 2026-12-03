@@ -1,11 +1,14 @@
 /**
  * Image references in what the AI writes: an `asset:<id>` reference
  * (stores/imageAssets.mts) or the caller's own storage URL (what generate_image
- * answers as imageUrl) becomes an embedded, downscaled `data:` picture.
+ * answers as imageUrl) becomes an embedded, downscaled `data:` picture in a
+ * template's values. In a designed document's body the storage URL becomes the
+ * picture's original bytes and the reference stays: the document store keeps
+ * the picture with the document (stores/document/documentPictures.mts).
  *
- * Documents are self-contained on purpose (services/documentCompose.js strips
+ * Documents render without the network (services/documentCompose.js strips
  * every remote URL, and the PDF renders with the network blocked), so a
- * picture has to travel inside the document. Embedding a copy also means the
+ * picture has to travel with the document. Keeping a copy also means the
  * people a document is shared with see it without access to the owner's
  * storage.
  *
@@ -42,7 +45,7 @@ const STORAGE_PATH = '/api/storage/file/';
 const DATA_IMAGE = 'data:image/';
 const SUPPORTED = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
-/** How large an embedded picture may be. A document body holds at most 512 KB, a template's values 256 KB. */
+/** How large an embedded picture may be: a template's values hold at most 256 KB. */
 export const EMBED_LIMITS = {
     body: { maxDim: 1400, maxBytes: 300 * 1024 },
     value: { maxDim: 900, maxBytes: 120 * 1024 },
@@ -219,7 +222,7 @@ export async function shrinkDataUrl(dataUrl: string, limit: EmbedLimit): Promise
  * One reference as an embedded picture: `{ dataUrl }`, or `{ error }` that the
  * AI can pass on. Never says whether somebody else's image exists.
  */
-export async function resolveImageRef(ref: string, userId: string, limit: EmbedLimit = EMBED_LIMITS.body): Promise<{ dataUrl: string } | { error: string }> {
+export async function resolveImageRef(ref: string, userId: string, limit: EmbedLimit | null = EMBED_LIMITS.body): Promise<{ dataUrl: string } | { error: string }> {
     const text = ref.trim();
     let raw: string | null = null;
     if (text.startsWith(DATA_IMAGE)) {
@@ -243,18 +246,23 @@ export async function resolveImageRef(ref: string, userId: string, limit: EmbedL
         }
         if (!raw) return { error: 'This image could not be read from storage.' };
     }
+    if (!limit) return { dataUrl: raw };
     const small = await seams.shrink(raw, limit);
     return small ? { dataUrl: small } : { error: TOO_LARGE };
 }
 
 /**
- * Every `src` value in an HTML fragment that names one of the caller's images
- * becomes the embedded picture. A reference that does not resolve is emptied
- * (and reported); every other `src` stays exactly as written.
+ * Every `src` value in an HTML fragment that is one of the caller's own storage
+ * URLs (what generate_image answers as imageUrl) becomes that picture as a
+ * data: URL with its original bytes: the document store fits it for print and
+ * keeps it apart from the markup (stores/document/documentPictures.mts), as it
+ * does for an `asset:` reference, which stays as written. A storage URL that is
+ * not the caller's is emptied (and reported); every other `src` stays exactly
+ * as written.
  */
 export async function embedImageRefsInHtml(html: string, userId: string): Promise<{ html: string; problems: string[] }> {
     const problems: string[] = [];
-    if (!html.includes(ASSET_PREFIX) && !html.includes(STORAGE_PATH)) return { html, problems };
+    if (!html.includes(STORAGE_PATH)) return { html, problems };
     let out = '';
     let from = 0;
     const lower = html.toLowerCase();
@@ -268,8 +276,8 @@ export async function embedImageRefsInHtml(html: string, userId: string): Promis
         const value = html.slice(at + 5, end);
         out += html.slice(from, at + 5);
         const trimmed = value.trim();
-        if (trimmed.startsWith(ASSET_PREFIX) || trimmed.includes(STORAGE_PATH)) {
-            const resolved = await resolveImageRef(trimmed, userId, EMBED_LIMITS.body);
+        if (!trimmed.startsWith(ASSET_PREFIX) && trimmed.includes(STORAGE_PATH)) {
+            const resolved = await resolveImageRef(trimmed, userId, null);
             if ('dataUrl' in resolved) out += resolved.dataUrl;
             else problems.push(`${trimmed.slice(0, 80)}: ${resolved.error}`);
         } else {

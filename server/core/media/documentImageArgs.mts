@@ -1,11 +1,12 @@
 /**
  * The image references in the arguments of the document tools
- * (integrations/documentBuilderTools.js), turned into embedded pictures before
- * the tool runs (./imageAssetRefs.mts):
+ * (integrations/documentBuilderTools.js), before the tool runs (./imageAssetRefs.mts):
  *
- *   document_write            bodyHtml (and a presentation's outline is left alone)
- *   document_edit             replace_text
- *   template_fill_set_values  values: an image field's value
+ *   document_write            bodyHtml: an own storage URL becomes the picture's bytes; an
+ *   document_edit             replace_text   `asset:` reference stays (the document store keeps
+ *                                            both apart from the markup, refusing one the
+ *                                            caller may not use: stores/document/documentPictures.mts)
+ *   template_fill_set_values  values: an image field's value, embedded
  *
  * A reference the caller may not use makes the call fail with a plain reason,
  * so the AI never stores a document with a picture that silently is not there.

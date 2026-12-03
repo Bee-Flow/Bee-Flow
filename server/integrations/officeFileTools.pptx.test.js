@@ -66,7 +66,7 @@ test('AT-3 through the tool: the generated image ref becomes the background of e
     const next = kit.nextTurn(turn);
     const manifest = filesManifest(next.chatFiles, { images: [{ ref: 'asset:img_night01', name: 'night.webp' }] });
     assert.ok(manifest.includes('Latest version: 2, changed in this chat') && manifest.includes('Last change (v2): set_background s1/bg…s4/2 (4).'), manifest);
-    assert.ok(manifest.includes('Images made in this conversation (newest last; pass the ref as "image" to office_edit, or to crop_image): asset:img_night01 (night.webp).'), manifest);
+    assert.ok(manifest.includes('Images made in this conversation (newest last; pass the ref as "image" to office_edit, or to crop_image; in a designed document write <img src="the ref">): asset:img_night01 (night.webp).'), manifest);
 });
 
 test('a stored version starts its preview at once, for its owner, without waiting for it', async () => {
