@@ -9,16 +9,18 @@
  *                             decide; bold, italic, underline, hyperlinks and alignment are kept
  *                             unless `keep` says otherwise
  *   format_paragraph          w:pPr of the named paragraphs (alignment, spacing, indents, keep with next)
- *   format_runs               w:rPr of every text run of the named paragraphs
+ *   format_runs               w:rPr of every text run of the named paragraphs; with `find`, of that text only
+ *                             (./runSpans.mts splits a run where the text starts and ends)
  *
  * Only elements that change are written; a paragraph with nothing to clear stays byte-identical.
  */
 import type { XmlElement } from '../xmlSpans.mts';
 import { inHyperlink, refOf, textRuns } from './docFacts.mts';
-import { count, paragraphProps, runProps, type WordEditContext, type WordOpHandler } from './formatContext.mts';
-import { isEmpty, readParaSpec, readRunSpec, specWords, writePara, writeRun } from './lookWrite.mts';
+import { count, paragraphProps, runProps, type WordEditContext, type WordOpHandler, type WordOpResult } from './formatContext.mts';
+import { isEmpty, readParaSpec, readRunSpec, specWords, writePara, writeRun, type RunSpec } from './lookWrite.mts';
 import type { DocxParagraph } from './model.mts';
 import { WordArgs } from './opArgs.mts';
+import { formatFound } from './runSpans.mts';
 import { headingLevel } from './styles.mts';
 import { findStyle, styleLabel, type StyleEntry } from './styleSheet.mts';
 import { targetParagraphs } from './targets.mts';
@@ -146,12 +148,30 @@ export const formatParagraph: WordOpHandler = (ctx, op, i) => {
     return { summary: `Formatted ${count(paragraphs.length, 'paragraph')}: ${specWords({}, para)}.`, refs: noteParagraphs(ctx, paragraphs) };
 };
 
+/** format_runs with `find`: only that text in the named paragraphs (every body paragraph without a target). */
+function formatFoundText(ctx: WordEditContext, a: WordArgs, run: RunSpec, i: number): WordOpResult {
+    const find = a.text('find', { required: true });
+    const matchCase = a.boolean('matchCase') === true;
+    const wholeWord = a.boolean('wholeWord') === true;
+    const paragraphs = find ? targetParagraphs(ctx, a, { all: true }) : undefined;
+    if (a.error || !paragraphs || !find) return { error: a.error as string };
+    const outcome = formatFound(ctx, paragraphs, { find, matchCase, wholeWord }, run, i);
+    const look = specWords(run, {});
+    if (!outcome.found) return `No text "${find}" in the ${count(paragraphs.length, 'paragraph')} named: nothing was formatted.`;
+    const noun = outcome.found === 1 ? 'match' : 'matches';
+    const summary = outcome.formatted === outcome.found
+        ? `Formatted ${outcome.found} ${noun} of "${find}" (only that text, the rest of each paragraph as it was): ${look}.`
+        : `Formatted ${outcome.formatted} of ${outcome.found} ${noun} of "${find}": ${look}; the others could not be changed (see notChanged).`;
+    return { summary, refs: noteParagraphs(ctx, outcome.paragraphs) };
+}
+
 export const formatRuns: WordOpHandler = (ctx, op, i) => {
     const a = new WordArgs(op, i);
     const run = readRunSpec(a, { highlight: true });
+    if (!a.error && isEmpty(run)) return a.refuse('give at least one property to change (font, size, color, bold, italic, underline, highlight).');
+    if (op.find !== undefined) return formatFoundText(ctx, a, run, i);
     const paragraphs = targetParagraphs(ctx, a);
     if (a.error || !paragraphs) return { error: a.error as string };
-    if (isEmpty(run)) return a.refuse('give at least one property to change (font, size, color, bold, italic, underline, highlight).');
     let runs = 0;
     for (const p of paragraphs) {
         for (const r of textRuns(p)) {
