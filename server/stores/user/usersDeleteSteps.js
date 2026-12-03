@@ -290,11 +290,8 @@ async function eraseOwnedAgents(userId, step) {
     // cascade: drop each agent's conversations first, then the agents.
     await step('agents', async () => { // stepwise: account erasure; each step is idempotent and reported, and erasing again finishes a failed one
         const ownedAgents = await getAll('SELECT id FROM agents WHERE owner_id = $1', [userId]);
-        for (const agent of ownedAgents) {
-            await run('DELETE FROM conversation_messages WHERE conversation_id IN (SELECT id FROM agent_conversations WHERE agent_id = $1)', [agent.id])
-                .catch((e) => { if (!isMissingTable(e)) throw e; });
-            await run('DELETE FROM agent_conversations WHERE agent_id = $1', [agent.id]);
-        }
+        // Each agent's conversations with their messages, their objects in storage queued for the sweeper.
+        for (const agent of ownedAgents) await require('../agent/agentConversationsDelete.mts').deleteAgentConversations(run, agent.id);
         await run('DELETE FROM agents WHERE owner_id = $1', [userId]);
     });
 }

@@ -273,14 +273,18 @@ async function runElevenLabsTool({ toolName, toolArgs, send, req, nanoBananaSett
         return { error: 'No audio was generated. Try a different prompt.' };
     }
 
-    // Save audio to RustFS (or local disk as fallback) and get URL
+    // Save audio to RustFS (or local disk as fallback) and get URL. An incognito chat stores nothing: the
+    // sound goes to the browser as a data: address only (core/conversation/incognitoFile.mts).
+    const incognito = caller?.incognito === true;
     /** @type {string | null} */
     let audioUrl = null;
     try {
         const buf = Buffer.from(result.audioBase64, 'base64');
         const prefix = toolName.replace('elevenlabs_', '');
         const userId = req?.session?.user?.id;
-        audioUrl = await _saveAudioToStorage(buf, 'mp3', prefix, result.mimeType || 'audio/mpeg', userId);
+        audioUrl = incognito
+            ? require('../conversation/incognitoFile.mts').dataUrlOf(buf, result.mimeType || 'audio/mpeg')
+            : await _saveAudioToStorage(buf, 'mp3', prefix, result.mimeType || 'audio/mpeg', userId);
     } catch (e) {
         log.warn('[ElevenLabs Tool] Failed to save audio:', /** @type {Error} */ (e).message);
     }
@@ -297,7 +301,8 @@ async function runElevenLabsTool({ toolName, toolArgs, send, req, nanoBananaSett
     return {
         success: true,
         message: `${typeLabel} generated and already playing inline for the user. Do NOT embed audio or provide a download link. Just describe what was created or ask if they want changes.`,
-        audioUrl: audioUrl || null,
+        // Incognito: the address is the sound itself; the model never gets it, and nothing records it.
+        audioUrl: incognito ? null : (audioUrl || null),
     };
 }
 

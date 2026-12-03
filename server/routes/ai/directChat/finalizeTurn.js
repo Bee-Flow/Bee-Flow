@@ -148,6 +148,8 @@ async function finalizeDirectChatTurn(turn) {
     if (turn.incognito) return finalizeIncognitoTurn(turn, { fullContent, displayContent });
 
     const convId = await ensureConversationWithKbs(turn);
+    // Streamed images still uploading: the stored answer names those done by now, the rest are recorded when they finish.
+    await require('../../../usecases/ai/directChat/streamedImageUploads.mts').settleImageUploads(turn.imageUploads, convId);
     ({ fullContent, displayContent } = await guardEmptyResponse({ ...turn, convId, fullContent, displayContent }));
 
     // Title generation runs in the background; the promise is handed back so
