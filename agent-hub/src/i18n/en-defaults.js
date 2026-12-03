@@ -42387,6 +42387,8 @@ const EN_DEFAULTS = {
     "doc_notebook_panel.busy_ask": "Working on your question…",
     "doc_notebook_panel.failed": "Bee could not finish this. Try again.",
     "doc_notebook_panel.read_in_studio": "Read it all in Studio",
+    "doc_pictures.too_large_line": "The document is too large to save",
+    "doc_pictures.unusable_line": "A picture could not be used",
     "doc_redesign.bar.ask_bee": "Ask Bee",
     "doc_redesign.bar.close": "Close",
     "doc_redesign.bar.documents": "Documents",
