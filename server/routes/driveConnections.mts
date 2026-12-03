@@ -229,13 +229,14 @@ export function retryAfterOnError(err: Error & { retryAfterSeconds?: number }, _
 
 /**
  * An address the server refused to call (driveAccess.mts drive_address_refused): the server's operator, who sets
- * NEXTCLOUD_ALLOW_PRIVATE_HOSTS, is also told which host to list. Everyone else gets the code and the setting's name,
+ * NEXTCLOUD_ALLOW_PRIVATE_HOSTS, is told so (`operator: true`) and which host to list. Everyone else gets the code and the setting's name,
  * never an internal host.
  */
 export function operatorDetailOnError(err: Error & { code?: string; details?: unknown; refusedHost?: string | null }, req: Request, _res: Response, next: NextFunction): void {
     const { isSuperAdmin } = nodeRequire('../auth/permissions.js') as { isSuperAdmin: (r: Request) => boolean };
-    if (err && err.code === 'drive_address_refused' && err.refusedHost && isSuperAdmin(req)) {
-        err.details = { ...(err.details && typeof err.details === 'object' ? err.details : {}), host: err.refusedHost };
+    if (err && err.code === 'drive_address_refused' && isSuperAdmin(req)) {
+        const base = err.details && typeof err.details === 'object' ? err.details : {};
+        err.details = { ...base, operator: true, ...(err.refusedHost ? { host: err.refusedHost } : {}) };
     }
     next(err);
 }

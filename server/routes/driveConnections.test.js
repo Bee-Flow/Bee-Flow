@@ -173,7 +173,7 @@ test('a Nextcloud address the server may not call: everyone gets the code, only 
     assert.doesNotMatch(JSON.stringify(member.body), /nc\.lan/, 'a member never learns an internal host');
     w.fail.next = refused();
     const operator = await api.call('GET', `/api/drive-connections/${conn.id}/items`, { user: { ...ANN, role: 'admin' } });
-    assert.deepEqual(operator.body.details, { setting: 'NEXTCLOUD_ALLOW_PRIVATE_HOSTS', host: 'nc.lan' });
+    assert.deepEqual(operator.body.details, { setting: 'NEXTCLOUD_ALLOW_PRIVATE_HOSTS', operator: true, host: 'nc.lan' });
 });
 
 test('rename and disconnect', async () => {
