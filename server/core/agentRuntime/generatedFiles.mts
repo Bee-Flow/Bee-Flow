@@ -9,11 +9,12 @@ import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
 
-export interface GeneratedFile { name?: string; source?: string; url?: string; documentId?: string; [key: string]: unknown }
+export interface GeneratedFile { name?: string; source?: string; url?: string; documentId?: string; drops?: unknown; [key: string]: unknown }
 
-/** Add a built file to the turn's list. Answers the earlier card it replaces, or null. */
+/** Add a built file to the turn's list. Answers the earlier card it replaces, or null. A card with `drops` takes the place of the card at that address (undo_file_change). */
 export function addGeneratedFile(files: GeneratedFile[], file: GeneratedFile): GeneratedFile | null {
-    const at = file.name && file.source ? files.findIndex((f) => f.source === file.source && f.name === file.name) : -1;
+    const dropped = typeof file.drops === 'string' ? files.findIndex((f) => f.url === file.drops) : -1;
+    const at = dropped >= 0 ? dropped : file.name && file.source ? files.findIndex((f) => f.source === file.source && f.name === file.name) : -1;
     if (at < 0) {
         files.push(file);
         return null;

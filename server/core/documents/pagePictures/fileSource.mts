@@ -8,7 +8,8 @@
  *                                        (../officeFileRef.mts officeFilesOf)
  *   pdfBytesOf(file, userId, deps, max)  its bytes as a PDF: a PDF itself; an Office file through the
  *                                        preview source (../preview/previewSource.mts), the one way an
- *                                        Office file becomes a PDF here. readOwnFile checks the prefix again.
+ *                                        Office file becomes a PDF here, waiting while the converter draws a
+ *                                        file it has not seen yet. readOwnFile checks the prefix again.
  *   pictureFilesPresent(files, userId, attachments)
  *                                        whether the conversation holds a PDF, an Office file, or both
  */
@@ -51,16 +52,46 @@ export function pictureFileFor(ref: unknown, ctx: PictureFileContext): { file: R
 
 export const NO_OFFICE_RENDERER = 'Pages of Word, Excel and PowerPoint files cannot be drawn on this server. Use office_inspect (views "overview" and "layout") for how the file is built.';
 
-/** The file as a PDF, or why there is none. */
-export async function pdfBytesOf(file: ResolvedOfficeFile, userId: string, deps: PictureFileDeps, maxBytes: number): Promise<{ bytes: Buffer } | { error: string }> {
+/** How a call waits for an Office file the converter has not drawn yet. */
+export interface RenderWait {
+    /** Most milliseconds to wait in all (0 = ask once). */
+    maxMs: number;
+    sleep(ms: number): Promise<void>;
+    now(): number;
+}
+
+export const realWait = (maxMs: number): RenderWait => ({
+    maxMs,
+    sleep: (ms) => new Promise((resolve) => { setTimeout(resolve, ms).unref?.(); }),
+    now: () => Date.now(),
+});
+
+/** Between two questions to the converter: what it suggests, at least a quarter second, at most two seconds. */
+const pauseOf = (r: { retryAfterMs?: unknown }): number => Math.min(2000, Math.max(250, typeof r.retryAfterMs === 'number' ? r.retryAfterMs : 500));
+
+const NOT_DRAWABLE = 'The converter could not draw the pages of this file. Use office_inspect (views "overview" and "layout") for how it is built.';
+const NOT_READY = 'The pages of this file were not drawn in time. Use office_inspect (view "layout") for how it is built, and report from that.';
+
+/**
+ * The file as a PDF, or why there is none. An Office file the converter has not drawn yet (a version made a moment
+ * ago) is waited for, up to VIEW_PAGES_RENDER_WAIT_MS: the converter answers "rendering" on the first question and
+ * the PDF once it is done.
+ */
+export async function pdfBytesOf(file: ResolvedOfficeFile, userId: string, deps: PictureFileDeps, maxBytes: number, wait: RenderWait = realWait(30_000)): Promise<{ bytes: Buffer } | { error: string }> {
     const bytes = await readOwnFile(file.storageKey, userId, deps.storage, maxBytes);
     if (file.kind === 'pdf') return { bytes };
     const format = file.format ?? previewFormatOf(file.name);
     if (!format) return { error: NO_OFFICE_RENDERER };
-    const r = await pdfPreviewOf({ bytes, format, ownerPrefix: `users/${userId}/` }, deps.renderer);
-    if (r.status === 'ready') return { bytes: r.pdf };
-    if (r.status === 'unavailable') return { error: NO_OFFICE_RENDERER };
-    return { error: 'This file is still being prepared for pictures. Try again in a moment, or continue without pictures.' };
+    const deadline = wait.now() + wait.maxMs;
+    for (;;) {
+        const r = await pdfPreviewOf({ bytes, format, ownerPrefix: `users/${userId}/` }, deps.renderer) as { status: string; pdf?: Buffer; retryAfterMs?: unknown };
+        if (r.status === 'ready' && r.pdf) return { bytes: r.pdf };
+        if (r.status === 'unavailable') return { error: NO_OFFICE_RENDERER };
+        if (r.status === 'failed' || r.status === 'unsupported') return { error: NOT_DRAWABLE };
+        const pause = pauseOf(r);
+        if (wait.now() + pause > deadline) return { error: NOT_READY };
+        await wait.sleep(pause);
+    }
 }
 
 const isPdfName = (name: unknown, type: unknown): boolean => (typeof name === 'string' && name.toLowerCase().endsWith('.pdf')) || type === 'application/pdf';

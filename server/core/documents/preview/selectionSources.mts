@@ -21,6 +21,8 @@ export interface DescribedSelection {
     unknown: string[];
     roles: Record<string, string>;
     notes?: string[];
+    /** Per selected header cell the column under it (Excel). */
+    columns?: Record<string, string>;
 }
 
 export type RunSelectionJob = (request: { handler: string; buffer: Buffer; args?: unknown }) => Promise<{ result: unknown }>;
@@ -45,7 +47,8 @@ export async function selectionJob(handler: string, bytes: Buffer, refs: readonl
     const { result } = await jobs.runJob({ handler, buffer: bytes, args: { refs, file } });
     const r = (result && typeof result === 'object' ? result : {}) as Partial<DescribedSelection>;
     const roles = r.roles && typeof r.roles === 'object' ? r.roles : {};
-    return { text: typeof r.text === 'string' ? r.text : '', known: strings(r.known), unknown: strings(r.unknown), roles };
+    const columns = r.columns && typeof r.columns === 'object' ? { columns: r.columns } : {};
+    return { text: typeof r.text === 'string' ? r.text : '', known: strings(r.known), unknown: strings(r.unknown), roles, ...columns };
 }
 
 /** The selected cells of a workbook, described by 'xlsx.selection'. */

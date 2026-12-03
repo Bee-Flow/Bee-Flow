@@ -54,6 +54,8 @@ export interface StoredFileSelection {
     roles: Record<string, string>;
     /** Per quote ref the first words of what was selected (as the Privacy Shield let them through), so its chip reads the same after a reload. */
     labels?: Record<string, string>;
+    /** Per selected header cell the column under it ("Q3!F1" → "Q3!F1:F41"): the edit guard counts it as selected. */
+    columns?: Record<string, string>;
     stub: string;
 }
 
@@ -157,6 +159,7 @@ export async function resolveFileSelection(
     const labels = await quoteLabels(kind, input, described, deps.scan, file.name);
     const stored: StoredFileSelection = {
         name: file.name, version: latest, items: described.known, roles: described.roles, ...(labels ? { labels } : {}),
+        ...(described.columns ? { columns: described.columns } : {}),
         stub: selectionStub(file.name, latest, described.known, described.roles),
     };
     return { block: await blockOf(described, input, latest, file.name, deps.scan), stored };

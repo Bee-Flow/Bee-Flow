@@ -26,9 +26,9 @@ const { shouldBootstrapSessionSkills } = require('../../../usecases/ai/directCha
 /** @typedef {Awaited<ReturnType<typeof import('./promptAssembly').buildPromptAndHistory>>} PromptAndHistory */
 
 /**
- * @param {{ req: import('express').Request, send: ReturnType<typeof import('../../../core/http/sseHelpers').openSse>['send'], userId: string, convId: string, config: TurnSetup['config'], clientHistoryProvided: PromptAndHistory['clientHistoryProvided'], modelId: string, disableSearchOnUpload: boolean, directChatTools: ToolStack['directChatTools'], resolvedTier: string, requestSessionSkills?: unknown, requestActivatedSessionSkillIds?: string[] | null, message?: string | null, timezone?: string | null, tier: TurnSetup['tier'], adapter: TurnSetup['adapter'], apiKey: TurnSetup['apiKey'], apiUrl: string, messages: import('../../../core/agentRuntime/chatStream/turnState').ChatMessage[], volatileMessage?: PromptAndHistory['volatileMessage'] | null, autoSelected?: boolean }} p
+ * @param {{ req: import('express').Request, send: ReturnType<typeof import('../../../core/http/sseHelpers').openSse>['send'], userId: string, convId: string, config: TurnSetup['config'], clientHistoryProvided: PromptAndHistory['clientHistoryProvided'], modelId: string, disableSearchOnUpload: boolean, directChatTools: ToolStack['directChatTools'], resolvedTier: string, requestSessionSkills?: unknown, requestActivatedSessionSkillIds?: string[] | null, message?: string | null, timezone?: string | null, tier: TurnSetup['tier'], adapter: TurnSetup['adapter'], apiKey: TurnSetup['apiKey'], apiUrl: string, messages: import('../../../core/agentRuntime/chatStream/turnState').ChatMessage[], volatileMessage?: PromptAndHistory['volatileMessage'] | null, autoSelected?: boolean, worksOnFile?: boolean }} p
  */
-async function setupSessionSkills({ req, send, userId, convId, config, clientHistoryProvided, modelId, disableSearchOnUpload, directChatTools, resolvedTier, requestSessionSkills, requestActivatedSessionSkillIds, message, timezone, tier, adapter, apiKey, apiUrl, messages, volatileMessage = null, autoSelected = false }) {
+async function setupSessionSkills({ req, send, userId, convId, config, clientHistoryProvided, modelId, disableSearchOnUpload, directChatTools, resolvedTier, requestSessionSkills, requestActivatedSessionSkillIds, message, timezone, tier, adapter, apiKey, apiUrl, messages, volatileMessage = null, autoSelected = false, worksOnFile = false }) {
         let lastResponseId = null; // OpenAI Responses API chaining
         let conversationSummary = null; // Compaction summary
         let conversationSummaryUpTo = 0; // Watermark: non-system messages already folded into the summary
@@ -105,7 +105,7 @@ async function setupSessionSkills({ req, send, userId, convId, config, clientHis
 
         // Forced bootstrap for the direct-chat-only standard tier: each conversation starts by
         // generating its own chat-local skill set; Auto never starts it mid-conversation.
-        if (shouldBootstrapSessionSkills({ isStandardTier, sessionSkills: sessionSkills.length, autoSelected, hadEarlierMessages })) {
+        if (shouldBootstrapSessionSkills({ isStandardTier, sessionSkills: sessionSkills.length, autoSelected, hadEarlierMessages, worksOnFile })) {
             // Tell the UI we're spending some time before the first reply
             // token arrives so it can show a "Preparing chat-local skills…"
             // status instead of looking frozen.

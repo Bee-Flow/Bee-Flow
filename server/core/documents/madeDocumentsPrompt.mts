@@ -17,16 +17,16 @@ export const MADE_DOCUMENTS_TITLE = 'Documents this conversation made';
 const MAX_LISTED = envInt('CHAT_MADE_DOCUMENTS_LISTED', 20, { min: 0 });
 
 /**
- * A workbook the chat built with create_spreadsheet: its file has number formats, conditional formatting and chart
- * sheets that the editor's copy cannot hold, so a change that is not a plain value is a rebuild of the whole file.
+ * A file the chat built (create_word_document, create_spreadsheet, create_presentation) is a file of the conversation
+ * like an upload (integrations/builtFileGuard.mts): a change is a new version of that file, made with office_edit,
+ * which keeps its number formats, conditional formatting and charts that the editor's copy cannot hold.
  */
-const REBUILD_WORKBOOK = 'read it with document_read; to change it (a new tab, a chart, a number format, formatting, a column) build the WHOLE workbook'
-    + ' again with create_spreadsheet under the SAME title with every sheet and the change (document_write on the copy would lose the formatting of the file);'
-    + ' document_write is only for a small value change the user asks for in an open sheet. When two entries have this title, the later one is the current workbook';
+const BUILT_FILE_TOOLS: ReadonlySet<string> = new Set(['create_word_document', 'create_spreadsheet', 'create_presentation']);
+const CHANGE_BUILT_FILE = 'its file is a file of this chat: change it with office_edit on its name (a new version of the same file); document_read reads this copy';
 
 /** How to change a document of this kind, in one clause. */
 function howToChange(kind: string, tool?: string): string {
-    if (kind === 'spreadsheet' && tool === 'create_spreadsheet') return REBUILD_WORKBOOK;
+    if (tool && BUILT_FILE_TOOLS.has(tool)) return CHANGE_BUILT_FILE;
     if (kind === 'spreadsheet') {
         return 'read it with document_read (mode "outline", or a tab and range), change it with document_write { documentId, tab, cells, charts }; a NEW tab is tab: "<name>" with createTab: true';
     }

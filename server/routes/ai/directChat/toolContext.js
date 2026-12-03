@@ -23,6 +23,7 @@ function createToolContextFactory(turn) {
     // The selection an edit must change (integrations/officeEditGuards.mts), and whether pages can be looked at.
     officeFiles.selection = () => turn.fileSelectionRow ?? null;
     officeFiles.pagesViewable = () => (turn.directChatTools || []).some((t) => t?.function?.name === 'view_file_pages');
+    officeFiles.message = () => (typeof turn.message === 'string' ? turn.message : '');
     // PDFs made per document this turn (document_download pdf, DOCUMENT_REVIEW_MAX_RENDERS).
     const documentRenders = new Map();
     /** @param {{ userAuth: Awaited<ReturnType<typeof import('../../../utils/routeHelpers').getUserAuth>>, streamed: boolean }} opts */

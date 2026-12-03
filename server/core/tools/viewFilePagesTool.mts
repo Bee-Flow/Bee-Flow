@@ -4,7 +4,12 @@
  *
  *   view_file_pages { file?, pages (required, "1-2"), region?: { page, x, y, w, h }, sheet? }
  *     → pictures on this turn's prompt (the way view_image adds one), and for the model
- *       { name, totalPages, shown: [{ page, covered }], notShown: [{ page, reason }], note? }
+ *       { seen: "You are looking at pages 1–2 of <file> (version 3, …)", name, totalPages, shown: [{ page, covered }],
+ *         notShown: [{ page, reason }] }
+ *
+ * An Office file the converter has not drawn yet (a version made a moment ago in this turn) is waited for
+ * (VIEW_PAGES_RENDER_WAIT_MS, ../documents/pagePictures/fileSource.mts): the converter never waits itself, so
+ * without that a look right after an edit always came back empty.
  *
  * Which files: only those of this conversation and turn whose original bytes sit under the
  * caller's own users/<id>/ prefix (core/documents/officeFileRef.mts; read with readOwnFile, which
@@ -27,7 +32,7 @@ import { NOT_SHOWN_TEXT } from '../documents/pagePictures/mask.mts';
 import { showPages, type Region, type ShowDeps, type ShowResult } from '../documents/pagePictures/showPages.mts';
 import { shieldStateOf, type ShieldState } from '../documents/pagePictures/shieldDeps.mts';
 import { FILE_PICTURES_EVENT, pagesShownRow } from '../documents/pagePictures/trustRow.mts';
-import { defaultPictureFileDeps, pictureFileFor, pictureFilesPresent, pdfBytesOf, turnFiles, type PictureFileContext, type PictureFileDeps } from '../documents/pagePictures/fileSource.mts';
+import { defaultPictureFileDeps, pictureFileFor, pictureFilesPresent, pdfBytesOf, realWait, turnFiles, type PictureFileContext, type PictureFileDeps, type RenderWait } from '../documents/pagePictures/fileSource.mts';
 import { canRenderOffice } from '../documents/preview/previewSource.mts';
 import { extractFileImagesTool } from './extractFileImagesTool.mts';
 
@@ -35,12 +40,11 @@ const nodeRequire = createRequire(import.meta.url);
 
 export const VIEW_FILE_PAGES = 'view_file_pages';
 
-export const VIEW_FILE_PAGES_DESCRIPTION = 'See pages of a PDF or Office file of this conversation as pictures, to judge how they look: layout, spacing, '
-    + 'contrast, crowding, where a logo sits, or once after you changed a background or a picture. Not for reading text (read_file), not for '
-    + 'metadata, and not before an edit with explicit values or a selection. pages is required ("1-2"); at most 4 per call and 6 per answer. '
-    + 'sheet:true puts up to 9 pages small on one picture, to compare them. region {page, x, y, w, h} (fractions from the top left) is a '
-    + 'close-up of one area. With the Privacy Shield on, personal values are covered by boxes labelled with their tokens and pictures by grey '
-    + 'boxes; a page that cannot be checked is not shown and the result says why. Say in a sentence or two what you see.';
+export const VIEW_FILE_PAGES_DESCRIPTION = 'See pages of a PDF or Office file of this conversation as pictures, to judge how they look (layout, spacing, '
+    + 'contrast, where a logo sits), also after you changed it. Not for reading text (read_file). pages is required ("1-2"); at most 4 per call '
+    + 'and 6 per answer. sheet:true puts up to 9 pages small on one picture; region {page, x, y, w, h} (fractions from the top left) is a '
+    + 'close-up. With the Privacy Shield on, personal values are covered; a page that cannot be checked is not shown and the result says why. '
+    + 'Then say what you saw.';
 
 export function viewFilePagesTool() {
     return {
@@ -89,6 +93,8 @@ export interface ViewPagesDeps extends PictureFileDeps {
     limits: PagePictureLimits;
     runJob: ShowDeps['runJob'];
     maskDeps(state: ShieldState, ctx: ViewPagesContext, file: ChatFileRef, totalPages: number): ReturnType<ShowDeps['maskDeps']>;
+    /** How a call waits for the converter (default: VIEW_PAGES_RENDER_WAIT_MS of real time). */
+    wait?: RenderWait;
 }
 type ChatFileRef = { name: string; version: number };
 type Result = Record<string, unknown>;
@@ -126,15 +132,26 @@ function attach(ctx: ViewPagesContext, name: string, result: ShowResult): void {
     }
 }
 
-function answer(name: string, result: ShowResult, over: number[], turnCapped: number[]): Result {
+/** "pages 1–2", "page 3", "pages 1, 3". */
+function pagesText(pages: readonly number[]): string {
+    if (pages.length === 1) return `page ${pages[0]}`;
+    const run = pages.every((p, i) => i === 0 || p === (pages[i - 1] as number) + 1);
+    return run ? `pages ${pages[0]}–${pages[pages.length - 1]}` : `pages ${pages.join(', ')}`;
+}
+
+function answer(file: { name: string; version: number }, result: ShowResult, over: number[], turnCapped: number[]): Result {
+    const { name } = file;
     const notShown = [
         ...result.notShown.map((n) => ({ page: n.page, reason: n.reason === 'not_in_file' ? `The file has ${result.totalPages} pages.` : NOT_SHOWN_TEXT[n.reason] })),
         ...over.map((page) => ({ page, reason: 'Not in this call: ask for at most a few pages at a time.' })),
         ...turnCapped.map((page) => ({ page, reason: 'The pictures for this answer are used up; judge from what you have seen.' })),
     ];
-    const out: Result = { name, totalPages: result.totalPages, shown: result.shown };
+    const seen = result.shown.map((s) => s.page);
+    const out: Result = seen.length
+        ? { seen: `You are looking at ${pagesText(seen)} of "${name}" (version ${file.version}, ${result.totalPages} page${result.totalPages === 1 ? '' : 's'}): the pictures are attached to the person's latest message. Say what you see.` }
+        : {};
+    Object.assign(out, { name, totalPages: result.totalPages, shown: result.shown });
     if (notShown.length) out.notShown = notShown;
-    if (result.pictures.length) out.note = 'The pictures are attached to the latest message for this turn only.';
     return out;
 }
 
@@ -173,6 +190,9 @@ function failure(err: unknown): Result {
 
 const NO_VISION = 'This model cannot look at pictures, so pages cannot be shown. Use office_inspect view "layout" for the layout facts.';
 
+/** How a call waits for the converter: the given clock, else real time up to VIEW_PAGES_RENDER_WAIT_MS. */
+const waitOf = (deps: ViewPagesDeps): RenderWait => deps.wait ?? realWait(deps.limits.renderWaitMs);
+
 /** view_file_pages. Never throws. */
 export async function executeViewFilePages(raw: unknown, ctx: ViewPagesContext, deps: ViewPagesDeps = defaultViewPagesDeps()): Promise<Result> {
     const userId = ctx.userId;
@@ -185,9 +205,9 @@ export async function executeViewFilePages(raw: unknown, ctx: ViewPagesContext, 
     const key = turnKey(ctx);
     const used = key ? shownInTurn.get(key) ?? 0 : 0;
     const { pages, capped } = withinTurn(req, used, deps.limits.perTurn);
-    if (!pages.length) return answer(found.file.name, { totalPages: 0, pictures: [], shown: [], notShown: [] }, req.over, capped);
+    if (!pages.length) return answer(found.file, { totalPages: 0, pictures: [], shown: [], notShown: [] }, req.over, capped);
     try {
-        const pdf = await pdfBytesOf(found.file, userId, deps, deps.limits.maxFileBytes);
+        const pdf = await pdfBytesOf(found.file, userId, deps, deps.limits.maxFileBytes, waitOf(deps));
         if ('error' in pdf) return pdf;
         const state = shieldStateOf(ctx.orgShield);
         const file = { name: found.file.name, version: found.file.version };
@@ -197,7 +217,7 @@ export async function executeViewFilePages(raw: unknown, ctx: ViewPagesContext, 
         if (key) shownInTurn.set(key, used + result.pictures.length);
         attach(ctx, found.file.name, result);
         noteTrust(ctx, state, found.file.name, result);
-        return answer(found.file.name, result, req.over, capped);
+        return answer(found.file, result, req.over, capped);
     } catch (err) {
         return failure(err);
     }
