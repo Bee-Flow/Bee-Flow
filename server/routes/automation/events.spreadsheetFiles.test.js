@@ -38,6 +38,7 @@ let hints = [];
 let fileEvents = [];
 let tablesEvents = [];
 let dispatched = [];
+let subUpdates = [];
 /** Set by a test to make the engine slow, throwing, or rejecting. */
 let onFileEventImpl = async () => {};
 let onProviderHintImpl = async () => {};
@@ -53,6 +54,7 @@ patch(userStore, 'getUserByNcUid', async (orgId, uid) => (orgId === ORG.id && ui
 patch(configStore, 'getSecret', async (k) => (k === `connector_tenant_key_${ORG.id}` ? TENANT_KEY : null));
 patch(automationStore, 'getSubscriptionsForUserAndEvent', async () => { order.push('stamp'); return []; });
 patch(automationStore, 'getSubscriptionByExternalRef', async (provider, ref) => SUBS[ref] || null);
+patch(automationStore, 'updateSubscription', async (id, updates) => { order.push('due'); subUpdates.push({ id, updates }); return true; });
 patch(triggerBus, 'dispatchEvent', async (e) => { order.push('dispatch'); dispatched.push(e); });
 patch(spreadsheetEvents, 'onFileEvent', (a) => { order.push('onFileEvent'); fileEvents.push(a); return onFileEventImpl(a); });
 patch(spreadsheetEvents, 'onProviderHint', (a) => { order.push('onProviderHint'); hints.push(a); return onProviderHintImpl(a); });
@@ -77,7 +79,7 @@ async function server() {
 after(() => { if (httpServer) httpServer.close(); });
 
 function reset() {
-    order = []; hints = []; fileEvents = []; tablesEvents = []; dispatched = [];
+    order = []; hints = []; fileEvents = []; tablesEvents = []; dispatched = []; subUpdates = [];
     onFileEventImpl = async () => {};
     onProviderHintImpl = async () => {};
     for (const k of Object.keys(SUBS)) delete SUBS[k];
@@ -204,6 +206,17 @@ test('a Graph drive notification hints the OneDrive mirrors of that subscription
     await settle();
     assert.deepStrictEqual(hints, [{ provider: 'onedrive', userId: 'u1' }]);
     assert.deepStrictEqual(order, ['dispatch', 'onProviderHint'], 'the trigger dispatch stays first and untouched');
+});
+
+test('a Graph drive notification for file.new fires nothing itself: it makes that row due for the delta poll', async () => {
+    reset();
+    SUBS.sub1 = { id: 's1', userId: 'u1', eventType: 'file.new', clientState: 'cs' };
+    const res = await graphPush([{ subscriptionId: 'sub1', clientState: 'cs', changeType: 'updated', resource: 'Users/x/Drive/Root' }]);
+    assert.strictEqual(res.status, 202);
+    await settle();
+    assert.deepStrictEqual(dispatched, [], 'an "updated" drive notification does not say a file is new');
+    assert.deepStrictEqual(subUpdates, [{ id: 's1', updates: { lastPolledAt: null } }]);
+    assert.deepStrictEqual(hints, [{ provider: 'onedrive', userId: 'u1' }], 'the mirrors are still hinted');
 });
 
 test('a notification without a resolved subscription hints nobody', async () => {

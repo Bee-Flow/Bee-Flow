@@ -335,7 +335,10 @@ const POLLERS = {
     'google-calendar': createGoogleCalendarPollers(ctx),
     'google-drive': createGoogleDrivePollers(ctx),
     nextcloud: createNextcloudPollers(ctx),
-    msgraph: require('./triggerBus/pollers/msGraphMail.mts').createMsGraphPollers(ctx), // polling-mode rows: a shared mailbox's mail.new
+    msgraph: {
+        ...require('./triggerBus/pollers/msGraphMail.mts').createMsGraphPollers(ctx), // polling-mode rows: a shared mailbox's mail.new
+        ...require('./triggerBus/pollers/msGraphDrive.mts').createMsGraphDrivePollers(ctx), // OneDrive file.new / file.changed from the delta feed
+    },
 };
 
 function renewExpiringSubscriptions() {
