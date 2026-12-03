@@ -55,7 +55,8 @@ async function previewHtml(doc: StudioDoc, app: AppLike): Promise<string> {
     const { composeDocument } = nodeRequire('../../services/documentCompose.js');
     const { forCompose } = nodeRequire('../../core/documents/pageDocument.js');
     const { houseStyleCssFor } = nodeRequire('../../core/documents/renderFilledDocument.js');
-    return withCsp(String(composeDocument(forCompose(doc), { mode: 'print', houseStyleCss: await houseStyleCssFor(doc, orgId) })));
+    const { withDocumentPictures } = nodeRequire('../../core/documents/pictures/inlinePictures.mts');
+    return withCsp(String(composeDocument(forCompose(await withDocumentPictures(doc)), { mode: 'print', houseStyleCss: await houseStyleCssFor(doc, orgId) })));
 }
 
 /** Every tab's raw cells and what each cell shows (formulas computed across tabs). */

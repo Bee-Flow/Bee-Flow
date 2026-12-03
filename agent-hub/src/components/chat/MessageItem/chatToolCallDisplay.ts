@@ -17,6 +17,7 @@ import type { ToolTimes } from '../answerTrace.types';
 import type { SkillSummary } from '@/hooks/useChatEngine/types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { getToolLabel } from '@/utils/helpers';
+import { documentFailureLine } from './documentFailures';
 import { documentStepTitle, isDocumentStep, isSkillStep, skillStepTitle } from './documentSteps';
 import { isOfficeStep, officeStepRow } from './officeSteps';
 import { pdfDownloadStep } from './pdfDownloadStep';
@@ -205,6 +206,8 @@ function failureOf(entry: ToolEntry | null | undefined, result: unknown): string
  * plain statement of what happened, else one plain sentence of ours.
  */
 function reasonForMember(reason: string, t: TranslateFn | null): string {
+    const known = documentFailureLine(reason, t);
+    if (known) return known;
     const missing = missingOf(reason);
     if (missing?.name) return sayWith(t, 'chat_file_steps.not_found', 'Could not find {name}', { name: missing.name });
     if (missing?.file) return sayWith(t, 'chat_file_steps.not_found_any', 'Could not find the file');

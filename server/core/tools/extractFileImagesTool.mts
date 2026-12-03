@@ -31,7 +31,7 @@ const nodeRequire = createRequire(import.meta.url);
 export const EXTRACT_FILE_IMAGES = 'extract_file_images';
 
 export const EXTRACT_FILE_IMAGES_DESCRIPTION = 'Take the pictures (logos, artwork) out of a PDF, Word, Excel or PowerPoint file of this conversation and keep '
-    + 'them as image refs (asset:img_…) to put into a new document or file (office_edit image, <img src="asset:img_…">). Use it when a '
+    + 'them as image refs (asset:img_…) to put into a new document or file (office_edit image, <img src="asset:img_…" style="width:<shownMm>mm"> in a designed document, which keeps the picture and fits it for print). Use it when a '
     + 'document is rebuilt or restyled and its logo must stay. Signatures are never taken out; photos only with includePhotos:true after '
     + 'the person asked for them. pages limits a PDF to pages such as "1-2".';
 

@@ -290,6 +290,7 @@ async function storedAnswer(before, updated, userId, documentId, rest) {
         url: documentUrl(documentId),
         name: updated.name, versionId: updated.versionId,
         ...rest(updated),
+        ...require('./documentPictureNote.mts').pictureNote(updated),
     };
 }
 
@@ -488,8 +489,8 @@ function readMessage(doc, { deck, live, readOnly, openSuggestions }) {
 }
 
 /**
- * Store a document update. A document too large or changed since it was read
- * is the tool's error; any other failure is thrown.
+ * Store a document update. A document too large, changed since it was read or
+ * with a picture the caller may not use is the tool's error; any other failure is thrown.
  * @param {string} documentId
  * @param {string} userId
  * @param {Parameters<typeof documentStore.updateDocument>[2]} changes
@@ -497,9 +498,9 @@ function readMessage(doc, { deck, live, readOnly, openSuggestions }) {
  */
 async function storeUpdate(documentId, userId, changes) {
     try {
-        return { updated: await documentStore.updateDocument(documentId, userId, changes) };
+        return { updated: await documentStore.updateDocument(documentId, userId, changes, { strictPictures: true }) };
     } catch (e) {
-        if (e.errorClass === 'document_too_large' || e.errorClass === 'document_conflict') return { error: /** @type {Error} */ (e).message };
+        if (['document_too_large', 'document_conflict', 'document_picture_unusable'].includes(e.errorClass)) return { error: /** @type {Error} */ (e).message };
         throw e;
     }
 }

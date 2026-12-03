@@ -114,6 +114,10 @@ Each limit is in bytes, has a generous default, and `0` means no limit. They kee
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `DOCUMENT_PAGE_SIZE` | `A4` | Paper size of the Word and PDF documents the chat and automations write: `A4` (210 x 297 mm) or `Letter`. Any other value means A4. |
+| `DOCUMENT_MAX_BODY_KB` | `512` | Markup of one document's body (a designed document, a page). A designed document's pictures are kept apart from its markup and do not count. `0` = unlimited. |
+| `DOCUMENT_MAX_PICTURES` | `40` | Different pictures one designed document may place. `0` = unlimited. |
+| `DOCUMENT_PICTURE_MAX_KB` | `4096` (4 MB) | One picture of a designed document after it is fitted for print; a larger one is made smaller in steps, and refused when it still does not fit. `0` = unlimited. |
+| `DOCUMENT_PICTURE_DPI` | `300` | Print resolution a picture of a designed document is fitted to: it is kept no wider than the width it is shown at (else the page's text column) at this many pixels per inch, never enlarged. 72 to 1200. |
 
 ### Office previews (the document converter)
 

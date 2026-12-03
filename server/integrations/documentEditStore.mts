@@ -13,7 +13,7 @@ type Stored = { updated: unknown; message: string } | { error: string };
 export interface EditStoreDeps {
     documentStore: {
         getDocument(id: string, userId: string): Promise<Doc | null>;
-        updateDocument(id: string, userId: string, changes: Record<string, unknown>): Promise<unknown>;
+        updateDocument(id: string, userId: string, changes: Record<string, unknown>, options?: { strictPictures?: boolean }): Promise<unknown>;
     };
     documentId: string;
     userId: string;
@@ -29,7 +29,7 @@ export interface EditStoreDeps {
 
 const isKnown = (e: unknown): e is { errorClass: string; message: string } => {
     const cls = (e as { errorClass?: string } | null)?.errorClass;
-    return cls === 'document_too_large' || cls === 'document_conflict';
+    return cls === 'document_too_large' || cls === 'document_conflict' || cls === 'document_picture_unusable';
 };
 
 export async function storeFindReplace(d: EditStoreDeps): Promise<Stored> {
@@ -39,7 +39,8 @@ export async function storeFindReplace(d: EditStoreDeps): Promise<Stored> {
         if ('error' in out) return out;
         const expectedVersionId = attempt ? current.versionId : d.expectedVersionId || current.versionId;
         try {
-            const updated = await d.documentStore.updateDocument(d.documentId, d.userId, { [d.field]: out.content, expectedVersionId, ...d.revision });
+            // A picture the AI may not use stops the edit (stores/document/documentPictures.mts).
+            const updated = await d.documentStore.updateDocument(d.documentId, d.userId, { [d.field]: out.content, expectedVersionId, ...d.revision }, { strictPictures: true });
             return { updated, message: out.message };
         } catch (e) {
             if (!isKnown(e)) throw e;
