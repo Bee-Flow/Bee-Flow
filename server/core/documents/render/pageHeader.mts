@@ -2,13 +2,16 @@
  * The header of a designed document as a real page header: at the top of every page, the way the footer is at the
  * bottom (./pageFooter.mts; the lifting is shared, ./pageBand.mts).
  *
- * A header that a document asks for (a `<header>` or an element with the class `doc-header`, directly in the body or in
- * plain wrappers, near the top of the first page) is lifted out before the PDF is made: its look (computed styles,
- * inlined, pictures as data: URLs so they print) becomes Chromium's header template, drawn in the top margin of every
- * page, and the page's top margin grows to hold it.
+ * Repeating is opt-in: a plain `<header>` or `.doc-header` is a letterhead for page 1 and stays in the flow. A header
+ * that a document asks to repeat is an element with the class
  *
- *   doc-header-flow   the header stays in the flow (page 1 only): the way to opt out, for a big letterhead
- *   doc-header-rest   the header shows from page 2 on (a small running line, while page 1 has its own letterhead)
+ *   doc-header-repeat   the header is on every page
+ *   doc-header-rest     the header shows from page 2 on (a small running line, while page 1 has its own letterhead)
+ *
+ * directly in the body or in plain wrappers, near the top of the first page. It is lifted out before the PDF is made:
+ * its look (computed styles, inlined, pictures as data: URLs so they print) becomes Chromium's header template, drawn
+ * in the top margin of every page, and the page's top margin grows to hold it. `doc-header-flow` is accepted and
+ * changes nothing (the header is in the flow already).
  *
  * Not lifted: a header inside a section, article, table or list (it belongs to that part), one that is `display: none`
  * (the document's "no header" setting), one the document positions itself (`position: fixed` or `absolute`), one taller
@@ -44,7 +47,7 @@ export async function liftPageHeader(page: HeaderPage): Promise<LiftedHeader | n
 }
 
 const PARTS = new Set(['section', 'article', 'aside', 'nav', 'table', 'ul', 'ol', 'blockquote', 'figure', 'form', 'details', 'li', 'td', 'th']);
-const CANDIDATE = 'header, .doc-header, .doc-header-rest';
+const CANDIDATE = '.doc-header-repeat, .doc-header-rest';
 const FLOW = '.doc-header-flow, [data-header="flow"]';
 const NONE: PageHeaderFacts = { repeats: false, firstPageOnly: false, text: '' };
 
@@ -83,7 +86,8 @@ export function pageHeaderInfo(source: string | RawLayout | null | undefined): P
     if (!el.length) return NONE;
     const inline = (el.attr('style') ?? '').split(/\s+/).join('');
     const css = $('style').toArray().map((s) => $(s).text()).join('\n');
-    if (inline.includes('display:none') || cssHides(css, '.doc-header')) return NONE;
+    const classes = (el.attr('class') ?? '').split(/\s+/).filter(Boolean);
+    if (inline.includes('display:none') || classes.some((c) => cssHides(css, `.${c}`))) return NONE;
     const text = squash(el.text()).slice(0, 300);
     if (!text && !el.find('img, svg, .doc-logo').length) return NONE;
     return { repeats: true, firstPageOnly: el.hasClass('doc-header-rest'), text };

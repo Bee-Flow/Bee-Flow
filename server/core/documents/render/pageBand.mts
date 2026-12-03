@@ -28,7 +28,7 @@ const MAX_HEADER_START = 0.3;
 
 const SPECS = {
     footer: { selector: 'footer, .doc-footer', flow: '.doc-footer-flow, [data-footer="flow"]' },
-    header: { selector: 'header, .doc-header, .doc-header-rest', flow: '.doc-header-flow, [data-header="flow"]' },
+    header: { selector: '.doc-header-repeat, .doc-header-rest', flow: '.doc-header-flow, [data-header="flow"]' },
 } as const;
 
 /**

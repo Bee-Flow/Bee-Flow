@@ -94,9 +94,10 @@ tr, img, figure, blockquote { break-inside: avoid; page-break-inside: avoid; }
 /* A footer element (<footer> or class="doc-footer") is lifted into the footer of every page when the PDF is made
  * (core/documents/render/pageFooter.mts, "Page <span class="pageNumber"></span>" is filled in); here it stays
  * where the text puts it. class="doc-footer-flow" keeps it in the flow in the PDF too. */
-/* A header element (<header> or class="doc-header") that sits at the top is lifted into the header of every page the
- * same way (core/documents/render/pageHeader.mts). class="doc-header-flow" keeps it in the flow (page 1 only);
- * class="doc-header-rest" shows it from page 2 on, for a small running line when page 1 has its own letterhead. */
+/* A header that must repeat is class="doc-header-repeat" (every page) or class="doc-header-rest" (from page 2 on, a
+ * small running line while page 1 has its own letterhead): it is lifted into the header of every page the same way
+ * (core/documents/render/pageHeader.mts). A plain <header> or class="doc-header" is a letterhead and stays where the
+ * text puts it, on page 1. */
 /* Label and value pairs (number, date, valid until): class="doc-meta" on a <dl> or on a two-column table. The label
  * sits right next to its value, the pairs stay together, and the block is only as wide as its text, so it fits
  * beside a title (a flex row with justify-content: space-between puts it at the right). */
