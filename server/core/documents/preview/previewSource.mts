@@ -3,13 +3,16 @@
  * selected on its pages. Pure apart from the two dependencies it is given.
  *
  *   previewFormatOf(name, contentType)  the format a stored file is previewed as, or null
- *   pdfPreviewOf({ bytes, format, ownerPrefix }, renderer)
+ *   pdfPreviewOf({ bytes, format, ownerPrefix, priority? }, renderer)
  *       a PDF is itself; an Office file goes to the renderer, which answers
  *         { status: 'ready', pdf } | { status: 'queued' | 'rendering' | 'busy', position?, retryAfterMs? }
  *         | { status: 'failed', retryAfterMs? } | { status: 'unsupported', reason? } | { status: 'unavailable' }
  *   hitMapOf({ bytes, format }, runJob)
  *       a presentation's hit map from its own geometry (the 'pptx.hitmap' worker job); every other
  *       format has none yet and answers { selectable: false, pages: [] }.
+ *
+ * Who is waiting decides the priority: the panel's ask and view_file_pages are `interactive` (the default),
+ * warmPreview (a version converted ahead of need) is `background`; the converter serves interactive work first.
  *
  * The renderer is a seam: `defaultOfficeRenderer` is the document converter
  * (core/documents/officeRender/service.mts), which answers `unavailable` when none is configured
@@ -29,9 +32,15 @@ export type RenderResult =
     | { status: 'unsupported'; reason?: string }
     | { status: 'unavailable' };
 
+/** `background`: converted ahead of need, nobody is looking yet; interactive when absent. */
+export type PreviewPriority = 'interactive' | 'background';
+export interface PreviewInput { bytes: Buffer; format: string; ownerPrefix: string; priority?: PreviewPriority }
+
 export interface OfficeRenderer {
     /** Turn an Office file into a PDF, or say it is on its way, or that nothing here can. */
-    renderOfficeToPdf(input: { bytes: Buffer; format: string; ownerPrefix: string }): Promise<RenderResult>;
+    renderOfficeToPdf(input: PreviewInput): Promise<RenderResult>;
+    /** The same, waiting up to `waitMs` on a conversion on its way (answers the moment it is done). */
+    renderOfficeToPdfWithin?(input: PreviewInput, waitMs: number): Promise<RenderResult>;
 }
 
 /** The converter takes the macro-enabled formats under their plain names (it opens them with macros off). */
@@ -45,11 +54,11 @@ const CONVERTER_FORMAT: Readonly<Record<string, string>> = Object.freeze({ docm:
  * selection on a presentation still has its hit map.
  */
 export function defaultOfficeRenderer(): OfficeRenderer {
+    const service = (): typeof import('../officeRender/service.mts') => nodeRequire('../officeRender/service.mts') as typeof import('../officeRender/service.mts');
+    const converterInput = (input: PreviewInput): PreviewInput => ({ ...input, format: CONVERTER_FORMAT[input.format] ?? input.format });
     return {
-        renderOfficeToPdf: (input) => {
-            const service = nodeRequire('../officeRender/service.mts') as typeof import('../officeRender/service.mts');
-            return service.renderOfficeToPdf({ ...input, format: CONVERTER_FORMAT[input.format] ?? input.format });
-        },
+        renderOfficeToPdf: (input) => service().renderOfficeToPdf(converterInput(input)),
+        renderOfficeToPdfWithin: (input, waitMs) => service().renderOfficeToPdfWithin(converterInput(input), waitMs),
     };
 }
 
@@ -96,12 +105,12 @@ const GRID_ONLY: ReadonlySet<string> = new Set(['xlsx', 'xlsm']);
  * failure is only reported to `onError` (the panel's own ask answers it properly).
  */
 export function warmPreview(
-    input: { bytes: Buffer; format: string; ownerPrefix: string },
+    input: PreviewInput,
     renderer: OfficeRenderer = defaultOfficeRenderer(),
     onError: (err: unknown) => void = () => {},
 ): void {
     if (!OFFICE_PREVIEW_FORMATS.has(input.format) || GRID_ONLY.has(input.format)) return;
-    Promise.resolve().then(() => renderer.renderOfficeToPdf(input)).catch(onError);
+    Promise.resolve().then(() => renderer.renderOfficeToPdf({ ...input, priority: 'background' })).catch(onError);
 }
 
 /** How long a client waits before asking again while a picture is being made: the renderer's own estimate, else by queue position. */
@@ -113,7 +122,7 @@ export function retryAfterMs(position: number | undefined, given?: number): numb
 
 /** The PDF of a stored file: itself, or what the renderer makes of it. */
 export async function pdfPreviewOf(
-    input: { bytes: Buffer; format: string; ownerPrefix: string },
+    input: PreviewInput,
     renderer: OfficeRenderer,
 ): Promise<RenderResult> {
     if (input.format === 'pdf') return { status: 'ready', pdf: input.bytes };
@@ -126,17 +135,18 @@ const POLL_MIN_MS = 150;
 const POLL_MAX_MS = 1000;
 
 /**
- * The PDF of a file for a caller that needs it now (view_file_pages): the renderer never waits for a
- * conversion, so it is asked again while the picture is on its way, up to `waitMs` (a conversion
- * takes about half a second; the converter's own deadline ends a stuck one). Whatever is not ready by
- * then is returned as the renderer said it.
+ * The PDF of a file for a caller that needs it now (view_file_pages), up to `waitMs` (a conversion
+ * takes about half a second; the converter's own deadline ends a stuck one). A renderer that can wait
+ * on the conversion itself (renderOfficeToPdfWithin) is asked once; another is asked again while the
+ * picture is on its way. Whatever is not ready by then is returned as the renderer said it.
  */
 export async function pdfPreviewWithin(
-    input: { bytes: Buffer; format: string; ownerPrefix: string },
+    input: PreviewInput,
     renderer: OfficeRenderer,
     { waitMs, sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }), now = Date.now }:
         { waitMs: number; sleep?: (ms: number) => Promise<void>; now?: () => number },
 ): Promise<RenderResult> {
+    if (renderer.renderOfficeToPdfWithin && OFFICE_PREVIEW_FORMATS.has(input.format)) return renderer.renderOfficeToPdfWithin(input, waitMs);
     const started = now();
     for (;;) {
         const made = await pdfPreviewOf(input, renderer);
