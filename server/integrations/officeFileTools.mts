@@ -255,7 +255,7 @@ async function storeEdit(job: StoreJob, ctx: OfficeToolContext & { userId: strin
     }, deps.storage);
     if (!stored.library) deps.warmPreview?.({ bytes: outcome.bytes, format: outcome.format, ownerPrefix: `users/${ctx.userId}/` });
     const turn = keepTurnVersion(ctx.officeFiles, { line, name, version: stored.library?.version ?? target.latest + 1, derivedFrom: { name: file.name, version: file.version }, changed: answer.changed, summary: answer.lastChange, url: stored.url, library: stored.library });
-    const card = versionCard({ name, version: turn.version, derivedFrom: turn.derivedFrom, key: stored.key, url: stored.url, format: outcome.format, bytes: outcome.bytes, changed: turn.changed, summary: turnSummary(turn), line });
+    const card = versionCard({ name, version: turn.version, derivedFrom: turn.derivedFrom, key: stored.key, url: stored.url, format: outcome.format, bytes: outcome.bytes, changed: turn.changed, summary: turnSummary(turn), line, library: stored.library });
     // This turn's earlier card of the line, under another name (saveAs), makes way for this one: one version, one card.
     if (earlier && earlier.name !== name) card.drops = earlier.url;
     replaceTurnFile(ctx.officeFiles, card, line, filesOfTurn(ctx.chatFiles, ctx.officeFiles, ctx.userId), ctx.userId);

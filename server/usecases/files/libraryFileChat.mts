@@ -80,7 +80,7 @@ function libraryCard(view: FileView): Record<string, unknown> {
     return {
         kind: CARD_KIND[current.format] || 'file', name, url: current.url, size: current.size, mimeType: contentTypeOf(current.format), source: 'library_file',
         documentId: view.document.id,
-        officeOf: { name, version: current.version, storageKey: current.storageKey, format: current.format },
+        officeOf: { name, version: current.version, storageKey: current.storageKey, format: current.format, library: { documentId: view.document.id } },
     };
 }
 

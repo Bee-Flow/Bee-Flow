@@ -89,7 +89,7 @@ export async function restoreFileVersion(
         userId, name, bytes, format, sourceKey: newestOfLine(files, line)?.storageKey ?? key, conversationId, by: 'restore', from: source.version, maxVersions: deps.limits.maxVersions,
     }, deps.storage);
     const version = stored.library?.version ?? latest + 1;
-    const card = versionCard({ name, version, derivedFrom: { name: source.name, version: source.version }, key: stored.key, url: stored.url, format, bytes, line });
+    const card = versionCard({ name, version, derivedFrom: { name: source.name, version: source.version }, key: stored.key, url: stored.url, format, bytes, line, library: stored.library });
     const as = name === source.name ? `version ${version}` : `version ${version} of "${name}"`;
     const row: StoredRow = {
         id: randomUUID(),
