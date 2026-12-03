@@ -49,6 +49,13 @@ export const DOC_TYPES_OF_FAMILY: Readonly<Record<FileFamily, readonly string[]>
     pdf: ['invoice', 'quote', 'letter', 'report', 'security', 'document'], picture: [],
 });
 
+/** A file's name with its format's extension: as it is when it ends in it (any case; a JPEG in .jpg or .jpeg), else with it added. */
+export function withFormatExtension(title: string, format: string): string {
+    const ext = format === 'jpeg' ? 'jpg' : format;
+    const lower = title.toLowerCase();
+    return lower.endsWith(`.${ext}`) || (format === 'jpeg' && lower.endsWith('.jpeg')) ? title : `${title}.${ext}`;
+}
+
 /** The name a file is stored under: what was given, trimmed and cut, else `fallback`. */
 export function fileTitle(raw: unknown, fallback: string): string {
     const text = typeof raw === 'string' ? raw : '';

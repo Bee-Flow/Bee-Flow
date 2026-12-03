@@ -3,23 +3,28 @@
  *
  *   addUploadedFile   an upload keeps the file as it is: a library file whose version 1 is exactly the bytes that came
  *                     in (an import does the same; nothing is converted on the way in)
+ *   addUploadedVersion an upload put in as the next version of a library file (by 'upload'): owner or editor, the
+ *                     same kind of file
  *   convertToPage     "Turn into a text you can type in": the explicit conversion, a new page made from the file's
  *                     newest (or a named) version with today's Word/PDF reader (usecases/documentImport.mts); the file
  *                     stays, and the page carries `settings.convertedFrom` and is marked as made from it (`copy_of`).
  */
 import { createRequire } from 'node:module';
 import { importAsPage, UnreadableFileError } from '../documentImport.mts';
-import { libraryFormatOf } from '../../stores/document/libraryFileFormats.mts';
+import { familyOfFormat, libraryFormatOf, type FileFamily } from '../../stores/document/libraryFileFormats.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { HttpError } = nodeRequire('../../core/http/errors.js') as typeof import('../../shared/httpErrors.js');
 
 type Row = Record<string, unknown>;
+type FileView = { document: Row & { id: string; file?: { format?: string; family?: string | null } }; versions: Array<Row & { version: number }>; canEdit: boolean };
 export interface UploadedFile { buffer: Buffer; mimetype: string; originalname: string }
 
 export interface LibraryActDeps {
     files: {
         addFile(input: Record<string, unknown>): Promise<Row & { id: string }>;
+        getFile(id: string, actor: string): Promise<FileView | null>;
+        addVersion(id: string, actor: string, input: { bytes: Buffer; format: string; meta: { by: 'upload' }; maxVersions: number }): Promise<{ status: string; version?: number }>;
         readVersion(id: string, actor: string, version?: number | null): Promise<{ bytes: Buffer; format: string; contentType: string; version: number; title: string } | null>;
         markCopy(documentId: string, ownerId: string, copyOf: string): Promise<void>;
     };
@@ -51,6 +56,50 @@ export async function addUploadedFile(
         userId: input.userId, title: titleOf(input.name, file), versions: [{ bytes: file.buffer, format, meta: { by } }],
         origin: { kind: by }, folderId: input.folderId || null,
     });
+}
+
+/** How a refusal names the kind of file this one is. */
+const FAMILY_WORDS: Readonly<Record<FileFamily, string>> = Object.freeze({
+    word: 'a Word file', excel: 'an Excel file', powerpoint: 'a PowerPoint file', pdf: 'a PDF', picture: 'a picture',
+});
+
+const notFound = (): Error => new HttpError(404, 'document_not_found', 'Document not found');
+const readOnly = (): Error => new HttpError(403, 'file_read_only', 'You can read this file, but not change it.');
+
+/** The format of an upload meant as a new version of `view`'s file: one the library keeps, of the file's own kind. */
+function versionFormatOf(view: FileView, file: UploadedFile): string {
+    const format = libraryFormatOf('', file.mimetype) ?? libraryFormatOf(file.originalname);
+    if (!format) throw new HttpError(415, 'file_type_unsupported', 'Documents keeps Word, Excel, PowerPoint and PDF files and pictures.');
+    const family = view.document.file?.family ?? familyOfFormat(String(view.document.file?.format ?? ''));
+    if (family && familyOfFormat(format) !== family) {
+        throw new HttpError(415, 'file_kind_differs', `This file is ${FAMILY_WORDS[family]}: a new version of it must be one too.`);
+    }
+    return format;
+}
+
+export interface AddedVersion { document: Row & { id: string }; file: { version: number; added: boolean; versions: Array<Row & { version: number }>; canEdit: boolean } }
+
+/**
+ * An upload put in as the next version of a library file ("New version of <name>" when a file of that name is added
+ * again): by 'upload', for its owner or an editor; a file of another kind (a PDF for a Word file) is refused.
+ * Identical bytes make no version (`added: false`).
+ */
+export async function addUploadedVersion(
+    input: { documentId: string; userId: string; file: UploadedFile; maxVersions: number },
+    deps: LibraryActDeps = realDeps(),
+): Promise<AddedVersion> {
+    const view = await deps.files.getFile(input.documentId, input.userId);
+    if (!view) throw notFound();
+    if (!view.canEdit) throw readOnly();
+    const { file } = input;
+    const format = versionFormatOf(view, file);
+    if (!(await deps.scan(file.buffer)).clean) throw new HttpError(422, 'file_unsafe', 'This file did not pass the virus check.');
+    const out = await deps.files.addVersion(input.documentId, input.userId, { bytes: file.buffer, format, meta: { by: 'upload' }, maxVersions: input.maxVersions });
+    if (out.status === 'read_only') throw readOnly();
+    if (out.status === 'not_found' || typeof out.version !== 'number') throw notFound();
+    const after = await deps.files.getFile(input.documentId, input.userId);
+    if (!after) throw notFound();
+    return { document: after.document, file: { version: out.version, added: out.status === 'written', versions: after.versions, canEdit: after.canEdit } };
 }
 
 const PAGE_FORMATS: Readonly<Record<string, string>> = Object.freeze({

@@ -78,6 +78,16 @@ test('a rename through the document PATCH changes the title only; a body is refu
     await assert.rejects(kit.store.createDocument({ userId: 'ann', name: 'x', docType: 'file' }), (e) => e.errorClass === 'document_type_fixed');
 });
 
+test('a rename keeps the file\'s extension: a name typed without it gets it back', async () => {
+    const doc = await kit.addFile();
+    assert.equal((await kit.store.updateDocument(doc.id, 'ann', { name: 'Memo vakantieregel 2027' })).name, 'Memo vakantieregel 2027.docx');
+    assert.equal((await kit.store.getDocument(doc.id, 'ann')).name, 'Memo vakantieregel 2027.docx');
+    assert.equal((await kit.store.updateDocument(doc.id, 'ann', { name: 'Memo.DOCX' })).name, 'Memo.DOCX', 'an extension in another case is kept as typed');
+    const picture = await kit.addFile({ title: 'logo.jpg', versions: [kit.version(Buffer.from('\xff\xd8\xff jpeg'), 'jpeg')] });
+    assert.equal((await kit.store.updateDocument(picture.id, 'ann', { name: 'Logo klein.jpeg' })).name, 'Logo klein.jpeg');
+    assert.equal((await kit.store.updateDocument(picture.id, 'ann', { name: 'Logo groot' })).name, 'Logo groot.jpg');
+});
+
 test('the library list: files on request with their titles, sealed names found, family chips, hidden copies left out', async () => {
     kit.setTier('managed');
     const word = await kit.addFile({ title: 'Begroting bakkerij.docx' });

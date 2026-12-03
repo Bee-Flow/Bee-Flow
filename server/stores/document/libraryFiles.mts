@@ -95,6 +95,8 @@ export interface FileOrigin {
     kind: 'upload' | 'conversation' | 'file' | 'import' | 'blank';
     conversationId?: string;
     conversationTitle?: string;
+    /** Saved from a chat: the file line of that conversation it is (the chat's file of that name folds under it). */
+    line?: string;
     fromDocumentId?: string;
     fromName?: string;
     fromVersion?: number;

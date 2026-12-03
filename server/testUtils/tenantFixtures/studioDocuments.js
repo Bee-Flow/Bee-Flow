@@ -163,7 +163,7 @@ const FIXTURES = [
         },
         routes: [
             'GET /api/studio-documents/:id/file', 'GET /api/studio-documents/:id/file/download', 'POST /api/studio-documents/:id/file/restore',
-            'POST /api/studio-documents/:id/file/convert', 'POST /api/studio-documents/:id/file/chat',
+            'POST /api/studio-documents/:id/file/convert', 'POST /api/studio-documents/:id/file/chat', 'POST /api/studio-documents/:id/file/versions',
         ],
         bodies: { 'POST /api/studio-documents/:id/file/restore': { version: 1 } },
     },

@@ -13,6 +13,7 @@ import { randomUUID } from 'node:crypto';
 import {
     contentKeyOf, contextOf, encryptBytes, FILE_TYPE, newFileKey, resealVersions, resourceOfRow, sealFileFields, VERSION_TYPE, type Client, type CryptoContext,
 } from './libraryFileCrypto.mts';
+import { withFormatExtension } from './libraryFileFormats.mts';
 import { libraryFileKey, libraryFileUrl } from './libraryFileKeys.mts';
 import { putObject, removeObjects } from './libraryFileObjects.mts';
 import { mayEditFile, type FileReads } from './libraryFileReads.mts';
@@ -185,8 +186,9 @@ async function patchFromDocument(ctx: Ctx, job: { client: Client; row: Row; user
     const open = await openLocked(ctx, job.client, { row: job.row, userId: job.userId }, null);
     if ('status' in open) return current;
     if (typeof updates.name !== 'string' || !updates.name.trim()) return { ...current, name: String(open.file.title ?? '') };
-    const title = updates.name.trim().slice(0, 400);
     const newest = open.versions[open.versions.length - 1] as Row;
+    // A file keeps its extension: a name typed without it gets the format's (the download is named after the title).
+    const title = withFormatExtension(updates.name.trim().slice(0, 390), String(newest.format));
     await finishWrite(job.client, open, { versionId: String(newest.id), version: Number(newest.version), format: String(newest.format), title });
     return { ...current, name: title };
 }
