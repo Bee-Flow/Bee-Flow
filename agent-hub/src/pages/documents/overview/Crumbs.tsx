@@ -10,7 +10,7 @@ import type { Where } from './PlacesNav';
 interface Crumb { id: string; label: string; go?: () => void }
 
 /** The folder and the folders above it, the outermost first. */
-export function folderTrail(id: string, folders: readonly Folder[]): Folder[] {
+function folderTrail(id: string, folders: readonly Folder[]): Folder[] {
     const trail: Folder[] = [];
     const seen = new Set<string>();
     let at = folders.find((f) => f.id === id);

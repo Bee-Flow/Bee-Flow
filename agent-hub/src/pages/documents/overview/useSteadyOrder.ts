@@ -8,7 +8,7 @@ import { useState } from 'react';
 const sameOrder = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id, i) => id === b[i]);
 
 /** The items in the order last shown while `held`, else as they come (that order is remembered). */
-export function steadyOrder<T extends { id: string }>(items: readonly T[], shown: readonly string[]): T[] {
+function steadyOrder<T extends { id: string }>(items: readonly T[], shown: readonly string[]): T[] {
     const at = new Map(shown.map((id, i) => [id, i]));
     const arrived = items.filter((i) => !at.has(i.id));
     const kept = items.filter((i) => at.has(i.id)).sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0));

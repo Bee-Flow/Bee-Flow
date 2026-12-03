@@ -23,7 +23,7 @@ export interface ListSection { id: string; title: string | null; items: Array<Fo
 export interface ListSort { value: OverviewSort; set: (next: OverviewSort) => void }
 
 /** What a click on a heading sorts by: Name by name, Changed newest first, and the other way round once chosen. */
-export function nextSort(column: 'name' | 'changed', current: OverviewSort): OverviewSort {
+function nextSort(column: 'name' | 'changed', current: OverviewSort): OverviewSort {
     if (column === 'name') return 'name';
     return current === 'updated' ? 'oldest' : 'updated';
 }

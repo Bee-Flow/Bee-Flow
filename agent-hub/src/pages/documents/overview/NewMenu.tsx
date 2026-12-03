@@ -41,7 +41,7 @@ function Item({ icon: Icon, label, onClick, disabled, testId }: { icon: LucideIc
  * ArrowRight and ArrowLeft move through the menu's items in reading order, so the row of empty files is walked as it
  * reads (the menu itself moves up and down, Home and End).
  */
-export function moveInMenu(e: KeyboardEvent<HTMLElement>): void {
+function moveInMenu(e: KeyboardEvent<HTMLElement>): void {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
     const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'));
     const at = items.indexOf(document.activeElement as HTMLButtonElement);
