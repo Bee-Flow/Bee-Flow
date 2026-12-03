@@ -12,7 +12,9 @@
     "chat_file_panel.hint_ask": "Klik iets aan in het bestand om er iets over te vragen of het te laten aanpassen.",
     "chat_file_panel.hint_ask_more": "Klik iets aan in het bestand om er iets over te vragen of het te laten aanpassen. Met Shift-klik kies je er meer.",
     "chat_file_panel.restored_toast": "Versie {from} teruggezet als versie {version}.",
-    "chat_file_panel.chip_sheet": "Blad {sheet}"
+    "chat_file_panel.chip_sheet": "Blad {sheet}",
+    "chat_file_panel.zoom_in": "Inzoomen",
+    "chat_file_panel.zoom_out": "Uitzoomen"
   },
   "sameAsEnglish": []
 }

@@ -5,7 +5,8 @@
 //
 // The place in the pages is kept per file across versions (`scroll`): a new version opens at the
 // same page and offset. When a change is outlined and none of its outlines is in view, the first is
-// scrolled into view first.
+// scrolled into view first. In a narrow panel "+" and "−" zoom the pages, and a double tap or double click zooms
+// without changing the selection (what its first click picked is put back).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import ViewerPage from '@/components/shared/pdf/ViewerPage';
@@ -15,11 +16,14 @@ import { usePdfDocument, type OpenPdf } from '@/components/shared/pdf/usePdfDocu
 import FilePageOverlay from './FilePageOverlay';
 import TextPage from './TextPage';
 import { pageOf, type HitMap, type SelectedItem } from './fileSelection';
-import usePinchZoom from './usePinchZoom';
+import usePinchZoom, { MAX_ZOOM, MIN_ZOOM } from './usePinchZoom';
+import PageZoomButtons, { NARROW_PAGES_PX } from './PageZoomButtons';
 
 /** Height / width of a page before it says (a 16:9 slide). */
 const DEFAULT_ASPECT = 0.5625;
 const GUTTER = 48;
+/** Clicks this close together are one double click: the selection before the first one is what it puts back. */
+const DOUBLE_CLICK_MS = 500;
 
 /** How the pages are selected on: objects from a hit map, text of a Word file, text and areas of a PDF. */
 type PagesMode = 'objects' | 'words' | 'pdf';
@@ -92,6 +96,25 @@ function usePlace(root: HTMLElement | null, shown: object | null, scroll: PagesS
     return () => { if (root && scroll) { const place = placeOf(root); if (place) scroll.set(place); } };
 }
 
+/**
+ * The selection as the pages pass it on, remembering what it was before a click; a double tap or double click (which
+ * zooms) puts that back, so zooming never leaves a line selected.
+ */
+function useSelectKeptOnZoom(selected: readonly SelectedItem[], onSelect: (items: SelectedItem[]) => void) {
+    const before = useRef<{ items: SelectedItem[]; at: number } | null>(null);
+    const select = (items: SelectedItem[]) => {
+        const now = Date.now();
+        if (!before.current || now - before.current.at > DOUBLE_CLICK_MS) before.current = { items: [...selected], at: now };
+        onSelect(items);
+    };
+    const putBack = () => {
+        const was = before.current;
+        before.current = null;
+        if (was && Date.now() - was.at <= DOUBLE_CLICK_MS) onSelect(was.items);
+    };
+    return { select, putBack };
+}
+
 export default function FilePages(p: FilePagesProps) {
     const { t } = useTranslation();
     const doc = usePdfDocument(p.blob, p.openPdf);
@@ -104,7 +127,9 @@ export default function FilePages(p: FilePagesProps) {
     const ref = useCallback((el: HTMLDivElement | null) => { setRoot(el); measure(el); }, [measure]);
     const [content, setContent] = useState<HTMLDivElement | null>(null);
     // Pinch and double tap on a touch screen draw the pages wider (usePinchZoom); the selection layers follow the width.
-    const zoom = usePinchZoom(root, content, p.blob);
+    const narrow = size.w > 0 && size.w < NARROW_PAGES_PX;
+    const kept = useSelectKeptOnZoom(p.selected, p.onSelect);
+    const { zoom, zoomStep } = usePinchZoom(root, content, p.blob, { onDoubleTap: kept.putBack, mouseDoubleClick: narrow });
     const width = Math.max(0, size.w - GUTTER) * zoom;
     const count = doc.doc?.numPages ?? 0;
     const onScroll = usePlace(root, width > 0 ? doc.doc : null, p.scroll, p.flash);
@@ -121,7 +146,7 @@ export default function FilePages(p: FilePagesProps) {
         if (p.mode !== 'objects') {
             return (
                 <TextPage doc={pdfDoc} pageNumber={n} width={width} height={height} root={root} onAspect={onAspect} pdf={p.mode === 'pdf'}
-                    selectable={p.selectable} selected={p.selected} onSelect={p.onSelect} askHere={askHere} onAsk={p.onAsk}
+                    selectable={p.selectable} selected={p.selected} onSelect={kept.select} askHere={askHere} onAsk={p.onAsk}
                     flashParagraphs={p.mode === 'words' ? p.flashParagraphs : undefined} />
             );
         }
@@ -130,23 +155,26 @@ export default function FilePages(p: FilePagesProps) {
                 onError={() => { /* one page that does not draw leaves the others */ }}
                 overlay={(
                     <FilePageOverlay page={hit} pagePx={{ w: width, h: height }} selectable={p.selectable} selected={p.selected} flash={p.flash}
-                        onSelect={p.onSelect} askHere={askHere} onAsk={p.onAsk} />
+                        onSelect={kept.select} askHere={askHere} onAsk={p.onAsk} />
                 )} />
         );
     };
     return (
-        <div ref={ref} onScroll={onScroll} data-testid="file-pages" data-zoom={zoom > 1 ? zoom.toFixed(2) : undefined}
-            className={`relative flex-1 overflow-y-auto ${zoom > 1 ? 'overflow-x-auto' : 'overflow-x-hidden'} [touch-action:pan-x_pan-y] px-6 py-5 custom-scrollbar bg-[var(--bg-secondary)]`}>
-            <div ref={setContent} className="w-max min-w-full">
-                {doc.doc && width > 0 && Array.from({ length: count }, (_, i) => i + 1).map((n) => (
-                    <div key={n} className="mb-5" data-page-slot={n}>
-                        {page(n)}
-                        <div className="mt-1 select-none text-right text-xs text-[var(--text-secondary)]" aria-hidden="true">
-                            {t('chat_file_viewer.page_of', '{page} / {count}', { page: n, count })}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+            <div ref={ref} onScroll={onScroll} data-testid="file-pages" data-zoom={zoom > 1 ? zoom.toFixed(2) : undefined}
+                className={`relative flex-1 overflow-y-auto ${zoom > 1 ? 'overflow-x-auto' : 'overflow-x-hidden'} [touch-action:pan-x_pan-y] px-6 py-5 custom-scrollbar bg-[var(--bg-secondary)]`}>
+                <div ref={setContent} className="w-max min-w-full">
+                    {doc.doc && width > 0 && Array.from({ length: count }, (_, i) => i + 1).map((n) => (
+                        <div key={n} className="mb-5" data-page-slot={n}>
+                            {page(n)}
+                            <div className="mt-1 select-none text-right text-xs text-[var(--text-secondary)]" aria-hidden="true">
+                                {t('chat_file_viewer.page_of', '{page} / {count}', { page: n, count })}
+                            </div>
                         </div>
-                    </div>
-                ))}
+                    ))}
+                </div>
             </div>
+            {narrow && doc.doc && <PageZoomButtons zoom={zoom} min={MIN_ZOOM} max={MAX_ZOOM} onStep={zoomStep} />}
         </div>
     );
 }

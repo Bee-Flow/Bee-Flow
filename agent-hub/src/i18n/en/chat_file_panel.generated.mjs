@@ -19,4 +19,6 @@ export default {
     "chat_file_panel.hint_ask_more": "Click something in the file to ask about it or have it changed. Shift-click adds more.",
     "chat_file_panel.restored_toast": "Version {from} restored as version {version}.",
     "chat_file_panel.chip_sheet": "Sheet {sheet}",
+    "chat_file_panel.zoom_in": "Zoom in",
+    "chat_file_panel.zoom_out": "Zoom out",
 };
