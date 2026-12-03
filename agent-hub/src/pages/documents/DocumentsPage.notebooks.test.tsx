@@ -75,7 +75,7 @@ describe('DocumentsPage: notebooks in the library', () => {
         const onDocumentChange = vi.fn();
         renderPage({ onDocumentChange });
         const u = userEvent.setup();
-        await u.click(await screen.findByText('Market research'));
+        await u.click(await screen.findByRole('button', { name: 'Market research' }));
         expect(await screen.findByTestId('notebook-stub')).toHaveTextContent('notebook nb1');
         expect(onDocumentChange).toHaveBeenLastCalledWith('notebook/nb1');
         await u.click(screen.getByRole('button', { name: 'back' }));

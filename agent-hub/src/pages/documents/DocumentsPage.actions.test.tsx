@@ -435,6 +435,22 @@ describe('real files in Documents', () => {
         expect(screen.getByTestId('library-row-f2')).toHaveTextContent(/^Notulen\.docxWord · /);
     });
 
+    it('the wide list is calm: a name on one line with its end in sight, the same Download room on every row, the box in the glyph\'s place', async () => {
+        const long = 'Jaarrekening 2026 definitief voor de accountant.docx';
+        api.list.mockReturnValue({ documents: [fileRow('f1', long), row('d1', { name: 'Offerte', docType: 'letter' })], total: 2, people: {} });
+        renderPage();
+        const fileRowEl = await screen.findByTestId('library-row-f1');
+        const name = within(fileRowEl).getByTitle(long);
+        expect(name.className).not.toContain('line-clamp-2');
+        expect(name.lastElementChild?.lastElementChild).toHaveTextContent('tant.docx');
+        expect(within(fileRowEl).getByTestId('file-row-download')).toHaveAttribute('href', expect.stringContaining('/api/studio-documents/f1/file/download'));
+        const box = within(fileRowEl).getByRole('checkbox', { name: `Select ${long}` });
+        expect(box.closest('[data-row-mark]')?.querySelector('[data-file-kind="word"]')).not.toBeNull();
+        const doc = screen.getByTestId('library-row-d1');
+        expect(within(doc).queryByTestId('file-row-download')).toBeNull();
+        expect(doc.querySelector('.size-8[aria-hidden="true"]')).not.toBeNull();
+    });
+
     it('beside an open file "Load more" stays at the end of the list column, and the panel keeps its whole height', async () => {
         api.list.mockReturnValue({ documents: [fileRow('f1', 'Plan.docx'), fileRow('f2', 'Notulen.docx')], total: 3, people: {} });
         api.file.mockReturnValue(fileView());

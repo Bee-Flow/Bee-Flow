@@ -4,7 +4,7 @@
 // panel steps through them. The row open on the right is the current one: a neutral background, aria-current.
 import { useState, type ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
-import { FileKindMark } from '@/components/files/fileParts';
+import { FileKindMark, MiddleName } from '@/components/files/fileParts';
 import { rowTarget } from '@/components/files/rowKeys';
 import { fileWhen } from '@/components/chat/sources/fileRowParts';
 import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
@@ -16,28 +16,13 @@ import { kindOfFamily } from './families';
 import type { LibraryItem, OverviewItem, TextItem } from './overviewItems';
 import { menuItemsOf, openLibraryItem, SameNameList, useWordsOf, type RowContext } from './OverviewRow';
 import { useKindLabel } from './overviewWords';
+import { MENU_SLOT } from './rowParts';
 
 const STRETCH = cx(
     "block w-full min-w-0 text-left font-medium text-[var(--ui-text)] after:absolute after:inset-0 after:rounded-[var(--ui-radius-md)] after:content-['']",
     'focus-visible:outline-none focus-visible:after:outline-[length:var(--ui-focus-width)] focus-visible:after:outline-solid focus-visible:after:outline-[color:var(--ui-focus)]',
     TEXT_SM,
 );
-
-/**
- * The name on one line, cut in the middle: the start shortens, the last characters and the extension stay. A space at
- * the cut ends the first part (kept in sight there), so a shortened start runs straight into the end without a gap.
- */
-export function MiddleName({ name }: { name: string }) {
-    const dot = name.lastIndexOf('.');
-    let cut = name.length - Math.min(name.length, dot > 0 ? name.length - dot + 4 : 6);
-    while (cut < name.length && /\s/.test(name.charAt(cut))) cut += 1;
-    return (
-        <span className="flex min-w-0">
-            <span className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{name.slice(0, cut)}</span>
-            <span className="shrink-0 whitespace-pre">{name.slice(cut)}</span>
-        </span>
-    );
-}
 
 interface LineProps {
     item: OverviewItem;
@@ -71,7 +56,7 @@ function Line({ item, same, ctx, testId, words, open, menu }: LineProps) {
                         )}
                     </div>
                 </div>
-                {menu.length > 0 ? <RowMenu name={item.name} items={menu} /> : <span className="size-8 shrink-0" aria-hidden="true" />}
+                {menu.length > 0 ? <RowMenu name={item.name} items={menu} /> : <span className={MENU_SLOT} aria-hidden="true" />}
             </div>
             {folded && <div className="mb-1 ml-[2.4rem] mr-1"><SameNameList items={same} ctx={ctx} /></div>}
         </li>

@@ -267,7 +267,8 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
             {!bare && <OverviewToolbar f={f} places={placeMenuItems(placesProps, t)} />}
             {!bare && <TypeChips f={f} counts={counts} families={FAMILIES.filter((x) => x !== 'notebook' || library.notebooks)} />}
             <div className={cx('grid min-w-0 gap-6', column && 'lg:grid-cols-[200px_minmax(0,1fr)]')}>
-                {column && <div className="hidden lg:block"><PlacesNav {...placesProps} /></div>}
+                {/* The places stay in sight while the list or the grid scrolls. */}
+                {column && <div className="hidden lg:sticky lg:top-2 lg:block lg:max-h-[calc(100dvh-1rem)] lg:self-start lg:overflow-y-auto lg:p-1 lg:-m-1"><PlacesNav {...placesProps} /></div>}
                 {live ? <div className="min-w-0">{live}</div> : (
                     <ListColumn props={props} library={library} chat={chat} heading={heading}>
                         <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine} onEdit={props.onOpen} me={props.me}>{list}<ListEnd library={library} chat={chat} f={f} /></WithViewer>

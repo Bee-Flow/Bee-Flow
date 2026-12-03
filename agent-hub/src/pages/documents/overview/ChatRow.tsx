@@ -15,7 +15,7 @@ import type { LibraryRow } from '../documentQueries';
 import type { ChatItem, PictureItem } from './chatItems';
 import { kindOfFamily } from './families';
 import type { OverviewItem } from './overviewItems';
-import { CELL, COLUMNS, UnderName } from './rowParts';
+import { BOX_SLOT, CELL, COLUMNS, UnderName } from './rowParts';
 import { alsoAsLabel, fileKindLabel } from './overviewWords';
 
 /** What a chat row can do, besides opening: Ask Bee, open another file of its chat, open its library copy. */
@@ -32,10 +32,10 @@ export interface ChatRowActs {
     boxRoom?: boolean;
 }
 
-// "Made from …" and "Also as a Bee Flow text" side by side when they fit, each on its own line when not.
-const DETAILS = cx('flex min-w-0 flex-wrap items-center gap-x-3 text-[var(--ui-text-muted)]', TEXT_XS);
+// "Made from …" and "Also as a Bee Flow text" side by side on the line under the name, each cut where they do not fit.
+const DETAILS = cx('flex min-w-0 items-center gap-x-3 text-[var(--ui-text-muted)] [&>*]:min-w-0 [&>*]:truncate', TEXT_XS);
 
-const BOX_ROOM = <span className="w-[13px] shrink-0" aria-hidden="true" />;
+const BOX_ROOM = <span className={BOX_SLOT} aria-hidden="true" />;
 
 const LINK = cx('relative z-10 max-w-full truncate rounded-sm text-left underline-offset-2 hover:text-[var(--ui-text)] hover:underline', FOCUS_RING);
 
@@ -118,7 +118,7 @@ function FileRowView({ item, acts, query }: { item: ChatItem; acts: ChatRowActs;
         </div>
     ) : null;
     return (
-        <FileVersionRow id={item.id} name={item.name} kind={kindOfFamily(item.family)} inked badgeUnderName query={query} versions={versions}
+        <FileVersionRow id={item.id} name={item.name} kind={kindOfFamily(item.family)} inked badgeUnderName calm query={query} versions={versions}
             testId={`chat-row-${item.file.id}`} details={details} leading={acts.boxRoom ? BOX_ROOM : null}
             footer={item.file.derived.length ? <LineLinks row={item.file} onOpenName={(name) => acts.onOpenName(item, name)} from={false} /> : null}
             onOpen={(line) => acts.onOpenFile(item, line ? line.version : null)}
@@ -133,7 +133,7 @@ function PictureRowView({ item, acts, query }: { item: PictureItem; acts: ChatRo
     const words = useWords(item);
     const menu = useChatRowMenu(item, acts);
     return (
-        <FileVersionRow id={item.id} name={item.name} kind="image" inked badgeUnderName query={query} versions={[]} testId={`picture-row-${item.id}`} leading={acts.boxRoom ? BOX_ROOM : null}
+        <FileVersionRow id={item.id} name={item.name} kind="image" inked badgeUnderName calm query={query} versions={[]} testId={`picture-row-${item.id}`} leading={acts.boxRoom ? BOX_ROOM : null}
             onOpen={() => acts.onOpenFile(item, null)}
             download={{ href: item.picture.src, fileName: item.name, label: t('chat_sources.download', 'Download {name}', { name: item.name }) }} downloadOnHover
             origin={<UnderName narrow={[words.kind, words.when].join(' · ')} wide={words.origin} />}

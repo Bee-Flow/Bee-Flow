@@ -4,7 +4,7 @@
 // fold under the newest one ("+2 with the same name"); a document found by its text shows the matching snippet.
 import { useState, type ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
-import FileVersionRow from '@/components/files/FileVersionRow';
+import FileVersionRow, { type FileVersionRowProps } from '@/components/files/FileVersionRow';
 import { NameMatch } from '@/components/files/fileParts';
 import { fileWhen } from '@/components/chat/sources/fileRowParts';
 import { cx, FOCUS_RING, TEXT_XS } from '@/ui/cx';
@@ -16,7 +16,8 @@ import type { LibraryItem, OverviewItem, TextItem } from './overviewItems';
 import { alsoAsLabel, fileKindLabel, useKindLabel, useOriginLabel, useWhereLabel } from './overviewWords';
 import { useFileMenu, useRowMenu, type FileActs } from './rowMenu';
 import { libraryTimeline, useLibraryFile, versionNumbers } from './libraryFile';
-import { CELL, COLUMNS, QUIET, UnderName } from './rowParts';
+import { libraryFileDownloadUrl } from '@/api/libraryFilesApi';
+import { BOX_SLOT, CELL, COLUMNS, MENU_SLOT, QUIET, UnderName } from './rowParts';
 import ChatRow, { chatRowWords, type ChatRowActs } from './ChatRow';
 
 export interface RowContext {
@@ -51,13 +52,10 @@ export interface RowContext {
 }
 
 
+/** The type on one line ("Designed document · Quote"), the whole of it on hover. */
 function TypeCell({ kind, detail }: { kind: string; detail: string | null }) {
-    return (
-        <span className={cx(CELL, 'flex flex-col leading-tight')}>
-            <span className="truncate text-[var(--ui-text)]">{kind}</span>
-            {detail && <span className="truncate">{detail}</span>}
-        </span>
-    );
+    const text = detail ? `${kind} · ${detail}` : kind;
+    return <span className={cx(CELL, 'text-[var(--ui-text)]')} title={text}>{text}</span>;
 }
 
 /** The other rows of the same name: each its own document, opened on its own, saying what it is and where it came from. */
@@ -114,7 +112,7 @@ function RowMenu({ item, ctx }: { item: LibraryItem; ctx: RowContext }) {
     const fileMenu = useFileMenu();
     const open = () => ctx.onOpen(item);
     const items = menuItemsOf(item, ctx, { open, menu, fileMenu, edit: t('documents_overview.open_in_editor', 'Open in editor') });
-    if (!items.length) return <span className="size-8 shrink-0" aria-hidden="true" />;
+    if (!items.length) return <span className={MENU_SLOT} aria-hidden="true" />;
     return (
         <span data-row-menu className="relative z-10 shrink-0">
             <Menu items={items} label={t('documents_overview.row.more', 'More actions for {name}', { name: item.name })} />
@@ -122,19 +120,27 @@ function RowMenu({ item, ctx }: { item: LibraryItem; ctx: RowContext }) {
     );
 }
 
-/** The box that ticks a row for filing: on rows the reader owns, shown on hover and while anything is ticked. */
-function SelectBox({ item, ctx }: { item: LibraryItem; ctx: RowContext }) {
+/** Whether the reader may tick this row for filing: a row of their own, outside the archive, not managed. */
+const selectable = (item: LibraryItem, ctx: RowContext): boolean => (
+    !!ctx.selection && !ctx.rights.archived && !item.row.managed && item.row.userId === ctx.me
+);
+
+/** The box that ticks a row for filing (FileVersionRow puts it in the glyph's place, shown on hover and while anything is ticked). */
+function SelectBox({ item, sel }: { item: LibraryItem; sel: NonNullable<RowContext['selection']> }) {
     const { t } = useTranslation();
-    const sel = ctx.selection;
     const row = item.row;
-    // The rows without a box keep its room, so every name starts at the same place.
-    if (!sel || ctx.rights.archived || row.managed || row.userId !== ctx.me) return sel && !ctx.rights.archived ? <span className="w-[13px] shrink-0" aria-hidden="true" /> : null;
-    const ticked = sel.ids.includes(row.id);
     return (
-        <input type="checkbox" checked={ticked} aria-label={t('documents.library.select', 'Select {name}', { name: row.name })}
-            className={cx('relative z-10 shrink-0', sel.ids.length ? '' : 'opacity-0 focus:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100')}
-            onChange={(e) => sel.set(e.target.checked ? [...sel.ids, row.id] : sel.ids.filter((x) => x !== row.id))} />
+        <input type="checkbox" checked={sel.ids.includes(row.id)} aria-label={t('documents.library.select', 'Select {name}', { name: row.name })}
+            className="relative z-10 shrink-0" onChange={(e) => sel.set(e.target.checked ? [...sel.ids, row.id] : sel.ids.filter((x) => x !== row.id))} />
     );
+}
+
+/** The select box of a row and the room it takes on a touch screen: rows without a box keep that room there. */
+export function selectOf(item: LibraryItem, ctx: RowContext): Pick<FileVersionRowProps, 'select' | 'selecting' | 'leading'> {
+    const sel = ctx.selection;
+    if (!sel || ctx.rights.archived) return {};
+    if (!selectable(item, ctx)) return { leading: <span className={BOX_SLOT} aria-hidden="true" /> };
+    return { select: <SelectBox item={item} sel={sel} />, selecting: sel.ids.length > 0 };
 }
 
 /** A file's versions for its row: the numbers from the list, the details once they are unfolded and read. */
@@ -186,9 +192,13 @@ function LibraryRowView({ item, same, ctx }: { item: LibraryItem; same: Overview
         ariaLabel: t('documents_overview.row.same_name_of', '{count} more with the name {name}', { count: same.length, name: item.name }),
         content: <SameNameList items={same} ctx={ctx} />,
     } : null;
+    const name = item.name || t('documents_overview.row.locked', 'Locked file');
+    // A file downloads from its row as a chat's file does; the other kinds keep the room, so the columns line up.
+    const download = files && item.name ? { href: libraryFileDownloadUrl(item.row.id), fileName: item.name, label: t('chat_sources.download', 'Download {name}', { name: item.name }) } : null;
     return (
-        <FileVersionRow id={item.id} name={item.name || t('documents_overview.row.locked', 'Locked file')} kind={kindOfFamily(item.family)} inked badgeUnderName fold={fold} query={ctx.query}
-            versions={versions} onVersionsOpen={onVersionsOpen} testId={ctx.testIdOf?.(item) ?? `library-row-${item.id}`} leading={<SelectBox item={item} ctx={ctx} />}
+        <FileVersionRow id={item.id} name={name} kind={kindOfFamily(item.family)} inked badgeUnderName calm fold={fold} query={ctx.query}
+            versions={versions} onVersionsOpen={onVersionsOpen} testId={ctx.testIdOf?.(item) ?? `library-row-${item.id}`} {...selectOf(item, ctx)}
+            download={download} downloadOnHover
             onOpen={(line) => openLibraryItem(item, ctx, line ? line.version : null)}
             selected={ctx.selection?.ids.includes(item.id)} details={<TextCopy item={item} ctx={ctx} />}
             origin={<UnderName narrow={[words.kind, words.when].filter(Boolean).join(' · ')} wide={words.origin} />}
@@ -212,7 +222,8 @@ function TextRowView({ item, ctx }: { item: TextItem; ctx: RowContext }) {
     const { kind, detail } = kindLabel({ docType: item.hit.docType || '' });
     const when = fileWhen(item.updatedAt ?? undefined, t, locale);
     return (
-        <FileVersionRow id={item.id} name={item.name} kind={kindOfFamily(item.family)} inked badgeUnderName versions={[]} onOpen={() => ctx.onOpen(item)} testId={`library-row-${item.id}`}
+        <FileVersionRow id={item.id} name={item.name} kind={kindOfFamily(item.family)} inked badgeUnderName calm versions={[]} onOpen={() => ctx.onOpen(item)} testId={`library-row-${item.id}`}
+            leading={ctx.selection && !ctx.rights.archived ? <span className={BOX_SLOT} aria-hidden="true" /> : null}
             origin={<div className={QUIET} data-testid="snippet-match"><span className="truncate"><NameMatch name={item.hit.snippet || ''} query={ctx.query} /></span></div>}
             trailing={(
                 <>
@@ -221,7 +232,7 @@ function TextRowView({ item, ctx }: { item: TextItem; ctx: RowContext }) {
                         <span className={CELL}>{item.hit.projectId ? t('documents_overview.where.project', 'In a project') : ''}</span>
                         <span className={CELL}>{when}</span>
                     </span>
-                    <span className="size-8 shrink-0" aria-hidden="true" />
+                    <span className={MENU_SLOT} aria-hidden="true" />
                 </>
             )} />
     );

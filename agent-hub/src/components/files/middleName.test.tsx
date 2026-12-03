@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { MiddleName } from './CompactRow';
+import { MiddleName } from './fileParts';
 
 /** The name in the narrow column: cut in the middle, the end and the extension in sight, no gap where it is cut. */
 describe('a name cut in the middle', () => {

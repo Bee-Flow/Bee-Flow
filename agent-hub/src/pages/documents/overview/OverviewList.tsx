@@ -10,7 +10,8 @@ import { byTimeGroup, foldSameName, type Folded } from './rowGroups';
 import type { OverviewItem } from './overviewItems';
 import OverviewRow, { type RowContext } from './OverviewRow';
 import CompactRow from './CompactRow';
-import { COLUMNS } from './rowParts';
+import { DOWNLOAD_SLOT } from '@/components/files/FileVersionRow';
+import { BOX_SLOT, COLUMNS, MENU_SLOT } from './rowParts';
 import { groupLabel } from './overviewWords';
 
 export interface ListSection { id: string; title: string | null; items: Array<Folded<OverviewItem>> }
@@ -19,15 +20,16 @@ function Heads({ boxes }: { boxes: boolean }) {
     const { t } = useTranslation();
     return (
         <div className={cx('hidden items-center gap-2.5 border-b border-[var(--ui-border)] px-2 pb-2 text-[var(--ui-text-muted)] @[720px]:flex', TEXT_XS)} aria-hidden="true" data-testid="overview-columns">
-            {boxes && <span className="w-[13px] shrink-0" />}
+            {boxes && <span className={BOX_SLOT} />}
             <span className="w-7 shrink-0" />
             <span className="min-w-0 flex-1">{t('documents_overview.column.name', 'Name')}</span>
+            <span className={cx(DOWNLOAD_SLOT, 'h-auto pointer-coarse:h-auto')} />
             <span className={COLUMNS}>
                 <span>{t('documents_overview.column.type', 'Type')}</span>
                 <span>{t('documents_overview.column.where', 'Where')}</span>
                 <span>{t('documents_overview.column.changed', 'Changed')}</span>
             </span>
-            <span className="w-8 shrink-0" />
+            <span className={cx(MENU_SLOT, 'h-auto pointer-coarse:h-auto')} />
         </div>
     );
 }

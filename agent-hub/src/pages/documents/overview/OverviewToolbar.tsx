@@ -1,5 +1,6 @@
 // The overview's controls: the search field ("/" goes there), the period and the sort as two quiet menus, list or
-// grid, and the type chips with their counts (one Tab stop; the arrow keys move between them). Where the places
+// grid, and the type chips with their counts (one Tab stop; the arrow keys move between them; one row that scrolls
+// sideways where it does not fit, never two). Where the places
 // column does not fit (a tablet, a phone) the place is one menu in the row, and the period sits in the sort menu.
 import { useEffect, useRef, type RefObject } from 'react';
 import { ArrowDownWideNarrow, CalendarDays, LayoutGrid, List } from 'lucide-react';
@@ -50,10 +51,11 @@ export function OverviewToolbar({ f, places }: { f: OverviewFilters; places: Men
     const narrowMenu = [...sortItems(t('documents_overview.sort.title', 'Sort')), ...periodItems(f, t, t('documents_overview.period.title', 'Period'))];
     return (
         <div className="flex w-full min-w-0 items-center gap-2" data-testid="overview-toolbar">
-            <div ref={searchRef} className="min-w-0 flex-1 lg:max-w-[420px]" data-testid="overview-search">
+            {/* The search is 420 wide where that fits and never under 240; what is left goes between it and the menus. */}
+            <div ref={searchRef} className="min-w-0 flex-1 lg:min-w-[240px] lg:flex-[0_1_420px]" data-testid="overview-search">
                 <SearchField value={f.query} onChange={f.setQuery} label={t('documents_overview.search.label', 'Search names and text')} />
             </div>
-            <span className="hidden flex-1 lg:block" />
+            <span className="hidden min-w-0 flex-1 lg:block" />
             <span className="shrink-0 lg:hidden" data-testid="overview-places-menu">
                 <Menu items={places} label={places.find((p) => p.checked)?.label ?? placeLabel('all', t)} button={{ variant: 'secondary', size: 'sm' }} />
             </span>
@@ -76,7 +78,7 @@ export function TypeChips({ f, counts, families = FAMILIES }: { f: Pick<Overview
     const choose = (id: Family | 'all') => f.setFamily(id === 'all' ? null : id);
     return (
         <div role="radiogroup" aria-label={t('documents_overview.types', 'Type')} data-testid="overview-type-chips"
-            className="flex min-w-0 items-center gap-2 overflow-x-auto pb-1 [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)] lg:[mask-image:none] lg:flex-wrap">
+            className="flex min-w-0 items-center gap-2 overflow-x-auto pb-1 [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)]">
             {ids.map((id) => {
                 const on = current === id;
                 const count = counts[id];
