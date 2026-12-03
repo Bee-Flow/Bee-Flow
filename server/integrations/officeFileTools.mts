@@ -40,7 +40,8 @@ import { inspectFile, type InspectDeps } from '../core/documents/officeInspect.m
 import { isOfficeFileError } from '../core/documents/ooxml/errors.mts';
 import { exceeds, officeEditLimits } from '../core/documents/ooxml/limits.mts';
 import { OOXML_HANDLERS, runOoxmlJob } from '../core/documents/ooxml/worker.mts';
-import { editAnswer, withNewParagraphIds } from './officeEditAnswer.mts';
+import { compareView } from './officeCompareView.mts';
+import { editAnswer, problemsLine, withNewParagraphIds } from './officeEditAnswer.mts';
 import { checkPictureOps, checkSelection, lookHint, withSelectionSheet } from './officeEditGuards.mts';
 import { keepTurnVersion, replaceTurnFile, turnSummary, turnVersionOf } from './officeTurnVersion.mts';
 import { defaultOfficeImageDeps, withResolvedImages, type OfficeImageDeps } from './officeFileImages.mts';
@@ -48,6 +49,7 @@ import { formatFamily, officeToolDefinitions } from './officeFileToolDefs.mts';
 import { localCellLines, personLanguage } from './officeNotation.mts';
 import { executeShowFile, SHOW_FILE_TOOL_NAME } from './showFileTool.mts';
 import { executeUndoFileChange, UNDO_FILE_CHANGE_TOOL_NAME } from './undoFileChangeTool.mts';
+import { steered } from '../core/tools/toolOutcome.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -133,9 +135,11 @@ export async function executeOfficeInspect(raw: unknown, ctx: OfficeToolContext,
     const userId = ctx.userId;
     if (!userId) return { error: 'Sign in to open a file.' };
     const args = argsOf(raw);
-    const found = resolveOfficeFile(args.file, filesFor(ctx, userId));
+    const files = filesFor(ctx, userId);
+    const found = resolveOfficeFile(args.file, files);
     if ('error' in found) return found;
     try {
+        if (args.view === 'compare') return await compareView(found.file, args, files, userId, deps);
         const bytes = await readOwnFile(found.file.storageKey, userId, deps.storage, deps.limits.maxFileBytes);
         return await inspectFile(found.file, bytes, args, deps);
     } catch (err) {
@@ -182,13 +186,13 @@ async function changed(job: { file: ResolvedOfficeFile; bytes: Buffer; ops: Oper
     const { file, bytes, ops, args } = job;
     const caller = { userId: ctx.userId, incognito: ctx.incognito === true, attachments: ctx.attachments, chatFiles: ctx.chatFiles ?? [], conversationId: ctx.conversationId ?? null };
     const { selection, refused } = selectionOf(ops, file, ctx);
-    if (refused) return { result: { ...refused, stored: false } };
+    if (refused) return { result: steered({ ...refused, stored: false }, 'picture') };
     const prepared = await withResolvedImages(withSelectionSheet(ops, file, selection), caller, deps.images ?? defaultOfficeImageDeps());
     if ('error' in prepared) return { result: { error: prepared.error, stored: false } };
     const outcome = await applyEdit(file, bytes, prepared.ops, ackOf(args.acknowledge), deps);
     if (outcome.ok === false) return { result: { error: outcome.errors.map((e) => e.message).join(' '), errors: outcome.errors.map((e) => ({ i: e.i })), stored: false } };
-    const scope = checkSelection({ file, ops: prepared.ops, outcome, outsideSelection: args.outsideSelection === true }, selection);
-    if (scope.ok === false) return { result: { error: scope.error, stored: false } };
+    const scope = checkSelection({ file, ops: prepared.ops, outcome, outsideSelection: args.outsideSelection === true, message: ctx.officeFiles?.message?.() }, selection);
+    if (scope.ok === false) return { result: steered({ error: scope.error, stored: false }, 'selection') };
     const said = await inNotation(editAnswer(outcome), file, ctx, deps);
     const answer = outcome.bytes && formatFamily(file.format || file.name) === 'docx' ? withNewParagraphIds(said, prepared.ops, sha256(bytes), sha256(outcome.bytes)) : said;
     return { outcome, answer, note: scope.note };
@@ -223,8 +227,9 @@ async function editOne(file: ResolvedOfficeFile, args: Result, ctx: OfficeToolCo
     if (earlier && earlier.name !== name) card.drops = earlier.url;
     replaceTurnFile(ctx.officeFiles, card, line, filesOfTurn(ctx.chatFiles, ctx.officeFiles, ctx.userId), ctx.userId);
     const look = lookHint(file, outcome, ctx.officeFiles?.pagesViewable?.());
+    const problems = problemsLine(answer.model.warnings, turn.version);
     const same = turn.edits > 1 ? { sameVersion: `Version ${turn.version} holds all ${turn.edits} edits of this turn: describe them together, once.` } : {};
-    return { ...(note ? { note } : {}), file: card, version: turn.version, madeFrom: `${turn.derivedFrom.name} v${turn.derivedFrom.version}`, ...same, ...answer.model, ...(look ? { look } : {}) };
+    return { ...(note ? { note } : {}), file: card, version: turn.version, madeFrom: `${turn.derivedFrom.name} v${turn.derivedFrom.version}`, ...same, ...answer.model, ...(problems ? { problems } : {}), ...(look ? { look } : {}) };
 }
 
 /** office_edit. Never throws. Edits of one file in one turn run one after the other. */

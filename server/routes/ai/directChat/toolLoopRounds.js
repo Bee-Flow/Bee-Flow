@@ -26,6 +26,7 @@ const { createStreamCallbacks, snapshotThinkingParts } = require('../../../useca
 const { emitToolResultEvents } = require('../../../usecases/ai/directChat/toolResultEvents');
 const { logTurnUsage } = require('../../../usecases/ai/directChat/turnUsage');
 const { bestEffort } = require('../../../utils/bestEffort');
+const roundPictures = require('../../../usecases/ai/directChat/roundPictures.mts');
 
 const MAX_STREAM_TOOL_ROUNDS = 15;
 const SHAPE_REJECTED = /invalid_request_message_order|Unexpected role|invalid.*tool_choice/i;
@@ -106,15 +107,18 @@ function closeVisibleRound(turn) {
 async function executeToolRound(turn, loop, toolCalls, { streamed }) {
     const { req } = turn;
     const userAuth = await getUserAuth(req);
-    const toolPromises = toolCalls.map((toolCall) => executeDirectChatToolCall(toolCall, loop.mkToolCtx({ userAuth, streamed })));
+    // Page pictures wait for the round's end and go with the result of the call that made them.
+    const pictures = roundPictures.createPictureTray();
+    const toolPromises = toolCalls.map((toolCall) => executeDirectChatToolCall(toolCall, roundPictures.trayed(loop.mkToolCtx({ userAuth, streamed }), pictures, toolCall.id)));
     const toolResults = await Promise.all(toolPromises);
     // Process draft SSE events sequentially (after all tools settle) to avoid race conditions
     emitToolResultEvents(turn, toolResults, { streamed });
     // Strip internal fields before pushing to messages
     if (streamed) turn.messages.push(...toolResults.map(({ _toolResult, _toolName, ...rest }) => rest));
     else turn.messages.push(...toolResults.map(({ _toolResult, ...rest }) => rest));
-    // A file changed by office_edit: what this turn read of it before is stale.
+    // A file stored again this round: what this turn read or saw of it before is stale.
     require('../../../core/documents/chatFilesPrompt.mts').collapseAfterOfficeEdits(turn.messages, toolResults);
+    roundPictures.placeRoundPictures(turn.messages, pictures, { inResult: turn.adapter?.name === 'claude', results: toolResults });
 }
 
 /**

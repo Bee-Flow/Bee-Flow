@@ -54,9 +54,9 @@ test('fenced JSON is unwrapped; any other fenced block is treated as hallucinate
     assert.equal(t('```\nfunction title() {}'), 'New Chat');
 });
 
-test('tags are stripped, empty output falls back, long output is capped at 80', () => {
+test('tags are stripped; empty or long output falls back', () => {
     assert.equal(t('<b>Bee Flow</b> deck'), 'Bee Flow deck');
     assert.equal(t(''), 'New Chat');
     assert.equal(t(null), 'New Chat');
-    assert.equal(t('x'.repeat(200)).length, 80);
+    assert.equal(t('x'.repeat(200)), 'New Chat');
 });

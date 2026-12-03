@@ -16,12 +16,13 @@ import type { OpenPdf } from '@/components/shared/pdf/usePdfDocument';
 import type { SideFileState, SideFileTarget } from '@/AgentHub/useSideFileState';
 import { resolveUrl } from '../MessageItem/messageItemHelpers';
 import { fileVersionsOf, panelModeOf, storageFileUrl, type FileVersion, type PanelMode } from './fileVersions';
-import { focusComposer, setShownFile } from './sideFileEvents';
+import { setShownFile } from './sideFileEvents';
 import SideFileView, { Failed, NoPreview, Preparing, type PreviewView } from './SideFileView';
 import type { PagesPlace, PagesScroll } from './FilePages';
 import SheetPanel from './grid/SheetPanel';
 import LocalFilePanel from './LocalFilePanel';
 import usePanelFocus from './usePanelFocus';
+import useAskInChat from './useAskInChat';
 import useChangeFlash, { NO_REFS } from './useChangeFlash';
 import type { SelectedItem } from './fileSelection';
 
@@ -176,15 +177,13 @@ function SentFilePanel({ state, messages, conversationId, onRestored, fullScreen
         return () => setShownFile(null);
     }, [name]);
 
+    const ask = useAskInChat(state, fullScreen);
+
     if (!state.file) return null;
     const selected: SelectedItem[] = state.selection?.name === name ? state.selection.items : [];
     const select = (items: SelectedItem[]) => state.setSelection(items.length && shown
         ? { name, version: shown.version, items, ...(pageCount ? { pageCount } : {}) }
         : null);
-    const ask = (typed?: string) => {
-        if (fullScreen) state.dismiss();
-        focusComposer(typed ?? '');
-    };
     const retry = () => {
         if (fileKey) void queryClient.resetQueries({ queryKey: mode === 'grid' ? ['file-preview', 'grid', fileKey] : filePreviewKeys.pdf(fileKey) });
     };

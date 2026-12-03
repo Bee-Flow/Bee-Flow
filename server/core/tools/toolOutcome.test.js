@@ -10,7 +10,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { toolFailed } = require('./toolOutcome.mts');
+const { toolFailed, failedMark, steered, steerOf } = require('./toolOutcome.mts');
 
 test('an error object is a failure, whatever the message holds', () => {
     assert.strictEqual(toolFailed({ error: 'Say which file: this conversation has "a.docx" and "b.docx".' }), true);
@@ -39,3 +39,15 @@ test('a guard refusal and an error string are failures', () => {
     assert.strictEqual(toolFailed(null), false);
     assert.strictEqual(toolFailed(undefined), false);
 });
+
+test('a refusal that steers the model to the right way is no failed step: the row keeps its kind instead', () => {
+    const refusal = steered({ error: 'This is the person\'s own file "Brief.docx": change it with office_edit.' }, 'own_file');
+    assert.deepStrictEqual(refusal, { error: 'This is the person\'s own file "Brief.docx": change it with office_edit.', steer: 'own_file' });
+    assert.strictEqual(steerOf(refusal), 'own_file');
+    assert.deepStrictEqual(failedMark(refusal), { steered: 'own_file' });
+    assert.deepStrictEqual(failedMark({ error: 'boom' }), { failed: true });
+    assert.deepStrictEqual(failedMark({ ok: true }), {});
+    assert.strictEqual(steerOf({ error: 'x', steer: 'made up' }), null);
+    assert.strictEqual(steerOf('{"error":"x","steer":"cap"}'), null);
+});
+

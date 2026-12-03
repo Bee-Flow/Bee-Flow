@@ -34,6 +34,8 @@ export function checkLine(result: FactsCheckResult, source: string): string {
     const parts = [`check: ${result.kept} of ${result.facts} facts match ${source}`];
     if (result.missing.length) parts.push(`${result.missing.length} missing`);
     if (result.changed.length) parts.push(`${result.changed.length} changed`);
+    if (result.changedLabels?.length) parts.push(`${result.changedLabels.length} label${result.changedLabels.length === 1 ? '' : 's'} renamed`);
+    if (result.added?.length) parts.push(`${result.added.length} text${result.added.length === 1 ? '' : 's'} added`);
     const reworded = result.sentences - result.sentencesKept - result.missing.filter((m) => m.kind === 'sentence').length;
     if (reworded > 0) parts.push(`${reworded} sentence${reworded === 1 ? '' : 's'} worded differently`);
     return parts.join('; ');

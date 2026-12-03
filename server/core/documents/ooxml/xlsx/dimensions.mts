@@ -4,13 +4,15 @@
  *
  * Columns: the <col> entries that cover the asked columns are split where needed;
  * the asked part gets the width (customWidth) and keeps every other property (style,
- * hidden, outline level). Rows: an existing row gets ht and customHeight; a missing
+ * hidden, outline level). A column whose longest shown value needs more than the new
+ * width comes back as an issue of kind 'cut' (./columnFit.mts). Rows: an existing row gets ht and customHeight; a missing
  * row is added empty with them.
  */
 import { columnIndex, columnLetters, MAX_COL, MAX_ROW } from './cellRef.mts';
+import { cutColumns, cutIssue, measureColumns } from './columnFit.mts';
 import { sheetRef } from './sheetRef.mts';
 import { XlsxRefusal, type OpOutcome, type XlsxEditContext } from './editContext.mts';
-import { prefixOf } from './sheetFacts.mts';
+import { mergedRanges, prefixOf } from './sheetFacts.mts';
 import type { SheetScan } from './sheetScan.mts';
 import { planRows, type RowPlan } from './sheetWriter.mts';
 import { insertInOrder, WORKSHEET_ORDER } from './xmlOrder.mts';
@@ -102,7 +104,9 @@ export function setColumnWidth(ctx: XlsxEditContext, args: Record<string, unknow
     const scan = ctx.scan(entry.part, { shallow: true });
     ctx.draft.splice(entry.part, columnWidthSplices(scan, from, to, width));
     const label = from === to ? columnLetters(from) : `${columnLetters(from)}:${columnLetters(to)}`;
-    return { summary: `Set the width of column${from === to ? '' : 's'} ${label} on "${entry.name}" to ${width}.`, refs: [sheetRef(entry.name, { top: 1, left: from, bottom: MAX_ROW, right: to })], show: 'sheet', after: [] };
+    const issues = cutColumns(measureColumns(ctx, entry.part, { from, to }, mergedRanges(scan)), () => width).map((cut) => cutIssue(entry.name, cut));
+    const fits = issues.length ? '' : '; every value fits';
+    return { summary: `Set the width of column${from === to ? '' : 's'} ${label} on "${entry.name}" to ${width}${fits}.`, refs: [sheetRef(entry.name, { top: 1, left: from, bottom: MAX_ROW, right: to })], show: 'sheet', after: [], issues };
 }
 
 function readRow(text: string): number {

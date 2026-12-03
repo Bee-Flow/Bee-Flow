@@ -279,3 +279,45 @@ test('a starter\'s footer is the bottom of every page (the footer lift), not pri
     assert.deepStrictEqual(lifted.pages.map((p) => has(bottom(p), FOOT)), lifted.pages.map(() => true), 'on every page, at the bottom');
     assert.deepStrictEqual(inFlow.pages.map((p) => has(p, FOOT)), inFlow.pages.map((_, i) => i === inFlow.pages.length - 1), 'once, after the last text');
 });
+
+// ── Cut off at the content box, header band over the text (round 3) ──────────────────────────────
+
+test('a block that ends in the right margin is named: print cuts it off at the content box', { skip: !executablePath }, async () => {
+    const { warnings, pages } = await renderQuote({ css: '', body: '<p>Intro</p><div style="margin-right:-20px;text-align:right">Totaal incl. btw € 2.186,95</div>' });
+    assert.ok(warnings.some((w) => w.startsWith('Wider than the page by 2')), warnings.join('\n'));
+    assert.ok(!hasText(pages[0], '2.186,95'), 'the PDF has lost the end of the amount: it really is cut off');
+});
+
+test('a repeated header taller in print than its measured box runs into the first heading: named from the PDF', { skip: !executablePath }, async () => {
+    const { readPdf } = require('../pdfPage.mts');
+    const { bandOverlaps } = require('./pdfTextLayout.mts');
+    // A fixed height on the header is the box the page measures; the header template prints its whole text.
+    const head = '<header class="doc-header-repeat" style="height:9mm"><div style="font-size:20pt;font-weight:700">Voltaris</div>'
+        + '<div style="font-size:9pt">Industrieweg 14 · 3846 AB Harderwijk | info@voltaris-installatie.example</div></header>';
+    const run = await renderQuote({ css: '@page { size: A4; margin: 18mm 16mm; } h2 { margin-top: 0 }', body: `${head}<h2>Betalingsvoorwaarden</h2>${rowsTable(60)}` });
+    const pdf = await readPdf(run.out.buffer);
+    const header = rawLayoutOf(run.out.inspected).header;
+    assert.ok(header, 'the header is lifted');
+    const overlaps = bandOverlaps(pdf, header.text);
+    const where = pdf[0].lines.filter((l) => l.y > 700).map((l) => `${l.text} ${Math.round(l.y)} ${Math.round(l.size)}`).join('\n');
+    assert.ok(overlaps.some((w) => w.includes("overlaps 'Betalingsvoorwaarden'")), `${overlaps.join('\n')}\n${where}`);
+});
+
+test('an e-mail address in a narrow column wraps at its hyphen: named from the PDF', { skip: !executablePath }, async () => {
+    const { readPdf } = require('../pdfPage.mts');
+    const { wrappedAddresses } = require('./pdfTextLayout.mts');
+    const run = await renderQuote({ css: '', body: '<p>Intro</p><div style="width:34mm;font-size:10pt">info@voltaris-installatie.example</div><p>Verder</p>' });
+    const warnings = wrappedAddresses(await readPdf(run.out.buffer));
+    assert.ok(warnings.some((w) => w.includes("'info@voltaris-'")), warnings.join('\n'));
+});
+
+test('signature fields: the names sit side by side under room to sign, not above it', { skip: !executablePath }, async () => {
+    const body = '<section class="sign"><h3>Akkoord</h3><p>Voor akkoord, naam en datum:</p><div class="sign-row">'
+        + '<div class="sign-field"><p>Handtekening opdrachtgever</p></div><div class="sign-field"><p>Jeroen van der Linden, projectleider</p></div></div></section>';
+    const { pages } = await renderQuote({ css: '', body });
+    const at = (text) => pages[0].find((i) => i.text.includes(text));
+    const [label, name, lead] = [at('Handtekening'), at('Jeroen'), at('Voor akkoord')];
+    assert.ok(label && name && lead, pages[0].map((i) => i.text).join(' | '));
+    assert.ok(Math.abs(label.top - name.top) < 0.005, 'side by side');
+    assert.ok(name.top - lead.bottom > 14 / 297, `room to sign between the lead line and the names: ${name.top - lead.bottom}`);
+});

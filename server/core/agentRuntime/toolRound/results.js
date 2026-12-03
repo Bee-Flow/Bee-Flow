@@ -20,7 +20,7 @@ const testChatMod = require('../testChat');
 const log = require('../../../telemetry/log');
 const { bestEffort } = require('../../../utils/bestEffort');
 const { noteToolOutcome } = require('../../cowork/runActivity.mts');
-const { failedMark } = require('../../tools/toolOutcome.mts');
+const { storedOutcome } = require('../../tools/toolOutcome.mts');
 const { withSlowPrivacyPhase } = require('../phaseEvents');
 
 /**
@@ -57,8 +57,7 @@ async function processToolResults(rc, deps, toolResults) {
             name: toolName,
             args: toolArgs,
             status: 'done',
-            resultPreview: (typeof finalToolResult === 'string' ? finalToolResult : JSON.stringify(finalToolResult || '')).slice(0, 200),
-            ...failedMark(finalToolResult),
+            ...storedOutcome(finalToolResult),
         });
         // Sanitize tool result before streaming to client to prevent API key exposure
         onEvent('tool_end', { name: toolName, result: sanitizeToolResult(finalToolResult) });

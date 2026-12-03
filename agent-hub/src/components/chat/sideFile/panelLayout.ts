@@ -5,6 +5,8 @@ import { createContext, useContext } from 'react';
 export interface PanelLayout {
     /** The panel lies over the chat (full width, above the composer) instead of beside it. */
     layer: boolean;
+    /** A layer with no message box below it (the chat home, whose box is in the middle of the chat): it covers the box. */
+    coversComposer?: boolean;
 }
 
 export const PanelLayoutContext = createContext<PanelLayout>({ layer: false });

@@ -1,6 +1,6 @@
 // Where the grid's "ask" button goes for the last selected block: beside it (below, right, above, left), only where
-// the button covers no selected cell and no cell with something in it; otherwise in the column-letter row above the
-// sheet, lined up with the block's right edge, where it covers no cell at all. Positions are in the grid's content px.
+// the button covers no selected cell and no cell with something in it; otherwise ('header') in the bar under the sheet,
+// beside the sheet tabs, where it covers no cell and no column letter. Positions are in the grid's content px.
 import type { CellRange } from './cellRefs';
 import { HEADER_H, ROWNUM_W, type GridGeometry } from './gridLayout';
 

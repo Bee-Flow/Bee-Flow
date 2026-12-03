@@ -2,7 +2,8 @@
 /**
  * The person's own files and the file builders (integrations/builtFileGuard.mts):
  *   - replay of a tidy-up request: the model built a new Word document holding the person's uploaded letter → the
- *     build is refused, naming the file and office_edit; `newFile: true` (the person asked for a new one) builds;
+ *     build is refused, naming the file and office_edit, also when the call says `newFile: true` ("keep my original":
+ *     the upload stays version 1, a separate copy is office_edit with saveAs);
  *   - create_document from the person's Word file is refused the same way; from a PDF it is allowed once, and a second
  *     document from the same PDF is refused naming the document it already has;
  *   - one resolver for "a file of this conversation": an upload, a version, a file the chat built and a delivered PDF
@@ -40,8 +41,9 @@ test('replay: "maak deze brief netjes" built as a new Word document → refused,
     const { turn } = await letterChat();
     const markdown = `# Brief\n\n${LETTER.split('\n').join('\n\n')}`;
     const out = await builderGuard('create_word_document', { title: 'Brief Hoekstra netjes', fileName: 'Brief-Hoekstra-netjes', markdown }, turn);
-    assert.deepEqual(out, { error: 'This is the person\'s own file "Brief-rommelig.docx": change it with office_edit (formatting included), so they keep their file. A new document only when they ask for one (newFile:true).' });
-    assert.equal(await builderGuard('create_word_document', { title: 'x', markdown, newFile: true }, turn), null, 'asked for a new document');
+    assert.deepEqual(out, { error: 'This is the person\'s own file "Brief-rommelig.docx": change it with office_edit (formatting included), so they keep their file. Its upload always stays as version 1; for a separate copy add saveAs.' });
+    // "Maak netjes, origineel bewaren": the model passed newFile:true and rebuilt the letter. Still the person's own file.
+    assert.deepEqual(await builderGuard('create_word_document', { title: 'Brief netjes', fileName: 'Brief-netjes', markdown, newFile: true }, turn), out);
     assert.equal(await builderGuard('create_word_document', { title: 'Notitie', markdown: 'Bel mevrouw Hoekstra terug over de planning.' }, turn), null, 'a new text that only names her');
     assert.equal(await builderGuard('create_spreadsheet', { title: 'x', sheets: [{ rows: [[LETTER]] }] }, turn), null, 'another kind of file');
 });
@@ -51,6 +53,7 @@ test('create_document: from her Word file refused; from a PDF once, a second one
     const none = { made: () => [], basedOnName: async () => null };
     const word = await createDocumentGuard({ name: 'Brief', docType: 'letter', basedOn: { name: 'Brief-rommelig.docx' } }, turn, none);
     assert.match(String(word?.error), /This is the person's own file "Brief-rommelig\.docx": change it with office_edit/);
+    assert.equal(word?.steer, 'own_file', 'a refusal that steers the model, no failed step for the person');
 
     const pdf = kit.upload('Offerte-groepenkast.pdf', (await quotePdf()).bytes);
     const quoteTurn = kit.turn([{ role: 'user', attachments: [pdf] }]);
@@ -59,6 +62,7 @@ test('create_document: from her Word file refused; from a PDF once, a second one
     const made = { made: () => [{ id: 'doc-1', name: 'Offerte', tool: 'create_document' }], basedOnName: async () => 'Offerte-groepenkast.pdf' };
     const second = await createDocumentGuard(args, quoteTurn, made);
     assert.match(String(second?.error), /^"Offerte-groepenkast\.pdf" already has its document in this conversation \(documentId doc-1\)\. Change that one/);
+    assert.equal(second?.steer, 'existing_document');
     assert.equal(await createDocumentGuard({ ...args, newFile: true }, quoteTurn, made), null);
 });
 
@@ -104,4 +108,9 @@ test('a built file carries officeOf with its own key; a name that matches nothin
     assert.equal(missing.error, 'There is no file called "Brief-Hoekstra-netjes.docx" in this conversation that can be opened here. The files are: "Brief.docx", "Brief-netjes.docx", "Plan.docx", "Offerte (nieuwe opmaak).pdf".');
     const other = registerBuiltFile({ file: { name: 'X.docx', url: '/api/storage/file/users/someone/documents/x.docx' } }, 'create_word_document', turn);
     assert.equal(/** @type {any} */ (other).file.officeOf, undefined, 'another person\'s key is never a file of this chat');
+});
+
+test('the Office builders offer no newFile flag; create_document keeps its own', () => {
+    const { officeFileToolDefinitions } = require('./officeFileDelivery');
+    for (const d of officeFileToolDefinitions()) assert.equal('newFile' in d.function.parameters.properties, false, d.function.name);
 });

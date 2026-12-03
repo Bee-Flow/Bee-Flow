@@ -70,6 +70,11 @@ export async function openPdf(data: ArrayBuffer): Promise<PdfDocHandle> {
                     container.style.setProperty('--total-scale-factor', String(viewport.scale));
                     container.style.setProperty('--scale-round-x', '1px');
                     container.style.setProperty('--scale-round-y', '1px');
+                    // Defaults of the variables each span sets for itself (ViewerPage sizes the spans from them).
+                    container.style.setProperty('--min-font-size', '1');
+                    container.style.setProperty('--font-height', '0px');
+                    container.style.setProperty('--scale-x', '1');
+                    container.style.setProperty('--rotate', '0deg');
                     container.replaceChildren();
                     const layer = new pdfjs.TextLayer({ textContentSource: page.streamTextContent(), container, viewport });
                     return {

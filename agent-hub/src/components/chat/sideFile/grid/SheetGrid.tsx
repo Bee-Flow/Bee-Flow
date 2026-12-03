@@ -15,7 +15,8 @@ import type { SelectedItem } from '../fileSelection';
 import { ASK_BUTTON_CLASS } from '../overlayParts';
 import { cellRange, columnName, inRange, parseSheetRef, type Cell, type CellRange } from './cellRefs';
 import { clickCell, clickColumn, clickRow, dragTo, itemsOf, rangesOf, type GridSel, type Mods } from './gridSelection';
-import { geometryOf, HEADER_H, mergesOf, ROW_H, visibleRows, type GridGeometry, type GridMeta } from './gridLayout';
+import { fittedGeometry } from './displayFit';
+import { HEADER_H, mergesOf, ROW_H, visibleRows, type GridGeometry, type GridMeta } from './gridLayout';
 import { GridRow, HeaderRow, SheetTabs, type RowLook } from './SheetRows';
 import { flashedSheets, keyScrollTop, scrollToBlock } from './gridFlash';
 import { navKey, originOf, selectSheet, type NavContext } from './gridKeys';
@@ -114,10 +115,11 @@ function askAtBlock(g: GridGeometry, ranges: readonly CellRange[], textAt: (row:
     return block ? askPlace(g, block, (r, c) => Boolean(textAt(r, c)) || ranges.some((x) => inRange(x, r, c))) : null;
 }
 
+/** "Ask about this" beside the block; for a block surrounded by data it stands in the bar under the sheet instead. */
 function AskButton({ place, onAsk, label }: { place: AskPlace; onAsk: () => void; label: string }) {
-    const header = place.where === 'header';
+    const inBar = place.where === 'header';
     return (
-        <button type="button" className={`${ASK_BUTTON_CLASS} ${header ? 'z-40 py-0!' : ''}`} style={askAt(place.left, header ? 2 : place.top)}
+        <button type="button" className={`${ASK_BUTTON_CLASS} ${inBar ? 'static! shrink-0 shadow-none!' : ''}`} style={inBar ? undefined : askAt(place.left, place.top)}
             data-testid="ask-for-change" data-place={place.where} onPointerDown={(e) => e.stopPropagation()} onClick={onAsk}>
             <Sparkles className="h-3 w-3" aria-hidden="true" />
             {label}
@@ -140,7 +142,8 @@ function useAnnounce(textAt: (row: number, col: number) => string): [string, (c:
 export default function SheetGrid(p: SheetGridProps) {
     const { t } = useTranslation();
     const { meta } = p;
-    const g = geometryOf(meta);
+    // Dates and amounts that do not fit are drawn in a wider column, a cut header on two lines (display only).
+    const { g, wrapRows } = fittedGeometry(meta, p.cells);
     const scroller = useRef<HTMLDivElement>(null);
     const flash = rangesOf(meta.sheet, p.flash);
     useScrollToChange(scroller, g, flash[0]);
@@ -183,28 +186,34 @@ export default function SheetGrid(p: SheetGridProps) {
         apply(() => next);
         if (next.active) keepInView(scroller.current, g, next.active);
     };
-    const look: RowLook = { g, merges: mergesOf(meta.merges), styles: meta.styles, ranges, flash, active: cursor.active };
+    const look: RowLook = { g, merges: mergesOf(meta.merges), styles: meta.styles, ranges, flash, active: cursor.active, wrapRows };
     const frozen = Array.from({ length: g.frozenRows }, (_, i) => i + 1);
     const body = Array.from({ length: last - first + 1 }, (_, i) => first + i);
     const place = p.floatingAsk !== false && p.selected.length > 0 ? askAtBlock(g, ranges, textAt) : null;
     const ask: ReactNode = place ? <AskButton place={place} onAsk={p.onAsk} label={t('chat_file_panel.ask_about', 'Ask about this')} /> : null;
     return (
         <div className="flex min-h-0 flex-1 flex-col" data-testid="sheet-grid">
-            <div ref={scroller} role="grid" tabIndex={0} aria-multiselectable="true"
-                aria-label={t('chat_file_viewer.grid_label', 'Sheet {sheet}. Arrow keys move, Shift extends, Enter asks about it.', { sheet: meta.sheet })}
-                className="relative min-h-0 flex-1 select-none overflow-auto bg-[#ffffff] text-[12px] text-[#111827] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1d4ed8] custom-scrollbar"
-                onScroll={(e) => setScroll({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })} onFocus={onFocus}
-                onPointerDown={(e) => pointer.down(e, scroller.current)} onPointerMove={pointer.move} onKeyDown={onKeyDown}>
-                <div className="relative" style={box(g.totalWidth, HEADER_H + g.top(g.rows + 1))}>
-                    <HeaderRow look={look} ask={place?.where === 'header' ? ask : null} />
-                    {frozen.map((row) => <GridRow key={row} look={look} row={row} cells={p.cells.get(row)} stickyTop={HEADER_H + g.top(row)} />)}
-                    <div aria-hidden="true" style={box(1, g.top(first) - g.top(g.frozenRows + 1))} />
-                    {body.map((row) => <GridRow key={row} look={look} row={row} cells={p.cells.get(row)} stickyTop={null} />)}
-                    {place?.where !== 'header' && ask}
+            <div className="relative flex min-h-0 flex-1 flex-col">
+                <div ref={scroller} role="grid" tabIndex={0} aria-multiselectable="true"
+                    aria-label={t('chat_file_viewer.grid_label', 'Sheet {sheet}. Arrow keys move, Shift extends, Enter asks about it.', { sheet: meta.sheet })}
+                    className="peer relative min-h-0 flex-1 select-none overflow-auto bg-[#ffffff] text-[12px] text-[#111827] outline-none custom-scrollbar"
+                    onScroll={(e) => setScroll({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })} onFocus={onFocus}
+                    onPointerDown={(e) => pointer.down(e, scroller.current)} onPointerMove={pointer.move} onKeyDown={onKeyDown}>
+                    <div className="relative" style={box(g.totalWidth, HEADER_H + g.top(g.rows + 1))}>
+                        <HeaderRow look={look} />
+                        {frozen.map((row) => <GridRow key={row} look={look} row={row} cells={p.cells.get(row)} stickyTop={HEADER_H + g.top(row)} />)}
+                        <div aria-hidden="true" style={box(1, g.top(first) - g.top(g.frozenRows + 1))} />
+                        {body.map((row) => <GridRow key={row} look={look} row={row} cells={p.cells.get(row)} stickyTop={null} />)}
+                        {place?.where !== 'header' && ask}
+                    </div>
                 </div>
+                {/* The keyboard focus ring, a layer over the grid: drawn on the grid itself the sticky headers cover it. */}
+                <div aria-hidden="true" data-testid="grid-focus-ring"
+                    className="pointer-events-none absolute inset-0 z-40 hidden shadow-[inset_0_0_0_2px_#1d4ed8,inset_0_0_0_3px_#ffffff] peer-focus-visible:block" />
             </div>
             <div className="sr-only" aria-live="polite" data-testid="grid-active-cell">{said}</div>
-            <SheetTabs sheets={meta.sheets} current={meta.sheet} onSheet={p.onSheet} flashed={flashedSheets(meta.sheet, p.flash)} />
+            <SheetTabs sheets={meta.sheets} current={meta.sheet} onSheet={p.onSheet} flashed={flashedSheets(meta.sheet, p.flash)}
+                end={place?.where === 'header' ? ask : null} />
         </div>
     );
 }

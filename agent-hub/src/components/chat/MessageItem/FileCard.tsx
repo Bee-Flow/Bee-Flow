@@ -50,21 +50,25 @@ export function fileKind(f: GeneratedFile) {
 }
 const FILE_KIND_ICON = { presentation: '📊', word: '📝', spreadsheet: '📗', pdf: '📕', file: '📄' };
 
-/** "Version 2 of report.xlsx", or "Made from report.xlsx (version 2)" for a copy saved under another name. */
-function versionLabel(f: GeneratedFile, t: TranslateFn): string | null {
-    const of = f.officeOf;
-    if (!of || typeof of.version !== 'number') return null;
-    const from = of.derivedFrom;
-    if (from?.name && from.name !== of.name) {
-        return t('office_files.made_from', 'Made from {name} (version {version})', { name: from.name, version: from.version ?? 1 });
-    }
-    return t('office_files.version_of', 'Version {version} of {name}', { version: of.version, name: of.name || f.name || '' });
+/** The file a copy saved under another name was made from; null for a version of the file's own line. */
+function copiedFrom(f: GeneratedFile): { name: string; version?: number } | null {
+    const from = f.officeOf?.derivedFrom;
+    return typeof f.officeOf?.version === 'number' && from?.name && from.name !== f.officeOf.name ? { name: from.name, version: from.version } : null;
 }
 
-/** The line under the name: "Version 2 of report.xlsx · 3 changes in this answer · 9 slides · 2.6 MB · /Presentations". */
+/** "Made from report.xlsx (version 2)" for a copy saved under another name. */
+function madeFromLabel(f: GeneratedFile, t: TranslateFn): string | null {
+    const from = copiedFrom(f);
+    return from ? t('office_files.made_from', 'Made from {name} (version {version})', { name: from.name, version: from.version ?? 1 }) : null;
+}
+
+/** The version a card shows as its badge: a version of the file's own line (a copy says where it came from instead). */
+const badgeVersion = (f: GeneratedFile): number | null => (typeof f.officeOf?.version === 'number' && !copiedFrom(f) ? f.officeOf.version : null);
+
+/** The line under the name: "3 changes in this answer · 9 slides · 2.6 MB · /Presentations" (the version is a badge). */
 export function fileMeta(f: GeneratedFile, t: TranslateFn, changes = 1): string {
     return [
-        versionLabel(f, t),
+        madeFromLabel(f, t),
         changes > 1 ? t('chat_file_steps.changes_in_answer', '{count} changes in this answer', { count: changes }) : null,
         f.slideCount ? t('chat.files.slides', '{count} slides', { count: f.slideCount }) : null,
         fileSize(f.size as number) || null,
@@ -123,14 +127,32 @@ export function FileActions({ file, newest = null }: { file: GeneratedFile; newe
     );
 }
 
-/** "A newer version is available": a quiet line that opens the newest version beside the chat. */
-function NewerVersion({ name }: { name: string }) {
+/** Under the name: the version as a badge, then what else there is to say (the name is never cut for it). */
+export function FileMetaLine({ file, meta }: { file: GeneratedFile; meta: string }) {
+    const { t } = useTranslation();
+    const version = badgeVersion(file);
+    if (version === null && !meta) return null;
+    return (
+        <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+            {version !== null && (
+                <span className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-1.5 leading-4" data-testid="file-version-badge">
+                    {t('chat_file_viewer.version', 'Version {version}', { version })}
+                </span>
+            )}
+            {meta && <span className="min-w-0 truncate">{meta}</span>}
+        </div>
+    );
+}
+
+/** An older version of a file the chat has a newer one of: one quiet line that opens that version beside the chat. */
+function OlderVersionLine({ name, version }: { name: string; version: number }) {
     const { t } = useTranslation();
     return (
-        <button type="button" onClick={() => openFileBeside({ name, version: null })} data-testid="generated-file-newer"
-            aria-label={t('chat_file_steps.open_newest', 'Open the newest version of {name}', { name })}
-            className="text-[11px] text-[var(--text-secondary)] underline hover:text-[var(--text-primary)]">
-            {t('chat_file_steps.newer_available', 'A newer version is available')}
+        <button type="button" onClick={() => openFileBeside({ name, version })} data-testid="generated-file-older"
+            aria-label={t('chat_file_steps.open_version', 'Open version {version} of {name} beside the chat', { version, name })}
+            className="flex max-w-md items-center gap-1.5 rounded-md px-1 py-0.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)]">
+            <span className="shrink-0">{t('chat_file_viewer.version', 'Version {version}', { version })}</span>
+            <span className="min-w-0 truncate">{name}</span>
         </button>
     );
 }
@@ -148,7 +170,9 @@ export function FileCardRow({ file, changes = 1, newest = null }: { file: Genera
     const beside = besideName(file);
     const version = versionOfCard(file);
     const isNewest = newest === null || version === null || version >= newest;
-    const shown = isNewest && !!beside && !!shownName && shownName.toLowerCase() === beside.toLowerCase();
+    // An older version is quiet: the newest card carries the buttons.
+    if (!isNewest && beside && version !== null) return <OlderVersionLine name={beside} version={version} />;
+    const shown = !!beside && !!shownName && shownName.toLowerCase() === beside.toLowerCase();
     return (
         <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-[var(--border-subtle)] max-w-md bg-[var(--bg-tertiary)]">
             <div className="w-9 h-9 rounded-lg flex items-center justify-center text-base shrink-0 bg-[var(--bg-secondary)]" aria-hidden="true" data-file-kind={kind}>
@@ -156,8 +180,7 @@ export function FileCardRow({ file, changes = 1, newest = null }: { file: Genera
             </div>
             <div className="min-w-0 flex-1">
                 <div className={`text-sm font-medium ${CARD_NAME}`} title={file.name}>{file.name || t('chat.files.file', 'File')}</div>
-                {meta && <div className="text-[11px] text-[var(--text-secondary)] truncate">{meta}</div>}
-                {!isNewest && beside && <NewerVersion name={beside} />}
+                <FileMetaLine file={file} meta={meta} />
             </div>
             {shown
                 ? <span className="shrink-0 text-xs text-[var(--text-secondary)]" data-testid="generated-file-shown">{t('chat_file_steps.shown_right', 'Open on the right')}</span>

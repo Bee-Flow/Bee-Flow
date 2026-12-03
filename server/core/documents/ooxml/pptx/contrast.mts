@@ -5,7 +5,9 @@
  * through the picture's crop), or the new fill colour. No image library and no
  * rendering: the mean colour behind the box against the text colour, by the
  * WCAG contrast ratio, needing 4.5:1, or 3:1 for large text (18 pt, or 14 pt
- * bold). Only text above the new picture counts.
+ * bold). Only text above the new picture counts. A busy picture can pass on its mean and still hide
+ * the text where it is dark and light at once, so the share of the box's pixels below the needed
+ * ratio is counted too: from BUSY_SHARE of the box on it is an issue.
  *
  * textContrastIssues does the same for text whose colour changed (or whose slide got a plain
  * new background), against the plain colour right behind it: its own fill, a solid layout or
@@ -70,6 +72,20 @@ function intersect(a: Frac, b: readonly [number, number, number, number]): Frac 
     return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0] : undefined;
 }
 
+/** Share of a text box at which a picture behind it is too busy to read on. */
+export const BUSY_SHARE = 0.25;
+
+/** The region of a look's picture under a part of the slide, as fractions of the image. */
+function imageRegion(look: LookChange, part: Frac): [number, number, number, number] {
+    const crop = look.crop ?? { l: 0, t: 0, r: 0, b: 0 };
+    const [lx, ly, lw, lh] = look.box;
+    const u = (fx: number): number => crop.l + ((fx - lx) / lw) * (1 - crop.l - crop.r);
+    const v = (fy: number): number => crop.t + ((fy - ly) / lh) * (1 - crop.t - crop.b);
+    return [u(part[0]), v(part[1]), u(part[0] + part[2]), v(part[1] + part[3])];
+}
+
+const faded = (rgb: readonly number[], t: number): [number, number, number] => rgb.map((c) => c * (1 - t) + 255 * t) as [number, number, number];
+
 /** The colour behind a part of the slide after `look`, or undefined when it cannot be told. */
 function behind(look: LookChange, part: Frac, deck: Deck): [number, number, number] | undefined {
     if (look.fill) {
@@ -78,13 +94,32 @@ function behind(look: LookChange, part: Frac, deck: Deck): [number, number, numb
     }
     const sample = look.image?.sample;
     if (!sample) return undefined;
-    const crop = look.crop ?? { l: 0, t: 0, r: 0, b: 0 };
-    const [lx, ly, lw, lh] = look.box;
-    const u = (fx: number): number => crop.l + ((fx - lx) / lw) * (1 - crop.l - crop.r);
-    const v = (fy: number): number => crop.t + ((fy - ly) / lh) * (1 - crop.t - crop.b);
-    const mean = meanColor(sample, [u(part[0]), v(part[1]), u(part[0] + part[2]), v(part[1] + part[3])]);
-    const t = look.transparency ?? 0;
-    return mean ? mean.map((c) => c * (1 - t) + 255 * t) as [number, number, number] : undefined;
+    const mean = meanColor(sample, imageRegion(look, part));
+    return mean ? faded(mean, look.transparency ?? 0) : undefined;
+}
+
+/** The share (0..1) of the picture's pixels under a part of the slide on which `text` stays below `need`. */
+export function shareBelow(look: LookChange, part: Frac, text: readonly [number, number, number], need: number): number {
+    const sample = look.image?.sample;
+    if (!sample) return 0;
+    const { width, height, rgba } = sample;
+    const r = imageRegion(look, part);
+    const x0 = Math.max(0, Math.floor(r[0] * width));
+    const y0 = Math.max(0, Math.floor(r[1] * height));
+    const x1 = Math.min(width, Math.max(x0 + 1, Math.ceil(r[2] * width)));
+    const y1 = Math.min(height, Math.max(y0 + 1, Math.ceil(r[3] * height)));
+    let below = 0;
+    let n = 0;
+    for (let y = y0; y < y1; y += 1) {
+        for (let x = x0; x < x1; x += 1) {
+            const k = (y * width + x) * 4;
+            const alpha = (rgba[k + 3] ?? 255) / 255;
+            const px = [0, 1, 2].map((c) => (rgba[k + c] ?? 0) * alpha + 255 * (1 - alpha));
+            if (contrastRatio(text, faded(px, look.transparency ?? 0)) < need) below += 1;
+            n += 1;
+        }
+    }
+    return n ? below / n : 0;
 }
 
 function isLarge(s: DeckShape): boolean {
@@ -107,15 +142,30 @@ export function contrastIssues(deck: Deck, looks: readonly LookChange[]): Contra
     return out;
 }
 
+/** Whether a text shape is checked against a new picture: text of its own colour, above the picture, no fill of its own. */
+function checkedAbove(look: LookChange, s: DeckShape): boolean {
+    if (!s.look?.color || !s.text.trim() || s.role === 'background' || (s.fill && s.fill.startsWith('#'))) return false;
+    return look.z === undefined || s.z > look.z;
+}
+
+/** A busy picture behind text whose mean colour passed: the share of the box below the needed ratio. */
+function busyIssue(look: LookChange, s: DeckShape, part: Frac, color: string): ContrastIssue | null {
+    if (!look.image?.sample) return null;
+    const need = isLarge(s) ? 3 : 4.5;
+    const share = shareBelow(look, part, hexToRgb(color), need);
+    if (share < BUSY_SHARE) return null;
+    return { ref: s.ref, kind: 'contrast', detail: `text ${color} on a busy picture: ${Math.round(share * 100)}% of its box below ${need}:1` };
+}
+
 /** Whether a text shape above a new picture reads poorly on it. */
 function pictureIssue(deck: Deck, look: LookChange, s: DeckShape): ContrastIssue | null {
     const box = s.bbox ?? s.box;
     const color = s.look?.color;
-    if (!box || !color || !s.text.trim() || s.role === 'background' || (s.fill && s.fill.startsWith('#'))) return null;
-    if (look.z !== undefined && s.z <= look.z) return null;
+    if (!box || !color || !checkedAbove(look, s)) return null;
     const part = intersect(box, look.box);
-    const back = part ? behind(look, part, deck) : undefined;
-    return back ? issueOf(s, color, back) : null;
+    if (!part) return null;
+    const back = behind(look, part, deck);
+    return (back ? issueOf(s, color, back) : null) ?? busyIssue(look, s, part, color);
 }
 
 function issueOf(s: DeckShape, color: string, back: [number, number, number]): ContrastIssue | null {

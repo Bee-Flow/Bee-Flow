@@ -12,6 +12,7 @@
         "mobile/src/features/projects/mirror",
         "mobile/src/features/orgShield/mirror",
         "mobile/src/shared/markdown/mirror",
+        "mobile/src/features/chat/mirror",
         "guard-service/app/shared",
         "classify-service/app/shared",
         "nextcloud-connector/src/shared"
@@ -397,6 +398,14 @@
             "target": "mobile/src/shared/markdown/mirror/markdownRules.ts",
             "transform": "none",
             "why": "The pure rules of the web's MarkdownRenderer (wrapping-fence and :::directive patterns, webpage/document link cards, heading slug and anchor key, code-block language labels): the phone's parse/ and renderers/ tests run the web's own copy beside their ports."
+        },
+        {
+            "source": "agent-hub/src/components/chat/MessageItem",
+            "target": "mobile/src/features/chat/mirror",
+            "transform": "none",
+            "include": ["steeredStep.ts", "stepText.ts"],
+            "importRewrite": [["@/hooks/useTranslation", "@/core/i18n"]],
+            "why": "The calm line of a chat step that steered the assistant (a guard's steer kind, a PDF that kept the delivered version): the web's step rows and the phone's say the same; model/steeredStep.ts re-exports it and toolDisplay.lockstep.test.ts runs both."
         },
         {
             "source": "python-shared/beeflow_service",

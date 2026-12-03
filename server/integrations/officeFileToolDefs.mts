@@ -60,7 +60,7 @@ const INSPECT_VIEWS: Readonly<Record<OfficeFormat, string>> = Object.freeze({
     pdf: 'PDF "layout" (page size, text area, fonts and sizes, colours, picture boxes; no text): judge the look from it when you cannot see pages.',
 });
 
-const VIEW_NAMES: Readonly<Record<OfficeFormat, string[]>> = Object.freeze({ docx: ['outline', 'styles'], xlsx: ['cells', 'styles'], pptx: ['slides', 'layout'], pdf: ['layout'] });
+const VIEW_NAMES: Readonly<Record<OfficeFormat, string[]>> = Object.freeze({ docx: ['outline', 'styles'], xlsx: ['cells', 'styles', 'compare'], pptx: ['slides', 'layout'], pdf: ['layout'] });
 
 function inspectProperties(formats: readonly OfficeFormat[]): Record<string, unknown> {
     const views = [...new Set(['overview', ...formats.flatMap((f) => VIEW_NAMES[f]), 'metadata'])];
@@ -139,7 +139,7 @@ export function editTool(formats: readonly OfficeFormat[]) {
                     operations: { type: 'array', minItems: 1, items: { type: 'object', properties: { op: { type: 'string' } }, required: ['op'] } },
                     saveAs: { type: 'string', description: 'Optional new file name for this version; by default the version keeps the file\'s name.' },
                     acknowledge: { type: 'array', items: { type: 'string', enum: ackValues }, description: 'Only after the person agreed to what an earlier refusal said.' },
-                    outsideSelection: { type: 'boolean', description: 'Only when the person plainly asked to change something other than their selection.' },
+                    outsideSelection: { type: 'boolean', description: 'Only when the person\'s own message asks for more than the selection.' },
                 },
                 required: ['operations'],
             },

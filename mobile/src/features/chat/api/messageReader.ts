@@ -47,6 +47,7 @@ const readTool = shapeOf({
     endTime: field.optNum,
     resultPreview: field.optStr,
     failed: field.optBool,
+    steered: field.optStr,
 });
 
 /**

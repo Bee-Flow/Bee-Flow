@@ -65,3 +65,14 @@ export default function ConversationComposer({
         </>
     );
 }
+
+/**
+ * The chat home's box: the conversation's composer without a webpage beside it, so what is selected in a file not sent
+ * yet shows as chips, "Ask about this" puts the cursor here, and sending clears it.
+ */
+export function HomeComposer({ composerProps, composerRef, onSend, sideFile = null }: Pick<ConversationComposerProps, 'composerProps' | 'composerRef' | 'onSend' | 'sideFile'>) {
+    return (
+        <ConversationComposer composerProps={{ ...composerProps, shieldApplies: true }} composerRef={composerRef} onSend={onSend}
+            attachedWebpageSelection={null} sidePanelWebpageId={null} clearWebpageSelection={() => undefined} sideFile={sideFile} />
+    );
+}
