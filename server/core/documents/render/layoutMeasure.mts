@@ -5,8 +5,9 @@
  * width back.
  *
  * It reads the page geometry from the document's own `@page` rule, and returns
- *   overflow   elements that end beyond the paper's right edge, outside     (what, by)
- *   outside    elements that start left of the paper's edge                 (what, by)
+ *   overflow   elements that end beyond the right edge of the page's content box (what, by): Chromium cuts
+ *              print content off there, in the margin as well as beyond the paper
+ *   outside    elements that start left of the content box                  (what, by)
  *   clipped    boxes that hide part of their content
  *   images     every picture with its shown and its own width
  *   rows       table rows with their top, bottom and line height
@@ -123,8 +124,8 @@ export const MEASURE_SCRIPT = `(() => {
       const r = el.getBoundingClientRect(); if (!r.width && !r.height) continue;
       const cs = getComputedStyle(el); if (cs.position === 'fixed' || cs.display === 'none') continue;
       const right = r.right - base.left; const left = r.left - base.left;
-      if (right > contentW + m[1] + 2) { wide.add(el); if (!wide.has(el.parentElement) && out.overflow.length < ${MAX_ITEMS}) out.overflow.push({ what: label(el), by: Math.round(right - contentW) }); }
-      else if (left < -(m[3] + 2) && out.outside.length < ${MAX_ITEMS}) out.outside.push({ what: label(el), by: Math.round(-left) });
+      if (right > contentW + 2) { wide.add(el); if (!wide.has(el.parentElement) && out.overflow.length < ${MAX_ITEMS}) out.overflow.push({ what: label(el), by: Math.round(right - contentW) }); }
+      else if (left < -2 && out.outside.length < ${MAX_ITEMS}) out.outside.push({ what: label(el), by: Math.round(-left) });
       const hides = ['hidden', 'clip'].includes(cs.overflowY) || ['hidden', 'clip'].includes(cs.overflowX);
       if (hides && (el.scrollHeight > el.clientHeight + 2 || el.scrollWidth > el.clientWidth + 2) && out.clipped.length < ${MAX_ITEMS}) out.clipped.push({ what: label(el) });
       if (el.tagName === 'IMG' && out.images.length < ${MAX_ITEMS}) out.images.push({ what: label(el), width: Math.round(r.width), natural: el.naturalWidth || 0 });
