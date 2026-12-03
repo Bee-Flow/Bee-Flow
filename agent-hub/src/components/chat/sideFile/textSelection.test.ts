@@ -64,3 +64,36 @@ describe('text selection', () => {
         expect(quoteOfSelection(window.getSelection(), false)).toBeNull();
     });
 });
+
+describe('a click on a line of a Word page', () => {
+    function placed(page: HTMLElement, rects: Array<[number, number, number, number]>): HTMLElement[] {
+        page.getBoundingClientRect = () => ({ left: 0, top: 0, right: 600, bottom: 800, width: 600, height: 800, x: 0, y: 0, toJSON: () => ({}) });
+        const spans = [...page.querySelectorAll<HTMLElement>('span')];
+        spans.forEach((span, i) => {
+            const [left, top, width, height] = rects[i] as [number, number, number, number];
+            span.getBoundingClientRect = () => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) });
+        });
+        return spans;
+    }
+
+    it('takes the whole heading drawn in several runs: one quote, one box around it', () => {
+        const page = pageWithText(1, ['Specificat', 'ie', 'Omschrijving', 'Aantal']);
+        const spans = placed(page, [[100, 100, 80, 20], [180, 100, 15, 20], [100, 140, 90, 12], [300, 140, 40, 12]]);
+        const item = quoteOfLine(spans[0] as HTMLElement, false);
+        expect(item).toMatchObject({ quote: 'Specificatie' });
+        expect(item?.box?.[2]).toBeCloseTo(95 / 600);
+    });
+
+    it('keeps words with a space between runs, and stops at a wide gap (a table cell beside it)', () => {
+        const page = pageWithText(1, ['Voltaris', 'Installatietechniek B.V.', 'Omschrijving', 'Aantal']);
+        const spans = placed(page, [[100, 100, 90, 24], [196, 100, 200, 24], [100, 140, 90, 12], [300, 140, 40, 12]]);
+        expect(quoteOfLine(spans[1] as HTMLElement, false)).toMatchObject({ quote: 'Voltaris Installatietechniek B.V.' });
+        expect(quoteOfLine(spans[2] as HTMLElement, false)).toMatchObject({ quote: 'Omschrijving' });
+    });
+
+    it('on a PDF a click takes its own run only', () => {
+        const page = pageWithText(1, ['Specificat', 'ie']);
+        const spans = placed(page, [[100, 100, 80, 20], [180, 100, 15, 20]]);
+        expect(quoteOfLine(spans[0] as HTMLElement, true)).toMatchObject({ quote: 'Specificat' });
+    });
+});
