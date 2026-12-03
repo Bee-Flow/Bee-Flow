@@ -651,6 +651,33 @@ describe('the Documents overview', () => {
             await waitFor(() => expect(lastList()).not.toHaveProperty('place'));
         });
 
+        it('inside a folder the breadcrumbs say where the list is, and each step above it goes back up', async () => {
+            api.documentRequest.mockImplementation(async (path: string) => {
+                if (path === '/folders') return { folders: [{ id: 'f1', name: 'Klanten', parentId: null }, { id: 'f2', name: '2026', parentId: 'f1' }] };
+                return {};
+            });
+            window.history.replaceState(null, '', '/app/documents?folder=f2');
+            renderPage();
+            const u = userEvent.setup();
+            const crumbs = await screen.findByRole('navigation', { name: 'You are here' });
+            await waitFor(() => expect(within(crumbs).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Documents', 'Klanten', '2026']));
+            expect(within(crumbs).getByText('2026')).toHaveAttribute('aria-current', 'page');
+            await u.click(within(crumbs).getByRole('button', { name: 'Klanten' }));
+            await waitFor(() => expect(lastList()).toMatchObject({ folderId: 'f1' }));
+            await u.click(within(screen.getByRole('navigation', { name: 'You are here' })).getByRole('button', { name: 'Documents' }));
+            await waitFor(() => expect(lastList()).not.toHaveProperty('folderId'));
+            expect(screen.queryByRole('navigation', { name: 'You are here' })).not.toBeInTheDocument();
+        });
+
+        it('the archive says so above the list, with the way back', async () => {
+            renderPage();
+            const u = userEvent.setup();
+            await screen.findByTestId('library-row-text');
+            await u.click(screen.getByTestId('overview-place-archive'));
+            const crumbs = await screen.findByRole('navigation', { name: 'You are here' });
+            expect(within(crumbs).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Documents', 'Archive']);
+        });
+
         it('where the column does not fit, the places, the folders and the archive are one menu', async () => {
             renderPage();
             const u = userEvent.setup();
@@ -673,7 +700,7 @@ describe('the Documents overview', () => {
             await waitFor(() => expect(lastList()).toMatchObject({ query: 'offerte' }));
             expect(await screen.findByRole('heading', { name: 'In the name' })).toBeInTheDocument();
             expect(screen.getByRole('heading', { name: 'In the text' })).toBeInTheDocument();
-            expect(screen.getByTestId('overview-search-heading')).toHaveTextContent('2 results for ‘offerte’ in all, any time');
+            expect(screen.getByTestId('overview-search-heading')).toHaveTextContent(/^2 results for ‘offerte’$/);
             expect(screen.getByTestId('library-row-quote').querySelector('mark')).toHaveTextContent('Offerte');
             const hit = screen.getByTestId('library-row-text:body');
             expect(within(hit).getByTestId('snippet-match').querySelector('mark')).toHaveTextContent('offerte');

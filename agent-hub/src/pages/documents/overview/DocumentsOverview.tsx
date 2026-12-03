@@ -20,6 +20,7 @@ import { storedKeyOf } from './chatItems';
 import { useViewport } from '@/hooks/useViewport';
 import { libraryItem, textItem, type LibraryItem, type OverviewItem } from './overviewItems';
 import OverviewGrid from './OverviewGrid';
+import Crumbs from './Crumbs';
 import OverviewList, { sectionsOf, type ListSection } from './OverviewList';
 import type { RowContext } from './OverviewRow';
 import { FirstVisit, LoadFailed, NoResults, NothingHere, SkeletonRows } from './OverviewStates';
@@ -51,8 +52,10 @@ export interface DocumentsOverviewProps {
 
 type Translate = ReturnType<typeof useTranslation>['t'];
 
-/** "4 results for ‘q’ in All, any time". */
+/** "4 results for ‘q’"; the place and the period only when they narrow it ("… in customers, this week"). */
 function searchHeading(count: number, f: OverviewFilters, where: Where, folders: Folder[], t: Translate): string {
+    const narrowed = where.archived || where.folderId !== undefined || where.place !== 'all' || f.period !== 'any';
+    if (!narrowed) return t('documents_overview.search.heading_short', '{count} results for ‘{query}’', { count, query: f.search });
     const place = where.archived ? t('documents_overview.archive', 'Archive')
         : where.folderId ? folders.find((x) => x.id === where.folderId)?.name ?? ''
             : placeLabel(where.place, t);
@@ -170,10 +173,11 @@ export function compactBeside(viewer: Viewer, wide: boolean): Pick<RowContext, '
     return viewed && wide ? { compact: true, currentId: viewed.item.id } : {};
 }
 
-/** The main column of the list: the search heading, the chat files' banner, the filing bar, then the rows. */
-function ListColumn({ props, library, chat, heading, children }: { props: DocumentsOverviewProps; library: ReturnType<typeof useOverviewLibrary>; chat: ChatOverview; heading: string | null; children: ReactNode }) {
+/** The main column of the list: where it is (breadcrumbs), the search heading, the chat files' banner, the filing bar, then the rows. */
+function ListColumn({ props, library, chat, heading, bare, children }: { props: DocumentsOverviewProps; library: ReturnType<typeof useOverviewLibrary>; chat: ChatOverview; heading: string | null; bare: boolean; children: ReactNode }) {
     return (
         <div className="flex min-w-0 flex-col gap-2">
+            {!bare && <Crumbs where={props.where} folders={props.folders} onAll={() => props.places.onPlace('all')} onFolder={(id) => props.places.onFolder(id)} />}
             {heading !== null && <p className={cx('m-0 px-2 text-[var(--ui-text-muted)]', TEXT_SM)} role="status" data-testid="overview-search-heading">{heading}</p>}
             <ChatFilesBanner chat={chat} />
             {props.top?.(library.rows)}
@@ -270,7 +274,7 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
                 {/* The places stay in sight while the list or the grid scrolls. */}
                 {column && <div className="hidden lg:sticky lg:top-2 lg:block lg:max-h-[calc(100dvh-1rem)] lg:self-start lg:overflow-y-auto lg:p-1 lg:-m-1"><PlacesNav {...placesProps} /></div>}
                 {live ? <div className="min-w-0">{live}</div> : (
-                    <ListColumn props={props} library={library} chat={chat} heading={heading}>
+                    <ListColumn props={props} library={library} chat={chat} heading={heading} bare={bare}>
                         <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine} onEdit={props.onOpen}>{list}<ListEnd library={library} chat={chat} f={f} /></WithViewer>
                     </ListColumn>
                 )}
