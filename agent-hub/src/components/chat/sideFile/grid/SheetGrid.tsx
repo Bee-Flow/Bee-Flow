@@ -115,10 +115,11 @@ function askAtBlock(g: GridGeometry, ranges: readonly CellRange[], textAt: (row:
     return block ? askPlace(g, block, (r, c) => Boolean(textAt(r, c)) || ranges.some((x) => inRange(x, r, c))) : null;
 }
 
+/** "Ask about this" beside the block; for a block surrounded by data it stands in the bar under the sheet instead. */
 function AskButton({ place, onAsk, label }: { place: AskPlace; onAsk: () => void; label: string }) {
-    const header = place.where === 'header';
+    const inBar = place.where === 'header';
     return (
-        <button type="button" className={`${ASK_BUTTON_CLASS} ${header ? 'z-40 py-0!' : ''}`} style={askAt(place.left, header ? 2 : place.top)}
+        <button type="button" className={`${ASK_BUTTON_CLASS} ${inBar ? 'static! shrink-0 shadow-none!' : ''}`} style={inBar ? undefined : askAt(place.left, place.top)}
             data-testid="ask-for-change" data-place={place.where} onPointerDown={(e) => e.stopPropagation()} onClick={onAsk}>
             <Sparkles className="h-3 w-3" aria-hidden="true" />
             {label}
@@ -200,7 +201,7 @@ export default function SheetGrid(p: SheetGridProps) {
                     onScroll={(e) => setScroll({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })} onFocus={onFocus}
                     onPointerDown={(e) => pointer.down(e, scroller.current)} onPointerMove={pointer.move} onKeyDown={onKeyDown}>
                     <div className="relative" style={box(g.totalWidth, HEADER_H + g.top(g.rows + 1))}>
-                        <HeaderRow look={look} ask={place?.where === 'header' ? ask : null} />
+                        <HeaderRow look={look} />
                         {frozen.map((row) => <GridRow key={row} look={look} row={row} cells={p.cells.get(row)} stickyTop={HEADER_H + g.top(row)} />)}
                         <div aria-hidden="true" style={box(1, g.top(first) - g.top(g.frozenRows + 1))} />
                         {body.map((row) => <GridRow key={row} look={look} row={row} cells={p.cells.get(row)} stickyTop={null} />)}
@@ -212,7 +213,8 @@ export default function SheetGrid(p: SheetGridProps) {
                     className="pointer-events-none absolute inset-0 z-40 hidden shadow-[inset_0_0_0_2px_#1d4ed8,inset_0_0_0_3px_#ffffff] peer-focus-visible:block" />
             </div>
             <div className="sr-only" aria-live="polite" data-testid="grid-active-cell">{said}</div>
-            <SheetTabs sheets={meta.sheets} current={meta.sheet} onSheet={p.onSheet} flashed={flashedSheets(meta.sheet, p.flash)} />
+            <SheetTabs sheets={meta.sheets} current={meta.sheet} onSheet={p.onSheet} flashed={flashedSheets(meta.sheet, p.flash)}
+                end={place?.where === 'header' ? ask : null} />
         </div>
     );
 }

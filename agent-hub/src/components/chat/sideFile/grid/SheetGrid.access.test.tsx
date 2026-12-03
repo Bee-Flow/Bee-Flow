@@ -8,7 +8,7 @@ import { GridHarness, gridCell as cell, type HarnessProps } from './SheetGrid.te
 /**
  * The grid as a person uses it (user test, round 2): the active cell shows the moment the grid has focus and its
  * address is announced, every arrow press moves, the corner takes the whole sheet, text runs on over empty cells with
- * the full text on hover, a number too wide never shows cut digits, and "ask" never lies over the data.
+ * the full text on hover, a number too wide never shows cut digits, and "ask" never lies over the data or the column letters.
  */
 const DATA = Array.from({ length: 6 }, (_, i) => ({
     row: i + 2,
@@ -65,12 +65,14 @@ describe('SheetGrid for keyboard and screen-reader users', () => {
         expect(amount).toHaveAttribute('title', '2222,4917');
     });
 
-    it('"ask" for a block inside the data sits in the column-letter row, not over cells', async () => {
+    it('"ask" for a block inside the data sits in the bar under the sheet, over no cell and no column letter', async () => {
         const user = userEvent.setup();
         render(<Harness />);
         await user.pointer({ keys: '[MouseLeft]', target: cell(3, 3) });
         const ask = screen.getByTestId('ask-for-change');
         expect(ask).toHaveAttribute('data-place', 'header');
-        expect(ask.closest('[data-grid-header]')).not.toBeNull();
+        expect(ask.closest('[data-grid-header]')).toBeNull();
+        expect(ask.closest('[role="grid"]')).toBeNull();
+        expect(ask.closest('[data-testid="sheet-bar"]')).not.toBeNull();
     });
 });

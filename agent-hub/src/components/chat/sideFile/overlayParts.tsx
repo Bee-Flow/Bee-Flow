@@ -49,13 +49,15 @@ interface AskButtonProps {
     /** The page as drawn, in CSS px. */
     page: { w: number; h: number };
     onAsk: () => void;
+    /** What else on the page it should not cover (the lines of text), fractions of the page. */
+    avoid?: readonly Box[];
 }
 
 /** "Ask about this", outside the selection: above it, else below it, else at the top of the page. */
-export function AskButton({ selected, page, onAsk }: AskButtonProps) {
+export function AskButton({ selected, page, onAsk, avoid }: AskButtonProps) {
     const { t } = useTranslation();
     const size = { w: Math.min(1, ASK_PX.w / Math.max(1, page.w)), h: Math.min(1, ASK_PX.h / Math.max(1, page.h)) };
-    const at = askPlacement(selected, size);
+    const at = askPlacement(selected, size, undefined, avoid);
     if (!at) return null;
     const position: CSSProperties = { left: pct(at.x), top: pct(at.y) };
     return (
