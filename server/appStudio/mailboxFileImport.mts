@@ -11,6 +11,8 @@
  *     headerRow?,              the row that holds the column names, from 1 (default 1)
  *     columns?,                { fieldKey: 'Header in the file' } (default: by name)
  *     fileNameField?,          a text field that gets the attachment's file name
+ *     matchOn?,                field keys whose values identify a row (default: none, every row is added)
+ *     removeMissing?,          rows earlier imports added that the new file lacks are removed (default false)
  *   }
  *
  * The rules, decided once here so the validator, the sync, the preview and the AI
@@ -46,6 +48,8 @@ export const MAX_HEADER_LEN = 200;
 export const MAX_SHEET_NAME_LEN = 100;
 export const MAX_SHEET_POSITION = 100;
 export const MAX_HEADER_ROW = 50;
+/** Fields one key may span. */
+export const MAX_KEY_FIELDS = 5;
 
 /** A provider's content type, for a file whose name carries no extension. */
 const FORMAT_BY_MIME: Readonly<Record<string, ImportFormat>> = Object.freeze({
@@ -65,6 +69,8 @@ export type FileImportConfig = {
     headerRow?: number;
     columns?: Record<string, string>;
     fileNameField?: string;
+    matchOn?: string[];
+    removeMissing?: boolean;
 };
 
 type Obj = Record<string, unknown>;
@@ -164,6 +170,24 @@ function columnErrors(fi: Obj, table: ImportTable | null, where: string): string
     return out;
 }
 
+/** `matchOn`: fields of the table a file can fill, each once; `removeMissing`: a yes/no. Both need the app's own storage. */
+function matchOnOk(keys: unknown, table: ImportTable | null): boolean {
+    const fields = new Map((table?.fields || []).map((f) => [f.key, f]));
+    const fillable = (k: unknown) => typeof k === 'string' && (!table || IMPORTABLE_FIELD_TYPES.includes(String(fields.get(k)?.type)));
+    return Array.isArray(keys) && keys.length > 0 && keys.length <= MAX_KEY_FIELDS && new Set(keys).size === keys.length && keys.every(fillable);
+}
+
+function keyErrors(fi: Obj, table: ImportTable | null, where: string): string[] {
+    const out: string[] = [];
+    const keys = fi.matchOn;
+    if (keys !== undefined && !matchOnOk(keys, table)) out.push(`${where}.matchOn must list 1 to ${MAX_KEY_FIELDS} different fields of the table that a file can fill`);
+    if (fi.removeMissing !== undefined && typeof fi.removeMissing !== 'boolean') out.push(`${where}.removeMissing must be true or false`);
+    if (table?.source?.kind === 'datatable' && (keys !== undefined || fi.removeMissing === true)) {
+        out.push(`${where}.matchOn and removeMissing need a table of the app itself, not a linked table`);
+    }
+    return out;
+}
+
 /**
  * Where the mail of this connector already sits must outlive the window the sync looks
  * back over: a message that is deleted by retention and then found again counts as new,
@@ -194,6 +218,7 @@ export function fileImportErrors(connector: Obj, where: string, tablesById: Map<
         ...fileTypeErrors(fi.fileTypes, at),
         ...textOptionErrors(fi, at),
         ...columnErrors(fi, table, at),
+        ...keyErrors(fi, table, at),
         ...mailboxErrors(connector, at),
     ];
 }

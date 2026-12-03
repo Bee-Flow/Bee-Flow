@@ -173,7 +173,8 @@ const TRIGGER_PROMPT_NOTES = Object.freeze({
     'msgraph.mail.flagged': {
         group: 'msgraph', filters: [], fields: ['resourceData.id'],
         extraFields: ['resourceData.id'],
-        note: 'a Graph notification, no body — read the item with the matching Outlook/OneDrive tool.',
+        // file.*: one event per file from the drive delta (triggerBus/pollers/msGraphDrive.mts), the file's fields in the payload.
+        note: 'mail/event: a Graph notification, no body, read via the Outlook tool; file.*: the file, onedrive_get_file reads it.',
     },
     'msgraph.event.created': { group: 'msgraph' },
     'msgraph.event.changed': { group: 'msgraph' },

@@ -237,6 +237,7 @@ const TOOL_SCHEMAS_PART_2 = [
                         description: 'Row objects, e.g. [{ title: "Fix login bug", status: "todo" }].',
                         items: { type: 'object' },
                     },
+                    matchOn: { type: 'array', items: { type: 'string' }, description: 'Optional field keys that identify a row: a record whose key the table holds already UPDATES that row (only when a value changed) instead of adding a second one; a new key is inserted. Keys compare as text exactly as written.' },
                 },
                 required: ['tableId', 'records'],
             },

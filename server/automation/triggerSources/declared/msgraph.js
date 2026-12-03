@@ -106,15 +106,25 @@ module.exports = { TRIGGER_SOURCES: [{
             {
                 id: 'file.new',
                 label: 'New OneDrive file',
-                fields: ['subscriptionId', 'changeType', 'resource', 'resourceData'],
+                // One event per file, read from the drive's delta feed by
+                // triggerBus/pollers/msGraphDrive.mts (a Graph drive notification
+                // names no file; it only makes the row due sooner).
+                fields: ['subscriptionId', 'changeType', 'resource', 'resourceData', 'name', 'webUrl', 'mimeType', 'size', 'createdDateTime', 'lastModifiedDateTime', 'driveId'],
                 sample: {
                     subscriptionId: 'a1b2c3d4-0000-0000-0000-000000000006',
                     changeType: 'created',
-                    resource: 'Users(\'user-guid\')/Drive/Root',
+                    resource: 'me/drive/root',
                     resourceData: {
                         id: '01BYE5RZ…',
                         '@odata.type': '#Microsoft.Graph.DriveItem',
                     },
+                    name: 'Report.xlsx',
+                    webUrl: 'https://example-my.sharepoint.com/personal/user/Documents/Report.xlsx',
+                    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    size: 24576,
+                    createdDateTime: '2026-12-03T09:05:00Z',
+                    lastModifiedDateTime: '2026-12-03T09:05:00Z',
+                    driveId: 'b!a1b2c3…',
                 },
                 scope: 'user',
                 source: {
@@ -124,15 +134,25 @@ module.exports = { TRIGGER_SOURCES: [{
             {
                 id: 'file.changed',
                 label: 'OneDrive file changed',
-                fields: ['subscriptionId', 'changeType', 'resource', 'resourceData'],
+                // One event per file, read from the drive's delta feed by
+                // triggerBus/pollers/msGraphDrive.mts (a Graph drive notification
+                // names no file; it only makes the row due sooner).
+                fields: ['subscriptionId', 'changeType', 'resource', 'resourceData', 'name', 'webUrl', 'mimeType', 'size', 'createdDateTime', 'lastModifiedDateTime', 'driveId'],
                 sample: {
                     subscriptionId: 'a1b2c3d4-0000-0000-0000-000000000007',
                     changeType: 'updated',
-                    resource: 'Users(\'user-guid\')/Drive/Root',
+                    resource: 'me/drive/root',
                     resourceData: {
                         id: '01BYE5RZ…',
                         '@odata.type': '#Microsoft.Graph.DriveItem',
                     },
+                    name: 'Report.xlsx',
+                    webUrl: 'https://example-my.sharepoint.com/personal/user/Documents/Report.xlsx',
+                    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    size: 24576,
+                    createdDateTime: '2026-12-03T09:05:00Z',
+                    lastModifiedDateTime: '2026-12-03T09:05:00Z',
+                    driveId: 'b!a1b2c3…',
                 },
                 scope: 'user',
                 source: {

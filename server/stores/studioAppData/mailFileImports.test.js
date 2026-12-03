@@ -12,16 +12,22 @@ const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 
 const { usePglitePool } = require('../../testUtils/pglitePool');
-const { makeMailFileImportStore, logKeep, LOG_KEEP_DEFAULT } = require('./mailFileImports.mts');
+const { makeMailFileImportStore, logKeep, LOG_KEEP_DEFAULT, MAIL_IMPORT_DDL } = require('./mailFileImports.mts');
 
 const { pg, close } = usePglitePool();
 
-before(() => pg.exec(`CREATE TABLE studio_app_mail_file_imports (
-    id BIGSERIAL PRIMARY KEY, app_id TEXT NOT NULL, connector_id TEXT NOT NULL, owner_user_id TEXT NOT NULL,
-    file_name TEXT NOT NULL, outcome TEXT NOT NULL, rows_written INTEGER NOT NULL DEFAULT 0,
-    problem_code TEXT, problem_message TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`));
+before(async () => {
+    await pg.exec(`CREATE TABLE studio_apps (id TEXT PRIMARY KEY);
+        INSERT INTO studio_apps (id) VALUES ('app-1'), ('app-2'), ('a');
+        CREATE TABLE studio_app_mail_file_imports (
+        id BIGSERIAL PRIMARY KEY, app_id TEXT NOT NULL, connector_id TEXT NOT NULL, owner_user_id TEXT NOT NULL,
+        file_name TEXT NOT NULL, outcome TEXT NOT NULL, rows_written INTEGER NOT NULL DEFAULT 0,
+        problem_code TEXT, problem_message TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+    // The columns added later, as schema.js runs them on a database that has the first version.
+    for (const sql of MAIL_IMPORT_DDL) await pg.exec(sql);
+});
 after(close);
-beforeEach(() => pg.exec('DELETE FROM studio_app_mail_file_imports'));
+beforeEach(() => pg.exec('DELETE FROM studio_app_mail_file_imports; DELETE FROM studio_app_mail_import_rows'));
 
 const db = { query: (sql, params) => pg.query(sql, params) };
 const imported = (file, rows = 1) => ({ file, outcome: 'imported', rows });
@@ -80,4 +86,76 @@ test('the keep setting is an env tunable: 200 by default, 0 unlimited', () => {
     } finally {
         if (before === undefined) delete process.env.STUDIO_MAIL_IMPORT_LOG_KEEP; else process.env.STUDIO_MAIL_IMPORT_LOG_KEEP = before;
     }
+});
+
+const REF = { messageId: 'm-1', attachmentId: 'att-1', threadKey: 't-1', size: 1234, format: 'xlsx' };
+
+test('a large file is logged as importing with its progress, then with its outcome and counts', async () => {
+    const store = makeMailFileImportStore(db, { keep: () => 0 });
+    const id = await store.start('app-1', 'conn-1', 'owner-1', { file: 'list.xlsx', ref: REF, total: 310 });
+    await store.progress(id, 120);
+    let [row] = await store.list('app-1', 'conn-1', 5);
+    assert.deepEqual([row.outcome, row.rows, row.counts], ['importing', 120, { total: 310 }]);
+    await store.finish(id, { file: 'list.xlsx', outcome: 'imported', rows: 300, counts: { inserted: 12, updated: 38, unchanged: 250, folded: 7, emptyKeys: 3, removed: 2 } });
+    [row] = await store.list('app-1', 'conn-1', 5);
+    assert.deepEqual([row.outcome, row.rows, row.counts, row.canImportAgain], ['imported', 300,
+        { total: 310, inserted: 12, updated: 38, unchanged: 250, removed: 2, folded: 7, emptyKeys: 3 }, false]);
+});
+
+test('a skipped file with its attachment can be claimed for "Import again" once, by its own app and connector only', async () => {
+    const store = makeMailFileImportStore(db, { keep: () => 0 });
+    await store.record('app-1', 'conn-1', 'owner-1', [
+        { file: 'big.xlsx', outcome: 'skipped', rows: 0, code: 'too_many_rows', message: 'Too many.', ref: REF },
+        { file: 'old.xlsx', outcome: 'skipped', rows: 0, code: 'too_many_rows', message: 'Too many.' },
+    ]);
+    const [old, big] = await store.list('app-1', 'conn-1', 5);
+    assert.deepEqual([big.canImportAgain, old.canImportAgain], [true, false], 'without the attachment reference there is nothing to fetch');
+    assert.equal(big.limit, null);
+    await store.record('app-1', 'conn-1', 'owner-1', [{ file: 'n.csv', outcome: 'skipped', rows: 0, code: 'too_many_rows', message: 'Too many.', limit: 100000, counts: { total: 312400 } }]);
+    const [numbers] = await store.list('app-1', 'conn-1', 1);
+    assert.deepEqual([numbers.limit, numbers.counts], [100000, { total: 312400 }]);
+    assert.equal(await store.claimRetry('app-2', 'conn-1', big.id), null, 'another app');
+    assert.equal(await store.claimRetry('app-1', 'conn-2', big.id), null, 'another connector');
+    assert.deepEqual(await store.claimRetry('app-1', 'conn-1', big.id), { file: 'big.xlsx', ref: REF });
+    assert.equal(await store.claimRetry('app-1', 'conn-1', big.id), null, 'a second claim');
+    assert.equal((await store.list('app-1', 'conn-1', 5))[1].canImportAgain, false);
+});
+
+test('an import that stopped writing long ago shows as interrupted and can be imported again', async () => {
+    const store = makeMailFileImportStore(db, { keep: () => 0 });
+    const id = await store.start('app-1', 'conn-1', 'owner-1', { file: 'cut.csv', ref: REF, total: 10 });
+    assert.equal(await store.claimRetry('app-1', 'conn-1', id), null, 'still running');
+    await pg.query(`UPDATE studio_app_mail_file_imports SET updated_at = NOW() - INTERVAL '1 hour' WHERE id = $1`, [id]);
+    const [row] = await store.list('app-1', 'conn-1', 5);
+    assert.deepEqual([row.outcome, row.code, row.canImportAgain], ['skipped', 'interrupted', true]);
+    assert.ok(await store.claimRetry('app-1', 'conn-1', id));
+});
+
+test('rows of an unfinished attempt are found for the next attempt of the same file, never those of one still running', async () => {
+    const store = makeMailFileImportStore(db, { keep: () => 0 });
+    const stopped = await store.start('app-1', 'conn-1', 'owner-1', { file: 'list.csv', ref: REF, total: 10 });
+    await pg.query(`UPDATE studio_app_mail_file_imports SET updated_at = NOW() - INTERVAL '1 hour' WHERE id = $1`, [stopped]);
+    const running = await store.start('app-1', 'conn-1', 'owner-1', { file: 'list.csv', ref: REF, total: 10 });
+    await store.addRows('app-1', 'conn-1', 'tbl-1', ['s1', 's2'], { attempt: stopped, fileRef: 'm-1/list.csv' });
+    await store.addRows('app-1', 'conn-1', 'tbl-1', ['r1'], { attempt: running, fileRef: 'm-1/list.csv' });
+    await store.addRows('app-1', 'conn-1', 'tbl-1', ['o1'], { attempt: stopped, fileRef: 'm-2/other.csv' });
+    await store.addRows('app-1', 'conn-1', 'tbl-1', ['d1']);
+    assert.deepEqual((await store.earlierAttemptRows('app-1', 'conn-1', 'm-1/list.csv', 'new')).sort(), ['s1', 's2'], 'the running attempt is left alone');
+    assert.deepEqual(await store.earlierAttemptRows('app-1', 'conn-1', 'm-1/list.csv', stopped), [], 'its own rows are not earlier ones, nor those of the running one');
+    await store.settleAttempts('app-1', 'conn-1', 'm-1/list.csv', true);
+    assert.deepEqual(await store.earlierAttemptRows('app-1', 'conn-1', 'm-1/list.csv', 'new'), []);
+    assert.deepEqual((await store.rowIds('app-1', 'conn-1', 'tbl-1')).sort(), ['d1', 'o1', 'r1', 's1', 's2'], 'kept, untagged');
+    await store.settleAttempts('app-1', 'conn-1', 'm-2/other.csv', false);
+    assert.deepEqual((await store.rowIds('app-1', 'conn-1', 'tbl-1')).sort(), ['d1', 'r1', 's1', 's2'], 'or left');
+});
+
+test('the row ledger keeps the ids a connector inserted, per table, and forgets the ones dropped', async () => {
+    const store = makeMailFileImportStore(db, { keep: () => 0 });
+    await store.addRows('app-1', 'conn-1', 'tbl-1', ['r1', 'r2', 'r3']);
+    await store.addRows('app-1', 'conn-1', 'tbl-1', ['r3']);
+    await store.addRows('app-1', 'conn-2', 'tbl-1', ['x1']);
+    assert.deepEqual((await store.rowIds('app-1', 'conn-1', 'tbl-1')).sort(), ['r1', 'r2', 'r3']);
+    await store.dropRows('app-1', 'conn-1', ['r1', 'x1']);
+    assert.deepEqual((await store.rowIds('app-1', 'conn-1', 'tbl-1')).sort(), ['r2', 'r3']);
+    assert.deepEqual(await store.rowIds('app-1', 'conn-2', 'tbl-1'), ['x1']);
 });

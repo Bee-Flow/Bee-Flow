@@ -170,6 +170,7 @@ const FIXTURES = [
         routes: [
             'GET /api/studio-apps/:id', 'GET /api/studio-apps/:id/data/connectors',
             'GET /api/studio-apps/:id/data/connectors/:connectorId/import-log',
+            'POST /api/studio-apps/:id/data/connectors/:connectorId/import-log/:entryId/import-again',
             'GET /api/studio-apps/:id/data/connectors/sync-status', 'GET /api/studio-apps/:id/documents',
             'GET /api/studio-apps/:id/documents/:docId', 'GET /api/studio-apps/:id/documents/:docId/versions',
             'GET /api/studio-apps/:id/large-datasets', 'GET /api/studio-apps/:id/large-datasets/:datasetId',
@@ -194,7 +195,7 @@ const FIXTURES = [
             'DELETE /api/studio-apps/:id/large-datasets/:datasetId', 'DELETE /api/studio-apps/:id/public-pages/:token',
             'DELETE /api/studio-apps/:id',
         ],
-        params: { n: '0' },
+        params: { n: '0', entryId: '1' },
         queries: {
             'GET /api/studio-apps/:id/documents': 'node=n-matrix',
             'GET /api/studio-apps/:id/documents/:docId': 'node=n-matrix',
