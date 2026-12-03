@@ -26,6 +26,8 @@ export interface LookChange {
     fill?: Color;
     /** Paint order of the new picture on the slide; only text above it is checked. Absent: the background. */
     z?: number;
+    /** The picture shape this look is ("s2/9"), when it is one (not a background). */
+    ref?: string;
 }
 
 export interface EditChanges {

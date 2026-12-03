@@ -54,8 +54,9 @@ export function replaceBlip(ctx: PptxEditContext, at: PlacedPicture, image: Imag
     const crop = cropToFill(aspectOf(image), box.w / Math.max(1, box.h));
     writeCrop(fill, crop, i);
     fill?.child('a:stretch', i)?.child('a:fillRect', i);
-    ctx.changes.looks.push({ slide: slide.number, box: fracOf(ctx, box.bbox), image, crop, z: shape.z });
-    return touched(ctx, slide, shape.id);
+    const ref = touched(ctx, slide, shape.id);
+    ctx.changes.looks.push({ slide: slide.number, box: fracOf(ctx, box.bbox), image, crop, z: shape.z, ref });
+    return ref;
 }
 
 /** A frame of the picture's proportions, centred inside `box`. */
@@ -142,8 +143,9 @@ export const addPicture: OpHandler = (ctx, op, i) => {
         const rId = ctx.media.relationshipFor(slide.part, image);
         const label = `Bee Flow: ${pic.name ?? 'picture'} ${id}`;
         if (!insertShape(ctx, slide, (tree) => pictureXml(prefixesAt(tree), { id, name: label, ...(image.name ? { descr: image.name } : {}), rId, box, crop }), z)) continue;
-        ctx.changes.looks.push({ slide: slide.number, box: fracOf(ctx, box), image, crop, z: z === 'back' ? -1 : Number.MAX_SAFE_INTEGER });
-        refs.push(touched(ctx, slide, String(id)));
+        const ref = touched(ctx, slide, String(id));
+        ctx.changes.looks.push({ slide: slide.number, box: fracOf(ctx, box), image, crop, z: z === 'back' ? -1 : Number.MAX_SAFE_INTEGER, ref });
+        refs.push(ref);
     }
     return { summary: `Added ${image.name ?? 'the image'} to ${count(refs, 'slide')}, ${pic.fit === 'cover' ? 'filling' : 'fitted inside'} the box.`, refs };
 };
