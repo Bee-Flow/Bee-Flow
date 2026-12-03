@@ -335,7 +335,7 @@ const POLLERS = {
     'google-calendar': createGoogleCalendarPollers(ctx),
     'google-drive': createGoogleDrivePollers(ctx),
     nextcloud: createNextcloudPollers(ctx),
-    msgraph: require('./triggerBus/pollers/msGraphMail.mts').createMsGraphPollers(ctx), // polling-mode rows: a shared mailbox's mail.new
+    msgraph: { ...require('./triggerBus/pollers/msGraphMail.mts').createMsGraphPollers(ctx), ...require('./triggerBus/pollers/msGraphDrive.mts').createMsGraphDrivePollers(ctx) }, // mail.new (shared mailbox, no push); OneDrive file.* from the delta feed
 };
 
 function renewExpiringSubscriptions() {

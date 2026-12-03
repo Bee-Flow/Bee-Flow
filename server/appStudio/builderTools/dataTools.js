@@ -25,6 +25,29 @@ const { validateDatasetParams, DATASET_PARAM_TYPES, datasetParamNames, datasetEn
 // CAS seam, rebase-once on conflict); row writes go through
 // actionExecutor.writeRecord — THE record-write choke point (RLS + quotas).
 
+/**
+ * app_seed_records with matchOn: the rows go through the upsert by key (actionExecutor/upsertByKey.mts),
+ * so a row whose key the table holds is updated instead of added twice.
+ * @param {Record<string, any>} draftWrap
+ * @param {{ app: any, model: any, table: any, records: Record<string, unknown>[], keyFields: unknown[], viewer: { id: string, role: string } }} input
+ */
+async function seedByKey(draftWrap, { app, model, table, records, keyFields, viewer }) {
+    const known = new Set((table.fields || []).map((/** @type {{ key: string }} */ f) => f.key));
+    const unknown = keyFields.filter((k) => !known.has(k));
+    if (unknown.length) return { error: `matchOn names fields "${unknown.join('", "')}" that "${table.key}" does not have.`, _fixHint: 'Use field keys of the table.' };
+    const { upsertRowsByKey } = require('../actionExecutor/upsertByKey.mts');
+    try {
+        const r = await upsertRowsByKey(app, model, table, records, { keyFields: keyFields.map(String), viewer });
+        const counts = { ...(draftWrap.rowCounts || {}) };
+        counts[table.id] = Math.max(0, parseInt(counts[table.id], 10) || 0) + r.inserted.length;
+        draftWrap.rowCounts = counts;
+        return { inserted: r.inserted.length, ids: r.inserted, updated: r.updated, unchanged: r.unchanged, skippedWithoutKey: r.emptyKeys, folded: r.folded, tableId: table.id, rowCount: counts[table.id] };
+    } catch (e) {
+        const err = /** @type {Error & { code?: string }} */ (e);
+        return { error: err.message, ...(err.code ? { code: err.code } : {}) };
+    }
+}
+
 async function applySeedRecords(draftWrap, args) {
     const records = Array.isArray(args?.records) ? args.records : null;
     if (!records || !records.length) return { error: 'records must be a non-empty array of row objects (1–25).' };
@@ -53,8 +76,9 @@ async function applySeedRecords(draftWrap, args) {
     }
     if (!app) return { error: 'This app no longer exists — it may have been deleted in another tab.' };
 
-    const { writeRecord } = require('../actionExecutor');
     const viewer = { id: draftWrap.userId, role: 'owner' };
+    if (Array.isArray(args?.matchOn) && args.matchOn.length) return seedByKey(draftWrap, { app, model, table, records, keyFields: args.matchOn, viewer });
+    const { writeRecord } = require('../actionExecutor');
     const ids = [];
     const failed = [];
     for (const [i, rec] of records.entries()) {

@@ -29,6 +29,8 @@ const logReads = [];
 let previewImpl = async () => ({ wouldImport: 0, files: [] });
 const samples = [];
 let sampleImpl = async () => ({ messages: [] });
+const agains = [];
+let againImpl = async () => ({ rows: 3, counts: { total: 3, inserted: 3 }, entryId: null });
 
 before(async () => {
     const web = express();
@@ -42,6 +44,8 @@ before(async () => {
             importLog: async (...args) => { logReads.push(args); return [{ id: '1', file: 'o.xlsx', outcome: 'imported', rows: 2, code: null, message: null, at: null }]; },
             mailSample: async (...args) => { samples.push(['mail', ...args]); return sampleImpl(...args); },
             fileSample: async (...args) => { samples.push(['file', ...args]); return sampleImpl(...args); },
+            importAgain: async (...args) => { agains.push(args); return againImpl(...args); },
+            waitMs: 200,
         },
     }));
     web.use(require('../core/http/terminalErrorHandler').terminalErrorHandler);
@@ -162,4 +166,39 @@ test('a mailbox refusal reaches the owner as a sentence, a code and the folders 
     const r = await post(`/${app.id}/data/connectors/${PLAIN.id}/mail-sample`, OWNER);
     assert.equal(r.status, 404);
     assert.deepEqual([r.body.code, r.body.folder, r.body.folders], ['folder_not_found', 'X', ['Inbox']]);
+});
+
+const againPath = (entry, connector = IMPORTING.id) => `/${app.id}/data/connectors/${connector}/import-log/${entry}/import-again`;
+
+test('import again: someone other than the owner gets the 404 and nothing is imported', async () => {
+    const r = await post(againPath('7'), 'someone-else');
+    assert.equal(r.status, 404);
+    assert.equal(agains.length, 0);
+});
+
+test('import again: the owner gets the outcome of a quick import, of the entry the path names', async () => {
+    const r = await post(againPath('7'), OWNER);
+    assert.deepEqual([r.status, r.body], [200, { ok: true, done: true, outcome: 'imported', rows: 3, counts: { total: 3, inserted: 3 } }]);
+    assert.deepEqual(agains.at(-1).slice(2).map((a) => (typeof a === 'object' ? a.id : a)), [IMPORTING.id, '7']);
+    againImpl = async () => ({ file: 'big.xlsx', code: 'table_full', message: 'The table is full.' });
+    const skipped = await post(againPath('8'), OWNER);
+    assert.deepEqual(skipped.body, { ok: true, done: true, outcome: 'skipped', code: 'table_full', message: 'The table is full.' });
+});
+
+test('import again: a long import answers 202 and goes on; a refusal is the answer', async () => {
+    againImpl = () => new Promise((resolve) => setTimeout(() => resolve({ rows: 1, counts: {} }), 600));
+    const slow = await post(againPath('9'), OWNER);
+    assert.deepEqual([slow.status, slow.body], [202, { ok: true, done: false }]);
+    againImpl = async () => { throw Object.assign(new Error('This file cannot be imported again.'), { status: 409, code: 'not_retryable' }); };
+    const refused = await post(againPath('10'), OWNER);
+    assert.deepEqual([refused.status, refused.body.code], [409, 'not_retryable']);
+});
+
+test('import again: a bad entry id, a body with keys, and a connector without an import are refused before anything runs', async () => {
+    const before = agains.length;
+    assert.equal((await post(againPath('abc'), OWNER)).status, 400);
+    assert.equal((await post(againPath('7'), OWNER, { force: true })).status, 400);
+    const plain = await post(againPath('7', PLAIN.id), OWNER);
+    assert.deepEqual([plain.status, plain.body.code], [400, 'no_file_import']);
+    assert.equal(agains.length, before);
 });

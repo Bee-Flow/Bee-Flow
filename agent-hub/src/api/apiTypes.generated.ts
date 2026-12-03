@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2070 operations. */
+/** 2071 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -5514,6 +5514,7 @@ export interface ApiOperations {
     'GET /api/studio-apps/{id}/data/connectors/{connectorId}/import-log': Op<{ id: string | number; connectorId: string | number }, {
         limit?: number;
     }>;
+    'POST /api/studio-apps/{id}/data/connectors/{connectorId}/import-log/{entryId}/import-again': Op<{ id: string | number; connectorId: string | number; entryId: number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/studio-apps/{id}/data/connectors/{connectorId}/import-preview': Op<{ id: string | number; connectorId: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/studio-apps/{id}/data/connectors/{connectorId}/inspect': Op<{ id: string | number; connectorId: string | number }, UndeclaredQuery, {
         params?: Record<string, unknown> | null;

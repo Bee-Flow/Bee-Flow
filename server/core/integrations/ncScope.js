@@ -3,9 +3,8 @@
  * Per-user Nextcloud access scope — which parts of their Nextcloud a user
  * lets Bee Flow touch.
  *
- * The model Christian Fu Müller's Moltagent made canonical, applied to a
- * connector: you share folders/calendars/boards with the assistant exactly
- * like onboarding a colleague, and you can revoke everything in one click.
+ * A user shares folders, calendars and boards with the assistant the way they
+ * would with a new colleague, and can revoke all of it in one click.
  * Nextcloud itself has no declarative ExApp scoping (ApiScopes were removed
  * in AppAPI 3.2; OAuth2 is unscoped by their own admin manual), so this
  * layer is enforced HERE, server-side, in core/tools/toolDispatcher via
@@ -15,10 +14,10 @@
  *   user_nc_scope_<userId>  — the user's own narrowing (this module's API)
  *   org_nc_scope_<orgId>    — RESERVED org ceiling, same shape; composed by
  *                             the resolver already, no UI writes it yet
- *   agent_nc_scope_<agentId> — RESERVED for per-agent identity scoping
- *                             (Moltagent-style); the resolver signature
- *                             accepts agentId now so the layer can slot in
- *                             without call-site churn later
+ *   agent_nc_scope_<agentId> — RESERVED for a scope per agent identity;
+ *                             the resolver signature accepts agentId now so
+ *                             the layer can slot in without call-site churn
+ *                             later
  *
  * Document shape (v1):
  *   { v: 1,

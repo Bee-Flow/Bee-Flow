@@ -3,10 +3,11 @@
  * Automation Credential Store — long-lived OAuth tokens for unattended automations.
  *
  * Sits alongside the short-lived `user_sessions` row that backs the interactive
- * web session. The session row stores tokens plaintext and only exists while
- * the user is "recently logged in"; this store keeps an encrypted, refresh-
- * capable copy that the automation runner can decrypt at any time, even when the
- * user is offline.
+ * web session. The session row holds the tokens sealed under a key bound to
+ * that session's id (auth/sessionSeal.js) and only exists while the user is
+ * "recently logged in"; this store keeps an encrypted, refresh-capable copy
+ * that the automation runner can decrypt at any time, even when the user is
+ * offline.
  *
  * Encryption: AES-256-GCM with a per-org key derived from
  * `MASTER_ENCRYPTION_KEY` via HKDF-SHA256. A leaked org key only affects that

@@ -3660,6 +3660,15 @@ declare namespace DbRow {
         problem_message: string | null;
         rows_written: number;
     }
+    /** Row of `studio_app_mail_import_rows`. */
+    interface StudioAppMailImportRows {
+        app_id: string;
+        attempt: string | null;
+        connector_id: string;
+        file_ref: string | null;
+        record_id: string;
+        table_id: string;
+    }
     /** Row of `studio_app_members`. */
     interface StudioAppMembers {
         app_id: string;

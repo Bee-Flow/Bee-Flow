@@ -6804,6 +6804,13 @@
         "manage_apps"
       ]
     },
+    "POST /api/studio-apps/:id/data/connectors/:connectorId/import-log/:entryId/import-again": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "POST /api/studio-apps/:id/data/connectors/:connectorId/import-preview": {
       "gate": "permission",
       "anyOf": [

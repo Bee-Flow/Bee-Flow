@@ -185,6 +185,8 @@ async function _initDB() {
         `ALTER TABLE studio_app_connector_sync ADD COLUMN IF NOT EXISTS consecutive_errors INTEGER NOT NULL DEFAULT 0`,
         ...PAUSED_RUN_DDL,
         ...TRIGGER_RUN_DDL,
+        // The import log's attachment reference, counts and progress, and the import's row ledger.
+        ...require('./mailFileImportsSchema.mts').MAIL_IMPORT_DDL,
         // The next addition to the run table or beside it goes here, after the columns it builds on.
     ]);
     await initTriggers();

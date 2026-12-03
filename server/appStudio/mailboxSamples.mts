@@ -19,7 +19,7 @@ import { createRequire } from 'node:module';
 import { envCap } from '../utils/envNumber.mts';
 import { valueShapeProblem } from '../core/dataEngine/fieldFormats.mts';
 import {
-    DEFAULT_SAMPLE_ROWS, HEADER_SCAN_ROWS, detectColumns, fieldKinds, looksLikeHeader, proposeTable, tableNameFrom,
+    DEFAULT_SAMPLE_ROWS, HEADER_SCAN_ROWS, detectColumns, fieldKinds, looksLikeHeader, proposeTable, tableNameFrom, type DetectedColumn,
 } from './columnTypeDetect.mts';
 import { attachmentGrainOf, formatOfFile, importCandidates, planColumns, type Candidate, type FileImportConfig, type ImportField } from './mailboxFileImport.mts';
 import { fetchChecked, importCaps, readJson, type ImportDeps } from './mailboxFileImportRun.mts';
@@ -185,6 +185,23 @@ function readProblem(err: unknown): { code: string; message: string } {
     return { code: 'unreadable', message: 'The file could not be read as a spreadsheet.' };
 }
 
+/** Column kinds a row key is usually made of (an article number, a code); never an amount or a date. */
+const KEY_KINDS: readonly string[] = ['text', 'whole'];
+
+/**
+ * A proposal for the column rows are matched on: the first text or whole-number column that is
+ * filled and different on every sampled row. Only a proposal: the sample is the first rows.
+ */
+export function proposedKeyOf(rows: unknown[][], columns: DetectedColumn[]): { proposedKey?: { field: string; column: string } } {
+    if (rows.length < 2) return {};
+    for (const [index, c] of columns.entries()) {
+        if (!c.header || !KEY_KINDS.includes(String(c.kind))) continue;
+        const values = rows.map((r) => cellText(r[index]).trim());
+        if (values.every((v) => v !== '') && new Set(values).size === values.length) return { proposedKey: { field: c.key, column: c.header } };
+    }
+    return {};
+}
+
 /**
  * The newest attached file that matches the import settings: its mail, its sheets, the header row,
  * the first rows, the proposed table, and (with `settings.fields`) how it fits an existing table.
@@ -214,6 +231,7 @@ export async function fileSample(app: App, connector: Obj, settings: FileSampleS
         rowsRead: read.rows.length,
         columns,
         proposal: proposeTable(tableNameFrom(pick.name, read.sheet), columns),
+        ...proposedKeyOf(read.rows, columns),
         kinds: fieldKinds(),
         ...(Array.isArray(settings.fields) && settings.fields.length ? { fit: fitToTable(read.header, read.rows, settings.fields, settings.columns) } : {}),
     };
