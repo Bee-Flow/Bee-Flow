@@ -5,7 +5,7 @@ import { directChatViewProps, renderDirectChatView, stubEmptyFetch, type DirectC
 
 /**
  * The chat that shows its state (redesign 5.2), rendered whole with the real
- * composer: "Sources (n)" at the top right keeps a file listed for the whole chat, an answer
+ * composer: "Files (n)" at the top right keeps a file listed for the whole chat, an answer
  * says what it was based on, a file that can no longer be used gets a notice
  * with "Add again" where it happened, and the home shows its fixed chips.
  */
@@ -29,14 +29,14 @@ describe('DirectChatView: the chat shows its sources', () => {
         }
         renderView(messages);
         expect(screen.queryByTestId('chat-source-bar')).toBeNull();
-        expect(screen.getByTestId('chat-sources-menu')).toHaveTextContent('Sources (1)');
+        expect(screen.getByTestId('chat-sources-menu')).toHaveTextContent('Files (1)');
         expect(screen.getAllByTestId('answer-based-on').at(-1)).toHaveTextContent('Based on: Planning.docx');
     });
 
     it('shows the file as reading while the turn that brought it runs', async () => {
         const user = userEvent.setup();
         renderView([{ id: 'u0', role: 'user', content: 'Lees dit', attachments: [{ name: 'Planning.docx', type: 'application/msword' }] }, { id: 'a0', role: 'assistant', content: '', isStreaming: true }], { isLoading: true });
-        await user.click(screen.getByRole('button', { name: 'Sources (1)' }));
+        await user.click(screen.getByRole('button', { name: 'Files (1)' }));
         expect(await screen.findByRole('menuitem', { name: 'Planning.docx · Reading…' })).toBeInTheDocument();
         expect(screen.getByTestId('stop-generating-button')).toBeInTheDocument();
     });
@@ -51,7 +51,7 @@ describe('DirectChatView: the chat shows its sources', () => {
         const notices = screen.getAllByTestId('source-lost-notice');
         expect(notices).toHaveLength(1);
         expect(notices[0]).toHaveTextContent('Planning.docx can no longer be used in this chat.');
-        await user.click(screen.getByRole('button', { name: 'Sources (1)' }));
+        await user.click(screen.getByRole('button', { name: 'Files (1)' }));
         expect(await screen.findByRole('menuitem', { name: 'Planning.docx · No longer available' })).toBeInTheDocument();
         await user.keyboard('{Escape}');
         const input = document.querySelector('input[type="file"]') as HTMLInputElement;
@@ -60,10 +60,10 @@ describe('DirectChatView: the chat shows its sources', () => {
         expect(picked).toHaveBeenCalled();
     });
 
-    it('opens the Sources drawer at a file from the Sources list at the top right; a ready file has no status word', async () => {
+    it('opens the Files overview at a file the panel cannot show, from the Files menu at the top right; a ready file has no status word', async () => {
         const user = userEvent.setup();
         renderView([{ id: 'u0', role: 'user', content: 'Lees dit', attachments: [FILE] }, { id: 'a0', role: 'assistant', content: 'ok' }]);
-        await user.click(screen.getByRole('button', { name: 'Sources (1)' }));
+        await user.click(screen.getByRole('button', { name: 'Files (1)' }));
         await user.click(await screen.findByRole('menuitem', { name: 'Planning.docx' }));
         const drawer = await screen.findByTestId('chat-sources-drawer');
         expect(drawer.querySelector('[data-focused]')).toHaveTextContent('Planning.docx');
