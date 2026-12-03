@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // @typecheck strict
 /**
- * Dutch for the connected drive folders: the GDPR request search's line for the folders a person connected from
- * their own OneDrive or Nextcloud (Compliance Center, GDPR requests).
+ * Dutch for the connected drive folders in the Compliance Center: the GDPR request search's line for the folders a
+ * person connected from their own OneDrive or Nextcloud, and the access log's names of the folder actions.
  *
  * Idempotent: only fills keys that are missing, so a workspace that curated its own wording keeps it. Auto-runs from
  * server boot (boot/bootMigrations.js). Manual usage:
@@ -11,6 +11,11 @@
 
 const NL_TRANSLATIONS = Object.freeze({
     'compliance.dsr_discovery_drive_connections': 'Gekoppelde mappen uit OneDrive of Nextcloud',
+    'compliance.aa_action_drive_policy_update': 'Instellingen voor mappen gewijzigd',
+    'compliance.aa_action_drive_disconnect_all': 'Alle mappen ontkoppeld',
+    'compliance.aa_action_drive_connect': 'Map gekoppeld',
+    'compliance.aa_action_drive_update': 'Gekoppelde map gewijzigd',
+    'compliance.aa_action_drive_disconnect': 'Map losgekoppeld',
 });
 
 async function up() {
