@@ -40,7 +40,12 @@ esac
         const lines = result.status === 0 ? fs.readFileSync(plan, 'utf8').trim().split('\n').map(l => l.split(' ')) : [];
         return { status: result.status, out: result.stdout + result.stderr, plan: Object.fromEntries(lines.map(([svc, c, d]) => [svc, { commit: c, digest: d }])) };
     };
-    return { commits, run, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
+    const commit = message => {
+        git('add', '-A');
+        git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '--allow-empty', '-m', message);
+    };
+    const head = () => git('rev-parse', 'HEAD');
+    return { dir, commits, run, commit, head, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 const digestOf = (svc, commit) => `sha256:${execFileSync('sha256sum', { input: `${svc}:dev-sha-${commit}`, encoding: 'utf8' }).slice(0, 64)}`;
 
@@ -68,6 +73,25 @@ test('a missing required service fails, a missing optional one is left out', t =
     assert.equal(result.status, 0);
     assert.deepEqual(Object.keys(result.plan), ['server', 'agent-hub', 'pwt-runner']);
     assert.match(result.out, /guard: no image built at or before/);
+});
+test('a service in .github/release-hold.txt at the release commit is left out; a required or unknown one fails', t => {
+    const r = setup(c => ({ server: [c[0]], 'agent-hub': [c[0]], 'pwt-runner': [c[0]], 'office-render': [c[0]], guard: [c[0]] }));
+    t.after(r.cleanup);
+    const hold = text => {
+        fs.mkdirSync(path.join(r.dir, '.github'), { recursive: true });
+        fs.writeFileSync(path.join(r.dir, '.github', 'release-hold.txt'), text);
+        r.commit('hold');
+        return r.head();
+    };
+    const before = r.head();
+    const held = hold('# a comment\n\noffice-render  still under review\n');
+    const { status, plan, out } = r.run(held);
+    assert.equal(status, 0, out);
+    assert.deepEqual(Object.keys(plan), ['server', 'agent-hub', 'pwt-runner', 'guard']);
+    assert.match(out, /office-render: held out of this release/);
+    assert.ok('office-render' in r.run(before).plan, 'the hold file of the release commit counts, not a later one');
+    assert.equal(r.run(hold('server  no\n')).status, 1);
+    assert.equal(r.run(hold('ofice-render  typo\n')).status, 1);
 });
 test('server and pwt-runner from different commits fail the Playwright lockstep', t => {
     const r = setup(c => ({ server: [c[2]], 'agent-hub': [c[0]], 'pwt-runner': [c[1]] }));

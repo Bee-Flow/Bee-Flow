@@ -222,12 +222,15 @@ test('the script is valid shell and --help prints the usage', opts, () => {
     for (const word of ['update', 'pairing-code', '--yes', 'BEEFLOW_HOST', 'BEEFLOW_STACK_NAME']) assert.ok(help.stdout.includes(word), word);
 });
 
-test('the document converter is in a new install unless it is turned off', opts, async (t) => {
-    const without = await install(world(t), { BEEFLOW_SIDECARS: '0' }, ['--yes', '--no-office']);
+test('the document converter is in a new install only when asked for', opts, async (t) => {
+    const without = await install(world(t), { BEEFLOW_SIDECARS: '0' }, ['--yes']);
     assert.strictEqual(without.status, 0, without.out);
     assert.deepStrictEqual(selfhostCalls(without.log), ['selfhost [] PROFILES=core STACK_NAME=']);
     const off = await install(world(t), { BEEFLOW_SIDECARS: '0', BEEFLOW_OFFICE: 'n' });
     assert.deepStrictEqual(selfhostCalls(off.log), ['selfhost [] PROFILES=core STACK_NAME=']);
+    const on = await install(world(t), { BEEFLOW_SIDECARS: '0' }, ['--yes', '--office']);
+    assert.strictEqual(on.status, 0, on.out);
+    assert.deepStrictEqual(selfhostCalls(on.log), ['selfhost [] PROFILES=core office STACK_NAME=']);
 });
 
 test('the script never removes data, never makes a secret and looks up no address of its own', opts, () => {
@@ -254,7 +257,7 @@ test('an unattended install checks the files, writes the answers into the templa
     assert.ok(!template.includes('TAG=latest') && !template.includes('SERVER_PORT=3001'), 'a setting is there once');
     assert.ok(template.includes('DB_PASSWORD=CHANGE_ME'), 'the secrets are left to selfhost.sh');
 
-    assert.deepStrictEqual(selfhostCalls(res.log), ['selfhost [] PROFILES=core guard classify office STACK_NAME=']);
+    assert.deepStrictEqual(selfhostCalls(res.log), ['selfhost [] PROFILES=core guard classify STACK_NAME=']);
     assert.ok(res.log.some((line) => line.startsWith('curl ') && line.includes('/releases?per_page=30')), 'the releases are listed');
     assert.ok(res.log.includes(`curl http://127.0.0.1:${res.serverPort}/api/health`), 'it checks the server');
     for (const name of ['beeflow-guard', 'beeflow-classify']) {
@@ -281,7 +284,7 @@ test('the choices: an older release tag, no sidecars, a public Nextcloud, a name
     const template = read(dir, 'second', '.env.selfhost.example');
     assert.match(template, new RegExp(`^TAG=${escaped(OLD)}$`, 'm'));
     assert.doesNotMatch(template, /NEXTCLOUD_ALLOW_PRIVATE_HOSTS/);
-    assert.deepStrictEqual(selfhostCalls(res.log), Array(2).fill('selfhost [] PROFILES=core office STACK_NAME=internal'), 'a named stack starts on the second run');
+    assert.deepStrictEqual(selfhostCalls(res.log), Array(2).fill('selfhost [] PROFILES=core STACK_NAME=internal'), 'a named stack starts on the second run');
     assert.ok(exists(dir, 'second', '.env.internal'));
     assert.ok(!res.log.some((line) => line.startsWith('docker exec')), 'no organisation, no pairing code');
     assert.ok(!res.log.some((line) => line.startsWith('docker inspect')), 'no sidecars to wait for');
@@ -301,7 +304,7 @@ test('questions are asked on the terminal, and asked again after an answer that 
     shows(res, 'localhost points at the Nextcloud container itself', 'no http://, no port', 'two different ports', 'Install directory [./beeflow]', 'Version (a release tag) [newest production release]', 'Continue? [Y/n]');
     assert.ok(read(dir, 'beeflow', '.env.selfhost.example').includes(`SERVER_PUBLIC_HOST=beeflow.example.com:${serverPort}`), 'a host name is lower case');
     assert.ok(read(dir, 'beeflow', '.env.selfhost.example').includes('NEXTCLOUD_ALLOW_PRIVATE_HOSTS=nc.lan'), 'only the Nextcloud host given');
-    assert.deepStrictEqual(selfhostCalls(res.log), ['selfhost [] PROFILES=core office STACK_NAME=']);
+    assert.deepStrictEqual(selfhostCalls(res.log), ['selfhost [] PROFILES=core STACK_NAME=']);
 });
 
 test('without a terminal and without --yes the install stops before it does anything', opts, (t) => {

@@ -24,7 +24,7 @@ import useTemplateFile from './library/useTemplateFile';
 import { TEMPLATE_FILE_ACCEPT } from '@/api/templateFileApi';
 import { BulkBar, LibraryToolbar, useLibraryLayout } from './library/LibraryControls';
 import type { LibraryListProps } from './library/LibraryList';
-import TemplatesView from './library/TemplatesView';
+import TemplatesByOutput, { openNewTemplate } from './templates/TemplatesByOutput';
 import EncryptionUnlock, { isKeyUnavailable } from './library/EncryptionUnlock';
 import StarterGallery, { type NewChoice } from './library/StarterGallery';
 import { addCategories } from './library/categoryFiling';
@@ -233,7 +233,7 @@ interface LibraryViewProps {
     children: React.ReactNode;
 }
 
-/** The Templates tab as it was: its toolbar, the filing bar, the template cards and the pager. */
+/** The Templates tab: its toolbar, the filing bar, the templates grouped by what they make (TemplatesByOutput) and the pager. */
 function TemplatesTab({ p, listProps, documents, onUseStarter }: { p: LibraryPageState; listProps: LibraryListProps; documents: ReturnType<typeof useDocumentDialogs>; onUseStarter: (starter: Starter) => void }) {
     const { f, actions } = p;
     const [layout, setLayout] = useLibraryLayout();
@@ -244,7 +244,7 @@ function TemplatesTab({ p, listProps, documents, onUseStarter }: { p: LibraryPag
             <LibraryToolbar f={f} tab="templates" notebooks={p.notebooks} spreadsheets={p.spreadsheets} categories={categories} folders={f.kind === 'template' ? folders : undefined}
                 layout={f.kind === 'template' ? undefined : layout} onLayout={setLayout} />
             <FilingBar p={p} rows={listProps.rows} onArchive={documents.archiveAll} />
-            <TemplatesView part={f.kind === 'section' ? 'section' : 'template'} list={listProps}
+            <TemplatesByOutput part={f.kind === 'section' ? 'section' : 'template'} list={listProps}
                 locale={p.locale} busy={actions.create.isPending} onUseStarter={onUseStarter} builtInQuery={builtInQuery(f)} layout={layout} />
             <LibraryPager offset={f.offset} limit={PAGE_SIZE} total={p.list.data?.total} onOffset={f.setOffset} testId="documents-pager" />
         </>
@@ -279,7 +279,7 @@ function LibraryView({ p, abilities, onOpen, onOpenId, onGallery, onChoose, busy
     const newMenu = tab === 'documents' ? <NewMenu spreadsheets={abilities.spreadsheets} notebooks={abilities.notebooks} busy={busy} onChoose={onNew} /> : undefined;
     return (
         <LibraryPage className="text-[var(--ui-text)]"
-            header={<LibraryHeader p={p} tab={tab} onHouseStyle={onHouseStyle} onNew={() => onGallery('all')} onImport={onImport} onNewFolder={folderDialogs.newHere} importing={importing} newMenu={newMenu} />}
+            header={<LibraryHeader p={p} tab={tab} onHouseStyle={onHouseStyle} onNew={f.kind === 'template' ? openNewTemplate : () => onGallery('all')} onImport={onImport} onNewFolder={folderDialogs.newHere} importing={importing} newMenu={newMenu} />}
             tabs={<Tabs idPrefix="documents" label={t('doc_library.tabs', 'Documents, templates or text blocks')} value={tab} onChange={onTab}
                 items={[{ id: 'documents', label: t('documents.library.documents', 'Documents') }, { id: 'templates', label: t('documents.library.templates', 'Templates') }]} />}>
             <div className="flex flex-col gap-4" data-testid="documents-library">

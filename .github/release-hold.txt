@@ -1,0 +1,8 @@
+# Optional services held out of the release of this commit, one "<service> <why>" per line.
+# scripts/resolve-shipped-images.sh leaves them out of the plan, so neither the gate of a prod run nor
+# release-latest.yml ships them, and their :latest stays where it is. Only guard, classify and
+# office-render can be held. Remove a line once that service's image passes the container gate.
+#
+# While office-render is held, new installs leave the document converter off (selfhost.sh,
+# beeflow-install.sh): a release without its image cannot start the office profile.
+office-render  its container findings are still under review

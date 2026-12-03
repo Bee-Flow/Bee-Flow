@@ -37,9 +37,8 @@ interface MeetingPickerProps {
 }
 
 /**
- * Shared meeting picker used by NotebookSources (single-add) and TemplatesPage
- * (multi-select context). One implementation, two modes — keeps the UX
- * consistent across the app.
+ * Shared meeting picker: one pick (NotebookSources) or several (`mode="multi"`).
+ * One implementation, two modes, so the choice looks the same everywhere.
  *
  * Props:
  *   - mode: 'single' | 'multi'

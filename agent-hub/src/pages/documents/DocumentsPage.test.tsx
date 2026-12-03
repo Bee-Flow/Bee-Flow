@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Toaster } from '@/components/shared/Toast';
 import { testQueryClient, withQueryClient } from '@/test/queryWrapper';
 import { setCurrentUser } from '@/utils/scopedStorage';
@@ -9,6 +9,7 @@ import { takeFileOpen } from '@/components/chat/sideFile/fileOpenHandoff';
 import { filesChat, upload, user, versionCard, answer as answerMessage } from '@/components/chat/sources/chatFiles.fixture';
 import { fileVersionsOf } from '@/components/chat/sideFile/fileVersions';
 import { filterChoice, libraryServer, listMock, openFilter, rowAction, rowActions, showArchive } from './library/libraryTestKit';
+import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
 
 /**
  * The library page: the Documents tab is the overview (its own tests are in overview/DocumentsOverview.test.tsx);
@@ -300,18 +301,18 @@ describe('DocumentsPage: starting one', () => {
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor from-tpl');
     });
 
-    it('offers only what can be a template in the Templates view, and no own templates there', async () => {
+    it('"New template" in the Templates view asks what it should make: a PDF or a PowerPoint (Word only with its feature)', async () => {
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
         await templatesTab(u);
         expect(screen.getByTestId('documents-new')).toHaveTextContent('New template');
         await u.click(screen.getByTestId('documents-new'));
-        const gallery = await screen.findByTestId('document-gallery');
-        expect(within(gallery).getByText('Pages, notebooks and spreadsheets are made in Documents.')).toBeInTheDocument();
-        expect(within(gallery).queryByTestId('documents-new-page')).not.toBeInTheDocument();
-        expect(within(gallery).queryByTestId('documents-new-template-tpl-1')).not.toBeInTheDocument();
-        expect(within(gallery).getByTestId('documents-new-presentation')).toBeInTheDocument();
+        const dialog = await screen.findByTestId('new-template-dialog');
+        expect(within(dialog).getByTestId('new-template-pdf')).toBeInTheDocument();
+        expect(within(dialog).getByTestId('new-template-pptx')).toBeInTheDocument();
+        expect(within(dialog).queryByTestId('new-template-word')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('document-gallery')).not.toBeInTheDocument();
     });
 });
 
@@ -408,6 +409,8 @@ const REDESIGN_STARTERS = [{ id: 'proposal', name: 'Offerte', docType: 'quote', 
 describe('the Templates tab and filing from a row', () => {
 const folders = { list: [] as Array<{ id: string; name: string; parentId: string | null }> };
 beforeEach(() => {
+    // The Word templates come over the typed client (fetch): none here.
+    stubRecordingFetch((call) => (call.url.includes('/api/templates') ? jsonResponse({ templates: [] }) : jsonResponse({}, 404)));
     folders.list = [];
     client.get.mockReset().mockImplementation(async () => ({ user: { id: 'me', displayName: 'Me' } }));
     api.documentRequest.mockImplementation(async (path: string, data?: { name?: string }) => {
@@ -420,6 +423,7 @@ beforeEach(() => {
         ? { documents: [row('mine', { kind: 'template' }), row('org', { kind: 'template', userId: 'anna', visibility: 'team' })], total: 2, people: { anna: { name: 'Anna' } } }
         : { documents: [row('a')], total: 1, people: {} }));
 });
+afterEach(() => { vi.unstubAllGlobals(); });
 
     it('makes a folder from the header\'s menu; it shows under Folders in the places column', async () => {
         renderPage();
@@ -447,23 +451,29 @@ beforeEach(() => {
         await waitFor(() => expect(api.updateDocument).toHaveBeenCalledWith('a', { folderId: 'f1', categories: ['Sales', 'Q3'] }));
     });
 
-    it('shows the templates with the reader\'s own first: mine, from the organisation, and the built-in examples last', async () => {
+    it('sorts the templates by what they make: the reader\'s own, the organisation\'s and then the built-ins make a PDF', async () => {
         api.createDocument.mockResolvedValue({ id: 'filled' });
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
         await u.click(screen.getByRole('tab', { name: 'Templates' }));
         expect(screen.getByTestId('documents-new')).toHaveTextContent('New template');
-        const org = await screen.findByRole('region', { name: 'From your organisation' });
-        expect(within(org).getByTestId('library-row-org')).toHaveTextContent('Doc org');
-        expect(within(screen.getByRole('region', { name: 'Mine' })).getByTestId('library-row-mine')).toBeInTheDocument();
-        const builtIn = await screen.findByRole('region', { name: 'Built in' });
-        expect(within(builtIn).getByRole('button', { name: /Offerte/ })).toHaveTextContent('4 fields');
-        // What the reader made comes first, then the organisation's; the built-in examples are compact tiles at the end.
-        expect(within(builtIn).queryByTestId('template-preview')).toBeNull();
-        expect(screen.getByRole('region', { name: 'Mine' }).compareDocumentPosition(org) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const pdf = await screen.findByRole('region', { name: 'Makes a PDF' });
+        // One "New template": the header's, which asks what it should make.
+        expect(screen.queryByTestId('templates-new')).toBeNull();
+        await u.click(screen.getByTestId('documents-new'));
+        expect(await screen.findByTestId('new-template-dialog')).toHaveTextContent('What should the template make?');
+        expect(screen.queryByTestId('document-gallery')).toBeNull();
+        await u.keyboard('{Escape}');
+        const builtIn = await within(pdf).findByTestId('template-row-builtin:proposal');
+        expect(builtIn).toHaveTextContent('4 fields');
+        const mine = within(pdf).getByTestId('template-row-mine');
+        const org = within(pdf).getByTestId('template-row-org');
+        expect(org).toHaveTextContent('Doc org');
+        // What the reader made comes first, then the organisation's; the built-in examples at the end.
+        expect(mine.compareDocumentPosition(org) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(org.compareDocumentPosition(builtIn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        await u.click(within(builtIn).getByRole('button', { name: /Offerte/ }));
+        await u.click(within(builtIn).getByRole('button', { name: 'Use Offerte' }));
         await waitFor(() => expect(api.createDocument).toHaveBeenCalledWith(expect.objectContaining({ starterId: 'proposal', kind: 'document' })));
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor filled');
     });
@@ -503,7 +513,7 @@ beforeEach(() => {
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
         await templatesTab(u);
-        await screen.findByTestId('library-row-mine');
+        await screen.findByTestId('template-row-mine');
         expect(screen.queryByRole('checkbox', { name: 'Select Doc org' })).not.toBeInTheDocument();
         await u.click(screen.getByRole('checkbox', { name: 'Select Doc mine' }));
         expect(screen.getByTestId('library-bulk')).toHaveTextContent('1 selected');
@@ -526,17 +536,17 @@ beforeEach(() => {
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
         await templatesTab(u);
-        await screen.findByRole('region', { name: 'Built in' });
+        await screen.findByTestId('template-row-builtin:proposal');
         const field = screen.getByRole('searchbox', { name: 'Filter documents' });
         await u.type(field, 'offer');
-        expect(await screen.findByRole('button', { name: /Offerte/ })).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: 'Use Offerte' })).toBeInTheDocument();
         await u.clear(field);
         await u.type(field, 'invoice');
-        await waitFor(() => expect(screen.queryByRole('region', { name: 'Built in' })).not.toBeInTheDocument());
+        await waitFor(() => expect(screen.queryByTestId('template-row-builtin:proposal')).not.toBeInTheDocument());
         await u.clear(field);
         await openFilter(u);
         await u.type(screen.getByRole('textbox', { name: 'Category' }), 'Legal');
-        await waitFor(() => expect(screen.queryByRole('region', { name: 'Built in' })).not.toBeInTheDocument());
+        await waitFor(() => expect(screen.queryByTestId('template-row-builtin:proposal')).not.toBeInTheDocument());
     });
 
     it('narrows the templates by folder once a folder exists', async () => {

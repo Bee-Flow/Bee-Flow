@@ -8,6 +8,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 
 const { makeTemplateFillHandlers, TEMPLATE_FILL_HANDLERS } = require('./templateFillTools.mts');
+/** No Word templates: the person's own Word templates have tests of their own (templateFillWord.test.js). */
+const NO_WORD = { allowed: async () => false, list: async () => [], get: async () => null, render: async () => { throw new Error('no render'); }, keep: async () => ({ error: 'no storage' }) };
 const { TEMPLATE_FILL_TOOLS } = require('./templateFillToolDefs.mts');
 const { DOCUMENT_TOOL_NAMES } = require('./documentBuilderToolDefs');
 const { NOT_SHARED } = require('../core/documents/aiDocumentScope');
@@ -71,7 +73,7 @@ function scope() {
 
 function setup(conversationId = 'conv-1') {
     const store = fakeStore();
-    return { store, handlers: makeTemplateFillHandlers({ store, starters: async () => [] }), ctx: { documentScope: scope(), conversationId } };
+    return { store, handlers: makeTemplateFillHandlers({ store, starters: async () => [], word: NO_WORD }), ctx: { documentScope: scope(), conversationId } };
 }
 
 /** A later turn of the same conversation: a new scope that knows nothing of earlier tool results. */

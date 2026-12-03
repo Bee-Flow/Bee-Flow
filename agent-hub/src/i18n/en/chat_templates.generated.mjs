@@ -16,6 +16,7 @@ export default {
     "chat_templates.fill_message": "Fill in the template “{name}” with me.",
     "chat_templates.type_presentation": "Presentation",
     "chat_templates.type_document": "Document",
+    "chat_templates.type_word": "Word",
     "chat_templates.card_progress": "{filled} of {total} fields filled in",
     "chat_templates.card_download_pdf": "Download PDF",
     "chat_templates.card_download_pptx": "Download PowerPoint",

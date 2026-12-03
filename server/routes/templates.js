@@ -18,7 +18,8 @@ const express = require('express');
 const fs = require('fs');
 const { sendStream } = require('../core/http/sendStream');
 const log = require('../telemetry/log');
-const { localTemplateFile, extractDocxText, extractParameters, generateTemplateContext, autoCreateTemplateKB, autoParameterizeTemplate } = require('../usecases/templateAi');
+const { extractDocxText, extractParameters, generateTemplateContext, autoCreateTemplateKB, autoParameterizeTemplate } = require('../usecases/templateAi');
+const { localTemplateFile, renderWordTemplate, wordTemplateFields } = require('../core/documents/wordTemplateFill.mts');
 const router = express.Router();
 const { requireBetaFeature } = require('../core/entitlements/betaFeatures');
 const multer = require('multer');
@@ -99,6 +100,13 @@ async function authorizeKbIds(/** @type {import('express').Request} */ req, ids)
     }
     return ids;
 }
+
+/**
+ * A template with the fields a form asks for (core/documents/wordTemplateFill.mts): text, lists and yes/no choices.
+ * @template {{ parameters?: import('../core/documents/wordTemplateFill.mts').WordParameter[] | null }} T
+ * @param {T} template
+ */
+const withFields = (template) => ({ ...template, fields: wordTemplateFields(template.parameters) });
 
 // ── Extract {{parameters}} from text ─────────────────────────────
 // Supports both {{Name}} and {{Name: description}} syntax.
@@ -202,7 +210,7 @@ router.post('/upload', requireAuth, templateAiLimiter, upload.single('file'), va
 router.get('/', requireAuth, async (req, res) => {
     const userId = req.session.user.id;
     const templates = await templateStore.getTemplates(userId);
-    res.json({ templates });
+    res.json({ templates: templates.map(withFields) });
 });
 
 // ── Get single template ──────────────────────────────────────────
@@ -211,7 +219,7 @@ router.get('/:id', requireAuth, async (req, res) => {
     const userId = req.session.user.id;
     const template = await templateStore.getTemplate(req.params.id, userId);
     if (!template) return res.status(404).json({ error: 'Template not found' });
-    res.json({ template });
+    res.json({ template: withFields(template) });
 });
 
 // ── Update template ──────────────────────────────────────────────
@@ -275,47 +283,12 @@ router.get('/:id/download', requireAuth, async (req, res) => {
 /**
  * Load a template's .docx and render `values` into it. Shared by /fill and
  * /fill-and-store, which differ only in where the result goes.
+ * @param {import('../core/documents/wordTemplateFill.mts').WordTemplate} template
+ * @param {Record<string, unknown>} values
  */
 async function renderTemplate(template, values) {
-    /** @type {Buffer<ArrayBuffer> | NonSharedBuffer} */
-    let templateBuffer;
-    if (template.storageKey.startsWith('local:')) {
-        // localTemplateFile refuses any path outside data/templates.
-        templateBuffer = await fs.promises.readFile(localTemplateFile(template.storageKey)); // nosemgrep: ajinabraham.njsscan.traversal.path_traversal.generic_path_traversal
-    } else {
-        const { stream } = await storageStore.streamFile(template.storageKey);
-        const chunks = [];
-        for await (const chunk of stream) chunks.push(chunk);
-        templateBuffer = Buffer.concat(chunks);
-    }
-
-    // Fill using docxtemplater
-    const Docxtemplater = require('docxtemplater');
-    const PizZip = require('pizzip');
-    const zip = new PizZip(templateBuffer);
-
-    // Pre-process: replace {{Name: description}} with {{Name}} in all XML parts
-    // so docxtemplater can match tags against the values dict (which uses only names)
-    const xmlFiles = Object.keys(zip.files).filter(f => f.endsWith('.xml') || f.endsWith('.xml.rels'));
-    for (const xmlFile of xmlFiles) {
-        const file = zip.files[xmlFile];
-        if (file && !file.dir) {
-            const content = zip.file(xmlFile).asText().replace(/\{\{([^}:]+):[^}]*\}\}/g, '{{$1}}');
-            zip.file(xmlFile, content);
-        }
-    }
-
-    const doc = new Docxtemplater(zip, {
-        paragraphLoop: true,
-        linebreaks: true,
-        delimiters: { start: '{{', end: '}}' },
-    });
-    doc.render(values);
-
-    return {
-        filledBuffer: doc.getZip().generate({ type: 'nodebuffer', compression: 'DEFLATE' }),
-        filledName: template.fileName.replace(/\.docx$/i, '_filled.docx'),
-    };
+    const { buffer, fileName } = await renderWordTemplate(template, values);
+    return { filledBuffer: buffer, filledName: fileName };
 }
 
 router.post('/:id/fill', requireAuth, validate({ body: FillBody }), async (req, res) => {
