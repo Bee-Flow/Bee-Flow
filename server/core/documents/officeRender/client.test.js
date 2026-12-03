@@ -84,3 +84,28 @@ test('a converter version is reduced to characters a storage key may carry', () 
     assert.equal(keySafeVersion(42), '');
     assert.equal(keySafeVersion('a'.repeat(100)).length, 64);
 });
+
+test('the converter\'s own number of slots comes with its version; nothing before it answered', async () => {
+    const { fetch } = fakeFetch({ '/health': () => new Response(JSON.stringify({ status: 'ok', version: 'v9', concurrency: 3, intake: 12 }), { status: 200 }) });
+    const client = createOfficeRenderClient({ endpoint: { url: 'http://x', apiKey: '' }, timeoutMs: 1000, fetch });
+    assert.equal(client.slots(), null);
+    assert.equal(client.intake(), null);
+    await client.version();
+    assert.equal(client.slots(), 3);
+    assert.equal(client.intake(), 12, 'the requests it wants in flight: its slots plus room to batch');
+    const noIntake = createOfficeRenderClient({ endpoint: { url: 'http://x', apiKey: '' }, timeoutMs: 1000,
+        fetch: fakeFetch({ '/health': () => new Response(JSON.stringify({ status: 'ok', version: 'v9', concurrency: 3 }), { status: 200 }) }).fetch });
+    await noIntake.version();
+    assert.equal(noIntake.intake(), 3, 'without intake: its slots');
+    const old = createOfficeRenderClient({ endpoint: { url: 'http://x', apiKey: '' }, timeoutMs: 1000, fetch: fakeFetch({ '/health': health() }).fetch });
+    await old.version();
+    assert.equal(old.slots(), null, 'a converter that does not say keeps the server default');
+});
+
+test('a conversion made ahead of need says so in a header; one somebody waits for says interactive', async () => {
+    const { fetch, calls } = fakeFetch({ '/convert': () => new Response(PDF, { status: 200, headers: { 'X-Converter-Version': 'v1' } }) });
+    const client = createOfficeRenderClient({ endpoint: { url: 'http://x', apiKey: '' }, timeoutMs: 1000, fetch });
+    await client.convert({ bytes: Buffer.from('a'), format: 'docx', priority: 'background' });
+    await client.convert({ bytes: Buffer.from('b'), format: 'docx' });
+    assert.deepEqual(calls.map((c) => c.init.headers['X-Office-Priority']), ['background', 'interactive']);
+});

@@ -16,10 +16,11 @@ const NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmln
     + 'xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" '
     + 'xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0"';
 
-const doc = (/** @type {string} */ mimetype, /** @type {string} */ inner) =>
+/** A flat ODF document of the given type around `inner`. */
+export const flatDocument = (/** @type {string} */ mimetype, /** @type {string} */ inner) =>
     `<?xml version="1.0" encoding="UTF-8"?>\n<office:document ${NS} office:version="1.3" office:mimetype="${mimetype}">${inner}</office:document>\n`;
 
-const LOREM = 'The quarterly figures show steady growth in every region, with costs kept within the agreed budget. ';
+export const LOREM = 'The quarterly figures show steady growth in every region, with costs kept within the agreed budget. ';
 
 export const DECK_SLIDES = 10;
 export const HIDDEN_SLIDE = 4;
@@ -39,13 +40,13 @@ export function flatDeck() {
             + `<draw:rect svg:x="20cm" svg:y="12cm" svg:width="6cm" svg:height="2.5cm"/>`
             + '</draw:page>';
     }).join('');
-    return doc('application/vnd.oasis.opendocument.presentation', `${styles}<office:body><office:presentation>${slides}</office:presentation></office:body>`);
+    return flatDocument('application/vnd.oasis.opendocument.presentation', `${styles}<office:body><office:presentation>${slides}</office:presentation></office:body>`);
 }
 
 /** A text document of about fifty pages. */
 export function flatText(paragraphs = 600) {
     const body = Array.from({ length: paragraphs }, (_, i) => `<text:p>${i + 1}. ${LOREM.repeat(3)}</text:p>`).join('');
-    return doc('application/vnd.oasis.opendocument.text', `<office:body><office:text>${body}</office:text></office:body>`);
+    return flatDocument('application/vnd.oasis.opendocument.text', `<office:body><office:text>${body}</office:text></office:body>`);
 }
 
 /** A workbook of three sheets, 500 rows by 12 columns of numbers each. */
@@ -56,7 +57,7 @@ export function flatSheet(sheets = 3, rows = 500, cols = 12) {
     }).join('')}</table:table-row>`;
     const tables = Array.from({ length: sheets }, (_, s) =>
         `<table:table table:name="Sheet${s + 1}">${Array.from({ length: rows }, (_, r) => row(r + 1)).join('')}</table:table>`).join('');
-    return doc('application/vnd.oasis.opendocument.spreadsheet', `<office:body><office:spreadsheet>${tables}</office:spreadsheet></office:body>`);
+    return flatDocument('application/vnd.oasis.opendocument.spreadsheet', `<office:body><office:spreadsheet>${tables}</office:spreadsheet></office:body>`);
 }
 
 /** Run soffice once and wait for it. @param {string} soffice @param {string[]} args @param {string} home */

@@ -344,7 +344,7 @@ Bee Flow sets no memory limit on the server or on PostgreSQL, so a bigger machin
 | Browser sidecar | up to 1 GB | 1 GB (its limit, `BROWSER_MEMORY_LIMIT`) |
 | PII guard (`guard` profile) | about 2.5 GB | up to 4 GB on very large documents |
 | Classifier (`classify` profile) | 1.7 to 2.2 GB | 3 GB (its limit, `CLASSIFY_MEM`) |
-| Document converter (`office` profile) | about 60 MB at rest | 200 to 300 MB more per file while it converts; 1 GB (its limit, `OFFICE_RENDER_MEM`) |
+| Document converter (`office` profile) | about 60 MB at rest | 200 to 400 MB more per conversion, two at once by default; 1 GB (its limit, `OFFICE_RENDER_MEM`) |
 
 ### Recommended setup for a 16 GB host
 

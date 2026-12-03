@@ -2,7 +2,12 @@
  * The HTTP client of the office-render sidecar (office-render/src/app.mjs).
  *
  *   version()                 GET /health, cached for a minute: the converter version every cache key carries
- *   convert({ bytes, format }) POST /convert -> { pdf, version }
+ *   slots()                   the converter's own number of conversions at once, from the same /health (null
+ *                             before it answered, or when it does not say)
+ *   intake()                  how many requests the converter wants in flight (its slots plus room to convert
+ *                             waiting files of one kind together); its slots when it does not say
+ *   convert({ bytes, format, priority }) POST /convert -> { pdf, version }; `priority` goes as X-Office-Priority
+ *                             (background: made ahead of need, it waits behind every interactive conversion)
  *
  * Calls go through fetchFixedEndpoint (an operator-configured sidecar on a private network). What can go wrong
  * comes back as one of three errors, so the caller can tell "try later" from "this file has no preview":
@@ -13,6 +18,7 @@
 
 import { createRequire } from 'node:module';
 import type { OfficeRenderEndpoint } from './limits.mts';
+import type { RenderPriority } from './queue.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -41,7 +47,9 @@ export interface OfficeRenderClientDeps {
 
 export interface OfficeRenderClient {
     version(): Promise<string>;
-    convert(input: { bytes: Buffer; format: string }): Promise<{ pdf: Buffer; version: string }>;
+    slots(): number | null;
+    intake(): number | null;
+    convert(input: { bytes: Buffer; format: string; priority?: RenderPriority }): Promise<{ pdf: Buffer; version: string }>;
     /** Forget the cached version (after the sidecar went away, it may come back as another build). */
     forgetVersion(): void;
 }
@@ -60,6 +68,11 @@ export function keySafeVersion(raw: unknown): string {
     return out;
 }
 
+function wholePositive(raw: unknown): number | null {
+    const n = Number(raw);
+    return Number.isInteger(n) && n > 0 ? n : null;
+}
+
 function retryAfterMs(res: Response): number {
     const s = Number(res.headers.get('retry-after'));
     return Number.isFinite(s) && s > 0 ? Math.min(s, 60) * 1000 : 2000;
@@ -74,6 +87,8 @@ export function createOfficeRenderClient(deps: OfficeRenderClientDeps): OfficeRe
     const ttl = deps.versionTtlMs ?? 60_000;
     const auth: Record<string, string> = deps.endpoint.apiKey ? { Authorization: `Bearer ${deps.endpoint.apiKey}` } : {};
     let cached: { version: string; at: number } | null = null;
+    let reportedSlots: number | null = null;
+    let reportedIntake: number | null = null;
 
     async function call(path: string, init: RequestInit & { timeoutMs?: number }): Promise<Response> {
         try {
@@ -87,17 +102,19 @@ export function createOfficeRenderClient(deps: OfficeRenderClientDeps): OfficeRe
         if (cached && now() - cached.at < ttl) return cached.version;
         const res = await call('/health', { method: 'GET', timeoutMs: 5000 });
         if (!res.ok) throw new OfficeRenderUnavailableError(`the document converter answered ${res.status} on /health`);
-        const body = await res.json().catch(() => null) as { version?: unknown } | null;
+        const body = await res.json().catch(() => null) as { version?: unknown; concurrency?: unknown; intake?: unknown } | null;
         const v = keySafeVersion(body?.version);
         if (!v) throw new OfficeRenderUnavailableError('the document converter reported no version');
+        reportedSlots = wholePositive(body?.concurrency);
+        reportedIntake = wholePositive(body?.intake) ?? reportedSlots;
         cached = { version: v, at: now() };
         return v;
     }
 
-    async function convert({ bytes, format }: { bytes: Buffer; format: string }): Promise<{ pdf: Buffer; version: string }> {
+    async function convert({ bytes, format, priority = 'interactive' }: { bytes: Buffer; format: string; priority?: RenderPriority }): Promise<{ pdf: Buffer; version: string }> {
         const res = await call(`/convert?format=${encodeURIComponent(format)}`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/octet-stream', ...auth },
+            headers: { 'Content-Type': 'application/octet-stream', 'X-Office-Priority': priority, ...auth },
             body: new Uint8Array(bytes),
             timeoutMs: deps.timeoutMs,
         });
@@ -110,5 +127,5 @@ export function createOfficeRenderClient(deps: OfficeRenderClientDeps): OfficeRe
         return { pdf, version: v };
     }
 
-    return { version, convert, forgetVersion: () => { cached = null; } };
+    return { version, slots: () => reportedSlots, intake: () => reportedIntake, convert, forgetVersion: () => { cached = null; } };
 }

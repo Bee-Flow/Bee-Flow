@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { bakeProfile, userInstallationArg } from '../src/profile.mjs';
 import { createSofficeConverter } from '../src/soffice.mjs';
 import { makeFixtures, pdfPageCount, runSoffice } from '../src/fixtures.mjs';
+import { groupSampler, rssKb } from './procfs.mjs';
 
 const soffice = process.env.OFFICE_TEST_SOFFICE || '';
 if (!soffice) {
@@ -29,36 +30,6 @@ if (!soffice) {
 const RUNS = Number(process.argv[2] || 3);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MB = 1024 * 1024;
-
-/** Resident memory (kB) of every process in group `pgid`, summed. */
-async function groupRssKb(/** @type {number} */ pgid) {
-    let total = 0;
-    for (const entry of await fs.readdir('/proc').catch(() => [])) {
-        if (!/^\d+$/.test(entry)) continue;
-        const stat = await fs.readFile(`/proc/${entry}/stat`, 'utf8').catch(() => '');
-        const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
-        if (Number(fields[2]) !== pgid) continue;
-        const status = await fs.readFile(`/proc/${entry}/status`, 'utf8').catch(() => '');
-        const line = status.split('\n').find((l) => l.startsWith('VmRSS:'));
-        if (line) total += Number.parseInt(line.slice(6).trim(), 10);
-    }
-    return total;
-}
-
-/** Sample a process group's memory every 20 ms until stopped; resolves to the peak in kB. */
-function sampler() {
-    let pgid = 0;
-    let peak = 0;
-    let running = true;
-    const loop = (async () => {
-        while (running) {
-            if (pgid) peak = Math.max(peak, await groupRssKb(pgid));
-            await new Promise((resolve) => setTimeout(resolve, 20));
-        }
-        return peak;
-    })();
-    return { onSpawn: (/** @type {number} */ p) => { pgid = p; }, stop: () => { running = false; return loop; } };
-}
 
 const median = (/** @type {number[]} */ xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
@@ -71,7 +42,7 @@ async function convertFiles(/** @type {string} */ dir, /** @type {string} */ tem
             const jobDir = await fs.mkdtemp(path.join(dir, `job-${name}-`));
             const inputPath = path.join(jobDir, `input${path.extname(file)}`);
             await fs.copyFile(file, inputPath);
-            const s = sampler();
+            const s = groupSampler();
             const convert = createSofficeConverter({ soffice, profileTemplate: template, timeoutMs: 300_000, nice: 0, onSpawn: s.onSpawn });
             const t0 = performance.now();
             const out = await convert({ jobDir, inputPath, format: path.extname(file).slice(1) });
@@ -96,11 +67,6 @@ async function defaultHiddenSlides(/** @type {string} */ dir, /** @type {string}
 const freePort = () => new Promise((resolve) => {
     const s = http.createServer().listen(0, '127.0.0.1', () => { const { port } = /** @type {import('node:net').AddressInfo} */ (s.address()); s.close(() => resolve(port)); });
 });
-
-const rssKb = async (/** @type {number} */ pid) => {
-    const status = await fs.readFile(`/proc/${pid}/status`, 'utf8');
-    return Number.parseInt((status.split('\n').find((l) => l.startsWith('VmRSS:')) ?? 'VmRSS: 0').slice(6).trim(), 10);
-};
 
 async function wrapperMemory(/** @type {string} */ dir, /** @type {string} */ template, /** @type {string} */ deck) {
     const port = await freePort();

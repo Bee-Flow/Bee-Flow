@@ -38,7 +38,7 @@ test('the first request starts a conversion and answers at once; the next one ge
     const { svc, queue, cache, client } = service();
     const bytes = Buffer.from('deck bytes');
     const first = await svc.render({ bytes, format: 'pptx', ownerPrefix: OWNER });
-    assert.deepEqual(first, { status: 'rendering', position: 0, retryAfterMs: 1000 });
+    assert.deepEqual(first, { status: 'rendering', position: 0, retryAfterMs: 500 });
     await queue.settled(keyOf(bytes));
     assert.deepEqual(cache.store.get(keyOf(bytes)), PDF);
     const second = await svc.render({ bytes, format: '.PPTX', ownerPrefix: OWNER });
@@ -113,4 +113,51 @@ test('a PDF made by a newer converter is stored under that version, and the cach
     await queue.settled(keyOf(bytes));
     assert.ok(cache.store.has(keyOf(bytes, 'v2')));
     assert.equal(client.calls.forget, 1);
+});
+
+test('work made ahead of need goes to the converter as background; asked for while it waits, it goes as interactive', async () => {
+    const seen = [];
+    let finish;
+    const gate = new Promise((resolve) => { finish = resolve; });
+    const client = fakeClient({ convert: async ({ bytes, priority }) => { seen.push(`${bytes}:${priority}`); if (String(bytes) === 'first') await gate; return { pdf: PDF, version: 'v1' }; } });
+    const { svc, queue } = service({ client, limits: { ...LIMITS, concurrency: 1 } });
+    await svc.render({ bytes: Buffer.from('first'), format: 'docx', ownerPrefix: OWNER, priority: 'background' });
+    await svc.render({ bytes: Buffer.from('ahead'), format: 'docx', ownerPrefix: OWNER, priority: 'background' });
+    await svc.render({ bytes: Buffer.from('later'), format: 'docx', ownerPrefix: OWNER, priority: 'background' });
+    const asked = await svc.render({ bytes: Buffer.from('later'), format: 'docx', ownerPrefix: OWNER });
+    assert.deepEqual([asked.status, asked.position], ['queued', 1], 'promoted to the front');
+    finish();
+    await Promise.all([queue.settled(keyOf(Buffer.from('ahead'))), queue.settled(keyOf(Buffer.from('later')))]);
+    assert.deepEqual(seen, ['first:background', 'later:interactive', 'ahead:background']);
+});
+
+test('a caller that waits gets the PDF as soon as the conversion is stored, without polling', async () => {
+    let finish;
+    const gate = new Promise((resolve) => { finish = resolve; });
+    const client = fakeClient({ convert: async () => { await gate; return { pdf: PDF, version: 'v1' }; } });
+    const sleeps = [];
+    const { svc } = service({ client, sleep: async (ms) => { sleeps.push(ms); await new Promise((resolve) => setTimeout(resolve, 5)); } });
+    const bytes = Buffer.from('waited for');
+    const waiting = svc.render({ bytes, format: 'pptx', ownerPrefix: OWNER }, { waitMs: 60_000 });
+    setTimeout(finish, 20);
+    assert.deepEqual(await waiting, { status: 'ready', key: keyOf(bytes), pdf: PDF });
+    assert.deepEqual(sleeps.filter((ms) => ms < 60_000), [], 'it waited on the job itself, not on a poll interval');
+});
+
+test('a caller that waits gets the state as it is when the wait runs out', async () => {
+    let t = 0;
+    const client = fakeClient({ convert: () => new Promise(() => {}) });
+    const { svc } = service({ client, now: () => t, sleep: async (ms) => { t += ms; } });
+    const out = await svc.render({ bytes: Buffer.from('slow'), format: 'docx', ownerPrefix: OWNER }, { waitMs: 3000 });
+    assert.equal(out.status, 'rendering');
+});
+
+test('the advice when to ask again follows the queue position and how long conversions take', async () => {
+    const gate = new Promise(() => {});
+    const client = fakeClient({ convert: () => gate });
+    const { svc } = service({ client, limits: { ...LIMITS, concurrency: 1, queueMax: 10, perUserMax: 0 } });
+    const ask = (name) => svc.render({ bytes: Buffer.from(name), format: 'docx', ownerPrefix: OWNER });
+    assert.equal((await ask('a')).retryAfterMs, 500);
+    assert.equal((await ask('b')).retryAfterMs, 1500, 'one ahead at about a second each');
+    assert.equal((await ask('c')).retryAfterMs, 2500);
 });
