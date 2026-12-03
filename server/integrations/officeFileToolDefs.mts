@@ -148,7 +148,7 @@ export function editTool(formats: readonly OfficeFormat[]) {
 }
 
 /** Both definitions, inspect first, for the formats in the conversation (all four when none is known). */
-export function officeToolDefinitions(formats: Iterable<unknown> = FORMAT_ORDER): Array<ReturnType<typeof inspectTool> | ReturnType<typeof editTool>> {
+export function officeToolDefinitions(formats: Iterable<unknown> = FORMAT_ORDER): [ReturnType<typeof inspectTool>, ReturnType<typeof editTool>] {
     const present = orderedFormats(formats);
     const list = present.length ? present : [...FORMAT_ORDER];
     return [inspectTool(list), editTool(list)];
