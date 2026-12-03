@@ -104,3 +104,21 @@ test('the library list: files on request with their titles, sealed names found, 
     assert.deepEqual(await ofFamily('powerpoint'), [], 'the hidden deck copy stays out');
     assert.equal((await kit.store.listDocumentsPage('ben', { includeFiles: true, query: 'bakkerij' })).documents.length, 0, 'never somebody else\'s');
 });
+
+test('a name search over sealed files says when it could not open every name (the search window was cut)', async () => {
+    kit.setTier('managed');
+    const before = process.env.DOCUMENTS_FILE_SEARCH_WINDOW;
+    process.env.DOCUMENTS_FILE_SEARCH_WINDOW = '1';
+    try {
+        await kit.addFile({ title: 'Oud jaarverslag.docx' });
+        await kit.addFile({ title: 'Nieuw plan.docx' });
+        const cut = await kit.store.listDocumentsPage('ann', { includeFiles: true, query: 'jaarverslag' });
+        assert.equal(cut.searchCut, true, 'only the newest name was opened: older ones were not searched');
+        process.env.DOCUMENTS_FILE_SEARCH_WINDOW = '0';
+        const whole = await kit.store.listDocumentsPage('ann', { includeFiles: true, query: 'jaarverslag' });
+        assert.equal(whole.searchCut, false);
+        assert.equal(whole.documents.some((d) => d.name === 'Oud jaarverslag.docx'), true);
+    } finally {
+        if (before === undefined) delete process.env.DOCUMENTS_FILE_SEARCH_WINDOW; else process.env.DOCUMENTS_FILE_SEARCH_WINDOW = before;
+    }
+});

@@ -66,23 +66,27 @@ export function makeFileList(deps: LibraryFileDeps) {
 
     /**
      * The ids of the reader's sealed files whose name holds `phrase`: the newest DOCUMENTS_FILE_SEARCH_WINDOW of them
-     * the reader may read (archived ones in the archive view only), each name opened on its own.
+     * the reader may read (archived ones in the archive view only), each name opened on its own. `cut`: the reader
+     * has older sealed files whose names were not opened, so a search that finds nothing has not looked everywhere.
      */
-    async function sealedTitleMatches(userId: string, phrase: string, { archived = false }: { archived?: boolean } = {}): Promise<string[]> {
+    async function sealedTitleMatches(userId: string, phrase: string, { archived = false }: { archived?: boolean } = {}): Promise<{ ids: string[]; cut: boolean }> {
         const wanted = phrase.trim().toLowerCase();
-        if (!wanted) return [];
+        if (!wanted) return { ids: [], cut: false };
         const { searchWindow } = libraryFileLimits();
-        const limit = searchWindow > 0 ? `LIMIT ${Math.floor(searchWindow)}` : '';
+        const window = searchWindow > 0 ? Math.floor(searchWindow) : 0;
+        // One more than the window: when it comes back, older names were left unopened.
+        const limit = window > 0 ? `LIMIT ${window + 1}` : '';
         // $1 is not used by the read rule; typed so the statement keeps the rule's parameter numbers.
         const rows = await deps.rawGetAll(`SELECT f.id, f.document_id, f.title FROM studio_document_files f JOIN studio_documents d ON d.id = f.document_id
             WHERE $1::text IS NULL AND ${deps.accessSql('d')} AND d.archived = $3 AND d.doc_type = 'file' AND left(f.title, 1) = '{'
             ORDER BY d.updated_at DESC ${limit}`, [null, userId, archived]);
+        const cut = window > 0 && rows.length > window;
         const ids: string[] = [];
-        for (const row of rows) {
+        for (const row of cut ? rows.slice(0, window) : rows) {
             const title = await openTitle(row);
             if (title && title.toLowerCase().includes(wanted)) ids.push(String(row.document_id));
         }
-        return ids;
+        return { ids, cut };
     }
 
     /** Mark the owner's document as made beside a file (FILES_DDL `copy_of`); `hidden` keeps it out of the list. */

@@ -10,15 +10,17 @@
  * naive handler drops the highlight halfway across its own box.
  *
  * The file input is cleared after every selection, so picking the SAME file
- * twice in a row still fires `change` the second time. Files another page
- * handed to the chat (useParkedComposerFiles) come in here too.
+ * twice in a row still fires `change` the second time.
+ *
+ * Files another page handed to a new chat ("Ask Bee" with a filled-in
+ * template, ../composerHandoff.ts) come in the same way, where `handoff` is set.
  */
 import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 'react';
 
 import useTranslation from '@/hooks/useTranslation';
 import { toast } from '@/components/shared/Toast';
 import { buildAttachments, encodedSize, MAX_ATTACHMENT_MB, MAX_TURN_ATTACHMENT_MB } from './attachmentFiles';
-import useParkedComposerFiles from './useParkedComposerFiles';
+import { useComposerHandoff } from '../composerHandoff';
 
 export type ComposerAttachment = {
     name: string;
@@ -37,15 +39,13 @@ interface UseFileIntakeArgs {
     dropZoneRef: RefObject<HTMLElement | null>;
     /** This chat takes no files (incognito): every path in is refused here, the drop still consumed. */
     refuse?: boolean;
-    /** The main chat's composer: it also takes the files another page handed to the next chat. */
-    handedFiles?: boolean;
+    /** This composer takes files handed to a new chat (a direct chat), with the line typed for them. */
+    handoff?: { setInput: (text: string) => void } | null;
 }
 
-export default function useFileIntake({ attachments = [], setAttachments, setIsDragOver, fileInputRef, dropZoneRef, refuse = false, handedFiles = false }: UseFileIntakeArgs) {
+export default function useFileIntake({ attachments = [], setAttachments, setIsDragOver, fileInputRef, dropZoneRef, refuse = false, handoff = null }: UseFileIntakeArgs) {
     const { t } = useTranslation();
     const alreadyUsed = attachments.reduce((sum, a) => sum + encodedSize(a), 0);
-    // Files another page handed to this chat (Documents' upload): attached, and the first one shown on the right.
-    useParkedComposerFiles({ enabled: handedFiles && !refuse, setAttachments, focus: () => dropZoneRef.current?.querySelector('textarea')?.focus() });
     // Process files (shared between file input, drop, and paste)
     const processFiles = useCallback(async (files: File[]) => {
         if (refuse || files.length === 0) return;
@@ -61,6 +61,7 @@ export default function useFileIntake({ attachments = [], setAttachments, setIsD
             setAttachments((prev: ComposerAttachment[]) => [...prev, ...newAttachments]);
         }
     }, [setAttachments, t, refuse, alreadyUsed]);
+    useComposerHandoff(!!handoff && !refuse, (files, text) => { void processFiles(files); if (text) handoff?.setInput(text); });
 
     const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const files = Array.from(e.target.files || []);

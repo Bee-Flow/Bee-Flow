@@ -400,7 +400,8 @@ async function listDocumentsPage(context, options = {}) {
     const shared = { query: '', folder: /** @type {string | null} */ (null), folderSet: folderId !== undefined, category: '', visibility, archived, place: /** @type {string | undefined} */ (undefined) };
     const search = librarySearch(query, options.onlyFillable === true, bind);
     // Files only for a reader that asks for them (`includeFiles`); a sealed file's name is matched by opening it.
-    const sealedIds = options.includeFiles === true && search.phrase ? await libraryFiles.sealedTitleMatches(a.userId, String(query).slice(0, 200), { archived }) : [];
+    const sealed = options.includeFiles === true && search.phrase ? await libraryFiles.sealedTitleMatches(a.userId, String(query).slice(0, 200), { archived }) : { ids: [], cut: false };
+    const sealedIds = sealed.ids;
     if (sealedIds.length) search.clauses[0] = `(${search.clauses[0]} OR d.id = ANY(${bind(sealedIds)}::text[]))`;
     where.push(...search.clauses, options.includeFiles === true ? 'd.hidden_from_list = false' : `d.hidden_from_list = false AND d.doc_type <> '${FILE_DOC_TYPE}'`);
     if (options.family) where.push(require('./document/libraryFileList.mts').familyClause(options.family, bind));
@@ -453,7 +454,8 @@ async function listDocumentsPage(context, options = {}) {
     // `managed`: a template a Solution stage manages, whose archive the server refuses (document/libraryManaged.mts).
     /** @type {Array<NonNullable<ReturnType<typeof mapListRow>>>} */
     const listed = await libraryFiles.decorateList(rows.map(mapListRow));
-    return { documents: await require('./document/libraryManaged.mts').withManagedFlag(getAll, listed), total };
+    // `searchCut`: the search could not open every sealed file name (DOCUMENTS_FILE_SEARCH_WINDOW).
+    return { documents: await require('./document/libraryManaged.mts').withManagedFlag(getAll, listed), total, searchCut: sealed.cut };
 }
 async function listDocuments(context, options = {}) {
     return (await listDocumentsPage(context, options)).documents;

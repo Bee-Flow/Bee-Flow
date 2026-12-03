@@ -1,37 +1,38 @@
-// What another page hands to the chat it opens: files for the new chat's composer (Documents' "Upload a file", or
-// "Ask Bee" about a file that has no chat of its own), or a file of an existing chat to show on the right ("Ask Bee"
-// about a file from that chat). They are parked here just before the app goes to the chat, and the chat takes them
-// once: the composer when it mounts, the file panel when that chat is on screen. Nothing is stored: a reload
-// forgets them.
+// Files handed to the composer of a new regular chat from another page ("Ask Bee" on a filled-in template): kept
+// here until the composer of the new chat takes them, then attached as if the person had picked them, so they are
+// uploaded with the first message and stay files of that conversation (office_edit works on them).
+import { useEffect, useEffectEvent } from 'react';
+import { openNewDirectChat } from '@/AgentHub/hubUrl';
 
-let parkedFiles: File[] | null = null;
+interface Handoff { files: File[]; text: string }
 
-/** Hand these files to the composer of the chat that opens next. */
-export function parkComposerFiles(files: readonly File[]): void {
-    parkedFiles = files.length ? [...files] : null;
+let pending: Handoff | null = null;
+const HANDOFF_EVENT = 'beeflow:composer-handoff';
+
+/** Open a new regular chat with these files in its composer (and, optionally, a first line typed). */
+export function askBeeWithFiles(files: File[], text = ''): void {
+    pending = { files, text };
+    openNewDirectChat();
+    window.dispatchEvent(new Event(HANDOFF_EVENT));
 }
 
-/** The files handed over, once; null when there are none. */
-export function takeComposerFiles(): File[] | null {
-    const files = parkedFiles;
-    parkedFiles = null;
-    return files;
+/** What is waiting for the composer, taken once. */
+export function takeComposerHandoff(): Handoff | null {
+    const taken = pending;
+    pending = null;
+    return taken;
 }
 
-/** A file to show on the right once the chat it belongs to is on screen. */
-export interface ParkedFileOpen { conversationId: string; name: string; version: number | null }
-
-let parkedOpen: ParkedFileOpen | null = null;
-
-/** Show this file (at this version) beside its chat once that chat opens. */
-export function parkFileOpen(open: ParkedFileOpen): void {
-    parkedOpen = open;
-}
-
-/** The file to show beside this chat, once; null when none was handed over for it. */
-export function takeFileOpen(conversationId: string | null): ParkedFileOpen | null {
-    if (!parkedOpen || !conversationId || parkedOpen.conversationId !== conversationId) return null;
-    const open = parkedOpen;
-    parkedOpen = null;
-    return open;
+/** The composer takes what was handed to it, on mount and whenever more arrives, while `enabled`. */
+export function useComposerHandoff(enabled: boolean, accept: (files: File[], text: string) => void): void {
+    const claim = useEffectEvent(() => {
+        const handed = enabled ? takeComposerHandoff() : null;
+        if (handed) accept(handed.files, handed.text);
+    });
+    useEffect(() => {
+        claim();
+        const onHandoff = () => claim();
+        window.addEventListener(HANDOFF_EVENT, onHandoff);
+        return () => window.removeEventListener(HANDOFF_EVENT, onHandoff);
+    }, [enabled]);
 }

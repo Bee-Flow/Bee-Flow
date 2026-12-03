@@ -395,10 +395,11 @@ router.get('/', requireAuth, validate({ query: ListQuery }), async (req, res) =>
         // A notebook is a document type, listed for whoever may open notebooks.
         const notebooks = await notebookLibraryRouter.notebooksVisible(req);
         const spreadsheets = await sheetRouter.sheetsVisible(req);
-        const { documents, total } = await documentStore.listDocumentsPage(req.session.user.id, { ...filters, archived: archived === '1', limit, offset, includeNotebooks: notebooks && withNotebooks !== '0', includeFiles: withFiles === '1' });
+        const { documents, total, searchCut } = await documentStore.listDocumentsPage(req.session.user.id, { ...filters, archived: archived === '1', limit, offset, includeNotebooks: notebooks && withNotebooks !== '0', includeFiles: withFiles === '1' });
         // Owner and last editor are shown by name; the reader's organisation only.
         const people = await describePeople(documents.flatMap(d => [d.userId, d.updatedBy]), await readerOrgId(req.session));
-        res.json({ documents, total, people, notebooks, spreadsheets, categories: await documentStore.listCategories(req.session.user.id, { archived: archived === '1', notebooks }) });
+        // searchCut: a name search could not open every sealed file name, so "nothing found" is not the whole answer.
+        res.json({ documents, total, people, notebooks, spreadsheets, ...(searchCut ? { searchCut: true } : {}), categories: await documentStore.listCategories(req.session.user.id, { archived: archived === '1', notebooks }) });
     } catch (err) {
         sendStoreError(res, err, 'Failed to list documents');
     }
