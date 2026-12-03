@@ -32,10 +32,11 @@ describe('templates by output', () => {
         expect(templateItems(SOURCES).map((i) => i.source)).toEqual(['library', 'library', 'word', 'builtin', 'builtin']);
     });
 
-    it('a search finds a template by its name or what it is for, and an output chip keeps one group', () => {
+    it('a search finds a template by its name (a Word one also by its file name), and an output chip keeps one group', () => {
         const items = templateItems(SOURCES);
-        expect(groupTemplates(items, { query: 'standard' }).pdf.map((i) => i.id)).toEqual(['quote']);
-        expect(groupTemplates(items, { query: 'ENGAGEMENT' }).word).toHaveLength(1);
+        expect(groupTemplates(items, { query: 'quote' }).pdf.map((i) => i.id)).toEqual(['quote']);
+        expect(groupTemplates(items, { query: 'standard' }).pdf).toEqual([]);
+        expect(groupTemplates(items, { query: 'ENGAGEMENT.DOCX' }).word).toHaveLength(1);
         const word = groupTemplates(items, { output: 'word' });
         expect([word.pdf.length, word.word.length, word.pptx.length]).toEqual([0, 1, 0]);
     });

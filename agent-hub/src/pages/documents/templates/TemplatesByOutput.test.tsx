@@ -77,7 +77,7 @@ describe('the Templates tab by output', () => {
         renderTab();
         const pdf = await group('Makes a PDF');
         await within(pdf).findByTestId('template-row-builtin:invoice');
-        expect(within(pdf).getByTestId('template-row-quote')).toHaveTextContent('For new clients');
+        expect(within(pdf).getByTestId('template-row-quote')).toHaveTextContent('Quote');
         expect(within(pdf).getByTestId('template-row-builtin:invoice')).toHaveTextContent('3 fields');
         const word = await group('Makes a Word file');
         expect(await within(word).findByTestId('template-row-word:w1')).toHaveTextContent('Engagement letter');
@@ -190,17 +190,25 @@ describe('the Templates tab by output', () => {
         expect(document.activeElement).not.toBe(first);
     });
 
-    it('a long list gets a search field and output chips', async () => {
+    it('a long list gets a chip per output; the page\'s filter text narrows every group', async () => {
         const many = Array.from({ length: 8 }, (_, i) => ({ id: `t${i}`, name: `Letter ${i}`, userId: 'me', docType: 'letter', kind: 'template' }));
         renderTab(listProps({ rows: [...many, ROWS[1]] }));
         const u = userEvent.setup();
-        await u.type(await screen.findByTestId('templates-search'), 'Letter 3');
-        await waitFor(() => expect(screen.queryByTestId('template-row-t1')).toBeNull());
-        expect(screen.getByTestId('template-row-t3')).toBeInTheDocument();
-        await u.clear(screen.getByTestId('templates-search'));
+        await screen.findByTestId('template-row-word:w1');
         await u.click(within(screen.getByRole('group', { name: 'Show templates that make' })).getByRole('button', { name: 'Makes a PowerPoint' }));
         expect(screen.queryByRole('region', { name: 'Makes a PDF' })).toBeNull();
         expect(screen.getByTestId('template-row-deck')).toBeInTheDocument();
+    });
+
+    it('the page\'s filter text narrows the Word templates and the built-ins too', async () => {
+        render(withQueryClient(
+            <SessionProvider user={{ id: 'me', featureFlags: {} } as unknown as AuthedUser}>
+                <TemplatesByOutput part="template" list={listProps({ rows: [], filtered: true })} locale="en" busy={false} onUseStarter={vi.fn()} builtInQuery="engage" />
+            </SessionProvider>,
+        ));
+        expect(await screen.findByTestId('template-row-word:w1')).toBeInTheDocument();
+        expect(screen.queryByTestId('template-row-builtin:invoice')).toBeNull();
+        expect(screen.queryByRole('region', { name: 'Makes a PowerPoint' })).toBeNull();
     });
 
     it('rows wrap the name on a phone and are tall enough to touch', async () => {

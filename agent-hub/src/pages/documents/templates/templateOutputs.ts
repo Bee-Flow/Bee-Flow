@@ -41,11 +41,12 @@ export function templateItems({ rows, starters, word }: TemplateSources): Templa
     ];
 }
 
-/** The text an item is found by: its name and what it is for. */
+/**
+ * The text an item is found by: its name, and for a Word template its file name. A designed template's description
+ * is the brief Bee writes it from, not words a person searches for.
+ */
 function searchTextOf(item: TemplateItem): Array<string | undefined> {
-    if (item.source === 'library') return [item.name, item.row.description];
-    if (item.source === 'word') return [item.name, item.template.description, item.template.fileName];
-    return [item.name, item.starter.description];
+    return item.source === 'word' ? [item.name, item.template.fileName] : [item.name];
 }
 
 export type TemplateGroups = Record<TemplateOutput, TemplateItem[]>;
@@ -69,7 +70,7 @@ export function shownOutputs(groups: TemplateGroups, { canAdd, narrowed }: { can
     return OUTPUTS.filter((o) => groups[o].length > 0 || (!narrowed && canAdd[o]));
 }
 
-/** From this many templates on, the tab offers a search field and the output chips. */
+/** From this many templates on, the tab offers a chip per output. */
 export const LONG_LIST = 7;
 
 /** How many fields a template asks for: a designed or built-in one from its contract, a Word one from its tags. */

@@ -1,6 +1,5 @@
 // The templates of the tab in their groups: the library rows the page listed, the built-in ones and the person's Word
-// templates, narrowed by the page's filter field (or, on a long list, the tab's own search and output chip), and
-// which groups show.
+// templates, narrowed by the page's filter field (and, on a long list, an output chip), and which groups show.
 
 import { useState } from 'react';
 import { useOptionalSession } from '@/authedApp/SessionContext';
@@ -30,20 +29,18 @@ export function useTemplateGroups({ list, locale, builtInQuery }: { list: Librar
     const outside = builtInQuery === null;
     const starters = useStarters(locale, !outside);
     const word = useWordTemplates(wordOn && !outside);
-    const [query, setQuery] = useState('');
     const [output, setOutput] = useState<TemplateOutput | null>(null);
     const { items, loading } = sourcesOf(list, starters, word, { outside, wordOn });
     const long = items.length >= LONG_LIST;
-    const own = long ? query.trim() : '';
     const chosen = long ? output : null;
-    const groups = groupTemplates(items, { query: own || (builtInQuery ?? ''), output: chosen });
+    const searched = (builtInQuery ?? '').trim();
+    const groups = groupTemplates(items, { query: searched, output: chosen });
     const canAdd: Record<TemplateOutput, boolean> = { pdf: true, word: wordOn, pptx: true };
-    const narrowed = !!own || !!chosen || list.filtered;
+    const narrowed = !!searched || !!chosen || list.filtered;
     return {
         items, groups, long, narrowed, loading, canAdd, word,
         shown: shownOutputs(groups, { canAdd, narrowed }),
-        query, setQuery, output, setOutput,
-        searched: own || builtInQuery || '',
-        clear: () => { setQuery(''); setOutput(null); },
+        output, setOutput, searched,
+        clear: () => setOutput(null),
     };
 }

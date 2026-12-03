@@ -37,19 +37,22 @@ function TemplateRow({ item, purpose, meta, query, busy = false, onUse, menu, se
     const { t } = useTranslation();
     return (
         <li data-testid={`template-row-${item.id}`} data-output={item.output}
-            className="group/row flex min-h-[60px] items-center gap-3 rounded-[var(--ui-radius-md)] px-2 py-2 hover:bg-[var(--ui-bg-subtle)] pointer-coarse:min-h-16">
+            className="group/row relative flex min-h-[60px] items-center gap-3 rounded-[var(--ui-radius-md)] px-2 py-2 hover:bg-[var(--ui-bg-subtle)] pointer-coarse:min-h-16">
             {select && (
-                // The box shows on hover and on focus, and stays while anything is selected.
-                <Checkbox checked={select.checked} aria-label={select.label} onChange={(e) => select.onChange(e.target.checked)}
-                    className={select.any ? undefined : 'opacity-0 focus-within:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100'} />
+                // Beside the row on a wide screen, so the rows stay in line; the box shows on hover and on focus, and
+                // stays while anything is selected.
+                <span className={cx('absolute left-0 top-1/2 -translate-x-[calc(100%+4px)] -translate-y-1/2 max-sm:static max-sm:translate-x-0 max-sm:translate-y-0',
+                    !select.any && 'opacity-0 focus-within:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100 max-sm:hidden')}>
+                    <Checkbox checked={select.checked} aria-label={select.label} onChange={(e) => select.onChange(e.target.checked)} />
+                </span>
             )}
             <FileKindMark kind={GLYPH[item.output]} />
             <div className="min-w-0 flex-1">
                 <p className={cx('m-0 truncate font-medium text-[var(--ui-text)] max-sm:line-clamp-2 max-sm:whitespace-normal', TEXT_MD)} title={item.name}>
                     <NameMatch name={item.name} query={query} />
                 </p>
-                {purpose && <p className={cx('m-0 truncate text-[var(--ui-text-muted)]', TEXT_SM)} title={purpose}>{purpose}</p>}
-                {meta && <p className={cx('m-0 truncate text-[var(--ui-text-muted)]', TEXT_XS)}>{meta}</p>}
+                {purpose && <p className={cx('m-0 truncate text-[var(--ui-text-muted)] max-sm:whitespace-normal', TEXT_SM)} title={purpose}>{purpose}</p>}
+                {meta && <p className={cx('m-0 truncate text-[var(--ui-text-muted)] max-sm:whitespace-normal', TEXT_XS)}>{meta}</p>}
             </div>
             <Button size="sm" onClick={onUse} disabled={busy} aria-label={t('documents_templates.use_label', 'Use {name}', { name: item.name })} data-testid={`template-use-${item.id}`} {...rowTarget}>
                 {t('documents_templates.use', 'Use')}
@@ -88,7 +91,7 @@ export function LibraryTemplateRow({ item, row, list, query, busy, onUse }: {
         : { id: 'view', label: t('documents_templates.view', 'View'), icon: SquareArrowOutUpRight, onSelect: () => list.onOpen(row) };
     return (
         <TemplateRow item={item} query={query} busy={busy} onUse={onUse} menu={[edit, ...actions]} select={select}
-            purpose={row.description?.trim() || typeLabel(row.docType)}
+            purpose={typeLabel(row.docType)}
             meta={join(parts.home, parts.owner, parts.when && t('documents_templates.changed', 'changed {when}', { when: parts.when }))} />
     );
 }
@@ -113,13 +116,14 @@ export function WordTemplateRow({ item, template, query, onUse, onEdit, onDownlo
     );
 }
 
-/** A built-in template: the same for everyone; "Use" makes the person's own copy. */
+/** A built-in template: the same for everyone; "Use" makes the person's own document from it. */
 export function BuiltinTemplateRow({ item, starter, query, busy, onUse }: { item: TemplateItem; starter: Starter; query: string; busy?: boolean; onUse: () => void }) {
     const { t } = useTranslation();
     const fields = useFieldsText();
+    const typeLabel = useDocTypeLabel();
     return (
         <TemplateRow item={item} query={query} busy={busy} onUse={onUse} menu={[]}
-            purpose={starter.description?.trim() || t('documents_templates.purpose.builtin', 'To start from. Make a copy to adapt it.')}
+            purpose={typeLabel(starter.docType) === item.name ? '' : typeLabel(starter.docType)}
             meta={join(t('documents_templates.who.standard', 'Standard in Bee Flow'), fields(fieldCountOf(item)))} />
     );
 }
