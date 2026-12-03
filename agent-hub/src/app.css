@@ -160,11 +160,10 @@
    the wallpaper colours pass through but the form still has clear bounds. */
 .chat-composer {
     background: var(--bg-card);
-    /* The one object on the page: a hairline and a soft shadow. The line and its darker focus colour are the
-       COMPOSER_FRAME classes (components/shared/ComposerBox.tsx): a colour set here, outside the utilities layer,
-       would override them. */
+    /* The one object on the page: a hairline and a soft shadow, the same with and without the focus. The line is
+       the COMPOSER_FRAME classes (components/shared/ComposerBox.tsx): a colour set here, outside the utilities
+       layer, would override them. */
     box-shadow: 0 1px 2px rgba(27, 26, 23, 0.04), 0 8px 24px rgba(27, 26, 23, 0.07);
-    transition: border-color var(--ui-motion-fast, 120ms) ease;
 }
 /* The file panel lying over a narrow chat (ResizableSidePanel's layer): until the message box is used (focused, or
    something typed in it) it is one line, without its toolbar and the keyboard hint, so the file gets the room. */

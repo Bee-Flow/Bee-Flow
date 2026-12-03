@@ -41,12 +41,10 @@ export interface ComposerShellProps {
 
 /**
  * The line around every composer box (the chat's home and conversation, the narrow layout under the file panel, the
- * project and Cowork boxes): a 1px hairline in the theme's border colour that turns to the subtle text colour while
- * anything in the box has the focus. No ring, no offset: the darker line is the focus mark. The subtle text colour
- * keeps 3:1 or more against both the resting line and the box's fill in Light, Dark and the colour themes; the
- * kit's strong border colour (what the search field turns to) stays under 2:1 against the hairline.
+ * project and Cowork boxes): a 1px hairline in the theme's border colour, the same with and without the focus. The
+ * caret in the message field shows where typing goes.
  */
-export const COMPOSER_FRAME = 'border border-[var(--ui-border)] focus-within:border-[var(--ui-text-subtle)]';
+export const COMPOSER_FRAME = 'border border-[var(--ui-border)]';
 
 export function ComposerShell({ compact = false, squareTop = false, isDragOver = false, label, testId = 'composer-box', className = '', children, ...rest }: ComposerShellProps) {
     return (
@@ -62,8 +60,6 @@ interface ComposerBoxProps {
     isMobile?: boolean;
     activeThreadParent?: unknown;
     attachments: unknown[];
-    activeSkillIds: unknown[];
-    agentAttachedSkillIds: unknown[];
     isDragOver?: boolean;
     fileInputRef: React.Ref<HTMLInputElement>;
     handleFileSelect: React.ChangeEventHandler<HTMLInputElement>;
@@ -92,8 +88,6 @@ const ComposerBox = ({
     isMobile,
     activeThreadParent,
     attachments,
-    activeSkillIds,
-    agentAttachedSkillIds,
     isDragOver,
     fileInputRef,
     handleFileSelect,
@@ -116,7 +110,7 @@ const ComposerBox = ({
     return (
         <ComposerShell
             compact={compact}
-            squareTop={!!(activeThreadParent || attachments.length > 0 || activeSkillIds.length > 0 || agentAttachedSkillIds.length > 0)}
+            squareTop={!!(activeThreadParent || attachments.length > 0)}
             isDragOver={isDragOver}
             label={label || t('chat.composer.form_label', 'Chat message input')}
             testId="chat-input-form" data-cowork-mode="chat" data-tour="chat-composer">
