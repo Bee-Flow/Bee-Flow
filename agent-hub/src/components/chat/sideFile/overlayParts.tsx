@@ -28,6 +28,12 @@ export function Outline({ box, kind, refName }: { box: Box; kind: OutlineKind; r
     );
 }
 
+/**
+ * The keyboard focus on a slide or page: a two-tone ring drawn inside it (an outer ring is cut off by the scrolling box
+ * when the page sits at its top), and room above it when focusing scrolls it in.
+ */
+export const PAGE_FOCUS_RING = 'outline-none scroll-m-6 focus-visible:shadow-[inset_0_0_0_3px_#1d4ed8,inset_0_0_0_5px_#ffffff]';
+
 /** "Ask about this": its own solid colours, readable on any page behind it. */
 export const ASK_BUTTON_CLASS = 'pointer-events-auto absolute z-10 inline-flex w-max select-none items-center gap-1 whitespace-nowrap rounded-full border border-[#111827]/25 bg-[#ffffff] px-2.5 py-1 text-xs font-medium text-[#111827] shadow-[0_2px_8px_rgba(0,0,0,0.35)] hover:bg-[#f3f4f6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8]';
 

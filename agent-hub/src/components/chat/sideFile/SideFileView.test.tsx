@@ -144,6 +144,22 @@ describe('SideFileView', () => {
         expect(screen.queryByTestId('file-panel-hint')).toBeNull();
     });
 
+    it('an older version: Tab goes from the version arrows to Restore, then Download; the pages say pointing is in the newest', async () => {
+        const user = userEvent.setup();
+        render(<SideFileView {...props({ shown: 1, isLatest: false, selectable: false })} />);
+        screen.getByRole('button', { name: 'Next version' }).focus();
+        await user.tab();
+        expect(screen.getByRole('button', { name: 'Restore this version' })).toHaveFocus();
+        await user.tab();
+        expect(screen.getByTestId('file-panel-download')).toHaveFocus();
+        expect(screen.getByTestId('file-pages')).toHaveAccessibleName('You are looking at an older version: you can point at things in the newest one.');
+    });
+
+    it('the newest version: its pages are named as the file’s pages', async () => {
+        render(<SideFileView {...props()} />);
+        await waitFor(() => expect(screen.getByTestId('file-pages')).toHaveAccessibleName('Pages of Deck.pptx'));
+    });
+
     it('outlines what the last change touched', async () => {
         render(<SideFileView {...props({ flash: ['s2/2'] })} />);
         await waitFor(() => expect(document.querySelector('[data-outline="flash"][data-ref="s2/2"]')).toBeTruthy());

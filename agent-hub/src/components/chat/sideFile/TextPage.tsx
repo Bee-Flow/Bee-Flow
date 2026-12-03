@@ -9,7 +9,7 @@ import ViewerPage from '@/components/shared/pdf/ViewerPage';
 import type { PdfDocHandle } from '@/components/shared/pdf/pdfTypes';
 import type { Box, WordParagraph } from '@/api/queries/filePreviews';
 import { rectBetween, type SelectedItem } from './fileSelection';
-import { AskButton, Outline, boxStyle } from './overlayParts';
+import { AskButton, Outline, PAGE_FOCUS_RING, boxStyle } from './overlayParts';
 import { addTextItem, areaItem, lineNear, quoteOfLine, quoteOfSelection } from './textSelection';
 import WordFlashOutlines from './WordFlashOutlines';
 
@@ -107,7 +107,7 @@ export default function TextPage(p: TextPageProps) {
         : t('chat_file_viewer.text_label', 'Page {page}. Select text to ask about it or have it changed.', { page: p.pageNumber });
     return (
         <div
-            className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8] focus-visible:ring-offset-2"
+            className={`rounded-sm ${PAGE_FOCUS_RING}`}
             onPointerDown={down}
             onPointerMove={move}
             onPointerUp={up}

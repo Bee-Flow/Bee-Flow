@@ -184,7 +184,12 @@ function useSelectionKeys(selected: readonly SelectedItem[], onSelect: (items: S
 
 /** The pages of the file, or what stands in for them while there are none. */
 function PanelPages(p: SideFileViewProps) {
+    const { t } = useTranslation();
     const { preview, mode = 'objects', fullScreen = false } = p;
+    // What the pages are called as a Tab stop; on an older version it says where pointing works.
+    const label = p.isLatest
+        ? t('chat_file_panel.pages_label', 'Pages of {name}', { name: p.name })
+        : t('chat_file_panel.pages_older', 'You are looking at an older version: you can point at things in the newest one.');
     if (preview.status === 'loading') return <Preparing shownKey={p.shownKey} />;
     if (preview.status === 'unavailable') return <NoPreview downloadUrl={p.downloadUrl} name={p.name} />;
     if (preview.status === 'unsent') return <Unsent />;
@@ -192,7 +197,7 @@ function PanelPages(p: SideFileViewProps) {
     return (
         <FilePages blob={preview.blob} openPdf={p.openPdf} mode={mode} map={p.map} selectable={p.selectable} selected={p.selected} flash={p.flash}
             flashParagraphs={p.flashParagraphs} onSelect={p.onSelect} onAsk={() => p.onAsk()} floatingAsk={!fullScreen} failedView={<Failed onRetry={p.onRetry} />}
-            scroll={p.scroll} onPageCount={p.onPageCount} />
+            scroll={p.scroll} onPageCount={p.onPageCount} label={label} />
     );
 }
 
@@ -214,9 +219,11 @@ export default function SideFileView(p: SideFileViewProps) {
             <span id={`${ids}-keys`} className="sr-only">
                 {t('chat_file_panel.shortcut_hint', '{keys} moves between the chat and the file.', { keys: PANEL_SHORTCUT_LABEL })}
             </span>
-            {!p.isLatest && p.shown !== null && <OlderBanner version={p.shown} steps={p.steps} onRestore={p.onRestore} restoring={p.restoring} failed={p.restoreFailed} />}
             <FileVersionBar name={p.name} versions={p.versions} shown={p.shown} onStep={p.onStep} downloadUrl={p.downloadUrl} onClose={p.onClose}
-                stepping={preview.status !== 'unavailable' || !p.isLatest} steps={p.steps} onBack={p.onBack} headingRef={headingRef} headingId={`${ids}-name`} />
+                stepping={preview.status !== 'unavailable' || !p.isLatest} steps={p.steps} onBack={p.onBack} headingRef={headingRef} headingId={`${ids}-name`}
+                banner={!p.isLatest && p.shown !== null
+                    ? <OlderBanner version={p.shown} steps={p.steps} onRestore={p.onRestore} restoring={p.restoring} failed={p.restoreFailed} />
+                    : null} />
             {p.grid ?? <PanelPages {...p} onSelect={select} />}
             {fullScreen && selected.length > 0 && (
                 <div className="shrink-0 border-t border-[var(--border-subtle)] p-3">
