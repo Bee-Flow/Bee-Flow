@@ -17,7 +17,7 @@ const nodeRequire = createRequire(import.meta.url);
 const { HttpError } = nodeRequire('../../core/http/errors.js') as typeof import('../../shared/httpErrors.js');
 
 type Row = Record<string, unknown>;
-type FileView = { document: Row & { id: string; file?: { format?: string; family?: string | null } }; versions: Array<Row & { version: number }>; canEdit: boolean };
+type FileView = { document: Row & { id: string; file?: { format?: string } }; versions: Array<Row & { version: number }>; canEdit: boolean };
 export interface UploadedFile { buffer: Buffer; mimetype: string; originalname: string }
 
 export interface LibraryActDeps {
@@ -70,7 +70,7 @@ const readOnly = (): Error => new HttpError(403, 'file_read_only', 'You can read
 function versionFormatOf(view: FileView, file: UploadedFile): string {
     const format = libraryFormatOf('', file.mimetype) ?? libraryFormatOf(file.originalname);
     if (!format) throw new HttpError(415, 'file_type_unsupported', 'Documents keeps Word, Excel, PowerPoint and PDF files and pictures.');
-    const family = view.document.file?.family ?? familyOfFormat(String(view.document.file?.format ?? ''));
+    const family = familyOfFormat(String(view.document.file?.format ?? ''));
     if (family && familyOfFormat(format) !== family) {
         throw new HttpError(415, 'file_kind_differs', `This file is ${FAMILY_WORDS[family]}: a new version of it must be one too.`);
     }
