@@ -19,7 +19,6 @@
     "chat_file_viewer.no_preview": "Hier is geen voorbeeld van dit bestand. Je kunt de AI wel vragen het aan te passen.",
     "chat_file_viewer.failed": "Het voorbeeld kon niet worden gemaakt.",
     "chat_file_viewer.try_again": "Opnieuw proberen",
-    "chat_file_viewer.page_of": "{page} / {count}",
     "chat_file_viewer.chip_slide": "Dia {slide}",
     "chat_file_viewer.chip_object": "Dia {slide} · {what}",
     "chat_file_viewer.chip_many_one_slide": "{count} onderdelen op dia {slide}",
@@ -35,7 +34,6 @@
     "chat_file_viewer.role_background": "Achtergrondafbeelding",
     "chat_file_viewer.role_table": "Tabel",
     "chat_file_viewer.role_chart": "Grafiek",
-    "chat_file_viewer.role_media": "Video",
     "chat_file_viewer.role_graphic": "Afbeelding",
     "chat_file_viewer.role_object": "Onderdeel",
     "chat_file_viewer.chip_page_quote": "Pagina {page} · “{text}”",
@@ -53,5 +51,5 @@
     "chat_file_viewer.column_header": "Kolom {column}",
     "chat_file_viewer.row_header": "Rij {row}"
   },
-  "sameAsEnglish": ["chat_file_viewer.chip_cells", "chat_file_viewer.chip_quote"]
+  "sameAsEnglish": ["chat_file_viewer.chip_cells", "chat_file_viewer.chip_quote", "chat_file_viewer.page_of", "chat_file_viewer.role_media"]
 }
