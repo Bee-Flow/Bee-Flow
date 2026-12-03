@@ -256,3 +256,11 @@ test('page defaults: a totals row prints once, a signature block stays whole and
     assert.match(BASE_CSS, /:has\(\+ :is\([^)]*\.sign[^)]*\)\) \{ break-after: avoid;/);
     assert.match(BASE_CSS, /thead \{ display: table-header-group; \}/, 'the header row still repeats');
 });
+
+test('page defaults: doc-meta is a compact label and value list that stays together, as a list or as a table', () => {
+    const { BASE_CSS } = require('./documentCompose');
+    assert.match(BASE_CSS, /dl\.doc-meta \{ display: grid; grid-template-columns: max-content max-content;[^}]*width: fit-content;[^}]*break-inside: avoid;/);
+    assert.match(BASE_CSS, /table\.doc-meta \{ width: auto;[^}]*break-inside: avoid;/, 'a table beats the 100% table default');
+    assert.match(BASE_CSS, /table\.doc-meta th \{[^}]*white-space: nowrap;/);
+    assert.match(BASE_CSS, /doc-header-rest/, 'the header classes are explained next to the footer ones');
+});
