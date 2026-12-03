@@ -13,17 +13,13 @@
  * original, pixel by pixel; one that differs is not used. Vector and other formats are never
  * touched. Malformed input is skipped, never repaired.
  */
-import { createRequire } from 'node:module';
 import { parseExif, readImageFacts } from '../../media/exifFacts.mts';
-
-const nodeRequire = createRequire(import.meta.url);
+import { loadSharp, type Sharp } from '../sharpPipeline.mts';
 
 export type StripResult =
     | { status: 'stripped'; bytes: Buffer; removed: string[] }
     | { status: 'clean' }
     | { status: 'skipped'; reason: string };
-
-type Sharp = typeof import('sharp').default;
 
 /** Pictures above this many pixels are not decoded for the comparison, so they are left as they are. */
 const MAX_COMPARE_PIXELS = 40_000_000;
@@ -159,7 +155,7 @@ async function decoded(sharp: Sharp, bytes: Buffer): Promise<{ data: Buffer; wid
 
 /** True when both files decode to the same pixels at the same size. */
 async function samePixels(before: Buffer, after: Buffer): Promise<boolean | 'too_large'> {
-    const sharp = nodeRequire('sharp') as Sharp;
+    const sharp = loadSharp();
     let size: number;
     try {
         const facts = await sharp(before, { limitInputPixels: false, failOn: 'none' }).metadata();
@@ -180,7 +176,7 @@ async function stripTiff(bytes: Buffer): Promise<Stripped | { skipped: string } 
     if (facts.hasXmp) present.push('XMP');
     if (facts.hasIptc) present.push('IPTC');
     if (!present.length) return { bytes, removed: [] };
-    const sharp = nodeRequire('sharp') as Sharp;
+    const sharp = loadSharp();
     let pipeline = sharp(bytes, { limitInputPixels: MAX_COMPARE_PIXELS }).keepIccProfile();
     if ((facts.orientation ?? 1) > 1) pipeline = pipeline.withExif({ IFD0: { Orientation: String(facts.orientation) } });
     try {

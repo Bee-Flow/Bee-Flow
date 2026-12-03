@@ -14,12 +14,10 @@
  * formats ("vector_format", "unsupported"), what looks like a signature ("signature"), pictures
  * smaller than minPx ("too_small"), and pictures that cannot be decoded ("unreadable").
  */
-import { createRequire } from 'node:module';
 import { classifyPixels, looksLikeSignature, nearSignatureLabel, type ImageLikely } from '../../media/imageKind.mts';
 import type { OoxmlPackage } from '../ooxml/package.mts';
+import { loadSharp, type Sharp } from '../sharpPipeline.mts';
 import type { Box } from './textBoxes.mts';
-
-const nodeRequire = createRequire(import.meta.url);
 
 const MEDIA_FOLDERS = ['word/media/', 'ppt/media/', 'xl/media/'];
 const RASTER = new Set(['png', 'jpg', 'jpeg', 'gif', 'bmp', 'tif', 'tiff', 'webp']);
@@ -65,8 +63,6 @@ function isNear(a: readonly number[] | undefined, b: readonly number[] | undefin
     const dx = Math.max(0.5 * bw, 0.05);
     return ax < bx + bw + dx && ax + aw > bx - dx && ay < by + bh + dy && ay + ah > by - dy;
 }
-
-type Sharp = typeof import('sharp').default;
 
 async function judge(sharp: Sharp, bytes: Buffer) {
     const { data, info } = await sharp(bytes, { limitInputPixels: MAX_DECODE_PIXELS })
@@ -121,7 +117,7 @@ async function takeOne(pkg: OoxmlPackage, part: string, placed: Placed | undefin
 export async function run(pkg: OoxmlPackage, args: unknown): Promise<{ result: { images: OfficePicture[]; skipped: OfficeSkipped[] } }> {
     const a = (args && typeof args === 'object' ? args : {}) as { minPx?: unknown };
     const minPx = Math.max(1, Math.floor(Number(a.minPx) || 32));
-    const sharp = nodeRequire('sharp') as Sharp;
+    const sharp = loadSharp();
     const placed = await placementsOfDeck(pkg);
     const images: OfficePicture[] = [];
     const skipped: OfficeSkipped[] = [];

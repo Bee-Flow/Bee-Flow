@@ -21,7 +21,8 @@ import { withPdf, type PdfPage } from './pdfPages.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 type PdfToImages = typeof import('../pdfToImages.js');
-type CanvasMod = typeof import('@napi-rs/canvas');
+/** The canvas module as ../pdfToImages.js loads it (this file names no package: the frontend typecheck follows server test imports without server dependencies). */
+type CanvasMod = NonNullable<ReturnType<PdfToImages['loadCanvas']>>;
 type Ctx = ReturnType<ReturnType<CanvasMod['createCanvas']>['getContext']>;
 
 /** The fill of a covered value, and the colour of its label. */

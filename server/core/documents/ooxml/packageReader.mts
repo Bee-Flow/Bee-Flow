@@ -33,7 +33,8 @@ export type ZipEntry = import('../zipGuard.js').ZipEntry & {
     dosPermissions: number | null;
     _data: { compression?: { magic: string } } | null;
 };
-export type ZipFile = import('jszip');
+/** The opened zip, as ../zipGuard.js returns it (this file names no package: the frontend typecheck follows server test imports without server dependencies). */
+export type ZipFile = Awaited<ReturnType<typeof zipGuard.openZipGuarded>>['zip'];
 export type Compression = 'STORE' | 'DEFLATE';
 export type ByteBudget = ReturnType<typeof zipGuard.createByteBudget>;
 
