@@ -18,8 +18,10 @@ const assert = require('node:assert');
 const GRAPH_BASE = 'https://graph.microsoft.com/v1.0';
 /** A drive content host of the allow-list (oneDriveFormat.DRIVE_CONTENT_HOSTS). */
 const CONTENT = 'https://example-my.sharepoint.com/download';
+/** An upload-session URL on a content host. */
+const UPLOAD = 'https://example-my.sharepoint.com/upload';
 const calls = { graph: [], fetch: [] };
-const world = { routes: [], notConnected: false, cTag: 'c1', eTag: 'e1', sessionId: 'sess-1', content: null };
+const world = { routes: [], notConnected: false, cTag: 'c1', eTag: 'e1', sessionId: 'sess-1', content: null, uploadAnswer: null };
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const empty = (status = 204) => new Response(null, { status });
@@ -69,7 +71,8 @@ test.beforeEach(() => {
         calls.fetch.push({ url: String(url), method: options.method || 'GET', headers: options.headers || {}, body: options.body, redirect: options.redirect, timeoutMs: options.timeoutMs });
         if (world.content && String(url).startsWith(CONTENT)) return world.content(String(url), options);
         if (String(url).startsWith(`${CONTENT}/`)) return new Response(Buffer.from('a;b\n1;2\n'), { status: 200 });
-        if (String(url).startsWith('https://upload.example/')) {
+        if (world.uploadAnswer && String(url).startsWith(UPLOAD)) return world.uploadAnswer(String(url), options);
+        if (String(url).startsWith(`${UPLOAD}/`)) {
             const range = /bytes (\d+)-(\d+)\/(\d+)/.exec(options.headers['Content-Range']);
             const last = Number(range[2]) + 1 === Number(range[3]);
             return last ? json(item('f1', { cTag: 'c-after-session' }), 201) : json({ nextExpectedRanges: [`${Number(range[2]) + 1}-`] }, 202);
@@ -257,7 +260,7 @@ test('upload > 4 MB: createUploadSession (If-Match honoured) then ranged PUTs to
     route('POST', '/drives/me-drive/items/f1/createUploadSession', (path, options) => {
         assert.equal(options.headers['If-Match'], 'e1');
         assert.deepEqual(JSON.parse(options.body), { item: { '@microsoft.graph.conflictBehavior': 'replace' } });
-        return json({ uploadUrl: 'https://upload.example/session' });
+        return json({ uploadUrl: `${UPLOAD}/session` });
     });
     const big = Buffer.alloc(oneDrive.SIMPLE_UPLOAD_MAX + 1, 1);
     const r = await api().upload({ fileId: 'f1' }, big, { ifMatch: { eTag: 'e1', cTag: 'c1' } });
@@ -269,6 +272,34 @@ test('upload > 4 MB: createUploadSession (If-Match honoured) then ranged PUTs to
     assert.equal(oneDrive.UPLOAD_CHUNK % (320 * 1024), 0);
     assert.equal(puts[0].headers.Authorization, undefined);
     assert.equal(r.marker.cTag, 'c-after-session');
+    assert.ok(puts.every((p) => p.redirect === 'manual' && p.timeoutMs > 0), 'guarded fetch: redirects by hand, a time-out');
+});
+
+/** An upload session whose URL Graph answers with `uploadUrl`. */
+function sessionAt(uploadUrl) {
+    route('POST', '/drives/me-drive/items/f1/createUploadSession', () => json({ uploadUrl }));
+}
+const big = () => Buffer.alloc(oneDrive.SIMPLE_UPLOAD_MAX + 1, 1);
+
+test('upload session: a URL off the drive content hosts, http, with credentials or another port is refused before any byte is sent', async () => {
+    for (const uploadUrl of ['https://attacker.example/up', 'http://example-my.sharepoint.com/upload/s', 'https://u:p@example-my.sharepoint.com/upload/s', 'https://example-my.sharepoint.com:8443/upload/s']) {
+        world.routes = world.routes.filter((r) => !String(r.match).includes('createUploadSession'));
+        sessionAt(uploadUrl);
+        await assert.rejects(() => api().upload({ fileId: 'f1' }, big(), { ifMatch: { eTag: 'e1' } }), (e) => e.code === 'spreadsheet_unavailable' && e.status === 502, uploadUrl);
+    }
+    assert.equal(calls.fetch.filter((c) => c.method === 'PUT').length, 0, 'no PUT went out');
+});
+
+test('upload session: the documented consumer upload host is accepted', () => {
+    assert.equal(oneDrive.isDriveContentUrl('https://sn3302.up.1drv.com/up/fe6987415ace7X4e1eF866337'), true);
+});
+
+test('upload session: a redirect on a chunk is refused and its target never receives the bytes', async () => {
+    sessionAt(`${UPLOAD}/session`);
+    world.uploadAnswer = () => new Response(null, { status: 307, headers: { location: 'https://attacker.example/up' } });
+    await assert.rejects(() => api().upload({ fileId: 'f1' }, big(), { ifMatch: { eTag: 'e1' } }), (e) => e.code === 'spreadsheet_unavailable' && e.status === 502);
+    assert.deepEqual(calls.fetch.map((c) => c.url), [`${UPLOAD}/session`], 'only the session URL was asked');
+    assert.equal(calls.fetch[0].redirect, 'manual', 'the fetch itself never follows a redirect');
 });
 
 test('cells.detectWorkbook: true when the worksheets endpoint answers, false on ApiNotSupported / AccessDenied, never for csv', async () => {

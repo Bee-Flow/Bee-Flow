@@ -305,7 +305,11 @@ async function fetchContent(g, file, link) {
 }
 
 /**
- * The ranged PUTs of an upload session (pre-authenticated — no bearer on that host either).
+ * The ranged PUTs of an upload session (pre-authenticated — no bearer on that
+ * host either). The session URL must be https on a documented drive content
+ * host (format.isDriveContentUrl) before any byte goes out; every PUT goes
+ * through the SSRF-guarded fetch with a time-out and follows no redirect: a
+ * chunk is never replayed to wherever a 3xx points.
  * @param {GraphCtx} g
  * @param {FileRef} file
  * @param {string} uploadUrl
@@ -313,6 +317,9 @@ async function fetchContent(g, file, link) {
  * @returns {Promise<DriveItem|null>}
  */
 async function uploadChunks(g, file, uploadUrl, buffer) {
+    if (!isDriveContentUrl(uploadUrl)) {
+        throw new SpreadsheetSourceError(502, 'spreadsheet_unavailable', 'OneDrive gave an upload address outside its own content hosts; nothing was sent.', { ref: g.refOf(file) });
+    }
     let item = null;
     for (let start = 0; start < buffer.length; start += UPLOAD_CHUNK) {
         const end = Math.min(start + UPLOAD_CHUNK, buffer.length);
@@ -320,7 +327,8 @@ async function uploadChunks(g, file, uploadUrl, buffer) {
         /** @type {Response} */
         let res;
         try {
-            res = await fetch(uploadUrl, {
+            // Read off the module at call time, so a test can stand in for it.
+            res = /** @type {Response} */ (await ssrfGuard.safeFetch(uploadUrl, {
                 method: 'PUT',
                 headers: {
                     'Content-Length': String(chunk.length),
@@ -328,10 +336,15 @@ async function uploadChunks(g, file, uploadUrl, buffer) {
                 },
                 // A Node Buffer is backed by a plain (not shared) ArrayBuffer.
                 body: /** @type {Uint8Array<ArrayBuffer>} */ (chunk),
-                signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
-            });
+                redirect: 'manual',
+                timeoutMs: DOWNLOAD_TIMEOUT_MS,
+            }));
         } catch (e) {
             throw new SpreadsheetSourceError(503, 'spreadsheet_unavailable', `OneDrive dropped the upload (${e && /** @type {Error} */ (e).name === 'TimeoutError' ? 'timeout' : 'network error'}).`, { ref: g.refOf(file) });
+        }
+        if (res.status >= 300 && res.status <= 399) {
+            await res.body?.cancel().catch((/** @type {unknown} */ e) => bestEffort('core/dataEngine/sources/spreadsheetFile/providers/oneDrive:uploadChunks', e));
+            throw new SpreadsheetSourceError(502, 'spreadsheet_unavailable', 'OneDrive redirected the upload; the rest of the file was not sent.', { ref: g.refOf(file) });
         }
         if (!res.ok) {
             const { message } = await graphError(res);
