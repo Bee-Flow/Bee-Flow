@@ -21,7 +21,7 @@ export default function FilePicturesBadge({ rows, t }: { rows: readonly FilePict
                 onClick={() => setOpen((o) => !o)}
                 aria-expanded={open}
                 title={t('file_pictures.pages_covered_tooltip', 'Privacy Shield found the personal data on these pages and covered it before the AI saw them.')}
-                className="inline-flex items-center gap-1 rounded-full border border-[var(--border-primary)] bg-[var(--bg-secondary)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
                 <ShieldCheck className="size-2.5" aria-hidden="true" />
                 <span>{label}</span>

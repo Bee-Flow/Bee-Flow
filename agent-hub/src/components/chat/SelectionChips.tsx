@@ -62,7 +62,7 @@ export default function SelectionChips({ chips, onRemove, onBubble = false, clas
     }
     const pill = onBubble
         ? 'bg-white/15 border-white/30'
-        : 'bg-[var(--accent-subtle,var(--bg-secondary))] border-[var(--accent-primary)]/40';
+        : 'bg-[var(--bg-secondary)] border-[var(--accent-primary)]/40';
     return (
         <div className={`flex flex-wrap gap-1.5 ${className}`} data-testid="selection-chips">
             {chips.map((chip) => (
