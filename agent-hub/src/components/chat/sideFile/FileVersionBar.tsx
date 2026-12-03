@@ -4,12 +4,13 @@
 // The person's upload is "Original"; the file a rebuilt file was made from is "Original: <its name>", one step
 // before the first version (fileVersions.ts). The name is the one the file goes by now.
 // The arrows never become `disabled`: a disabled control drops the focus, and the person stepping back to the
-// first version would land at the top of the page. At an end they say so (aria-disabled) and do nothing.
+// first version would land at the top of the page. At an end they say so (aria-disabled), do nothing and leave the
+// Tab order. The bar's controls draw their focus ring inside, as the bar sits at the panel's top edge.
 import { ArrowLeft, ChevronLeft, ChevronRight, Download, X } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { toast } from '@/components/shared/Toast';
-import { FOCUS_RING } from '@/ui/cx';
+import { FOCUS_RING_INSET } from '@/ui/cx';
 import type { VersionStep } from './fileVersions';
 import PanelVersionLabel from '../sources/PanelVersionLabel';
 import { FileKindMark, fileKindOf } from '@/components/files/fileParts';
@@ -38,12 +39,12 @@ interface FileVersionBarProps {
 
 type T = ReturnType<typeof useTranslation>['t'];
 
-const iconButton = `p-1.5 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:cursor-default ${FOCUS_RING}`;
+const iconButton = `p-1.5 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:cursor-default ${FOCUS_RING_INSET}`;
 
 function StepButton({ to, label, onStep, children, testId }: { to: number | undefined; label: string; onStep: (version: number) => void; children: React.ReactNode; testId?: string }) {
     const off = to === undefined;
     return (
-        <button type="button" className={iconButton} aria-disabled={off || undefined} onClick={() => { if (!off) onStep(to); }} aria-label={label} title={label} data-testid={testId}>
+        <button type="button" className={iconButton} aria-disabled={off || undefined} tabIndex={off ? -1 : undefined} onClick={() => { if (!off) onStep(to); }} aria-label={label} title={label} data-testid={testId}>
             {children}
         </button>
     );
@@ -130,7 +131,7 @@ export default function FileVersionBar(p: FileVersionBarProps) {
         <div className={`flex min-h-12 shrink-0 flex-wrap items-center gap-x-2 px-4 pt-1.5 ${banner ? '' : 'border-b border-[var(--border-subtle)] pb-1.5'}`} data-testid="file-panel-bar">
             {onBack && (
                 <button type="button" onClick={onBack} data-testid="file-panel-back"
-                    className={`-ml-2 flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] ${FOCUS_RING}`}>
+                    className={`-ml-2 flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] ${FOCUS_RING_INSET}`}>
                     <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                     {t('chat_file_panel.back_to_chat', 'Back to the chat')}
                 </button>

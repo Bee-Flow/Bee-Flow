@@ -4,7 +4,7 @@
 import { useMemo } from 'react';
 import { ChevronDown } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
-import { FOCUS_RING } from '@/ui/cx';
+import { FOCUS_RING_INSET } from '@/ui/cx';
 import VersionPopover from '@/components/files/VersionPopover';
 import { openFileBeside } from '../sideFile/sideFileEvents';
 import { useChatFileRow } from './chatFilesContext';
@@ -23,7 +23,7 @@ export default function PanelVersionLabel({ name, label, shown, onStep }: { name
         <VersionPopover name={row.name} versions={versions} shown={shown} testId="file-panel-version"
             label={t('chat_sources.version_label', '{label}: show all versions', { label })}
             footer={row.madeFrom || row.derived.length ? <LineLinks row={row} onOpenName={openNamed} /> : null}
-            className={`inline-flex max-w-[16rem] items-center gap-0.5 whitespace-nowrap rounded-md px-1.5 py-0.5 hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
+            className={`inline-flex max-w-[16rem] items-center gap-0.5 whitespace-nowrap rounded-md px-1.5 py-0.5 hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)] ${FOCUS_RING_INSET}`}
             onOpen={(line) => onStep(line.version)}>
             <span className="truncate">{label}</span>
             <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />

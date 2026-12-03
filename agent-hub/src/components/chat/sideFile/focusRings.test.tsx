@@ -41,6 +41,21 @@ describe('focus rings in the file panel', () => {
         expect(row.className).toMatch(/\bgap-1\.5\b/);
     });
 
+    it('the bar\'s controls draw their ring just inside, so the panel\'s top edge never cuts it off', () => {
+        render(<FileVersionBar name="Deck.pptx" versions={[1, 2, 3]} shown={2} onStep={vi.fn()} downloadUrl="/d" onClose={vi.fn()} />);
+        for (const name of ['Previous version', 'Next version', 'Close']) {
+            const control = screen.getByRole('button', { name });
+            expect(control.className).toContain('focus-visible:-outline-offset-2');
+            expect(control.className.split(' ')).not.toContain('focus-visible:outline-offset-2');
+        }
+    });
+
+    it('an arrow at the end of the versions is out of the Tab order, the other one in it', () => {
+        render(<FileVersionBar name="Deck.pptx" versions={[1, 2, 3]} shown={3} onStep={vi.fn()} downloadUrl={null} onClose={vi.fn()} />);
+        expect(screen.getByRole('button', { name: 'Next version' })).toHaveAttribute('tabindex', '-1');
+        expect(screen.getByRole('button', { name: 'Previous version' })).not.toHaveAttribute('tabindex');
+    });
+
     it('the grid’s ring is a layer over it, above its sticky headers, shown while the grid has the keyboard focus', () => {
         const window: GridWindow = {
             sheets: [{ name: 'Q3' }], sheet: 'Q3', size: { rows: 2, columns: 2 }, frozen: { rows: 1, columns: 0 },

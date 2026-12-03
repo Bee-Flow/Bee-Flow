@@ -6,6 +6,9 @@ export function cx(...parts: Array<string | false | null | undefined>): string {
 /** The keyboard focus ring every control in src/ui/ draws (the token's colour and width, 2 px off the edge). */
 export const FOCUS_RING = 'focus-visible:outline-[length:var(--ui-focus-width)] focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ui-focus)]';
 
+/** The same ring drawn just inside the control: for controls at the edge of a box that cuts off what lies outside it. */
+export const FOCUS_RING_INSET = 'focus-visible:outline-[length:var(--ui-focus-width)] focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--ui-focus)]';
+
 /** Interface text: 14 on 20. */
 export const TEXT_MD = 'text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)]';
 
