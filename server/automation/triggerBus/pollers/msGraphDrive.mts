@@ -27,7 +27,8 @@
  *   (the notification fires the automation, as it always did). When there is
  *   none (never created, or expired), this poller fires one event per changed
  *   file instead, so the trigger keeps working without push. With a live
- *   subscription it does nothing, so a change never fires twice.
+ *   subscription it reads nothing and drops its cursor, so a change never
+ *   fires twice, also not when polling resumes after the subscription lapsed.
  *
  * Both rest on msgraph rows in webhook mode being due for the crash-recovery
  * poll: the Graph route does not stamp lastPushAt, so getPollingSubscriptions
@@ -44,6 +45,9 @@
  */
 
 import { createRequire } from 'node:module';
+import { hasLivePush } from './msGraphPush.mts';
+
+export { hasLivePush };
 
 const nodeRequire = createRequire(import.meta.url);
 const log = nodeRequire('../../../telemetry/log.js') as { info: (...a: unknown[]) => void; warn: (...a: unknown[]) => void };
@@ -183,13 +187,6 @@ export async function pollDelta(fetch: (link: string) => Promise<DeltaPage | nul
     return { events, cursor: { l: link, a: cursor.a, fired } };
 }
 
-/** Does this row have a Graph subscription that still delivers? */
-export function hasLivePush(sub: DrivePolledSub, nowMs: number): boolean {
-    if (!sub.externalRef || !sub.expiresAt) return false;
-    const until = Date.parse(sub.expiresAt);
-    return Number.isFinite(until) && until > nowMs;
-}
-
 function graphStatusOf(err: unknown): number | null {
     const status = (err as { graphStatus?: unknown })?.graphStatus;
     return typeof status === 'number' ? status : null;
@@ -199,7 +196,11 @@ export function createMsGraphDrivePollers(ctx: MsGraphDrivePollerCtx) {
     const poll = (kind: 'file.new' | 'file.changed') => async (sub: DrivePolledSub, session: unknown) => {
         const nowMs = Date.now();
         // A live subscription delivers file.changed itself; polling it as well would fire every change twice.
-        if (kind === 'file.changed' && hasLivePush(sub, nowMs)) return [];
+        // Its cursor is dropped, so polling that resumes later anchors anew instead of replaying what the push fired.
+        if (kind === 'file.changed' && hasLivePush(sub, nowMs)) {
+            if (sub.lastCursor) await ctx.store().updateSubscription(sub.id, { lastCursor: null });
+            return [];
+        }
         const ms = await ctx.microsoftSession(session, sub.userId, { needsSharedMailbox: false });
         if (!ms?.accessToken || ms.oauthProvider !== 'microsoft') {
             throw new Error('No Microsoft connection: connect Microsoft in Settings → Connections.');

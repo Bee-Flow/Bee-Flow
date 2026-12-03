@@ -150,9 +150,10 @@ test('no Microsoft connection throws the reconnect text', async () => {
 
 test('file.changed: a live Graph subscription delivers it, so the poller reads nothing', async () => {
     const live = { id: 's1', userId: 'u1', eventType: 'file.changed', externalRef: 'graph-1', expiresAt: new Date(Date.now() + 3600_000).toISOString(), lastCursor: cursorOf(link('A'), 60_000) };
-    const { pollers, asked } = harness({ pages: { [link('A')]: { value: [file('x', 10 * 60_000)], '@odata.deltaLink': link('B') } } });
+    const { pollers, asked, updates } = harness({ pages: { [link('A')]: { value: [file('x', 10 * 60_000)], '@odata.deltaLink': link('B') } } });
     assert.deepStrictEqual(await pollers['file.changed'](live, {}), []);
     assert.deepStrictEqual(asked, []);
+    assert.deepStrictEqual(updates, [{ id: 's1', patch: { lastCursor: null } }], 'the cursor is dropped: polling that resumes later anchors anew');
 });
 
 test('file.changed without a subscription (never created, or expired) fires once per changed file', async () => {
