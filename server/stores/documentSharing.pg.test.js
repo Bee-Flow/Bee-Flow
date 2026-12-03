@@ -268,3 +268,18 @@ test('notebooks refuse the edit level with a 422', async () => {
     await assert.rejects(sharing.setSharing('notebook', notebook.id, 'alice', { audience: 'organisation', access: 'edit' }), (e) => e.status === 422);
     assert.equal((await sharing.setSharing('notebook', notebook.id, 'alice', { audience: 'organisation' })).access, 'view');
 });
+
+test('the library places: your own, shared with you by somebody else, and filed in a project', async () => {
+    const own = await documents.createDocument({ userId: 'bob', name: 'Place own', settings: { houseStyle: false } });
+    const filed = await documents.createDocument({ userId: 'bob', name: 'Place filed', settings: { houseStyle: false } });
+    await pg.query("UPDATE studio_documents SET project_id = 'p-place' WHERE id = $1", [filed.id]);
+    const theirs = await make({ name: 'Place theirs' });
+    await sharing.setSharing('document', theirs.id, 'alice', { audience: 'restricted', sharedUserIds: ['bob'] });
+    const foreign = await documents.createDocument({ userId: 'eve', name: 'Place foreign', settings: { houseStyle: false } });
+    const ids = async (place) => (await documents.listDocumentsPage('bob', { place, query: 'Place', kind: 'document' })).documents.map((row) => row.id).sort();
+    assert.deepEqual(await ids('mine'), [own.id, filed.id].sort());
+    assert.deepEqual(await ids('shared'), [theirs.id]);
+    assert.deepEqual(await ids('projects'), [filed.id]);
+    assert.deepEqual(await ids(undefined), [own.id, filed.id, theirs.id].sort());
+    assert.equal((await ids('shared')).includes(foreign.id), false, 'another organisation never shows');
+});

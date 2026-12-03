@@ -32,6 +32,7 @@ toc_max_heading_level: 2
 | `offset` | integer |  | min 0; max 9007199254740991 |
 | `archived` | one of `"0"`, `"1"` |  |  |
 | `mine` | one of `"1"` |  |  |
+| `place` | one of `"mine"`, `"shared"`, `"projects"` |  |  |
 | `notebooks` | one of `"0"` |  |  |
 
 ### `POST /api/studio-documents`

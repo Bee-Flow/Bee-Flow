@@ -5669,6 +5669,7 @@ export interface ApiOperations {
         mine?: '1';
         notebooks?: '0';
         offset?: number;
+        place?: 'mine' | 'shared' | 'projects';
         query?: string;
         sort?: 'updated' | 'oldest' | 'created' | 'name';
         visibility?: 'private' | 'team' | 'restricted' | 'organisation';

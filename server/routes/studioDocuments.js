@@ -133,7 +133,9 @@ const listFilters = {
 };
 const ListQuery = queryOf({
     ...listFilters, ...pageOf('At most 200 are listed.'),
-    archived: choice(['0', '1'], 'archived is 1 for your archived documents.').optional(), mine: choice(['1'], 'mine is 1 for your own documents only.').optional(), notebooks: choice(['0'], 'notebooks is 0 to leave notebooks out.').optional(),
+    archived: choice(['0', '1'], 'archived is 1 for your archived documents.').optional(), mine: choice(['1'], 'mine is 1 for your own documents only.').optional(),
+    place: choice(['mine', 'shared', 'projects'], 'place is mine (your own), shared (shared with you by somebody else) or projects (filed in a project).').optional(),
+    notebooks: choice(['0'], 'notebooks is 0 to leave notebooks out.').optional(),
 }, 'The document list');
 const TemplatesQuery = queryOf({ ...listFilters, limit: pageOf('At most 200 are listed.').limit }, 'The template list');
 const StartersQuery = queryOf({ locale: docText('locale is a language code, like en or nl.', 20).optional() }, 'The starters');

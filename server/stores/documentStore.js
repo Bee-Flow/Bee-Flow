@@ -391,11 +391,16 @@ async function listDocumentsPage(context, options = {}) {
     const bind = (value) => { params.push(value); return '$' + params.length; };
     const where = archived ? [accessSql(), 'd.archived = true', 'd.user_id = $2'] : [accessSql(), 'd.archived = false'];
     // The filters a notebook row answers too, by placeholder (notebookLibrary).
-    const shared = { query: '', folder: /** @type {string | null} */ (null), folderSet: folderId !== undefined, category: '', visibility, archived };
+    const shared = { query: '', folder: /** @type {string | null} */ (null), folderSet: folderId !== undefined, category: '', visibility, archived, place: /** @type {string | undefined} */ (undefined) };
     const search = librarySearch(query, options.onlyFillable === true, bind);
     where.push(...search.clauses);
     shared.query = search.phrase;
-    if (options.mine) where.push('d.user_id = $2');
+    // Whose and where: the reader's own, shared with the reader by somebody else, or filed in a project.
+    const place = options.mine ? 'mine' : options.place;
+    shared.place = place;
+    if (place === 'mine') where.push('d.user_id = $2');
+    else if (place === 'shared') where.push('d.user_id <> $2');
+    else if (place === 'projects') where.push('d.project_id IS NOT NULL');
     if (kind) where.push(`d.kind = ${bind(kind)}`);
     else if (options.onlyFillable) where.push("d.kind != 'section'");
     if (options.onlyFillable) where.push(`d.doc_type <> ${bind(SHEET_DOC_TYPE)}`); // nothing in a sheet is filled in
