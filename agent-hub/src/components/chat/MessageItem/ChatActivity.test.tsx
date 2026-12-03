@@ -39,8 +39,8 @@ describe('ChatActivity', () => {
         expect(within(rows[1].querySelector('summary')!).getByText('/Invoices/Q3.pdf')).toBeTruthy();
         expect(screen.getByText('What I did')).toBeTruthy();
         expect(screen.getByText('2 steps')).toBeTruthy();
-        // The chat measures, so the duration is shown — per row and summed.
-        expect(screen.getAllByTestId('duration-pill').length).toBeGreaterThanOrEqual(2);
+        // What a step did, not how many milliseconds it took: a person reads the steps, not their timing.
+        expect(screen.queryAllByTestId('duration-pill')).toHaveLength(0);
     });
 
     it('while streaming, the header says Working and the live row spins', () => {
