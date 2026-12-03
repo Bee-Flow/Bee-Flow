@@ -66,9 +66,7 @@ test('two renders are the same bytes (memoised, global registry, no per-user inp
     // (file.copied / restored / untagged, calendar.event.deleted / moved,
     // tables.row.deleted): each joins an existing line, ~115 chars in all.
     // 6100 → 6250 for nextcloud mail.new (Nextcloud Mail, one new line).
-    // 6250 → 6420 for the OneDrive file events' own line: they now carry the
-    // file (name, webUrl, mimeType) from the delta feed, not a bare notification.
-    assert.ok(block.length < 6420, `the block is the diet, not the catalogue: ${block.length} chars`);
+    assert.ok(block.length < 6250, `the block is the diet, not the catalogue: ${block.length} chars`);
 });
 
 test('agent_call and app_trigger are proposable from the lean band, with the binding path and the linking step', () => {

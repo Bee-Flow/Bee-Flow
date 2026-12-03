@@ -173,17 +173,13 @@ const TRIGGER_PROMPT_NOTES = Object.freeze({
     'msgraph.mail.flagged': {
         group: 'msgraph', filters: [], fields: ['resourceData.id'],
         extraFields: ['resourceData.id'],
-        note: 'a Graph notification, no body — read the item with the matching Outlook/OneDrive tool.',
+        // file.*: one event per file from the drive delta (triggerBus/pollers/msGraphDrive.mts), the file's fields in the payload.
+        note: 'mail/event: a Graph notification, no body, read via the Outlook tool; file.*: the file, onedrive_get_file reads it.',
     },
     'msgraph.event.created': { group: 'msgraph' },
     'msgraph.event.changed': { group: 'msgraph' },
-    // One event per file from the drive's delta feed (triggerBus/pollers/msGraphDrive.mts).
-    'msgraph.file.new': {
-        group: 'msgraph-drive', filters: [],
-        fields: ['resourceData.id', 'name', 'webUrl', 'mimeType'],
-        note: 'one event per file; read it with onedrive_get_file {fileId: trigger.output.resourceData.id}.',
-    },
-    'msgraph.file.changed': { group: 'msgraph-drive' },
+    'msgraph.file.new': { group: 'msgraph' },
+    'msgraph.file.changed': { group: 'msgraph' },
     'google-sheets.spreadsheet.changed': { group: 'gsheets', filters: [], fields: ['id', 'name', 'url', 'modifiedTime'] },
     'google-sheets.spreadsheet.new': { group: 'gsheets' },
     'google-slides.presentation.changed': { group: 'gslides', filters: [], fields: ['id', 'name', 'url', 'modifiedTime'] },
