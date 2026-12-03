@@ -1,16 +1,32 @@
 // Small pieces every list of files shares: the file-type glyph, a neutral tag, and a name with what was searched
 // for marked. Neutral on purpose: no coloured fills; the glyph alone carries the type.
+import { File, FileSpreadsheet, FileText, FileType, Presentation, type LucideIcon } from 'lucide-react';
 import { cx, TEXT_XS } from '@/ui/cx';
 
 export type FileKind = 'word' | 'spreadsheet' | 'presentation' | 'pdf' | 'file';
 
-/** The marks the file cards in the answers use, so a file looks the same everywhere. */
-const KIND_MARK: Record<FileKind, string> = { presentation: '📊', word: '📝', spreadsheet: '📗', pdf: '📕', file: '📄' };
+/** One glyph per file type, the same in every place a file is listed: answer cards, attachments, the Files menu and
+ * overview, the file panel's header. */
+const KIND_GLYPH: Record<FileKind, LucideIcon> = { presentation: Presentation, word: FileText, spreadsheet: FileSpreadsheet, pdf: FileType, file: File };
 
+const KIND_BY_ENDING: ReadonlyArray<[string[], FileKind]> = [
+    [['.docx', '.docm', '.doc', '.odt', '.rtf'], 'word'], [['.xlsx', '.xlsm', '.xls', '.ods', '.csv'], 'spreadsheet'],
+    [['.pptx', '.pptm', '.ppt', '.odp'], 'presentation'], [['.pdf'], 'pdf'],
+];
+const CARD_KIND: Record<string, FileKind> = { word: 'word', spreadsheet: 'spreadsheet', presentation: 'presentation', pdf: 'pdf' };
+
+/** A Word document, a workbook, a deck, a PDF or another file, by its name, else by the kind its card names. */
+export function fileKindOf(name: unknown, cardKind?: unknown): FileKind {
+    const n = typeof name === 'string' ? name.toLowerCase() : '';
+    return KIND_BY_ENDING.find(([endings]) => endings.some((e) => n.endsWith(e)))?.[1] ?? CARD_KIND[typeof cardKind === 'string' ? cardKind : ''] ?? 'file';
+}
+
+/** The file type's glyph on its own: no tinted square, the secondary text colour. */
 export function FileKindMark({ kind, small = false }: { kind: FileKind; small?: boolean }) {
+    const Glyph = KIND_GLYPH[kind];
     return (
-        <span aria-hidden="true" data-file-kind={kind} className={cx('flex shrink-0 items-center justify-center', small ? 'w-5 text-sm' : 'w-7 text-lg')}>
-            {KIND_MARK[kind]}
+        <span aria-hidden="true" data-file-kind={kind} className={cx('flex shrink-0 items-center justify-center text-[var(--text-secondary)]', small ? 'w-5' : 'w-7')}>
+            <Glyph className={small ? 'size-4' : 'size-5'} strokeWidth={1.75} />
         </span>
     );
 }

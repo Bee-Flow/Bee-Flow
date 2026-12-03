@@ -13,7 +13,7 @@ import { isShowFileCard } from '@/hooks/useChatEngine/sse/showFile';
 import { resolveUrl } from '../MessageItem/messageItemHelpers';
 import type { GeneratedImage } from '../MessageItem/imageGallery';
 import { attachmentKey, cardVersion, fileVersionsOf, isPreviewableName, type FileVersion } from '../sideFile/fileVersions';
-import type { FileKind } from '@/components/files/fileParts';
+import { fileKindOf, type FileKind } from '@/components/files/fileParts';
 import { deriveChatSources, type SourceStatus } from './chatSources';
 
 
@@ -80,17 +80,6 @@ interface Line {
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 const lower = (s: string) => s.toLowerCase();
-const KIND_BY_ENDING: ReadonlyArray<[string[], FileKind]> = [
-    [['.docx', '.docm', '.doc', '.odt', '.rtf'], 'word'], [['.xlsx', '.xlsm', '.xls', '.ods', '.csv'], 'spreadsheet'],
-    [['.pptx', '.pptm', '.ppt', '.odp'], 'presentation'], [['.pdf'], 'pdf'],
-];
-const CARD_KIND: Record<string, FileKind> = { word: 'word', spreadsheet: 'spreadsheet', presentation: 'presentation', pdf: 'pdf' };
-
-/** A Word document, a workbook, a deck, a PDF or another file, by its card kind or its name. */
-function kindOf(name: string, cardKind?: unknown): FileKind {
-    const n = lower(name);
-    return KIND_BY_ENDING.find(([endings]) => endings.some((e) => n.endsWith(e)))?.[1] ?? CARD_KIND[text(cardKind)] ?? 'file';
-}
 
 const isImageAttachment = (a: Attachment) => text(a.type).startsWith('image/');
 const atOf = (msg: ChatMessage): string | number | undefined => (typeof msg.timestamp === 'string' || typeof msg.timestamp === 'number' ? msg.timestamp : undefined);
@@ -214,7 +203,7 @@ function rowOf(id: string, line: Line, messages: readonly ChatMessage[], ctx: Re
     const last = line.cards[line.cards.length - 1];
     const name = versions[0]?.name || text(last?.officeOf?.name) || text(last?.name) || line.name;
     return {
-        id, name, kind: kindOf(name, last?.kind), group: line.upload ? 'yours' : 'made',
+        id, name, kind: fileKindOf(name, last?.kind), group: line.upload ? 'yours' : 'made',
         madeFrom: source?.name ?? null, derived: [], versions,
         ...readStateOf(line, id, states),
         download: downloadOf(line),
