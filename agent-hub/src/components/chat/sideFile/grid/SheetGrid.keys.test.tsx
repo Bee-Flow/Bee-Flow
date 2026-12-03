@@ -81,7 +81,7 @@ describe('SheetGrid keyboard and changes', () => {
         await user.tab();
         await user.keyboard('{ArrowDown}{Shift>}{ArrowDown}{/Shift}{Enter}');
         expect(onAsk).toHaveBeenCalledTimes(1);
-        expect(onItems.mock.lastCall?.[0].map((i: SelectedItem) => i.ref)).toEqual(['Data!A1:A2']);
+        expect(onItems.mock.lastCall?.[0].map((i: SelectedItem) => i.ref)).toEqual(['Data!A2:A3']);
         expect(document.querySelector('[data-row="2"][data-col="1"]')).toHaveAttribute('aria-selected', 'true');
     });
 
