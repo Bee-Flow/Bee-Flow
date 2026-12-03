@@ -488,6 +488,20 @@ describe('real files in Documents', () => {
         expect(opened).not.toHaveBeenCalled();
     });
 
+    it('a card in the grid keeps a long name on one line with its end in sight, and says how many share its name under it', async () => {
+        const long = 'Offerte-groepenkast-nieuwe-opmaak-definitief.pdf';
+        api.list.mockReturnValue({ documents: [fileRow('f1', long), fileRow('f2', long)], total: 2, people: {} });
+        renderPage();
+        await screen.findByTestId('library-row-f1');
+        await userEvent.click(screen.getByRole('radio', { name: 'Grid' }));
+        const [card] = await screen.findAllByTestId('overview-card');
+        const name = within(card as HTMLElement).getByTitle(long);
+        expect(name.className).not.toContain('line-clamp');
+        expect(name.lastElementChild?.lastElementChild).toHaveTextContent('tief.pdf');
+        const meta = within(card as HTMLElement).getByText(/\+1 with the same name/);
+        expect(meta.closest('[class*="absolute"]')).toBeNull();
+    });
+
     it('a file\'s card in the grid shows its first rows or page, asked ahead of need, the glyph until then and when there is none', async () => {
         vi.stubGlobal('IntersectionObserver', class { constructor(private cb: (e: Array<{ isIntersecting: boolean }>) => void) {} observe() { this.cb([{ isIntersecting: true }]); } disconnect() {} });
         const xlsx = { file: { format: 'xlsx', family: 'excel', version: 1, size: 9 } };

@@ -1,9 +1,10 @@
 // The overview as cards: a picture of each document (DocThumbnail, the real first page for a Bee Flow kind; the
-// type glyph on the neutral desk otherwise), its name, its type and when it changed, and its menu. Rows of the
-// same name fold under the newest one, which says how many more there are. The arrow keys move between cards.
+// type glyph on the neutral desk otherwise), its name on one line cut in the middle, its type and when it changed,
+// and its menu. Rows of the same name fold under the newest one, which says how many more there are on its line
+// under the name, off the picture. The arrow keys move between cards.
 import { useRef } from 'react';
 import useTranslation from '@/hooks/useTranslation';
-import { FileKindMark } from '@/components/files/fileParts';
+import { FileKindMark, MiddleName } from '@/components/files/fileParts';
 import { rowTarget, useRowKeys } from '@/components/files/rowKeys';
 import { fileWhen } from '@/components/chat/sources/fileRowParts';
 import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
@@ -21,8 +22,7 @@ import { libraryFileDownloadUrl } from '@/api/libraryFilesApi';
 import { storageFileUrl } from '@/components/chat/sideFile/fileVersions';
 import { resolveUrl } from '@/components/chat/MessageItem/messageItemHelpers';
 
-const STRETCH = "line-clamp-1 min-w-0 text-left font-medium text-[var(--ui-text)] after:absolute after:inset-0 after:rounded-[var(--ui-radius-lg)] after:content-[''] focus-visible:outline-none focus-visible:after:outline-[length:var(--ui-focus-width)] focus-visible:after:outline-solid focus-visible:after:outline-[color:var(--ui-focus)]";
-const NEUTRAL_BADGE = cx('absolute right-2 top-2 rounded-full border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] px-2 leading-5 text-[var(--ui-text)]', TEXT_XS);
+const STRETCH = "block w-full min-w-0 text-left font-medium text-[var(--ui-text)] after:absolute after:inset-0 after:rounded-[var(--ui-radius-lg)] after:content-[''] focus-visible:outline-none focus-visible:after:outline-[length:var(--ui-focus-width)] focus-visible:after:outline-solid focus-visible:after:outline-[color:var(--ui-focus)]";
 
 /** A real file's miniature: a library file's (its newest version looked up near the screen) or a chat file's. */
 function FilePicture({ item }: { item: OverviewItem }) {
@@ -80,13 +80,13 @@ function Card({ item, same, ctx }: { item: OverviewItem; same: OverviewItem[]; c
         <li className="group relative flex min-w-0 flex-col gap-2" data-testid={item.source === 'library' && ctx.testIdOf ? ctx.testIdOf(item) : 'overview-card'}>
             <span className="relative block overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)]">
                 <Picture item={item} />
-                {same.length > 0 && <span className={NEUTRAL_BADGE}>{t('documents_overview.row.same_name', '+{count} with the same name', { count: same.length })}</span>}
             </span>
             <span className="flex min-w-0 items-start gap-2 px-1">
                 <FileKindMark kind={kindOfFamily(item.family)} small inked />
                 <span className="flex min-w-0 flex-1 flex-col">
-                    <button type="button" {...rowTarget} title={item.name} onClick={open} className={cx(STRETCH, TEXT_SM)}>{item.name}</button>
-                    <span className={cx('truncate text-[var(--ui-text-muted)]', TEXT_XS)}>{[kind, item.source === 'library' ? ctx.whereOf?.(item) : null, fileWhen(item.updatedAt ?? undefined, t, locale)].filter(Boolean).join(' · ')}</span>
+                    <button type="button" {...rowTarget} title={item.name} onClick={open} className={cx(STRETCH, TEXT_SM)}><MiddleName name={item.name} /></button>
+                    <span className={cx('truncate text-[var(--ui-text-muted)]', TEXT_XS)}>{[kind, item.source === 'library' ? ctx.whereOf?.(item) : null, fileWhen(item.updatedAt ?? undefined, t, locale),
+                        same.length > 0 && t('documents_overview.row.same_name', '+{count} with the same name', { count: same.length })].filter(Boolean).join(' · ')}</span>
                 </span>
                 {item.source === 'library' && ctx.trailingOf?.(item)}
                 {items.length > 0 && (

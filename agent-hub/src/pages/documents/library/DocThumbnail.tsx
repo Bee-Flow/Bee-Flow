@@ -1,9 +1,9 @@
 // A library card's miniature (thumbnailData.ts says what each type shows). The page or slide is drawn by
 // the real composed HTML in a frame that runs nothing (a deck runs only its own fit script: it has no
 // same-origin access either), scaled down to the card; the frame is a picture, so it takes no focus and
-// no clicks. A page is shown zoomed in on its top left (GUI review 2026-11-30: at the whole page's width
-// the text was three pixels high and every card looked alike), so its heading can be read; it lies on
-// a neutral grey desk, and is dimmed a little in dark so white paper does not glare.
+// no clicks. A page is shown from its top, its margins cut off, so its heading can be read and nothing in
+// its text column (an address on the right) is cut; it lies on a neutral grey desk, and is dimmed a
+// little in dark so white paper does not glare.
 // Until the card is on screen, while it loads, when there is nothing written yet, and when it cannot
 // be drawn (a locked document, an archived notebook) the card shows its type's icon instead.
 
@@ -15,8 +15,8 @@ import { DECK_FRAME_WIDTH, DECK_WIDTH, PAPER_WIDTH, useThumbnail, type Thumb } f
 
 /** Of an A4 page's 60 px margin, this much is cut off at the left and the top of the miniature. */
 const PAPER_CROP = 40;
-/** How much of the page's width the miniature shows: the left two thirds of the text column. */
-const PAPER_VIEW = 500;
+/** How much of the page's width the miniature shows: the whole text column, the right margin cut as the left one. */
+const PAPER_VIEW = PAPER_WIDTH - 2 * PAPER_CROP;
 
 /**
  * A frame `width` px wide, scaled so that `view` px of it (the whole width when left out) fill the box's

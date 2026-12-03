@@ -73,7 +73,7 @@ describe('DocumentsTab: states', () => {
         expect(screen.queryByText('No documents yet')).not.toBeInTheDocument();
         client.get.mockImplementation(routes(DOCS));
         await user.click(screen.getByRole('button', { name: 'Try again' }));
-        expect(await screen.findByText('Budget 2027')).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: 'Budget 2027' })).toBeInTheDocument();
     });
 
     it('treats a section the server could not read (null) as an error, not as empty', async () => {
@@ -97,7 +97,7 @@ describe('DocumentsTab: states', () => {
 
     it('offers a viewer no create, add or remove controls', async () => {
         renderTab('viewer');
-        expect(await screen.findByText('Budget 2027')).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: 'Budget 2027' })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'New document' })).not.toBeInTheDocument();
         expect(within(screen.getByTestId('studio-section-header')).getByRole('heading', { name: 'Documents' })).toBeInTheDocument();
         // The tab names the section: the toolbar draws no tile of its own.
@@ -175,14 +175,14 @@ describe('DocumentsTab: list', () => {
     it('filters the list by name and by the type chips of Documents', async () => {
         const user = userEvent.setup();
         renderTab('editor');
-        await screen.findByText('Budget 2027');
+        await screen.findByRole('button', { name: 'Budget 2027' });
         await user.click(screen.getByRole('radio', { name: /^PowerPoint/ }));
-        expect(screen.queryByText('Budget 2027')).not.toBeInTheDocument();
-        expect(screen.getByText('Kick-off deck')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Budget 2027' })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Kick-off deck' })).toBeInTheDocument();
         await user.click(screen.getByRole('radio', { name: /^All/ }));
         await user.type(screen.getByRole('searchbox', { name: 'Filter documents' }), 'budget');
-        expect(screen.queryByText('Kick-off deck')).not.toBeInTheDocument();
-        expect(screen.getByText('Budget 2027')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Kick-off deck' })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Budget 2027' })).toBeInTheDocument();
     });
 
     it('puts what changed last first, documents and notebooks together, under one heading per period', async () => {
@@ -210,7 +210,7 @@ describe('DocumentsTab: list', () => {
         expect(row).toHaveTextContent(/Notebook/);
         expect(row).toHaveTextContent(/You/);
         await user.click(screen.getByRole('radio', { name: /^Notebooks/ }));
-        expect(screen.queryByText('Budget 2027')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Budget 2027' })).not.toBeInTheDocument();
         await user.click(within(row).getByRole('button', { name: 'Interviews' }));
         expect(onOpenTab).toHaveBeenCalledWith('notebooks', 'nb1');
     });
@@ -248,7 +248,7 @@ describe('DocumentsTab: the same actions as in the library', () => {
         expect(await screen.findByText('Nothing matches these filters.')).toBeInTheDocument();
         expect(screen.getByRole('radio', { name: /^PowerPoint/ })).toHaveAttribute('aria-checked', 'true');
         await user.click(screen.getByRole('button', { name: 'Show everything' }));
-        expect(await screen.findByText('Budget 2027')).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: 'Budget 2027' })).toBeInTheDocument();
     });
 
     it('searches the picker on the server, without notebooks, and shows more than the first page', async () => {
@@ -438,7 +438,7 @@ describe('DocumentsTab: what changed', () => {
 
     it('says nothing when the marks cannot be read', async () => {
         renderTab('editor');
-        await screen.findByText('Kick-off deck');
+        await screen.findByRole('button', { name: 'Kick-off deck' });
         expect(screen.queryByTestId(/project-document-unread-/)).not.toBeInTheDocument();
     });
 });
