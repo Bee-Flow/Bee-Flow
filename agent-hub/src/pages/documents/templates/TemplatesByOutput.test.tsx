@@ -303,6 +303,17 @@ describe('the Templates tab in the look of Documents', () => {
         expect(screen.queryByTestId('word-fill-result')).toBeNull();
     });
 
+    it('a built-in row or card has no menu button, only its room, so the columns stay in line', async () => {
+        renderTab();
+        const card = await screen.findByTestId('template-card-builtin:invoice');
+        expect(within(card).queryByRole('button', { name: 'More actions for Invoice' })).toBeNull();
+        const u = userEvent.setup();
+        await asList(u);
+        const row = await screen.findByTestId('template-row-builtin:invoice');
+        expect(within(row).queryByRole('button', { name: 'More actions for Invoice' })).toBeNull();
+        expect(row.querySelector('span.size-9[aria-hidden="true"]')).not.toBeNull();
+    });
+
     it('a Word template\'s menu: edit the template, its Word file, delete after asking', async () => {
         renderTab();
         const u = userEvent.setup();

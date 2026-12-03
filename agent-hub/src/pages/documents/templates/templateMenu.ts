@@ -1,7 +1,7 @@
 // A template's menu, on its row, its card and over it on the right. "Make a document" first where it is not already the
 // panel's own button; then "Edit the template itself"; then what the library offers
 // for a template the reader may change (rename, a copy, share, its template file, archive), or for a Word template its
-// own file and Delete. A built-in one has nothing else: it is the same for everyone.
+// own file and Delete. A built-in one has no menu: it is the same for everyone, and is made into a document on the right.
 
 import { Download, FilePlus2, PencilLine, SquareArrowOutUpRight, Trash2 } from 'lucide-react';
 import type { WordTemplate } from '@/api/queries/wordTemplates';
@@ -18,8 +18,9 @@ export function useTemplateMenu({ list, acts, onEditWord }: { list: LibraryListP
     // It says it changes the template itself, not a document made from it.
     const editLabel = t('documents_templates.edit_template', 'Edit the template itself');
     return (item: TemplateItem, { withMake }: { withMake: boolean }): MenuItem[] => {
+        // A built-in one has nothing but "Make a document", the button on the right: no menu for one item.
+        if (item.source === 'builtin') return [];
         const head: MenuItem[] = withMake ? [{ id: 'make', label: t('documents_templates.make', 'Make a document'), icon: FilePlus2, disabled: acts.busy, onSelect: () => acts.make(item) }] : [];
-        if (item.source === 'builtin') return head;
         if (item.source === 'word') {
             const template = item.template;
             return [
