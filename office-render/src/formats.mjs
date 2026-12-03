@@ -50,6 +50,14 @@ export function normaliseFormat(raw) {
 }
 
 /**
+ * The office module that converts a supported format ('writer', 'calc', 'impress'), or '' for another.
+ * @param {string} format
+ */
+export function moduleOf(format) {
+    return Object.hasOwn(MODULE_BY_FORMAT, format) ? MODULE_BY_FORMAT[format] : '';
+}
+
+/**
  * The `--convert-to` argument for a supported format.
  * @param {string} format a value normaliseFormat returned
  */

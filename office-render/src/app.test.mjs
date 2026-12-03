@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { createApp, authorised } from './app.mjs';
+import { conversionExecutor, createApp, authorised } from './app.mjs';
 import { readConfig } from './config.mjs';
 import { createLimiter } from './limiter.mjs';
 import { ConversionFailedError, ConversionTimeoutError } from './soffice.mjs';
@@ -13,17 +13,17 @@ import { ConversionFailedError, ConversionTimeoutError } from './soffice.mjs';
 const quiet = { info() {}, warn() {} };
 
 /** A wrapper on a free port with a fake converter; returns its base URL and the work directory. */
-async function start(t, { converter, env = {} } = {}) {
+async function start(t, { converter, batchConverter, env = {} } = {}) {
     const workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'office-render-test-'));
     t.after(() => fs.rm(workDir, { recursive: true, force: true }));
-    const config = readConfig({ OFFICE_RENDER_WORK_DIR: workDir, ...env });
-    const limiter = createLimiter(config);
+    const config = readConfig({ OFFICE_RENDER_WORK_DIR: workDir, ...env }, () => {}, () => ({ cpus: 2, memoryBytes: 1024 ** 3 }));
     const fake = converter ?? (async ({ jobDir, inputPath }) => {
         const out = path.join(jobDir, 'out.pdf');
         await fs.writeFile(out, Buffer.concat([Buffer.from('%PDF-1.7\n'), await fs.readFile(inputPath)]));
         return out;
     });
-    const server = http.createServer(createApp({ config, converter: fake, limiter, version: '1.1-lo-test', log: quiet }));
+    const limiter = createLimiter({ ...config, execute: conversionExecutor({ converter: fake, batchConverter }) });
+    const server = http.createServer(createApp({ config, limiter, version: '1.1-lo-test', log: quiet }));
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     t.after(() => new Promise((resolve) => server.close(resolve)));
     return { base: `http://127.0.0.1:${server.address().port}`, workDir };
@@ -35,7 +35,7 @@ test('health answers with the version and the load', async (t) => {
     const { base } = await start(t);
     const res = await fetch(`${base}/health`);
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { status: 'ok', version: '1.1-lo-test', active: 0, queued: 0 });
+    assert.deepEqual(await res.json(), { status: 'ok', version: '1.1-lo-test', active: 0, queued: 0, concurrency: 2 });
 });
 
 test('a file comes back as a PDF, and its job directory is gone afterwards', async (t) => {
@@ -115,4 +115,71 @@ test('other paths and methods are refused', async (t) => {
     assert.equal((await fetch(`${base}/`)).status, 404);
     assert.equal((await fetch(`${base}/convert`)).status, 405);
     assert.equal((await fetch(`${base}/health`, { method: 'POST' })).status, 405);
+});
+
+test('a request marked interactive is converted before the background ones that wait', async (t) => {
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const order = [];
+    const { base } = await start(t, {
+        env: { OFFICE_RENDER_CONCURRENCY: '1' },
+        converter: async ({ jobDir, inputPath }) => {
+            const name = (await fs.readFile(inputPath, 'utf8'));
+            if (name === 'first') await gate;
+            order.push(name);
+            const out = path.join(jobDir, 'o.pdf');
+            await fs.writeFile(out, '%PDF-1.7');
+            return out;
+        },
+    });
+    const health = async () => (await (await fetch(`${base}/health`)).json());
+    const until = async (ok) => { while (!ok(await health())) await new Promise((resolve) => setTimeout(resolve, 5)); };
+    const first = post(base, '?format=docx', Buffer.from('first'), { 'X-Office-Priority': 'background' });
+    await until((h) => h.active === 1);
+    const ahead = post(base, '?format=docx', Buffer.from('ahead'), { 'X-Office-Priority': 'background' });
+    await until((h) => h.queued === 1);
+    const person = post(base, '?format=docx', Buffer.from('person'), { 'X-Office-Priority': 'interactive' });
+    await until((h) => h.queued === 2);
+    release();
+    assert.deepEqual((await Promise.all([first, ahead, person])).map((r) => r.status), [200, 200, 200]);
+    assert.deepEqual(order, ['first', 'person', 'ahead']);
+});
+
+test('files of one kind that wait together go to the batch converter together; what it hands back is converted alone', async (t) => {
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const batches = [];
+    const alone = [];
+    const pdfOf = async (jobDir, inputPath) => {
+        const out = path.join(jobDir, 'o.pdf');
+        await fs.writeFile(out, `%PDF-1.7 ${await fs.readFile(inputPath, 'utf8')}`);
+        return out;
+    };
+    const { base } = await start(t, {
+        env: { OFFICE_RENDER_CONCURRENCY: '1', OFFICE_RENDER_BATCH_MAX: '8' },
+        converter: async ({ jobDir, inputPath }) => {
+            const name = await fs.readFile(inputPath, 'utf8');
+            if (name === 'first') await gate;
+            alone.push(name);
+            return pdfOf(jobDir, inputPath);
+        },
+        batchConverter: async (jobs, done) => {
+            const names = await Promise.all(jobs.map((j) => fs.readFile(j.inputPath, 'utf8')));
+            batches.push(names);
+            await Promise.all(jobs.map(async (j, i) => { if (names[i] !== 'bad') done(i, null, await pdfOf(j.jobDir, j.inputPath)); }));
+            return names.flatMap((n, i) => (n === 'bad' ? [i] : []));
+        },
+    });
+    const health = async () => (await (await fetch(`${base}/health`)).json());
+    const until = async (ok) => { while (!ok(await health())) await new Promise((resolve) => setTimeout(resolve, 5)); };
+    const first = post(base, '?format=docx', Buffer.from('first'));
+    await until((h) => h.active === 1);
+    const rest = ['w1', 'deck', 'bad', 'w2'].map((name) => post(base, `?format=${name === 'deck' ? 'pptx' : 'docx'}`, Buffer.from(name)));
+    await until((h) => h.queued === 4);
+    release();
+    const answers = await Promise.all([first, ...rest]);
+    assert.deepEqual(answers.map((r) => r.status), [200, 200, 200, 200, 200]);
+    assert.equal(Buffer.from(await answers[3].arrayBuffer()).toString(), '%PDF-1.7 bad');
+    assert.deepEqual(batches, [['w1', 'bad', 'w2']], 'the Word files together, the deck in its own slot');
+    assert.deepEqual(alone, ['first', 'bad', 'deck']);
 });
