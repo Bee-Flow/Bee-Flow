@@ -8,9 +8,9 @@
  * bytes must fit its extension.
  *
  * Nextcloud streams with the byte cap enforced while reading (the upstream request is aborted past the cap). OneDrive
- * goes through the provider layer's download (spreadsheetFile/providers/oneDrive.js), which checks the size first and
- * then reads the whole body; its streaming cap and the host check of the pre-signed link come with the OneDrive
- * download hardening, and this module needs no change for it.
+ * goes through the provider layer's download (spreadsheetFile/providers/oneDrive.js): it checks the size from the
+ * probe first, accepts the pre-signed link only on a drive content host through the SSRF-guarded fetch, and reads the
+ * body under the same cap (oneDriveTransfer.js).
  */
 
 import { createRequire } from 'node:module';

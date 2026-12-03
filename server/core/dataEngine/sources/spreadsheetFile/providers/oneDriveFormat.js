@@ -38,6 +38,40 @@ const SIMPLE_UPLOAD_MAX = 4 * 1024 * 1024;
 /** Upload-session ranges must be multiples of 320 KiB; 10 of them per PUT. */
 const UPLOAD_CHUNK = 10 * 320 * 1024;
 const DOWNLOAD_TIMEOUT_MS = 60_000;
+/** Redirects a content download may follow, each to a host of DRIVE_CONTENT_HOSTS again. */
+const DOWNLOAD_MAX_REDIRECTS = 3;
+/**
+ * The hosts a pre-authenticated `@microsoft.graph.downloadUrl` or upload
+ * session `uploadUrl` may point at: the domains Microsoft documents as the
+ * file-content endpoints of OneDrive and SharePoint in the worldwide cloud.
+ *   - sharepoint.com: OneDrive for Business and SharePoint Online
+ *     ("Microsoft 365 URLs and IP address ranges", endpoint set 31);
+ *   - files.1drv.com, storage.live.com, livefilestore.com, onedrive.live.com:
+ *     consumer OneDrive file storage ("Required URLs and ports for OneDrive
+ *     consumer", row 2);
+ *   - up.1drv.com: the consumer upload-session host of Graph's own examples
+ *     ("driveItem: createUploadSession", Graph v1.0).
+ * A host matches a domain when it is that domain or a subdomain of it. Graph is
+ * reached at the worldwide endpoint only (integrations/msGraphClient.js
+ * GRAPH_BASE), so the national-cloud domains are not on the list.
+ */
+const DRIVE_CONTENT_HOSTS = Object.freeze(['sharepoint.com', 'files.1drv.com', 'storage.live.com', 'livefilestore.com', 'onedrive.live.com', 'up.1drv.com']);
+
+/**
+ * Is this a link a drive download or upload may use: https, on a documented
+ * content host, no credentials in the URL, the default port?
+ * @param {unknown} link
+ * @returns {boolean}
+ */
+function isDriveContentUrl(link) {
+    if (typeof link !== 'string' || !link) return false;
+    /** @type {URL} */
+    let url;
+    try { url = new URL(link); } catch { return false; }
+    if (url.protocol !== 'https:' || url.username || url.password || (url.port && url.port !== '443')) return false;
+    const host = url.hostname.toLowerCase();
+    return DRIVE_CONTENT_HOSTS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+}
 /** Excel serial number formats: a d/m/y token outside a [colour] or literal. */
 const DATE_FORMAT_RE = /[dmy]/i;
 const TIME_FORMAT_RE = /[hs]|AM\/PM/i;
@@ -238,6 +272,7 @@ function workbookFormat(type, value) {
 module.exports = {
     provider, oauthProvider, integrationAppIds,
     PAGE_SIZE, ITEM_SELECT, PROBE_SELECT, SIMPLE_UPLOAD_MAX, UPLOAD_CHUNK, DOWNLOAD_TIMEOUT_MS,
+    DOWNLOAD_MAX_REDIRECTS, DRIVE_CONTENT_HOSTS, isDriveContentUrl,
     DATE_FORMAT_RE, TIME_FORMAT_RE,
     colLetter, parseAddress, refusalRef, markerOf, markerEquals, pathOf, toFileRef, graphError, pageTop, MAX_PAGE_SIZE,
     workbookValue, needsTextFormat, workbookFormat,
