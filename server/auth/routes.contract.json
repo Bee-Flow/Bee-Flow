@@ -2089,6 +2089,9 @@
     "GET /api/drive-connections/:id/items": {
       "gate": "auth"
     },
+    "GET /api/drive-connections/:id/preview": {
+      "gate": "auth"
+    },
     "GET /api/drive-connections/browse": {
       "gate": "auth"
     },

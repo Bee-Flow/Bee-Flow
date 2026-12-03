@@ -170,6 +170,7 @@ People can connect folders of their own Nextcloud or OneDrive (and shared locati
 | `DRIVE_MAX_CONNECTIONS_PER_ORG` | `5000` | Folders one organisation may have connected in all. `0` = unlimited. |
 | `DRIVE_LIST_PAGE_SIZE` | `200` | Items per page of a live folder listing (at most 5000; OneDrive at most 999). `0` = no page size from Bee Flow: a Nextcloud folder level comes whole, OneDrive uses Graph's own page. |
 | `DRIVE_OPEN_MAX_MB` | `100` | Largest file (MB) the file viewer opens from a connected folder; a bigger one is refused, also when the drive reported a smaller size and sends more. `0` = unlimited. |
+| `DRIVE_PREVIEW_CACHE_HOURS` | `24` | Hours the document converter's PDF of an opened Word, PowerPoint or `.xls` file of a connected folder is kept under the viewer's own storage prefix (at most 720). It is deleted earlier when the folder is disconnected, its shared location is removed or the provider's "Disconnect everything" is used. `0` = deleted right after it is shown. Workbooks (`.xlsx`) are read as a grid and store nothing. |
 
 ## Inbound and integration limits
 

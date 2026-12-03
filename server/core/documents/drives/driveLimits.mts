@@ -8,6 +8,8 @@
  *   DRIVE_MAX_CONNECTIONS_PER_ORG        folders one organisation may have connected in all (default 5000)
  *   DRIVE_LIST_PAGE_SIZE                 items per page of a live listing (default 200; 0 = the drive's own page)
  *   DRIVE_OPEN_MAX_MB                    the largest file the viewer opens (default 100)
+ *   DRIVE_PREVIEW_CACHE_HOURS            how long the converter's picture of an opened Word or PowerPoint file of a
+ *                                        connected folder is kept (default 24; 0 = removed right after it is served)
  */
 
 import { envInt } from '../../../utils/envNumber.mts';
@@ -36,4 +38,9 @@ export function listPageSize(): number {
 /** The largest file the viewer opens, in bytes; 0 = no cap. */
 export function openMaxBytes(): number {
     return envInt('DRIVE_OPEN_MAX_MB', 100, { min: 0 }) * 1024 * 1024;
+}
+
+/** Hours a picture of a drive file made by the document converter is kept; 0 = removed as soon as it is served. */
+export function drivePreviewCacheHours(): number {
+    return envInt('DRIVE_PREVIEW_CACHE_HOURS', 24, { min: 0, max: 24 * 30 });
 }

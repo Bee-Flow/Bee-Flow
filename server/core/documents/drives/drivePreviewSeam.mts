@@ -1,15 +1,13 @@
 /**
- * The seam where the sealed preview cache of drive files plugs in (24 hours, per file version, purged on disconnect,
- * kill switch, lost access or a file gone from the drive). It is built on top of the Office preview work, which is
- * not here yet; until then nothing is cached or stored: every open fetches the bytes from the drive with the viewer's
- * own credential and streams them straight through.
+ * The seam where a sealed cache of the bytes of drive files would plug in (per file version, purged on disconnect,
+ * kill switch, lost access or a file gone from the drive). There is none: every open fetches the bytes from the drive
+ * with the viewer's own credential and streams them straight through.
  *
- * The live folder view calls these at the points the cache needs:
+ * Opening a file calls these at the points a cache of the file's own bytes would need:
  *   cachedPreview(key)       before a file is fetched (answers null: no cache)
  *   afterOpen(key)           after a file was served (does nothing)
- *   purgeConnection(id)      when a connection is removed (does nothing)
- *   purgeOrgProvider(org,p)  when the administrator disconnects everything for a provider (does nothing)
- * The preview branch replaces the bodies, not the call sites. The key holds ids and the change marker only.
+ * The converter's pictures of Office files are a separate thing: they are noted and deleted with the folder by
+ * drivePreviewIndex.mts. The key holds ids and the change marker only.
  */
 
 export interface DrivePreviewKey {
@@ -26,13 +24,4 @@ export async function cachedPreview(key: DrivePreviewKey): Promise<null> {
 
 export async function afterOpen(key: DrivePreviewKey): Promise<void> {
     void key;
-}
-
-export async function purgeConnection(connectionId: string): Promise<void> {
-    void connectionId;
-}
-
-export async function purgeOrgProvider(organizationId: string, provider: string): Promise<void> {
-    void organizationId;
-    void provider;
 }

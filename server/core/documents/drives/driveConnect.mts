@@ -16,7 +16,6 @@ import { checkNcLevel, ncJoin, onDrive, oneDriveInside, outside, viewerApi, view
 import { PROVIDER_NAME, type DriveDeps } from './driveDeps.mts';
 import { maxConnectionsPerOrg, maxConnectionsPerUser } from './driveLimits.mts';
 import { ncRef, odRef, ownConnection } from './driveListing.mts';
-import { purgeConnection } from './drivePreviewSeam.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { HttpError } = nodeRequire('../../http/errors.js') as { HttpError: new (status: number, code: string, message: string) => Error };
@@ -223,7 +222,7 @@ export async function updateConnection(deps: DriveDeps, viewer: Viewer, id: stri
 export async function disconnect(deps: DriveDeps, viewer: Viewer, id: string): Promise<{ removed: true }> {
     const removed = await deps.store.remove(id, viewer.userId, viewer.orgId);
     if (!removed) throw new HttpError(404, 'drive_connection_not_found', 'This connected folder does not exist.');
-    await purgeConnection(removed.id);
+    await deps.previews.purgeConnection(viewer.orgId, removed.id);
     await deps.audit('drive.connection.disconnect', removed.id, viewer.userId, auditValues(removed), viewer.orgId);
     return { removed: true };
 }

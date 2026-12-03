@@ -11,6 +11,9 @@
  *   DELETE /:id                 disconnect it
  *   GET    /:id/items           one level of it, live from the drive    ?parent=<ref>&page=<token>
  *   GET    /:id/file            one file of it, read-only, streamed      ?item=<ref>&download=1
+ *   GET    /:id/preview         a Word, PowerPoint or .xls file as the converter's PDF (?item=<ref>&part=pdf: 200, or
+ *                               202 with retryAfterMs, 503 renderer_unavailable, 415 preview_unsupported), a workbook as
+ *                               a window of its grid (&part=grid&sheet=&rowsFrom=&rowsTo=); same gate and limit as /file
  *
  * Nothing about a folder or a file is stored beyond the connection itself, whose label and Nextcloud path are sealed
  * under the owner's encryption tier (a locked row lists with `locked: true` and no label). With DRIVE_CONNECTIONS_ENABLED off every
@@ -23,6 +26,8 @@ import type { NextFunction, Request, RequestHandler, Response, Router } from 'ex
 import { browse, listItems, type BrowseQuery as PickerQuery } from '../core/documents/drives/driveListing.mts';
 import { connect, disconnect, getConnection, overview, updateConnection, type ConnectBody as ConnectRequest } from '../core/documents/drives/driveConnect.mts';
 import { openFile } from '../core/documents/drives/driveOpen.mts';
+import { driveGridPreview, drivePdfPreview, realDrivePreviewDeps, type DrivePreviewDeps } from '../core/documents/drives/drivePreview.mts';
+import { gridRows, personLocale, sendNotReady } from './filePreviews.mts';
 import { defaultDriveDeps, type DriveDeps } from '../core/documents/drives/driveDeps.mts';
 import { drivesEnabled } from '../core/documents/drives/driveLimits.mts';
 import { MAX_ID, MAX_LABEL } from '../core/documents/drives/drivePolicy.mts';
@@ -85,6 +90,13 @@ const FileQuery = queryOf({
     item: REF('item'),
     download: z.enum(['0', '1'], { error: () => 'download is 0 or 1.' }).optional(),
 }, 'Opening a file');
+const PreviewQuery = queryOf({
+    item: REF('item'),
+    part: z.enum(['pdf', 'grid'], { error: () => 'part is pdf or grid.' }),
+    sheet: z.string({ error: 'sheet is the name of a sheet of the workbook.' }).min(1).max(100, 'sheet is the name of a sheet of the workbook.').optional(),
+    rowsFrom: z.coerce.number({ error: 'rowsFrom is the first row to send, from 1.' }).int().min(1).max(1_048_576).optional(),
+    rowsTo: z.coerce.number({ error: 'rowsTo is the last row to send, from 1.' }).int().min(1).max(1_048_576).optional(),
+}, 'A file preview');
 const NoQuery = queryOf({}, 'This request');
 
 // ─── The router ─────────────────────────────────────────────────────────
@@ -94,6 +106,8 @@ export interface DriveRouterDeps {
     drive?: () => DriveDeps;
     /** The caller's own organisation, or null. */
     homeOrgOf?: (req: Request) => Promise<string | null>;
+    /** The converter and the workbook reader of the Office preview, plus the person's language. */
+    preview?: () => DrivePreviewDeps & { localeOf?: (req: Request, userId: string) => Promise<string> };
 }
 
 async function realHomeOrg(req: Request): Promise<string | null> {
@@ -162,8 +176,44 @@ export function makeDriveConnectionsRouter(deps: DriveRouterDeps = {}): Router {
         await sendFile(req, res, opened, { connectionId: req.params.id, download: query.download === '1' });
     });
 
+    mountPreview(router, { requireAuth, limit: openLimit, viewerOf, drive, preview: deps.preview || realDrivePreviewDeps });
+
     router.use(retryAfterOnError);
     return router;
+}
+
+type PreviewQueryShape = { item: string; part: 'pdf' | 'grid'; sheet?: string; rowsFrom?: number; rowsTo?: number };
+
+interface PreviewMount {
+    requireAuth: RequestHandler;
+    limit: RequestHandler;
+    viewerOf: (req: Request) => Promise<Viewer>;
+    drive: () => DriveDeps;
+    preview: NonNullable<DriveRouterDeps['preview']>;
+}
+
+/** GET /:id/preview: the Office file as the viewer shows it (see the header). */
+function mountPreview(router: Router, m: PreviewMount): void {
+    router.get('/:id/preview', m.requireAuth, m.limit, validate({ params: IdParams, query: PreviewQuery }), async (req: IdReq, res: Response) => {
+        const viewer = await m.viewerOf(req);
+        const query = req.query as unknown as PreviewQueryShape;
+        const preview = m.preview();
+        if (query.part === 'grid') {
+            const locale = await (preview.localeOf ?? ((r: Request, id: string) => personLocale(r, id)))(req, viewer.userId);
+            const answer = await driveGridPreview(m.drive(), preview, viewer, req.params.id, { item: query.item, sheet: query.sheet ?? null, ...gridRows(query), locale });
+            if (answer.status === 'failed') throw new HttpError(422, 'grid_unreadable', answer.message);
+            res.setHeader('Cache-Control', 'private, no-store');
+            return void res.json(answer.grid);
+        }
+        const made = await drivePdfPreview(m.drive(), preview, viewer, req.params.id, query.item);
+        if (made.status !== 'ready') return sendNotReady(res, made);
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', 'inline');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'private, no-store');
+        // nosemgrep: ajinabraham.njsscan.xss.xss_node.express_xss -- a PDF sent with its own Content-Type, not HTML built from the request
+        res.send(made.pdf);
+    });
 }
 
 /** A drive that throttled: the Retry-After it asked for goes back to the client with the 503. */

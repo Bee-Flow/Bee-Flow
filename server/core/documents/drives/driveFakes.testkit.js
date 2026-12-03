@@ -81,6 +81,8 @@ function driveWorld() {
     const odItems = new Map();     // userId → Map(id → item)
     const fail = { next: null };   // an error the next drive call throws
     const store = makeStore();
+    /** What the preview notes were asked: ['note', orgId, entry] | ['purgeConnection', orgId, id] | ['purgeOrgProvider', orgId, provider]. */
+    const previewCalls = [];
 
     function takeFail() {
         if (fail.next) { const e = fail.next; fail.next = null; throw e; }
@@ -196,10 +198,17 @@ function driveWorld() {
         joinDavPath: (root, path) => `${root}/${path.replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/')}`,
         audit: async (action, targetId, actor, values, orgId) => { audits.push({ action, targetType: 'drive_connection', targetId, actor, newV: values, orgId }); },
         newId: (() => { let n = 0; return () => `dc_${++n}`; })(),
+        previews: {
+            note: async (orgId, entry) => { previewCalls.push(['note', orgId, entry]); },
+            purgeConnection: async (orgId, id) => { previewCalls.push(['purgeConnection', orgId, id]); return 0; },
+            purgeOrgProvider: async (orgId, provider) => { previewCalls.push(['purgeOrgProvider', orgId, provider]); return 0; },
+            purgeLocations: async (orgId, provider, ids) => { previewCalls.push(['purgeLocations', orgId, provider, [...ids]]); return 0; },
+            sweep: async () => 0,
+        },
     };
 
     return {
-        deps, calls, audits, policy, groups, store, fail,
+        deps, calls, audits, policy, groups, store, fail, previewCalls,
         nc: {
             /** @param {string} uid @param {Record<string, Record<string, unknown>>} entries */
             tree(uid, entries) {

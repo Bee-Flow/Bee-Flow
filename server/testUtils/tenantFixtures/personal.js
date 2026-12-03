@@ -31,10 +31,13 @@ const FIXTURES = [
         },
         routes: [
             'GET /api/drive-connections/:id', 'PATCH /api/drive-connections/:id', 'DELETE /api/drive-connections/:id',
-            'GET /api/drive-connections/:id/items', 'GET /api/drive-connections/:id/file',
+            'GET /api/drive-connections/:id/items', 'GET /api/drive-connections/:id/file', 'GET /api/drive-connections/:id/preview',
         ],
         bodies: { 'PATCH /api/drive-connections/:id': { label: 'A name that must not land here' } },
-        queries: { 'GET /api/drive-connections/:id/file': 'item=%2Fmatrix.pdf' },
+        queries: {
+            'GET /api/drive-connections/:id/file': 'item=%2Fmatrix.pdf',
+            'GET /api/drive-connections/:id/preview': 'item=%2Fmatrix.docx&part=pdf',
+        },
     },
     {
         // A skill of user B in org B (routes/skills): read and changed by its owner, or by org B when shared.

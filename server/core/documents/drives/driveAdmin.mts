@@ -14,7 +14,6 @@ import {
     type Audience, type DriveAccess, type DrivePolicy, type ProviderPolicy, type ProviderPolicyInput,
 } from './drivePolicy.mts';
 import type { DriveDeps } from './driveDeps.mts';
-import { purgeOrgProvider } from './drivePreviewSeam.mts';
 
 export interface AdminLocation {
     id: string;
@@ -78,6 +77,7 @@ export async function adminSave(deps: DriveDeps, orgId: string, actorId: string,
     const gone = Object.keys(await deps.store.countByLocation(orgId, provider)).filter((id) => !listed.has(id));
     const saved = await saveDrivePolicy(next, { orgId, actorId, provider, before, extra: gone.length ? { removedLocations: gone.length } : {} }, deps.policyDeps());
     const removedConnections = await deps.store.removeForLocations(orgId, provider, gone);
+    await deps.previews.purgeLocations(orgId, provider, gone);
     return { ...(await viewOf(deps, orgId, saved)), removedConnections };
 }
 
@@ -91,7 +91,7 @@ export async function adminDisconnectAll(deps: DriveDeps, orgId: string, actorId
     const next: DrivePolicy = { ...policy, providers: { ...policy.providers, [provider]: { ...before, enabled: false } } };
     const saved = await saveDrivePolicy(next, { orgId, actorId, provider, before }, deps.policyDeps());
     const removedConnections = await deps.store.removeForOrgProvider(orgId, provider);
-    await purgeOrgProvider(orgId, provider);
+    await deps.previews.purgeOrgProvider(orgId, provider);
     await deps.policyDeps().logAccessAudit('drive.policy.disconnect_all', 'organization', orgId, actorId, null, { provider, removedConnections }, orgId);
     return { ...(await viewOf(deps, orgId, saved)), removedConnections };
 }

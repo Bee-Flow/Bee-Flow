@@ -11,6 +11,7 @@
  */
 
 import { createRequire } from 'node:module';
+import type { DrivePreviewIndex } from './drivePreviewIndex.mts';
 import { randomUUID } from 'node:crypto';
 import type { DriveConnectionStore } from '../../../stores/driveConnections.mts';
 import type { DrivePolicy, DriveProvider, PolicyDeps } from './drivePolicy.mts';
@@ -79,6 +80,8 @@ export interface DriveDeps {
     joinDavPath: (root: string, path: string) => string;
     audit: (action: string, targetId: string, actorId: string, values: Record<string, unknown>, orgId: string) => Promise<unknown>;
     newId: () => string;
+    /** The notes of the converter's pictures of drive files, to delete them with the folder (drivePreviewIndex.mts). */
+    previews: DrivePreviewIndex;
 }
 
 function groupIdsOf(user: { groups?: unknown } | null | undefined): string[] {
@@ -122,6 +125,7 @@ export function realDriveDeps(): DriveDeps {
         }).integrationClient('nextcloudWebdav').joinDavPath(root, path),
         audit: (action, targetId, actorId, values, orgId) => userStore().logAccessAudit(action, 'drive_connection', targetId, actorId, null, values, orgId),
         newId: () => `dc_${randomUUID()}`,
+        previews: (nodeRequire('./drivePreviewIndex.mts') as typeof import('./drivePreviewIndex.mts')).realDrivePreviewIndex(),
     };
 }
 

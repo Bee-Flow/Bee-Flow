@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # Other endpoints
 
-255 routes, 142 with a request schema. Back to the [endpoint reference](../reference.md).
+256 routes, 143 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -332,6 +332,26 @@ No request schema.
 |-------|------|:--------:|-------|
 | `parent` | string |  | max length 500 |
 | `page` | string |  | max length 8192 |
+
+### `GET /api/drive-connections/:id/preview`
+
+**Access:** Signed-in user
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 80 |
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `item` | string | yes | max length 500 |
+| `part` | one of `"pdf"`, `"grid"` | yes |  |
+| `sheet` | string |  | min length 1; max length 100 |
+| `rowsFrom` | integer |  | min 1; max 1048576 |
+| `rowsTo` | integer |  | min 1; max 1048576 |
 
 ### `GET /api/drive-connections/browse`
 

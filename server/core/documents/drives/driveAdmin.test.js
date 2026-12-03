@@ -72,6 +72,7 @@ test('connected-people counts, and a removed location takes its connections with
     assert.equal(after.removedConnections, 2);
     assert.deepEqual([...w.store.rows.values()].map((r) => r.locationId), [sales.id]);
     assert.equal(after.providers.nextcloud.locations[0].label, 'Sales team');
+    assert.deepEqual(w.previewCalls.at(-1), ['purgeLocations', 'org_a', 'nextcloud', [fin.id]], 'the converter\'s pictures of its folders go too');
 });
 
 test('the kill switch: the provider goes off and every connection of it in this organisation is removed', async () => {
@@ -86,4 +87,5 @@ test('the kill switch: the provider goes off and every connection of it in this 
     const kill = w.audits.find((x) => x.action === 'drive.policy.disconnect_all');
     assert.deepEqual(kill.newV, { provider: 'nextcloud', removedConnections: 2 });
     await assert.rejects(() => c.connect(w.deps, ANN, { provider: 'nextcloud', path: '/Mine' }), (e) => e.code === 'drive_provider_off');
+    assert.ok(w.previewCalls.some((x) => x[0] === 'purgeOrgProvider' && x[1] === 'org_a' && x[2] === 'nextcloud'));
 });

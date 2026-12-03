@@ -66,6 +66,12 @@ function startPruneSchedulers() {
     } catch (err) {
         log.warn('[Server] Office preview sweep scheduler load failed:', err.message);
     }
+    // The converter's pictures of Office files of connected drive folders: hourly, past DRIVE_PREVIEW_CACHE_HOURS.
+    try {
+        require('../core/documents/drives/drivePreviewIndex.mts').start();
+    } catch (err) {
+        log.warn('[Server] Drive preview sweep scheduler load failed:', err.message);
+    }
     // Purge orphaned KB chunks (non-blocking, delayed to let DB pool warm up)
     setTimeout(() => {
         try {
