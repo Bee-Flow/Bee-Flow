@@ -42,7 +42,7 @@ export default function LiveFolderRow({ item, onOpen, onKeyDown }: RowProps) {
                         {reason ? <Lock size={18} className="text-[var(--text-tertiary)]" aria-hidden="true" /> : (folder ? <FolderGlyph /> : <FileTypeGlyph family={familyOf(item)} />)}
                     </span>
                     <span className="min-w-0 flex-1">
-                        <span className={`block truncate text-[13.5px] ${reason ? 'text-[var(--text-tertiary)]' : 'text-[var(--text-primary)]'}`} title={item.name}>{item.name}</span>
+                        <span className={`line-clamp-2 break-words @xl:line-clamp-1 @xl:break-all text-[13.5px] ${reason ? 'text-[var(--text-tertiary)]' : 'text-[var(--text-primary)]'}`} title={item.name}>{item.name}</span>
                         <span className="block truncate text-[12px] text-[var(--text-tertiary)] @xl:hidden">{reason ?? meta}</span>
                         {reason && <span className="hidden truncate text-[12px] text-[var(--text-tertiary)] @xl:block">{reason}</span>}
                     </span>

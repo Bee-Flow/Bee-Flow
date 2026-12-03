@@ -31,10 +31,10 @@ function LocationRow({ location, groups, onEdit, onRemove }: RowProps) {
         <li className="flex items-center gap-2 border-b border-[var(--border-subtle)] py-2 last:border-b-0" data-location={location.id}>
             <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="truncate text-[13.5px] font-medium text-[var(--text-primary)]" title={location.label}>{location.label}</span>
+                    <span className="line-clamp-2 break-words text-[13.5px] font-medium text-[var(--text-primary)]">{location.label}</span>
                     <span className={BADGE}>{accessLabel(t, location.access)}</span>
                 </div>
-                <p className="m-0 mt-0.5 truncate text-[12px] text-[var(--text-secondary)]" title={where}>
+                <p className="m-0 mt-0.5 break-words text-[12px] leading-snug text-[var(--text-secondary)]">
                     {where} · {audienceText(t, location, groups)} · {connectedText(t, location.connectedPeople)}
                 </p>
             </div>

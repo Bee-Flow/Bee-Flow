@@ -42,13 +42,14 @@ export default function ConnectionRow({ connection, overview, reauth, onOpen, on
             <button type="button" disabled={!openable} onClick={onOpen} aria-label={t('documents_drives.mine.open', { label })}
                 className="flex min-w-0 flex-1 items-center gap-3 min-h-14 rounded-lg px-2 text-left hover:bg-[var(--ui-bg-subtle)] disabled:cursor-default disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)]">
                 <span className="grid size-9 shrink-0 place-items-center"><ProviderGlyph provider={connection.provider} size={20} /></span>
-                <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13.5px] font-medium text-[var(--text-primary)]" title={label}>{label}</span>
-                    <span className="block truncate text-[12px] text-[var(--text-secondary)]">
+                <span className="min-w-0 flex-1 py-1.5">
+                    <span className="line-clamp-2 break-words text-[13.5px] font-medium text-[var(--text-primary)]">{label}</span>
+                    <span className="block text-[12px] leading-snug text-[var(--text-secondary)]">
                         {whereText(t, connection, overview)} · {t(`documents_drives.mine.state.${state}`)}
+                        <span className="sm:hidden"> · {accessLabel(t, connection.access)}</span>
                     </span>
                 </span>
-                <span className={`${BADGE} hidden sm:inline-flex`}>{accessLabel(t, connection.access)}</span>
+                <span className="hidden shrink-0 sm:block"><span className={BADGE}>{accessLabel(t, connection.access)}</span></span>
             </button>
             <button type="button" className={ICON_ACTION} disabled={connection.locked} onClick={onRename} aria-label={t('documents_drives.mine.rename', { label })} title={t('documents_drives.mine.rename_title')}>
                 <Pencil size={16} aria-hidden="true" />

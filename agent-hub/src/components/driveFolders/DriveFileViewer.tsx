@@ -62,7 +62,7 @@ function ViewerActions({ connection, item }: { connection: DriveConnection; item
         try { await downloadDriveFile(connection.id, item); } catch (err) { toast.error(err instanceof Error ? err.message : undefined); } finally { setBusy(false); }
     };
     return (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-stretch gap-2">
             {item.webUrl && (
                 <a href={item.webUrl} target="_blank" rel="noopener noreferrer" className={SECONDARY_ACTION}>
                     <ExternalLink size={15} aria-hidden="true" />{t('documents_drives.viewer.open_in', { provider: providerName(t, connection.provider) })}

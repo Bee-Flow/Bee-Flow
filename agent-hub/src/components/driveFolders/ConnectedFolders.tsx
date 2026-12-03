@@ -13,7 +13,7 @@ import { DisconnectDialog, RenameDialog } from './ConnectionDialogs';
 import DriveProblemNote from './DriveProblemNote';
 import LiveFolderView from './LiveFolderView';
 import { placesOf } from './connectPlaces';
-import { accessLabel, BADGE, ProviderGlyph, providerName } from './driveLook';
+import { accessLabel, ProviderGlyph, providerName } from './driveLook';
 import { HINT_TEXT, PRIMARY_ACTION, SECONDARY_ACTION, SECTION_HEADING } from './driveUi';
 
 type Dialog = { kind: 'connect' } | { kind: 'rename' | 'disconnect'; connection: DriveConnection } | null;
@@ -44,11 +44,12 @@ function AvailableLocations({ overview }: { overview: DriveOverview }) {
                 {open.map((l) => (
                     <li key={l.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 min-h-12 px-2 py-1.5 border-b border-[var(--border-subtle)] last:border-b-0">
                         <ProviderGlyph provider={l.provider} size={20} />
-                        <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[13.5px] text-[var(--text-primary)]">{l.label}</span>
-                            <span className="block truncate text-[12px] text-[var(--text-secondary)]">{t('documents_drives.connect.place_location', { provider: providerName(t, l.provider) })}</span>
+                        <span className="min-w-0 flex-1 basis-40">
+                            <span className="block break-words text-[13.5px] text-[var(--text-primary)]">{l.label}</span>
+                            <span className="block text-[12px] leading-snug text-[var(--text-secondary)]">
+                                {t('documents_drives.connect.place_location', { provider: providerName(t, l.provider) })} · {accessLabel(t, l.access)}
+                            </span>
                         </span>
-                        <span className={BADGE}>{accessLabel(t, l.access)}</span>
                         <button type="button" className={SECONDARY_ACTION} disabled={connect.isPending} onClick={() => void add(l)} aria-label={t('documents_drives.mine.available_connect', { label: l.label })}>
                             {t('documents_drives.mine.connect_short')}
                         </button>

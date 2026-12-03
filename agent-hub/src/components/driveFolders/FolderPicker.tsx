@@ -31,6 +31,8 @@ export interface FolderPickerProps {
     /** Every shared location the person sees, to name the one an own folder belongs to. */
     locations?: VisibleLocation[];
     chooseLabel?: string;
+    /** Inside a dialog that has its own primary action, the choose button is a secondary one. */
+    quietChoose?: boolean;
     onChoose: (folder: PickedFolder) => void;
 }
 
@@ -118,7 +120,7 @@ export default function FolderPicker(props: FolderPickerProps) {
                 <p className={`${HINT_TEXT} mt-0 min-w-0 flex-1`}>
                     {level.connectable ? t('documents_drives.picker.chosen', { name: level.name }) : t(trail.length === 1 ? 'documents_drives.picker.open_to_choose' : 'documents_drives.picker.this_not_connectable')}
                 </p>
-                <button type="button" className={PRIMARY_ACTION} disabled={!level.connectable} onClick={choose}>{props.chooseLabel ?? t('documents_drives.picker.choose_this')}</button>
+                <button type="button" className={props.quietChoose ? SECONDARY_ACTION : PRIMARY_ACTION} disabled={!level.connectable} onClick={choose}>{props.chooseLabel ?? t('documents_drives.picker.choose_this')}</button>
             </div>
         </div>
     );

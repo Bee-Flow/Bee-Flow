@@ -66,7 +66,7 @@ function FolderField({ provider, target, homeOrg, onTarget }: FolderFieldProps) 
             {provider === 'onedrive' && <OneDriveViewTabs view={view} onView={setView} />}
             <FolderPicker key={`${provider}:${view}`} source="admin" provider={provider} view={view}
                 rootName={view === 'shared' ? t('documents_drives.picker.shared_with_me') : providerName(t, provider)}
-                rootConnectable={false} onChoose={(p) => { onTarget(targetFromPick(provider, p)); setPicking(false); }} />
+                rootConnectable={false} quietChoose onChoose={(p) => { onTarget(targetFromPick(provider, p)); setPicking(false); }} />
         </div>
     );
 }
