@@ -14,6 +14,7 @@ const log = require('../../telemetry/log');
 const { createUsageAccumulator } = require('../providers/usageNormalizer');
 const { limitedChat } = require('./providerLimiter');
 const { fallback } = require('../../utils/bestEffort');
+const { rejectedTitle, titleRequest } = require('./titleAccept.mts');
 
 // How much of an unparsable argument string one warning may carry: enough
 // for a whole compose answer to become a parser fixture, never a batch dump.
@@ -426,7 +427,7 @@ class LLMClient {
      * Build the tool-free [system, user] message pair for title generation.
      * Returns null when there's no usable user content.
      */
-    _buildTitleMessages(userMessage, systemPrompt, maxInputChars = 500) {
+    _buildTitleMessages(userMessage, systemPrompt, maxInputChars = 500) { // the conversation goes as quoted text (./titleAccept.mts)
         // Empty/whitespace user content is a fast no-op: Anthropic and others
         // reject `messages.0` with no content.
         const safeUserContent = typeof userMessage === 'string'
@@ -446,7 +447,7 @@ class LLMClient {
         if (systemPrompt && systemPrompt.trim()) {
             titleSystemPrompt = /no tools/i.test(systemPrompt) ? systemPrompt : `${systemPrompt}\n\n${toolFreeNote}`;
         }
-        return [{ role: 'system', content: `${titleSystemPrompt}\n\n${languageNote}` }, { role: 'user', content: safeUserContent }];
+        return [{ role: 'system', content: `${titleSystemPrompt}\n\n${languageNote}` }, { role: 'user', content: titleRequest(safeUserContent) }];
     }
 
     /**
@@ -488,8 +489,8 @@ class LLMClient {
         }
         let cleaned = text.replace(/[\"']/g, '');
         cleaned = cleaned.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-        if (!cleaned) return 'New Chat';
-        if (cleaned.length > 80) cleaned = cleaned.slice(0, 80).trim();
+        // A sentence, text about the title task, a language tag or a long line is no title (./titleAccept.mts).
+        if (!cleaned || rejectedTitle(cleaned)) return 'New Chat';
         return cleaned;
     }
 

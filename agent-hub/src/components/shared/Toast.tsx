@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, AlertCircle, Info, X } from 'lucide-react';
 import useTranslation from '../../hooks/useTranslation';
+import { useToastLift } from './toastPlace';
 
 /**
  * Toast — minimal local toast system. Event-based so any module can call
@@ -145,6 +146,9 @@ export function Toaster({ capture = false }: ToasterProps = {}) {
     // the working copy; `commit` keeps the two in step.
     const itemsRef = useRef<ToastItem[]>([]);
     const timers = useRef<Map<number, number>>(new Map());
+    // Bottom right, above the chat's message box when that reaches into the corner (toastPlace.ts).
+    const stack = useRef<HTMLDivElement>(null);
+    useToastLift(stack, items.length > 0);
 
     useEffect(() => {
         const timerMap = timers.current;
@@ -209,9 +213,10 @@ export function Toaster({ capture = false }: ToasterProps = {}) {
 
     return (
         <div
+            ref={stack}
             aria-live="polite"
             aria-atomic="false"
-            className="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2 pointer-events-none"
+            className="fixed bottom-[calc(var(--toast-lift,0px)+1rem)] right-4 z-[9999] flex flex-col gap-2 pointer-events-none"
         >
             {items.map((item) => {
                 const s = KIND_STYLES[item.kind];

@@ -2,14 +2,20 @@
 // pages zoom, never the app around them: the pages say `touch-action: pan-x pan-y`, so the browser scrolls them but
 // leaves pinching and double-tapping to this hook. While the fingers move the pages are scaled by CSS (cheap); when they
 // lift, the pages are drawn again at the new width and the point between the fingers stays where it was. A pinch never
-// selects anything: the fingers' presses and releases stop here and do not reach the page below.
+// selects anything: the fingers' presses and releases stop here and do not reach the page below. A double tap (and, in a
+// narrow panel, a mouse double click) says so (`onDoubleTap`), so the page can put back what its first tap selected.
+// `zoomStep` zooms from buttons, around the middle of the view.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-const MIN_ZOOM = 1;
-const MAX_ZOOM = 4;
+export const MIN_ZOOM = 1;
+export const MAX_ZOOM = 4;
 const DOUBLE_TAP_MS = 320;
 const DOUBLE_TAP_PX = 28;
 const TAP_MOVE_PX = 10;
+/** A button press zooms by this much. */
+const ZOOM_STEP = 0.5;
+/** A double click this soon after a finger touched the pages is the browser's echo of a double tap. */
+const TOUCH_ECHO_MS = 800;
 
 export const clampZoom = (zoom: number): number => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number.isFinite(zoom) ? zoom : MIN_ZOOM));
 
@@ -31,6 +37,10 @@ interface Gestures {
     zoom: () => number;
     /** A pinch or double tap ended: draw at this zoom, keeping `at` (px in the box's view) where it is. */
     commit: (zoom: number, at: Point) => void;
+    /** A double tap or double click zoomed. */
+    doubleTapped: () => void;
+    /** Whether a mouse double click zooms too (a narrow panel). */
+    mouseDoubleClick: () => boolean;
 }
 
 /** Scale the content while the fingers move (CSS only); 1 takes the scale off. */
@@ -47,12 +57,14 @@ function listenForPinch(root: HTMLElement, content: HTMLElement | null, g: Gestu
     const swallow = new Set<number>();
     let pinch: { start: number; at: Point; ratio: number } | null = null;
     let lastTap: { t: number; p: Point } | null = null;
-    const local = (e: PointerEvent): Point => {
+    let touchedAt = -Infinity;
+    const local = (e: MouseEvent): Point => {
         const r = root.getBoundingClientRect();
         return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
     const onDown = (e: PointerEvent) => {
         if (e.pointerType !== 'touch') return;
+        touchedAt = e.timeStamp || Date.now();
         touches.set(e.pointerId, local(e));
         downAt.set(e.pointerId, local(e));
         if (touches.size !== 2) return;
@@ -94,11 +106,18 @@ function listenForPinch(root: HTMLElement, content: HTMLElement | null, g: Gestu
             lastTap = null;
             e.stopPropagation();
             g.commit(doubleTapZoom(g.zoom()), here);
+            g.doubleTapped();
             return;
         }
         lastTap = { t: now, p: here };
     };
+    const onDoubleClick = (e: MouseEvent) => {
+        if (!g.mouseDoubleClick() || (e.timeStamp || Date.now()) - touchedAt < TOUCH_ECHO_MS) return;
+        g.commit(doubleTapZoom(g.zoom()), local(e));
+        g.doubleTapped();
+    };
     root.addEventListener('pointerdown', onDown, true);
+    root.addEventListener('dblclick', onDoubleClick);
     root.addEventListener('pointermove', onMove, { capture: true, passive: false });
     root.addEventListener('pointerup', onUp, true);
     root.addEventListener('pointercancel', onUp, true);
@@ -107,15 +126,30 @@ function listenForPinch(root: HTMLElement, content: HTMLElement | null, g: Gestu
         root.removeEventListener('pointermove', onMove, true);
         root.removeEventListener('pointerup', onUp, true);
         root.removeEventListener('pointercancel', onUp, true);
+        root.removeEventListener('dblclick', onDoubleClick);
         scaleContent(root, content, 1, null);
     };
 }
 
+interface ZoomOptions {
+    /** A double tap or double click zoomed. */
+    onDoubleTap?: () => void;
+    /** A mouse double click zooms too (a narrow panel, where the zoom buttons show). */
+    mouseDoubleClick?: boolean;
+}
+
+export interface PageZoom {
+    /** The zoom the pages are drawn at. */
+    zoom: number;
+    /** Zoom in (+1) or out (-1) by ZOOM_STEP around the middle of the view. */
+    zoomStep: (direction: 1 | -1) => void;
+}
+
 /**
  * `root` is the scrolling box of the pages, `content` the box inside it that is scaled while pinching; a new
- * `resetKey` (another file) starts at the page's own size again. Returns the zoom the pages are drawn at.
+ * `resetKey` (another file) starts at the page's own size again.
  */
-export default function usePinchZoom(root: HTMLElement | null, content: HTMLElement | null, resetKey: unknown): number {
+export default function usePinchZoom(root: HTMLElement | null, content: HTMLElement | null, resetKey: unknown, options: ZoomOptions = {}): PageZoom {
     const [zoom, setZoom] = useState(MIN_ZOOM);
     const zoomRef = useRef(zoom);
     useLayoutEffect(() => { zoomRef.current = zoom; }, [zoom]);
@@ -139,6 +173,16 @@ export default function usePinchZoom(root: HTMLElement | null, content: HTMLElem
         root.scrollTo?.({ left: scrollAfterZoom(root.scrollLeft, p.at.x, p.from, p.to), top: scrollAfterZoom(root.scrollTop, p.at.y, p.from, p.to) });
     }, [zoom, root]);
 
-    useEffect(() => (root ? listenForPinch(root, content, { zoom: () => zoomRef.current, commit }) : undefined), [root, content, commit]);
-    return zoom;
+    const said = useRef(options);
+    useLayoutEffect(() => { said.current = options; });
+    useEffect(() => (root ? listenForPinch(root, content, {
+        zoom: () => zoomRef.current, commit,
+        doubleTapped: () => said.current.onDoubleTap?.(),
+        mouseDoubleClick: () => said.current.mouseDoubleClick === true,
+    }) : undefined), [root, content, commit]);
+    const zoomStep = (direction: 1 | -1) => {
+        const middle = { x: (root?.clientWidth ?? 0) / 2, y: (root?.clientHeight ?? 0) / 2 };
+        commit(zoomRef.current + direction * ZOOM_STEP, middle);
+    };
+    return { zoom, zoomStep };
 }

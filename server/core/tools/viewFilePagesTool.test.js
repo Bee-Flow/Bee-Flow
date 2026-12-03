@@ -12,7 +12,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { Readable } = require('node:stream');
-const { executeViewFilePages, filePictureTools, VIEW_FILE_PAGES_DESCRIPTION } = require('./viewFilePagesTool.mts');
+const { executeViewFilePages, filePictureTools, SAY_ONCE, VIEW_FILE_PAGES_DESCRIPTION } = require('./viewFilePagesTool.mts');
 const { runPagePicturesJob } = require('../documents/pagePictures/job.mts');
 const { NO_OFFICE_RENDERER } = require('../documents/pagePictures/fileSource.mts');
 const { quotePdf, stubDetector, stubTokeniser } = require('../../testUtils/pagePictureFixtures.mts');
@@ -45,7 +45,7 @@ function setup(bytes, over = {}) {
     });
     const ctx = /** @type {any} */ ({
         userId: 'u1', conversationId: 'c1', chatFiles: [pdfFile()], officeFiles: null, orgShield: { enabled: true },
-        onViewImage: (/** @type {any} */ part, /** @type {string} */ name) => pictures.push({ part, name }),
+        onViewImage: (/** @type {any} */ part, /** @type {string} */ name, /** @type {any} */ meta) => pictures.push({ part, name, meta }),
         send: (/** @type {string} */ event, /** @type {any} */ data) => events.push({ event, data }),
     });
     return { deps, ctx, reads, pictures, events, maskAsked: () => maskAsked };
@@ -69,11 +69,12 @@ test('pages with covers go on the turn, with a trust row; the model reads only w
     const s = setup(fixture.bytes);
     const out = await executeViewFilePages({ pages: '1-2' }, s.ctx, s.deps);
     assert.deepStrictEqual(out, {
-        seen: 'You are looking at pages 1–2 of "Quote.pdf" (version 1, 2 pages): the pictures are attached to the person\'s latest message. Say what you see.',
+        seen: 'You are looking at pages 1–2 of "Quote.pdf" (version 1, 2 pages): each picture is labelled "Quote.pdf page 1 (version 1)" and so on. Say what you see.',
         name: 'Quote.pdf', totalPages: 2, shown: [{ page: 1, covered: 3 }, { page: 2, covered: 0 }],
     });
     assert.equal(Object.keys(out)[0], 'seen', 'what the model looks at comes first');
-    assert.deepStrictEqual(s.pictures.map((p) => p.name), ['Quote.pdf page 1', 'Quote.pdf page 2']);
+    assert.deepStrictEqual(s.pictures.map((p) => p.name), ['Quote.pdf page 1 (version 1)', 'Quote.pdf page 2 (version 1)']);
+    assert.deepStrictEqual(s.pictures[0].meta, { file: { name: 'Quote.pdf', storageKey: OWN } }, 'each picture says which stored version it shows');
     assert.ok(String(s.pictures[0].part.image_url.url).startsWith('data:image/png;base64,'));
     assert.deepStrictEqual(s.events.map((e) => [e.event, e.data.rows[0].reason, e.data.rows[0].count, e.data.rows[0].pagesShown]), [['file_pictures', 'pages_covered', 3, [1, 2]]]);
     assert.deepStrictEqual(s.reads, [OWN]);
@@ -109,6 +110,8 @@ test('caps: pages per call, pictures per answer, pages required, a model without
     const third = await executeViewFilePages({ pages: '1' }, s.ctx, s.deps);
     assert.deepStrictEqual(third.shown, []);
     assert.match(String(/** @type {any[]} */ (third.notShown)[0].reason), /used up/);
+    assert.strictEqual(third.say, SAY_ONCE, 'no picture at all: the answer says so once');
+    assert.strictEqual(first.say, undefined);
     assert.strictEqual(s.pictures.length, 2);
     assert.ok(typeof (await executeViewFilePages({}, s.ctx, s.deps)).error === 'string');
     assert.ok(typeof (await executeViewFilePages({ pages: '1', region: { page: 1, x: 0.5, y: 0, w: 0.8, h: 1 } }, s.ctx, s.deps)).error === 'string');
@@ -120,7 +123,7 @@ test('an Office file: refused while no renderer is connected, drawn from the ren
     const deckKey = 'users/u1/uploads/deck.docx';
     const s = setup(fixture.bytes);
     s.ctx.chatFiles = [{ name: 'Offer.docx', kind: 'document', state: 'readable', storageKey: deckKey, format: 'docx' }];
-    assert.deepStrictEqual(await executeViewFilePages({ pages: '1' }, s.ctx, s.deps), { error: NO_OFFICE_RENDERER });
+    assert.deepStrictEqual(await executeViewFilePages({ pages: '1' }, s.ctx, s.deps), { error: `${NO_OFFICE_RENDERER} ${SAY_ONCE}` });
     /** @type {any[]} */
     const asked = [];
     s.deps.renderer = { renderOfficeToPdf: async (/** @type {any} */ input) => { asked.push(input.ownerPrefix); return { status: 'ready', pdf: fixture.bytes }; } };
@@ -163,7 +166,7 @@ test('a version made a moment ago: the converter first answers "rendering", the 
     s.deps.wait = clock.wait;
     const out = /** @type {any} */ (await executeViewFilePages({ pages: '1-2' }, s.ctx, s.deps));
     assert.equal(out.error, undefined, out.error);
-    assert.equal(out.seen, 'You are looking at pages 1–2 of "Brief.docx" (version 3, 2 pages): the pictures are attached to the person\'s latest message. Say what you see.');
+    assert.equal(out.seen, 'You are looking at pages 1–2 of "Brief.docx" (version 3, 2 pages): each picture is labelled "Brief.docx page 1 (version 3)" and so on. Say what you see.');
     assert.equal(s.pictures.length, 2, 'the pictures reach the turn');
     assert.deepStrictEqual(clock.slept, [1000, 1000], 'asked again after at most a second each time');
 });
@@ -176,7 +179,23 @@ test('a converter that never finishes in time: a refusal that names what to use 
     s.deps.wait = fakeWait(5000).wait;
     const out = /** @type {any} */ (await executeViewFilePages({ pages: '1' }, s.ctx, s.deps));
     assert.match(out.error, /were not drawn in time\. Use office_inspect \(view "layout"\)/);
-    assert.doesNotMatch(out.error, /person|check/i);
+    assert.ok(out.error.endsWith(SAY_ONCE), 'says once that it could not look, and never hands the check to the person');
+    assert.doesNotMatch(out.error.slice(0, -SAY_ONCE.length), /person|check/i);
     s.deps.renderer = { renderOfficeToPdf: async () => ({ status: 'failed', retryAfterMs: 120000 }) };
     assert.match(/** @type {any} */ (await executeViewFilePages({ pages: '1' }, s.ctx, s.deps)).error, /could not draw the pages/);
+});
+
+test('a PDF made twice in one turn (same name and number, new bytes): the look shows the second one', async () => {
+    const fixture = await quotePdf();
+    const s = setup(fixture.bytes);
+    s.ctx.orgShield = null;
+    const { createOfficeTurnFiles } = require('../documents/officeFileVersions.mts');
+    const made = (/** @type {string} */ key) => ({ name: 'Offer (new layout).pdf', kind: /** @type {const} */ ('pdf'), state: /** @type {const} */ ('readable'), storageKey: key, format: 'pdf', version: 2 });
+    s.ctx.chatFiles = [pdfFile()];
+    s.ctx.officeFiles = createOfficeTurnFiles(() => []);
+    s.ctx.officeFiles.versions.push(made('users/u1/documents/first.pdf'), made('users/u1/documents/second.pdf'));
+    const out = await executeViewFilePages({ file: { name: 'Offer (new layout).pdf' }, pages: '1' }, s.ctx, s.deps);
+    assert.equal(out.error, undefined, String(out.error));
+    assert.deepStrictEqual(s.reads, ['users/u1/documents/second.pdf']);
+    assert.deepStrictEqual(s.pictures[0].meta, { file: { name: 'Offer (new layout).pdf', storageKey: 'users/u1/documents/second.pdf' } });
 });

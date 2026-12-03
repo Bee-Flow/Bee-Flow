@@ -14,7 +14,7 @@ import {
     type Box, type HitObject, type HitPage, type SelectedItem,
 } from './fileSelection';
 import { stepObject } from './overlayGeometry';
-import { AskButton, Outline, boxStyle } from './overlayParts';
+import { ASK_BUTTON_ATTR, AskButton, Outline, PAGE_FOCUS_RING, boxStyle } from './overlayParts';
 
 const DRAG_START = 0.01;
 const FORWARD = new Set(['ArrowRight', 'ArrowDown']);
@@ -41,6 +41,8 @@ function pointOf(e: ReactPointerEvent<HTMLElement>): { x: number; y: number } {
     const h = r.height || 1;
     return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / w)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / h)) };
 }
+
+const onAskButton = (target: EventTarget): boolean => target instanceof Element && !!target.closest(`[${ASK_BUTTON_ATTR}]`);
 
 const additiveOf = (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => e.shiftKey || e.ctrlKey || e.metaKey;
 
@@ -96,7 +98,8 @@ export default function FilePageOverlay({ page, pagePx, selectable, selected, fl
             setDrag(rectBetween(s, p));
             return;
         }
-        const o = objectAt(page, p.x, p.y);
+        // Over "Ask about this" nothing under the button is outlined: a dashed box there reads as a second pick.
+        const o = onAskButton(e.target) ? null : objectAt(page, p.x, p.y);
         setHover(o && o.kind !== 'background' ? o : null);
     };
     const up = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -116,7 +119,7 @@ export default function FilePageOverlay({ page, pagePx, selectable, selected, fl
 
     return (
         <div
-            className={`absolute inset-0 select-none touch-none outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8] focus-visible:ring-offset-2 ${selectable ? 'cursor-pointer' : ''}`}
+            className={`absolute inset-0 select-none touch-none ${PAGE_FOCUS_RING} ${selectable ? 'cursor-pointer' : ''}`}
             onPointerDown={down}
             onPointerMove={move}
             onPointerUp={up}

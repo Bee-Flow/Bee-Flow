@@ -22,7 +22,22 @@
     "chat_pdf_card.fewer": "Minder vaak: {text} ({now} in plaats van {count} keer)",
     "chat_pdf_card.placeholder": "Niet ingevuld: {text}",
     "chat_pdf_card.step_doing": "Pdf maken",
-    "chat_pdf_card.step_done": "Pdf gemaakt"
+    "chat_pdf_card.step_done": "Pdf gemaakt",
+    "chat_pdf_card.kept_version": "Versie {version} blijft de geleverde PDF",
+    "chat_pdf_card.kept_delivered": "De geleverde PDF blijft zoals hij was",
+    "chat_pdf_card.label_renamed": "Kopje anders: {text} → {now}",
+    "chat_pdf_card.added": "Toegevoegd: {text}",
+    "chat_pdf_card.check_counts": "Vergeleken met {name}: {counts}",
+    "chat_pdf_card.count_label_one": "1 kopje anders",
+    "chat_pdf_card.count_labels": "{count} kopjes anders",
+    "chat_pdf_card.count_added_one": "1 tekst toegevoegd",
+    "chat_pdf_card.count_added": "{count} teksten toegevoegd",
+    "chat_pdf_card.count_missing_one": "1 ontbreekt",
+    "chat_pdf_card.count_missing": "{count} ontbreken",
+    "chat_pdf_card.count_changed_one": "1 veranderd",
+    "chat_pdf_card.count_changed": "{count} veranderd",
+    "chat_pdf_card.count_reworded_one": "1 anders verwoord",
+    "chat_pdf_card.count_reworded": "{count} anders verwoord"
   },
   "sameAsEnglish": [
     "chat_pdf_card.page_of"

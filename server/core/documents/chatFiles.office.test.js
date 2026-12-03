@@ -70,7 +70,7 @@ test('the list of files says a file is kept and which version is the latest', ()
         { role: 'user', attachments: [upload('me')] },
         { role: 'assistant', content: 'done', files: [card(2)] },
     ], 'me'));
-    assert.match(manifest, /- report\.docx \(document, 17 characters\): readable with read_file\..* Latest version: 2, changed in this chat \(office_inspect reads it; read_file gives the text of the upload\)/);
+    assert.match(manifest, /- report\.docx \(document, 17 characters\): readable with read_file\..* Latest version: 2, changed in this chat \(office_inspect reads it; read_file gives the text of the upload\)\. Version 1 is the person's original\. /);
 });
 
 test('the names that offer the tools, by ending or type', () => {

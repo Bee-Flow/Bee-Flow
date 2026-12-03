@@ -93,12 +93,57 @@ export function lineNear(page: Element | null, x: number, y: number, reach = LIN
     return near;
 }
 
-/** A click on one line of a text layer: that line, as a quote (the server finds its paragraph). */
+/** Two runs on one line: their heights overlap by more than half the smaller one. */
+function sameLine(a: DOMRect, b: DOMRect): boolean {
+    const overlap = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+    return overlap > Math.min(a.height, b.height) / 2;
+}
+
+/**
+ * The runs of one phrase on a Word page's line around a clicked run: the runs beside it on that line with no more
+ * than a line's height between them (a heading drawn in several runs), not the next table cell.
+ */
+function phraseAround(span: Element): Array<{ el: Element; rect: DOMRect }> {
+    const layer = span.closest('[data-pdf-text-layer]');
+    const own = span.getBoundingClientRect();
+    const line = [...(layer?.querySelectorAll('span') ?? [])]
+        .map((el) => ({ el, rect: el.getBoundingClientRect() }))
+        .filter((r) => r.el === span || (r.el.textContent?.trim() && sameLine(r.rect, own)))
+        .sort((a, b) => a.rect.left - b.rect.left);
+    let from = line.findIndex((r) => r.el === span);
+    let to = from;
+    const rectAt = (i: number) => (line[i] as { rect: DOMRect }).rect;
+    const near = (i: number) => rectAt(i + 1).left - rectAt(i).right <= Math.max(rectAt(i).height, rectAt(i + 1).height);
+    while (from > 0 && near(from - 1)) from -= 1;
+    while (to < line.length - 1 && near(to)) to += 1;
+    return line.slice(from, to + 1);
+}
+
+/** The runs' text as one phrase: a space where the runs stand apart, none where one runs into the next. */
+function phraseText(runs: ReadonlyArray<{ el: Element; rect: DOMRect }>): string {
+    let text = '';
+    runs.forEach((r, i) => {
+        const prev = runs[i - 1];
+        if (prev && r.rect.left - prev.rect.right > Math.min(prev.rect.height, r.rect.height) * 0.15) text += ' ';
+        text += r.el.textContent ?? '';
+    });
+    return text;
+}
+
+/**
+ * A click on one line of a text layer: that line, as a quote (the server finds its paragraph). On a Word page the
+ * whole phrase the clicked run belongs to (a heading drawn in several runs is one quote); on a PDF the run itself.
+ */
 export function quoteOfLine(target: EventTarget | null, onPage: boolean): SelectedItem | null {
     const el = target instanceof Element ? target : null;
     const span = el?.closest('[data-pdf-text-layer] span');
     const at = pageElementOf(span ?? null);
     if (!span || !at || !span.textContent?.trim()) return null;
-    const box = boxWithin(span.getBoundingClientRect(), at.el);
-    return quoteItem(at.page, span.textContent, onPage, box ?? undefined);
+    const runs = onPage ? [{ el: span, rect: span.getBoundingClientRect() }] : phraseAround(span);
+    const left = Math.min(...runs.map((r) => r.rect.left));
+    const top = Math.min(...runs.map((r) => r.rect.top));
+    const right = Math.max(...runs.map((r) => r.rect.right));
+    const bottom = Math.max(...runs.map((r) => r.rect.bottom));
+    const box = boxWithin({ left, top, width: right - left, height: bottom - top }, at.el);
+    return quoteItem(at.page, phraseText(runs), onPage, box ?? undefined);
 }

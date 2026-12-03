@@ -18,6 +18,8 @@ export interface RowLook {
     ranges: readonly CellRange[];
     flash: readonly CellRange[];
     active: Cell | null;
+    /** Header rows drawn two lines high: their text wraps (displayFit.ts). */
+    wrapRows?: ReadonlySet<number>;
 }
 
 const rowBox = (width: number, top: number | null, height = ROW_H): CSSProperties => (top === null ? { width, height } : { width, height, top });
@@ -30,8 +32,7 @@ const fontPx = (size: number | undefined) => (size ? Math.round((size * 12) / 11
 /** The box of text that runs on over its neighbours, in the cell's own px. */
 const spillBox = (spill: Spill, width: number, height: number): CSSProperties => ({ left: -spill.left, width: width + spill.left + spill.right, height, lineHeight: `${height}px` });
 
-/** `ask`: the "ask" button when it sits in this row (the block it belongs to is surrounded by data). */
-export function HeaderRow({ look, ask }: { look: RowLook; ask?: ReactNode }) {
+export function HeaderRow({ look }: { look: RowLook }) {
     const { t } = useTranslation();
     const { g } = look;
     const cols = Array.from({ length: g.columns }, (_, i) => i + 1).filter((c) => (g.widths[c] ?? 0) > 0);
@@ -47,7 +48,6 @@ export function HeaderRow({ look, ask }: { look: RowLook; ask?: ReactNode }) {
                     {columnName(c)}
                 </div>
             ))}
-            {ask}
         </div>
     );
 }
@@ -95,10 +95,15 @@ function cellContent(look: RowLook, row: number, col: number, cells: ReadonlyMap
     if (active && text) return { body: <span className="relative z-[3] w-max min-w-full bg-inherit pr-1">{text}</span>, text, shown: text, open: true };
     const shown = shownText(look, cell, width);
     const spill = cell?.pending ? null : spillOf({ g: look.g, merges: look.merges, styles: look.styles, cells, row, col });
-    const body: ReactNode = spill
-        ? <span data-spill className="pointer-events-none absolute top-0 overflow-hidden whitespace-nowrap px-1" style={spillBox(spill, width, Number(css.height) || ROW_H)}>{text}</span>
-        : <span className="min-w-0 flex-1 overflow-hidden">{shown}</span>;
+    const body = cellBody({ spill, wrapRow: look.wrapRows?.has(row) === true, text, shown, width, height: Number(css.height) || ROW_H });
     return { body, text, shown, open: Boolean(spill) };
+}
+
+/** A cell's text in its box: running on over its neighbours, wrapped on two lines (a header), or cut at its edge. */
+function cellBody(c: { spill: Spill | null; wrapRow: boolean; text: string; shown: string; width: number; height: number }): ReactNode {
+    if (c.spill) return <span data-spill className="pointer-events-none absolute top-0 overflow-hidden whitespace-nowrap px-1" style={spillBox(c.spill, c.width, c.height)}>{c.text}</span>;
+    if (c.wrapRow && !isNumberText(c.text)) return <span data-wrap className="line-clamp-2 min-w-0 flex-1 whitespace-normal leading-tight">{c.shown}</span>;
+    return <span className="min-w-0 flex-1 overflow-hidden">{c.shown}</span>;
 }
 
 function CellView({ look, row, col, cells }: { look: RowLook; row: number; col: number; cells: ReadonlyMap<number, GridCell> | undefined }) {
@@ -138,23 +143,36 @@ export function GridRow({ look, row, cells, stickyTop }: { look: RowLook; row: n
     );
 }
 
-export function SheetTabs({ sheets, current, onSheet, flashed }: { sheets: ReadonlyArray<{ name: string; hidden?: boolean }>; current: string; onSheet: (name: string) => void; flashed?: ReadonlySet<string> }) {
+interface SheetTabsProps {
+    sheets: ReadonlyArray<{ name: string; hidden?: boolean }>;
+    current: string;
+    onSheet: (name: string) => void;
+    flashed?: ReadonlySet<string>;
+    /** Drawn at the right of the bar ("ask" for a block surrounded by data: there it covers nothing). */
+    end?: ReactNode;
+}
+
+/** The bar under the sheet: the sheet tabs, and at its right what `end` holds. */
+export function SheetTabs({ sheets, current, onSheet, flashed, end = null }: SheetTabsProps) {
     const { t } = useTranslation();
     const shown = sheets.filter((s) => !s.hidden);
-    if (shown.length === 0) return null;
+    if (shown.length === 0 && !end) return null;
     const names = shown.map((s) => s.name);
     // One Tab stop (the sheet on screen); the arrow keys, Home and End move between the sheets.
     return (
-        <div role="tablist" aria-label={t('chat_file_viewer.sheet_tabs', 'Sheets')}
-            className="flex shrink-0 gap-1 overflow-x-auto border-t border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2 py-1 custom-scrollbar">
-            {shown.map((s) => (
-                <button key={s.name} type="button" role="tab" aria-selected={s.name === current} onClick={() => onSheet(s.name)}
-                    tabIndex={s.name === current ? 0 : -1} data-roving onKeyDown={(e) => onRovingKeyDown(e, names, current, onSheet)}
-                    data-flash={flashed?.has(s.name) || undefined}
-                    className={`shrink-0 rounded-md px-2.5 py-1 text-xs focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] ${s.name === current ? 'bg-[var(--bg-primary)] font-semibold text-[var(--text-primary)] shadow-sm' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]'} ${flashed?.has(s.name) ? 'outline outline-2 -outline-offset-2 outline-[#15803d] motion-safe:animate-pulse' : ''}`}>
-                    {s.name}
-                </button>
-            ))}
+        <div className="flex shrink-0 items-center gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2 py-1" data-testid="sheet-bar">
+            <div role="tablist" aria-label={t('chat_file_viewer.sheet_tabs', 'Sheets')}
+                className="flex min-w-0 flex-1 gap-1 overflow-x-auto custom-scrollbar">
+                {shown.map((s) => (
+                    <button key={s.name} type="button" role="tab" aria-selected={s.name === current} onClick={() => onSheet(s.name)}
+                        tabIndex={s.name === current ? 0 : -1} data-roving onKeyDown={(e) => onRovingKeyDown(e, names, current, onSheet)}
+                        data-flash={flashed?.has(s.name) || undefined}
+                        className={`shrink-0 rounded-md px-2.5 py-1 text-xs focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] ${s.name === current ? 'bg-[var(--bg-primary)] font-semibold text-[var(--text-primary)] shadow-sm' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]'} ${flashed?.has(s.name) ? 'outline outline-2 -outline-offset-2 outline-[#15803d] motion-safe:animate-pulse' : ''}`}>
+                        {s.name}
+                    </button>
+                ))}
+            </div>
+            {end}
         </div>
     );
 }

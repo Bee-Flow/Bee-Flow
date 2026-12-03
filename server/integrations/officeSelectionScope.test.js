@@ -75,7 +75,7 @@ test('replay: the header cell F1 selected, "deze kolom" → the block says it is
     assert.match(next.error, /Outside it: #1 format_range 'Q3'!G2:G41\./);
 });
 
-test('replay: column D selected, "dit moet er mooier uitzien" → a restyle of the whole sheet is refused; outsideSelection says so first', async () => {
+test('replay: column D selected, "dit moet er mooier uitzien" → a restyle of the whole sheet is refused, outsideSelection too; "het hele blad" lets it through and says so first', async () => {
     const kit = officeKit();
     const upload = kit.upload('Kwartaaloverzicht.xlsx', await bookings());
     const turn = kit.turn([{ role: 'user', attachments: [upload] }]);
@@ -83,6 +83,10 @@ test('replay: column D selected, "dit moet er mooier uitzien" → a restyle of t
     const ops = [{ op: 'format_range', range: 'A1:G1', bold: true, fill: '#1F3864', color: '#FFFFFF' }, { op: 'format_range', range: 'D2:D41', numberFormat: '€ #,##0.00' }];
     const whole = /** @type {any} */ (await kit.edit(turn, { operations: ops }));
     assert.match(whole.error, /Outside it: #1 format_range 'Q3'!A1:G1\./);
+    turn.officeFiles.message = () => 'dit moet er mooier uitzien';
+    const stale = /** @type {any} */ (await kit.edit(turn, { operations: ops, outsideSelection: true }));
+    assert.match(stale.error, /The person's message names nothing outside it: change only the selection\.$/);
+    turn.officeFiles.message = () => 'maak het hele blad mooier';
     const asked = /** @type {any} */ (await kit.edit(turn, { operations: ops, outsideSelection: true }));
     assert.equal(Object.keys(asked)[0], 'note');
     assert.match(asked.note, /^Changed outside the person's selection \(Q3!D:D in Kwartaaloverzicht\.xlsx: #1 format_range 'Q3'!A1:G1\): say so first/);

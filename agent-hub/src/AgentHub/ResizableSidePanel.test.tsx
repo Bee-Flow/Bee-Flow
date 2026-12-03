@@ -76,6 +76,22 @@ describe('<ResizableSidePanel layer>', () => {
     function Shows() {
         return <p>{usePanelLayout().layer ? 'over the chat' : 'beside the chat'}</p>;
     }
+    function Covers() {
+        return <p>{usePanelLayout().coversComposer ? 'covers the box' : 'box below'}</p>;
+    }
+
+    it('in a narrow row with no composer below it (the chat home) covers the message box and says so', () => {
+        const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 560, height: 700, top: 0, left: 0, right: 560, bottom: 700, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
+        try {
+            const { unmount } = render(<div><div>home</div><ResizableSidePanel className="x" layer><Covers /></ResizableSidePanel></div>);
+            expect(screen.getByText('covers the box')).toBeInTheDocument();
+            unmount();
+            render(<div><div data-chat-composer>composer</div><ResizableSidePanel className="x" layer><Covers /></ResizableSidePanel></div>);
+            expect(screen.getByText('box below')).toBeInTheDocument();
+        } finally {
+            rect.mockRestore();
+        }
+    });
 
     it('in a narrow row lies over the chat above its composer, says so, and has no width handle', () => {
         const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 560, height: 700, top: 0, left: 0, right: 560, bottom: 700, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);

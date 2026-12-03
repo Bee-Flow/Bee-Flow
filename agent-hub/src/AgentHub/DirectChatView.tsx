@@ -6,8 +6,7 @@ import DocumentAskHome from '@/pages/documents/DocumentAskHome';
 import NoSavedMessagesNotice from './NoSavedMessagesNotice';
 import { useLeaveOnUnmount } from './useIncognitoSession';
 import ChatHome, { type StarterChipId } from '../components/chat/home/ChatHomeConnected';
-import InputArea from '../components/chat/InputArea';
-import ConversationComposer from './ConversationComposer';
+import ConversationComposer, { HomeComposer } from './ConversationComposer';
 import JumpToLatest from '../components/chat/JumpToLatest';
 import MessageItem from '../components/chat/MessageItem';
 import ChatTitleHome, { type ChatHomeActions, type ChatHomeSource } from '../components/chat/ChatTitleHome';
@@ -300,7 +299,7 @@ const DirectChatView = ({
                                             {sidePanelDocumentId && !isMobile ? (
                                                 // "Ask Bee" on a page: the chat names the page beside it instead of the general home.
                                                 <DocumentAskHome documentId={sidePanelDocumentId} onAsk={(text) => sendFromHome(text, [])}>
-                                                    <InputArea {...composerProps} onSendMessage={sendFromHome} shieldApplies />
+                                                    <HomeComposer composerProps={composerProps} composerRef={composerRef} onSend={sendFromHome} sideFile={sideFile} />
                                                 </DocumentAskHome>
                                             ) : (
                                             <ChatHome
@@ -309,7 +308,7 @@ const DirectChatView = ({
                                                 disabledChips={incognito ? ['document', 'meeting', 'template'] : []}
                                                 disabledReason={t('chat_state.chip_off_incognito', 'Not in an incognito chat: files and templates have to be stored.')}
                                             >
-                                                <InputArea {...composerProps} onSendMessage={sendFromHome} shieldApplies />
+                                                <HomeComposer composerProps={composerProps} composerRef={composerRef} onSend={sendFromHome} sideFile={sideFile} />
                                             </ChatHome>
                                             )}
                                         </EmptyChatState>

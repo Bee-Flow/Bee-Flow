@@ -9,7 +9,7 @@ import ViewerPage from '@/components/shared/pdf/ViewerPage';
 import type { PdfDocHandle } from '@/components/shared/pdf/pdfTypes';
 import type { Box, WordParagraph } from '@/api/queries/filePreviews';
 import { rectBetween, type SelectedItem } from './fileSelection';
-import { AskButton, Outline, boxStyle } from './overlayParts';
+import { AskButton, Outline, PAGE_FOCUS_RING, boxStyle } from './overlayParts';
 import { addTextItem, areaItem, lineNear, quoteOfLine, quoteOfSelection } from './textSelection';
 import WordFlashOutlines from './WordFlashOutlines';
 
@@ -42,10 +42,27 @@ function pointIn(e: ReactPointerEvent<HTMLElement>): { x: number; y: number } {
 }
 
 const NO_PARAGRAPHS: readonly WordParagraph[] = [];
+const NO_BOXES: readonly Box[] = [];
 
-function TextPageOverlay({ page, selected, drag, askHere, onAsk, pagePx, flashParagraphs = NO_PARAGRAPHS }: {
+/** The lines of text drawn on the page an element holds, as fractions of the page: what "Ask about this" leaves free. */
+function lineBoxesOf(el: HTMLElement | null): readonly Box[] {
+    const page = el?.querySelector('[data-pdf-viewer-page]') ?? el?.closest('[data-pdf-viewer-page]');
+    const r = page?.getBoundingClientRect();
+    if (!page || !r?.width || !r.height) return NO_BOXES;
+    const out: Box[] = [];
+    for (const span of page.querySelectorAll('[data-pdf-text-layer] span')) {
+        if (!span.textContent?.trim()) continue;
+        const s = span.getBoundingClientRect();
+        if (s.width && s.height) out.push([(s.left - r.left) / r.width, (s.top - r.top) / r.height, s.width / r.width, s.height / r.height]);
+    }
+    return out;
+}
+
+function TextPageOverlay({ page, selected, drag, askHere, onAsk, pagePx, flashParagraphs = NO_PARAGRAPHS, lines = NO_BOXES }: {
     page: number; selected: readonly SelectedItem[]; drag: Box | null; askHere: boolean; onAsk: () => void; pagePx: { w: number; h: number };
     flashParagraphs?: readonly WordParagraph[];
+    /** The page's lines of text, read when something was selected on it: "Ask about this" covers none of them. */
+    lines?: readonly Box[];
 }) {
     const here = selected.filter((i) => i.slide === page);
     const boxes = here.map((i) => i.box).filter((b): b is Box => !!b);
@@ -54,7 +71,7 @@ function TextPageOverlay({ page, selected, drag, askHere, onAsk, pagePx, flashPa
             {flashParagraphs.length > 0 && <WordFlashOutlines paragraphs={flashParagraphs} />}
             {here.map((i) => (i.box ? <Outline key={i.ref} box={i.box} kind={i.role === 'area' ? 'selected' : 'quote'} refName={i.ref} /> : null))}
             {drag && <div aria-hidden="true" className="absolute border border-[#1d4ed8] bg-[#1d4ed8]/10 shadow-[0_0_0_1px_#ffffff]" style={boxStyle(drag)} />}
-            {askHere && here.length > 0 && <AskButton selected={boxes.length ? boxes : [[0, 0, 1, 0]]} page={pagePx} onAsk={onAsk} />}
+            {askHere && here.length > 0 && <AskButton selected={boxes.length ? boxes : [[0, 0, 1, 0]]} page={pagePx} onAsk={onAsk} avoid={lines} />}
         </div>
     );
 }
@@ -62,6 +79,7 @@ function TextPageOverlay({ page, selected, drag, askHere, onAsk, pagePx, flashPa
 export default function TextPage(p: TextPageProps) {
     const { t } = useTranslation();
     const [drag, setDrag] = useState<Box | null>(null);
+    const [lines, setLines] = useState<readonly Box[]>(NO_BOXES);
     const start = useRef<{ x: number; y: number; area: boolean; touch: boolean } | null>(null);
 
     const down = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -85,6 +103,7 @@ export default function TextPage(p: TextPageProps) {
         start.current = null;
         if (!p.selectable || !s) return;
         const additive = additiveOf(e);
+        setLines(lineBoxesOf(e.currentTarget));
         if (drag) {
             const item = areaItem(p.pageNumber, drag);
             setDrag(null);
@@ -107,7 +126,7 @@ export default function TextPage(p: TextPageProps) {
         : t('chat_file_viewer.text_label', 'Page {page}. Select text to ask about it or have it changed.', { page: p.pageNumber });
     return (
         <div
-            className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8] focus-visible:ring-offset-2"
+            className={`rounded-sm ${PAGE_FOCUS_RING}`}
             onPointerDown={down}
             onPointerMove={move}
             onPointerUp={up}
@@ -127,7 +146,7 @@ export default function TextPage(p: TextPageProps) {
                 root={p.root}
                 onAspect={p.onAspect}
                 onError={() => { /* one page that does not draw leaves the others */ }}
-                overlay={<TextPageOverlay page={p.pageNumber} selected={p.selected} drag={drag} askHere={p.askHere} onAsk={p.onAsk} pagePx={{ w: p.width, h: p.height }} flashParagraphs={p.flashParagraphs} />}
+                overlay={<TextPageOverlay page={p.pageNumber} selected={p.selected} drag={drag} askHere={p.askHere} onAsk={p.onAsk} pagePx={{ w: p.width, h: p.height }} flashParagraphs={p.flashParagraphs} lines={lines} />}
             />
         </div>
     );

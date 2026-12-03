@@ -185,10 +185,24 @@ async function guardEmptyResponse(t) {
     return { fullContent: fallbackText, displayContent: fallbackText };
 }
 
+/**
+ * The file tools' names never reach the person (./answerToolNames.mts): put in person words in what is stored and
+ * shown, with a content_replace when the shown text changed.
+ * @param {{ fullContent: string, displayContent: string, send: Turn['send'] }} p
+ * @returns {{ fullContent: string, displayContent: string }}
+ */
+function withPersonWords({ fullContent, displayContent, send }) {
+    const { withoutToolNames } = /** @type {typeof import('./answerToolNames.mts')} */ (require('./answerToolNames.mts'));
+    const shown = withoutToolNames(displayContent);
+    if (shown !== displayContent) send('content_replace', { text: shown });
+    return { fullContent: withoutToolNames(fullContent), displayContent: shown };
+}
+
 module.exports = {
     settleStreamedContent,
     emitRawResponse,
     restoreForDisplay,
     applyOutputRegexGuard,
+    withPersonWords,
     guardEmptyResponse,
 };

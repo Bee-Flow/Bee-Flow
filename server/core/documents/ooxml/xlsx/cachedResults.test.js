@@ -67,3 +67,12 @@ test('ordered refs: tab order, then rows and columns; contained and repeated ran
     const wb = { sheets: [{ name: 'B', index: 0 }, { name: 'A', index: 1 }], definedNames: [] };
     assert.deepEqual(orderedRefs(wb, ['A!C5', 'Gone!A1', 'B!D9', 'A!B2:D9', 'B!A1:A3', 'B!A2', 'B!D9', 'A']), ['B!A1:A3', 'B!D9', 'A', 'A!B2:D9', 'Gone!A1']);
 });
+
+test('the cells that follow from the written ones are named in one fact, so the answer can say so', async () => {
+    const { after: exact } = await editAndCheck(await quarterXlsx(), [{ op: 'set_cells', sheet: 'Q3', cells: { E2: 1134.7 } }]);
+    const { result } = await editAndCheck(exact, [{ op: 'set_cells', sheet: 'Q3', cells: { E3: 1000, E4: 2000 } }]);
+    const follows = result.issues.filter((i) => i.kind === 'recalculated');
+    assert.deepEqual(follows, [{ ref: "'Q3'!F3:G4", kind: 'recalculated', detail: "'Q3'!F3:G4, 'Q3'!E42:G42 follow from 'Q3'!E3:E4: their values were recalculated." }]);
+    const { result: plain } = await editAndCheck(exact, [{ op: 'format_range', sheet: 'Q3', range: 'A1:G1', bold: true }]);
+    assert.equal(plain.issues.filter((i) => i.kind === 'recalculated').length, 0, 'nothing follows from a format');
+});

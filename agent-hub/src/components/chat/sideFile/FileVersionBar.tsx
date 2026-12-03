@@ -5,7 +5,7 @@
 // The arrows never become `disabled`: a disabled control drops the focus, and the person stepping back to the
 // first version would land at the top of the page. At an end they say so (aria-disabled) and do nothing.
 import { ArrowLeft, ChevronLeft, ChevronRight, Download, X } from 'lucide-react';
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { toast } from '@/components/shared/Toast';
 import { FOCUS_RING } from '@/ui/cx';
@@ -27,6 +27,8 @@ interface FileVersionBarProps {
     onBack?: (() => void) | null;
     headingRef?: Ref<HTMLHeadingElement>;
     headingId?: string;
+    /** An older version's banner: drawn under the bar, reached with Tab right after the version arrows. */
+    banner?: ReactNode;
 }
 
 type T = ReturnType<typeof useTranslation>['t'];
@@ -95,13 +97,13 @@ function useBarWords(p: FileVersionBarProps) {
 }
 
 export default function FileVersionBar(p: FileVersionBarProps) {
-    const { versions, onStep, downloadUrl, onClose, stepping = true, onBack = null, headingRef, headingId } = p;
+    const { versions, onStep, downloadUrl, onClose, stepping = true, onBack = null, headingRef, headingId, banner = null } = p;
     const { t, at, latest, title, fileName, label, download: downloadLabel, downloading } = useBarWords(p);
     const downloaded = () => toast.info(downloading);
     return (
-        // -order-1: drawn first, though an older version's banner comes before it in the page (its Restore before Close
-        // in the Tab order).
-        <div className="-order-1 flex min-h-12 shrink-0 items-center gap-2 border-b border-[var(--border-subtle)] px-4 py-1.5" data-testid="file-panel-bar">
+        // An older version's banner wraps to its own line under the bar (order-last, full width) but sits after the
+        // version arrows in the page, so Tab reaches its Restore right after them.
+        <div className={`flex min-h-12 shrink-0 flex-wrap items-center gap-x-2 px-4 pt-1.5 ${banner ? '' : 'border-b border-[var(--border-subtle)] pb-1.5'}`} data-testid="file-panel-bar">
             {onBack && (
                 <button type="button" onClick={onBack} data-testid="file-panel-back"
                     className={`-ml-2 flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] ${FOCUS_RING}`}>
@@ -112,7 +114,7 @@ export default function FileVersionBar(p: FileVersionBarProps) {
             <h2 ref={headingRef} id={headingId} tabIndex={-1} title={title}
                 className={`min-w-0 flex-1 break-words text-sm font-semibold leading-snug line-clamp-2 rounded-sm ${FOCUS_RING}`}>{title}</h2>
             {label && (
-                <div className="flex shrink-0 items-center text-[13px] text-[var(--text-secondary)]">
+                <div className="flex shrink-0 items-center gap-1.5 text-[13px] text-[var(--text-secondary)]">
                     {stepping && (
                         <StepButton to={at > 0 ? versions[at - 1] : undefined} label={t('chat_file_viewer.previous_version', 'Previous version')} onStep={onStep} testId="file-panel-previous">
                             <ChevronLeft className="h-4 w-4" />
@@ -126,6 +128,7 @@ export default function FileVersionBar(p: FileVersionBarProps) {
                     )}
                 </div>
             )}
+            {banner && <div className="order-last -mx-4 mt-1.5 basis-[calc(100%+2rem)]">{banner}</div>}
             {downloadUrl && (
                 <a href={downloadUrl} download={fileName} className={`shrink-0 ${iconButton}`} onClick={downloaded}
                     aria-label={downloadLabel} title={downloadLabel} data-testid="file-panel-download">

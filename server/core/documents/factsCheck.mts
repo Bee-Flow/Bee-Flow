@@ -11,14 +11,20 @@
  *   - sentences of six words or more: each needs a counterpart in the new text holding at least 90% of its words,
  *     else it is `reworded` (40% or more, a note) or `missing`; a sentence that only points to a place in the layout
  *     ("on the next page you find the totals") is no fact and is not checked;
- *   - Privacy Shield placeholders such as `[person_1]` left in the new text: an error, the real value is not there.
+ *   - Privacy Shield placeholders such as `[person_1]` left in the new text: an error, the real value is not there;
+ *   - headings, labels and table headers (./factsLabels.mts): one that is gone is `missing`, a renamed column header
+ *     or field label is in `changedLabels`, text the source does not have is `added` (a note). A word the line end
+ *     cut in two ("info@voltaris-" / "installatie.example") is read whole first.
+ *
+ * `wordForWord` is true only when nothing is missing, changed, renamed, reworded or added.
  *
  * Pure: two texts in, a report out. Plain string scanning, no regular expression over the document text.
  */
 import { maskedTokensIn } from '../privacy/maskedTokens.mts';
 import { isDigit, isUpper, lettersOnly, scanFacts, wordsOf, type Fact, type FactKind, type Word } from './factsScan.mts';
+import { compareLabels, joinWrapped } from './factsLabels.mts';
 
-export type IssueKind = FactKind | 'sentence';
+export type IssueKind = FactKind | 'sentence' | 'text';
 
 export interface FactIssue {
     kind: IssueKind;
@@ -43,6 +49,12 @@ export interface FactsCheckResult {
     changed: FactIssue[];
     fewer: FactIssue[];
     reworded: FactIssue[];
+    /** A column header or field label of the source under another name in the new text ("Prijs" → "Prijs excl. btw"). */
+    changedLabels: FactIssue[];
+    /** Text of the new document that the source does not have. */
+    added: FactIssue[];
+    /** Nothing missing, changed, renamed, reworded, added or left as a placeholder. */
+    wordForWord: boolean;
     placeholders: string[];
     /** The source has no readable text (a scan): nothing was checked. */
     sourceEmpty: boolean;
@@ -242,28 +254,41 @@ export function checkFacts(sourceText: string, rebuiltText: string, opts: FactsC
     if (!source.trim()) {
         return {
             ok: placeholders.length === 0, facts: 0, kept: 0, sentences: 0, sentencesKept: 0,
-            missing: [], changed: [], fewer: [], reworded: [], placeholders, sourceEmpty: true, truncated,
+            missing: [], changed: [], fewer: [], reworded: [], changedLabels: [], added: [], wordForWord: false, placeholders, sourceEmpty: true, truncated,
         };
     }
-    const facts = compareFacts(source, rebuilt);
-    const sentences = compareSentences(source, rebuilt);
-    const missing = [...facts.missing, ...sentences.missing];
+    const made = joinWrapped(rebuilt, source);
+    const original = joinWrapped(source, made);
+    const facts = compareFacts(original, made);
+    const sentences = compareSentences(original, made);
+    const labels = compareLabels(original, made, pointsToPage);
+    const said = new Set(sentences.missing.map((m) => m.text.toLowerCase()));
+    const missing = [...facts.missing, ...sentences.missing, ...labels.missing.filter((m) => !said.has(m.text.toLowerCase()))];
+    const ok = !missing.length && !facts.changed.length && !labels.changedLabels.length && !placeholders.length;
     return {
-        ok: !missing.length && !facts.changed.length && !placeholders.length,
-        facts: facts.facts, kept: facts.kept, sentences: sentences.sentences, sentencesKept: sentences.kept,
-        missing, changed: facts.changed, fewer: facts.fewer, reworded: sentences.reworded, placeholders, sourceEmpty: false, truncated,
+        ok, facts: facts.facts, kept: facts.kept, sentences: sentences.sentences, sentencesKept: sentences.kept,
+        missing, changed: facts.changed, fewer: facts.fewer, reworded: sentences.reworded, changedLabels: labels.changedLabels, added: labels.added,
+        wordForWord: ok && !sentences.reworded.length && !labels.added.length, placeholders, sourceEmpty: false, truncated,
     };
 }
 
 const MODEL_ITEMS = 8;
 const CARD_ITEMS = 20;
-const clip = (text: string, n: number): string => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
+/** A text as it is shown: the tab between two columns read as a space, at most `n` characters. */
+const clip = (raw: string, n: number): string => {
+    const text = raw.split('\t').join(' ');
+    return text.length > n ? `${text.slice(0, n - 1)}…` : text;
+};
 
 export interface ModelFactsCheck {
     ok: boolean;
+    /** False: the text is not the source's word for word (see the lists). */
+    wordForWord: boolean;
     summary: string;
     missing?: string[];
     changed?: string[];
+    changedLabels?: string[];
+    added?: string[];
     reworded?: string[];
     placeholders?: string[];
 }
@@ -271,16 +296,23 @@ export interface ModelFactsCheck {
 /** The check as the model reads it: one line, and the values to put right (a few of each). */
 export function modelCheck(result: FactsCheckResult, sourceName: string): ModelFactsCheck {
     if (result.sourceEmpty) {
-        return { ok: result.ok, summary: `${sourceName} has no readable text (a scan?), so nothing could be checked.`, ...(result.placeholders.length ? { placeholders: result.placeholders } : {}) };
+        return { ok: result.ok, wordForWord: false, summary: `${sourceName} has no readable text (a scan?), so nothing could be checked.`, ...(result.placeholders.length ? { placeholders: result.placeholders } : {}) };
     }
     const parts = [`Checked against ${sourceName}: ${result.kept} of ${result.facts} amounts, names and other facts kept`];
     if (result.sentences) parts.push(`${result.sentencesKept} of ${result.sentences} sentences kept`);
-    const out: ModelFactsCheck = { ok: result.ok, summary: `${parts.join('; ')}.` };
+    if (result.changedLabels.length) parts.push(`${result.changedLabels.length} label${result.changedLabels.length === 1 ? '' : 's'} renamed`);
+    if (result.added.length) parts.push(`${result.added.length} text${result.added.length === 1 ? '' : 's'} added`);
+    parts.push(result.wordForWord ? 'word for word' : 'not word for word');
+    const out: ModelFactsCheck = { ok: result.ok, wordForWord: result.wordForWord, summary: `${parts.join('; ')}.` };
     const missing = result.missing.slice(0, MODEL_ITEMS).map((m) => clip(m.text, 80));
-    const changed = result.changed.slice(0, MODEL_ITEMS).map((c) => `${c.text} → ${c.now}`);
+    const changed = result.changed.slice(0, MODEL_ITEMS).map((c) => `${clip(c.text, 80)} → ${clip(c.now ?? '', 80)}`);
+    const changedLabels = result.changedLabels.slice(0, MODEL_ITEMS).map((c) => `${clip(c.text, 60)} → ${clip(c.now ?? '', 60)}`);
+    const added = result.added.slice(0, MODEL_ITEMS).map((a) => clip(a.text, 80));
     const reworded = result.reworded.slice(0, 3).map((r) => clip(r.text, 80));
     if (missing.length) out.missing = missing;
     if (changed.length) out.changed = changed;
+    if (changedLabels.length) out.changedLabels = changedLabels;
+    if (added.length) out.added = added;
     if (reworded.length) out.reworded = reworded;
     if (result.placeholders.length) out.placeholders = result.placeholders.slice(0, MODEL_ITEMS);
     return out;
@@ -297,6 +329,11 @@ export interface CardFactsCheck {
     changed: FactIssue[];
     fewer: FactIssue[];
     reworded: FactIssue[];
+    changedLabels: FactIssue[];
+    added: FactIssue[];
+    wordForWord: boolean;
+    /** How many of each there are in all (the lists hold at most 20). */
+    counts: { missing: number; changed: number; changedLabels: number; added: number; reworded: number };
     placeholders: string[];
     sourceEmpty?: boolean;
 }
@@ -307,6 +344,8 @@ export function cardCheck(result: FactsCheckResult, sourceName: string): CardFac
     return {
         ok: result.ok, source: sourceName, facts: result.facts, kept: result.kept, sentences: result.sentences, sentencesKept: result.sentencesKept,
         missing: cap(result.missing), changed: cap(result.changed), fewer: cap(result.fewer), reworded: cap(result.reworded),
+        changedLabels: cap(result.changedLabels), added: cap(result.added), wordForWord: result.wordForWord,
+        counts: { missing: result.missing.length, changed: result.changed.length, changedLabels: result.changedLabels.length, added: result.added.length, reworded: result.reworded.length },
         placeholders: result.placeholders.slice(0, CARD_ITEMS), ...(result.sourceEmpty ? { sourceEmpty: true } : {}),
     };
 }

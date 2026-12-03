@@ -17,6 +17,7 @@
 import type { TranslateFn } from '@/core/i18n';
 
 import { isOfficeStep, officeStepTitle, say } from './officeSteps';
+import { steeredLine } from './steeredStep';
 import type { ToolActivity } from './types';
 
 /** The tool whose calls the thinking panel already narrates; never a row here. */
@@ -207,7 +208,7 @@ function startCapital(title: string): string {
     return c.toUpperCase() + title.slice(1);
 }
 
-export type ToolRowStatus = 'running' | 'done' | 'failed' | 'interrupted' | 'empty';
+export type ToolRowStatus = 'running' | 'done' | 'failed' | 'interrupted' | 'empty' | 'steered';
 
 export interface ToolRow {
     title: string;
@@ -240,6 +241,9 @@ export function describeTool(tool: ToolActivity, { streaming = false, t = null }
         Number.isFinite(tool.startTime) && Number.isFinite(tool.endTime)
             ? (tool.endTime as number) - (tool.startTime as number)
             : null;
+    // A refusal that steered the assistant, or a PDF render that kept the delivered version: one calm line, no failure.
+    const steered = tool.status === 'done' ? steeredLine(tool, tool.result ?? null, t ?? null) : null;
+    if (steered) return { title: steered, detail: '', status: 'steered', error: null, outcome: null, durationMs };
     const office = isOfficeStep(tool.name);
     const title = office ? officeStepTitle({ name: tool.name, args: tool.args, result: tool.result ?? null }, { t, running: tool.status === 'running' && streaming }) : toolLabel(tool.name);
     return { title: startCapital(title), detail: office ? '' : detailOf(tool.args), ...endOf(tool, streaming, t), durationMs };
