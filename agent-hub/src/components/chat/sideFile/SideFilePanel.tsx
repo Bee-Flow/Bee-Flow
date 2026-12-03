@@ -10,6 +10,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { filePreviewKeys, restoreFileVersion, useFileGridWindows, useFileHitMap, useFilePreview, useWordParagraphs } from '@/api/queries/filePreviews';
 import { useStoredSwitch } from '@/hooks/useStoredSwitch';
+import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
+import { toast } from '@/components/shared/Toast';
 import type { OpenPdf } from '@/components/shared/pdf/usePdfDocument';
 import type { SideFileState, SideFileTarget } from '@/AgentHub/useSideFileState';
 import { resolveUrl } from '../MessageItem/messageItemHelpers';
@@ -60,23 +62,36 @@ function useShownVersion(file: SideFileTarget | null, messages: readonly unknown
     return { name, versions, latest, shown, isLatest: !!shown && shown === latest };
 }
 
-/** "Restore this version": the server stores it as the newest and puts it in the chat. */
+/** "Version 1 restored as version 4.", from the row the restore put in the chat. */
+function restoredText(message: Record<string, unknown>, t: TranslateFn): string | null {
+    const info = message.fileRestore as { from?: unknown; version?: unknown } | undefined;
+    if (typeof info?.from !== 'number' || typeof info.version !== 'number') return null;
+    return t('chat_file_panel.restored_toast', 'Version {from} restored as version {version}.', { from: info.from, version: info.version });
+}
+
+/** "Restore this version": the server stores it as the newest and puts it in the chat; a toast says it is done. */
 function useRestore(shown: FileVersion | null, conversationId: string | null, onDone: (message: Record<string, unknown>) => void) {
+    const { t } = useTranslation();
     const [restoring, setRestoring] = useState(false);
     const [failed, setFailed] = useState(false);
+    const [count, setCount] = useState(0);
     const restore = async () => {
         if (!shown || !conversationId || restoring) return;
         setRestoring(true);
         setFailed(false);
         try {
-            onDone((await restoreFileVersion(shown.key, conversationId)).message);
+            const { message } = await restoreFileVersion(shown.key, conversationId);
+            onDone(message);
+            setCount((n) => n + 1);
+            const said = restoredText(message, t);
+            if (said) toast.success(said);
         } catch {
             setFailed(true);
         } finally {
             setRestoring(false);
         }
     };
-    return { restoring, failed, restore };
+    return { restoring, failed, restore, count };
 }
 
 /** Where the person was in the pages of each file, so a new version opens at the same place. */
@@ -186,7 +201,7 @@ function SentFilePanel({ state, messages, conversationId, onRestored, fullScreen
             versions={versions.map((v) => v.version)} steps={versions} shown={shown ? shown.version : null} isLatest={isLatest} shownKey={fileKey}
             preview={file.view} map={file.map} selectable={selectable} selected={selected} flash={shownFlash} flashParagraphs={flashParagraphs} onSelect={select}
             onStep={(v) => state.showVersion(latest && v === latest.version ? null : v)}
-            onRestore={() => { void restore.restore(); }} restoring={restore.restoring} restoreFailed={restore.failed}
+            onRestore={() => { void restore.restore(); }} restoring={restore.restoring} restoreFailed={restore.failed} restored={restore.count}
             onRetry={retry} onClose={focus.close} onBack={focus.back} headingRef={focus.headingRef} onAsk={ask} downloadUrl={downloadUrl} fullScreen={fullScreen} openPdf={openPdf}
             hintSeen={hintSeen} onHintSeen={() => setHintSeen(true)}
         />
