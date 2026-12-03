@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { besideFilePlaceholder, fileSelectionExtras, fileSelectionPayload, useFollowFileVersions, useSideFileInChat } from './sideFileTurn';
 import { parkFileOpen, takeFileOpen } from '../components/chat/sideFile/fileOpenHandoff';
 import useSideFileState, { type SideFileState } from './useSideFileState';
+import { queryWrapper } from '@/test/queryWrapper';
 import { openFileBeside } from '../components/chat/sideFile/sideFileEvents';
 
 /**
@@ -86,7 +87,7 @@ describe('a file another page asked to show beside its chat', () => {
             const sideFile = useSideFileState(() => undefined);
             useSideFileInChat({ directChatMode: true, chat: chatId ? { id: chatId } : null, messages: chatId === 'c1' ? [card('Offerte.docx', 2)] : [], sideFile, others: [] });
             return sideFile;
-        }, { initialProps: { chatId: 'other' as string | null } });
+        }, { wrapper: queryWrapper(), initialProps: { chatId: 'other' as string | null } });
         expect(result.current.file).toBeNull();
         rerender({ chatId: 'c1' });
         expect(result.current.file).toMatchObject({ name: 'Offerte.docx', version: 2 });
@@ -99,7 +100,7 @@ describe('a file another page asked to show beside its chat', () => {
             const sideFile = useSideFileState(() => undefined);
             useSideFileInChat({ directChatMode: true, chat: chatId ? { id: chatId } : null, messages, sideFile, others: [] });
             return sideFile;
-        }, { initialProps: { chatId: 'other' as string | null, messages: [card('Notes.docx', 1)] as unknown[] } });
+        }, { wrapper: queryWrapper(), initialProps: { chatId: 'other' as string | null, messages: [card('Notes.docx', 1)] as unknown[] } });
         rerender({ chatId: 'c2', messages: [] });
         rerender({ chatId: null, messages: [] });
         expect(result.current.file).toBeNull();
@@ -117,7 +118,7 @@ describe('a file another page asked to show beside its chat', () => {
                 const sideFile = useSideFileState(() => undefined);
                 useSideFileInChat({ directChatMode: true, chat: chatId ? { id: chatId } : null, messages, sideFile, others: [] });
                 return sideFile;
-            }, { initialProps: { chatId: 'c3' as string | null, messages: [card('Naamloos document.docx', 1)] as unknown[] } });
+            }, { wrapper: queryWrapper(), initialProps: { chatId: 'c3' as string | null, messages: [card('Naamloos document.docx', 1)] as unknown[] } });
             expect(result.current.file).toMatchObject({ name: 'Naamloos document.docx', fresh: { documentId: 'd3' } });
             expect(result.current.claimFocus()).toBe(false);
             rerender({ chatId: 'other', messages: [card('Notes.docx', 1)] });

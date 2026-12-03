@@ -10,7 +10,7 @@
 //   - useSideFileInChat: that, the file (and what is selected in it) closed when another chat opens, and a file
 //     another page handed to this chat (fileOpenHandoff.parkFileOpen) shown once the chat is on screen with its messages.
 import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
-import { abandonNewFile } from '../api/libraryFilesApi';
+import { useAbandonNewFileMutation } from '@/api/queries/newFileAbandon';
 import { focusComposer } from '../components/chat/sideFile/sideFileEvents';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { handedFileOpen, takeFileOpen } from '../components/chat/sideFile/fileOpenHandoff';
@@ -134,6 +134,7 @@ interface Fresh { chatId: string; documentId: string }
 function useLeaveUntouched(chatId: string | null, messages: readonly unknown[]): (fresh: Fresh) => void {
     const fresh = useRef<(Fresh & { spoke: boolean }) | null>(null);
     const spoke = messages.some((m) => (m as { role?: unknown })?.role === 'user');
+    const abandon = useAbandonNewFileMutation().mutate;
     useEffect(() => {
         if (spoke && fresh.current?.chatId === chatId) fresh.current.spoke = true;
     }, [chatId, spoke]);
@@ -141,7 +142,8 @@ function useLeaveUntouched(chatId: string | null, messages: readonly unknown[]):
         const left = fresh.current;
         if (!left || left.chatId === chatId) return;
         fresh.current = null;
-        if (!left.spoke) abandonNewFile(left.documentId).catch(() => { /* the server removes it at the next new file */ });
-    }, [chatId]);
+        // A failed call leaves it to the server, which removes it at the next new file.
+        if (!left.spoke) abandon(left.documentId);
+    }, [chatId, abandon]);
     return useCallback((next: Fresh) => { fresh.current = { ...next, spoke: false }; }, []);
 }
