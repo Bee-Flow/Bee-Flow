@@ -19,8 +19,8 @@ export interface FileFacts {
     size: number;
     /** The name cannot be opened in this session (zero-knowledge key not loaded). */
     locked?: boolean;
-    /** Where the file came from: added, or kept from a chat (with that chat's title). */
-    origin?: { kind: string; conversationTitle?: string };
+    /** Where the file came from: added, or kept from a chat (that chat, its title, and the chat's file line it is). */
+    origin?: { kind: string; conversationTitle?: string; conversationId?: string; line?: string };
 }
 
 /** One version of a library file. */

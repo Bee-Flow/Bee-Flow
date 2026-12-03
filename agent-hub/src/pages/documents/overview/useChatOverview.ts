@@ -63,6 +63,25 @@ export function useKeptActs({ file, rename, share }: KeptActs): KeptActs {
     return useMemo(() => ({ file, rename, share }), [file, rename, share]);
 }
 
+/**
+ * The chat files that are a Documents file already (saved from that chat: the file's origin names the conversation
+ * and the chat's file line), by item id: the library row stands for them, so they are no rows of their own.
+ */
+export function keptInDocuments(all: readonly FileItem[], libraryRows: readonly LibraryRow[]): Set<string> {
+    const lines = new Set(libraryRows.flatMap((r) => {
+        const origin = r.file?.origin;
+        return origin?.kind === 'conversation' && origin.conversationId && origin.line ? [`${origin.conversationId}\n${origin.line.toLowerCase()}`] : [];
+    }));
+    const kept = new Set<string>();
+    if (!lines.size) return kept;
+    for (const item of all) {
+        if (item.source !== 'chat') continue;
+        const names = [item.name, ...item.file.versions.map((v) => v.name)];
+        if (names.some((n) => lines.has(`${item.conversation.id}\n${n.toLowerCase()}`))) kept.add(item.id);
+    }
+    return kept;
+}
+
 export function useChatOverview(where: Where, f: OverviewFilters, libraryRows: readonly LibraryRow[], viewer: FileViewer, kept: KeptActs = {}) {
     const shown = shownIn(where, f.category);
     const chats = useChatFiles(shown);
@@ -70,7 +89,9 @@ export function useChatOverview(where: Where, f: OverviewFilters, libraryRows: r
     // The library copy of each built file, by the file row's item; those rows are not listed on their own.
     const copies = useMemo(() => copiesOf(all, libraryRows), [all, libraryRows]);
     const folded = useMemo(() => new Set([...copies.values()].map((r) => r.id)), [copies]);
-    const items = useMemo(() => (shown ? all.filter((item) => matchesFilters(item, where, f)) : []), [shown, all, where, f]);
+    // A chat file saved to Documents is the library's row from then on, by the line it came from (not by its name).
+    const saved = useMemo(() => keptInDocuments(all, libraryRows), [all, libraryRows]);
+    const items = useMemo(() => (shown ? all.filter((item) => !saved.has(item.id) && matchesFilters(item, where, f)) : []), [shown, all, saved, where, f]);
     const save = useSaveChatFile();
     const open = useCallback((item: FileItem, version: number | null) => {
         if (item.source === 'picture' || item.family === 'image') { viewer.openPicture(item, version); return; }
