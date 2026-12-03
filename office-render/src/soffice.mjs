@@ -36,20 +36,33 @@ export function killGroup(pid) {
 }
 
 /**
- * The command line of one conversion.
- * @param {{ soffice: string, nice: number, profileDir: string, outDir: string, inputPath: string, format: string }} p
+ * The command line of one conversion: one input, or several of the same kind (`inputPaths`, converted one after
+ * the other by the same process, src/batch.mjs).
+ * @param {{ soffice: string, nice: number, profileDir: string, outDir: string, inputPath?: string, inputPaths?: string[], format: string }} p
  * @returns {{ command: string, args: string[] }}
  */
-export function conversionCommand({ soffice, nice, profileDir, outDir, inputPath, format }) {
+export function conversionCommand({ soffice, nice, profileDir, outDir, inputPath, inputPaths, format }) {
     const office = [
         userInstallationArg(profileDir),
         '--headless', '--invisible', '--nologo', '--nodefault', '--nolockcheck', '--norestore', '--nofirststartwizard',
         '--convert-to', convertToArgument(format),
         '--outdir', outDir,
-        inputPath,
+        ...(inputPaths ?? [/** @type {string} */ (inputPath)]),
     ];
     if (nice > 0) return { command: 'nice', args: ['-n', String(nice), soffice, ...office] };
     return { command: soffice, args: office };
+}
+
+/**
+ * Start an office process in a group of its own, with an environment of its own (nothing of the wrapper's).
+ * @param {string} command @param {string[]} args @param {string} home @param {string} tmpDir
+ */
+export function spawnOffice(command, args, home, tmpDir) {
+    return spawn(command, args, {
+        detached: true,
+        stdio: 'ignore',
+        env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: home, TMPDIR: tmpDir, LANG: 'C.UTF-8', SAL_USE_VCLPLUGIN: 'svp' },
+    });
 }
 
 /**
@@ -67,11 +80,7 @@ export function createSofficeConverter({ soffice, profileTemplate, timeoutMs, ni
         await fs.mkdir(tmpDir);
         const { command, args } = conversionCommand({ soffice, nice, profileDir, outDir, inputPath, format });
         await new Promise((resolve, reject) => {
-            const child = spawn(command, args, {
-                detached: true,
-                stdio: 'ignore',
-                env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: jobDir, TMPDIR: tmpDir, LANG: 'C.UTF-8', SAL_USE_VCLPLUGIN: 'svp' },
-            });
+            const child = spawnOffice(command, args, jobDir, tmpDir);
             if (child.pid) onSpawn?.(child.pid);
             let timedOut = false;
             const timer = setTimeout(() => { timedOut = true; killGroup(child.pid); }, timeoutMs);

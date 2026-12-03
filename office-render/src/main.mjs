@@ -12,7 +12,8 @@ import fsp from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { readConfig } from './config.mjs';
-import { createApp } from './app.mjs';
+import { conversionExecutor, createApp } from './app.mjs';
+import { createBatchConverter } from './batch.mjs';
 import { createLimiter } from './limiter.mjs';
 import { bakeProfile } from './profile.mjs';
 import { createSofficeConverter } from './soffice.mjs';
@@ -35,12 +36,16 @@ if (!fs.existsSync(path.join(template, 'user'))) {
 }
 
 const version = await converterVersion(config.soffice);
-const converter = createSofficeConverter({ soffice: config.soffice, profileTemplate: template, timeoutMs: config.timeoutMs, nice: config.nice });
-const limiter = createLimiter({ concurrency: config.concurrency, queueMax: config.queueMax });
-const server = http.createServer(createApp({ config, converter, limiter, version, log }));
+const office = { soffice: config.soffice, profileTemplate: template, timeoutMs: config.timeoutMs, nice: config.nice };
+const execute = conversionExecutor({
+    converter: createSofficeConverter(office),
+    batchConverter: config.batchMax > 1 ? createBatchConverter({ ...office, workDir: config.workDir }) : undefined,
+});
+const limiter = createLimiter({ concurrency: config.concurrency, queueMax: config.queueMax, batchMax: config.batchMax, execute });
+const server = http.createServer(createApp({ config, limiter, version, log }));
 server.requestTimeout = config.timeoutMs * (config.queueMax + 2);
 server.listen(config.port, '0.0.0.0', () => {
-    log.info('listening', { port: config.port, version, concurrency: config.concurrency, queueMax: config.queueMax, keyRequired: Boolean(config.apiKey) });
+    log.info('listening', { port: config.port, version, concurrency: config.concurrency, concurrencySource: config.concurrencySource, batchMax: config.batchMax, queueMax: config.queueMax, keyRequired: Boolean(config.apiKey) });
 });
 
 for (const signal of /** @type {const} */ (['SIGTERM', 'SIGINT'])) {

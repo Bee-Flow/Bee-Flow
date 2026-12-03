@@ -36,8 +36,8 @@ The images are the same public ones the compose install pulls — per service, f
 **The document converter** reads untrusted files, so give it what the compose files give it: a
 NetworkPolicy that allows only the server pods in and nothing out, `readOnlyRootFilesystem: true`
 with an `emptyDir` (`medium: Memory`) on `/tmp`, `runAsNonRoot` (it runs as uid 1000),
-`allowPrivilegeEscalation: false`, all capabilities dropped, and a memory limit of about 1 GB per
-conversion it may run at once (`OFFICE_RENDER_CONCURRENCY`, default 1). Give it and the server the
+`allowPrivilegeEscalation: false`, all capabilities dropped, and a CPU and memory limit (2 CPUs and 1 GB
+run two conversions at once: `OFFICE_RENDER_CONCURRENCY` follows the limits unless set). Give it and the server the
 same `OFFICE_RENDER_API_KEY`. No manifests or Helm chart are published for it; the settings are
 under [Office previews](env.md#office-previews-the-document-converter).
 

@@ -74,3 +74,26 @@ test('a stored version is converted ahead for Word and PowerPoint, not for a wor
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepEqual(asked, ['docx', 'pptm']);
 });
+
+test('a version converted ahead of need is asked for as background work; the panel and the AI ask as interactive', async () => {
+    const asked = [];
+    const renderer = { renderOfficeToPdf: async (input) => { asked.push(input.priority ?? 'interactive'); return { status: 'rendering' }; } };
+    warmPreview({ bytes: Buffer.from('PK'), format: 'docx', ownerPrefix: 'users/u1/' }, renderer);
+    await new Promise((resolve) => setImmediate(resolve));
+    await pdfPreviewOf({ bytes: Buffer.from('PK'), format: 'pptx', ownerPrefix: 'users/u1/' }, renderer);
+    assert.deepEqual(asked, ['background', 'interactive']);
+});
+
+test('a renderer that can wait on the conversion itself is asked once, with the whole wait, instead of being polled', async () => {
+    const calls = [];
+    const renderer = {
+        renderOfficeToPdf: async () => { calls.push('poll'); return { status: 'rendering', retryAfterMs: 500 }; },
+        renderOfficeToPdfWithin: async (input, waitMs) => { calls.push(`within ${waitMs} ${input.priority ?? 'interactive'}`); return { status: 'ready', pdf: Buffer.from('%PDF') }; },
+    };
+    const made = await pdfPreviewWithin({ bytes: Buffer.from('PK'), format: 'docx', ownerPrefix: 'users/u1/' }, renderer, { waitMs: 8000 });
+    assert.equal(made.status, 'ready');
+    assert.deepEqual(calls, ['within 8000 interactive']);
+    const pdf = await pdfPreviewWithin({ bytes: Buffer.from('%PDF'), format: 'pdf', ownerPrefix: 'users/u1/' }, renderer, { waitMs: 8000 });
+    assert.equal(pdf.status, 'ready');
+    assert.deepEqual(calls, ['within 8000 interactive'], 'a PDF is itself');
+});

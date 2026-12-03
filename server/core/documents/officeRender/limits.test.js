@@ -16,7 +16,7 @@ function withEnv(t, values) {
 test('the defaults, and the operator\'s values where they are whole numbers in range', (t) => {
     withEnv(t, {});
     assert.deepEqual(officePreviewLimits(), {
-        concurrency: 2, queueMax: 20, perUserMax: 3, maxInputBytes: 50 * 1024 * 1024, timeoutMs: 120_000, ttlDays: 30, failedRetryMs: 120_000,
+        concurrency: 0, queueMax: 20, perUserMax: 3, maxInputBytes: 50 * 1024 * 1024, timeoutMs: 120_000, ttlDays: 30, failedRetryMs: 120_000,
     });
     withEnv(t, { OFFICE_PREVIEW_CONCURRENCY: '4', OFFICE_PREVIEW_QUEUE_MAX: '0', OFFICE_PREVIEW_PER_USER_MAX: '0', OFFICE_PREVIEW_TTL_DAYS: '0' });
     const l = officePreviewLimits();
@@ -36,4 +36,12 @@ test('formats with a preview: Word, Excel, PowerPoint and their older and open v
     assert.equal(officePreviewFormat('.DOCX'), 'docx');
     for (const f of ['doc', 'odt', 'rtf', 'xls', 'ods', 'ppt', 'odp', 'xlsx', 'pptx']) assert.equal(officePreviewFormat(f), f);
     for (const bad of ['pdf', 'docm', '', null, 'constructor']) assert.equal(officePreviewFormat(bad), '');
+});
+
+test('the replica\'s slots: the operator\'s number, else the converter\'s own, else two', () => {
+    const { previewSlots } = require('./limits.mts');
+    assert.equal(previewSlots(4, () => 3), 4);
+    assert.equal(previewSlots(0, () => 3), 3);
+    assert.equal(previewSlots(0, () => null), 2);
+    assert.equal(previewSlots(0, () => 99), 16, 'never more than sixteen from the converter');
 });

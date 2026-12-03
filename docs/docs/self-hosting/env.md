@@ -134,7 +134,7 @@ On the server:
 |----------|---------|---------|
 | `OFFICE_RENDER_URL` | (none) | Base URL of the converter, e.g. `http://office-render:8400`. `./selfhost.sh` sets it only when the `office` profile runs. Empty = no converter. |
 | `OFFICE_RENDER_API_KEY` | `SERVICES_API_KEY` in the compose files | Sent as a bearer token to the converter; must match the converter's own `OFFICE_RENDER_API_KEY`. |
-| `OFFICE_PREVIEW_CONCURRENCY` | `2` | Conversions one server replica has in flight at once. |
+| `OFFICE_PREVIEW_CONCURRENCY` | (as the converter) | Conversions one server replica has in flight at once. Unset or `0`: as many as the converter asks for on its `/health` (`intake`: its slots plus room to convert waiting files of one kind together; 8 with the compose defaults), else `2`. A preview somebody has open goes before one made ahead of need, and people take turns. |
 | `OFFICE_PREVIEW_QUEUE_MAX` | `20` | Conversions waiting on one replica; past that a preview answers "busy, try again shortly". `0` = none wait. |
 | `OFFICE_PREVIEW_PER_USER_MAX` | `3` | Conversions one person has queued or running at once. `0` = no cap. |
 | `OFFICE_PREVIEW_MAX_INPUT_BYTES` | `52428800` (50 MB) | Largest file sent for a preview. |
@@ -146,7 +146,9 @@ In the `office-render` container (the compose files pass these through):
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `OFFICE_RENDER_CONCURRENCY` | `1` | Conversions at once. Each is one office process of about 200-300 MB for ordinary files; raise `OFFICE_RENDER_MEM` with it. |
+| `OFFICE_RENDER_CONCURRENCY` | (derived) | Conversions at once. Unset: one per whole CPU of the container's quota, no more than its memory limit holds at `OFFICE_RENDER_JOB_MEMORY_MB` each, at most 4, at least 1 (2 with the compose defaults). Each is one office process of about 200-420 MB for ordinary files; raise `OFFICE_RENDER_MEM` with it. |
+| `OFFICE_RENDER_JOB_MEMORY_MB` | `300` | Memory one conversion is planned at when the number above is derived. |
+| `OFFICE_RENDER_BATCH_MAX` | `8` | Files of one kind (Word files, or presentations, each under 5 MB; spreadsheets never) that wait together and may be converted by one office process, which ends after the last of them; starting LibreOffice is most of a small file's time. Each file still gets its own time-out, and a file that fails is converted again on its own. `1` = every file its own process. |
 | `OFFICE_RENDER_QUEUE_MAX` | `8` | Conversions waiting; the next one is answered `429`. `0` = none wait. |
 | `OFFICE_RENDER_TIMEOUT_MS` | `60000` | One conversion; past it the office process and everything it started is killed. |
 | `OFFICE_RENDER_MAX_INPUT_BYTES` | `52428800` (50 MB) | Largest file accepted. |
@@ -154,7 +156,7 @@ In the `office-render` container (the compose files pass these through):
 | `OFFICE_RENDER_NICE` | `10` | CPU priority of the office process (0-19; 0 = normal), so a conversion yields to the rest of the machine. |
 | `OFFICE_RENDER_API_KEY` | `SERVICES_API_KEY` in the compose files | When set, every conversion must carry it. |
 | `OFFICE_RENDER_MEM` | `1g` | Compose only: the container's memory limit. |
-| `OFFICE_RENDER_CPUS` | `1` | Compose only: the container's CPU limit. |
+| `OFFICE_RENDER_CPUS` | `2` | Compose only: the container's CPU limit. |
 | `OFFICE_RENDER_TMP_SIZE` | `512m` | Compose only: the size of the in-memory `/tmp` the job files live in. |
 
 ## Inbound and integration limits

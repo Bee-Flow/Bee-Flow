@@ -5,7 +5,9 @@
  *                                     no converter: every preview answers `unavailable`. selfhost.sh sets it only
  *                                     when the `office` profile runs.
  *   OFFICE_RENDER_API_KEY             sent as a bearer token when set (the sidecar's own OFFICE_RENDER_API_KEY).
- *   OFFICE_PREVIEW_CONCURRENCY        conversions this replica has in flight at once (default 2)
+ *   OFFICE_PREVIEW_CONCURRENCY        conversions this replica has in flight at once. 0 or unset: as many as the
+ *                                     converter takes (the `intake` of its /health: its slots plus room to
+ *                                     convert waiting files of one kind together), else 2
  *   OFFICE_PREVIEW_QUEUE_MAX          conversions waiting on this replica (default 20; 0 = none wait)
  *   OFFICE_PREVIEW_PER_USER_MAX       conversions one owner has queued or running (default 3; 0 = no cap)
  *   OFFICE_PREVIEW_MAX_INPUT_BYTES    largest file sent for a preview (default 50 MB)
@@ -39,7 +41,7 @@ export interface OfficePreviewLimits {
 export function officePreviewLimits(): OfficePreviewLimits {
     const int = envInt();
     return {
-        concurrency: int('OFFICE_PREVIEW_CONCURRENCY', 2, { min: 1, max: 64 }),
+        concurrency: int('OFFICE_PREVIEW_CONCURRENCY', 0, { min: 0, max: 64 }),
         queueMax: int('OFFICE_PREVIEW_QUEUE_MAX', 20, { min: 0 }),
         perUserMax: int('OFFICE_PREVIEW_PER_USER_MAX', 3, { min: 0 }),
         maxInputBytes: int('OFFICE_PREVIEW_MAX_INPUT_BYTES', 50 * MB, { min: 1 }),
@@ -47,6 +49,21 @@ export function officePreviewLimits(): OfficePreviewLimits {
         ttlDays: int('OFFICE_PREVIEW_TTL_DAYS', 30, { min: 0 }),
         failedRetryMs: int('OFFICE_PREVIEW_FAILED_RETRY_MS', 120_000, { min: 0 }),
     };
+}
+
+/** Slots when neither the operator nor the converter gave a number. */
+const DEFAULT_SLOTS = 2;
+/** The most in flight taken over from what the converter reports. */
+const MAX_FOLLOWED_SLOTS = 16;
+
+/**
+ * The replica's conversions in flight: OFFICE_PREVIEW_CONCURRENCY when set, else what the converter takes
+ * (`intake`: every slot busy plus room for batches; the rest waits here, in this queue's order), else 2.
+ */
+export function previewSlots(configured: number, converterIntake: () => number | null): number {
+    if (configured > 0) return configured;
+    const reported = converterIntake();
+    return reported ? Math.min(reported, MAX_FOLLOWED_SLOTS) : DEFAULT_SLOTS;
 }
 
 export interface OfficeRenderEndpoint {
