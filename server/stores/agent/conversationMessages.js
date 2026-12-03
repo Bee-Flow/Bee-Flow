@@ -39,8 +39,9 @@ const { conversationKey, messageAad, PLAINTEXT_CONTEXT } = require('./messageCry
 const { fallback } = require('../../utils/bestEffort');
 // The one read order, and the per-conversation write lock that keeps seq unique.
 const { READ_ORDER, lockConversation: _lockConversation } = require('./conversationOrder.mts');
-// Which objects in storage the messages point at, recorded with them.
-const { CONVERSATION_FILES_DDL, fileKeysOfMessage, recordConversationFiles } = require('./conversationFiles.mts');
+// Which objects in storage the messages point at, recorded with them by the insert.
+const { CONVERSATION_FILES_DDL, fileKeysOfMessage } = require('./conversationFiles.mts');
+const { insertMessageRows } = require('./messageRowsInsert.mts');
 
 const initMessagesTable = makeStoreInit('ConversationMessages', _initMessagesTable);
 
@@ -268,74 +269,8 @@ function rowToMessage(row, ctx = PLAINTEXT_CONTEXT) {
     };
 }
 
-// ── Phase 5: Bulk INSERT helper ───────────────────────────────────────────────
-
-/**
- * Insert an array of message rows in one (or a few) SQL statements.
- *
- * PostgreSQL supports at most 65535 bound parameters per query.
- * With 8 columns per row that is ~8191 rows. We chunk at 500 rows
- * (4000 params) to stay well within the limit and keep individual
- * statements fast. The files the rows carry (`file_keys`) are recorded
- * through the same client (./conversationFiles.mts).
- *
- * @param {any[]} rows       - Output of messagesToRows()
- * @param {PoolClient | null} client - PG client (from getClient()) for transaction, or null to use pool
- * @param {string}   onConflict - Optional "ON CONFLICT ..." clause
- */
-const COLS = 10;          // + author_user_id, client_msg_id
-const CHUNK_SIZE = 500;   // max rows per INSERT — keeps pg params < 5000
-
-/**
- * @param {PoolClient | null} client
- * @param {string} [onConflict]
- */
-async function _bulkInsert(rows, client, onConflict = '') {
-    if (!rows || rows.length === 0) return;
-
-    const query = client
-        ? (sql, params) => client.query(sql, params)
-        : (sql, params) => run(sql, params);
-
-    // Process in chunks to respect PG parameter limit
-    for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
-        const chunk = rows.slice(i, i + CHUNK_SIZE);
-        /** @type {string[]} */
-        const valueClauses = [];
-        const params = [];
-        let idx = 1;
-
-        for (const r of chunk) {
-            valueClauses.push(
-                `($${idx},$${idx+1},$${idx+2},$${idx+3},$${idx+4},$${idx+5},$${idx+6},$${idx+7},$${idx+8},$${idx+9})`
-            );
-            params.push(
-                r.id,
-                r.conversation_id,
-                r.conversation_type,
-                r.role,
-                r.content,
-                r.tool_name,
-                r.meta_json,
-                r.seq,
-                r.author_user_id ?? null,
-                r.client_msg_id ?? null
-            );
-            idx += COLS;
-        }
-
-        await query(
-            `INSERT INTO conversation_messages
-                (id, conversation_id, conversation_type, role, content, tool_name, meta_json, seq,
-                 author_user_id, client_msg_id)
-             VALUES ${valueClauses.join(',')}
-             ${onConflict}`,
-            params
-        );
-    }
-    await recordConversationFiles(query, rows.flatMap((r) => (r.file_keys || []).map((k) => /** @type {const} */ ([r.conversation_id, k]))));
-}
-
+// ── Bulk INSERT: one (or a few) statements per write, files recorded with them (./messageRowsInsert.mts) ──
+const _bulkInsert = insertMessageRows;
 
 // ── Public API ───────────────────────────────────────────────────────────────
 
