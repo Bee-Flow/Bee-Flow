@@ -60,7 +60,8 @@
     "chat_file_steps.downloaded": "Gedownload: {name}",
     "chat_file_steps.version_suffix": "versie {version}",
     "chat_file_steps.changes_in_answer": "{count} wijzigingen in dit antwoord",
-    "chat_file_steps.placeholder_pointed": "Wat wil je hierover weten of veranderen?"
+    "chat_file_steps.placeholder_pointed": "Wat wil je hierover weten of veranderen?",
+    "chat_file_steps.open_version": "Versie {version} van {name} naast de chat openen"
   },
   "sameAsEnglish": []
 }
