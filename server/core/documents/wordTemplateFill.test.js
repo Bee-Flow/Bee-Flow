@@ -10,24 +10,10 @@ process.env.NODE_ENV = 'test';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const JSZip = require('jszip');
+const { minimalDocx, docxText } = require('../../testUtils/minimalDocx');
 const { wordTemplateFields, fillWordFile, filledFileName } = require('./wordTemplateFill.mts');
 
-const para = (text) => `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
-
-/** A minimal .docx whose body is `paragraphs`, one <w:p> each. */
-async function docx(paragraphs) {
-    const zip = new JSZip();
-    zip.file('[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-        + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-        + '<Default Extension="xml" ContentType="application/xml"/>'
-        + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
-    zip.file('_rels/.rels', '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-        + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
-    zip.file('word/document.xml', '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
-        + paragraphs.map(para).join('') + '</w:body></w:document>');
-    return zip.generateAsync({ type: 'nodebuffer' });
-}
+const docx = minimalDocx;
 
 const FIXTURE = [
     'Beste {{klant: de naam van de klant}},',
@@ -69,9 +55,7 @@ test('the filled file is a real .docx with the field, the loop and the condition
         korting: true,
         afzender: 'Het kantoor',
     });
-    const zip = await JSZip.loadAsync(filled);
-    const xml = await zip.file('word/document.xml').async('string');
-    const text = xml.replace(/<[^>]+>/g, '');
+    const { xml, text } = await docxText(filled);
     assert.match(text, /Beste Bakker &amp; Zn,/);
     assert.match(text, /Advies: € 120/);
     assert.match(text, /Aangifte: € 80/);
@@ -83,8 +67,7 @@ test('the filled file is a real .docx with the field, the loop and the condition
 });
 
 test('the other side of the condition, and a field nobody filled in prints nothing', async () => {
-    const zip = await JSZip.loadAsync(fillWordFile(await docx(FIXTURE), { regels: [], korting: false }));
-    const text = (await zip.file('word/document.xml').async('string')).replace(/<[^>]+>/g, '');
+    const { text } = await docxText(fillWordFile(await docx(FIXTURE), { regels: [], korting: false }));
     assert.match(text, /Geen korting dit keer\./);
     assert.doesNotMatch(text, /undefined/);
     assert.match(text, /Beste ,/);
