@@ -63,6 +63,15 @@ function assertOwnedApp(app) {
 }
 
 /**
+ * Past a cap; a cap of 0 is no limit (the caps are env tunables, dataModel/vocabulary.js).
+ * @param {number} value
+ * @param {number} cap
+ */
+function over(value, cap) {
+    return cap > 0 && value > cap;
+}
+
+/**
  * Throw when creating `adding` rows in `tableKey` (and `appAdding` rows in the
  * app as a whole) would breach either the per-table or the whole-app row cap.
  * A batch (a transaction step) passes its own counts, so it cannot overshoot.
@@ -77,14 +86,14 @@ async function assertRowQuota(app, tableKey, adding = 1, appAdding = adding) {
     assertOwnedApp(app);
     const counts = await studioAppDataStore.getRowCounts(app.id, app.userId);
     const tableCount = Math.max(0, parseInt(counts[tableKey], 10) || 0);
-    if (tableCount + adding > DATA_LIMITS.MAX_ROWS_PER_TABLE) {
+    if (over(tableCount + adding, DATA_LIMITS.MAX_ROWS_PER_TABLE)) {
         throw quotaError('quota_exceeded', {
             limit: DATA_LIMITS.MAX_ROWS_PER_TABLE, used: tableCount,
             message: `Table row limit reached (${DATA_LIMITS.MAX_ROWS_PER_TABLE})`,
         });
     }
     const appTotal = Object.values(counts).reduce((sum, v) => sum + (Math.max(0, parseInt(v, 10) || 0)), 0);
-    if (appTotal + appAdding > DATA_LIMITS.MAX_ROWS_PER_APP) {
+    if (over(appTotal + appAdding, DATA_LIMITS.MAX_ROWS_PER_APP)) {
         throw quotaError('quota_exceeded', {
             limit: DATA_LIMITS.MAX_ROWS_PER_APP, used: appTotal,
             message: `App row limit reached (${DATA_LIMITS.MAX_ROWS_PER_APP})`,
@@ -100,7 +109,7 @@ async function assertRowQuota(app, tableKey, adding = 1, appAdding = adding) {
 async function assertDbByteQuota(app) {
     assertOwnedApp(app);
     const size = await studioAppDbStore.sizeBytes(app.userId, app.id);
-    if (size >= DATA_LIMITS.MAX_DB_BYTES) {
+    if (DATA_LIMITS.MAX_DB_BYTES > 0 && size >= DATA_LIMITS.MAX_DB_BYTES) {
         throw quotaError('quota_exceeded', {
             limit: DATA_LIMITS.MAX_DB_BYTES, used: size,
             message: `Database size limit reached (${DATA_LIMITS.MAX_DB_BYTES} bytes)`,

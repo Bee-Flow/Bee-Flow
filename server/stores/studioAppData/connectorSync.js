@@ -174,6 +174,7 @@ async function deleteSyncState(appId, connectorId) {
     await initDB();
     await run(`DELETE FROM studio_app_connector_sync WHERE app_id = $1 AND connector_id = $2`, [appId, connectorId]);
     await run(`DELETE FROM studio_app_mail_file_imports WHERE app_id = $1 AND connector_id = $2`, [appId, connectorId]);
+    await run(`DELETE FROM studio_app_mail_import_rows WHERE app_id = $1 AND connector_id = $2`, [appId, connectorId]);
 }
 
 /**
@@ -207,10 +208,12 @@ async function reconcileSyncStates(appId, ownerId, syncedConnectorIds = []) {
         );
         removed = res?.rowCount || 0;
         await run(`DELETE FROM studio_app_mail_file_imports WHERE app_id = $1 AND NOT (connector_id = ANY($2::text[]))`, [appId, wanted]);
+        await run(`DELETE FROM studio_app_mail_import_rows WHERE app_id = $1 AND NOT (connector_id = ANY($2::text[]))`, [appId, wanted]);
     } else {
         const res = await run(`DELETE FROM studio_app_connector_sync WHERE app_id = $1`, [appId]);
         removed = res?.rowCount || 0;
         await run(`DELETE FROM studio_app_mail_file_imports WHERE app_id = $1`, [appId]);
+        await run(`DELETE FROM studio_app_mail_import_rows WHERE app_id = $1`, [appId]);
     }
 
     // Seed the ones we've never seen, due immediately.

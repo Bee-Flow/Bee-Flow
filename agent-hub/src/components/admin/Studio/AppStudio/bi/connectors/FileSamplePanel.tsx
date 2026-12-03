@@ -11,7 +11,7 @@ import TableProposalEditor from './TableProposalEditor';
 import { INPUT, LABEL, testFailureMessage } from './connectorModel';
 import type { Connector } from './connectorModel';
 import { technicalCode } from './mailboxErrors';
-import { sampleRequest } from './mailboxFileSample';
+import { proposedKeyField, sampleRequest } from './mailboxFileSample';
 import type { FileSample } from './mailboxFileSample';
 import type { FileImportSetting } from './mailboxFileImport';
 
@@ -99,6 +99,8 @@ interface FileSamplePanelProps {
     onSheet: (sheet: string) => void;
     /** Adds a table made from the file and points the import at it. */
     onCreateTable?: ((table: ModelTable, columns: Record<string, string>) => void) | null;
+    /** Takes the proposed key as the field rows are matched on; null while a match is set. */
+    onUseKey?: ((field: string) => void) | null;
     disabled?: boolean;
 }
 
@@ -121,10 +123,27 @@ function useFileSample(connector: Connector, table: ModelTable | null, appId: st
     return { state, fetchSample };
 }
 
-type ResultProps = { sample: FileSample; table: ModelTable | null; tables: ModelTable[]; onSheet: (sheet: string) => void; onCreateTable?: FileSamplePanelProps['onCreateTable']; disabled?: boolean };
+type ResultProps = {
+    sample: FileSample; table: ModelTable | null; tables: ModelTable[]; onSheet: (sheet: string) => void; onCreateTable?: FileSamplePanelProps['onCreateTable'];
+    keyField?: string | null; onUseKey?: FileSamplePanelProps['onUseKey']; disabled?: boolean;
+};
+
+/** The proposal for the field rows are matched on, with the button that takes it. */
+function KeyProposal({ sample, keyField, onUseKey, disabled }: { sample: FileSample; keyField?: string | null; onUseKey?: FileSamplePanelProps['onUseKey']; disabled?: boolean }) {
+    const { t } = useTranslation();
+    if (!keyField || !onUseKey || !sample.proposedKey) return null;
+    return (
+        <p className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
+            {t('studio_mail_import.key_proposal', 'Proposal: match rows on “{column}”. It is filled and different in every row read so far.', { column: sample.proposedKey.column })}
+            <button type="button" onClick={() => onUseKey(keyField)} disabled={disabled} className="rounded-md border border-[var(--border-default)] px-2 py-0.5 text-xs text-[var(--text-primary)]">
+                {t('studio_mail_import.key_proposal_use', 'Use it')}
+            </button>
+        </p>
+    );
+}
 
 /** What the sample shows: the file, the grid, the fit, and the way to a table made from it. */
-function SampleResult({ sample, table, tables, onSheet, onCreateTable, disabled }: ResultProps) {
+function SampleResult({ sample, table, tables, onSheet, onCreateTable, keyField, onUseKey, disabled }: ResultProps) {
     const { t } = useTranslation();
     const [making, setMaking] = useState(false);
     if (!sample.file) return <p className="text-xs text-[var(--text-secondary)]">{t('studio_mail_import.no_matching_file', 'No attached file in the recent mail matches these settings.')}</p>;
@@ -135,6 +154,7 @@ function SampleResult({ sample, table, tables, onSheet, onCreateTable, disabled 
             {sample.problem ? <p className="text-xs text-[var(--warning)]">{sample.problem.message}</p> : null}
             {sample.header?.length ? <SampleGrid sample={sample} /> : null}
             {sample.fit?.length ? <FitList sample={sample} /> : null}
+            <KeyProposal sample={sample} keyField={keyField} onUseKey={onUseKey} disabled={disabled} />
             {canMake && !making ? (
                 <button type="button" onClick={() => setMaking(true)} disabled={disabled}
                     className="inline-flex w-fit items-center gap-1.5 rounded-md border border-[var(--border-default)] px-2.5 py-1.5 text-sm text-[var(--text-primary)]">
@@ -156,7 +176,7 @@ function SampleResult({ sample, table, tables, onSheet, onCreateTable, disabled 
  * checks as on import, with its mail, worksheets, header row and first rows; how it fits the chosen
  * table, or "Create a table from this file" while there is none. Nothing is written.
  */
-export default function FileSamplePanel({ connector, setting, table, tables, appId, saved = true, onSave, onSheet, onCreateTable, disabled }: FileSamplePanelProps) {
+export default function FileSamplePanel({ connector, setting, table, tables, appId, saved = true, onSave, onSheet, onCreateTable, onUseKey, disabled }: FileSamplePanelProps) {
     const { t } = useTranslation();
     const { state, fetchSample } = useFileSample(connector, table, appId);
     const run = () => runWithSave({ dirty: !saved, onSave, action: () => fetchSample(setting) });
@@ -173,7 +193,10 @@ export default function FileSamplePanel({ connector, setting, table, tables, app
                 <span className="text-xs text-[var(--text-tertiary)]">{t('studio_mail_import.show_file_hint', 'The newest attached file that matches, with its first rows. Nothing is written.')}</span>
             </div>
             {state?.status === 'error' ? <MailboxFailureNote message={state.message} technical={state.technical} /> : null}
-            {state?.status === 'done' ? <SampleResult sample={state.sample} table={table} tables={tables} onSheet={pickSheet} onCreateTable={onCreateTable} disabled={disabled} /> : null}
+            {state?.status === 'done' ? (
+                <SampleResult sample={state.sample} table={table} tables={tables} onSheet={pickSheet} onCreateTable={onCreateTable}
+                    keyField={proposedKeyField(state.sample, table, setting.columns)} onUseKey={onUseKey} disabled={disabled} />
+            ) : null}
         </div>
     );
 }

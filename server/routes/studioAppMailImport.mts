@@ -7,13 +7,19 @@
  *   POST /:id/data/connectors/:connectorId/mail-sample     "Test it": the newest messages as rows
  *   POST /:id/data/connectors/:connectorId/file-sample     the newest matching attached file, its
  *                                                          sheets and first rows, the table it proposes
+ *   POST /:id/data/connectors/:connectorId/import-log/:entryId/import-again
+ *                                                          fetch a skipped file again and import it with
+ *                                                          the current settings and limits
  *
  * The preview shows which attached files the next sync would import from the SAVED connector, and
  * their first rows as they would land in the table (appStudio/mailboxFileImportRun.mts). The log
  * lists the files earlier syncs handled, newest first (stores/studioAppData/mailFileImports.mts).
  * The samples read the SAVED connector's mailbox (appStudio/mailboxSamples.mts); the file sample
  * takes the import settings being edited in its body, so a person can look at a file before the
- * import has a table. Nothing is written by any of them.
+ * import has a table. Nothing is written by any of them, except "import again", which runs the
+ * import of one skipped file (appStudio/mailboxFileImportAgain.mts). It answers with the outcome
+ * when the file is done within IMPORT_AGAIN_WAIT_MS, else 202 while it goes on in the background
+ * (a large file shows its progress in the log).
  *
  * Owner only, like the connectors router's /verify and /inspect: they read the owner's mailbox and
  * download files with the owner's credentials, and the log names the files of that mailbox. Anyone
@@ -30,7 +36,7 @@ type Handler = (req: Request, res: Response, next: NextFunction) => unknown;
 type Obj = Record<string, unknown>;
 type App = { id: string; userId: string; organizationId?: string | null };
 type Model = { tables?: Obj[]; connectors?: Obj[] };
-type Req = Request<{ id: string; connectorId: string }>;
+type Req = Request<{ id: string; connectorId: string; entryId?: string }>;
 
 export type MailImportRouteDeps = {
     getApp: (id: string) => Promise<App | null>;
@@ -39,7 +45,13 @@ export type MailImportRouteDeps = {
     importLog: (appId: string, connectorId: string, limit: number) => Promise<unknown[]>;
     mailSample?: (app: App, connector: Obj) => Promise<Obj>;
     fileSample?: (app: App, connector: Obj, settings: Obj) => Promise<Obj>;
+    importAgain?: (app: App, model: Model, connector: Obj, entryId: string) => Promise<Obj>;
+    /** How long "import again" waits for the outcome before it answers 202. */
+    waitMs?: number;
 };
+
+/** How long "import again" waits for a small file's outcome before it answers that it goes on. */
+export const IMPORT_AGAIN_WAIT_MS = 4000;
 
 const express = nodeRequire('express') as typeof import('express');
 const { validate } = nodeRequire('../core/http/validate.js') as { validate: (schemas: Record<string, unknown>) => Handler };
@@ -55,6 +67,11 @@ const ConnectorParams = closedObject({
     id: worded('id is the app id.').max(200, 'id is the app id.').min(1, 'id is the app id.'),
     connectorId: worded('connectorId is the id of a mailbox connector.').max(200, 'connectorId is the id of a mailbox connector.').min(1, 'connectorId is the id of a mailbox connector.'),
 }, 'A connector address');
+const EntryParams = closedObject({
+    id: worded('id is the app id.').max(200, 'id is the app id.').min(1, 'id is the app id.'),
+    connectorId: worded('connectorId is the id of a mailbox connector.').max(200, 'connectorId is the id of a mailbox connector.').min(1, 'connectorId is the id of a mailbox connector.'),
+    entryId: wholeNumber('entryId is the id of an entry of the import log.', { min: 1 }),
+}, 'An import log entry');
 const LogQuery = queryOf({ limit: wholeNumber(LOG_LIMIT_TEXT, { min: 1, max: LOG_PAGE_MAX }).optional() }, 'An import log');
 
 /** A short text of at most `max` characters, refused with `message`. */
@@ -80,20 +97,48 @@ function defaultDeps(): MailImportRouteDeps {
         getModel: async (app) => (await nodeRequire('../stores/studioAppDataStore.js').getDataModel(app.id, app.userId))?.model || null,
         preview: (app, model, connector) => {
             const sync = nodeRequire('../appStudio/connectorSync.js')._defaultDeps();
-            const { previewFileImport } = nodeRequire('../appStudio/mailboxFileImportRun.mts');
+            const { previewFileImport } = nodeRequire('../appStudio/mailboxFileImportPreview.mts');
             return previewFileImport(app, model, connector, { writeRecordBatch: sync.writeRecordBatch, compileKeyIndex: sync.compileKeyIndex, query: sync.query });
         },
         importLog: (appId, connectorId, limit) => nodeRequire('../stores/studioAppData/mailFileImports.mts').mailFileImportStore().list(appId, connectorId, limit),
         mailSample: (app, connector) => samples().mailSample(app, connector),
         fileSample: (app, connector, settings) => samples().fileSample(app, connector, settings),
+        importAgain: (app, model, connector, entryId) => {
+            const sync = nodeRequire('../appStudio/connectorSync.js')._defaultDeps();
+            const { importAgain } = nodeRequire('../appStudio/mailboxFileImportAgain.mts');
+            return importAgain(app, model, connector, entryId, { writeRecordBatch: sync.writeRecordBatch, compileKeyIndex: sync.compileKeyIndex, query: sync.query });
+        },
     };
+}
+
+/** The outcome of an import as the answer shows it. */
+function againAnswer(result: Obj): Obj {
+    return 'rows' in result
+        ? { done: true, outcome: 'imported', rows: result.rows, counts: result.counts ?? null }
+        : { done: true, outcome: 'skipped', code: result.code ?? null, message: result.message ?? null };
+}
+
+/** Run "import again"; answer its outcome when it is quick, else 202 while it goes on. */
+async function startAgain(deps: MailImportRouteDeps, loaded: Loaded, entryId: string, res: Response): Promise<void> {
+    const run = (deps.importAgain as NonNullable<MailImportRouteDeps['importAgain']>)(loaded.app, loaded.model, loaded.connector, entryId);
+    // A refusal before the import starts (not retryable, no table) is the answer itself.
+    let settled = false;
+    const outcome = run.then((r) => { settled = true; return r; });
+    const waited = await Promise.race([outcome, new Promise<null>((resolve) => { setTimeout(() => resolve(null), deps.waitMs ?? IMPORT_AGAIN_WAIT_MS).unref(); })]);
+    if (settled && waited) { res.json({ ok: true, ...againAnswer(waited) }); return; }
+    outcome.catch((e: unknown) => {
+        const log = nodeRequire('../telemetry/log') as { warn: (m: string) => void };
+        log.warn(`[MailFileImport] ${loaded.app.id}/${String(loaded.connector.id)}: import again stopped: ${String((e as { code?: unknown })?.code || 'error')}`);
+    });
+    res.status(202).json({ ok: true, done: false });
 }
 
 /**
  * Sign-in, manage_apps, and a limiter: the sync limiter for the preview and the log, the run limiter
- * for the samples (they are "Test it", the same read as running the connector).
+ * for the samples (they are "Test it", the same read as running the connector), a bucket of its own
+ * for "import again".
  */
-function defaultGates(limiter: 'connectorSyncLimiter' | 'connectorRunLimiter'): Handler[] {
+function defaultGates(limiter: 'connectorSyncLimiter' | 'connectorRunLimiter' | 'importAgainLimiter'): Handler[] {
     const { requireAuth } = nodeRequire('../auth/permissions.js') as { requireAuth: Handler };
     const { requireManageApps } = nodeRequire('./studioApps/access.js') as { requireManageApps: Handler };
     const limiters = nodeRequire('../appStudio/rateLimits.js') as Record<typeof limiter, Handler>;
@@ -138,6 +183,7 @@ export function mailImportRouter({ deps = defaultDeps(), gates, sampleGates }: {
     const router = express.Router();
     const syncGates = gates ?? defaultGates('connectorSyncLimiter');
     const runGates = sampleGates ?? gates ?? defaultGates('connectorRunLimiter');
+    const againGates = gates ?? defaultGates('importAgainLimiter');
     const small = express.json({ limit: '8kb' });
     const path = (tail: string) => `/:id/data/connectors/:connectorId/${tail}`;
     const samples = { ...defaultDeps(), ...deps };
@@ -153,6 +199,11 @@ export function mailImportRouter({ deps = defaultDeps(), gates, sampleGates }: {
     router.post(path('file-sample'), ...runGates, express.json({ limit: '64kb' }), validate({ params: ConnectorParams, body: FileSampleBody }),
         ownerPost(deps, async ({ app, connector }, req, res) => {
             res.json({ ok: true, ...(await (samples.fileSample as NonNullable<MailImportRouteDeps['fileSample']>)(app, connector, (req.body || {}) as Obj)) });
+        }));
+    router.post(path('import-log/:entryId/import-again'), ...againGates, small, validate({ params: EntryParams, body: bodyOf({}, 'Importing a file again') }),
+        ownerPost(samples, async (loaded, req, res) => {
+            if (!loaded.connector.fileImport) { res.status(400).json({ error: 'This connector does not import files', code: 'no_file_import' }); return; }
+            await startAgain(samples, loaded, String(req.params.entryId), res);
         }));
     router.get(path('import-log'), ...syncGates, validate({ params: ConnectorParams, query: LogQuery }),
         async (req: Req, res: Response, next: NextFunction) => {

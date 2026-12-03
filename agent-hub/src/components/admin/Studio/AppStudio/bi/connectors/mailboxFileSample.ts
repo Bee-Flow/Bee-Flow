@@ -48,6 +48,23 @@ export interface FileSample {
     proposal?: { name: string; fields: Array<{ key: string; name: string } & FieldSpec>; columns: Record<string, string> };
     kinds?: Array<{ kind: ColumnKind; field: FieldSpec }>;
     fit?: FitColumn[];
+    /** A column that is filled and different on every sampled row: a proposal for matching rows. */
+    proposedKey?: { field: string; column: string };
+}
+
+/**
+ * The field of the chosen table the sample's key proposal lands in: by the fit, by the import's own
+ * column names, or by a field named like the column. Null when there is no table or no such field.
+ */
+export function proposedKeyField(sample: FileSample, table: { fields?: Array<{ key?: string; name?: string }> } | null, columns: Record<string, string> | undefined): string | null {
+    const column = sample.proposedKey?.column;
+    if (!column || !table) return null;
+    const viaFit = (sample.fit || []).find((f) => f.column === column && f.field)?.field;
+    if (viaFit) return viaFit;
+    const viaSetting = Object.entries(columns || {}).find(([, c]) => c === column)?.[0];
+    if (viaSetting) return viaSetting;
+    const wanted = column.trim().toLowerCase();
+    return (table.fields || []).find((f) => (f.name || f.key || '').trim().toLowerCase() === wanted)?.key || null;
 }
 
 /** One column of the table being made: whether it gets a field, its name and its kind. */
