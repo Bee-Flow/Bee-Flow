@@ -62,10 +62,10 @@ function VersionList({ row, onOpen }: Pick<FileRowProps, 'row' | 'onOpen'>) {
                 <li key={v.version}>
                     <button type="button" {...{ [ROW_TARGET]: '' }} onClick={() => onOpen(row, i === 0 ? null : v)}
                         aria-label={t('chat_sources.open_version', 'Open version {version} of {name}', { version: v.version, name: v.name })}
-                        className={cx('flex w-full min-w-0 items-center gap-1.5 rounded-[var(--ui-radius-sm)] px-2 text-left hover:bg-[var(--ui-bg-subtle)]', 'min-h-8 pointer-coarse:min-h-[var(--ui-height-control-touch)]', TEXT_XS, FOCUS_RING)}>
+                        className={cx('flex w-full min-w-0 flex-wrap items-center gap-x-1.5 rounded-[var(--ui-radius-sm)] px-2 text-left hover:bg-[var(--ui-bg-subtle)]', 'min-h-8 py-1 pointer-coarse:min-h-[var(--ui-height-control-touch)]', TEXT_XS, FOCUS_RING)}>
                         <span className="shrink-0 font-medium text-[var(--ui-text)]">{t('chat_file_viewer.version', 'Version {version}', { version: v.version })}</span>
                         {i === 0 && <Tag label={t('chat_sources.newest', 'Newest')} />}
-                        <span className="min-w-0 truncate text-[var(--ui-text-muted)]">{versionDetails(row, v, t, locale).join(' · ')}</span>
+                        <span className="min-w-0 break-words text-[var(--ui-text-muted)]">{versionDetails(row, v, t, locale).join(' · ')}</span>
                     </button>
                 </li>
             ))}
@@ -88,7 +88,7 @@ export default function FileRow({ row, query, focused = false, onOpen, onOpenNam
                 <KindMark kind={row.kind} />
                 <div className="min-w-0 flex-1">
                     <button type="button" {...{ [ROW_TARGET]: '' }} onClick={() => onOpen(row, null)} title={row.name}
-                        className={cx("block w-full min-w-0 truncate text-left font-medium text-[var(--ui-text)] after:absolute after:inset-0 after:rounded-[var(--ui-radius-md)] after:content-['']",
+                        className={cx("w-full min-w-0 break-words line-clamp-2 text-left font-medium text-[var(--ui-text)] after:absolute after:inset-0 after:rounded-[var(--ui-radius-md)] after:content-['']",
                             'focus-visible:outline-none focus-visible:after:outline-[length:var(--ui-focus-width)] focus-visible:after:outline-solid focus-visible:after:outline-[color:var(--ui-focus)]', TEXT_SM)}>
                         <NameMatch name={row.name} query={query} />
                     </button>

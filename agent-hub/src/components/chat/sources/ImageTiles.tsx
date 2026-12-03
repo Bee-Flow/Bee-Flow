@@ -20,7 +20,7 @@ export default function ImageTiles({ items, query, onOpen }: { items: ReadonlyAr
                     <button type="button" {...{ [ROW_TARGET]: '' }} onClick={() => onOpen(at)} title={name}
                         aria-label={t('chat_sources.open_picture', 'Open {name}', { name })}
                         className={cx('group flex w-full min-w-0 flex-col gap-1 rounded-[var(--ui-radius-md)] p-1 text-left hover:bg-[var(--ui-bg-subtle)]', FOCUS_RING)}>
-                        <img src={item.src} alt="" loading="lazy" className="aspect-square w-full rounded-[var(--ui-radius-sm)] border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] object-cover" />
+                        <img src={item.src} alt="" loading="lazy" className="aspect-square w-full rounded-[var(--ui-radius-sm)] border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] object-contain p-1" />
                         <span className={cx('block w-full truncate text-[var(--ui-text-muted)] group-hover:text-[var(--ui-text)]', TEXT_XS)}><NameMatch name={name} query={query} /></span>
                     </button>
                 </li>
