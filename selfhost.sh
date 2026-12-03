@@ -27,10 +27,10 @@
 # Profiles — choose once, reused by every later run (saved as PROFILES= in
 # .env; an explicit PROFILES="…" on the command line wins and is re-saved):
 #   PROFILES="core guard" ./selfhost.sh
-# A fresh install (no .env yet) starts "core office": core plus the document
-# converter for Word, Excel and PowerPoint previews (an office process runs
-# only while a file converts). An existing install keeps its saved PROFILES;
-# add the converter to one with PROFILES="<saved profiles> office".
+# The document converter for Word, Excel and PowerPoint previews (an office
+# process runs only while a file converts) is opt-in while its image is held
+# out of releases (.github/release-hold.txt): add it with
+# PROFILES="<saved profiles> office".
 #
 # Several stacks on one machine (e.g. one reachable from the internet, one
 # for the sensitive data on the LAN only), each with its own env file
@@ -126,11 +126,10 @@ PROFILES_EXPLICIT=false
 if [ "$PROFILES_EXPLICIT" = false ]; then
     PROFILES="$(env_get PROFILES)"
 fi
-# The default set: a fresh install (no env file yet) also gets the document
-# converter; an install that has an env file but never saved PROFILES keeps
-# the core-only set it has always run.
+# The default set. The document converter (office) is opt-in while its image
+# is held out of releases (.github/release-hold.txt): a release without that
+# image cannot start the office profile.
 DEFAULT_PROFILES="core"
-[ -f "$ENV_FILE" ] || DEFAULT_PROFILES="core office"
 PROFILES="${PROFILES:-$DEFAULT_PROFILES}"
 
 # Docker socket opt-in: same precedence as PROFILES (command line wins, else
