@@ -109,11 +109,12 @@ function noteMadeDocuments(turn) {
 
 /**
  * A selection in the file panel beside the chat (usecases/ai/directChat/fileSelection.mts): resolved
- * against the latest version of that file, scanned by the Privacy Shield like a file's text, and put
- * in the volatile system block; the user row keeps only its refs and a stub (turn.fileSelectionRow).
+ * against the latest version of that file and scanned by the Privacy Shield like a file's text; the block
+ * (turn.fileSelectionBlock) goes in front of the person's message once the input gates ran
+ * (./toolLoopSetup.js); the user row keeps only its refs and a stub (turn.fileSelectionRow).
  * Runs after attachment intake, so the scan merges its tokens into this conversation's map, and a file
  * attached to this very message (selected in the panel before it was sent) is found among its kept uploads.
- * @param {{ req: import('express').Request, convId?: string | null, chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], persistedAttachments?: unknown[], volatileMessage?: { content?: unknown } | null, fileSelectionRow: unknown }} turn
+ * @param {{ req: import('express').Request, convId?: string | null, chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], persistedAttachments?: unknown[], fileSelectionRow: unknown, fileSelectionBlock?: string | null }} turn
  * @param {string} userId
  * @param {import('../../../usecases/ai/directChat/fileSelection.mts').FileSelectionInput | null | undefined} fileSelection
  */
@@ -130,7 +131,7 @@ async function noteFileSelection(turn, userId, fileSelection) {
         const out = await resolveFileSelection(fileSelection, { chatFiles: turn.chatFiles, userId, uploads: turn.persistedAttachments }, defaultFileSelectionDeps(scan));
         if (!out) return;
         turn.fileSelectionRow = out.stored;
-        if (turn.volatileMessage && typeof turn.volatileMessage.content === 'string') turn.volatileMessage.content += out.block;
+        turn.fileSelectionBlock = out.block;
     } catch (e) {
         log.warn('[DirectChat] The file selection could not be read:', /** @type {Error} */ (e).message);
     }

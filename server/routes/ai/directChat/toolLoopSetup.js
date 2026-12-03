@@ -118,6 +118,8 @@ async function prepareToolLoop(turn, { notebookspaceContent, armInterruptedTurnH
     turn.onSkillsActivated = /** @param {string[]} justActivatedIds */ (justActivatedIds) => onSkillsActivated(turn, justActivatedIds);
 
     addTokenPreservationAddendum(turn);
+    // The file-panel selection leads the person's message (usecases/ai/directChat/selectionFirst.mts).
+    require('../../../usecases/ai/directChat/selectionFirst.mts').putSelectionFirst(turn.messages, turn.fileSelectionBlock);
 
     // Streamed text passes through the PII un-tokeniser before it reaches
     // the user; see ./streamCallbacks.js.
