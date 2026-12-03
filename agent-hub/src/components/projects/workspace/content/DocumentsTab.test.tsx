@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { testQueryClient, withQueryClient } from '@/test/queryWrapper';
 import { EDITOR_ID, getRouter, MEMBERS, OWNER_ID, pending, tabProps, type RouteAnswer } from './contentTestKit';
 import type { ContentTabProps } from './types';
+import { takeFileOpen } from '@/components/chat/sideFile/fileOpenHandoff';
 
 // Fresh spies per test (assigned in beforeEach) rather than reset ones: the
 // module mock hands out this object, and the code reads its methods per call.
@@ -331,6 +332,29 @@ describe('DocumentsTab: new document gallery', () => {
         expect(await within(gallery).findByText('Your templates')).toBeInTheDocument();
         expect(within(gallery).getByText('Welcome letter')).toBeInTheDocument();
         expect(within(gallery).queryByText('Budget grid')).not.toBeInTheDocument();
+    });
+
+    it('offers Word, Excel, PowerPoint and PDF made with Bee; Word starts an empty file in the project and opens its chat', async () => {
+        const fetched = vi.fn(async () => new Response(JSON.stringify({ document: { id: 'w1', name: 'Untitled document.docx' }, conversationId: 'c-new', card: { officeOf: { name: 'Untitled document.docx' } } }), { status: 201, headers: { 'Content-Type': 'application/json' } }));
+        vi.stubGlobal('fetch', fetched);
+        try {
+            const user = userEvent.setup();
+            withMine();
+            renderTab('editor');
+            await user.click(await screen.findByTestId('documents-new'));
+            const gallery = await screen.findByTestId('document-gallery');
+            for (const kind of ['word', 'excel', 'powerpoint', 'pdf']) expect(within(gallery).getByTestId(`documents-new-file-${kind}`)).toBeInTheDocument();
+            await user.click(within(gallery).getByTestId('documents-new-file-word'));
+            const started = () => (fetched.mock.calls as unknown as Array<[string, RequestInit]>).find(([u]) => String(u).includes('/api/studio-documents/files/new'));
+            await waitFor(() => expect(started()).toBeDefined());
+            const [url, init] = started() as [string, RequestInit];
+            expect(String(url)).toContain('/api/studio-documents/files/new');
+            expect(JSON.parse(String(init.body))).toEqual({ kind: 'word', name: 'Untitled document', sheetName: 'Sheet1', projectId: 'p1' });
+            await waitFor(() => expect(window.location.pathname).toBe('/app/d/c-new'));
+            expect(takeFileOpen('c-new')).toMatchObject({ fresh: { documentId: 'w1' } });
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 
     it('creates a page: written together in real time', async () => {

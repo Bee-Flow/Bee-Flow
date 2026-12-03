@@ -52,6 +52,21 @@ export async function chatFileBytes(key: string, name: string): Promise<File> {
     return new File([blob], name, { type: blob.type || 'application/octet-stream' });
 }
 
+/** The kinds "New" starts as a real, empty file. */
+export type NewFileKind = 'word' | 'excel' | 'powerpoint';
+
+export interface NewFileAnswer { document: { id: string; name: string }; conversationId: string; card: { officeOf?: { name?: string; version?: number } } & Record<string, unknown> }
+
+/** An empty Word, Excel or PowerPoint file in Documents and the regular chat it opens in. */
+export function startNewFile(input: { kind: NewFileKind; name: string; sheetName: string; folderId?: string; projectId?: string }): Promise<NewFileAnswer> {
+    return apiJson<'POST /api/studio-documents/files/new', NewFileAnswer>('POST /api/studio-documents/files/new', { body: input });
+}
+
+/** The chat of a new, empty file was left without a word: the untouched file goes, with that chat. */
+export async function abandonNewFile(documentId: string): Promise<void> {
+    await apiRequest('POST /api/studio-documents/files/new/abandon', { body: { documentId } });
+}
+
 /** A version (null: the newest) of a library file as a file of this name (to attach it to a new chat). */
 export async function libraryFileBytes(id: string, name: string, version: number | null = null): Promise<File> {
     const res = await apiRequest('GET /api/studio-documents/{id}/file/download', { params: { id }, ...(version ? { query: { version } } : {}) });

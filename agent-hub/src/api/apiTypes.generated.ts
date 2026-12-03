@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2079 operations. */
+/** 2081 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -5690,6 +5690,16 @@ export interface ApiOperations {
         folderId?: string;
         name: string;
         projectId?: string;
+    }>;
+    'POST /api/studio-documents/files/new': Op<NoParams, UndeclaredQuery, {
+        folderId?: string;
+        kind: 'word' | 'excel' | 'powerpoint';
+        name: string;
+        projectId?: string;
+        sheetName: string;
+    }>;
+    'POST /api/studio-documents/files/new/abandon': Op<NoParams, UndeclaredQuery, {
+        documentId: string;
     }>;
     'GET /api/studio-documents/folders': Op;
     'POST /api/studio-documents/folders': Op<NoParams, UndeclaredQuery, {

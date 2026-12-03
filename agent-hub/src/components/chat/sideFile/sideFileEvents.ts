@@ -24,6 +24,8 @@ export interface OpenFileDetail {
     local?: Blob;
     /** Opened for the person without a click of theirs (the AI's show_file): the focus stays where it is. */
     quiet?: boolean;
+    /** A new, empty file ("New" → Word in Documents): the composer asks what it should become. */
+    fresh?: { documentId: string };
 }
 
 /** Ask the chat shell to show a file beside the chat. True when something took it. */

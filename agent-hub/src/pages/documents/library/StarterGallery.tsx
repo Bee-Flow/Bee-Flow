@@ -9,6 +9,7 @@
 import { BookOpen, FileChartColumn, FilePenLine, FileText, FileUp, HandCoins, LayoutTemplate, Mail, Presentation, Receipt, Sheet, ShieldCheck, type LucideIcon } from 'lucide-react';
 import React from 'react';
 import Modal from '@/components/shared/Modal';
+import { FileKindMark, type FileKind } from '@/components/files/fileParts';
 import useTranslation, { readingLocale } from '@/hooks/useTranslation';
 import { useStarters, type Starter } from '../documentQueries';
 
@@ -42,7 +43,11 @@ export interface StarterGalleryProps {
     onImportFile?: () => void;
     /** "From a template": only the templates (the reader's own, the starters), no blank document of any kind. */
     templatesOnly?: boolean;
+    /** A real Word, Excel, PowerPoint or PDF file, made with Bee in a chat (a project's "New document"). */
+    onRealFile?: (kind: RealFileKind) => void;
 }
+
+export type RealFileKind = 'word' | 'excel' | 'powerpoint' | 'pdf';
 
 const ICONS: Record<string, LucideIcon> = {
     import: FileUp, page: FileText, notebook: BookOpen, spreadsheet: Sheet, document: FilePenLine, presentation: Presentation,
@@ -56,10 +61,10 @@ function docTypeIcon(docType: string | undefined): LucideIcon {
 
 const TILE = 'flex min-w-0 flex-col items-start gap-1 p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] text-left hover:border-[var(--accent-primary)] hover:bg-[var(--item-hover-bg)] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]';
 
-function Tile({ docType, title, hint, onClick, busy, testId }: { docType: string | undefined; title: string; hint?: string; onClick: () => void; busy: boolean; testId?: string }) {
+function Tile({ docType, title, hint, onClick, busy, testId, mark }: { docType: string | undefined; title: string; hint?: string; onClick: () => void; busy: boolean; testId?: string; mark?: React.ReactNode }) {
     return (
         <button type="button" className={TILE} disabled={busy} onClick={onClick} data-testid={testId}>
-            <span className="text-[var(--accent-primary)]" aria-hidden="true">{React.createElement(docTypeIcon(docType), { size: 20 })}</span>
+            <span className="text-[var(--accent-primary)]" aria-hidden="true">{mark ?? React.createElement(docTypeIcon(docType), { size: 20 })}</span>
             <strong className="max-w-full text-sm text-[var(--text-primary)] [overflow-wrap:anywhere]">{title}</strong>
             {hint && <span className="max-w-full text-xs text-[var(--text-tertiary)] [overflow-wrap:anywhere]">{hint}</span>}
         </button>
@@ -156,10 +161,31 @@ function BlankTextBlock({ props, t }: GroupProps) {
     );
 }
 
+const REAL_FILES: ReadonlyArray<{ kind: RealFileKind; mark: FileKind; label: string; fallback: string }> = [
+    { kind: 'word', mark: 'word', label: 'documents_overview.family.word', fallback: 'Word' },
+    { kind: 'excel', mark: 'spreadsheet', label: 'documents_overview.family.excel', fallback: 'Excel' },
+    { kind: 'powerpoint', mark: 'presentation', label: 'documents_overview.family.powerpoint', fallback: 'PowerPoint' },
+    { kind: 'pdf', mark: 'pdf', label: 'documents_overview.family.pdf', fallback: 'PDF' },
+];
+
+/** A real file, made with Bee in a chat: the same four as Documents' "New". */
+function RealFileGroup({ props, t }: GroupProps) {
+    const pick = props.onRealFile;
+    if (!pick) return null;
+    return (
+        <Group id="doc-gallery-real-file" title={t('documents_overview.new.with_bee', 'Make it with Bee, in a chat')}>
+            {REAL_FILES.map(({ kind, mark, label, fallback }) => (
+                <Tile key={kind} docType={undefined} mark={<FileKindMark kind={mark} inked />} title={t(label, fallback)} busy={props.busy} onClick={() => pick(kind)} testId={`documents-new-file-${kind}`} />
+            ))}
+        </Group>
+    );
+}
+
 /** A new document's blank kinds, and a Word or PDF file turned into one. */
 function BlankGroups({ props, t }: GroupProps) {
     return (
         <>
+            <RealFileGroup props={props} t={t} />
             <WriteGroups props={props} t={t} />
             {props.onImportFile && (
                 <Group id="doc-gallery-import-file" title={t('doc_redesign.gallery.import_group', 'From a file')}>

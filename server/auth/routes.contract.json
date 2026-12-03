@@ -7080,6 +7080,12 @@
     "POST /api/studio-documents/files/from-chat": {
       "gate": "auth"
     },
+    "POST /api/studio-documents/files/new": {
+      "gate": "auth"
+    },
+    "POST /api/studio-documents/files/new/abandon": {
+      "gate": "auth"
+    },
     "POST /api/studio-documents/folders": {
       "gate": "auth"
     },

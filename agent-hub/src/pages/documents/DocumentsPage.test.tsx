@@ -801,7 +801,7 @@ describe('the Documents overview', () => {
             await u.click(await screen.findByTestId('documents-new'));
             const menu = await screen.findByRole('menu', { name: 'New' });
             const items = within(menu).getAllByRole('menuitem');
-            expect(items.map((i) => i.querySelector('.font-medium')?.textContent ?? i.textContent)).toEqual(['Upload a file', 'From a template', 'Text', 'Sheet', 'Notebook']);
+            expect(items.map((i) => i.querySelector('.font-medium')?.textContent ?? i.textContent)).toEqual(['Upload a file', 'From a template', 'Word', 'Excel', 'PowerPoint', 'PDF', 'Notebook']);
             expect(within(menu).getByTestId('documents-new-upload')).toHaveTextContent('It stays exactly the file you had.');
             expect(within(menu).queryByRole('menuitem', { name: /make it with bee/i })).not.toBeInTheDocument();
             expect(within(menu).getByText('Start empty')).toBeInTheDocument();

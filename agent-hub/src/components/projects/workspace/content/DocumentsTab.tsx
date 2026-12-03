@@ -10,7 +10,8 @@ import { useMemo, useRef, useState } from 'react';
 import { useCreateProjectDocument, useCreateProjectNotebook, useProjectSection, type NewDocumentVars, type ProjectDocument, type ProjectNotebook } from '@/api/queries/projectContent';
 import { useMyTemplatesQuery } from '@/api/queries/projectPickers';
 import useTranslation, { readingLocale } from '@/hooks/useTranslation';
-import StarterGallery, { type NewChoice } from '@/pages/documents/library/StarterGallery';
+import StarterGallery, { type NewChoice, type RealFileKind } from '@/pages/documents/library/StarterGallery';
+import { useStartNewFile } from '@/pages/documents/overview/newFile';
 import ImportDropArea from '@/pages/documents/library/ImportDropArea';
 import { useLibraryLayout, type LibraryLayout } from '@/pages/documents/library/LibraryControls';
 import { Menu } from '@/ui/Menu';
@@ -70,8 +71,10 @@ function useDocumentCreate(projectId: string, onCreated: (doc: ProjectDocument) 
         }
         create.mutate(documentVars(choice, t, locale), { onSuccess: onCreated });
     };
+    // A real file, made with Bee in a chat in this project (Documents' "New" → Word, Excel, PowerPoint, PDF).
+    const startFile = useStartNewFile();
     return {
-        choose, busy: create.isPending || createNotebook.isPending,
+        choose, realFile: (kind: RealFileKind) => { void startFile(kind, { projectId }); }, busy: create.isPending || createNotebook.isPending,
         error: failure ? projectErrorText(t, failure) : null,
         reset: () => { create.reset(); createNotebook.reset(); },
     };
@@ -254,6 +257,7 @@ function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpe
             </ImportDropArea>
             <StarterGallery
                 open={createOpen} busy={create.busy} error={create.error}
+                onRealFile={(kind) => { setCreateOpen(false); create.realFile(kind); }}
                 notebooks={notebooksOn} spreadsheets={mine.data?.spreadsheets === true} templates={mine.data?.templates}
                 onChoose={create.choose} onClose={() => setCreateOpen(false)}
             />

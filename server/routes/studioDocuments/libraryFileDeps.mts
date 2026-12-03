@@ -4,7 +4,9 @@
  */
 import { createRequire } from 'node:module';
 import type { Request } from 'express';
-import type { LibraryChatDeps } from '../../usecases/files/libraryFileChat.mts';
+import { askAboutLibraryFile, type LibraryChatDeps } from '../../usecases/files/libraryFileChat.mts';
+import type { BlankFileDeps } from '../../usecases/files/libraryBlankFile.mts';
+import { blankOfficeBytes } from '../../core/documents/blankOfficeFile.mts';
 import type { OfficeStorage } from '../../core/documents/officeFileVersions.mts';
 import { realConversations } from '../filePreviews.mts';
 
@@ -40,5 +42,19 @@ export function makeLibraryChatDeps(req: Request, files: LibraryChatDeps['files'
         mayAddToProject,
         storage: nodeRequire('../../stores/storageStore.js') as OfficeStorage,
         limits: { maxFileBytes: limits.maxFileBytes },
+    };
+}
+
+/** The real collaborators of "New" → an empty file and its chat (usecases/files/libraryBlankFile.mts). */
+export function makeBlankFileDeps(files: LibraryChatDeps['files'] & Pick<BlankFileDeps['files'], 'holdBlank' | 'untouchedBlanks' | 'archiveBlank'>, chat: LibraryChatDeps): BlankFileDeps {
+    const { deleteDocumentForGood } = nodeRequire('../../usecases/documentDelete.mts') as { deleteDocumentForGood(id: string, userId: string): Promise<unknown> };
+    const agentStore = nodeRequire('../../stores/agentStore.js') as { deleteDirectConversation(id: string, userId: string): Promise<unknown> };
+    return {
+        files,
+        build: blankOfficeBytes,
+        ask: (input) => askAboutLibraryFile(input, chat),
+        mayAddToProject: chat.mayAddToProject,
+        deleteForGood: (id, userId) => deleteDocumentForGood(id, userId),
+        deleteConversation: (id, userId) => agentStore.deleteDirectConversation(id, userId),
     };
 }

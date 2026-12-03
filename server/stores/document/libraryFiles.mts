@@ -85,7 +85,7 @@ export const FILES_DDL: readonly string[] = Object.freeze([
 
 /** How a file came into the library: `upload` (added here), `conversation` (saved from a chat), `file` (made from another file). */
 export interface FileOrigin {
-    kind: 'upload' | 'conversation' | 'file' | 'import';
+    kind: 'upload' | 'conversation' | 'file' | 'import' | 'blank';
     conversationId?: string;
     conversationTitle?: string;
     fromDocumentId?: string;
@@ -95,7 +95,7 @@ export interface FileOrigin {
 
 /** What made a version: `upload` (added), `edit` (the AI changed it), `restore`, `conversation` (saved from a chat). */
 export interface VersionMeta {
-    by: 'upload' | 'edit' | 'restore' | 'conversation' | 'import';
+    by: 'upload' | 'edit' | 'restore' | 'conversation' | 'import' | 'blank';
     from?: number;
     conversationId?: string;
     /** The file's name at this version, when it differs from the title. */

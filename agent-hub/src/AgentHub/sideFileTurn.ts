@@ -9,7 +9,9 @@
 //     opens the panel when nothing else is open beside the chat. Opening another chat does not count;
 //   - useSideFileInChat: that, the file (and what is selected in it) closed when another chat opens, and a file
 //     another page handed to this chat (fileOpenHandoff.parkFileOpen) shown once the chat is on screen with its messages.
-import { useEffect, useEffectEvent } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
+import { abandonNewFile } from '../api/libraryFilesApi';
+import { focusComposer } from '../components/chat/sideFile/sideFileEvents';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { handedFileOpen, takeFileOpen } from '../components/chat/sideFile/fileOpenHandoff';
 import { useCloseDocumentOnChatSwitch } from './useSidePanelState';
@@ -17,6 +19,18 @@ import type { FileSelection } from '../components/chat/sideFile/fileSelection';
 import { selectionPayload, storedItems, type SelectionPayload } from '../components/chat/sideFile/selectionChips';
 import { latestCardVersion } from '../components/chat/sideFile/fileVersions';
 import type { SideFileState } from './useSideFileState';
+
+/**
+ * The composer's placeholder beside a file: about what is pointed at in it; for a new, empty file ("New" → Word in
+ * Documents) what it should become; else the composer's own.
+ */
+export function besideFilePlaceholder<T extends string | null | undefined>(
+    t: (key: string, fallback: string) => string, sideFile: Pick<SideFileState, 'file'> | null | undefined, pointed: boolean, own: T,
+): string | T {
+    if (pointed) return t('chat_file_steps.placeholder_pointed', 'What do you want to know or change about this?');
+    if (sideFile?.file?.fresh) return t('chat_file_steps.placeholder_new_file', 'Say what this file should become...');
+    return own;
+}
 
 /** A message being sent again: what it kept of its selection (`fileSelection`, live or stored). */
 export interface ResentMessage { fileSelection?: unknown; [key: string]: unknown }
@@ -87,7 +101,8 @@ export function useSideFileInChat({ directChatMode, chat, messages, sideFile, ot
     const chatId = directChatMode ? chat?.id ?? null : null;
     useCloseDocumentOnChatSwitch(chatId, !!(sideFile.file || sideFile.selection), sideFile.close);
     useFollowFileVersions(chatId, messages, sideFile, others.some(Boolean));
-    useHandedFileOpen(chatId, messages.length > 0, sideFile);
+    const onFresh = useLeaveUntouched(chatId, messages);
+    useHandedFileOpen(chatId, messages.length > 0, sideFile, onFresh);
 }
 
 /**
@@ -95,11 +110,38 @@ export function useSideFileInChat({ directChatMode, chat, messages, sideFile, ot
  * its messages (the panel finds the file's versions in them). Until then it stays parked, so a chat id that comes and
  * goes while the chat loads does not lose it.
  */
-function useHandedFileOpen(chatId: string | null, loaded: boolean, sideFile: SideFileState): void {
+function useHandedFileOpen(chatId: string | null, loaded: boolean, sideFile: SideFileState, onFresh: (fresh: Fresh) => void): void {
     const open = useEffectEvent(() => {
         if (!loaded || !handedFileOpen(chatId)) return;
         const handed = takeFileOpen(chatId);
-        if (handed) sideFile.open({ name: handed.name, version: handed.version });
+        if (!handed) return;
+        // A new, empty file: the person says what it should become, so the composer keeps the focus.
+        sideFile.open({ name: handed.name, version: handed.version, ...(handed.fresh ? { fresh: handed.fresh, quiet: true } : {}) });
+        if (handed.fresh && chatId) {
+            onFresh({ chatId, documentId: handed.fresh.documentId });
+            focusComposer();
+        }
     });
     useEffect(() => { open(); }, [chatId, loaded]);
+}
+
+interface Fresh { chatId: string; documentId: string }
+
+/**
+ * A new, empty file's chat left without a message of its person: the untouched file goes, with that chat
+ * (usecases/files/libraryBlankFile.mts on the server, which also catches a tab closed meanwhile at the next new file).
+ */
+function useLeaveUntouched(chatId: string | null, messages: readonly unknown[]): (fresh: Fresh) => void {
+    const fresh = useRef<(Fresh & { spoke: boolean }) | null>(null);
+    const spoke = messages.some((m) => (m as { role?: unknown })?.role === 'user');
+    useEffect(() => {
+        if (spoke && fresh.current?.chatId === chatId) fresh.current.spoke = true;
+    }, [chatId, spoke]);
+    useEffect(() => {
+        const left = fresh.current;
+        if (!left || left.chatId === chatId) return;
+        fresh.current = null;
+        if (!left.spoke) abandonNewFile(left.documentId).catch(() => { /* the server removes it at the next new file */ });
+    }, [chatId]);
+    return useCallback((next: Fresh) => { fresh.current = { ...next, spoke: false }; }, []);
 }

@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { fileSelectionExtras, fileSelectionPayload, useFollowFileVersions, useSideFileInChat } from './sideFileTurn';
+import { besideFilePlaceholder, fileSelectionExtras, fileSelectionPayload, useFollowFileVersions, useSideFileInChat } from './sideFileTurn';
 import { parkFileOpen, takeFileOpen } from '../components/chat/sideFile/fileOpenHandoff';
 import useSideFileState, { type SideFileState } from './useSideFileState';
 import { openFileBeside } from '../components/chat/sideFile/sideFileEvents';
@@ -106,5 +106,43 @@ describe('a file another page asked to show beside its chat', () => {
         rerender({ chatId: 'c2', messages: [card('Plan.docx', 2)] });
         expect(result.current.file).toMatchObject({ name: 'Plan.docx', version: null });
         expect(takeFileOpen('c2')).toBeNull();
+    });
+
+    it('a new, empty file opens without taking the focus from the composer; left without a word, it goes', async () => {
+        const fetched = vi.fn(async () => new Response(JSON.stringify({ removed: true }), { headers: { 'Content-Type': 'application/json' } }));
+        vi.stubGlobal('fetch', fetched);
+        try {
+            parkFileOpen({ conversationId: 'c3', name: 'Naamloos document.docx', version: null, fresh: { documentId: 'd3' } });
+            const { result, rerender } = renderHook(({ chatId, messages }) => {
+                const sideFile = useSideFileState(() => undefined);
+                useSideFileInChat({ directChatMode: true, chat: chatId ? { id: chatId } : null, messages, sideFile, others: [] });
+                return sideFile;
+            }, { initialProps: { chatId: 'c3' as string | null, messages: [card('Naamloos document.docx', 1)] as unknown[] } });
+            expect(result.current.file).toMatchObject({ name: 'Naamloos document.docx', fresh: { documentId: 'd3' } });
+            expect(result.current.claimFocus()).toBe(false);
+            rerender({ chatId: 'other', messages: [card('Notes.docx', 1)] });
+            await vi.waitFor(() => expect(fetched).toHaveBeenCalledTimes(1));
+            const [url, init] = fetched.mock.calls[0] as unknown as [string, RequestInit];
+            expect(String(url)).toContain('/api/studio-documents/files/new/abandon');
+            expect(JSON.parse(String(init.body))).toEqual({ documentId: 'd3' });
+
+            parkFileOpen({ conversationId: 'c4', name: 'Plan.docx', version: null, fresh: { documentId: 'd4' } });
+            rerender({ chatId: 'c4', messages: [card('Plan.docx', 1)] });
+            rerender({ chatId: 'c4', messages: [card('Plan.docx', 1), { role: 'user', content: 'Maak er een begroting van' }] });
+            rerender({ chatId: 'other', messages: [] });
+            await new Promise((done) => { setTimeout(done, 20); });
+            expect(fetched).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('the composer beside a new, empty file asks what it should become; something pointed at in a file asks about that', () => {
+        const t = (_key: string, fallback: string) => fallback;
+        const fresh = { file: { name: 'Naamloos document.docx', version: null, fresh: { documentId: 'd1' } } };
+        expect(besideFilePlaceholder(t, fresh, false, 'Ask Bee anything...')).toBe('Say what this file should become...');
+        expect(besideFilePlaceholder(t, fresh, true, 'Ask Bee anything...')).toBe('What do you want to know or change about this?');
+        expect(besideFilePlaceholder(t, { file: { name: 'Plan.docx', version: null } }, false, 'Ask a follow-up...')).toBe('Ask a follow-up...');
+        expect(besideFilePlaceholder(t, null, false, undefined)).toBeUndefined();
     });
 });

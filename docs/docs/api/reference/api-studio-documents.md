@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/studio-documents`
 
-83 routes, 52 with a request schema. Back to the [endpoint reference](../reference.md).
+85 routes, 54 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -569,6 +569,30 @@ No request schema.
 | `name` | string | yes | min length 1; max length 400 |
 | `projectId` | string |  | min length 1; max length 200 |
 | `folderId` | string |  | min length 1; max length 200 |
+
+### `POST /api/studio-documents/files/new`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `kind` | one of `"word"`, `"excel"`, `"powerpoint"` | yes |  |
+| `name` | string | yes | min length 1; max length 400 |
+| `sheetName` | string | yes | min length 1; max length 100 |
+| `folderId` | string |  | min length 1; max length 200 |
+| `projectId` | string |  | min length 1; max length 200 |
+
+### `POST /api/studio-documents/files/new/abandon`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `documentId` | string | yes | min length 1; max length 200 |
 
 ## `folders`
 

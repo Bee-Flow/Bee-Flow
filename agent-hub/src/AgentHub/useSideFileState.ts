@@ -10,6 +10,8 @@ export interface SideFileTarget {
     arrived?: number;
     /** A file still in the composer: its own bytes (no versions yet). */
     local?: Blob;
+    /** A new, empty file ("New" → Word in Documents): the composer asks what it should become. */
+    fresh?: { documentId: string };
 }
 
 /** The file panel's state as the hub passes it around: one object, so it travels as one prop. */
@@ -67,6 +69,7 @@ export default function useSideFileState(closeOthers: () => void): SideFileState
                 name: detail.name, version: typeof detail.version === 'number' ? detail.version : null,
                 ...(typeof detail.arrived === 'number' ? { arrived: detail.arrived } : {}),
                 ...(detail.local ? { local: detail.local } : {}),
+                ...(detail.fresh ? { fresh: detail.fresh } : {}),
             };
         });
         closeOthers();

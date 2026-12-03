@@ -1,6 +1,6 @@
-// "New": upload a file (kept as the file it is), start from a template, or start empty (a text, a sheet where sheets
-// are licensed, a notebook where notebooks are open to this person). Making something with Bee happens in the
-// regular chat, so there is no Bee entry here.
+// "New": upload a file (kept as the file it is), start from a template (the Bee Flow kinds are there too: a text, a
+// sheet), or start a real file: Word, Excel, PowerPoint or PDF, made with Bee in the regular chat (./newFile.ts), and
+// a notebook where notebooks are open to this person.
 import { useRef, useState } from 'react';
 import { ChevronDown, LayoutTemplate, Plus, Upload, type LucideIcon } from 'lucide-react';
 import { FileKindMark, type FileKind } from '@/components/files/fileParts';
@@ -9,10 +9,9 @@ import useTranslation from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
 import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
-export type NewAction = 'upload' | 'template' | 'page' | 'spreadsheet' | 'notebook';
+export type NewAction = 'upload' | 'template' | 'word' | 'excel' | 'powerpoint' | 'pdf' | 'notebook';
 
 export interface NewMenuProps {
-    spreadsheets: boolean;
     notebooks: boolean;
     busy?: boolean;
     onChoose: (action: NewAction) => void;
@@ -33,14 +32,16 @@ function BigItem({ icon: Icon, title, hint, onClick, disabled, testId }: { icon:
     );
 }
 
-export default function NewMenu({ spreadsheets, notebooks, busy = false, onChoose }: NewMenuProps) {
+export default function NewMenu({ notebooks, busy = false, onChoose }: NewMenuProps) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const anchorRef = useRef<HTMLButtonElement | null>(null);
     const choose = (action: NewAction) => { anchorRef.current?.focus(); setOpen(false); onChoose(action); };
     const empty: Array<{ action: NewAction; label: string; kind: FileKind }> = [
-        { action: 'page', label: t('documents_overview.new.text', 'Text'), kind: 'word' },
-        ...(spreadsheets ? [{ action: 'spreadsheet' as const, label: t('documents_overview.new.sheet', 'Sheet'), kind: 'spreadsheet' as const }] : []),
+        { action: 'word', label: t('documents_overview.family.word', 'Word'), kind: 'word' },
+        { action: 'excel', label: t('documents_overview.family.excel', 'Excel'), kind: 'spreadsheet' },
+        { action: 'powerpoint', label: t('documents_overview.family.powerpoint', 'PowerPoint'), kind: 'presentation' },
+        { action: 'pdf', label: t('documents_overview.family.pdf', 'PDF'), kind: 'pdf' },
         ...(notebooks ? [{ action: 'notebook' as const, label: t('documents_overview.new.notebook', 'Notebook'), kind: 'notebook' as const }] : []),
     ];
     return (
@@ -59,8 +60,8 @@ export default function NewMenu({ spreadsheets, notebooks, busy = false, onChoos
                     hint={t('documents_overview.new.template_hint', 'A quote, invoice, letter or one of your office’s templates.')}
                     onClick={() => choose('template')} />
                 <div className="mx-1.5 my-1.5 border-t border-[var(--ui-border)]" role="separator" />
-                <p className={cx('m-0 px-2 pb-1.5 text-[var(--ui-text-muted)]', TEXT_XS)}>{t('documents_overview.new.empty', 'Start empty')}</p>
-                <div className="flex gap-1.5 px-1 pb-1" role="group" aria-label={t('documents_overview.new.empty', 'Start empty')}>
+                <p className={cx('m-0 px-2 pb-1.5 text-[var(--ui-text-muted)]', TEXT_XS)}>{t('documents_overview.new.with_bee', 'Make it with Bee, in a chat')}</p>
+                <div className="grid grid-cols-3 gap-1.5 px-1 pb-1" role="group" aria-label={t('documents_overview.new.with_bee', 'Make it with Bee, in a chat')}>
                     {empty.map(({ action, label, kind }) => (
                         <button key={action} type="button" role="menuitem" className={SMALL} disabled={busy} onClick={() => choose(action)} data-testid={`documents-new-${action}`}>
                             <FileKindMark kind={kind} small inked />{label}

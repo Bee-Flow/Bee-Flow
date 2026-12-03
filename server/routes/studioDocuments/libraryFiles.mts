@@ -3,6 +3,11 @@
  *
  *   POST   /files                        multipart `file` (+ name?, folderId?) → 201 { document }: kept as the file it is;
  *                                        a file with macros is 415 `file_macro_unsupported`
+ *   POST   /files/new                    { kind, name, sheetName, folderId?, projectId? } → 201 { document, conversationId,
+ *                                        card }: an empty Word, Excel or PowerPoint file and the regular chat it opens in;
+ *                                        out of the list until its first change (usecases/files/libraryBlankFile.mts)
+ *   POST   /files/new/abandon            { documentId } → { removed }: its chat was left without a word: the untouched
+ *                                        file goes, with that empty chat
  *   POST   /files/from-chat              { conversationId, name, projectId?, folderId? } → 201 { document }: a file of a
  *                                        conversation, with its versions, copied into Documents (or a project)
  *   GET    /:id/file                     → { document, versions, canEdit }
@@ -29,12 +34,13 @@ import { addUploadedFile, convertToPage, type LibraryActDeps } from '../../useca
 import { askAboutLibraryFile, saveChatFileToLibrary, type LibraryChatDeps } from '../../usecases/files/libraryFileChat.mts';
 import { libraryFileLimits } from '../../stores/document/libraryFileLimits.mts';
 import { LIBRARY_UPLOAD_TYPES } from '../../stores/document/libraryFileFormats.mts';
-import { makeLibraryChatDeps } from './libraryFileDeps.mts';
+import { makeLibraryChatDeps, makeBlankFileDeps } from './libraryFileDeps.mts';
+import { abandonBlankFile, createBlankFile, type BlankFileDeps } from '../../usecases/files/libraryBlankFile.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const express = nodeRequire('express') as typeof import('express');
 const { validate } = nodeRequire('../../core/http/validate.js') as { validate: (schemas: Record<string, unknown>) => RequestHandler };
-const { bodyOf, queryOf, worded, wholeNumber } = nodeRequire('../../core/http/schemaParts.js') as typeof import('../../core/http/schemaParts.js');
+const { bodyOf, queryOf, worded, wholeNumber, choice } = nodeRequire('../../core/http/schemaParts.js') as typeof import('../../core/http/schemaParts.js');
 const { lazyGate } = nodeRequire('../../auth/gateMeta.js') as { lazyGate: (load: () => RequestHandler, meta: Record<string, unknown>) => RequestHandler };
 const { HttpError, notFound } = nodeRequire('../../core/http/errors.js') as typeof import('../../shared/httpErrors.js');
 type Refusal = { status: number; code: string; error: string };
@@ -61,12 +67,13 @@ type WriteOutcome = { status: string; version?: number };
 
 export interface LibraryFileRouteDeps {
     requireAuth?: RequestHandler;
-    files?: () => LibraryActDeps['files'] & LibraryChatDeps['files'] & {
+    files?: () => LibraryActDeps['files'] & LibraryChatDeps['files'] & Pick<BlankFileDeps['files'], 'holdBlank' | 'untouchedBlanks' | 'archiveBlank'> & {
         restoreFileVersion(id: string, actor: string, from: number, maxVersions: number): Promise<WriteOutcome>;
     };
     acts?: Partial<LibraryActDeps>;
     chat?: (req: Request) => LibraryChatDeps;
     maxVersions?: () => number;
+    blank?: (req: Request) => BlankFileDeps;
 }
 
 const ID_TEXT = (what: string) => `${what} is an id, at most 200 characters.`;
@@ -82,8 +89,19 @@ const VersionQuery = queryOf({ version: wholeNumber(VERSION_TEXT, { min: 1, max:
 const RestoreBody = bodyOf({ version: wholeNumber(VERSION_TEXT, { min: 1, max: 1_000_000 }) }, 'Restoring a version');
 const ConvertBody = bodyOf({ version: wholeNumber(VERSION_TEXT, { min: 1, max: 1_000_000 }).optional() }, 'Turning a file into a text');
 const ChatBody = bodyOf({ conversationId: anId('conversationId').optional() }, 'Asking about a file');
+const SHEET_TEXT = 'sheetName is the name of the empty sheet, at most 100 characters.';
+const NewBody = bodyOf({
+    kind: choice(['word', 'excel', 'powerpoint'], 'kind is word, excel or powerpoint.'),
+    name: worded(NAME_TEXT).min(1, NAME_TEXT).max(400, NAME_TEXT), sheetName: worded(SHEET_TEXT).min(1, SHEET_TEXT).max(100, SHEET_TEXT),
+    folderId: anId('folderId').optional(), projectId: anId('projectId').optional(),
+}, 'Starting an empty file');
+const AbandonBody = bodyOf({ documentId: anId('documentId') }, 'Leaving an empty file');
 
 const userIdOf = (req: Request): string => String((req.session as unknown as { user: { id: string } }).user.id);
+const orgIdOf = (req: Request): string | null => {
+    const session = req.session as unknown as { user: { organizationId?: string | null }; connectorOrgId?: string | null };
+    return session.connectorOrgId || session.user.organizationId || null;
+};
 const realFiles = () => (nodeRequire('../../stores/documentStore.js') as { libraryFiles: ReturnType<NonNullable<LibraryFileRouteDeps['files']>> }).libraryFiles;
 const realMaxVersions = (): number => (nodeRequire('../../core/documents/ooxml/limits.mts') as typeof import('../../core/documents/ooxml/limits.mts')).officeEditLimits().maxVersions;
 
@@ -122,6 +140,18 @@ export function makeLibraryFilesRouter(deps: LibraryFileRouteDeps = {}): Router 
         const { name, folderId } = req.body as { name?: string; folderId?: string };
         const document = await refused(() => addUploadedFile({ userId: userIdOf(req), file: req.file!, name, folderId }, acts()));
         res.status(201).json({ document });
+    });
+
+    const blank = deps.blank || ((req: Request) => makeBlankFileDeps(files(), chat(req)));
+    router.post('/files/new', requireAuth, adding, validate({ body: NewBody }), async (req: Request, res: Response) => {
+        const body = req.body as { kind: 'word' | 'excel' | 'powerpoint'; name: string; sheetName: string; folderId?: string; projectId?: string };
+        const made = await refused(() => createBlankFile({ ...body, userId: userIdOf(req), orgId: orgIdOf(req) }, blank(req)));
+        res.status(201).json(made);
+    });
+
+    router.post('/files/new/abandon', requireAuth, writing, validate({ body: AbandonBody }), async (req: Request, res: Response) => {
+        const removed = await refused(() => abandonBlankFile({ userId: userIdOf(req), documentId: (req.body as { documentId: string }).documentId }, blank(req)));
+        res.json({ removed });
     });
 
     router.post('/files/from-chat', requireAuth, adding, validate({ body: FromChatBody }), async (req: Request, res: Response) => {

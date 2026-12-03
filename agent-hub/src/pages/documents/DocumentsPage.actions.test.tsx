@@ -18,7 +18,7 @@ import { takeComposerHandoff } from '@/components/chat/composerHandoff';
 
 const api = {
     list: vi.fn(), deleteDocument: vi.fn(), unarchive: vi.fn(), get: vi.fn(), update: vi.fn(), makeFolder: vi.fn(), renameFolder: vi.fn(), deleteForGood: vi.fn(), importFile: vi.fn(),
-    addFile: vi.fn(), file: vi.fn(), fileAct: vi.fn(), chats: vi.fn(), previews: vi.fn(),
+    addFile: vi.fn(), file: vi.fn(), fileAct: vi.fn(), chats: vi.fn(), previews: vi.fn(), newFile: vi.fn(),
 };
 let folders: Array<{ id: string; name: string; parentId: string | null }> = [];
 
@@ -53,6 +53,7 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
         case 'GET /:id/file': return json(api.file(id));
         case 'GET /:id/preview': return new Response('<html><body><h1>Hello</h1></body></html>', { headers: { 'Content-Type': 'text/html' } });
         case 'GET /:id/file/download': return new Response('PNG', { headers: { 'Content-Type': 'image/png' } });
+        case 'POST /:id/new': return api.newFile(body);
         case 'POST /:id/file/restore': case 'POST /:id/file/convert': case 'POST /:id/file/chat': return api.fileAct(path.split('/').pop(), id, body);
         default: return json({}, 404);
     }
@@ -262,6 +263,36 @@ describe('the folders', () => {
 const fileRow = (id: string, name: string, extra: Record<string, unknown> = {}) => row(id, { name, docType: 'file', file: { format: name.split('.').pop(), family: 'word', version: 3, size: 10 }, ...extra });
 const version = (n: number, by: string, extra: Record<string, unknown> = {}) => ({ version: n, format: 'docx', size: 10, by, createdBy: 'me', createdAt: new Date().toISOString(), storageKey: `users/me/library/f1/v${n}-x.docx`, url: `/api/studio-documents/f1/file/download?version=${n}`, ...extra });
 const fileView = (canEdit = true) => ({ document: { id: 'f1', name: 'Jaarrekening.docx' }, canEdit, versions: [version(1, 'upload'), version(2, 'edit'), version(3, 'restore', { from: 1 })] });
+
+describe('"New" starts a real file with Bee', () => {
+    const pickNew = async (u: ReturnType<typeof userEvent.setup>, name: string | RegExp) => {
+        await u.click(await screen.findByTestId('documents-new'));
+        await u.click(within(await screen.findByRole('menu', { name: 'New' })).getByRole('menuitem', { name }));
+    };
+
+    it('Word: an empty file in the open folder and the regular chat it opens in, with the new file beside the chat', async () => {
+        api.newFile.mockImplementation(() => json({ document: { id: 'w1', name: 'Untitled document.docx' }, conversationId: 'c-new', card: { officeOf: { name: 'Untitled document.docx', version: 1 } } }, 201));
+        api.list.mockReturnValue({ documents: [fileRow('a', 'Untitled document.docx')], total: 1, people: {} });
+        renderPage();
+        const u = userEvent.setup();
+        await u.click(await screen.findByRole('button', { name: 'Customers' }));
+        await pickNew(u, 'Word');
+        await waitFor(() => expect(api.newFile).toHaveBeenCalledWith({ kind: 'word', name: 'Untitled document 2', sheetName: 'Sheet1', folderId: 'f1' }));
+        await waitFor(() => expect(window.location.pathname).toBe('/app/d/c-new'));
+        expect(takeFileOpen('c-new')).toEqual({ conversationId: 'c-new', name: 'Untitled document.docx', version: null, fresh: { documentId: 'w1' } });
+    });
+
+    it('PDF: a new regular chat that says it makes a PDF; Text and Sheet are under "From a template"', async () => {
+        renderPage();
+        const u = userEvent.setup();
+        await pickNew(u, 'PDF');
+        expect(takeComposerHandoff()).toEqual({ files: [], text: 'Make a PDF of ' });
+        expect(api.newFile).not.toHaveBeenCalled();
+        await pickNew(u, /^From a template/);
+        const gallery = await screen.findByRole('dialog');
+        expect(within(gallery).getByTestId('documents-new-page')).toBeInTheDocument();
+    });
+});
 
 describe('real files in Documents', () => {
     // userEvent has no file drop from outside the page.

@@ -3,7 +3,13 @@
 // loads it stays parked. Nothing is stored: a reload forgets it.
 
 /** A file to show on the right once the chat it belongs to is on screen. */
-export interface ParkedFileOpen { conversationId: string; name: string; version: number | null }
+export interface ParkedFileOpen {
+    conversationId: string;
+    name: string;
+    version: number | null;
+    /** A new, empty file ("New" → Word): the composer gets the focus and asks what it should become. */
+    fresh?: { documentId: string };
+}
 
 let parkedOpen: ParkedFileOpen | null = null;
 

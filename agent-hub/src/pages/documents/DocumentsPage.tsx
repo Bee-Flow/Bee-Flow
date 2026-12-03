@@ -36,6 +36,7 @@ import { notebookIdOf, notebookRef } from './notebookRef';
 import type { FilingResult } from './library/useLibrary';
 import DocumentsTab from './overview/DocumentsTab';
 import NewMenu, { type NewAction } from './overview/NewMenu';
+import { useStartNewFile } from './overview/newFile';
 import { useLibraryAbilities } from './overview/useOverviewData';
 import { useOverviewFilters, type Place } from './overview/useOverviewFilters';
 import { LibraryPage } from '@/ui/PageTemplates';
@@ -251,12 +252,6 @@ function TemplatesTab({ p, listProps, documents, onUseStarter }: { p: LibraryPag
     );
 }
 
-/** What "New" on the Documents tab does: upload opens a new chat with the file, the rest makes a document. */
-function newChoiceOf(action: NewAction): NewChoice | null {
-    if (action === 'page' || action === 'spreadsheet' || action === 'notebook') return { type: action };
-    return null;
-}
-
 /** The library itself: header, tabs, then the Documents overview or the templates. */
 function LibraryView({ p, abilities, onOpen, onOpenId, onGallery, onChoose, busy, onExport, onUseStarter, onHouseStyle, onImport, importing, children }: LibraryViewProps) {
     const { t, f, actions } = p;
@@ -264,6 +259,7 @@ function LibraryView({ p, abilities, onOpen, onOpenId, onGallery, onChoose, busy
     const overview = useOverviewFilters();
     const [place, setPlace] = useState<Place>('all');
     const uploadRef = useRef<HTMLInputElement>(null);
+    const startFile = useStartNewFile();
     const tab: LibraryTab = tabOfKind(f.kind);
     const documents = useDocumentDialogs({ me: p.me.data?.id || null, onCopied: (copy, doc) => onOpen({ ...(doc as LibraryRow), id: copy.id }) });
     const folderDialogs = useFolderDialogs(p);
@@ -272,11 +268,12 @@ function LibraryView({ p, abilities, onOpen, onOpenId, onGallery, onChoose, busy
     const onTab = (next: LibraryTab) => { f.setCategory(''); f.setFormat(''); f.setVisibility(''); f.setPlace({ kind: kindOfTab(next), archived: false, folderId: undefined }); };
     const onNew = (action: NewAction) => {
         if (action === 'upload') { uploadRef.current?.click(); return; }
-        if (action === 'template') { onGallery('templates'); return; }
-        const choice = newChoiceOf(action);
-        if (choice) onChoose(choice);
+        // The whole gallery: the templates, and the Bee Flow kinds (a text, a sheet) that are no longer in this menu.
+        if (action === 'template') { onGallery('all'); return; }
+        if (action === 'notebook') { onChoose({ type: 'notebook' }); return; }
+        void startFile(action, { folderId: f.folderId || undefined });
     };
-    const newMenu = tab === 'documents' ? <NewMenu spreadsheets={abilities.spreadsheets} notebooks={abilities.notebooks} busy={busy} onChoose={onNew} /> : undefined;
+    const newMenu = tab === 'documents' ? <NewMenu notebooks={abilities.notebooks} busy={busy} onChoose={onNew} /> : undefined;
     return (
         <LibraryPage className="text-[var(--ui-text)]"
             header={<LibraryHeader p={p} tab={tab} onHouseStyle={onHouseStyle} onNew={f.kind === 'template' ? openNewTemplate : () => onGallery('all')} onImport={onImport} onNewFolder={folderDialogs.newHere} importing={importing} newMenu={newMenu} />}

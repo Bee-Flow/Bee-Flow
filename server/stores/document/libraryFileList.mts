@@ -89,10 +89,36 @@ export function makeFileList(deps: LibraryFileDeps) {
         return { ids, cut };
     }
 
+    const BLANK = 'blank:';
+
     /** Mark the owner's document as made beside a file (FILES_DDL `copy_of`); `hidden` keeps it out of the list. */
     async function markCopy(documentId: string, ownerId: string, copyOf: string, { hidden = false }: { hidden?: boolean } = {}): Promise<void> {
         await deps.rawGetAll('UPDATE studio_documents SET copy_of = $3, hidden_from_list = $4 WHERE id = $1 AND user_id = $2 RETURNING id', [documentId, ownerId, copyOf, hidden]);
     }
 
-    return { decorateList, sealedTitleMatches, markCopy };
+    /**
+     * A new, empty file made with its chat ("New" → Word, Excel, PowerPoint): out of the list until its first change
+     * (libraryFileWrites finishWrite shows it), `copy_of = 'blank:<conversation>'` naming the chat it was made with.
+     */
+    async function holdBlank(documentId: string, ownerId: string, conversationId: string): Promise<void> {
+        await markCopy(documentId, ownerId, `${BLANK}${conversationId}`, { hidden: true });
+    }
+
+    /** The owner's empty files nobody changed whose chat has no message of theirs: left, so they go. */
+    async function untouchedBlanks(ownerId: string): Promise<Array<{ documentId: string; conversationId: string }>> {
+        const rows = await deps.rawGetAll(`SELECT d.id, d.copy_of FROM studio_documents d
+            WHERE d.user_id = $1 AND d.doc_type = 'file' AND d.hidden_from_list = true AND d.copy_of LIKE '${BLANK}%'
+              AND NOT EXISTS (SELECT 1 FROM conversation_messages m WHERE m.conversation_id = substr(d.copy_of, ${BLANK.length + 1}) AND m.role = 'user')
+            ORDER BY d.created_at`, [ownerId]);
+        return rows.map((r) => ({ documentId: String(r.id), conversationId: String(r.copy_of).slice(BLANK.length) }));
+    }
+
+    /** Archive the owner's empty file nobody changed (its delete for good follows); false for anything else. */
+    async function archiveBlank(documentId: string, ownerId: string): Promise<boolean> {
+        const done = await deps.rawGetAll(`UPDATE studio_documents SET archived = true
+            WHERE id = $1 AND user_id = $2 AND doc_type = 'file' AND hidden_from_list = true AND copy_of LIKE '${BLANK}%' RETURNING id`, [documentId, ownerId]);
+        return done.length > 0;
+    }
+
+    return { decorateList, sealedTitleMatches, markCopy, holdBlank, untouchedBlanks, archiveBlank };
 }
