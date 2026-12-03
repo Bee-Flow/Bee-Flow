@@ -12,6 +12,7 @@ import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { PdfCheck } from './PdfCheckLine';
 import FileVersionsBadge from '../sources/FileVersionsBadge';
+import { FileKindMark, type FileKind } from '@/components/files/fileParts';
 
 export interface GeneratedFile {
     kind?: string;
@@ -42,14 +43,13 @@ export const CARD_NAME = 'break-words line-clamp-2';
 export const fileSize = (n: number) => (Number(n) > 0 ? (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`) : '');
 
 /** A deck, a Word document, an Excel workbook (create_spreadsheet), a PDF or any other file. */
-export function fileKind(f: GeneratedFile) {
+export function fileKind(f: GeneratedFile): FileKind {
     if (f.kind === 'pdf') return 'pdf';
     if (f.kind === 'presentation' || /\.pptx$/i.test(f.name || '')) return 'presentation';
     if (f.kind === 'word' || /\.docx$/i.test(f.name || '')) return 'word';
     if (f.kind === 'spreadsheet' || /\.xlsx$/i.test(f.name || '')) return 'spreadsheet';
     return 'file';
 }
-const FILE_KIND_ICON = { presentation: '📊', word: '📝', spreadsheet: '📗', pdf: '📕', file: '📄' };
 
 /** The file a copy saved under another name was made from; null for a version of the file's own line. */
 function copiedFrom(f: GeneratedFile): { name: string; version?: number } | null {
@@ -186,9 +186,7 @@ export function FileCardRow({ file, changes = 1, newest = null }: { file: Genera
     const shown = !!beside && !!shownName && shownName.toLowerCase() === beside.toLowerCase();
     return (
         <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-[var(--border-subtle)] max-w-md bg-[var(--bg-tertiary)]">
-            <div className="w-9 h-9 rounded-lg flex items-center justify-center text-base shrink-0 bg-[var(--bg-secondary)]" aria-hidden="true" data-file-kind={kind}>
-                {FILE_KIND_ICON[kind]}
-            </div>
+            <FileKindMark kind={kind} />
             <div className="min-w-0 flex-1">
                 <div className={`text-sm font-medium ${CARD_NAME}`} title={file.name}>{file.name || t('chat.files.file', 'File')}</div>
                 <FileMetaLine file={file} meta={meta} />

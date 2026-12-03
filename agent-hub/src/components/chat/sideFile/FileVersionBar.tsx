@@ -12,6 +12,7 @@ import { toast } from '@/components/shared/Toast';
 import { FOCUS_RING } from '@/ui/cx';
 import type { VersionStep } from './fileVersions';
 import PanelVersionLabel from '../sources/PanelVersionLabel';
+import { FileKindMark, fileKindOf } from '@/components/files/fileParts';
 
 interface FileVersionBarProps {
     name: string;
@@ -113,6 +114,7 @@ export default function FileVersionBar(p: FileVersionBarProps) {
                     {t('chat_file_panel.back_to_chat', 'Back to the chat')}
                 </button>
             )}
+            <FileKindMark kind={fileKindOf(title)} small />
             <h2 ref={headingRef} id={headingId} tabIndex={-1} title={title}
                 className={`min-w-0 flex-1 break-words text-sm font-semibold leading-snug line-clamp-2 rounded-sm ${FOCUS_RING}`}>{title}</h2>
             {label && (

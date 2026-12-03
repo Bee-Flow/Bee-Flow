@@ -8,6 +8,7 @@ import { attachmentKey, isPreviewableName } from '../sideFile/fileVersions';
 import { openFileBeside } from '../sideFile/sideFileEvents';
 import useTranslation from '@/hooks/useTranslation';
 import FileVersionsBadge from '../sources/FileVersionsBadge';
+import { FileKindMark, fileKindOf } from '@/components/files/fileParts';
 import type { ChatMessage } from './messageTypes';
 
 interface ReadState { state?: string; pages?: number }
@@ -96,8 +97,10 @@ const MessageAttachments = ({ msg, isUser, setLightboxImage }: { msg: ChatMessag
             const previewSrc = isImage ? (resolveUrl(att.url) || att.content) : null;
             return (
                 <div key={i} className={`rounded-lg overflow-hidden text-xs border flex items-center gap-1.5 ${isUser ? 'bg-white/10 border-white/20' : 'bg-[var(--bg-primary)] border-[var(--border-subtle)]'}`}>
-                    {previewSrc && (
+                    {previewSrc ? (
                         <img src={previewSrc} alt={att.name} className="w-12 h-12 object-cover flex-shrink-0 cursor-pointer" onClick={() => setLightboxImage(previewSrc)} />
+                    ) : (
+                        <span className="flex pl-1.5"><FileKindMark kind={fileKindOf(att.name)} small /></span>
                     )}
                     <AttachmentName att={att} />
                     {typeof att.documentId === 'string' && att.documentId && (
