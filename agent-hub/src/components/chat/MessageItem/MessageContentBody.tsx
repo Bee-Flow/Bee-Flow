@@ -34,13 +34,23 @@ function restoredLine(msg: ChatMessage, t: ReturnType<typeof useTranslation>['t'
     return t('chat_file_viewer.restored', 'Version {from} restored as version {version}.', { from: r.from, version: r.version });
 }
 
+/** A file from Documents put into this chat ("Ask Bee" there) says so in the reader's language, not in the model's line. */
+function openedLine(msg: ChatMessage, t: ReturnType<typeof useTranslation>['t']): string | null {
+    const o = msg.fileOpen as { name?: unknown; version?: unknown; canEdit?: unknown } | undefined;
+    if (!o || typeof o.name !== 'string' || !o.name || typeof o.version !== 'number') return null;
+    const vars = { name: o.name, version: o.version };
+    return o.canEdit === true
+        ? t('chat_file_viewer.opened_from_documents', '{name} (version {version}) from Documents is in this chat. Ask for a change and it becomes the next version in Documents.', vars)
+        : t('chat_file_viewer.opened_from_documents_read', '{name} (version {version}) from Documents is in this chat. You may only read it there: a change is kept as a copy in this chat.', vars);
+}
+
 const MessageContentBody = ({ msg, fileNames, reasoningVisible, sessionSkills, onRetry = null, onReport = null, onRetryTier = null, modelTiers }: MessageContentBodyProps) => {
     const { t } = useTranslation();
     // NOT String(msg.content): on block content that yields the
     // literal "[object Object],[object Object]" users reported
     // in BFSF-307. Always read content through the walker.
     // A template picked in the composer travels as a last `[template:<id>]` line: not for the person's eyes.
-    const said = restoredLine(msg, t) ?? messageContentToText(msg.content);
+    const said = restoredLine(msg, t) ?? openedLine(msg, t) ?? messageContentToText(msg.content);
     const raw = fileNames && msg.role !== 'user' ? withoutFileLinks(said, fileNames) : said;
     const errText = msg.role === 'user' ? withoutTemplatePick(raw) : raw;
     // BFSF-349: a turn that failed AFTER some of its tools ran keeps the reply

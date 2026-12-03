@@ -83,3 +83,20 @@ describe('MessageContentBody — the person\'s own message', () => {
         expect(document.querySelector('li')).toBeNull();
     });
 });
+
+/** A library file put into a chat ("Ask Bee" in Documents): the row's text is for the model; the person reads their own line. */
+describe('MessageContentBody — a file from Documents in the chat', () => {
+    const MODEL_LINE = 'The file "Brief.docx" (version 2) from Documents is part of this conversation. Change it with office_edit: each change becomes its next version in Documents, for everyone who can open it.';
+    const opened = (canEdit: boolean) => ({ id: 'a-1', role: 'assistant', content: MODEL_LINE, fileOpen: { documentId: 'd1', name: 'Brief.docx', version: 2, canEdit } });
+
+    it('says which file came from Documents and that a change becomes its next version, without the model\'s words', () => {
+        render(<MessageContentBody msg={opened(true)} reasoningVisible={false} sessionSkills={[]} />);
+        expect(screen.getByText('Brief.docx (version 2) from Documents is in this chat. Ask for a change and it becomes the next version in Documents.')).toBeInTheDocument();
+        expect(screen.queryByText(/office_edit/)).not.toBeInTheDocument();
+    });
+
+    it('tells a reader that a change stays a copy in the chat', () => {
+        render(<MessageContentBody msg={opened(false)} reasoningVisible={false} sessionSkills={[]} />);
+        expect(screen.getByText('Brief.docx (version 2) from Documents is in this chat. You may only read it there: a change is kept as a copy in this chat.')).toBeInTheDocument();
+    });
+});
