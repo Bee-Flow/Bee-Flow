@@ -47,10 +47,10 @@ const ComposerFooter = ({ compact, warningText, footerLine, isTouchDevice, chatS
             >
                 {warningText || footerLine}
                 {/* The keyboard hint is the first thing to go in a
-                    drawer — the notice above it is not optional,
-                    the shortcut reminder is. */}
+                    drawer or on a phone-width screen — the notice above
+                    it is not optional, the shortcut reminder is. */}
                 {!isTouchDevice && !compact && (
-                    <span data-composer-hint>
+                    <span data-composer-hint className="max-sm:hidden">
                         <span className="mx-1.5">·</span>
                         <span>{t('chat.composer.shift_enter_hint', 'Shift+Enter for new line')}</span>
                     </span>

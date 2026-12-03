@@ -170,7 +170,8 @@ export default function FilePages(p: FilePagesProps) {
                     {doc.doc && width > 0 && Array.from({ length: count }, (_, i) => i + 1).map((n) => (
                         <div key={n} className="mb-5" data-page-slot={n}>
                             {page(n)}
-                            <div className="mt-1 select-none text-right text-xs text-[var(--text-secondary)]" aria-hidden="true">
+                            {/* On a narrow panel the zoom buttons float at the right: the number stands at the left. */}
+                            <div className={`mt-1 select-none text-xs text-[var(--text-secondary)] ${narrow ? 'text-left' : 'text-right'}`} aria-hidden="true">
                                 {t('chat_file_viewer.page_of', '{page} / {count}', { page: n, count })}
                             </div>
                         </div>
