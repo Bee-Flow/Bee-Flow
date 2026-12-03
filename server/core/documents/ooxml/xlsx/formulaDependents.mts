@@ -73,22 +73,41 @@ export function formulaReads(formula: string, own: string): Reads {
     }
     const out: Array<{ sheet: string; range: CellRange }> = [];
     for (let i = 0; i < tokens.length; i += 1) {
-        const t = tokens[i] as FormulaToken;
-        if (t.kind === 'function' && READS_ANY.has(t.text.toUpperCase())) return 'any';
-        if (t.kind === 'name' || t.kind === 'structured') return 'any';
-        if (t.kind !== 'ref' || !t.area) continue;
-        if (t.prefix?.external) continue;
-        if (t.prefix && t.prefix.sheets.length !== 1) return 'any';
-        let range = areaRange(t.area);
-        for (let colon = nextSolid(tokens, i + 1); tokens[colon]?.kind === 'operator' && tokens[colon]?.text === ':'; colon = nextSolid(tokens, i + 1)) {
-            const end = tokens[nextSolid(tokens, colon + 1)];
-            if (end?.kind !== 'ref' || !end.area || end.prefix) return 'any';
-            range = union(range, areaRange(end.area));
-            i = nextSolid(tokens, colon + 1);
-        }
-        out.push({ sheet: (t.prefix?.sheets[0] ?? own).toLowerCase(), range });
+        const step = tokenRead(tokens, i, own);
+        if (step === 'any') return 'any';
+        if (step.read) out.push(step.read);
+        i = step.last;
     }
     return out;
+}
+
+/** True for a token after which the reads cannot be told. */
+function readsAnything(t: FormulaToken): boolean {
+    if (t.kind === 'function') return READS_ANY.has(t.text.toUpperCase());
+    if (t.kind === 'name' || t.kind === 'structured') return true;
+    return t.kind === 'ref' && !t.prefix?.external && t.prefix !== undefined && t.prefix.sheets.length !== 1;
+}
+
+/** What the token at `i` reads (a ref with the ":" ranges that follow it) and the last token it used. */
+function tokenRead(tokens: FormulaToken[], i: number, own: string): { read: { sheet: string; range: CellRange } | null; last: number } | 'any' {
+    const t = tokens[i] as FormulaToken;
+    if (readsAnything(t)) return 'any';
+    if (t.kind !== 'ref' || !t.area || t.prefix?.external) return { read: null, last: i };
+    const run = rangeRun(tokens, i, areaRange(t.area));
+    return run === 'any' ? 'any' : { read: { sheet: (t.prefix?.sheets[0] ?? own).toLowerCase(), range: run.range }, last: run.last };
+}
+
+/** A ref followed by ":" and more refs ("A1:B5", "A1:B2:C3") as one range, and the last token it used. */
+function rangeRun(tokens: FormulaToken[], i: number, first: CellRange): { range: CellRange; last: number } | 'any' {
+    let range = first;
+    let last = i;
+    for (let colon = nextSolid(tokens, last + 1); tokens[colon]?.kind === 'operator' && tokens[colon]?.text === ':'; colon = nextSolid(tokens, last + 1)) {
+        const end = tokens[nextSolid(tokens, colon + 1)];
+        if (end?.kind !== 'ref' || !end.area || end.prefix) return 'any';
+        range = union(range, areaRange(end.area));
+        last = nextSolid(tokens, colon + 1);
+    }
+    return { range, last };
 }
 
 /** The formula text of a cell of a shared formula, as it reads in that cell. */
@@ -148,21 +167,24 @@ class DependencyWalk {
     constructor(nodes: FormulaNode[]) {
         for (const node of nodes) {
             if (node.reads === 'any') continue;
-            for (const read of node.reads) {
-                if (rangeCellCount(read.range) > INDEXED_AREA) {
-                    const list = this.#large.get(read.sheet) ?? [];
-                    list.push({ node, range: read.range });
-                    this.#large.set(read.sheet, list);
-                    continue;
-                }
-                for (let r = read.range.top; r <= read.range.bottom; r += 1) {
-                    for (let c = read.range.left; c <= read.range.right; c += 1) {
-                        const key = `${read.sheet}!${r}:${c}`;
-                        const list = this.#cells.get(key);
-                        if (list) list.push(node);
-                        else this.#cells.set(key, [node]);
-                    }
-                }
+            for (const read of node.reads) this.#index(node, read.sheet, read.range);
+        }
+    }
+
+    /** A small read indexed cell by cell, a large one kept as a range. */
+    #index(node: FormulaNode, sheet: string, range: CellRange): void {
+        if (rangeCellCount(range) > INDEXED_AREA) {
+            const list = this.#large.get(sheet) ?? [];
+            list.push({ node, range });
+            this.#large.set(sheet, list);
+            return;
+        }
+        for (let r = range.top; r <= range.bottom; r += 1) {
+            for (let c = range.left; c <= range.right; c += 1) {
+                const key = `${sheet}!${r}:${c}`;
+                const list = this.#cells.get(key);
+                if (list) list.push(node);
+                else this.#cells.set(key, [node]);
             }
         }
     }

@@ -187,10 +187,16 @@ export class FormulaModel {
         return input;
     }
 
+    /** Whether the formula in this cell is computed again (its stored result set aside). */
+    #againIn(part: string): (key: string) => boolean {
+        if (!this.#recompute.has(part)) return () => false;
+        const only = this.#recomputeCells ? this.#recomputeCells.get(part) ?? new Set<string>() : null;
+        return (key) => !only || only.has(key);
+    }
+
     #fill(input: SheetInput, scan: ReturnType<typeof scanSheet>): void {
         const env = this.#reader.envOf(scan);
-        const only = this.#recomputeCells ? this.#recomputeCells.get(input.part) ?? new Set<string>() : null;
-        const recompute = this.#recompute.has(input.part);
+        const again = this.#againIn(input.part);
         const spilled = (row: number, col: number): boolean => scan.arrays.some((a) => inRange(a, row, col));
         const sheets = this.#sheets(input);
         for (const row of scan.rows.values()) {
@@ -199,8 +205,7 @@ export class FormulaModel {
                 const f = firstChild(cell.el, 'f');
                 const stored = constantValue(rawValue(cell, env));
                 const isFormula = Boolean(f) || spilled(cell.row, cell.col);
-                const again = recompute && (!only || only.has(keyOf(cell.row, cell.col)));
-                if (stored && (!isFormula || !again)) {
+                if (stored && (!isFormula || !again(keyOf(cell.row, cell.col)))) {
                     input.values.set(keyOf(cell.row, cell.col), stored);
                     input.cells[name] = engineText(stored);
                     continue;
