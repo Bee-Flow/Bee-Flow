@@ -59,7 +59,7 @@ async function eraseOrgKeyedRows(orgId, at) {
     await erasurePort('content').eraseOrgTranscriptions(orgId);
     // Library files keep their bytes in object storage; the rows cascade with studio_documents below, the bytes do not.
     at('library files');
-    await require('../document/libraryFileObjects.mts').eraseOrganisationFiles(orgId);
+    await require('../document/libraryFileObjects.mts').eraseOrganisationFiles(orgId, async (/** @type {string} */ sql, /** @type {unknown[]} */ params) => /** @type {{ rows?: Array<Record<string, unknown>> } | null} */ (await run(sql, params))?.rows ?? []);
     for (const [table, column] of ORG_KEYED_TABLES) {
         at(table);
         try { await run(`DELETE FROM "${table}" WHERE "${column}" = $1`, [orgId]); } catch (e) { if (!isMissingTable(e)) throw e; }

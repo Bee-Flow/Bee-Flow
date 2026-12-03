@@ -9012,11 +9012,6 @@
       "count": 1
     }
   },
-  "stores/lib/documentSharingCrypto.js": {
-    "max-params": {
-      "count": 1
-    }
-  },
   "stores/lib/managedParts.js": {
     "complexity": {
       "count": 1

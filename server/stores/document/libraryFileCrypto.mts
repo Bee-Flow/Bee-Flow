@@ -28,7 +28,7 @@ interface DocumentCrypto {
     openRow(row: Row): Promise<Row>;
 }
 interface SharingCrypto {
-    resealRows(client: Client, table: string, parentColumn: string, parentId: string, type: string, fields: Record<string, boolean>, resource: Record<string, unknown>, context: CryptoContext | null): Promise<void>;
+    resealRows(client: Client, target: { table: string; parentColumn: string; parentId: string; type: string; fields: Record<string, boolean> }, resource: Record<string, unknown>, context: CryptoContext | null): Promise<void>;
 }
 
 const documentCrypto = (): DocumentCrypto => nodeRequire('../lib/documentCrypto.js') as DocumentCrypto;
@@ -113,7 +113,7 @@ export async function sealFileFields(row: Row, documentRow: Row, type: string, c
 export async function transition(client: Client, documentRow: Row, resource: Record<string, unknown>, context: CryptoContext | null): Promise<void> {
     const id = String(documentRow.id);
     await resealVersions(client, id, resource, context);
-    await sharingCrypto().resealRows(client, 'studio_document_files', 'document_id', id, FILE_TYPE, { ...FILE_FIELDS }, resource, context);
+    await sharingCrypto().resealRows(client, { table: 'studio_document_files', parentColumn: 'document_id', parentId: id, type: FILE_TYPE, fields: { ...FILE_FIELDS } }, resource, context);
     // A sealed file keeps no title in the plain name column.
     if (context) await client.query("UPDATE studio_documents SET name = '' WHERE id = $1", [id]);
 }
@@ -122,5 +122,5 @@ const sharingCrypto = (): SharingCrypto => nodeRequire('../lib/resealRows.js') a
 
 /** Every version's facts of a file sealed again under `context`, in the caller's transaction. */
 export async function resealVersions(client: Client, documentId: string, resource: Record<string, unknown>, context: CryptoContext | null): Promise<void> {
-    await sharingCrypto().resealRows(client, 'studio_document_file_versions', 'document_id', documentId, VERSION_TYPE, { ...VERSION_FIELDS }, resource, context);
+    await sharingCrypto().resealRows(client, { table: 'studio_document_file_versions', parentColumn: 'document_id', parentId: documentId, type: VERSION_TYPE, fields: { ...VERSION_FIELDS } }, resource, context);
 }

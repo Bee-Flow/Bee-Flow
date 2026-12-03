@@ -27,7 +27,7 @@ after(close);
 
 test('an archived document is deleted with its versions by its owner only; a live one stays', async () => {
     const doc = await make('alice');
-    assert.deepStrictEqual(await store.ownDocumentState(doc.id, 'alice'), { archived: false, sheetTables: [] });
+    assert.deepStrictEqual(await store.ownDocumentState(doc.id, 'alice'), { archived: false, sheetTables: [], docType: 'page' });
     assert.strictEqual(await store.ownDocumentState(doc.id, 'bob'), null);
     assert.strictEqual(await store.removeArchivedDocument(doc.id, 'alice'), false, 'not archived yet');
     await store.deleteDocument(doc.id, 'alice');

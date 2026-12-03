@@ -11,16 +11,14 @@ const content = require('./documentCrypto');
 
 /**
  * @param {import('./documentCrypto').QueryClient} client
- * @param {string} table
- * @param {string} parentColumn
- * @param {string} parentId
- * @param {string} type
- * @param {Record<string, boolean>} fields
+ * @param {{ table: string, parentColumn: string, parentId: string, type: string, fields: Record<string, boolean> }} target
+ *   the child table, the column naming the parent and its id, the resource type and the sealed fields of each row
  * @param {import('./documentCrypto').DocumentResource} resource
  * @param {import('./documentCrypto').CryptoContext | null} context
  * @param {{ created: string[], replaced: string[] }} [files]
  */
-async function resealRows(client, table, parentColumn, parentId, type, fields, resource, context, files) {
+async function resealRows(client, target, resource, context, files) {
+    const { table, parentColumn, parentId, type, fields } = target;
     const { rows } = await client.query(`SELECT * FROM ${table} WHERE ${parentColumn} = $1 FOR UPDATE`, [parentId]);
     for (const stored of rows) {
         const row = await content.openRow(stored);
