@@ -44,6 +44,12 @@ export const PAGE_PICTURE_HANDLERS: Readonly<Record<string, () => Promise<Handle
 export interface PagePicturesJob { kind: 'pagePictures'; handler: string; buffer: Buffer | Uint8Array; args?: Record<string, unknown> }
 export type PagePicturesReply = { ok: true; value: unknown } | { ok: false; error: string };
 
+/** The sentences of a failure (./pagesWords.mts says their first sentence in the person's language). */
+export const PAGES_TOO_LONG = 'Drawing the pages of this file took too long. Ask for fewer pages at a time.';
+export const PAGES_TOO_LARGE = 'Drawing the pages of this file needs more memory than one file may use.';
+export const PAGES_NOT_DRAWN = 'The pages of this file could not be drawn.';
+export const PAGES_UNREADABLE = 'The pages of this file could not be read or drawn.';
+
 /** A failure the tool can say to the model as it is. */
 export class PagePicturesError extends Error {
     constructor(message: string) { super(message); this.name = 'PagePicturesError'; }
@@ -74,9 +80,9 @@ export interface RunPagePicturesDeps {
 
 function poolFailure(err: unknown): PagePicturesError {
     const kind = (err as { kind?: unknown } | null)?.kind;
-    if (kind === 'timeout') return new PagePicturesError('Drawing the pages of this file took too long. Ask for fewer pages at a time.');
-    if (kind === 'memory') return new PagePicturesError('Drawing the pages of this file needs more memory than one file may use.');
-    return new PagePicturesError('The pages of this file could not be drawn.');
+    if (kind === 'timeout') return new PagePicturesError(PAGES_TOO_LONG);
+    if (kind === 'memory') return new PagePicturesError(PAGES_TOO_LARGE);
+    return new PagePicturesError(PAGES_NOT_DRAWN);
 }
 
 /** Run a page job in a worker (or here, with VIEW_PAGES_TIMEOUT_MS=0). Throws PagePicturesError. */
@@ -87,7 +93,7 @@ export async function runPagePicturesJob(handler: string, buffer: Buffer, args: 
             return await runHere(handler, buffer, args);
         } catch (err) {
             if (err instanceof PagePicturesError) throw err;
-            throw new PagePicturesError('The pages of this file could not be read or drawn.');
+            throw new PagePicturesError(PAGES_UNREADABLE);
         }
     }
     const run = deps.runJobInWorker
@@ -99,6 +105,6 @@ export async function runPagePicturesJob(handler: string, buffer: Buffer, args: 
         throw poolFailure(err);
     }
     const r = reply as PagePicturesReply | null;
-    if (!r || r.ok !== true) throw new PagePicturesError('The pages of this file could not be read or drawn.');
+    if (!r || r.ok !== true) throw new PagePicturesError(PAGES_UNREADABLE);
     return r.value;
 }

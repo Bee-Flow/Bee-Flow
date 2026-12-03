@@ -31,7 +31,7 @@ function server() {
     const { makeBlankFileDeps } = require('./libraryFileDeps.mts');
     const chatDeps = () => ({
         files: kit.files,
-        readMessages: async (id, userId) => (userId !== 'ann' ? null : id === 'c1' ? messages : chats.get(id) ?? null),
+        readMessages: async (id, userId) => (userId !== 'ann' && userId !== 'cas' ? null : id === 'c1' ? messages : chats.get(id) ?? null),
         appendRow: async (id, userId, row) => { appended.push({ id, userId, row }); },
         createConversation: async () => 'new-chat',
         conversationTitle: async () => 'Jaarrekening netjes maken',
@@ -67,11 +67,11 @@ async function call(method, path, { user = 'ann', body } = {}) {
     const type = res.headers.get('content-type') || '';
     return { status: res.status, body: type.includes('json') ? await res.json() : Buffer.from(await res.arrayBuffer()), type };
 }
-async function upload(bytes, type, name, fileName = 'upload.bin') {
+async function upload(bytes, type, name, fileName = 'upload.bin', user = 'ann') {
     const form = new FormData();
     form.append('file', new Blob([bytes], { type }), fileName);
     if (name) form.append('name', name);
-    const res = await fetch(`${base}/files`, { method: 'POST', headers: { 'x-user': 'ann' }, body: form });
+    const res = await fetch(`${base}/files`, { method: 'POST', headers: { 'x-user': user }, body: form });
     return { status: res.status, body: await res.json() };
 }
 
@@ -134,7 +134,7 @@ test('a file of a conversation is saved with its versions; the chat keeps its ow
     assert.equal(saved.status, 201);
     const view = await call('GET', `/${saved.body.document.id}/file`);
     assert.deepEqual(view.body.versions.map((v) => [v.version, v.by, v.conversationId]), [[1, 'upload', 'c1'], [2, 'conversation', 'c1']]);
-    assert.deepEqual(view.body.document.file.origin, { kind: 'conversation', conversationId: 'c1', conversationTitle: 'Jaarrekening netjes maken' });
+    assert.deepEqual(view.body.document.file.origin, { kind: 'conversation', conversationId: 'c1', line: 'Offer.docx', conversationTitle: 'Jaarrekening netjes maken' });
     assert.equal(kit.storage.objects.has(editKey), true, 'the chat keeps its own versions');
     // The conversation file sweep may delete the chat's objects once the chat is gone: the library has its own bytes.
     kit.storage.objects.delete(upKey);
@@ -211,6 +211,7 @@ test('Ask Bee puts the file\'s card into a new chat, for a reader too, a picture
     assert.equal(asked.body.conversationId, 'new-chat');
     const { officeOf } = asked.body.card;
     assert.equal(officeOf.name, 'Plan.docx', 'the chat names it with its extension');
+    assert.deepEqual(officeOf.library, { documentId: id }, 'the chat reads its versions from Documents');
     assert.match(officeOf.storageKey, new RegExp(`^users/ann/library/${id}/v1-`));
     assert.match(appended.at(-1).row.content, /next version in Documents/);
     const png = await upload(Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), 'image/png', 'logo.png');
@@ -260,6 +261,7 @@ test('New: an empty Word file and the chat it opens in, out of the list until it
     assert.equal(made.body.document.name, 'Naamloos document.docx');
     assert.equal(made.body.conversationId, 'new-chat');
     assert.equal(made.body.card.officeOf.name, 'Naamloos document.docx');
+    assert.match(appended.at(-1).row.content, /new and empty.*saveAs/, 'Bee names the new file with its first change');
     const id = made.body.document.id;
     const listed = (await kit.store.listDocumentsPage('ann', { includeFiles: true })).documents.map((d) => d.id);
     assert.ok(!listed.includes(id), 'not in Documents before anything was changed in it');
@@ -268,4 +270,77 @@ test('New: an empty Word file and the chat it opens in, out of the list until it
     assert.deepEqual((await call('POST', '/files/new/abandon', { body: { documentId: id } })).body, { removed: true });
     assert.deepEqual(droppedChats, [['new-chat', 'ann']]);
     assert.equal(await kit.files.getFile(id, 'ann'), null, 'the empty file is gone');
+});
+
+async function uploadVersion(id, bytes, type, fileName, user = 'ann') {
+    const form = new FormData();
+    form.append('file', new Blob([bytes], { type }), fileName);
+    const res = await fetch(`${base}/${id}/file/versions`, { method: 'POST', headers: { 'x-user': user }, body: form });
+    return { status: res.status, body: await res.json() };
+}
+
+test('an upload as the next version of a file: by upload, owner or editor only, the same kind of file only', async () => {
+    const made = await upload(DOCX, DOCX_MIME, 'Begroting.docx');
+    const id = made.body.document.id;
+    const v2 = Buffer.concat([DOCX, Buffer.from(' with the new figures')]);
+    const added = await uploadVersion(id, v2, DOCX_MIME, 'Begroting (1).docx');
+    assert.equal(added.status, 201);
+    assert.equal(added.body.document.id, id);
+    assert.equal(added.body.file.version, 2);
+    assert.deepEqual(added.body.file.versions.map((v) => [v.version, v.by]), [[1, 'upload'], [2, 'upload']]);
+    assert.equal(added.body.document.name, 'Begroting.docx', 'the file keeps its name');
+    assert.equal(kit.sha((await call('GET', `/${id}/file/download?version=2`)).body), kit.sha(v2));
+    const same = await uploadVersion(id, v2, DOCX_MIME, 'Begroting.docx');
+    assert.deepEqual([same.status, same.body.file.version, same.body.file.versions.length], [200, 2, 2], 'the same bytes again make no version');
+
+    const pdf = await uploadVersion(id, Buffer.from('%PDF-1.4 a pdf'), 'application/pdf', 'Begroting.pdf');
+    assert.deepEqual([pdf.status, pdf.body.code], [415, 'file_kind_differs']);
+    assert.match(pdf.body.error, /Word/, 'says which kind of file this one is');
+    assert.equal((await uploadVersion(id, DOCX, 'application/vnd.ms-word.document.macroEnabled.12', 'Begroting.docm')).body.code, 'file_macro_unsupported');
+
+    await require('../../stores/lib/documentSharing').setSharing('document', id, 'ann', { audience: 'organisation', access: 'view' });
+    assert.deepEqual((await uploadVersion(id, DOCX, DOCX_MIME, 'x.docx', 'ben')).body.code, 'file_read_only');
+    assert.equal((await uploadVersion(id, DOCX, DOCX_MIME, 'x.docx', 'eve')).status, 404, 'another organisation');
+    await require('../../stores/lib/documentSharing').setSharing('document', id, 'ann', { audience: 'organisation', access: 'edit' });
+    const byEditor = await uploadVersion(id, Buffer.from('PK\u0003\u0004 from ben'), DOCX_MIME, 'x.docx', 'ben');
+    assert.deepEqual([byEditor.status, byEditor.body.file.version], [201, 3], 'an editor it is shared with adds the next version');
+});
+
+test('a download is named with the file\'s extension, also when its title lost it', async () => {
+    const made = await upload(DOCX, DOCX_MIME, 'Memo.docx');
+    const id = made.body.document.id;
+    await kit.pg.query('UPDATE studio_document_files SET title = $2 WHERE document_id = $1', [id, 'Memo vakantieregel 2027']);
+    const res = await fetch(`${base}/${id}/file/download`, { headers: { 'x-user': 'ann' } });
+    assert.match(res.headers.get('content-disposition'), /Memo vakantieregel 2027\.docx/);
+});
+
+test('saving a chat file that is already a Documents file answers that file, so every file action can save first', async () => {
+    // Another person of the organisation than the tests above: the add limit counts per person.
+    const made = await upload(DOCX, DOCX_MIME, 'Contract.docx', 'upload.bin', 'cas');
+    const id = made.body.document.id;
+    const asked = await call('POST', `/${id}/file/chat`, { user: 'cas', body: {} });
+    chats.set('c-lib', [{ id: 'l-m1', role: 'assistant', files: [asked.body.card] }]);
+    const saved = await call('POST', '/files/from-chat', { user: 'cas', body: { conversationId: 'c-lib', name: 'Contract.docx' } });
+    assert.ok(saved.body.document, JSON.stringify(saved.body));
+    assert.deepEqual([saved.status, saved.body.document.id, saved.body.alreadyInDocuments], [200, id, true]);
+});
+
+test('a file saved from a chat names the line it came from, and every file action works on it at once', async () => {
+    const upKey = 'users/cas/uploads/upload_7_notes.docx';
+    kit.storage.objects.set(upKey, Buffer.from('PK notes'));
+    chats.set('c-act', [{ id: 'a-m1', role: 'user', attachments: [{ name: 'Notes.docx', type: DOCX_MIME, storageKey: upKey, format: 'docx', extractedText: 'Notes' }] }]);
+    const saved = await call('POST', '/files/from-chat', { user: 'cas', body: { conversationId: 'c-act', name: 'Notes.docx' } });
+    assert.equal(saved.status, 201);
+    const id = saved.body.document.id;
+    assert.equal(saved.body.document.file.origin.line, 'Notes.docx', 'the list can fold the chat row under its file');
+    const folder = await kit.store.createFolder('cas', 'Brieven', null);
+    assert.equal((await kit.store.updateDocument(id, 'cas', { folderId: folder.id })).folderId, folder.id, 'moved into a folder');
+    assert.equal((await kit.store.updateDocument(id, 'cas', { name: 'Notulen' })).name, 'Notulen.docx', 'renamed');
+    await require('../../stores/lib/documentSharing').setSharing('document', id, 'cas', { audience: 'organisation', access: 'edit' });
+    assert.equal((await call('GET', `/${id}/file`, { user: 'ben' })).status, 200, 'shared');
+    assert.equal((await call('POST', `/${id}/file/chat`, { user: 'cas', body: {} })).status, 200, 'opened in a new chat');
+    assert.equal((await uploadVersion(id, Buffer.from('PK\u0003\u0004 notes v2'), DOCX_MIME, 'Notes.docx', 'ben')).status, 201, 'a new version uploaded');
+    assert.equal((await call('POST', `/${id}/file/restore`, { user: 'cas', body: { version: 1 } })).status, 200, 'restored');
+    const again = await call('POST', '/files/from-chat', { user: 'cas', body: { conversationId: 'c-act', name: 'Notes.docx' } });
+    assert.deepEqual([again.status, again.body.document.id], [200, id], 'saving again is the same file, after a rename too');
 });

@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2094 operations. */
+/** 2095 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -5874,15 +5874,18 @@ export interface ApiOperations {
     'POST /api/studio-documents/{id}/file/restore': Op<{ id: string | number }, UndeclaredQuery, {
         version: number;
     }>;
+    'POST /api/studio-documents/{id}/file/versions': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/studio-documents/{id}/insert-section': Op<{ id: string | number }, UndeclaredQuery, {
         expectedVersionId?: string;
         sourceId: string;
     }>;
     'GET /api/studio-documents/{id}/pdf': Op<{ id: string | number }, {
+        placeholders?: '0' | '1';
         versionId?: string;
     }>;
     'DELETE /api/studio-documents/{id}/permanently': Op<{ id: string | number }>;
     'GET /api/studio-documents/{id}/pptx': Op<{ id: string | number }, {
+        placeholders?: '0' | '1';
         versionId?: string;
     }>;
     'POST /api/studio-documents/{id}/presence': Op<{ id: string | number }, UndeclaredQuery, {

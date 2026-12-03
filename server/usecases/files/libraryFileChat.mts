@@ -21,7 +21,7 @@ import { isLibraryFileKey, parseLibraryFileKey } from '../../core/documents/libr
 import { lineOf, officeFilesOf, type ResolvedOfficeFile } from '../../core/documents/officeFileRef.mts';
 import { OfficeFileUnavailable, readOwnFile, type OfficeStorage } from '../../core/documents/officeFileVersions.mts';
 import { previewFormatOf } from '../../core/documents/preview/previewSource.mts';
-import { contentTypeOf, libraryFormatOf } from '../../stores/document/libraryFileFormats.mts';
+import { contentTypeOf, libraryFormatOf, withFormatExtension } from '../../stores/document/libraryFileFormats.mts';
 import type { VersionMeta } from '../../stores/document/libraryFiles.mts';
 import type { RestoreDeps, StoredRow } from './restoreFileVersion.mts';
 
@@ -63,11 +63,7 @@ const CARD_KIND: Readonly<Record<string, string>> = Object.freeze({
 });
 
 /** The name the chat knows the file by: its title, with its format's extension. */
-export function chatNameOf(title: string, format: string): string {
-    const ext = format === 'jpeg' ? 'jpg' : format;
-    const lower = title.toLowerCase();
-    return lower.endsWith(`.${ext}`) || (format === 'jpeg' && lower.endsWith('.jpeg')) ? title : `${title}.${ext}`;
-}
+export const chatNameOf = (title: string, format: string): string => withFormatExtension(title, format);
 
 function anchorOf(messages: readonly StoredRow[]): string | null {
     for (let i = messages.length - 1; i >= 0; i -= 1) {
@@ -84,8 +80,14 @@ function libraryCard(view: FileView): Record<string, unknown> {
     return {
         kind: CARD_KIND[current.format] || 'file', name, url: current.url, size: current.size, mimeType: contentTypeOf(current.format), source: 'library_file',
         documentId: view.document.id,
-        officeOf: { name, version: current.version, storageKey: current.storageKey, format: current.format },
+        officeOf: { name, version: current.version, storageKey: current.storageKey, format: current.format, library: { documentId: view.document.id } },
     };
+}
+
+/** A new, empty file ("New" → Word): its first change names it (stores/document/libraryFileWrites.mts firstName). */
+function newFileNote(view: FileView): string {
+    const fresh = view.canEdit && view.versions.length === 1 && view.versions[0]?.by === 'blank';
+    return fresh ? ' It is new and empty: in your first office_edit give it a short name that says what it holds, in the person\'s language, with saveAs.' : '';
 }
 
 /** Put the file's card into a conversation; a new regular chat when none is named. */
@@ -114,7 +116,7 @@ export async function askAboutLibraryFile(
     const message: StoredRow = {
         id: randomUUID(), role: 'assistant', files: [card], timestamp: new Date().toISOString(),
         // What the model reads back on a later turn; the chat shows its own words for it (fileOpen).
-        content: `The file "${officeOf.name}" (version ${officeOf.version}) from Documents is part of this conversation. ${how}`,
+        content: `The file "${officeOf.name}" (version ${officeOf.version}) from Documents is part of this conversation. ${how}${newFileNote(view)}`,
         fileOpen: { documentId: view.document.id, name: officeOf.name, version: officeOf.version, canEdit: view.canEdit },
     };
     await deps.appendRow(conversationId, input.userId, message, { anchorId: anchorOf(messages), messages });
@@ -177,6 +179,18 @@ async function keepNewerVersions(documentId: string, line: readonly ResolvedOffi
     return { document: after?.document ?? view.document, alreadyInDocuments: true };
 }
 
+/**
+ * A line that is a Documents file (put into the chat with "Ask Bee", changed there): saving it is that file, as the
+ * reader opens it. A reader's own copy of a Documents file is not saved as a second one (409).
+ */
+async function libraryFileOfLine(line: readonly ResolvedOfficeFile[], newest: ResolvedOfficeFile, userId: string, deps: LibraryChatDeps): Promise<SavedChatFile | null> {
+    const current = parseLibraryFileKey(newest.storageKey);
+    const kept = current ? await deps.files.getFile(current.documentId, userId) : null;
+    if (kept) return { document: kept.document, alreadyInDocuments: true };
+    if (current || line.some((f) => isLibraryFileKey(f.storageKey))) throw new HttpError(409, 'already_in_documents', 'This file is already in Documents.');
+    return null;
+}
+
 const isAlreadyKept = (e: unknown): boolean => (e as { errorClass?: string })?.errorClass === 'already_in_documents';
 
 /**
@@ -190,8 +204,8 @@ export async function saveChatFileToLibrary(input: SaveInput, deps: LibraryChatD
     const line = lineVersions(files, input.name);
     const newest = line[line.length - 1];
     if (!newest) throw new HttpError(404, 'file_not_found', 'This conversation has no file of that name whose original was kept.');
-    const library = line.map((f) => parseLibraryFileKey(f.storageKey)).find(Boolean);
-    if (library || isLibraryFileKey(newest.storageKey)) throw new HttpError(409, 'already_in_documents', 'This file is already in Documents.');
+    const kept = await libraryFileOfLine(line, newest, input.userId, deps);
+    if (kept) return kept;
     if (input.projectId && !await deps.mayAddToProject(input.userId, input.projectId)) throw new HttpError(403, 'project_role', 'Only an editor of the project can add files to it.');
     const originRef = { conversationId: input.conversationId, line: lineOf(newest) };
     const existing = await deps.files.findByOrigin(input.userId, originRef);
@@ -200,7 +214,7 @@ export async function saveChatFileToLibrary(input: SaveInput, deps: LibraryChatD
     try {
         const document = await deps.files.addFile({
             userId: input.userId, title: newest.name, versions: await versionsOf(line, input.userId, deps, input.conversationId, newest),
-            origin: { kind: 'conversation', conversationId: input.conversationId, ...(title ? { conversationTitle: title } : {}) },
+            origin: { kind: 'conversation', conversationId: input.conversationId, line: originRef.line, ...(title ? { conversationTitle: title } : {}) },
             folderId: input.folderId || null, projectId: input.projectId || null, projectOrgChecked: !!input.projectId, originRef,
         });
         return { document, alreadyInDocuments: false };

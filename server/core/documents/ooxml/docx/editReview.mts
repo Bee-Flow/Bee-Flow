@@ -3,8 +3,8 @@
  *
  *   after     at most 20 compact lines in the styles view's words: the changed styles as they now
  *             resolve, the direct-formatting density after a clear, changed tables and page setup,
- *             changed paragraphs (only those with a stable w14:paraId; an ordinal id changes with
- *             every version, so those are counted and the model inspects again for ids), pictures
+ *             changed paragraphs (one without a stable w14:paraId under its ordinal id, see
+ *             paragraphLines), pictures
  *   changed   the refs the client outlines: stable paragraph refs and tables ("t2")
  */
 import type { OoxmlPackage } from '../package.mts';
@@ -39,8 +39,13 @@ function sectionLines(model: DocxModel, sections: ReadonlySet<number>): string[]
     });
 }
 
+/**
+ * The changed paragraphs as they now read. A paragraph without a stable id is named by its place, read in the
+ * changed document under the id of the version before; the office_edit answer gives those ids the new version's
+ * hash, or leaves the line out when paragraphs moved (integrations/officeEditAnswer.mts withNewParagraphIds).
+ */
 function paragraphLines(model: DocxModel, sheet: StyleSheet, ids: readonly string[], room: number): string[] {
-    const known = ids.filter(stable).map((id) => model.paragraphs.get(id)).filter((p) => p !== undefined);
+    const known = ids.map((id) => model.paragraphs.get(id)).filter((p) => p !== undefined);
     const lines = known.slice(0, Math.max(0, room)).map((p) => paragraphLine(model, sheet, p, false));
     const rest = ids.length - lines.length;
     if (rest > 0) lines.push(`+${rest} more changed paragraphs${ids.some((id) => !stable(id)) ? ' (their ids change with this version: inspect again for ids)' : ''}`);

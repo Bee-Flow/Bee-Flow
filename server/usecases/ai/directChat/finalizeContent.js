@@ -159,6 +159,24 @@ async function retryWithoutThinking({ adapter, apiKey, apiUrl, modelId, convId, 
 }
 
 /**
+ * The line in place of an empty answer, in the person's language: the version of a file the turn made, else a plain
+ * line (./emptyAnswer.mts).
+ * @param {Pick<Turn, 'req' | 'userId' | 'generatedFiles' | 'notebookWriteCommitted'>} t
+ * @returns {Promise<string>}
+ */
+async function emptyAnswerLine(t) {
+    const { emptyAnswerText } = /** @type {typeof import('./emptyAnswer.mts')} */ (require('./emptyAnswer.mts'));
+    const { personLocale } = /** @type {typeof import('../../../i18n/personLocale.mts')} */ (require('../../../i18n/personLocale.mts'));
+    try {
+        const locale = await personLocale(t.req, t.userId);
+        return await emptyAnswerText({ files: t.generatedFiles, notebook: !!t.notebookWriteCommitted, locale });
+    } catch (err) {
+        fallback('usecases/ai/directChat/finalizeContent:emptyAnswerLine', err);
+        return t.notebookWriteCommitted ? 'I wrote the answer in your Notebook: open the Notebook panel to read it.' : 'No answer came back this time. Ask again, in other words if you like.';
+    }
+}
+
+/**
  * Empty-response guard + Claude auto-retry. When the model emits only tool
  * calls, `fullContent` is empty; saving an empty bubble cascades into
  * title-gen 400s and a confusing error in the chat UI. For Claude adaptive
@@ -177,9 +195,7 @@ async function guardEmptyResponse(t) {
         const recovered = await retryWithoutThinking(t);
         if (recovered) return { fullContent: recovered, displayContent: recovered };
     }
-    const fallbackText = notebookWriteCommitted
-        ? 'I wrote the answer to your Notebook — open the Notebook panel to view it.'
-        : 'The model returned no response. Please try rephrasing your question.';
+    const fallbackText = await emptyAnswerLine(t);
     log.warn(`[DirectChat] Empty assistant content (toolsUsed=${collectedToolHistory.length > 0}, notebookWriteCommitted=${notebookWriteCommitted}) — surfacing fallback line.`);
     try { send('content_replace', { text: fallbackText }); } catch (err) { bestEffort('usecases/ai/directChat/finalizeContent:guardEmptyResponse', err); /* SSE may be closing */ }
     return { fullContent: fallbackText, displayContent: fallbackText };

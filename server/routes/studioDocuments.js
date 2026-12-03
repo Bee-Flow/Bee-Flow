@@ -141,6 +141,7 @@ const ListQuery = queryOf({
 const TemplatesQuery = queryOf({ ...listFilters, limit: pageOf('At most 200 are listed.').limit }, 'The template list');
 const StartersQuery = queryOf({ locale: docText('locale is a language code, like en or nl.', 20).optional() }, 'The starters');
 const VersionQuery = queryOf({ versionId: docText('versionId is the id of a revision.', 200).optional() }, 'This document');
+const DownloadQuery = queryOf({ versionId: docText('versionId is the id of a revision.', 200).optional(), placeholders: choice(['0', '1'], require('../core/documents/templatePlaceholders.mts').DOWNLOAD_PLACEHOLDERS).optional() }, 'This document');
 const PreviewQuery = queryOf({ edit: choice(['0', '1'], 'edit is 1 for the editing bridge.').optional() }, 'The preview');
 /**
  * @param {string} name
@@ -733,7 +734,7 @@ router.post('/:id/preview', requireAuth, validate({ body: bodies.deckDraft }), a
  * same deck on paper; both go through renderFilledDocument, as an automation's
  * fill_document does, so the download and the run cannot disagree.
  */
-router.get('/:id/pptx', requireAuth, validate({ query: VersionQuery }), async (req, res) => {
+router.get('/:id/pptx', requireAuth, validate({ query: DownloadQuery }), async (req, res) => {
     try {
         // nosemgrep: ajinabraham.njsscan.xss.xss_node.express_xss -- sends a rendered presentation buffer with its own Content-Type as an attachment, not HTML built from the request
         const doc = req.query.versionId
@@ -758,7 +759,7 @@ async function renderPptx(/** @type {import('express').Request} */ req, doc) {
     const { renderFilledDocument } = require('../core/documents/renderFilledDocument');
     return renderFilledDocument({ document: doc, values: doc.settings.sampleValues || {},
         sectionOverrides: doc.settings.sectionOverrides || {}, orgId: orgIdOf(req), marking, format: 'pptx',
-        resolveImage: imageResolverFor(req, doc), placeholders: doc.kind === 'template' });
+        resolveImage: imageResolverFor(req, doc), placeholders: require('../core/documents/templatePlaceholders.mts').printsGaps(req, doc) });
 }
 
 /** AI Act Art. 50(2) marking for a download, or null when the org marks nothing. */
@@ -773,7 +774,7 @@ async function markingFor(req) {
     }
 }
 
-router.get('/:id/pdf', requireAuth, validate({ query: VersionQuery }), async (req, res) => {
+router.get('/:id/pdf', requireAuth, validate({ query: DownloadQuery }), async (req, res) => {
     try {
         // nosemgrep: ajinabraham.njsscan.xss.xss_node.express_xss -- sends a rendered document buffer with its own Content-Type as an attachment, not HTML built from the request
         const doc = req.query.versionId
@@ -790,8 +791,7 @@ router.get('/:id/pdf', requireAuth, validate({ query: VersionQuery }), async (re
         const { renderFilledDocument } = require('../core/documents/renderFilledDocument');
         const out = await renderFilledDocument({ document: doc, values: doc.settings.sampleValues || {},
             sectionOverrides: doc.settings.sectionOverrides || {}, orgId: orgIdOf(req), marking, format: 'pdf',
-            // A template keeps no sample values: its gaps print as "[Label]" instead of refusing the file.
-            resolveImage: imageResolverFor(req, doc), placeholders: doc.kind === 'template' });
+            resolveImage: imageResolverFor(req, doc), placeholders: require('../core/documents/templatePlaceholders.mts').printsGaps(req, doc) });
 
         res.set('Content-Type', out.contentType);
         res.set('Content-Disposition', `attachment; filename="${pdfFilename(doc.name)}"`);

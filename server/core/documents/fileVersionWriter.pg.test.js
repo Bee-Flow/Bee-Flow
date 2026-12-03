@@ -92,6 +92,7 @@ test('undo in the chat takes the library version back; a restore in the chat is 
         readMessages: async () => messages, appendRow: async (_id, _user, row) => { appended.push(row); }, storage: kit.storage, limits: { maxFileBytes: 0, maxVersions: 20 },
     });
     assert.equal(out.card.officeOf.version, 3);
+    assert.deepEqual([out.card.documentId, out.card.officeOf.library], [id, { documentId: id }], 'the card names its file in Documents: the version list is the library\'s');
     const view = await kit.files.getFile(id, 'ann');
     assert.deepEqual(view.versions.map((v) => [v.version, v.by, v.from]), [[1, 'upload', null], [2, 'edit', null], [3, 'restore', 1]]);
     assert.equal(appended.length, 1);

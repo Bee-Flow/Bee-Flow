@@ -11,7 +11,13 @@
  *   POST   /files/from-chat              { conversationId, name, projectId?, folderId? } → 201 { document,
  *                                        alreadyInDocuments: false }: a file of a conversation, with its versions, copied
  *                                        into Documents (or a project); the same file of the same conversation again →
- *                                        200 { document, alreadyInDocuments: true }, the chat's newer versions added
+ *                                        200 { document, alreadyInDocuments: true }, the chat's newer versions added; a
+ *                                        line that is a Documents file already (Ask Bee) → 200 with that file, so every
+ *                                        file action on a chat file can save it first
+ *   POST   /:id/file/versions            multipart `file` → 201 { document, file: { version, added, versions, canEdit } }: an
+ *                                        upload as the file's next version (by 'upload'), owner or editor only; 200 with
+ *                                        `added: false` for the same bytes again; a file of another kind is 415
+ *                                        `file_kind_differs`, one with macros 415 `file_macro_unsupported`
  *   GET    /:id/file                     → { document, versions, canEdit }
  *   GET    /:id/file/download?version=N  the bytes of a version (the newest without `version`)
  *   POST   /:id/file/restore             { version } → { document, version }: that version again, as the newest
@@ -32,10 +38,10 @@
  */
 import { createRequire } from 'node:module';
 import type { Request, RequestHandler, Response, Router } from 'express';
-import { addUploadedFile, convertToPage, type LibraryActDeps } from '../../usecases/files/libraryFileActs.mts';
+import { addUploadedFile, addUploadedVersion, convertToPage, type LibraryActDeps } from '../../usecases/files/libraryFileActs.mts';
 import { askAboutLibraryFile, saveChatFileToLibrary, type LibraryChatDeps } from '../../usecases/files/libraryFileChat.mts';
 import { libraryFileLimits } from '../../stores/document/libraryFileLimits.mts';
-import { LIBRARY_UPLOAD_TYPES } from '../../stores/document/libraryFileFormats.mts';
+import { LIBRARY_UPLOAD_TYPES, withFormatExtension } from '../../stores/document/libraryFileFormats.mts';
 import { LibraryFileUnavailable } from '../../stores/document/libraryFileObjects.mts';
 import { makeLibraryChatDeps, makeBlankFileDeps } from './libraryFileDeps.mts';
 import { abandonBlankFile, createBlankFile, type BlankFileDeps } from '../../usecases/files/libraryBlankFile.mts';
@@ -88,6 +94,7 @@ const FromChatBody = bodyOf({
     conversationId: anId('conversationId'), name: worded(NAME_TEXT).min(1, NAME_TEXT).max(400, NAME_TEXT),
     projectId: anId('projectId').optional(), folderId: anId('folderId').optional(),
 }, 'Saving a file of a conversation');
+const NewVersionBody = bodyOf({}, 'A new version of a file');
 const VersionQuery = queryOf({ version: wholeNumber(VERSION_TEXT, { min: 1, max: 1_000_000 }).optional() }, 'A file version');
 const RestoreBody = bodyOf({ version: wholeNumber(VERSION_TEXT, { min: 1, max: 1_000_000 }) }, 'Restoring a version');
 const ConvertBody = bodyOf({ version: wholeNumber(VERSION_TEXT, { min: 1, max: 1_000_000 }).optional() }, 'Turning a file into a text');
@@ -167,6 +174,16 @@ export function makeLibraryFilesRouter(deps: LibraryFileRouteDeps = {}): Router 
         res.status(saved.alreadyInDocuments ? 200 : 201).json({ document: saved.document, alreadyInDocuments: saved.alreadyInDocuments });
     });
 
+    // Only somebody who may read the file sends it bytes: the document's read rule answers before the upload is read.
+    const readable: RequestHandler = (req, _res, next) => {
+        Promise.resolve(files().getFile(String(req.params.id), userIdOf(req)))
+            .then((view) => next(view ? undefined : notFound('document_not_found', 'Document not found')), next);
+    };
+    router.post('/:id/file/versions', requireAuth, adding, readable, uploadGuard({ maxBytes, allow: LIBRARY_UPLOAD_TYPES, refuse: macroRefusal }), validate({ body: NewVersionBody }), async (req: Request<{ id: string }>, res: Response) => {
+        const made = await refused(() => addUploadedVersion({ documentId: req.params.id, userId: userIdOf(req as Request), file: req.file!, maxVersions: maxVersions() }, acts()));
+        res.status(made.file.added ? 201 : 200).json(made);
+    });
+
     router.get('/:id/file', requireAuth, async (req: Request<{ id: string }>, res: Response) => {
         const view = await files().getFile(req.params.id, userIdOf(req as Request));
         if (!view) throw notFound('document_not_found', 'Document not found');
@@ -179,7 +196,7 @@ export function makeLibraryFilesRouter(deps: LibraryFileRouteDeps = {}): Router 
         const file = await refused(() => files().readVersion(req.params.id, userIdOf(req as Request), version));
         if (!file) throw notFound('file_not_found', 'File not found');
         res.setHeader('Content-Type', file.contentType);
-        res.setHeader('Content-Disposition', contentDisposition(file.title || 'file'));
+        res.setHeader('Content-Disposition', contentDisposition(withFormatExtension(file.title || 'file', file.format)));
         res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Cache-Control', 'private, no-store');
         // nosemgrep: ajinabraham.njsscan.xss.xss_node.express_xss -- a file sent as an attachment with its own Content-Type, not HTML built from the request

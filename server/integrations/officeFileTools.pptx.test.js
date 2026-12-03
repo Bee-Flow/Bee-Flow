@@ -54,7 +54,7 @@ test('AT-3 through the tool: the generated image ref becomes the background of e
     const out = /** @type {any} */ (await kit.edit(turn, { file: FILE, operations: [{ op: 'set_background', image: 'asset:img_night01' }] }));
     assert.equal(out.error, undefined, out.error);
     assert.deepEqual(asked, [{ ref: 'asset:img_night01', userId: 'u1', conversationId: 'conv-1' }], 'resolved once, with the caller\'s own id');
-    assert.deepEqual(Object.keys(out), ['file', 'version', 'madeFrom', 'applied', 'after', 'warnings', 'notChanged', 'problems'], 'black titles on a dark picture: a version to fix or take back');
+    assert.deepEqual(Object.keys(out), ['file', 'version', 'madeFrom', 'applied', 'after', 'warnings', 'notChanged', 'seen', 'problems'], 'black titles on a dark picture: a version to fix or take back');
     assert.equal(out.madeFrom, 'Historie.pptx v1');
     assert.ok(out.applied[0].summary.startsWith('Set the picture night.png as the background of s1-s3'), out.applied[0].summary);
     assert.ok(out.warnings.some((w) => w.kind === 'contrast' && w.ref === 's1/2'), JSON.stringify(out.warnings));

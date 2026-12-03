@@ -13,6 +13,7 @@ import { randomUUID } from 'node:crypto';
 import {
     contentKeyOf, contextOf, encryptBytes, FILE_TYPE, newFileKey, resealVersions, resourceOfRow, sealFileFields, VERSION_TYPE, type Client, type CryptoContext,
 } from './libraryFileCrypto.mts';
+import { withFormatExtension } from './libraryFileFormats.mts';
 import { libraryFileKey, libraryFileUrl } from './libraryFileKeys.mts';
 import { putObject, removeObjects } from './libraryFileObjects.mts';
 import { mayEditFile, type FileReads } from './libraryFileReads.mts';
@@ -125,6 +126,17 @@ async function insertVersion(job: Job, input: VersionInput, version: number): Pr
     return { id, objectKey };
 }
 
+/**
+ * A new, empty file ("New" → Word, still held out of the list: libraryFileList holdBlank) is named by its first change:
+ * the name the chat gave that version (office_edit saveAs), when it gave one. Its person had no chance to name it yet.
+ */
+function firstName(open: Open, input: VersionInput): { title?: string } {
+    const name = typeof input.meta.name === 'string' ? input.meta.name.trim() : '';
+    if (!String(open.row.copy_of ?? '').startsWith('blank:') || !name) return {};
+    const title = withFormatExtension(name.slice(0, 390), input.format);
+    return title.toLowerCase() === String(open.file.title ?? '').toLowerCase() ? {} : { title };
+}
+
 async function writeVersion(ctx: Ctx, job: Job, input: VersionInput): Promise<WriteOutcome> {
     const { client, open, keys } = job;
     const newest = open.versions[open.versions.length - 1];
@@ -140,7 +152,7 @@ async function writeVersion(ctx: Ctx, job: Job, input: VersionInput): Promise<Wr
     }
     const version = replacing ? latest : latest + 1;
     const stored = await insertVersion(job, input, version);
-    await finishWrite(client, open, { versionId: stored.id, version, format: input.format });
+    await finishWrite(client, open, { versionId: stored.id, version, format: input.format, ...firstName(open, input) });
     return outcome(replacing ? 'replaced' : 'written', open, { version, storage_key: stored.objectKey, format: input.format });
 }
 
@@ -185,8 +197,9 @@ async function patchFromDocument(ctx: Ctx, job: { client: Client; row: Row; user
     const open = await openLocked(ctx, job.client, { row: job.row, userId: job.userId }, null);
     if ('status' in open) return current;
     if (typeof updates.name !== 'string' || !updates.name.trim()) return { ...current, name: String(open.file.title ?? '') };
-    const title = updates.name.trim().slice(0, 400);
     const newest = open.versions[open.versions.length - 1] as Row;
+    // A file keeps its extension: a name typed without it gets the format's (the download is named after the title).
+    const title = withFormatExtension(updates.name.trim().slice(0, 390), String(newest.format));
     await finishWrite(job.client, open, { versionId: String(newest.id), version: Number(newest.version), format: String(newest.format), title });
     return { ...current, name: title };
 }

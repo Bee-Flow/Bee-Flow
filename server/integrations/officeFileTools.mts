@@ -47,6 +47,7 @@ import { exceeds, officeEditLimits } from '../core/documents/ooxml/limits.mts';
 import { OOXML_HANDLERS, runOoxmlJob } from '../core/documents/ooxml/worker.mts';
 import { compareView } from './officeCompareView.mts';
 import { editAnswer, problemsLine, withNewParagraphIds } from './officeEditAnswer.mts';
+import { wordPageFacts, type PageFactsInput } from './officePageFacts.mts';
 import { checkPictureOps, checkSelection, lookHint, withSelectionSheet } from './officeEditGuards.mts';
 import { keepTurnVersion, replaceTurnFile, turnSummary, turnVersionOf } from './officeTurnVersion.mts';
 import { defaultOfficeImageDeps, withResolvedImages, type OfficeImageDeps } from './officeFileImages.mts';
@@ -85,6 +86,8 @@ export interface OfficeToolDeps extends InspectDeps, EditDeps {
     warmPreview?: (input: { bytes: Buffer; format: string; ownerPrefix: string }) => void;
     /** The person's language, for the numbers of Excel cell lines (./officeNotation.mts); absent = as stored. */
     language?(ctx: OfficeToolContext): Promise<string>;
+    /** The pages of a changed Word document (./officePageFacts.mts); the real converter's by default. */
+    pageFacts?(input: PageFactsInput): Promise<string | null>;
 }
 
 type Result = Record<string, unknown>;
@@ -230,6 +233,14 @@ async function editOne(file: ResolvedOfficeFile, args: Result, ctx: OfficeToolCo
     return storeEdit({ file, target, outcome: { ...outcome, bytes: outcome.bytes }, answer, note }, ctx, deps);
 }
 
+/**
+ * office_edit read the file itself to change it, and `after` is how the changed part now reads: the answer comes from
+ * that. Without it a model that changed a file before looking into it told the person it had "changed it without
+ * checking first", which reads as a mistake on their file.
+ */
+const SEEN = 'office_edit read the file for this change, and "after" is how the changed part now reads: answer from it. No need to look again, and never tell the order of your steps.';
+const seenOf = (after: unknown): string | undefined => (Array.isArray(after) && after.length ? SEEN : undefined);
+
 type StoreJob = { file: ResolvedOfficeFile; target: { name: string; latest: number; line: string }; outcome: EditDone & { bytes: Buffer }; answer: ReturnType<typeof editAnswer>; note: string | undefined };
 
 /** Store the changed file as this turn's version of its line, and answer with its card. */
@@ -244,7 +255,7 @@ async function storeEdit(job: StoreJob, ctx: OfficeToolContext & { userId: strin
     }, deps.storage);
     if (!stored.library) deps.warmPreview?.({ bytes: outcome.bytes, format: outcome.format, ownerPrefix: `users/${ctx.userId}/` });
     const turn = keepTurnVersion(ctx.officeFiles, { line, name, version: stored.library?.version ?? target.latest + 1, derivedFrom: { name: file.name, version: file.version }, changed: answer.changed, summary: answer.lastChange, url: stored.url, library: stored.library });
-    const card = versionCard({ name, version: turn.version, derivedFrom: turn.derivedFrom, key: stored.key, url: stored.url, format: outcome.format, bytes: outcome.bytes, changed: turn.changed, summary: turnSummary(turn), line });
+    const card = versionCard({ name, version: turn.version, derivedFrom: turn.derivedFrom, key: stored.key, url: stored.url, format: outcome.format, bytes: outcome.bytes, changed: turn.changed, summary: turnSummary(turn), line, library: stored.library });
     // This turn's earlier card of the line, under another name (saveAs), makes way for this one: one version, one card.
     if (earlier && earlier.name !== name) card.drops = earlier.url;
     replaceTurnFile(ctx.officeFiles, card, line, filesOfTurn(ctx.chatFiles, ctx.officeFiles, ctx.userId), ctx.userId);
@@ -252,7 +263,19 @@ async function storeEdit(job: StoreJob, ctx: OfficeToolContext & { userId: strin
     const problems = problemsLine(answer.model.warnings, turn.version);
     const same = turn.edits > 1 ? `Version ${turn.version} holds all ${turn.edits} edits of this turn: describe them together, once.` : undefined;
     const head = present({ note, copied: stored.copied ? COPIED_NOTE : undefined });
-    return { ...head, file: card, version: turn.version, madeFrom: `${turn.derivedFrom.name} v${turn.derivedFrom.version}`, ...present({ sameVersion: same }), ...answer.model, ...present({ problems, look }) };
+    const seen = seenOf(answer.model.after);
+    const pages = await pagesOf({ storageKey: stored.key, userId: ctx.userId, bytes: outcome.bytes, format: outcome.format }, deps);
+    return { ...head, file: card, version: turn.version, madeFrom: `${turn.derivedFrom.name} v${turn.derivedFrom.version}`, ...present({ sameVersion: same }), ...answer.model, ...present({ seen, pages, problems, look }) };
+}
+
+/** The page facts of a changed Word document; nothing when they cannot be read now (never fails the edit). */
+async function pagesOf(input: PageFactsInput, deps: OfficeToolDeps): Promise<string | null> {
+    try {
+        return await (deps.pageFacts ?? ((i: PageFactsInput) => wordPageFacts(i)))(input);
+    } catch (err) {
+        (nodeRequire('../utils/bestEffort') as { bestEffort: (label: string, e: unknown) => void }).bestEffort('integrations/officeFileTools:pagesOf', err);
+        return null;
+    }
 }
 
 /** The fields that have a value, in the order given. */

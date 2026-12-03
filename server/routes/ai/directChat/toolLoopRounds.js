@@ -364,6 +364,11 @@ async function runStreamedToolRounds(turn, loop, followStreamCallback) {
         if (turn.webpagePlanProposedThisTurn) break;
         await streamFollowUp(turn, loop, toolRound, followStreamCallback);
     }
+    // The rounds are used up while a tool is still asked for: one closing round without tools (closingRound.mts).
+    await require('../../../usecases/ai/directChat/closingRound.mts').answerIfOwed(turn, loop, {
+        rounds: toolRound, maxRounds: MAX_STREAM_TOOL_ROUNDS, stepGuard: () => computeStepMachineGuard(turn).systemAppend,
+        closeRound: () => closeVisibleRound(turn), stream: (options) => streamRound(turn, /** @type {Parameters<typeof streamRound>[1]} */ (options), followStreamCallback),
+    });
 }
 
 /**

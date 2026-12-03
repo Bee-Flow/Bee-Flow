@@ -25,7 +25,10 @@ export const SIGNATURES: Readonly<Record<string, { sig: string; example: string 
         example: '{"op":"clear_direct_formatting","match":{"all":true}}',
     },
     format_paragraph: { sig: `format_paragraph {${TARGET}, ${PARA}, pageBreakBefore?}`, example: '{"op":"format_paragraph","match":{"heading":1},"spaceBefore":18,"keepWithNext":true}' },
-    format_runs: { sig: `format_runs {${TARGET}, ${RUN}, highlight?: yellow|green|none}`, example: '{"op":"format_runs","refs":["p:1A2B0005"],"bold":true,"color":"accent2"}' },
+    format_runs: {
+        sig: `format_runs {${TARGET} (default every body paragraph with find), find? (only this text in them, every match: a label such as "Aan:"; matchCase?, wholeWord?), ${RUN}, highlight?: yellow|green|none}`,
+        example: '{"op":"format_runs","match":{"all":true},"find":"Onderwerp:","bold":true}',
+    },
     set_theme: { sig: 'set_theme {colors?: {accent1..accent6, dk1, lt1, dk2, lt2: #hex}, fonts?: {major?, minor?}}', example: '{"op":"set_theme","fonts":{"major":"Georgia","minor":"Calibri"}}' },
     set_table_style: {
         sig: 'set_table_style {refs:["t2"] | tables:"all", style (e.g. "Table Grid", "Grid Table 1 Light", "Grid Table 4 Accent 1"), headerRow?, bandedRows?, firstColumn?, keepDirect? (default false: direct borders and cell shading go)}',

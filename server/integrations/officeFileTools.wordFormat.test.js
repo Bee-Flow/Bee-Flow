@@ -56,6 +56,7 @@ test('tidy up through office_edit: a compact answer, the changed refs on the car
     assert.deepEqual(out.applied.map((a) => a.op), ['set_style', 'clear_direct_formatting', 'set_table_style', 'insert_picture']);
     assert.ok(out.after.some((l) => l.startsWith('style Normal: Calibri 11')), out.after.join('\n'));
     assert.ok(out.after.some((l) => l.startsWith('direct formatting now: 0%')), out.after.join('\n'));
+    assert.match(out.seen, /read the file for this change/, 'the answer can come from what the edit read: no looking again, no account of the steps');
     assert.ok(out.file.officeOf.changed.includes('t1') && out.file.officeOf.changed.includes('p:1A2B0002'), JSON.stringify(out.file.officeOf.changed));
     assert.match(out.file.officeOf.lastChange, /^set_style; clear_direct_formatting p:1A2B\w+…p:1A2B\w+ \(\d+\); set_table_style t1; insert_picture$/);
     const v2 = kit.bytesOf(out.file);
@@ -73,4 +74,18 @@ test('the Word part of the tool descriptions: signatures of the common operation
     assert.deepEqual(inspect.function.parameters.properties.view.enum, ['overview', 'outline', 'styles', 'metadata']);
     assert.deepEqual(officeToolDefinitions(['docx', 'xlsx'])[0].function.parameters.properties.view.enum, ['overview', 'outline', 'styles', 'cells', 'compare', 'metadata']);
     assert.match(inspect.function.parameters.properties.refs.description, /^Word styles view: paragraphs "p:<id>"/);
+});
+
+test('a changed Word document comes back with its page facts, read from the stored version', async () => {
+    const { kit, turn } = await chat();
+    const asked = [];
+    kit.deps.pageFacts = async (input) => { asked.push([input.format, input.userId, input.bytes.length > 0]); return 'The document is 2 pages now. Page 2 holds only: "Met vriendelijke groet".'; };
+    const out = /** @type {any} */ (await kit.edit(turn, { file: FILE, operations: [{ op: 'set_style', style: 'Normal', size: 12 }] }));
+    assert.equal(out.error, undefined, out.error);
+    assert.match(out.pages, /Page 2 holds only/);
+    assert.deepEqual(asked, [['docx', 'u1', true]]);
+    kit.deps.pageFacts = async () => { throw new Error('converter gone'); };
+    const quiet = /** @type {any} */ (await kit.edit(turn, { file: FILE, operations: [{ op: 'set_style', style: 'Normal', size: 13 }] }));
+    assert.equal(quiet.error, undefined, 'no page facts never fails the edit');
+    assert.equal(quiet.pages, undefined);
 });
