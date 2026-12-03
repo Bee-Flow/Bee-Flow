@@ -6,7 +6,8 @@
  *   - a PHOTO becomes JPEG at quality 90 (mozjpeg), which Chromium passes into the PDF as it is;
  *   - a GRAPHIC (transparency, or few colours: a logo, a drawing) stays lossless: PNG, lossless WebP, or a palette PNG
  *     when it truly has 256 colours or fewer, whichever is smallest;
- *   - the original bytes stay when nothing would be gained (already small enough, upright, without metadata);
+ *   - the original bytes stay when nothing would be gained: upright, without metadata, no wider than needed, and
+ *     either already in the format fitting gives its kind (a picture fitted before) or not larger than the result;
  *   - an SVG is left exactly as it is.
  *
  * Above `maxBytes` a photo steps down in quality (85, 80) and then in width; a graphic steps down in width and only at
@@ -149,6 +150,12 @@ function keepable(meta: Meta, input: Buffer, width: number, own: number, maxByte
     return meta.exif || meta.icc || meta.xmp || meta.iptc ? null : mime;
 }
 
+/** The format fitting gives a picture of this kind: JPEG for a photo, WebP for one with transparency, lossless for a graphic. */
+function settledMime(kind: 'photo' | 'graphic', alpha: boolean, mime: string): string | null {
+    if (kind === 'graphic') return mime === 'image/jpeg' ? null : mime;
+    return alpha ? 'image/webp' : 'image/jpeg';
+}
+
 /** The upright size of a picture from its metadata. */
 const uprightSize = (meta: Meta): { width: number; height: number } => ({
     width: meta.autoOrient?.width ?? meta.width ?? 0,
@@ -163,9 +170,13 @@ async function fitRaster(sharp: Sharp, input: Buffer, target: FitTarget): Promis
     const width = Math.max(1, Math.min(own, Math.round(target.widthPx)));
     const alpha = meta.hasAlpha === true;
     const kind = embedProfileOf({ hasAlpha: alpha, colours: await pictureColours(input), bytes: input.length, width: own, height: ownHeight }) === 'graphic' ? 'graphic' : 'photo';
-    const { fits, out } = await withinBytes(stepsFor(src, kind, width, alpha), target.maxBytes);
     const keptMime = keepable(meta, input, width, own, target.maxBytes);
-    if (keptMime && input.length <= out.bytes.length) return { bytes: input, mime: keptMime, width: own, height: ownHeight, kept: true, kind };
+    const original: FittedPicture | null = keptMime ? { bytes: input, mime: keptMime, width: own, height: ownHeight, kept: true, kind } : null;
+    // Already what fitting makes of it (a picture fitted before, carried in a package or a copied template): it keeps
+    // its bytes, since encoding it again only loses quality or changes nothing.
+    if (original && keptMime === settledMime(kind, alpha, keptMime)) return original;
+    const { fits, out } = await withinBytes(stepsFor(src, kind, width, alpha), target.maxBytes);
+    if (original && input.length <= out.bytes.length) return original;
     if (!fits) return { error: `This picture is still ${sizeText(out.bytes.length)} after it was made smaller; one picture may be ${sizeText(target.maxBytes)}.` };
     const info = uprightSize(await open(sharp, out.bytes).metadata());
     return { ...out, width: info.width || width, height: info.height, kept: false, kind };
