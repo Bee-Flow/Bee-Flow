@@ -35,7 +35,7 @@ export interface GeneratedFile {
     basedOn?: { name?: string };
     check?: PdfCheck;
     /** A changed copy of a file the person gave the chat: its version and what it was made from. */
-    officeOf?: { name?: string; version?: number; derivedFrom?: { name?: string; version?: number }; storageKey?: string; changed?: unknown };
+    officeOf?: { name?: string; version?: number; derivedFrom?: { name?: string; version?: number }; storageKey?: string; changed?: unknown; library?: { documentId?: string } };
     /** The tool that made the card; `show_file` only opened a version beside the chat and draws no card. */
     source?: string;
 }
@@ -181,7 +181,7 @@ export function FileMetaLine({ file, meta }: { file: GeneratedFile; meta: string
                     {t('chat_file_viewer.version', 'Version {version}', { version })}
                 </span>
             )}
-            {version !== null && <FileVersionsBadge name={file.officeOf?.name || file.name} version={version} />}
+            {version !== null && <FileVersionsBadge name={file.officeOf?.name || file.name} version={version} documentId={file.officeOf?.library?.documentId} />}
             {meta && <span className="min-w-0 truncate">{meta}</span>}
         </div>
     );
