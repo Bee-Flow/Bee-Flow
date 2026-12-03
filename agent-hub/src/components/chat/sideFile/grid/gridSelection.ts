@@ -1,12 +1,12 @@
 // Selecting in the panel's read-only grid of a workbook, as pure steps from one selection to the
 // next: a click picks a cell, a drag a range, a column or row header the whole column or row;
 // Shift extends from where the selection started (the anchor), Ctrl / Cmd adds another block (or
-// takes that cell out again); the arrow keys move the active cell, with Shift extending. Each block
-// becomes one item "Sheet1!B2:D9" (role 'cells').
+// takes that cell out again); the keyboard's steps are in gridKeys.ts. Each block becomes one item
+// "Sheet1!B2:D9" (role 'cells'), the whole sheet its sheet ref "Sheet1" (role 'sheet').
 import type { SelectedItem } from '../fileSelection';
 import { MAX_SELECTED } from '../selectionChips';
 import {
-    MAX_COL, MAX_ROW, cellRange, cellRef, parseCellRef, rangeBetween, sameRange, type Cell, type CellRange,
+    MAX_COL, MAX_ROW, cellRange, cellRef, isWholeSheet, parseSheetRef, rangeBetween, sameRange, sheetRef, type Cell, type CellRange,
 } from './cellRefs';
 
 export interface GridSel {
@@ -62,28 +62,12 @@ export function clickRow(sel: GridSel, row: number, mods: Mods): GridSel {
     return wholeLine(sel, { block, at: row, anchorAt: sel.anchor?.row ?? null, cell: { row, col: sel.active?.col ?? 1 } }, mods);
 }
 
-const STEPS: Readonly<Record<string, Cell>> = Object.freeze({
-    ArrowUp: { row: -1, col: 0 }, ArrowDown: { row: 1, col: 0 }, ArrowLeft: { row: 0, col: -1 }, ArrowRight: { row: 0, col: 1 },
-});
-
-/** An arrow key: the active cell moves (within `bounds`); Shift extends from the anchor. Null for another key. */
-export function arrowKey(sel: GridSel, key: string, shift: boolean, bounds: { rows: number; columns: number }): GridSel | null {
-    const step = STEPS[key];
-    if (!step) return null;
-    const from = sel.active ?? { row: 1, col: 1 };
-    const next = sel.active
-        ? { row: Math.min(bounds.rows, Math.max(1, from.row + step.row)), col: Math.min(bounds.columns, Math.max(1, from.col + step.col)) }
-        : from;
-    if (shift && sel.anchor) return dragTo(sel, next);
-    return clickCell(sel, next, { shift: false, add: false });
-}
-
 /** The selection's blocks as items on `sheet`. */
 export function itemsOf(sheet: string, ranges: readonly CellRange[]): SelectedItem[] {
-    return ranges.map((r) => ({ ref: cellRef(sheet, r), slide: 0, role: 'cells' }));
+    return ranges.map((r) => (isWholeSheet(r) ? { ref: sheetRef(sheet), slide: 0, role: 'sheet' } : { ref: cellRef(sheet, r), slide: 0, role: 'cells' }));
 }
 
 /** The blocks of the items that are on `sheet` (the panel's selection back into the grid). */
 export function rangesOf(sheet: string, refs: readonly string[]): CellRange[] {
-    return refs.map(parseCellRef).filter((p): p is NonNullable<typeof p> => !!p && p.sheet === sheet).map((p) => p.range);
+    return refs.map(parseSheetRef).filter((p): p is NonNullable<typeof p> => !!p && p.sheet === sheet).map((p) => p.range);
 }
