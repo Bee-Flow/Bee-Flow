@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # Other endpoints
 
-241 routes, 128 with a request schema. Back to the [endpoint reference](../reference.md).
+243 routes, 130 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -394,6 +394,22 @@ No request schema.
 | `rowsFrom` | integer |  | min 1; max 1048576 |
 | `rowsTo` | integer |  | min 1; max 1048576 |
 | `refs` | string |  | max length 4000 |
+
+### `POST /api/file-previews/drafts`
+
+**Access:** Signed-in user · middleware `uploadGuardMiddleware`
+
+**Body:** object (no other keys)
+
+### `DELETE /api/file-previews/drafts`
+
+**Access:** Signed-in user
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `file` | string | yes | min length 1; max length 1024 |
 
 ### `POST /api/file-previews/restore`
 

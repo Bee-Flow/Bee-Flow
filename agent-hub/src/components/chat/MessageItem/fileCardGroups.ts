@@ -21,18 +21,19 @@ const versionOf = (f: GeneratedFile): number => (typeof f.officeOf?.version === 
 
 /** The cards grouped by file, in the order each file first appears, each showing its newest card; a show_file card is none. */
 export function groupFileCards(files: readonly GeneratedFile[]): FileCardGroup[] {
-    const groups = new Map<string, { file: GeneratedFile; seen: Set<number>; count: number }>();
+    const groups = new Map<string, { file: GeneratedFile; seen: Set<number> }>();
     for (const f of files) {
         if (!f || isShowFileCard(f)) continue;
         const key = identityOf(f);
         const group = groups.get(key);
-        if (!group) { groups.set(key, { file: f, seen: new Set([versionOf(f)]), count: 1 }); continue; }
-        group.count += 1;
+        if (!group) { groups.set(key, { file: f, seen: new Set([versionOf(f)]) }); continue; }
         group.seen.add(versionOf(f));
         // The later card wins, unless it is an older version than the one held (a restored copy keeps its own number).
         if (versionOf(f) >= versionOf(group.file)) group.file = f;
     }
-    return [...groups.values()].map(({ file, seen, count }) => ({ file, versions: Math.max(seen.has(-1) ? count : seen.size, 1) }));
+    // Only version numbers count: a file changed several times in one turn may come as one version sent again with
+    // more changes in it, and a card without a version (or with fields this card does not know) is one file.
+    return [...groups.values()].map(({ file, seen }) => ({ file, versions: Math.max([...seen].filter((v) => v >= 0).length, 1) }));
 }
 
 /** The newest version of a card's file in the whole conversation, or null when the card carries no version. */

@@ -142,7 +142,7 @@ test('the definitions offer oneDrivePath only while the OneDrive app is on', () 
 test('in a chat the file is also kept in Documents, so its card has Open; without a session, or when that fails, it is a download only', async () => {
     reset(); keptCalls.length = 0;
     const word = await executeOfficeFileTool('create_word_document', { title: 'Offerte', markdown: 'Tekst.' }, { userId: 'u1', session: { isAuthenticated: true } });
-    assert.match(word.message, /document_read and document_edit on that documentId, not a new file/, 'a Word document is changed in its copy');
+    assert.match(word.message, /It is a file of this chat: change it with office_edit on its name/, 'a built Word file is changed in place like an upload');
     keptCalls.length = 0;
     const res = await executeOfficeFileTool('create_spreadsheet', SHEET, { userId: 'u1', session: { isAuthenticated: true } });
     assert.strictEqual(res.success, true);
@@ -150,9 +150,8 @@ test('in a chat the file is also kept in Documents, so its card has Open; withou
     assert.deepStrictEqual([res.file.documentId, res.file.documentUrl, !!res.file.url], ['doc-spreadsheet', '/app/studio/documents/doc-spreadsheet', true]);
     assert.deepStrictEqual([keptCalls[0].kind, keptCalls[0].userId, keptCalls[0].filename, Buffer.isBuffer(keptCalls[0].buffer)], ['spreadsheet', 'u1', 'Klanten.xlsx', true]);
     assert.match(res.message, /write no link there/);
-    // A workbook is rebuilt for a structural or formatting change: the editor copy cannot hold the formatting.
-    assert.match(res.message, /Its copy in Documents \(documentId doc-spreadsheet\) is for reading and for small value changes/);
-    assert.match(res.message, /build the WHOLE workbook again with create_spreadsheet under the SAME title/);
+    // A built workbook is changed with office_edit, which keeps the formatting the editor copy cannot hold.
+    assert.match(res.message, /change it with office_edit on its name \(formatting, a new tab, a column: a new version of the same workbook\)\. Its copy in Documents \(documentId doc-spreadsheet\) is for reading\./);
     assert.doesNotMatch(res.message, /rebuild only when/i);
 
     keptCalls.length = 0;

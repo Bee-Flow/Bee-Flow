@@ -32,10 +32,10 @@ test('the documents the conversation made are listed in the volatile block, with
     noteMadeDocuments(turn);
     const text = turn.volatileMessage.content;
     assert.match(text, /^Now: today\n\nDocuments this conversation made/);
-    // A workbook the chat built is rebuilt for a structural change (its file has formatting the editor copy cannot hold).
-    assert.match(text, new RegExp(`"Urenregistratie" \\(spreadsheet, documentId ${SHEET}\\): .*build the WHOLE workbook again with create_spreadsheet under the SAME title`));
+    // A file the chat built is a file of the chat: changed with office_edit, keeping the formatting the editor copy cannot hold.
+    assert.match(text, new RegExp(`"Urenregistratie" \\(spreadsheet, documentId ${SHEET}\\): its file is a file of this chat: change it with office_edit`));
     assert.doesNotMatch(text, /createTab: true/);
-    assert.match(text, new RegExp(`"Projectplan" \\(page, documentId ${PAGE}\\): .*document_edit .*<span style="color`));
+    assert.match(text, new RegExp(`"Projectplan" \\(page, documentId ${PAGE}\\): its file is a file of this chat`));
     assert.match(text, /do what its line says, on its documentId, instead of searching for it or building a file under another name/);
 });
 

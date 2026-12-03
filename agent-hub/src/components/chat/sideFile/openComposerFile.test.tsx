@@ -9,10 +9,15 @@ import type { PdfDocHandle } from '@/components/shared/pdf/pdfTypes';
 import LocalFilePanel from './LocalFilePanel';
 import { blobOfDataUrl } from './openComposerFile';
 import { OPEN_FILE_SIDE_EVENT, type OpenFileDetail } from './sideFileEvents';
+import { withQueryClient } from '@/test/queryWrapper';
+import { fileSelectionPayload } from '@/AgentHub/sideFileTurn';
+import type { GridWindow } from '@/api/queries/filePreviews';
+import { gridCell } from './grid/SheetGrid.testkit';
 
 /**
  * A file opens in the panel from its chip: in the composer before it is sent (its own bytes; a PDF is drawn from them,
- * an Office file waits for the sent copy), and on the sent message (by name, the stored copy).
+ * an Office file is kept as a draft and drawn through the preview; what is selected goes with the message that carries
+ * the file), and on the sent message (by name, the stored copy).
  */
 const PDF_URL = `data:application/pdf;base64,${btoa('%PDF-1.4 test')}`;
 const DOCX_URL = `data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,${btoa('PK docx')}`;
@@ -57,19 +62,67 @@ describe('the panel with a file that is not sent yet', () => {
         destroy: () => {},
     }));
 
-    it('draws a PDF from its bytes, says an Office file shows once sent, and offers no selecting or versions', async () => {
+    it('draws a PDF from its bytes, says an Office file shows once sent when it cannot be kept, and offers no versions', async () => {
         const { result } = renderHook(() => useSideFileState(() => {}));
         const pdf = blobOfDataUrl(PDF_URL) as Blob;
         act(() => result.current.open({ name: 'Offerte.pdf', local: pdf }));
-        const { unmount } = render(<LocalFilePanel state={result.current} blob={pdf} openPdf={engine} />);
+        const { unmount } = render(withQueryClient(<LocalFilePanel state={result.current} blob={pdf} openPdf={engine} />));
         await waitFor(() => expect(engine).toHaveBeenCalled());
         expect(screen.getByRole('heading', { name: 'Offerte.pdf' })).toBeInTheDocument();
         expect(screen.queryByTestId('file-panel-version')).toBeNull();
-        expect(screen.queryByTestId('file-panel-hint')).toBeNull();
         unmount();
-        act(() => result.current.open({ name: 'Brief.docx', local: new Blob(['PK']) }));
-        render(<LocalFilePanel state={result.current} blob={new Blob(['PK'])} />);
-        expect(screen.getByText('This file shows here once your message is sent.')).toBeInTheDocument();
+        // An Office file that cannot be kept for a look (no storage, refused): it shows once sent.
+        const docx = new Blob(['PK']);
+        act(() => result.current.open({ name: 'Brief.docx', local: docx }));
+        const refused = { create: vi.fn(async () => { throw new Error('refused'); }), remove: vi.fn(async () => undefined) };
+        render(withQueryClient(<LocalFilePanel state={result.current} blob={docx} draftApi={refused} />));
+        expect(await screen.findByText('This file shows here once your message is sent.')).toBeInTheDocument();
+        expect(refused.create).toHaveBeenCalledWith(docx, 'Brief.docx');
+    });
+
+    it('keeps an Office file as a draft while the panel shows it, draws it through the preview, and removes it after', async () => {
+        const { result } = renderHook(() => useSideFileState(() => {}));
+        const docx = new Blob(['PK']);
+        act(() => result.current.open({ name: 'Brief.docx', local: docx }));
+        const drafts = { create: vi.fn(async () => 'users/ann/drafts/1-a.docx'), remove: vi.fn(async () => undefined) };
+        const fetched: string[] = [];
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+            fetched.push(String(url));
+            return new Response(JSON.stringify({ code: 'renderer_unavailable' }), { status: 503, headers: { 'content-type': 'application/json' } });
+        });
+        try {
+            const { unmount } = render(withQueryClient(<LocalFilePanel state={result.current} blob={docx} draftApi={drafts} />));
+            expect(await screen.findByText('No preview for this file here. You can still ask the AI to change it.')).toBeInTheDocument();
+            expect(fetched.some((u) => u.includes('file=users%2Fann%2Fdrafts%2F1-a.docx') && u.includes('part=pdf'))).toBe(true);
+            unmount();
+            expect(drafts.remove).toHaveBeenCalledWith('users/ann/drafts/1-a.docx');
+        } finally {
+            fetchSpy.mockRestore();
+        }
+    });
+
+    it('attach → select → send in one message: a cell selected in the draft goes with the message as version 1', async () => {
+        const user = userEvent.setup();
+        const { result } = renderHook(() => useSideFileState(() => {}));
+        const xlsx = new Blob(['PK']);
+        act(() => result.current.open({ name: 'Book.xlsx', local: xlsx }));
+        const drafts = { create: vi.fn(async () => 'users/ann/drafts/2-b.xlsx'), remove: vi.fn(async () => undefined) };
+        const grid: GridWindow = {
+            sheets: [{ name: 'Data' }], sheet: 'Data', size: { rows: 2, columns: 2 }, frozen: { rows: 0, columns: 0 },
+            columns: [], merges: [], styles: [{}], from: 1, to: 100,
+            rows: [{ row: 1, cells: [{ column: 1, text: 'Item' }] }, { row: 2, cells: [{ column: 1, text: 'Pens' }] }],
+        };
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(grid), { status: 200, headers: { 'content-type': 'application/json' } }));
+        try {
+            const view = render(withQueryClient(<LocalFilePanel state={result.current} blob={xlsx} draftApi={drafts} />));
+            await waitFor(() => expect(gridCell(2, 1)).not.toBeNull());
+            await user.click(gridCell(2, 1));
+            expect(result.current.selection).toMatchObject({ name: 'Book.xlsx', version: 1 });
+            expect(fileSelectionPayload(result.current)).toEqual({ fileSelection: { name: 'Book.xlsx', version: 1, items: ['Data!A2'] } });
+            view.unmount();
+        } finally {
+            fetchSpy.mockRestore();
+        }
     });
 
     it('turns into the sent copy (its latest version) once the message goes', () => {

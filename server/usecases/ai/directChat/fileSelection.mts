@@ -7,7 +7,8 @@
  *   - { page, quote }: text selected on a page of a Word file or a PDF;
  *   - { page, area: [x, y, w, h] }: a rectangle dragged on a PDF page, fractions of the page.
  * The server
- *   - finds the file by name among the conversation's own files and takes its LATEST version
+ *   - finds the file by name among the conversation's own files, this message's own attachments included
+ *     (a file selected in the panel before it was sent), and takes its LATEST version
  *     (a selection made on an older version is resolved against the newest, which an edit writes);
  *   - builds the compact selection block from that version's bytes with the format's own worker job
  *     ('pptx.selection' shapes, 'xlsx.selection' cells, 'docx.selection' paragraphs; Word quotes are
@@ -22,7 +23,7 @@
  * Dependencies are injected; the defaults read storage and run the worker jobs.
  */
 import { createRequire } from 'node:module';
-import type { ChatFile } from '../../../core/documents/chatFiles.mts';
+import { collectChatFiles, type ChatFile } from '../../../core/documents/chatFiles.mts';
 import { latestVersionOf, officeFilesOf, resolveOfficeFile, type ResolvedOfficeFile } from '../../../core/documents/officeFileRef.mts';
 import { readOwnFile, type OfficeStorage } from '../../../core/documents/officeFileVersions.mts';
 import { officeEditLimits } from '../../../core/documents/ooxml/limits.mts';
@@ -54,6 +55,8 @@ export interface StoredFileSelection {
     roles: Record<string, string>;
     /** Per quote ref the first words of what was selected (as the Privacy Shield let them through), so its chip reads the same after a reload. */
     labels?: Record<string, string>;
+    /** Per selected header cell the column under it ("Q3!F1" → "Q3!F1:F41"): the edit guard counts it as selected. */
+    columns?: Record<string, string>;
     stub: string;
 }
 
@@ -102,9 +105,18 @@ async function describeFor(kind: Kind, input: FileSelectionInput, read: () => Pr
     return deps.describeQuotes(await read(), { quotes, refs, ...(pageCount ? { pageCount } : {}) }, file);
 }
 
+/** Where the selected file is looked for: the conversation's earlier files, and this message's attachments as the turn kept them. */
+export interface SelectionCtx {
+    chatFiles: readonly ChatFile[] | null | undefined;
+    userId: string;
+    /** The sidecars this turn kept of its own attachments (a file selected in the panel before the message was sent). */
+    uploads?: readonly unknown[] | null;
+}
+
 /** The conversation's file the selection names, and how it is read; null when it has none. */
-function selectedFile(input: FileSelectionInput, ctx: { chatFiles: readonly ChatFile[] | null | undefined; userId: string }) {
-    const files = officeFilesOf([...(ctx.chatFiles ?? [])], ctx.userId);
+function selectedFile(input: FileSelectionInput, ctx: SelectionCtx) {
+    const current = ctx.uploads?.length ? collectChatFiles([{ attachments: [...ctx.uploads] }], ctx.userId, { trusted: true }) : [];
+    const files = officeFilesOf([...(ctx.chatFiles ?? []), ...current], ctx.userId);
     const file = fileOf(input, files);
     if (!file || (file.kind !== 'office' && file.kind !== 'pdf')) return null;
     const kind = KIND_OF[file.format || previewFormatOf(file.name) || ''];
@@ -131,11 +143,24 @@ function quotesByRef(kind: Kind, items: readonly FileSelectionItem[]): Array<[st
     return quotesOf(items).map((q, i): [string, string] => [`page:${q.page}/quote:${i + 1}`, q.quote]);
 }
 
+/**
+ * The quote whose first words a stored ref's chip shows: a quote that sits in no paragraph by its own ref, and a Word
+ * paragraph by the selected text it was found from (its chip named those words when it was sent).
+ */
+function labelledQuotes(kind: Kind, input: FileSelectionInput, described: DescribedSelection): Array<[string, string]> {
+    const loose = quotesByRef(kind, input.items).filter(([ref]) => described.roles[ref] === 'quote' && described.known.includes(ref));
+    const quotes = kind === 'words' ? quotesOf(input.items) : [];
+    const found = Object.entries(described.quoteOf ?? {}).flatMap(([ref, i]): Array<[string, string]> => {
+        const quote = quotes[i]?.quote;
+        return quote && described.roles[ref] === 'paragraph' && described.known.includes(ref) ? [[ref, quote]] : [];
+    });
+    return [...loose, ...found];
+}
+
 /** What a chip needs of a quote to read the same after a reload: its first words, scanned like the text the model gets. */
 async function quoteLabels(kind: Kind, input: FileSelectionInput, described: DescribedSelection, scan: FileSelectionDeps['scan'], name: string): Promise<Record<string, string> | null> {
     const labels: Record<string, string> = {};
-    for (const [ref, quote] of quotesByRef(kind, input.items)) {
-        if (described.roles[ref] !== 'quote' || !described.known.includes(ref)) continue;
+    for (const [ref, quote] of labelledQuotes(kind, input, described)) {
         const scanned = await scan(quoteGlance(quote), name);
         if (!('blocked' in scanned) && scanned.text) labels[ref] = scanned.text;
     }
@@ -145,7 +170,7 @@ async function quoteLabels(kind: Kind, input: FileSelectionInput, described: Des
 /** The block for the volatile prompt and the stored stub, or null when there is nothing to say. */
 export async function resolveFileSelection(
     input: FileSelectionInput | null | undefined,
-    ctx: { chatFiles: readonly ChatFile[] | null | undefined; userId: string },
+    ctx: SelectionCtx,
     deps: FileSelectionDeps,
 ): Promise<{ block: string; stored: StoredFileSelection } | null> {
     if (!input || !Array.isArray(input.items) || input.items.length === 0) return null;
@@ -157,6 +182,7 @@ export async function resolveFileSelection(
     const labels = await quoteLabels(kind, input, described, deps.scan, file.name);
     const stored: StoredFileSelection = {
         name: file.name, version: latest, items: described.known, roles: described.roles, ...(labels ? { labels } : {}),
+        ...(described.columns ? { columns: described.columns } : {}),
         stub: selectionStub(file.name, latest, described.known, described.roles),
     };
     return { block: await blockOf(described, input, latest, file.name, deps.scan), stored };

@@ -86,19 +86,48 @@ function madeImagesLine(images: readonly MadeImage[]): string {
     return `\nImages made in this conversation (newest last; pass the ref as "image" to ${OFFICE_EDIT_TOOL_NAME}, or to crop_image): ${list}.`;
 }
 
+/** Pictures listed in the files block, at most (attached ones). */
+export const ATTACHED_PICTURES_LISTED = 5;
+
+interface AttachmentLike { name?: unknown; type?: unknown }
+
+/** The pictures the person attached, this message's and earlier ones, newest last, each name once. */
+function attachedPictures(files: readonly ChatFile[], attached: unknown): string[] {
+    const now = (Array.isArray(attached) ? attached as AttachmentLike[] : [])
+        .filter((a) => a && typeof a.name === 'string' && a.name && typeof a.type === 'string' && a.type.startsWith('image/'))
+        .map((a) => a.name as string);
+    const earlier = files.filter((f) => f.kind === 'image' && f.state === 'readable').map((f) => f.name);
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const name of [...now].reverse().map((n) => `${n} (this message)`).concat([...earlier].reverse())) {
+        const key = name.toLowerCase().split(' (this message)')[0] as string;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(name);
+    }
+    return out.slice(0, ATTACHED_PICTURES_LISTED).reverse();
+}
+
+function attachedPicturesLine(files: readonly ChatFile[], attached: unknown): string {
+    const list = attachedPictures(files, attached);
+    return list.length ? `\nPictures the person attached (newest last; pass the name as "image" to ${OFFICE_EDIT_TOOL_NAME}: set_background, add_picture): ${list.join(', ')}.` : '';
+}
+
 /**
  * The block that lists the earlier files and says how to read them, or ''
- * when there are none.
+ * when there are none; the pictures the person attached (this message's too) are listed with it.
  */
-export function filesManifest(files: ChatFile[], { vision = false, images = [] }: { vision?: boolean; images?: readonly MadeImage[] } = {}): string {
+export function filesManifest(files: ChatFile[], { vision = false, images = [], attached = [] }: { vision?: boolean; images?: readonly MadeImage[]; attached?: unknown } = {}): string {
     const latest = latestFiles(files);
-    if (latest.length === 0) return '';
+    const pictures = attachedPicturesLine(files, attached);
+    if (latest.length === 0) return pictures ? `\n${pictures}` : '';
     const lines = latest.map(f => manifestLine(f, vision));
     const howTo = [`Their content is not repeated in the messages. When a question needs one, call ${READ_FILE_TOOL_NAME} with its name: \`pages\` for a page range such as "3-5", \`query\` for the pages about a subject, or neither for the start.`];
     if (vision && latest.some(f => f.kind === 'image' && f.state === 'readable')) howTo.push(`Call ${VIEW_IMAGE_TOOL_NAME} to look at an image again.`);
     howTo.push('Never ask the person to upload these files again; say so plainly when one is unavailable.');
-    howTo.push('Answer what a file now holds or whether it matches only from these lines, a tool result or a fresh look; when they do not cover it, look, or say you did not check.');
-    return `\n\n${MANIFEST_TITLE} (attached in earlier turns):\n${lines.join('\n')}\n${howTo.join(' ')}${madeImagesLine(images)}`;
+    howTo.push('Answer what a file now holds or whether it matches only from these lines, a tool result or a fresh look (look when they do not cover it); never ask the person to check.');
+    howTo.push('Never write a link to a file: its card is the file.');
+    return `\n\n${MANIFEST_TITLE} (attached in earlier turns):\n${lines.join('\n')}\n${howTo.join(' ')}${madeImagesLine(images)}${pictures}`;
 }
 
 /** The line that stands where a file was attached in an earlier turn. */

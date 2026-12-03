@@ -16,6 +16,7 @@
  */
 
 import { MEASURE_SCRIPT, MAX_ITEMS } from './layoutMeasure.mts';
+import { MIN_TEXT_PT } from './layoutLabels.mts';
 
 export { MEASURE_SCRIPT };
 
@@ -28,6 +29,13 @@ export interface RowItem extends LayoutItem { top: number; bottom: number; avoid
 export interface OverlapItem { a: string; b: string; kind: 'overlap' | 'touch'; by: number; top: number }
 /** A top-level block of the page and the characters of text in it. */
 export interface BlockItem extends LayoutItem { chars: number }
+
+/** Text that prints below 8 pt, with its size in points. */
+export interface SmallItem { text: string; pt: number }
+/** A label and the value on its line, `mm` to the right of it. */
+export interface LabelItem { label: string; value: string; mm: number }
+/** The header that repeats at the top of every page (page 2 on when `firstPageOnly`), with its text. */
+export interface PageHeaderFacts { repeats: boolean; firstPageOnly: boolean; text: string }
 
 export interface RawLayout {
     /** The content box of a page, in CSS pixels. */
@@ -45,8 +53,14 @@ export interface RawLayout {
     breaks: number[];
     overlaps: OverlapItem[];
     blocks: BlockItem[];
-    /** Characters of the footer lifted into the page footer (it is on every page of the PDF). */
+    /** Characters of the footer and header lifted into the page footer and header (they are on every page of the PDF). */
     footerChars: number;
+    /** Text below 8 pt, the smallest first. */
+    small?: SmallItem[];
+    /** Labels that sit far from their values. */
+    labels?: LabelItem[];
+    /** The header lifted into the page header, or null when the document has none. */
+    header?: PageHeaderFacts | null;
 }
 
 export interface PdfFacts {
@@ -80,6 +94,12 @@ const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v)
 const text = (v: unknown): string => (typeof v === 'string' ? v.slice(0, 120) : '');
 const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.slice(0, MAX_ITEMS).filter((x) => x && typeof x === 'object') as Record<string, unknown>[] : []);
 
+function headerOf(value: unknown): PageHeaderFacts | null {
+    if (!value || typeof value !== 'object') return null;
+    const h = value as Record<string, unknown>;
+    return { repeats: true, firstPageOnly: h.firstPageOnly === true, text: typeof h.text === 'string' ? h.text.slice(0, 300) : '' };
+}
+
 /** What the page answered, checked field by field (it is data from a page that rendered model-written HTML). */
 export function rawLayoutOf(value: unknown): RawLayout | null {
     if (!value || typeof value !== 'object') return null;
@@ -96,6 +116,9 @@ export function rawLayoutOf(value: unknown): RawLayout | null {
         overlaps: list(v.overlaps).map((o) => ({ a: text(o.a), b: text(o.b), kind: o.kind === 'touch' ? 'touch' : 'overlap', by: num(o.by), top: num(o.top) } as OverlapItem)),
         blocks: list(v.blocks).map((o) => ({ what: text(o.what), chars: num(o.chars) })),
         footerChars: num(v.footerChars),
+        small: list(v.small).map((o) => ({ text: text(o.text), pt: num(o.pt) })),
+        labels: list(v.labels).map((o) => ({ label: text(o.label), value: text(o.value), mm: num(o.mm) })),
+        header: headerOf(v.header),
     };
 }
 
@@ -146,8 +169,20 @@ function overlapWarnings(raw: RawLayout): string[] {
     const seen = new Set<string>();
     const distinct = sorted.filter((o) => { const key = `${o.a}|${o.kind}`; if (seen.has(key)) return false; seen.add(key); return true; });
     return distinct.slice(0, MAX_OVERLAPS).map((o) => (o.kind === 'overlap'
-        ? `'${o.a}' overlaps '${o.b}' by ${px(o.by)}. Separate them: add a gap, stop one from being squeezed (flex-shrink: 0; a table in a flex row needs width: auto), or put them on separate lines.`
+        ? `'${o.a}' overlaps '${o.b}' by ${px(o.by)}. Add a gap between them or put them on separate lines (a table in a flex row needs width: auto).`
         : `'${o.a}' touches '${o.b}' with no space between. Add a gap or padding between them (a table in a flex row needs width: auto).`));
+}
+
+const MAX_READABILITY = 2;
+
+/** Text too small to read in print and labels far from their values; the worst two of each. */
+function readabilityWarnings(raw: RawLayout): string[] {
+    const small = (raw.small ?? []).filter((o) => o.pt > 0 && o.pt < MIN_TEXT_PT).sort((a, b) => a.pt - b.pt);
+    const labels = [...(raw.labels ?? [])].sort((a, b) => b.mm - a.mm);
+    return [
+        ...small.slice(0, MAX_READABILITY).map((o) => `'${o.text}' is ${o.pt} pt: too small to read in print. Set it to at least ${MIN_TEXT_PT} pt (font-size: ${MIN_TEXT_PT}pt or more).`),
+        ...labels.slice(0, MAX_READABILITY).map((o) => `'${o.label}' sits ${o.mm} mm from its value '${o.value}'. Put label and value next to each other: class="doc-meta" on a <dl> or on a two-column table.`),
+    ];
 }
 
 function boxWarnings(raw: RawLayout): string[] {
@@ -157,7 +192,7 @@ function boxWarnings(raw: RawLayout): string[] {
     }
     for (const o of raw.outside.slice(0, 2)) out.push(`Starts ${px(o.by)} left of the page: ${o.what}. Remove the negative margin or offset.`);
     for (const c of raw.clipped.slice(0, 2)) out.push(`Cut off: ${c.what} hides part of its content (overflow hidden). Give it room or remove the fixed height.`);
-    return [...out, ...overlapWarnings(raw), ...pictureWarnings(raw)];
+    return [...out, ...overlapWarnings(raw), ...pictureWarnings(raw), ...readabilityWarnings(raw)];
 }
 
 function rowWarnings(raw: RawLayout): string[] {

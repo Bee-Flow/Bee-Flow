@@ -31,9 +31,12 @@ import { isOwnKey, latestFiles, type ChatFile } from '../core/documents/chatFile
 import { cardCheck, checkFacts, modelCheck, withoutRepeatedLines, type FactsCheckResult } from '../core/documents/factsCheck.mts';
 import { latestVersionOf, officeFilesOf } from '../core/documents/officeFileRef.mts';
 import { recogniseBasedOn } from './documentSourceGuess.mts';
-import { checkLine, factsLine, headingLines, pageHeadings } from './pdfPageFacts.mts';
+import { checkLine, factsLine, pageHeadings, pageLines } from './pdfPageFacts.mts';
+import { designHeaderPresence, headerFactsOf, readSourcePages } from './pdfHeaderFacts.mts';
+import type { PdfPage } from '../core/documents/pdfPage.mts';
+import { deliveryName, languageOfText } from './pdfDeliveryName.mts';
 import { filesOfTurn, readOwnFile, rememberVersion, sha256, type OfficeStorage, type OfficeTurnFiles } from '../core/documents/officeFileVersions.mts';
-import { layoutWarnings, probeLayout, rawLayoutOf, type PdfFacts, type ProbePage } from '../core/documents/render/layoutLint.mts';
+import { layoutWarnings, probeLayout, rawLayoutOf, type PdfFacts, type ProbePage, type RawLayout } from '../core/documents/render/layoutLint.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -71,8 +74,14 @@ export interface PdfDeliveryStorage {
 export interface PdfDeliveryDeps {
     render(doc: PdfDocument, orgId: string | null, inspectPage: (page: ProbePage) => Promise<unknown>): Promise<{ buffer: Buffer; inspected?: unknown }>;
     pdfFacts(pdf: Buffer): Promise<PdfFacts | null>;
-    /** Per page the headings on it, from the PDF's own text. */
-    headings(pdf: Buffer): Promise<string[][]>;
+    /** The PDF's own pages: their lines with sizes (headings, the text the facts are checked on). */
+    pages(pdf: Buffer): Promise<PdfPage[]>;
+    /** The lines per page of a source PDF (its repeated header), or null for another kind of file. */
+    sourcePages(basedOn: BasedOn, userId: string): Promise<string[][] | null>;
+    /** The person's language ("nl", "en"): their account's, else the language of the document's text. */
+    language(userId: string, text: string): Promise<string>;
+    /** Per page whether the made PDF shows its own repeating header (true/false), null where it cannot say; null when unknown. */
+    headerPresence?(doc: PdfDocument, pageTexts: string[][], layout: RawLayout | null): Array<boolean | null> | null;
     /** The chat file a document's text was made from, when the call did not say (null: none is clear). */
     recognise(docText: string, ctx: PdfDeliveryCtx): Promise<BasedOn | null>;
     /** Store a document's settings (its recognised `basedOn`). */
@@ -111,11 +120,17 @@ function takeRender(ctx: PdfDeliveryCtx, documentId: string, max: number): { lef
     return { left: max > 0 ? max - used - 1 : Infinity };
 }
 
-async function checkAgainst(basedOn: BasedOn | null, doc: PdfDocument, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps): Promise<FactsCheckResult | 'unreadable' | null> {
+/** The made PDF's own text, page after page; the document's text when the PDF gave none. */
+function madeText(pageTexts: readonly string[][], doc: PdfDocument, deps: PdfDeliveryDeps): string {
+    const text = pageTexts.map((lines) => lines.join('\n')).join('\n\n');
+    return text.trim() ? text : deps.documentText(doc);
+}
+
+async function checkAgainst(basedOn: BasedOn | null, rebuilt: string, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps): Promise<FactsCheckResult | 'unreadable' | null> {
     if (!basedOn) return null;
     const source = await deps.sourceText(basedOn, ctx.userId).catch(() => null);
     if (source === null) return 'unreadable';
-    return checkFacts(source, deps.documentText(doc), { maxChars: deps.limits().maxFactChars });
+    return checkFacts(source, rebuilt, { maxChars: deps.limits().maxFactChars });
 }
 
 /** What the model is told to do next; `canLook` is false when this turn offers no page pictures. */
@@ -129,7 +144,7 @@ function nextStep(name: string, made: Pick<Made, 'pages' | 'check' | 'warnings'>
     const look = canLook
         ? ' Look at it once (view_file_pages on this file), fix overflow, picture size or a nearly empty last page with document_edit, and download again if needed.'
         : ' Say nothing about checking its look.';
-    return `${shown}${fix}${fix ? '' : look} After that, say in a few lines what improved and what was kept; say where things are only from "headings".`;
+    return `${shown}${fix}${fix ? '' : look} After that, say in a few lines what improved and what was kept; say where things are only from "pages".`;
 }
 
 /** What the render came to: the PDF, its pages, the layout warnings and the check against the original. */
@@ -140,7 +155,10 @@ interface Made {
     basedOn: BasedOn | null;
     check: FactsCheckResult | null;
     unreadable: boolean;
-    headings: string[][];
+    /** Per page: header yes/no, its headings or the words it starts with. */
+    pageFacts: string[];
+    /** The source repeats its header on every page and this PDF does not, or null. */
+    headerFact: string | null;
 }
 
 async function renderAndCheck(doc: PdfDocument, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps): Promise<Made | { error: string }> {
@@ -151,12 +169,17 @@ async function renderAndCheck(doc: PdfDocument, ctx: PdfDeliveryCtx, deps: PdfDe
         return { error: err instanceof Error ? err.message : 'The PDF could not be made.' };
     }
     const pdf = await deps.pdfFacts(rendered.buffer).catch(() => null);
-    const headings = await deps.headings(rendered.buffer).catch(() => []);
+    const read = await deps.pages(rendered.buffer).catch(() => [] as PdfPage[]);
+    const pageTexts = read.map((page) => page.lines.map((line) => line.text));
     const basedOn = basedOnOf(doc.settings);
-    const checked = await checkAgainst(basedOn, doc, ctx, deps);
+    const checked = await checkAgainst(basedOn, madeText(pageTexts, doc, deps), ctx, deps);
+    const source = basedOn ? await deps.sourcePages(basedOn, ctx.userId).catch(() => null) : null;
+    const layout = rawLayoutOf(rendered.inspected);
+    const { header, fact } = headerFactsOf(source, deps.headerPresence ? (texts) => deps.headerPresence?.(doc, texts, layout) ?? null : null, pageTexts);
     return {
-        buffer: rendered.buffer, pages: pdf?.pages ?? 0, warnings: layoutWarnings(rawLayoutOf(rendered.inspected), pdf),
-        basedOn, check: checked === 'unreadable' ? null : checked, unreadable: checked === 'unreadable', headings,
+        buffer: rendered.buffer, pages: pdf?.pages ?? 0, warnings: layoutWarnings(layout, pdf),
+        basedOn, check: checked === 'unreadable' ? null : checked, unreadable: checked === 'unreadable',
+        pageFacts: pageLines(pageTexts, pageHeadings(read), header), headerFact: fact,
     };
 }
 
@@ -187,12 +210,11 @@ function cardOf(made: Made, doc: PdfDocument, stored: Stored): Result {
     };
 }
 
-const factsOf = (made: Made): string => factsLine(lineOf(made), made.headings);
+const factsOf = (made: Made): string => factsLine(lineOf(made), made.pageFacts, made.headerFact);
 
-/** The check and the headings per page as the model reads them. */
+/** The check and the facts per page as the model reads them. */
 function modelFactsOf(made: Made): Result {
-    const pages = headingLines(made.headings);
-    const headings = pages.length ? { headings: pages } : {};
+    const headings = { ...(made.headerFact ? { header: made.headerFact } : {}), ...(made.pageFacts.length ? { pages: made.pageFacts } : {}) };
     if (!made.basedOn) return headings;
     if (made.check) return { check: { ...modelCheck(made.check, made.basedOn.name), summary: lineOf(made) }, ...headings };
     return made.unreadable ? { check: { ok: false, summary: lineOf(made) }, ...headings } : headings;
@@ -270,6 +292,17 @@ async function startOf(given: PdfDocument, ctx: PdfDeliveryCtx, deps: PdfDeliver
     return { doc, recognised: recognised !== null, builtVersion, before: builtVersion ? deliveredBefore(ctx, doc.id, builtVersion) : null };
 }
 
+/**
+ * The PDF's name: for a document made from a file, that file's name with a short suffix in the person's language
+ * ("Offerte-groepenkast (nieuwe opmaak).pdf"), the same at every delivery so they are versions 1, 2, 3 of one file;
+ * otherwise the name asked for, else the document's.
+ */
+async function nameOf(doc: PdfDocument, basedOn: BasedOn | null, args: { fileName?: unknown }, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps): Promise<string> {
+    if (!basedOn) return deps.fileName(args.fileName || doc.name, 'document');
+    const language = await deps.language(ctx.userId, deps.documentText(doc)).catch(() => 'en');
+    return deps.fileName(deliveryName(basedOn.name, language), 'document');
+}
+
 /** Hand a designed document (or a page) over as a PDF card. Never throws. */
 export async function deliverDocumentPdf(given: PdfDocument, args: { fileName?: unknown }, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps = defaultPdfDeliveryDeps()): Promise<Result> {
     if (given.docType === 'spreadsheet') return { error: 'A spreadsheet downloads as xlsx or csv, not as a PDF.' };
@@ -281,7 +314,7 @@ export async function deliverDocumentPdf(given: PdfDocument, args: { fileName?: 
     const made = await renderAndCheck(doc, ctx, deps);
     if ('error' in made) return made;
 
-    const name = deps.fileName(args.fileName || doc.name, 'document');
+    const name = await nameOf(doc, made.basedOn, args, ctx, deps);
     const storageKey = deps.storage.buildKey(ctx.userId, 'documents', `${deps.stamp()}_${name}`);
     await deps.storage.uploadFile(storageKey, made.buffer, PDF_MIME);
     const version = versionFor(ctx, name);
@@ -345,7 +378,13 @@ export function defaultPdfDeliveryDeps(): PdfDeliveryDeps {
         recognise: (docText, ctx) => recogniseBasedOn(docText, ctx, { readText: (file, userId) => readSourceText({ name: file.name, storageKey: file.storageKey }, userId) }),
         saveSettings: (doc, settings, userId) => (nodeRequire('../stores/documentStore.js') as { updateDocument(id: string, actor: string, u: Record<string, unknown>): Promise<unknown> })
             .updateDocument(doc.id, userId, { settings, source: 'ai' }),
-        headings: async (pdf) => pageHeadings(await (nodeRequire('../core/documents/pdfPage.mts') as typeof import('../core/documents/pdfPage.mts')).readPdf(pdf)),
+        pages: async (pdf) => (nodeRequire('../core/documents/pdfPage.mts') as typeof import('../core/documents/pdfPage.mts')).readPdf(pdf),
+        sourcePages: readSourcePages,
+        language: async (userId, text) => {
+            const user = await (nodeRequire('../stores/userStore.js') as { getUser(id: string): Promise<{ preferredLocale?: string | null } | null> }).getUser(userId).catch(() => null);
+            return user?.preferredLocale ? user.preferredLocale.slice(0, 2).toLowerCase() : languageOfText(text);
+        },
+        headerPresence: designHeaderPresence,
         sourceText: readSourceText,
         documentText: (doc) => bodyText(String(doc.bodyHtml || ''), (nodeRequire('../utils/htmlSanitizer.js') as { htmlToPlainText(h: string): string }).htmlToPlainText),
         fingerprint: (doc) => (nodeRequire('../core/documents/chatFileVersion.mts') as typeof import('../core/documents/chatFileVersion.mts')).documentFingerprint(doc),

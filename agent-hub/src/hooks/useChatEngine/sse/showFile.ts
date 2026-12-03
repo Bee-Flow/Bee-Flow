@@ -36,3 +36,25 @@ export function showFileBeside(card: unknown): boolean {
     window.dispatchEvent(event);
     return event.defaultPrevented;
 }
+
+interface CardMessage { id?: unknown; files?: unknown }
+
+const urlOf = (card: unknown): string | undefined => {
+    const url = (card as { url?: unknown } | null)?.url;
+    return typeof url === 'string' ? url : undefined;
+};
+
+/**
+ * The messages with a file card of the answer `activeId` added. `replaces` (a card's address) takes that card out
+ * wherever it is: a file built again in the same turn, or a change taken back (undo_file_change), after which the
+ * version before is the newest again and the panel beside the chat shows it. A card that is already in the
+ * conversation (the version before, sent again) is not drawn twice.
+ */
+export function withFileCard<M extends CardMessage>(messages: readonly M[], activeId: unknown, card: { url?: unknown }, replaces?: string): M[] {
+    const gone = (f: unknown) => !!replaces && urlOf(f) === replaces;
+    const pruned = replaces ? messages.map((m) => (Array.isArray(m.files) && m.files.some(gone) ? { ...m, files: m.files.filter((f) => !gone(f)) } : m)) : [...messages];
+    const url = urlOf(card);
+    const there = !!url && pruned.some((m) => Array.isArray(m.files) && m.files.some((f) => urlOf(f) === url));
+    if (there && replaces) return pruned;
+    return pruned.map((m) => (m.id === activeId ? { ...m, files: [...(Array.isArray(m.files) ? m.files : []).filter((f) => !url || urlOf(f) !== url), card] } : m));
+}

@@ -80,8 +80,9 @@ test('Word: a quote maps to its paragraph in the latest version; one that matche
     assert.ok(out.block.includes(`${paragraph} Normal "Payment within 30 days`), out.block);
     assert.equal(out.stored.stub, '[Selection: Offer.docx v3, 1 paragraph and 1 quote on page 1]');
     assert.ok(out.block.includes('Page 1, no paragraph found; the selected text: "Text that is not there"'));
-    assert.ok(!JSON.stringify(out.stored).includes('Payment'), 'a quote that is a paragraph keeps no text');
-    assert.deepEqual(out.stored.labels, { 'page:1/quote:2': 'Text that is…' }, 'only the first words of a loose quote, for its chip');
+    assert.ok(!JSON.stringify(out.stored).includes('days'), 'a quote keeps no more than its first words');
+    // The chip of each reads the same after a reload as when it was sent: the paragraph by the words that found it.
+    assert.deepEqual(out.stored.labels, { [paragraph]: 'Payment within 30…', 'page:1/quote:2': 'Text that is…' }, 'only the first words, for the chips');
 });
 
 test('Word: a paragraph ref a resent message kept is checked against the latest version and described by docx.selection', async () => {

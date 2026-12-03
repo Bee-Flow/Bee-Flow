@@ -4,7 +4,7 @@ import { drawOrder, objectAt, type HitObject, type HitPage } from './fileSelecti
 import type { Box } from '@/api/queries/filePreviews';
 
 /**
- * Where things go on a page: "Ask for a change" outside the selection (above it, else below, else pinned to the
+ * Where things go on a page: "Ask about this" outside the selection (above it, else below, else pinned to the
  * top, never over a selected object), the arrow keys in reading order, and overlapping objects: the smallest topmost
  * one is hit and its outline is drawn last.
  */

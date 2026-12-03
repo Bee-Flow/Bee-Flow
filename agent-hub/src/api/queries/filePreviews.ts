@@ -3,7 +3,8 @@
 //   GET  /api/file-previews?file=<key>&part=map&refs=p:<id>,p:<id>   (a Word file's changed paragraphs)
 //   GET  /api/file-previews?file=<key>&part=grid&sheet=&rowsFrom=&rowsTo=
 //   POST /api/file-previews/restore { file, conversationId }
-// (server/routes/filePreviews.mts).
+//   POST /api/file-previews/drafts (multipart `file`) → { file }; DELETE /api/file-previews/drafts?file=<key>
+// (server/routes/filePreviews.mts, server/routes/filePreviewDrafts.mts).
 //
 // part=pdf answers the PDF (200), "on its way" (202 with retryAfterMs: asked again after a wait that
 // grows from half a second and never passes three, while the panel is open), "nothing here can make
@@ -11,7 +12,7 @@
 // answers the hit map; only a presentation is selectable. part=grid answers a window of rows of a
 // workbook's sheet (a 503 is shown as "no preview").
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { apiFetch, apiJson } from '../typedRequest';
+import { apiFetch, apiJson, apiRequest } from '../typedRequest';
 
 /** What can be selected on the pages of a file: per page the objects, boxes as fractions of the page. */
 export type Box = [number, number, number, number];
@@ -126,6 +127,37 @@ export function useWordParagraphs(key: string | null, refs: readonly string[]) {
         staleTime: Infinity,
         retry: false,
     });
+}
+
+/** The kinds a file in the composer may be kept as for a look before sending (server chatDraftFiles.mts DRAFT_MIMES). */
+const DRAFT_MIMES: Readonly<Record<string, string>> = {
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+};
+
+/** The kind a file of this name is kept as, or null when it cannot be (a PDF is drawn from its own bytes). */
+export function draftMimeOf(name: string): string | null {
+    const ext = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
+    return Object.hasOwn(DRAFT_MIMES, ext) ? DRAFT_MIMES[ext] as string : null;
+}
+
+/**
+ * Keep a Word, Excel or PowerPoint file still in the composer for a short while, so the panel can show it before the
+ * message is sent; answers its storage key (under the person's own drafts). The preview routes then take that key.
+ */
+export async function createFileDraft(blob: Blob, name: string): Promise<string> {
+    const mime = draftMimeOf(name);
+    if (!mime) throw new Error('not a kind of file kept for a preview');
+    const form = new FormData();
+    form.append('file', blob.type === mime ? blob : new Blob([blob], { type: mime }), name);
+    const answer = await apiJson<'POST /api/file-previews/drafts', { file: string }>('POST /api/file-previews/drafts', { init: { body: form } });
+    return answer.file;
+}
+
+/** The draft is not needed any more (the message was sent, the file taken out, the panel closed). */
+export async function removeFileDraft(key: string): Promise<void> {
+    await apiRequest('DELETE /api/file-previews/drafts', { query: { file: key } }).catch(() => undefined);
 }
 
 /** Store an older version again as the newest; the server puts it in the chat and answers with that message. */

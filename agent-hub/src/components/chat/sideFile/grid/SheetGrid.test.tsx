@@ -1,12 +1,10 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { useState } from 'react';
-import type { GridCell, GridWindow } from '@/api/queries/filePreviews';
+import type { GridWindow } from '@/api/queries/filePreviews';
 import type { SelectedItem } from '../fileSelection';
-import SheetGrid, { type SheetGridProps } from './SheetGrid';
-import { cellsByRow } from './gridLayout';
 import { windowsFor } from './SheetPanel';
+import { GridHarness, gridCell as cell, type HarnessProps } from './SheetGrid.testkit';
 
 /**
  * The grid of a workbook in the file panel, from a window of the documented wire shape: column letters, row numbers,
@@ -26,16 +24,7 @@ const WINDOW: GridWindow = {
     ],
 };
 
-const cell = (row: number, col: number) => document.querySelector(`[data-row="${row}"][data-col="${col}"]`) as HTMLElement;
-
-function Harness(over: Partial<SheetGridProps> & { onItems?: (items: SelectedItem[]) => void }) {
-    const [selected, setSelected] = useState<SelectedItem[]>([]);
-    const cells: Map<number, Map<number, GridCell>> = cellsByRow([WINDOW]);
-    return (
-        <SheetGrid meta={WINDOW} cells={cells} selected={selected} flash={[]} selectable onAsk={vi.fn()} onRows={() => {}} onSheet={vi.fn()} {...over}
-            onSelect={(items) => { setSelected(items); over.onItems?.(items); }} />
-    );
-}
+const Harness = (over: Omit<HarnessProps, 'window'>) => <GridHarness window={WINDOW} {...over} />;
 
 describe('SheetGrid', () => {
     it('draws letters, numbers, text with its formatting, a merge over its cells, and the visible tabs', () => {
@@ -92,7 +81,7 @@ describe('SheetGrid', () => {
         await user.tab();
         expect(screen.getByRole('grid', { name: /Sheet Data/ })).toHaveFocus();
         await user.keyboard('{ArrowDown}{ArrowRight}{Shift>}{ArrowDown}{/Shift}');
-        expect(onItems.mock.lastCall?.[0].map((i: SelectedItem) => i.ref)).toEqual(['Data!B1:B2']);
+        expect(onItems.mock.lastCall?.[0].map((i: SelectedItem) => i.ref)).toEqual(['Data!B2:B3']);
         await user.keyboard('{Enter}');
         expect(onAsk).toHaveBeenCalledTimes(1);
         expect(screen.getByTestId('ask-for-change')).toBeInTheDocument();

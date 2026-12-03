@@ -35,11 +35,16 @@ describe('groupFileCards', () => {
         expect(groupFileCards([doc('d1'), doc('d1')])).toHaveLength(1);
         expect(groupFileCards([doc('d1'), doc('d2')])).toHaveLength(2);
     });
-    it('keeps a file without a version once, however often a tool reported it', () => {
+    it('keeps a file without a version once, however often a tool reported it, and says no number of changes', () => {
         const plain: GeneratedFile = { name: 'Deck.pptx', kind: 'presentation' };
         const groups = groupFileCards([plain, plain, plain]);
         expect(groups).toHaveLength(1);
-        expect(groups[0].versions).toBe(3);
+        expect(groups[0].versions).toBe(1);
+    });
+    it('one version sent again with more changes in it (several edits in one turn) is one change, not several', () => {
+        const later = card('a.docx', 3, { officeOf: { name: 'a.docx', version: 3, changed: ['p:1', 'p:2'] }, drops: ['x'] } as Partial<GeneratedFile>);
+        const groups = groupFileCards([card('a.docx', 3), later]);
+        expect(groups.map((g) => [g.file, g.versions])).toEqual([[later, 1]]);
     });
 });
 

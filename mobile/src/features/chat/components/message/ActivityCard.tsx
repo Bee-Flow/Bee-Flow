@@ -13,7 +13,8 @@ import { View } from 'react-native';
 
 import { useTranslation } from '@/core/i18n';
 import { useTheme, useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
-import { describeTool, formatDurationMs, visibleTools } from '@/features/chat/model/toolDisplay';
+import { recoveredSteps, stepFileOf } from '@/features/chat/model/officeSteps';
+import { describeTool, formatDurationMs, visibleTools, type ToolRow } from '@/features/chat/model/toolDisplay';
 import type { ChatMessage, ToolActivity } from '@/features/chat/model/types';
 import { Icon, Spinner, Text } from '@/shared/ui';
 
@@ -42,7 +43,12 @@ export function ActivityCard({ message }: { message: ChatMessage }) {
     if (tools.length === 0) return null;
 
     const streaming = Boolean(message.streaming);
-    const rows = tools.map((tool) => describeTool(tool, { streaming }));
+    const described = tools.map((tool) => describeTool(tool, { streaming, t }));
+    // A failed call the assistant then did well (the same tool, or a step on the same file) reads as done, after a second try.
+    const recovered = recoveredSteps(tools.map((tool) => tool.name), described.map((row) => row.status), tools.map((tool) => stepFileOf(tool.args)));
+    const rows: ToolRow[] = described.map((row, i) => (recovered.has(i)
+        ? { ...row, status: 'done', error: null, outcome: t('chat_file_steps.after_retry', 'after a second try') }
+        : row));
     const failed = rows.filter((row) => row.status === 'failed').length;
     const total = formatDurationMs(rows.reduce((sum, row) => sum + (row.durationMs ?? 0), 0) || null);
 

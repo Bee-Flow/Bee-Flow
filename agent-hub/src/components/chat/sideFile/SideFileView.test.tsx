@@ -83,7 +83,7 @@ describe('SideFileView', () => {
         expect(within(bar).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Previous version', 'Next version', 'Close']);
         await userEvent.setup().click(within(bar).getByRole('button', { name: 'Previous version' }));
         expect(p.onStep).toHaveBeenCalledWith(1);
-        expect(screen.getByTestId('file-panel-hint')).toHaveTextContent('Click something in the file to ask for a change. Shift-click adds more.');
+        expect(screen.getByTestId('file-panel-hint')).toHaveTextContent('Click something in the file to ask about it or have it changed. Shift-click adds more.');
     });
 
     it('draws every page with its layer; a click selects the object, Shift-click adds, empty space is the slide', async () => {
@@ -154,7 +154,7 @@ describe('SideFileView', () => {
         render(<SideFileView {...p} />);
         await waitFor(() => expect(overlay(1)).toBeTruthy());
         expect(screen.getAllByTestId('ask-for-change')).toHaveLength(1);
-        await userEvent.setup().click(screen.getByRole('button', { name: 'Ask for a change' }));
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Ask about this' }));
         expect(p.onAsk).toHaveBeenCalled();
     });
 });

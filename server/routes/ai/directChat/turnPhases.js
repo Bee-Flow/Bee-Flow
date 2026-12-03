@@ -84,14 +84,14 @@ function offerChatFiles(turn, userId) {
     if (vision) tools.push(viewImageTool());
     if (hasOfficeFile(turn, userId)) {
         tools.push(...require('../../../integrations/officeFileToolDefs.mts').officeToolDefinitions(officeFormats(turn, userId)));
-        tools.push(require('../../../integrations/showFileTool.mts').showFileTool());
+        tools.push(require('../../../integrations/showFileTool.mts').showFileTool(), require('../../../integrations/undoFileChangeTool.mts').undoFileChangeTool());
     }
     tools.push(...require('../../../core/tools/viewFilePagesTool.mts').filePictureTools(turn.chatFiles, userId, { vision, attachments: turn.attachments }));
     for (const tool of tools) {
         if (!offered.has(tool.function.name)) turn.directChatTools.push(tool);
     }
     const images = require('../../../core/media/imageHistory.mts').madeImages(turn.resolvedHistory);
-    const manifest = filesManifest(turn.chatFiles, { vision, images });
+    const manifest = filesManifest(turn.chatFiles, { vision, images, attached: turn.attachments });
     if (manifest && turn.volatileMessage && typeof turn.volatileMessage.content === 'string') turn.volatileMessage.content += manifest;
 }
 
@@ -111,8 +111,9 @@ function noteMadeDocuments(turn) {
  * A selection in the file panel beside the chat (usecases/ai/directChat/fileSelection.mts): resolved
  * against the latest version of that file, scanned by the Privacy Shield like a file's text, and put
  * in the volatile system block; the user row keeps only its refs and a stub (turn.fileSelectionRow).
- * Runs after attachment intake, so the scan merges its tokens into this conversation's map.
- * @param {{ req: import('express').Request, convId?: string | null, chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], volatileMessage?: { content?: unknown } | null, fileSelectionRow: unknown }} turn
+ * Runs after attachment intake, so the scan merges its tokens into this conversation's map, and a file
+ * attached to this very message (selected in the panel before it was sent) is found among its kept uploads.
+ * @param {{ req: import('express').Request, convId?: string | null, chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], persistedAttachments?: unknown[], volatileMessage?: { content?: unknown } | null, fileSelectionRow: unknown }} turn
  * @param {string} userId
  * @param {import('../../../usecases/ai/directChat/fileSelection.mts').FileSelectionInput | null | undefined} fileSelection
  */
@@ -126,7 +127,7 @@ async function noteFileSelection(turn, userId, fileSelection) {
         return r.action === 'block' ? { blocked: /** @type {const} */ (true) } : { text: typeof r.text === 'string' ? r.text : text };
     };
     try {
-        const out = await resolveFileSelection(fileSelection, { chatFiles: turn.chatFiles, userId }, defaultFileSelectionDeps(scan));
+        const out = await resolveFileSelection(fileSelection, { chatFiles: turn.chatFiles, userId, uploads: turn.persistedAttachments }, defaultFileSelectionDeps(scan));
         if (!out) return;
         turn.fileSelectionRow = out.stored;
         if (turn.volatileMessage && typeof turn.volatileMessage.content === 'string') turn.volatileMessage.content += out.block;
@@ -182,6 +183,8 @@ async function runSetupPhases(turn, body) {
         resolvedTier: turn.resolvedTier, requestSessionSkills, requestActivatedSessionSkillIds, message, timezone,
         tier: turn.tier, adapter: turn.adapter, apiKey: turn.apiKey, apiUrl: turn.apiUrl,
         messages: turn.messages, volatileMessage: turn.volatileMessage, autoSelected: modelTier === 'auto',
+        // A turn that works on a file goes straight to the file tools: Auto starts no step pipeline for it.
+        worksOnFile: require('../../../usecases/ai/directChat/sessionBootstrapRule.mts').turnWorksOnFile({ attachments, fileSelection, hasOfficeFile: hasOfficeFile(turn, userId) }),
     }));
 
     // Reassigns the turn's model/adapter when a Flow stage asked for its own

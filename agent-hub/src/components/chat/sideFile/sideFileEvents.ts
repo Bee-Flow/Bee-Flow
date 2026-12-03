@@ -4,7 +4,7 @@
 //   beeflow:open-file-side  { name, version?, local? }  a card's or an attachment chip's Open (a file still in
 //                                                the composer brings its own bytes, `local`); the chat shell
 //                                                claims it (preventDefault) and opens the panel
-//   beeflow:composer-focus  { typed }            "Ask for a change", or typing while something is
+//   beeflow:composer-focus  { typed }            "Ask about this", or typing while something is
 //                                                selected: the composer takes the cursor (and the key)
 //   the shown file                               which file the panel shows, so its card in the chat
 //                                                can shrink to "Open on the right"

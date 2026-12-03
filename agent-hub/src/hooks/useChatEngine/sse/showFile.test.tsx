@@ -53,3 +53,22 @@ describe('show_file', () => {
         expect(showFileTarget({ name: 'Offer.pdf', version: 3 })).toBeNull();
     });
 });
+
+describe('a change taken back (undo_file_change) and a version sent again', () => {
+    it('takes the undone version\'s card out, wherever it is: the version before is the newest again', () => {
+        const chat = conversation([
+            { id: 'a1', role: 'assistant', content: '', files: [card(2)] } as ChatMessage,
+            { id: 'a2', role: 'assistant', content: '', files: [card(3)] } as ChatMessage,
+        ]);
+        chat.file({ ...card(2), replaces: card(3).url });
+        expect(chat.messages().map((m) => (m.files ?? []).length)).toEqual([1, 0]);
+        expect(fileVersionsOf(chat.messages(), 'Deck.pptx').map((v) => v.version)).toEqual([2]);
+        expect(latestCardVersion(chat.messages())?.version).toBe(2);
+    });
+    it('a version sent again with more changes in it takes the place of its earlier card', () => {
+        const chat = conversation([{ id: 'a2', role: 'assistant', content: '', files: [card(3)] } as ChatMessage]);
+        const again = { ...card(3), officeOf: { ...card(3).officeOf, changed: ['s1/2', 's1/3'] } };
+        chat.file(again);
+        expect(chat.messages()[0].files).toEqual([again]);
+    });
+});

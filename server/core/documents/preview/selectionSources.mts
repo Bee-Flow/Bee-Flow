@@ -21,6 +21,10 @@ export interface DescribedSelection {
     unknown: string[];
     roles: Record<string, string>;
     notes?: string[];
+    /** Per selected header cell the column under it (Excel). */
+    columns?: Record<string, string>;
+    /** A Word paragraph found from selected text: the index of that text in the input's quotes (its chip's words). */
+    quoteOf?: Record<string, number>;
 }
 
 export type RunSelectionJob = (request: { handler: string; buffer: Buffer; args?: unknown }) => Promise<{ result: unknown }>;
@@ -45,7 +49,8 @@ export async function selectionJob(handler: string, bytes: Buffer, refs: readonl
     const { result } = await jobs.runJob({ handler, buffer: bytes, args: { refs, file } });
     const r = (result && typeof result === 'object' ? result : {}) as Partial<DescribedSelection>;
     const roles = r.roles && typeof r.roles === 'object' ? r.roles : {};
-    return { text: typeof r.text === 'string' ? r.text : '', known: strings(r.known), unknown: strings(r.unknown), roles };
+    const columns = r.columns && typeof r.columns === 'object' ? { columns: r.columns } : {};
+    return { text: typeof r.text === 'string' ? r.text : '', known: strings(r.known), unknown: strings(r.unknown), roles, ...columns };
 }
 
 /** The selected cells of a workbook, described by 'xlsx.selection'. */
@@ -78,5 +83,7 @@ export async function describeQuotes(bytes: Buffer, input: QuoteSelectionInput, 
     for (const l of loose) roles[l.ref] = 'quote';
     const looseLines = loose.map((l) => `Page ${l.page}, no paragraph found; the selected text: ${JSON.stringify(clip(l.quote, QUOTE_CLIP))}`);
     const text = [known.length ? described.text : '', ...looseLines].filter(Boolean).join('\n');
-    return { text, known: [...known, ...loose.map((l) => l.ref)], unknown, roles, notes };
+    const quoteOf: Record<string, number> = {};
+    r.matches.forEach((m, i) => { for (const ref of m.refs) if (known.includes(ref) && !(ref in quoteOf)) quoteOf[ref] = i; });
+    return { text, known: [...known, ...loose.map((l) => l.ref)], unknown, roles, notes, quoteOf };
 }
