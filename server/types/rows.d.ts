@@ -3862,6 +3862,7 @@ declare namespace DbRow {
         format: string;
         id: string;
         origin: Json | null;
+        origin_key: string | null;
         title: string;
     }
     /** Row of `studio_document_folders`. */
