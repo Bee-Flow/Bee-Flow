@@ -112,38 +112,44 @@ function rowOf(r: Record<string, unknown>): DriveConnection {
     };
 }
 
-export function makeDriveConnectionStore(db: Queryable, { ready = async () => {} }: { ready?: () => Promise<unknown> } = {}): DriveConnectionStore {
-    async function countWhere(sql: string, params: unknown[]): Promise<number> {
-        const { rows } = await db.query(sql, params);
-        return Number(rows[0]?.n) || 0;
-    }
+async function countWhere(db: Queryable, sql: string, params: unknown[]): Promise<number> {
+    const { rows } = await db.query(sql, params);
+    return Number(rows[0]?.n) || 0;
+}
 
+/**
+ * One statement: the row is written only while both caps still have room (0 = no cap), and a folder the person already
+ * connected is left as it is; then the reason when nothing was written.
+ */
+async function createRow(db: Queryable, row: NewConnection, { maxPerUser, maxPerOrg }: { maxPerUser: number; maxPerOrg: number }): Promise<CreateResult> {
+    const { rows } = await db.query(
+        `INSERT INTO drive_connections (id, organization_id, user_id, provider, kind, location_id, target, target_key, label, access, nc_instance_id)
+         SELECT $1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11
+          WHERE ($12::int = 0 OR (SELECT COUNT(*) FROM drive_connections WHERE user_id = $3 AND organization_id = $2) < $12::int)
+            AND ($13::int = 0 OR (SELECT COUNT(*) FROM drive_connections WHERE organization_id = $2) < $13::int)
+         ON CONFLICT (user_id, provider, target_key) DO NOTHING
+         RETURNING ${COLUMNS}`,
+        [row.id, row.organizationId, row.userId, row.provider, row.kind, row.locationId, JSON.stringify(row.target),
+            row.targetKey, row.label, row.access, row.ncInstanceId, maxPerUser, maxPerOrg],
+    );
+    if (rows[0]) return { created: rowOf(rows[0]) };
+    const existing = await db.query(
+        `SELECT ${COLUMNS} FROM drive_connections WHERE user_id = $1 AND provider = $2 AND target_key = $3 AND organization_id = $4`,
+        [row.userId, row.provider, row.targetKey, row.organizationId],
+    );
+    if (existing.rows[0]) return { duplicate: rowOf(existing.rows[0]) };
+    if (maxPerUser > 0) {
+        const mine = await countWhere(db, 'SELECT COUNT(*)::int AS n FROM drive_connections WHERE user_id = $1 AND organization_id = $2', [row.userId, row.organizationId]);
+        if (mine >= maxPerUser) return { refused: 'user_cap' };
+    }
+    return { refused: 'org_cap' };
+}
+
+export function makeDriveConnectionStore(db: Queryable, { ready = async () => {} }: { ready?: () => Promise<unknown> } = {}): DriveConnectionStore {
     return {
-        async create(row, { maxPerUser, maxPerOrg }) {
+        async create(row, caps) {
             await ready();
-            // One statement: the row is written only while both caps still have room (0 = no cap), and a folder the
-            // person already connected is left as it is.
-            const { rows } = await db.query(
-                `INSERT INTO drive_connections (id, organization_id, user_id, provider, kind, location_id, target, target_key, label, access, nc_instance_id)
-                 SELECT $1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11
-                  WHERE ($12::int = 0 OR (SELECT COUNT(*) FROM drive_connections WHERE user_id = $3 AND organization_id = $2) < $12::int)
-                    AND ($13::int = 0 OR (SELECT COUNT(*) FROM drive_connections WHERE organization_id = $2) < $13::int)
-                 ON CONFLICT (user_id, provider, target_key) DO NOTHING
-                 RETURNING ${COLUMNS}`,
-                [row.id, row.organizationId, row.userId, row.provider, row.kind, row.locationId, JSON.stringify(row.target),
-                    row.targetKey, row.label, row.access, row.ncInstanceId, maxPerUser, maxPerOrg],
-            );
-            if (rows[0]) return { created: rowOf(rows[0]) };
-            const existing = await db.query(
-                `SELECT ${COLUMNS} FROM drive_connections WHERE user_id = $1 AND provider = $2 AND target_key = $3 AND organization_id = $4`,
-                [row.userId, row.provider, row.targetKey, row.organizationId],
-            );
-            if (existing.rows[0]) return { duplicate: rowOf(existing.rows[0]) };
-            if (maxPerUser > 0) {
-                const mine = await countWhere('SELECT COUNT(*)::int AS n FROM drive_connections WHERE user_id = $1 AND organization_id = $2', [row.userId, row.organizationId]);
-                if (mine >= maxPerUser) return { refused: 'user_cap' };
-            }
-            return { refused: 'org_cap' };
+            return createRow(db, row, caps);
         },
         async getForUser(id, userId, organizationId) {
             await ready();
@@ -207,7 +213,7 @@ export function makeDriveConnectionStore(db: Queryable, { ready = async () => {}
         },
         async countForUser(organizationId, userId) {
             await ready();
-            return countWhere('SELECT COUNT(*)::int AS n FROM drive_connections WHERE organization_id = $1 AND user_id = $2', [organizationId, userId]);
+            return countWhere(db, 'SELECT COUNT(*)::int AS n FROM drive_connections WHERE organization_id = $1 AND user_id = $2', [organizationId, userId]);
         },
     };
 }

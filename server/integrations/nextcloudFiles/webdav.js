@@ -241,6 +241,19 @@ function relativeFromRoot(href, baseUrl, uid) {
 }
 
 /**
+ * nc:is-encrypted and nc:mount-type, as entry keys only when set (see PROPFIND_BODY).
+ * @param {DavProps} props
+ * @returns {{ isEncrypted?: true, mountType?: string }}
+ */
+function storageProps(props) {
+    /** @type {{ isEncrypted?: true, mountType?: string }} */
+    const out = {};
+    if (String(props['is-encrypted'] ?? '') === '1') out.isEncrypted = true;
+    if (typeof props['mount-type'] === 'string' && props['mount-type']) out.mountType = props['mount-type'];
+    return out;
+}
+
+/**
  * @param {string} xml
  * @param {string} baseUrl
  * @param {string} uid
@@ -259,8 +272,6 @@ function parsePropfind(xml, baseUrl, uid) {
         const permissions = props.permissions || null;
         // removeNSPrefix turns <oc:owner-id> into the key 'owner-id'.
         const ownerId = props['owner-id'] || null;
-        const isEncrypted = String(props['is-encrypted'] ?? '') === '1';
-        const mountType = typeof props['mount-type'] === 'string' ? props['mount-type'] : '';
         const path = relativeFromRoot(href, baseUrl, uid);
         const name = path.replace(/\/$/, '').split('/').pop() || '/';
         return {
@@ -274,8 +285,7 @@ function parsePropfind(xml, baseUrl, uid) {
             etag,
             permissions,
             ownerId,
-            ...(isEncrypted ? { isEncrypted: true } : {}),
-            ...(mountType ? { mountType } : {}),
+            ...storageProps(props),
         };
     }).filter((e) => e !== null);
 }
