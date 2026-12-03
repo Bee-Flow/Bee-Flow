@@ -47,6 +47,11 @@ function timeGroupOf(row: Dated, now: Date = new Date()): TimeGroup {
     return 'earlier';
 }
 
+/** The rows by when they changed, the latest first. */
+export function newestFirst<T extends Dated>(rows: readonly T[]): T[] {
+    return [...rows].sort((a, b) => timeOf(b) - timeOf(a));
+}
+
 /** Consecutive rows of the same time group, in the order given. */
 export function byTimeGroup<T extends Dated>(rows: readonly T[], now: Date = new Date()): Array<{ group: TimeGroup; rows: T[] }> {
     const out: Array<{ group: TimeGroup; rows: T[] }> = [];

@@ -26,7 +26,7 @@ import { FirstVisit, LoadFailed, NoResults, NothingHere, SkeletonRows } from './
 import { OverviewToolbar, TypeChips } from './OverviewToolbar';
 import { periodLabel, placeLabel, useOriginLabel, useWhereLabel } from './overviewWords';
 import PlacesNav, { placeMenuItems, type PlacesProps, type Where } from './PlacesNav';
-import { inPeriod, periodStart } from './rowGroups';
+import { inPeriod, newestFirst, periodStart } from './rowGroups';
 import { useFamilyCounts, useOverviewLibrary, useTextMatches } from './useOverviewData';
 import type { OverviewFilters } from './useOverviewFilters';
 
@@ -121,9 +121,7 @@ function Body({ props, sections, library, nothing, chat, files, viewer, textCopi
 function merged(library: OverviewItem[], chats: OverviewItem[], sort: OverviewFilters['sort']): OverviewItem[] {
     if (!chats.length) return library;
     const all = [...library, ...chats];
-    if (sort === 'name') return all.sort((a, b) => a.name.localeCompare(b.name));
-    const time = (i: OverviewItem) => (i.updatedAt ? Date.parse(i.updatedAt) || 0 : 0);
-    return all.sort((a, b) => time(b) - time(a));
+    return sort === 'name' ? all.sort((a, b) => a.name.localeCompare(b.name)) : newestFirst(all);
 }
 
 /** The texts made from library files (`copyOf: file:<id>`), by the file's id: they sit inside the file's row. */

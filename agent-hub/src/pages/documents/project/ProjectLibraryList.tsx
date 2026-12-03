@@ -20,6 +20,7 @@ import type { RowContext } from '../overview/OverviewRow';
 import { useFileViewer } from '../overview/useFileViewer';
 import { useLibraryFileActs } from '../overview/useLibraryFileActs';
 import { withFileItems } from '../overview/rowMenu';
+import { newestFirst } from '../overview/rowGroups';
 
 export interface ProjectLibraryListProps {
     projectId: string;
@@ -54,7 +55,7 @@ export default function ProjectLibraryList(props: ProjectLibraryListProps) {
     const items = useMemo(() => {
         const docs = new Map(documents.map((d) => [d.id, d]));
         const nbs = new Map(notebooks.map((n) => [n.id, n]));
-        return rows.map((r) => libraryItem(rowOf(r, projectId, docs.get(r.id), nbs.get(r.id))));
+        return newestFirst(rows.map((r) => libraryItem(rowOf(r, projectId, docs.get(r.id), nbs.get(r.id)))));
     }, [rows, documents, notebooks, projectId]);
     const row = (item: LibraryItem) => byId.get(item.id) as RowItem;
     const ctx: RowContext = {

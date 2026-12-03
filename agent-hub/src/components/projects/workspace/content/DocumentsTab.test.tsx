@@ -181,6 +181,19 @@ describe('DocumentsTab: list', () => {
         expect(screen.getByText('Budget 2027')).toBeInTheDocument();
     });
 
+    it('puts what changed last first, documents and notebooks together, under one heading per period', async () => {
+        client.get.mockImplementation(getRouter({
+            '/api/projects/p1/resources': { role: 'editor', documents: DOCS, notebooks: [{ id: 'nb1', name: 'Interviews', userId: EDITOR_ID, lastActivityAt: new Date().toISOString() }] },
+            '/api/projects/p1/members': MEMBERS,
+        }));
+        renderTab('editor');
+        await screen.findByTestId('project-notebook-nb1');
+        const order = [...screen.getByTestId('project-documents').querySelectorAll('[data-testid^="project-document-d-"], [data-testid^="project-notebook-nb"]')].map((el) => el.getAttribute('data-testid'));
+        expect(order).toEqual(['project-notebook-nb1', 'project-document-d-theirs', 'project-document-d-mine']);
+        await userEvent.setup().click(screen.getByRole('radio', { name: 'List' }));
+        expect(screen.getAllByRole('heading').map((h) => h.textContent).filter((h) => h === 'Today' || h === 'Earlier')).toEqual(['Today', 'Earlier']);
+    });
+
     it('shows the project\'s notebooks as documents of the kind Notebook, opened in the notebook pane', async () => {
         const user = userEvent.setup();
         client.get.mockImplementation(getRouter({
