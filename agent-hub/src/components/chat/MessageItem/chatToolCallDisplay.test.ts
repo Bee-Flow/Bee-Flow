@@ -194,6 +194,25 @@ describe('a step that failed or found nothing reads as a sentence', () => {
         expect(row.error).toBe('This step did not work');
     });
 
+    it('a file that was not there is said in plain words with its name, never the tool\'s English sentence', () => {
+        const missing = describeChatTool(done('read_file'), { result: { error: 'There is no file called "Offerte-2026-0412-Voltaris.pdf" in this conversation.' } });
+        expect(missing.status).toBe('failed');
+        expect(missing.error).toBe('Could not find Offerte-2026-0412-Voltaris.pdf');
+        const said = describeChatTool(done('view_file_pages'), { result: null, t: ((key: string, fallback: string, vars?: Record<string, string>) => (key === 'chat_file_steps.not_found' ? `Kon ${vars?.name} niet vinden` : fallback)) as never });
+        expect(said.error).toBeNull();
+        const stored = describeChatTool({ ...done('view_file_pages'), resultPreview: '{"error":"There is no file called \\"Brief.docx\\" in this conversation that can be opened here. Files: a.pdf' }, { result: null, t: ((key: string, fallback: string, vars?: Record<string, string>) => (key === 'chat_file_steps.not_found' ? `Kon ${vars?.name} niet vinden` : fallback)) as never });
+        expect(stored.error).toBe('Kon Brief.docx niet vinden');
+        expect(describeChatTool(done('extract_file_images'), { result: { error: 'File not found.' } }).error).toBe('Could not find the file');
+        expect(describeChatTool(done('read_url'), { result: { error: 'Page not found.' } }).error).toBe('This step did not work');
+    });
+
+    it('starts every title with a capital, but never changes a file name', async () => {
+        const { startCapital } = await import('./chatToolCallDisplay');
+        expect(startCapital('pagina 2 van a.pdf bekeken')).toBe('Pagina 2 van a.pdf bekeken');
+        expect(startCapital('brief.docx naast de chat geopend')).toBe('brief.docx naast de chat geopend');
+        expect(startCapital('Read a.pdf')).toBe('Read a.pdf');
+    });
+
     it('keeps the model hint out of the technical view', () => {
         const { result } = detailPayload(done('agent_search'), { error: 'e', hint: 'Do NOT fabricate sources.' });
         expect(JSON.stringify(result)).not.toContain('fabricate');
@@ -255,6 +274,8 @@ describe('looking into and changing a file the person gave the chat', () => {
         expect(row('show_file', { file: { name: 'Deck.pptx', version: 2 } })).toMatchObject({ title: 'Opened Deck.pptx beside the chat', detail: '' });
         expect(row('show_file', { file: { name: 'Deck.pptx' } }, { status: 'running' }, { streaming: true }).title).toBe('Opening Deck.pptx beside the chat');
         expect(row('show_file', {}).title).toBe('Opened the file beside the chat');
+        expect(row('undo_file_change', { file: { name: 'Deck.pptx' } }).title).toBe('Undid the last change to Deck.pptx');
+        expect(row('undo_file_change', { file: 'Deck.pptx' }, { status: 'running' }, { streaming: true }).title).toBe('Undoing the last change to Deck.pptx');
         for (const view of ['overview', 'outline', 'slides', 'layout', 'cells', 'styles', 'metadata']) {
             expect(row('office_inspect', { file: { name: 'a.docx' }, view }).title).toMatch(/a\.docx$/);
         }

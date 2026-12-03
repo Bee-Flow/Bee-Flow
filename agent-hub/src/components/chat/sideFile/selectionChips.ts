@@ -47,18 +47,22 @@ export function firstWords(text: string): string {
     return out.length < words.join(' ').length ? `${out}…` : out;
 }
 
+/** A sheet's name as a person reads it: `'Q3'` → Q3, `'It''s'` → It's. */
+function sheetName(name: string): string {
+    return name.length >= 2 && name.startsWith("'") && name.endsWith("'") ? name.slice(1, -1).split("''").join("'") : name;
+}
+
 /** "Sheet1!B2:D9" → ["Sheet1", "B2:D9"]; a quoted name loses its quotes. */
 function splitCellRef(ref: string): [string, string] | null {
     const bang = ref.lastIndexOf('!');
     if (bang <= 0) return null;
-    let sheet = ref.slice(0, bang);
-    if (sheet.length >= 2 && sheet.startsWith("'") && sheet.endsWith("'")) sheet = sheet.slice(1, -1).split("''").join("'");
-    return [sheet, ref.slice(bang + 1)];
+    return [sheetName(ref.slice(0, bang)), ref.slice(bang + 1)];
 }
 
 function pageItemLabel(item: SelectedItem, t: T): string {
     const page = item.slide;
-    if (item.role === 'paragraph') return t('chat_file_viewer.chip_paragraph', 'Paragraph');
+    // A paragraph found from selected text keeps that text's first words (stored with the message): the chip reads as sent.
+    if (item.role === 'paragraph' && !item.quote) return t('chat_file_viewer.chip_paragraph', 'Paragraph');
     if (item.role === 'area') return t('chat_file_viewer.chip_page_area', 'Page {page} · area', { page });
     if (!item.quote) return t('chat_file_viewer.chip_page_text', 'Page {page} · text', { page });
     const text = firstWords(item.quote);
@@ -71,8 +75,10 @@ function pageItemLabel(item: SelectedItem, t: T): string {
 function itemLabel(item: SelectedItem, t: T): string {
     if (CELL_ROLES.has(item.role)) {
         const split = splitCellRef(item.ref);
-        // A whole sheet is its name alone.
-        return split ? t('chat_file_viewer.chip_cells', '{sheet} · {range}', { sheet: split[0], range: split[1] }) : item.ref;
+        // A whole sheet (its corner, Ctrl+A) is one item whose ref is the sheet's name: "Sheet Q3".
+        return split
+            ? t('chat_file_viewer.chip_cells', '{sheet} · {range}', { sheet: split[0], range: split[1] })
+            : t('chat_file_panel.chip_sheet', 'Sheet {sheet}', { sheet: sheetName(item.ref) });
     }
     if (PAGE_ROLES.has(item.role)) return pageItemLabel(item, t);
     if (item.role === 'slide') return t('chat_file_viewer.chip_slide', 'Slide {slide}', { slide: item.slide });

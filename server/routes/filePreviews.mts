@@ -19,6 +19,8 @@
  *            OFFICE_GRID_MAX_ROWS rows per window, ooxml/limits.mts)
  *        422 { code: 'grid_unreadable' }   the sheet is not there or the workbook cannot be read
  *        415 { code: 'preview_unsupported' }  not a workbook
+ *   POST /drafts, DELETE /drafts?file=<key>
+ *        a file still in the composer, kept a short while under users/<id>/drafts/ (routes/filePreviewDrafts.mts)
  *   POST /restore { file, conversationId }
  *        200 { card, message }  that version stored again as the newest, and the chat row that carries it
  *            (usecases/files/restoreFileVersion.mts)
@@ -39,6 +41,7 @@ import {
 import { paragraphRefsOf, wordParagraphsOf } from '../core/documents/preview/wordParagraphs.mts';
 import { restoreFileVersion, type RestoreDeps } from '../usecases/files/restoreFileVersion.mts';
 import { ownStorageKey } from './studioDocuments/chatFile.mts';
+import { makeFilePreviewDraftsRouter, type FilePreviewDraftDeps } from './filePreviewDrafts.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const express = nodeRequire('express') as typeof import('express');
@@ -65,6 +68,8 @@ export interface FilePreviewDeps {
     conversations: (req: Request) => Pick<RestoreDeps, 'readMessages' | 'appendRow'>;
     /** The language the person reads in, for the grid's numbers and dates. */
     localeOf: (req: Request, userId: string) => Promise<string>;
+    /** What the drafts of files still in the composer use (routes/filePreviewDrafts.mts); the real ones when absent. */
+    drafts?: Partial<Omit<FilePreviewDraftDeps, 'requireAuth'>>;
 }
 
 const KEY_TEXT = 'file is the storage key of one of your files.';
@@ -206,6 +211,9 @@ export function makeFilePreviewsRouter(over: Partial<FilePreviewDeps> = {}): Rou
         const { card, row } = await restoreFileVersion({ key, conversationId: body.conversationId, userId }, { ...deps.conversations(req), storage: deps.storage, limits: deps.limits });
         res.json({ card, message: row });
     });
+
+    // A Word, Excel or PowerPoint file still in the composer, kept a short while so the panel can show it before sending.
+    router.use('/drafts', makeFilePreviewDraftsRouter({ requireAuth: deps.requireAuth, ...deps.drafts }));
 
     return router;
 }

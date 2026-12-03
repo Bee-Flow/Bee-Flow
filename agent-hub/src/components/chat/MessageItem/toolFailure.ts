@@ -73,6 +73,32 @@ function soundsLikeEngine(sentence: string): boolean {
     return COMMAND_OPENERS.has((words[0] ?? '').replace(/[^a-z]/g, ''));
 }
 
+/** How a tool says a file or thing it was asked for is not there ("There is no file called "X" in this conversation."). */
+const MISSING_SHAPES = ['there is no file', 'there is no such', 'no such file', 'no file called', 'no file named', 'not found', 'does not exist',
+    "doesn't exist", 'could not find', 'cannot find', "can't find", 'is not a file in this conversation', 'is not in this conversation'];
+
+/** The first quoted text in a sentence ("…", “…” or '…'), or null. */
+function quoted(sentence: string): string | null {
+    for (const [open, close] of [['"', '"'], ['“', '”'], ['\'', '\'']]) {
+        const at = sentence.indexOf(open);
+        const end = at >= 0 ? sentence.indexOf(close, at + 1) : -1;
+        if (end > at + 1) return sentence.slice(at + 1, end).trim() || null;
+    }
+    return null;
+}
+
+/**
+ * A tool's "not there" sentence (English, written for the model): what it was about (the quoted name, or that it was
+ * a file); null for any other error. The row says it in the member's own language instead ("Could not find X").
+ */
+export function missingOf(error: string | null): { name: string | null; file: boolean } | null {
+    if (!error) return null;
+    const first = error.split(/(?<=[.!?])\s+/)[0].trim();
+    const lower = first.toLowerCase();
+    if (!MISSING_SHAPES.some((shape) => lower.includes(shape))) return null;
+    return { name: quoted(first), file: lower.includes('file') };
+}
+
 /**
  * The part of an error a member may read: the first sentence, when it only says what happened. Results stored
  * before the advice moved to its own field still carry it behind the first sentence or a dash; a first sentence

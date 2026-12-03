@@ -166,6 +166,44 @@ function memberSafeError(error: string | null): string | null {
     return first;
 }
 
+/** How a tool says a file or thing it was asked for is not there (the web's toolFailure.ts MISSING_SHAPES). */
+const MISSING_SHAPES = ['there is no file', 'there is no such', 'no such file', 'no file called', 'no file named', 'not found', 'does not exist',
+    "doesn't exist", 'could not find', 'cannot find', "can't find", 'is not a file in this conversation', 'is not in this conversation'];
+
+/** The first quoted text in a sentence ("…", “…” or '…'), or null. */
+function quoted(sentence: string): string | null {
+    for (const [open, close] of [['"', '"'], ['“', '”'], ["'", "'"]] as const) {
+        const at = sentence.indexOf(open);
+        const end = at >= 0 ? sentence.indexOf(close, at + 1) : -1;
+        if (end > at + 1) return sentence.slice(at + 1, end).trim() || null;
+    }
+    return null;
+}
+
+/** A tool's "not there" sentence: what it was about (the quoted name, or that it was a file); null for any other error. */
+function missingOf(error: string): { name: string | null; file: boolean } | null {
+    const first = (error.split(/(?<=[.!?])\s+/)[0] ?? '').trim();
+    const lower = first.toLowerCase();
+    if (!MISSING_SHAPES.some((shape) => lower.includes(shape))) return null;
+    return { name: quoted(first), file: lower.includes('file') };
+}
+
+/** The reason a member reads (the web's reasonForMember): a missing file in plain words, a plain statement, else one plain line. */
+function reasonForMember(error: string): string {
+    const missing = missingOf(error);
+    if (missing?.name) return `Could not find ${missing.name}`;
+    if (missing?.file) return 'Could not find the file';
+    return (!missing && memberSafeError(error)) || 'This step did not work';
+}
+
+/** A title starts with a capital, unless it starts with a file's name (the web's startCapital). */
+function startCapital(title: string): string {
+    const first = title.split(' ')[0] ?? '';
+    const c = first.charAt(0);
+    if (!c || first.includes('.') || c === c.toUpperCase()) return title;
+    return c.toUpperCase() + title.slice(1);
+}
+
 export type ToolRowStatus = 'running' | 'done' | 'failed' | 'interrupted' | 'empty';
 
 export interface ToolRow {
@@ -184,7 +222,7 @@ function endOf(tool: ToolActivity, streaming: boolean): Pick<ToolRow, 'status' |
     if (foundNothing(tool.result ?? null, tool.resultPreview)) return { status: 'empty', error: null, outcome: 'Nothing found' };
     // The server's verdict on a saved row stands when its cut-off preview no longer shows the error.
     const rawError = errorOf(tool.result ?? null, tool.resultPreview) ?? (tool.failed === true ? '' : null);
-    const error = rawError !== null ? memberSafeError(rawError) || 'This step did not work' : null;
+    const error = rawError !== null ? reasonForMember(rawError) : null;
     return { status: error || tool.status === 'error' ? 'failed' : 'done', error, outcome: null };
 }
 
@@ -198,7 +236,7 @@ export function describeTool(tool: ToolActivity, { streaming = false }: { stream
         Number.isFinite(tool.startTime) && Number.isFinite(tool.endTime)
             ? (tool.endTime as number) - (tool.startTime as number)
             : null;
-    return { title: toolLabel(tool.name), detail: detailOf(tool.args), ...endOf(tool, streaming), durationMs };
+    return { title: startCapital(toolLabel(tool.name)), detail: detailOf(tool.args), ...endOf(tool, streaming), durationMs };
 }
 
 /** Bounded: a search result is kilobytes of JSON, and the sheet is a glance, not a viewer. */

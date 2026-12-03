@@ -50,6 +50,15 @@ describe('GeneratedFiles', () => {
         }
     });
 
+    it('a file the chat built that is a version of a file line opens beside the chat, also with a copy in Documents', () => {
+        render(<GeneratedFiles msg={partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: [
+            { kind: 'word', name: 'Brief.docx', url: '/api/storage/file/users/u1/documents/b.docx', documentId: 'doc-7',
+                officeOf: { name: 'Brief.docx', version: 1, storageKey: 'users/u1/documents/b.docx' } },
+        ] })} />);
+        expect(screen.getByTestId('generated-file-open-beside')).toBeTruthy();
+        expect(screen.queryByTestId('generated-file-open')).toBeNull();
+    });
+
     it('a deck kept in the library gets an Open button that hands it to the chat shell, and falls back to the Studio page', async () => {
         const user = userEvent.setup();
         render(<GeneratedFiles msg={partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: [

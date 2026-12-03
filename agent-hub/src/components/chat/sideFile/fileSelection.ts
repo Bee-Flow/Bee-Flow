@@ -22,7 +22,7 @@ export interface SelectedItem {
     role: string;
     quote?: string;
     area?: Box;
-    /** Where on the page the item is drawn (fractions of the page): its outline and "Ask for a change". */
+    /** Where on the page the item is drawn (fractions of the page): its outline and "Ask about this". */
     box?: Box;
     /** A PDF: its chips name the page. */
     onPage?: boolean;
@@ -61,6 +61,33 @@ export function objectAt(page: HitPage, x: number, y: number): HitObject | null 
         if (!hit || above(o, hit)) hit = o;
     }
     return hit ?? page.objects.find(isBackground) ?? null;
+}
+
+/** A finger's reach: every object counts as at least this tall and wide (px) around its middle. */
+export const TOUCH_TARGET_PX = 32;
+
+/**
+ * The object under a finger: as under a pointer, but a small object (a line of text, a thin rule) counts as at least
+ * TOUCH_TARGET_PX high and wide, so a tap beside it still takes it (`min` is that size as fractions of the page). Of
+ * the objects a tap reaches this way the nearest middle wins; the outlines keep their real size.
+ */
+export function objectAtTouch(page: HitPage, x: number, y: number, min: { w: number; h: number }): HitObject | null {
+    const hit = objectAt(page, x, y);
+    if (hit && !isBackground(hit)) return hit;
+    let near: HitObject | null = null;
+    let best = Infinity;
+    for (const o of page.objects) {
+        if (isBackground(o)) continue;
+        const [bx, by, bw, bh] = o.box;
+        const cx = bx + bw / 2;
+        const cy = by + bh / 2;
+        const dx = Math.abs(x - cx);
+        const dy = Math.abs(y - cy);
+        if (dx > Math.max(bw, min.w) / 2 || dy > Math.max(bh, min.h) / 2) continue;
+        const d = Math.hypot(dx, dy);
+        if (d < best) { best = d; near = o; }
+    }
+    return near ?? hit;
 }
 
 /** Objects in the order their outlines are drawn: bottom first, so a small one on top is never cut by a larger one's outline. */

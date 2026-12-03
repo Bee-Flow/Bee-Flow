@@ -11,5 +11,10 @@ module.exports = {
     "chat_file_panel.downloading_version": "Downloading version {version} of {name}",
     "chat_file_panel.shortcut_hint": "{keys} moves between the chat and the file.",
     "chat_file_panel.unsent": "This file shows here once your message is sent.",
-    "chat_file_panel.hint_more": "Click something in the file to ask for a change. Shift-click adds more."
+    "chat_file_panel.hint_more": "Click something in the file to ask for a change. Shift-click adds more.",
+    "chat_file_panel.ask_about": "Ask about this",
+    "chat_file_panel.hint_ask": "Click something in the file to ask about it or have it changed.",
+    "chat_file_panel.hint_ask_more": "Click something in the file to ask about it or have it changed. Shift-click adds more.",
+    "chat_file_panel.restored_toast": "Version {from} restored as version {version}.",
+    "chat_file_panel.chip_sheet": "Sheet {sheet}"
 };

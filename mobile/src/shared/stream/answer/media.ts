@@ -36,10 +36,13 @@ export const videoAdded: FrameHandler<Pick<AnswerParts, 'video'>> = (turn, d) =>
     turn.video = [...turn.video, { url, mimeType }];
 };
 
-/** A file as `file` sends it (a deck the presentation renderer built), or as a saved turn keeps it. */
+/**
+ * A file as `file` sends it (a deck the presentation renderer built), or as a saved turn keeps it. A `show_file` card
+ * (the AI opening a file of the chat beside it on the web) is not a new file: no card, as on the web.
+ */
 export function readGeneratedFile(raw: unknown): GeneratedFile | null {
     const d = recordOf(raw);
-    if (!d) return null;
+    if (!d || d.source === 'show_file') return null;
     const file: GeneratedFile = {
         url: str(d.url) || undefined,
         webUrl: str(d.webUrl) || undefined,
