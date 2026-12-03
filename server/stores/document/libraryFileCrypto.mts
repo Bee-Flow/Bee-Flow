@@ -24,6 +24,7 @@ type Row = Record<string, unknown>;
 export interface Client { query(sql: string, params?: unknown[]): Promise<{ rows: Row[] }> }
 interface DocumentCrypto {
     writeContext(resource: Record<string, unknown>, forceShared?: boolean): Promise<CryptoContext | null>;
+    keyFor(context: CryptoContext, type: string, id: string): Promise<Buffer>;
     sealFields(row: Row, resource: Record<string, unknown>, fields: Record<string, boolean>, context?: CryptoContext | null): Promise<Row>;
     openRow(row: Row): Promise<Row>;
 }
@@ -79,6 +80,28 @@ export function contentKeyOf(bytes: Buffer, fileKey: string | null): string {
     if (!fileKey) return createHash('sha256').update(bytes).digest('hex');
     const key = Buffer.from(hkdfSync('sha256', keyBytes(fileKey), Buffer.from('beeflow:document-file:v1'), Buffer.from('content-key'), 32));
     return createHmac('sha256', key).update(bytes).digest('hex');
+}
+
+/** Where a file saved from a chat came from: the conversation, and the file's line in it (the name of its first file). */
+export interface OriginRef { conversationId: string; line: string }
+
+export const ORIGIN_LOOKUP_TYPE = 'document-file-origin';
+
+/**
+ * The keys a chat file saved to the library is found again by (one person, one conversation, one file line), newest
+ * form first. Under an encryption policy a keyed HMAC under a key of the person's own (type `document-file-origin`),
+ * so the column says nothing about the conversation or the file; in clear the plain sha-256 (the origin itself is in
+ * clear then), which a lookup also tries under a policy, for a file saved before the policy was switched on.
+ */
+export async function originKeysOf(owner: { userId: string; orgId: string | null }, ref: OriginRef): Promise<string[]> {
+    const text = [owner.userId, ref.conversationId, ref.line.trim().toLowerCase()].join('\u0000');
+    const plain = `p:${createHash('sha256').update(text).digest('hex')}`;
+    const crypto = documentCrypto();
+    const resource = { type: ORIGIN_LOOKUP_TYPE, id: owner.userId, userId: owner.userId, organizationId: owner.orgId };
+    const context = await crypto.writeContext(resource);
+    if (!context) return [plain];
+    const key = await crypto.keyFor(context, ORIGIN_LOOKUP_TYPE, owner.userId);
+    return [`h:${createHmac('sha256', key).update(text).digest('hex')}`, plain];
 }
 
 /** The document a file belongs to, as the content crypto reads a resource. */

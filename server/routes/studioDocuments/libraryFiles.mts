@@ -8,8 +8,10 @@
  *                                        out of the list until its first change (usecases/files/libraryBlankFile.mts)
  *   POST   /files/new/abandon            { documentId } → { removed }: its chat was left without a word: the untouched
  *                                        file goes, with that empty chat
- *   POST   /files/from-chat              { conversationId, name, projectId?, folderId? } → 201 { document }: a file of a
- *                                        conversation, with its versions, copied into Documents (or a project)
+ *   POST   /files/from-chat              { conversationId, name, projectId?, folderId? } → 201 { document,
+ *                                        alreadyInDocuments: false }: a file of a conversation, with its versions, copied
+ *                                        into Documents (or a project); the same file of the same conversation again →
+ *                                        200 { document, alreadyInDocuments: true }, the chat's newer versions added
  *   GET    /:id/file                     → { document, versions, canEdit }
  *   GET    /:id/file/download?version=N  the bytes of a version (the newest without `version`)
  *   POST   /:id/file/restore             { version } → { document, version }: that version again, as the newest
@@ -156,8 +158,8 @@ export function makeLibraryFilesRouter(deps: LibraryFileRouteDeps = {}): Router 
 
     router.post('/files/from-chat', requireAuth, adding, validate({ body: FromChatBody }), async (req: Request, res: Response) => {
         const body = req.body as { conversationId: string; name: string; projectId?: string; folderId?: string };
-        const document = await refused(() => saveChatFileToLibrary({ ...body, userId: userIdOf(req) }, chat(req)));
-        res.status(201).json({ document });
+        const saved = await refused(() => saveChatFileToLibrary({ ...body, userId: userIdOf(req) }, chat(req)));
+        res.status(saved.alreadyInDocuments ? 200 : 201).json({ document: saved.document, alreadyInDocuments: saved.alreadyInDocuments });
     });
 
     router.get('/:id/file', requireAuth, async (req: Request<{ id: string }>, res: Response) => {

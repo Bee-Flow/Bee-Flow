@@ -41,7 +41,7 @@ export function makeLibraryChatDeps(req: Request, files: LibraryChatDeps['files'
         },
         mayAddToProject,
         storage: nodeRequire('../../stores/storageStore.js') as OfficeStorage,
-        limits: { maxFileBytes: limits.maxFileBytes },
+        limits: { maxFileBytes: limits.maxFileBytes, maxVersions: limits.maxVersions },
     };
 }
 

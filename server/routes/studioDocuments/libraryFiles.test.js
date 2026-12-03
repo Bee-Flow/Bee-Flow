@@ -21,6 +21,8 @@ const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingm
 const pages = [];
 const appended = [];
 let messages = [];
+/** Other conversations of ann, by id. */
+const chats = new Map();
 
 const droppedChats = [];
 
@@ -29,13 +31,13 @@ function server() {
     const { makeBlankFileDeps } = require('./libraryFileDeps.mts');
     const chatDeps = () => ({
         files: kit.files,
-        readMessages: async (id, userId) => (id === 'c1' && userId === 'ann' ? messages : null),
+        readMessages: async (id, userId) => (userId !== 'ann' ? null : id === 'c1' ? messages : chats.get(id) ?? null),
         appendRow: async (id, userId, row) => { appended.push({ id, userId, row }); },
         createConversation: async () => 'new-chat',
         conversationTitle: async () => 'Jaarrekening netjes maken',
         mayAddToProject: async (userId, projectId) => projectId === 'p1' && userId === 'ann',
         storage: kit.storage,
-        limits: { maxFileBytes: 0 },
+        limits: { maxFileBytes: 0, maxVersions: 20 },
     });
     const router = makeLibraryFilesRouter({
         blank: () => ({ ...makeBlankFileDeps(kit.files, chatDeps()), deleteConversation: async (id, userId) => { droppedChats.push([id, userId]); } }),
@@ -145,10 +147,60 @@ test('a file of a conversation is saved with its versions; the chat keeps its ow
     kit.storage.objects.set(upKey, Buffer.from('PK upload'));
     kit.storage.objects.set(editKey, Buffer.from('PK edited in chat'));
     assert.equal((await call('POST', '/files/from-chat', { user: 'ben', body: { conversationId: 'c1', name: 'Offer.docx' } })).status, 404, 'somebody else\'s conversation');
-    const project = await call('POST', '/files/from-chat', { body: { conversationId: 'c1', name: 'Offer.docx', projectId: 'p1' } });
+    chats.set('c2', messages.map((m) => ({ ...m })));
+    const project = await call('POST', '/files/from-chat', { body: { conversationId: 'c2', name: 'Offer.docx', projectId: 'p1' } });
     assert.equal(project.status, 201);
     assert.equal(project.body.document.projectId, 'p1', 'moved into the project');
-    assert.equal((await call('POST', '/files/from-chat', { body: { conversationId: 'c1', name: 'Offer.docx', projectId: 'p2' } })).body.code, 'project_role');
+    assert.equal((await call('POST', '/files/from-chat', { body: { conversationId: 'c2', name: 'Offer.docx', projectId: 'p2' } })).body.code, 'project_role');
+});
+
+test('saving the same file of a conversation again keeps one library file; newer chat versions become its next versions', async () => {
+    kit.setTier('managed');
+    const upKey = 'users/ann/uploads/upload_9_plan.docx';
+    const v2Key = 'users/ann/documents/9_ab_plan.docx';
+    const v3Key = 'users/ann/documents/9_cd_plan.docx';
+    kit.storage.objects.set(upKey, Buffer.from('PK plan upload'));
+    kit.storage.objects.set(v2Key, Buffer.from('PK plan v2'));
+    kit.storage.objects.set(v3Key, Buffer.from('PK plan v3'));
+    const card = (key, version) => ({ name: 'Plan 2026.docx', source: 'office_edit', officeOf: { name: 'Plan 2026.docx', version, storageKey: key, format: 'docx', derivedFrom: { name: 'Plan 2026.docx', version: version - 1 } } });
+    const chat = [{ id: 'p-m1', role: 'user', attachments: [{ name: 'Plan 2026.docx', type: DOCX_MIME, storageKey: upKey, format: 'docx', extractedText: 'Plan' }] }, { id: 'p-m2', role: 'assistant', files: [card(v2Key, 2)] }];
+    chats.set('c-plan', chat);
+    const first = await call('POST', '/files/from-chat', { body: { conversationId: 'c-plan', name: 'Plan 2026.docx' } });
+    assert.equal(first.status, 201);
+    assert.equal(first.body.alreadyInDocuments, false);
+    const id = first.body.document.id;
+    const { file } = await kit.rows(id);
+    assert.ok(file.origin_key, 'the file can be found again by where it came from');
+    assert.ok(!file.origin_key.includes('c-plan') && !file.origin_key.toLowerCase().includes('plan 2026'), 'nothing readable in the lookup key');
+
+    const again = await call('POST', '/files/from-chat', { body: { conversationId: 'c-plan', name: 'Plan 2026.docx' } });
+    assert.equal(again.status, 200, 'the second save is not a second file');
+    assert.deepEqual([again.body.document.id, again.body.alreadyInDocuments], [id, true]);
+    const files = await kit.pg.query("SELECT COUNT(*)::int AS n FROM studio_document_files f JOIN studio_documents d ON d.id = f.document_id WHERE d.user_id = 'ann' AND d.doc_type = 'file'");
+    const before = files.rows[0].n;
+
+    chat.push({ id: 'p-m3', role: 'assistant', files: [card(v3Key, 3)] });
+    const newer = await call('POST', '/files/from-chat', { body: { conversationId: 'c-plan', name: 'Plan 2026.docx' } });
+    assert.deepEqual([newer.status, newer.body.document.id, newer.body.alreadyInDocuments], [200, id, true]);
+    const view = await call('GET', `/${id}/file`);
+    assert.deepEqual(view.body.versions.map((v) => [v.version, v.by]), [[1, 'upload'], [2, 'conversation'], [3, 'conversation']], 'the chat\'s newer version is the library file\'s next');
+    assert.equal((await call('GET', `/${id}/file/download?version=3`)).body.toString(), 'PK plan v3');
+    const once = await call('POST', '/files/from-chat', { body: { conversationId: 'c-plan', name: 'Plan 2026.docx' } });
+    assert.equal(once.body.document.file.versions, 3, 'a version already kept is not added twice');
+    const after = await kit.pg.query("SELECT COUNT(*)::int AS n FROM studio_document_files f JOIN studio_documents d ON d.id = f.document_id WHERE d.user_id = 'ann' AND d.doc_type = 'file'");
+    assert.equal(after.rows[0].n, before, 'still one library file for this chat file');
+
+    chats.set('c-plan-2', chat.map((m) => ({ ...m })));
+    const otherChat = await call('POST', '/files/from-chat', { body: { conversationId: 'c-plan-2', name: 'Plan 2026.docx' } });
+    assert.equal(otherChat.status, 201, 'the same name from another conversation is another file');
+
+    // Two saves at once: the second row is refused by the unique origin key, and that save answers with the first file.
+    kit.setTier('none');
+    const originRef = { conversationId: 'c-plan-3', line: 'Plan 2026.docx' };
+    const made = await kit.addFile({ originRef });
+    await assert.rejects(kit.addFile({ originRef }), (e) => e.errorClass === 'already_in_documents' && e.status === 409);
+    assert.equal(await kit.files.findByOrigin('ann', { conversationId: 'c-plan-3', line: 'PLAN 2026.docx' }), made.id, 'found in clear too, whatever the case of the name');
+    assert.equal(await kit.files.findByOrigin('ben', originRef), null, 'only the person who saved it');
 });
 
 test('Ask Bee puts the file\'s card into a new chat, for a reader too, and refuses a picture', async () => {
