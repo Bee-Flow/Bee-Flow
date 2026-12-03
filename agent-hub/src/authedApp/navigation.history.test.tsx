@@ -10,18 +10,24 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HOME, MEMBER, QUICK, WAIT, back, bootAt, expectAt, expectShows, forward, onAPhone } from './navigationHarness';
+import { COLD, HOME, MEMBER, QUICK, WAIT, back, bootAt, expectAt, expectShows, forward, onAPhone } from './navigationHarness';
 import { APP_ID, INVENTORY, landing } from './navigationInventory';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('the navigation call writes the address; Back and Forward return', () => {
+    // The first boot of the file and the first row of each page family may also be the first to
+    // compile their modules (see COLD).
+    const loaded = new Set<string>();
     for (const row of INVENTORY.filter(r => r.nav && r.url !== '/app')) {
         const fails = row.fails?.nav;
-        const wait = fails ? QUICK : WAIT;
+        const coldBoot = loaded.size === 0;
+        const first = !loaded.has(row.page);
+        loaded.add(row.page);
+        const wait = fails ? QUICK : first ? COLD : WAIT;
         const target = row.navUrl ?? landing(row);
         (fails ? it.fails : it)(`navigateToPage('${row.nav}') → ${target}${fails ? ` (fails: ${fails})` : ''}`, async () => {
-            const app = await bootAt('/app');
+            const app = await bootAt('/app', HOME, {}, coldBoot ? COLD : WAIT);
             app.navigate(row.nav!);
             await expectAt(target, wait);
             await expectShows(row.shows, wait);
@@ -31,7 +37,7 @@ describe('the navigation call writes the address; Back and Forward return', () =
             await forward();
             await expectAt(target, wait);
             await expectShows(row.shows, wait);
-        });
+        }, wait === COLD || coldBoot ? COLD.timeout * 2 : undefined);
     }
 });
 

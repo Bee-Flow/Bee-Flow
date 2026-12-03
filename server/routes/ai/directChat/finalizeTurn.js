@@ -22,7 +22,7 @@ const agentStore = require('../../../stores/agentStore');
 const { encryptionOpts, emitThreadEvent } = require('./shared');
 const log = require('../../../telemetry/log');
 const {
-    settleStreamedContent, emitRawResponse, restoreForDisplay, applyOutputRegexGuard, guardEmptyResponse,
+    settleStreamedContent, emitRawResponse, restoreForDisplay, applyOutputRegexGuard, withPersonWords, guardEmptyResponse,
 } = require('../../../usecases/ai/directChat/finalizeContent');
 const { persistenceBase, turnAnchorId, buildUserRow, resolveTokenisationInfo, buildAssistantRow, buildUpdateMeta } = require('../../../usecases/ai/directChat/finalizeRows');
 const { placeTurnRows, markOf } = require('../../../core/conversation/historyMerge');
@@ -137,6 +137,7 @@ async function finalizeDirectChatTurn(turn) {
     // check, memory extraction, title generation.
     let displayContent = restoreForDisplay({ fullContent, convId: turn.convId, piiTokenMap: turn.piiTokenMap, send });
     ({ fullContent, displayContent } = applyOutputRegexGuard({ fullContent, displayContent, regexConfig: turn.regexConfig, send }));
+    ({ fullContent, displayContent } = withPersonWords({ fullContent, displayContent, send }));
     // Content moderation on agent output was removed when the Azure Content
     // Safety backend was dropped. PII detection still runs on the user input;
     // output is streamed through `untokeniseStream`, which restores PII

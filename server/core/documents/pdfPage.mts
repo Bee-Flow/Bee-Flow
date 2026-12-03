@@ -11,7 +11,8 @@
  *   pdfHtml(pages)      those as HTML
  */
 
-export interface PdfLine { text: string; x: number; endX: number; y: number; size: number; columns: boolean; bullet?: boolean }
+/** `cells`: on a line with columns, the text of each column (pieces a wide gap apart). */
+export interface PdfLine { text: string; x: number; endX: number; y: number; size: number; columns: boolean; bullet?: boolean; cells?: string[] }
 export interface PdfPage { height: number; lines: PdfLine[] }
 
 interface TextItem { str?: string; width: number; transform: number[]; hasEOL?: boolean }
@@ -61,14 +62,27 @@ export function linesOf(items: TextItem[]): PdfLine[] {
             continue;
         }
         const gap = x - line.endX;
-        if (gap > size * 2) line.columns = true;
+        const cells = line.cells ?? [line.text];
+        if (gap > size * 2) {
+            line.columns = true;
+            cells.push(text);
+        } else cells[cells.length - 1] += (gap > size * 0.15 ? ' ' : '') + text;
+        line.cells = cells;
         line.text += (gap > size * 0.15 && !line.text.endsWith(' ') && !text.startsWith(' ') ? ' ' : '') + text;
         line.endX = x + item.width;
         line.size = Math.max(line.size, size);
     }
     markBullets(lines, marks);
-    return lines.map((l) => ({ ...l, text: l.text.split(/\s+/).filter(Boolean).join(' ') })).filter((l) => l.text);
+    const squash = (t: string) => t.split(/\s+/).filter(Boolean).join(' ');
+    return lines.map(({ cells, ...l }) => {
+        const out: PdfLine = { ...l, text: squash(l.text) };
+        if (l.columns && cells) out.cells = cells.map(squash).filter(Boolean);
+        return out;
+    }).filter((l) => l.text);
 }
+
+/** A line as text with its columns apart (a tab between them), so a fact check can tell the cells of a table. */
+export const cellText = (line: Pick<PdfLine, 'text' | 'cells'>): string => (line.cells && line.cells.length > 1 ? line.cells.join('\t') : line.text);
 
 /** The lines of every page. A file pdf.js cannot open throws. */
 export async function readPdf(buffer: Uint8Array): Promise<PdfPage[]> {

@@ -1,9 +1,11 @@
 'use strict';
 
 /**
- * The document tools receive a picture they can keep: an image reference in
- * document_write, document_edit or a template value is embedded first; one the
- * caller may not use stops the call with the reason.
+ * The document tools receive a picture they can keep: an own storage URL in
+ * document_write or document_edit becomes the picture's original bytes (the
+ * document store fits it and keeps it apart), an `asset:` reference stays for
+ * the store, a template value is embedded; one the caller may not use stops the
+ * call with the reason.
  *
  * Run: cd server && node --test core/media/documentImageArgs.test.js
  */
@@ -35,6 +37,16 @@ test('document_edit: the replacement text is embedded too', async () => {
     stub();
     const out = await embedDocumentToolImages('document_edit', { find_text: 'x', replace_text: '<img src="/api/storage/file/users/u1/uploads/logo.png">' }, 'u1');
     assert.equal(out.args.replace_text, `<img src="${PNG}">`);
+});
+
+test('an asset reference stays as written, and a storage URL keeps its original bytes (no shrinking here)', async () => {
+    stub();
+    let shrunk = 0;
+    refs.seams.shrink = async (d) => { shrunk += 1; return d; };
+    const html = '<img src="asset:img_0123456789abcdef01234567"><img src="/api/storage/file/users/u1/images/img_1.png">';
+    const out = await embedDocumentToolImages('document_write', { documentId: 'd1', bodyHtml: html }, 'u1');
+    assert.equal(out.args.bodyHtml, `<img src="asset:img_0123456789abcdef01234567"><img src="${PNG}">`);
+    assert.equal(shrunk, 0);
 });
 
 test("another user's image stops the write with a reason", async () => {

@@ -37,6 +37,20 @@ function tokenInText(text: string): string | null {
     return null;
 }
 
+/** Every placeholder in a text, in order (at most `max`). */
+export function maskedTokensIn(text: string, max = 50): string[] {
+    const found: string[] = [];
+    let open = text.indexOf('[');
+    while (open !== -1 && found.length < max) {
+        const close = text.indexOf(']', open + 1);
+        if (close === -1) break;
+        const inner = text.slice(open + 1, close);
+        if (inner.length <= MAX_TOKEN && isTokenBody(inner)) found.push(`[${inner}]`);
+        open = text.indexOf('[', open + 1);
+    }
+    return found;
+}
+
 /** The first placeholder anywhere in a value (texts, lists, objects), or null. */
 export function findMaskedToken(value: unknown, depth = 0): string | null {
     if (typeof value === 'string') return tokenInText(value);

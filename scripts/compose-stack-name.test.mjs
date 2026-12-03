@@ -39,7 +39,7 @@ test('network and volume names carry the stack name and keep their plain-install
     const tail = text.slice(text.indexOf('\nvolumes:'));
     const names = [...tail.matchAll(/^\s+name:\s*(\S+)/gm)].map((m) => m[1]);
     assert.deepStrictEqual(names.map(plain).sort(), [
-        'beeflow-browser-network', 'beeflow-data', 'beeflow-network', 'beeflow-pgdata', 'rustfs-data', 'rustfs-logs',
+        'beeflow-browser-network', 'beeflow-data', 'beeflow-network', 'beeflow-office-network', 'beeflow-pgdata', 'rustfs-data', 'rustfs-logs',
     ], 'a plain install must resolve to the names it had before STACK_NAME existed');
     for (const n of names) {
         assert.ok(/\$\{STACK_NAME:-beeflow\}|\$\{STACK_VOLUME_PREFIX:-\}/.test(n), `${n}: not parameterised by stack`);
@@ -91,5 +91,22 @@ test('the generated networks file and per-stack env files are ignored by git', (
     // pattern and skips every source file named components.* (such as a components.tsx).
     for (const line of ['.env.*', '!.env.example', '!.env.*.example', '/components.*/', 'docker-compose.sidecars.networks.yml']) {
         assert.ok(ignore.split('\n').includes(line), `.gitignore lacks ${line}`);
+    }
+});
+
+test('the document converter is locked down and reachable from the server only', () => {
+    for (const file of [REGISTRY, 'docker-compose.yml', 'docker-compose.dev.yml']) {
+        const text = read(file);
+        const start = text.indexOf('\n  office-render:\n');
+        assert.ok(start > 0, `${file}: no office-render service`);
+        const block = text.slice(start, text.indexOf('\n\n', start + 1));
+        for (const line of ['profiles: [', 'read_only: true', 'cap_drop: [ ALL ]', '"no-new-privileges:true"', 'pids_limit:', 'mem_limit:', 'cpus:', '- /tmp:size=']) {
+            assert.ok(block.includes(line), `${file}: office-render lacks ${line}`);
+        }
+        assert.ok(!/^\s+ports:/m.test(block), `${file}: office-render publishes no port`);
+        assert.deepStrictEqual([...block.matchAll(/^ {6}- (beeflow-[a-z-]+-network)$/gm)].map((m) => m[1]), ['beeflow-office-network'], `${file}: office-render is on its own network only`);
+        assert.match(text, /beeflow-office-network:\n(?:\s+name: [^\n]+\n)?\s+internal: true/, `${file}: the office network has no way out`);
+        const users = text.split('\n').filter((l) => l.trim() === '- beeflow-office-network').length;
+        assert.strictEqual(users, 2, `${file}: only the server and the converter join the office network`);
     }
 });

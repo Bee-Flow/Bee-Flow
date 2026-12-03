@@ -2,7 +2,7 @@
  * The box every composer sits in, and the chat's own composer box built on it.
  *
  * `ComposerShell` is the frame: the `chat-composer` card (fill and shadow per
- * theme), the rounded corners and the accent focus ring. The chat composer, the
+ * theme), the rounded corners and the `COMPOSER_FRAME` line. The chat composer, the
  * project team chat, its thread and the "start a conversation" form share it, so
  * the four read as one control.
  *
@@ -21,6 +21,7 @@
  * where the apps picker ended up floating once Cowork mode added the schedule
  * chips, so both sides arrive as one node each.
  */
+import { CHAT_FILE_ACCEPT } from './composerAccept';
 import React from 'react';
 
 import useTranslation from '../../hooks/useTranslation';
@@ -38,10 +39,19 @@ export interface ComposerShellProps {
     [attr: string]: unknown;
 }
 
+/**
+ * The line around every composer box (the chat's home and conversation, the narrow layout under the file panel, the
+ * project and Cowork boxes): a 1px hairline in the theme's border colour that turns to the subtle text colour while
+ * anything in the box has the focus. No ring, no offset: the darker line is the focus mark. The subtle text colour
+ * keeps 3:1 or more against both the resting line and the box's fill in Light, Dark and the colour themes; the
+ * kit's strong border colour (what the search field turns to) stays under 2:1 against the hairline.
+ */
+export const COMPOSER_FRAME = 'border border-[var(--ui-border)] focus-within:border-[var(--ui-text-subtle)]';
+
 export function ComposerShell({ compact = false, squareTop = false, isDragOver = false, label, testId = 'composer-box', className = '', children, ...rest }: ComposerShellProps) {
     return (
         <div role="form" aria-label={label} data-testid={testId} data-composer-shell="" {...rest}
-            className={`chat-composer relative flex flex-col ${compact ? 'rounded-xl' : 'rounded-3xl'} ${squareTop ? 'rounded-t-none' : ''} ${isDragOver ? 'ring-2 ring-[var(--accent-primary)]' : ''} ${className}`}>
+            className={`chat-composer ${COMPOSER_FRAME} relative flex flex-col ${compact ? 'rounded-xl' : 'rounded-3xl'} ${squareTop ? 'rounded-t-none' : ''} ${isDragOver ? 'ring-2 ring-[var(--accent-primary)]' : ''} ${className}`}>
             {children}
         </div>
     );
@@ -117,7 +127,7 @@ const ComposerBox = ({
                 ref={fileInputRef}
                 onChange={handleFileSelect}
                 multiple
-                accept="image/*,.pdf,.docx,.csv,.xlsx,.xls,.txt,.md,.json,.js,.jsx,.ts,.tsx,.py,.html,.css"
+                accept={CHAT_FILE_ACCEPT}
                 className="hidden"
                 aria-label={t('chat.composer.upload_input_label', 'Upload file attachment')}
                 data-testid="file-upload"
@@ -146,7 +156,7 @@ const ComposerBox = ({
 
             {/* Toolbar Row. ONE left-hand group (the "+" menu and the pills) and
                 the send cluster opposite: a third child would float in the middle. */}
-            <div className={`flex items-center justify-between gap-2 ${compact ? 'px-2 pb-2' : 'px-3 pb-3'}`}>
+            <div className={`flex items-center justify-between gap-2 ${compact ? 'px-2 pb-2' : 'px-3 pb-3'}`} data-composer-toolbar>
                 {tools}
 
                 {actions}

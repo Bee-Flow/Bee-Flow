@@ -96,6 +96,32 @@ test('wire_shared_sidecars: an unknown sidecar is refused', { skip }, (t) => {
     assert.match(r.err, /unknown sidecar "postgres"/);
 });
 
+test('the document converter is never shared: both scripts refuse it and say why', { skip }, (t) => {
+    const r = wire(t, 'office', 'core');
+    assert.notStrictEqual(r.status, 0);
+    assert.match(r.err, /cannot be shared between stacks: one converter would see every stack's documents/);
+    const side = bash(t, [
+        'SIDECAR_STACKS="public"', 'PROFILES="guard office"', lift(sidecars, 'valid_stack_name'), lift(sidecars, 'check_stacks'), 'check_stacks',
+    ]);
+    assert.notStrictEqual(side.status, 0);
+    assert.match(side.err, /document converter \(office\) is not shared/);
+});
+
+test('wire_office: wired only when the office profile runs, never over an operator\'s value', { skip }, (t) => {
+    const run = (profiles, env = {}) => bash(t, [
+        `PROFILES="${profiles}"`, lift(selfhost, 'wire_office'), 'wire_office', 'echo "OFFICE=${OFFICE_RENDER_URL:-}"',
+    ], env);
+    assert.match(run('core office').out, /OFFICE=http:\/\/office-render:8400/);
+    assert.match(run('core guard').out, /OFFICE=$/m, 'no profile, no URL: "no converter" stays "no converter"');
+    assert.match(run('core office', { ENV_CONTENT: 'OFFICE_RENDER_URL=http://own:1\n' }).out, /OFFICE=$/m, 'the env file value is left to compose');
+    assert.match(run('core office', { OFFICE_RENDER_URL: 'http://env:1' }).out, /OFFICE=http:\/\/env:1/);
+});
+
+test('a fresh install defaults to core plus the converter; an existing one keeps core', () => {
+    assert.match(selfhost, /DEFAULT_PROFILES="core"\n\[ -f "\$ENV_FILE" \] \|\| DEFAULT_PROFILES="core office"\nPROFILES="\$\{PROFILES:-\$DEFAULT_PROFILES\}"/);
+    assert.match(selfhost, /^ALL_PROFILES="[^"]*\boffice\b[^"]*"$/m);
+});
+
 test('wire_shared_sidecars: the per-stack network must exist', { skip }, (t) => {
     const r = wire(t, 'guard', 'core', [], { NETWORK_MISSING: '1', ENV_CONTENT: 'PII_SERVICE_API_KEY=k\n' });
     assert.notStrictEqual(r.status, 0);

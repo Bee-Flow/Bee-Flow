@@ -491,7 +491,7 @@ jobs:
               - 'agent-hub/src/components/automation/Builder/webhooks/{TriggerWebhookPanel.tsx,useWebhooks.ts}'
               - 'agent-hub/src/components/chat/{ElevenLabsSettings.tsx,ImageGenSettings.tsx,MusicGenSettings.tsx,VideoGenSettings.tsx,answerTrace.helpers.ts,answerTrace.ts,composerClaims.ts,imageModelChoice.ts,knowledgeBaseClaim.ts}'
               - 'agent-hub/src/components/chat/InputArea/{KnowledgeBasePanel.tsx,index.tsx}'
-              - 'agent-hub/src/components/chat/MessageItem/{MessageContentBody.tsx,ThinkingPanel.tsx,answerChips.ts,chatToolCallDisplay.ts,citationGroups.ts,privacyLine.ts,timelineParts.tsx,toolConfirmStatus.ts}'
+              - 'agent-hub/src/components/chat/MessageItem/{MessageContentBody.tsx,ThinkingPanel.tsx,answerChips.ts,chatToolCallDisplay.ts,citationGroups.ts,privacyLine.ts,stepRecovery.ts,timelineParts.tsx,toolConfirmStatus.ts}'
               - 'agent-hub/src/components/chat/dlpReview/dlpFindingsState.ts'
               - 'agent-hub/src/components/icons/iconRegistry.ts'
               - 'agent-hub/src/components/integrations/azure/{GroupSyncSection.tsx,SSOSectionSection.tsx}'
@@ -1925,6 +1925,10 @@ jobs:
         run: node scripts/check-fast.mjs
       - name: Repo-script unit tests
         run: npm run test:scripts
+      # The document converter's wrapper (office-render/) imports only node:*,
+      # like the scripts; its real-LibreOffice test is opt-in and skips here.
+      - name: Document converter unit tests
+        run: npm run test:office-render
 
   # ── The one context the ruleset requires ───────────────────────────────
   # (Repo ruleset 23605458; mirrored in .github/required-checks.json.) Runs

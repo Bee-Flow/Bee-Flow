@@ -14,12 +14,14 @@
  * because for a .docx the name IS the only identification there is.
  *
  * Removal is the caller's business (the composer owns the list); the tray only
- * says which index the person clicked.
+ * says which index the person clicked. A PDF, Word, Excel or PowerPoint file
+ * opens beside the chat from its pill, before it is sent (openComposerFile).
  */
 import { File as FileIcon, FileSpreadsheet, FileText, Image, X } from 'lucide-react';
 
 import useTranslation from '@/hooks/useTranslation';
 
+import { canOpenComposerFile, openComposerFile } from '../sideFile/openComposerFile';
 import { formatFileSize } from './attachmentFiles';
 import type { ComposerAttachment } from './useFileIntake';
 
@@ -35,6 +37,29 @@ interface AttachmentTrayProps {
     attachments: ComposerAttachment[];
     onRemove: (index: number) => void;
     hasThreadBanner?: boolean;
+}
+
+/** A pill's icon, name and size; a button that opens the file beside the chat when the panel can show it. */
+function PillName({ att }: { att: ComposerAttachment }) {
+    const { t } = useTranslation();
+    const body = (
+        <>
+            <span className="text-[var(--text-secondary)]" aria-hidden="true">{getFileIcon(att.type)}</span>
+            <span className="flex flex-col min-w-0 text-left">
+                <span className="truncate max-w-[180px] font-medium text-[var(--text-primary)]">{att.name}</span>
+                <span className="text-[11px] text-[var(--text-secondary)]">{formatFileSize(att.size)}</span>
+            </span>
+        </>
+    );
+    if (!canOpenComposerFile(att)) return <div className="flex items-center gap-2 min-w-0">{body}</div>;
+    return (
+        <button type="button" onClick={() => openComposerFile(att)} data-testid="attachment-open"
+            aria-label={t('chat_file_viewer.open_label', 'Open {name} beside the chat', { name: att.name })}
+            title={t('chat_file_viewer.open_label', 'Open {name} beside the chat', { name: att.name })}
+            className="flex items-center gap-2 min-w-0 rounded-lg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-focus)]">
+            {body}
+        </button>
+    );
 }
 
 const AttachmentTray = ({ attachments, onRemove, hasThreadBanner }: AttachmentTrayProps) => {
@@ -74,11 +99,7 @@ const AttachmentTray = ({ attachments, onRemove, hasThreadBanner }: AttachmentTr
                         key={idx}
                         className="flex items-center gap-2 bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] hover:border-[var(--border-default)] px-2.5 py-2 rounded-xl text-xs text-[var(--text-secondary)] transition-colors group"
                     >
-                        <div className="text-[var(--text-tertiary)]">{getFileIcon(att.type)}</div>
-                        <div className="flex flex-col min-w-0">
-                            <span className="truncate max-w-[120px] font-medium text-[var(--text-primary)]">{att.name}</span>
-                            <span className="text-[10px] text-[var(--text-tertiary)]">{formatFileSize(att.size)}</span>
-                        </div>
+                        <PillName att={att} />
                         <button
                             onClick={() => onRemove(idx)}
                             className="p-0.5 ml-0.5 rounded hover:bg-[var(--bg-secondary)] text-[var(--text-tertiary)] hover:text-red-500 transition-colors"

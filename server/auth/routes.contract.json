@@ -227,6 +227,9 @@
     "DELETE /api/drive-connections/:id": {
       "gate": "auth"
     },
+    "DELETE /api/file-previews/drafts": {
+      "gate": "auth"
+    },
     "DELETE /api/house-styles/:orgId/:id": {
       "gate": "auth"
     },
@@ -2151,6 +2154,9 @@
     "GET /api/feedback/summary": {
       "gate": "platform",
       "via": "superAdmin"
+    },
+    "GET /api/file-previews": {
+      "gate": "auth"
     },
     "GET /api/gmeet-notes-settings/:orgId": {
       "gate": "auth"
@@ -5868,6 +5874,12 @@
       "gate": "auth"
     },
     "POST /api/feedback/report": {
+      "gate": "auth"
+    },
+    "POST /api/file-previews/drafts": {
+      "gate": "auth"
+    },
+    "POST /api/file-previews/restore": {
       "gate": "auth"
     },
     "POST /api/house-styles/:orgId": {

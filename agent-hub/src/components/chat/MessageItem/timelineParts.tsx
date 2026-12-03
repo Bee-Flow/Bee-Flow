@@ -82,7 +82,7 @@ export function DurationPill({ ms, title }: DurationPillProps) {
     if (!label) return null;
     return (
         <span
-            className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-secondary)] text-[var(--text-tertiary)]"
+            className="shrink-0 whitespace-nowrap text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-secondary)] text-[var(--text-tertiary)]"
             data-testid="duration-pill"
             title={title}
         >

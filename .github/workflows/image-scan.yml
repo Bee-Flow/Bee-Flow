@@ -62,7 +62,7 @@ jobs:
         # Names as build-push-ghcr.yml publishes them (`guard`, not
         # `guard-service`) — a wrong name here scans nothing and reports a clean
         # summary, which is the worst outcome a scanner can produce.
-        image: [server, agent-hub, guard, classify]
+        image: [server, agent-hub, guard, classify, office-render]
     env:
       # Whether the full report may be shown. This repository is public, so a
       # run's summary and artifacts are readable by anyone. For a PUBLIC image
@@ -72,7 +72,7 @@ jobs:
       # allow-list of the public packages, not a list of private ones: an
       # image added to the matrix later stays count-only until someone
       # decides otherwise. Keep it in step with the packages' visibility.
-      REPORT_PUBLIC: ${{ contains(fromJSON('["server", "agent-hub", "guard", "classify", "pwt-runner"]'), matrix.image) }}
+      REPORT_PUBLIC: ${{ contains(fromJSON('["server", "agent-hub", "guard", "classify", "pwt-runner", "office-render"]'), matrix.image) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -159,7 +159,7 @@ jobs:
       matrix:
         # The services a prod release builds (scripts/release-manifest.mjs
         # SERVICE_IMAGES, minus connector, which connector-release.yml ships).
-        service: [server, agent-hub, guard, classify, pwt-runner]
+        service: [server, agent-hub, guard, classify, pwt-runner, office-render]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -110,3 +110,18 @@ export function imageKeysOfMessages(messages: readonly MessageLike[], userId: st
     }
     return out;
 }
+
+/** The images made in a conversation (asset refs of its assistant messages), oldest first, each ref once. */
+export function madeImages(messages: unknown): Array<{ ref: string; name?: string }> {
+    const out = new Map<string, { ref: string; name?: string }>();
+    for (const msg of Array.isArray(messages) ? messages as MessageLike[] : []) {
+        if (!msg || msg.role !== 'assistant' || !Array.isArray(msg.images)) continue;
+        for (const img of msg.images as Array<StoredImage | null>) {
+            const ref = img && typeof img.ref === 'string' && img.ref.startsWith('asset:') ? img.ref : null;
+            if (!ref) continue;
+            out.delete(ref);
+            out.set(ref, { ref, ...(typeof img?.filename === 'string' && img.filename ? { name: img.filename } : {}) });
+        }
+    }
+    return [...out.values()];
+}

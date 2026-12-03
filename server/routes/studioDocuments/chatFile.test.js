@@ -24,7 +24,7 @@ const DOCS = {
 
 /** What the fakes were asked, and what they fail with. */
 function world() {
-    const w = { exported: [], failWith: null, now: { sheet: 'v1', page: 'v1', deck: 'v1' } };
+    const w = { exported: [], failWith: null, now: { sheet: 'v1', page: 'v1', deck: 'v1', letter: 'v1' } };
     const file = (tag) => async () => {
         if (w.failWith) throw new Error(w.failWith);
         w.exported.push(tag);
@@ -34,10 +34,10 @@ function world() {
         store: () => ({ getDocument: async (id, userId) => (DOCS[id]?.userId === userId ? { ...DOCS[id], version: w.now[id] || 'v1' } : null) }),
         requireAuth: (req, _res, next) => { req.session = { user: { id: w.user || 'alice', organizationId: null } }; next(); },
         fingerprint: async (doc) => `fp-${doc.id}-${doc.version}`,
-        renderPage: file('page'), renderWorkbook: file('workbook'), renderPresentation: file('deck'),
+        renderPage: file('page'), renderWorkbook: file('workbook'), renderPresentation: file('deck'), renderPdf: file('pdf'),
         storage: {
             isAvailable: () => true,
-            streamFile: async (key) => (key === BUILT || key.endsWith('.pptx') || key.endsWith('.docx')
+            streamFile: async (key) => (key === BUILT || key.endsWith('.pptx') || key.endsWith('.docx') || key.endsWith('.pdf')
                 ? { stream: Readable.from([Buffer.from('stored-file')]), contentType: 'application/x-stored', contentLength: 11 }
                 : Promise.reject(Object.assign(new Error('no'), { name: 'NoSuchKey' }))),
         },
@@ -118,4 +118,23 @@ test('the name on the card becomes a safe download name with the right extension
     assert.strictEqual(downloadName('Plan.pdf', 'docx', 'x'), 'Plan.docx');
     assert.strictEqual(downloadName(undefined, 'pptx', 'Pitch'), 'Pitch.pptx');
     assert.strictEqual(downloadName('a\r\nb"c.xlsx', 'xlsx', 'x'), 'a b"c.xlsx');
+});
+
+test('a PDF card: the PDF as built, a fresh PDF once the document changed, never to a member of another organisation', async () => {
+    const w = world();
+    const pdf = 'users/alice/documents/1_ab_Offerte.pdf';
+    const built = await get(w, 'letter', { file: pdf, built: 'fp-letter-v1', name: 'Offerte.pdf' });
+    assert.deepStrictEqual([built.status, built.text, w.exported], [200, 'stored-file', []]);
+    w.now.letter = 'v2';
+    const fresh = await get(w, 'letter', { file: pdf, built: 'fp-letter-v1', name: 'Offerte.pdf' });
+    assert.deepStrictEqual([fresh.status, fresh.text, fresh.type, w.exported], [200, 'export-pdf', 'application/x-pdf', ['pdf']]);
+    assert.match(fresh.disposition, /filename="Offerte\.pdf"/);
+    assert.strictEqual((await get(w, 'page', { file: 'users/alice/documents/1_Plan.pdf', name: 'Plan.pdf' })).text, 'export-pdf', 'a page as PDF');
+    w.exported = [];
+    w.user = 'mallory';
+    for (const query of [{ file: pdf, built: 'fp-letter-v2', name: 'Offerte.pdf' }, { file: pdf, name: 'Offerte.pdf' }]) {
+        const theirs = await get(w, 'letter', query);
+        assert.strictEqual(theirs.status, 404, 'another organisation\'s PDF is not found');
+    }
+    assert.deepStrictEqual(w.exported, [], 'nothing of alice is rendered for mallory');
 });

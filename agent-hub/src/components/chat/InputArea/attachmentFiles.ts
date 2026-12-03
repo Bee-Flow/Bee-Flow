@@ -53,7 +53,7 @@ const READABLE_MIMES = new Set([
     'application/vnd.ms-excel', 'application/vnd.oasis.opendocument.spreadsheet',
 ]);
 const READABLE_EXTENSIONS = new Set([
-    'pdf', 'docx', 'pptx', 'xlsx', 'xls', 'ods', 'csv', 'tsv', 'txt', 'md', 'markdown', 'json', 'log', 'yml', 'yaml',
+    'pdf', 'docx', 'docm', 'dotx', 'dotm', 'odt', 'pptx', 'pptm', 'ppsx', 'potx', 'odp', 'xlsx', 'xlsm', 'xltx', 'xltm', 'xlsb', 'xls', 'ods', 'csv', 'tsv', 'txt', 'md', 'markdown', 'json', 'log', 'yml', 'yaml',
     'xml', 'html', 'htm', 'rtf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'tif', 'tiff', 'bmp', 'heic', 'heif',
     'step', 'stp', 'p21', 'dxf', 'iges', 'igs',
 ]);

@@ -71,7 +71,11 @@ SERVICES=(
 # is left out because its model is baked in at build time and that build
 # happens in one place only. `build dev` and `build dev classify` say so and
 # skip it; run it from ghcr.io/bee-flow/classify:<tag> instead.
-CI_ONLY_SERVICES=(classify)
+# office-render: the document converter (LibreOffice), built only by CI too,
+# where its compressed size is checked against a budget and it must convert a
+# document under the locked-down settings before it is pushed. Pull
+# ghcr.io/bee-flow/office-render:<tag>.
+CI_ONLY_SERVICES=(classify office-render)
 
 usage() {
   cat >&2 <<'EOF'

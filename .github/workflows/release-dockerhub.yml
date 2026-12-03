@@ -26,7 +26,7 @@ on:
         default: ''
         required: false
       services:
-        description: '"published" (server,agent-hub,guard — the repos that exist on Docker Hub), "all" (adds pwt-runner — it may have no image yet, so pair it with a dry run), or a comma-separated list'
+        description: '"published" (server,agent-hub,guard — the repos that exist on Docker Hub), "all" (adds pwt-runner and office-render — they may have no Docker Hub repository yet, so pair it with a dry run), or a comma-separated list'
         default: published
         required: true
       also_latest:
@@ -51,7 +51,7 @@ env:
   PUBLISHED_SERVICES: server,agent-hub,guard
   # Mirrorable in principle; it may never have been built to GHCR, so `all`
   # is mostly useful with dry_run to see what exists.
-  EXTRA_SERVICES: pwt-runner
+  EXTRA_SERVICES: pwt-runner,office-render
 
 jobs:
   mirror:

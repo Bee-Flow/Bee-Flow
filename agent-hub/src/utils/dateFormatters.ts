@@ -151,6 +151,8 @@ export interface FormatRelativeDateOptions {
     todayShowsTime?: boolean;
     /** Options forwarded to toLocaleDateString for the fallback branch. */
     fallbackOptions?: Intl.DateTimeFormatOptions;
+    /** The reader's words for today, yesterday and "n days ago" (English without them). */
+    words?: { today: string; yesterday: string; daysAgo: (days: number) => string };
 }
 
 /**
@@ -160,9 +162,17 @@ export interface FormatRelativeDateOptions {
  * Replaces the duplicated inline implementations in SearchOverlay,
  * GoogleDrivePicker, and GmailPicker.
  */
+/** "Today", "Yesterday", "3d ago" (or the reader's words) for a day this many days back; null from a week on. */
+function dayWord(diffDays: number, words: FormatRelativeDateOptions['words']): string | null {
+    if (diffDays <= 0) return words?.today ?? 'Today';
+    if (diffDays === 1) return words?.yesterday ?? 'Yesterday';
+    if (diffDays < 7) return words ? words.daysAgo(diffDays) : `${diffDays}d ago`;
+    return null;
+}
+
 export function formatRelativeDate(input: DateLike, opts: FormatRelativeDateOptions = {}): string {
     if (input == null || input === '') return '';
-    const { locale, todayShowsTime = false, fallbackOptions } = opts;
+    const { locale, todayShowsTime = false, fallbackOptions, words } = opts;
     try {
         const d = input instanceof Date ? input : new Date(input);
         if (Number.isNaN(d.getTime())) return String(input);
@@ -172,14 +182,8 @@ export function formatRelativeDate(input: DateLike, opts: FormatRelativeDateOpti
         const now = new Date();
         const midnight = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
         const diffDays = Math.round((midnight(now) - midnight(d)) / MS_PER_DAY);
-        if (diffDays <= 0) {
-            return todayShowsTime
-                ? d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
-                : 'Today';
-        }
-        if (diffDays === 1) return 'Yesterday';
-        if (diffDays < 7) return `${diffDays}d ago`;
-        return d.toLocaleDateString(locale, fallbackOptions);
+        if (diffDays <= 0 && todayShowsTime) return d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+        return dayWord(diffDays, words) ?? d.toLocaleDateString(locale, fallbackOptions);
     } catch {
         return String(input);
     }

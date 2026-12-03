@@ -35,3 +35,16 @@ test('the connector image ships su-exec for harp-start.sh to drop root', () => {
     const runs = finalStage('nextcloud-connector/Dockerfile').filter(([k]) => k === 'RUN').map(([, v]) => v);
     assert.ok(runs.some(r => /apk add\b.*\bsu-exec\b/.test(r)), 'no apk add ... su-exec in the runtime stage');
 });
+
+test('the document converter image runs as node and starts the wrapper, not an office process', () => {
+    assert.equal(runtimeUser('office-render/Dockerfile'), 'node');
+    const stage = finalStage('office-render/Dockerfile');
+    const cmd = stage.filter(([k]) => k === 'CMD').map(([, v]) => v).at(-1);
+    assert.equal(cmd, '["node", "src/main.mjs"]');
+    const install = stage.filter(([k]) => k === 'RUN').map(([, v]) => v).find(r => r.includes('apt-get install'));
+    assert.match(install, /--no-install-recommends/);
+    for (const pkg of ['libreoffice-core-nogui', 'libreoffice-writer-nogui', 'libreoffice-calc-nogui', 'libreoffice-impress-nogui']) {
+        assert.ok(install.includes(pkg), pkg);
+    }
+    assert.ok(!/default-jre|openjdk|python3-uno|libreoffice-(base|math|gtk|qt|help|l10n)/.test(install.split('dpkg-query')[0]), 'only the headless office packages are installed');
+});

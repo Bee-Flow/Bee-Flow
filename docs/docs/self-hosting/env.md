@@ -114,6 +114,50 @@ Each limit is in bytes, has a generous default, and `0` means no limit. They kee
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `DOCUMENT_PAGE_SIZE` | `A4` | Paper size of the Word and PDF documents the chat and automations write: `A4` (210 x 297 mm) or `Letter`. Any other value means A4. |
+| `DOCUMENT_MAX_BODY_KB` | `512` | Markup of one document's body (a designed document, a page). A designed document's pictures are kept apart from its markup and do not count. `0` = unlimited. |
+| `DOCUMENT_MAX_PICTURES` | `40` | Different pictures one designed document may place. `0` = unlimited. |
+| `DOCUMENT_PICTURE_MAX_KB` | `4096` (4 MB) | One picture of a designed document after it is fitted for print; a larger one is made smaller in steps, and refused when it still does not fit. `0` = unlimited. |
+| `DOCUMENT_PICTURE_DPI` | `300` | Print resolution a picture of a designed document is fitted to: it is kept no wider than the width it is shown at (else the page's text column) at this many pixels per inch, never enlarged. 72 to 1200. |
+
+### Office previews (the document converter)
+
+Previews of Word, Excel and PowerPoint files are PDFs made by the document converter, the
+`office-render` container of the `office` profile (LibreOffice without a screen). Without it a
+preview says that this server has no converter, and the file can still be downloaded. The server
+never waits for a conversion: the first request starts it and answers that it is on its way. Each
+PDF is stored once per file and converter version under the owner's own storage prefix
+(`users/<id>/previews/`).
+
+On the server:
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `OFFICE_RENDER_URL` | (none) | Base URL of the converter, e.g. `http://office-render:8400`. `./selfhost.sh` sets it only when the `office` profile runs. Empty = no converter. |
+| `OFFICE_RENDER_API_KEY` | `SERVICES_API_KEY` in the compose files | Sent as a bearer token to the converter; must match the converter's own `OFFICE_RENDER_API_KEY`. |
+| `OFFICE_PREVIEW_CONCURRENCY` | (as the converter) | Conversions one server replica has in flight at once. Unset or `0`: as many as the converter asks for on its `/health` (`intake`: its slots plus room to convert waiting files of one kind together; 8 with the compose defaults), else `2`. A preview somebody has open goes before one made ahead of need, and people take turns. |
+| `OFFICE_PREVIEW_QUEUE_MAX` | `20` | Conversions waiting on one replica; past that a preview answers "busy, try again shortly". `0` = none wait. |
+| `OFFICE_PREVIEW_PER_USER_MAX` | `3` | Conversions one person has queued or running at once. `0` = no cap. |
+| `OFFICE_PREVIEW_MAX_INPUT_BYTES` | `52428800` (50 MB) | Largest file sent for a preview. |
+| `OFFICE_PREVIEW_TIMEOUT_MS` | `120000` (2 min) | One request to the converter, its own queue included. |
+| `OFFICE_PREVIEW_TTL_DAYS` | `30` | Stored previews older than this are deleted once a day and made again on their next view. `0` = keep. |
+| `OFFICE_PREVIEW_FAILED_RETRY_MS` | `120000` (2 min) | A file the converter could not convert is not sent again for this long. |
+
+In the `office-render` container (the compose files pass these through):
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `OFFICE_RENDER_CONCURRENCY` | (derived) | Conversions at once. Unset: one per whole CPU of the container's quota, no more than its memory limit holds at `OFFICE_RENDER_JOB_MEMORY_MB` each, at most 4, at least 1 (2 with the compose defaults). Each is one office process of about 200-420 MB for ordinary files; raise `OFFICE_RENDER_MEM` with it. |
+| `OFFICE_RENDER_JOB_MEMORY_MB` | `300` | Memory one conversion is planned at when the number above is derived. |
+| `OFFICE_RENDER_BATCH_MAX` | `8` | Files of one kind (Word files, or presentations, each under 5 MB; spreadsheets never) that wait together and may be converted by one office process, which ends after the last of them; starting LibreOffice is most of a small file's time. Each file still gets its own time-out, and a file that fails is converted again on its own. `1` = every file its own process. |
+| `OFFICE_RENDER_QUEUE_MAX` | `8` | Conversions waiting; the next one is answered `429`. `0` = none wait. |
+| `OFFICE_RENDER_TIMEOUT_MS` | `60000` | One conversion; past it the office process and everything it started is killed. |
+| `OFFICE_RENDER_MAX_INPUT_BYTES` | `52428800` (50 MB) | Largest file accepted. |
+| `OFFICE_RENDER_MAX_OUTPUT_BYTES` | `104857600` (100 MB) | Largest PDF handed back. |
+| `OFFICE_RENDER_NICE` | `10` | CPU priority of the office process (0-19; 0 = normal), so a conversion yields to the rest of the machine. |
+| `OFFICE_RENDER_API_KEY` | `SERVICES_API_KEY` in the compose files | When set, every conversion must carry it. |
+| `OFFICE_RENDER_MEM` | `1g` | Compose only: the container's memory limit. |
+| `OFFICE_RENDER_CPUS` | `2` | Compose only: the container's CPU limit. |
+| `OFFICE_RENDER_TMP_SIZE` | `512m` | Compose only: the size of the in-memory `/tmp` the job files live in. |
 
 ### Connected drive folders
 
@@ -176,7 +220,35 @@ Optional; empty means the default.
 | `OFFICE_PACKAGE_MAX_ENTRIES` | `10000` | Files inside one office package (.docx) before a parser opens it. `0` = unlimited. |
 | `OFFICE_PACKAGE_MAX_INFLATED_BYTES` | `268435456` (256 MB) | All parts of one office package together, unpacked. `0` = unlimited. |
 | `OFFICE_PACKAGE_MAX_PART_BYTES` | `67108864` (64 MB) | One part of an office package, unpacked. `0` = unlimited. |
+| `OFFICE_EDIT_MAX_FILE_BYTES` | `52428800` (50 MB) | Largest Office file (.xlsx, .docx, .pptx and their macro-enabled versions) that is opened to be read or changed in place. `0` = unlimited. |
+| `OFFICE_EDIT_MAX_OPS` | `200` | Changes in one edit of an Office file. `0` = unlimited. |
+| `OFFICE_EDIT_TIMEOUT_MS` | `30000` (30 s) | How long reading or changing one Office file may take. It runs in a document parse worker (`DOCUMENT_PARSE_MEMORY_MB` applies) and is stopped at this deadline. `0` = no deadline: the work runs on the server's main thread. |
+| `OFFICE_INSPECT_MAX_CHARS` | `40000` | Characters in one page of what the AI reads about an Office file (its structure, cells or text); the rest comes in later pages. `0` = unlimited. |
+| `OFFICE_INSPECT_MAX_ROWS` | `200` | Rows (cells view) or items in one such page. `0` = unlimited. |
+| `OFFICE_EDIT_MAX_VERSIONS` | `20` | Changed versions of one Office file kept per conversation. `0` = unlimited. |
+| `OFFICE_EDIT_MAX_TARGETS` | `2000` | Objects one operation of an Office edit may change, counted after its target is expanded: shapes of a PowerPoint file ("all slides", "every title") and paragraphs of a Word file ("every heading", "all"). An Excel edit names its cells by range and is not counted. `0` = unlimited. |
+| `OFFICE_EDIT_MAX_IMAGES` | `10` | Different pictures one edit may put into an Office file. `0` = unlimited. |
+| `OFFICE_IMAGE_MAX_LONG_EDGE` | `2560` | Pixels on the long side of a picture put into an Office file; a larger picture is scaled down first. `0` = unlimited. |
+| `OFFICE_IMAGE_MAX_BYTES` | `2097152` (2 MB) | Size of one such picture after it is re-encoded (and made smaller where needed). `0` = unlimited. |
+| `OFFICE_GRID_MAX_ROWS` | `200` | Rows of an Excel sheet the file panel beside the chat loads at a time; it loads more as the person scrolls. `0` = the whole sheet at once. |
+| `VIEW_PAGES_MAX_PER_CALL` | `4` | Pages of a PDF (or Office file) the AI can see as pictures in one look (`view_file_pages`, only for models that see pictures). A contact sheet of up to 9 pages counts as one picture. |
+| `VIEW_PAGES_MAX_PER_TURN` | `6` | Page pictures one answer of the AI may use in all. `0` = unlimited. |
+| `VIEW_PAGES_LONG_EDGE` | `1024` | Long side of a page picture in pixels (slides, landscape pages, pages with little text). |
+| `VIEW_PAGES_TEXT_LONG_EDGE` | `1568` | Long side of a picture of a portrait page full of text, so small print stays readable. Close-ups use it too. |
+| `VIEW_PAGES_REGION_MAX_SCALE` | `6` | The most a close-up of part of a page is enlarged. |
+| `VIEW_PAGES_MAX_PIXELS` | `4000000` | Pixels of one page picture; a larger one is drawn smaller. |
+| `VIEW_PAGES_TIMEOUT_MS` | `30000` (30 s) | How long reading or drawing pages of one file may take. It runs in a document parse worker (`DOCUMENT_PARSE_MEMORY_MB` applies). `0` = no deadline: the work runs on the server's main thread. |
+| `VIEW_PAGES_MAX_FILE_BYTES` | `52428800` (50 MB) | Largest file whose pages are drawn, or whose pictures are taken out. `0` = unlimited. |
+| `FILE_IMAGES_MAX_PER_CALL` | `20` | Pictures one `extract_file_images` call takes out of a file and keeps. `0` = unlimited. |
+| `DOCUMENT_REVIEW_MAX_RENDERS` | `3` | PDFs the chat may make of one document in one turn (`document_download` with format `pdf`, its review loop included). After that the AI delivers what it has and says what is still off. `0` = unlimited. |
+| `DOCUMENT_FACTS_CHECK_MAX_CHARS` | `200000` | Characters of the original file and of the new document that the fact check of a rebuilt document compares (amounts, names, dates, conditions). |
 | `SPREADSHEET_TOOL_MAX_RULES` | `200` | Number formats, conditional formatting rules and charts the chat's Excel tool (`create_spreadsheet`) takes per sheet, each. More is refused with a message the AI can act on. `0` = unlimited. |
+| `OFFICE_FORMULA_EVAL_MAX_CELLS` | `200000` | Cells of one Excel sheet up to which Bee Flow computes formula results itself: for the file panel's grid when a formula has no stored result, and as the stored result after the AI changes a workbook (Excel computes them again when it opens the file). A larger sheet shows such formulas as their formula text. `0` = unlimited. |
+| `VIEW_PAGES_RENDER_WAIT_MS` | `30000` (30 s) | How long one look at the pages of a Word, Excel or PowerPoint file waits for the converter to draw it, when it has not drawn that version yet (a version the AI made a moment ago). `0` = no waiting: a version that is not drawn yet gives no pictures. |
+| `CHAT_DRAFT_FILE_TTL_HOURS` | `24` | A Word, Excel or PowerPoint file a person opens beside the chat before sending it is kept this long under their own files for the preview (deleted at once when the message is sent or the file is taken out). `0` = until sent or taken out. |
+| `CHAT_DRAFT_FILE_MAX_PER_USER` | `20` | Such files one person holds at once; the oldest goes first. `0` = unlimited. |
+| `CHAT_DRAFT_FILE_MAX_BYTES` | `15204352` (14.5 MB) | Largest such file, the same as a file in a chat message. |
+| `CHAT_DRAFT_FILE_RPM` | `30` | Such files one person may keep per minute. `0` = unlimited. |
 | `OUTBOUND_HTTP_TIMEOUT_MS` | `30000` (30 s) | How long an outbound HTTP call of the server (an integration, an OAuth token exchange, a sidecar such as the guard or search service) may take when the code sets no time-out of its own. Streams and downloads count only the wait for the answer, not the body. `0` = no time-out. |
 | `LEGACY_MCP_TOKEN_MAX_AGE_DAYS` | `365` | MCP access tokens that carry no expiry of their own stop working this many days after they were created. `0` = no limit. |
 | `CMS_REACT_SOURCE_MAX_BYTES` | `200000` | Largest source (bytes, UTF-8) of a website React component block the server compiles on save. A bigger source is stored with a compile error and the block renders nothing. `0` = unlimited. |

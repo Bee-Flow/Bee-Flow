@@ -110,7 +110,7 @@ function directChat(p: HubChatContentProps) {
         sendMessage, setActiveProject, setAttachedWebpageSelection, setChatInput, setCoworkMode,
         setDirectChatKBIds, setSelectedTier, setSidebarOpen, setWebpagePickerOpen, shouldForceScrollRef,
         sidePanelDocumentId, sidePanelWebpageId, stopGenerating, user, webpageButtonRefDirect,
-        webpagePickerOpen, incognito, setIncognito, leaveIncognito, chatHome,
+        webpagePickerOpen, incognito, setIncognito, leaveIncognito, chatHome, sideFile,
     } = p;
     return (
         /* Direct Chat Mode */
@@ -160,6 +160,7 @@ function directChat(p: HubChatContentProps) {
             attachedWebpageSelection={attachedWebpageSelection}
             clearWebpageSelection={clearWebpageSelection}
             setAttachedWebpageSelection={setAttachedWebpageSelection}
+            sideFile={sideFile}
             retryMessage={retryMessage}
             editAndRegenerate={editAndRegenerate}
             renderSidePanels={renderSidePanels}

@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # Other endpoints
 
-251 routes, 138 with a request schema. Back to the [endpoint reference](../reference.md).
+255 routes, 142 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -491,6 +491,50 @@ No request schema.
 |-------|------|:--------:|-------|
 | `startDate` | string |  |  |
 | `endDate` | string |  |  |
+
+## `api/file-previews`
+
+### `GET /api/file-previews`
+
+**Access:** Signed-in user
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `file` | string | yes | min length 1; max length 1024 |
+| `part` | one of `"pdf"`, `"map"`, `"grid"` | yes |  |
+| `sheet` | string |  | min length 1; max length 100 |
+| `rowsFrom` | integer |  | min 1; max 1048576 |
+| `rowsTo` | integer |  | min 1; max 1048576 |
+| `refs` | string |  | max length 4000 |
+
+### `POST /api/file-previews/drafts`
+
+**Access:** Signed-in user · middleware `uploadGuardMiddleware`
+
+**Body:** object (no other keys)
+
+### `DELETE /api/file-previews/drafts`
+
+**Access:** Signed-in user
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `file` | string | yes | min length 1; max length 1024 |
+
+### `POST /api/file-previews/restore`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `file` | string | yes | min length 1; max length 1024 |
+| `conversationId` | string | yes | min length 1; max length 200 |
 
 ## `api/gmeet-notes-settings`
 

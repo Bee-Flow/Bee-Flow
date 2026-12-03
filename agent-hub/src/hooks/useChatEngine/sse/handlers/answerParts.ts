@@ -1,5 +1,6 @@
 import type { SseHandlerMap } from '../handlerTypes';
 import type { KbSource } from '../../types';
+import { isShowFileCard, showFileBeside, withFileCard } from '../showFile';
 
 /**
  * What makes two citations the same passage, as the server's own turn dedup
@@ -76,12 +77,12 @@ export const answerPartHandlers: SseHandlerMap = {
         // whether or not the model remembers to write the link.
         // A file built again in the same turn (`replaces`: the earlier card's
         // address) takes that card's place: one file, the one that counts.
+        // "Show me the file" (show_file) is no file of the answer: it opens
+        // the panel beside the chat on the file and version it names.
+        if (isShowFileCard(data)) { showFileBeside(data); return; }
         if (data && (data.url || data.webUrl)) {
             const { replaces, ...file } = data as typeof data & { replaces?: string };
-            const kept = (f: unknown) => !replaces || (f as { url?: string }).url !== replaces;
-            setMessages(prev => prev.map(m =>
-                m.id === activeIdRef.current ? { ...m, files: [...(m.files || []).filter(kept), file] } : m
-            ));
+            setMessages(prev => withFileCard(prev, activeIdRef.current, file, replaces));
         }
     },
 

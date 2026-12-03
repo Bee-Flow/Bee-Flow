@@ -3,6 +3,7 @@ import { attachmentHandlers } from './handlers/attachments';
 import { contentHandlers } from './handlers/content';
 import { coworkHandlers } from './handlers/cowork';
 import { draftHandlers } from './handlers/drafts';
+import { filePicturesHandlers } from './handlers/filePictures';
 import { guardrailHandlers } from './handlers/guardrail';
 import { notebookHandlers } from './handlers/notebook';
 import { privacyHandlers } from './handlers/privacy';
@@ -44,6 +45,7 @@ export const SSE_HANDLERS = buildHandlerTable([
     notebookHandlers,
     webpageHandlers,
     privacyHandlers,
+    filePicturesHandlers,
     coworkHandlers,
     attachmentHandlers,
 ]);

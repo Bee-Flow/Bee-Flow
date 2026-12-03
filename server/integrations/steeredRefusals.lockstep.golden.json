@@ -1,0 +1,111 @@
+[
+ {
+  "kind": "own_file",
+  "tool": "create_word_document",
+  "result": {
+   "error": "This is the person's own file \"Memo.docx\": change it with office_edit (formatting included), so they keep their file. Its upload always stays as version 1; for a separate copy add saveAs.",
+   "steer": "own_file"
+  },
+  "row": {
+   "name": "create_word_document",
+   "args": {},
+   "status": "done",
+   "resultPreview": "{\"error\":\"This is the person's own file \\\"Memo.docx\\\": change it with office_edit (formatting included), so they keep their file. Its upload always stays as version 1; for a separate copy add saveAs.\"",
+   "steered": "own_file"
+  }
+ },
+ {
+  "kind": "own_file",
+  "tool": "create_document",
+  "result": {
+   "error": "This is the person's own file \"Memo.docx\": change it with office_edit (formatting included), so they keep their file. Its upload always stays as version 1; for a separate copy add saveAs.",
+   "steer": "own_file"
+  },
+  "row": {
+   "name": "create_document",
+   "args": {},
+   "status": "done",
+   "resultPreview": "{\"error\":\"This is the person's own file \\\"Memo.docx\\\": change it with office_edit (formatting included), so they keep their file. Its upload always stays as version 1; for a separate copy add saveAs.\"",
+   "steered": "own_file"
+  }
+ },
+ {
+  "kind": "existing_document",
+  "tool": "create_document",
+  "result": {
+   "error": "\"Offerte.pdf\" already has its document in this conversation (documentId doc-1). Change that one (document_read, then document_edit or document_write) and deliver it again with document_download: the person gets its next version under the same name. A second document only when they ask for one (newFile:true).",
+   "steer": "existing_document"
+  },
+  "row": {
+   "name": "create_document",
+   "args": {},
+   "status": "done",
+   "resultPreview": "{\"error\":\"\\\"Offerte.pdf\\\" already has its document in this conversation (documentId doc-1). Change that one (document_read, then document_edit or document_write) and deliver it again with document_dow",
+   "steered": "existing_document"
+  }
+ },
+ {
+  "kind": "selection",
+  "tool": "office_edit",
+  "result": {
+   "error": "The person selected s2/2 in Plan.pptx. Outside it: #1 format_text s3/2. The person's message names nothing outside it: change only the selection.",
+   "stored": false,
+   "steer": "selection"
+  },
+  "row": {
+   "name": "office_edit",
+   "args": {},
+   "status": "done",
+   "resultPreview": "{\"error\":\"The person selected s2/2 in Plan.pptx. Outside it: #1 format_text s3/2. The person's message names nothing outside it: change only the selection.\",\"stored\":false,\"steer\":\"selection\"}",
+   "steered": "selection"
+  }
+ },
+ {
+  "kind": "selection",
+  "tool": "office_edit",
+  "result": {
+   "error": "The person selected s2/2 in Plan.pptx. Outside it: #1 format_text s3/2. The person's message names nothing outside it: change only the selection.",
+   "stored": false,
+   "steer": "selection"
+  },
+  "row": {
+   "name": "office_edit",
+   "args": {},
+   "status": "done",
+   "resultPreview": "{\"error\":\"The person selected s2/2 in Plan.pptx. Outside it: #1 format_text s3/2. The person's message names nothing outside it: change only the selection.\",\"stored\":false,\"steer\":\"selection\"}",
+   "steered": "selection"
+  }
+ },
+ {
+  "kind": "selection",
+  "tool": "office_edit",
+  "result": {
+   "error": "The person selected s2/2 in Plan.pptx. Outside it: #1 format_text s3/2. Change only the selection, or, as the message asks for more, repeat with outsideSelection:true.",
+   "stored": false,
+   "steer": "selection"
+  },
+  "row": {
+   "name": "office_edit",
+   "args": {},
+   "status": "done",
+   "resultPreview": "{\"error\":\"The person selected s2/2 in Plan.pptx. Outside it: #1 format_text s3/2. Change only the selection, or, as the message asks for more, repeat with outsideSelection:true.\",\"stored\":false,\"steer",
+   "steered": "selection"
+  }
+ },
+ {
+  "kind": "picture",
+  "tool": "office_edit",
+  "result": {
+   "error": "replace_picture changes a picture already in \"Plan.pptx\", and the person neither selected it nor asked for a picture to be replaced. For a background use set_background {slides, image}; for an extra picture add_picture {slides, image, box}.",
+   "stored": false,
+   "steer": "picture"
+  },
+  "row": {
+   "name": "office_edit",
+   "args": {},
+   "status": "done",
+   "resultPreview": "{\"error\":\"replace_picture changes a picture already in \\\"Plan.pptx\\\", and the person neither selected it nor asked for a picture to be replaced. For a background use set_background {slides, image}; fo",
+   "steered": "picture"
+  }
+ }
+]

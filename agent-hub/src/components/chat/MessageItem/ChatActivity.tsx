@@ -1,10 +1,14 @@
 import { Check, ChevronRight, ListChecks, Loader2, Minus, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { groupSteps, runTitle } from './activityGroups';
-import { describeChatTool, detailPayload, resultFor, visibleToolHistory, type ToolEntry } from './chatToolCallDisplay';
+import { askedFor } from './stepAsked';
+import { recoveredSteps } from './stepRecovery';
+import { describeChatTool, detailPayload, resultFor, stepFileOf, visibleToolHistory, type ToolEntry } from './chatToolCallDisplay';
 import { DurationPill } from './timelineParts';
 import { askedLines, readableResult } from './toolDetailText';
 import { setTechnicalDetails, useTechnicalDetails } from './toolDetailPref';
+import { isStudioBuilder } from '@/components/admin/Studio/studioNav';
+import { useOptionalSession } from '@/authedApp/SessionContext';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { getToolIcon, toolNameToCatalogId } from '@/utils/helpers';
@@ -46,15 +50,12 @@ import AppEmoji from '../../icons/AppEmoji';
  * story of the answer, not debugging output.
  *
  * FOR A MEMBER, NOT A DEVELOPER. It is a quiet list, no box:
- * one line per step, and for one step that line alone. A long list folds to
- * its count after the turn. Opening a step says in words what was asked and
+ * one line per step, and for one step that line alone. A list folds to its
+ * count once the turn has finished. Opening a step says in words what was asked and
  * what came back (toolDetailText.ts); the raw input and result are one click
  * further, under "Technical details", and whoever opens those once keeps them
  * open (toolDetailPref.ts).
  */
-/** After the turn a list longer than this folds to its header. */
-const FOLD_ABOVE = 3;
-
 interface ToolMessage {
     isStreaming?: boolean;
     toolHistory?: unknown;
@@ -75,7 +76,12 @@ export default function ChatActivity({ msg, sessionSkills = [], t: tProp = null 
 
     const streaming = !!(msg as ToolMessage).isStreaming;
     const results = entries.map((_, i) => resultFor(msg, i));
-    const rows = entries.map((entry, i) => describeChatTool(entry, { t, sessionSkills, result: results[i], streaming }));
+    const described = entries.map((entry, i) => describeChatTool(entry, { t, sessionSkills, result: results[i], streaming }));
+    // A refused call the assistant then did successfully is not a failure: it reads as done, after a second try.
+    const recovered = recoveredSteps(entries.map(e => e.name), described.map(r => r.status), entries.map(stepFileOf));
+    const rows = described.map((r, i) => (recovered.has(i)
+        ? { ...r, status: 'done' as const, error: null, outcome: t('chat_file_steps.after_retry', 'after a second try') }
+        : r));
     const failed = rows.filter(r => r.status === 'failed').length;
     const totalMs = rows.reduce((acc, r) => acc + (r.durationMs || 0), 0);
 
@@ -100,39 +106,39 @@ interface ActivityListProps {
     t: TranslateFn;
 }
 
-/** The header (what is happening, how many steps, how long) and under it the steps; a long list folds after the turn. */
+/**
+ * The header (what is happening, how many steps, how long) and under it the steps. Open while the turn runs, folded
+ * once it has finished. A choice the person makes holds for the phase it was made in: one made while the turn runs
+ * lasts until the turn ends, then the list folds once; one made after the turn stays.
+ */
 function ActivityList({ rows, entries, results, streaming, failed, totalMs, t }: ActivityListProps) {
-    const [chosen, setChosen] = useState<boolean | null>(null);
-    const foldable = !streaming && rows.length > FOLD_ABOVE;
-    // Until someone folds or unfolds it: open while it runs, when something failed, and when it is short.
-    const open = !foldable || (chosen ?? failed > 0);
+    const [chosen, setChosen] = useState<{ open: boolean; streaming: boolean } | null>(null);
+    const open = chosen && chosen.streaming === streaming ? chosen.open : streaming;
     const count = rows.length === 1 ? t('chat_steps.count_one', '1 step') : t('chat_steps.count_other', '{count} steps', { count: rows.length });
     const header = (
         <>
             {streaming
                 ? <Loader2 size={14} className="flex-shrink-0 animate-spin motion-reduce:animate-none text-[var(--ui-text-muted)]" />
                 : <ListChecks size={14} className="flex-shrink-0" />}
-            <span className="font-medium">{streaming ? t('chat.act.working', 'Working') : t('chat_steps.title', 'Steps taken')}</span>
-            <span className="text-[var(--ui-text-subtle)]">{count}</span>
+            <span className="whitespace-nowrap font-medium">{streaming ? t('chat.act.working', 'Working') : t('chat_file_steps.title', 'What I did')}</span>
+            <span className="whitespace-nowrap text-[var(--ui-text-subtle)]">{count}</span>
             {!streaming && totalMs > 0 && <DurationPill ms={totalMs} />}
             {failed > 0 && (
-                <span className="flex items-center gap-1 text-[var(--warning)]">
+                <span className="flex items-center gap-1 whitespace-nowrap text-[var(--warning)]">
                     <TriangleAlert size={12} />
                     {t('chat.act.failed_count', '{n} failed', { n: failed })}
                 </span>
             )}
         </>
     );
-    const HEADER = 'flex items-center gap-1.5 px-2 py-1 text-[var(--ui-text-muted)]';
+    const HEADER = 'flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-2 py-1 text-[var(--ui-text-muted)]';
     return (
         <>
-            {foldable ? (
-                <button type="button" onClick={() => setChosen(!open)} aria-expanded={open} data-testid="chat-activity-fold"
-                    className={`${HEADER} rounded-[var(--ui-radius-md)] hover:bg-[var(--ui-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]`}>
-                    {header}
-                    <ChevronRight size={12} className={`flex-shrink-0 opacity-60 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true" />
-                </button>
-            ) : <div className={HEADER}>{header}</div>}
+            <button type="button" onClick={() => setChosen({ open: !open, streaming })} aria-expanded={open} data-testid="chat-activity-fold"
+                className={`${HEADER} rounded-[var(--ui-radius-md)] hover:bg-[var(--ui-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]`}>
+                {header}
+                <ChevronRight size={12} className={`flex-shrink-0 opacity-60 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true" />
+            </button>
             {open && (
                 <div className="flex flex-col">
                     {groupSteps(entries.map(e => e.name), rows.map(r => r.status)).map((group) => (group.kind === 'one'
@@ -203,7 +209,7 @@ interface StatusGlyphProps {
 function StatusGlyph({ status }: StatusGlyphProps) {
     if (status === 'running') return <Loader2 size={12} className="flex-shrink-0 animate-spin motion-reduce:animate-none text-[var(--accent-primary)]" />;
     if (status === 'failed') return <TriangleAlert size={12} className="flex-shrink-0 [color:var(--warning)]" />;
-    if (status === 'interrupted' || status === 'empty') return <Minus size={12} className="flex-shrink-0 text-[var(--text-tertiary)]" />;
+    if (status === 'interrupted' || status === 'empty' || status === 'steered') return <Minus size={12} className="flex-shrink-0 text-[var(--text-tertiary)]" />;
     return <Check size={12} className="flex-shrink-0 text-emerald-500" />;
 }
 
@@ -229,6 +235,16 @@ interface ActivityRowProps {
 
 function ActivityRow({ row, entry, result, t }: ActivityRowProps) {
     const failed = row.status === 'failed';
+    // A step that steered the assistant is one calm line: nothing to open, no arguments.
+    if (row.status === 'steered') {
+        return (
+            <div className="bf-step-in flex items-center gap-2 rounded-[var(--ui-radius-md)] px-2 py-1.5" data-testid="chat-activity-row" data-status={row.status}>
+                <ToolTile name={entry.name} failed={false} />
+                <span className="min-w-0 flex-1 truncate text-[var(--ui-text-subtle)]" title={row.title}>{row.title}</span>
+                <StatusGlyph status={row.status} />
+            </div>
+        );
+    }
     return (
         <details
             // `bf-step-in` fires on MOUNT only. Rows are keyed by index and the
@@ -241,11 +257,11 @@ function ActivityRow({ row, entry, result, t }: ActivityRowProps) {
             <summary className="flex items-center gap-2 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden rounded-[var(--ui-radius-md)] px-2 py-1.5 hover:bg-[var(--ui-bg-hover)]">
                 <ToolTile name={entry.name} failed={failed} />
                 <span className="min-w-0 flex-1 flex items-baseline gap-1.5">
-                    <span className="font-medium text-[var(--ui-text)] whitespace-nowrap">{row.title}</span>
+                    <span className="min-w-0 truncate font-medium text-[var(--ui-text)]" title={row.title}>{row.title}</span>
                     {row.detail && (
-                        <span className="min-w-0 truncate text-[var(--ui-text-subtle)]" title={row.detail}>{row.detail}</span>
+                        <span className="min-w-0 shrink-[3] truncate text-[var(--ui-text-subtle)]" title={row.detail}>{row.detail}</span>
                     )}
-                    {row.outcome && <span className="whitespace-nowrap text-[var(--ui-text-subtle)]">{row.outcome}</span>}
+                    {row.outcome && <span className="shrink-0 whitespace-nowrap text-[var(--ui-text-subtle)]">{row.outcome}</span>}
                 </span>
                 <DurationPill ms={row.durationMs} />
                 <StatusGlyph status={row.status} />
@@ -262,7 +278,7 @@ const LABEL = 'text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-s
 function StepDetail({ row, entry, result, t }: ActivityRowProps) {
     const payload = detailPayload(entry, result);
     const running = row.status === 'running';
-    const asked = askedLines(payload.args, t);
+    const asked = askedFor(entry.name, payload.args, t) ?? askedLines(payload.args, t);
     const came = running ? null : readableResult(payload.result);
     const argsText = renderPayloadPart(payload.args);
     const resultText = running ? null : renderPayloadPart(payload.result);
@@ -312,7 +328,9 @@ function CameBack({ came, t }: { came: ReturnType<typeof readableResult>; t: Tra
 /** The raw input and result, behind one click; the choice is kept (toolDetailPref.ts). */
 function Technical({ argsText, resultText, t }: { argsText: string | null; resultText: string | null; t: TranslateFn }) {
     const technical = useTechnicalDetails();
-    if (!argsText && !resultText) return null;
+    // The raw input and result are for whoever builds in Studio; a member reads the plain lines above.
+    const builds = isStudioBuilder(useOptionalSession()?.user);
+    if (!builds || (!argsText && !resultText)) return null;
     return (
         <div>
             <button type="button" onClick={() => setTechnicalDetails(!technical)} aria-expanded={technical} data-testid="chat-activity-technical"

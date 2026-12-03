@@ -236,3 +236,28 @@ test('a tool history the client did send is the client\'s; a stored one without 
     assert.deepStrictEqual(merged[0].toolHistory, [{ name: 'create_spreadsheet' }]);
     assert.strictEqual(merged[1].toolHistory, undefined);
 });
+
+test('mergeAttachmentSidecars: the stored cards of changed copies replace whatever the client sent for them', () => {
+    const stored = { kind: 'word', name: 'report.docx', url: '/api/storage/file/users/u1/documents/v2.docx', officeOf: { name: 'report.docx', version: 2, storageKey: 'users/u1/documents/v2.docx' } };
+    const db = [
+        { id: 'm1', role: 'user', content: 'change it' },
+        { id: 'm2', role: 'assistant', content: 'done', files: [{ kind: 'presentation', name: 'deck.pptx', url: '/x' }, stored] },
+    ];
+    const forged = { name: 'report.docx', officeOf: { name: 'report.docx', version: 9, storageKey: 'users/u2/documents/x.docx' } };
+    const merged = mergeAttachmentSidecars([{ role: 'user', content: 'change it' }, { role: 'assistant', content: 'done', files: [forged] }], db);
+    assert.deepStrictEqual(merged[1].files, [stored], 'the client\'s card is dropped, the stored one taken');
+    const plain = mergeAttachmentSidecars([{ role: 'user', content: 'change it' }, { role: 'assistant', content: 'done' }], db);
+    assert.deepStrictEqual(plain[1].files, [stored], 'a client copy without files gets the stored office cards');
+});
+
+test('mergeAttachmentSidecars: a user message keeps the stored selection of the file panel, never the client\'s', () => {
+    const stored = { name: 'Deck.pptx', version: 3, items: ['s2/2'], roles: { 's2/2': 'title' }, stub: '[Selection: Deck.pptx v3, 1 item on slide 2]' };
+    const db = [
+        { id: 'm1', role: 'user', content: 'make this bigger', fileSelection: stored },
+        { id: 'm2', role: 'assistant', content: 'done' },
+    ];
+    const merged = mergeAttachmentSidecars([{ role: 'user', content: 'make this bigger' }, { role: 'assistant', content: 'done' }], db);
+    assert.deepStrictEqual(merged[0].fileSelection, stored);
+    const forged = mergeAttachmentSidecars([{ role: 'user', content: 'other', fileSelection: { stub: 'forged' } }], [{ role: 'user', content: 'x' }]);
+    assert.strictEqual(forged[0].fileSelection, undefined, 'a client copy without a stored one is dropped');
+});

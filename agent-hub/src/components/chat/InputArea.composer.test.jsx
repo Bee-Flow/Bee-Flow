@@ -141,8 +141,10 @@ describe('InputArea — what is on the toolbar', () => {
 
         await user.click(plus);
         expect(screen.getByTestId('composer-tool-attach')).toBeInTheDocument();
-        // Upload files sits last, right above the box.
-        expect(screen.getByTestId('composer-tools-panel')).toHaveTextContent(/Upload files$/);
+        // Upload files sits next to the "+": last when the menu opens above it, first when it opens below it (here, where
+        // nothing is laid out, the "+" is at the top of the window).
+        const panel = screen.getByTestId('composer-tools-panel');
+        expect(panel).toHaveTextContent(panel.dataset.flip === 'down' ? /^Upload files/ : /Upload files$/);
         await user.click(plus);
 
         // Apps waits for the integration read; each render here starts with an

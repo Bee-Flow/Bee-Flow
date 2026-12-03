@@ -75,13 +75,15 @@ function turnAnchorId(t) {
 }
 
 /**
- * @param {Pick<Turn, 'moderationViolation' | 'tokenizedMessage' | 'persistedAttachments' | '_userPrivacyMeta' | 'piiTokenMap'>} p
+ * @param {Pick<Turn, 'moderationViolation' | 'tokenizedMessage' | 'persistedAttachments' | '_userPrivacyMeta' | 'piiTokenMap'> & { fileSelectionRow?: Turn['fileSelectionRow'] }} p
  * @returns {Record<string, unknown>}
  */
-function buildUserRow({ moderationViolation, tokenizedMessage, persistedAttachments, _userPrivacyMeta, piiTokenMap }) {
+function buildUserRow({ moderationViolation, tokenizedMessage, persistedAttachments, _userPrivacyMeta, piiTokenMap, fileSelectionRow = null }) {
     /** @type {Record<string, unknown>} */
     const userSave = { role: 'user', content: moderationViolation ? '[Message removed - policy violation]' : tokenizedMessage, timestamp: new Date().toISOString() };
     if (persistedAttachments.length > 0) userSave.attachments = persistedAttachments;
+    // A selection in the file panel: its refs (the chips) and a stub the history replays; never the selected text.
+    if (fileSelectionRow && fileSelectionRow.items.length > 0) userSave.fileSelection = fileSelectionRow;
     if (_userPrivacyMeta) Object.assign(userSave, _userPrivacyMeta);
     // Persist the tokenMap with the user row so the read-on-display path can
     // restore [email_N] → real values for the UI without re-running PII

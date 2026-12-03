@@ -57,6 +57,7 @@ import type { TranslateParams } from '../../hooks/useTranslation';
 import type { ComposerTool } from './InputArea/composerTools';
 import { ComposerMenuContext } from './composerMenuContext';
 import { FLYOUT_GAP, SUB_WIDTH, ownerRow, useFlyoutNudge, useMenuPlacement, useSubMenu } from './composerMenuState';
+import useComposerMenuKeys from './composerMenuKeys';
 
 export { placeMenu,  } from './composerMenuState';
 
@@ -182,6 +183,16 @@ interface ComposerToolsMenuProps {
     groupOrder?: readonly string[];
 }
 
+/**
+ * The groups from top to bottom. `groupOrder` is for a menu above the "+"; a menu that opens below it (the composer high
+ * in a short window) turns the groups round, so the group next to the box (what goes into the message: upload files)
+ * is again the one next to the "+", and stays in view when the menu has to scroll.
+ */
+export function groupsInOrder<R extends { group?: string }>(rows: readonly R[], groupOrder: readonly string[], below: boolean): R[][] {
+    const groups = groupOrder.map(g => rows.filter(r => (r.group || 'mode') === g)).filter(g => g.length > 0);
+    return below ? groups.reverse() : groups;
+}
+
 /** Inside a small menu the pointer opens nothing: its pickers open on a click. */
 const noHover = () => undefined;
 
@@ -249,6 +260,7 @@ export default function ComposerToolsMenu({ items = [], className = '', children
     useEffect(() => () => clearTimeout(hoverTimer.current), []);
 
     useOpenRequest(openRequest, setOpen);
+    const keys = useComposerMenuKeys({ open, setOpen, panelRef, order: placement.flip, trigger: () => rootRef.current?.querySelector<HTMLElement>(`[data-testid="${testId}-button"]`) ?? null });
 
     // A picker in the flyout closes the whole menu once something was chosen in it.
     const menuHandle = useMemo(() => ({ rootRef, close: () => { setOpen(false); closePanels(); } }), [rootRef, closePanels]);
@@ -312,13 +324,11 @@ export default function ComposerToolsMenu({ items = [], className = '', children
     // A labelled trigger says with its count what differs from the default; the "+" says nothing, the chips beside it do.
     const name = menuNameOf(t, menuLabel);
 
-    const groups = groupOrder
-        .map(g => rows.filter(r => (r.group || 'mode') === g))
-        .filter(g => g.length > 0);
+    const groups = groupsInOrder(rows, groupOrder, placement.flip);
 
     return (
         <div className={`relative ${className}`} ref={rootRef}>
-            <MenuTrigger trigger={trigger} open={open} onToggle={() => { setSubId(null); setOpen(v => !v); }} name={name} testId={testId} />
+            <MenuTrigger trigger={trigger} open={open} onToggle={(e) => { keys.pressed(e?.detail); setSubId(null); setOpen(v => !v); }} onKeyDown={keys.onTriggerKeyDown} name={name} testId={testId} />
 
             {open && (
                 <div
@@ -329,6 +339,7 @@ export default function ComposerToolsMenu({ items = [], className = '', children
                     data-flip={placement.flip ? 'down' : 'up'}
                     data-solid-popover
                     onMouseLeave={() => clearTimeout(hoverTimer.current)}
+                    onKeyDown={keys.onPanelKeyDown}
                     style={{
                         position: 'absolute', left: 0,
                         ...(placement.flip

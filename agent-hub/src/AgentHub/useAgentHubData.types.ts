@@ -1,3 +1,4 @@
+import type { SideFileState } from './useSideFileState';
 import type { AppUserLike } from '../components/projects/workspace/types';
 import type { Dispatch, SetStateAction } from 'react';
 import type { Project } from '../api/queries/projects';
@@ -104,6 +105,8 @@ interface HubWebpagePanel {
     /** Closes the document beside the chat. */
     closeDocumentPanel: () => void;
     attachedWebpageSelection: PreviewSelection | null;
+    /** The file beside the chat and what is selected in it. */
+    sideFile?: SideFileState | null;
 }
 
 /** The loaders of the list slices, for the flows that refresh a list. */

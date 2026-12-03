@@ -17,23 +17,17 @@ import type { ToolTimes } from '../answerTrace.types';
 import type { SkillSummary } from '@/hooks/useChatEngine/types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { getToolLabel } from '@/utils/helpers';
+import { documentFailureLine } from './documentFailures';
+import { documentStepTitle, isDocumentStep, isSkillStep, skillStepTitle } from './documentSteps';
+import { isOfficeStep, officeStepRow } from './officeSteps';
+import { pdfDownloadStep } from './pdfDownloadStep';
+import { steeredLine } from './steeredStep';
+import { isPlainObject, say as sayWith, str } from './stepText';
+import { errorOf, foundNothing, memberSafeError, missingOf } from './toolFailure';
+import { FILL_STEPS, isFillStep, plainStepTitle, visibleToolHistory, type ToolEntry, type ToolMessage } from './toolSteps';
 
-/** One tool call of a turn, as `toolHistory` records it. */
-export interface ToolEntry {
-    name?: string;
-    status?: string;
-    args?: Record<string, unknown>;
-    startTime?: number;
-    endTime?: number;
-    resultPreview?: unknown;
-    [key: string]: unknown;
-}
-
-/** The parts of a message these helpers read. */
-interface ToolMessage {
-    toolHistory?: unknown;
-    toolResults?: unknown;
-}
+export { errorOf, visibleToolHistory };
+export type { ToolEntry };
 
 interface DescribeOptions {
     t?: TranslateFn | null;
@@ -41,25 +35,6 @@ interface DescribeOptions {
     result?: unknown;
     streaming?: boolean;
 }
-
-/** The tool the thinking panel already narrates: never a row here. */
-const HIDDEN_TOOLS = new Set<string | undefined>(['sequentialthinking']);
-
-/**
- * The template-fill tools: the form under the answer (TemplateFillCard) shows
- * what they did in the person's own terms, so they get a row only WHILE they
- * run, saying in plain words what the assistant is doing ("Filling in the
- * form · 4 fields"); once done, the form takes over.
- */
-const FILL_STEPS: Record<string, [key: string, fallback: string]> = {
-    document_templates_list: ['doc_members.step_templates', 'Looking up templates'],
-    template_fill_start: ['doc_members.step_start', 'Opening the template'],
-    template_fill_set_values: ['doc_members.step_values', 'Filling in the form'],
-    template_fill_status: ['doc_members.step_status', 'Checking what is filled in'],
-    template_fill_finish: ['doc_members.step_finish', 'Finishing the document'],
-};
-const isFillStep = (name: unknown): name is string => typeof name === 'string' && Object.hasOwn(FILL_STEPS, name);
-const shown = (e: ToolEntry): boolean => !HIDDEN_TOOLS.has(e.name) && (!isFillStep(e.name) || e.status === 'running');
 
 /** A running template-fill step's row: its plain title, and how many fields it fills in. */
 function fillStepRow(name: string, args: unknown, t: TranslateFn | null): { title: string; detail: string } {
@@ -83,10 +58,7 @@ function fileStepRow(name: string, args: unknown, t: TranslateFn | null): { titl
     const a = isPlainObject(args) ? args : {};
     const file = str(a.name);
     if (!file) return null;
-    const say = (key: string, fallback: string, vars: Record<string, string>) => {
-        if (t) return t(key, fallback, vars);
-        return Object.entries(vars).reduce((text, [k, v]) => text.split(`{${k}}`).join(v), fallback);
-    };
+    const say = (key: string, fallback: string, vars: Record<string, string>) => sayWith(t, key, fallback, vars);
     if (name === 'view_image') return { title: say('chat_files.step_view_image', 'Looked at {name} again', { name: file }), detail: '' };
     const pages = str(a.pages) || (typeof a.pages === 'number' ? String(a.pages) : null);
     if (pages) {
@@ -100,54 +72,8 @@ function fileStepRow(name: string, args: unknown, t: TranslateFn | null): { titl
     return { title: say('chat_files.step_read', 'Read {name}', { name: file }), detail: '' };
 }
 
-/**
- * The tools that work on a document of the library: a plain sentence for the
- * row, and no document id beside it (the id says nothing to a reader).
- */
-const DOCUMENT_STEPS: Record<string, [key: string, fallback: string]> = {
-    document_read: ['chat_flow.tool_document_read', 'Read the document'],
-    document_write: ['chat_flow.tool_document_write', 'Wrote the document'],
-    document_edit: ['chat_flow.tool_document_edit', 'Edited the document'],
-    document_download: ['chat_flow.tool_document_download', 'Prepared the document for download'],
-    document_add_to_project: ['chat_flow.tool_document_add_to_project', 'Added the document to the project'],
-};
-
-function documentStepTitle(name: string, t: TranslateFn | null): string | null {
-    if (!Object.hasOwn(DOCUMENT_STEPS, name)) return null;
-    const [key, fallback] = DOCUMENT_STEPS[name];
-    return t ? t(key, fallback) : fallback;
-}
-
-/**
- * The steps a chat takes most, as a plain sentence in the reader's language instead of the tool's own name
- * ("Agent Search", "Create Word Document"): what was done, and what is being done while it runs.
- */
-const PLAIN_STEPS: Record<string, [done: string, doneFallback: string, doing: string, doingFallback: string]> = {
-    agent_search: ['chat_steps.did.search', 'Searched the internet', 'chat_steps.doing.search', 'Searching the internet'],
-    read_url: ['chat_steps.did.read_url', 'Read a web page', 'chat_steps.doing.read_url', 'Reading a web page'],
-    browse_web: ['chat_steps.did.browse', 'Opened a website', 'chat_steps.doing.browse', 'Opening a website'],
-    create_word_document: ['chat_steps.did.word', 'Made a Word document', 'chat_steps.doing.word', 'Making a Word document'],
-    create_spreadsheet: ['chat_steps.did.excel', 'Made an Excel file', 'chat_steps.doing.excel', 'Making an Excel file'],
-    create_presentation: ['chat_steps.did.slides', 'Made a presentation', 'chat_steps.doing.slides', 'Making a presentation'],
-    create_document: ['chat_steps.did.document', 'Made a document', 'chat_steps.doing.document', 'Making a document'],
-    generate_image: ['chat_steps.did.image', 'Made an image', 'chat_steps.doing.image', 'Making an image'],
-    crop_image: ['chat_gallery.step_crop_done', 'Cropped an image', 'chat_gallery.step_crop_doing', 'Cropping an image'],
-    memory_search: ['chat_steps.did.memory_search', 'Looked in memory', 'chat_steps.doing.memory_search', 'Looking in memory'],
-    memory_remember: ['chat_steps.did.memory_remember', 'Remembered this', 'chat_steps.doing.memory_remember', 'Remembering this'],
-};
-
-/** A plain sentence for a common step, or null for a tool that keeps its own name. `running`: said as going on. */
-export function plainStepTitle(name: string | null | undefined, t: TranslateFn | null, running = false): string | null {
-    if (!name || !Object.hasOwn(PLAIN_STEPS, name)) return null;
-    const [done, doneFallback, doing, doingFallback] = PLAIN_STEPS[name];
-    const [key, fallback] = running ? [doing, doingFallback] : [done, doneFallback];
-    return t ? t(key, fallback) : fallback;
-}
-
 const SESSION_SKILL_TOOL_NAMES = new Set<string | undefined>(['activate_session_skill', 'activate_skill']);
 
-const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 /** An id (a UUID, or a long run of hex): it names a record for the machine and tells a reader nothing. */
 const isOpaqueId = (v: string): boolean => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) || /^[0-9a-f]{24,}$/i.test(v);
 const readable = (v: unknown): string | null => { const s = str(v); return s && !isOpaqueId(s) ? s : null; };
@@ -163,12 +89,6 @@ const DETAIL_KEYS = [
 ];
 
 const DETAIL_MAX = 90;
-
-/** `msg.toolHistory` minus the rows the card must not show. */
-export function visibleToolHistory(msg: ToolMessage | null | undefined): ToolEntry[] {
-    const history = Array.isArray(msg?.toolHistory) ? msg.toolHistory : [];
-    return history.filter((e: ToolEntry) => isPlainObject(e) && shown(e));
-}
 
 /**
  * For activate_session_skill / activate_skill, the skill's own name ("Step 2:
@@ -218,58 +138,6 @@ export function detailOf(args: Record<string, unknown> | null | undefined) {
 }
 
 /**
- * Did the tool fail? The stream carries no status for it — a refusal arrives
- * as an ordinary result — so the result itself is read: a `{ error }` object,
- * the guard's "[Tool blocked …]" strings, or a preview that starts that way.
- * Returns the reason, or null for a result that reads as success.
- */
-export function errorOf(result: unknown, preview?: unknown) {
-    if (isPlainObject(result)) {
-        const e = str(result.error);
-        if (e) return e;
-        if (result.ok === false) return str(result.message) || str(result.reason) || JSON.stringify(result).slice(0, 120);
-        return null;
-    }
-    // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- anchored patterns whose whitespace runs are separated by literals: linear
-    const text = str(result) || str(preview);
-    if (!text) return null;
-    if (/^\[Tool (input )?blocked/i.test(text)) return text.replace(/^\[|\]$/g, '');
-    if (/^Error:/i.test(text)) return text;
-    const m = /^\s*\{\s*"error"\s*:\s*"([^"]*)"/.exec(text);
-    if (m) return m[1];
-    return null;
-}
-
-const NOTHING_FOUND = 'search returned 0 results';
-
-/** Text without any white space, for comparing JSON however it was spaced. */
-const squeezed = (text: string): string => [...text].filter(c => c.trim() !== '').join('');
-
-/** A result that says a search ran and found nothing: that is an answer, not a failure. */
-function foundNothing(result: unknown, preview?: unknown): boolean {
-    if (isPlainObject(result)) return result.noResults === true || (str(result.error) || '').toLowerCase().startsWith(NOTHING_FOUND);
-    const text = str(result) || str(preview);
-    if (!text) return false;
-    const tight = squeezed(text);
-    return tight.startsWith(`{"error":"${squeezed('Search returned 0 results')}`) || tight.includes('"noResults":true');
-}
-
-/** Words that mark a sentence as advice to the model rather than a statement of what happened. */
-const MODEL_ADVICE = /\b(do not|don't|pass|try:|retry|you (should|must|can)|instead)\b/i;
-
-/**
- * The part of an error a member may read: the first sentence, when it only says what happened. Results stored
- * before the advice moved to its own field still carry it behind the first sentence or a dash; a first sentence
- * that is itself advice yields null, and the caller says it in its own plain words.
- */
-function memberSafeError(error: string | null): string | null {
-    if (!error) return null;
-    const first = error.split(/\s[—–-]\s|(?<=[.!?])\s+/)[0].trim();
-    if (!first || MODEL_ADVICE.test(first) || first.startsWith('[') || first.length > 160) return null;
-    return first;
-}
-
-/**
  * The full result for the i-th history entry, when the message still has it.
  * `toolResults` is a flat list in call order with the tool's name on each
  * entry, so the k-th result named X belongs to the k-th history row named X.
@@ -298,25 +166,68 @@ export function resultFor(msg: ToolMessage | null | undefined, index: number) {
  */
 export function describeChatTool(entry: ToolEntry | null | undefined, { t = null, sessionSkills = [], result = null, streaming = false }: DescribeOptions = {}) {
     const name = str(entry?.name) || '';
+    const running = entry?.status === 'running' && streaming;
     const displayArgs = fileStepArgs(name, entry?.args, result, entry?.filename);
     const step = isFillStep(name) ? fillStepRow(name, entry?.args, t)
-        : isFileStep(name) ? fileStepRow(name, displayArgs, t) : null;
-    const title = step?.title || skillAwareLabel(t, entry || {}, sessionSkills) || documentStepTitle(name, t)
-        || plainStepTitle(name, t, entry?.status === 'running' && streaming) || getToolLabel(name);
-    const detail = step ? step.detail : (imageStepDetail(name, entry, result) ?? detailOf(displayArgs));
+        : isFileStep(name) ? fileStepRow(name, displayArgs, t)
+            : isOfficeStep(name) ? officeStepRow(name, entry?.args, result, t, running)
+                : pdfDownloadStep(name, entry?.args, t, running);
+    const title = startCapital(step?.title || skillAwareLabel(t, entry || {}, sessionSkills) || skillStepTitle(name, t, running) || documentStepTitle(name, entry?.args, t)
+        || plainStepTitle(name, t, running) || getToolLabel(name));
+    // A document or skill call says what it did in its title; its slot, snippet or ids say nothing more to a reader.
+    const detail = step ? step.detail : (isDocumentStep(name) || isSkillStep(name) ? '' : imageStepDetail(name, entry, result) ?? detailOf(displayArgs));
     const durationMs = (Number.isFinite(entry?.startTime) && Number.isFinite(entry?.endTime))
         ? (entry as ToolTimes).endTime - (entry as ToolTimes).startTime
         : null;
     const done = entry?.status === 'done';
+    // A refusal that steered the assistant, or a PDF render that kept the delivered version: one calm line, no failure.
+    const steered = done ? steeredLine(entry, result, t) : null;
+    if (steered) return { title: steered, detail: '', status: 'steered' as const, error: null, outcome: null, durationMs };
     const nothing = done && foundNothing(result, entry?.resultPreview);
-    const rawError = done && !nothing ? errorOf(result, entry?.resultPreview) : null;
-    const error = rawError ? (memberSafeError(rawError) || (t ? t('chat_steps.failed_line', 'This step did not work') : 'This step did not work')) : null;
-    let status: 'running' | 'interrupted' | 'failed' | 'empty' | 'done';
+    const reason = done && !nothing ? failureOf(entry, result) : null;
+    const error = reason === null ? null : reasonForMember(reason, t);
+    let status: 'running' | 'interrupted' | 'failed' | 'empty' | 'done' | 'steered';
     if (entry?.status === 'running') status = streaming ? 'running' : 'interrupted';
     else if (nothing) status = 'empty';
     else status = error ? 'failed' : 'done';
-    const outcome = status === 'empty' ? (t ? t('chat_steps.nothing_found', 'Nothing found') : 'Nothing found') : null;
+    const outcome = status === 'empty' ? sayWith(t, 'chat_steps.nothing_found', 'Nothing found') : null;
     return { title, detail, status, error, outcome, durationMs };
+}
+
+/** Why the step failed ('' when only the stored verdict says so), or null when it did not. */
+function failureOf(entry: ToolEntry | null | undefined, result: unknown): string | null {
+    const reason = errorOf(result, entry?.resultPreview);
+    if (reason !== null) return reason;
+    return entry?.failed === true ? '' : null;
+}
+
+/**
+ * The reason a member reads: a file or thing that was not there in their own words ("Could not find Offer.pdf"), a
+ * plain statement of what happened, else one plain sentence of ours.
+ */
+function reasonForMember(reason: string, t: TranslateFn | null): string {
+    const known = documentFailureLine(reason, t);
+    if (known) return known;
+    const missing = missingOf(reason);
+    if (missing?.name) return sayWith(t, 'chat_file_steps.not_found', 'Could not find {name}', { name: missing.name });
+    if (missing?.file) return sayWith(t, 'chat_file_steps.not_found_any', 'Could not find the file');
+    return (!missing && memberSafeError(reason)) || sayWith(t, 'chat_steps.failed_line', 'This step did not work');
+}
+
+/** A step's title starts with a capital, unless it starts with a file's name ("brief.docx naast de chat geopend"). */
+export function startCapital(title: string): string {
+    const first = title.split(' ')[0] ?? '';
+    const c = first.charAt(0);
+    if (!c || first.includes('.') || c === c.toUpperCase()) return title;
+    return c.toUpperCase() + title.slice(1);
+}
+
+/** The file a step was about, lower case, or null: what a later step on the same file is matched by (stepRecovery). */
+export function stepFileOf(entry: ToolEntry | null | undefined): string | null {
+    const a = isPlainObject(entry?.args) ? entry.args : {};
+    const named = isPlainObject(a.file) ? str(a.file.name) : str(a.file);
+    const file = named || str(a.name) || str(a.saveAs) || str(entry?.filename);
+    return file ? file.toLowerCase() : null;
 }
 
 /**
