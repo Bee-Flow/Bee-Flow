@@ -103,13 +103,14 @@ function Nothing({ props, searchCut }: { props: DocumentsOverviewProps; searchCu
     return <NothingHere text={t('documents_overview.empty.filtered', 'Nothing here with these filters.')} action={t('documents_overview.empty.clear', 'Clear the filters')} onAction={() => { f.clear(); props.places.onPlace('all'); }} />;
 }
 
-interface BodyProps { props: DocumentsOverviewProps; sections: ListSection[]; library: ReturnType<typeof useOverviewLibrary>; nothing: ReactNode; chat: ChatOverview; files: RowContext['files']; viewer: Viewer; textCopies: ReadonlyMap<string, LibraryRow> }
+interface BodyProps { props: DocumentsOverviewProps; sections: ListSection[]; library: ReturnType<typeof useOverviewLibrary>; nothing: ReactNode; chat: ChatOverview; files: RowContext['files']; viewer: Viewer; textCopies: ReadonlyMap<string, LibraryRow>; wide: boolean }
 
-function Body({ props, sections, library, nothing, chat, files, viewer, textCopies }: BodyProps) {
+function Body({ props, sections, library, nothing, chat, files, viewer, textCopies, wide }: BodyProps) {
     const { f, me, rowActs, rights, onOpen } = props;
     const ctx: RowContext = {
         me, people: library.people, query: f.search, acts: rowActs, rights, onOpen, selection: props.selection, files, textCopies,
         chat: { ...chat.acts, onOpenRow: (row) => onOpen(libraryItem(row)), boxRoom: !!props.selection && !rights.archived },
+        ...compactBeside(viewer, wide),
     };
     if (library.status === 'loading') return <SkeletonRows />;
     if (library.status === 'error') return <LoadFailed onRetry={library.retry} />;
@@ -158,7 +159,13 @@ function askFromViewer(viewed: Viewed, version: number | null, fail: (e: unknown
     else askBeeAboutLibraryFile(viewed.item.row.id, viewed.item.name).catch(fail);
 }
 
-/** The list with a file open beside it: on a laptop a column of names and the panel; else the panel over all. */
+/** Beside an open file (on a wide screen) the rows are the narrow column's, the open one the current one. */
+export function compactBeside(viewer: Viewer, wide: boolean): Pick<RowContext, 'compact' | 'currentId'> {
+    const viewed = viewer.viewed;
+    return viewed && wide ? { compact: true, currentId: viewed.item.id } : {};
+}
+
+/** The list with a file open beside it: on a wide screen a column of names and the panel; else the panel over all. */
 export function WithViewer({ viewer, wide, libraryLine, children }: { viewer: Viewer; wide: boolean; libraryLine: (item: LibraryItem) => string; children: ReactNode }) {
     const { t } = useTranslation();
     const viewed = viewer.viewed;
@@ -177,7 +184,8 @@ export function WithViewer({ viewer, wide, libraryLine, children }: { viewer: Vi
 export default function DocumentsOverview(props: DocumentsOverviewProps) {
     const { t } = useTranslation();
     const { f, where, folders } = props;
-    const wide = useViewport().width >= 1024;
+    // Both the column and the panel need room: side by side from the desktop width, else the panel over all.
+    const wide = useViewport().isDesktop;
     const scope = { place: where.place, folderId: where.folderId, archived: where.archived, category: f.category };
     const library = useOverviewLibrary(scope, f.family, f.search, f.sort);
     const viewer = useFileViewer();
@@ -195,7 +203,7 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
     const placesProps: PlacesProps = { ...props.places, where, folders, categories: library.categories, category: f.category, onCategory: f.setCategory };
     const count = sections.reduce((n, s) => n + s.items.length, 0);
     const nothing = <Nothing props={props} searchCut={library.searchCut} />;
-    const list = <Body props={props} sections={sections} library={library} nothing={nothing} chat={chat} files={files} viewer={viewer} textCopies={textCopies} />;
+    const list = <Body props={props} sections={sections} library={library} nothing={nothing} chat={chat} files={files} viewer={viewer} textCopies={textCopies} wide={wide} />;
     const open = !!viewer.viewed && wide;
     // A first visit is the welcome alone: no filters over a list that has nothing in it yet.
     if (welcome(props, library, chat)) {

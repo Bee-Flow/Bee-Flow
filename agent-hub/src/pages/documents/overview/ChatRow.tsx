@@ -64,7 +64,7 @@ function Columns({ words }: { words: ReturnType<typeof useWords> }) {
     );
 }
 
-function RowMenu({ name, items }: { name: string; items: MenuItem[] }) {
+export function RowMenu({ name, items }: { name: string; items: MenuItem[] }) {
     const { t } = useTranslation();
     return (
         <span data-row-menu className="relative z-10 shrink-0">
@@ -83,6 +83,23 @@ function saveItem(item: ChatItem, acts: ChatRowActs, t: ReturnType<typeof useTra
     };
 }
 
+/** A chat file's or picture's menu: Open, Ask Bee, and for a file Save to Documents and Download of the newest. */
+export function useChatRowMenu(item: ChatItem | PictureItem, acts: ChatRowActs): MenuItem[] {
+    const { t } = useTranslation();
+    const common: MenuItem[] = [
+        { id: 'open', label: t('project_frame.row.open', 'Open'), icon: SquareArrowOutUpRight, onSelect: () => acts.onOpenFile(item, null) },
+        { id: 'ask', label: t('documents_overview.ask_bee', 'Ask Bee'), icon: MessageCircle, onSelect: () => acts.onAskBee(item, null) },
+    ];
+    if (item.source === 'picture') return common;
+    const newest = newestVersion(item.file);
+    const href = rowDownloadUrl(item.file);
+    return [
+        ...common,
+        saveItem(item, acts, t),
+        ...(href ? [{ id: 'download', label: newest ? t('documents_overview.menu.download_version', 'Download version {version}', { version: newest.version }) : t('chat_file_viewer.download', 'Download'), icon: Download, onSelect: () => { window.open(href, '_blank', 'noopener'); } }] : []),
+    ];
+}
+
 function FileRowView({ item, acts, query }: { item: ChatItem; acts: ChatRowActs; query: string }) {
     const { t, locale } = useTranslation();
     const words = useWords(item);
@@ -93,12 +110,7 @@ function FileRowView({ item, acts, query }: { item: ChatItem; acts: ChatRowActs;
         ? t('chat_sources.download_version', 'Download version {version} of {name}', { version: newest.version, name: item.name })
         : t('chat_sources.download', 'Download {name}', { name: item.name });
     const copy = acts.copies.get(item.id);
-    const menu: MenuItem[] = [
-        { id: 'open', label: t('project_frame.row.open', 'Open'), icon: SquareArrowOutUpRight, onSelect: () => acts.onOpenFile(item, null) },
-        { id: 'ask', label: t('documents_overview.ask_bee', 'Ask Bee'), icon: MessageCircle, onSelect: () => acts.onAskBee(item, null) },
-        saveItem(item, acts, t),
-        ...(href ? [{ id: 'download', label: newest ? t('documents_overview.menu.download_version', 'Download version {version}', { version: newest.version }) : t('chat_file_viewer.download', 'Download'), icon: Download, onSelect: () => { window.open(href, '_blank', 'noopener'); } }] : []),
-    ];
+    const menu = useChatRowMenu(item, acts);
     const details = (item.file.madeFrom || copy) ? (
         <div className={DETAILS}>
             {item.file.madeFrom && <LineLinks row={{ ...item.file, derived: [] }} onOpenName={(name) => acts.onOpenName(item, name)} />}
@@ -119,10 +131,7 @@ function FileRowView({ item, acts, query }: { item: ChatItem; acts: ChatRowActs;
 function PictureRowView({ item, acts, query }: { item: PictureItem; acts: ChatRowActs; query: string }) {
     const { t } = useTranslation();
     const words = useWords(item);
-    const menu: MenuItem[] = [
-        { id: 'open', label: t('project_frame.row.open', 'Open'), icon: SquareArrowOutUpRight, onSelect: () => acts.onOpenFile(item, null) },
-        { id: 'ask', label: t('documents_overview.ask_bee', 'Ask Bee'), icon: MessageCircle, onSelect: () => acts.onAskBee(item, null) },
-    ];
+    const menu = useChatRowMenu(item, acts);
     return (
         <FileVersionRow id={item.id} name={item.name} kind="image" inked badgeUnderName query={query} versions={[]} testId={`picture-row-${item.id}`} leading={acts.boxRoom ? BOX_ROOM : null}
             onOpen={() => acts.onOpenFile(item, null)}

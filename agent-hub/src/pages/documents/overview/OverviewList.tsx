@@ -9,6 +9,7 @@ import { cx, TEXT_XS } from '@/ui/cx';
 import { byTimeGroup, foldSameName, type Folded } from './rowGroups';
 import type { OverviewItem } from './overviewItems';
 import OverviewRow, { type RowContext } from './OverviewRow';
+import CompactRow from './CompactRow';
 import { COLUMNS } from './rowParts';
 import { groupLabel } from './overviewWords';
 
@@ -56,11 +57,13 @@ export default function OverviewList({ sections, ctx, busy = false }: { sections
     const titled = sections.length > 1 || sections.some((s) => s.id === 'name' || s.id === 'text');
     return (
         <div ref={rootRef} className="@container min-w-0" data-testid="overview-list">
-            <Heads boxes={!!ctx.selection && !ctx.rights.archived} />
+            {!ctx.compact && <Heads boxes={!!ctx.selection && !ctx.rights.archived} />}
             <ul className={cx('m-0 list-none p-0 transition-opacity', busy && 'opacity-60')} aria-busy={busy || undefined} aria-label={t('documents_overview.list_label', 'Documents')}>
                 {sections.map((section) => (
                     <Section key={section.id} title={titled ? section.title : null}>
-                        {section.items.map(({ row, same }) => <OverviewRow key={row.id} item={row} same={same} ctx={ctx} />)}
+                        {section.items.map(({ row, same }) => (ctx.compact
+                            ? <CompactRow key={row.id} item={row} same={same} ctx={ctx} />
+                            : <OverviewRow key={row.id} item={row} same={same} ctx={ctx} />))}
                     </Section>
                 ))}
             </ul>

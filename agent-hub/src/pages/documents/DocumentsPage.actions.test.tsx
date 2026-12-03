@@ -343,6 +343,23 @@ describe('real files in Documents', () => {
         await waitFor(() => expect(opened).toHaveBeenLastCalledWith('t1'));
     });
 
+    it('beside an open file the list is a calm column: the name on one line, type, versions and when under it, the open one marked', async () => {
+        const long = 'Jaarrekening 2026 definitief voor de accountant.docx';
+        api.list.mockReturnValue({ documents: [fileRow('f1', long), fileRow('f2', 'Notulen.docx', { file: { format: 'docx', family: 'word', version: 1, size: 1 } })], total: 2, people: {} });
+        api.file.mockReturnValue(fileView());
+        renderPage();
+        const u = userEvent.setup();
+        await u.click(within(await screen.findByTestId('library-row-f1')).getByRole('button', { name: long }));
+        await screen.findByTestId('side-file-panel');
+        const row = screen.getByTestId('library-row-f1');
+        expect(row).toHaveAttribute('aria-current', 'true');
+        expect(row).toHaveTextContent('Word · 3 versions');
+        expect(within(row).queryByTestId('file-row-expand')).toBeNull();
+        expect(within(row).getByTitle(long)).toHaveTextContent(long);
+        expect(screen.getByTestId('library-row-f2')).not.toHaveAttribute('aria-current');
+        expect(screen.getByTestId('library-row-f2')).toHaveTextContent(/^Notulen\.docxWord · /);
+    });
+
     it('a file\'s card in the grid says its type, opens on the right and has the file\'s menu', async () => {
         api.list.mockReturnValue({ documents: [fileRow('f1', 'Jaarrekening.docx')], total: 1, people: {} });
         api.file.mockReturnValue(fileView());

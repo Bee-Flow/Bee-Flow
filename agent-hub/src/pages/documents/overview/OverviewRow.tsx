@@ -42,6 +42,10 @@ export interface RowContext {
     trailingOf?: (item: LibraryItem) => ReactNode;
     /** The row's test id where a place names its rows its own way. */
     testIdOf?: (item: LibraryItem) => string;
+    /** Beside an open file: one calm line per name (CompactRow), the open one marked as the current one. */
+    compact?: boolean;
+    /** The item open beside the list. */
+    currentId?: string | null;
 }
 
 
@@ -55,7 +59,7 @@ function TypeCell({ kind, detail }: { kind: string; detail: string | null }) {
 }
 
 /** The other rows of the same name: each its own document, opened on its own, saying what it is and where it came from. */
-function SameNameList({ items, ctx }: { items: OverviewItem[]; ctx: RowContext }) {
+export function SameNameList({ items, ctx }: { items: OverviewItem[]; ctx: RowContext }) {
     const { t, locale } = useTranslation();
     const words = useWordsOf(ctx);
     const lineOf = (item: OverviewItem): string => {
@@ -134,7 +138,7 @@ function useFileVersions(item: LibraryItem, me: string | null) {
 }
 
 /** The words of a library row: its type (a file by its family), where it came from, when. */
-function useWordsOf(ctx: Pick<RowContext, 'me' | 'people'>) {
+export function useWordsOf(ctx: Pick<RowContext, 'me' | 'people'>) {
     const { t, locale } = useTranslation();
     const kindLabel = useKindLabel();
     const origin = useOriginLabel(ctx.me, ctx.people);

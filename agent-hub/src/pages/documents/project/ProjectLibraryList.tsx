@@ -12,7 +12,7 @@ import useTranslation from '@/hooks/useTranslation';
 import { useViewport } from '@/hooks/useViewport';
 import type { MenuItem } from '@/ui/Menu';
 import type { LibraryRow } from '../documentQueries';
-import { useLibraryLine, WithViewer } from '../overview/DocumentsOverview';
+import { compactBeside, useLibraryLine, WithViewer } from '../overview/DocumentsOverview';
 import OverviewGrid from '../overview/OverviewGrid';
 import OverviewList, { sectionsOf } from '../overview/OverviewList';
 import { libraryItem, type LibraryItem } from '../overview/overviewItems';
@@ -47,7 +47,7 @@ function rowOf(r: RowItem, projectId: string, doc: ProjectDocument | undefined, 
 export default function ProjectLibraryList(props: ProjectLibraryListProps) {
     const { t } = useTranslation();
     const { projectId, me, rows, documents, notebooks } = props;
-    const wide = useViewport().width >= 1024;
+    const wide = useViewport().isDesktop;
     const viewer = useFileViewer();
     const files = useLibraryFileActs(viewer, props.onOpenSub);
     const libraryLine = useLibraryLine(me, {});
@@ -59,7 +59,7 @@ export default function ProjectLibraryList(props: ProjectLibraryListProps) {
     }, [rows, documents, notebooks, projectId]);
     const row = (item: LibraryItem) => byId.get(item.id) as RowItem;
     const ctx: RowContext = {
-        me, people: {}, query: '', acts: {}, rights: { me }, files,
+        me, people: {}, query: '', acts: {}, rights: { me }, files, ...compactBeside(viewer, wide),
         onOpen: (item) => { if (item.source === 'library') props.onOpen(row(item)); },
         menuOf: (item) => (item.row.docType === 'file' ? withFileItems(props.menuOf(row(item)), item.row, files, t) : props.menuOf(row(item))),
         // Inside a project "where" is known: the column says who added it.
