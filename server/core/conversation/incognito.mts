@@ -63,13 +63,17 @@ interface TurnBodyFields {
 /**
  * The tools an incognito turn is not offered. Memory reads and writes the
  * person's long-term memory; the notebook tools keep the notebook on the
- * conversation row (and refuse without one). Names, not modules: requiring
- * the tool modules here would pull core into the integrations import cycle.
- * incognito.test.js checks this list against the real tool definitions.
+ * conversation row (and refuse without one); office_edit, undo_file_change
+ * and extract_file_images exist to store a file or a version of one (each
+ * also refuses an incognito call with its reason). Names, not modules:
+ * requiring the tool modules here would pull core into the integrations
+ * import cycle. incognito.test.js checks this list against the real tool
+ * definitions.
  */
 export const INCOGNITO_WITHHELD_TOOLS: ReadonlySet<string> = new Set([
     'memory_search', 'memory_remember',
     'notebook_read', 'notebook_write', 'notebook_replace', 'notebook_insert',
+    'office_edit', 'undo_file_change', 'extract_file_images',
 ]);
 
 function fieldsOf(body: unknown): TurnBodyFields {

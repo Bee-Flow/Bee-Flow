@@ -32,12 +32,15 @@
  * branding then, unless the house style was decided), so the check and the original in the panel follow.
  *
  * What the model reads is `key: value` facts (./pdfDeliveryText.mts), never a sentence it could pass on as its answer.
+ *
+ * An incognito chat stores nothing: the PDF goes to the browser with its bytes and becomes no version of the chat.
  */
 import { isOwnKey, latestFiles, type ChatFile } from '../core/documents/chatFiles.mts';
 import { latestVersionOf, officeFilesOf } from '../core/documents/officeFileRef.mts';
 import { filesOfTurn, rememberVersion } from '../core/documents/officeFileVersions.mts';
 import { regressionOf, type Regression } from '../core/documents/pdfQuality.mts';
 import { deliveryName } from './pdfDeliveryName.mts';
+import { incognitoFileMessage, sendIncognitoFile } from '../core/conversation/incognitoFile.mts';
 import { defaultPdfDeliveryDeps } from './pdfDeliveryDeps.mts';
 import { cardOf, modelFactsOf, renderAndCheck, type Made } from './pdfDeliveryMade.mts';
 import { deliveredMessage, keptMessage, limitMessage } from './pdfDeliveryText.mts';
@@ -184,6 +187,7 @@ const problemsOf = (made: Made): number => made.warnings.length + (made.check &&
 async function deliver(made: Made, turn: Turn, more: { args: { fileName?: unknown }; builtVersion?: string; recognised: boolean; regression: Regression | null }): Promise<Result> {
     const { doc, ctx, deps, left, language } = turn;
     const name = nameOf(doc, made.basedOn, more.args, language, deps);
+    if (ctx.incognito === true) return deliverIncognito(made, doc, ctx, name);
     const storageKey = deps.storage.buildKey(ctx.userId, 'documents', `${deps.stamp()}_${name}`);
     await deps.storage.uploadFile(storageKey, made.buffer, PDF_MIME);
     const version = versionFor(ctx, name);
@@ -203,10 +207,25 @@ async function deliver(made: Made, turn: Turn, more: { args: { fileName?: unknow
     };
 }
 
+/**
+ * An incognito chat: the PDF goes to the browser on its card (core/conversation/incognitoFile.mts) and is stored
+ * nowhere; it is no version of the chat, and the result carries no card or address.
+ */
+function deliverIncognito(made: Made, doc: PdfDocument, ctx: PdfDeliveryCtx, name: string): Result {
+    const sent = sendIncognitoFile(ctx.send, { kind: 'pdf', name, pages: made.pages, documentId: doc.id, source: 'document_download' }, made.buffer, PDF_MIME);
+    return {
+        success: sent,
+        pdf: { name, pages: made.pages, size: made.buffer.length },
+        ...modelFactsOf(made),
+        ...(made.warnings.length ? { layoutWarnings: made.warnings } : {}),
+        message: incognitoFileMessage('The PDF', name, sent),
+    };
+}
+
 /** Hand a designed document (or a page) over as a PDF card. Never throws. */
 export async function deliverDocumentPdf(given: PdfDocument, args: { fileName?: unknown }, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps = defaultPdfDeliveryDeps()): Promise<Result> {
     if (given.docType === 'spreadsheet') return { error: 'A spreadsheet downloads as xlsx or csv, not as a PDF.' };
-    if (!deps.storage.isAvailable()) return { error: 'File storage is not available on this server, so the PDF cannot be kept. Ask an administrator to configure storage.' };
+    if (ctx.incognito !== true && !deps.storage.isAvailable()) return { error: 'File storage is not available on this server, so the PDF cannot be kept. Ask an administrator to configure storage.' };
     const { doc, recognised, builtVersion, before } = await startOf(given, ctx, deps);
     if (before) return unchanged(before, doc, ctx, deps.storage);
     const language = await deps.language(ctx.userId, deps.documentText(doc)).catch(() => 'en');
