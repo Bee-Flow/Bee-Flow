@@ -120,24 +120,32 @@ export function writeCachedResults(draft: XlsxDraft, wb: WorkbookInfo, changedPa
     for (const sheet of wb.sheets) {
         const part = sheet.part;
         if (!part || !stale.has(part)) continue;
-        const results = model.results(part);
         const source = draft.text(part);
-        const splices: Splice[] = [];
-        const moved: Array<{ row: number; col: number }> = [];
-        const again = dirty?.get(part);
-        for (const cell of formulaCells(source)) {
-            if (dirty && !again?.has(`${cell.row}:${cell.col}`)) continue;
-            const value = cell.f ? results?.get(`${cell.row}:${cell.col}`) ?? null : null;
-            if (!value) {
-                splices.push(...clearSplices(cell));
-                continue;
-            }
-            if (differs(source, cell, value)) moved.push({ row: cell.row, col: cell.col });
-            if (storedAlready(source, cell, value)) continue;
-            splices.push(...writeSplices(source, cell, value));
-        }
+        const again = dirty ? dirty.get(part) ?? new Set<string>() : null;
+        const { splices, moved } = sheetSplices(source, model.results(part), again);
         if (splices.length) draft.splice(part, splices);
         if (moved.length) refs.push(...cellRefs(sheet.name, moved));
     }
     return refs;
+}
+
+/**
+ * The splices that store the new results of one sheet, and the cells whose result moved.
+ * `again`: the cells to write ("row:col"); null for every formula of the sheet.
+ */
+function sheetSplices(source: string, results: Map<string, EvalValue | null> | null, again: ReadonlySet<string> | null): { splices: Splice[]; moved: Array<{ row: number; col: number }> } {
+    const splices: Splice[] = [];
+    const moved: Array<{ row: number; col: number }> = [];
+    for (const cell of formulaCells(source)) {
+        const key = `${cell.row}:${cell.col}`;
+        if (again && !again.has(key)) continue;
+        const value = cell.f ? results?.get(key) ?? null : null;
+        if (!value) {
+            splices.push(...clearSplices(cell));
+            continue;
+        }
+        if (differs(source, cell, value)) moved.push({ row: cell.row, col: cell.col });
+        if (!storedAlready(source, cell, value)) splices.push(...writeSplices(source, cell, value));
+    }
+    return { splices, moved };
 }
