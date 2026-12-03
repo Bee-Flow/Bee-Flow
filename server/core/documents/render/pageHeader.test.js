@@ -41,23 +41,26 @@ test('no header in the document, or a page that cannot be asked: nothing is lift
 test('the in-page scripts are valid JavaScript and name their opt-outs', () => {
     assert.doesNotThrow(() => new Function(bandScript('header')));
     assert.doesNotThrow(() => new Function(bandScript('footer')));
-    assert.ok(bandScript('header').includes('doc-header-flow') && bandScript('header').includes('doc-header-rest'));
+    assert.ok(bandScript('header').includes('doc-header-repeat') && bandScript('header').includes('doc-header-rest'));
     assert.ok(bandScript('footer').includes('doc-footer-flow'));
 });
 
 test('the document says what it will print at the top of its pages', () => {
-    assert.deepStrictEqual(pageHeaderInfo(doc('<header class="doc-header"><b>Voltaris</b>  Harderwijk</header><h1>Offerte</h1>')), { repeats: true, firstPageOnly: false, text: 'Voltaris Harderwijk' });
+    assert.deepStrictEqual(pageHeaderInfo(doc('<header class="doc-header doc-header-repeat"><b>Voltaris</b>  Harderwijk</header><h1>Offerte</h1>')), { repeats: true, firstPageOnly: false, text: 'Voltaris Harderwijk' });
     assert.deepStrictEqual(pageHeaderInfo(doc('<div class="doc-header-rest">Offerte 2026-0412</div>')), { repeats: true, firstPageOnly: true, text: 'Offerte 2026-0412' });
-    assert.strictEqual(pageHeaderInfo(doc('<header><img src="data:image/png;base64,AAAA"></header>')).repeats, true, 'a logo alone is a header');
+    assert.strictEqual(pageHeaderInfo(doc('<header class="doc-header-repeat"><img src="data:image/png;base64,AAAA"></header>')).repeats, true, 'a logo alone is a header');
 });
 
-test('what stays in the flow, or is hidden, is not a header', () => {
+test('repeating is opt-in: a letterhead, whatever its markup, stays on page 1', () => {
     for (const body of [
-        '<header class="doc-header doc-header-flow">Briefhoofd</header>', '<section><header>Kop van een sectie</header></section>', '<p>Geen kop</p>',
-        '<header class="doc-header" style="display: none">Uit</header>', '<header class="doc-header"> </header>',
+        '<header class="doc-header">Briefhoofd</header>', '<header>Briefhoofd</header>', '<header class="doc-header doc-header-flow">Briefhoofd</header>',
+        '<header class="doc-header-repeat doc-header-flow">Aanvaard maar zonder effect</header>',
+        '<section><header class="doc-header-repeat">Kop van een sectie</header></section>', '<p>Geen kop</p>',
+        '<header class="doc-header doc-header-repeat" style="display: none">Uit</header>', '<header class="doc-header-repeat"> </header>',
     ]) assert.strictEqual(pageHeaderInfo(doc(body)).repeats, false, body);
-    assert.strictEqual(pageHeaderInfo(doc('<header class="doc-header">Uit</header>', '.doc-header { display: none }')).repeats, false, 'the design setting "no header"');
-    assert.strictEqual(pageHeaderInfo(doc('<header class="doc-header">An</header>', '.doc-header-x { display: none } .doc-header { display: block }')).repeats, true);
+    assert.strictEqual(pageHeaderInfo(doc('<header class="doc-header doc-header-repeat">Uit</header>', '.doc-header { display: none }')).repeats, false, 'the design setting "no header"');
+    assert.strictEqual(pageHeaderInfo(doc('<div class="doc-header-rest">Aan</div>', '.doc-header { display: none }')).repeats, true, 'a running line is not the design header');
+    assert.strictEqual(pageHeaderInfo(doc('<header class="doc-header-repeat">An</header>', '.doc-header-x { display: none } .doc-header-repeat { display: block }')).repeats, true);
     assert.deepStrictEqual(pageHeaderInfo(''), { repeats: false, firstPageOnly: false, text: '' });
     assert.deepStrictEqual(pageHeaderInfo(null), { repeats: false, firstPageOnly: false, text: '' });
 });

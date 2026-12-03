@@ -122,7 +122,9 @@ test('a long table followed by an acceptance block still runs over pages and kee
 
 const HEADER_TEXT = 'Voltaris Installatietechniek B.V. · Industrieweg 14 · Harderwijk';
 const rowsTable = (n = 80) => `<table class="lines"><thead><tr><th>Omschrijving</th><th>Bedrag</th></tr></thead><tbody>${Array.from({ length: n }, (_, i) => `<tr><td>Regel ${i + 1}</td><td>${i + 1},00</td></tr>`).join('')}</tbody></table>`;
-const headerBody = (logo, cls = 'doc-header') => `<header class="${cls}" style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #999;padding-bottom:6px;margin-bottom:8px"><img src="${logo}" alt="Logo" style="height:46px;width:auto"><span>${HEADER_TEXT}</span></header><h1>Offerte</h1>${rowsTable()}`;
+const headerBody = (logo, cls = 'doc-header doc-header-repeat') => `<header class="${cls}" style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #999;padding-bottom:6px;margin-bottom:8px"><img src="${logo}" alt="Logo" style="height:46px;width:auto"><span>${HEADER_TEXT}</span></header><h1>Offerte</h1>${rowsTable()}`;
+/** Like has(), blind to spaces: the PDF text of a word with a ligature ("ff") comes in pieces. */
+const hasText = (page, text) => join(page).split(' ').join('').toLowerCase().includes(text.split(' ').join('').toLowerCase());
 const atTop = (page) => page.filter((i) => i.top < 0.12);
 
 /** The images embedded in each page of a PDF: [{ width, height }] by page (pixels of the picture itself). */
@@ -152,13 +154,13 @@ async function imagesByPage(buffer) {
 test('a header element repeats at the top of every page, once per page, and the page count and the lint see the grown margin', { skip: !executablePath }, async () => {
     const logo = await logoDataUrl();
     const withHeader = await renderQuote({ css: '', body: headerBody(logo) });
-    const without = await renderQuote({ css: '', body: headerBody(logo, 'doc-header doc-header-flow') });
+    const without = await renderQuote({ css: '', body: headerBody(logo, 'doc-header') });
     assert.ok(withHeader.pages.length >= 2);
     for (const [i, page] of withHeader.pages.entries()) {
         assert.ok(has(atTop(page), HEADER_TEXT), `page ${i + 1}: the header sits in the top tenth`);
         assert.strictEqual(join(page).split(HEADER_TEXT).length - 1, 1, `page ${i + 1}: once`);
     }
-    assert.strictEqual(without.pages.filter((p) => has(p, HEADER_TEXT)).length, 1, 'doc-header-flow: page 1 only');
+    assert.strictEqual(without.pages.filter((p) => has(p, HEADER_TEXT)).length, 1, 'a plain doc-header is a letterhead: page 1 only');
     const raw = rawLayoutOf(withHeader.out.inspected);
     const plain = rawLayoutOf(without.out.inspected);
     assert.ok(raw.contentH < plain.contentH - 30, `the content box is shorter by the header: ${raw.contentH} vs ${plain.contentH}`);
@@ -181,7 +183,7 @@ test('a logo in the header prints sharp on every page', { skip: !executablePath 
 
 test('a header that is a logo picture on a background (the house style logo) prints on every page', { skip: !executablePath }, async () => {
     const logo = await logoDataUrl(600, 600);
-    const body = `<header class="doc-header" style="display:flex;justify-content:space-between"><div class="doc-logo" style="width:18mm;aspect-ratio:1/1;background-image:url(${logo});background-size:contain"></div><span>${HEADER_TEXT}</span></header><h1>Offerte</h1>${rowsTable()}`;
+    const body = `<header class="doc-header doc-header-repeat" style="display:flex;justify-content:space-between"><div class="doc-logo" style="width:18mm;aspect-ratio:1/1;background-image:url(${logo});background-size:contain"></div><span>${HEADER_TEXT}</span></header><h1>Offerte</h1>${rowsTable()}`;
     const { out, pages } = await renderQuote({ css: '', body });
     const images = await imagesByPage(out.buffer);
     for (const [i, found] of images.entries()) assert.ok(found.some((img) => img.width >= 300), `page ${i + 1}: the logo is painted at its own size: ${JSON.stringify(found)}`);
@@ -207,13 +209,13 @@ test('doc-header-rest: absent on page 1, a small running line on page 2 and late
 });
 
 test('a header that is tall, in the middle of the text or switched off is not lifted', { skip: !executablePath }, async () => {
-    const tall = await renderQuote({ css: '', body: `<header style="height:120mm;background:#eee">Reuzenkop</header>${rowsTable()}` });
+    const tall = await renderQuote({ css: '', body: `<header class="doc-header-repeat" style="height:120mm;background:#eee">Reuzenkop</header>${rowsTable()}` });
     assert.strictEqual(tall.pages.filter((p) => has(p, 'Reuzenkop')).length, 1);
-    const middle = await renderQuote({ css: '', body: `${rowsTable(60)}<header>Midden in de tekst</header>${rowsTable(20)}` });
+    const middle = await renderQuote({ css: '', body: `${rowsTable(60)}<header class="doc-header-repeat">Midden in de tekst</header>${rowsTable(20)}` });
     assert.strictEqual(middle.pages.filter((p) => has(p, 'Midden in de tekst')).length, 1);
-    const off = await renderQuote({ css: '.doc-header { display: none }', body: `<header class="doc-header">${HEADER_TEXT}</header>${rowsTable()}` });
+    const off = await renderQuote({ css: '.doc-header { display: none }', body: `<header class="doc-header doc-header-repeat">${HEADER_TEXT}</header>${rowsTable()}` });
     assert.ok(!off.pages.some((p) => has(p, HEADER_TEXT)));
-    assert.strictEqual(pageHeaderInfo(composeDocument({ bodyHtml: `<header class="doc-header">${HEADER_TEXT}</header>`, css: '.doc-header { display: none }', name: 'x', settings: {} })).repeats, false);
+    assert.strictEqual(pageHeaderInfo(composeDocument({ bodyHtml: `<header class="doc-header doc-header-repeat">${HEADER_TEXT}</header>`, css: '.doc-header { display: none }', name: 'x', settings: {} })).repeats, false);
 });
 
 // ── Labels and small text (J1) ─────────────────────────────────────────────────────────────────
@@ -251,12 +253,29 @@ test('a totals block that spreads its labels on purpose is not named', { skip: !
     assert.ok(!warnings.some((w) => w.includes('from its value')), warnings.join('\n'));
 });
 
-test('no starter document gets a label or small-text warning, and the header of a starter is the header of every page', { skip: !executablePath }, async () => {
+const filled = (html) => html.split('{{summary}}').join(Array.from({ length: 40 }, (_, i) => `Zin ${i + 1} van een lange samenvatting die de pagina vult.`).join(' ').repeat(6))
+    .split('{{customer.name}}').join('Acme').split('{{date}}').join('1 mei');
+
+test('no starter document gets a label or small-text warning, and a starter keeps its letterhead on page 1 only', { skip: !executablePath }, async () => {
     for (const locale of ['en', 'nl']) {
         for (const starter of starters(locale).filter((s) => s.docType !== 'presentation')) {
-            const run = await renderQuote({ css: starter.css || '', body: starter.bodyHtml });
+            const run = await renderQuote({ css: starter.css || '', body: filled(starter.bodyHtml) });
             assert.deepStrictEqual(run.warnings.filter((w) => w.includes('from its value') || w.includes('too small')), [], `${locale} ${starter.id}: ${run.warnings.join(' | ')}`);
-            assert.strictEqual(pageHeaderInfo(rawLayoutOf(run.out.inspected)).repeats, true, `${locale} ${starter.id}`);
+            const raw = rawLayoutOf(run.out.inspected);
+            assert.strictEqual(pageHeaderInfo(raw).repeats, false, `${locale} ${starter.id}: its header is not lifted`);
+            assert.ok(run.pages.length >= 2, `${locale} ${starter.id}: two pages`);
+            const letterhead = `${starter.name} · 1 mei`;
+            assert.strictEqual(run.pages.filter((p) => hasText(p, letterhead)).length, 1, `${locale} ${starter.id}: the letterhead is on page 1 only`);
+            assert.ok(hasText(run.pages[0], letterhead) && atTop(run.pages[0]).length > 0, `${locale} ${starter.id}: at the top of page 1`);
         }
     }
+});
+
+test('a starter\'s footer is the bottom of every page (the footer lift), not printed once at the end', { skip: !executablePath }, async () => {
+    const starter = starters('en').find((s) => s.id === 'letter');
+    const lifted = await renderQuote({ css: starter.css || '', body: filled(starter.bodyHtml) });
+    const inFlow = await renderQuote({ css: starter.css || '', body: filled(starter.bodyHtml).replace('class="doc-footer"', 'class="doc-footer doc-footer-flow"') });
+    const FOOT = 'Acme · 1 mei';
+    assert.deepStrictEqual(lifted.pages.map((p) => has(bottom(p), FOOT)), lifted.pages.map(() => true), 'on every page, at the bottom');
+    assert.deepStrictEqual(inFlow.pages.map((p) => has(p, FOOT)), inFlow.pages.map((_, i) => i === inFlow.pages.length - 1), 'once, after the last text');
 });

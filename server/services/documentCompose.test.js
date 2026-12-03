@@ -262,5 +262,5 @@ test('page defaults: doc-meta is a compact label and value list that stays toget
     assert.match(BASE_CSS, /dl\.doc-meta \{ display: grid; grid-template-columns: max-content max-content;[^}]*width: fit-content;[^}]*break-inside: avoid;/);
     assert.match(BASE_CSS, /table\.doc-meta \{ width: auto;[^}]*break-inside: avoid;/, 'a table beats the 100% table default');
     assert.match(BASE_CSS, /table\.doc-meta th \{[^}]*white-space: nowrap;/);
-    assert.match(BASE_CSS, /doc-header-rest/, 'the header classes are explained next to the footer ones');
+    assert.match(BASE_CSS, /doc-header-repeat/, 'the header classes are explained next to the footer ones');
 });
