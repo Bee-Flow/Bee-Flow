@@ -3,8 +3,9 @@
 /**
  * The pictures of a designed document live apart from its markup, against a real Postgres (PGlite behind db.js, no
  * module mocking): a multi-megabyte data: picture is taken out, fitted and kept, so the stored body stays small and
- * the size limit counts the markup only; the same picture is kept once; a render puts it back; a copy keeps its
- * pictures for a reader of the source; an image of somebody else never resolves; and the limits are settings.
+ * the size limit counts the markup only; the same picture is kept once; a render (and the export, which is the PDF
+ * render) puts it back; a copy keeps its pictures for a reader of the source; an image of somebody else never
+ * resolves; and the limits are settings.
  *
  * Run: cd server && node --test stores/document/documentPictures.pg.test.js
  */
@@ -142,11 +143,24 @@ test('a page keeps its pictures in its own markup', async () => {
     assert.equal((await rows(page.id)).length, 0);
 });
 
-test('a picture the body no longer places is kept for undo, up to the limit per document', async (t) => {
+test('a picture the body no longer places stays while a kept revision places it, past the limit too', async (t) => {
     withEnv(t, { DOCUMENT_MAX_PICTURES: '1' });
     const doc = await make('ann', { bodyHtml: `<img src="${dataUrl(logo)}">` });
     const a = await store.updateDocument(doc.id, 'ann', { bodyHtml: `<img src="${dataUrl(await logoPng(300, 100, '#00aa00'))}">`, expectedVersionId: doc.versionId });
-    assert.equal((await rows(doc.id)).length, 2, 'the first one stays for undo');
+    assert.equal((await rows(doc.id)).length, 2, 'the first one stays: the first revision places it');
     await store.updateDocument(doc.id, 'ann', { bodyHtml: `<img src="${dataUrl(await logoPng(300, 100, '#0000aa'))}">`, expectedVersionId: a.versionId });
-    assert.equal((await rows(doc.id)).length, 2, 'the one in use and the newest unused one');
+    assert.equal((await rows(doc.id)).length, 3, 'every one is placed by a kept revision');
+});
+
+test('the export of a document (its PDF render, the portability route) carries its pictures inside', async (t) => {
+    const render = require('../../core/documents/renderFilledDocument');
+    let html = '';
+    render._setDepsForTests({ renderStyledHtmlToPdf: async (input) => { html = input.html; return { buffer: Buffer.from('%PDF-1.7'), pages: 1 }; } });
+    t.after(() => render._setDepsForTests(null));
+    const doc = await make('ann', { bodyHtml: `<p>Offerte</p><img src="${dataUrl(logo)}" style="width:30mm">` });
+    const ref = doc.bodyHtml.match(/asset:(img_[0-9a-f]+)/)[1];
+    const kept = (await pictures.readPictures(doc.id, [ref])).get(ref);
+    await render.renderFilledDocument({ document: await store.getDocument(doc.id, 'ann') });
+    assert.ok(html.includes(`data:${kept.mime};base64,${kept.bytes.toString('base64')}`), 'the picture is inside the exported HTML');
+    assert.ok(!html.includes('asset:img_'), 'no reference is left for the renderer to resolve');
 });

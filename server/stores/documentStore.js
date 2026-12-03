@@ -316,7 +316,7 @@ async function createDocument(input) {
             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$14,$15,$2)`,
         [id,d.userId,org,doc.name,doc.docType,doc.description,stored.body_html,stored.css,JSON.stringify(stored.settings),doc.kind,doc.visibility,doc.folderId,JSON.stringify(doc.categories),versionId,projectId]);
         if (docType === SHEET_DOC_TYPE) await require('./lib/sheetCrypto').attach(client, doc);
-        await pictures.keep(client, { ...doc, projectId }, taken.taken, d.userId);
+        await pictures.keep(client, { ...doc, projectId }, taken.taken);
         await versions.writeRevision(client, { ...doc, projectId }, { summary: 'Created', source: 'created', actorId: d.userId });
         const { rows } = await client.query('SELECT * FROM studio_documents WHERE id = $1', [id]);
         return { ...(rows[0] ? mapRow(rows[0]) : { ...doc, projectId }), ...(taken.taken?.facts ? { pictures: taken.taken.facts } : {}) };
@@ -577,7 +577,7 @@ async function updateDocument(documentId, context, updates = {}, options = {}) {
             saved = mapRow((await client.query('SELECT * FROM studio_documents WHERE id = $1', [documentId])).rows[0]);
         }
         if (saved.docType === SHEET_DOC_TYPE) await require('./lib/sheetCrypto').attach(client, saved);
-        await pictures.keep(client, saved, taken.taken, a.userId || null);
+        await pictures.keep(client, saved, taken.taken);
         if (merge) merge = await keepSentBody(client, saved, sentHtml, merge, a.userId || null);
         await versions.writeRevision(client, saved, {
             summary: updates.summary || (merge ? 'Merged with changes made meanwhile' : 'Edited'),
@@ -698,9 +698,15 @@ const { searchDocumentBodies } = require('./document/bodySearch.mts').makeBodySe
 // The history API and the live co-editing hooks live in documentHistory.js,
 // built here over this store's own access rules.
 
+// A picture only pruned or deleted revisions placed goes with them (document/documentPictures.mts).
+const withoutOrphans = (fn) => async (documentId, ...rest) => {
+    const removed = await fn(documentId, ...rest);
+    if (removed) await documentPictures.pruneOrphanPictures(getAll, documentId);
+    return removed;
+};
 const history = require('./documentHistory').makeDocumentHistory({
     initDB, withTransaction, getAll, getOne, run, getDocument, getDocumentVersion, updateDocument, lockForWrite,
-    mapRow, sanitizePageBody, assertWithinCaps, failure, PAGE_DOC_TYPE,
+    mapRow, sanitizePageBody, assertWithinCaps: (slots) => assertWithinCaps(slots, PAGE_DOC_TYPE), failure, PAGE_DOC_TYPE,
 });
 
 /**
@@ -742,11 +748,11 @@ module.exports = {
     createNamedVersion: history.createNamedVersion,
     nameVersion: history.nameVersion,
     restoreVersion: history.restoreVersion,
-    deleteVersion: history.deleteVersion,
+    deleteVersion: withoutOrphans(history.deleteVersion),
     writeCollabBody: history.writeCollabBody,
     recordVersion: history.recordVersion,
     keepConflictCopy: history.keepConflictCopy,
-    pruneVersions: history.pruneVersions,
+    pruneVersions: withoutOrphans(history.pruneVersions),
     firstAuthorOf: history.firstAuthorOf,
     revisionSeqOf: history.revisionSeqOf,
     setDocumentProject,
@@ -755,7 +761,7 @@ module.exports = {
     countProjectDocuments,
     clearProjectFromDocuments,
     searchDocumentBodies, ...libraryExtras,
-    mapRow, assertWithinCaps,
+    mapRow, assertWithinCaps, pictures,
     _test: { mapRow, mapListRow, mapProjectCard, normaliseType, assertWithinCaps, sanitizePageBody },
 };
 
