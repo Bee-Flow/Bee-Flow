@@ -67,8 +67,8 @@ export const realWait = (maxMs: number): RenderWait => ({
     now: () => Date.now(),
 });
 
-const NOT_DRAWABLE = 'The converter could not draw the pages of this file. Use office_inspect (views "overview" and "layout") for how it is built.';
-const NOT_READY = 'The pages of this file were not drawn in time. Use office_inspect (view "layout") for how it is built, and report from that.';
+export const NOT_DRAWABLE = 'The converter could not draw the pages of this file. Use office_inspect (views "overview" and "layout") for how it is built.';
+export const NOT_READY = 'The pages of this file were not drawn in time. Use office_inspect (view "layout") for how it is built, and report from that.';
 
 /**
  * The file as a PDF, or why there is none. An Office file the converter has not drawn yet (a version made a moment
