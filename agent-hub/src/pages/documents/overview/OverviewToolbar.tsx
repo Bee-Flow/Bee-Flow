@@ -69,7 +69,7 @@ export function OverviewToolbar({ f, places }: { f: OverviewFilters; places: Men
 }
 
 /** The type chips: All, then each family with how many it holds; the chosen one in the app's selected state. */
-export function TypeChips({ f, counts, families = FAMILIES }: { f: OverviewFilters; counts: Partial<Record<Family | 'all', number>>; families?: readonly Family[] }) {
+export function TypeChips({ f, counts, families = FAMILIES }: { f: Pick<OverviewFilters, 'family' | 'setFamily'>; counts: Partial<Record<Family | 'all', number>>; families?: readonly Family[] }) {
     const { t } = useTranslation();
     const ids: Array<Family | 'all'> = ['all', ...families];
     const current = f.family ?? 'all';

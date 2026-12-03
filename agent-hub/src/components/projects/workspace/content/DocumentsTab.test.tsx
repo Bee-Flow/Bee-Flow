@@ -114,16 +114,17 @@ describe('DocumentsTab: list', () => {
         expect(screen.getByTestId('library-thumb-d-theirs')).toBeInTheDocument();
         await userEvent.setup().click(screen.getByRole('radio', { name: 'List' }));
         expect(screen.queryByTestId('library-thumb-d-theirs')).not.toBeInTheDocument();
-        expect(screen.getByTestId('project-document-d-theirs')).toHaveTextContent(/Presentation · Olivia Owner/);
+        expect(screen.getByTestId('project-document-d-theirs')).toHaveTextContent(/Bee Flow presentation/);
+        expect(screen.getByTestId('project-document-d-theirs')).toHaveTextContent(/Olivia Owner/);
     });
 
-    it('lists kind and owner on the card, and opens a document in place', async () => {
+    it('lists kind and who added it on the row, and opens a document in place', async () => {
         const user = userEvent.setup();
         const { onOpenSub } = renderTab('editor');
         const row = await screen.findByTestId('project-document-d-theirs');
-        expect(row).toHaveTextContent(/Presentation/);
+        expect(row).toHaveTextContent(/Bee Flow presentation/);
         expect(row).toHaveTextContent(/Olivia Owner/);
-        expect(screen.getByTestId('project-document-d-mine')).toHaveTextContent(/Customer document/);
+        expect(screen.getByTestId('project-document-d-mine')).toHaveTextContent(/Designed document/);
         expect(screen.getByTestId('project-document-d-mine')).toHaveTextContent(/You/);
         await user.click(within(row).getByRole('button', { name: 'Kick-off deck' }));
         expect(onOpenSub).toHaveBeenCalledWith('d-theirs');
@@ -144,17 +145,17 @@ describe('DocumentsTab: list', () => {
     it('lets an editor move only their own documents out, and the owner any', async () => {
         const user = userEvent.setup();
         renderTab('editor');
-        await user.click(await screen.findByRole('button', { name: 'Actions for Budget 2027' }));
+        await user.click(await screen.findByRole('button', { name: 'More actions for Budget 2027' }));
         expect(screen.getByRole('menuitem', { name: 'Move out of project' })).toBeInTheDocument();
         await user.keyboard('{Escape}');
-        await user.click(screen.getByRole('button', { name: 'Actions for Kick-off deck' }));
+        await user.click(screen.getByRole('button', { name: 'More actions for Kick-off deck' }));
         expect(screen.queryByRole('menuitem', { name: 'Move out of project' })).not.toBeInTheDocument();
     });
 
     it('moves a document out after a confirmation, never deleting it', async () => {
         const user = userEvent.setup();
         renderTab('owner');
-        await user.click(await screen.findByRole('button', { name: 'Actions for Budget 2027' }));
+        await user.click(await screen.findByRole('button', { name: 'More actions for Budget 2027' }));
         await user.click(screen.getByRole('menuitem', { name: 'Move out of project' }));
         const dialog = await screen.findByRole('dialog', { name: 'Move "Budget 2027" out of Launch plan?' });
         // It is a colleague's: the owner of the project loses it, and it says to whom it goes back.
@@ -167,14 +168,14 @@ describe('DocumentsTab: list', () => {
         expect(client.delete).not.toHaveBeenCalled();
     });
 
-    it('filters the list by name and by kind', async () => {
+    it('filters the list by name and by the type chips of Documents', async () => {
         const user = userEvent.setup();
         renderTab('editor');
         await screen.findByText('Budget 2027');
-        await user.click(screen.getByRole('button', { name: 'Presentations' }));
+        await user.click(screen.getByRole('radio', { name: /^PowerPoint/ }));
         expect(screen.queryByText('Budget 2027')).not.toBeInTheDocument();
         expect(screen.getByText('Kick-off deck')).toBeInTheDocument();
-        await user.click(screen.getByRole('button', { name: 'Presentations' }));
+        await user.click(screen.getByRole('radio', { name: /^All/ }));
         await user.type(screen.getByRole('searchbox', { name: 'Filter documents' }), 'budget');
         expect(screen.queryByText('Kick-off deck')).not.toBeInTheDocument();
         expect(screen.getByText('Budget 2027')).toBeInTheDocument();
@@ -191,7 +192,7 @@ describe('DocumentsTab: list', () => {
         const row = await screen.findByTestId('project-notebook-nb1');
         expect(row).toHaveTextContent(/Notebook/);
         expect(row).toHaveTextContent(/You/);
-        await user.click(screen.getByRole('button', { name: 'Notebooks' }));
+        await user.click(screen.getByRole('radio', { name: /^Notebooks/ }));
         expect(screen.queryByText('Budget 2027')).not.toBeInTheDocument();
         await user.click(within(row).getByRole('button', { name: 'Interviews' }));
         expect(onOpenTab).toHaveBeenCalledWith('notebooks', 'nb1');
@@ -200,7 +201,7 @@ describe('DocumentsTab: list', () => {
 
 describe('DocumentsTab: the same actions as in the library', () => {
     const open = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
-        await user.click(await screen.findByRole('button', { name: `Actions for ${name}` }));
+        await user.click(await screen.findByRole('button', { name: `More actions for ${name}` }));
         return screen.getAllByRole('menuitem').map((m) => m.textContent);
     };
 
@@ -224,11 +225,11 @@ describe('DocumentsTab: the same actions as in the library', () => {
         client.get.mockImplementation(routes(() => ({ role: 'editor', documents })));
         const queries = testQueryClient();
         render(withQueryClient(<DocumentsTab {...tabProps('editor', { onOpenSub: vi.fn(), onNavigate: vi.fn() })} />, queries));
-        await user.click(await screen.findByRole('button', { name: 'Presentations' }));
+        await user.click(await screen.findByRole('radio', { name: /^PowerPoint/ }));
         documents = [DOCS[0]];
         await queries.invalidateQueries();
         expect(await screen.findByText('Nothing matches these filters.')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Presentations' })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByRole('radio', { name: /^PowerPoint/ })).toHaveAttribute('aria-checked', 'true');
         await user.click(screen.getByRole('button', { name: 'Show everything' }));
         expect(await screen.findByText('Budget 2027')).toBeInTheDocument();
     });
@@ -409,5 +410,55 @@ describe('DocumentsTab: one document', () => {
         expect(await screen.findByTestId('document-editor')).toHaveTextContent('editing d-mine');
         await user.click(screen.getByRole('button', { name: 'editor back' }));
         expect(onOpenSub).toHaveBeenCalledWith(null);
+    });
+});
+
+describe('DocumentsTab: files kept in the project', () => {
+    const FILE = { id: 'f1', name: 'Jaarrekening.docx', docType: 'file', userId: EDITOR_ID, updatedAt: '2026-09-22T10:00:00Z', file: { format: 'docx', family: 'word', version: 2, size: 10 } };
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+    const fetched = vi.fn();
+    beforeEach(() => {
+        fetched.mockReset().mockImplementation(async (url: string, init?: RequestInit) => {
+            if (String(url).includes('/api/studio-documents/files') && init?.method === 'POST') return json({ document: { id: 'kept', name: 'Plan.pdf', docType: 'file' } }, 201);
+            if (String(url).includes('/api/studio-documents/f1/file/chat')) return json({ conversationId: 'c7', card: { officeOf: { name: 'Jaarrekening.docx' } } });
+            if (String(url).includes('/api/studio-documents/f1/file')) {
+                return json({ document: { id: 'f1', name: 'Jaarrekening.docx' }, canEdit: true, versions: [1, 2].map((n) => ({ version: n, format: 'docx', size: 1, by: n === 1 ? 'upload' : 'edit', createdAt: '2026-09-22T10:00:00Z', storageKey: `users/u/library/f1/v${n}.docx`, url: `/api/studio-documents/f1/file/download?version=${n}` })) });
+            }
+            return json({});
+        });
+        vi.stubGlobal('fetch', fetched);
+        client.get.mockImplementation(routes([...DOCS, FILE]));
+        return () => { vi.unstubAllGlobals(); };
+    });
+
+    it('lists a file with its versions, as the Documents page does, and who added it', async () => {
+        const user = userEvent.setup();
+        renderTab('editor');
+        await user.click(await screen.findByRole('radio', { name: 'List' }));
+        const row = await screen.findByTestId('project-document-f1');
+        expect(row).toHaveTextContent('Word');
+        expect(row).toHaveTextContent('You');
+        await user.click(within(row).getByTestId('file-row-expand'));
+        await waitFor(() => expect(within(row).getAllByTestId('timeline-version')).toHaveLength(2));
+        expect(within(row).getByTestId('file-row-versions')).toHaveTextContent('Made by Bee');
+    });
+
+    it('"Add a file" keeps the file and files it in the project', async () => {
+        const user = userEvent.setup({ applyAccept: false });
+        renderTab('editor');
+        await screen.findByTestId('project-document-f1');
+        await user.upload(screen.getByTestId('project-add-file-input'), new File(['%PDF'], 'Plan.pdf', { type: 'application/pdf' }));
+        await waitFor(() => expect(client.put).toHaveBeenCalledWith('/api/projects/p1/resources', { kind: 'document', id: 'kept', attach: true }));
+        expect(fetched.mock.calls.some(([url, init]) => String(url).includes('/api/studio-documents/files') && (init as RequestInit)?.method === 'POST')).toBe(true);
+        expect(fetched.mock.calls.some(([url]) => String(url).includes('import-file'))).toBe(false);
+    });
+
+    it('"Ask Bee" on a file of the project opens a regular chat with it', async () => {
+        const user = userEvent.setup();
+        renderTab('editor');
+        await user.click(await screen.findByRole('button', { name: 'More actions for Jaarrekening.docx' }));
+        expect(screen.getAllByRole('menuitem').filter((m) => /Bee/.test(m.textContent || ''))).toHaveLength(1);
+        await user.click(screen.getByRole('menuitem', { name: 'Ask Bee' }));
+        await waitFor(() => expect(window.location.pathname).toBe('/app/d/c7'));
     });
 });

@@ -20,7 +20,6 @@ import useFolderDialogs from './library/useFolderDialogs';
 import { useLibraryPage, type LibraryPageState } from './library/useLibraryPage';
 import { useListProps } from './library/useListProps';
 import useDocumentDialogs from './library/useDocumentDialogs';
-import useDocumentImport from './library/useDocumentImport';
 import useTemplateFile from './library/useTemplateFile';
 import { TEMPLATE_FILE_ACCEPT } from '@/api/templateFileApi';
 import { BulkBar, LibraryToolbar, useLibraryLayout } from './library/LibraryControls';
@@ -187,7 +186,6 @@ export default function DocumentsPage({ mode = 'workspace', initialDocumentId = 
     const made = useCreate(p, select, () => setGallery(null));
 
     const { inputRef: importInputRef, importing, pick: pickTemplateFile, exportRow, importFile } = useTemplateFile({ folderId: f.folderId || undefined, onImported: (id) => { p.refresh(); select(id); }, onMessage: p.setError });
-    const importer = useDocumentImport({ folderId: f.folderId || undefined, onOpen: select });
     const openGallery = (which: 'all' | 'templates') => { made.reset(); setGallery(which); };
 
     if (mode === 'studio' && showHouseStyle) return <HouseStylePanel onBack={() => setShowHouseStyle(false)} />;
@@ -205,14 +203,13 @@ export default function DocumentsPage({ mode = 'workspace', initialDocumentId = 
     return (
         <LibraryView p={p} abilities={{ notebooks, spreadsheets }} onOpen={open} onOpenId={select} onGallery={openGallery} onChoose={made.choose} busy={made.busy}
             onExport={(row) => { void exportRow(row); }} onUseStarter={(starter) => startFromBuiltIn(p, starter, select)}
-            onHouseStyle={mode === 'studio' ? () => setShowHouseStyle(true) : undefined} onImport={pickTemplateFile} importing={importing} importer={importer}>
+            onHouseStyle={mode === 'studio' ? () => setShowHouseStyle(true) : undefined} onImport={pickTemplateFile} importing={importing}>
             <input ref={importInputRef} type="file" accept={TEMPLATE_FILE_ACCEPT} className="hidden" data-testid="documents-import-input"
                 onChange={(e) => { void importFile(e.target.files?.[0]); }} />
             <StarterGallery open={!!gallery} busy={made.busy} templatesOnly={gallery === 'templates'}
                 notebooks={notebooks} spreadsheets={spreadsheets} view={f.kind} templates={f.kind === 'document' ? ownTemplates.data?.templates : undefined} onClose={() => setGallery(null)}
                 error={made.error ? projectErrorText(t, made.error) || made.error.message : null}
                 onChoose={made.choose} onSeeTemplates={() => { setGallery(null); f.setPlace({ kind: 'template', archived: false, folderId: undefined }); }}
-                onImportFile={() => { setGallery(null); importer.pick(); }}
                 onImport={f.kind === 'document' ? undefined : () => { setGallery(null); pickTemplateFile(); }} />
             <EncryptionUnlock open={!!made.locked} onClose={() => made.setLocked(null)}
                 onUnlocked={() => { const again = made.locked; made.setLocked(null); if (again) made.choose(again); }} />
@@ -233,7 +230,6 @@ interface LibraryViewProps {
     onHouseStyle?: () => void;
     onImport: () => void;
     importing: boolean;
-    importer: ReturnType<typeof useDocumentImport>;
     children: React.ReactNode;
 }
 
@@ -262,7 +258,7 @@ function newChoiceOf(action: NewAction): NewChoice | null {
 }
 
 /** The library itself: header, tabs, then the Documents overview or the templates. */
-function LibraryView({ p, abilities, onOpen, onOpenId, onGallery, onChoose, busy, onExport, onUseStarter, onHouseStyle, onImport, importing, importer, children }: LibraryViewProps) {
+function LibraryView({ p, abilities, onOpen, onOpenId, onGallery, onChoose, busy, onExport, onUseStarter, onHouseStyle, onImport, importing, children }: LibraryViewProps) {
     const { t, f, actions } = p;
     const [fileRow, setFileRow] = useState<LibraryRow | null>(null);
     const overview = useOverviewFilters();
@@ -283,14 +279,14 @@ function LibraryView({ p, abilities, onOpen, onOpenId, onGallery, onChoose, busy
     const newMenu = tab === 'documents' ? <NewMenu spreadsheets={abilities.spreadsheets} notebooks={abilities.notebooks} busy={busy} onChoose={onNew} /> : undefined;
     return (
         <LibraryPage className="text-[var(--ui-text)]"
-            header={<LibraryHeader p={p} tab={tab} onHouseStyle={onHouseStyle} onNew={() => onGallery('all')} onImport={onImport} onNewFolder={folderDialogs.newHere} importing={importing || importer.importing} newMenu={newMenu} />}
+            header={<LibraryHeader p={p} tab={tab} onHouseStyle={onHouseStyle} onNew={() => onGallery('all')} onImport={onImport} onNewFolder={folderDialogs.newHere} importing={importing} newMenu={newMenu} />}
             tabs={<Tabs idPrefix="documents" label={t('doc_library.tabs', 'Documents, templates or text blocks')} value={tab} onChange={onTab}
                 items={[{ id: 'documents', label: t('documents.library.documents', 'Documents') }, { id: 'templates', label: t('documents.library.templates', 'Templates') }]} />}>
             <div className="flex flex-col gap-4" data-testid="documents-library">
                 <div id={tabPanelId('documents', tab)} role="tabpanel" aria-labelledby={tabId('documents', tab)} className="flex flex-col gap-4">
                     {p.error && <div role="alert" className="flex gap-3 rounded-xl border border-[var(--ui-border-strong)] p-3 text-sm"><span className="flex-1">{p.error}</span><button type="button" className="underline" onClick={() => p.setError(null)}>{t('documents.dismiss', 'Dismiss')}</button></div>}
                     {tab === 'documents' ? (
-                        <DocumentsTab p={p} f={overview} place={place} onPlace={setPlace} documents={documents} folderDialogs={folderDialogs} importer={importer}
+                        <DocumentsTab p={p} f={overview} place={place} onPlace={setPlace} documents={documents} folderDialogs={folderDialogs}
                             spreadsheets={abilities.spreadsheets} onOpenRow={onOpen} onOpenId={onOpenId} onFile={setFileRow} onExport={onExport}
                             onTemplate={() => onGallery('templates')} uploadRef={uploadRef}
                             filing={(rows) => <FilingBar p={p} rows={rows} onArchive={documents.archiveAll} />} />

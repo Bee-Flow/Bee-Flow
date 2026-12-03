@@ -8,7 +8,6 @@ import type { LibraryRow } from '../documentQueries';
 import { notebookRef } from '../notebookRef';
 import ImportDropArea from '../library/ImportDropArea';
 import type useDocumentDialogs from '../library/useDocumentDialogs';
-import type useDocumentImport from '../library/useDocumentImport';
 import type useFolderDialogs from '../library/useFolderDialogs';
 import type { LibraryPageState } from '../library/useLibraryPage';
 import DocumentsOverview from './DocumentsOverview';
@@ -27,7 +26,6 @@ export interface DocumentsTabProps {
     onPlace: (place: Place) => void;
     documents: ReturnType<typeof useDocumentDialogs>;
     folderDialogs: ReturnType<typeof useFolderDialogs>;
-    importer: ReturnType<typeof useDocumentImport>;
     spreadsheets: boolean;
     onOpenRow: (row: LibraryRow) => void;
     onOpenId: (id: string) => void;
@@ -52,7 +50,7 @@ export default function DocumentsTab(props: DocumentsTabProps) {
     const { t } = useTranslation();
     const { p, f, place, documents, folderDialogs, uploadRef } = props;
     const where = { place, folderId: p.f.folderId, archived: p.f.archived };
-    const files = useAddFiles(p.f.folderId || undefined);
+    const files = useAddFiles({ folderId: p.f.folderId || undefined });
     const onOpen = (item: OverviewItem) => {
         if (item.source === 'library') props.onOpenRow(item.row);
         else if (item.source === 'text') props.onOpenId(item.hit.docType === 'notebook' ? notebookRef(item.hit.id) : item.hit.id);
@@ -63,7 +61,7 @@ export default function DocumentsTab(props: DocumentsTabProps) {
         void files.add(chosen);
     };
     return (
-        <ImportDropArea importer={props.importer} onDropFiles={(dropped) => { void files.add(dropped); }}
+        <ImportDropArea onDropFiles={(dropped) => { void files.add(dropped); }}
             dropText={t('documents_overview.drop_keep', 'Drop files to keep them in Documents')}>
             {files.adding > 0 && (
                 <p role="status" className={cx('m-0 px-2 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="overview-adding">

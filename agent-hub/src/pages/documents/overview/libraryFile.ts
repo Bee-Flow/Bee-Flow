@@ -8,7 +8,7 @@ import { fileWhen } from '@/components/chat/sources/fileRowParts';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { docKeys } from '../documentQueries';
 
-export const libraryFileKey = (id: string) => [...docKeys.all, 'file', id] as const;
+const libraryFileKey = (id: string) => [...docKeys.all, 'file', id] as const;
 
 /** The file and its versions, read when they are looked at. */
 export function useLibraryFile(id: string | null, enabled = true) {

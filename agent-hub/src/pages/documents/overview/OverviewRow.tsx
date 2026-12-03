@@ -2,13 +2,13 @@
 // its colour, the name, under it where it came from, then the columns Type, Where and Changed on a wide list (on a
 // narrow one they become the line under the name: "Word · today 10:42") and the row's menu. Rows with the same name
 // fold under the newest one ("+2 with the same name"); a document found by its text shows the matching snippet.
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import FileVersionRow from '@/components/files/FileVersionRow';
 import { NameMatch } from '@/components/files/fileParts';
 import { fileWhen } from '@/components/chat/sources/fileRowParts';
 import { cx, FOCUS_RING, TEXT_XS } from '@/ui/cx';
-import { Menu } from '@/ui/Menu';
+import { Menu, type MenuItem } from '@/ui/Menu';
 import type { LibraryRow, People } from '../documentQueries';
 import type { DocumentActs, DocumentRights } from '../library/documentMenu';
 import { kindOfFamily } from './families';
@@ -34,6 +34,14 @@ export interface RowContext {
     files?: FileActs & { open: (item: LibraryItem, version: number | null) => void };
     /** The text made from a library file, by the file's id: it sits inside the file's row. */
     textCopies?: ReadonlyMap<string, LibraryRow>;
+    /** A place's own menu for a row (a project's, with its pins), built on the same document menu. */
+    menuOf?: (item: LibraryItem) => MenuItem[];
+    /** What a place shows in the Where column instead (a project: who added it). */
+    whereOf?: (item: LibraryItem) => string;
+    /** What a place adds at the end of a row (a project: who has it open, a dot for what changed). */
+    trailingOf?: (item: LibraryItem) => ReactNode;
+    /** The row's test id where a place names its rows its own way. */
+    testIdOf?: (item: LibraryItem) => string;
 }
 
 
@@ -67,14 +75,19 @@ function SameNameList({ items, ctx }: { items: OverviewItem[]; ctx: RowContext }
     );
 }
 
+/** A row's menu: the place's own, a file's (with Ask Bee, Download, a text of it), or the document menu. */
+function menuItemsOf(item: LibraryItem, ctx: RowContext, use: { open: () => void; menu: ReturnType<typeof useRowMenu>; fileMenu: ReturnType<typeof useFileMenu> }): MenuItem[] {
+    if (ctx.menuOf) return ctx.menuOf(item);
+    if (ctx.files && item.row.docType === 'file') return use.fileMenu(item.row, { ...ctx.acts, open: use.open }, ctx.rights, ctx.files);
+    return use.menu(item.row, { ...ctx.acts, open: use.open }, ctx.rights);
+}
+
 function RowMenu({ item, ctx }: { item: LibraryItem; ctx: RowContext }) {
     const { t } = useTranslation();
     const menu = useRowMenu();
     const fileMenu = useFileMenu();
     const open = () => ctx.onOpen(item);
-    const items = ctx.files && item.row.docType === 'file'
-        ? fileMenu(item.row, { ...ctx.acts, open }, ctx.rights, ctx.files)
-        : menu(item.row, { ...ctx.acts, open }, ctx.rights);
+    const items = menuItemsOf(item, ctx, { open, menu, fileMenu });
     if (!items.length) return <span className="size-8 shrink-0" aria-hidden="true" />;
     return (
         <span data-row-menu className="relative z-10 shrink-0">
@@ -147,7 +160,7 @@ function LibraryRowView({ item, same, ctx }: { item: LibraryItem; same: Overview
     } : null;
     return (
         <FileVersionRow id={item.id} name={item.name || t('documents_overview.row.locked', 'Locked file')} kind={kindOfFamily(item.family)} inked badgeUnderName fold={fold} query={ctx.query}
-            versions={versions} onVersionsOpen={onVersionsOpen} testId={`library-row-${item.id}`} leading={<SelectBox item={item} ctx={ctx} />}
+            versions={versions} onVersionsOpen={onVersionsOpen} testId={ctx.testIdOf?.(item) ?? `library-row-${item.id}`} leading={<SelectBox item={item} ctx={ctx} />}
             onOpen={(line) => (files ? files.open(item, line ? line.version : null) : ctx.onOpen(item))}
             selected={ctx.selection?.ids.includes(item.id)} details={<TextCopy item={item} ctx={ctx} />}
             origin={<UnderName narrow={[words.kind, words.when].filter(Boolean).join(' · ')} wide={words.origin} />}
@@ -155,9 +168,10 @@ function LibraryRowView({ item, same, ctx }: { item: LibraryItem; same: Overview
                 <>
                     <span className={COLUMNS}>
                         <TypeCell kind={words.kind} detail={words.detail} />
-                        <span className={CELL}>{where(item.row)}</span>
+                        <span className={CELL}>{ctx.whereOf ? ctx.whereOf(item) : where(item.row)}</span>
                         <span className={CELL}>{words.when}</span>
                     </span>
+                    {ctx.trailingOf?.(item)}
                     <RowMenu item={item} ctx={ctx} />
                 </>
             )} />

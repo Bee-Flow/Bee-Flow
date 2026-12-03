@@ -1,5 +1,5 @@
-// "Upload a file" and files dropped on the list: each is kept in Documents as the file it is (in the open folder),
-// and the list shows it at once. A file the library does not keep (a type it does not take, macros, too large) is
+// "Upload a file" and files dropped on the list: each is kept in Documents as the file it is (in the open folder, or
+// filed into a project), and the list shows it at once. A file the library does not keep (a type it does not take, macros, too large) is
 // named with the server's own sentence; the others are still added.
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -9,7 +9,13 @@ import toast from '@/components/shared/Toast';
 import useTranslation from '@/hooks/useTranslation';
 import { docKeys } from '../documentQueries';
 
-export function useAddFiles(folderId: string | undefined) {
+export interface AddFilesOptions {
+    folderId?: string;
+    /** What happens with each file that came in (a project files it); a failure here names the file. */
+    onAdded?: (doc: { id: string; name: string }) => Promise<unknown>;
+}
+
+export function useAddFiles({ folderId, onAdded }: AddFilesOptions = {}) {
     const { t } = useTranslation();
     const qc = useQueryClient();
     const [adding, setAdding] = useState(0);
@@ -19,7 +25,8 @@ export function useAddFiles(folderId: string | undefined) {
         let added = 0;
         for (const file of files) {
             try {
-                await addLibraryFile(file, folderId ? { folderId } : {});
+                const doc = await addLibraryFile(file, folderId ? { folderId } : {});
+                await onAdded?.(doc);
                 added += 1;
             } catch (e) {
                 toast.error(t('documents_overview.add_failed', '"{name}" was not added: {reason}', { name: file.name, reason: libraryFileErrorText(t, e) }));

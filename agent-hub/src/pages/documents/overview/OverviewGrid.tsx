@@ -37,7 +37,7 @@ function kindOf(item: OverviewItem, kindLabel: ReturnType<typeof useKindLabel>, 
 
 /** A card's menu: a library row's own menu, or for a chat file Open and the one "Ask Bee". */
 function cardMenu(item: OverviewItem, ctx: RowContext, menu: ReturnType<typeof useRowMenu>, open: () => void, t: ReturnType<typeof useTranslation>['t']): MenuItem[] {
-    if (item.source === 'library') return menu(item.row, { ...ctx.acts, open: () => ctx.onOpen(item) }, ctx.rights);
+    if (item.source === 'library') return ctx.menuOf ? ctx.menuOf(item) : menu(item.row, { ...ctx.acts, open: () => ctx.onOpen(item) }, ctx.rights);
     if (item.source === 'text' || !ctx.chat) return [];
     const ask = ctx.chat.onAskBee;
     return [
@@ -54,7 +54,7 @@ function Card({ item, same, ctx }: { item: OverviewItem; same: OverviewItem[]; c
     const open = () => (item.source === 'chat' || item.source === 'picture' ? ctx.chat?.onOpenFile(item, null) : ctx.onOpen(item));
     const items = cardMenu(item, ctx, menu, open, t);
     return (
-        <li className="group relative flex min-w-0 flex-col gap-2" data-testid="overview-card">
+        <li className="group relative flex min-w-0 flex-col gap-2" data-testid={item.source === 'library' && ctx.testIdOf ? ctx.testIdOf(item) : 'overview-card'}>
             <span className="relative block overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)]">
                 <Picture item={item} />
                 {same.length > 0 && <span className={NEUTRAL_BADGE}>{t('documents_overview.row.same_name', '+{count} with the same name', { count: same.length })}</span>}
@@ -63,8 +63,9 @@ function Card({ item, same, ctx }: { item: OverviewItem; same: OverviewItem[]; c
                 <FileKindMark kind={kindOfFamily(item.family)} small inked />
                 <span className="flex min-w-0 flex-1 flex-col">
                     <button type="button" {...rowTarget} title={item.name} onClick={open} className={cx(STRETCH, TEXT_SM)}>{item.name}</button>
-                    <span className={cx('truncate text-[var(--ui-text-muted)]', TEXT_XS)}>{[kind, fileWhen(item.updatedAt ?? undefined, t, locale)].filter(Boolean).join(' · ')}</span>
+                    <span className={cx('truncate text-[var(--ui-text-muted)]', TEXT_XS)}>{[kind, item.source === 'library' ? ctx.whereOf?.(item) : null, fileWhen(item.updatedAt ?? undefined, t, locale)].filter(Boolean).join(' · ')}</span>
                 </span>
+                {item.source === 'library' && ctx.trailingOf?.(item)}
                 {items.length > 0 && (
                     <span data-row-menu className="relative z-10 shrink-0">
                         <Menu items={items} label={t('documents_overview.row.more', 'More actions for {name}', { name: item.name })} />

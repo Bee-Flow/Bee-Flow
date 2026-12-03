@@ -140,7 +140,7 @@ function textCopiesOf(rows: readonly LibraryRow[]): Map<string, LibraryRow> {
 const isTextCopy = (row: LibraryRow, copies: ReadonlyMap<string, LibraryRow>): boolean => !!row.copyOf?.startsWith('file:') && copies.get(row.copyOf.slice(5))?.id === row.id;
 
 /** Where a library file lives and came from, for the panel's line ("Private · Added by you"). */
-function useLibraryLine(me: string | null, people: People) {
+export function useLibraryLine(me: string | null, people: People) {
     const where = useWhereLabel(me);
     const origin = useOriginLabel(me, people);
     return (item: LibraryItem) => `${origin(item.row)} · ${where(item.row)}`;
@@ -160,7 +160,7 @@ function askFromViewer(viewed: Viewed, version: number | null, fail: (e: unknown
 }
 
 /** The list with a file open beside it: on a laptop a column of names and the panel; else the panel over all. */
-function WithViewer({ viewer, wide, libraryLine, children }: { viewer: Viewer; wide: boolean; libraryLine: (item: LibraryItem) => string; children: ReactNode }) {
+export function WithViewer({ viewer, wide, libraryLine, children }: { viewer: Viewer; wide: boolean; libraryLine: (item: LibraryItem) => string; children: ReactNode }) {
     const { t } = useTranslation();
     const viewed = viewer.viewed;
     if (!viewed) return <>{children}</>;

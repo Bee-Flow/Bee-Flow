@@ -1,0 +1,87 @@
+// A project's Library on the Documents overview's own rows: each document, file and notebook as the overview draws
+// it (the type glyph, a file's versions, where it came from, who added it, when), grouped by when it changed, a file
+// opened on the right in the chat's file panel with the one "Ask Bee", and the project's own menu on each row (the
+// document menu with its pins). The list is what the tab hands in, already narrowed (folder, type, search).
+import { useMemo } from 'react';
+import type { ProjectDocument, ProjectNotebook } from '@/api/queries/projectContent';
+import type { RowItem } from '@/components/projects/frame/ProjectItemRows';
+import type { ItemPin } from '@/components/projects/frame/useItemPin';
+import { Pin } from 'lucide-react';
+import PictureViewer from '@/components/chat/sources/PictureViewer';
+import useTranslation from '@/hooks/useTranslation';
+import { useViewport } from '@/hooks/useViewport';
+import type { MenuItem } from '@/ui/Menu';
+import type { LibraryRow } from '../documentQueries';
+import { useLibraryLine, WithViewer } from '../overview/DocumentsOverview';
+import OverviewGrid from '../overview/OverviewGrid';
+import OverviewList, { sectionsOf } from '../overview/OverviewList';
+import { libraryItem, type LibraryItem } from '../overview/overviewItems';
+import type { RowContext } from '../overview/OverviewRow';
+import { useFileViewer } from '../overview/useFileViewer';
+import { useLibraryFileActs } from '../overview/useLibraryFileActs';
+import { withFileItems } from '../overview/rowMenu';
+
+export interface ProjectLibraryListProps {
+    projectId: string;
+    me: string | null;
+    rows: RowItem[];
+    documents: ProjectDocument[];
+    notebooks: ProjectNotebook[];
+    menuOf: (row: RowItem) => MenuItem[];
+    onOpen: (row: RowItem) => void;
+    /** Open a document of the project by its id (the text made from a file). */
+    onOpenSub: (id: string) => void;
+    layout: 'grid' | 'list';
+    pin: ItemPin;
+}
+
+/** A project row as a library row: the overview reads its type, its file facts and whose it is from it. */
+function rowOf(r: RowItem, projectId: string, doc: ProjectDocument | undefined, notebook: ProjectNotebook | undefined): LibraryRow {
+    return {
+        id: r.id, name: r.title, docType: r.kind === 'notebook' ? 'notebook' : r.docType || doc?.docType || 'document',
+        userId: doc?.userId ?? notebook?.userId ?? '', projectId, updatedAt: r.at ?? undefined, file: doc?.file, copyOf: doc?.copyOf ?? null,
+    };
+}
+
+export default function ProjectLibraryList(props: ProjectLibraryListProps) {
+    const { t } = useTranslation();
+    const { projectId, me, rows, documents, notebooks } = props;
+    const wide = useViewport().width >= 1024;
+    const viewer = useFileViewer();
+    const files = useLibraryFileActs(viewer, props.onOpenSub);
+    const libraryLine = useLibraryLine(me, {});
+    const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
+    const items = useMemo(() => {
+        const docs = new Map(documents.map((d) => [d.id, d]));
+        const nbs = new Map(notebooks.map((n) => [n.id, n]));
+        return rows.map((r) => libraryItem(rowOf(r, projectId, docs.get(r.id), nbs.get(r.id))));
+    }, [rows, documents, notebooks, projectId]);
+    const row = (item: LibraryItem) => byId.get(item.id) as RowItem;
+    const ctx: RowContext = {
+        me, people: {}, query: '', acts: {}, rights: { me }, files,
+        onOpen: (item) => { if (item.source === 'library') props.onOpen(row(item)); },
+        menuOf: (item) => (item.row.docType === 'file' ? withFileItems(props.menuOf(row(item)), item.row, files, t) : props.menuOf(row(item))),
+        // Inside a project "where" is known: the column says who added it.
+        whereOf: (item) => row(item).details.filter(Boolean).join(' · '),
+        testIdOf: (item) => `project-${row(item).kind}-${item.id}`,
+        trailingOf: (item) => (
+            <>
+                {props.pin.isPinned(row(item).kind, item.id) && <Pin className="size-3.5 shrink-0 text-[var(--ui-text-muted)]" role="img" aria-label={t('project_home.pinned', 'Pinned for everyone')} data-testid={`project-${row(item).kind}-pinned-${item.id}`} />}
+                {row(item).unread && (
+                    <span className="size-2 shrink-0 rounded-full bg-[var(--ui-accent)]" data-testid={`project-${row(item).kind}-unread-${item.id}`}>
+                        <span className="sr-only">{t('documents.project.unread', 'Changed since you last looked')}</span>
+                    </span>
+                )}
+                {row(item).trailing}
+            </>
+        ),
+    };
+    const sections = sectionsOf(items, true, t);
+    const list = props.layout === 'grid' && !viewer.viewed ? <OverviewGrid sections={sections} ctx={ctx} /> : <OverviewList sections={sections} ctx={ctx} />;
+    return (
+        <div data-testid="project-documents">
+            <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine}>{list}</WithViewer>
+            {viewer.picture && <PictureViewer images={[viewer.picture]} at={0} onAt={(at) => { if (at === null) viewer.closePicture(); }} />}
+        </div>
+    );
+}

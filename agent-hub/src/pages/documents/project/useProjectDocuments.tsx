@@ -9,7 +9,7 @@ import { projectKeys, useAttachResource } from '@/api/queries/projects';
 import useTranslation from '@/hooks/useTranslation';
 import { useDocumentMenu, type DocumentRef } from '../library/documentMenu';
 import useDocumentDialogs from '../library/useDocumentDialogs';
-import useDocumentImport from '../library/useDocumentImport';
+import { useAddFiles } from '../overview/useAddFiles';
 import type { MenuItem } from '@/ui/Menu';
 import type { RowItem } from '@/components/projects/frame/ProjectItemRows';
 import type { ItemPin } from '@/components/projects/frame/useItemPin';
@@ -44,14 +44,13 @@ export function useProjectDocumentMenu({ projectId, projectName, role, me, docum
     return { menuOf, dialogs: actions.dialogs };
 }
 
-/** A Word or PDF file straight into the project: read into a page of one's own, then filed here. */
-export function useProjectImport(projectId: string, onOpenSub: ContentTabProps['onOpenSub']) {
+/** Files straight into the project, kept as the files they are, then filed here. */
+export function useProjectFiles(projectId: string) {
     const { t } = useTranslation();
     const attach = useAttachResource(projectId);
-    return useDocumentImport({
-        onOpen: (id) => onOpenSub(id),
-        onImported: (doc) => attach.mutateAsync({ kind: 'document', id: doc.id, attach: true }).catch(() => {
-            const text = t('documents_library.import.not_filed', '"{name}" was imported, but could not be put in this project. It is in your own documents.', { name: doc.name });
+    return useAddFiles({
+        onAdded: (doc) => attach.mutateAsync({ kind: 'document', id: doc.id, attach: true }).catch(() => {
+            const text = t('documents_overview.project.not_filed', '"{name}" was added, but could not be put in this project. It is in your own Documents.', { name: doc.name });
             throw new ProjectRequestError(text, { serverMessage: text });
         }),
     });

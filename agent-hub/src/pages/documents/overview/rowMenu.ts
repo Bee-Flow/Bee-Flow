@@ -51,23 +51,25 @@ export interface FileActs {
 const NOT_FOR_FILES = new Set(['copy', 'exportFile']);
 const CONVERTIBLE = new Set(['docx', 'docm', 'pdf']);
 
-/**
- * A file row's menu: Open, Ask Bee (not for a picture: it cannot go into a chat), Download, "Make it a text" (Word or
- * PDF), then the document menu's own (share, rename, move, folder, archive; in the archive restore and delete).
- */
+/** A file's own items (Ask Bee but not for a picture, Download, a text of a Word or PDF file) after Open in a menu. */
+export function withFileItems(items: MenuItem[], row: LibraryRow, files: FileActs, t: TranslateFn): MenuItem[] {
+    const kept = items.filter((i) => !NOT_FOR_FILES.has(i.id));
+    const format = row.file?.format ?? '';
+    const own: MenuItem[] = [
+        ...(row.file?.family !== 'picture' ? [{ id: 'ask', label: t('documents_overview.ask_bee', 'Ask Bee'), icon: MessageCircle, onSelect: () => files.askBee(row) }] : []),
+        { id: 'download', label: t('chat_file_viewer.download', 'Download'), icon: Download, onSelect: () => files.download(row) },
+        ...(CONVERTIBLE.has(format) ? [{ id: 'convert', label: t('documents_overview.menu.convert_file', 'Make it a text to type in'), icon: FileText, onSelect: () => files.convert(row) }] : []),
+    ];
+    const open = kept.findIndex((i) => i.id === 'open');
+    return [...kept.slice(0, open + 1), ...own, ...kept.slice(open + 1)];
+}
+
+/** A file row's menu: Open, its own items, then the document menu's (share, rename, move, folder, archive; in the archive restore and delete). */
 export function useFileMenu() {
     const { t } = useTranslation();
     const menu = useDocumentMenu();
     return (row: LibraryRow, acts: DocumentActs<LibraryRow>, rights: DocumentRights, files: FileActs): MenuItem[] => {
-        const items = menu(row, acts, rights).filter((i) => !NOT_FOR_FILES.has(i.id));
-        if (rights.archived) return items;
-        const format = row.file?.format ?? '';
-        const own: MenuItem[] = [
-            ...(row.file?.family !== 'picture' ? [{ id: 'ask', label: t('documents_overview.ask_bee', 'Ask Bee'), icon: MessageCircle, onSelect: () => files.askBee(row) }] : []),
-            { id: 'download', label: t('chat_file_viewer.download', 'Download'), icon: Download, onSelect: () => files.download(row) },
-            ...(CONVERTIBLE.has(format) ? [{ id: 'convert', label: t('documents_overview.menu.convert_file', 'Make it a text to type in'), icon: FileText, onSelect: () => files.convert(row) }] : []),
-        ];
-        const open = items.findIndex((i) => i.id === 'open');
-        return [...items.slice(0, open + 1), ...own, ...items.slice(open + 1)];
+        const items = menu(row, acts, rights);
+        return rights.archived ? items.filter((i) => !NOT_FOR_FILES.has(i.id)) : withFileItems(items, row, files, t);
     };
 }

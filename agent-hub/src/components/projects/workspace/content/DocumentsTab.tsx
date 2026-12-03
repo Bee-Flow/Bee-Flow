@@ -6,7 +6,7 @@
 // document itself opened in place (sub = document id).
 
 import { AlertTriangle, FilePlus2, FileUp, FolderInput, LayoutGrid, List } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useCreateProjectDocument, useCreateProjectNotebook, useProjectSection, type NewDocumentVars, type ProjectDocument, type ProjectNotebook } from '@/api/queries/projectContent';
 import { useMyTemplatesQuery } from '@/api/queries/projectPickers';
 import useTranslation, { readingLocale } from '@/hooks/useTranslation';
@@ -24,8 +24,9 @@ import ItemViewers from '../ItemViewers';
 import { backToLibrary } from './libraryOrigin';
 import DocumentPane from '@/pages/documents/project/DocumentPane';
 import DocumentsBody from '@/pages/documents/project/DocumentsBody';
-import { KindFilter, kindOfDoc, kindsPresent, type DocKind } from './documentKinds';
-import { useProjectDocumentMenu, useProjectImport } from '@/pages/documents/project/useProjectDocuments';
+import { familyOfRow, FAMILIES, type Family } from '@/pages/documents/overview/families';
+import { TypeChips } from '@/pages/documents/overview/OverviewToolbar';
+import { useProjectDocumentMenu, useProjectFiles } from '@/pages/documents/project/useProjectDocuments';
 import DocumentFolderBar from './DocumentFolderBar';
 import { DocumentPicker, NotebookPicker } from './pickers';
 import { useDocumentFolderView } from './useDocumentFolderView';
@@ -34,6 +35,9 @@ import { useMemberNames } from './useContentActions';
 import { useProjectUnread } from '../useProjectUnread';
 
 type Translate = ReturnType<typeof useTranslation>['t'];
+
+/** What "Add a file" offers: the Word, Excel, PowerPoint and PDF files and the pictures the library keeps. */
+const PROJECT_FILE_ACCEPT = '.docx,.xlsx,.pptx,.pdf,.png,.jpg,.jpeg,.webp,.gif';
 
 /** What a choice in the gallery files into the project; a notebook is made elsewhere. */
 function documentVars(choice: Exclude<NewChoice, { type: 'notebook' }>, t: Translate, locale: string): NewDocumentVars {
@@ -90,9 +94,27 @@ function FolderSection({ folders, total, canEdit }: { folders: FolderView; total
     );
 }
 
-/** Documents and notebooks as the standard rows, filtered by kind and search. */
+/** The type chip a project document answers to: a file by its own family, a Bee Flow kind by what it downloads as. */
+const familyOfDoc = (d: ProjectDocument): Family => familyOfRow({ docType: d.docType || 'document', file: d.file });
+
+/** How many of the project's documents and notebooks each type chip holds. */
+function familyCounts(documents: ProjectDocument[], notebooks: ProjectNotebook[]): Partial<Record<Family | 'all', number>> {
+    const counts: Partial<Record<Family | 'all', number>> = { all: documents.length + notebooks.length };
+    for (const d of documents) counts[familyOfDoc(d)] = (counts[familyOfDoc(d)] ?? 0) + 1;
+    if (notebooks.length) counts.notebook = notebooks.length;
+    return counts;
+}
+
+/** "Add a file": the hidden file field and the files it keeps in the project. */
+function useFileInput(projectId: string) {
+    const files = useProjectFiles(projectId);
+    const fileInput = useRef<HTMLInputElement>(null);
+    return { files, fileInput };
+}
+
+/** Documents and notebooks as the standard rows, filtered by type and search. */
 function useDocumentRows({ projectId, documents, notebooks, kind, search, role, me, folders, isUnread }: {
-    projectId: string; documents: ProjectDocument[]; notebooks: ProjectNotebook[]; kind: DocKind; search: string; role: ContentTabProps['role'];
+    projectId: string; documents: ProjectDocument[]; notebooks: ProjectNotebook[]; kind: Family | null; search: string; role: ContentTabProps['role'];
     me: string | null; folders: FolderView; isUnread: (id: string) => boolean;
 }): RowItem[] {
     const { t } = useTranslation();
@@ -107,7 +129,7 @@ function useDocumentRows({ projectId, documents, notebooks, kind, search, role, 
         return name ? t('documents.library.edited_by', 'edited by {name}', { name }) : '';
     };
     const docs: RowItem[] = kind === 'notebook' ? [] : documents
-        .filter((d) => (kind === 'all' || kindOfDoc(d) === kind) && match(d.name || ''))
+        .filter((d) => (kind === null || familyOfDoc(d) === kind) && match(d.name || ''))
         .map((d) => ({
             id: d.id, kind: 'document', title: d.name, docType: d.docType,
             details: [ownerName(d.userId), editedBy(d)], at: d.updatedAt || d.createdAt || null,
@@ -115,7 +137,7 @@ function useDocumentRows({ projectId, documents, notebooks, kind, search, role, 
             trailing: <ItemViewers type="document" id={d.id} />,
         }));
     // Folders hold documents only: a folder view lists no notebooks.
-    const nbs: RowItem[] = (kind === 'all' || kind === 'notebook') && !folders.current ? notebooks
+    const nbs: RowItem[] = (kind === null || kind === 'notebook') && !folders.current ? notebooks
         .filter((n) => match(n.name || ''))
         .map((n) => ({
             id: n.id, kind: 'notebook', title: n.name || t('documents.notebook.untitled', 'Untitled notebook'),
@@ -132,7 +154,7 @@ function AddButtons({ notebooks, onPick, onImport }: { notebooks: boolean; onPic
             <Menu label={t('documents_library.project.add_menu', 'Add existing')} icon={FolderInput} button={{ variant: 'secondary', size: 'sm' }} items={[
                 { id: 'move-document', label: t('project_frame.move.existing_document', 'Move an existing document here'), icon: FolderInput, onSelect: () => onPick('document') },
                 ...(notebooks ? [{ id: 'move-notebook', label: t('project_frame.move.existing_notebook', 'Move a notebook here'), icon: FolderInput, onSelect: () => onPick('notebook') }] : []),
-                { id: 'import', label: t('documents_library.import.menu', 'Import a Word or PDF file'), icon: FileUp, onSelect: onImport },
+                { id: 'import', label: t('documents_overview.project.add_file', 'Add a file'), icon: FileUp, onSelect: onImport },
             ]} />
         </span>
     );
@@ -176,7 +198,7 @@ function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpe
     const notebooksOn = notebooksEnabled !== false;
     const me = currentUser?.id || null;
     const [search, setSearch] = useState('');
-    const [kind, setKind] = useState<DocKind>('all');
+    const [kind, setKind] = useState<Family | null>(null);
     const [createOpen, setCreateOpen] = useState(() => canEdit && intent === 'create');
     const [picker, setPicker] = useState<'document' | 'notebook' | null>(() => pickerFromIntent(canEdit, intent));
     const [layout, setLayout] = useLibraryLayout();
@@ -196,7 +218,7 @@ function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpe
     const total = items.length + notebooks.length;
     const open = (r: RowItem) => openRow(r, notebooksOn, onOpenSub, onOpenTab);
     const documents = useProjectDocumentMenu({ projectId, projectName: project.name, role, me, documents: items, notebooks, pin, onOpen: open, onOpenSub });
-    const importer = useProjectImport(projectId, onOpenSub);
+    const { files, fileInput } = useFileInput(projectId);
     // The empty list has its own "New document": one button that says it, not two.
     const empty = section.status === 'ok' && total === 0;
 
@@ -210,25 +232,30 @@ function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpe
                 search={search} onSearch={total === 0 ? undefined : setSearch}
                 searchLabel={t('find.filter.documents', 'Filter documents')}
                 primary={canEdit && !empty && <PrimaryButton icon={FilePlus2} onClick={openCreate} testId="documents-new">{t('project_content.documents_new', 'New document')}</PrimaryButton>}
-                extras={canEdit && <AddButtons notebooks={notebooksOn} onPick={setPicker} onImport={importer.pick} />}
+                extras={canEdit && <AddButtons notebooks={notebooksOn} onPick={setPicker} onImport={() => fileInput.current?.click()} />}
                 filters={total > 0 && (
                     <>
-                        <KindFilter value={kind} onChange={setKind} present={kindsPresent(items, notebooks)} />
+                        <TypeChips f={{ family: kind, setFamily: setKind }} counts={familyCounts(items, notebooks)} families={FAMILIES.filter((x) => x !== 'notebook' || notebooksOn)} />
                         <LayoutChoice value={layout} onChange={setLayout} />
                     </>
                 )}
             />
             {items.length > 0 && <FolderSection folders={folders} total={items.length} canEdit={canEdit} />}
             {!canEdit && <ViewerNote archived={!!project.archivedAt}>{t('project_content.documents_viewer_note', 'You can read the documents in this project. Ask the owner for editor access to add or change them.')}</ViewerNote>}
-            <ImportDropArea importer={importer} enabled={canEdit}>
-                <DocumentsBody status={section.status} total={total} rows={rows} filtered={!!search.trim() || kind !== 'all'} onRetry={section.refetch}
+            <input ref={fileInput} type="file" multiple accept={PROJECT_FILE_ACCEPT} className="hidden" tabIndex={-1} data-testid="project-add-file-input"
+                aria-label={t('documents_overview.project.add_file', 'Add a file')}
+                onChange={(e) => { const chosen = Array.from(e.target.files ?? []); e.target.value = ''; void files.add(chosen); }} />
+            <ImportDropArea enabled={canEdit} onDropFiles={(dropped) => { void files.add(dropped); }}
+                dropText={t('documents_overview.project.drop', 'Drop files to keep them in this project')}>
+                <DocumentsBody status={section.status} total={total} rows={rows} filtered={!!search.trim() || kind !== null} onRetry={section.refetch}
                     onCreate={canEdit ? openCreate : null} onOpen={open} menuOf={documents.menuOf} pin={pin} layout={layout}
-                    onClear={() => { setSearch(''); setKind('all'); }} />
+                    onClear={() => { setSearch(''); setKind(null); }}
+                    list={{ projectId, me, documents: items, notebooks, onOpenSub }} />
             </ImportDropArea>
             <StarterGallery
                 open={createOpen} busy={create.busy} error={create.error}
                 notebooks={notebooksOn} spreadsheets={mine.data?.spreadsheets === true} templates={mine.data?.templates}
-                onChoose={create.choose} onClose={() => setCreateOpen(false)} onImportFile={() => { setCreateOpen(false); importer.pick(); }}
+                onChoose={create.choose} onClose={() => setCreateOpen(false)}
             />
             <Pickers projectId={projectId} me={me} picker={picker} items={[...items, ...notebooks]} onClose={() => setPicker(null)} />
             {documents.dialogs}
