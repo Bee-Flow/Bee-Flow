@@ -8,7 +8,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { checkLine, factsLine, pageHeadings, pageLines } = require('./pdfPageFacts.mts');
+const { checkLine, doubledPages, factsLine, pageHeadings, pageLines } = require('./pdfPageFacts.mts');
 const { filesManifest } = require('../core/documents/chatFilesPrompt.mts');
 const { collectChatFiles } = require('../core/documents/chatFiles.mts');
 
@@ -45,4 +45,13 @@ test('a later turn\'s files list keeps a made PDF\'s facts, and says to answer f
     const manifest = filesManifest(files);
     assert.ok(manifest.includes('Latest version: 2. Facts (v2): check: 103 of 103 facts match Offerte.pdf. pages: 1: headings: Offerte.'), manifest);
     assert.ok(manifest.includes('Answer what a file now holds or whether it matches only from these lines, a tool result or a fresh look'), manifest);
+});
+
+test('replay: the letterhead pasted under a page header that repeats it shows twice on page 2, and the page line says so', () => {
+    const head = ['Industrieweg 14 · 3846 AB Harderwijk', 'KvK 91234567 · btw NL864209317B01', 'info@voltaris-installatie.example'];
+    const pages = [['Offerte', 'Voorrijkosten 1 € 35,00', ...head], [...head, 'Totalen', 'Akkoord', ...head]];
+    assert.deepEqual(doubledPages(pages), [2]);
+    assert.deepEqual(pageLines(pages, [['Offerte'], ['Totalen']], [true, true], [2]), ['1: header yes; headings: Offerte', '2: header yes; the letterhead block twice; headings: Totalen']);
+    assert.deepEqual(doubledPages([['Offerte', ...head], ['Totalen', ...head]]), [], 'once per page');
+    assert.deepEqual(doubledPages([['Werk 1 € 85,00', 'Werk 1 € 85,00'], ['x']]), [], 'one repeated short line is no block');
 });

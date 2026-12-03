@@ -9,9 +9,11 @@
  *   header     the repeating page header: on all pages, some, none; null when the document has none
  *   lost       facts and lines of the original missing or changed (null without an original)
  *   pictures   pictures in the PDF (the header's logo included)
+ *   doubled    pages that show a block of page 1 (the letterhead) twice
  *
  *   regressionOf(before, now)   the differences as short facts, and `worse`: more cut-off or crossing content, a
- *                               header that was on every page and is not any more, or more of the original lost.
+ *                               header that was on every page and is not any more, more pages that show the
+ *                               letterhead twice, or more of the original lost.
  *                               Fewer pages or a picture gone are told, not counted as worse (a person may ask for it).
  */
 
@@ -25,6 +27,7 @@ export interface PdfQuality {
     header: HeaderShown | null;
     lost: number | null;
     pictures: number;
+    doubled: number;
 }
 
 export interface Regression { worse: boolean; facts: string[] }
@@ -48,7 +51,7 @@ export function qualityFrom(value: unknown): PdfQuality | null {
     return {
         pages: count(q.pages), measured: q.measured === true, cut: count(q.cut), overlaps: count(q.overlaps),
         header: HEADERS.has(q.header) ? q.header as HeaderShown : null,
-        lost: typeof q.lost === 'number' ? count(q.lost) : null, pictures: count(q.pictures),
+        lost: typeof q.lost === 'number' ? count(q.lost) : null, pictures: count(q.pictures), doubled: count(q.doubled),
     };
 }
 
@@ -70,6 +73,10 @@ function contentRegression(before: PdfQuality, now: PdfQuality): Regression {
     if (before.header === 'all' && now.header !== null && now.header !== 'all') {
         facts.push(`page header ${HEADER_WORDS.all} → ${HEADER_WORDS[now.header]}`);
         worse = true;
+    }
+    if (now.doubled !== before.doubled) {
+        facts.push(`pages that show the letterhead twice ${before.doubled} → ${now.doubled}`);
+        worse = worse || now.doubled > before.doubled;
     }
     if (before.lost !== null && now.lost !== null && now.lost !== before.lost) {
         facts.push(`facts of the original missing or changed ${before.lost} → ${now.lost}`);
