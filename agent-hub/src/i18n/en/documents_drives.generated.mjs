@@ -92,6 +92,7 @@ export default {
     "documents_drives.picker.open_to_choose": "Open a folder to choose it.",
     "documents_drives.picker.this_not_connectable": "This folder can't be connected.",
     "documents_drives.mine.title": "Connected folders",
+    "documents_drives.places.title": "Locations",
     "documents_drives.mine.intro": "Folders from OneDrive and Nextcloud that you see in Bee Flow. They stay in OneDrive or Nextcloud; Bee Flow shows them with your own access.",
     "documents_drives.mine.connect": "Connect a folder",
     "documents_drives.mine.empty": "No connected folders yet.",

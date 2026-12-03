@@ -435,6 +435,18 @@ describe('real files in Documents', () => {
         expect(screen.getByTestId('library-row-f2')).toHaveTextContent(/^Notulen\.docxWord · /);
     });
 
+    it('beside an open file "Load more" stays at the end of the list column, and the panel keeps its whole height', async () => {
+        api.list.mockReturnValue({ documents: [fileRow('f1', 'Plan.docx'), fileRow('f2', 'Notulen.docx')], total: 3, people: {} });
+        api.file.mockReturnValue(fileView());
+        renderPage();
+        const u = userEvent.setup();
+        await u.click(within(await screen.findByTestId('library-row-f1')).getByRole('button', { name: 'Plan.docx' }));
+        const panel = await screen.findByTestId('side-file-panel');
+        const [column, side] = Array.from(screen.getByTestId('overview-with-viewer').children);
+        expect(column).toContainElement(screen.getByTestId('overview-load-more'));
+        expect(side).toContainElement(panel);
+    });
+
     it('a file\'s card in the grid says its type, opens on the right and has the file\'s menu', async () => {
         api.list.mockReturnValue({ documents: [fileRow('f1', 'Jaarrekening.docx')], total: 1, people: {} });
         api.file.mockReturnValue(fileView());

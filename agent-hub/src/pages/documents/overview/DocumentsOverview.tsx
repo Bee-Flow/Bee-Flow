@@ -28,6 +28,7 @@ import { periodLabel, placeLabel, useOriginLabel, useWhereLabel } from './overvi
 import PlacesNav, { placeMenuItems, type PlacesProps, type Where } from './PlacesNav';
 import { inPeriod, newestFirst, periodStart } from './rowGroups';
 import { useFamilyCounts, useOverviewLibrary, useTextMatches } from './useOverviewData';
+import { useLocations, type Locations } from './useLocations';
 import type { OverviewFilters } from './useOverviewFilters';
 
 export interface DocumentsOverviewProps {
@@ -168,6 +169,54 @@ export function compactBeside(viewer: Viewer, wide: boolean): Pick<RowContext, '
     return viewed && wide ? { compact: true, currentId: viewed.item.id } : {};
 }
 
+/** The main column of the list: the search heading, the chat files' banner, the filing bar, then the rows. */
+function ListColumn({ props, library, chat, heading, children }: { props: DocumentsOverviewProps; library: ReturnType<typeof useOverviewLibrary>; chat: ChatOverview; heading: string | null; children: ReactNode }) {
+    return (
+        <div className="flex min-w-0 flex-col gap-2">
+            {heading !== null && <p className={cx('m-0 px-2 text-[var(--ui-text-muted)]', TEXT_SM)} role="status" data-testid="overview-search-heading">{heading}</p>}
+            <ChatFilesBanner chat={chat} />
+            {props.top?.(library.rows)}
+            {children}
+        </div>
+    );
+}
+
+/** The end of the list: "Load more" while the library has more of the chosen period, then the older chats. */
+function ListEnd({ library, chat, f }: { library: ReturnType<typeof useOverviewLibrary>; chat: ChatOverview; f: OverviewFilters }) {
+    const { t } = useTranslation();
+    return (
+        <>
+            {library.hasMore && moreInPeriod(library.rows, f) && (
+                <div className="flex justify-center pt-2">
+                    <Button variant="secondary" size="sm" busy={library.loadingMore} onClick={library.loadMore} data-testid="overview-load-more">
+                        {t('documents_overview.load_more', 'Load more')}
+                    </Button>
+                </div>
+            )}
+            <OlderChats chat={chat} />
+        </>
+    );
+}
+
+/**
+ * What the page shows around the main area: a file open beside the list (on a wide screen) hides the toolbar, the
+ * chips and the places column; an open connected folder hides the toolbar and the chips and keeps the places column.
+ */
+function layoutOf(fileOpen: boolean, live: boolean): { bare: boolean; column: boolean } {
+    return { bare: fileOpen || live, column: live || !fileOpen };
+}
+
+/** The places column's props: choosing a place, a folder, a category or the archive leaves an open connected folder. */
+function placesPropsOf(props: DocumentsOverviewProps, locations: Locations, categories: string[]): PlacesProps {
+    const { places, f } = props;
+    const leave = <A extends unknown[]>(go: (...args: A) => void) => (...args: A) => { locations.close(); go(...args); };
+    return {
+        ...places, where: props.where, folders: props.folders, categories, category: f.category,
+        onPlace: leave(places.onPlace), onFolder: leave(places.onFolder), onArchive: leave(places.onArchive), onCategory: leave(f.setCategory),
+        locations: locations.slot, locationItems: locations.menuItems,
+    };
+}
+
 /** The list with a file open beside it: on a wide screen a column of names and the panel; else the panel over all. */
 export function WithViewer({ viewer, wide, libraryLine, onEdit, me, children }: { viewer: Viewer; wide: boolean; libraryLine: (item: LibraryItem) => string; onEdit: (item: LibraryItem) => void; me: string | null; children: ReactNode }) {
     const { t } = useTranslation();
@@ -203,37 +252,27 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
     const text = useTextMatches(f.search, !where.archived, named);
     const textItems = useMemo(() => text.hits.map(textItem).filter((item) => (!f.family || item.family === f.family) && inPeriod(item, f.period)), [text.hits, f.family, f.period]);
     const sections = useSections(items, textItems, f, t);
-    const placesProps: PlacesProps = { ...props.places, where, folders, categories: library.categories, category: f.category, onCategory: f.setCategory };
-    const count = sections.reduce((n, s) => n + s.items.length, 0);
-    const nothing = <Nothing props={props} searchCut={library.searchCut} />;
-    const list = <Body props={props} sections={sections} library={library} nothing={nothing} chat={chat} files={files} viewer={viewer} textCopies={textCopies} wide={wide} />;
-    const open = !!viewer.viewed && wide;
+    const locations = useLocations();
+    const placesProps = placesPropsOf(props, locations, library.categories);
+    const list = <Body props={props} sections={sections} library={library} nothing={<Nothing props={props} searchCut={library.searchCut} />} chat={chat} files={files} viewer={viewer} textCopies={textCopies} wide={wide} />;
+    const live = locations.view;
+    const { bare, column } = layoutOf(!!viewer.viewed && wide, !!live);
+    const heading = f.search && library.status === 'ok' && !bare ? searchHeading(sections.reduce((n, x) => n + x.items.length, 0), f, where, folders, t) : null;
     // A first visit is the welcome alone: no filters over a list that has nothing in it yet.
     if (welcome(props, library, chat)) {
         return <div data-testid="documents-overview"><FirstVisit onUpload={props.onUpload} onTemplate={props.onTemplate} /></div>;
     }
     return (
         <div className="flex min-w-0 flex-col gap-3" data-testid="documents-overview">
-            {!open && <OverviewToolbar f={f} places={placeMenuItems(placesProps, t)} />}
-            {!open && <TypeChips f={f} counts={counts} families={FAMILIES.filter((x) => x !== 'notebook' || library.notebooks)} />}
-            <div className={cx('grid min-w-0 gap-6', !open && 'lg:grid-cols-[200px_minmax(0,1fr)]')}>
-                {!open && <div className="hidden lg:block"><PlacesNav {...placesProps} /></div>}
-                <div className="flex min-w-0 flex-col gap-2">
-                    {f.search && library.status === 'ok' && !open && (
-                        <p className={cx('m-0 px-2 text-[var(--ui-text-muted)]', TEXT_SM)} role="status" data-testid="overview-search-heading">{searchHeading(count, f, where, folders, t)}</p>
-                    )}
-                    <ChatFilesBanner chat={chat} />
-                    {props.top?.(library.rows)}
-                    <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine} onEdit={props.onOpen} me={props.me}>{list}</WithViewer>
-                    {library.hasMore && moreInPeriod(library.rows, f) && (
-                        <div className="flex justify-center pt-2">
-                            <Button variant="secondary" size="sm" busy={library.loadingMore} onClick={library.loadMore} data-testid="overview-load-more">
-                                {t('documents_overview.load_more', 'Load more')}
-                            </Button>
-                        </div>
-                    )}
-                    <OlderChats chat={chat} />
-                </div>
+            {!bare && <OverviewToolbar f={f} places={placeMenuItems(placesProps, t)} />}
+            {!bare && <TypeChips f={f} counts={counts} families={FAMILIES.filter((x) => x !== 'notebook' || library.notebooks)} />}
+            <div className={cx('grid min-w-0 gap-6', column && 'lg:grid-cols-[200px_minmax(0,1fr)]')}>
+                {column && <div className="hidden lg:block"><PlacesNav {...placesProps} /></div>}
+                {live ? <div className="min-w-0">{live}</div> : (
+                    <ListColumn props={props} library={library} chat={chat} heading={heading}>
+                        <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine} onEdit={props.onOpen} me={props.me}>{list}<ListEnd library={library} chat={chat} f={f} /></WithViewer>
+                    </ListColumn>
+                )}
             </div>
         </div>
     );
