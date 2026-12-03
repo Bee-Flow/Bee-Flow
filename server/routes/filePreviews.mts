@@ -168,7 +168,7 @@ async function bytesOf(key: string, userId: string, deps: FilePreviewDeps): Prom
 }
 
 /** Every answer but the PDF itself. Answered here, not thrown: no renderer, or a file it cannot read, is a normal state, not an error to log. */
-function sendNotReady(res: Response, made: Exclude<RenderResult, { status: 'ready' }>): void {
+export function sendNotReady(res: Response, made: Exclude<RenderResult, { status: 'ready' }>): void {
     if (made.status === 'unavailable') return void res.status(503).json({ code: 'renderer_unavailable', error: 'No preview can be made of this file here.' });
     if (made.status === 'unsupported') {
         const tooLarge = made.reason === 'too_large';

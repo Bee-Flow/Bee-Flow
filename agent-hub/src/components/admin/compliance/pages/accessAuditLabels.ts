@@ -1,4 +1,4 @@
-import { Eye, FileDown, FileSearch, Globe, LogIn, LogOut, ScrollText, Search, ShieldOff, Users } from 'lucide-react';
+import { Eye, FileDown, FileSearch, FolderSync, Globe, LogIn, LogOut, ScrollText, Search, ShieldOff, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { formatStamp } from '../shared/formatDates';
 import { userName } from './audits/auditForms';
@@ -61,6 +61,12 @@ const ACTION_META: Readonly<Record<string, ActionMeta>> = {
     'kb.query_log.subject_exported': { icon: FileSearch, tone: 'neutral', key: 'compliance.aa_action_kb_query_log_subject_exported', en: 'Search log of a person exported' },
     'kb.query_log.subject_deleted': { icon: FileSearch, tone: 'neutral', key: 'compliance.aa_action_kb_query_log_subject_deleted', en: 'Search log of a person erased' },
     'dsr.dossier_exported': { icon: FileDown, tone: 'neutral', key: 'compliance.aa_action_dsr_dossier_exported', en: 'Dossier exported' },
+    // Connected drive folders (server/core/documents/drives): the organisation's settings and a person's folders.
+    'drive.policy.update': { icon: FolderSync, tone: 'neutral', key: 'compliance.aa_action_drive_policy_update', en: 'Folder settings changed' },
+    'drive.policy.disconnect_all': { icon: FolderSync, tone: 'warning', key: 'compliance.aa_action_drive_disconnect_all', en: 'All folders disconnected' },
+    'drive.connection.connect': { icon: FolderSync, tone: 'neutral', key: 'compliance.aa_action_drive_connect', en: 'Folder connected' },
+    'drive.connection.update': { icon: FolderSync, tone: 'neutral', key: 'compliance.aa_action_drive_update', en: 'Connected folder changed' },
+    'drive.connection.disconnect': { icon: FolderSync, tone: 'neutral', key: 'compliance.aa_action_drive_disconnect', en: 'Folder disconnected' },
 };
 
 /** 'dsr.something_new' → 'Something new': an unknown action in words, never its raw key. */

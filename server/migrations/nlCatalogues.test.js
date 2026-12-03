@@ -138,6 +138,7 @@ const SOLE_OWNER = [
     'add-nl-builder-fixes-2026-10',
     'add-nl-builder-handoff5-translations',
     'add-nl-cms-blog-translations',
+    'add-nl-drive-connections-2026-12-translations',
     'add-nl-handover-translations',
     'add-nl-hardcoded-admin-2026-10-translations',
     'add-nl-hardcoded-automation-builder-2026-10-translations',

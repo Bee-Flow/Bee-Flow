@@ -47,7 +47,7 @@ const ORG_KEYED_TABLES = Object.freeze([
     ['iso_management_reviews', 'organization_id'], ['iso_nonconformities', 'organization_id'],
     ['iso_objectives', 'organization_id'], ['iso_obligations', 'organization_id'],
     ['iso_risk_treatments', 'organization_id'], ['iso_risks', 'organization_id'],
-    ['iso_soa_entries', 'organization_id'],
+    ['iso_soa_entries', 'organization_id'], ['drive_connections', 'organization_id'],
 ]);
 
 /**

@@ -1,8 +1,8 @@
 // @typecheck strict
 /**
  * Tenant-isolation fixtures: what a person of org B makes for their own work
- * (a skill, a reusable Step, a Cowork schedule, a reminder, a notification,
- * an icon pack). What a fixture is and how the
+ * (a connected drive folder, a skill, a reusable Step, a Cowork schedule, a
+ * reminder, a notification, an icon pack). What a fixture is and how the
  * matrix drives it is in testUtils/tenantFixtures.js, which puts these in its
  * list. Each is the owner's, or shared inside org B only, so a member of org A
  * gets its 404 (or the 403 of a route that names what they may not do).
@@ -14,6 +14,31 @@ const { present } = require('./helpers');
 
 /** @type {import('../tenantFixtures').TenantFixture[]} */
 const FIXTURES = [
+    {
+        // A drive folder user B of org B connected (routes/driveConnections.mts): found only for its owner in its own
+        // organisation, so a member of org A gets the 404 of an unknown connection before any drive is asked.
+        kind: 'driveConnection',
+        mount: '/api/drive-connections',
+        router: () => require('../../routes/driveConnections.mts').driveConnectionsRouter,
+        create: async ({ orgId, userId, index }) => {
+            const { driveConnectionStore, initDB } = require('../../stores/driveConnections.mts');
+            await initDB();
+            const result = await driveConnectionStore().create({
+                id: `dc-matrix-${index}`, organizationId: orgId, userId, provider: 'nextcloud', kind: 'own', locationId: null,
+                target: { path: '/Matrix', fileId: '1' }, label: 'Matrix', access: 'read', ncInstanceId: null,
+            }, { maxPerUser: 0, maxPerOrg: 0 });
+            return present('created' in result ? result.created : null, 'createDriveConnection').id;
+        },
+        routes: [
+            'GET /api/drive-connections/:id', 'PATCH /api/drive-connections/:id', 'DELETE /api/drive-connections/:id',
+            'GET /api/drive-connections/:id/items', 'GET /api/drive-connections/:id/file', 'GET /api/drive-connections/:id/preview',
+        ],
+        bodies: { 'PATCH /api/drive-connections/:id': { label: 'A name that must not land here' } },
+        queries: {
+            'GET /api/drive-connections/:id/file': 'item=%2Fmatrix.pdf',
+            'GET /api/drive-connections/:id/preview': 'item=%2Fmatrix.docx&part=pdf',
+        },
+    },
     {
         // A skill of user B in org B (routes/skills): read and changed by its owner, or by org B when shared.
         kind: 'skill',

@@ -197,3 +197,23 @@ test('onedrive: changeCursor — token=latest anchors; an empty delta is unchang
     assert.equal(foreign.changed, true);
     assert.ok(calls.graph.every((c) => !c.path.startsWith('https://evil.example')), 'the bearer never goes to a non-Graph URL');
 });
+
+test('onedrive: all mode (the live folder view) keeps every file, asks for the page size it is given, carries the marker', async () => {
+    world.graphRoutes = [
+        { match: '/me/drive?$select=id', handler: () => json({ id: 'me-drive' }) },
+        { match: /\/me\/drive\/root\/children/, handler: () => json({ value: [item('p1', 'Plan.pdf'), item('i1', 'logo.png')] }) },
+    ];
+    const a = oneDrive.forLinker({ accessToken: 'at' }, { accept: 'all' });
+    const { items } = await a.list({ view: 'mine', pageSize: 25 });
+    assert.ok(calls.graph.some((c) => c.path.includes('$top=25')));
+    assert.deepEqual(items.map((i) => [i.fileId, i.format]), [['p1', 'pdf'], ['i1', null]]);
+    assert.equal(items[1].marker.cTag, 'c-i1');
+});
+
+test('onedrive: a throttled call keeps the Retry-After on the refusal', async () => {
+    world.graphRoutes = [
+        { match: '/me/drive?$select=id', handler: () => new Response('{"error":{"code":"tooManyRequests"}}', { status: 429, headers: { 'retry-after': '7' } }) },
+    ];
+    await assert.rejects(() => oneDrive.forLinker({ accessToken: 'at' }, { accept: 'all' }).list({ view: 'mine' }),
+        (e) => e.code === 'spreadsheet_unavailable' && e.retryAfterMs === 7000);
+});

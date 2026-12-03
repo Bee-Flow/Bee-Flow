@@ -231,7 +231,7 @@ describe('AdminDashboard scope groups', () => {
             'Organisation info', 'Licence & usage', 'People', 'Projects', 'Learning Center', 'Usage & monitoring', 'Reported problems',
             'Agents', 'Knowledge bases', 'Models', 'Conversations', 'Memory', 'Meetings', 'Cowork',
             'Preferred sign-in method', 'Access', 'Privacy Shield', 'Encryption', 'MCP client access', 'Compliance',
-            'Integration status', 'MCP servers', 'Nextcloud', 'Microsoft 365', 'GitHub sync', 'Automations',
+            'Integration status', 'Folders from OneDrive and Nextcloud', 'MCP servers', 'Nextcloud', 'Microsoft 365', 'GitHub sync', 'Automations',
         ]);
         expect(nav.queryByRole('link', { name: 'Organisation' })).not.toBeInTheDocument();
         expect(rowNames(nav.getByTestId('admin-rail-section-instance'))).toEqual([
@@ -264,7 +264,7 @@ describe('AdminDashboard scope groups', () => {
             'Organisation info', 'Licence & usage', 'People', 'Projects', 'Usage & monitoring', 'Reported problems',
             'Agents', 'Models', 'Conversations', 'Memory', 'Cowork',
             'Preferred sign-in method', 'Access', 'Encryption', 'MCP client access', 'Compliance',
-            'Integration status', 'MCP servers', 'Nextcloud', 'Microsoft 365', 'Automations',
+            'Integration status', 'Folders from OneDrive and Nextcloud', 'MCP servers', 'Nextcloud', 'Microsoft 365', 'Automations',
         ]);
         expect(nav.queryByTestId('server-wide-mark')).not.toBeInTheDocument();
     });
@@ -287,7 +287,7 @@ describe('AdminDashboard scope groups', () => {
             'Organisation info', 'Licence & usage', 'People', 'Projects', 'Usage & monitoring', 'Reported problems',
             'Models', 'Conversations', 'Memory', 'Cowork',
             'Preferred sign-in method', 'Access', 'Encryption', 'MCP client access',
-            'Integration status', 'MCP servers', 'Nextcloud', 'Microsoft 365', 'Automations',
+            'Integration status', 'Folders from OneDrive and Nextcloud', 'MCP servers', 'Nextcloud', 'Microsoft 365', 'Automations',
         ]);
         // admin/ alone falls back to the Organisation tab, which opens its first section.
         expect(within(rail()).getByRole('link', { name: 'Organisation info' })).toHaveAttribute('aria-current', 'page');

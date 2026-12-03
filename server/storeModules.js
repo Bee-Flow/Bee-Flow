@@ -109,6 +109,8 @@ const STORE_MODULES = [
     { name: 'coworkDailyMailStore', file: './stores/coworkDailyMail.mts' },
     // Uploaded and generated images as reusable assets (image_assets). No FKs.
     { name: 'imageAssetStore', file: './stores/imageAssets.mts' },
+    // The folders people connected to the live folder view of Documents (drive_connections). No FKs.
+    { name: 'driveConnectionStore', file: './stores/driveConnections.mts' },
     // The run receipts of Cowork items (cowork_receipts); refers to cowork_schedules, so after coworkStore.
     { name: 'coworkReceiptsStore', file: './stores/coworkReceipts.mts' },
     // What a person repeats in chat, as hashes and weeks, when they switched it on (cowork_habit_signals, _offers). No FKs.

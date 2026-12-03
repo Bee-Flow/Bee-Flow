@@ -8,7 +8,7 @@
 // (dashboard/adminRailRows).
 
 import {
-    BookOpen, Brain, Cloud, CreditCard, DatabaseZap, FileText, FolderGit2, FolderKanban, GraduationCap, Handshake, Info, Layers,
+    BookOpen, Brain, Cloud, CreditCard, DatabaseZap, FileText, FolderGit2, FolderKanban, FolderSync, GraduationCap, Handshake, Info, Layers,
     LifeBuoy, Link2, Lock, LogIn, MessagesSquare, Plug, RefreshCw, ShieldCheck,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -118,6 +118,12 @@ export const ORG_HUB_SECTIONS: readonly OrgHubSection[] = [
         id: 'integrations', labelKey: 'admin_nav.integration_status', labelFallback: 'Integration status',
         descriptionKey: 'admin_nav.integration_status_desc', descriptionFallback: 'Which integrations the organisation has, and the settings all its members share.',
         icon: Link2, group: 'connections',
+    },
+    {
+        // Which folders from OneDrive and Nextcloud people may see in Bee Flow (the live folder view).
+        id: 'drive-folders', labelKey: 'admin_nav.drive_folders', labelFallback: 'Folders from OneDrive and Nextcloud',
+        descriptionKey: 'admin_nav.drive_folders_desc', descriptionFallback: 'Which folders from OneDrive and Nextcloud people may see in Bee Flow.',
+        icon: FolderSync, group: 'connections',
     },
     {
         id: 'mcp', labelKey: 'admin_nav.mcp_servers', labelFallback: 'MCP servers',

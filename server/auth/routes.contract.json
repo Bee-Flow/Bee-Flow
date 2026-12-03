@@ -224,6 +224,9 @@
       "gate": "scoped",
       "via": "editor"
     },
+    "DELETE /api/drive-connections/:id": {
+      "gate": "auth"
+    },
     "DELETE /api/file-previews/drafts": {
       "gate": "auth"
     },
@@ -2074,6 +2077,24 @@
     "GET /api/documents/view/:filename": {
       "gate": "auth"
     },
+    "GET /api/drive-connections": {
+      "gate": "auth"
+    },
+    "GET /api/drive-connections/:id": {
+      "gate": "auth"
+    },
+    "GET /api/drive-connections/:id/file": {
+      "gate": "auth"
+    },
+    "GET /api/drive-connections/:id/items": {
+      "gate": "auth"
+    },
+    "GET /api/drive-connections/:id/preview": {
+      "gate": "auth"
+    },
+    "GET /api/drive-connections/browse": {
+      "gate": "auth"
+    },
     "GET /api/dsr/requests": {
       "gate": "permission",
       "anyOf": [
@@ -2611,6 +2632,14 @@
     },
     "GET /api/org-privacy-shield/user/me": {
       "gate": "auth"
+    },
+    "GET /api/org/drive-policy": {
+      "gate": "scope",
+      "via": "orgAdminOfOwnOrg"
+    },
+    "GET /api/org/drive-policy/browse": {
+      "gate": "scope",
+      "via": "orgAdminOfOwnOrg"
     },
     "GET /api/org/mcp-access": {
       "gate": "scope",
@@ -4427,6 +4456,9 @@
         "manage_datatables"
       ]
     },
+    "PATCH /api/drive-connections/:id": {
+      "gate": "auth"
+    },
     "PATCH /api/feedback/reports/:id": {
       "gate": "middleware",
       "via": "requireOwnOrgAdmin"
@@ -5800,6 +5832,9 @@
     "POST /api/dictate": {
       "gate": "auth"
     },
+    "POST /api/drive-connections": {
+      "gate": "auth"
+    },
     "POST /api/dsr/requests": {
       "gate": "open",
       "reason": "DSR-inname: een betrokkene zonder account moet een verzoek kunnen indienen (GDPR Art. 12); per-IP publicSubmitLimiter in de router, admin-kant zit achter requirePermission."
@@ -6289,6 +6324,10 @@
     },
     "POST /api/org-privacy-shield/:orgId/custom-data/tune": {
       "gate": "auth"
+    },
+    "POST /api/org/drive-policy/disconnect-all": {
+      "gate": "scope",
+      "via": "orgAdminOfOwnOrg"
     },
     "POST /api/organizations/:orgId/custom-integrations": {
       "gate": "auth"
@@ -8256,6 +8295,10 @@
     },
     "PUT /api/org-privacy-shield/user/me": {
       "gate": "auth"
+    },
+    "PUT /api/org/drive-policy": {
+      "gate": "scope",
+      "via": "orgAdminOfOwnOrg"
     },
     "PUT /api/org/mcp-access": {
       "gate": "scope",

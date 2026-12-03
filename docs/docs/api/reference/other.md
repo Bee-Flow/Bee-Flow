@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # Other endpoints
 
-244 routes, 131 with a request schema. Back to the [endpoint reference](../reference.md).
+257 routes, 144 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -233,6 +233,140 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `filename` | string | yes | pattern `^[A-Za-z0-9._-]+\.pdf$` |
+
+## `api/drive-connections`
+
+### `GET /api/drive-connections`
+
+**Access:** Signed-in user
+
+**Query:** object (no other keys)
+
+### `POST /api/drive-connections`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `provider` | one of `"nextcloud"`, `"onedrive"` | yes |  |
+| `locationId` | string |  | min length 1; max length 80 |
+| `path` | string |  | max length 500 |
+| `driveId` | string |  | max length 500 |
+| `itemId` | string |  | max length 500 |
+| `label` | string |  | max length 120 |
+| `access` | one of `"read"`, `"read_write"` |  |  |
+
+### `GET /api/drive-connections/:id`
+
+**Access:** Signed-in user
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 80 |
+
+**Query:** object (no other keys)
+
+### `PATCH /api/drive-connections/:id`
+
+**Access:** Signed-in user
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 80 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `label` | string |  | max length 120 |
+| `access` | one of `"read"`, `"read_write"` |  |  |
+
+### `DELETE /api/drive-connections/:id`
+
+**Access:** Signed-in user
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 80 |
+
+**Query:** object (no other keys)
+
+### `GET /api/drive-connections/:id/file`
+
+**Access:** Signed-in user
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 80 |
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `item` | string | yes | max length 500 |
+| `download` | one of `"0"`, `"1"` |  |  |
+
+### `GET /api/drive-connections/:id/items`
+
+**Access:** Signed-in user
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 80 |
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `parent` | string |  | max length 500 |
+| `page` | string |  | max length 8192 |
+
+### `GET /api/drive-connections/:id/preview`
+
+**Access:** Signed-in user
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 80 |
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `item` | string | yes | max length 500 |
+| `part` | one of `"pdf"`, `"grid"` | yes |  |
+| `sheet` | string |  | min length 1; max length 100 |
+| `rowsFrom` | integer |  | min 1; max 1048576 |
+| `rowsTo` | integer |  | min 1; max 1048576 |
+
+### `GET /api/drive-connections/browse`
+
+**Access:** Signed-in user
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `provider` | one of `"nextcloud"`, `"onedrive"` | yes |  |
+| `parent` | string |  | max length 500 |
+| `drive` | string |  | max length 500 |
+| `view` | one of `"mine"`, `"shared"` |  |  |
+| `page` | string |  | max length 8192 |
+| `location` | string |  | min length 1; max length 80 |
 
 ## `api/feedback`
 
@@ -869,6 +1003,76 @@ No request schema.
 No request schema.
 
 ## `api/org`
+
+### `GET /api/org/drive-policy`
+
+**Access:** Signed-in user · Admin of their own organisation
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `orgId` | string |  | max length 80 |
+
+### `PUT /api/org/drive-policy`
+
+**Access:** Signed-in user · Admin of their own organisation
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `orgId` | string |  | max length 80 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `provider` | one of `"nextcloud"`, `"onedrive"` | yes |  |
+| `enabled` | boolean | yes |  |
+| `allowOwnFolders` | boolean |  | default `false` |
+| `ownAccess` | one of `"read"`, `"read_write"` |  | default `"read"` |
+| `locations` | array of object |  | max items 200; default `[]` |
+| `locations[].id` | string |  | min length 1; max length 80 |
+| `locations[].label` | string | yes | min length 1; max length 120 |
+| `locations[].access` | one of `"read"`, `"read_write"` |  | default `"read"` |
+| `locations[].audience` | object |  | default `{"mode":"everyone"}`; no other keys |
+| `locations[].audience.mode` | one of `"everyone"`, `"groups"` | yes |  |
+| `locations[].audience.groupIds` | array of string |  | max items 100; default `[]` |
+| `locations[].path` | string |  | max length 500 |
+| `locations[].driveId` | string |  | max length 500 |
+| `locations[].itemId` | string |  | max length 500 |
+
+### `GET /api/org/drive-policy/browse`
+
+**Access:** Signed-in user · Admin of their own organisation
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `orgId` | string |  | max length 80 |
+| `provider` | one of `"nextcloud"`, `"onedrive"` | yes |  |
+| `parent` | string |  | max length 500 |
+| `drive` | string |  | max length 500 |
+| `view` | one of `"mine"`, `"shared"` |  |  |
+| `page` | string |  | max length 8192 |
+
+### `POST /api/org/drive-policy/disconnect-all`
+
+**Access:** Signed-in user · Admin of their own organisation
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `orgId` | string |  | max length 80 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `provider` | one of `"nextcloud"`, `"onedrive"` | yes |  |
 
 ### `GET /api/org/mcp-access`
 
