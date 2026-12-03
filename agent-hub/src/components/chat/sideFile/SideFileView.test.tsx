@@ -94,9 +94,9 @@ describe('SideFileView', () => {
         expect(screen.getByText('1 / 2')).toBeInTheDocument();
         await clickAt(user, overlay(1), 0.3, 0.15);
         expect(p.onSelect).toHaveBeenLastCalledWith([{ ref: 's1/2', slide: 1, role: 'title' }]);
-        expect(p.onHintSeen).toHaveBeenCalled();
 
         rerender(<SideFileView {...p} selected={[{ ref: 's1/2', slide: 1, role: 'title' }]} />);
+        expect(p.onHintSeen).toHaveBeenCalled();
         await user.keyboard('{Shift>}');
         await clickAt(user, overlay(2), 0.9, 0.9);
         await user.keyboard('{/Shift}');
@@ -158,6 +158,21 @@ describe('SideFileView', () => {
     it('the newest version: its pages are named as the file’s pages', async () => {
         render(<SideFileView {...props()} />);
         await waitFor(() => expect(screen.getByTestId('file-pages')).toHaveAccessibleName('Pages of Deck.pptx'));
+    });
+
+    it('the hint is gone for good after the first selection, also in a workbook’s grid', () => {
+        const p = props({ name: 'Book.xlsx', mode: 'grid', grid: <p>grid</p>, map: null });
+        const { rerender } = render(<SideFileView {...p} />);
+        expect(screen.getByTestId('file-panel-hint')).toBeInTheDocument();
+        rerender(<SideFileView {...p} selected={[{ ref: 'Q3!B2', slide: 0, role: 'cells' }]} />);
+        expect(p.onHintSeen).toHaveBeenCalled();
+    });
+
+    it('on a phone the hint is the short sentence, without Shift-click, and it wraps instead of being cut', () => {
+        render(<SideFileView {...props({ fullScreen: true })} />);
+        const hint = screen.getByTestId('file-panel-hint');
+        expect(hint).toHaveTextContent(/^Click something in the file to ask about it or have it changed\.$/);
+        expect(hint.className).not.toContain('truncate');
     });
 
     it('outlines what the last change touched', async () => {
