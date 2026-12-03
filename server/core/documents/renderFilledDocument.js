@@ -158,9 +158,10 @@ async function renderFilledDocument({ document: doc, values = {}, orgId = null, 
     const renderStyledHtmlToPdf = depsOverride?.renderStyledHtmlToPdf || require('./render/documentRenderer').renderStyledHtmlToPdf;
 
     // A page has no stylesheet of its own; it prints with the page sheet
-    // (core/documents/pageDocument.js) under the same house style.
+    // (core/documents/pageDocument.js) under the same house style. The
+    // document's pictures go inside the HTML (./pictures/inlinePictures.mts).
     const html = composeDocument(
-        require('./pageDocument').forCompose({ ...doc, bodyHtml: fill.bodyHtml }),
+        require('./pageDocument').forCompose(await require('./pictures/inlinePictures.mts').withDocumentPictures({ ...doc, bodyHtml: fill.bodyHtml })),
         { mode: 'print', houseStyleCss: await houseStyleCssFor(doc, orgId) },
     );
     const out = await renderStyledHtmlToPdf({ html, title: doc.name || '', marking, allowFallback:false, inspectPage });
