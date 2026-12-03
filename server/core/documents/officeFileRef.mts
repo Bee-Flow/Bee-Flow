@@ -3,7 +3,8 @@
  *
  * A file reference is `{ name?, version? }`: a file of this conversation by
  * its name (the latest version when no version is given; version 1 is the
- * upload itself), or, with no name, the only such file there is. The files
+ * upload itself), or, with no name, the only such file there is, the file
+ * selected in the panel this turn, or the only one that is not a picture. The files
  * are the conversation's own (core/documents/chatFiles.mts): uploads whose
  * original bytes were kept under the person's own storage prefix, and the
  * changed copies this chat stored (their cards carry `officeOf`). A file
@@ -131,10 +132,24 @@ function refOf(raw: unknown): { name?: string; version?: number } | { error: str
     return out;
 }
 
-function byName(files: readonly ResolvedOfficeFile[], name: string | undefined): ResolvedOfficeFile[] | { error: string } {
+/**
+ * The name a call without a name means: the only name, else the file the person selected this turn, else the only
+ * Word, Excel, PowerPoint or PDF file (a picture beside it is named when it is meant); null when that is not clear.
+ */
+function unnamed(files: readonly ResolvedOfficeFile[], names: readonly string[], preferred: string | undefined): string | null {
+    if (names.length === 1) return names[0] as string;
+    const wanted = preferred?.toLowerCase();
+    const chosen = wanted ? names.find((n) => n.toLowerCase() === wanted) : undefined;
+    if (chosen) return chosen;
+    const documents = names.filter((n) => files.some((f) => f.name === n && f.kind !== 'image'));
+    return documents.length === 1 ? documents[0] as string : null;
+}
+
+function byName(files: readonly ResolvedOfficeFile[], name: string | undefined, preferred?: string): ResolvedOfficeFile[] | { error: string } {
     const names = namesOf(files);
     if (!name) {
-        if (names.length === 1) return files.filter((f) => f.name === names[0]);
+        const meant = unnamed(files, names, preferred);
+        if (meant) return files.filter((f) => f.name === meant);
         return { error: `Say which file: this conversation has ${listOf(names)}.` };
     }
     const wanted = name.toLowerCase();
@@ -142,14 +157,17 @@ function byName(files: readonly ResolvedOfficeFile[], name: string | undefined):
     return matching.length ? matching : { error: `There is no file called "${name}" in this conversation that can be opened here. The files are: ${listOf(names)}.` };
 }
 
-/** The file a reference means, or a plain sentence saying why there is none. */
-export function resolveOfficeFile(raw: unknown, files: readonly ResolvedOfficeFile[]): { file: ResolvedOfficeFile } | { error: string } {
+/**
+ * The file a reference means, or a plain sentence saying why there is none. `preferred` is the name of the file the
+ * person selected in the panel this turn: a reference without a name means that file.
+ */
+export function resolveOfficeFile(raw: unknown, files: readonly ResolvedOfficeFile[], preferred?: string): { file: ResolvedOfficeFile } | { error: string } {
     const ref = refOf(raw);
     if ('error' in ref) return ref;
     if (files.length === 0) {
         return { error: 'There is no Word, Excel or PowerPoint file, PDF or picture in this conversation whose original was kept, so there is nothing to open. The person can attach the file to a message.' };
     }
-    const matching = byName(files, ref.name);
+    const matching = byName(files, ref.name, preferred);
     if ('error' in matching) return matching;
     const latest = matching[matching.length - 1] as ResolvedOfficeFile;
     if (ref.version === undefined) return { file: latest };

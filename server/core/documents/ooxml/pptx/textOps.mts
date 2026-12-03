@@ -37,7 +37,8 @@ export function findShape(slide: PptxSlide, ref: unknown): PptxShape | { error: 
     const found = byId.length ? byId : byName.length ? byName : loose;
     if (found.length === 1) return found[0] as PptxShape;
     if (found.length > 1) return { error: `Slide ${slide.number} has ${found.length} shapes named "${key}"; name one by its id: ${found.map((s) => s.id).join(', ')}.` };
-    return { error: `Slide ${slide.number} has no shape "${key}". Its shapes: ${shapeList(slide) || 'none'}.` };
+    const form = key.includes('/') ? ` A ref such as "s${slide.number}/7" names slide ${slide.number} shape 7; "shape" takes that ref, the id ("7") or the name.` : '';
+    return { error: `Slide ${slide.number} has no shape "${key}". Its shapes: ${shapeList(slide) || 'none'}.${form}` };
 }
 
 function notTextSentence(slide: PptxSlide, shape: PptxShape): string {

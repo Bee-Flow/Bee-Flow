@@ -23,7 +23,7 @@ function readSpan(text: unknown, read: (part: string) => number, what: string): 
     const [a = '', b = a] = String(text).trim().split(':');
     const from = read(a.trim());
     const to = read(b.trim());
-    if (!from || !to) throw new XlsxRefusal(`"${text}" is not a ${what} or a range of ${what}s.`);
+    if (!from || !to) throw new XlsxRefusal(`"${text}" is not a ${what} or a range of ${what}s; write ${what === 'column' ? '"C", "B:D" or "Data!B:D"' : '"2", "2:5" or "Data!2:5"'}.`);
     return { from: Math.min(from, to), to: Math.max(from, to) };
 }
 

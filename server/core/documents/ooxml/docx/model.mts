@@ -170,5 +170,6 @@ export function findParagraph(model: DocxModel, id: unknown): DocxParagraph | st
     if (found) return found;
     const at = id.lastIndexOf('@');
     if (at > 0 && id.slice(at + 1) !== model.hash8) return `Paragraph ${id} belongs to another version of this document. Inspect the document again to get the current paragraph ids.`;
-    return `There is no paragraph ${id} in this document. Inspect the document again to get the current paragraph ids.`;
+    const form = id.includes('@') || id.length === 8 ? '' : ' Paragraphs are named "p:<id>" (or the bare id) as office_inspect and the selection print them, such as "p:1A2B0005" or "p:p3@1a2b3c4d".';
+    return `There is no paragraph ${id} in this document. Inspect the document again to get the current paragraph ids.${form}`;
 }

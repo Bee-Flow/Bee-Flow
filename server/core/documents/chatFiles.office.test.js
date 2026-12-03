@@ -63,6 +63,10 @@ test('without a name, the only file is meant; with several, the model is asked t
     const two = [...one, { ...one[0], name: 'plan.pdf', kind: /** @type {const} */ ('pdf') }];
     assert.match(/** @type {any} */ (resolveOfficeFile({}, two)).error, /Say which file: this conversation has "report\.docx", "plan\.pdf"/);
     assert.match(/** @type {any} */ (resolveOfficeFile({}, [])).error, /nothing to open/);
+    assert.equal(/** @type {any} */ (resolveOfficeFile({}, two, 'plan.pdf')).file.name, 'plan.pdf', 'the file selected in the panel this turn');
+    const picture = [...one, { ...one[0], name: 'logo.png', kind: /** @type {const} */ ('image') }];
+    assert.equal(/** @type {any} */ (resolveOfficeFile({}, picture)).file.name, 'report.docx', 'a picture beside the only document does not make the call ambiguous');
+    assert.equal(/** @type {any} */ (resolveOfficeFile({ name: 'logo.png' }, picture)).file.name, 'logo.png');
 });
 
 test('the list of files says a file is kept and which version is the latest', () => {
