@@ -39,6 +39,8 @@ const { conversationKey, messageAad, PLAINTEXT_CONTEXT } = require('./messageCry
 const { fallback } = require('../../utils/bestEffort');
 // The one read order, and the per-conversation write lock that keeps seq unique.
 const { READ_ORDER, lockConversation: _lockConversation } = require('./conversationOrder.mts');
+// Which objects in storage the messages point at, recorded with them.
+const { CONVERSATION_FILES_DDL, fileKeysOfMessage, recordConversationFiles } = require('./conversationFiles.mts');
 
 const initMessagesTable = makeStoreInit('ConversationMessages', _initMessagesTable);
 
@@ -65,6 +67,7 @@ async function _initMessagesTable() {
         ON conversation_messages(conversation_id, conversation_type)
     `);
     await addParentFlagColumns();
+    for (const sql of CONVERSATION_FILES_DDL) await exec(sql);
 
     // ── Shared-thread columns ────────────────────────────────────────────────
     //
@@ -176,7 +179,10 @@ function messagesToRows(conversationId, type, messages, ctx = PLAINTEXT_CONTEXT,
             ])
         );
 
+        // The objects in storage this message points at (./conversationFiles.mts), read before encryption.
+        const fileKeys = fileKeysOfMessage(m);
         return {
+            ...(fileKeys.length > 0 ? { file_keys: fileKeys } : {}),
             id: m.id || randomUUID(),
             conversation_id: conversationId,
             conversation_type: type,
@@ -270,7 +276,8 @@ function rowToMessage(row, ctx = PLAINTEXT_CONTEXT) {
  * PostgreSQL supports at most 65535 bound parameters per query.
  * With 8 columns per row that is ~8191 rows. We chunk at 500 rows
  * (4000 params) to stay well within the limit and keep individual
- * statements fast.
+ * statements fast. The files the rows carry (`file_keys`) are recorded
+ * through the same client (./conversationFiles.mts).
  *
  * @param {any[]} rows       - Output of messagesToRows()
  * @param {PoolClient | null} client - PG client (from getClient()) for transaction, or null to use pool
@@ -326,6 +333,7 @@ async function _bulkInsert(rows, client, onConflict = '') {
             params
         );
     }
+    await recordConversationFiles(query, rows.flatMap((r) => (r.file_keys || []).map((k) => /** @type {const} */ ([r.conversation_id, k]))));
 }
 
 
