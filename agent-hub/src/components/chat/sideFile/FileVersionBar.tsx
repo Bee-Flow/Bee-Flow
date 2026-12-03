@@ -42,7 +42,7 @@ interface FileVersionBarProps {
 
 type T = ReturnType<typeof useTranslation>['t'];
 
-const iconButton = `p-1.5 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:cursor-default ${FOCUS_RING_INSET}`;
+const iconButton = `p-1.5 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] aria-disabled:[&>svg]:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:cursor-default ${FOCUS_RING_INSET}`;
 
 function StepButton({ to, label, onStep, children, testId }: { to: number | undefined; label: string; onStep: (version: number) => void; children: React.ReactNode; testId?: string }) {
     const off = to === undefined;

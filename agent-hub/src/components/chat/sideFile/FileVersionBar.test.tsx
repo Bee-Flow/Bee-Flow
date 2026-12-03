@@ -39,6 +39,13 @@ describe('FileVersionBar on a file line', () => {
         expect(screen.getByRole('button', { name: 'Previous version' })).toHaveAttribute('aria-disabled', 'true');
     });
 
+    it('at an end dims the arrow, never its focus ring', () => {
+        bar(LINE, 1);
+        const end = screen.getByRole('button', { name: 'Previous version' });
+        expect(end.className).not.toMatch(/aria-disabled:opacity/);
+        expect(end.className).toMatch(/aria-disabled:\[&>svg\]:opacity-40/);
+    });
+
     it('a rebuilt file shows its source one step back', async () => {
         const onStep = vi.fn();
         bar(REBUILT, 1, onStep);
