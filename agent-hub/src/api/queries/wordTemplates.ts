@@ -2,7 +2,7 @@
 // list carries each template's form fields as the server reads them from its tags (text, lists, yes/no choices).
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { logger } from '../../utils/logger';
+import { nameFromDisposition } from '../kbOriginal';
 import { apiFetch, apiJson, apiRequest } from '../typedRequest';
 
 interface WordColumn { key: string; help: string }
@@ -55,25 +55,10 @@ export function useWordTemplate(id: string | null) {
 /** The filled-in file, as the browser receives it: its bytes and the name it is saved under. */
 export interface FilledWordFile { blob: Blob; fileName: string }
 
-/** A percent-encoded file name, or null when it is not valid encoding (the header's plain name is used then). */
-function decodedName(encoded: string): string | null {
-    try {
-        return decodeURIComponent(encoded);
-    } catch (e) {
-        logger.debug('[wordTemplates] file name not decodable, the plain one is used', e);
-        return null;
-    }
-}
-
 /** The name a Content-Disposition header gives, else the template's file name with "_filled". */
 function fileNameOf(res: Response, template: Pick<WordTemplate, 'fileName' | 'name'>): string {
-    const header = res.headers.get('content-disposition') || '';
-    const star = /filename\*=UTF-8''([^;]+)/i.exec(header);
-    const decoded = star ? decodedName(star[1]) : null;
-    if (decoded) return decoded;
-    const plain = /filename="?([^";]+)"?/i.exec(header);
-    if (plain) return plain[1];
-    return `${(template.fileName || template.name || 'document').replace(/\.docx$/i, '')}_filled.docx`;
+    return nameFromDisposition(res.headers.get('content-disposition'))
+        ?? `${(template.fileName || template.name || 'document').replace(/\.docx$/i, '')}_filled.docx`;
 }
 
 export function useFillWordTemplate() {
