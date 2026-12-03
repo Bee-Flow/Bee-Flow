@@ -22,6 +22,7 @@ function deleting(state, over = {}) {
         itemDeleted: async (kind, id) => { calls.push(`item ${kind} ${id}`); },
         dropSuggestions: async (id) => { calls.push(`suggestions ${id}`); },
         dropSheetTable: async (owner, table) => { calls.push(`table ${owner} ${table}`); },
+        dropFileBytes: async (owner, id) => { calls.push(`bytes ${owner} ${id}`); },
         log: { info() {}, warn(text) { calls.push(`warn ${text}`); } },
         ...over,
     };
@@ -32,6 +33,15 @@ test('an archived document goes, with its task links, comments, suggestions and 
     const d = deleting({ archived: true, sheetTables: ['t1', 't2'] });
     assert.equal(await d.run(), 'deleted');
     assert.deepEqual(d.calls, ['remove d1', 'item document d1', 'suggestions d1', 'table me t1', 'table me t2']);
+});
+
+test('a library file goes with the bytes of every version; another document keeps no bytes to remove', async () => {
+    const d = deleting({ archived: true, sheetTables: [], docType: 'file' });
+    assert.equal(await d.run(), 'deleted');
+    assert.deepEqual(d.calls, ['remove d1', 'item document d1', 'suggestions d1', 'bytes me d1']);
+    const page = deleting({ archived: true, sheetTables: [], docType: 'page' });
+    await page.run();
+    assert.ok(!page.calls.some((c) => c.startsWith('bytes')));
 });
 
 test('a document that is not theirs, or not archived, is left alone', async () => {

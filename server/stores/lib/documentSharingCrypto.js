@@ -54,6 +54,8 @@ async function transition(client, type, storedRow, audience, files = { created: 
         // Sealed and keyed again under the new key; their references stay (document/documentPictures.mts).
         await require('../document/documentPictures.mts').rekeyPictures(client, row.id, resource, context);
         if (row.doc_type === 'spreadsheet') await require('./sheetCrypto').transition(client, row, resource, context);
+        // A library file: its row and its versions' facts; the bytes keep their own data key (document/libraryFileCrypto.mts).
+        if (row.doc_type === 'file') await require('../document/libraryFileCrypto.mts').transition(client, row, resource, context);
     } else {
         await resealRows(client, 'notebook_versions', 'notebook_id', row.id, 'notebook-version',
             { content: false, content_md: false }, resource, context);
@@ -62,4 +64,4 @@ async function transition(client, type, storedRow, audience, files = { created: 
     }
 }
 
-module.exports = { transition };
+module.exports = { transition, resealRows };

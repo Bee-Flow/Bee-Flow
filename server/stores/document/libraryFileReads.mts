@@ -1,0 +1,129 @@
+/**
+ * Reading library files (./libraryFiles.mts): one file with its versions, the bytes of a version, a version by its
+ * storage key (the chat's file tools and the preview route ask that way). Every read goes through the document's
+ * own read rule (documentStore.getDocument): its owner, the people it is shared with, the members of its project.
+ */
+import { decryptBytes, isEncrypted } from './libraryFileCrypto.mts';
+import { contentTypeOf, familyOfFormat } from './libraryFileFormats.mts';
+import { libraryFileUrl, parseLibraryFileKey } from './libraryFileKeys.mts';
+import { getObject } from './libraryFileObjects.mts';
+import type { Actor, DocView, FileOrigin, LibraryFileDeps, Row, VersionMeta } from './libraryFiles.mts';
+
+export interface FileVersionView {
+    version: number;
+    format: string;
+    size: number;
+    by: VersionMeta['by'] | null;
+    from: number | null;
+    conversationId: string | null;
+    name: string | null;
+    createdBy: string | null;
+    createdAt: unknown;
+    /** Where the panel's preview route and the chat's file tools find this version. */
+    storageKey: string;
+    url: string;
+}
+
+export interface FileFacts { title: string; format: string; family: string | null; version: number; size: number; origin: FileOrigin | null; versions: number }
+
+export interface FileBytes { bytes: Buffer; format: string; contentType: string; version: number; title: string; documentId: string }
+
+const userOf = (actor: Actor): string => (typeof actor === 'string' ? actor : actor.userId);
+const asObject = <T,>(value: unknown): T | null => {
+    if (!value) return null;
+    if (typeof value === 'string') { try { return JSON.parse(value) as T; } catch { return null; } }
+    return value as T;
+};
+
+export function versionView(row: Row, documentId: string): FileVersionView {
+    const meta = asObject<VersionMeta>(row.meta);
+    const version = Number(row.version);
+    return {
+        version, format: String(row.format), size: Number(row.size) || 0, by: meta?.by ?? null, from: meta?.from ?? null,
+        conversationId: meta?.conversationId ?? null, name: meta?.name ?? null, createdBy: (row.created_by as string | null) ?? null,
+        createdAt: row.created_at, storageKey: String(row.storage_key), url: libraryFileUrl(documentId, version),
+    };
+}
+
+/** Whether `userId` may make a new version of this document: its owner, an editor it is shared with, a project editor. */
+export function mayEditFile(doc: DocView, userId: string): boolean {
+    return doc.userId === userId || doc.sharingRole === 'editor' || doc.projectRole === 'editor' || doc.projectRole === 'owner';
+}
+
+export function makeFileReads(deps: LibraryFileDeps) {
+    /** The file's row and its versions, oldest first, their sealed fields opened. */
+    async function rowsOf(documentId: string): Promise<{ file: Row | null; versions: Row[] }> {
+        const [file] = await deps.getAll('SELECT * FROM studio_document_files WHERE document_id = $1', [documentId]);
+        const versions = await deps.getAll('SELECT * FROM studio_document_file_versions WHERE document_id = $1 ORDER BY version', [documentId]);
+        return { file: file ?? null, versions };
+    }
+
+    function factsOf(file: Row, versions: readonly Row[]): FileFacts {
+        const current = versions[versions.length - 1];
+        const format = String(file.format);
+        return {
+            title: String(file.title ?? ''), format, family: familyOfFormat(format), version: Number(file.current_version) || 1,
+            size: Number(current?.size) || 0, origin: asObject<FileOrigin>(file.origin), versions: versions.length,
+        };
+    }
+
+    /** A document as getDocument answers it, with a library file's title in `name` and its facts in `file`. */
+    async function withFileFacts<T extends DocView | null>(doc: T): Promise<T> {
+        if (!doc || doc.docType !== 'file') return doc;
+        const { file, versions } = await rowsOf(doc.id);
+        if (!file) return doc;
+        const facts = factsOf(file, versions);
+        return { ...doc, name: facts.title, file: facts };
+    }
+
+    async function getFileDocument(documentId: string, actor: Actor): Promise<DocView | null> {
+        const doc = await deps.getDocument(documentId, actor);
+        return doc && doc.docType === 'file' ? withFileFacts(doc) : null;
+    }
+
+    /** One file for its reader: the document, its facts, every version, and whether the reader may change it. */
+    async function getFile(documentId: string, actor: Actor) {
+        const doc = await deps.getDocument(documentId, actor);
+        if (!doc || doc.docType !== 'file') return null;
+        const { file, versions } = await rowsOf(documentId);
+        if (!file) return null;
+        const facts = factsOf(file, versions);
+        return { document: { ...doc, name: facts.title, file: facts }, versions: versions.map((v) => versionView(v, documentId)), canEdit: mayEditFile(doc, userOf(actor)) };
+    }
+
+    async function bytesOf(file: Row, version: Row, maxBytes: number): Promise<Buffer> {
+        const stored = await getObject(String(version.storage_key), maxBytes);
+        const fileKey = typeof file.file_key === 'string' && file.file_key ? file.file_key : null;
+        if (fileKey) return decryptBytes(stored, fileKey, String(version.id));
+        if (isEncrypted(stored)) throw deps.failure('This file cannot be opened.', 423, 'file_sealed');
+        return stored;
+    }
+
+    /** The bytes of one version (the current one without `version`) for a reader of the document; null when there is none. */
+    async function readVersion(documentId: string, actor: Actor, version?: number | null, maxBytes = 0): Promise<FileBytes | null> {
+        const doc = await deps.getDocument(documentId, actor);
+        if (!doc || doc.docType !== 'file') return null;
+        const { file, versions } = await rowsOf(documentId);
+        const wanted = version ? versions.find((v) => Number(v.version) === version) : versions[versions.length - 1];
+        if (!file || !wanted) return null;
+        const format = String(wanted.format);
+        return { bytes: await bytesOf(file, wanted, maxBytes), format, contentType: contentTypeOf(format), version: Number(wanted.version), title: String(file.title ?? ''), documentId };
+    }
+
+    /** A version by its storage key, for a reader of its document; null for any other key or reader. */
+    async function readByKey(key: string, actor: Actor, maxBytes = 0): Promise<FileBytes | null> {
+        const parsed = parseLibraryFileKey(key);
+        if (!parsed) return null;
+        const doc = await deps.getDocument(parsed.documentId, actor);
+        if (!doc || doc.docType !== 'file') return null;
+        const { file, versions } = await rowsOf(parsed.documentId);
+        const wanted = versions.find((v) => v.storage_key === key);
+        if (!file || !wanted) return null;
+        const format = String(wanted.format);
+        return { bytes: await bytesOf(file, wanted, maxBytes), format, contentType: contentTypeOf(format), version: Number(wanted.version), title: String(file.title ?? ''), documentId: parsed.documentId };
+    }
+
+    return { getFile, getFileDocument, withFileFacts, readVersion, readByKey, fileRowsOf: rowsOf, fileBytesOf: bytesOf };
+}
+
+export type FileReads = ReturnType<typeof makeFileReads>;
