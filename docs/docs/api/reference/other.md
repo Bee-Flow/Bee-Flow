@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # Other endpoints
 
-243 routes, 130 with a request schema. Back to the [endpoint reference](../reference.md).
+244 routes, 131 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -698,6 +698,16 @@ No request schema.
 | `id` | string | yes | min length 1; max length 64 |
 
 ## `api/me`
+
+### `GET /api/me/files`
+
+**Access:** Signed-in user
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `before` | string (date-time) |  | pattern `^(?:(?:\d\d[2468][048]\|\d\d[13579][26]\|\d\d0[48]\|[02468][...` |
 
 ### `GET /api/me/notification-prefs`
 

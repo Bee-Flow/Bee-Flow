@@ -118,6 +118,8 @@ Each limit is in bytes, has a generous default, and `0` means no limit. They kee
 | `DOCUMENT_MAX_PICTURES` | `40` | Different pictures one designed document may place. `0` = unlimited. |
 | `DOCUMENT_PICTURE_MAX_KB` | `4096` (4 MB) | One picture of a designed document after it is fitted for print; a larger one is made smaller in steps, and refused when it still does not fit. `0` = unlimited. |
 | `DOCUMENT_PICTURE_DPI` | `300` | Print resolution a picture of a designed document is fitted to: it is kept no wider than the width it is shown at (else the page's text column) at this many pixels per inch, never enlarged. 72 to 1200. |
+| `DOCUMENTS_CHAT_FILE_WINDOW` | `100` | Conversations one request of the Documents overview reads for the files of a person's own chats, newest first; the overview asks for the next older ones when the person scrolls on. `0` = all of them in one request. |
+| `DOCUMENTS_CHAT_FILES_RPM` | `60` | Such requests one person may make per minute. `0` = unlimited. |
 
 ### Office previews (the document converter)
 

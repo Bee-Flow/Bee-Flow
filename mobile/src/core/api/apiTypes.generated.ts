@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2071 operations. */
+/** 2072 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -3831,6 +3831,9 @@ export interface ApiOperations {
         enabled: boolean;
     }>;
     'DELETE /api/mcp-tokens/{id}': Op<{ id: string | number }>;
+    'GET /api/me/files': Op<NoParams, {
+        before?: string;
+    }>;
     'GET /api/me/notification-prefs': Op;
     'PUT /api/me/notification-prefs': Op<NoParams, UndeclaredQuery, {
         bell?: {

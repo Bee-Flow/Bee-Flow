@@ -2493,6 +2493,9 @@
     "GET /api/mcp-tokens": {
       "gate": "auth"
     },
+    "GET /api/me/files": {
+      "gate": "auth"
+    },
     "GET /api/me/notification-prefs": {
       "gate": "middleware",
       "via": "requireUser"
