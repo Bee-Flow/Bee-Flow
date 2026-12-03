@@ -33,7 +33,7 @@ import { latestVersionOf, officeFilesOf } from '../core/documents/officeFileRef.
 import { recogniseBasedOn } from './documentSourceGuess.mts';
 import { checkLine, factsLine, pageHeadings, pageLines } from './pdfPageFacts.mts';
 import { designHeaderPresence, headerFactsOf, readSourcePages } from './pdfHeaderFacts.mts';
-import type { PdfPage } from '../core/documents/pdfPage.mts';
+import { cellText, type PdfPage } from '../core/documents/pdfPage.mts';
 import { deliveryName, languageOfText } from './pdfDeliveryName.mts';
 import { filesOfTurn, readOwnFile, rememberVersion, sha256, type OfficeStorage, type OfficeTurnFiles } from '../core/documents/officeFileVersions.mts';
 import { layoutWarnings, probeLayout, rawLayoutOf, type PdfFacts, type ProbePage, type RawLayout } from '../core/documents/render/layoutLint.mts';
@@ -172,7 +172,7 @@ async function renderAndCheck(doc: PdfDocument, ctx: PdfDeliveryCtx, deps: PdfDe
     const read = await deps.pages(rendered.buffer).catch(() => [] as PdfPage[]);
     const pageTexts = read.map((page) => page.lines.map((line) => line.text));
     const basedOn = basedOnOf(doc.settings);
-    const checked = await checkAgainst(basedOn, madeText(pageTexts, doc, deps), ctx, deps);
+    const checked = await checkAgainst(basedOn, madeText(read.map((page) => page.lines.map(cellText)), doc, deps), ctx, deps);
     const source = basedOn ? await deps.sourcePages(basedOn, ctx.userId).catch(() => null) : null;
     const layout = rawLayoutOf(rendered.inspected);
     const { header, fact } = headerFactsOf(source, deps.headerPresence ? (texts) => deps.headerPresence?.(doc, texts, layout) ?? null : null, pageTexts);
@@ -352,7 +352,8 @@ async function readSourceText(basedOn: BasedOn, userId: string): Promise<string 
     const bytes = await readOwnFile(basedOn.storageKey, userId, storage, officeEditLimits().maxFileBytes);
     if (basedOn.name.toLowerCase().endsWith('.pdf') || basedOn.storageKey.toLowerCase().endsWith('.pdf')) {
         const { readPdf } = nodeRequire('../core/documents/pdfPage.mts') as typeof import('../core/documents/pdfPage.mts');
-        return withoutRepeatedLines((await readPdf(bytes)).map((page) => page.lines.map((line) => line.text)));
+        const { cellText: cells } = nodeRequire('../core/documents/pdfPage.mts') as typeof import('../core/documents/pdfPage.mts');
+        return withoutRepeatedLines((await readPdf(bytes)).map((page) => page.lines.map(cells)));
     }
     const { parseDocument } = nodeRequire('../core/documents/documentParser.js') as { parseDocument(b: Buffer, mime: string, name: string): Promise<string> };
     const text = await parseDocument(bytes, 'application/octet-stream', basedOn.name);
