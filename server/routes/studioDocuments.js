@@ -793,6 +793,7 @@ router.get('/:id/pdf', requireAuth, validate({ query: VersionQuery }), async (re
         res.set('Content-Type', out.contentType);
         res.set('Content-Disposition', `attachment; filename="${pdfFilename(doc.name)}"`);
         if (out.degraded) res.set('X-Document-Degraded', '1');
+        // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write -- a rendered PDF buffer sent as an attachment with its own Content-Type, not HTML built from the request
         res.send(out.buffer);
     } catch (err) {
         if (err && err.errorClass) {
