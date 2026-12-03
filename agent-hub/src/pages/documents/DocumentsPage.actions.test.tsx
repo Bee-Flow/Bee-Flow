@@ -5,16 +5,20 @@ import { Toaster } from '@/components/shared/Toast';
 import { withQueryClient } from '../../test/queryWrapper';
 import DocumentsPage from './DocumentsPage';
 import { rowAction, rowActions, showArchive } from './library/libraryTestKit';
-import { takeComposerFiles } from '@/components/chat/composerHandoff';
+import { takeFileOpen } from '@/components/chat/sideFile/fileOpenHandoff';
 
 /**
  * What a document's menu does in the library: renaming, deleting for good from
  * the archive, archiving several with one Undo; the folders as a tree that is
- * kept over a reload; turning a Word or PDF file into a text from the page's
- * menu; and a dropped file going to a new chat instead.
+ * kept over a reload; and the library's real files: added (picked or dropped)
+ * as the files they are, their versions, opened on the right, restored,
+ * "Ask Bee" in a regular chat, made a text to type in.
  */
 
-const api = { list: vi.fn(), deleteDocument: vi.fn(), unarchive: vi.fn(), get: vi.fn(), update: vi.fn(), makeFolder: vi.fn(), renameFolder: vi.fn(), deleteForGood: vi.fn(), importFile: vi.fn() };
+const api = {
+    list: vi.fn(), deleteDocument: vi.fn(), unarchive: vi.fn(), get: vi.fn(), update: vi.fn(), makeFolder: vi.fn(), renameFolder: vi.fn(), deleteForGood: vi.fn(), importFile: vi.fn(),
+    addFile: vi.fn(), file: vi.fn(), fileAct: vi.fn(),
+};
 let folders: Array<{ id: string; name: string; parentId: string | null }> = [];
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -36,12 +40,15 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
             return api.get(id) ? json({ document: api.get(id), people: {} }) : json({ error: 'Server error' }, 500);
         case 'POST /:id':
             if (id === 'folders') { api.makeFolder(body); return json({ folder: { id: 'new', ...(body as object) } }, 201); }
+            if (id === 'files') return api.addFile((body as FormData).get('file'), (body as FormData).get('folderId'));
             return api.importFile((body as FormData).get('file'), (body as FormData).get('folderId')) ?? json({ error: 'no text', code: 'document_import_unreadable' }, 422);
         case 'PATCH /:id/f1': api.renameFolder((body as { name: string }).name); return json({ folder: {} });
         case 'PATCH /:id': api.update(id, body); return json({ document: { id } });
         case 'DELETE /:id': api.deleteDocument(id); return json({ success: true });
         case 'POST /:id/unarchive': api.unarchive(id); return json({ document: { id } });
         case 'DELETE /:id/permanently': api.deleteForGood(id); return json({ success: true });
+        case 'GET /:id/file': return json(api.file(id));
+        case 'POST /:id/file/restore': case 'POST /:id/file/convert': case 'POST /:id/file/chat': return api.fileAct(path.split('/').pop(), id, body);
         default: return json({}, 404);
     }
 }
@@ -57,6 +64,7 @@ beforeEach(() => {
     folders = FOLDERS;
     api.list.mockReturnValue({ documents: [row('a'), row('b')], total: 2, people: {}, categories: ['Legal', 'Sales'] });
     api.importFile.mockImplementation(() => json({ document: { id: 'new', name: 'Plan' }, picturesLeftOut: false }, 201));
+    api.addFile.mockImplementation((file: File) => json({ document: { id: `kept-${file.name}`, name: file.name, docType: 'file' } }, 201));
     vi.stubGlobal('fetch', vi.fn(answer));
 });
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -243,44 +251,103 @@ describe('the folders', () => {
     });
 });
 
-describe('a file into Documents', () => {
+/** A library file row as the list answers it, and the file with its versions as GET /:id/file does. */
+const fileRow = (id: string, name: string, extra: Record<string, unknown> = {}) => row(id, { name, docType: 'file', file: { format: name.split('.').pop(), family: 'word', version: 3, size: 10 }, ...extra });
+const version = (n: number, by: string, extra: Record<string, unknown> = {}) => ({ version: n, format: 'docx', size: 10, by, createdBy: 'me', createdAt: new Date().toISOString(), storageKey: `users/me/library/f1/v${n}-x.docx`, url: `/api/studio-documents/f1/file/download?version=${n}`, ...extra });
+const fileView = (canEdit = true) => ({ document: { id: 'f1', name: 'Jaarrekening.docx' }, canEdit, versions: [version(1, 'upload'), version(2, 'edit'), version(3, 'restore', { from: 1 })] });
+
+describe('real files in Documents', () => {
     // userEvent has no file drop from outside the page.
-    const drop = (...names: string[]) => fireEvent.drop(screen.getByTestId('documents-drop-area'), { dataTransfer: { types: ['Files'], files: names.map((n) => new File(['x'], n)) } });
-    const pick = (...files: File[]) => userEvent.setup({ applyAccept: false }).upload(screen.getByTestId('documents-import-file'), files);
+    const drop = (...files: File[]) => fireEvent.drop(screen.getByTestId('documents-drop-area'), { dataTransfer: { types: ['Files'], files } });
+    const pick = (...files: File[]) => userEvent.setup({ applyAccept: false }).upload(screen.getByTestId('overview-upload-input'), files);
 
-    it('a dropped file opens in a new chat with Bee, as the file it is: nothing is converted', async () => {
-        renderPage();
-        await screen.findByTestId('library-row-a');
-        drop('Plan.docx');
-        expect(window.location.pathname).toBe('/app');
-        expect(takeComposerFiles()?.map((f) => f.name)).toEqual(['Plan.docx']);
-        expect(api.importFile).not.toHaveBeenCalled();
-    });
-
-    it('turns a picked Word file into a text in the open folder from the page\'s menu, and opens it', async () => {
+    it('keeps a picked file as it is, in the open folder, and lists it at once', async () => {
         renderPage();
         await userEvent.click(await screen.findByRole('button', { name: 'Customers' }));
-        await pick(new File(['x'], 'Plan.docx'));
-        await waitFor(() => expect(opened).toHaveBeenLastCalledWith('new'));
-        // A browser that does not know the kind of file sends none: it goes as the Word file its name says it is.
-        expect(api.importFile).toHaveBeenCalledWith(expect.objectContaining({ name: 'Plan.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), 'f1');
+        const asked = api.list.mock.calls.length;
+        await pick(new File(['PK'], 'Jaarrekening.docx'));
+        await waitFor(() => expect(api.addFile).toHaveBeenCalledWith(expect.objectContaining({ name: 'Jaarrekening.docx' }), 'f1'));
+        expect(await screen.findByText('The file is in Documents.')).toBeInTheDocument();
+        await waitFor(() => expect(api.list.mock.calls.length).toBeGreaterThan(asked));
+        expect(api.importFile).not.toHaveBeenCalled();
+        expect(window.location.pathname).toBe('/app/documents');
     });
 
-    it('turns several into texts; a file of another kind is named and left out', async () => {
+    it('keeps dropped files too, and names one the library refuses with the server\'s own sentence', async () => {
+        api.addFile.mockImplementation((file: File) => (file.name.endsWith('.docm')
+            ? json({ error: 'macros', code: 'file_macro_unsupported' }, 415)
+            : json({ document: { id: 'kept', name: file.name, docType: 'file' } }, 201)));
         renderPage();
         await screen.findByTestId('library-row-a');
-        await pick(new File(['x'], 'One.docx'), new File(['x'], 'Two.pdf', { type: 'application/pdf' }), new File(['x'], 'Budget.xlsx'));
-        expect(await screen.findByText('2 documents imported.')).toBeInTheDocument();
-        expect(screen.getByText('"Budget.xlsx" cannot be imported. Choose a Word (.docx) or PDF file.')).toBeInTheDocument();
-        expect(api.importFile).toHaveBeenCalledTimes(2);
-        expect(opened).not.toHaveBeenCalled();
+        drop(new File(['PK'], 'Plan.docx'), new File(['PK'], 'Macro.docm'));
+        expect(await screen.findByText('"Macro.docm" was not added: Files with macros (.docm, .xlsm, .pptm) cannot be added to Documents.')).toBeInTheDocument();
+        expect(await screen.findByText('The file is in Documents.')).toBeInTheDocument();
+        expect(api.addFile).toHaveBeenCalledTimes(2);
     });
 
-    it('says in plain words that a scan holds no text', async () => {
-        api.importFile.mockReturnValue(undefined);
+    it('a file row shows its versions, read when they are unfolded, each with its own download', async () => {
+        api.list.mockReturnValue({ documents: [fileRow('f1', 'Jaarrekening.docx')], total: 1, people: {} });
+        api.file.mockReturnValue(fileView());
+        renderPage();
+        const u = userEvent.setup();
+        const fileRowEl = await screen.findByTestId('library-row-f1');
+        expect(fileRowEl).toHaveTextContent('Added by you');
+        expect(api.file).not.toHaveBeenCalled();
+        await u.click(within(fileRowEl).getByTestId('file-row-expand'));
+        await waitFor(() => expect(within(fileRowEl).getByTestId('file-row-versions')).toHaveTextContent('Restored from version 1'));
+        const lines = within(fileRowEl).getAllByTestId('timeline-version');
+        expect(lines.map((l) => l.getAttribute('data-version'))).toEqual(['3', '2', '1']);
+        expect(lines[2]).toHaveTextContent('Original');
+        expect(within(lines[1] as HTMLElement).getByRole('link', { name: /Download version 2/ })).toHaveAttribute('href', expect.stringContaining('/api/studio-documents/f1/file/download?version=2'));
+    });
+
+    it('opens a version on the right in the chat\'s file panel, where an editor restores it', async () => {
+        api.list.mockReturnValue({ documents: [fileRow('f1', 'Jaarrekening.docx')], total: 1, people: {} });
+        api.file.mockReturnValue(fileView());
+        api.fileAct.mockImplementation(() => json({ document: { id: 'f1' }, version: 4 }));
+        renderPage();
+        const u = userEvent.setup();
+        const fileRowEl = await screen.findByTestId('library-row-f1');
+        await u.click(within(fileRowEl).getByTestId('file-row-expand'));
+        await u.click(await within(fileRowEl).findByRole('button', { name: /^Open version 2 of Jaarrekening.docx/ }));
+        const panel = await screen.findByTestId('side-file-panel');
+        expect(within(panel).getByTestId('file-viewer-toolbar')).toHaveTextContent('Added by you · Private');
+        expect(within(panel).getAllByRole('button', { name: /Ask Bee/ })).toHaveLength(1);
+        await u.click(await within(panel).findByRole('button', { name: 'Restore this version' }));
+        await waitFor(() => expect(api.fileAct).toHaveBeenCalledWith('restore', 'f1', { version: 2 }));
+    });
+
+    it('"Ask Bee" puts the file in a regular chat and opens it there; "Make it a text" opens the text made from it; a picture has neither', async () => {
+        api.list.mockReturnValue({ documents: [fileRow('f1', 'Jaarrekening.docx'), fileRow('p1', 'Logo.png', { file: { format: 'png', family: 'picture', version: 1, size: 3 } })], total: 2, people: {} });
+        api.fileAct.mockImplementation((act: string) => (act === 'chat'
+            ? json({ conversationId: 'c9', card: { name: 'Jaarrekening.docx', officeOf: { name: 'Jaarrekening.docx' } } })
+            : json({ document: { id: 'text-1' }, picturesLeftOut: false }, 201)));
+        renderPage();
+        const u = userEvent.setup();
+        await screen.findByTestId('library-row-f1');
+        expect(await rowActions(u, 'Logo.png')).not.toContain('Ask Bee');
+        expect(await rowActions(u, 'Logo.png')).not.toContain('Make it a text to type in');
+        await rowAction(u, 'Jaarrekening.docx', 'Ask Bee');
+        await waitFor(() => expect(window.location.pathname).toBe('/app/d/c9'));
+        expect(takeFileOpen('c9')).toEqual({ conversationId: 'c9', name: 'Jaarrekening.docx', version: null });
+        await rowAction(u, 'Jaarrekening.docx', 'Make it a text to type in');
+        await waitFor(() => expect(opened).toHaveBeenLastCalledWith('text-1'));
+    });
+
+    it('folds the text made from a file into the file\'s row', async () => {
+        api.list.mockReturnValue({ documents: [fileRow('f1', 'Jaarrekening.docx'), row('t1', { name: 'Jaarrekening', docType: 'page', copyOf: 'file:f1' })], total: 2, people: {} });
+        renderPage();
+        const fileRowEl = await screen.findByTestId('library-row-f1');
+        expect(screen.queryByTestId('library-row-t1')).not.toBeInTheDocument();
+        await userEvent.click(within(fileRowEl).getByRole('button', { name: 'Also as a Bee Flow text' }));
+        await waitFor(() => expect(opened).toHaveBeenLastCalledWith('t1'));
+    });
+
+    it('does not claim nothing exists when the server could not search every protected name', async () => {
+        api.list.mockImplementation((q: Record<string, string>) => (q.query ? { documents: [], total: 0, people: {}, searchCut: true } : { documents: [row('a')], total: 1, people: {} }));
         renderPage();
         await screen.findByTestId('library-row-a');
-        await pick(new File(['x'], 'scan.pdf', { type: 'application/pdf' }));
-        expect(await screen.findByText('"scan.pdf" has no text that can be read. Is it a scan?')).toBeInTheDocument();
+        await userEvent.type(screen.getByRole('searchbox', { name: 'Search names and text' }), 'jaarverslag');
+        expect(await screen.findByText('Nothing found for ‘jaarverslag’ in your most recent files. Older protected files were not searched by name.')).toBeInTheDocument();
     });
 });

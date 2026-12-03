@@ -5,7 +5,7 @@ import { Toaster } from '@/components/shared/Toast';
 import { testQueryClient, withQueryClient } from '@/test/queryWrapper';
 import { setCurrentUser } from '@/utils/scopedStorage';
 import type React from 'react';
-import { takeComposerFiles, takeFileOpen } from '@/components/chat/composerHandoff';
+import { takeFileOpen } from '@/components/chat/sideFile/fileOpenHandoff';
 import { filesChat, upload, user, versionCard, answer as answerMessage } from '@/components/chat/sources/chatFiles.fixture';
 import { fileVersionsOf } from '@/components/chat/sideFile/fileVersions';
 import { filterChoice, libraryServer, listMock, openFilter, rowAction, rowActions, showArchive } from './library/libraryTestKit';
@@ -118,12 +118,11 @@ describe('DocumentsPage: workspace and Studio management', () => {
         expect(screen.queryByTestId('house-style-stub')).not.toBeInTheDocument();
     });
 
-    it('offers today\'s import under its plain name: a Word or PDF file turned into a text', async () => {
+    it('offers no converting import in the page\'s menu: a file is made a text from its own menu', async () => {
         renderPage();
         await screen.findByTestId('library-row-a');
         await userEvent.click(screen.getByRole('button', { name: 'More' }));
-        expect(screen.getByRole('menuitem', { name: 'Turn a Word or PDF file into a text' })).toBeInTheDocument();
-        expect(screen.queryByRole('menuitem', { name: 'Import a Word or PDF file' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', { name: /Word or PDF/ })).not.toBeInTheDocument();
     });
 });
 
@@ -607,7 +606,7 @@ describe('the Documents overview', () => {
             const u = userEvent.setup();
             await screen.findByTestId('library-row-text');
             await u.click(within(chips()).getByRole('radio', { name: /^Excel/ }));
-            await waitFor(() => expect(lastList()).toMatchObject({ docType: 'spreadsheet' }));
+            await waitFor(() => expect(lastList()).toMatchObject({ family: 'excel', files: '1' }));
             await waitFor(() => expect(rowNames()).toEqual(['sheet']));
             expect(screen.getByTestId('library-row-sheet')).toHaveTextContent('Bee Flow sheet');
             expect(within(chips()).getByRole('radio', { name: /^Excel/ })).toHaveAttribute('aria-checked', 'true');
@@ -622,7 +621,7 @@ describe('the Documents overview', () => {
             all.focus();
             await u.keyboard('{ArrowRight}');
             expect(within(chips()).getByRole('radio', { name: /^Word/ })).toHaveFocus();
-            await waitFor(() => expect(lastList()).toMatchObject({ docType: 'page' }));
+            await waitFor(() => expect(lastList()).toMatchObject({ family: 'word' }));
         });
     });
 
@@ -789,19 +788,9 @@ describe('the Documents overview', () => {
             const menu = await screen.findByRole('menu', { name: 'New' });
             const items = within(menu).getAllByRole('menuitem');
             expect(items.map((i) => i.querySelector('.font-medium')?.textContent ?? i.textContent)).toEqual(['Upload a file', 'From a template', 'Text', 'Sheet', 'Notebook']);
-            expect(within(menu).getByTestId('documents-new-upload')).toHaveTextContent('It opens in a new chat with Bee and stays exactly the file you had.');
+            expect(within(menu).getByTestId('documents-new-upload')).toHaveTextContent('It stays exactly the file you had.');
             expect(within(menu).queryByRole('menuitem', { name: /make it with bee/i })).not.toBeInTheDocument();
             expect(within(menu).getByText('Start empty')).toBeInTheDocument();
-        });
-
-        it('an uploaded file opens in a new chat, attached as the file it is', async () => {
-            renderPage();
-            const u = userEvent.setup();
-            await screen.findByTestId('library-row-text');
-            await u.upload(screen.getByTestId('overview-upload-input'), new File(['x'], 'Jaarrekening.docx'));
-            expect(window.location.pathname).toBe('/app');
-            expect(takeComposerFiles()?.map((f) => f.name)).toEqual(['Jaarrekening.docx']);
-            expect(api.createDocument).not.toHaveBeenCalled();
         });
     });
 });
@@ -816,7 +805,7 @@ describe('files from chats', () => {
     beforeEach(() => {
         client.get.mockReset().mockResolvedValue({ user: { id: 'me', displayName: 'Me' } });
         api.documentRequest.mockImplementation(async (path: string) => (path === '/folders' ? { folders: [] } : {}));
-        lists({ documents: [row('lib', { name: 'Notulen', docType: 'page' })], total: 1, people: {} });
+        serve([row('lib', { name: 'Notulen', docType: 'page' })]);
         myFiles.mockResolvedValue({ conversations: [conversation()], window: 100, more: false, before: null });
     });
     const chatRow = (name: string) => screen.getAllByTestId(/^chat-row-/).find((r) => within(r).queryByRole('button', { name })) as HTMLElement;

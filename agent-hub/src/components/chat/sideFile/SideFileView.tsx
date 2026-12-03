@@ -69,6 +69,8 @@ export interface SideFileViewProps {
     /** Outside the chat (Documents): an older version is only looked at (no restore), and `toolbar` sits under the bar. */
     readOnly?: boolean;
     toolbar?: ReactNode;
+    /** Read-only, but this file's versions may be restored (a library file its editor looks at in Documents). */
+    canRestore?: boolean;
 }
 
 const SLOW_MS = 10_000;
@@ -122,7 +124,7 @@ function Unsent() {
     return <Centered><div>{t('chat_file_panel.unsent', 'This file shows here once your message is sent.')}</div></Centered>;
 }
 
-function OlderBanner({ version, steps, onRestore, restoring, failed, readOnly = false }: { version: number; steps?: readonly VersionStep[]; onRestore: () => void; restoring: boolean; failed: boolean; readOnly?: boolean }) {
+function OlderBanner({ version, steps, onRestore, restoring, failed, readOnly = false, canRestore = false }: { version: number; steps?: readonly VersionStep[]; onRestore: () => void; restoring: boolean; failed: boolean; readOnly?: boolean; canRestore?: boolean }) {
     const { t } = useTranslation();
     const step = steps?.find((s) => s.version === version);
     // Read-only, it only says which version this is, on the neutral grey.
@@ -131,7 +133,7 @@ function OlderBanner({ version, steps, onRestore, restoring, failed, readOnly = 
         <div className={`flex shrink-0 items-center gap-3 border-b ${look} px-4 py-2 text-[13px]`} role="status" data-testid="file-panel-older">
             <span className="flex-1">{failed ? t('chat_file_viewer.restore_failed', 'This version could not be restored. Try again.') : olderVersionText(step, version, t)}</span>
             {/* Never `disabled` while restoring: that would drop the focus. */}
-            {!readOnly && isRestorable(step) && <button type="button" onClick={() => { if (!restoring) onRestore(); }} aria-disabled={restoring || undefined}
+            {(!readOnly || canRestore) && isRestorable(step) && <button type="button" onClick={() => { if (!restoring) onRestore(); }} aria-disabled={restoring || undefined}
                 className="rounded-md bg-[var(--text-primary)] px-2.5 py-1 text-xs font-medium text-[var(--bg-primary)] aria-disabled:opacity-60">
                 {restoring ? t('chat_file_viewer.restoring', 'Restoring…') : t('chat_file_viewer.restore', 'Restore this version')}
             </button>}
@@ -237,7 +239,7 @@ export default function SideFileView(p: SideFileViewProps) {
             <FileVersionBar name={p.name} versions={p.versions} shown={p.shown} onStep={p.onStep} downloadUrl={p.downloadUrl} onClose={p.onClose}
                 stepping={preview.status !== 'unavailable' || !p.isLatest} steps={p.steps} onBack={p.onBack} headingRef={headingRef} headingId={`${ids}-name`}
                 banner={!p.isLatest && p.shown !== null
-                    ? <OlderBanner version={p.shown} steps={p.steps} onRestore={p.onRestore} restoring={p.restoring} failed={p.restoreFailed} readOnly={p.readOnly} />
+                    ? <OlderBanner version={p.shown} steps={p.steps} onRestore={p.onRestore} restoring={p.restoring} failed={p.restoreFailed} readOnly={p.readOnly} canRestore={p.canRestore} />
                     : null} />
             {p.toolbar}
             {p.grid ?? <PanelPages {...p} />}

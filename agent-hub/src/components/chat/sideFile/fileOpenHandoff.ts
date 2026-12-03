@@ -1,0 +1,21 @@
+// A file another page asks to show beside a chat it opens ("Ask Bee" in Documents): parked here just before the app
+// goes to that chat, and shown once the chat is on screen (AgentHub/sideFileTurn). Nothing is stored: a reload
+// forgets it.
+
+/** A file to show on the right once the chat it belongs to is on screen. */
+export interface ParkedFileOpen { conversationId: string; name: string; version: number | null }
+
+let parkedOpen: ParkedFileOpen | null = null;
+
+/** Show this file (at this version) beside its chat once that chat opens. */
+export function parkFileOpen(open: ParkedFileOpen): void {
+    parkedOpen = open;
+}
+
+/** The file to show beside this chat, once; null when none was handed over for it. */
+export function takeFileOpen(conversationId: string | null): ParkedFileOpen | null {
+    if (!parkedOpen || !conversationId || parkedOpen.conversationId !== conversationId) return null;
+    const open = parkedOpen;
+    parkedOpen = null;
+    return open;
+}

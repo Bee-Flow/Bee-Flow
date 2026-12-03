@@ -60,15 +60,19 @@ export function listMock(rows: (query: Record<string, unknown>) => ListAnswer | 
     };
 }
 
-const FILTER_OF: Record<string, (r: { docType: string }) => boolean> = {
-    page: (r) => r.docType === 'page', spreadsheet: (r) => r.docType === 'spreadsheet', presentation: (r) => r.docType === 'presentation',
-    notebook: (r) => r.docType === 'notebook', designed: (r) => !['page', 'spreadsheet', 'presentation', 'notebook'].includes(r.docType),
+/** Which rows a family holds: a file by its own family, a Bee Flow kind by what it downloads as. */
+const FAMILY_OF: Record<string, (r: { docType: string; file?: { family?: string } }) => boolean> = {
+    word: (r) => r.docType === 'page' || r.file?.family === 'word',
+    excel: (r) => r.docType === 'spreadsheet' || r.file?.family === 'excel',
+    powerpoint: (r) => r.docType === 'presentation' || r.file?.family === 'powerpoint',
+    picture: (r) => r.file?.family === 'picture',
+    pdf: (r) => r.file?.family === 'pdf' || (r.docType !== 'file' && !['page', 'spreadsheet', 'presentation', 'notebook'].includes(r.docType)),
 };
 
-/** The library as the server answers it: narrowed by type, name search and sort, the type chips' counts following from it. */
-export function libraryServer(rows: ReadonlyArray<{ name: string; docType: string }>, extra: Record<string, unknown> = {}) {
+/** The library as the server answers it: narrowed by family (or the notebook type), name search and sort, the type chips' counts following from it. */
+export function libraryServer(rows: ReadonlyArray<{ name: string; docType: string; file?: { family?: string } }>, extra: Record<string, unknown> = {}) {
     return listMock((q) => {
-        let docs = rows.filter((r) => !q.docType || FILTER_OF[String(q.docType)]?.(r));
+        let docs = rows.filter((r) => (!q.family || FAMILY_OF[String(q.family)]?.(r)) && (!q.docType || r.docType === q.docType));
         if (q.query) docs = docs.filter((r) => r.name.toLowerCase().includes(String(q.query).toLowerCase()));
         if (q.sort === 'name') docs = [...docs].sort((a, b) => a.name.localeCompare(b.name));
         return { documents: docs, total: docs.length, people: {}, notebooks: true, spreadsheets: true, ...extra };

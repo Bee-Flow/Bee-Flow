@@ -38,6 +38,13 @@ interface SideFilePanelProps {
     /** Shown outside the chat (Documents): nothing is selected or restored here, and `toolbar` sits under the bar. */
     readOnly?: boolean;
     toolbar?: ReactNode;
+    /** A file of the Documents library: where a version downloads from, and (for whoever may change it) its restore. */
+    library?: LibraryFileHooks;
+}
+
+export interface LibraryFileHooks {
+    downloadUrl: (version: number) => string;
+    restore?: (version: number) => Promise<unknown>;
 }
 
 function previewOf(query: ReturnType<typeof useFilePreview>, shown: FileVersion | null): PreviewView {
@@ -74,17 +81,26 @@ function restoredText(message: Record<string, unknown>, t: TranslateFn): string 
 }
 
 /** "Restore this version": the server stores it as the newest and puts it in the chat; a toast says it is done. */
-function useRestore(shown: FileVersion | null, conversationId: string | null, onDone: (message: Record<string, unknown>) => void) {
+/** The restore itself: a library file through its own route (the library's next version), else through the chat. */
+async function restoreVia(shown: FileVersion, conversationId: string | null, library?: LibraryFileHooks): Promise<Record<string, unknown>> {
+    if (library?.restore) {
+        await library.restore(shown.version);
+        return {};
+    }
+    return (await restoreFileVersion(shown.key, conversationId as string)).message;
+}
+
+function useRestore(shown: FileVersion | null, conversationId: string | null, onDone: (message: Record<string, unknown>) => void, library?: LibraryFileHooks) {
     const { t } = useTranslation();
     const [restoring, setRestoring] = useState(false);
     const [failed, setFailed] = useState(false);
     const [count, setCount] = useState(0);
     const restore = async () => {
-        if (!shown || !conversationId || restoring) return;
+        if (!shown || restoring || !(library?.restore || conversationId)) return;
         setRestoring(true);
         setFailed(false);
         try {
-            const { message } = await restoreFileVersion(shown.key, conversationId);
+            const message = await restoreVia(shown, conversationId, library);
             onDone(message);
             setCount((n) => n + 1);
             const said = restoredText(message, t);
@@ -159,6 +175,12 @@ export default function SideFilePanel(props: SideFilePanelProps) {
     return <SentFilePanel {...props} />;
 }
 
+/** Where the shown version downloads from: a library file's own route, else the stored file. */
+function downloadUrlOf(fileKey: string | null, shown: FileVersion | null, library?: LibraryFileHooks): string | null {
+    if (!fileKey || !shown) return null;
+    return library ? library.downloadUrl(shown.version) : resolveUrl(storageFileUrl(fileKey)) || null;
+}
+
 /** Whether the shown version takes a selection: the newest, in the chat, where the file's kind allows it. */
 function canSelect(readOnly: boolean | undefined, isLatest: boolean, mode: PanelMode | null, map: HitMapLike | null): boolean {
     if (readOnly || !isLatest) return false;
@@ -167,7 +189,7 @@ function canSelect(readOnly: boolean | undefined, isLatest: boolean, mode: Panel
 
 interface HitMapLike { selectable?: boolean }
 
-function SentFilePanel({ state, messages, conversationId, onRestored, fullScreen = false, openPdf, readOnly, toolbar }: SideFilePanelProps) {
+function SentFilePanel({ state, messages, conversationId, onRestored, fullScreen = false, openPdf, readOnly, toolbar, library }: SideFilePanelProps) {
     const { name, versions, latest, shown, isLatest } = useShownVersion(state.file, messages);
     const focus = usePanelFocus(state);
     const mode = panelModeOf(name);
@@ -177,7 +199,7 @@ function SentFilePanel({ state, messages, conversationId, onRestored, fullScreen
     const flash = useChangeFlash(shown, state.file, file.visible);
     const flashParagraphs = useFlashParagraphs(mode, isLatest ? fileKey : null, flash);
     const queryClient = useQueryClient();
-    const restore = useRestore(shown, conversationId, (message) => { onRestored?.(message); state.showVersion(null); });
+    const restore = useRestore(shown, conversationId, (message) => { onRestored?.(message); state.showVersion(null); }, library);
     const scroll = useScrollMemory(name);
     const [pageCount, setPageCount] = useState(0);
     // The one-time hint, kept per person in this browser.
@@ -198,7 +220,7 @@ function SentFilePanel({ state, messages, conversationId, onRestored, fullScreen
     const retry = () => {
         if (fileKey) void queryClient.resetQueries({ queryKey: mode === 'grid' ? ['file-preview', 'grid', fileKey] : filePreviewKeys.pdf(fileKey) });
     };
-    const downloadUrl = fileKey ? resolveUrl(storageFileUrl(fileKey)) || null : null;
+    const downloadUrl = downloadUrlOf(fileKey, shown, library);
     const selectable = canSelect(readOnly, isLatest, mode, file.map);
     const shownFlash = isLatest ? flash : NO_REFS;
     const grid = gridOf({
@@ -213,7 +235,7 @@ function SentFilePanel({ state, messages, conversationId, onRestored, fullScreen
             onStep={(v) => state.showVersion(latest && v === latest.version ? null : v)}
             onRestore={() => { void restore.restore(); }} restoring={restore.restoring} restoreFailed={restore.failed} restored={restore.count}
             onRetry={retry} onClose={focus.close} onBack={focus.back} headingRef={focus.headingRef} onAsk={ask} downloadUrl={downloadUrl} fullScreen={fullScreen} openPdf={openPdf}
-            hintSeen={hintSeen} onHintSeen={() => setHintSeen(true)} readOnly={readOnly} toolbar={toolbar}
+            hintSeen={hintSeen} onHintSeen={() => setHintSeen(true)} readOnly={readOnly} toolbar={toolbar} canRestore={!!library?.restore}
         />
     );
 }

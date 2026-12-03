@@ -6,20 +6,25 @@ import { useMemo, type ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { cx, TEXT_SM } from '@/ui/cx';
 import { Button } from '@/ui/Button';
-import type { Folder, LibraryRow } from '../documentQueries';
+import type { Folder, LibraryRow, People } from '../documentQueries';
 import { FAMILIES, type Family } from './families';
-import ChatFileViewer from './ChatFileViewer';
+import FileViewer from './FileViewer';
+import { useFileViewer, type FileViewer as Viewer, type Viewed } from './useFileViewer';
+import { useLibraryFileActs } from './useLibraryFileActs';
+import { askBeeAboutLibraryFile, askBeeInChat } from './askBee';
+import { libraryFileErrorText } from '@/components/files/libraryFileError';
+import toast from '@/components/shared/Toast';
 import { ChatFilesBanner, OlderChats } from './ChatFilesStatus';
 import { useChatOverview, type ChatOverview } from './useChatOverview';
 import PictureViewer from '@/components/chat/sources/PictureViewer';
 import { useViewport } from '@/hooks/useViewport';
-import { libraryItem, textItem, type OverviewItem } from './overviewItems';
+import { libraryItem, textItem, type LibraryItem, type OverviewItem } from './overviewItems';
 import OverviewGrid from './OverviewGrid';
 import OverviewList, { sectionsOf, type ListSection } from './OverviewList';
 import type { RowContext } from './OverviewRow';
 import { FirstVisit, LoadFailed, NoResults, NothingHere, SkeletonRows } from './OverviewStates';
 import { OverviewToolbar, TypeChips } from './OverviewToolbar';
-import { periodLabel, placeLabel } from './overviewWords';
+import { periodLabel, placeLabel, useOriginLabel, useWhereLabel } from './overviewWords';
 import PlacesNav, { placeMenuItems, type PlacesProps, type Where } from './PlacesNav';
 import { inPeriod, periodStart } from './rowGroups';
 import { useFamilyCounts, useOverviewLibrary, useTextMatches } from './useOverviewData';
@@ -34,6 +39,8 @@ export interface DocumentsOverviewProps {
     rights: RowContext['rights'];
     places: Omit<PlacesProps, 'where' | 'folders' | 'counts' | 'categories' | 'category' | 'onCategory'>;
     onOpen: (item: OverviewItem) => void;
+    /** Open a document by its id (the text made from a file). */
+    onOpenDocument: (id: string) => void;
     onUpload: () => void;
     onTemplate: () => void;
     selection?: RowContext['selection'];
@@ -81,11 +88,11 @@ const welcome = (props: DocumentsOverviewProps, library: ReturnType<typeof useOv
 );
 
 /** What shows when no row does: no search results, an empty folder or archive, or an empty filter. */
-function Nothing({ props }: { props: DocumentsOverviewProps }) {
+function Nothing({ props, searchCut }: { props: DocumentsOverviewProps; searchCut: boolean }) {
     const { t } = useTranslation();
     const { f, where } = props;
     const filtered = !!f.family || f.period !== 'any' || !!f.category;
-    if (f.search) return <NoResults query={f.search} onClear={() => f.setQuery('')} />;
+    if (f.search) return <NoResults query={f.search} cut={searchCut} onClear={() => f.setQuery('')} />;
     if (where.folderId && !filtered) {
         return <NothingHere text={t('documents_library.folders.empty_title', 'This folder is empty')} action={t('documents_overview.archive_leave', 'Back to all documents')} onAction={() => props.places.onPlace('all')} />;
     }
@@ -95,17 +102,19 @@ function Nothing({ props }: { props: DocumentsOverviewProps }) {
     return <NothingHere text={t('documents_overview.empty.filtered', 'Nothing here with these filters.')} action={t('documents_overview.empty.clear', 'Clear the filters')} onAction={() => { f.clear(); props.places.onPlace('all'); }} />;
 }
 
-function Body({ props, sections, library, nothing, chat }: { props: DocumentsOverviewProps; sections: ListSection[]; library: ReturnType<typeof useOverviewLibrary>; nothing: ReactNode; chat: ChatOverview }) {
+interface BodyProps { props: DocumentsOverviewProps; sections: ListSection[]; library: ReturnType<typeof useOverviewLibrary>; nothing: ReactNode; chat: ChatOverview; files: RowContext['files']; viewer: Viewer; textCopies: ReadonlyMap<string, LibraryRow> }
+
+function Body({ props, sections, library, nothing, chat, files, viewer, textCopies }: BodyProps) {
     const { f, me, rowActs, rights, onOpen } = props;
     const ctx: RowContext = {
-        me, people: library.people, query: f.search, acts: rowActs, rights, onOpen, selection: props.selection,
+        me, people: library.people, query: f.search, acts: rowActs, rights, onOpen, selection: props.selection, files, textCopies,
         chat: { ...chat.acts, onOpenRow: (row) => onOpen(libraryItem(row)), boxRoom: !!props.selection && !rights.archived },
     };
     if (library.status === 'loading') return <SkeletonRows />;
     if (library.status === 'error') return <LoadFailed onRetry={library.retry} />;
     if (!sections.length) return chat.chats.loading ? null : <>{nothing}</>;
     // With a file open beside it, the list is a narrow column of names (always rows).
-    return f.layout === 'grid' && !chat.viewing ? <OverviewGrid sections={sections} ctx={ctx} /> : <OverviewList sections={sections} ctx={ctx} busy={library.refreshing} />;
+    return f.layout === 'grid' && !viewer.viewed ? <OverviewGrid sections={sections} ctx={ctx} /> : <OverviewList sections={sections} ctx={ctx} busy={library.refreshing} />;
 }
 
 /** The library rows and the chat files in one order: by when they changed, by name, or (chat files by their last change) when made. */
@@ -117,6 +126,26 @@ function merged(library: OverviewItem[], chats: OverviewItem[], sort: OverviewFi
     return all.sort((a, b) => time(b) - time(a));
 }
 
+/** The texts made from library files (`copyOf: file:<id>`), by the file's id: they sit inside the file's row. */
+function textCopiesOf(rows: readonly LibraryRow[]): Map<string, LibraryRow> {
+    const files = new Set(rows.filter((r) => r.docType === 'file').map((r) => r.id));
+    const out = new Map<string, LibraryRow>();
+    for (const r of rows) {
+        const of = r.copyOf?.startsWith('file:') ? r.copyOf.slice(5) : null;
+        if (of && files.has(of)) out.set(of, r);
+    }
+    return out;
+}
+
+const isTextCopy = (row: LibraryRow, copies: ReadonlyMap<string, LibraryRow>): boolean => !!row.copyOf?.startsWith('file:') && copies.get(row.copyOf.slice(5))?.id === row.id;
+
+/** Where a library file lives and came from, for the panel's line ("Private · Added by you"). */
+function useLibraryLine(me: string | null, people: People) {
+    const where = useWhereLabel(me);
+    const origin = useOriginLabel(me, people);
+    return (item: LibraryItem) => `${origin(item.row)} · ${where(item.row)}`;
+}
+
 /** The library's counts per type chip, with the chat files added. */
 function addCounts(a: Partial<Record<Family | 'all', number>>, b: Partial<Record<Family | 'all', number>>) {
     const out = { ...a };
@@ -124,16 +153,24 @@ function addCounts(a: Partial<Record<Family | 'all', number>>, b: Partial<Record
     return out;
 }
 
-/** The list with a chat file open beside it: on a laptop a column of names and the panel; else the panel over all. */
-function WithViewer({ chat, wide, children }: { chat: ChatOverview; wide: boolean; children: ReactNode }) {
-    const viewing = chat.viewing;
-    if (!viewing) return <>{children}</>;
-    const viewer = <ChatFileViewer item={viewing} state={chat.side} onAskBee={chat.acts.onAskBee} fullScreen={!wide} />;
-    if (!wide) return <>{children}{viewer}</>;
+/** "Ask Bee" from the panel: a chat file in its own chat at the version shown, a library file in a chat the server makes. */
+function askFromViewer(viewed: Viewed, version: number | null, fail: (e: unknown) => void): void {
+    if (viewed.kind === 'chat') askBeeInChat(viewed.item.conversation, viewed.item.name, version);
+    else askBeeAboutLibraryFile(viewed.item.row.id, viewed.item.name).catch(fail);
+}
+
+/** The list with a file open beside it: on a laptop a column of names and the panel; else the panel over all. */
+function WithViewer({ viewer, wide, libraryLine, children }: { viewer: Viewer; wide: boolean; libraryLine: (item: LibraryItem) => string; children: ReactNode }) {
+    const { t } = useTranslation();
+    const viewed = viewer.viewed;
+    if (!viewed) return <>{children}</>;
+    const panel = <FileViewer viewer={viewer} viewed={viewed} libraryLine={libraryLine} fullScreen={!wide}
+        onAskBee={(v, version) => askFromViewer(v, version, (e) => toast.error(libraryFileErrorText(t, e)))} />;
+    if (!wide) return <>{children}{panel}</>;
     return (
         <div className="grid min-w-0 grid-cols-[360px_minmax(0,1fr)] gap-0 border-t border-[var(--ui-border)]" data-testid="overview-with-viewer">
             <div className="min-w-0 overflow-y-auto border-r border-[var(--ui-border)] pr-3 pt-2 lg:max-h-[calc(100dvh-140px)]">{children}</div>
-            <div className="sticky top-0 h-[calc(100dvh-140px)] min-w-0">{viewer}</div>
+            <div className="sticky top-0 h-[calc(100dvh-140px)] min-w-0">{panel}</div>
         </div>
     );
 }
@@ -144,19 +181,23 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
     const wide = useViewport().width >= 1024;
     const scope = { place: where.place, folderId: where.folderId, archived: where.archived, category: f.category };
     const library = useOverviewLibrary(scope, f.family, f.search, f.sort);
-    const chat = useChatOverview(where, f, library.rows);
+    const viewer = useFileViewer();
+    const chat = useChatOverview(where, f, library.rows, viewer);
+    const files = useLibraryFileActs(viewer, props.onOpenDocument);
+    const textCopies = useMemo(() => textCopiesOf(library.rows), [library.rows]);
     const counts = addCounts(useFamilyCounts(scope), chat.counts);
-    const items = useMemo(() => merged(library.rows.filter((r) => !chat.folded.has(r.id)).map(libraryItem).filter((item) => inPeriod(item, f.period)), chat.items, f.sort),
-        [library.rows, chat.folded, chat.items, f.period, f.sort]);
+    const items = useMemo(() => merged(library.rows.filter((r) => !chat.folded.has(r.id) && !isTextCopy(r, textCopies)).map(libraryItem).filter((item) => inPeriod(item, f.period)), chat.items, f.sort),
+        [library.rows, chat.folded, textCopies, chat.items, f.period, f.sort]);
+    const libraryLine = useLibraryLine(props.me, library.people);
     const named = useMemo(() => new Set(library.rows.map((r) => r.id)), [library.rows]);
     const text = useTextMatches(f.search, !where.archived, named);
     const textItems = useMemo(() => text.hits.map(textItem).filter((item) => (!f.family || item.family === f.family) && inPeriod(item, f.period)), [text.hits, f.family, f.period]);
     const sections = useSections(items, textItems, f, t);
     const placesProps: PlacesProps = { ...props.places, where, folders, categories: library.categories, category: f.category, onCategory: f.setCategory };
     const count = sections.reduce((n, s) => n + s.items.length, 0);
-    const nothing = <Nothing props={props} />;
-    const list = <Body props={props} sections={sections} library={library} nothing={nothing} chat={chat} />;
-    const open = !!chat.viewing && wide;
+    const nothing = <Nothing props={props} searchCut={library.searchCut} />;
+    const list = <Body props={props} sections={sections} library={library} nothing={nothing} chat={chat} files={files} viewer={viewer} textCopies={textCopies} />;
+    const open = !!viewer.viewed && wide;
     // A first visit is the welcome alone: no filters over a list that has nothing in it yet.
     if (welcome(props, library, chat)) {
         return <div data-testid="documents-overview"><FirstVisit onUpload={props.onUpload} onTemplate={props.onTemplate} /></div>;
@@ -173,7 +214,7 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
                     )}
                     <ChatFilesBanner chat={chat} />
                     {props.top?.(library.rows)}
-                    <WithViewer chat={chat} wide={wide}>{list}</WithViewer>
+                    <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine}>{list}</WithViewer>
                     {library.hasMore && moreInPeriod(library.rows, f) && (
                         <div className="flex justify-center pt-2">
                             <Button variant="secondary" size="sm" busy={library.loadingMore} onClick={library.loadMore} data-testid="overview-load-more">
@@ -184,7 +225,7 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
                     <OlderChats chat={chat} />
                 </div>
             </div>
-            {chat.picture && <PictureViewer images={[chat.picture.picture]} at={0} onAt={(at) => { if (at === null) chat.setPicture(null); }} />}
+            {viewer.picture && <PictureViewer images={[viewer.picture]} at={0} onAt={(at) => { if (at === null) viewer.closePicture(); }} />}
         </div>
     );
 }

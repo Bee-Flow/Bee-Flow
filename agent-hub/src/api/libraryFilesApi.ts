@@ -1,0 +1,99 @@
+// Real files in the Documents library (server/routes/studioDocuments/libraryFiles.mts): a file row is a document
+// with `docType: 'file'`; its versions, bytes, restore, the text made from it, "Ask Bee" and saving a chat's file.
+//
+//   POST /api/studio-documents/files                  a file added (multipart), kept as it is
+//   POST /api/studio-documents/files/from-chat        a chat's file (every version of it) into the library
+//   GET  /api/studio-documents/:id/file               the file and its versions
+//   GET  /api/studio-documents/:id/file/download      the bytes of a version (the newest without one)
+//   POST /api/studio-documents/:id/file/restore       a version back as the newest
+//   POST /api/studio-documents/:id/file/convert       a text (a page) made from it; the file stays
+//   POST /api/studio-documents/:id/file/chat          a regular chat with the file in it
+import { nameFromDisposition } from './kbOriginal';
+import { apiFetch, apiJson, apiRequest, apiUrl } from './typedRequest';
+
+/** What a list row of a file says about it. */
+export interface FileFacts {
+    format: string;
+    family: 'word' | 'excel' | 'powerpoint' | 'pdf' | 'picture';
+    version: number;
+    size: number;
+    /** The name cannot be opened in this session (zero-knowledge key not loaded). */
+    locked?: boolean;
+}
+
+/** One version of a library file. */
+export interface LibraryFileVersion {
+    version: number;
+    format: string;
+    size: number;
+    by: 'upload' | 'edit' | 'restore' | 'conversation' | 'import';
+    /** A restore: the version it brought back. */
+    from?: number | null;
+    conversationId?: string | null;
+    name?: string | null;
+    createdBy?: string | null;
+    createdAt?: string;
+    storageKey: string;
+    url: string;
+}
+
+export interface LibraryFileView {
+    document: { id: string; name: string; userId?: string; projectId?: string | null; file?: FileFacts & { title?: string } };
+    versions: LibraryFileVersion[];
+    canEdit: boolean;
+}
+
+interface DocumentAnswer { document: { id: string; name: string } & Record<string, unknown> }
+
+/** Keep this file in Documents, as it is. */
+export async function addLibraryFile(file: File, { folderId }: { folderId?: string } = {}): Promise<DocumentAnswer['document']> {
+    const form = new FormData();
+    // The fields go before the file: the server reads them with it.
+    form.append('name', file.name.slice(0, 400));
+    if (folderId) form.append('folderId', folderId);
+    form.append('file', file);
+    const res = await apiRequest('POST /api/studio-documents/files', { init: { body: form } });
+    return ((await res.json()) as DocumentAnswer).document;
+}
+
+/** A chat's file, every version of it, kept in Documents (or in a project). */
+export async function saveChatFile(input: { conversationId: string; name: string; projectId?: string; folderId?: string }): Promise<DocumentAnswer['document']> {
+    return (await apiJson<'POST /api/studio-documents/files/from-chat', DocumentAnswer>('POST /api/studio-documents/files/from-chat', { body: input })).document;
+}
+
+export const getLibraryFile = (id: string): Promise<LibraryFileView> => apiJson<'GET /api/studio-documents/{id}/file', LibraryFileView>('GET /api/studio-documents/{id}/file', { params: { id } });
+
+/** Where a version downloads from (the newest without one). */
+export function libraryFileDownloadUrl(id: string, version?: number | null): string {
+    return apiUrl('GET /api/studio-documents/{id}/file/download', { params: { id }, ...(version ? { query: { version } } : {}) });
+}
+
+/** Save a version through the browser, under the name the server gives it. */
+export async function downloadLibraryFile(id: string, version: number | null, fallbackName: string): Promise<void> {
+    const res = await apiFetch('GET /api/studio-documents/{id}/file/download', { params: { id }, ...(version ? { query: { version } } : {}) });
+    if (!res.ok) throw new Error(`Download failed (${res.status})`);
+    const url = URL.createObjectURL(await res.blob());
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = nameFromDisposition(res.headers.get('Content-Disposition')) || fallbackName;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function restoreLibraryFile(id: string, version: number): Promise<void> {
+    await apiJson('POST /api/studio-documents/{id}/file/restore', { params: { id }, body: { version } });
+}
+
+/** A text (a page) made from the file, to type in yourself; the file stays. */
+export async function convertLibraryFile(id: string, version?: number | null): Promise<{ id: string; picturesLeftOut: boolean }> {
+    const body = await apiJson<'POST /api/studio-documents/{id}/file/convert', { document: { id: string }; picturesLeftOut?: boolean }>(
+        'POST /api/studio-documents/{id}/file/convert', { params: { id }, body: version ? { version } : {} });
+    return { id: body.document.id, picturesLeftOut: body.picturesLeftOut === true };
+}
+
+/** "Ask Bee": a regular chat (a new one unless one is named) with the file in it. */
+export async function askBeeAboutFile(id: string): Promise<{ conversationId: string; name: string }> {
+    const body = await apiJson<'POST /api/studio-documents/{id}/file/chat', { conversationId: string; card?: { name?: string; officeOf?: { name?: string } } }>(
+        'POST /api/studio-documents/{id}/file/chat', { params: { id }, body: {} });
+    return { conversationId: body.conversationId, name: body.card?.officeOf?.name || body.card?.name || '' };
+}

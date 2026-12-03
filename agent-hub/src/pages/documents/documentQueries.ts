@@ -6,6 +6,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
+import type { FileFacts } from '@/api/libraryFilesApi';
 import {
     documentRequest, fetchPreviewHtml, getDocumentView, listDocumentsPage,
 } from './documentsApi';
@@ -69,6 +70,10 @@ export interface LibraryRow {
     managed?: boolean;
     /** Notebook rows only: how many sources it reads. */
     sourceCount?: number;
+    /** File rows only (`docType: 'file'`): what the file is. */
+    file?: FileFacts;
+    /** A row made beside another: `file:<id>` (a text made from a library file), `conversation[:<id>]` (a chat's copy). */
+    copyOf?: string | null;
 }
 
 export interface LibraryFilters {
@@ -81,6 +86,10 @@ export interface LibraryFilters {
     sort?: 'updated' | 'oldest' | 'created' | 'name';
     /** Whose and where: the reader's own, shared with them by somebody else, or filed in a project. */
     place?: 'mine' | 'shared' | 'projects';
+    /** '1': the library's real files too. */
+    files?: '1';
+    /** One family of files and Bee Flow kinds (word, excel, powerpoint, pdf, picture). */
+    family?: string;
     offset: number;
     limit: number;
     archived?: boolean;

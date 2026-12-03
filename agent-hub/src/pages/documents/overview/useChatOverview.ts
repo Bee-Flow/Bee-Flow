@@ -2,12 +2,13 @@
 // chat; not in Shared with me, a folder, a category or the archive), narrowed by the type, the search and the period
 // like the library rows, counted per type chip, and the library copies a chat made of a file (the text beside a
 // Word file it built) folded into that file's row. Opening one shows it in the chat's own file panel here; "Ask Bee"
-// goes to its chat.
-import { useCallback, useMemo, useState } from 'react';
-import useSideFileState from '@/AgentHub/useSideFileState';
+// goes to its chat; "Save to Documents" keeps it in the library (in its project for a project chat).
+import { useCallback, useMemo } from 'react';
 import { rowDownloadUrl } from '@/components/chat/sources/fileRowParts';
 import type { LibraryRow } from '../documentQueries';
-import { askBee } from './askBee';
+import { askBeeInChat } from './askBee';
+import { useSaveChatFile } from '@/components/files/useSaveChatFile';
+import type { FileViewer } from './useFileViewer';
 import { chatItemsOf, type ChatItem, type PictureItem } from './chatItems';
 import type { Family } from './families';
 import { inPeriod } from './rowGroups';
@@ -16,8 +17,6 @@ import type { OverviewFilters } from './useOverviewFilters';
 import type { Where } from './PlacesNav';
 
 type FileItem = ChatItem | PictureItem;
-
-const noop = () => undefined;
 
 /** Whether chat files belong in this place at all. */
 const shownIn = (where: Where, category: string): boolean => !where.archived && where.folderId === undefined && !category && where.place !== 'shared';
@@ -40,7 +39,7 @@ function countsOf(items: readonly FileItem[], where: Where): Partial<Record<Fami
     return counts;
 }
 
-export function useChatOverview(where: Where, f: OverviewFilters, libraryRows: readonly LibraryRow[]) {
+export function useChatOverview(where: Where, f: OverviewFilters, libraryRows: readonly LibraryRow[], viewer: FileViewer) {
     const shown = shownIn(where, f.category);
     const chats = useChatFiles(shown);
     const all = useMemo(() => chatItemsOf(chats.conversations), [chats.conversations]);
@@ -57,33 +56,26 @@ export function useChatOverview(where: Where, f: OverviewFilters, libraryRows: r
     const folded = useMemo(() => new Set([...copies.values()].map((r) => r.id)), [copies]);
     const items = useMemo(() => (shown ? all.filter((item) => matchesFilters(item, where, f)) : []), [shown, all, where, f]);
     const counts = useMemo(() => (shown ? countsOf(all, where) : {}), [shown, all, where]);
-    const side = useSideFileState(noop);
-    const [viewing, setViewing] = useState<ChatItem | null>(null);
-    const [picture, setPicture] = useState<PictureItem | null>(null);
+    const save = useSaveChatFile();
     const open = useCallback((item: FileItem, version: number | null) => {
-        if (item.source === 'picture') { setPicture(item); return; }
+        if (item.source === 'picture') { viewer.showPicture(item.picture.src, item.name); return; }
         if (!item.file.previewable) {
             const href = rowDownloadUrl(item.file);
             if (href) window.open(href, '_blank', 'noopener');
             return;
         }
-        setViewing(item);
-        side.open({ name: item.name, version });
-    }, [side]);
+        viewer.openChat(item, version);
+    }, [viewer]);
     const openName = useCallback((from: ChatItem, name: string) => {
         const lower = name.toLowerCase();
         const target = all.find((i): i is ChatItem => i.source === 'chat' && i.conversation.id === from.conversation.id
             && (i.name.toLowerCase() === lower || i.file.versions.some((v) => v.name.toLowerCase() === lower)));
         if (target) open(target, null);
     }, [all, open]);
-    const ask = useCallback((item: FileItem, version: number | null) => {
-        const { id, kind, agentId } = item.conversation;
-        void askBee({ name: item.name, version, conversation: { id, kind, agentId } });
-    }, []);
+    const ask = useCallback((item: FileItem, version: number | null) => { askBeeInChat(item.conversation, item.name, version); }, []);
     return {
-        shown, chats, items, counts, copies, folded, side, picture, setPicture,
-        viewing: side.file && viewing ? viewing : null,
-        acts: { onOpenFile: open, onAskBee: ask, onOpenName: openName, copies },
+        shown, chats, items, counts, copies, folded,
+        acts: { onOpenFile: open, onAskBee: ask, onOpenName: openName, onSave: save, copies },
     };
 }
 

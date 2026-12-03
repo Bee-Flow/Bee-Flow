@@ -4,7 +4,7 @@
 import type { SearchHit } from '@/api/queries/shellSearch';
 import type { LibraryRow } from '../documentQueries';
 import type { ChatItem, PictureItem } from './chatItems';
-import { familyOfDocType, type Family } from './families';
+import { familyOfDocType, familyOfRow, type Family } from './families';
 
 interface ItemBase { id: string; name: string; family: Family; updatedAt?: string | null }
 
@@ -14,7 +14,7 @@ export interface TextItem extends ItemBase { source: 'text'; hit: SearchHit }
 export type OverviewItem = LibraryItem | TextItem | ChatItem | PictureItem;
 
 export const libraryItem = (row: LibraryRow): LibraryItem => ({
-    source: 'library', id: row.id, name: row.name, family: familyOfDocType(row.docType), updatedAt: row.updatedAt ?? null, row,
+    source: 'library', id: row.id, name: row.name, family: familyOfRow(row), updatedAt: row.updatedAt ?? null, row,
 });
 
 export const textItem = (hit: SearchHit): TextItem => ({

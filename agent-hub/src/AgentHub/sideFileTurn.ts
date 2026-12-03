@@ -11,7 +11,7 @@
 //     another page handed to this chat (composerHandoff.parkFileOpen) shown once the chat is on screen.
 import { useEffect, useEffectEvent } from 'react';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
-import { takeFileOpen } from '../components/chat/composerHandoff';
+import { takeFileOpen } from '../components/chat/sideFile/fileOpenHandoff';
 import { useCloseDocumentOnChatSwitch } from './useSidePanelState';
 import type { FileSelection } from '../components/chat/sideFile/fileSelection';
 import { selectionPayload, storedItems, type SelectionPayload } from '../components/chat/sideFile/selectionChips';

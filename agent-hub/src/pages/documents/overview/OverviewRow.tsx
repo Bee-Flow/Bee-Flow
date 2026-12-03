@@ -2,6 +2,7 @@
 // its colour, the name, under it where it came from, then the columns Type, Where and Changed on a wide list (on a
 // narrow one they become the line under the name: "Word · today 10:42") and the row's menu. Rows with the same name
 // fold under the newest one ("+2 with the same name"); a document found by its text shows the matching snippet.
+import { useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import FileVersionRow from '@/components/files/FileVersionRow';
 import { NameMatch } from '@/components/files/fileParts';
@@ -12,8 +13,9 @@ import type { LibraryRow, People } from '../documentQueries';
 import type { DocumentActs, DocumentRights } from '../library/documentMenu';
 import { kindOfFamily } from './families';
 import type { LibraryItem, OverviewItem, TextItem } from './overviewItems';
-import { useKindLabel, useOriginLabel, useWhereLabel } from './overviewWords';
-import { useRowMenu } from './rowMenu';
+import { familyLabel, useKindLabel, useOriginLabel, useWhereLabel } from './overviewWords';
+import { useFileMenu, useRowMenu, type FileActs } from './rowMenu';
+import { libraryTimeline, useLibraryFile, versionNumbers } from './libraryFile';
 import { CELL, COLUMNS, QUIET, UnderName } from './rowParts';
 import ChatRow, { type ChatRowActs } from './ChatRow';
 
@@ -28,6 +30,10 @@ export interface RowContext {
     selection?: { ids: readonly string[]; set: (ids: string[]) => void };
     /** What the rows of chat files can do. */
     chat?: ChatRowActs;
+    /** What a library file's row can do: open it (at a version) on the right, Ask Bee, download, make a text of it. */
+    files?: FileActs & { open: (item: LibraryItem, version: number | null) => void };
+    /** The text made from a library file, by the file's id: it sits inside the file's row. */
+    textCopies?: ReadonlyMap<string, LibraryRow>;
 }
 
 
@@ -64,7 +70,11 @@ function SameNameList({ items, ctx }: { items: OverviewItem[]; ctx: RowContext }
 function RowMenu({ item, ctx }: { item: LibraryItem; ctx: RowContext }) {
     const { t } = useTranslation();
     const menu = useRowMenu();
-    const items = menu(item.row, { ...ctx.acts, open: () => ctx.onOpen(item) }, ctx.rights);
+    const fileMenu = useFileMenu();
+    const open = () => ctx.onOpen(item);
+    const items = ctx.files && item.row.docType === 'file'
+        ? fileMenu(item.row, { ...ctx.acts, open }, ctx.rights, ctx.files)
+        : menu(item.row, { ...ctx.acts, open }, ctx.rights);
     if (!items.length) return <span className="size-8 shrink-0" aria-hidden="true" />;
     return (
         <span data-row-menu className="relative z-10 shrink-0">
@@ -88,29 +98,65 @@ function SelectBox({ item, ctx }: { item: LibraryItem; ctx: RowContext }) {
     );
 }
 
-function LibraryRowView({ item, same, ctx }: { item: LibraryItem; same: OverviewItem[]; ctx: RowContext }) {
+/** A file's versions for its row: the numbers from the list, the details once they are unfolded and read. */
+function useFileVersions(item: LibraryItem, me: string | null) {
+    const { t, locale } = useTranslation();
+    const [open, setOpen] = useState(false);
+    const isFile = item.row.docType === 'file';
+    const file = useLibraryFile(isFile ? item.row.id : null, open);
+    const versions = !isFile ? [] : file.data
+        ? libraryTimeline({ id: item.row.id, name: item.name, view: file.data, me }, t, locale)
+        : versionNumbers(item.row.file?.version ?? 1);
+    return { versions, onVersionsOpen: isFile ? setOpen : undefined };
+}
+
+/** The words of a library row: its type (a file by its family), where it came from, when. */
+function useRowWords(item: LibraryItem, ctx: RowContext) {
     const { t, locale } = useTranslation();
     const kindLabel = useKindLabel();
-    const where = useWhereLabel(ctx.me);
     const origin = useOriginLabel(ctx.me, ctx.people);
-    const { kind, detail } = kindLabel(item.row);
-    const when = fileWhen(item.updatedAt ?? undefined, t, locale);
+    const label = item.row.docType === 'file' ? { kind: familyLabel(item.family, t), detail: null } : kindLabel(item.row);
+    return { ...label, origin: origin(item.row), when: fileWhen(item.updatedAt ?? undefined, t, locale) };
+}
+
+/** The text made from a file, inside the file's row. */
+function TextCopy({ item, ctx }: { item: LibraryItem; ctx: RowContext }) {
+    const { t } = useTranslation();
+    const copy = ctx.textCopies?.get(item.row.id);
+    if (!copy) return null;
+    return (
+        <div className={QUIET}>
+            <button type="button" onClick={() => ctx.onOpen({ ...item, id: copy.id, name: copy.name, row: copy })}
+                className={cx('relative z-10 truncate rounded-sm text-left underline-offset-2 hover:text-[var(--ui-text)] hover:underline', FOCUS_RING)}>
+                {t('documents_overview.row.also_text', 'Also as a Bee Flow text')}
+            </button>
+        </div>
+    );
+}
+
+function LibraryRowView({ item, same, ctx }: { item: LibraryItem; same: OverviewItem[]; ctx: RowContext }) {
+    const { t } = useTranslation();
+    const where = useWhereLabel(ctx.me);
+    const words = useRowWords(item, ctx);
+    const { versions, onVersionsOpen } = useFileVersions(item, ctx.me);
+    const files = item.row.docType === 'file' ? ctx.files : undefined;
     const fold = same.length ? {
         label: t('documents_overview.row.same_name', '+{count} with the same name', { count: same.length }),
         ariaLabel: t('documents_overview.row.same_name_of', '{count} more with the name {name}', { count: same.length, name: item.name }),
         content: <SameNameList items={same} ctx={ctx} />,
     } : null;
     return (
-        <FileVersionRow id={item.id} name={item.name} kind={kindOfFamily(item.family)} inked badgeUnderName fold={fold} query={ctx.query}
-            versions={[]} onOpen={() => ctx.onOpen(item)} testId={`library-row-${item.id}`} leading={<SelectBox item={item} ctx={ctx} />}
-            selected={ctx.selection?.ids.includes(item.id)}
-            origin={<UnderName narrow={[kind, when].filter(Boolean).join(' · ')} wide={origin(item.row)} />}
+        <FileVersionRow id={item.id} name={item.name || t('documents_overview.row.locked', 'Locked file')} kind={kindOfFamily(item.family)} inked badgeUnderName fold={fold} query={ctx.query}
+            versions={versions} onVersionsOpen={onVersionsOpen} testId={`library-row-${item.id}`} leading={<SelectBox item={item} ctx={ctx} />}
+            onOpen={(line) => (files ? files.open(item, line ? line.version : null) : ctx.onOpen(item))}
+            selected={ctx.selection?.ids.includes(item.id)} details={<TextCopy item={item} ctx={ctx} />}
+            origin={<UnderName narrow={[words.kind, words.when].filter(Boolean).join(' · ')} wide={words.origin} />}
             trailing={(
                 <>
                     <span className={COLUMNS}>
-                        <TypeCell kind={kind} detail={detail} />
+                        <TypeCell kind={words.kind} detail={words.detail} />
                         <span className={CELL}>{where(item.row)}</span>
-                        <span className={CELL}>{when}</span>
+                        <span className={CELL}>{words.when}</span>
                     </span>
                     <RowMenu item={item} ctx={ctx} />
                 </>

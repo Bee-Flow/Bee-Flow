@@ -283,7 +283,7 @@ function LibraryView({ p, abilities, onOpen, onOpenId, onGallery, onChoose, busy
     const newMenu = tab === 'documents' ? <NewMenu spreadsheets={abilities.spreadsheets} notebooks={abilities.notebooks} busy={busy} onChoose={onNew} /> : undefined;
     return (
         <LibraryPage className="text-[var(--ui-text)]"
-            header={<LibraryHeader p={p} tab={tab} onHouseStyle={onHouseStyle} onNew={() => onGallery('all')} onImport={onImport} onImportFile={importer.pick} onNewFolder={folderDialogs.newHere} importing={importing || importer.importing} newMenu={newMenu} />}
+            header={<LibraryHeader p={p} tab={tab} onHouseStyle={onHouseStyle} onNew={() => onGallery('all')} onImport={onImport} onNewFolder={folderDialogs.newHere} importing={importing || importer.importing} newMenu={newMenu} />}
             tabs={<Tabs idPrefix="documents" label={t('doc_library.tabs', 'Documents, templates or text blocks')} value={tab} onChange={onTab}
                 items={[{ id: 'documents', label: t('documents.library.documents', 'Documents') }, { id: 'templates', label: t('documents.library.templates', 'Templates') }]} />}>
             <div className="flex flex-col gap-4" data-testid="documents-library">

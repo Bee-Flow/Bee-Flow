@@ -1,6 +1,6 @@
 // The plain card of a file a tool built, and the parts a larger card (DeckSlidesCard) shares with it: the line
-// under the name and the actions — open its copy in Documents, open it where it lives (Nextcloud Office), or
-// download it.
+// under the name and the actions — open its copy in Documents, open it where it lives (Nextcloud Office), download
+// it, or keep it in Documents (in the project, for a project chat).
 import { resolveUrl } from './messageItemHelpers';
 import { openLibraryDocument } from './openLibraryDocument';
 import { chatFileDownloadPath } from './chatFileDownload';
@@ -13,6 +13,9 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 import type { PdfCheck } from './PdfCheckLine';
 import FileVersionsBadge from '../sources/FileVersionsBadge';
 import { FileKindMark, type FileKind } from '@/components/files/fileParts';
+import { useSaveChatFile } from '@/components/files/useSaveChatFile';
+import { useChatPlace, type ChatPlace } from '../chatPlaceContext';
+import { FolderInput } from 'lucide-react';
 
 export interface GeneratedFile {
     kind?: string;
@@ -98,7 +101,32 @@ export function cardOpener(file: GeneratedFile): { open: () => void; beside: str
     return null;
 }
 
-/** Open (its copy in Documents, or the file beside the chat), Open in Nextcloud Office, Download: whichever the file has. */
+const LIBRARY_FILE = '/api/studio-documents/';
+
+/**
+ * "Save to Documents" on a file of this chat (to the project, for a project chat): every version of its line is kept
+ * in the library. A card of a file that is already in the library (its address is the library's) has none.
+ */
+function SaveToDocuments({ file }: { file: GeneratedFile }) {
+    const place = useChatPlace();
+    const name = file.officeOf?.name || file.name || '';
+    if (!place || !name || !file.url || file.url.includes(LIBRARY_FILE)) return null;
+    return <SaveButton name={name} place={place} />;
+}
+
+function SaveButton({ name, place }: { name: string; place: ChatPlace }) {
+    const { t } = useTranslation();
+    const save = useSaveChatFile();
+    const label = place.projectId ? t('documents_overview.save_to_project', 'Save to the project') : t('documents_overview.save', 'Save to Documents');
+    return (
+        <button type="button" onClick={() => { void save({ conversationId: place.conversationId, name, projectId: place.projectId }); }} aria-label={`${label}: ${name}`} title={label}
+            className="inline-flex size-7 items-center justify-center rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-secondary)]" data-testid="generated-file-save">
+            <FolderInput aria-hidden="true" className="size-3.5" />
+        </button>
+    );
+}
+
+/** Open (its copy in Documents, or the file beside the chat), Open in Nextcloud Office, Download, Save to Documents: whichever the file has. */
 export function FileActions({ file, newest = null }: { file: GeneratedFile; newest?: number | null }) {
     const { t } = useTranslation();
     // The person gets the file under its own name; an older version says which one it is.
@@ -133,6 +161,7 @@ export function FileActions({ file, newest = null }: { file: GeneratedFile; newe
                     {t('chat.download', 'Download')}
                 </a>
             )}
+            <SaveToDocuments file={file} />
         </div>
     );
 }

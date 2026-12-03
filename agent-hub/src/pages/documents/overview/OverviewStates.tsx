@@ -67,12 +67,16 @@ export function NothingHere({ text, action, onAction }: { text: string; action: 
     );
 }
 
-/** No search results: what was searched, where else to look, and clearing the search. */
-export function NoResults({ query, onClear }: { query: string; onClear: () => void }) {
+/** No search results: what was searched (and when not everything could be), where else to look, and clearing the search. */
+export function NoResults({ query, cut = false, onClear }: { query: string; cut?: boolean; onClear: () => void }) {
     const { t } = useTranslation();
+    // Cut: the names of older protected files were not searched, so nothing found is not the whole answer.
+    const said = cut
+        ? t('documents_overview.search.none_cut', 'Nothing found for ‘{query}’ in your most recent files. Older protected files were not searched by name.', { query })
+        : t('documents_overview.search.none', 'Nothing found for ‘{query}’.', { query });
     return (
         <div className="flex flex-col items-center gap-2 py-12 text-center" data-testid="overview-no-results">
-            <p className={cx('m-0 font-medium text-[var(--ui-text)]', TEXT_MD)}>{t('documents_overview.search.none', 'Nothing found for ‘{query}’.', { query })}</p>
+            <p className={cx('m-0 font-medium text-[var(--ui-text)]', TEXT_MD)}>{said}</p>
             <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('documents_overview.search.try_chats', 'Looking in a chat? Try Search (Ctrl K).')}</p>
             <Button size="sm" variant="secondary" onClick={onClear}>{t('documents_overview.search.clear', 'Clear the search')}</Button>
         </div>

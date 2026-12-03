@@ -1,11 +1,9 @@
 // The Documents tab wired to the library: the overview's places in the address (the folder, the archive), each row's
-// menu with today's actions and safeguards (useDocumentDialogs), and "Upload a file": the file goes to a new chat,
-// attached and open on the right, until Documents keeps real files. Dropping files on the list does the same. The
-// hidden field of "Turn a Word or PDF file into a text" (today's import) lives here too.
+// menu with today's actions and safeguards (useDocumentDialogs), and "Upload a file": the file is kept in Documents
+// as it is, in the open folder, and shows in the list at once. Dropping files on the list does the same.
 import type { ChangeEvent, ReactNode, RefObject } from 'react';
-import { navigate } from '@/router/history';
 import useTranslation from '@/hooks/useTranslation';
-import { parkComposerFiles } from '@/components/chat/composerHandoff';
+import { cx, TEXT_SM } from '@/ui/cx';
 import type { LibraryRow } from '../documentQueries';
 import { notebookRef } from '../notebookRef';
 import ImportDropArea from '../library/ImportDropArea';
@@ -14,19 +12,13 @@ import type useDocumentImport from '../library/useDocumentImport';
 import type useFolderDialogs from '../library/useFolderDialogs';
 import type { LibraryPageState } from '../library/useLibraryPage';
 import DocumentsOverview from './DocumentsOverview';
+import { useAddFiles } from './useAddFiles';
 import type { OverviewItem } from './overviewItems';
 import type { RowContext } from './OverviewRow';
 import type { OverviewFilters, Place } from './useOverviewFilters';
 
-/** What "Upload a file" takes: the Office files, PDFs and pictures a chat reads. */
-const UPLOAD_ACCEPT = '.docx,.docm,.doc,.xlsx,.xlsm,.xls,.csv,.pptx,.pptm,.ppt,.pdf,.png,.jpg,.jpeg,.gif,.webp,.txt,.md';
-
-/** A new regular chat with these files attached and the first shown on the right. */
-function startChatWithFiles(files: readonly File[]): void {
-    if (!files.length) return;
-    parkComposerFiles(files);
-    navigate('/app', { state: { page: 'agents' } });
-}
+/** What "Upload a file" offers: the Word, Excel, PowerPoint and PDF files and the pictures Documents keeps. */
+const UPLOAD_ACCEPT = '.docx,.xlsx,.pptx,.pdf,.png,.jpg,.jpeg,.webp,.gif';
 
 export interface DocumentsTabProps {
     p: LibraryPageState;
@@ -60,19 +52,25 @@ export default function DocumentsTab(props: DocumentsTabProps) {
     const { t } = useTranslation();
     const { p, f, place, documents, folderDialogs, uploadRef } = props;
     const where = { place, folderId: p.f.folderId, archived: p.f.archived };
+    const files = useAddFiles(p.f.folderId || undefined);
     const onOpen = (item: OverviewItem) => {
         if (item.source === 'library') props.onOpenRow(item.row);
         else if (item.source === 'text') props.onOpenId(item.hit.docType === 'notebook' ? notebookRef(item.hit.id) : item.hit.id);
     };
-    const picked = (e: ChangeEvent<HTMLInputElement>) => {
-        const files = Array.from(e.target.files ?? []);
+    const onPicked = (e: ChangeEvent<HTMLInputElement>) => {
+        const chosen = Array.from(e.target.files ?? []);
         e.target.value = '';
-        startChatWithFiles(files);
+        void files.add(chosen);
     };
     return (
-        <ImportDropArea importer={props.importer} onDropFiles={startChatWithFiles}
-            dropText={t('documents_overview.drop', 'Drop files to open them in a new chat with Bee')}>
-            <input ref={uploadRef} type="file" multiple accept={UPLOAD_ACCEPT} className="hidden" tabIndex={-1} onChange={picked}
+        <ImportDropArea importer={props.importer} onDropFiles={(dropped) => { void files.add(dropped); }}
+            dropText={t('documents_overview.drop_keep', 'Drop files to keep them in Documents')}>
+            {files.adding > 0 && (
+                <p role="status" className={cx('m-0 px-2 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="overview-adding">
+                    {t('documents_overview.adding', 'Adding {count} files…', { count: files.adding })}
+                </p>
+            )}
+            <input ref={uploadRef} type="file" multiple accept={UPLOAD_ACCEPT} className="hidden" tabIndex={-1} onChange={onPicked}
                 aria-label={t('documents_overview.new.upload', 'Upload a file')} data-testid="overview-upload-input" />
             <DocumentsOverview f={f} where={where} folders={p.folders.data || []} me={p.me.data?.id || null}
                 rowActs={rowActsOf(documents, props.onFile, props.onExport)}
@@ -84,7 +82,7 @@ export default function DocumentsTab(props: DocumentsTabProps) {
                     onNewFolder: folderDialogs.newHere,
                     folderActs: { remove: folderDialogs.remove, rename: folderDialogs.rename, newIn: folderDialogs.newIn },
                 }}
-                onOpen={onOpen} onUpload={() => uploadRef.current?.click()} onTemplate={props.onTemplate}
+                onOpen={onOpen} onOpenDocument={props.onOpenId} onUpload={() => uploadRef.current?.click()} onTemplate={props.onTemplate}
                 selection={{ ids: p.selection, set: p.setSelection }} top={props.filing} />
         </ImportDropArea>
     );

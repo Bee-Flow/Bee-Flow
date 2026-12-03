@@ -9,7 +9,8 @@ import { fileWhen, newestVersion, rowDownloadUrl } from '@/components/chat/sourc
 import { LineLinks, timelineOf } from '@/components/chat/sources/fileTimeline';
 import { cx, FOCUS_RING } from '@/ui/cx';
 import { Menu, type MenuItem } from '@/ui/Menu';
-import { Download, MessageCircle, SquareArrowOutUpRight } from 'lucide-react';
+import { Download, FolderInput, MessageCircle, SquareArrowOutUpRight } from 'lucide-react';
+import type { ChatFileToSave } from '@/components/files/useSaveChatFile';
 import type { LibraryRow } from '../documentQueries';
 import type { ChatItem, PictureItem } from './chatItems';
 import { kindOfFamily } from './families';
@@ -23,6 +24,8 @@ export interface ChatRowActs {
     onAskBee: (item: ChatItem | PictureItem, version: number | null) => void;
     onOpenName: (item: ChatItem, name: string) => void;
     onOpenRow: (row: LibraryRow) => void;
+    /** "Save to Documents" (to the project for a project chat): every version kept in the library. */
+    onSave: (file: ChatFileToSave) => Promise<boolean>;
     /** The library copy of a chat file, by the file row's item id. */
     copies: ReadonlyMap<string, LibraryRow>;
     /** The room of the library rows' select box, so every name starts at the same place. */
@@ -62,6 +65,16 @@ function RowMenu({ name, items }: { name: string; items: MenuItem[] }) {
     );
 }
 
+/** "Save to Documents", or to the project for a file of a project chat. */
+function saveItem(item: ChatItem, acts: ChatRowActs, t: ReturnType<typeof useTranslation>['t']): MenuItem {
+    const projectId = item.conversation.projectId || null;
+    return {
+        id: 'save', icon: FolderInput,
+        label: projectId ? t('documents_overview.save_to_project', 'Save to the project') : t('documents_overview.save', 'Save to Documents'),
+        onSelect: () => { void acts.onSave({ conversationId: item.conversation.id, name: item.name, projectId }); },
+    };
+}
+
 function FileRowView({ item, acts, query }: { item: ChatItem; acts: ChatRowActs; query: string }) {
     const { t, locale } = useTranslation();
     const words = useWords(item);
@@ -75,6 +88,7 @@ function FileRowView({ item, acts, query }: { item: ChatItem; acts: ChatRowActs;
     const menu: MenuItem[] = [
         { id: 'open', label: t('project_frame.row.open', 'Open'), icon: SquareArrowOutUpRight, onSelect: () => acts.onOpenFile(item, null) },
         { id: 'ask', label: t('documents_overview.ask_bee', 'Ask Bee'), icon: MessageCircle, onSelect: () => acts.onAskBee(item, null) },
+        saveItem(item, acts, t),
         ...(href ? [{ id: 'download', label: newest ? t('documents_overview.menu.download_version', 'Download version {version}', { version: newest.version }) : t('chat_file_viewer.download', 'Download'), icon: Download, onSelect: () => { window.open(href, '_blank', 'noopener'); } }] : []),
     ];
     const details = (item.file.madeFrom || copy) ? (

@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { fileSelectionExtras, fileSelectionPayload, useFollowFileVersions, useSideFileInChat } from './sideFileTurn';
-import { parkFileOpen, takeFileOpen } from '../components/chat/composerHandoff';
+import { parkFileOpen, takeFileOpen } from '../components/chat/sideFile/fileOpenHandoff';
 import useSideFileState, { type SideFileState } from './useSideFileState';
 import { openFileBeside } from '../components/chat/sideFile/sideFileEvents';
 

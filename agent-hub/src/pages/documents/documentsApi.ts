@@ -71,6 +71,8 @@ export async function listDocumentsPage(filters: Partial<Omit<LibraryFilters, 'a
         notebooks: body.notebooks === true, spreadsheets: body.spreadsheets === true,
         // Every category in use, not only those on this page.
         categories: Array.isArray(body.categories) ? (body.categories as string[]) : undefined,
+        // A name search could not open every sealed file name (the server's search window).
+        searchCut: body.searchCut === true,
     };
 }
 

@@ -15,6 +15,7 @@ import SharedChatReadOnly, { isReadOnlySharedChat } from '../components/chat/Sha
 import { lostSourceNotices } from '../components/chat/sources/chatSources';
 import { chatFileList } from '../components/chat/sources/chatFileList';
 import { ChatFilesContext } from '../components/chat/sources/chatFilesContext';
+import ChatPlaceProvider from '../components/chat/ChatPlaceProvider';
 import SourceLostNotice from '../components/chat/sources/SourceLostNotice';
 import SourcesDrawer from '../components/chat/sources/SourcesDrawer';
 import SourcesMenu from '../components/chat/sources/SourcesMenu';
@@ -290,6 +291,7 @@ const DirectChatView = ({
 
                         {/* Split Panes: Chat + Workspace (the file panel lies over the chat when the row is narrow); both know the chat's files */}
                         <ChatFilesContext.Provider value={chatFiles}>
+                        <ChatPlaceProvider conversationId={openChatId} project={currentDirectConversationRow?.project_id}>
                         <div className="relative flex-1 flex overflow-hidden">
                             {/* Chat Pane */}
                             <div className={`flex-1 flex flex-col min-w-0 [&:not(:last-child)]:border-r [border-color:var(--border-subtle)]! ${incognito ? INCOGNITO_FRAME_CLASS : ''}`} data-incognito={incognito || undefined}>
@@ -370,6 +372,7 @@ const DirectChatView = ({
                             {/* The side panels are workspaces stored with a conversation. */}
                             {!incognito && renderSidePanels('direct')}
                         </div>
+                        </ChatPlaceProvider>
                         </ChatFilesContext.Provider>
                         <SourcesDrawer
                             open={sourcesFocus.open}

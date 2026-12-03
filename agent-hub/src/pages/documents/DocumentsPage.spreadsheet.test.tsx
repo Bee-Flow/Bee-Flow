@@ -68,10 +68,10 @@ describe('DocumentsPage: spreadsheets', () => {
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor s-new');
     });
 
-    it('the Excel chip lists the sheets', async () => {
+    it('the Excel chip asks the library for the Excel family: its files and the sheets', async () => {
         renderPage();
         await userEvent.setup().click(await screen.findByTestId('overview-type-excel'));
-        await waitFor(() => expect(lastList()).toMatchObject({ docType: 'spreadsheet' }));
+        await waitFor(() => expect(lastList()).toMatchObject({ family: 'excel', files: '1' }));
     });
 
     it('offers no new sheet to a reader without datatables', async () => {

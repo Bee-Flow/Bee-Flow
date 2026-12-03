@@ -52,6 +52,8 @@ export interface FileVersionRowProps {
     testId?: string;
     /** Download shows on hover and focus only (always on touch), where the row has more at its end. */
     downloadOnHover?: boolean;
+    /** The versions were unfolded or folded (a page that reads their details only when they are looked at). */
+    onVersionsOpen?: (open: boolean) => void;
 }
 
 const STRETCH = cx(
@@ -122,7 +124,7 @@ export default function FileVersionRow(props: FileVersionRowProps) {
     const [folded, setFolded] = useState(false);
     const many = versions.length > 1;
     const badge = many && (
-        <Badge open={expanded} onToggle={() => setExpanded((was) => !was)} testId="file-row-expand"
+        <Badge open={expanded} onToggle={() => { props.onVersionsOpen?.(!expanded); setExpanded(!expanded); }} testId="file-row-expand"
             label={t('chat_sources.versions_of', '{count} versions of {name}', { count: versions.length, name })}>
             {t('chat_sources.versions', '{count} versions', { count: versions.length })}
         </Badge>
@@ -136,7 +138,7 @@ export default function FileVersionRow(props: FileVersionRowProps) {
                 'min-h-11 pointer-coarse:min-h-[var(--ui-height-control-touch)]', props.selected ? 'bg-[var(--ui-bg-selected)]' : 'hover:bg-[var(--ui-bg-subtle)]')}>
                 {props.leading}
                 <FileKindMark kind={props.kind} inked={props.inked} />
-                <NameBlock p={props} many={many} badge={badge} foldBadge={foldBadge} setExpanded={setExpanded} />
+                <NameBlock p={props} many={many} badge={badge} foldBadge={foldBadge} setExpanded={(open) => { props.onVersionsOpen?.(open); setExpanded(open); }} />
                 {!props.badgeUnderName && badge}
                 {props.download && <DownloadLink download={props.download} onHover={props.downloadOnHover} />}
                 {props.trailing}

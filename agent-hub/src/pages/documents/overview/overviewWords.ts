@@ -83,8 +83,9 @@ export function useWhereLabel(me: string | null) {
 /** Where a library row came from: made by the reader, or shared by somebody (by name when known). */
 export function useOriginLabel(me: string | null, people: People) {
     const { t } = useTranslation();
-    return (row: Pick<LibraryRow, 'userId'>): string => {
-        if (!me || row.userId === me) return t('documents_overview.origin.made_by_you', 'Made by you');
+    return (row: Pick<LibraryRow, 'userId' | 'docType'>): string => {
+        // A file was added, a Bee Flow kind was made.
+        if (!me || row.userId === me) return row.docType === 'file' ? t('chat_sources.added_by_you', 'Added by you') : t('documents_overview.origin.made_by_you', 'Made by you');
         const name = people[row.userId]?.name;
         return name ? t('documents_overview.origin.shared_by', 'Shared by {name}', { name }) : t('documents_overview.origin.shared', 'Shared with you');
     };

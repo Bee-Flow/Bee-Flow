@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { docTypeFilterOf, familyOfDocType, familyOfFileName } from './families';
+import { familyOfDocType, familyOfFileName, familyOfRow, listFilterOf } from './families';
 import { byTimeGroup, foldSameName, inPeriod, type Dated } from './rowGroups';
 
 const NOW = new Date('2026-12-03T15:00:00');
@@ -15,10 +15,16 @@ describe('families: what a row downloads as', () => {
         for (const designed of ['quote', 'invoice', 'letter', 'report', 'security', 'document']) expect(familyOfDocType(designed)).toBe('pdf');
     });
 
-    it('asks the library for its own type per family, and for nothing for pictures', () => {
-        expect(docTypeFilterOf('word')).toBe('page');
-        expect(docTypeFilterOf('pdf')).toBe('designed');
-        expect(docTypeFilterOf('image')).toBeNull();
+    it('asks the library for a family on the server (pictures by its own word), and notebooks by their type', () => {
+        expect(listFilterOf('word')).toEqual({ family: 'word' });
+        expect(listFilterOf('image')).toEqual({ family: 'picture' });
+        expect(listFilterOf('notebook')).toEqual({ docType: 'notebook' });
+    });
+
+    it('reads a library file\'s family from the file, a Bee Flow kind\'s from its type', () => {
+        expect(familyOfRow({ docType: 'file', file: { family: 'excel' } })).toBe('excel');
+        expect(familyOfRow({ docType: 'file', file: { family: 'picture' } })).toBe('image');
+        expect(familyOfRow({ docType: 'page' })).toBe('word');
     });
 
     it('reads a real file\'s family from its name', () => {

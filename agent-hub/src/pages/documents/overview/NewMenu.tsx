@@ -1,7 +1,6 @@
-// "New": upload a file, start from a template, or start empty (a text, a sheet where sheets are licensed, a notebook
-// where notebooks are open to this person). Making something with Bee happens in the regular chat, so there is no
-// Bee entry here. Until Documents keeps real files, an upload opens a new chat with the file attached and shown on
-// the right: the file stays exactly the file it was (the hint says so).
+// "New": upload a file (kept as the file it is), start from a template, or start empty (a text, a sheet where sheets
+// are licensed, a notebook where notebooks are open to this person). Making something with Bee happens in the
+// regular chat, so there is no Bee entry here.
 import { useRef, useState } from 'react';
 import { ChevronDown, LayoutTemplate, Plus, Upload, type LucideIcon } from 'lucide-react';
 import { FileKindMark, type FileKind } from '@/components/files/fileParts';
@@ -54,7 +53,7 @@ export default function NewMenu({ spreadsheets, notebooks, busy = false, onChoos
                 aria-label={t('documents_overview.new.button', 'New')} data-testid="documents-new-menu"
                 className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-1.5 shadow-[var(--ui-shadow-float)]">
                 <BigItem icon={Upload} title={t('documents_overview.new.upload', 'Upload a file')} testId="documents-new-upload" disabled={busy}
-                    hint={t('documents_overview.new.upload_hint', 'Word, Excel, PowerPoint or PDF. It opens in a new chat with Bee and stays exactly the file you had.')}
+                    hint={t('documents_overview.new.upload_hint_keep', 'Word, Excel, PowerPoint, PDF or a picture. It stays exactly the file you had.')}
                     onClick={() => choose('upload')} />
                 <BigItem icon={LayoutTemplate} title={t('documents_overview.new.template', 'From a template')} testId="documents-new-template" disabled={busy}
                     hint={t('documents_overview.new.template_hint', 'A quote, invoice, letter or one of your office’s templates.')}

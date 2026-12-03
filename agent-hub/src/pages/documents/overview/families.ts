@@ -1,6 +1,7 @@
 // What a row of the Documents overview is, by what it becomes when you download it: Word, Excel, PowerPoint,
-// PDF, a picture or a notebook. A Bee Flow kind sits under the family it downloads as (a text as Word, a sheet as
-// Excel, a presentation as PowerPoint, a designed document as PDF); the row's type says which it is.
+// PDF, a picture or a notebook. A file is in its own family; a Bee Flow kind sits under the family it downloads as
+// (a text as Word, a sheet as Excel, a presentation as PowerPoint, a designed document as PDF); the row's type says
+// which it is.
 import { fileKindOf, type FileKind } from '@/components/files/fileParts';
 
 export type Family = 'word' | 'excel' | 'powerpoint' | 'pdf' | 'image' | 'notebook';
@@ -13,9 +14,19 @@ const FAMILY_OF_DOC_TYPE: Record<string, Family> = { page: 'word', spreadsheet: 
 /** The family of a library row: its type, and every laid-out type (quote, invoice, letter…) a PDF. */
 export const familyOfDocType = (docType: string): Family => FAMILY_OF_DOC_TYPE[docType] ?? 'pdf';
 
-/** The library list's own type filter for a family; null where the library holds none of it (pictures). */
-const DOC_TYPE_FILTER: Record<Family, string | null> = { word: 'page', excel: 'spreadsheet', powerpoint: 'presentation', pdf: 'designed', notebook: 'notebook', image: null };
-export const docTypeFilterOf = (family: Family): string | null => DOC_TYPE_FILTER[family];
+/** What the library list is asked for a family: its `family` filter, or for notebooks the notebook type. */
+export function listFilterOf(family: Family): { family: string } | { docType: string } {
+    if (family === 'notebook') return { docType: 'notebook' };
+    return { family: family === 'image' ? 'picture' : family };
+}
+
+const FILE_FAMILY: Record<string, Family> = { word: 'word', excel: 'excel', powerpoint: 'powerpoint', pdf: 'pdf', picture: 'image' };
+
+/** The family of a library row: a file's own family, else its type's. */
+export function familyOfRow(row: { docType: string; file?: { family?: string } | null }): Family {
+    if (row.docType === 'file') return FILE_FAMILY[row.file?.family ?? ''] ?? 'pdf';
+    return familyOfDocType(row.docType);
+}
 
 const FAMILY_OF_KIND: Partial<Record<FileKind, Family>> = { word: 'word', spreadsheet: 'excel', presentation: 'powerpoint', pdf: 'pdf', image: 'image', notebook: 'notebook' };
 const IMAGE_ENDINGS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp', '.heic'];

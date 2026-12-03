@@ -8,7 +8,7 @@ interface OriginalDownloadError extends Error {
 }
 
 /** The file name from a `Content-Disposition` header (RFC 5987 `filename*` first), or null. */
-function nameFromDisposition(header: string | null): string | null {
+export function nameFromDisposition(header: string | null): string | null {
     if (!header) return null;
     const star = /filename\*=(?:UTF-8'')?([^;]+)/i.exec(header);
     if (star) {

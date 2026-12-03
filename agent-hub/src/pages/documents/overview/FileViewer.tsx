@@ -1,0 +1,62 @@
+// A file open on the right, in the chat's own file panel (SideFilePanel) inside Documents: a file from a chat
+// read-only (it is changed in its chat), a file in the library with its versions' own download and, for whoever may
+// change it, its restore. Under the bar where it came from as plain text, and the one "Ask Bee" button.
+import { MessageCircle } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { libraryFileDownloadUrl, restoreLibraryFile } from '@/api/libraryFilesApi';
+import SideFilePanel, { type LibraryFileHooks } from '@/components/chat/sideFile/SideFilePanel';
+import useTranslation from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_SM } from '@/ui/cx';
+import { docKeys } from '../documentQueries';
+import { libraryMessages, useLibraryFile } from './libraryFile';
+import type { LibraryItem } from './overviewItems';
+import type { FileViewer as Viewer, Viewed } from './useFileViewer';
+
+export interface FileViewerProps {
+    viewer: Viewer;
+    viewed: Viewed;
+    /** Where a library file lives and came from ("Private · Added by you"). */
+    libraryLine: (item: LibraryItem) => string;
+    onAskBee: (viewed: Viewed, version: number | null) => void;
+    fullScreen: boolean;
+}
+
+function Toolbar({ line, onAsk, title }: { line: string; onAsk: () => void; title: string }) {
+    const { t } = useTranslation();
+    return (
+        <div className="flex shrink-0 items-center gap-3 border-b border-[var(--ui-border)] px-4 py-2" data-testid="file-viewer-toolbar">
+            <span className={cx('min-w-0 flex-1 truncate text-[var(--ui-text-muted)]', TEXT_SM)} title={line}>{line}</span>
+            <Button size="sm" variant="secondary" icon={MessageCircle} onClick={onAsk} title={title} data-testid="ask-bee">
+                {t('documents_overview.ask_bee', 'Ask Bee')}
+            </Button>
+        </div>
+    );
+}
+
+function LibraryPanel({ props, item }: { props: FileViewerProps; item: LibraryItem }) {
+    const { t } = useTranslation();
+    const qc = useQueryClient();
+    const id = item.row.id;
+    const file = useLibraryFile(id);
+    const view = file.data;
+    const hooks: LibraryFileHooks = {
+        downloadUrl: (version) => libraryFileDownloadUrl(id, version),
+        ...(view?.canEdit ? { restore: (version: number) => restoreLibraryFile(id, version).then(() => qc.invalidateQueries({ queryKey: docKeys.all })) } : {}),
+    };
+    const toolbar = <Toolbar line={props.libraryLine(item)} title={t('documents_overview.ask_bee_new_chat', 'New chat with this file')}
+        onAsk={() => props.onAskBee(props.viewed, props.viewer.side.file?.version ?? null)} />;
+    return <SideFilePanel state={props.viewer.side} messages={view ? libraryMessages(view, item.name) : []} conversationId={null} readOnly library={hooks} toolbar={toolbar} fullScreen={props.fullScreen} />;
+}
+
+export default function FileViewer(props: FileViewerProps) {
+    const { t } = useTranslation();
+    const { viewed, viewer } = props;
+    if (viewed.kind === 'library') return <LibraryPanel props={props} item={viewed.item} />;
+    const { conversation } = viewed.item;
+    const title = conversation.title || t('documents_overview.origin.untitled_chat', 'Untitled chat');
+    const where = conversation.projectId ? t('documents_overview.where.project', 'In a project') : t('documents_overview.where.private', 'Private');
+    const toolbar = <Toolbar line={`${t('documents_overview.origin.from_chat', 'From chat ‘{title}’', { title })} · ${where}`} title={t('documents_overview.ask_bee_open_chat', 'Opens the chat ‘{title}’', { title })}
+        onAsk={() => props.onAskBee(viewed, viewer.side.file?.version ?? null)} />;
+    return <SideFilePanel state={viewer.side} messages={conversation.messages} conversationId={null} readOnly toolbar={toolbar} fullScreen={props.fullScreen} />;
+}
