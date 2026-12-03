@@ -9,7 +9,10 @@ import type { LibraryRow } from '../documentQueries';
 import { askBeeInChat } from './askBee';
 import { useSaveChatFile } from '@/components/files/useSaveChatFile';
 import type { FileViewer } from './useFileViewer';
-import { chatItemsOf, type ChatItem, type PictureItem } from './chatItems';
+import { chatItemsOf, storedKeyOf, type ChatItem, type PictureItem } from './chatItems';
+import useTranslation from '@/hooks/useTranslation';
+import toast from '@/components/shared/Toast';
+import { libraryFileErrorText } from '@/components/files/libraryFileError';
 import type { Family } from './families';
 import { inPeriod } from './rowGroups';
 import { useChatFiles } from './useChatFiles';
@@ -72,7 +75,10 @@ export function useChatOverview(where: Where, f: OverviewFilters, libraryRows: r
             && (i.name.toLowerCase() === lower || i.file.versions.some((v) => v.name.toLowerCase() === lower)));
         if (target) open(target, null);
     }, [all, open]);
-    const ask = useCallback((item: FileItem, version: number | null) => { askBeeInChat(item.conversation, item.name, version); }, []);
+    const { t } = useTranslation();
+    const ask = useCallback((item: FileItem, version: number | null) => {
+        askBeeInChat(item.conversation, item.name, version, storedKeyOf(item, version)).catch((e: unknown) => { toast.error(libraryFileErrorText(t, e)); });
+    }, [t]);
     return {
         shown, chats, items, counts, copies, folded,
         acts: { onOpenFile: open, onAskBee: ask, onOpenName: openName, onSave: save, copies },

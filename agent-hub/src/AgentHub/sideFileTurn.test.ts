@@ -84,12 +84,27 @@ describe('a file another page asked to show beside its chat', () => {
         parkFileOpen({ conversationId: 'c1', name: 'Offerte.docx', version: 2 });
         const { result, rerender } = renderHook(({ chatId }) => {
             const sideFile = useSideFileState(() => undefined);
-            useSideFileInChat({ directChatMode: true, chat: chatId ? { id: chatId } : null, messages: [], sideFile, others: [] });
+            useSideFileInChat({ directChatMode: true, chat: chatId ? { id: chatId } : null, messages: chatId === 'c1' ? [card('Offerte.docx', 2)] : [], sideFile, others: [] });
             return sideFile;
         }, { initialProps: { chatId: 'other' as string | null } });
         expect(result.current.file).toBeNull();
         rerender({ chatId: 'c1' });
         expect(result.current.file).toMatchObject({ name: 'Offerte.docx', version: 2 });
         expect(takeFileOpen('c1')).toBeNull();
+    });
+
+    it('waits until that chat shows its messages, through the chat id coming and going while it loads', () => {
+        parkFileOpen({ conversationId: 'c2', name: 'Plan.docx', version: null });
+        const { result, rerender } = renderHook(({ chatId, messages }) => {
+            const sideFile = useSideFileState(() => undefined);
+            useSideFileInChat({ directChatMode: true, chat: chatId ? { id: chatId } : null, messages, sideFile, others: [] });
+            return sideFile;
+        }, { initialProps: { chatId: 'other' as string | null, messages: [card('Notes.docx', 1)] as unknown[] } });
+        rerender({ chatId: 'c2', messages: [] });
+        rerender({ chatId: null, messages: [] });
+        expect(result.current.file).toBeNull();
+        rerender({ chatId: 'c2', messages: [card('Plan.docx', 2)] });
+        expect(result.current.file).toMatchObject({ name: 'Plan.docx', version: null });
+        expect(takeFileOpen('c2')).toBeNull();
     });
 });

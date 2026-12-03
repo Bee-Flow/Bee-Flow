@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,6 +6,7 @@ import AgentHub from './AgentHub';
 import { withQueryClient } from './test/queryWrapper';
 import { authFetch } from './utils/helpers';
 import scopedStorage from './utils/scopedStorage';
+import { askBeeInChat } from './pages/documents/overview/askBee';
 
 vi.mock('./utils/helpers', async (importOriginal) => ({
     ...await importOriginal<typeof import('./utils/helpers')>(), authFetch: vi.fn(),
@@ -56,6 +57,27 @@ describe('AgentHub — member documents', () => {
         await screen.findByTestId('documents-page-stub');
         await userEvent.click(screen.getByTestId('sidebar-new-chat'));
         await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('agents'));
+    });
+
+    it('"Ask Bee" on a chat file opens that chat with the file on the right', async () => {
+        const conv = { id: 'c9a1b2c3-0000-4000-8000-000000000009', title: 'Offerte maken', updated_at: '2026-12-03T10:00:00Z' };
+        const card = { role: 'assistant', content: 'Klaar', timestamp: '2026-12-03T10:00:00Z', files: [{ name: 'Offerte.docx', kind: 'docx', url: '/api/storage/file/users/member/documents/o.docx', officeOf: { name: 'Offerte.docx', version: 1, storageKey: 'users/member/documents/o.docx' } }] };
+        vi.mocked(authFetch).mockImplementation(async (url) => {
+            const u = String(url);
+            const body = u.includes(`/ai/direct/conversations/${conv.id}/workspace`) ? {}
+                : u.includes(`/ai/direct/conversations/${conv.id}`) ? { ...conv, messages: [card] }
+                    : u.endsWith('/ai/direct/conversations') ? [conv] : [];
+            return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => body, text: async () => JSON.stringify(body) } as unknown as Response;
+        });
+        window.history.replaceState({}, '', '/app/documents');
+        const { rerender } = render(withQueryClient(<Hub user={MEMBER} currentPage="documents" onNavigate={vi.fn()} />));
+        await screen.findByTestId('documents-page-stub');
+        act(() => { askBeeInChat({ id: conv.id, kind: 'direct' }, 'Offerte.docx', null); });
+        // The shell reads the page off the address it now has.
+        rerender(withQueryClient(<Hub user={MEMBER} currentPage="agents" onNavigate={vi.fn()} />));
+        const panel = await screen.findByTestId('side-file-panel', {}, { timeout: 5000 });
+        expect(panel).toHaveTextContent('Offerte.docx');
+        expect(window.location.pathname).toContain('/app/d/c9a1b2c3');
     });
 
     it('preserves a bookmarked document while the preferred agent initializes', async () => {

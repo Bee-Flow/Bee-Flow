@@ -8,10 +8,10 @@
 //   - useFollowFileVersions: a new version of a file arriving in the chat steps the panel to it, or
 //     opens the panel when nothing else is open beside the chat. Opening another chat does not count;
 //   - useSideFileInChat: that, the file (and what is selected in it) closed when another chat opens, and a file
-//     another page handed to this chat (composerHandoff.parkFileOpen) shown once the chat is on screen.
+//     another page handed to this chat (fileOpenHandoff.parkFileOpen) shown once the chat is on screen with its messages.
 import { useEffect, useEffectEvent } from 'react';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
-import { takeFileOpen } from '../components/chat/sideFile/fileOpenHandoff';
+import { handedFileOpen, takeFileOpen } from '../components/chat/sideFile/fileOpenHandoff';
 import { useCloseDocumentOnChatSwitch } from './useSidePanelState';
 import type { FileSelection } from '../components/chat/sideFile/fileSelection';
 import { selectionPayload, storedItems, type SelectionPayload } from '../components/chat/sideFile/selectionChips';
@@ -87,14 +87,19 @@ export function useSideFileInChat({ directChatMode, chat, messages, sideFile, ot
     const chatId = directChatMode ? chat?.id ?? null : null;
     useCloseDocumentOnChatSwitch(chatId, !!(sideFile.file || sideFile.selection), sideFile.close);
     useFollowFileVersions(chatId, messages, sideFile, others.some(Boolean));
-    useHandedFileOpen(chatId, sideFile);
+    useHandedFileOpen(chatId, messages.length > 0, sideFile);
 }
 
-/** A file another page asked to show beside this chat ("Ask Bee" in Documents): opened once the chat is on screen. */
-function useHandedFileOpen(chatId: string | null, sideFile: SideFileState): void {
+/**
+ * A file another page asked to show beside this chat ("Ask Bee" in Documents): opened once the chat is on screen with
+ * its messages (the panel finds the file's versions in them). Until then it stays parked, so a chat id that comes and
+ * goes while the chat loads does not lose it.
+ */
+function useHandedFileOpen(chatId: string | null, loaded: boolean, sideFile: SideFileState): void {
     const open = useEffectEvent(() => {
+        if (!loaded || !handedFileOpen(chatId)) return;
         const handed = takeFileOpen(chatId);
         if (handed) sideFile.open({ name: handed.name, version: handed.version });
     });
-    useEffect(() => { open(); }, [chatId]);
+    useEffect(() => { open(); }, [chatId, loaded]);
 }

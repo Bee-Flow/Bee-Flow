@@ -45,6 +45,13 @@ export interface LibraryFileView {
 
 interface DocumentAnswer { document: { id: string; name: string } & Record<string, unknown> }
 
+/** A stored chat file's bytes, as a file of this name (to attach it to a new chat). */
+export async function chatFileBytes(key: string, name: string): Promise<File> {
+    const res = await apiRequest('GET /api/storage/file/{fileKey}', { params: { fileKey: key } });
+    const blob = await res.blob();
+    return new File([blob], name, { type: blob.type || 'application/octet-stream' });
+}
+
 /** Keep this file in Documents, as it is. */
 export async function addLibraryFile(file: File, { folderId }: { folderId?: string } = {}): Promise<DocumentAnswer['document']> {
     const form = new FormData();

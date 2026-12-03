@@ -2,6 +2,7 @@
 // version made of it, or a file the chat made), and one per picture. A file of none of the families (a text file,
 // a zip) is left out. A row knows its conversation, so "Ask Bee" can go back to it.
 import { chatFileList, type ChatFileRow, type ChatImageItem } from '@/components/chat/sources/chatFileList';
+import { storageKeyOfUrl } from '@/components/chat/sideFile/fileVersions';
 import { familyOfFileName, type Family } from './families';
 import type { ChatFilesConversation } from './useChatFiles';
 
@@ -37,4 +38,11 @@ export function chatItemsOf(conversations: readonly ChatFilesConversation[]): Ar
         const files = chatFileList(conversation.messages);
         return [...fileItems(conversation, files.rows), ...pictureItems(conversation, files.images)];
     });
+}
+
+/** Where a version (null: the newest) of a chat file or picture is stored; null when it is not a stored file. */
+export function storedKeyOf(item: ChatItem | PictureItem, version: number | null): string | null {
+    if (item.source === 'picture') return storageKeyOfUrl(item.picture.img.url) || null;
+    const asked = version === null ? item.file.versions[0] : item.file.versions.find((v) => v.version === version);
+    return asked ? asked.key : null;
 }
