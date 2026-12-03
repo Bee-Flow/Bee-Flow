@@ -241,7 +241,7 @@ export function describeTool(tool: ToolActivity, { streaming = false, t = null }
             ? (tool.endTime as number) - (tool.startTime as number)
             : null;
     const office = isOfficeStep(tool.name);
-    const title = office ? officeStepTitle(tool.name, tool.args, tool.result ?? null, t, tool.status === 'running' && streaming) : toolLabel(tool.name);
+    const title = office ? officeStepTitle({ name: tool.name, args: tool.args, result: tool.result ?? null }, { t, running: tool.status === 'running' && streaming }) : toolLabel(tool.name);
     return { title: startCapital(title), detail: office ? '' : detailOf(tool.args), ...endOf(tool, streaming, t), durationMs };
 }
 
