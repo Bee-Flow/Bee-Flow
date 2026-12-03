@@ -88,7 +88,7 @@ describe('the processing policies', () => {
             'tierKey: string | null;',
             'model: string | null;',
         ]);
-        expect(read('index.js')).toContain("'/api/org-ai-context'");
+        expect(read('boot/orgSettingsRoutes.js')).toContain("'/api/org-ai-context'");
     });
 
     it('keeps the integration cache body, envelope and purge', () => {
@@ -105,7 +105,7 @@ describe('the processing policies', () => {
             'expiredEntries: stats.expiredEntries',
             'res.json({ purged })',
         ]);
-        expect(read('index.js')).toContain("'/api/org-integration-cache'");
+        expect(read('boot/orgSettingsRoutes.js')).toContain("'/api/org-integration-cache'");
     });
 });
 

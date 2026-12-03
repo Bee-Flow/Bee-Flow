@@ -11,7 +11,14 @@ const assert = require('node:assert');
 const { NL_TRANSLATIONS } = require('./add-nl-drive-connections-2026-12-translations');
 const { GUI_DEFAULTS } = require('../i18n/defaults/en');
 
-const OWNED_KEYS = ['compliance.dsr_discovery_drive_connections'];
+const OWNED_KEYS = [
+    'compliance.dsr_discovery_drive_connections',
+    'compliance.aa_action_drive_connect',
+    'compliance.aa_action_drive_disconnect',
+    'compliance.aa_action_drive_disconnect_all',
+    'compliance.aa_action_drive_policy_update',
+    'compliance.aa_action_drive_update',
+];
 
 test('every key of this round exists in English and has Dutch, and nothing else is seeded', () => {
     for (const k of OWNED_KEYS) {
