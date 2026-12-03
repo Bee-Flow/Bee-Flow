@@ -3,6 +3,7 @@ import { ArrowUp, Lock, Users } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useProjectMembersQuery, type Project, type ProjectRole } from '@/api/queries/projects';
 import { useCreateProjectChat } from '@/api/queries/projectChats';
+import { COMPOSER_FRAME } from '@/components/shared/ComposerBox';
 import useTranslation from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
 import { aloneIn } from './aloneIn';
@@ -54,7 +55,7 @@ export default function ProjectComposer({ project, role, me, readOnly = false, p
     // The band above the tab says that it is archived, or that the reader can only read.
     if (readOnly || !canEditProject(role)) return null;
     // The chat home's composer, with no heading (GUI review 2026-11-30): this is where the project starts.
-    return <section className="chat-composer rounded-3xl" data-testid="project-composer">
+    return <section className={`chat-composer ${COMPOSER_FRAME} rounded-3xl`} data-testid="project-composer">
         <textarea ref={box} value={text} onChange={e => setText(e.target.value)} maxLength={MAX_FIRST_MESSAGE} rows={2}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !isImeEnter(e)) { e.preventDefault(); void submit(); } }}
             aria-label={t('project_home.composer.label', 'First message')}
