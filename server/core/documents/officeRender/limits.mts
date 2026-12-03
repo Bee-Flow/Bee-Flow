@@ -6,7 +6,8 @@
  *                                     when the `office` profile runs.
  *   OFFICE_RENDER_API_KEY             sent as a bearer token when set (the sidecar's own OFFICE_RENDER_API_KEY).
  *   OFFICE_PREVIEW_CONCURRENCY        conversions this replica has in flight at once. 0 or unset: as many as the
- *                                     converter runs at once (the `concurrency` of its /health), else 2
+ *                                     converter takes (the `intake` of its /health: its slots plus room to
+ *                                     convert waiting files of one kind together), else 2
  *   OFFICE_PREVIEW_QUEUE_MAX          conversions waiting on this replica (default 20; 0 = none wait)
  *   OFFICE_PREVIEW_PER_USER_MAX       conversions one owner has queued or running (default 3; 0 = no cap)
  *   OFFICE_PREVIEW_MAX_INPUT_BYTES    largest file sent for a preview (default 50 MB)
@@ -52,16 +53,16 @@ export function officePreviewLimits(): OfficePreviewLimits {
 
 /** Slots when neither the operator nor the converter gave a number. */
 const DEFAULT_SLOTS = 2;
-/** The most slots taken over from what the converter reports. */
+/** The most in flight taken over from what the converter reports. */
 const MAX_FOLLOWED_SLOTS = 16;
 
 /**
- * The replica's conversions in flight: OFFICE_PREVIEW_CONCURRENCY when set, else the converter's own number of
- * slots (so the server keeps every slot of the converter busy without queueing there), else 2.
+ * The replica's conversions in flight: OFFICE_PREVIEW_CONCURRENCY when set, else what the converter takes
+ * (`intake`: every slot busy plus room for batches; the rest waits here, in this queue's order), else 2.
  */
-export function previewSlots(configured: number, converterSlots: () => number | null): number {
+export function previewSlots(configured: number, converterIntake: () => number | null): number {
     if (configured > 0) return configured;
-    const reported = converterSlots();
+    const reported = converterIntake();
     return reported ? Math.min(reported, MAX_FOLLOWED_SLOTS) : DEFAULT_SLOTS;
 }
 

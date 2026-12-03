@@ -35,7 +35,7 @@ test('health answers with the version and the load', async (t) => {
     const { base } = await start(t);
     const res = await fetch(`${base}/health`);
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { status: 'ok', version: '1.1-lo-test', active: 0, queued: 0, concurrency: 2 });
+    assert.deepEqual(await res.json(), { status: 'ok', version: '1.1-lo-test', active: 0, queued: 0, concurrency: 2, intake: 10 });
 });
 
 test('a file comes back as a PDF, and its job directory is gone afterwards', async (t) => {
@@ -182,4 +182,11 @@ test('files of one kind that wait together go to the batch converter together; w
     assert.equal(Buffer.from(await answers[3].arrayBuffer()).toString(), '%PDF-1.7 bad');
     assert.deepEqual(batches, [['w1', 'bad', 'w2']], 'the Word files together, the deck in its own slot');
     assert.deepEqual(alone, ['first', 'bad', 'deck']);
+});
+
+test('health: the requests it wants in flight are its slots plus room to batch, never more than its queue', async (t) => {
+    const intake = async (env) => (await (await fetch(`${(await start(t, { env })).base}/health`)).json()).intake;
+    assert.equal(await intake({ OFFICE_RENDER_CONCURRENCY: '2', OFFICE_RENDER_BATCH_MAX: '1' }), 2, 'without batches nothing should wait here');
+    assert.equal(await intake({ OFFICE_RENDER_CONCURRENCY: '2', OFFICE_RENDER_BATCH_MAX: '3' }), 6);
+    assert.equal(await intake({ OFFICE_RENDER_CONCURRENCY: '2', OFFICE_RENDER_BATCH_MAX: '8', OFFICE_RENDER_QUEUE_MAX: '4' }), 6);
 });

@@ -199,14 +199,13 @@ function serverService(): ReturnType<typeof createOfficeRenderService> {
     const endpoint = officeRenderEndpoint();
     const storage = nodeRequire('../../../stores/storageStore.js') as PreviewStorage;
     const client = endpoint ? createOfficeRenderClient({ endpoint, timeoutMs: limits.timeoutMs }) : null;
-    const slots = (): number => previewSlots(limits.concurrency, () => client?.slots() ?? null);
     defaultService = createOfficeRenderService({
         client,
         cache: createPreviewCache(storage),
         storageAvailable: () => storage.isAvailable(),
-        queue: createRenderQueue({ ...limits, concurrency: slots }),
+        queue: createRenderQueue({ ...limits, concurrency: () => previewSlots(limits.concurrency, () => client?.intake() ?? null) }),
         limits,
-        slots,
+        slots: () => client?.slots() ?? 2,
     });
     return defaultService;
 }
