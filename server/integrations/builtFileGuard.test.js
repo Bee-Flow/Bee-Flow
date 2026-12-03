@@ -51,6 +51,7 @@ test('create_document: from her Word file refused; from a PDF once, a second one
     const none = { made: () => [], basedOnName: async () => null };
     const word = await createDocumentGuard({ name: 'Brief', docType: 'letter', basedOn: { name: 'Brief-rommelig.docx' } }, turn, none);
     assert.match(String(word?.error), /This is the person's own file "Brief-rommelig\.docx": change it with office_edit/);
+    assert.equal(word?.steer, 'own_file', 'a refusal that steers the model, no failed step for the person');
 
     const pdf = kit.upload('Offerte-groepenkast.pdf', (await quotePdf()).bytes);
     const quoteTurn = kit.turn([{ role: 'user', attachments: [pdf] }]);
@@ -59,6 +60,7 @@ test('create_document: from her Word file refused; from a PDF once, a second one
     const made = { made: () => [{ id: 'doc-1', name: 'Offerte', tool: 'create_document' }], basedOnName: async () => 'Offerte-groepenkast.pdf' };
     const second = await createDocumentGuard(args, quoteTurn, made);
     assert.match(String(second?.error), /^"Offerte-groepenkast\.pdf" already has its document in this conversation \(documentId doc-1\)\. Change that one/);
+    assert.equal(second?.steer, 'existing_document');
     assert.equal(await createDocumentGuard({ ...args, newFile: true }, quoteTurn, made), null);
 });
 

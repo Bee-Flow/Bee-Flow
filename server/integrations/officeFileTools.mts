@@ -48,6 +48,7 @@ import { formatFamily, officeToolDefinitions } from './officeFileToolDefs.mts';
 import { localCellLines, personLanguage } from './officeNotation.mts';
 import { executeShowFile, SHOW_FILE_TOOL_NAME } from './showFileTool.mts';
 import { executeUndoFileChange, UNDO_FILE_CHANGE_TOOL_NAME } from './undoFileChangeTool.mts';
+import { steered } from '../core/tools/toolOutcome.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -172,13 +173,13 @@ async function changed(job: { file: ResolvedOfficeFile; bytes: Buffer; ops: Oper
     const { file, bytes, ops, args } = job;
     const caller = { userId: ctx.userId, incognito: ctx.incognito === true, attachments: ctx.attachments, chatFiles: ctx.chatFiles ?? [], conversationId: ctx.conversationId ?? null };
     const { selection, refused } = selectionOf(ops, file, ctx);
-    if (refused) return { result: { ...refused, stored: false } };
+    if (refused) return { result: steered({ ...refused, stored: false }, 'picture') };
     const prepared = await withResolvedImages(withSelectionSheet(ops, file, selection), caller, deps.images ?? defaultOfficeImageDeps());
     if ('error' in prepared) return { result: { error: prepared.error, stored: false } };
     const outcome = await applyEdit(file, bytes, prepared.ops, ackOf(args.acknowledge), deps);
     if (outcome.ok === false) return { result: { error: outcome.errors.map((e) => e.message).join(' '), errors: outcome.errors.map((e) => ({ i: e.i })), stored: false } };
     const scope = checkSelection({ file, ops: prepared.ops, outcome, outsideSelection: args.outsideSelection === true }, selection);
-    if (scope.ok === false) return { result: { error: scope.error, stored: false } };
+    if (scope.ok === false) return { result: steered({ error: scope.error, stored: false }, 'selection') };
     const said = await inNotation(editAnswer(outcome), file, ctx, deps);
     const answer = outcome.bytes && formatFamily(file.format || file.name) === 'docx' ? withNewParagraphIds(said, prepared.ops, sha256(bytes), sha256(outcome.bytes)) : said;
     return { outcome, answer, note: scope.note };

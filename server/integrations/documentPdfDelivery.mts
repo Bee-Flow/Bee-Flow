@@ -35,6 +35,7 @@ import { checkLine, factsLine, pageHeadings, pageLines } from './pdfPageFacts.mt
 import { designHeaderPresence, headerFactsOf, readSourcePages } from './pdfHeaderFacts.mts';
 import type { PdfPage } from '../core/documents/pdfPage.mts';
 import { deliveryName, languageOfText } from './pdfDeliveryName.mts';
+import { steered } from '../core/tools/toolOutcome.mts';
 import { filesOfTurn, readOwnFile, rememberVersion, sha256, type OfficeStorage, type OfficeTurnFiles } from '../core/documents/officeFileVersions.mts';
 import { layoutWarnings, probeLayout, rawLayoutOf, type PdfFacts, type ProbePage, type RawLayout } from '../core/documents/render/layoutLint.mts';
 
@@ -114,7 +115,7 @@ export function basedOnOf(settings: unknown): BasedOn | null {
 function takeRender(ctx: PdfDeliveryCtx, documentId: string, max: number): { left: number } | { error: string } {
     const used = ctx.renders?.get(documentId) ?? 0;
     if (max > 0 && used >= max) {
-        return { error: `This document was already turned into a PDF ${used} times in this turn, the most for one turn. Deliver what you have: the card shows the last PDF. Tell the person in a line or two what is still off.` };
+        return steered({ error: `This document was already turned into a PDF ${used} times in this turn, the most for one turn. Deliver what you have: the card shows the last PDF. Tell the person in a line or two what is still off.` }, 'cap');
     }
     ctx.renders?.set(documentId, used + 1);
     return { left: max > 0 ? max - used - 1 : Infinity };
