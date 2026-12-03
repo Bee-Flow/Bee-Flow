@@ -56,6 +56,22 @@ export function editAnswer(outcome: EditDone): { model: Record<string, unknown>;
     };
 }
 
+/** Warning kinds that mean the new version looks broken: text covered or unreadable, off the slide, cut off. */
+const PROBLEM_KINDS: ReadonlySet<string> = new Set(['overlap', 'off-slide', 'overflow', 'contrast', 'cut']);
+
+/**
+ * The line that makes a broken version the model's to settle in this turn, or null when the warnings name no
+ * problem: how many, on which refs, and the two ways out.
+ */
+export function problemsLine(warnings: unknown, version: number): string | null {
+    const list = (Array.isArray(warnings) ? warnings : []) as Array<{ kind?: unknown; ref?: unknown }>;
+    const found = list.filter((w) => typeof w?.kind === 'string' && PROBLEM_KINDS.has(w.kind));
+    if (!found.length) return null;
+    const refs = [...new Set(found.map((w) => (typeof w.ref === 'string' ? w.ref : '')).filter(Boolean))];
+    const where = refs.length ? ` (${refs.slice(0, 6).join(', ')}${refs.length > 6 ? ` and ${refs.length - 6} more` : ''})` : '';
+    return `Version ${version} has ${found.length} layout problem${found.length === 1 ? '' : 's'}${where}, see warnings. Fix them in this turn, or call undo_file_change to put the previous version back; start your answer with what you fixed or that the previous version is back.`;
+}
+
 /** Word operations that add or remove paragraphs: every place-numbered id after them moves. */
 const SHIFTING_OPS: ReadonlySet<string> = new Set(['insert_paragraph_after', 'delete_paragraph', 'add_table_row', 'insert_picture']);
 
