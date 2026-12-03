@@ -1,7 +1,8 @@
 /**
  * The rows of the step list for working on a file the person gave the chat: looking into it (office_inspect,
  * per view), changing it (office_edit, per kind of change), looking at its pages (view_file_pages) and taking
- * its pictures out (extract_file_images) and opening it beside the chat (show_file). Each says in a person's words what happened to which file, and as
+ * its pictures out (extract_file_images), opening it beside the chat (show_file) and taking back its last change
+ * (undo_file_change). Each says in a person's words what happened to which file, and as
  * going on while it runs; no tool or argument name reaches the row.
  *
  * Server side: integrations/officeFileTools.mts, integrations/showFileTool.mts, core/tools/viewFilePagesTool.mts,
@@ -68,9 +69,10 @@ const INSPECT_ANY: StepWords = ['office_files.step_inspect_done', 'Looked into {
 const EDIT_ANY: StepWords = ['office_files.step_edit_done', 'Changed {name}', 'office_files.step_edit_doing', 'Changing {name}'];
 const IMAGES: StepWords = ['chat_file_steps.images_done', 'Took the pictures out of {name}', 'chat_file_steps.images_doing', 'Taking the pictures out of {name}'];
 const SHOWN: StepWords = ['chat_file_steps.show_done', 'Opened {name} beside the chat', 'chat_file_steps.show_doing', 'Opening {name} beside the chat'];
+const UNDONE: StepWords = ['chat_file_steps.undo_done', 'Undid the last change to {name}', 'chat_file_steps.undo_doing', 'Undoing the last change to {name}'];
 
 /** The tools of this feature that work on a file of the conversation. */
-const FILE_TOOLS = new Set(['office_inspect', 'office_edit', 'view_file_pages', 'extract_file_images', 'show_file']);
+const FILE_TOOLS = new Set(['office_inspect', 'office_edit', 'view_file_pages', 'extract_file_images', 'show_file', 'undo_file_change']);
 export const isOfficeStep = (name: string): boolean => FILE_TOOLS.has(name);
 
 /** The file a call was about: the one it named, else the one it made, else what the answer says. */
@@ -114,6 +116,7 @@ export function officeStepRow(name: string, args: unknown, result: unknown, t: T
     if (name === 'view_file_pages') return pagesRow(a, file, t, running);
     if (name === 'extract_file_images') return stepRow(IMAGES, t, running, { name: file });
     if (name === 'show_file') return stepRow(SHOWN, t, running, { name: file });
+    if (name === 'undo_file_change') return stepRow(UNDONE, t, running, { name: file });
     if (name === 'office_inspect') {
         const view = str(a.view);
         return stepRow(view && Object.hasOwn(INSPECT_VIEWS, view) ? INSPECT_VIEWS[view as keyof typeof INSPECT_VIEWS] : INSPECT_ANY, t, running, { name: file });

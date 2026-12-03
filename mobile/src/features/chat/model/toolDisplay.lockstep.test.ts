@@ -54,6 +54,10 @@ const CALLS: ToolActivity[] = [
     { id: '8', name: 'gmail_send', status: 'done', result: { error: 'Operations 1 and 4 both change <w:color> of a run, to different values.' } },
     { id: '9', name: 'x', status: 'done', resultPreview: '{"error":"Say which file: this conversation has \\"a.docx\\" and' },
     { id: '10', name: 'x', status: 'done', resultPreview: '{"error":"Gmail is not connected. Connect it first","code":1}' },
+    // A file that was not there: its name in plain words, never the tool's English sentence.
+    { id: '11', name: 'x', status: 'done', result: { error: 'There is no file called "Offer.pdf" in this conversation.' } },
+    { id: '12', name: 'x', status: 'done', result: { error: 'File not found.' } },
+    { id: '13', name: 'web_fetch_page', status: 'done', result: { error: 'Page not found.' } },
 ];
 
 /** The same call as a web toolHistory row, with its full result beside it. */

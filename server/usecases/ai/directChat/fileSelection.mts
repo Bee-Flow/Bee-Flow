@@ -131,11 +131,24 @@ function quotesByRef(kind: Kind, items: readonly FileSelectionItem[]): Array<[st
     return quotesOf(items).map((q, i): [string, string] => [`page:${q.page}/quote:${i + 1}`, q.quote]);
 }
 
+/**
+ * The quote whose first words a stored ref's chip shows: a quote that sits in no paragraph by its own ref, and a Word
+ * paragraph by the selected text it was found from (its chip named those words when it was sent).
+ */
+function labelledQuotes(kind: Kind, input: FileSelectionInput, described: DescribedSelection): Array<[string, string]> {
+    const loose = quotesByRef(kind, input.items).filter(([ref]) => described.roles[ref] === 'quote' && described.known.includes(ref));
+    const quotes = kind === 'words' ? quotesOf(input.items) : [];
+    const found = Object.entries(described.quoteOf ?? {}).flatMap(([ref, i]): Array<[string, string]> => {
+        const quote = quotes[i]?.quote;
+        return quote && described.roles[ref] === 'paragraph' && described.known.includes(ref) ? [[ref, quote]] : [];
+    });
+    return [...loose, ...found];
+}
+
 /** What a chip needs of a quote to read the same after a reload: its first words, scanned like the text the model gets. */
 async function quoteLabels(kind: Kind, input: FileSelectionInput, described: DescribedSelection, scan: FileSelectionDeps['scan'], name: string): Promise<Record<string, string> | null> {
     const labels: Record<string, string> = {};
-    for (const [ref, quote] of quotesByRef(kind, input.items)) {
-        if (described.roles[ref] !== 'quote' || !described.known.includes(ref)) continue;
+    for (const [ref, quote] of labelledQuotes(kind, input, described)) {
         const scanned = await scan(quoteGlance(quote), name);
         if (!('blocked' in scanned) && scanned.text) labels[ref] = scanned.text;
     }

@@ -25,11 +25,15 @@ function itemsOf(stored: StoredSelection | undefined) {
     if (!stored || Array.isArray(stored.selected) || !Array.isArray(stored.items)) return storedItems(stored);
     const roles = isRecord(stored.roles) ? stored.roles : {};
     const labels = isRecord(stored.labels) ? stored.labels : {};
-    const onPage = typeof stored.name === 'string' && stored.name.toLowerCase().endsWith('.pdf');
+    const lower = typeof stored.name === 'string' ? stored.name.toLowerCase() : '';
+    const onPage = lower.endsWith('.pdf');
+    // A ref without "!" on a workbook is a whole sheet (its name), whatever role a stored row kept for it.
+    const workbook = lower.endsWith('.xlsx') || lower.endsWith('.xlsm');
     const selected = stored.items.filter((ref): ref is string => typeof ref === 'string').map((ref) => {
         const role = roleOf(roles, ref);
         const quote = typeof labels[ref] === 'string' ? { quote: labels[ref] as string } : {};
-        return { ref, role: role || (ref.endsWith('/bg') ? 'slide' : ref.includes('!') ? 'cells' : ''), ...quote, ...(role === 'quote' && onPage ? { onPage: true } : {}) };
+        const sheet = workbook && !ref.includes('!');
+        return { ref, role: sheet ? 'sheet' : role || (ref.endsWith('/bg') ? 'slide' : ref.includes('!') ? 'cells' : ''), ...quote, ...(role === 'quote' && onPage ? { onPage: true } : {}) };
     });
     return storedItems({ selected });
 }

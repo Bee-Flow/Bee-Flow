@@ -23,6 +23,18 @@ describe('the chips of a sent message after a reload read as they did when it wa
         const stored = { name: 'Offer.docx', items: ['p:ab12', 'page:1/quote:2'], roles: { 'p:ab12': 'paragraph', 'page:1/quote:2': 'quote' }, labels: { 'page:1/quote:2': 'Text that is…' } };
         expect(labels(stored)).toEqual(['Paragraph', '“Text that is…”']);
     });
+    it('a Word paragraph found from selected text keeps that text\'s first words after a reload', () => {
+        const live: SelectedItem[] = [{ ref: 'page:1/quote:1', slide: 1, role: 'quote', quote: 'Specificatie' }];
+        const stored = { name: 'Brief.docx', items: ['p:ab12'], roles: { 'p:ab12': 'paragraph' }, labels: { 'p:ab12': 'Specificatie' } };
+        expect(labels(stored)).toEqual(selectionChips(live, t).map((c) => c.label));
+        expect(labels(stored)).toEqual(['“Specificatie”']);
+    });
+    it('a whole sheet reads "Sheet Q3" after a reload too, whatever role the stored row kept', () => {
+        const live: SelectedItem[] = [{ ref: "'Q3'", slide: 0, role: 'sheet' }];
+        expect(labels({ name: 'Book.xlsx', items: ["'Q3'"], roles: { "'Q3'": 'sheet' } })).toEqual(selectionChips(live, t).map((c) => c.label));
+        expect(labels({ name: 'Book.xlsx', items: ["'Q3'"], roles: {} })).toEqual(['Sheet Q3']);
+        expect(labels({ name: 'Book.xlsx', items: ["'Q3'"], roles: {}, selected: live })).toEqual(['Sheet Q3']);
+    });
     it('shapes and slides of a deck keep their slide and role', () => {
         const stored = { name: 'Deck.pptx', items: ['s4/7', 's5/bg'], roles: { 's4/7': 'title', 's5/bg': 'slide' } };
         expect(labels(stored)).toEqual(['Slide 4 · Title', 'Slide 5']);

@@ -10,6 +10,7 @@ import {
 } from './MessageChrome';
 import { errorCardActions } from './ChatErrorCard';
 import MessageContentBody from './MessageContentBody';
+import { cardFileNames } from './fileLinks';
 import StoppedNote from './StoppedNote';
 import { CompactionDivider, RemovedUserMessage } from './MessageNotices';
 import type { ChatMessage } from './messageTypes';
@@ -307,6 +308,7 @@ function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, render
                 {isTool ? renderToolOutput() : (
                     <MessageContentBody
                         msg={msg}
+                        fileNames={isAssistant ? cardFileNames(allMessages) : undefined}
                         reasoningVisible={reasoningVisible}
                         sessionSkills={sessionSkills}
                         {...errorCardActions(isAssistant, p.idx, p.onRetry, onReport, p.modelTiers)}

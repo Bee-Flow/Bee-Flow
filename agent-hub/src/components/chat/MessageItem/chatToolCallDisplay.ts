@@ -21,7 +21,7 @@ import { documentStepTitle, isDocumentStep, isSkillStep, skillStepTitle } from '
 import { isOfficeStep, officeStepRow } from './officeSteps';
 import { pdfDownloadStep } from './pdfDownloadStep';
 import { isPlainObject, say as sayWith, str } from './stepText';
-import { errorOf, foundNothing, memberSafeError } from './toolFailure';
+import { errorOf, foundNothing, memberSafeError, missingOf } from './toolFailure';
 
 export { errorOf };
 
@@ -236,8 +236,8 @@ export function describeChatTool(entry: ToolEntry | null | undefined, { t = null
         : isFileStep(name) ? fileStepRow(name, displayArgs, t)
             : isOfficeStep(name) ? officeStepRow(name, entry?.args, result, t, running)
                 : pdfDownloadStep(name, entry?.args, t, running);
-    const title = step?.title || skillAwareLabel(t, entry || {}, sessionSkills) || skillStepTitle(name, t, running) || documentStepTitle(name, entry?.args, t)
-        || plainStepTitle(name, t, running) || getToolLabel(name);
+    const title = startCapital(step?.title || skillAwareLabel(t, entry || {}, sessionSkills) || skillStepTitle(name, t, running) || documentStepTitle(name, entry?.args, t)
+        || plainStepTitle(name, t, running) || getToolLabel(name));
     // A document or skill call says what it did in its title; its slot, snippet or ids say nothing more to a reader.
     const detail = step ? step.detail : (isDocumentStep(name) || isSkillStep(name) ? '' : imageStepDetail(name, entry, result) ?? detailOf(displayArgs));
     const durationMs = (Number.isFinite(entry?.startTime) && Number.isFinite(entry?.endTime))
@@ -262,9 +262,31 @@ function failureOf(entry: ToolEntry | null | undefined, result: unknown): string
     return entry?.failed === true ? '' : null;
 }
 
-/** The reason a member reads: a plain statement of what happened, else one plain sentence of ours. */
+/**
+ * The reason a member reads: a file or thing that was not there in their own words ("Could not find Offer.pdf"), a
+ * plain statement of what happened, else one plain sentence of ours.
+ */
 function reasonForMember(reason: string, t: TranslateFn | null): string {
-    return memberSafeError(reason) || sayWith(t, 'chat_steps.failed_line', 'This step did not work');
+    const missing = missingOf(reason);
+    if (missing?.name) return sayWith(t, 'chat_file_steps.not_found', 'Could not find {name}', { name: missing.name });
+    if (missing?.file) return sayWith(t, 'chat_file_steps.not_found_any', 'Could not find the file');
+    return (!missing && memberSafeError(reason)) || sayWith(t, 'chat_steps.failed_line', 'This step did not work');
+}
+
+/** A step's title starts with a capital, unless it starts with a file's name ("brief.docx naast de chat geopend"). */
+export function startCapital(title: string): string {
+    const first = title.split(' ')[0] ?? '';
+    const c = first.charAt(0);
+    if (!c || first.includes('.') || c === c.toUpperCase()) return title;
+    return c.toUpperCase() + title.slice(1);
+}
+
+/** The file a step was about, lower case, or null: what a later step on the same file is matched by (stepRecovery). */
+export function stepFileOf(entry: ToolEntry | null | undefined): string | null {
+    const a = isPlainObject(entry?.args) ? entry.args : {};
+    const named = isPlainObject(a.file) ? str(a.file.name) : str(a.file);
+    const file = named || str(a.name) || str(a.saveAs) || str(entry?.filename);
+    return file ? file.toLowerCase() : null;
 }
 
 /**
