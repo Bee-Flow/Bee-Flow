@@ -1,4 +1,4 @@
-// @typecheck
+// @typecheck strict
 /**
  * One set-up for the tests of files in the Documents library (stores/document/libraryFiles.mts): the document store
  * on PGlite with two people of one organisation and one of another, a project, an object store in memory, and the
@@ -70,7 +70,7 @@ function useLibraryFileKit() {
         get files() { return store.libraryFiles; },
         setTier: (/** @type {string} */ tier) => { state.tier = tier; },
         /** Run `fn` as `userId`, signed in, with the zero-knowledge key loaded. */
-        asPerson: (/** @type {string} */ userId, /** @type {() => Promise<any>} */ fn) => contentCrypto.sessions.run(/** @type {any} */ ({ session: { user: { id: userId }, encryptionKey: keys.session.toString('base64') } }), fn),
+        asPerson: (/** @type {string} */ userId, /** @type {() => Promise<any>} */ fn) => contentCrypto.sessions.run(/** @type {import('express').Request} */ (/** @type {unknown} */ ({ session: { user: { id: userId }, encryptionKey: keys.session.toString('base64') } })), fn),
         /** A version to add: the bytes and their format. */
         version: (/** @type {Buffer} */ bytes, format = 'docx', meta = { by: 'upload' }) => ({ bytes, format, meta }),
         sha: (/** @type {Buffer} */ bytes) => crypto.createHash('sha256').update(bytes).digest('hex'),

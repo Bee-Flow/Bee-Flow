@@ -1,0 +1,21 @@
+{
+  "translations": {
+    "library_files.errors.file_type_unsupported": "Documenten bewaart Word-, Excel-, PowerPoint- en PDF-bestanden en afbeeldingen.",
+    "library_files.errors.file_too_large": "Dit bestand is groter dan Documenten bewaart.",
+    "library_files.errors.file_empty": "Dit bestand is leeg.",
+    "library_files.errors.file_unsafe": "Dit bestand is niet door de viruscontrole gekomen.",
+    "library_files.errors.file_limit_reached": "Je hebt het aantal bestanden bereikt dat Documenten voor één persoon bewaart.",
+    "library_files.errors.file_archived": "Dit bestand is gearchiveerd. Haal het eerst terug uit het archief.",
+    "library_files.errors.file_fixed": "Een bestand in Documenten verandert via zijn versies; alleen de naam kun je wijzigen.",
+    "library_files.errors.file_read_only": "Je kunt dit bestand lezen, maar niet wijzigen.",
+    "library_files.errors.too_many_versions": "Dit bestand heeft al het grootste aantal versies dat voor één bestand wordt bewaard.",
+    "library_files.errors.file_not_found": "Dit bestand is niet gevonden.",
+    "library_files.errors.file_sealed": "Dit bestand kan niet worden geopend.",
+    "library_files.errors.already_in_documents": "Dit bestand staat al in Documenten.",
+    "library_files.errors.convert_unsupported": "Alleen een Word- of PDF-bestand kun je omzetten naar tekst.",
+    "library_files.errors.file_not_for_chat": "Alleen Word-, Excel-, PowerPoint- en PDF-bestanden kun je in een gesprek openen.",
+    "library_files.errors.project_role": "Alleen een bewerker van het project kan er bestanden aan toevoegen.",
+    "library_files.errors.conversation_not_found": "Dit gesprek is niet gevonden."
+  },
+  "sameAsEnglish": []
+}

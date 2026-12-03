@@ -88,6 +88,14 @@ export function makeFileReads(deps: LibraryFileDeps) {
         return { ...doc, name: facts.title, file: facts };
     }
 
+    /** A file's title (as `name`) and facts (as `file`), for documentStore.getDocument; empty when it has none. */
+    async function fileFactsOf(documentId: string): Promise<{ name?: string; file?: FileFacts }> {
+        const { file, versions } = await rowsOf(documentId);
+        if (!file) return {};
+        const facts = factsOf(file, versions);
+        return { name: facts.title, file: facts };
+    }
+
     async function getFileDocument(documentId: string, actor: Actor): Promise<DocView | null> {
         const doc = await deps.getDocument(documentId, actor);
         return doc && doc.docType === 'file' ? withFileFacts(doc) : null;
@@ -139,7 +147,7 @@ export function makeFileReads(deps: LibraryFileDeps) {
         };
     }
 
-    return { getFile, getFileDocument, withFileFacts, readVersion, readByKey, fileRowsOf: rowsOf, fileBytesOf: bytesOf };
+    return { getFile, getFileDocument, withFileFacts, fileFactsOf, readVersion, readByKey, fileRowsOf: rowsOf, fileBytesOf: bytesOf };
 }
 
 export type FileReads = ReturnType<typeof makeFileReads>;

@@ -11,7 +11,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { useLibraryFileKit } = require('../../testUtils/libraryFileFixtures');
+const { useLibraryFileKit } = require('../../testUtils/libraryFile.testkit');
 
 const kit = useLibraryFileKit();
 const V2 = Buffer.from('PK version two');

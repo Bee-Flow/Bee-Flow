@@ -4,14 +4,14 @@
  * A library file inside a chat: its key opens only for a reader of its document; a change made in the chat becomes
  * the next version of the library file for somebody who may edit it (one file, one version line), and a copy in the
  * reader's own chat otherwise; the same turn's change is stored again under one number; an undo and a restore in the
- * chat reach the library file too. Against the real document store on PGlite (testUtils/libraryFileFixtures.js).
+ * chat reach the library file too. Against the real document store on PGlite (testUtils/libraryFile.testkit.js).
  *
  * Run: cd server && node --test core/documents/fileVersionWriter.pg.test.js
  */
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { useLibraryFileKit } = require('../../testUtils/libraryFileFixtures');
+const { useLibraryFileKit } = require('../../testUtils/libraryFile.testkit');
 const { writeFileVersion, COPIED_NOTE } = require('./fileVersionWriter.mts');
 const { readOwnFile, OfficeFileUnavailable, versionCard, createOfficeTurnFiles } = require('./officeFileVersions.mts');
 const { collectChatFiles } = require('./chatFiles.mts');

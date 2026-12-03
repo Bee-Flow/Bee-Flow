@@ -352,7 +352,7 @@ const PROJECT_DOCUMENT_SQL = `d.project_id IS NOT NULL AND d.kind = 'document' A
  * taken only when the first finds nothing.
  */
 /** @returns {ReturnType<typeof readDocument>} */
-async function getDocument(documentId, context) { return /** @type {any} */ (await libraryFiles.withFileFacts(/** @type {any} */ (await readDocument(documentId, context)))); }
+async function getDocument(documentId, context) { const doc = await readDocument(documentId, context); return doc?.docType === FILE_DOC_TYPE ? { ...doc, ...await libraryFiles.fileFactsOf(doc.id) } : doc; }
 async function readDocument(documentId, context) {
     await initDB(); const a = actor(context);
     const own = await getOne(`SELECT d.* FROM studio_documents d WHERE d.id = $1 AND ${accessSql()}`, [documentId, a.userId]);

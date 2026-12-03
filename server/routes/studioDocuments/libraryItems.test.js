@@ -32,7 +32,7 @@ const router = makeLibraryItemsRouter({
 });
 const api = h.serve('/api/studio-documents', router);
 test.after(api.close);
-test.beforeEach(() => { imported.length = 0; importResult = { document: { id: 'p1', name: 'Plan' }, picturesLeftOut: false }; });
+test.beforeEach(() => { imported.length = 0; importResult = { id: 'p1', name: 'Plan', docType: 'file' }; });
 
 const as = (id) => ({ id, organizationId: 'org1' });
 
@@ -71,10 +71,11 @@ async function upload(bytes, type, fields = {}) {
     } finally { server.close(); }
 }
 
-test('a PDF is imported into the folder', async () => {
+test('a PDF is imported into the folder as the file it is, not converted', async () => {
     const res = await upload(PDF, PDF_MIME, { folderId: 'f1' });
     assert.equal(res.status, 201);
-    assert.deepEqual(res.body, { document: { id: 'p1', name: 'Plan' }, picturesLeftOut: false });
+    assert.deepEqual(res.body, { document: { id: 'p1', name: 'Plan', docType: 'file' }, picturesLeftOut: false });
+    assert.deepEqual(imported[0].file.buffer, PDF, 'the bytes that came in are what is kept');
     assert.equal(imported[0].userId, 'owner');
     assert.equal(imported[0].folderId, 'f1');
 });
@@ -85,11 +86,11 @@ test('a file of another kind, or one that is not what it says it is, is refused 
     assert.deepEqual(imported, []);
 });
 
-test('a file without readable text is a 422, a page over the cap keeps its 413', async () => {
+test('a refusal of the file or the store keeps its status', async () => {
     importResult = new UnreadableFileError('This file has no text that could be read.');
     const unreadable = await upload(PDF, PDF_MIME);
     assert.equal(unreadable.status, 422);
     assert.equal(unreadable.body.code, 'document_import_unreadable');
-    importResult = Object.assign(new Error('The document body is larger than the 512 KB limit.'), { status: 413, errorClass: 'document_too_large' });
+    importResult = Object.assign(new Error('This file is larger than Documents keeps.'), { status: 413, errorClass: 'file_too_large' });
     assert.equal((await upload(PDF, PDF_MIME)).status, 413);
 });

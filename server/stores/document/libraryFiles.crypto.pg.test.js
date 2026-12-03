@@ -4,14 +4,14 @@
  * A library file is kept at rest the way its document's body is: in clear without an encryption policy, sealed under
  * the owner's key while private and under the organisation's key once shared or filed into a project; its bytes under
  * the file's own data key, its title, origin and version facts as sealed fields, and no plain hash of encrypted bytes.
- * Against a real Postgres (PGlite behind db.js) and an object store in memory (testUtils/libraryFileFixtures.js).
+ * Against a real Postgres (PGlite behind db.js) and an object store in memory (testUtils/libraryFile.testkit.js).
  *
  * Run: cd server && node --test stores/document/libraryFiles.crypto.pg.test.js
  */
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { useLibraryFileKit } = require('../../testUtils/libraryFileFixtures');
+const { useLibraryFileKit } = require('../../testUtils/libraryFile.testkit');
 
 const kit = useLibraryFileKit();
 const TITLE = 'Jaarrekening 2025 klant.docx';

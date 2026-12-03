@@ -85,5 +85,10 @@ export function makeFileList(deps: LibraryFileDeps) {
         return ids;
     }
 
-    return { decorateList, sealedTitleMatches };
+    /** Mark the owner's document as made beside a file (FILES_DDL `copy_of`); `hidden` keeps it out of the list. */
+    async function markCopy(documentId: string, ownerId: string, copyOf: string, { hidden = false }: { hidden?: boolean } = {}): Promise<void> {
+        await deps.rawGetAll('UPDATE studio_documents SET copy_of = $3, hidden_from_list = $4 WHERE id = $1 AND user_id = $2 RETURNING id', [documentId, ownerId, copyOf, hidden]);
+    }
+
+    return { decorateList, sealedTitleMatches, markCopy };
 }

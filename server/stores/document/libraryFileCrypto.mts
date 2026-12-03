@@ -118,7 +118,7 @@ export async function transition(client: Client, documentRow: Row, resource: Rec
     if (context) await client.query("UPDATE studio_documents SET name = '' WHERE id = $1", [id]);
 }
 
-const sharingCrypto = (): SharingCrypto => nodeRequire('../lib/documentSharingCrypto.js') as SharingCrypto;
+const sharingCrypto = (): SharingCrypto => nodeRequire('../lib/resealRows.js') as SharingCrypto;
 
 /** Every version's facts of a file sealed again under `context`, in the caller's transaction. */
 export async function resealVersions(client: Client, documentId: string, resource: Record<string, unknown>, context: CryptoContext | null): Promise<void> {

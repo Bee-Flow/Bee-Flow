@@ -111,7 +111,7 @@ function fileKeyOf(raw: unknown, userId: string): string {
 }
 
 /** The direct-chat conversation store, read and written with this request's encryption key. */
-function realConversations(req: Request): Pick<RestoreDeps, 'readMessages' | 'appendRow'> {
+export function realConversations(req: Request): Pick<RestoreDeps, 'readMessages' | 'appendRow'> {
     const agentStore = nodeRequire('../stores/agentStore.js') as {
         getDirectConversation: (id: string, userId: string, o: Record<string, unknown>) => Promise<{ messages?: unknown[] } | null>;
         placeDirectConversationTurn: (id: string, turn: Record<string, unknown>, userId: string, meta: null, o: Record<string, unknown>) => Promise<boolean>;
