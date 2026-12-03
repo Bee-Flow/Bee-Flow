@@ -13,7 +13,7 @@ import type { LibraryRow, People } from '../documentQueries';
 import type { DocumentActs, DocumentRights } from '../library/documentMenu';
 import { kindOfFamily } from './families';
 import type { LibraryItem, OverviewItem, TextItem } from './overviewItems';
-import { alsoAsLabel, familyLabel, useKindLabel, useOriginLabel, useWhereLabel } from './overviewWords';
+import { alsoAsLabel, fileKindLabel, useKindLabel, useOriginLabel, useWhereLabel } from './overviewWords';
 import { useFileMenu, useRowMenu, type FileActs } from './rowMenu';
 import { libraryTimeline, useLibraryFile, versionNumbers } from './libraryFile';
 import { CELL, COLUMNS, QUIET, UnderName } from './rowParts';
@@ -155,7 +155,7 @@ export function useWordsOf(ctx: Pick<RowContext, 'me' | 'people'>) {
     const kindLabel = useKindLabel();
     const origin = useOriginLabel(ctx.me, ctx.people);
     return Object.assign((item: LibraryItem) => {
-        const label = item.row.docType === 'file' ? { kind: familyLabel(item.family, t), detail: null } : kindLabel(item.row);
+        const label = item.row.docType === 'file' ? { kind: fileKindLabel(item.family, t), detail: null } : kindLabel(item.row);
         return { ...label, origin: origin(item.row), when: fileWhen(item.updatedAt ?? undefined, t, locale) };
     }, { kindLabel });
 }

@@ -19,6 +19,11 @@ export function familyLabel(family: Family | 'all', t: TranslateFn): string {
     }
 }
 
+/** The type of one file in a row: its family, a picture in the singular ("Picture", not the chip's "Pictures"). */
+export function fileKindLabel(family: Family, t: TranslateFn): string {
+    return family === 'image' ? t('documents_overview.kind.picture', 'Picture') : familyLabel(family, t);
+}
+
 export function placeLabel(place: Place, t: TranslateFn): string {
     switch (place) {
         case 'mine': return t('documents_overview.place.mine', 'Mine');

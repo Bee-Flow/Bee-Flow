@@ -16,7 +16,7 @@ import type { ChatItem, PictureItem } from './chatItems';
 import { kindOfFamily } from './families';
 import type { OverviewItem } from './overviewItems';
 import { CELL, COLUMNS, UnderName } from './rowParts';
-import { alsoAsLabel, familyLabel } from './overviewWords';
+import { alsoAsLabel, fileKindLabel } from './overviewWords';
 
 /** What a chat row can do, besides opening: Ask Bee, open another file of its chat, open its library copy. */
 export interface ChatRowActs {
@@ -42,7 +42,7 @@ const LINK = cx('relative z-10 max-w-full truncate rounded-sm text-left underlin
 /** The words of a chat file's row: its type, when, where it lives and the chat it came from. */
 export function chatRowWords(item: ChatItem | PictureItem, t: TranslateFn, locale: string) {
     return {
-        kind: item.source === 'picture' ? t('documents_overview.kind.picture', 'Picture') : familyLabel(item.family, t),
+        kind: item.source === 'picture' ? t('documents_overview.kind.picture', 'Picture') : fileKindLabel(item.family, t),
         when: fileWhen(item.updatedAt ?? undefined, t, locale),
         where: item.conversation.projectId ? t('documents_overview.where.project', 'In a project') : t('documents_overview.where.private', 'Private'),
         origin: t('documents_overview.origin.from_chat', 'From chat ‘{title}’', { title: item.conversation.title || t('documents_overview.origin.untitled_chat', 'Untitled chat') }),
