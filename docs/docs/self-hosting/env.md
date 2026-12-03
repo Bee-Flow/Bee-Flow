@@ -130,7 +130,7 @@ On the server:
 |----------|---------|---------|
 | `OFFICE_RENDER_URL` | (none) | Base URL of the converter, e.g. `http://office-render:8400`. `./selfhost.sh` sets it only when the `office` profile runs. Empty = no converter. |
 | `OFFICE_RENDER_API_KEY` | `SERVICES_API_KEY` in the compose files | Sent as a bearer token to the converter; must match the converter's own `OFFICE_RENDER_API_KEY`. |
-| `OFFICE_PREVIEW_CONCURRENCY` | (as the converter) | Conversions one server replica has in flight at once. Unset or `0`: as many as the converter asks for on its `/health` (`intake`: its slots plus room to convert waiting files of one kind together; 10 with the compose defaults), else `2`. A preview somebody has open goes before one made ahead of need, and people take turns. |
+| `OFFICE_PREVIEW_CONCURRENCY` | (as the converter) | Conversions one server replica has in flight at once. Unset or `0`: as many as the converter asks for on its `/health` (`intake`: its slots plus room to convert waiting files of one kind together; 8 with the compose defaults), else `2`. A preview somebody has open goes before one made ahead of need, and people take turns. |
 | `OFFICE_PREVIEW_QUEUE_MAX` | `20` | Conversions waiting on one replica; past that a preview answers "busy, try again shortly". `0` = none wait. |
 | `OFFICE_PREVIEW_PER_USER_MAX` | `3` | Conversions one person has queued or running at once. `0` = no cap. |
 | `OFFICE_PREVIEW_MAX_INPUT_BYTES` | `52428800` (50 MB) | Largest file sent for a preview. |

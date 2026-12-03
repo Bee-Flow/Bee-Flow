@@ -4,8 +4,10 @@
  *
  *   GET  /health                       200 { status, version, active, queued, concurrency, intake }
  *                                      intake: how many requests to keep in flight here so every slot is busy and
- *                                      waiting files of one kind can share a process: concurrency plus
- *                                      min(queueMax, concurrency x (batchMax - 1)); the server follows it
+ *                                      waiting files of one kind can share a process: min(queueMax,
+ *                                      concurrency x batchMax), at least concurrency; the server follows it.
+ *                                      Never more than the queue holds: a slot stays taken until its office
+ *                                      process has exited, after its files were answered
  *   POST /convert?format=docx          body = the file; 200 application/pdf
  *        (or the header X-Office-Format)
  *        X-Office-Priority: interactive | background
@@ -79,8 +81,12 @@ export function conversionExecutor({ converter, batchConverter }) {
     };
 }
 
-/** Requests worth having in flight: every slot busy, plus room for the batches (src/batch.mjs). @param {{ concurrency: number, queueMax: number, batchMax: number }} c */
-export const intakeOf = (c) => c.concurrency + Math.min(c.queueMax, c.concurrency * (c.batchMax - 1));
+/**
+ * Requests worth having in flight: every slot busy plus room for the batches (src/batch.mjs), but no more than
+ * the queue holds when every slot is still busy with a process whose files were all answered.
+ * @param {{ concurrency: number, queueMax: number, batchMax: number }} c
+ */
+export const intakeOf = (c) => Math.max(c.concurrency, Math.min(c.queueMax, c.concurrency * c.batchMax));
 
 const digest = (/** @type {string} */ s) => crypto.createHash('sha256').update(s).digest();
 
