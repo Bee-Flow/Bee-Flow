@@ -41,3 +41,10 @@ test('the reply-language rule follows the latest message and outranks a remember
     assert.ok(s.includes('Active Memory never overrides'));
     assert.strictEqual(buildResponseLanguageRule(), s, 'byte-stable for prompt caching');
 });
+
+test('the reply-language rule covers the lines between tool calls and the names of the app\'s places', () => {
+    const { buildResponseLanguageRule } = require('./promptStyle');
+    const s = buildResponseLanguageRule();
+    assert.ok(s.includes('between tool calls'), 'a line between tool calls is in the user\'s language too');
+    assert.ok(s.includes('Documenten, not Documents'));
+});

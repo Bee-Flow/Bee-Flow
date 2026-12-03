@@ -136,3 +136,10 @@ test('chat(): any other 400 is still thrown, and never retried', async () => {
     await assert.rejects(() => p.chat('k', null, 'claude-sonnet-5', MSGS, { tools: [TOOL], toolChoice: NAMED }), /field required/);
     assert.strictEqual(calls, 1);
 });
+
+test('toolChoice "none": the tools stay defined (the history holds tool calls) and none may be called', () => {
+    const p = new ClaudeProvider();
+    const params = p._buildSdkParams('claude-haiku-5-5', MSGS, { tools: [TOOL], toolChoice: 'none' });
+    assert.deepStrictEqual(params.tool_choice, { type: 'none' });
+    assert.strictEqual(params.tools.length, 1);
+});

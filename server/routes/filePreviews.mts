@@ -47,6 +47,7 @@ import { restoreFileVersion, type RestoreDeps } from '../usecases/files/restoreF
 import { ownStorageKey } from './studioDocuments/chatFile.mts';
 import { isLibraryFileKey, previewSourceOf } from '../core/documents/libraryFileSource.mts';
 import { makeFilePreviewDraftsRouter, type FilePreviewDraftDeps } from './filePreviewDrafts.mts';
+import { personLocale } from '../i18n/personLocale.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const express = nodeRequire('express') as typeof import('express');
@@ -133,16 +134,8 @@ export function realConversations(req: Request): Pick<RestoreDeps, 'readMessages
     };
 }
 
-type GetUser = (id: string) => Promise<{ preferredLocale?: string | null } | null>;
-
-/** The person's language: their account's preferred one, else the first the request accepts, else English. */
-export async function personLocale(req: Pick<Request, 'acceptsLanguages'>, userId: string, getUser?: GetUser): Promise<string> {
-    const read = getUser ?? (nodeRequire('../stores/userStore.js') as { getUser: GetUser }).getUser;
-    const user = await read(userId).catch(() => null);
-    if (user?.preferredLocale) return user.preferredLocale;
-    const accepted = req.acceptsLanguages().find((l) => l && l !== '*');
-    return accepted || 'en';
-}
+/** The person's language (../i18n/personLocale.mts). */
+export { personLocale };
 
 function defaults(): FilePreviewDeps {
     const worker = nodeRequire('../core/documents/ooxml/worker.mts') as typeof import('../core/documents/ooxml/worker.mts');

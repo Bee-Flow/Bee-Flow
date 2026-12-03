@@ -364,6 +364,30 @@ async function runStreamedToolRounds(turn, loop, followStreamCallback) {
         if (turn.webpagePlanProposedThisTurn) break;
         await streamFollowUp(turn, loop, toolRound, followStreamCallback);
     }
+    const closing = /** @type {typeof import('../../../usecases/ai/directChat/closingRound.mts')} */ (require('../../../usecases/ai/directChat/closingRound.mts'));
+    if (closing.owesAnswer({ pendingToolCalls: turn.streamToolCalls.length, rounds: toolRound, maxRounds: MAX_STREAM_TOOL_ROUNDS, clientGone: !!turn.clientGone })) {
+        await streamClosingRound(turn, loop, followStreamCallback, closing);
+    }
+}
+
+/**
+ * The tool rounds are used up while the model still asks for a tool: one more round in which none may be called, so
+ * the person gets the answer (usecases/ai/directChat/closingRound.mts). What that round asks for is never run.
+ * @param {Turn} turn
+ * @param {ToolLoop} loop
+ * @param {ReturnType<typeof import('../../../usecases/ai/directChat/streamCallbacks').createStreamCallbacks>['follow']} followStreamCallback
+ * @param {typeof import('../../../usecases/ai/directChat/closingRound.mts')} closing
+ */
+async function streamClosingRound(turn, loop, followStreamCallback, closing) {
+    log.warn(`[DirectChat] Tool rounds used up (${MAX_STREAM_TOOL_ROUNDS}) with a tool still asked for: one closing round without tools`);
+    closeVisibleRound(turn);
+    turn.streamToolCalls = [];
+    loop.setVolatileGuard(closing.closingGuard(computeStepMachineGuard(turn).systemAppend));
+    loop.layoutVolatile();
+    loop.traceStablePrefix('closing');
+    turn.muteAssistantText = false;
+    await streamRound(turn, closing.closingOptions(turn.chatOptions, turn.directChatTools), followStreamCallback);
+    turn.streamToolCalls = [];
 }
 
 /**
