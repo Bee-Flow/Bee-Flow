@@ -3807,6 +3807,21 @@ declare namespace DbRow {
         parent_id: string | null;
         user_id: string;
     }
+    /** Row of `studio_document_pictures`. */
+    interface StudioDocumentPictures {
+        added_by: string | null;
+        byte_size: number;
+        created_at: Date;
+        data: string;
+        document_id: string;
+        height: number | null;
+        id: string;
+        mime_type: string;
+        ref_id: string;
+        sha256: string;
+        source_sha256: string | null;
+        width: number | null;
+    }
     /** Row of `studio_document_versions`. */
     interface StudioDocumentVersions {
         body_html: string;
