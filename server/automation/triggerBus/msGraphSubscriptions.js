@@ -25,21 +25,57 @@ const { RENEW_FAILURE_THRESHOLD } = require('./escalation');
 // (or, if the eventType has no polling handler, raise it as an activation
 // warning). Throws are converted to return values to keep callers simple.
 
-/** @type {Record<string, { resource: string; changeType: string; }>} */
+// A drive root subscription takes only `updated` ("Drive root item and list
+// change notifications support only the updated changeType", subscription
+// resource type, Graph v1.0) and names no item. So file.new subscribes to
+// `updated` like file.changed, and whether a file is NEW is decided from the
+// drive's delta feed (pollers/msGraphDrive.mts), never from the notification.
+/** @type {Record<string, { resource: string; changeType: string; drive?: boolean }>} */
 const MSGRAPH_RESOURCE_MAP = {
     'mail.new':       { resource: "me/mailFolders('Inbox')/messages", changeType: 'created' },
     'mail.flagged':   { resource: "me/mailFolders('Inbox')/messages", changeType: 'updated' },
     'event.created':  { resource: 'me/events',                        changeType: 'created' },
     'event.updated':  { resource: 'me/events',                        changeType: 'updated' },
     'event.changed':  { resource: 'me/events',                        changeType: 'updated' },
-    'file.changed':   { resource: 'me/drive/root',                    changeType: 'updated' },
-    'file.new':       { resource: 'me/drive/root',                    changeType: 'created' },
+    'file.changed':   { resource: 'me/drive/root',                    changeType: 'updated', drive: true },
+    'file.new':       { resource: 'me/drive/root',                    changeType: 'updated', drive: true },
 };
 
-// MS Graph subscriptions live for at most ~71h for mail/events and 2h for
-// drive resources. Renewing every 50 minutes keeps the renewal pass simple
-// and works for every resource type.
+// How long a subscription is asked to live, and how long before its expiry the
+// renewal pass renews it. Graph's maximum is 10,080 minutes for Outlook
+// messages and events and 42,300 minutes for a OneDrive driveItem (subscription
+// resource type, "Subscription lifetime"); anything under 45 minutes becomes 45.
+// Mail and calendar keep 50 minutes, renewed in the last 5. A drive
+// subscription lives a day, renewed in its last 2 hours: far under the
+// maximum, so an orphan left by a failed revoke lapses within a day.
 const MSGRAPH_LIFETIME_MS = 50 * 60_000;
+const MSGRAPH_RENEW_LEAD_MS = 5 * 60_000;
+const DRIVE_LIFETIME_MS = 24 * 60 * 60_000;
+const DRIVE_RENEW_LEAD_MS = 2 * 60 * 60_000;
+
+/** @param {string | undefined} eventType */
+function lifetimeFor(eventType) {
+    return MSGRAPH_RESOURCE_MAP[String(eventType)]?.drive ? DRIVE_LIFETIME_MS : MSGRAPH_LIFETIME_MS;
+}
+/** @param {string | undefined} eventType */
+function renewLeadFor(eventType) {
+    return MSGRAPH_RESOURCE_MAP[String(eventType)]?.drive ? DRIVE_RENEW_LEAD_MS : MSGRAPH_RENEW_LEAD_MS;
+}
+
+/**
+ * Graph's error code from a refused request ("ExtensionError", "AccessDenied",
+ * ...), or null. Only the code: the message can name the account.
+ * @param {string} text
+ * @returns {string | null}
+ */
+function graphErrorCode(text) {
+    try {
+        const code = JSON.parse(text)?.error?.code;
+        return typeof code === 'string' ? code.slice(0, 80) : null;
+    } catch {
+        return null;
+    }
+}
 
 // Promoted to automation/publicUrl.js so the webhook routes can share it
 // (BFSF-320). Re-exported here under the original name — every existing caller
@@ -118,7 +154,7 @@ async function provisionSubscription(sub, session) {
         log.warn(`[TriggerBus] MS Graph subscription skipped for ${sub.id} — unsupported eventType ${sub.eventType}`);
         return null;
     }
-    const expiresAt = new Date(Date.now() + MSGRAPH_LIFETIME_MS).toISOString();
+    const expiresAt = new Date(Date.now() + lifetimeFor(sub.eventType)).toISOString();
     const clientState = buildClientState(sub.userId, sub.automationId ?? sub.coworkScheduleId);
     const body = {
         changeType: map.changeType,
@@ -134,8 +170,13 @@ async function provisionSubscription(sub, session) {
             body: JSON.stringify(body),
         });
         if (!r.ok) {
-            const text = await r.text().catch(() => '');
-            log.warn(`[TriggerBus] MS Graph subscribe failed for ${sub.id}: ${r.status} ${text.slice(0, 200)}`);
+            // One line per refused subscription, at activation only: nothing retries it
+            // (a row without expiresAt is never renewed). A drive trigger keeps working
+            // on the polling tick (pollers/msGraphDrive.mts). A work account needs
+            // Files.Read.All for a drive subscription, which the sign-in does not ask.
+            const code = graphErrorCode(await r.text().catch(() => ''));
+            const fallbackNote = map.drive ? '; the trigger is polled instead' : '';
+            log.warn(`[TriggerBus] MS Graph subscription not created for ${sub.id} (${sub.eventType}): HTTP ${r.status}${code ? ` ${code}` : ''}${fallbackNote}`);
             return null;
         }
         const data = /** @type {{ id?: string, expirationDateTime?: string }} */ (await r.json().catch(() => ({})));
@@ -154,7 +195,7 @@ async function provisionSubscription(sub, session) {
  * Best-effort revoke. We don't surface failures to the caller because
  * deactivation must succeed even if MS Graph rejects the DELETE — the next
  * renewal tick will simply not refresh the subscription, and it expires
- * naturally within ~50min.
+ * on its own within its lifetime (50 minutes, a day for a drive).
  */
 async function revokeSubscription(sub, session) {
     if (sub.provider !== 'msgraph') return false;
@@ -178,9 +219,13 @@ async function revokeSubscription(sub, session) {
 
 async function renewExpiringSubscriptions(ctx) {
     try {
-        const subs = await ctx.store().getExpiringSubscriptions({ withinMs: 5 * 60_000 });
+        const subs = await ctx.store().getExpiringSubscriptions({ withinMs: Math.max(MSGRAPH_RENEW_LEAD_MS, DRIVE_RENEW_LEAD_MS) });
+        const now = Date.now();
         for (const sub of subs) {
             if (sub.provider !== 'msgraph') continue;
+            // Each resource is renewed in its own lead time before expiry.
+            const expires = sub.expiresAt ? Date.parse(sub.expiresAt) : NaN;
+            if (Number.isFinite(expires) && expires - now > renewLeadFor(sub.eventType)) continue;
             // Never renewed at Graph: a shared mailbox has no Graph subscription.
             if (isSharedMailboxSub(sub)) continue;
             try {
@@ -190,7 +235,7 @@ async function renewExpiringSubscriptions(ctx) {
                     await ctx.escalate(sub, RENEW_FAILURE_THRESHOLD, 'no access token');
                     continue;
                 }
-                const newExpiry = new Date(Date.now() + MSGRAPH_LIFETIME_MS).toISOString();
+                const newExpiry = new Date(Date.now() + lifetimeFor(sub.eventType)).toISOString();
                 const r = await fetchFixedEndpoint(`https://graph.microsoft.com/v1.0/subscriptions/${sub.externalRef}`, {
                     method: 'PATCH',
                     headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -217,6 +262,9 @@ async function renewExpiringSubscriptions(ctx) {
 module.exports = {
     MSGRAPH_RESOURCE_MAP,
     MSGRAPH_LIFETIME_MS,
+    DRIVE_LIFETIME_MS,
+    lifetimeFor,
+    renewLeadFor,
     getPublicBaseUrl,
     buildClientState,
     microsoftTokenOf,

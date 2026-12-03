@@ -9,7 +9,9 @@
  * Graph v1.0). Bee Flow acts with the user's own delegated token, so a shared
  * mailbox is read on the polling tick instead: the inbox, newest first, since
  * the cursor. The same poller also serves an own-mailbox subscription that
- * fell back to polling (no PUBLIC_BASE_URL).
+ * fell back to polling (no PUBLIC_BASE_URL, or Graph refused or let lapse the
+ * subscription); while one is live, the push owns the inbox and this poller
+ * reads nothing.
  *
  * Access is checked at every tick, never cached: the connection's scopes, then
  * Graph itself (Full Access). A refusal throws, so the polling pass escalates
@@ -28,6 +30,7 @@ import { createRequire } from 'node:module';
 import type { Mailbox } from '../../../core/integrations/outlookMailbox.mts';
 import type { MailSelection } from './msGraphMailSelection.mts';
 import { mailSelectionOf, selectionRef, resolveFolderId, selectionQuery } from './msGraphMailSelection.mts';
+import { hasLivePush } from './msGraphPush.mts';
 import {
     parseMailbox, mailboxBase, assertSharedScopes, mapGraphMailboxError, mailboxLogRef, OWN_MAILBOX,
 } from '../../../core/integrations/outlookMailbox.mts';
@@ -65,6 +68,8 @@ export interface PolledSub {
     userId: string;
     lastCursor?: string | null;
     filter?: Record<string, unknown> | null;
+    externalRef?: string | null;
+    expiresAt?: string | null;
 }
 
 /** A stored cursor, or null when there is none (or it is not one of ours). */
@@ -152,6 +157,15 @@ const nowIso = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
 export function createMsGraphPollers(ctx: MsGraphPollerCtx) {
     return {
         'mail.new': async (sub: PolledSub, session: unknown) => {
+            // The own inbox with a live Graph subscription: the push delivers each mail. This row
+            // still reaches the poller (a webhook row is due for the crash-recovery poll), and
+            // reading the inbox here as well would start the automation twice for one mail. The
+            // cursor is dropped, so polling that resumes after the subscription lapsed anchors at
+            // the newest mail instead of replaying what the push already fired.
+            if (hasLivePush(sub, Date.now())) {
+                if (sub.lastCursor) await ctx.store().updateSubscription(sub.id, { lastCursor: null });
+                return [];
+            }
             // An address that does not parse fails here, every tick, until it is fixed.
             const mailbox = parseMailbox(sub.filter?.mailbox);
             const ms = await ctx.microsoftSession(session, sub.userId, { needsSharedMailbox: mailbox.shared });

@@ -127,6 +127,20 @@ function groupLead(/** @type {string} */ group) {
 }
 
 /**
+ * The full detail names every declared field of every member of a group
+ * line: a member may carry more fields than the lead.
+ * @param {{ fields: string, fieldList: string[] }} open
+ * @param {DeclaredEvent} decl
+ */
+function widenFields(open, decl) {
+    const named = new Set(open.fieldList.map(bareField));
+    const added = decl.fields.filter(f => !named.has(bareField(f)));
+    if (!added.length) return;
+    open.fieldList = [...open.fieldList, ...added];
+    open.fields = ` → ${open.fieldList.join(', ')}`;
+}
+
+/**
  * One line per event (or per run of events sharing a sidecar `group`), and
  * the events nothing produces, which get no line of their own.
  * @param {DeclaredEvent[]} decls
@@ -142,7 +156,7 @@ function renderEventLines(decls, { detail, lead, skipBare = false }) {
     const lines = [];
     // Group consecutive events that share a sidecar `group` onto one line —
     // the first member carries the filters/fields/note for all of them.
-    /** @type {{ provider: string, group: string | null, events: string[], filters: string, fields: string, note: string } | null} */
+    /** @type {{ provider: string, group: string | null, events: string[], filters: string, fields: string, fieldList: string[], note: string } | null} */
     let open = null;
     const flush = () => {
         if (!open) return;
@@ -165,16 +179,19 @@ function renderEventLines(decls, { detail, lead, skipBare = false }) {
         const group = note && note.group ? note.group : null;
         if (group && open && open.group === group && open.provider === decl.provider) {
             open.events.push(decl.event);
+            if (detail === 'full') widenFields(open, decl);
             continue;
         }
         flush();
         const entry = group ? groupLead(group) : note;
+        const fields = renderFields(decl, entry, detail);
         open = {
             provider: decl.provider,
             group,
             events: [decl.event],
             filters: renderFilters(decl.provider, decl.event, entry, detail),
-            fields: renderFields(decl, entry, detail),
+            fields,
+            fieldList: fields ? fields.slice(' → '.length).split(', ') : [],
             note: renderNote(entry, detail),
         };
         if (!group) flush();

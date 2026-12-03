@@ -248,10 +248,11 @@ async function provisionGraphWebhook(sub, userId) {
                 clientState: result.clientState,
             });
         } else {
-            // Provisioning failed — leave the row in the DB so the user
-            // sees the trigger but warn so the diagnose endpoint can
-            // surface it.
-            log.warn(`[automation/subscriptionSync] MS Graph provisioning failed for sub ${sub.id}; trigger will not fire until re-activated`);
+            // No Graph subscription: provisionSubscription already logged why,
+            // once. The row stays; a webhook row without push is due for the
+            // crash-recovery poll, so an event with a poller (own-mailbox
+            // mail.new, OneDrive file.new / file.changed) keeps firing.
+            log.info(`[automation/subscriptionSync] no MS Graph push for sub ${sub.id}; events with a poller come from the polling tick`);
         }
     } catch (e) {
         log.warn(`[automation/subscriptionSync] MS Graph provisioning threw for sub ${sub.id}: ${/** @type {Error} */ (e).message}`);
