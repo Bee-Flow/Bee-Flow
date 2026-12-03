@@ -19,6 +19,8 @@
     "chat_sources.search_placeholder": "Zoek een bestand op naam",
     "chat_sources.no_match": "Geen bestand met “{query}” in de naam.",
     "chat_sources.versions_of": "{count} versies van {name}",
+    "chat_sources.versions_title": "Versies van {name}",
+    "chat_sources.version_label": "{label}: alle versies tonen",
     "chat_sources.download_version": "Versie {version} van {name} downloaden",
     "chat_sources.download": "{name} downloaden",
     "chat_sources.open_version": "Versie {version} van {name} openen",

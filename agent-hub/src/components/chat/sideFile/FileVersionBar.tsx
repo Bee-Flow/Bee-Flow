@@ -1,5 +1,5 @@
-// The top bar of the file panel: the file's name, ‹ Version N ›, Download and close; as a layer over the chat also
-// "Back to the chat". The name is the panel's heading: the focus goes there when a person opens the panel.
+// The top bar of the file panel: the file's name, ‹ Version N › (the label opens every version when the chat knows
+// more than one), Download and close; as a layer over the chat also "Back to the chat". The name is the panel's heading: the focus goes there when a person opens the panel.
 // The person's upload is "Original"; the file a rebuilt file was made from is "Original: <its name>", one step
 // before the first version (fileVersions.ts). The name is the one the file goes by now.
 // The arrows never become `disabled`: a disabled control drops the focus, and the person stepping back to the
@@ -10,6 +10,7 @@ import useTranslation from '@/hooks/useTranslation';
 import { toast } from '@/components/shared/Toast';
 import { FOCUS_RING } from '@/ui/cx';
 import type { VersionStep } from './fileVersions';
+import PanelVersionLabel from '../sources/PanelVersionLabel';
 
 interface FileVersionBarProps {
     name: string;
@@ -120,7 +121,7 @@ export default function FileVersionBar(p: FileVersionBarProps) {
                             <ChevronLeft className="h-4 w-4" />
                         </StepButton>
                     )}
-                    <span className="max-w-[16rem] truncate whitespace-nowrap" title={label} data-testid="file-panel-version">{label}</span>
+                    <PanelVersionLabel name={p.name} label={label} shown={p.shown} onStep={onStep} />
                     {stepping && (
                         <StepButton to={at >= 0 && !latest ? versions[at + 1] : undefined} label={t('chat_file_viewer.next_version', 'Next version')} onStep={onStep}>
                             <ChevronRight className="h-4 w-4" />

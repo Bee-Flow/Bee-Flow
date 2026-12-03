@@ -15,8 +15,9 @@ import { SearchField } from '@/ui/fields';
 import FileRow from './FileRow';
 import ImageTiles, { pictureName } from './ImageTiles';
 import PictureViewer from './PictureViewer';
-import { matches, openRow } from './fileRowParts';
-import { useRowKeys } from './rowKeys';
+import { matches } from '@/components/files/fileParts';
+import { useRowKeys } from '@/components/files/rowKeys';
+import { openRow } from './fileRowParts';
 import { fileCount, rowNamed, type ChatFileList, type ChatFileRow, type FileRowVersion } from './chatFileList';
 
 export interface SourcesDrawerProps {

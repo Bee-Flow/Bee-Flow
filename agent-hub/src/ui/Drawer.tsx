@@ -1,9 +1,10 @@
 import type React from 'react';
-import { useId, useSyncExternalStore } from 'react';
+import { useId } from 'react';
 import { ArrowLeft, X } from 'lucide-react';
 import Modal from '@/components/shared/Modal';
 import { useTranslation } from '@/hooks/useTranslation';
 import { IconButton } from './IconButton';
+import { usePhone } from './usePhone';
 
 /**
  * Drawer: a panel on the right, 400 px at most (the full width on a phone), for
@@ -31,16 +32,6 @@ interface DrawerProps {
 }
 
 const BESIDE = { menu: 'ml-[260px]', rail: 'ml-14' } as const;
-
-/** Below the `sm` breakpoint, where a drawer fills the screen. */
-const PHONE = '(max-width: 639.98px)';
-const phoneQuery = () => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(PHONE) : null);
-const subscribePhone = (on: () => void) => {
-    const query = phoneQuery();
-    query?.addEventListener?.('change', on);
-    return () => query?.removeEventListener?.('change', on);
-};
-const usePhone = (): boolean => useSyncExternalStore(subscribePhone, () => phoneQuery()?.matches ?? false, () => false);
 
 export function Drawer({ open, onClose, title, children, footer, size = 'default', side = 'right', beside = null, backLabel }: DrawerProps) {
     const { t } = useTranslation();
