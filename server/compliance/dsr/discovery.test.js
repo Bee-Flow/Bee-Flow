@@ -103,7 +103,9 @@ test('output names every source, counts only, never the address', async () => {
     assert.deepStrictEqual(out.not_scanned, ['conversations', 'team_chats', 'project_comments', 'co_edited_documents']);
     assert.strictEqual(out.partial, false);
     assert.ok(out.retention_notes.some(n => n.id === 'b' && n.note === 'legal_obligation'));
-    for (const s of out.sources) assert.ok(typeof s.label_key === 'string' && s.label_key.startsWith('compliance.dsr_discovery_'));
+    // Every source carries a label key that exists in the English defaults (a source's namespace may be its feature's).
+    const { GUI_DEFAULTS: labels } = require('../../i18n/defaults/en');
+    for (const s of out.sources) assert.ok(typeof s.label_key === 'string' && s.label_key.includes('.dsr_discovery_') && labels[s.label_key], s.label_key);
 
     const json = JSON.stringify(out);
     assert.ok(!json.includes(EMAIL), 'the address must not appear anywhere in the output');
@@ -502,4 +504,17 @@ test('the KB query log counts 0 for an address without an account, and null when
     broken.kbQueryLogStore = { countsForUser: async () => { throw new Error('db down'); } };
     const unknown = await discovery.run('org_a', { id: 64, subject_email: EMAIL }, { deps: broken, force: true });
     assert.strictEqual(unknown.sources.find(s => s.kind === 'kb_query_log').count, null, 'unknown is not zero');
+});
+
+test('connected drive folders are a source: a count for the subject account in this organisation, unknown when the store is down', async () => {
+    const deps = fakeDeps().deps;
+    deps.driveConnectionStore = { countForUser: async (orgId, uid) => (orgId === 'org_a' && uid === 'u_1' ? 3 : 0) };
+    const res = await discovery.run('org_a', { id: 71, subject_email: EMAIL }, { deps, force: true });
+    const drives = res.sources.find(s => s.kind === 'drive_connections');
+    assert.deepStrictEqual(drives, { kind: 'drive_connections', label_key: 'documents_drives.dsr_discovery_connections', href: null, count: 3 });
+    const { GUI_DEFAULTS: defaults } = require('../../i18n/defaults/en');
+    assert.ok(defaults['documents_drives.dsr_discovery_connections']);
+    deps.driveConnectionStore = { countForUser: async () => { throw new Error('db down'); } };
+    const unknown = await discovery.run('org_a', { id: 72, subject_email: EMAIL }, { deps, force: true });
+    assert.strictEqual(unknown.sources.find(s => s.kind === 'drive_connections').count, null);
 });

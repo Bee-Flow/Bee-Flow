@@ -28,7 +28,10 @@
  *                         subject put to logging knowledge bases of THIS org (a count by
  *                         user id; no text is opened). Opening the text is its own,
  *                         audited route (routes/compliance/kbQueryLog.js).
- *   9. NOT scanned        conversations (bodies are per-org encrypted), and the
+ *   9. drive connections driveConnectionStore.countForUser(orgId, userId): the folders the
+ *                         subject connected from their own Nextcloud or OneDrive to Documents
+ *                         in THIS org (a count by user id; a connection holds no file)
+ *  10. NOT scanned        conversations (bodies are per-org encrypted), and the
  *                         bodies of team chats, project comments and co-edited
  *                         documents (sealed with the project key): listed in
  *                         `not_scanned` (NEVER_SCANNED), so the author-id counts
@@ -59,6 +62,7 @@ const { complianceSectionPath } = require('../../utils/appPaths');
 const { bestEffort } = require('../../utils/bestEffort');
 const { PROJECT_PARTICIPATION_SQL, scanProjectParticipation } = require('./projectParticipation');
 const { scanKbQueryLog } = require('./kbQueryLogSource');
+const { scanDriveConnections, realDriveConnectionStore } = require('./driveConnectionsSource');
 
 /**
  * Where the subject may be named and the scan never looks: bodies it cannot
@@ -97,6 +101,7 @@ const TEXT_TYPES = new Set(['text', 'richtext']);
  * @typedef {{ db?: { getOne?: (sql: string, params?: unknown[]) => Promise<Record<string, any> | null | undefined>, withTransaction?: (fn: (client: TxClient) => Promise<Record<string, any>[]>) => Promise<Record<string, any>[]> } | null,
  *   userStore?: { findOrgMemberIdByEmail?: (orgId: string, email: string) => Promise<string | null | undefined>, logAccessAudit?: (...args: unknown[]) => Promise<unknown> } | null,
  *   kbQueryLogStore?: { countsForUser?: (orgId: string, userId: string) => Promise<{ total: number }> } | null,
+ *   driveConnectionStore?: { countForUser?: (orgId: string, userId: string) => Promise<number> } | null,
  *   memoryStore?: { countActiveMemoriesForUser?: (userId: string) => Promise<number> } | null,
  *   projectChatStore?: { countMessagesByAuthor?: (userId: string, opts: { organizationId: string }) => Promise<number> } | null,
  *   datatableStore?: { listDatatablesForScope?: (scope: DatatableScope) => Promise<Record<string, any>[]>, getModel?: (scope: DatatableScope) => Promise<{ model?: { tables?: Record<string, any>[] } } | null | undefined>, getTableMeta?: (scope: DatatableScope, id: string) => Promise<Record<string, any> | null | undefined> } | null,
@@ -528,6 +533,8 @@ function _resolveDeps(deps) {
     for (const [k, p] of Object.entries(DEP_PATHS)) {
         d[k] = deps && k in deps ? /** @type {Record<string, unknown>} */ (deps)[k] : _lazy(p);
     }
+    // Only a deliberate injection of the drive store reaches it: a test that injects nothing else never loads it.
+    d.driveConnectionStore = deps && 'driveConnectionStore' in deps ? deps.driveConnectionStore : (deps ? null : realDriveConnectionStore());
     return d;
 }
 
@@ -596,6 +603,7 @@ async function run(orgId, request, {
             items: participation.items.map(i => ({ ...i, label_key: `compliance.dsr_discovery_project_${i.kind}` })),
         },
         await scanKbQueryLog(orgId, userId, d),
+        await scanDriveConnections(orgId, userId, d),
         ...datatableSources,
         kb,
         {

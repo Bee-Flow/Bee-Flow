@@ -42348,6 +42348,7 @@ const EN_DEFAULTS = {
     "doc_value_requests.filled_by_ai": "Filled in by {name}, with Bee",
     "doc_value_requests.asked_by": "{names} is waiting for this",
     "doc_value_requests.note_what": "What should they know? (optional)",
+    "documents_drives.dsr_discovery_connections": "Connected folders from OneDrive or Nextcloud",
     "documents_editor.bar.library": "Library",
     "documents_editor.bee.close": "Close Ask Bee",
     "documents_editor.bee.conversation": "Conversation",
