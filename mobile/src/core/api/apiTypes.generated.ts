@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2071 operations. */
+/** 2084 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -3073,6 +3073,45 @@ export interface ApiOperations {
     'GET /api/documents/download/{filename}': Op<{ filename: string | number }>;
     'GET /api/documents/list': Op;
     'GET /api/documents/view/{filename}': Op<{ filename: string | number }>;
+    'GET /api/drive-connections': Op;
+    'POST /api/drive-connections': Op<NoParams, UndeclaredQuery, {
+        access?: 'read' | 'read_write';
+        driveId?: string;
+        itemId?: string;
+        label?: string;
+        locationId?: string;
+        path?: string;
+        provider: 'nextcloud' | 'onedrive';
+    }>;
+    'GET /api/drive-connections/browse': Op<NoParams, {
+        drive?: string;
+        location?: string;
+        page?: string;
+        parent?: string;
+        provider: 'nextcloud' | 'onedrive';
+        view?: 'mine' | 'shared';
+    }>;
+    'GET /api/drive-connections/{id}': Op<{ id: string | number }>;
+    'PATCH /api/drive-connections/{id}': Op<{ id: string | number }, UndeclaredQuery, {
+        access?: 'read' | 'read_write';
+        label?: string;
+    }>;
+    'DELETE /api/drive-connections/{id}': Op<{ id: string | number }>;
+    'GET /api/drive-connections/{id}/file': Op<{ id: string | number }, {
+        download?: '0' | '1';
+        item: string;
+    }>;
+    'GET /api/drive-connections/{id}/items': Op<{ id: string | number }, {
+        page?: string;
+        parent?: string;
+    }>;
+    'GET /api/drive-connections/{id}/preview': Op<{ id: string | number }, {
+        item: string;
+        part: 'pdf' | 'grid';
+        rowsFrom?: number;
+        rowsTo?: number;
+        sheet?: string;
+    }>;
     'GET /api/dsr/requests': Op<NoParams, {
         status?: 'pending' | 'in_progress' | 'fulfilled' | 'rejected';
     }>;
@@ -4356,6 +4395,42 @@ export interface ApiOperations {
         [key: string]: unknown;
     }>;
     'GET /api/org-privacy-shield/{orgId}/effective': Op<{ orgId: string | number }>;
+    'GET /api/org/drive-policy': Op<NoParams, {
+        orgId?: string;
+    }>;
+    'PUT /api/org/drive-policy': Op<NoParams, {
+        orgId?: string;
+    }, {
+        allowOwnFolders?: boolean;
+        enabled: boolean;
+        locations?: Array<{
+            access?: 'read' | 'read_write';
+            audience?: {
+                groupIds?: Array<string>;
+                mode: 'everyone' | 'groups';
+            };
+            driveId?: string;
+            id?: string;
+            itemId?: string;
+            label: string;
+            path?: string;
+        }>;
+        ownAccess?: 'read' | 'read_write';
+        provider: 'nextcloud' | 'onedrive';
+    }>;
+    'GET /api/org/drive-policy/browse': Op<NoParams, {
+        drive?: string;
+        orgId?: string;
+        page?: string;
+        parent?: string;
+        provider: 'nextcloud' | 'onedrive';
+        view?: 'mine' | 'shared';
+    }>;
+    'POST /api/org/drive-policy/disconnect-all': Op<NoParams, {
+        orgId?: string;
+    }, {
+        provider: 'nextcloud' | 'onedrive';
+    }>;
     'GET /api/org/mcp-access': Op<NoParams, {
         orgId?: string;
     }>;

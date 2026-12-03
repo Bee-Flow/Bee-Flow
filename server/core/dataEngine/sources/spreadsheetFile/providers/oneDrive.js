@@ -46,7 +46,7 @@
 
 'use strict';
 
-const { SpreadsheetSourceError, fromHttp } = require('../errors');
+const { SpreadsheetSourceError, fromHttp, retryAfterOf } = require('../errors');
 // The Graph client is injected by integrations/ (core/integrations/integrationClients.js).
 const { integrationClient } = require('../../../../integrations/integrationClients');
 const format = require('./oneDriveFormat');
@@ -57,8 +57,8 @@ const { readContent, uploadChunks } = require('./oneDriveTransfer');
 
 const {
     provider, oauthProvider, integrationAppIds,
-    PAGE_SIZE, ITEM_SELECT, PROBE_SELECT, SIMPLE_UPLOAD_MAX, UPLOAD_CHUNK,
-    isDriveContentUrl, refusalRef, markerOf, markerEquals, toFileRef, graphError,
+    ITEM_SELECT, PROBE_SELECT, SIMPLE_UPLOAD_MAX, UPLOAD_CHUNK,
+    isDriveContentUrl, refusalRef, markerOf, markerEquals, toFileRef, graphError, pageTop,
 } = format;
 
 /** @typedef {import('./index').FileRef} FileRef */
@@ -119,7 +119,7 @@ async function call(g, path, options = {}, { what = 'file', file = null, okStatu
     const ok = okStatuses ? okStatuses.includes(res.status) : res.ok;
     if (!ok) {
         const { code, message } = await graphError(res);
-        const err = /** @type {InstanceType<typeof SpreadsheetSourceError> & { graphCode?: string }} */ (fromHttp(provider, res.status, message, what, { ref: g.refOf(file) }));
+        const err = /** @type {InstanceType<typeof SpreadsheetSourceError> & { graphCode?: string }} */ (fromHttp(provider, res.status, message, what, { ref: g.refOf(file), retryAfter: retryAfterOf(res) }));
         if (code) err.graphCode = code;
         throw err;
     }
@@ -194,11 +194,11 @@ function listPath({ view, parentId, q, pageToken, mine, top }) {
 
 /**
  * @param {GraphCtx} g
- * @param {{ view?: string, parentId?: ParentId|null, q?: string|null, pageToken?: string|null }} [opts]
+ * @param {{ view?: string, parentId?: ParentId|null, q?: string|null, pageToken?: string|null, pageSize?: number|null }} [opts]
  */
-async function list(g, { view = 'mine', parentId = null, q = null, pageToken = null } = {}) {
+async function list(g, { view = 'mine', parentId = null, q = null, pageToken = null, pageSize = null } = {}) {
     const mine = await ownDriveId(g);
-    const path = listPath({ view, parentId, q, pageToken, mine, top: documents.isDocumentsMode(g.accept) ? documents.DOCUMENTS_PAGE_SIZE : PAGE_SIZE });
+    const path = listPath({ view, parentId, q, pageToken, mine, top: pageTop(g.accept, pageSize) });
     if (path === null) return { items: [], nextPageToken: null };
     const data = await json(g, path, {}, { what: 'folder', file: { fileId: /** @type {string|null} */ (parentId && typeof parentId === 'object' ? parentId.id : parentId) } });
     const items = (data.value || [])

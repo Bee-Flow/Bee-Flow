@@ -24,6 +24,7 @@ import { GOOGLE_APP_IDS } from '@/utils/integrationFamilies';
 import NextcloudIntegration from './connections/NextcloudIntegration';
 import MeetingsFromSystems from './connections/MeetingsFromSystems';
 import AdvancedDisclosure from './AdvancedDisclosure';
+import ConnectedFolders from '@/components/driveFolders/ConnectedFolders';
 
 /** The address fragments that open Advanced at the named connections. */
 const NAMED_CONNECTIONS_HASHES = ['named-connections'] as const;
@@ -420,6 +421,9 @@ const IntegrationsSection = ({ statuses, onSaved, user }: IntegrationsSectionPro
                 {showNextcloud && <NextcloudIntegration hasNextcloudAppPassword={statuses.hasNextcloudAppPassword as boolean | undefined} isNextcloudUser={statuses.isNextcloudUser as boolean | undefined} isConnectorUser={user?.provider === 'nextcloud_connector'} nextcloudUrl={statuses.nextcloudUrl as string | undefined} onSaved={() => onSaved('nextcloud')} last />}
                 {showGoogle && <GoogleWorkspaceIntegration onSaved={() => onSaved('google')} last />}
             </section>
+
+            {/* Folders from OneDrive and Nextcloud shown live in Bee Flow (hidden where the server has them off). */}
+            <ConnectedFolders />
 
             {/* Developer, then the keys for the MCP servers the organisation
                 added (MCP library), so the two MCP key lists sit together. */}

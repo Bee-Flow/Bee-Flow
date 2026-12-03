@@ -159,6 +159,19 @@ In the `office-render` container (the compose files pass these through):
 | `OFFICE_RENDER_CPUS` | `2` | Compose only: the container's CPU limit. |
 | `OFFICE_RENDER_TMP_SIZE` | `512m` | Compose only: the size of the in-memory `/tmp` the job files live in. |
 
+### Connected drive folders
+
+People can connect folders of their own Nextcloud or OneDrive (and shared locations their organisation administrator lists) so Documents can show them live. Nothing is copied: every listing and every opened file is fetched from the drive with that person's own account at the moment they ask. Each organisation starts with this switched off; its administrator switches it on per provider.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `DRIVE_CONNECTIONS_ENABLED` | on | `0`, `false`, `off` or `no` hides the feature on this server: its routes answer 404 for every organisation. |
+| `DRIVE_MAX_CONNECTIONS_PER_USER` | `50` | Folders one person may connect. `0` = unlimited. |
+| `DRIVE_MAX_CONNECTIONS_PER_ORG` | `5000` | Folders one organisation may have connected in all. `0` = unlimited. |
+| `DRIVE_LIST_PAGE_SIZE` | `200` | Items per page of a live folder listing (at most 5000; OneDrive at most 999). `0` = no page size from Bee Flow: a Nextcloud folder level comes whole, OneDrive uses Graph's own page. |
+| `DRIVE_OPEN_MAX_MB` | `100` | Largest file (MB) the file viewer opens from a connected folder; a bigger one is refused, also when the drive reported a smaller size and sends more. `0` = unlimited. |
+| `DRIVE_PREVIEW_CACHE_HOURS` | `24` | Hours the document converter's PDF of an opened Word, PowerPoint or `.xls` file of a connected folder is kept under the viewer's own storage prefix (at most 720). It is deleted earlier when the folder is disconnected, its shared location is removed or the provider's "Disconnect everything" is used. `0` = deleted right after it is shown. Workbooks (`.xlsx`) are read as a grid and store nothing. |
+
 ## Inbound and integration limits
 
 Optional; empty means the default.

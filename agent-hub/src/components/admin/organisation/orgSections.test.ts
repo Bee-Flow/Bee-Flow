@@ -15,7 +15,7 @@ describe('the Organisation tab: which sections a viewer gets', () => {
     it('an organisation admin on cloud with every gate open gets the full set, in nav order', () => {
         expect(ids({ githubAvailable: true, ncSectionAvailable: true, microsoft365: true, canManageKnowledge: true })).toEqual([
             'info', 'license', 'projects', 'academy', 'reports', 'knowledge-bases', 'models', 'conversations', 'memory', 'meeting-notes', 'cowork',
-            'auth', 'encryption', 'mcp-access', 'integrations', 'mcp', 'nextcloud-sync', 'azure', 'github-sync', 'integration-cache',
+            'auth', 'encryption', 'mcp-access', 'integrations', 'drive-folders', 'mcp', 'nextcloud-sync', 'azure', 'github-sync', 'integration-cache',
         ]);
     });
 
@@ -89,7 +89,7 @@ describe('the Organisation tab: which sections a viewer gets', () => {
         expect(inGroup('organisation')).toEqual(['info', 'license', 'projects', 'academy', 'reports']);
         expect(inGroup('ai')).toEqual(['knowledge-bases', 'models', 'conversations', 'memory', 'meeting-notes', 'cowork']);
         expect(inGroup('security')).toEqual(['auth', 'encryption', 'mcp-access']);
-        expect(inGroup('connections')).toEqual(['integrations', 'mcp', 'nextcloud-sync', 'azure', 'github-sync', 'integration-cache']);
+        expect(inGroup('connections')).toEqual(['integrations', 'drive-folders', 'mcp', 'nextcloud-sync', 'azure', 'github-sync', 'integration-cache']);
         const moved = Object.values(SETTINGS_ORG_ADMIN_TARGETS).filter(t => t.startsWith('admin/organisation/')).map(t => t.slice('admin/organisation/'.length));
         expect(moved.length).toBeGreaterThan(10);
         for (const id of moved) expect(ORG_HUB_SECTIONS.map(s => s.id), id).toContain(id);

@@ -28,7 +28,10 @@
  *                         subject put to logging knowledge bases of THIS org (a count by
  *                         user id; no text is opened). Opening the text is its own,
  *                         audited route (routes/compliance/kbQueryLog.js).
- *   9. NOT scanned        conversations (bodies are per-org encrypted), and the
+ *   9. drive connections driveConnectionStore.countForUser(orgId, userId): the folders the
+ *                         subject connected from their own Nextcloud or OneDrive to Documents
+ *                         in THIS org (a count by user id; a connection holds no file)
+ *  10. NOT scanned        conversations (bodies are per-org encrypted), and the
  *                         bodies of team chats, project comments and co-edited
  *                         documents (sealed with the project key): listed in
  *                         `not_scanned` (NEVER_SCANNED), so the author-id counts
@@ -59,6 +62,8 @@ const { complianceSectionPath } = require('../../utils/appPaths');
 const { bestEffort } = require('../../utils/bestEffort');
 const { PROJECT_PARTICIPATION_SQL, scanProjectParticipation } = require('./projectParticipation');
 const { scanKbQueryLog } = require('./kbQueryLogSource');
+const { scanDriveConnections } = require('./driveConnectionsSource');
+const { resolveDiscoveryDeps } = require('./discoveryDeps');
 
 /**
  * Where the subject may be named and the scan never looks: bodies it cannot
@@ -97,6 +102,7 @@ const TEXT_TYPES = new Set(['text', 'richtext']);
  * @typedef {{ db?: { getOne?: (sql: string, params?: unknown[]) => Promise<Record<string, any> | null | undefined>, withTransaction?: (fn: (client: TxClient) => Promise<Record<string, any>[]>) => Promise<Record<string, any>[]> } | null,
  *   userStore?: { findOrgMemberIdByEmail?: (orgId: string, email: string) => Promise<string | null | undefined>, logAccessAudit?: (...args: unknown[]) => Promise<unknown> } | null,
  *   kbQueryLogStore?: { countsForUser?: (orgId: string, userId: string) => Promise<{ total: number }> } | null,
+ *   driveConnectionStore?: { countForUser?: (orgId: string, userId: string) => Promise<number> } | null,
  *   memoryStore?: { countActiveMemoriesForUser?: (userId: string) => Promise<number> } | null,
  *   projectChatStore?: { countMessagesByAuthor?: (userId: string, opts: { organizationId: string }) => Promise<number> } | null,
  *   datatableStore?: { listDatatablesForScope?: (scope: DatatableScope) => Promise<Record<string, any>[]>, getModel?: (scope: DatatableScope) => Promise<{ model?: { tables?: Record<string, any>[] } } | null | undefined>, getTableMeta?: (scope: DatatableScope, id: string) => Promise<Record<string, any> | null | undefined> } | null,
@@ -150,13 +156,6 @@ function _pushError(state, message) {
 function _budgetLeft(state, now = Date.now()) {
     if (state.budgetSpent) return 0;
     return state.deadlineAt == null ? Infinity : state.deadlineAt - now;
-}
-
-/**
- * @param {string} path
- */
-function _lazy(path) {
-    try { return require(path); } catch { return null; }
 }
 
 /**
@@ -507,30 +506,6 @@ async function _scanPriorDsrs(orgId, email, requestId, deps) {
 
 // ───────────────────────── Entry point ─────────────────────────
 
-const DEP_PATHS = Object.freeze({
-    db: '../../db',
-    userStore: '../../stores/userStore',
-    memoryStore: '../../stores/memoryStore',
-    kbQueryLogStore: '../../stores/kb/queryLog/index.mts',
-    projectChatStore: '../../stores/projectChatStore',
-    datatableStore: '../../stores/datatableStore',
-    datatableDbStore: '../../stores/datatableDbStore',
-});
-
-/**
- * Injected deps win; only the missing ones are required (tests never touch a real store).
- * @param {DiscoveryDeps | null | undefined} deps
- * @returns {DiscoveryDeps}
- */
-function _resolveDeps(deps) {
-    /** @type {Record<string, unknown>} */
-    const d = {};
-    for (const [k, p] of Object.entries(DEP_PATHS)) {
-        d[k] = deps && k in deps ? /** @type {Record<string, unknown>} */ (deps)[k] : _lazy(p);
-    }
-    return d;
-}
-
 /**
  * @param {string} orgId
  * @param {{id:number|string, subject_email:string}} request  the dsr_requests row
@@ -549,7 +524,7 @@ async function run(orgId, request, {
         if (hit) return hit;
     }
 
-    const d = _resolveDeps(deps);
+    const d = /** @type {DiscoveryDeps} */ (resolveDiscoveryDeps(deps));
     const email = String(request.subject_email).trim().toLowerCase();
     const needle = likeNeedle(email);
     // The budget runs on the wall clock, not on the injectable `now` (which
@@ -595,7 +570,7 @@ async function run(orgId, request, {
             href: null,
             items: participation.items.map(i => ({ ...i, label_key: `compliance.dsr_discovery_project_${i.kind}` })),
         },
-        await scanKbQueryLog(orgId, userId, d),
+        ...(await Promise.all([scanKbQueryLog(orgId, userId, d), scanDriveConnections(orgId, userId, d)])),
         ...datatableSources,
         kb,
         {

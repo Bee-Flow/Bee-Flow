@@ -11,7 +11,7 @@
 
 const { formulaShaped } = require('../cells');
 const { formatOf } = require('./index');
-const { documentFormatOf, isDocumentsMode } = require('./documents');
+const { documentFormatOf, isDocumentsMode, isAllMode, DOCUMENTS_PAGE_SIZE } = require('./documents');
 const { fallback } = require('../../../../../utils/bestEffort');
 
 /** @typedef {import('./index').FileRef} FileRef */
@@ -29,6 +29,8 @@ const oauthProvider = 'microsoft';
 const integrationAppIds = ['onedrive'];
 
 const PAGE_SIZE = 50;
+/** The largest page a caller may ask Graph for (its own ceiling on a children listing). */
+const MAX_PAGE_SIZE = 999;
 const ITEM_SELECT = 'id,name,size,eTag,cTag,lastModifiedDateTime,file,folder,webUrl,parentReference,remoteItem';
 const PROBE_SELECT = 'id,name,size,eTag,cTag,lastModifiedDateTime,file,folder,webUrl,parentReference,deleted,@microsoft.graph.downloadUrl';
 /** Graph refuses a simple PUT …/content above this; larger bodies go through an upload session. */
@@ -162,7 +164,9 @@ function pathOf(item) {
  * under `remoteItem`; the ref then points at the remote drive + id.
  * @param {DriveItem} item
  * In documents mode (`accept: 'documents'`, the knowledge-base folder source) a file is
- * kept when the text extractor can read it, and the ref carries its change `marker`.
+ * kept when the text extractor can read it, and the ref carries its change `marker`. In
+ * all mode (`accept: 'all'`, the live folder view) every file is kept, with its documents
+ * format or null, and the ref carries its marker too.
  * @param {{ ownDriveId?: string|null, parentId?: string|null, accept?: string|null }} [opts]
  * @returns {FileRef|null} null for anything that is neither a folder nor a spreadsheet (a document, in documents mode)
  */
@@ -173,9 +177,10 @@ function toFileRef(item, { ownDriveId = null, parentId = null, accept = null } =
     const driveId = (src.parentReference && src.parentReference.driveId) || (item.remoteItem ? null : ownDriveId);
     const isFolder = !!src.folder;
     const mimeType = (src.file && src.file.mimeType) || null;
-    const documents = isDocumentsMode(accept);
+    const all = isAllMode(accept);
+    const documents = isDocumentsMode(accept) || all;
     const format = isFolder ? null : (documents ? documentFormatOf({ name: src.name, mimeType }) : formatOf({ name: src.name, mimeType }));
-    if (!isFolder && !format) return null;
+    if (!isFolder && !format && !all) return null;
     return {
         provider,
         fileId: src.id,
@@ -193,6 +198,16 @@ function toFileRef(item, { ownDriveId = null, parentId = null, accept = null } =
         owned: !item.remoteItem && !!driveId && driveId === ownDriveId,
         ...(documents ? { marker: markerOf(src) } : {}),
     };
+}
+
+/**
+ * The page size a listing asks for: the caller's (capped), else the mode's default.
+ * @param {string|null|undefined} accept
+ * @param {number|null} pageSize
+ */
+function pageTop(accept, pageSize) {
+    if (pageSize && pageSize > 0) return Math.min(pageSize, MAX_PAGE_SIZE);
+    return isDocumentsMode(accept) || isAllMode(accept) ? DOCUMENTS_PAGE_SIZE : PAGE_SIZE;
 }
 
 /**
@@ -259,6 +274,6 @@ module.exports = {
     PAGE_SIZE, ITEM_SELECT, PROBE_SELECT, SIMPLE_UPLOAD_MAX, UPLOAD_CHUNK, DOWNLOAD_TIMEOUT_MS,
     DOWNLOAD_MAX_REDIRECTS, DRIVE_CONTENT_HOSTS, isDriveContentUrl,
     DATE_FORMAT_RE, TIME_FORMAT_RE,
-    colLetter, parseAddress, refusalRef, markerOf, markerEquals, pathOf, toFileRef, graphError,
+    colLetter, parseAddress, refusalRef, markerOf, markerEquals, pathOf, toFileRef, graphError, pageTop, MAX_PAGE_SIZE,
     workbookValue, needsTextFormat, workbookFormat,
 };

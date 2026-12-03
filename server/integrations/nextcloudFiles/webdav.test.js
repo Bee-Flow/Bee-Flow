@@ -92,3 +92,32 @@ test('parseOcFileId: the id is every leading digit, not the first eight', () => 
     assert.strictEqual(webdav.parseOcFileId(''), null);
     assert.strictEqual(webdav.parseOcFileId('ocn1ncv5ypwu'), null);
 });
+
+test('PROPFIND_BODY asks whether a folder is end-to-end encrypted and what kind of mount a node is on', () => {
+    assert.ok(webdav.PROPFIND_BODY.includes('<nc:is-encrypted/>'));
+    assert.ok(webdav.PROPFIND_BODY.includes('<nc:mount-type/>'));
+});
+
+test('parsePropfind: an encrypted folder and a group mount say so; an entry without them has neither key', () => {
+    const xml = `<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns" xmlns:nc="http://nextcloud.org/ns">
+  <d:response>
+    <d:href>/remote.php/dav/files/alice/Secret/</d:href>
+    <d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype><oc:fileid>7</oc:fileid><nc:is-encrypted>1</nc:is-encrypted></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/remote.php/dav/files/alice/Team/</d:href>
+    <d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype><oc:fileid>8</oc:fileid><nc:is-encrypted>0</nc:is-encrypted><nc:mount-type>group</nc:mount-type></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/remote.php/dav/files/alice/Plain/</d:href>
+    <d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype><oc:fileid>9</oc:fileid><nc:mount-type></nc:mount-type></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+  </d:response>
+</d:multistatus>`;
+    const [secret, team, plain] = webdav.parsePropfind(xml, BASE, 'alice');
+    assert.equal(secret.isEncrypted, true);
+    assert.equal(secret.mountType, undefined);
+    assert.equal(team.isEncrypted, undefined);
+    assert.equal(team.mountType, 'group');
+    assert.ok(!('isEncrypted' in plain) && !('mountType' in plain));
+});

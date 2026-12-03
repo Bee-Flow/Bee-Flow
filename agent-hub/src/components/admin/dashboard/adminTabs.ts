@@ -88,7 +88,7 @@ export const ADMIN_RAIL_ORDER: readonly string[] = [
     'organisation/info', 'organisation/license', 'people', 'organisation/projects', 'organisation/academy', 'monitoring', 'organisation/reports',
     'agents/chat', 'organisation/knowledge-bases', 'organisation/models', 'organisation/conversations', 'organisation/memory', 'organisation/meeting-notes', 'organisation/cowork',
     'organisation/auth', 'access', 'security/guardrails', 'organisation/encryption', 'organisation/mcp-access', 'compliance',
-    'organisation/integrations', 'organisation/mcp', 'organisation/nextcloud-sync', 'organisation/azure', 'organisation/github-sync', 'organisation/integration-cache',
+    'organisation/integrations', 'organisation/drive-folders', 'organisation/mcp', 'organisation/nextcloud-sync', 'organisation/azure', 'organisation/github-sync', 'organisation/integration-cache',
     // The whole-server block.
     'ai-config', 'agents/system', 'organisations', 'roles', 'security/sso', 'security/guardrail-library',
     'integrations', 'mcp-servers', 'nextcloud-instances', 'licenses', 'modules', 'appearance', 'languages',
