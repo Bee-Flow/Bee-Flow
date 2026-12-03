@@ -97,7 +97,7 @@ export function useOriginLabel(me: string | null, people: People) {
             return row.docType === 'file' ? t('chat_sources.added_by_you', 'Added by you') : t('documents_overview.origin.made_by_you', 'Made by you');
         }
         const name = people[row.userId]?.name;
-        return name ? t('documents_overview.origin.shared_by', 'Shared by {name}', { name }) : t('documents_overview.origin.shared', 'Shared with you');
+        return name ? t('documents_overview.origin.shared_by', 'Shared by {name}', { name }) : t('documents_overview.origin.shared_colleague', 'Shared by a colleague');
     };
 }
 

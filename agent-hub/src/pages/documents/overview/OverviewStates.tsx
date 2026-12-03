@@ -4,23 +4,38 @@
 import { Upload, LayoutTemplate } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import { FileKindMark } from '@/components/files/fileParts';
+import { ListHeads } from './OverviewList';
+import { COLUMNS, MENU_SLOT } from './rowParts';
 import { Button } from '@/ui/Button';
 import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
+const BAR = 'rounded bg-[var(--ui-bg-subtle)] motion-safe:animate-pulse';
+
+/** The list while it loads: its own headings and rows of the list's height and columns, so nothing moves when it is there. */
 export function SkeletonRows() {
     const { t } = useTranslation();
     return (
-        <ul className="m-0 flex list-none flex-col gap-1 p-0" role="status" aria-label={t('documents.library.loading', 'Loading documents…')} data-testid="overview-loading">
-            {[0, 1, 2, 3, 4, 5].map((i) => (
-                <li key={i} className="flex h-[60px] items-center gap-3 px-2">
-                    <span className="size-7 shrink-0 rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)]" />
-                    <span className="flex flex-1 flex-col gap-2">
-                        <span className="h-3 w-1/2 rounded bg-[var(--ui-bg-subtle)] motion-safe:animate-pulse" />
-                        <span className="h-2.5 w-1/3 rounded bg-[var(--ui-bg-subtle)] motion-safe:animate-pulse" />
-                    </span>
-                </li>
-            ))}
-        </ul>
+        <div className="@container min-w-0" data-testid="overview-skeleton">
+            <ListHeads boxes={false} />
+            <ul className="m-0 flex list-none flex-col gap-0.5 p-0" role="status" aria-label={t('documents.library.loading', 'Loading documents…')} data-testid="overview-loading">
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                    <li key={i} className="flex min-h-14 items-center gap-2.5 px-2 py-1.5">
+                        <span className="size-7 shrink-0 rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)]" />
+                        <span className="flex min-w-0 flex-1 flex-col gap-2">
+                            <span className={cx('h-3 w-2/3', BAR)} />
+                            <span className={cx('h-2.5 w-1/3', BAR)} />
+                        </span>
+                        <span className="size-8 shrink-0" />
+                        <span className={COLUMNS}>
+                            <span className={cx('h-2.5 w-16', BAR)} />
+                            <span className={cx('h-2.5 w-20', BAR)} />
+                            <span className={cx('h-2.5 w-16', BAR)} />
+                        </span>
+                        <span className={MENU_SLOT} />
+                    </li>
+                ))}
+            </ul>
+        </div>
     );
 }
 

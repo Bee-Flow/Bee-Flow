@@ -16,7 +16,8 @@ import { groupLabel } from './overviewWords';
 
 export interface ListSection { id: string; title: string | null; items: Array<Folded<OverviewItem>> }
 
-function Heads({ boxes }: { boxes: boolean }) {
+/** The column headings of a wide list (also over the skeleton while the list loads). */
+export function ListHeads({ boxes }: { boxes: boolean }) {
     const { t } = useTranslation();
     return (
         <div className={cx('hidden items-center gap-2.5 border-b border-[var(--ui-border)] px-2 pb-2 text-[var(--ui-text-muted)] @[720px]:flex', TEXT_XS)} aria-hidden="true" data-testid="overview-columns">
@@ -59,7 +60,7 @@ export default function OverviewList({ sections, ctx, busy = false }: { sections
     const titled = sections.length > 1 || sections.some((s) => s.id === 'name' || s.id === 'text');
     return (
         <div ref={rootRef} className="@container min-w-0" data-testid="overview-list">
-            {!ctx.compact && <Heads boxes={!!ctx.selection && !ctx.rights.archived} />}
+            {!ctx.compact && <ListHeads boxes={!!ctx.selection && !ctx.rights.archived} />}
             <ul className={cx('m-0 list-none p-0 transition-opacity', busy && 'opacity-60')} aria-busy={busy || undefined} aria-label={t('documents_overview.list_label', 'Documents')}>
                 {sections.map((section) => (
                     <Section key={section.id} title={titled ? section.title : null}>

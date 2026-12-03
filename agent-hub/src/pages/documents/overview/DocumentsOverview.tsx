@@ -59,6 +59,12 @@ function searchHeading(count: number, f: OverviewFilters, where: Where, folders:
     return t('documents_overview.search.heading', '{count} results for ‘{query}’ in {place}, {period}', { count, query: f.search, place: place.toLowerCase(), period: periodLabel(f.period, t).toLowerCase() });
 }
 
+/** The search's heading over what it found; nothing found says so once, in the empty state (null). */
+function resultsHeading(sections: ListSection[], f: OverviewFilters, where: Where, folders: Folder[], t: Translate): string | null {
+    const found = sections.reduce((n, x) => n + x.items.length, 0);
+    return found > 0 ? searchHeading(found, f, where, folders, t) : null;
+}
+
 /** The sections on screen: by search group while searching, else by time (or one list, sorted by name). */
 function useSections(items: OverviewItem[], textItems: OverviewItem[], f: OverviewFilters, t: Translate): ListSection[] {
     return useMemo(() => {
@@ -257,7 +263,7 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
     const list = <Body props={props} sections={sections} library={library} nothing={<Nothing props={props} searchCut={library.searchCut} />} chat={chat} files={files} viewer={viewer} textCopies={textCopies} wide={wide} />;
     const live = locations.view;
     const { bare, column } = layoutOf(!!viewer.viewed && wide, !!live);
-    const heading = f.search && library.status === 'ok' && !bare ? searchHeading(sections.reduce((n, x) => n + x.items.length, 0), f, where, folders, t) : null;
+    const heading = f.search && library.status === 'ok' && !bare ? resultsHeading(sections, f, where, folders, t) : null;
     // A first visit is the welcome alone: no filters over a list that has nothing in it yet.
     if (welcome(props, library, chat)) {
         return <div data-testid="documents-overview"><FirstVisit onUpload={props.onUpload} onTemplate={props.onTemplate} /></div>;

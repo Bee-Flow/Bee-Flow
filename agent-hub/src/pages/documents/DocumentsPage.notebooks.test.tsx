@@ -1,7 +1,8 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { withQueryClient } from '../../test/queryWrapper';
+import { setCurrentUser } from '@/utils/scopedStorage';
 import { chipLabels, listMock, rowAction, rowActions, showArchive } from './library/libraryTestKit';
 
 /**
@@ -69,6 +70,20 @@ describe('DocumentsPage: notebooks in the library', () => {
         const u = userEvent.setup();
         expect(await rowActions(u, 'Market research')).not.toContain('Make a copy');
         expect(await rowActions(u, 'Offer')).toContain('Make a copy');
+    });
+
+    it('while the list loads, the skeleton has the list\'s headings and the Notebooks chip a reader had before, so nothing moves', async () => {
+        setCurrentUser('me');
+        onTestFinished(() => { localStorage.clear(); setCurrentUser(null); });
+        const first = renderPage();
+        await screen.findByTestId('library-row-nb1');
+        expect(chipLabels()).toContain('Notebooks');
+        first.unmount();
+        api.listDocumentsPage.mockImplementation(() => new Promise(() => undefined));
+        renderPage();
+        const loading = await screen.findByTestId('overview-loading');
+        expect(loading.closest('[data-testid="overview-skeleton"]')?.querySelector('[data-testid="overview-columns"]')).not.toBeNull();
+        expect(chipLabels()).toContain('Notebooks');
     });
 
     it('opens a notebook in place, and back returns to the library', async () => {

@@ -1,7 +1,9 @@
 // The library rows the overview shows: one list that grows page by page ("Load more"), narrowed on the server by
 // place, folder, archive, family and the name search; the count per type chip; and the documents whose text
 // matches the search (the one search behind Ctrl+K, which reads the text of the most recent documents).
+import { useEffect } from 'react';
 import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
+import scopedStorage from '@/utils/scopedStorage';
 import { useSearchQuery, type SearchHit } from '@/api/queries/shellSearch';
 import { listDocumentsPage } from '../documentsApi';
 import { docKeys, type LibraryRow, type People } from '../documentQueries';
@@ -40,6 +42,16 @@ function requestOf(scope: OverviewScope, family: Family | null, search: string, 
 
 const overviewKey = (request: object) => [...docKeys.all, 'overview', request] as const;
 
+/** Whether the reader had notebooks the last time the list answered: the Notebooks chip is there before it answers again. */
+const NOTEBOOKS_KEY = 'documents.overview.notebooks';
+
+function useNotebooksFlag(answered: boolean | undefined): boolean {
+    useEffect(() => {
+        if (answered !== undefined) scopedStorage.setItem(NOTEBOOKS_KEY, answered ? '1' : '0');
+    }, [answered]);
+    return answered ?? scopedStorage.getItem(NOTEBOOKS_KEY) === '1';
+}
+
 export function useOverviewLibrary(scope: OverviewScope, family: Family | null, search: string, sort: OverviewSort) {
     const request = requestOf(scope, family, search, sort);
     const query = useInfiniteQuery({
@@ -59,13 +71,14 @@ export function useOverviewLibrary(scope: OverviewScope, family: Family | null, 
     });
     const pages = query.data?.pages ?? [];
     const people = Object.assign({}, ...pages.map((p) => p.people)) as People;
+    const notebooks = useNotebooksFlag(pages[0] ? pages[0].notebooks === true : undefined);
     return {
         rows: pages.flatMap((p) => p.documents),
         /** Every category in use (the server lists them all, not only those on the rows loaded). */
         categories: pages[0]?.categories ?? [],
         total: pages[0]?.total ?? 0,
         people,
-        notebooks: pages[0]?.notebooks === true,
+        notebooks,
         spreadsheets: pages[0]?.spreadsheets === true,
         /** A name search could not open every sealed file name: "nothing found" is not the whole answer. */
         searchCut: pages[0]?.searchCut === true,

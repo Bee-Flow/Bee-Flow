@@ -25,6 +25,11 @@ describe('where a library row came from', () => {
         expect(result.current(row({ file: { format: 'docx', family: 'word', version: 2, size: 1, origin: { kind: 'conversation', conversationTitle: 'Groet-regel' } } }))).toBe('From chat ‘Groet-regel’');
     });
 
+    it('a row shared by somebody whose name is not known says a colleague shared it, not "shared with you" beside "Shared with me"', () => {
+        const { result } = renderHook(() => useOriginLabel('me', {}));
+        expect(result.current(row({ userId: 'anna', docType: 'page' }))).toBe('Shared by a colleague');
+    });
+
     it('a file the person added says so', () => {
         const { result } = renderHook(() => useOriginLabel('me', {}));
         expect(result.current(row({ file: { format: 'docx', family: 'word', version: 1, size: 1, origin: { kind: 'upload' } } }))).toBe('Added by you');

@@ -526,5 +526,6 @@ describe('real files in Documents', () => {
         await screen.findByTestId('library-row-a');
         await userEvent.type(screen.getByRole('searchbox', { name: 'Search names and text' }), 'jaarverslag');
         expect(await screen.findByText('Nothing found for ‘jaarverslag’ in your most recent files. Older protected files were not searched by name.')).toBeInTheDocument();
+        expect(screen.queryByTestId('overview-search-heading')).not.toBeInTheDocument();
     });
 });
