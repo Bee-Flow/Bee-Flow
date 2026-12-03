@@ -12,11 +12,11 @@ import type { OpenPdf } from '@/components/shared/pdf/usePdfDocument';
 import { useStoredSwitch } from '@/hooks/useStoredSwitch';
 import { panelModeOf, type PanelMode } from './fileVersions';
 import type { SelectedItem } from './fileSelection';
-import { focusComposer } from './sideFileEvents';
 import SideFileView, { Failed, NoPreview, Preparing, type PreviewView } from './SideFileView';
 import SheetPanel from './grid/SheetPanel';
 import useFileDraft, { type FileDraft, type FileDraftApi } from './useFileDraft';
 import usePanelFocus from './usePanelFocus';
+import useAskInChat from './useAskInChat';
 
 const NOTHING: readonly never[] = [];
 const ignore = () => undefined;
@@ -83,10 +83,7 @@ export default function LocalFilePanel({ state, blob, fullScreen = false, openPd
     const select = (items: SelectedItem[]) => state.setSelection(items.length
         ? { name, version: DRAFT_VERSION, items, ...(pageCount ? { pageCount } : {}) }
         : null);
-    const ask = (typed?: string) => {
-        if (fullScreen) state.dismiss();
-        focusComposer(typed ?? '');
-    };
+    const ask = useAskInChat(state, fullScreen);
     const selecting: Selecting = { selected, select, ask: () => ask(), floatingAsk: !fullScreen };
     const grid = mode === 'grid' && draft.key ? <DraftGrid fileKey={draft.key} retry={retry} selecting={selecting} /> : undefined;
     return (

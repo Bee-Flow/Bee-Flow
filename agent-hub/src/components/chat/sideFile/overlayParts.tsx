@@ -31,6 +31,9 @@ export function Outline({ box, kind, refName }: { box: Box; kind: OutlineKind; r
 /** "Ask about this": its own solid colours, readable on any page behind it. */
 export const ASK_BUTTON_CLASS = 'pointer-events-auto absolute z-10 inline-flex w-max select-none items-center gap-1 whitespace-nowrap rounded-full border border-[#111827]/25 bg-[#ffffff] px-2.5 py-1 text-xs font-medium text-[#111827] shadow-[0_2px_8px_rgba(0,0,0,0.35)] hover:bg-[#f3f4f6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8]';
 
+/** Marks "Ask about this" on a page, so the layer under it outlines nothing while the pointer is on it. */
+export const ASK_BUTTON_ATTR = 'data-ask-button';
+
 /** The button's size in CSS px, for placing it outside what is selected. */
 const ASK_PX = { w: 150, h: 28 };
 
@@ -58,6 +61,7 @@ export function AskButton({ selected, page, onAsk }: AskButtonProps) {
             className={ASK_BUTTON_CLASS}
             style={position}
             data-testid="ask-for-change"
+            data-ask-button=""
             data-place={at.where}
         >
             <Sparkles className="h-3 w-3" aria-hidden="true" />

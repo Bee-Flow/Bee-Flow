@@ -4,7 +4,8 @@
 // The chat keeps at least MIN_CHAT, the panel at least MIN_PANEL; by default the chat gets DEFAULT_CHAT.
 // A panel that may lie over the chat (`layer`, the file panel) keeps the chat at MIN_CHAT_BESIDE instead; when the row
 // has no room for both, the panel covers the chat above its composer (the chat's own box stays below it, so asking
-// about what is selected still works) and says so to what it holds (PanelLayoutContext).
+// about what is selected still works) and says so to what it holds (PanelLayoutContext). On the chat home the box is
+// in the middle of the chat, under the layer: the context says the layer covers it, so asking goes back to the chat.
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { PanelLayoutContext } from '../components/chat/sideFile/panelLayout';
 import useTranslation from '../hooks/useTranslation';
@@ -64,6 +65,7 @@ interface ResizableSidePanelProps {
 }
 
 const LAYERED = { layer: true };
+const COVERING = { layer: true, coversComposer: true };
 const BESIDE = { layer: false };
 const LAYER_CLASS = 'absolute inset-x-0 top-0 z-30 flex min-w-0 flex-col border-b border-[var(--border-subtle)] bg-[var(--bg-primary)] shadow-[var(--ui-shadow-float)]';
 
@@ -72,6 +74,7 @@ export default function ResizableSidePanel({ className, children, storageKey, la
     const boxRef = useRef<HTMLDivElement>(null);
     const wish = useRef<number | null>(stored(storageKey));
     const [layer, setLayer] = useState(false);
+    const [covers, setCovers] = useState(false);
     const minChat = mayLayer ? MIN_CHAT_BESIDE : MIN_CHAT;
 
     // The width (and a layer's foot) is written on the element itself: a drag redraws nothing else.
@@ -82,6 +85,8 @@ export default function ResizableSidePanel({ className, children, storageKey, la
         box.style.width = at.layer ? '' : `${at.width}px`;
         box.style.bottom = at.layer ? `${composer?.offsetHeight ?? 0}px` : '';
         if (at.layer !== layer) setLayer(at.layer);
+        const covering = at.layer && !composer;
+        if (covering !== covers) setCovers(covering);
     };
     const room = () => boxRef.current?.parentElement?.getBoundingClientRect().width ?? 0;
     const fit = () => apply(fitPanel(wish.current, room(), mayLayer));
@@ -136,7 +141,7 @@ export default function ResizableSidePanel({ className, children, storageKey, la
                 onDoubleClick={() => setWish(null)}
                 className="absolute inset-y-0 -left-1.5 z-20 w-3 cursor-col-resize outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent hover:after:bg-[var(--ui-focus)] focus-visible:after:bg-[var(--ui-focus)]"
             />}
-            <PanelLayoutContext.Provider value={layer ? LAYERED : BESIDE}>{children}</PanelLayoutContext.Provider>
+            <PanelLayoutContext.Provider value={layer ? (covers ? COVERING : LAYERED) : BESIDE}>{children}</PanelLayoutContext.Provider>
         </div>
     );
 }
