@@ -1,6 +1,8 @@
 // The files of the person's chats as overview items: one per file row the chat itself lists (an upload with every
 // version made of it, or a file the chat made), and one per picture. A file of none of the families (a text file,
-// a zip) is left out. A row knows its conversation, so "Ask Bee" can go back to it.
+// a zip) is left out, and so is a library file the chat works on ("Ask Bee" on a file in Documents): its newest
+// version is the library file's own, which the overview lists as that file. A row knows its conversation, so "Ask Bee"
+// can go back to it.
 import { chatFileList, type ChatFileRow, type ChatImageItem } from '@/components/chat/sources/chatFileList';
 import { storageKeyOfUrl } from '@/components/chat/sideFile/fileVersions';
 import { familyOfFileName, type Family } from './families';
@@ -17,10 +19,16 @@ const isoOf = (at: string | number | undefined, fallback: string): string => {
     return Number.isNaN(d.getTime()) ? fallback : d.toISOString();
 };
 
+/** A stored version of a library file (`users/<owner>/library/<document>/<version file>`). */
+const isLibraryKey = (storageKey: string | undefined): boolean => {
+    const parts = (storageKey ?? '').split('/');
+    return parts.length === 5 && parts[0] === 'users' && parts[2] === 'library';
+};
+
 function fileItems(conversation: ChatFilesConversation, rows: ChatFileRow[]): ChatItem[] {
     return rows.flatMap((file): ChatItem[] => {
         const family = familyOfFileName(file.name);
-        if (!family) return [];
+        if (!family || isLibraryKey(file.versions[0]?.key)) return [];
         return [{ source: 'chat', id: `chat:${conversation.id}:${file.id}`, name: file.name, family, updatedAt: isoOf(file.versions[0]?.at, conversation.updatedAt), file, conversation }];
     });
 }
