@@ -219,6 +219,15 @@ const EXPORT_KINDS = Object.freeze([
         heldCountSql: viaUsers('studio_documents', 'sd'), heldScope: 'org', gapKey: 'compliance.pf_gap_studio_documents',
     },
     {
+        // Files in Documents (stores/document/libraryFiles.mts): each version is downloaded as the very file it is
+        // (a Word or Excel file, a PDF, a picture), opened from its encryption for whoever may read it.
+        kind: 'library_files', labelKey: 'compliance.pf_kind_library_files',
+        route: { method: 'GET', path: '/api/studio-documents/:id/file/download' }, formats: ['docx', 'xlsx', 'pdf'], scope: 'per-item',
+        mount: { prefix: '/api/studio-documents', module: 'routes/studioDocuments' },
+        heldCountSql: `SELECT COUNT(*)::int AS c FROM studio_documents sd JOIN users u ON u.id = sd.user_id WHERE u."organizationId" = $1 AND sd.doc_type = 'file'`,
+        heldScope: 'org', gapKey: null,
+    },
+    {
         // AI / user suggestions on documents (stores/documentSuggestionStore.js).
         // Sealed with the document's key; they are proposals on text that the
         // document export already carries, so no export of their own.

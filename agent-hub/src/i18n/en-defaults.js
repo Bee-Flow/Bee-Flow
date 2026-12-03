@@ -8795,6 +8795,7 @@ const EN_DEFAULTS = {
     "compliance.pf_kind_team_chats": "Team chats",
     "compliance.pf_kind_project_files": "Project files",
     "compliance.pf_kind_studio_documents": "Documents",
+    "compliance.pf_kind_library_files": "Files in Documents",
     "compliance.pf_kind_project_workspaces": "Project workspaces",
     "compliance.pf_gap_team_chats": "No export route yet — team chats cannot be taken along.",
     "compliance.pf_gap_project_files": "No bulk export yet — files uploaded into projects cannot be taken along together.",
