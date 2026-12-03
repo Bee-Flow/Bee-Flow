@@ -33,7 +33,7 @@ function recentOf(files: ChatFileList): Recent[] {
 }
 
 /** "Files (4)", or "Files and sources (5)" when something besides files is in it. */
-export function filesButtonLabel(files: ChatFileList, others: readonly ChatSourceItem[], t: TranslateFn): string {
+function filesButtonLabel(files: ChatFileList, others: readonly ChatSourceItem[], t: TranslateFn): string {
     const count = fileCount(files) + others.length;
     return others.length > 0
         ? t('chat_sources.button_files_sources', 'Files and sources ({count})', { count })

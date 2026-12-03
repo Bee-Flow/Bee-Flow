@@ -5,7 +5,7 @@ import { storageFileUrl } from '../sideFile/fileVersions';
 
 const KIND: Record<string, string> = { docx: 'word', pptx: 'presentation', xlsx: 'spreadsheet', pdf: 'pdf' };
 const ext = (name: string) => name.slice(name.lastIndexOf('.') + 1);
-export const keyOf = (name: string, version: number) => `users/u1/office/v${version}-${name}`;
+const keyOf = (name: string, version: number) => `users/u1/office/v${version}-${name}`;
 
 /** The card of a stored version of a file. */
 export function versionCard(name: string, version: number, extra: Record<string, unknown> = {}, officeOf: Record<string, unknown> = {}) {

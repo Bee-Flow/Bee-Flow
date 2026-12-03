@@ -11,7 +11,7 @@ import { LineLinks, rowVersionOf, timelineOf } from './fileTimeline';
 import type { ChatFileRow } from './chatFileList';
 
 /** Open a version of a chat file beside the chat (the newest follows new ones); its download when nothing takes it. */
-export function openTimelineVersion(row: ChatFileRow, line: TimelineVersion): void {
+function openTimelineVersion(row: ChatFileRow, line: TimelineVersion): void {
     const v = rowVersionOf(row, line);
     const shown = line.newest || !v ? openFileBeside({ name: row.name }) : openFileBeside({ name: v.name, version: v.version });
     if (!shown && line.download) window.open(line.download.href, '_blank', 'noopener');

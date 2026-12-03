@@ -1,7 +1,7 @@
 import { useEffect, type RefObject } from 'react';
 
 /** Marks a control the arrow keys move between (file rows, version lines, pictures). */
-export const ROW_TARGET = 'data-file-open';
+const ROW_TARGET = 'data-file-open';
 export const rowTarget = { [ROW_TARGET]: '' } as const;
 
 const KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End']);
@@ -10,7 +10,7 @@ const KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End']);
  * The arrow keys move between the marked controls inside `root`, Home and End to the ends; from a search field
  * ArrowDown goes to the first one. Tab still reaches every control on the way.
  */
-export function moveBetweenRows(e: KeyboardEvent, root: HTMLElement): void {
+function moveBetweenRows(e: KeyboardEvent, root: HTMLElement): void {
     if (!KEYS.has(e.key)) return;
     const target = e.target as HTMLElement;
     const all = [...root.querySelectorAll<HTMLElement>(`[${ROW_TARGET}]`)];
