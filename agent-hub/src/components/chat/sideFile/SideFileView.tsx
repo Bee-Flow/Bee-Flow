@@ -11,6 +11,7 @@ import type { HitMap, SelectedItem } from './fileSelection';
 import { isRestorable, type PanelMode, type VersionStep } from './fileVersions';
 import { PANEL_SHORTCUT_LABEL } from './panelShortcut';
 import useFocusKept from './useFocusKept';
+import { usePanelLayout } from './panelLayout';
 
 export type PreviewView =
     | { status: 'loading' }
@@ -133,15 +134,20 @@ function OlderBanner({ version, steps, onRestore, restoring, failed }: { version
     );
 }
 
-/** The one-time hint under the pages; on a presentation it also says that Shift-click adds. */
-function Hint({ mode }: { mode: PanelMode }) {
+/** A touch screen (no mouse to Shift-click with). */
+const touchScreen = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true;
+
+/**
+ * The one-time hint under the pages; on a presentation in a wide panel with a mouse it also says that Shift-click
+ * adds. It wraps rather than being cut.
+ */
+function Hint({ mode, short }: { mode: PanelMode; short: boolean }) {
     const { t } = useTranslation();
-    const text = mode === 'objects'
+    const text = mode === 'objects' && !short && !touchScreen()
         ? t('chat_file_panel.hint_ask_more', 'Click something in the file to ask about it or have it changed. Shift-click adds more.')
         : t('chat_file_panel.hint_ask', 'Click something in the file to ask about it or have it changed.');
-    // One line, so the pages keep the room; cut with "…" in a narrow panel, the whole sentence on hover.
     return (
-        <div className="shrink-0 truncate border-t border-[var(--border-subtle)] px-4 py-1.5 text-center text-xs text-[var(--text-secondary)]" title={text} data-testid="file-panel-hint">
+        <div className="shrink-0 text-balance border-t border-[var(--border-subtle)] px-4 py-1.5 text-center text-xs text-[var(--text-secondary)]" data-testid="file-panel-hint">
             {text}
         </div>
     );
@@ -210,7 +216,10 @@ export default function SideFileView(p: SideFileViewProps) {
     useFocusKept(keysRef, headingRef);
     useFocusAfterRestore(keysRef, p.restored);
     const ids = useId();
-    const select = (items: SelectedItem[]) => { if (items.length && !p.hintSeen) p.onHintSeen(); p.onSelect(items); };
+    // The hint has done its work once something was selected, in the pages or in a workbook's grid.
+    const hintDone = useEffectEvent(() => { if (!p.hintSeen) p.onHintSeen(); });
+    useEffect(() => { if (selected.length) hintDone(); }, [selected.length]);
+    const { layer } = usePanelLayout();
     const showHint = selectable && !p.hintSeen && preview.status === 'ready' && !selected.length;
     const frame = fullScreen ? 'fixed inset-0 z-50' : 'h-full';
     return (
@@ -224,7 +233,7 @@ export default function SideFileView(p: SideFileViewProps) {
                 banner={!p.isLatest && p.shown !== null
                     ? <OlderBanner version={p.shown} steps={p.steps} onRestore={p.onRestore} restoring={p.restoring} failed={p.restoreFailed} />
                     : null} />
-            {p.grid ?? <PanelPages {...p} onSelect={select} />}
+            {p.grid ?? <PanelPages {...p} />}
             {fullScreen && selected.length > 0 && (
                 <div className="shrink-0 border-t border-[var(--border-subtle)] p-3">
                     <button type="button" onClick={() => p.onAsk()} className="w-full rounded-lg bg-[var(--text-primary)] py-2.5 text-sm font-medium text-[var(--bg-primary)]" data-testid="ask-for-change">
@@ -233,7 +242,7 @@ export default function SideFileView(p: SideFileViewProps) {
                 </div>
             )}
             {showHint && (
-                <Hint mode={p.mode ?? 'objects'} />
+                <Hint mode={p.mode ?? 'objects'} short={fullScreen || layer} />
             )}
         </section>
     );
