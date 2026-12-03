@@ -24,7 +24,7 @@ import OverviewList, { sectionsOf, type ListSection } from './OverviewList';
 import type { RowContext } from './OverviewRow';
 import { FirstVisit, LoadFailed, NoResults, NothingHere, SkeletonRows } from './OverviewStates';
 import { OverviewToolbar, TypeChips } from './OverviewToolbar';
-import { periodLabel, placeLabel, useOriginLabel, useWhereLabel } from './overviewWords';
+import { periodLabel, placeLabel, useNotedOrigin, useWhereLabel } from './overviewWords';
 import PlacesNav, { placeMenuItems, type PlacesProps, type Where } from './PlacesNav';
 import { inPeriod, newestFirst, periodStart } from './rowGroups';
 import { useFamilyCounts, useOverviewLibrary, useTextMatches } from './useOverviewData';
@@ -146,11 +146,11 @@ function textCopiesOf(rows: readonly LibraryRow[]): Map<string, LibraryRow> {
 
 const isTextCopy = (row: LibraryRow, copies: ReadonlyMap<string, LibraryRow>): boolean => !!row.copyOf?.startsWith('file:') && copies.get(row.copyOf.slice(5))?.id === row.id;
 
-/** Where a library file lives and came from, for the panel's line ("Private · Added by you"). */
+/** Where a library file came from (when that is not the reader) and lives, for the panel's line ("From chat ‘…’ · Private"). */
 export function useLibraryLine(me: string | null, people: People) {
     const where = useWhereLabel(me);
-    const origin = useOriginLabel(me, people);
-    return (item: LibraryItem) => `${origin(item.row)} · ${where(item.row)}`;
+    const origin = useNotedOrigin(me, people);
+    return (item: LibraryItem) => [origin(item.row), where(item.row)].filter(Boolean).join(' · ');
 }
 
 /** The library's counts per type chip, with the chat files added. */

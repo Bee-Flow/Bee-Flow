@@ -101,6 +101,18 @@ export function useOriginLabel(me: string | null, people: People) {
     };
 }
 
+/**
+ * Where a row came from, only when that says something: from a chat, or shared by somebody. "Added by you" and "Made
+ * by you" would stand on nearly every row, so the quiet line leaves them out (null).
+ */
+export function useNotedOrigin(me: string | null, people: People) {
+    const origin = useOriginLabel(me, people);
+    return (row: Pick<LibraryRow, 'userId' | 'docType' | 'file'>): string | null => {
+        const mine = !me || row.userId === me;
+        return mine && row.file?.origin?.kind !== 'conversation' ? null : origin(row);
+    };
+}
+
 /** The Bee Flow copy inside a file's row, by its kind: "Also as a Bee Flow text", "… sheet", "… presentation". */
 export function alsoAsLabel(docType: string, t: TranslateFn): string {
     if (docType === 'spreadsheet') return t('documents_overview.row.also_sheet', 'Also as a Bee Flow sheet');

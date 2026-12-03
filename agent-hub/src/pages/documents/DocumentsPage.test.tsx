@@ -129,7 +129,7 @@ describe('DocumentsPage: workspace and Studio management', () => {
 });
 
 describe('DocumentsPage: states', () => {
-    it('shows skeleton rows while the first page loads, then the rows with their type and where they came from', async () => {
+    it('shows skeleton rows while the first page loads, then the rows: what a Bee Flow kind is, and who shared it, never "made by you"', async () => {
         const first = deferred<Answer>();
         lists(() => first.promise);
         renderPage();
@@ -137,7 +137,7 @@ describe('DocumentsPage: states', () => {
         await act(async () => { first.resolve({ documents: [row('a'), row('b', { userId: 'anna', docType: 'page' })], total: 2, people: { anna: { name: 'Anna' } } }); });
         expect(await screen.findByTestId('library-row-a')).toHaveTextContent('Designed document');
         expect(screen.getByTestId('library-row-a')).toHaveTextContent('Letter');
-        expect(screen.getByTestId('library-row-a')).toHaveTextContent('Made by you');
+        expect(screen.getByTestId('library-row-a')).not.toHaveTextContent('Made by you');
         expect(screen.getByTestId('library-row-b')).toHaveTextContent('Bee Flow text');
         expect(screen.getByTestId('library-row-b')).toHaveTextContent('Shared by Anna');
         expect(screen.getByTestId('library-row-b')).toHaveTextContent('Shared with me');

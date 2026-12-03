@@ -10,11 +10,11 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ChevronDown, Download } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
-import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
+import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { FileKindMark, MiddleName, NameMatch, type FileKind } from './fileParts';
 import { rowTarget } from './rowKeys';
 import VersionTimeline, { type TimelineVersion } from './VersionTimeline';
-import { VERSION_BADGE, VERSION_BADGE_LOOK } from './VersionPopover';
+import { VERSION_BADGE } from './VersionPopover';
 
 /** A second thing the row folds open besides its versions (the copies under the same name). */
 interface RowFold {
@@ -74,14 +74,15 @@ const STRETCH = cx(
     TEXT_SM,
 );
 
-// A calm row's badge keeps the line's height on a touch screen too; its touch area reaches over the line around it.
-const CALM_BADGE = cx(VERSION_BADGE_LOOK,
+// On a calm row the folds are quiet words in the line under the name ("2 versions ⌄"), not pills: the line keeps its
+// height on a touch screen too, and the touch area reaches over the line around it.
+const CALM_BADGE = cx('relative inline-flex shrink-0 items-center gap-0.5 rounded-sm text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]', TEXT_XS, FOCUS_RING,
     "pointer-coarse:after:absolute pointer-coarse:after:-inset-y-3 pointer-coarse:after:inset-x-0 pointer-coarse:after:content-['']");
 
 function Badge({ open, onToggle, label, children, testId, calm }: { open: boolean; onToggle: () => void; label: string; children: ReactNode; testId: string; calm?: boolean }) {
     return (
         <button type="button" aria-expanded={open} onClick={onToggle} data-testid={testId} aria-label={label}
-            className={cx('relative z-10 bg-[var(--ui-bg-surface)]', calm ? CALM_BADGE : VERSION_BADGE)}>
+            className={cx('relative z-10', calm ? CALM_BADGE : cx('bg-[var(--ui-bg-surface)]', VERSION_BADGE))}>
             {children}
             <ChevronDown aria-hidden="true" className={cx('size-3.5 transition-transform motion-reduce:transition-none', open && 'rotate-180')} />
         </button>
@@ -119,7 +120,7 @@ function NameBlock({ p, many, badge, foldBadge, setExpanded }: { p: FileVersionR
                 {p.calm ? <OneLineName name={p.name} query={p.query ?? ''} /> : <NameMatch name={p.name} query={p.query ?? ''} />}
             </button>
             {p.calm ? (
-                <div className="flex min-w-0 items-center gap-2">
+                <div className="flex min-w-0 items-center gap-3">
                     {badge}
                     {foldBadge}
                     <div className="min-w-0 flex-[1_1_auto]">{p.origin}</div>

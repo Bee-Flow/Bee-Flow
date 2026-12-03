@@ -1,7 +1,7 @@
 import { renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { TranslateFn } from '@/hooks/useTranslation';
-import { familyLabel, fileKindLabel, useOriginLabel } from './overviewWords';
+import { familyLabel, fileKindLabel, useNotedOrigin, useOriginLabel } from './overviewWords';
 
 const t = ((_key: string, fallback?: string) => fallback ?? _key) as TranslateFn;
 
@@ -38,5 +38,22 @@ describe('where a library row came from', () => {
     it('a file started empty from New was made by the person, not added', () => {
         const { result } = renderHook(() => useOriginLabel('me', {}));
         expect(result.current(row({ file: { format: 'docx', family: 'word', version: 1, size: 1, origin: { kind: 'blank' } } }))).toBe('Made by you');
+    });
+});
+
+
+describe('the origin a row\'s quiet line names', () => {
+    const row = (over: Record<string, unknown> = {}) => ({ userId: 'me', docType: 'file', ...over }) as Parameters<ReturnType<typeof useNotedOrigin>>[0];
+
+    it('says nothing for what the reader added or made: that would stand on nearly every row', () => {
+        const { result } = renderHook(() => useNotedOrigin('me', {}));
+        expect(result.current(row({ file: { format: 'docx', family: 'word', version: 1, size: 1, origin: { kind: 'upload' } } }))).toBeNull();
+        expect(result.current(row({ docType: 'page' }))).toBeNull();
+    });
+
+    it('names the chat a file came from, and who shared a row', () => {
+        const { result } = renderHook(() => useNotedOrigin('me', { anna: { name: 'Anna' } }));
+        expect(result.current(row({ file: { format: 'docx', family: 'word', version: 2, size: 1, origin: { kind: 'conversation', conversationTitle: 'Groet-regel' } } }))).toBe('From chat ‘Groet-regel’');
+        expect(result.current(row({ userId: 'anna', docType: 'page' }))).toBe('Shared by Anna');
     });
 });

@@ -76,7 +76,7 @@ function LibraryLine({ item, same, ctx }: { item: LibraryItem; same: OverviewIte
     const menus = { menu: useRowMenu(), fileMenu: useFileMenu() };
     const open = () => openLibraryItem(item, ctx);
     const count = item.row.docType === 'file' ? item.row.file?.version ?? 1 : 1;
-    return <Line item={item} same={same} ctx={ctx} testId={ctx.testIdOf?.(item) ?? `library-row-${item.id}`} words={[words.kind, versions(count), words.when]}
+    return <Line item={item} same={same} ctx={ctx} testId={ctx.testIdOf?.(item) ?? `library-row-${item.id}`} words={[words.own, versions(count), words.when]}
         open={open} menu={menuItemsOf(item, ctx, { ...menus, open: () => ctx.onOpen(item), edit: t('documents_overview.open_in_editor', 'Open in editor'), editInChat: t('documents_overview.edit', 'Edit') })} />;
 }
 
@@ -86,7 +86,7 @@ function ChatLine({ item, same, ctx, acts }: { item: ChatItem | PictureItem; sam
     const versions = useVersionsWord();
     const menu = useChatRowMenu(item, acts);
     const testId = item.source === 'chat' ? `chat-row-${item.file.id}` : `picture-row-${item.id}`;
-    return <Line item={item} same={same} ctx={ctx} testId={testId} words={[words.kind, item.source === 'chat' && versions(item.file.versions.length), words.when]}
+    return <Line item={item} same={same} ctx={ctx} testId={testId} words={[item.source === 'chat' && versions(item.file.versions.length), words.when]}
         open={() => acts.onOpenFile(item, null)} menu={menu} />;
 }
 

@@ -1,7 +1,8 @@
 // One row of the Documents overview, on the shared file row (components/files/FileVersionRow): the type glyph in
-// its colour, the name, under it where it came from, then the columns Type, Where and Changed on a wide list (on a
-// narrow one they become the line under the name: "Word · today 10:42") and the row's menu. Rows with the same name
-// fold under the newest one ("+2 with the same name"); a document found by its text shows the matching snippet.
+// its colour, the name, one quiet line under it when there is something to say (what a Bee Flow kind is, how many
+// versions, where it came from when that is not the reader: a chat, a colleague), then the columns Where and Changed
+// on a wide list (on a narrow one the line says when) and the row's menu. Rows with the same name fold under the
+// newest one ("+2 with the same name"); a document found by its text shows the matching snippet.
 import { useState, type ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import FileVersionRow, { type FileVersionRowProps } from '@/components/files/FileVersionRow';
@@ -15,7 +16,7 @@ import type { LibraryRow, People } from '../documentQueries';
 import type { DocumentActs, DocumentRights } from '../library/documentMenu';
 import { kindOfFamily } from './families';
 import type { LibraryItem, OverviewItem, TextItem } from './overviewItems';
-import { alsoAsLabel, fileKindLabel, useKindLabel, useOriginLabel, useWhereLabel } from './overviewWords';
+import { alsoAsLabel, fileKindLabel, useKindLabel, useNotedOrigin, useOriginLabel, useWhereLabel } from './overviewWords';
 import { useFileMenu, useRowMenu, type FileActs } from './rowMenu';
 import { libraryTimeline, useLibraryFile, versionNumbers } from './libraryFile';
 import { libraryFileDownloadUrl } from '@/api/libraryFilesApi';
@@ -51,13 +52,6 @@ export interface RowContext {
     compact?: boolean;
     /** The item open beside the list. */
     currentId?: string | null;
-}
-
-
-/** The type on one line ("Designed document · Quote"), the whole of it on hover. */
-function TypeCell({ kind, detail }: { kind: string; detail: string | null }) {
-    const text = detail ? `${kind} · ${detail}` : kind;
-    return <span className={cx(CELL, 'text-[var(--ui-text)]')} title={text}>{text}</span>;
 }
 
 /** The other rows of the same name: each its own document, opened on its own, saying what it is and where it came from. */
@@ -160,16 +154,29 @@ function useFileVersions(item: LibraryItem, me: string | null) {
     return { versions, onVersionsOpen: isFile ? setOpen : undefined };
 }
 
-/** The words of a library row: its type (a file by its family), where it came from, when. */
+/**
+ * The words of a library row: its type (a file by its family), what a Bee Flow kind is ("Designed document · Quote";
+ * a file says it with its glyph and extension: null), where it came from, the same only when it says something
+ * (`noted`), when.
+ */
 export function useWordsOf(ctx: Pick<RowContext, 'me' | 'people'>) {
     const { t, locale } = useTranslation();
     const kindLabel = useKindLabel();
     const origin = useOriginLabel(ctx.me, ctx.people);
+    const noted = useNotedOrigin(ctx.me, ctx.people);
     return Object.assign((item: LibraryItem) => {
-        const label = item.row.docType === 'file' ? { kind: fileKindLabel(item.family, t), detail: null } : kindLabel(item.row);
-        return { ...label, origin: origin(item.row), when: fileWhen(item.updatedAt ?? undefined, t, locale) };
+        const isFile = item.row.docType === 'file';
+        const label = isFile ? { kind: fileKindLabel(item.family, t), detail: null } : kindLabel(item.row);
+        const own = isFile ? null : [label.kind, label.detail].filter(Boolean).join(' · ');
+        return { ...label, own, origin: origin(item.row), noted: noted(item.row), when: fileWhen(item.updatedAt ?? undefined, t, locale) };
     }, { kindLabel });
 }
+
+/** A row's quiet line: on a wide list what it is and where it came from, on a narrow one what it is and when. */
+const quietLine = (words: ReturnType<ReturnType<typeof useWordsOf>>) => ({
+    wide: [words.own, words.noted].filter(Boolean).join(' · '),
+    narrow: [words.own, words.when].filter(Boolean).join(' · '),
+});
 
 /** The text made from a file, inside the file's row. */
 function TextCopy({ item, ctx }: { item: LibraryItem; ctx: RowContext }) {
@@ -206,11 +213,10 @@ function LibraryRowView({ item, same, ctx }: { item: LibraryItem; same: Overview
             download={download} downloadOnHover
             onOpen={(line) => openLibraryItem(item, ctx, line ? line.version : null)}
             selected={ctx.selection?.ids.includes(item.id)} details={<TextCopy item={item} ctx={ctx} />}
-            origin={<UnderName narrow={[words.kind, words.when].filter(Boolean).join(' · ')} wide={words.origin} />}
+            origin={<UnderName {...quietLine(words)} />}
             trailing={(
                 <>
                     <span className={COLUMNS}>
-                        <TypeCell kind={words.kind} detail={words.detail} />
                         <span className={CELL}>{ctx.whereOf ? ctx.whereOf(item) : where(item.row)}</span>
                         <span className={CELL}>{words.when}</span>
                     </span>
@@ -223,8 +229,6 @@ function LibraryRowView({ item, same, ctx }: { item: LibraryItem; same: Overview
 
 function TextRowView({ item, ctx }: { item: TextItem; ctx: RowContext }) {
     const { t, locale } = useTranslation();
-    const kindLabel = useKindLabel();
-    const { kind, detail } = kindLabel({ docType: item.hit.docType || '' });
     const when = fileWhen(item.updatedAt ?? undefined, t, locale);
     return (
         <FileVersionRow id={item.id} name={item.name} kind={kindOfFamily(item.family)} inked badgeUnderName calm versions={[]} onOpen={() => ctx.onOpen(item)} testId={`library-row-${item.id}`}
@@ -233,7 +237,6 @@ function TextRowView({ item, ctx }: { item: TextItem; ctx: RowContext }) {
             trailing={(
                 <>
                     <span className={COLUMNS}>
-                        <TypeCell kind={kind} detail={detail} />
                         <span className={CELL}>{item.hit.projectId ? t('documents_overview.where.project', 'In a project') : ''}</span>
                         <span className={CELL}>{when}</span>
                     </span>

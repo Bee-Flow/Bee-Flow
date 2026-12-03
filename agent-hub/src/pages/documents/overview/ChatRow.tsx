@@ -57,7 +57,6 @@ function useWords(item: ChatItem | PictureItem) {
 function Columns({ words }: { words: ReturnType<typeof useWords> }) {
     return (
         <span className={COLUMNS}>
-            <span className={cx(CELL, 'text-[var(--ui-text)]')}>{words.kind}</span>
             <span className={CELL}>{words.where}</span>
             <span className={CELL}>{words.when}</span>
         </span>
@@ -123,7 +122,7 @@ function FileRowView({ item, acts, query }: { item: ChatItem; acts: ChatRowActs;
             footer={item.file.derived.length ? <LineLinks row={item.file} onOpenName={(name) => acts.onOpenName(item, name)} from={false} /> : null}
             onOpen={(line) => acts.onOpenFile(item, line ? line.version : null)}
             download={href ? { href, fileName: item.name, label: downloadLabel } : null} downloadOnHover
-            origin={<UnderName narrow={[words.kind, words.when].join(' · ')} wide={words.origin} />}
+            origin={<UnderName narrow={words.when} wide={words.origin} />}
             trailing={<><Columns words={words} /><RowMenu name={item.name} items={menu} /></>} />
     );
 }
@@ -136,7 +135,7 @@ function PictureRowView({ item, acts, query }: { item: PictureItem; acts: ChatRo
         <FileVersionRow id={item.id} name={item.name} kind="image" inked badgeUnderName calm query={query} versions={[]} testId={`picture-row-${item.id}`} leading={acts.boxRoom ? BOX_ROOM : null}
             onOpen={() => acts.onOpenFile(item, null)}
             download={{ href: item.picture.src, fileName: item.name, label: t('chat_sources.download', 'Download {name}', { name: item.name }) }} downloadOnHover
-            origin={<UnderName narrow={[words.kind, words.when].join(' · ')} wide={words.origin} />}
+            origin={<UnderName narrow={words.when} wide={words.origin} />}
             trailing={<><Columns words={words} /><RowMenu name={item.name} items={menu} /></>} />
     );
 }

@@ -330,7 +330,9 @@ describe('real files in Documents', () => {
         renderPage();
         const u = userEvent.setup();
         const fileRowEl = await screen.findByTestId('library-row-f1');
-        expect(fileRowEl).toHaveTextContent('Added by you');
+        // A file the reader added says nothing about it: that would stand on nearly every row.
+        expect(fileRowEl).not.toHaveTextContent('Added by you');
+        expect(within(fileRowEl).getByTestId('file-row-expand')).toHaveTextContent('3 versions');
         expect(api.file).not.toHaveBeenCalled();
         await u.click(within(fileRowEl).getByTestId('file-row-expand'));
         await waitFor(() => expect(within(fileRowEl).getByTestId('file-row-versions')).toHaveTextContent('Restored from version 1'));
@@ -350,7 +352,8 @@ describe('real files in Documents', () => {
         await u.click(within(fileRowEl).getByTestId('file-row-expand'));
         await u.click(await within(fileRowEl).findByRole('button', { name: /^Open version 2 of Jaarrekening.docx/ }));
         const panel = await screen.findByTestId('side-file-panel');
-        expect(within(panel).getByTestId('file-viewer-toolbar')).toHaveTextContent('Added by you · Private');
+        expect(within(panel).getByTestId('file-viewer-toolbar')).toHaveTextContent('Private');
+        expect(within(panel).getByTestId('file-viewer-toolbar')).not.toHaveTextContent('Added by you');
         expect(within(panel).getAllByRole('button', { name: /^Edit / })).toHaveLength(1);
         await u.click(await within(panel).findByRole('button', { name: 'Restore this version' }));
         await waitFor(() => expect(api.fileAct).toHaveBeenCalledWith('restore', 'f1', { version: 2 }));
@@ -427,7 +430,7 @@ describe('real files in Documents', () => {
         expect(api.fileAct).toHaveBeenCalledWith('chat', 'p1', expect.anything());
     });
 
-    it('beside an open file the list is a calm column: the name on one line, type, versions and when under it, the open one marked', async () => {
+    it('beside an open file the list is a calm column: the name on one line, versions and when under it, the open one marked', async () => {
         const long = 'Jaarrekening 2026 definitief voor de accountant.docx';
         api.list.mockReturnValue({ documents: [fileRow('f1', long), fileRow('f2', 'Notulen.docx', { file: { format: 'docx', family: 'word', version: 1, size: 1 } })], total: 2, people: {} });
         api.file.mockReturnValue(fileView());
@@ -437,11 +440,12 @@ describe('real files in Documents', () => {
         await screen.findByTestId('side-file-panel');
         const row = screen.getByTestId('library-row-f1');
         expect(row).toHaveAttribute('aria-current', 'true');
-        expect(row).toHaveTextContent('Word · 3 versions');
+        expect(row).toHaveTextContent(/3 versions · /);
+        expect(row).not.toHaveTextContent('Word');
         expect(within(row).queryByTestId('file-row-expand')).toBeNull();
         expect(within(row).getByTitle(long)).toHaveTextContent(long);
         expect(screen.getByTestId('library-row-f2')).not.toHaveAttribute('aria-current');
-        expect(screen.getByTestId('library-row-f2')).toHaveTextContent(/^Notulen\.docxWord · /);
+        expect(screen.getByTestId('library-row-f2')).toHaveTextContent(/^Notulen\.docx(today|yesterday|\d)/);
     });
 
     it('the wide list is calm: a name on one line with its end in sight, the same Download room on every row, the box in the glyph\'s place', async () => {

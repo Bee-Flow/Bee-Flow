@@ -476,7 +476,7 @@ describe('DocumentsTab: files kept in the project', () => {
         renderTab('editor');
         await user.click(await screen.findByRole('radio', { name: 'List' }));
         const row = await screen.findByTestId('project-document-f1');
-        expect(row).toHaveTextContent('Word');
+        expect(row).toHaveTextContent('2 versions');
         expect(row).toHaveTextContent('You');
         await user.click(within(row).getByTestId('file-row-expand'));
         await waitFor(() => expect(within(row).getAllByTestId('timeline-version')).toHaveLength(2));

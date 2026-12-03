@@ -26,7 +26,6 @@ export function ListHeads({ boxes }: { boxes: boolean }) {
             <span className="min-w-0 flex-1">{t('documents_overview.column.name', 'Name')}</span>
             <span className={cx(DOWNLOAD_SLOT, 'h-auto pointer-coarse:h-auto')} />
             <span className={COLUMNS}>
-                <span>{t('documents_overview.column.type', 'Type')}</span>
                 <span>{t('documents_overview.column.where', 'Where')}</span>
                 <span>{t('documents_overview.column.changed', 'Changed')}</span>
             </span>
