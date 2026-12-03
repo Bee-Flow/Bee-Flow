@@ -34,7 +34,7 @@
 
 'use strict';
 
-const { SpreadsheetSourceError, fromHttp } = require('../errors');
+const { SpreadsheetSourceError, fromHttp, retryAfterOf } = require('../errors');
 const { formatOf, isSpreadsheetName } = require('./index');
 const documents = require('./documents');
 const { provider, normalizePath, refOf, isoOf, markerOf, markerEquals, toFileRef, scopeDenied } = require('./nextcloudFormat');
@@ -59,14 +59,6 @@ const integrationAppIds = ['nextcloud'];
 
 const DOWNLOAD_TIMEOUT_MS = 60_000;
 const SEARCH_LIMIT = 50;
-
-/**
- * The Retry-After header of a throttled answer (a test double may have no headers).
- * @param {Response} res
- */
-function retryAfterOf(res) {
-    return res && res.headers && typeof res.headers.get === 'function' ? res.headers.get('retry-after') : null;
-}
 
 const { integrationClient } = require('../../../../integrations/integrationClients');
 const { fallback } = require('../../../../../utils/bestEffort');

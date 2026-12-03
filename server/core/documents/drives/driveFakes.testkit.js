@@ -1,6 +1,5 @@
-// @typecheck
 /**
- * Fakes for the live folder view (core/documents/drives/): an in-memory connection store, a policy, groups, and one
+ * Fakes for the live folder view (this folder): an in-memory connection store, a policy, groups, and one
  * fake Nextcloud and one fake OneDrive whose answers depend on WHOSE credential asks, so a test can prove that a
  * person sees only what their own drive account returns.
  *
@@ -20,7 +19,7 @@ const GRAPH = 'https://graph.microsoft.com/v1.0';
 function notFound() { return Object.assign(new Error('not found'), { code: 'spreadsheet_not_found' }); }
 
 function makeStore() {
-    /** @type {Map<string, any>} */
+    /** @type {Map<string, Record<string, unknown>>} */
     const rows = new Map();
     const mine = (r, id, userId, orgId) => r && r.id === id && r.userId === userId && r.organizationId === orgId;
     return {
@@ -201,7 +200,7 @@ function driveWorld() {
     return {
         deps, calls, audits, policy, groups, store, fail,
         nc: {
-            /** @param {string} uid @param {Record<string, any>} entries */
+            /** @param {string} uid @param {Record<string, Record<string, unknown>>} entries */
             tree(uid, entries) {
                 const m = ncTrees.get(uid) || new Map();
                 let id = m.size + 100;
@@ -210,7 +209,7 @@ function driveWorld() {
             },
         },
         od: {
-            /** @param {string} uid @param {any} item */
+            /** @param {string} uid @param {Record<string, unknown>} item */
             item(uid, item) {
                 const m = odItems.get(uid) || new Map();
                 m.set(item.id, { driveId: `d-${uid}`, ...item });

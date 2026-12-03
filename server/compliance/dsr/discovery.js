@@ -62,7 +62,8 @@ const { complianceSectionPath } = require('../../utils/appPaths');
 const { bestEffort } = require('../../utils/bestEffort');
 const { PROJECT_PARTICIPATION_SQL, scanProjectParticipation } = require('./projectParticipation');
 const { scanKbQueryLog } = require('./kbQueryLogSource');
-const { scanDriveConnections, realDriveConnectionStore } = require('./driveConnectionsSource');
+const { scanDriveConnections } = require('./driveConnectionsSource');
+const { resolveDiscoveryDeps } = require('./discoveryDeps');
 
 /**
  * Where the subject may be named and the scan never looks: bodies it cannot
@@ -155,13 +156,6 @@ function _pushError(state, message) {
 function _budgetLeft(state, now = Date.now()) {
     if (state.budgetSpent) return 0;
     return state.deadlineAt == null ? Infinity : state.deadlineAt - now;
-}
-
-/**
- * @param {string} path
- */
-function _lazy(path) {
-    try { return require(path); } catch { return null; }
 }
 
 /**
@@ -512,32 +506,6 @@ async function _scanPriorDsrs(orgId, email, requestId, deps) {
 
 // ───────────────────────── Entry point ─────────────────────────
 
-const DEP_PATHS = Object.freeze({
-    db: '../../db',
-    userStore: '../../stores/userStore',
-    memoryStore: '../../stores/memoryStore',
-    kbQueryLogStore: '../../stores/kb/queryLog/index.mts',
-    projectChatStore: '../../stores/projectChatStore',
-    datatableStore: '../../stores/datatableStore',
-    datatableDbStore: '../../stores/datatableDbStore',
-});
-
-/**
- * Injected deps win; only the missing ones are required (tests never touch a real store).
- * @param {DiscoveryDeps | null | undefined} deps
- * @returns {DiscoveryDeps}
- */
-function _resolveDeps(deps) {
-    /** @type {Record<string, unknown>} */
-    const d = {};
-    for (const [k, p] of Object.entries(DEP_PATHS)) {
-        d[k] = deps && k in deps ? /** @type {Record<string, unknown>} */ (deps)[k] : _lazy(p);
-    }
-    // Only a deliberate injection of the drive store reaches it: a test that injects nothing else never loads it.
-    d.driveConnectionStore = deps && 'driveConnectionStore' in deps ? deps.driveConnectionStore : (deps ? null : realDriveConnectionStore());
-    return d;
-}
-
 /**
  * @param {string} orgId
  * @param {{id:number|string, subject_email:string}} request  the dsr_requests row
@@ -556,7 +524,7 @@ async function run(orgId, request, {
         if (hit) return hit;
     }
 
-    const d = _resolveDeps(deps);
+    const d = /** @type {DiscoveryDeps} */ (resolveDiscoveryDeps(deps));
     const email = String(request.subject_email).trim().toLowerCase();
     const needle = likeNeedle(email);
     // The budget runs on the wall clock, not on the injectable `now` (which

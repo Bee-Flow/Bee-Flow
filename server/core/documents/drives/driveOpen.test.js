@@ -13,7 +13,7 @@ process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'drive-open-test-secr
 
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { driveWorld, collect } = require('../../../testUtils/driveFakes');
+const { driveWorld, collect } = require('./driveFakes.testkit');
 const c = require('./driveConnect.mts');
 const o = require('./driveOpen.mts');
 const { _resetThrottleForTests } = require('./driveThrottle.mts');

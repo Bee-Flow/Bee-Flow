@@ -1,5 +1,5 @@
 /**
- * Live listings and the picker (driveListing.mts) against fake drives (testUtils/driveFakes.js): one level at a time
+ * Live listings and the picker (driveListing.mts) against fake drives (driveFakes.testkit.js): one level at a time
  * with the viewer's own credential, an allow-list of fields per item, references that cannot leave the connected
  * folder, encrypted folders and group mounts kept closed, paging with sealed tokens, a throttled drive waited out, and
  * the policy re-checked on every call.
@@ -14,7 +14,7 @@ process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'drive-listing-test-s
 
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { driveWorld } = require('../../../testUtils/driveFakes');
+const { driveWorld } = require('./driveFakes.testkit');
 const c = require('./driveConnect.mts');
 const l = require('./driveListing.mts');
 const { _resetThrottleForTests } = require('./driveThrottle.mts');

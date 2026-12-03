@@ -43,7 +43,7 @@
 
 'use strict';
 
-const { SpreadsheetSourceError, fromHttp } = require('../errors');
+const { SpreadsheetSourceError, fromHttp, retryAfterOf } = require('../errors');
 // The Graph client is injected by integrations/ (core/integrations/integrationClients.js).
 const { integrationClient } = require('../../../../integrations/integrationClients');
 const format = require('./oneDriveFormat');
@@ -53,8 +53,8 @@ const { bindChangeCursor } = require('./oneDriveDelta');
 
 const {
     provider, oauthProvider, integrationAppIds,
-    PAGE_SIZE, ITEM_SELECT, PROBE_SELECT, SIMPLE_UPLOAD_MAX, UPLOAD_CHUNK, DOWNLOAD_TIMEOUT_MS,
-    refusalRef, markerOf, markerEquals, toFileRef, graphError,
+    ITEM_SELECT, PROBE_SELECT, SIMPLE_UPLOAD_MAX, UPLOAD_CHUNK, DOWNLOAD_TIMEOUT_MS,
+    refusalRef, markerOf, markerEquals, toFileRef, graphError, pageTop,
 } = format;
 
 /** @typedef {import('./index').FileRef} FileRef */
@@ -115,8 +115,7 @@ async function call(g, path, options = {}, { what = 'file', file = null, okStatu
     const ok = okStatuses ? okStatuses.includes(res.status) : res.ok;
     if (!ok) {
         const { code, message } = await graphError(res);
-        const retryAfter = res.headers && typeof res.headers.get === 'function' ? res.headers.get('retry-after') : null;
-        const err = /** @type {InstanceType<typeof SpreadsheetSourceError> & { graphCode?: string }} */ (fromHttp(provider, res.status, message, what, { ref: g.refOf(file), retryAfter }));
+        const err = /** @type {InstanceType<typeof SpreadsheetSourceError> & { graphCode?: string }} */ (fromHttp(provider, res.status, message, what, { ref: g.refOf(file), retryAfter: retryAfterOf(res) }));
         if (code) err.graphCode = code;
         throw err;
     }
@@ -189,23 +188,9 @@ function listPath({ view, parentId, q, pageToken, mine, top }) {
     return `/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(id)}/children?$top=${top}&$select=${ITEM_SELECT}&$orderby=name`;
 }
 
-/** The largest page a caller may ask Graph for (its own ceiling on a children listing). */
-const MAX_PAGE_SIZE = 999;
-
-/**
- * The page size a listing asks for: the caller's, else the mode's default.
- * @param {string|null|undefined} accept
- * @param {number|null} pageSize
- */
-function pageTop(accept, pageSize) {
-    if (pageSize && pageSize > 0) return Math.min(pageSize, MAX_PAGE_SIZE);
-    return documents.isDocumentsMode(accept) || documents.isAllMode(accept) ? documents.DOCUMENTS_PAGE_SIZE : PAGE_SIZE;
-}
-
 /**
  * @param {GraphCtx} g
  * @param {{ view?: string, parentId?: ParentId|null, q?: string|null, pageToken?: string|null, pageSize?: number|null }} [opts]
- *   `pageSize`: the items per page a caller asks for (else the mode's default)
  */
 async function list(g, { view = 'mine', parentId = null, q = null, pageToken = null, pageSize = null } = {}) {
     const mine = await ownDriveId(g);

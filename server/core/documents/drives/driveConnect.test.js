@@ -1,6 +1,6 @@
 /**
  * Connecting folders (driveConnect.mts) against fake drives whose answers depend on whose credential asks
- * (testUtils/driveFakes.js): nothing until the administrator allows it, the allow-list and its audience enforced,
+ * (driveFakes.testkit.js): nothing until the administrator allows it, the allow-list and its audience enforced,
  * group folders and encrypted folders kept out of "own", every drive call made as the person themselves, caps, and
  * a person's rows found by nobody else.
  *
@@ -13,7 +13,7 @@ process.env.NODE_ENV = 'test';
 
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { driveWorld } = require('../../../testUtils/driveFakes');
+const { driveWorld } = require('./driveFakes.testkit');
 const c = require('./driveConnect.mts');
 const { _resetThrottleForTests } = require('./driveThrottle.mts');
 const { _resetInsideMemoForTests } = require('./driveAccess.mts');

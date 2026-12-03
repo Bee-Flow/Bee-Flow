@@ -14,7 +14,7 @@ const { test, beforeEach, after } = require('node:test');
 const assert = require('node:assert/strict');
 const h = require('../testUtils/routeHarness');
 h.recordDb();
-const { driveWorld } = require('../testUtils/driveFakes');
+const { driveWorld } = require('../core/documents/drives/driveFakes.testkit');
 const { makeOrgDrivePolicyRouter } = require('./orgDrivePolicy.mts');
 
 const ADMIN = { id: 'admin1', organizationId: 'org_a', orgRole: 'org_admin', role: 'user' };

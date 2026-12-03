@@ -11,7 +11,7 @@
 
 const { formulaShaped } = require('../cells');
 const { formatOf } = require('./index');
-const { documentFormatOf, isDocumentsMode, isAllMode } = require('./documents');
+const { documentFormatOf, isDocumentsMode, isAllMode, DOCUMENTS_PAGE_SIZE } = require('./documents');
 const { fallback } = require('../../../../../utils/bestEffort');
 
 /** @typedef {import('./index').FileRef} FileRef */
@@ -29,6 +29,8 @@ const oauthProvider = 'microsoft';
 const integrationAppIds = ['onedrive'];
 
 const PAGE_SIZE = 50;
+/** The largest page a caller may ask Graph for (its own ceiling on a children listing). */
+const MAX_PAGE_SIZE = 999;
 const ITEM_SELECT = 'id,name,size,eTag,cTag,lastModifiedDateTime,file,folder,webUrl,parentReference,remoteItem';
 const PROBE_SELECT = 'id,name,size,eTag,cTag,lastModifiedDateTime,file,folder,webUrl,parentReference,deleted,@microsoft.graph.downloadUrl';
 /** Graph refuses a simple PUT …/content above this; larger bodies go through an upload session. */
@@ -165,6 +167,16 @@ function toFileRef(item, { ownDriveId = null, parentId = null, accept = null } =
 }
 
 /**
+ * The page size a listing asks for: the caller's (capped), else the mode's default.
+ * @param {string|null|undefined} accept
+ * @param {number|null} pageSize
+ */
+function pageTop(accept, pageSize) {
+    if (pageSize && pageSize > 0) return Math.min(pageSize, MAX_PAGE_SIZE);
+    return isDocumentsMode(accept) || isAllMode(accept) ? DOCUMENTS_PAGE_SIZE : PAGE_SIZE;
+}
+
+/**
  * Read a Graph error body → { code, message } (both may be empty).
  * @param {Response} res
  */
@@ -227,6 +239,6 @@ module.exports = {
     provider, oauthProvider, integrationAppIds,
     PAGE_SIZE, ITEM_SELECT, PROBE_SELECT, SIMPLE_UPLOAD_MAX, UPLOAD_CHUNK, DOWNLOAD_TIMEOUT_MS,
     DATE_FORMAT_RE, TIME_FORMAT_RE,
-    colLetter, parseAddress, refusalRef, markerOf, markerEquals, pathOf, toFileRef, graphError,
+    colLetter, parseAddress, refusalRef, markerOf, markerEquals, pathOf, toFileRef, graphError, pageTop, MAX_PAGE_SIZE,
     workbookValue, needsTextFormat, workbookFormat,
 };

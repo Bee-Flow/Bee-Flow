@@ -142,9 +142,17 @@ function fromHttpStatus(provider, status, text, what, ref) {
         `${name} answered ${status} for this ${what}${tail}`, { ref });
 }
 
+/**
+ * The Retry-After header of a storage's answer (a test double may have no headers).
+ * @param {{ headers?: { get?: (name: string) => string | null } } | null | undefined} res
+ */
+function retryAfterOf(res) {
+    return res && res.headers && typeof res.headers.get === 'function' ? res.headers.get('retry-after') : null;
+}
+
 /** @param {{ name?: string } | null | undefined} e */
 function isSpreadsheetSourceError(e) {
     return !!e && e.name === 'SpreadsheetSourceError';
 }
 
-module.exports = { SpreadsheetSourceError, ERROR_CLASS, fromHttp, isSpreadsheetSourceError, providerName, PROVIDER_NAMES, MAX_DETAIL };
+module.exports = { SpreadsheetSourceError, ERROR_CLASS, fromHttp, retryAfterOf, isSpreadsheetSourceError, providerName, PROVIDER_NAMES, MAX_DETAIL };

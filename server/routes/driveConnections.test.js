@@ -1,6 +1,6 @@
 // @typecheck
 /**
- * /api/drive-connections over HTTP (routes/driveConnections.mts), with the fake drives of testUtils/driveFakes.js
+ * /api/drive-connections over HTTP (routes/driveConnections.mts), with the fake drives of core/documents/drives/driveFakes.testkit.js
  * behind the core: a session is required, the feature switch hides everything, an account without an organisation is
  * refused, bodies and queries are closed, a file streams with the viewer table's content type and safe headers (or
  * is a clean JSON refusal before any byte), and a throttled drive answers 503 with Retry-After.
@@ -17,7 +17,7 @@ const { test, beforeEach, after } = require('node:test');
 const assert = require('node:assert/strict');
 const h = require('../testUtils/routeHarness');
 h.recordDb();
-const { driveWorld } = require('../testUtils/driveFakes');
+const { driveWorld } = require('../core/documents/drives/driveFakes.testkit');
 const { makeDriveConnectionsRouter } = require('./driveConnections.mts');
 const { _resetThrottleForTests } = require('../core/documents/drives/driveThrottle.mts');
 

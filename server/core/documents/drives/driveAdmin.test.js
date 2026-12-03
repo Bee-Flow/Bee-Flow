@@ -12,7 +12,7 @@ process.env.NODE_ENV = 'test';
 
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { driveWorld } = require('../../../testUtils/driveFakes');
+const { driveWorld } = require('./driveFakes.testkit');
 const a = require('./driveAdmin.mts');
 const c = require('./driveConnect.mts');
 const { _resetThrottleForTests } = require('./driveThrottle.mts');
