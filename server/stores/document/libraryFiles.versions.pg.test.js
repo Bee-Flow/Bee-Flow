@@ -151,3 +151,21 @@ test('a new empty file stays out of the list until its first change; untouched: 
     assert.equal(await kit.files.archiveBlank(blank.id, 'ben'), false, 'never somebody else\'s');
     assert.equal(await kit.files.archiveBlank(blank.id, 'ann'), true);
 });
+
+test('the first change of a new empty file names it after what Bee called it; a later change or another file keeps its name', async () => {
+    kit.setTier('managed');
+    const blank = await kit.addFile({ title: 'Naamloos document.docx' });
+    await kit.files.holdBlank(blank.id, 'ann', 'c-new');
+    const named = (name, bytes) => edit(bytes, 'c-new', { meta: { by: 'edit', conversationId: 'c-new', name } });
+    await kit.files.addVersion(blank.id, 'ann', named('Memo vakantieregel 2027', V2));
+    assert.equal((await kit.store.getDocument(blank.id, 'ann')).name, 'Memo vakantieregel 2027.docx', 'named after its content, with its extension');
+    await kit.files.addVersion(blank.id, 'ann', named('Iets anders.docx', V3));
+    assert.equal((await kit.store.getDocument(blank.id, 'ann')).name, 'Memo vakantieregel 2027.docx', 'a later change keeps the name');
+    const kept = await kit.addFile({ title: 'Offerte.docx' });
+    await kit.files.addVersion(kept.id, 'ann', edit(V2, 'c2', { meta: { by: 'edit', conversationId: 'c2', name: 'Offerte v2.docx' } }));
+    assert.equal((await kit.store.getDocument(kept.id, 'ann')).name, 'Offerte.docx', 'a file that was not new keeps its name');
+    const same = await kit.addFile({ title: 'Naamloos rekenblad.docx' });
+    await kit.files.holdBlank(same.id, 'ann', 'c-same');
+    await kit.files.addVersion(same.id, 'ann', edit(V2, 'c-same', { meta: { by: 'edit', conversationId: 'c-same', name: 'Naamloos rekenblad.docx' } }));
+    assert.equal((await kit.store.getDocument(same.id, 'ann')).name, 'Naamloos rekenblad.docx', 'no name given: it stays as it was');
+});

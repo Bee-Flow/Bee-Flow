@@ -126,6 +126,17 @@ async function insertVersion(job: Job, input: VersionInput, version: number): Pr
     return { id, objectKey };
 }
 
+/**
+ * A new, empty file ("New" → Word, still held out of the list: libraryFileList holdBlank) is named by its first change:
+ * the name the chat gave that version (office_edit saveAs), when it gave one. Its person had no chance to name it yet.
+ */
+function firstName(open: Open, input: VersionInput): { title?: string } {
+    const name = typeof input.meta.name === 'string' ? input.meta.name.trim() : '';
+    if (!String(open.row.copy_of ?? '').startsWith('blank:') || !name) return {};
+    const title = withFormatExtension(name.slice(0, 390), input.format);
+    return title.toLowerCase() === String(open.file.title ?? '').toLowerCase() ? {} : { title };
+}
+
 async function writeVersion(ctx: Ctx, job: Job, input: VersionInput): Promise<WriteOutcome> {
     const { client, open, keys } = job;
     const newest = open.versions[open.versions.length - 1];
@@ -141,7 +152,7 @@ async function writeVersion(ctx: Ctx, job: Job, input: VersionInput): Promise<Wr
     }
     const version = replacing ? latest : latest + 1;
     const stored = await insertVersion(job, input, version);
-    await finishWrite(client, open, { versionId: stored.id, version, format: input.format });
+    await finishWrite(client, open, { versionId: stored.id, version, format: input.format, ...firstName(open, input) });
     return outcome(replacing ? 'replaced' : 'written', open, { version, storage_key: stored.objectKey, format: input.format });
 }
 

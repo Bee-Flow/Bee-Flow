@@ -84,6 +84,12 @@ function libraryCard(view: FileView): Record<string, unknown> {
     };
 }
 
+/** A new, empty file ("New" → Word): its first change names it (stores/document/libraryFileWrites.mts firstName). */
+function newFileNote(view: FileView): string {
+    const fresh = view.canEdit && view.versions.length === 1 && view.versions[0]?.by === 'blank';
+    return fresh ? ' It is new and empty: in your first office_edit give it a short name that says what it holds, in the person\'s language, with saveAs.' : '';
+}
+
 /** Put the file's card into a conversation; a new regular chat when none is named. */
 export async function askAboutLibraryFile(
     input: { documentId: string; userId: string; conversationId?: string | null },
@@ -110,7 +116,7 @@ export async function askAboutLibraryFile(
     const message: StoredRow = {
         id: randomUUID(), role: 'assistant', files: [card], timestamp: new Date().toISOString(),
         // What the model reads back on a later turn; the chat shows its own words for it (fileOpen).
-        content: `The file "${officeOf.name}" (version ${officeOf.version}) from Documents is part of this conversation. ${how}`,
+        content: `The file "${officeOf.name}" (version ${officeOf.version}) from Documents is part of this conversation. ${how}${newFileNote(view)}`,
         fileOpen: { documentId: view.document.id, name: officeOf.name, version: officeOf.version, canEdit: view.canEdit },
     };
     await deps.appendRow(conversationId, input.userId, message, { anchorId: anchorOf(messages), messages });

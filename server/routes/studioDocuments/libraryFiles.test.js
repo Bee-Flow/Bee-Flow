@@ -260,6 +260,7 @@ test('New: an empty Word file and the chat it opens in, out of the list until it
     assert.equal(made.body.document.name, 'Naamloos document.docx');
     assert.equal(made.body.conversationId, 'new-chat');
     assert.equal(made.body.card.officeOf.name, 'Naamloos document.docx');
+    assert.match(appended.at(-1).row.content, /new and empty.*saveAs/, 'Bee names the new file with its first change');
     const id = made.body.document.id;
     const listed = (await kit.store.listDocumentsPage('ann', { includeFiles: true })).documents.map((d) => d.id);
     assert.ok(!listed.includes(id), 'not in Documents before anything was changed in it');
