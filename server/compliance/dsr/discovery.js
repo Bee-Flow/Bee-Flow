@@ -602,8 +602,7 @@ async function run(orgId, request, {
             href: null,
             items: participation.items.map(i => ({ ...i, label_key: `compliance.dsr_discovery_project_${i.kind}` })),
         },
-        await scanKbQueryLog(orgId, userId, d),
-        await scanDriveConnections(orgId, userId, d),
+        ...(await Promise.all([scanKbQueryLog(orgId, userId, d), scanDriveConnections(orgId, userId, d)])),
         ...datatableSources,
         kb,
         {

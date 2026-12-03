@@ -19,8 +19,8 @@
 import { createRequire } from 'node:module';
 import { once } from 'node:events';
 import type { NextFunction, Request, RequestHandler, Response, Router } from 'express';
-import { browse, listItems } from '../core/documents/drives/driveListing.mts';
-import { connect, disconnect, getConnection, overview, updateConnection } from '../core/documents/drives/driveConnect.mts';
+import { browse, listItems, type BrowseQuery as PickerQuery } from '../core/documents/drives/driveListing.mts';
+import { connect, disconnect, getConnection, overview, updateConnection, type ConnectBody as ConnectRequest } from '../core/documents/drives/driveConnect.mts';
 import { openFile } from '../core/documents/drives/driveOpen.mts';
 import { defaultDriveDeps, type DriveDeps } from '../core/documents/drives/driveDeps.mts';
 import { drivesEnabled } from '../core/documents/drives/driveLimits.mts';
@@ -64,7 +64,10 @@ const ConnectBody = bodyOf({
 const PatchBody = bodyOf({
     label: z.string().max(MAX_LABEL, `A name is at most ${MAX_LABEL} characters.`).optional(),
     access: ACCESS().optional(),
-}, 'Changing a connected folder').refine((b: { label?: string; access?: string }) => b.label !== undefined || b.access !== undefined, 'Send a label or an access to change.');
+}, 'Changing a connected folder').refine((b: unknown) => {
+    const v = (b || {}) as { label?: string; access?: string };
+    return v.label !== undefined || v.access !== undefined;
+}, 'Send a label or an access to change.');
 
 const BrowseQuery = queryOf({
     provider: PROVIDER(),
@@ -96,7 +99,7 @@ async function realHomeOrg(req: Request): Promise<string | null> {
     return (await orgScope(req, { strict: true })).homeOrgId;
 }
 
-type TypedReq<P = Record<string, string>, B = unknown, Q = Record<string, unknown>> = Request<P, unknown, B, Q>;
+type IdReq = Request<{ id: string }>;
 
 export function makeDriveConnectionsRouter(deps: DriveRouterDeps = {}): Router {
     const router = express.Router();
@@ -124,34 +127,35 @@ export function makeDriveConnectionsRouter(deps: DriveRouterDeps = {}): Router {
         res.json(await overview(drive(), await viewerOf(req)));
     });
 
-    router.get('/browse', requireAuth, readLimit, validate({ query: BrowseQuery }), async (req: TypedReq<Record<string, string>, unknown, import('../core/documents/drives/driveListing.mts').BrowseQuery>, res: Response) => {
-        res.json(await browse(drive(), await viewerOf(req), req.query));
+    router.get('/browse', requireAuth, readLimit, validate({ query: BrowseQuery }), async (req: Request, res: Response) => {
+        res.json(await browse(drive(), await viewerOf(req), req.query as unknown as PickerQuery));
     });
 
-    router.post('/', requireAuth, changeLimit, validate({ body: ConnectBody }), async (req: TypedReq<Record<string, string>, import('../core/documents/drives/driveConnect.mts').ConnectBody>, res: Response) => {
-        const result = await connect(drive(), await viewerOf(req), req.body);
+    router.post('/', requireAuth, changeLimit, validate({ body: ConnectBody }), async (req: Request, res: Response) => {
+        const result = await connect(drive(), await viewerOf(req), req.body as ConnectRequest);
         res.status(result.alreadyConnected ? 200 : 201).json(result);
     });
 
-    router.get('/:id', requireAuth, readLimit, validate({ params: IdParams, query: NoQuery }), async (req: TypedReq<{ id: string }>, res: Response) => {
+    router.get('/:id', requireAuth, readLimit, validate({ params: IdParams, query: NoQuery }), async (req: IdReq, res: Response) => {
         res.json({ connection: await getConnection(drive(), await viewerOf(req), req.params.id) });
     });
 
-    router.patch('/:id', requireAuth, changeLimit, validate({ params: IdParams, body: PatchBody }), async (req: TypedReq<{ id: string }, { label?: string; access?: 'read' | 'read_write' }>, res: Response) => {
-        res.json({ connection: await updateConnection(drive(), await viewerOf(req), req.params.id, req.body) });
+    router.patch('/:id', requireAuth, changeLimit, validate({ params: IdParams, body: PatchBody }), async (req: IdReq, res: Response) => {
+        res.json({ connection: await updateConnection(drive(), await viewerOf(req), req.params.id, req.body as { label?: string; access?: 'read' | 'read_write' }) });
     });
 
-    router.delete('/:id', requireAuth, changeLimit, validate({ params: IdParams, query: NoQuery }), async (req: TypedReq<{ id: string }>, res: Response) => {
+    router.delete('/:id', requireAuth, changeLimit, validate({ params: IdParams, query: NoQuery }), async (req: IdReq, res: Response) => {
         res.json(await disconnect(drive(), await viewerOf(req), req.params.id));
     });
 
-    router.get('/:id/items', requireAuth, readLimit, validate({ params: IdParams, query: ItemsQuery }), async (req: TypedReq<{ id: string }, unknown, { parent?: string; page?: string }>, res: Response) => {
-        res.json(await listItems(drive(), await viewerOf(req), req.params.id, req.query));
+    router.get('/:id/items', requireAuth, readLimit, validate({ params: IdParams, query: ItemsQuery }), async (req: IdReq, res: Response) => {
+        res.json(await listItems(drive(), await viewerOf(req), req.params.id, req.query as { parent?: string; page?: string }));
     });
 
-    router.get('/:id/file', requireAuth, openLimit, validate({ params: IdParams, query: FileQuery }), async (req: TypedReq<{ id: string }, unknown, { item: string; download?: '0' | '1' }>, res: Response) => {
-        const opened = await openFile(drive(), await viewerOf(req), req.params.id, { item: req.query.item });
-        await sendFile(req, res, opened, { connectionId: req.params.id, download: req.query.download === '1' });
+    router.get('/:id/file', requireAuth, openLimit, validate({ params: IdParams, query: FileQuery }), async (req: IdReq, res: Response) => {
+        const query = req.query as { item: string; download?: '0' | '1' };
+        const opened = await openFile(drive(), await viewerOf(req), req.params.id, { item: query.item });
+        await sendFile(req, res, opened, { connectionId: req.params.id, download: query.download === '1' });
     });
 
     // A drive that throttled: the Retry-After it asked for goes back to the client with the 503.

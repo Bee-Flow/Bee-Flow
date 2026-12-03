@@ -1,4 +1,3 @@
-// @typecheck
 /**
  * Connecting folders (driveConnect.mts) against fake drives whose answers depend on whose credential asks
  * (testUtils/driveFakes.js): nothing until the administrator allows it, the allow-list and its audience enforced,

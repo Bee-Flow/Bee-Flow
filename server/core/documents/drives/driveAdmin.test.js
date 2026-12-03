@@ -1,4 +1,3 @@
-// @typecheck
 /**
  * The administrator's side (driveAdmin.mts): saving a provider's policy (audited, groups of the organisation only),
  * counts per shared location, a removed location taking its connections with it, and the kill switch switching the

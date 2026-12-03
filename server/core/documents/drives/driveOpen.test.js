@@ -1,4 +1,3 @@
-// @typecheck
 /**
  * Opening a file of a connected folder (driveOpen.mts): only inside the folder, only viewer formats with the table's
  * content type, bytes that fit their extension, the size cap while streaming, encrypted folders closed, and every

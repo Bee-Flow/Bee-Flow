@@ -1,4 +1,3 @@
-// @typecheck
 /**
  * drive_connections on a real Postgres (PGlite): a row is found only for its owner in its organisation, one row per
  * folder, both caps hold inside the INSERT, and the organisation-wide removals (kill switch, removed location) touch

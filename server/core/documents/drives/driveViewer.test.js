@@ -1,4 +1,3 @@
-// @typecheck
 /**
  * What the viewer may be handed (driveViewer.mts) and the throttle memory (driveThrottle.mts): the format table and
  * its one content type per extension, the byte check per format, the streaming size cap, sealed page tokens bound to

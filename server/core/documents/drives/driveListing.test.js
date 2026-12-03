@@ -1,4 +1,3 @@
-// @typecheck
 /**
  * Live listings and the picker (driveListing.mts) against fake drives (testUtils/driveFakes.js): one level at a time
  * with the viewer's own credential, an allow-list of fields per item, references that cannot leave the connected

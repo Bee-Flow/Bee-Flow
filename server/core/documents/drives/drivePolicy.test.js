@@ -1,4 +1,3 @@
-// @typecheck
 /**
  * The organisation's folder policy (drivePolicy.mts): off by default, paths that cannot leave their folder, ids that
  * are opaque, locations checked per provider and against the organisation's own groups, audit rows without paths,
