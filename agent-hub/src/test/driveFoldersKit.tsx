@@ -4,7 +4,8 @@
 
 import { render } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import type { AdminProvider, DriveConnection, DriveItem, DriveOverview, DrivePolicyView, PickerFolder } from '@/api/queries/driveFolders';
+import type { DriveConnection, DriveItem, DriveOverview, PickerFolder } from '@/api/queries/driveFolders';
+import type { AdminProvider, DrivePolicyView } from '@/api/queries/drivePolicy';
 import { withQueryClient } from './queryWrapper';
 import { jsonResponse, stubRecordingFetch, type RecordedCall } from './recordingFetch';
 

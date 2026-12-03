@@ -1,7 +1,7 @@
 // Who sees a shared location: everyone in the organisation, or the groups ticked here (the organisation's own groups).
 
 import useTranslation from '@/hooks/useTranslation';
-import { useOrgGroups, type LocationAudience } from '@/api/queries/driveFolders';
+import { useOrgGroups, type LocationAudience } from '@/api/queries/drivePolicy';
 import { HINT_TEXT } from '../driveUi';
 
 const OPTION = 'inline-flex items-center gap-2 min-h-9 pointer-coarse:min-h-11 pr-3 text-[13px] text-[var(--text-primary)] cursor-pointer';

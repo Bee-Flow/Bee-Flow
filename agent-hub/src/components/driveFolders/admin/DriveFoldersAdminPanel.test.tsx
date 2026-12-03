@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { vi } from 'vitest';
 import { jsonResponse } from '@/test/recordingFetch';
 import { availability, folder, policyView, renderDrive, stubDriveApi, type DriveCall } from '@/test/driveFoldersKit';
-import type { DrivePolicyView } from '@/api/queries/driveFolders';
+import type { DrivePolicyView } from '@/api/queries/drivePolicy';
 import DriveFoldersAdminPanel from './DriveFoldersAdminPanel';
 
 afterEach(() => { vi.unstubAllGlobals(); });

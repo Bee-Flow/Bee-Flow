@@ -5,7 +5,8 @@
 import { useState } from 'react';
 import { toast } from '@/components/shared/Toast';
 import useTranslation from '@/hooks/useTranslation';
-import { policyInputOf, useDisconnectAllDrives, useSaveDrivePolicy, type AdminProvider, type DriveProvider, type ProviderPolicyInput } from '@/api/queries/driveFolders';
+import { type DriveProvider } from '@/api/queries/driveFolders';
+import { policyInputOf, useDisconnectAllDrives, useSaveDrivePolicy, type AdminProvider, type ProviderPolicyInput } from '@/api/queries/drivePolicy';
 import { ProviderGlyph, providerName } from '../driveLook';
 import { HINT_TEXT, QUIET_ACTION, SECONDARY_ACTION } from '../driveUi';
 import AccessChoice from './AccessChoice';

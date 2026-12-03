@@ -6,7 +6,8 @@ import { useState } from 'react';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import Modal from '@/components/shared/Modal';
 import useTranslation from '@/hooks/useTranslation';
-import type { AdminLocation, DriveProvider } from '@/api/queries/driveFolders';
+import type { DriveProvider } from '@/api/queries/driveFolders';
+import type { AdminLocation } from '@/api/queries/drivePolicy';
 import { providerName } from '../driveLook';
 import { Button } from '@/ui/Button';
 

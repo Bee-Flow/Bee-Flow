@@ -5,7 +5,8 @@
 import { Info } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import { useOrgIntegrationAvailability, type OrgIntegrationAvailability } from '@/api/queries/orgIntegrationAvailability';
-import { DRIVE_PROVIDERS, useDrivePolicy, type DriveProvider } from '@/api/queries/driveFolders';
+import { DRIVE_PROVIDERS, type DriveProvider } from '@/api/queries/driveFolders';
+import { useDrivePolicy } from '@/api/queries/drivePolicy';
 import DriveProblemNote from '../DriveProblemNote';
 import ProviderPolicyCard from './ProviderPolicyCard';
 
