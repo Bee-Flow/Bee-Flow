@@ -16,22 +16,33 @@ describe('ComposerShell', () => {
         expect(shell.className).toContain('rounded-t-none');
     });
 
-    it('marks the focus with a darker line of its own, not a ring with an offset', () => {
+    it('looks the same with and without the focus: one hairline, no darker line, ring or outline', () => {
         render(<ComposerShell label="Box"><textarea aria-label="Message" /></ComposerShell>);
-        const classes = screen.getByRole('form', { name: 'Box' }).classList;
-        expect([...classes]).toEqual(expect.arrayContaining(['border', 'border-[var(--ui-border)]', 'focus-within:border-[var(--ui-text-subtle)]']));
-        expect([...classes].filter((c) => /ring|outline|ui-focus/.test(c))).toEqual([]);
+        const classes = [...screen.getByRole('form', { name: 'Box' }).classList];
+        expect(classes).toEqual(expect.arrayContaining(['border', 'border-[var(--ui-border)]']));
+        expect(classes.filter((c) => /focus|ring|outline|ui-focus/.test(c))).toEqual([]);
     });
 });
 
 describe('ComposerBox', () => {
     it('the chat composer wears the shared frame', () => {
         render(
-            <ComposerBox attachments={[]} activeSkillIds={[]} agentAttachedSkillIds={[]} fileInputRef={null} handleFileSelect={noop}
+            <ComposerBox attachments={[]} fileInputRef={null} handleFileSelect={noop}
                 textareaRef={null} input="" setInput={noop} handleKeyDown={noop} handlePaste={noop} tools={null} actions={null} />,
         );
         const form = screen.getByTestId('chat-input-form');
         for (const c of COMPOSER_FRAME.split(' ')) expect(form).toHaveClass(c);
+    });
+
+    it('has a square top only when something sits on top of it: attached files or a thread', () => {
+        const box = (attachments: unknown[]) => (
+            <ComposerBox attachments={attachments} fileInputRef={null} handleFileSelect={noop}
+                textareaRef={null} input="" setInput={noop} handleKeyDown={noop} handlePaste={noop} tools={null} actions={null} />
+        );
+        const { rerender } = render(box([]));
+        expect(screen.getByTestId('chat-input-form').className).not.toContain('rounded-t-none');
+        rerender(box([{ name: 'a.pdf' }]));
+        expect(screen.getByTestId('chat-input-form').className).toContain('rounded-t-none');
     });
 });
 
