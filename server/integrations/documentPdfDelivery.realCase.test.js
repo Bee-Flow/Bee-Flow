@@ -35,7 +35,7 @@ const line = (text, size = 10) => ({ text, x: 0, endX: 100, y: 0, size, columns:
 /** The delivered PDF: the header on page 1 only, the totals opening page 2, "Btw 21%" glued to its amount by the reader. */
 const MADE_PAGES = [
     { height: 842, lines: [...HEAD.map((t) => line(t, 9)), line('Offerte', 20), line('Offertenummer: 2026-0412'), line('Datum: 24 november 2026'), line('Geldig tot: 24 december 2026'),
-        line('Bakkerij De Gouden Korst'), line('t.a.v. mevrouw M. Hoekstra'), line('Kerkstraat 27'), line('3841 CD Harderwijk'), line('Vervanging groepenkast en aanleg extra groepen', 13),
+        line('Aan'), line('Bakkerij De Gouden Korst'), line('t.a.v. mevrouw M. Hoekstra'), line('Kerkstraat 27'), line('3841 CD Harderwijk'), line('Vervanging groepenkast en aanleg extra groepen', 13),
         line('Omschrijving Aantal Prijs Totaal'), line('Groepenkast 12 groepen, incl. frontplaat 1 € 640,00 € 640,00'), line('Montage en afwerking (per uur) 6 € 58,00 € 348,00')] },
     { height: 842, lines: [line('Totalen', 13), line('Subtotaal excl. btw € 1.807,40'), line('Btw 21%€ 379,55'), line('Totaal incl. btw € 2.186,95'), line('Betalingsvoorwaarden', 13),
         line('• 40% bij opdracht, 60% binnen 14 dagen na oplevering.'), line('Planning', 13),
