@@ -18,6 +18,8 @@ export interface FolderSidebarProps {
     onRename: (folder: FolderRow) => void;
     /** A new folder inside this one. */
     onNew: (parent: FolderRow) => void;
+    /** "All documents" on top (left out where the place column has its own "All"). */
+    showAll?: boolean;
 }
 
 const ROW = cx('flex h-[34px] w-full min-w-0 items-center gap-2 rounded-[var(--ui-radius-md)] px-2.5 text-left text-[length:var(--ui-text-md)] text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)]', FOCUS_RING);
@@ -57,7 +59,7 @@ function FolderItem({ node, active, props, onAskDelete }: { node: TreeNode; acti
 }
 
 export default function FolderSidebar(props: FolderSidebarProps) {
-    const { folders, folderId, onFolder, onDelete } = props;
+    const { folders, folderId, onFolder, onDelete, showAll = true } = props;
     const { t } = useTranslation();
     const [confirming, setConfirming] = useState<FolderRow | null>(null);
     const [deleting, setDeleting] = useState(false);
@@ -71,7 +73,7 @@ export default function FolderSidebar(props: FolderSidebarProps) {
     };
     return (
         <aside className="min-w-0" aria-label={t('documents.library.folders', 'Folders')}>
-            <button type="button" className={cx(ROW, folderId === undefined && ACTIVE)} aria-current={folderId === undefined ? 'true' : undefined} onClick={() => onFolder(undefined)}>{t('documents.library.all', 'All documents')}</button>
+            {showAll && <button type="button" className={cx(ROW, folderId === undefined && ACTIVE)} aria-current={folderId === undefined ? 'true' : undefined} onClick={() => onFolder(undefined)}>{t('documents.library.all', 'All documents')}</button>}
             <button type="button" className={cx(ROW, folderId === '' && ACTIVE)} aria-current={folderId === '' ? 'true' : undefined} onClick={() => onFolder('')}>{t('documents.library.root', 'Not in a folder')}</button>
             <ul className="m-0 mt-1 list-none p-0">
                 {folderTree(folders).map((node) => (

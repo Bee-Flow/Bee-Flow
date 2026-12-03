@@ -1,23 +1,11 @@
-// Studio → Documents: the library. Pages, notebooks, designed documents and
-// presentations; templates and reusable sections in their own views; folders,
-// categories, the archive with its way back; a gallery to start from; the
-// house style. Opening one shows the editor for its kind (DocumentEditor), or,
-// for a notebook, the notebook workspace (pages/documents/notebook/detail).
-//
-// The page is a library page (FRONTEND-REDESIGN 5.5): the page header with
-// "New document", "New template" or "New text block" (it follows the tab) and
-// a three-dot menu (new folder, import a template file, the house style in
-// Studio); one tab level: Documents and Templates (text blocks are a kind of template, a chip there); one toolbar row
-// with only the filters that apply to the tab (Documents: filter field, Kind,
-// Home, sort, category; Templates: filter field, category, folder; Text blocks:
-// filter field, category; on a phone the filter field and one Filter button).
-// The folder column shows beside the documents. The pager shows only when the
-// list is longer than one page.
-// The archive is a choice of the Home filter. Both tabs share the bar that
-// files the selected rows (folder, categories).
+// Studio → Documents: the library. The Documents tab is the overview (overview/DocumentsOverview): every
+// document in one list with type chips, places (mine, shared with me, in projects, folders, the archive), period,
+// sort, search, list or grid, and a "New" menu (upload a file, from a template, start empty). The Templates tab
+// keeps its own toolbar, cards and filing bar. Opening one shows the editor for its kind (DocumentEditor), or, for
+// a notebook, the notebook workspace (pages/documents/notebook/detail).
 
 import type React from 'react';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import useTranslation from '../../hooks/useTranslation';
 import { useAskForFocus } from '../../hooks/useWorkFocus';
 import { lazy } from '../../utils/lazyWithReload';
@@ -27,29 +15,30 @@ import DocumentEditor from './DocumentEditor';
 import HouseStylePanel from './HouseStylePanel';
 import { type LibraryRow, type Starter } from './documentQueries';
 import FileRowDialog from './library/FileRowDialog';
-import LibraryHeader, { ArchiveHeading } from './library/LibraryHeader';
+import LibraryHeader from './library/LibraryHeader';
 import useFolderDialogs from './library/useFolderDialogs';
 import { useLibraryPage, type LibraryPageState } from './library/useLibraryPage';
 import { useListProps } from './library/useListProps';
-import ImportDropArea from './library/ImportDropArea';
 import useDocumentDialogs from './library/useDocumentDialogs';
 import useDocumentImport from './library/useDocumentImport';
-import FolderSidebar from './library/FolderSidebar';
 import useTemplateFile from './library/useTemplateFile';
 import { TEMPLATE_FILE_ACCEPT } from '@/api/templateFileApi';
-import { BulkBar, LibraryToolbar, useLibraryLayout, type LibraryLayout } from './library/LibraryControls';
-import LibraryList, { type LibraryListProps } from './library/LibraryList';
+import { BulkBar, LibraryToolbar, useLibraryLayout } from './library/LibraryControls';
+import type { LibraryListProps } from './library/LibraryList';
 import TemplatesView from './library/TemplatesView';
 import EncryptionUnlock, { isKeyUnavailable } from './library/EncryptionUnlock';
 import StarterGallery, { type NewChoice } from './library/StarterGallery';
 import { addCategories } from './library/categoryFiling';
-import { useLibraryTypesText } from './library/labels';
 import { useTemplateCopy } from './library/useTemplateCopy';
 import { useMyTemplatesQuery } from '@/api/queries/projectPickers';
 import LibraryPager from './library/LibraryPager';
 import { PAGE_SIZE, isNotebookRow, kindOfTab, tabOfKind, type useLibraryFilters, type LibraryKind, type LibraryTab, type NewDocumentInput } from './library/useLibrary';
 import { notebookIdOf, notebookRef } from './notebookRef';
 import type { FilingResult } from './library/useLibrary';
+import DocumentsTab from './overview/DocumentsTab';
+import NewMenu, { type NewAction } from './overview/NewMenu';
+import { useLibraryAbilities } from './overview/useOverviewData';
+import { useOverviewFilters, type Place } from './overview/useOverviewFilters';
 import { LibraryPage } from '@/ui/PageTemplates';
 import { Tabs, tabPanelId, tabId } from '@/ui/Tabs';
 
@@ -117,18 +106,6 @@ function FilingBar({ p, rows, onArchive }: { p: LibraryPageState; rows: LibraryR
     );
 }
 
-/** The documents: bulk actions, the cards or rows, the pager. */
-function LibraryMain({ p, listProps, layout, onArchive }: { p: LibraryPageState; listProps: LibraryListProps; layout: LibraryLayout; onArchive: (rows: LibraryRow[]) => Promise<void> }) {
-    const { f } = p;
-    return (
-        <div className="min-w-0 space-y-3">
-            <FilingBar p={p} rows={listProps.rows} onArchive={onArchive} />
-            <LibraryList {...listProps} layout={layout} />
-            <LibraryPager offset={f.offset} limit={PAGE_SIZE} total={p.list.data?.total} onOffset={f.setOffset} testId="documents-pager" />
-        </div>
-    );
-}
-
 /**
  * What the built-in templates are narrowed to: the filter field's text (the built-ins are no rows of
  * the server's list, so they are matched here), or null under any other filter, which they never meet.
@@ -149,56 +126,69 @@ function OpeningNotebook() {
     return <div className="h-full flex items-center justify-center text-sm text-[var(--text-tertiary)]" role="status">{t('documents.notebook.loading', 'Opening the notebook…')}</div>;
 }
 
-export default function DocumentsPage({ mode = 'workspace', initialDocumentId = null, onDocumentChange, user }: DocumentsPageProps) {
-    const p = useLibraryPage(user, !initialDocumentId);
+/** What "New" makes: a template copy (picked in the gallery), a blank text, sheet or notebook, or a designed one. */
+function useCreate(p: LibraryPageState, select: (id: string | null) => void, closeGallery: () => void) {
     const { t, f, actions } = p;
-    const [selectedId, setSelectedId] = useState<string | null>(initialDocumentId);
-    // An open document asks for the whole width: the menu folds to its rail while it is open.
-    useAskForFocus(!!selectedId);
-    const [showHouseStyle, setShowHouseStyle] = useState(false);
-    const [galleryOpen, setGalleryOpen] = useState(false);
+    const fromTemplate = useTemplateCopy();
     // A choice the server refused for want of an encryption key: made again once unlocked.
     const [locked, setLocked] = useState<NewChoice | null>(null);
-    const fromTemplate = useTemplateCopy();
-    // The reader's own templates, offered in the documents view once the gallery is open.
-    const ownTemplates = useMyTemplatesQuery(galleryOpen && f.kind === 'document');
-    useEffect(() => { setSelectedId(initialDocumentId); }, [initialDocumentId]);
-    const select = (id: string | null) => { setSelectedId(id); if (id) onDocumentChange?.(id); else onDocumentChange?.(null, f.search); };
-    const open = (row: LibraryRow) => select(isNotebookRow(row) ? notebookRef(row.id) : row.id);
-
+    const folderId = f.folderId || undefined;
     const create = async (choice: NewChoice) => {
         if (choice.type === 'notebook') {
-            const nb = await actions.createNotebook.mutateAsync({ name: t('documents.notebook.untitled', 'Untitled notebook'), folderId: f.folderId || undefined });
-            setGalleryOpen(false);
+            const nb = await actions.createNotebook.mutateAsync({ name: t('documents.notebook.untitled', 'Untitled notebook'), folderId });
+            closeGallery();
             select(notebookRef(nb.id));
             return;
         }
         if (choice.type === 'spreadsheet') {
-            const sheet = await actions.createSheet.mutateAsync({ name: t('documents.sheet.untitled', 'Untitled spreadsheet'), folderId: f.folderId || undefined });
-            setGalleryOpen(false);
+            const sheet = await actions.createSheet.mutateAsync({ name: t('documents.sheet.untitled', 'Untitled spreadsheet'), folderId });
+            closeGallery();
             select(sheet.id);
             return;
         }
         if (choice.type === 'template') {
-            const copy = await fromTemplate.mutateAsync({ template: choice.template, folderId: f.folderId || undefined });
-            setGalleryOpen(false);
+            const copy = await fromTemplate.mutateAsync({ template: choice.template, folderId });
+            closeGallery();
             select(copy.id);
             return;
         }
-        const doc = await actions.create.mutateAsync({ ...newDocumentInput(choice, f.kind, t), locale: p.locale, folderId: f.folderId || undefined });
-        setGalleryOpen(false);
+        const doc = await actions.create.mutateAsync({ ...newDocumentInput(choice, f.kind, t), locale: p.locale, folderId });
+        closeGallery();
         select(doc.id);
     };
-    const createFailure = actions.create.error || actions.createNotebook.error || actions.createSheet.error || fromTemplate.error;
-    // A missing key has its own prompt; it is no error to sit on top of the dialog.
-    const createError = isKeyUnavailable(createFailure) ? null : createFailure;
-    const choose = (choice: NewChoice) => {
-        create(choice).catch((e) => { if (isKeyUnavailable(e)) setLocked(choice); });
+    const failure = actions.create.error || actions.createNotebook.error || actions.createSheet.error || fromTemplate.error;
+    const choose = (choice: NewChoice) => { create(choice).catch((e) => { if (isKeyUnavailable(e)) setLocked(choice); }); };
+    const reset = () => { actions.create.reset(); actions.createNotebook.reset(); actions.createSheet.reset(); fromTemplate.reset(); };
+    return {
+        choose, reset, locked, setLocked,
+        busy: actions.create.isPending || actions.createNotebook.isPending || actions.createSheet.isPending || fromTemplate.isPending,
+        // A missing key has its own prompt; it is no error to sit on top of the dialog.
+        error: isKeyUnavailable(failure) ? null : failure,
     };
+}
+
+export default function DocumentsPage({ mode = 'workspace', initialDocumentId = null, onDocumentChange, user }: DocumentsPageProps) {
+    const p = useLibraryPage(user, !initialDocumentId);
+    const { t, f } = p;
+    const [selectedId, setSelectedId] = useState<string | null>(initialDocumentId);
+    // An open document asks for the whole width: the menu folds to its rail while it is open.
+    useAskForFocus(!!selectedId);
+    const [showHouseStyle, setShowHouseStyle] = useState(false);
+    // The gallery: every way to start (the Templates tab's "New template"), or only the templates ("From a template").
+    const [gallery, setGallery] = useState<'all' | 'templates' | null>(null);
+    const abilities = useLibraryAbilities();
+    const notebooks = p.notebooks || abilities.notebooks;
+    const spreadsheets = p.spreadsheets || abilities.spreadsheets;
+    // The reader's own templates, offered in the documents view once the gallery is open.
+    const ownTemplates = useMyTemplatesQuery(!!gallery && f.kind === 'document');
+    useEffect(() => { setSelectedId(initialDocumentId); }, [initialDocumentId]);
+    const select = (id: string | null) => { setSelectedId(id); if (id) onDocumentChange?.(id); else onDocumentChange?.(null, f.search); };
+    const open = (row: LibraryRow) => select(isNotebookRow(row) ? notebookRef(row.id) : row.id);
+    const made = useCreate(p, select, () => setGallery(null));
 
     const { inputRef: importInputRef, importing, pick: pickTemplateFile, exportRow, importFile } = useTemplateFile({ folderId: f.folderId || undefined, onImported: (id) => { p.refresh(); select(id); }, onMessage: p.setError });
     const importer = useDocumentImport({ folderId: f.folderId || undefined, onOpen: select });
-    const openGallery = () => { actions.create.reset(); actions.createNotebook.reset(); actions.createSheet.reset(); fromTemplate.reset(); setGalleryOpen(true); };
+    const openGallery = (which: 'all' | 'templates') => { made.reset(); setGallery(which); };
 
     if (mode === 'studio' && showHouseStyle) return <HouseStylePanel onBack={() => setShowHouseStyle(false)} />;
     const notebookId = notebookIdOf(selectedId);
@@ -213,80 +203,104 @@ export default function DocumentsPage({ mode = 'workspace', initialDocumentId = 
     if (selectedId) return <DocumentEditor key={selectedId} documentId={selectedId} onBack={() => select(null)} currentUser={p.me.data || null} />;
 
     return (
-        <LibraryView p={p} onOpen={open} onNew={openGallery} onExport={(row) => { void exportRow(row); }} onUseStarter={(starter) => startFromBuiltIn(p, starter, select)}
+        <LibraryView p={p} abilities={{ notebooks, spreadsheets }} onOpen={open} onOpenId={select} onGallery={openGallery} onChoose={made.choose} busy={made.busy}
+            onExport={(row) => { void exportRow(row); }} onUseStarter={(starter) => startFromBuiltIn(p, starter, select)}
             onHouseStyle={mode === 'studio' ? () => setShowHouseStyle(true) : undefined} onImport={pickTemplateFile} importing={importing} importer={importer}>
             <input ref={importInputRef} type="file" accept={TEMPLATE_FILE_ACCEPT} className="hidden" data-testid="documents-import-input"
                 onChange={(e) => { void importFile(e.target.files?.[0]); }} />
-            <StarterGallery open={galleryOpen} busy={actions.create.isPending || actions.createNotebook.isPending || actions.createSheet.isPending || fromTemplate.isPending}
-                notebooks={p.notebooks} spreadsheets={p.spreadsheets} view={f.kind} templates={f.kind === 'document' ? ownTemplates.data?.templates : undefined} onClose={() => setGalleryOpen(false)}
-                error={createError ? projectErrorText(t, createError) || createError.message : null}
-                onChoose={choose} onSeeTemplates={() => { setGalleryOpen(false); f.setPlace({ kind: 'template', archived: false, folderId: undefined }); }}
-                onImportFile={() => { setGalleryOpen(false); importer.pick(); }}
-                onImport={f.kind === 'document' ? undefined : () => { setGalleryOpen(false); pickTemplateFile(); }} />
-            <EncryptionUnlock open={!!locked} onClose={() => setLocked(null)}
-                onUnlocked={() => { const again = locked; setLocked(null); if (again) choose(again); }} />
+            <StarterGallery open={!!gallery} busy={made.busy} templatesOnly={gallery === 'templates'}
+                notebooks={notebooks} spreadsheets={spreadsheets} view={f.kind} templates={f.kind === 'document' ? ownTemplates.data?.templates : undefined} onClose={() => setGallery(null)}
+                error={made.error ? projectErrorText(t, made.error) || made.error.message : null}
+                onChoose={made.choose} onSeeTemplates={() => { setGallery(null); f.setPlace({ kind: 'template', archived: false, folderId: undefined }); }}
+                onImportFile={() => { setGallery(null); importer.pick(); }}
+                onImport={f.kind === 'document' ? undefined : () => { setGallery(null); pickTemplateFile(); }} />
+            <EncryptionUnlock open={!!made.locked} onClose={() => made.setLocked(null)}
+                onUnlocked={() => { const again = made.locked; made.setLocked(null); if (again) made.choose(again); }} />
         </LibraryView>
     );
 }
 
-/** The library itself: header, tabs, the one toolbar row, then the documents (with folders once there are any) or the templates. */
-function LibraryView({ p, onOpen, onNew, onExport, onUseStarter, onHouseStyle, onImport, importing, importer, children }: {
-    p: LibraryPageState; onOpen: (row: LibraryRow) => void; onNew: () => void; onExport: (row: LibraryRow) => void;
-    onUseStarter: (starter: Starter) => void; onHouseStyle?: () => void; onImport: () => void; importing: boolean; importer: ReturnType<typeof useDocumentImport>; children: React.ReactNode;
-}) {
-    const { t, f, actions } = p;
-    const typesText = useLibraryTypesText();
-    const [fileRow, setFileRow] = useState<LibraryRow | null>(null);
+interface LibraryViewProps {
+    p: LibraryPageState;
+    abilities: { notebooks: boolean; spreadsheets: boolean };
+    onOpen: (row: LibraryRow) => void;
+    onOpenId: (id: string) => void;
+    onGallery: (which: 'all' | 'templates') => void;
+    onChoose: (choice: NewChoice) => void;
+    busy: boolean;
+    onExport: (row: LibraryRow) => void;
+    onUseStarter: (starter: Starter) => void;
+    onHouseStyle?: () => void;
+    onImport: () => void;
+    importing: boolean;
+    importer: ReturnType<typeof useDocumentImport>;
+    children: React.ReactNode;
+}
+
+/** The Templates tab as it was: its toolbar, the filing bar, the template cards and the pager. */
+function TemplatesTab({ p, listProps, documents, onUseStarter }: { p: LibraryPageState; listProps: LibraryListProps; documents: ReturnType<typeof useDocumentDialogs>; onUseStarter: (starter: Starter) => void }) {
+    const { f, actions } = p;
     const [layout, setLayout] = useLibraryLayout();
+    const folders = p.folders.data || [];
+    const categories = p.list.data?.categories ?? [...new Set(listProps.rows.flatMap((r) => r.categories || []))].sort((a, b) => a.localeCompare(b));
+    return (
+        <>
+            <LibraryToolbar f={f} tab="templates" notebooks={p.notebooks} spreadsheets={p.spreadsheets} categories={categories} folders={f.kind === 'template' ? folders : undefined}
+                layout={f.kind === 'template' ? undefined : layout} onLayout={setLayout} />
+            <FilingBar p={p} rows={listProps.rows} onArchive={documents.archiveAll} />
+            <TemplatesView part={f.kind === 'section' ? 'section' : 'template'} list={listProps}
+                locale={p.locale} busy={actions.create.isPending} onUseStarter={onUseStarter} builtInQuery={builtInQuery(f)} layout={layout} />
+            <LibraryPager offset={f.offset} limit={PAGE_SIZE} total={p.list.data?.total} onOffset={f.setOffset} testId="documents-pager" />
+        </>
+    );
+}
+
+/** What "New" on the Documents tab does: upload opens a new chat with the file, the rest makes a document. */
+function newChoiceOf(action: NewAction): NewChoice | null {
+    if (action === 'page' || action === 'spreadsheet' || action === 'notebook') return { type: action };
+    return null;
+}
+
+/** The library itself: header, tabs, then the Documents overview or the templates. */
+function LibraryView({ p, abilities, onOpen, onOpenId, onGallery, onChoose, busy, onExport, onUseStarter, onHouseStyle, onImport, importing, importer, children }: LibraryViewProps) {
+    const { t, f, actions } = p;
+    const [fileRow, setFileRow] = useState<LibraryRow | null>(null);
+    const overview = useOverviewFilters();
+    const [place, setPlace] = useState<Place>('all');
+    const uploadRef = useRef<HTMLInputElement>(null);
     const tab: LibraryTab = tabOfKind(f.kind);
     const documents = useDocumentDialogs({ me: p.me.data?.id || null, onCopied: (copy, doc) => onOpen({ ...(doc as LibraryRow), id: copy.id }) });
     const folderDialogs = useFolderDialogs(p);
-    const listProps = useListProps(p, documents.acts, { onOpen, onCreate: onNew, onExport, onFile: setFileRow });
+    const listProps = useListProps(p, documents.acts, { onOpen, onCreate: () => onGallery('all'), onExport, onFile: setFileRow });
     const folders = p.folders.data || [];
     const onTab = (next: LibraryTab) => { f.setCategory(''); f.setFormat(''); f.setVisibility(''); f.setPlace({ kind: kindOfTab(next), archived: false, folderId: undefined }); };
-    // The intro says what can be made here, while there is nothing yet.
-    const empty = listProps.status === 'ok' && !listProps.rows.length && !listProps.filtered && !f.archived && tab === 'documents';
-    // Every category in use, not only those on this page of the list.
-    const categories = p.list.data?.categories ?? [...new Set(listProps.rows.flatMap((r) => r.categories || []))].sort((a, b) => a.localeCompare(b));
-    // The folder column shows once there is a folder (GUI review 2026-11-30); the first one is made from the page's menu.
-    // The archive is one list, not by folder.
-    const folderColumn = folders.length > 0 && !f.archived;
+    const onNew = (action: NewAction) => {
+        if (action === 'upload') { uploadRef.current?.click(); return; }
+        if (action === 'template') { onGallery('templates'); return; }
+        const choice = newChoiceOf(action);
+        if (choice) onChoose(choice);
+    };
+    const newMenu = tab === 'documents' ? <NewMenu spreadsheets={abilities.spreadsheets} notebooks={abilities.notebooks} busy={busy} onChoose={onNew} /> : undefined;
     return (
         <LibraryPage className="text-[var(--ui-text)]"
-            header={<LibraryHeader p={p} tab={tab} onHouseStyle={onHouseStyle} onNew={onNew} onImport={onImport} onImportFile={importer.pick} onNewFolder={folderDialogs.newHere} importing={importing || importer.importing} />}
+            header={<LibraryHeader p={p} tab={tab} onHouseStyle={onHouseStyle} onNew={() => onGallery('all')} onImport={onImport} onImportFile={importer.pick} onNewFolder={folderDialogs.newHere} importing={importing || importer.importing} newMenu={newMenu} />}
             tabs={<Tabs idPrefix="documents" label={t('doc_library.tabs', 'Documents, templates or text blocks')} value={tab} onChange={onTab}
-                items={[{ id: 'documents', label: t('documents.library.documents', 'Documents') }, { id: 'templates', label: t('documents.library.templates', 'Templates') }]} />}
-            description={empty ? <span data-testid="documents-intro">{typesText({ notebooks: p.notebooks, spreadsheets: p.spreadsheets })}</span> : undefined}>
+                items={[{ id: 'documents', label: t('documents.library.documents', 'Documents') }, { id: 'templates', label: t('documents.library.templates', 'Templates') }]} />}>
             <div className="flex flex-col gap-4" data-testid="documents-library">
                 <div id={tabPanelId('documents', tab)} role="tabpanel" aria-labelledby={tabId('documents', tab)} className="flex flex-col gap-4">
-                    {f.archived && <ArchiveHeading onLeave={() => f.setArchived(false)} />}
-                    {/* Only the Documents tab has a folder column: the folders of the Templates tab are a choice of the toolbar. */}
-                    <LibraryToolbar f={f} tab={tab} notebooks={p.notebooks} spreadsheets={p.spreadsheets} categories={categories} folders={f.kind === 'template' ? folders : undefined}
-                        layout={f.kind === 'template' ? undefined : layout} onLayout={setLayout} />
-                    {p.error && <div role="alert" className="flex gap-3 p-3 rounded-xl text-sm border border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--error)_10%,transparent)]"><span className="flex-1">{p.error}</span><button type="button" className="underline" onClick={() => p.setError(null)}>{t('documents.dismiss', 'Dismiss')}</button></div>}
-                    {/* The archive is one list of every kind, chosen from the Documents tab. */}
-                    <ImportDropArea importer={importer} enabled={tab === 'documents'}>
-                    {tab !== 'documents' && !f.archived ? (
-                        <>
-                            <FilingBar p={p} rows={listProps.rows} onArchive={documents.archiveAll} />
-                            <TemplatesView part={f.kind === 'section' ? 'section' : 'template'} list={listProps}
-                                locale={p.locale} busy={actions.create.isPending} onUseStarter={onUseStarter} builtInQuery={builtInQuery(f)} layout={layout} />
-                            <LibraryPager offset={f.offset} limit={PAGE_SIZE} total={p.list.data?.total} onOffset={f.setOffset} testId="documents-pager" />
-                        </>
-                    ) : folderColumn ? (
-                        <div className="grid gap-6 md:grid-cols-[200px_1fr]">
-                            <FolderSidebar folders={folders} folderId={f.folderId} onFolder={f.setFolderId}
-                                onDelete={folderDialogs.remove} onRename={folderDialogs.rename} onNew={folderDialogs.newIn} />
-                            <LibraryMain p={p} listProps={listProps} layout={layout} onArchive={documents.archiveAll} />
-                        </div>
-                    ) : <LibraryMain p={p} listProps={listProps} layout={layout} onArchive={documents.archiveAll} />}
-                    </ImportDropArea>
+                    {p.error && <div role="alert" className="flex gap-3 rounded-xl border border-[var(--ui-border-strong)] p-3 text-sm"><span className="flex-1">{p.error}</span><button type="button" className="underline" onClick={() => p.setError(null)}>{t('documents.dismiss', 'Dismiss')}</button></div>}
+                    {tab === 'documents' ? (
+                        <DocumentsTab p={p} f={overview} place={place} onPlace={setPlace} documents={documents} folderDialogs={folderDialogs} importer={importer}
+                            spreadsheets={abilities.spreadsheets} onOpenRow={onOpen} onOpenId={onOpenId} onFile={setFileRow} onExport={onExport}
+                            onTemplate={() => onGallery('templates')} uploadRef={uploadRef}
+                            filing={(rows) => <FilingBar p={p} rows={rows} onArchive={documents.archiveAll} />} />
+                    ) : <TemplatesTab p={p} listProps={listProps} documents={documents} onUseStarter={onUseStarter} />}
                 </div>
             </div>
             {documents.dialogs}
             {folderDialogs.dialog}
             {fileRow && (
-                <FileRowDialog key={fileRow.id} row={fileRow} folders={folders} suggestions={categories} busy={actions.bulk.isPending} onClose={() => setFileRow(null)}
+                <FileRowDialog key={fileRow.id} row={fileRow} folders={folders} suggestions={p.list.data?.categories ?? []} busy={actions.bulk.isPending} onClose={() => setFileRow(null)}
                     onSave={(patch) => actions.bulk.mutate({ rows: [fileRow], patch }, {
                         onSuccess: (result) => { p.setError(filingNotice(result, 'move', t)); setFileRow(null); },
                         onError: p.fail,

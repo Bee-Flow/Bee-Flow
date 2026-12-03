@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '../../test/queryWrapper';
-import { chooseKind, kinds } from './library/libraryTestKit';
+import { listMock } from './library/libraryTestKit';
 
 /**
  * A spreadsheet is a document type for a reader who may use datatables: a row
@@ -24,6 +24,10 @@ vi.mock('./HouseStylePanel', () => ({ default: () => <div /> }));
 
 const { default: DocumentsPage } = await import('./DocumentsPage');
 
+type Answer = { documents: unknown[]; total: number; people: Record<string, { name?: string }>; notebooks?: boolean; spreadsheets?: boolean };
+const lists = (answer: Answer) => api.listDocumentsPage.mockImplementation(listMock(() => answer));
+const lastList = () => api.listDocumentsPage.mock.calls.map((c) => c[0] as Record<string, unknown>).filter((q) => q.limit !== 1).at(-1);
+
 const sheetRow = { id: 's1', name: 'Budget', userId: 'me', docType: 'spreadsheet', kind: 'document', versionId: 'v1', updatedAt: new Date().toISOString() };
 
 beforeEach(() => {
@@ -36,23 +40,24 @@ beforeEach(() => {
         if (path.startsWith('/starters')) return { starters: [] };
         return {};
     });
-    api.listDocumentsPage.mockResolvedValue({ documents: [sheetRow], total: 1, people: {}, notebooks: false, spreadsheets: true });
+    lists({ documents: [sheetRow], total: 1, people: {}, notebooks: false, spreadsheets: true });
 });
 
 
 const renderPage = () => render(withQueryClient(<DocumentsPage />));
 
 describe('DocumentsPage: spreadsheets', () => {
-    it('lists a spreadsheet as its own type and opens it in the editor', async () => {
+    it('lists a spreadsheet as a Bee Flow sheet under Excel, and opens it in the editor', async () => {
         renderPage();
         const row = await screen.findByTestId('library-row-s1');
-        expect(row).toHaveTextContent('Spreadsheet');
-        expect(row).toHaveTextContent('Private · You');
+        expect(row).toHaveTextContent('Bee Flow sheet');
+        expect(row).toHaveTextContent('Private');
+        expect(row.querySelector('[data-file-kind="spreadsheet"]')).not.toBeNull();
         await userEvent.setup().click(within(row).getByText('Budget'));
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor s1');
     });
 
-    it('starts a spreadsheet from the gallery, in the open folder', async () => {
+    it('starts a sheet from "New", in the open folder', async () => {
         api.createSpreadsheet.mockResolvedValue({ id: 's-new' });
         renderPage();
         const u = userEvent.setup();
@@ -63,19 +68,17 @@ describe('DocumentsPage: spreadsheets', () => {
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor s-new');
     });
 
-    it('filters on the Spreadsheet type', async () => {
+    it('the Excel chip lists the sheets', async () => {
         renderPage();
-        await screen.findByTestId('documents-type-spreadsheet');
-        await chooseKind(userEvent.setup(), 'spreadsheet');
-        await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ docType: 'spreadsheet' })));
+        await userEvent.setup().click(await screen.findByTestId('overview-type-excel'));
+        await waitFor(() => expect(lastList()).toMatchObject({ docType: 'spreadsheet' }));
     });
 
-    it('offers no spreadsheet to a reader without datatables', async () => {
-        api.listDocumentsPage.mockResolvedValue({ documents: [], total: 0, people: {}, notebooks: false, spreadsheets: false });
+    it('offers no new sheet to a reader without datatables', async () => {
+        lists({ documents: [], total: 0, people: {}, notebooks: false, spreadsheets: false });
         renderPage();
         const u = userEvent.setup();
-        await screen.findByText('No documents here yet');
-        expect(kinds()).not.toContain('spreadsheet');
+        await screen.findByText('No documents yet');
         await u.click(screen.getByTestId('documents-new'));
         expect(await screen.findByTestId('documents-new-page')).toBeInTheDocument();
         expect(screen.queryByTestId('documents-new-spreadsheet')).not.toBeInTheDocument();

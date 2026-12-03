@@ -2,11 +2,11 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '../../test/queryWrapper';
-import { chooseKind, kinds, rowAction, rowActions, showArchive } from './library/libraryTestKit';
+import { chipLabels, listMock, rowAction, rowActions, showArchive } from './library/libraryTestKit';
 
 /**
  * A notebook is a document type: it is a row in the library (with its source
- * count), a type to filter on and a tile in the gallery, but only for a reader
+ * count), a type to filter on and a choice of "New", but only for a reader
  * the server lists notebooks for; it opens the notebook workspace in place,
  * is filed through its own route, and is archived like any document (after a
  * confirmation that says it leaves its project). Only in the Archived view is
@@ -34,6 +34,11 @@ vi.mock('./notebook/detail/NotebookDetail', () => ({
 
 const { default: DocumentsPage } = await import('./DocumentsPage');
 
+type Answer = { documents: unknown[]; total: number; people: Record<string, { name?: string }>; notebooks?: boolean };
+const lists = (answer: Answer) => api.listDocumentsPage.mockImplementation(listMock(() => answer));
+const lastList = () => api.listDocumentsPage.mock.calls.map((c) => c[0] as Record<string, unknown>).filter((q) => q.limit !== 1).at(-1);
+const chooseKind = (u: ReturnType<typeof userEvent.setup>, family: string) => u.click(screen.getByTestId(`overview-type-${family}`));
+
 const notebookRow = { id: 'nb1', name: 'Market research', userId: 'me', docType: 'notebook', kind: 'document', visibility: 'private', sourceCount: 3, updatedAt: new Date().toISOString() };
 const docRow = { id: 'd1', name: 'Offer', userId: 'me', docType: 'letter', versionId: 'v1', updatedAt: new Date().toISOString() };
 
@@ -48,7 +53,7 @@ beforeEach(() => {
         if (path.startsWith('/starters')) return { starters: [] };
         return {};
     });
-    api.listDocumentsPage.mockResolvedValue({ documents: [notebookRow, docRow], total: 2, people: {}, notebooks: true });
+    lists({ documents: [notebookRow, docRow], total: 2, people: {}, notebooks: true });
 });
 
 
@@ -58,8 +63,9 @@ describe('DocumentsPage: notebooks in the library', () => {
     it('lists a notebook as a document of type Notebook, with its sources, and no copy', async () => {
         renderPage();
         const row = await screen.findByTestId('library-row-nb1');
-        expect(row).toHaveTextContent('Notebook · 3 sources');
-        expect(row).toHaveTextContent('Private · You');
+        expect(row).toHaveTextContent('Notebook');
+        expect(row).toHaveTextContent('3 sources');
+        expect(row).toHaveTextContent('Private');
         const u = userEvent.setup();
         expect(await rowActions(u, 'Market research')).not.toContain('Make a copy');
         expect(await rowActions(u, 'Offer')).toContain('Make a copy');
@@ -83,7 +89,7 @@ describe('DocumentsPage: notebooks in the library', () => {
     });
 
     it('archives a notebook of a project like a document, after a confirmation that says it leaves it', async () => {
-        api.listDocumentsPage.mockResolvedValue({ documents: [{ ...notebookRow, projectId: 'p1' }, docRow], total: 2, people: {}, notebooks: true });
+        lists({ documents: [{ ...notebookRow, projectId: 'p1' }, docRow], total: 2, people: {}, notebooks: true });
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-nb1');
@@ -101,7 +107,7 @@ describe('DocumentsPage: notebooks in the library', () => {
     });
 
     it('in the Archived view a notebook is restored, or deleted for good after a confirmation that says so', async () => {
-        api.listDocumentsPage.mockResolvedValue({ documents: [{ ...notebookRow, archived: true }], total: 1, people: {}, notebooks: true });
+        lists({ documents: [{ ...notebookRow, archived: true }], total: 1, people: {}, notebooks: true });
         renderPage();
         const u = userEvent.setup();
         await showArchive(u);
@@ -125,7 +131,7 @@ describe('DocumentsPage: notebooks in the library', () => {
         const u = userEvent.setup();
         await showArchive(u);
         await chooseKind(u, 'notebook');
-        await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ archived: '1', docType: 'notebook' })));
+        await waitFor(() => expect(lastList()).toMatchObject({ archived: '1', docType: 'notebook' }));
     });
 
     it('files a notebook through its own route when documents are moved together', async () => {
@@ -144,16 +150,16 @@ describe('DocumentsPage: notebooks in the library', () => {
         const u = userEvent.setup();
         await screen.findByTestId('library-row-nb1');
         await chooseKind(u, 'notebook');
-        await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ docType: 'notebook' })));
-        // Templates hold no notebooks: the kind is no filter there.
+        await waitFor(() => expect(lastList()).toMatchObject({ docType: 'notebook' }));
+        // Templates hold no notebooks: the type chips are no filter there.
         await u.click(screen.getByRole('tab', { name: 'Templates' }));
-        await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'template', docType: undefined })));
-        expect(screen.queryByRole('group', { name: 'Kind' })).not.toBeInTheDocument();
+        await waitFor(() => expect(lastList()).toMatchObject({ kind: 'template', docType: undefined }));
+        expect(screen.queryByRole('radiogroup', { name: 'Type' })).not.toBeInTheDocument();
     });
 });
 
 describe('DocumentsPage: starting a notebook', () => {
-    it('makes a notebook from the gallery, in the open folder, and opens it', async () => {
+    it('makes a notebook from "New", in the open folder, and opens it', async () => {
         notebookApi.mockResolvedValue({ success: true, notebook: { id: 'nb-new' } });
         renderPage();
         const u = userEvent.setup();
@@ -166,11 +172,11 @@ describe('DocumentsPage: starting a notebook', () => {
     });
 
     it('offers no notebook to a reader the server does not list notebooks for', async () => {
-        api.listDocumentsPage.mockResolvedValue({ documents: [docRow], total: 1, people: {}, notebooks: false });
+        lists({ documents: [docRow], total: 1, people: {}, notebooks: false });
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-d1');
-        expect(kinds()).not.toContain('notebook');
+        expect(chipLabels()).not.toContain('Notebooks');
         await u.click(screen.getByTestId('documents-new'));
         expect(await screen.findByTestId('documents-new-page')).toBeInTheDocument();
         expect(screen.queryByTestId('documents-new-notebook')).not.toBeInTheDocument();

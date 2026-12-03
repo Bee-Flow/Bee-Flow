@@ -3,7 +3,7 @@
 // same-origin access either), scaled down to the card; the frame is a picture, so it takes no focus and
 // no clicks. A page is shown zoomed in on its top left (GUI review 2026-11-30: at the whole page's width
 // the text was three pixels high and every card looked alike), so its heading can be read; it lies on
-// a desk in its type's own soft colour, and is dimmed a little in dark so white paper does not glare.
+// a neutral grey desk, and is dimmed a little in dark so white paper does not glare.
 // Until the card is on screen, while it loads, when there is nothing written yet, and when it cannot
 // be drawn (a locked document, an archived notebook) the card shows its type's icon instead.
 

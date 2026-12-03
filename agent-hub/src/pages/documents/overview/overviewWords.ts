@@ -1,0 +1,91 @@
+// The overview's words in one place: the type chips, a row's type ("Word", "Bee Flow text"), where a row lives,
+// where it came from, the period and sort choices and the time groups.
+import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
+import type { LibraryRow, People } from '../documentQueries';
+import { useDocTypeLabel } from '../library/labels';
+import type { Family } from './families';
+import type { Period, TimeGroup } from './rowGroups';
+import type { OverviewSort, Place } from './useOverviewFilters';
+
+export function familyLabel(family: Family | 'all', t: TranslateFn): string {
+    switch (family) {
+        case 'word': return t('documents_overview.family.word', 'Word');
+        case 'excel': return t('documents_overview.family.excel', 'Excel');
+        case 'powerpoint': return t('documents_overview.family.powerpoint', 'PowerPoint');
+        case 'pdf': return t('documents_overview.family.pdf', 'PDF');
+        case 'image': return t('documents_overview.family.image', 'Pictures');
+        case 'notebook': return t('documents_overview.family.notebook', 'Notebooks');
+        default: return t('documents_overview.family.all', 'All');
+    }
+}
+
+export function placeLabel(place: Place, t: TranslateFn): string {
+    switch (place) {
+        case 'mine': return t('documents_overview.place.mine', 'Mine');
+        case 'shared': return t('documents_overview.place.shared', 'Shared with me');
+        case 'projects': return t('documents_overview.place.projects', 'In projects');
+        default: return t('documents_overview.place.all', 'All');
+    }
+}
+
+export function periodLabel(period: Period, t: TranslateFn): string {
+    switch (period) {
+        case 'today': return t('documents_overview.period.today', 'Today');
+        case 'week': return t('documents_overview.period.week', 'This week');
+        case 'month': return t('documents_overview.period.month', 'This month');
+        case 'year': return t('documents_overview.period.year', 'This year');
+        default: return t('documents_overview.period.any', 'Any time');
+    }
+}
+
+export function sortLabel(sort: OverviewSort, t: TranslateFn): string {
+    if (sort === 'name') return t('documents_overview.sort.name', 'Name');
+    if (sort === 'created') return t('documents_overview.sort.created', 'Created');
+    return t('documents_overview.sort.updated', 'Last changed');
+}
+
+export function groupLabel(group: TimeGroup, t: TranslateFn): string {
+    if (group === 'today') return t('documents_overview.group.today', 'Today');
+    if (group === 'week') return t('documents_overview.group.week', 'This week');
+    return t('documents_overview.group.earlier', 'Earlier');
+}
+
+/** A Bee Flow kind under its plain name: what it is, not what it downloads as. */
+export function useKindLabel() {
+    const { t } = useTranslation();
+    const typeLabel = useDocTypeLabel();
+    return (row: Pick<LibraryRow, 'docType' | 'kind' | 'sourceCount'>): { kind: string; detail: string | null } => {
+        if (row.kind === 'template') return { kind: t('doc_library.kind_template', 'Template'), detail: null };
+        if (row.kind === 'section') return { kind: t('doc_redesign.text_block', 'Text block'), detail: null };
+        switch (row.docType) {
+            case 'page': return { kind: t('documents_overview.kind.text', 'Bee Flow text'), detail: null };
+            case 'spreadsheet': return { kind: t('documents_overview.kind.sheet', 'Bee Flow sheet'), detail: null };
+            case 'presentation': return { kind: t('documents_overview.kind.presentation', 'Bee Flow presentation'), detail: null };
+            case 'notebook': return { kind: t('documents.type.notebook', 'Notebook'), detail: row.sourceCount === 1 ? t('documents.notebook.source_one', '1 source') : t('documents.notebook.sources', '{count} sources', { count: row.sourceCount || 0 }) };
+            // A laid-out document keeps its own type ("Quote") beside the plain name.
+            default: return { kind: t('documents_overview.kind.designed', 'Designed document'), detail: row.docType === 'document' ? null : typeLabel(row.docType) };
+        }
+    };
+}
+
+/** Where a library row lives, in a person's words. */
+export function useWhereLabel(me: string | null) {
+    const { t } = useTranslation();
+    return (row: Pick<LibraryRow, 'userId' | 'projectId' | 'audience' | 'visibility'>): string => {
+        if (row.projectId) return t('documents_overview.where.project', 'In a project');
+        if (me && row.userId !== me) return t('documents_overview.where.shared_with_me', 'Shared with me');
+        if (row.audience === 'organisation') return t('documents_overview.where.office', 'Shared with the office');
+        if (row.audience === 'restricted' || row.visibility === 'team') return t('documents_overview.where.colleagues', 'Shared with colleagues');
+        return t('documents_overview.where.private', 'Private');
+    };
+}
+
+/** Where a library row came from: made by the reader, or shared by somebody (by name when known). */
+export function useOriginLabel(me: string | null, people: People) {
+    const { t } = useTranslation();
+    return (row: Pick<LibraryRow, 'userId'>): string => {
+        if (!me || row.userId === me) return t('documents_overview.origin.made_by_you', 'Made by you');
+        const name = people[row.userId]?.name;
+        return name ? t('documents_overview.origin.shared_by', 'Shared by {name}', { name }) : t('documents_overview.origin.shared', 'Shared with you');
+    };
+}

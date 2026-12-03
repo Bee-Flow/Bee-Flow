@@ -1,7 +1,8 @@
 // What kind of thing a library row is, at a glance: its icon and its colour, the same in the grid, the
-// list and the type filter ("it is unclear which document is which"). The colours are
-// the theme's own tokens, so they hold in light and dark: a customer document blue, a presentation
-// orange, a spreadsheet green, a notebook honey, a page and a text block neutral.
+// list and the type filter ("it is unclear which document is which"). The colour is the glyph's own ink
+// (the theme's tokens, so it holds in light and dark: a customer document blue, a presentation orange, a
+// spreadsheet green, a notebook honey, a page and a text block neutral); what lies behind it is never
+// tinted: the badge and the card's desk are the neutral grey.
 
 import { BookOpen, FilePenLine, FileText, Presentation, Sheet, TextCursorInput, type LucideIcon } from 'lucide-react';
 import type { LibraryRow } from '../documentQueries';
@@ -10,23 +11,25 @@ export interface DocTypeLook {
     icon: LucideIcon;
     /** The icon's colour (a text class). */
     ink: string;
-    /** The badge behind the icon (a background class). */
+    /** The badge behind the icon (a background class): neutral. */
     tint: string;
-    /** The desk a card's miniature lies on: the type's own soft colour (a background class). */
+    /** The desk a card's miniature lies on (a background class): neutral. */
     desk: string;
 }
 
-const NEUTRAL: DocTypeLook = { icon: FileText, ink: 'text-[var(--ui-text-muted)]', tint: 'bg-[var(--ui-bg-selected)]', desk: 'bg-[var(--ui-bg-subtle)]' };
+const TINT = 'bg-[var(--ui-bg-subtle)]';
+const DESK = 'bg-[var(--ui-bg-subtle)]';
+const NEUTRAL: DocTypeLook = { icon: FileText, ink: 'text-[var(--ui-text-muted)]', tint: TINT, desk: DESK };
 
 const LOOKS: Record<string, DocTypeLook> = {
     page: NEUTRAL,
-    presentation: { icon: Presentation, ink: 'text-[var(--ui-warning)]', tint: 'bg-[var(--ui-warning-soft)]', desk: 'bg-[var(--ui-warning-soft)]' },
-    spreadsheet: { icon: Sheet, ink: 'text-[var(--ui-success)]', tint: 'bg-[var(--ui-success-soft)]', desk: 'bg-[var(--ui-success-soft)]' },
-    notebook: { icon: BookOpen, ink: 'text-[var(--ui-accent-ink)]', tint: 'bg-[var(--ui-accent-soft)]', desk: 'bg-[var(--ui-accent-soft)]' },
+    presentation: { icon: Presentation, ink: 'text-[var(--ui-warning)]', tint: TINT, desk: DESK },
+    spreadsheet: { icon: Sheet, ink: 'text-[var(--ui-success)]', tint: TINT, desk: DESK },
+    notebook: { icon: BookOpen, ink: 'text-[var(--ui-accent-ink)]', tint: TINT, desk: DESK },
 };
 
 /** A customer document (and every laid-out type: quote, invoice, letter…). */
-const DESIGNED: DocTypeLook = { icon: FilePenLine, ink: 'text-[var(--ui-info)]', tint: 'bg-[var(--ui-info-soft)]', desk: 'bg-[var(--ui-info-soft)]' };
+const DESIGNED: DocTypeLook = { icon: FilePenLine, ink: 'text-[var(--ui-info)]', tint: TINT, desk: DESK };
 
 /** The look of a row: a text block by its kind, everything else by its type. */
 export function docTypeLook(row: Pick<LibraryRow, 'docType' | 'kind'>): DocTypeLook {

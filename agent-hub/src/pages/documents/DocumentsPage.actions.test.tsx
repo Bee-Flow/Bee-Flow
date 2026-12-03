@@ -4,12 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Toaster } from '@/components/shared/Toast';
 import { withQueryClient } from '../../test/queryWrapper';
 import DocumentsPage from './DocumentsPage';
-import { filterChoice, rowAction, rowActions, showArchive } from './library/libraryTestKit';
+import { rowAction, rowActions, showArchive } from './library/libraryTestKit';
+import { takeComposerFiles } from '@/components/chat/composerHandoff';
 
 /**
  * What a document's menu does in the library: renaming, deleting for good from
  * the archive, archiving several with one Undo; the folders as a tree that is
- * kept over a reload; and importing a Word or PDF file by dropping it.
+ * kept over a reload; turning a Word or PDF file into a text from the page's
+ * menu; and a dropped file going to a new chat instead.
  */
 
 const api = { list: vi.fn(), deleteDocument: vi.fn(), unarchive: vi.fn(), get: vi.fn(), update: vi.fn(), makeFolder: vi.fn(), renameFolder: vi.fn(), deleteForGood: vi.fn(), importFile: vi.fn() };
@@ -61,12 +63,14 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 const opened = vi.fn();
 const renderPage = () => { opened.mockReset(); return render(withQueryClient(<><DocumentsPage onDocumentChange={opened} /><Toaster /></>)); };
-const lastFilter = () => api.list.mock.lastCall?.[0] as Record<string, unknown>;
+/** The last list request (not a type chip's one-row count). */
+const lastFilter = () => api.list.mock.calls.map((c) => c[0] as Record<string, unknown>).filter((q) => q.limit !== '1').at(-1) as Record<string, unknown>;
+const placeOf = (name: string) => screen.getByTestId(`overview-place-${name}`);
 
 describe('a document\'s menu', () => {
     it('offers the owner sharing, renaming, a copy, a project, a folder, the template file and the archive', async () => {
         renderPage();
-        expect(await rowActions(userEvent.setup(), 'Doc a')).toEqual(['Share', 'Rename', 'Make a copy', 'Move to project…', 'Folder and categories…', 'Template file', 'Archive']);
+        expect(await rowActions(userEvent.setup(), 'Doc a')).toEqual(['Open', 'Share', 'Rename', 'Make a copy', 'Move to project…', 'Folder and categories…', 'Template file', 'Download as PDF', 'Archive']);
     });
 
     it('moves out instead of in when it is in a project', async () => {
@@ -125,37 +129,41 @@ describe('a document\'s menu', () => {
 });
 
 describe('the list', () => {
-    it('opens and leaves the archive from the page\'s menu', async () => {
+    it('opens the archive as a place, and leaves it for All', async () => {
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
-        await u.click(screen.getByRole('button', { name: 'More' }));
-        await u.click(screen.getByRole('menuitem', { name: 'Archived documents' }));
+        await showArchive(u);
         await waitFor(() => expect(lastFilter()).toMatchObject({ archived: '1' }));
-        await u.click(within(screen.getByTestId('documents-archive-heading')).getByRole('button', { name: 'Back to documents' }));
+        expect(placeOf('archive')).toHaveAttribute('aria-current', 'true');
+        await u.click(placeOf('all'));
         await waitFor(() => expect(lastFilter()).toMatchObject({ kind: 'document' }));
+        expect(placeOf('all')).toHaveAttribute('aria-checked', 'true');
     });
 
-    it('offers every category in use, also after one is chosen and the list holds only that one', async () => {
+    it('narrows to a category in use, and lets go of it again', async () => {
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
-        await u.selectOptions(await filterChoice(u, 'Category'), 'Sales');
+        const categories = screen.getByTestId('overview-categories');
+        await u.click(within(categories).getByRole('button', { name: 'Sales' }));
         await waitFor(() => expect(lastFilter()).toMatchObject({ category: 'Sales' }));
-        expect(within(await filterChoice(u, 'Category')).getAllByRole('option').map((o) => o.textContent)).toEqual(['All categories', 'Legal', 'Sales']);
+        expect(within(categories).getByRole('button', { name: 'Sales' })).toHaveAttribute('aria-pressed', 'true');
+        await u.click(within(categories).getByRole('button', { name: 'Sales' }));
+        await waitFor(() => expect(lastFilter()).not.toHaveProperty('category'));
     });
 
-    it('sorts by more than the name and the last change, and by its column headings', async () => {
+    it('sorts by the last change, the name or when it was made, from the sort menu', async () => {
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
-        await u.selectOptions(await filterChoice(u, 'Sort'), 'created');
+        expect(lastFilter()).toMatchObject({ sort: 'updated' });
+        await u.click(screen.getByRole('button', { name: 'Last changed' }));
+        await u.click(screen.getByRole('menuitemradio', { name: 'Created' }));
         await waitFor(() => expect(lastFilter()).toMatchObject({ sort: 'created' }));
-        await u.click(screen.getByRole('button', { name: 'Show documents' }));
-        await u.click(screen.getByRole('radio', { name: 'List' }));
-        await u.click(within(screen.getByTestId('library-columns')).getByRole('button', { name: 'Name' }));
+        await u.click(screen.getByRole('button', { name: 'Created' }));
+        await u.click(screen.getByRole('menuitemradio', { name: 'Name' }));
         await waitFor(() => expect(lastFilter()).toMatchObject({ sort: 'name' }));
-        await u.click(screen.getByRole('radio', { name: 'Cards' }));
     });
 
     it('tells two folders of one name apart when moving the selection', async () => {
@@ -174,8 +182,9 @@ describe('the folders', () => {
         const u = userEvent.setup();
         await u.click(await screen.findByRole('button', { name: 'Customers' }));
         expect(await screen.findByText('This folder is empty')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Customers' })).toHaveAttribute('aria-current', 'true');
-        expect(screen.getAllByRole('button', { name: 'De Vries' })).toHaveLength(2);
+        const places = screen.getByTestId('overview-places');
+        expect(within(places).getByRole('button', { name: 'Customers' })).toHaveAttribute('aria-current', 'true');
+        expect(within(places).getAllByRole('button', { name: 'De Vries' })).toHaveLength(2);
     });
 
     it('opens the same folder after a reload, and lets go of one that is gone', async () => {
@@ -189,7 +198,7 @@ describe('the folders', () => {
         second.unmount();
         folders = [FOLDERS[2]];
         renderPage();
-        await waitFor(() => expect(screen.getByRole('button', { name: 'All documents' })).toHaveAttribute('aria-current', 'true'));
+        await waitFor(() => expect(placeOf('all')).toHaveAttribute('aria-checked', 'true'));
     });
 
     it('walks back through folders, the archive and the tabs with the browser\'s Back', async () => {
@@ -197,24 +206,24 @@ describe('the folders', () => {
         const u = userEvent.setup();
         await u.click(await screen.findByRole('button', { name: 'Customers' }));
         expect(window.location.search).toBe('?folder=f1');
-        await u.click(screen.getByRole('button', { name: 'More' }));
-        await u.click(screen.getByRole('menuitem', { name: 'Archived documents' }));
+        await showArchive(u);
         expect(window.location.search).toBe('?archived=1');
         await u.click(screen.getByRole('tab', { name: 'Templates' }));
         expect(window.location.search).toBe('?tab=templates');
         window.history.back();
-        expect(await screen.findByTestId('documents-archive-heading')).toBeInTheDocument();
+        await waitFor(() => expect(placeOf('archive')).toHaveAttribute('aria-current', 'true'));
         window.history.back();
-        await waitFor(() => expect(screen.getByRole('button', { name: 'Customers' })).toHaveAttribute('aria-current', 'true'));
+        await waitFor(() => expect(within(screen.getByTestId('overview-places')).getByRole('button', { name: 'Customers' })).toHaveAttribute('aria-current', 'true'));
         expect(lastFilter()).toMatchObject({ folderId: 'f1' });
         window.history.back();
-        await waitFor(() => expect(screen.getByRole('button', { name: 'All documents' })).toHaveAttribute('aria-current', 'true'));
+        await waitFor(() => expect(placeOf('all')).toHaveAttribute('aria-checked', 'true'));
     });
 
     it('keeps the archive over a reload', async () => {
         window.history.replaceState(null, '', '/app/documents?archived=1');
         renderPage();
-        expect(await screen.findByTestId('documents-archive-heading')).toBeInTheDocument();
+        await waitFor(() => expect(placeOf('archive')).toHaveAttribute('aria-current', 'true'));
+        await waitFor(() => expect(lastFilter()).toMatchObject({ archived: '1' }));
     });
 
     it('renames a folder from its menu, and makes one inside it', async () => {
@@ -234,31 +243,33 @@ describe('the folders', () => {
     });
 });
 
-describe('importing a file', () => {
+describe('a file into Documents', () => {
     // userEvent has no file drop from outside the page.
     const drop = (...names: string[]) => fireEvent.drop(screen.getByTestId('documents-drop-area'), { dataTransfer: { types: ['Files'], files: names.map((n) => new File(['x'], n)) } });
+    const pick = (...files: File[]) => userEvent.setup({ applyAccept: false }).upload(screen.getByTestId('documents-import-file'), files);
 
-    it('a dropped Word file becomes a document in the open folder, and opens', async () => {
+    it('a dropped file opens in a new chat with Bee, as the file it is: nothing is converted', async () => {
+        renderPage();
+        await screen.findByTestId('library-row-a');
+        drop('Plan.docx');
+        expect(window.location.pathname).toBe('/app');
+        expect(takeComposerFiles()?.map((f) => f.name)).toEqual(['Plan.docx']);
+        expect(api.importFile).not.toHaveBeenCalled();
+    });
+
+    it('turns a picked Word file into a text in the open folder from the page\'s menu, and opens it', async () => {
         renderPage();
         await userEvent.click(await screen.findByRole('button', { name: 'Customers' }));
-        drop('Plan.docx');
+        await pick(new File(['x'], 'Plan.docx'));
         await waitFor(() => expect(opened).toHaveBeenLastCalledWith('new'));
         // A browser that does not know the kind of file sends none: it goes as the Word file its name says it is.
         expect(api.importFile).toHaveBeenCalledWith(expect.objectContaining({ name: 'Plan.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), 'f1');
     });
 
-    it('a picked PDF is imported from the page\'s menu', async () => {
-        renderPage();
-        const u = userEvent.setup();
-        await screen.findByTestId('library-row-a');
-        await u.upload(screen.getByTestId('documents-import-file'), new File(['x'], 'Plan.pdf', { type: 'application/pdf' }));
-        await waitFor(() => expect(opened).toHaveBeenLastCalledWith('new'));
-    });
-
-    it('several stay on the list; a file of another kind is named and left out', async () => {
+    it('turns several into texts; a file of another kind is named and left out', async () => {
         renderPage();
         await screen.findByTestId('library-row-a');
-        drop('One.docx', 'Two.pdf', 'Budget.xlsx');
+        await pick(new File(['x'], 'One.docx'), new File(['x'], 'Two.pdf', { type: 'application/pdf' }), new File(['x'], 'Budget.xlsx'));
         expect(await screen.findByText('2 documents imported.')).toBeInTheDocument();
         expect(screen.getByText('"Budget.xlsx" cannot be imported. Choose a Word (.docx) or PDF file.')).toBeInTheDocument();
         expect(api.importFile).toHaveBeenCalledTimes(2);
@@ -269,7 +280,7 @@ describe('importing a file', () => {
         api.importFile.mockReturnValue(undefined);
         renderPage();
         await screen.findByTestId('library-row-a');
-        drop('scan.pdf');
+        await pick(new File(['x'], 'scan.pdf', { type: 'application/pdf' }));
         expect(await screen.findByText('"scan.pdf" has no text that can be read. Is it a scan?')).toBeInTheDocument();
     });
 });

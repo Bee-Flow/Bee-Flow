@@ -10,13 +10,15 @@
  * naive handler drops the highlight halfway across its own box.
  *
  * The file input is cleared after every selection, so picking the SAME file
- * twice in a row still fires `change` the second time.
+ * twice in a row still fires `change` the second time. Files another page
+ * handed to the chat (useParkedComposerFiles) come in here too.
  */
 import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 'react';
 
 import useTranslation from '@/hooks/useTranslation';
 import { toast } from '@/components/shared/Toast';
 import { buildAttachments, encodedSize, MAX_ATTACHMENT_MB, MAX_TURN_ATTACHMENT_MB } from './attachmentFiles';
+import useParkedComposerFiles from './useParkedComposerFiles';
 
 export type ComposerAttachment = {
     name: string;
@@ -35,11 +37,15 @@ interface UseFileIntakeArgs {
     dropZoneRef: RefObject<HTMLElement | null>;
     /** This chat takes no files (incognito): every path in is refused here, the drop still consumed. */
     refuse?: boolean;
+    /** The main chat's composer: it also takes the files another page handed to the next chat. */
+    handedFiles?: boolean;
 }
 
-export default function useFileIntake({ attachments = [], setAttachments, setIsDragOver, fileInputRef, dropZoneRef, refuse = false }: UseFileIntakeArgs) {
+export default function useFileIntake({ attachments = [], setAttachments, setIsDragOver, fileInputRef, dropZoneRef, refuse = false, handedFiles = false }: UseFileIntakeArgs) {
     const { t } = useTranslation();
     const alreadyUsed = attachments.reduce((sum, a) => sum + encodedSize(a), 0);
+    // Files another page handed to this chat (Documents' upload): attached, and the first one shown on the right.
+    useParkedComposerFiles({ enabled: handedFiles && !refuse, setAttachments, focus: () => dropZoneRef.current?.querySelector('textarea')?.focus() });
     // Process files (shared between file input, drop, and paste)
     const processFiles = useCallback(async (files: File[]) => {
         if (refuse || files.length === 0) return;

@@ -79,6 +79,8 @@ export interface LibraryFilters {
     visibility?: string;
     docType?: string;
     sort?: 'updated' | 'oldest' | 'created' | 'name';
+    /** Whose and where: the reader's own, shared with them by somebody else, or filed in a project. */
+    place?: 'mine' | 'shared' | 'projects';
     offset: number;
     limit: number;
     archived?: boolean;
@@ -135,9 +137,10 @@ function sameLibraryView(a: LibraryFilters, b: LibraryFilters): boolean {
  * The archive is one view over every kind (documents, templates, sections), so
  * it is asked for without one.
  */
-export function useLibrary(filters: LibraryFilters) {
+export function useLibrary(filters: LibraryFilters, enabled = true) {
     return useQuery({
         queryKey: docKeys.library(filters),
+        enabled,
         queryFn: async () => {
             const { archived, kind, ...rest } = filters;
             return listDocumentsPage({

@@ -40,6 +40,8 @@ export interface StarterGalleryProps {
     onImport?: () => void;
     /** Import a Word or PDF file as a new document (offered when making a document). */
     onImportFile?: () => void;
+    /** "From a template": only the templates (the reader's own, the starters), no blank document of any kind. */
+    templatesOnly?: boolean;
 }
 
 const ICONS: Record<string, LucideIcon> = {
@@ -115,7 +117,7 @@ function CustomerGroup({ props, t, starters }: GroupProps & { starters: ReturnTy
         : undefined;
     return (
         <Group id="doc-gallery-customers" title={t('doc_redesign.gallery.from_template', 'From a template')} link={link}>
-            <Tile docType="document" title={t('doc_gallery.blank_customer', 'Blank customer document')} hint={t('doc_gallery.customer_hint', 'A laid-out document such as a quote or letter, with fields you fill in per customer.')} busy={busy} onClick={() => onChoose({ type: 'designed', starter: null })} testId="documents-new-designed" />
+            {!props.templatesOnly && <Tile docType="document" title={t('doc_gallery.blank_customer', 'Blank customer document')} hint={t('doc_gallery.customer_hint', 'A laid-out document such as a quote or letter, with fields you fill in per customer.')} busy={busy} onClick={() => onChoose({ type: 'designed', starter: null })} testId="documents-new-designed" />}
             {list.map((s) => <Tile key={s.id} docType={s.docType} title={s.name} hint={fieldsHint(s, t)} busy={busy} onClick={() => onChoose({ type: 'designed', starter: s })} />)}
             {starters.isPending && <p className="text-xs text-[var(--text-tertiary)]" role="status">{t('documents.new.loading', 'Loading templates…')}</p>}
             {starters.isError && <p className="text-xs text-[var(--error)]" role="alert">{t('documents.new.load_failed', 'The templates could not be loaded.')}</p>}
@@ -128,7 +130,7 @@ function PresentGroup({ props, t, starters }: GroupProps & { starters: ReturnTyp
     const decks = (starters.data || []).filter((s) => s.docType === 'presentation');
     return (
         <Group id="doc-gallery-present" title={t('doc_gallery.group_present', 'Present')} hint={t('documents.new.presentations_hint', 'Slides in the house style: an outline you type, viewed here and downloaded as PowerPoint or PDF.')}>
-            <Tile docType="presentation" title={t('documents.new.blank_deck', 'Blank presentation')} busy={busy} onClick={() => onChoose({ type: 'deck', starter: null })} testId="documents-new-presentation" />
+            {!props.templatesOnly && <Tile docType="presentation" title={t('documents.new.blank_deck', 'Blank presentation')} busy={busy} onClick={() => onChoose({ type: 'deck', starter: null })} testId="documents-new-presentation" />}
             {decks.map((s) => <Tile key={s.id} docType="presentation" title={s.name} hint={fieldsHint(s, t)} busy={busy} onClick={() => onChoose({ type: 'deck', starter: s })} />)}
         </Group>
     );
@@ -154,24 +156,39 @@ function BlankTextBlock({ props, t }: GroupProps) {
     );
 }
 
+/** A new document's blank kinds, and a Word or PDF file turned into one. */
+function BlankGroups({ props, t }: GroupProps) {
+    return (
+        <>
+            <WriteGroups props={props} t={t} />
+            {props.onImportFile && (
+                <Group id="doc-gallery-import-file" title={t('doc_redesign.gallery.import_group', 'From a file')}>
+                    <Tile docType="import" title={t('documents_library.import.menu', 'Import a Word or PDF file')} hint={t('documents_library.import.hint', 'Its text becomes a page you can edit. You can also drop the file on the list.')} busy={props.busy} onClick={props.onImportFile} testId="documents-gallery-import-file" />
+                </Group>
+            )}
+        </>
+    );
+}
+
 /** Why the Templates view offers fewer types. */
 function viewNote(view: GalleryView, t: Translate): string | null {
     if (view === 'template') return t('doc_gallery.only_in_documents', 'Pages, notebooks and spreadsheets are made in Documents.');
     return null;
 }
 
-function viewTitle(view: GalleryView, t: Translate): string {
+function viewTitle(view: GalleryView, t: Translate, templatesOnly = false): string {
+    if (templatesOnly) return t('documents_overview.new.template', 'From a template');
     if (view === 'document') return t('documents.new_button', 'New document');
     return view === 'template' ? t('doc_redesign.templates.new', 'New template') : t('doc_redesign.gallery.new_text_block', 'New text block');
 }
 
 export default function StarterGallery(props: StarterGalleryProps) {
-    const { open, busy, error, onClose, view = 'document', templates = [] } = props;
+    const { open, busy, error, onClose, view = 'document', templates = [], templatesOnly = false } = props;
     const { t, locale: preferred, strings } = useTranslation();
     const starters = useStarters(readingLocale(preferred, strings, ['documents.new.title']) || 'en', open);
     const note = viewNote(view, t);
     return (
-        <Modal open={open} onClose={onClose} title={viewTitle(view, t)} size="lg" disableEscapeClose={busy}>
+        <Modal open={open} onClose={onClose} title={viewTitle(view, t, templatesOnly)} size="lg" disableEscapeClose={busy}>
             <div className="space-y-5" data-testid="document-gallery">
                 {error && <p role="alert" className="text-[12px] text-[var(--error)]">{error}</p>}
                 {note && <p className="text-xs text-[var(--text-secondary)]" data-testid="document-gallery-note">{note}</p>}
@@ -181,12 +198,7 @@ export default function StarterGallery(props: StarterGalleryProps) {
                         <Tile docType="import" title={t('doc_redesign.library.import', 'Import a template file')} hint={t('doc_template_file.import_hint', 'Import a .bftemplate file as a new template')} busy={busy} onClick={props.onImport} testId="documents-gallery-import" />
                     </Group>
                 )}
-                {view === 'document' && <WriteGroups props={props} t={t} />}
-                {view === 'document' && props.onImportFile && (
-                    <Group id="doc-gallery-import-file" title={t('doc_redesign.gallery.import_group', 'From a file')}>
-                        <Tile docType="import" title={t('documents_library.import.menu', 'Import a Word or PDF file')} hint={t('documents_library.import.hint', 'Its text becomes a page you can edit. You can also drop the file on the list.')} busy={busy} onClick={props.onImportFile} testId="documents-gallery-import-file" />
-                    </Group>
-                )}
+                {view === 'document' && !templatesOnly && <BlankGroups props={props} t={t} />}
                 {/* The person's own templates (and the ones shared with them) come before the built-in ones: they are what they came for. */}
                 {view === 'document' && templates.length > 0 && <OwnTemplatesGroup props={props} t={t} />}
                 {view !== 'section' && <CustomerGroup props={props} t={t} starters={starters} />}
