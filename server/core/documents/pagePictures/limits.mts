@@ -12,6 +12,8 @@
  *                                         on the server's main thread
  *   VIEW_PAGES_MAX_FILE_BYTES    52428800 largest file opened for pictures (0 = unlimited)
  *   FILE_IMAGES_MAX_PER_CALL     20       pictures one extract_file_images call stores (0 = unlimited)
+ *   VIEW_PAGES_RENDER_WAIT_MS    30000    how long one call waits for the converter to draw an Office file it has
+ *                                         not drawn yet (a version made a moment ago); 0 = no waiting
  */
 import { envInt } from '../../../utils/envNumber.mts';
 
@@ -25,6 +27,7 @@ export interface PagePictureLimits {
     timeoutMs: number;
     maxFileBytes: number;
     imagesPerCall: number;
+    renderWaitMs: number;
 }
 
 export function pagePictureLimits(): PagePictureLimits {
@@ -38,6 +41,7 @@ export function pagePictureLimits(): PagePictureLimits {
         timeoutMs: envInt('VIEW_PAGES_TIMEOUT_MS', 30_000, { min: 0 }),
         maxFileBytes: envInt('VIEW_PAGES_MAX_FILE_BYTES', 52_428_800, { min: 0 }),
         imagesPerCall: envInt('FILE_IMAGES_MAX_PER_CALL', 20, { min: 0 }),
+        renderWaitMs: envInt('VIEW_PAGES_RENDER_WAIT_MS', 30_000, { min: 0 }),
     };
 }
 

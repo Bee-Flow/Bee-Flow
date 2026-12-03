@@ -6,8 +6,11 @@
  *     with digits (./factsScan.mts), compared as multisets of their keys: one that is gone is `missing`, one whose
  *     value differs (paired by the word before it, or in order for amounts and dates) is `changed`, one that is
  *     there fewer times than before is `fewer` (a note: a restyle may show a total once instead of twice);
+ *   - an amount, number or percentage is found wherever it stands in the new text, also glued to a word or a sign
+ *     ("Btw21%€ 379,55"): the new text is scanned once more with spaces at such joints (`looseText`);
  *   - sentences of six words or more: each needs a counterpart in the new text holding at least 90% of its words,
- *     else it is `reworded` (40% or more) or `missing`;
+ *     else it is `reworded` (40% or more, a note) or `missing`; a sentence that only points to a place in the layout
+ *     ("on the next page you find the totals") is no fact and is not checked;
  *   - Privacy Shield placeholders such as `[person_1]` left in the new text: an error, the real value is not there.
  *
  * Pure: two texts in, a report out. Plain string scanning, no regular expression over the document text.
@@ -29,6 +32,7 @@ export interface FactIssue {
 }
 
 export interface FactsCheckResult {
+    /** Nothing missing or changed and no placeholder left: the check has nothing to say. Reworded sentences are a note. */
     ok: boolean;
     /** Distinct amounts, names, dates and the like in the source, and how many of them the new text has. */
     facts: number;
@@ -111,10 +115,30 @@ function pairLeftovers(gone: Fact[], extras: Fact[]): { missing: FactIssue[]; ch
     return { missing, changed };
 }
 
+const isLetter = (ch: string): boolean => ch.toLowerCase() !== ch.toUpperCase();
+const SIGNS = new Set(['%', '€', '$', '£']);
+
+/**
+ * The text with a space wherever a number touches a letter or a sign ("Btw21%€379,55" → "Btw 21 % € 379,55"), so a
+ * number or percentage is found wherever it stands, whatever is glued to it.
+ */
+export function looseText(text: string): string {
+    let out = '';
+    let previous = '';
+    for (const ch of text) {
+        const joint = (isDigit(previous) && (isLetter(ch) || SIGNS.has(ch))) || ((isLetter(previous) || SIGNS.has(previous)) && isDigit(ch)) || (SIGNS.has(ch) && previous !== ' ' && previous !== '');
+        out += joint ? ` ${ch}` : ch;
+        previous = ch;
+    }
+    return out;
+}
+
 function compareFacts(source: string, rebuilt: string): FactOutcome {
     const before = countBy(scanFacts(source), slotOf);
-    const afterFacts = scanFacts(rebuilt);
-    const after = countBy(afterFacts.filter((f) => f.kind !== 'name'), slotOf);
+    const afterFacts = [...scanFacts(rebuilt), ...scanFacts(looseText(rebuilt)).filter((f) => f.kind !== 'name' && f.kind !== 'code')];
+    const strict = countBy(scanFacts(rebuilt).filter((f) => f.kind !== 'name'), slotOf);
+    const loose = countBy(afterFacts.filter((f) => f.kind !== 'name'), slotOf);
+    const after = new Map([...loose].map(([slot, list]) => [slot, strict.get(slot) ?? list]));
     // A name of the source is kept when the new text has the word anywhere, at the start of a line too.
     const words = countBy(wordsOf(rebuilt).filter((w) => w.core), (w) => `name|${w.core.toLowerCase()}`);
     const gone: Fact[] = [];
@@ -129,6 +153,20 @@ function compareFacts(source: string, rebuilt: string): FactOutcome {
     const { missing, changed } = pairLeftovers(gone, extras);
     return { facts: before.size, kept: before.size - gone.length, missing, changed, fewer };
 }
+
+/**
+ * Phrases of a sentence that only points to a place in the layout ("on the next page you find the totals"): such a
+ * sentence is no fact of the document, and a rebuild that lays the pages out anew rightly drops it.
+ */
+const PAGE_POINTERS: readonly string[] = [
+    'volgende pagina', 'vorige pagina', 'zie pagina', 'op pagina', 'deze pagina', 'andere zijde', 'ommezijde', 'hieronder vindt', 'hierboven',
+    'next page', 'previous page', 'see page', 'on page', 'this page', 'overleaf', 'below you find', 'see below', 'see above',
+];
+
+export const pointsToPage = (text: string): boolean => {
+    const lower = text.toLowerCase();
+    return PAGE_POINTERS.some((p) => lower.includes(p));
+};
 
 /** A sentence: its words (letters only, lower-cased) and its text. */
 interface Sentence { words: string[]; text: string; plain: number }
@@ -172,7 +210,7 @@ const bagOf = (words: readonly string[]): Map<string, number> => {
 };
 
 function compareSentences(source: string, rebuilt: string): { sentences: number; kept: number; missing: FactIssue[]; reworded: FactIssue[] } {
-    const wanted = sentencesOf(source).filter((s) => s.words.length >= MIN_SENTENCE_WORDS && s.plain >= MIN_PLAIN_WORDS).slice(0, MAX_SENTENCES);
+    const wanted = sentencesOf(source).filter((s) => s.words.length >= MIN_SENTENCE_WORDS && s.plain >= MIN_PLAIN_WORDS && !pointsToPage(s.text)).slice(0, MAX_SENTENCES);
     const segments = sentencesOf(rebuilt).slice(0, MAX_SENTENCES);
     // A sentence the new text split over two lines is found in the two together.
     const bags = segments.flatMap((s, i) => {
@@ -211,7 +249,7 @@ export function checkFacts(sourceText: string, rebuiltText: string, opts: FactsC
     const sentences = compareSentences(source, rebuilt);
     const missing = [...facts.missing, ...sentences.missing];
     return {
-        ok: !missing.length && !facts.changed.length && !sentences.reworded.length && !placeholders.length,
+        ok: !missing.length && !facts.changed.length && !placeholders.length,
         facts: facts.facts, kept: facts.kept, sentences: sentences.sentences, sentencesKept: sentences.kept,
         missing, changed: facts.changed, fewer: facts.fewer, reworded: sentences.reworded, placeholders, sourceEmpty: false, truncated,
     };
