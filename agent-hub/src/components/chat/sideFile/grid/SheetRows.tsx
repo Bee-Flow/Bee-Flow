@@ -1,12 +1,15 @@
-// The rows the panel's grid draws: the header with column letters, and rows of cells with their row
-// number in front. Frozen rows stick under the header, frozen columns next to the row numbers.
+// The rows the panel's grid draws: the header with column letters (its corner takes the whole sheet), and rows of
+// cells with their row number in front. Frozen rows stick under the header, frozen columns next to the row numbers.
+// Text runs on over empty neighbours and numbers are fitted to their column (cellOverflow.ts); the full text is the
+// cell's title and, where the cell shows something else, its accessible name. The active cell shows its whole text.
 // Cells are a white sheet whatever the theme: the workbook's own colours assume one.
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { onRovingKeyDown } from '@/ui/rovingFocus';
 import type { GridCell, GridStyle } from '@/api/queries/filePreviews';
 import { columnName, inRange, type CellRange, type Cell } from './cellRefs';
 import { cellCss, cellKey, HEADER_H, ROW_H, ROWNUM_W, type GridGeometry, type Merges } from './gridLayout';
+import { fitNumber, isNumberText, spillOf, type Spill } from './cellOverflow';
 
 export interface RowLook {
     g: GridGeometry;
@@ -22,15 +25,21 @@ const rowBox = (width: number, top: number | null, height = ROW_H): CSSPropertie
 const sized = (width: number | undefined, height: number, left?: number): CSSProperties => (left === undefined ? { width, height } : { width, height, left });
 const LINE = 'border-b border-r border-[#e5e7eb]';
 const HEAD = `${LINE} flex shrink-0 select-none items-center justify-center bg-[#f3f4f6] text-[11px] text-[#4b5563]`;
+/** The grid's text size in px for a size in pt (12 px for the usual 11 pt). */
+const fontPx = (size: number | undefined) => (size ? Math.round((size * 12) / 11) : 12);
+/** The box of text that runs on over its neighbours, in the cell's own px. */
+const spillBox = (spill: Spill, width: number, height: number): CSSProperties => ({ left: -spill.left, width: width + spill.left + spill.right, height, lineHeight: `${height}px` });
 
-export function HeaderRow({ look }: { look: RowLook }) {
+/** `ask`: the "ask" button when it sits in this row (the block it belongs to is surrounded by data). */
+export function HeaderRow({ look, ask }: { look: RowLook; ask?: ReactNode }) {
     const { t } = useTranslation();
     const { g } = look;
     const cols = Array.from({ length: g.columns }, (_, i) => i + 1).filter((c) => (g.widths[c] ?? 0) > 0);
     const picked = (c: number) => look.ranges.some((r) => c >= r.left && c <= r.right);
     return (
-        <div role="row" className="sticky top-0 z-30 flex" style={rowBox(g.totalWidth, 0)}>
-            <div className={`${HEAD} sticky left-0 z-10`} style={sized(ROWNUM_W, HEADER_H, 0)} aria-hidden="true" />
+        <div role="row" className="sticky top-0 z-30 flex" style={rowBox(g.totalWidth, 0)} data-grid-header>
+            <div role="columnheader" data-corner aria-label={t('chat_file_grid.select_sheet', 'Select the whole sheet')}
+                className={`${HEAD} sticky left-0 z-10 cursor-pointer hover:bg-[#e5e7eb]`} style={sized(ROWNUM_W, HEADER_H, 0)} />
             {cols.map((c) => (
                 <div key={c} role="columnheader" data-colhead={c} aria-label={t('chat_file_viewer.column_header', 'Column {column}', { column: columnName(c) })}
                     className={`${HEAD} cursor-pointer ${picked(c) ? 'bg-[#dbeafe] text-[#1e3a8a]' : ''} ${c <= g.frozenCols ? 'sticky z-10' : ''}`}
@@ -38,16 +47,18 @@ export function HeaderRow({ look }: { look: RowLook }) {
                     {columnName(c)}
                 </div>
             ))}
+            {ask}
         </div>
     );
 }
 
-function cellClass(look: RowLook, row: number, col: number): string {
+/** `open`: the cell's text may show past its edges (running on, or the active cell's whole text). */
+function cellClass(look: RowLook, row: number, col: number, open: boolean): string {
     const selected = look.ranges.some((r) => inRange(r, row, col));
     const flashing = look.flash.some((r) => inRange(r, row, col));
     const active = look.active?.row === row && look.active?.col === col;
     return [
-        `${LINE} flex shrink-0 items-center overflow-hidden whitespace-nowrap px-1`,
+        `${LINE} flex shrink-0 items-center whitespace-nowrap px-1 ${open ? 'overflow-visible' : 'overflow-hidden'}`,
         selected ? 'shadow-[inset_0_0_0_9999px_rgba(29,78,216,0.14)]' : '',
         active ? 'outline outline-2 -outline-offset-2 outline-[#1d4ed8]' : '',
         flashing ? 'outline outline-2 -outline-offset-2 outline-[#15803d] motion-safe:animate-pulse' : '',
@@ -67,16 +78,44 @@ function cellBox(look: RowLook, row: number, col: number, cell: GridCell | undef
     return { css: frozen ? { ...css, left: g.lefts[col] } : css, merged: Boolean(merge), frozen };
 }
 
-function CellView({ look, row, col, cell }: { look: RowLook; row: number; col: number; cell: GridCell | undefined }) {
+/** The text a cell shows in its own box: a number fitted to the column, anything else as it is. */
+function shownText(look: RowLook, cell: GridCell | undefined, width: number): string {
+    const text = cell?.text ?? '';
+    if (!text || cell?.pending || !isNumberText(text)) return text;
+    const style = cell?.style === undefined ? undefined : look.styles[cell.style];
+    return fitNumber(text, width, fontPx(style?.size));
+}
+
+/** What a cell shows: its text, a number fitted to the column, text running on, or (active) its whole text. */
+function cellContent(look: RowLook, row: number, col: number, cells: ReadonlyMap<number, GridCell> | undefined, css: CSSProperties) {
+    const cell = cells?.get(col);
+    const text = cell?.text ?? '';
+    const active = look.active?.row === row && look.active?.col === col;
+    const width = Number(css.width) || 0;
+    if (active && text) return { body: <span className="relative z-[3] w-max min-w-full bg-inherit pr-1">{text}</span>, text, shown: text, open: true };
+    const shown = shownText(look, cell, width);
+    const spill = cell?.pending ? null : spillOf({ g: look.g, merges: look.merges, styles: look.styles, cells, row, col });
+    const body: ReactNode = spill
+        ? <span data-spill className="pointer-events-none absolute top-0 overflow-hidden whitespace-nowrap px-1" style={spillBox(spill, width, Number(css.height) || ROW_H)}>{text}</span>
+        : <span className="min-w-0 flex-1 overflow-hidden">{shown}</span>;
+    return { body, text, shown, open: Boolean(spill) };
+}
+
+function CellView({ look, row, col, cells }: { look: RowLook; row: number; col: number; cells: ReadonlyMap<number, GridCell> | undefined }) {
     const { t } = useTranslation();
+    const cell = cells?.get(col);
     const { css, merged, frozen } = cellBox(look, row, col, cell);
     const pending = cell?.pending === true;
-    const classes = [cellClass(look, row, col), frozen ? 'sticky z-10' : '', merged ? 'relative z-[5] self-start' : '', css.backgroundColor ? '' : 'bg-[#ffffff]', pending ? 'italic text-[#6b7280]' : ''];
+    const c = cellContent(look, row, col, cells, css);
+    const { open } = c;
+    const lifted = open ? 'relative z-[2]' : '';
+    const classes = [cellClass(look, row, col, open), frozen ? 'sticky z-10' : lifted, merged ? 'relative z-[5] self-start' : '', css.backgroundColor ? '' : 'bg-[#ffffff]', pending ? 'italic text-[#6b7280]' : ''];
+    const title = pending ? t('chat_file_grid.pending_formula', 'Calculated when the file is opened in Excel') : c.text || undefined;
     return (
         <div role="gridcell" aria-selected={look.ranges.some((r) => inRange(r, row, col))} data-row={row} data-col={col}
-            title={pending ? t('chat_file_grid.pending_formula', 'Calculated when the file is opened in Excel') : undefined}
+            title={title} aria-label={c.shown !== c.text ? c.text : undefined}
             className={classes.filter(Boolean).join(' ')} style={css}>
-            {cell?.text ?? ''}
+            {c.body}
         </div>
     );
 }
@@ -94,7 +133,7 @@ export function GridRow({ look, row, cells, stickyTop }: { look: RowLook; row: n
             </div>
             {cols.map((c) => (look.merges.covered.has(cellKey(row, c))
                 ? <div key={c} className="shrink-0" style={sized(g.widths[c], g.height(row))} aria-hidden="true" />
-                : <CellView key={c} look={look} row={row} col={c} cell={cells?.get(c)} />))}
+                : <CellView key={c} look={look} row={row} col={c} cells={cells} />))}
         </div>
     );
 }

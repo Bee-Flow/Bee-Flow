@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2068 operations. */
+/** 2070 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -3188,6 +3188,10 @@ export interface ApiOperations {
         rowsFrom?: number;
         rowsTo?: number;
         sheet?: string;
+    }>;
+    'POST /api/file-previews/drafts': Op<NoParams, UndeclaredQuery, Record<string, never>>;
+    'DELETE /api/file-previews/drafts': Op<NoParams, {
+        file: string;
     }>;
     'POST /api/file-previews/restore': Op<NoParams, UndeclaredQuery, {
         conversationId: string;

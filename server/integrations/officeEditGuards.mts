@@ -4,19 +4,23 @@
  *
  *   withSelectionSheet(ops, file, selection)   an Excel operation that names no sheet takes the sheet
  *                                              of what the person selected in that workbook
- *   checkSelection(...)                        in a turn with a selection, an edit that touches none of
- *                                              the selected items is refused before anything is stored,
+ *   checkSelection(...)                        in a turn with a selection, every operation stays inside
+ *                                              it (a selected slide holds its shapes, a selected header
+ *                                              cell its column); one that reaches outside is refused
+ *                                              before anything is stored, naming what falls outside,
  *                                              unless the call says outsideSelection: true (then the
  *                                              result's first field says so)
+ *   checkPictureOps(...)                       replace_picture only on a picture the person selected or
+ *                                              when their message asks for a picture to be replaced
  *   lookHint(...)                              after a visual change of a deck or document: look once
  *                                              at the changed pages when page pictures are offered,
  *                                              else report from the result and say nothing about checking
  *
- * What an edit touched is read from the engine's answer (`changed`, the refs of every applied
- * operation) and from the operations' own targets. replace_text names no place, so an edit with one
- * is not checked against the selection.
+ * Where an operation reaches is read from its own targets, else from the engine's answer (the refs of
+ * that applied operation); an operation that names no place (set_theme, set_style, set_properties)
+ * reaches the whole file. replace_text with no refs in the engine's answer is not checked.
  */
-import { META_OPERATIONS, type EditDone, type Operation } from '../core/documents/officeEdit.mts';
+import { META_OPERATIONS, type Applied, type EditDone, type Operation } from '../core/documents/officeEdit.mts';
 import type { ResolvedOfficeFile } from '../core/documents/officeFileRef.mts';
 import { rangesOverlap } from '../core/documents/ooxml/xlsx/cellRef.mts';
 import { parseSheetRef, quoteSheet } from '../core/documents/ooxml/xlsx/sheetRef.mts';
@@ -28,6 +32,8 @@ export interface TurnSelection {
     version: number;
     items: string[];
     roles?: Record<string, string>;
+    /** Per selected header cell the column under it ("Q3!F1" → "Q3!F1:F41"), which the selection holds too. */
+    columns?: Record<string, string>;
 }
 
 /** Operations whose place in the file the call does not name. */
@@ -98,17 +104,6 @@ function wordOpRefs(op: Operation): string[] {
     return out;
 }
 
-/** Everything the edit touched, or null when an operation's place is unknown. */
-export function touchedRefs(ops: readonly Operation[], outcome: Pick<EditDone, 'changed' | 'applied'>, family: OfficeFormat | null): string[] | null {
-    const out = [...outcome.changed, ...outcome.applied.flatMap((a) => a.refs ?? [])];
-    for (const op of ops) {
-        const refs = opRefs(op, family);
-        if (refs === null) return null;
-        out.push(...refs);
-    }
-    return [...new Set(out)];
-}
-
 const paragraphKey = (ref: string): string => (ref.startsWith('p:') ? ref.slice(2) : ref);
 
 function cellsOverlap(a: string, b: string): boolean {
@@ -128,9 +123,34 @@ export function overlaps(selected: string, touched: string, family: OfficeFormat
     return touched.startsWith(`${selected}!`) || selected.startsWith(`${touched}!`);
 }
 
-/** The selected items an edit can be checked against. */
+/** Whether the cells `inner` names lie within `outer` (a whole sheet holds all of its cells). */
+function cellsInside(inner: string, outer: string): boolean {
+    const x = parseSheetRef(inner);
+    const y = parseSheetRef(outer);
+    if (!x || !y) return inner === outer;
+    if (x.sheet && y.sheet && !sameName(x.sheet, y.sheet)) return false;
+    if (!y.range) return true;
+    if (!x.range) return false;
+    return x.range.top >= y.range.top && x.range.bottom <= y.range.bottom && x.range.left >= y.range.left && x.range.right <= y.range.right;
+}
+
+/** Whether a place an operation reaches lies inside one selected item: a slide's shapes, a column under its header, a paragraph. */
+export function inside(selected: string, touched: string, family: OfficeFormat | null): boolean {
+    if (family === 'xlsx') return cellsInside(touched, selected);
+    if (family === 'docx' && (selected.startsWith('p:') || touched.startsWith('p:'))) return paragraphKey(selected) === paragraphKey(touched);
+    if (selected === touched || touched.startsWith(`${selected}!`)) return true;
+    const slide = selected.endsWith('/bg') ? selected.slice(0, -3) : selected;
+    return placeOfSlide(slide) && touched.startsWith(`${slide}/`);
+}
+
+/** "s4" names a whole slide. */
+const placeOfSlide = (ref: string): boolean => ref.length > 1 && ref[0] === 's' && isDigits(ref.slice(1));
+
+/** The selected items an edit can be checked against, with the column under each selected header cell. */
 function checkableItems(selection: TurnSelection): string[] {
-    return selection.items.filter((item) => !UNCHECKED_ROLES.has(selection.roles?.[item] ?? '') && !item.startsWith('page:'));
+    const items = selection.items.filter((item) => !UNCHECKED_ROLES.has(selection.roles?.[item] ?? '') && !item.startsWith('page:'));
+    const columns = items.map((item) => selection.columns?.[item]).filter((c): c is string => typeof c === 'string' && c.length > 0);
+    return [...items, ...columns];
 }
 
 function chips(items: readonly string[]): string {
@@ -140,9 +160,35 @@ function chips(items: readonly string[]): string {
 
 export type SelectionVerdict = { ok: true; note?: string } | { ok: false; error: string };
 
+const WHOLE_FILE = 'the whole file';
+
+/** Where one operation reaches: the places it names, else what the engine says it changed; null when unknown. */
+function reachOf(op: Operation, applied: Applied | undefined, family: OfficeFormat | null): string[] | null {
+    const own = opRefs(op, family);
+    const engine = applied?.refs ?? [];
+    if (own === null) return engine.length ? engine : null;
+    if (own.length) return own;
+    return engine.length ? engine : [WHOLE_FILE];
+}
+
+/** Per operation the places it reaches outside the scope ("#2 format_text s3/2, s4/2"). */
+function outsideOf(input: { file: ResolvedOfficeFile; ops: readonly Operation[]; outcome: Pick<EditDone, 'applied'> }, scope: readonly string[], own: boolean): string[] {
+    const family = formatFamily(input.file.format || input.file.name);
+    const byIndex = new Map(input.outcome.applied.map((a) => [a.i, a]));
+    const out: string[] = [];
+    input.ops.forEach((op, k) => {
+        const reach = own ? reachOf(op, byIndex.get(k + 1), family) : [WHOLE_FILE];
+        const outside = (reach ?? []).filter((ref) => ref === WHOLE_FILE || !scope.some((item) => inside(item, ref, family)));
+        if (outside.length) out.push(`#${k + 1} ${op.op} ${own ? chips(outside) : `on ${input.file.name}`}`);
+    });
+    return out;
+}
+
 /**
- * The selection rule: an edit in a turn with a selection changes the selection. One that touches none
- * of it is refused (nothing is stored), unless the call says the person asked for something else.
+ * The selection rule: in a turn with a selection every operation stays inside it (a selected slide holds its
+ * shapes, a selected header cell its column). An edit that reaches outside is refused (nothing is stored) and
+ * the refusal names what falls outside, unless the call says the person asked for more (outsideSelection:
+ * true); the result then says so first.
  */
 export function checkSelection(
     input: { file: ResolvedOfficeFile; ops: readonly Operation[]; outcome: Pick<EditDone, 'changed' | 'applied'>; outsideSelection: boolean },
@@ -151,16 +197,39 @@ export function checkSelection(
     if (!selection) return { ok: true };
     const items = checkableItems(selection);
     if (!items.length) return { ok: true };
-    const family = formatFamily(input.file.format || input.file.name);
-    const own = sameName(selection.name, input.file.name);
-    const touched = own ? touchedRefs(input.ops, input.outcome, family) : [];
-    if (touched === null) return { ok: true };
-    if (touched.some((ref) => items.some((item) => overlaps(item, ref, family)))) return { ok: true };
-    const where = `${chips(items)} in ${selection.name}`;
+    const outside = outsideOf(input, items, sameName(selection.name, input.file.name));
+    if (!outside.length) return { ok: true };
+    const where = `${chips(selection.items)} in ${selection.name}`;
     if (!input.outsideSelection) {
-        return { ok: false, error: `The person selected ${where}. Change those, or if they asked for something else say so in your call with outsideSelection:true.` };
+        return { ok: false, error: `The person selected ${where}. Outside it: ${outside.join('; ')}. Change only the selection, or, when the person plainly asked for more, repeat with outsideSelection:true.` };
     }
-    return { ok: true, note: `Changed outside the person's selection (${where}): say so in your answer.` };
+    return { ok: true, note: `Changed outside the person's selection (${where}: ${outside.join('; ')}): say so first in your answer.` };
+}
+
+/** Words of a message that ask for a picture in the file to be replaced or swapped. */
+const REPLACE_WORDS: readonly string[] = [
+    'vervang', 'verwissel', 'in plaats van', 'ander plaatje', 'andere afbeelding', 'andere foto', 'ander logo', 'nieuw logo', 'nieuwe foto',
+    'replace', 'swap', 'instead of', 'other picture', 'different picture', 'other image', 'other logo', 'new logo', 'new photo',
+];
+
+/** Whether the person's message asks to replace a picture. */
+export function asksToReplacePicture(message: unknown): boolean {
+    const text = typeof message === 'string' ? message.toLowerCase() : '';
+    return REPLACE_WORDS.some((w) => text.includes(w));
+}
+
+/**
+ * replace_picture changes a picture already in the file: only one the person selected, or when their message asks
+ * for a picture to be replaced. Otherwise refused, with the operations that add one.
+ */
+export function checkPictureOps(ops: readonly Operation[], file: ResolvedOfficeFile, selection: TurnSelection | null | undefined, message: unknown): { error: string } | null {
+    const replacing = ops.filter((op) => op.op === 'replace_picture');
+    if (!replacing.length || asksToReplacePicture(message)) return null;
+    const own = selectionFor(file, selection);
+    const family = formatFamily(file.format || file.name);
+    const selected = (op: Operation) => strings(op.refs).length > 0 && strings(op.refs).every((ref) => (own?.items ?? []).some((item) => inside(item, ref, family)));
+    if (replacing.every(selected)) return null;
+    return { error: `replace_picture changes a picture already in "${file.name}", and the person neither selected it nor asked for a picture to be replaced. For a background use set_background {slides, image}; for an extra picture add_picture {slides, image, box}.` };
 }
 
 /** Pages to look at after a deck edit: the slides of the changed refs, at most four in a row. */
@@ -183,5 +252,5 @@ export function lookHint(file: ResolvedOfficeFile, outcome: Pick<EditDone, 'afte
     if (pagesViewable === undefined || (family !== 'pptx' && family !== 'docx') || !outcome.after.length) return null;
     if (!pagesViewable) return 'No page pictures here: report the change from this result, say nothing about checking it, and never ask the person to check: they see the file beside the chat.';
     const pages = family === 'pptx' ? changedSlides(outcome.changed) : null;
-    return `Look once with view_file_pages${pages ? ` pages:"${pages}"` : ' on the changed pages'}, then say in a line what you saw.`;
+    return `Look once with view_file_pages${pages ? ` pages:"${pages}"` : ' on the changed pages'}, then say in a line what you saw; if it came out worse, take it back with undo_file_change.`;
 }

@@ -144,6 +144,8 @@ export interface OfficeTurnFiles {
     selection?: () => { name: string; version: number; items: string[]; roles?: Record<string, string> } | null;
     /** Whether this turn offers page pictures (view_file_pages); undefined when not known. */
     pagesViewable?: () => boolean;
+    /** The person's message of this turn (whether it asks for a picture to be replaced). */
+    message?: () => string;
 }
 
 export function createOfficeTurnFiles(uploads: () => unknown = () => []): OfficeTurnFiles {

@@ -7,7 +7,7 @@ import type { PdfDocHandle } from '@/components/shared/pdf/pdfTypes';
 
 /**
  * The file panel beyond a plain click: Word and PDF pages with their text layer (select text or click a line, drag
- * an area on a PDF), the keyboard on a slide (arrows between objects, Enter asks), "Ask for a change" outside the
+ * an area on a PDF), the keyboard on a slide (arrows between objects, Enter asks), "Ask about this" outside the
  * selection in fixed readable colours, no native selection from the overlay, the place in the pages kept across
  * versions and a changed object scrolled into view, and no version arrows when there is nothing to show.
  */
@@ -76,7 +76,7 @@ describe('SideFileView: Word and PDF pages', () => {
         const p = words();
         render(<SideFileView {...p} />);
         await waitFor(() => expect(document.querySelectorAll('[data-pdf-text-layer] span').length).toBeGreaterThan(0));
-        expect(screen.getByRole('group', { name: 'Page 1. Select text to ask for a change.' })).toBeInTheDocument();
+        expect(screen.getByRole('group', { name: 'Page 1. Select text to ask about it or have it changed.' })).toBeInTheDocument();
         const line = document.querySelector('[data-pdf-viewer-page="2"] [data-pdf-text-layer] span') as HTMLElement;
         await user.pointer({ keys: '[MouseLeft]', target: line });
         expect(p.onSelect).toHaveBeenLastCalledWith([expect.objectContaining({ slide: 2, role: 'quote', quote: 'Payment within 30 days' })]);
@@ -117,7 +117,7 @@ describe('SideFileView: slides, keyboard and polish', () => {
         const p = props();
         const { rerender } = render(<SideFileView {...p} />);
         await waitFor(() => expect(overlay(1)).toBeTruthy());
-        const slide = screen.getByRole('group', { name: 'Slide 1. Arrow keys pick an object, Enter asks for a change.' });
+        const slide = screen.getByRole('group', { name: 'Slide 1. Arrow keys pick an object, Enter asks about it.' });
         expect(slide).toHaveAttribute('tabindex', '0');
         slide.focus();
         await user.keyboard('{ArrowRight}');
@@ -129,7 +129,7 @@ describe('SideFileView: slides, keyboard and polish', () => {
         expect(p.onAsk).toHaveBeenCalled();
     });
 
-    it('"Ask for a change" sits above the selected title, in its own colours, not over the text below it', async () => {
+    it('"Ask about this" sits above the selected title, in its own colours, not over the text below it', async () => {
         render(<SideFileView {...props({ selected: [{ ref: 's1/2', slide: 1, role: 'title' }] })} />);
         const ask = await screen.findByTestId('ask-for-change');
         expect(ask).toHaveAttribute('data-place', 'above');

@@ -8,6 +8,7 @@ import type { DeleteResult, SidebarConversation } from './sidebarConversations';
 import { CONV_ROW, ROW_ACTIVE, ROW_IDLE } from './sidebarTokens';
 import type { Project } from '@/api/queries/projects';
 import { isImeEnter } from '@/components/projects/workspace/chat/ime';
+import { focusOpenedChat } from '@/AgentHub/keepComposerFocus';
 import { useLocaleFormat } from '@/hooks/useLocaleFormat';
 import useOutsideDismiss from '@/hooks/useOutsideDismiss';
 import { displayChatTitle } from '@/utils/chatTitle';
@@ -143,7 +144,8 @@ const ConvRow = ({
             tabIndex={0}
             aria-current={active ? 'page' : undefined}
             onKeyDown={(e: React.KeyboardEvent<HTMLDivElement>) => {
-                if (e.key === 'Enter' && e.target === e.currentTarget) selectConv(conv);
+                // Opened from the keyboard, the focus goes on into the conversation (its message box).
+                if (e.key === 'Enter' && e.target === e.currentTarget) { selectConv(conv); focusOpenedChat(); }
             }}
             className={`group ${CONV_ROW} ${active ? ROW_ACTIVE : ROW_IDLE}`}
             // The full title (the row cuts it off), and when it last changed.

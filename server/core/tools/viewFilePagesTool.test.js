@@ -19,7 +19,7 @@ const { quotePdf, stubDetector, stubTokeniser } = require('../../testUtils/pageP
 
 const OWN = 'users/u1/uploads/quote.pdf';
 const pdfFile = (key = OWN, name = 'Quote.pdf') => ({ name, kind: /** @type {const} */ ('pdf'), state: /** @type {const} */ ('readable'), storageKey: key, format: 'pdf' });
-const LIMITS = { perCall: 4, perTurn: 6, longEdge: 512, textLongEdge: 512, regionMaxScale: 6, maxPixels: 4_000_000, timeoutMs: 0, maxFileBytes: 50_000_000, imagesPerCall: 20 };
+const LIMITS = { perCall: 4, perTurn: 6, longEdge: 512, textLongEdge: 512, regionMaxScale: 6, maxPixels: 4_000_000, timeoutMs: 0, maxFileBytes: 50_000_000, imagesPerCall: 20, renderWaitMs: 30_000 };
 
 /** @param {Buffer} bytes @param {Record<string, unknown>} [over] */
 function setup(bytes, over = {}) {
@@ -68,7 +68,11 @@ test('pages with covers go on the turn, with a trust row; the model reads only w
     const fixture = await quotePdf();
     const s = setup(fixture.bytes);
     const out = await executeViewFilePages({ pages: '1-2' }, s.ctx, s.deps);
-    assert.deepStrictEqual(out, { name: 'Quote.pdf', totalPages: 2, shown: [{ page: 1, covered: 3 }, { page: 2, covered: 0 }], note: 'The pictures are attached to the latest message for this turn only.' });
+    assert.deepStrictEqual(out, {
+        seen: 'You are looking at pages 1–2 of "Quote.pdf" (version 1, 2 pages): the pictures are attached to the person\'s latest message. Say what you see.',
+        name: 'Quote.pdf', totalPages: 2, shown: [{ page: 1, covered: 3 }, { page: 2, covered: 0 }],
+    });
+    assert.equal(Object.keys(out)[0], 'seen', 'what the model looks at comes first');
     assert.deepStrictEqual(s.pictures.map((p) => p.name), ['Quote.pdf page 1', 'Quote.pdf page 2']);
     assert.ok(String(s.pictures[0].part.image_url.url).startsWith('data:image/png;base64,'));
     assert.deepStrictEqual(s.events.map((e) => [e.event, e.data.rows[0].reason, e.data.rows[0].count, e.data.rows[0].pagesShown]), [['file_pictures', 'pages_covered', 3, [1, 2]]]);
@@ -125,16 +129,54 @@ test('an Office file: refused while no renderer is connected, drawn from the ren
     assert.deepStrictEqual(asked, ['users/u1/']);
 });
 
+/** A clock that only moves when the call sleeps. */
+function fakeWait(maxMs = 30_000) {
+    let t = 0;
+    /** @type {number[]} */
+    const slept = [];
+    return { slept, wait: { maxMs, now: () => t, sleep: async (/** @type {number} */ ms) => { slept.push(ms); t += ms; } } };
+}
+
 test('an Office file whose PDF is still being made: asked again until it is there; a file the converter cannot read is said', async () => {
     const fixture = await quotePdf();
     const s = setup(fixture.bytes);
     s.ctx.chatFiles = [{ name: 'Offer.docx', kind: 'document', state: 'readable', storageKey: 'users/u1/uploads/deck.docx', format: 'docx' }];
     let asked = 0;
     s.deps.renderer = { renderOfficeToPdf: async () => { asked += 1; return asked < 3 ? { status: 'rendering', retryAfterMs: 150 } : { status: 'ready', pdf: fixture.bytes }; } };
-    s.deps.limits = { ...s.deps.limits, timeoutMs: 5000 };
+    s.deps.wait = fakeWait(5000).wait;
     const out = await executeViewFilePages({ pages: '1' }, s.ctx, s.deps);
     assert.deepStrictEqual(out.shown, [{ page: 1, covered: 3 }]);
     assert.strictEqual(asked, 3);
     s.deps.renderer = { renderOfficeToPdf: async () => ({ status: 'failed', retryAfterMs: 1000 }) };
-    assert.match((await executeViewFilePages({ pages: '1' }, s.ctx, s.deps)).error, /could not be drawn/);
+    assert.match((await executeViewFilePages({ pages: '1' }, s.ctx, s.deps)).error, /could not draw the pages/);
+});
+
+
+test('a version made a moment ago: the converter first answers "rendering", the call waits and shows the pages (G4)', async () => {
+    const fixture = await quotePdf();
+    const s = setup(fixture.bytes);
+    s.ctx.orgShield = null;
+    s.ctx.chatFiles = [{ name: 'Brief.docx', kind: 'document', state: 'readable', storageKey: 'users/u1/documents/v3_Brief.docx', format: 'docx', version: 3 }];
+    const answers = [{ status: 'rendering', position: 0, retryAfterMs: 1500 }, { status: 'queued', position: 0, retryAfterMs: 1500 }, { status: 'ready', pdf: fixture.bytes }];
+    s.deps.renderer = { renderOfficeToPdf: async () => answers.shift() };
+    const clock = fakeWait();
+    s.deps.wait = clock.wait;
+    const out = /** @type {any} */ (await executeViewFilePages({ pages: '1-2' }, s.ctx, s.deps));
+    assert.equal(out.error, undefined, out.error);
+    assert.equal(out.seen, 'You are looking at pages 1–2 of "Brief.docx" (version 3, 2 pages): the pictures are attached to the person\'s latest message. Say what you see.');
+    assert.equal(s.pictures.length, 2, 'the pictures reach the turn');
+    assert.deepStrictEqual(clock.slept, [1000, 1000], 'asked again after at most a second each time');
+});
+
+test('a converter that never finishes in time: a refusal that names what to use instead, never "ask the person to check"', async () => {
+    const fixture = await quotePdf();
+    const s = setup(fixture.bytes);
+    s.ctx.chatFiles = [{ name: 'Brief.docx', kind: 'document', state: 'readable', storageKey: 'users/u1/documents/v3_Brief.docx', format: 'docx', version: 3 }];
+    s.deps.renderer = { renderOfficeToPdf: async () => ({ status: 'rendering', retryAfterMs: 2000 }) };
+    s.deps.wait = fakeWait(5000).wait;
+    const out = /** @type {any} */ (await executeViewFilePages({ pages: '1' }, s.ctx, s.deps));
+    assert.match(out.error, /were not drawn in time\. Use office_inspect \(view "layout"\)/);
+    assert.doesNotMatch(out.error, /person|check/i);
+    s.deps.renderer = { renderOfficeToPdf: async () => ({ status: 'failed', retryAfterMs: 120000 }) };
+    assert.match(/** @type {any} */ (await executeViewFilePages({ pages: '1' }, s.ctx, s.deps)).error, /could not draw the pages/);
 });

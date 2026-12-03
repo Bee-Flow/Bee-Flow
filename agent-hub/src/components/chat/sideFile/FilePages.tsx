@@ -15,6 +15,7 @@ import { usePdfDocument, type OpenPdf } from '@/components/shared/pdf/usePdfDocu
 import FilePageOverlay from './FilePageOverlay';
 import TextPage from './TextPage';
 import { pageOf, type HitMap, type SelectedItem } from './fileSelection';
+import usePinchZoom from './usePinchZoom';
 
 /** Height / width of a page before it says (a 16:9 slide). */
 const DEFAULT_ASPECT = 0.5625;
@@ -43,7 +44,7 @@ interface FilePagesProps {
     flashParagraphs?: readonly WordParagraph[];
     onSelect: (items: SelectedItem[]) => void;
     onAsk: () => void;
-    /** The floating "Ask for a change" (the phone viewer has its own bar instead). */
+    /** The floating "Ask about this" (the phone viewer has its own bar instead). */
     floatingAsk: boolean;
     /** Shown instead when the PDF cannot be opened. */
     failedView: ReactNode;
@@ -101,7 +102,10 @@ export default function FilePages(p: FilePagesProps) {
         setAspects((prev) => (prev[n] === aspect ? prev : { ...prev, [n]: aspect }));
     }, []);
     const ref = useCallback((el: HTMLDivElement | null) => { setRoot(el); measure(el); }, [measure]);
-    const width = Math.max(0, size.w - GUTTER);
+    const [content, setContent] = useState<HTMLDivElement | null>(null);
+    // Pinch and double tap on a touch screen draw the pages wider (usePinchZoom); the selection layers follow the width.
+    const zoom = usePinchZoom(root, content, p.blob);
+    const width = Math.max(0, size.w - GUTTER) * zoom;
     const count = doc.doc?.numPages ?? 0;
     const onScroll = usePlace(root, width > 0 ? doc.doc : null, p.scroll, p.flash);
     const reportCount = p.onPageCount;
@@ -131,15 +135,18 @@ export default function FilePages(p: FilePagesProps) {
         );
     };
     return (
-        <div ref={ref} onScroll={onScroll} className="relative flex-1 overflow-y-auto overflow-x-hidden px-6 py-5 custom-scrollbar bg-[var(--bg-secondary)]" data-testid="file-pages">
-            {doc.doc && width > 0 && Array.from({ length: count }, (_, i) => i + 1).map((n) => (
-                <div key={n} className="mb-5" data-page-slot={n}>
-                    {page(n)}
-                    <div className="mt-1 select-none text-right text-xs text-[var(--text-secondary)]" aria-hidden="true">
-                        {t('chat_file_viewer.page_of', '{page} / {count}', { page: n, count })}
+        <div ref={ref} onScroll={onScroll} data-testid="file-pages" data-zoom={zoom > 1 ? zoom.toFixed(2) : undefined}
+            className={`relative flex-1 overflow-y-auto ${zoom > 1 ? 'overflow-x-auto' : 'overflow-x-hidden'} [touch-action:pan-x_pan-y] px-6 py-5 custom-scrollbar bg-[var(--bg-secondary)]`}>
+            <div ref={setContent} className="w-max min-w-full">
+                {doc.doc && width > 0 && Array.from({ length: count }, (_, i) => i + 1).map((n) => (
+                    <div key={n} className="mb-5" data-page-slot={n}>
+                        {page(n)}
+                        <div className="mt-1 select-none text-right text-xs text-[var(--text-secondary)]" aria-hidden="true">
+                            {t('chat_file_viewer.page_of', '{page} / {count}', { page: n, count })}
+                        </div>
                     </div>
-                </div>
-            ))}
+                ))}
+            </div>
         </div>
     );
 }

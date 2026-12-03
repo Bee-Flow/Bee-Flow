@@ -1,8 +1,8 @@
 // One page of a Word file or a PDF in the file panel, with the PDF's text layer: the person selects
 // text (or clicks a line) to point at it, and on a PDF drags an area on the page outside the text.
-// Shift / Ctrl / Cmd adds to what is selected. The page is a Tab stop: Enter asks for a change.
+// Shift / Ctrl / Cmd adds to what is selected. The page is a Tab stop: Enter asks about the selection.
 // What is selected stays outlined on the page (the browser's own highlight goes once the composer
-// takes the cursor), and "Ask for a change" sits outside it.
+// takes the cursor), and "Ask about this" sits outside it.
 import { useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import ViewerPage from '@/components/shared/pdf/ViewerPage';
@@ -10,7 +10,7 @@ import type { PdfDocHandle } from '@/components/shared/pdf/pdfTypes';
 import type { Box, WordParagraph } from '@/api/queries/filePreviews';
 import { rectBetween, type SelectedItem } from './fileSelection';
 import { AskButton, Outline, boxStyle } from './overlayParts';
-import { addTextItem, areaItem, quoteOfLine, quoteOfSelection } from './textSelection';
+import { addTextItem, areaItem, lineNear, quoteOfLine, quoteOfSelection } from './textSelection';
 import WordFlashOutlines from './WordFlashOutlines';
 
 const DRAG_START = 0.01;
@@ -62,7 +62,7 @@ function TextPageOverlay({ page, selected, drag, askHere, onAsk, pagePx, flashPa
 export default function TextPage(p: TextPageProps) {
     const { t } = useTranslation();
     const [drag, setDrag] = useState<Box | null>(null);
-    const start = useRef<{ x: number; y: number; area: boolean } | null>(null);
+    const start = useRef<{ x: number; y: number; area: boolean; touch: boolean } | null>(null);
 
     const down = (e: ReactPointerEvent<HTMLDivElement>) => {
         if (!p.selectable || e.button !== 0) return;
@@ -72,7 +72,7 @@ export default function TextPage(p: TextPageProps) {
             e.preventDefault();
             e.currentTarget.focus({ preventScroll: true });
         }
-        start.current = { ...pointIn(e), area };
+        start.current = { ...pointIn(e), area, touch: e.pointerType === 'touch' };
     };
     const move = (e: ReactPointerEvent<HTMLDivElement>) => {
         const s = start.current;
@@ -92,7 +92,9 @@ export default function TextPage(p: TextPageProps) {
             return;
         }
         const selection = typeof window !== 'undefined' ? window.getSelection() : null;
-        const item = quoteOfSelection(selection, p.pdf) ?? (s.area ? null : quoteOfLine(e.target, p.pdf));
+        // A finger beside a line (within LINE_REACH_PX of its middle) still takes it: a line is a target of 32 px at least.
+        const near = s.touch ? lineNear(e.currentTarget, e.clientX, e.clientY) : null;
+        const item = quoteOfSelection(selection, p.pdf) ?? (s.area && !near ? null : quoteOfLine(onTextSpan(e.target) ? e.target : near, p.pdf));
         if (!item) return;
         selection?.removeAllRanges();
         p.onSelect(addTextItem(p.selected, item, additive));
@@ -101,8 +103,8 @@ export default function TextPage(p: TextPageProps) {
         if (e.key === 'Enter' && p.selected.length) { e.preventDefault(); p.onAsk(); }
     };
     const label = p.pdf
-        ? t('chat_file_viewer.text_area_label', 'Page {page}. Select text or drag an area to ask for a change.', { page: p.pageNumber })
-        : t('chat_file_viewer.text_label', 'Page {page}. Select text to ask for a change.', { page: p.pageNumber });
+        ? t('chat_file_viewer.text_area_label', 'Page {page}. Select text or drag an area to ask about it or have it changed.', { page: p.pageNumber })
+        : t('chat_file_viewer.text_label', 'Page {page}. Select text to ask about it or have it changed.', { page: p.pageNumber });
     return (
         <div
             className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8] focus-visible:ring-offset-2"

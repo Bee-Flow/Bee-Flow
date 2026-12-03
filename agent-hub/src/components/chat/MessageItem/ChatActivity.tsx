@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { groupSteps, runTitle } from './activityGroups';
 import { askedFor } from './stepAsked';
 import { recoveredSteps } from './stepRecovery';
-import { describeChatTool, detailPayload, resultFor, visibleToolHistory, type ToolEntry } from './chatToolCallDisplay';
+import { describeChatTool, detailPayload, resultFor, stepFileOf, visibleToolHistory, type ToolEntry } from './chatToolCallDisplay';
 import { DurationPill } from './timelineParts';
 import { askedLines, readableResult } from './toolDetailText';
 import { setTechnicalDetails, useTechnicalDetails } from './toolDetailPref';
@@ -81,7 +81,7 @@ export default function ChatActivity({ msg, sessionSkills = [], t: tProp = null 
     const results = entries.map((_, i) => resultFor(msg, i));
     const described = entries.map((entry, i) => describeChatTool(entry, { t, sessionSkills, result: results[i], streaming }));
     // A refused call the assistant then did successfully is not a failure: it reads as done, after a second try.
-    const recovered = recoveredSteps(entries.map(e => e.name), described.map(r => r.status));
+    const recovered = recoveredSteps(entries.map(e => e.name), described.map(r => r.status), entries.map(stepFileOf));
     const rows = described.map((r, i) => (recovered.has(i)
         ? { ...r, status: 'done' as const, error: null, outcome: t('chat_file_steps.after_retry', 'after a second try') }
         : r));

@@ -19,6 +19,7 @@ import { WorkbookReader, type Worksheet } from './reader.mts';
 import { kindOf, parseSheetRef, sheetRef, usedPart } from './sheetRef.mts';
 import { scanSheet, type RowInfo, type SheetScan } from './sheetScan.mts';
 import { headerRowOf, sheetTables, type TableInfo } from './tables.mts';
+import { headerColumnOf } from './selectionColumns.mts';
 import { workbookSummary } from './workbookSummary.mts';
 
 /** Rows shown in full; a larger range shows HEAD rows, a gap line and TAIL rows. */
@@ -32,6 +33,8 @@ export interface SelectionJobResult {
     known: string[];
     unknown: string[];
     roles: Record<string, string>;
+    /** Per selected header cell the column under it (./selectionColumns.mts). */
+    columns?: Record<string, string>;
 }
 
 interface Resolved { ref: string; sheet: Worksheet; range: CellRange | null }
@@ -113,7 +116,10 @@ export function selectionOf(reader: WorkbookReader, refs: readonly string[], fil
     if (!items.length) return { text: '', known: [], unknown, roles };
     const legend = new StyleLegend(reader.looks);
     const lines = [`Selection (${file ? `${clip(file, 80)}` : 'workbook'}):`];
+    const columns: Record<string, string> = {};
     for (const item of items) {
+        const column = item.range ? headerColumnOf(reader, item.sheet, item.range) : null;
+        if (column) { columns[item.ref] = column.ref; lines.push(column.text); }
         if (item.range) lines.push(...rangeBlock(reader, item, legend));
         else lines.push(...workbookSummary(reader, { sheet: item.sheet.name, maxChars: 1500 }).split('\n').slice(1, -1));
     }
@@ -122,7 +128,7 @@ export function selectionOf(reader: WorkbookReader, refs: readonly string[], fil
     if (lines.some((l) => l.includes('→ ?'))) lines.push(PENDING_NOTE);
     lines.push(editHint(items));
     const text = lines.join('\n');
-    return { text: text.length > MAX_CHARS ? `${text.slice(0, MAX_CHARS - 1)}…` : text, known: items.map((i) => i.ref), unknown, roles };
+    return { text: text.length > MAX_CHARS ? `${text.slice(0, MAX_CHARS - 1)}…` : text, known: items.map((i) => i.ref), unknown, roles, ...(Object.keys(columns).length ? { columns } : {}) };
 }
 
 /** The block text alone. */

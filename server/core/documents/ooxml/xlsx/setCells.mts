@@ -177,7 +177,7 @@ export function setCells(ctx: XlsxEditContext, args: { sheet?: unknown; cells?: 
     ctx.draft.splice(entry.part, [...planRows(scan, plan, prefixOf(scan)), ...unshareSplices(scan, unshare, skip)]);
     renameHeaders(ctx, renames);
     const formulas = targets.filter((t) => t.input.content.kind === 'formula').length;
-    ctx.valuesChanged(entry.part, formulas > 0);
+    ctx.valuesChanged(entry.part, formulas > 0, targets.map((t) => ({ top: t.row, left: t.col, bottom: t.row, right: t.col })));
     const warnings = formulas ? [`Excel calculates the ${formulas} new formula${formulas === 1 ? '' : 's'} when the file is opened.`] : [];
     for (const r of renames) warnings.push(`Table ${r.table.displayName}: column "${r.from}" is now called "${r.to}".`);
     return { summary: `Set ${targets.length} cell${targets.length === 1 ? '' : 's'} on "${entry.name}": ${listed(targets.map((t) => t.address))}.`, warnings, refs: cellRefs(entry.name, targets), show: 'values' };

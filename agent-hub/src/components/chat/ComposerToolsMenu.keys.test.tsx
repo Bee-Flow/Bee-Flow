@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
-import ComposerToolsMenu from './ComposerToolsMenu';
+import ComposerToolsMenu, { groupsInOrder } from './ComposerToolsMenu';
 import { nextRow } from './composerMenuKeys';
 import { visibleBand } from './composerMenuState';
 import { partial } from '@/test/mocks';
@@ -56,6 +56,30 @@ describe('the "+" menu with the keyboard', () => {
         await user.click(plus);
         expect(screen.getByTestId('composer-tools-panel')).toBeInTheDocument();
         expect(plus).toHaveFocus();
+    });
+
+    it('opened with the mouse, ArrowDown on the "+" goes to the first row and ArrowUp to the last', async () => {
+        // The browser case the user test hit: a click leaves the focus on the "+", and the arrows there did nothing.
+        const user = userEvent.setup();
+        render(<ComposerToolsMenu items={ITEMS} />);
+        const plus = screen.getByTestId('composer-tools-button');
+        await user.click(plus);
+        expect(plus).toHaveFocus();
+        await user.keyboard('{ArrowDown}');
+        expect(menuRows()[0]).toHaveFocus();
+        await user.keyboard('{ArrowDown}');
+        expect(menuRows()[1]).toHaveFocus();
+        plus.focus();
+        await user.keyboard('{ArrowUp}');
+        const rows = menuRows();
+        expect(rows[rows.length - 1]).toHaveFocus();
+    });
+
+    it('a menu that opens below the "+" turns its groups round: upload files stays next to the "+"', () => {
+        const rows = [{ id: 'web', group: 'mode' }, { id: 'attach', group: 'add' }, { id: 'kb', group: 'reach' }];
+        const order = ['create', 'reach', 'mode', 'add'];
+        expect(groupsInOrder(rows, order, false).map((g) => g[0].id)).toEqual(['kb', 'web', 'attach']);
+        expect(groupsInOrder(rows, order, true).map((g) => g[0].id)).toEqual(['attach', 'web', 'kb']);
     });
 
     it('nextRow goes round and jumps', () => {

@@ -70,6 +70,11 @@ export function ActivityRow({ n, row, onOpen }: { n: number; row: ToolRow; onOpe
                         </Text>
                     ) : null}
                 </View>
+                {row.outcome ? (
+                    <Text variant="label" tone="tertiary">
+                        {row.outcome}
+                    </Text>
+                ) : null}
                 {duration ? (
                     <Text variant="label" tone="tertiary">
                         {duration}

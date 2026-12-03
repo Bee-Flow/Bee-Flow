@@ -1,7 +1,7 @@
 // The composer under an open direct chat, with what the next message is about above it: a piece
 // of the webpage open beside the chat, or the objects selected in the file beside the chat
 // ("Slide 3 · Title", collapsing to "5 items on slides 2–4"). Both go with the next message only:
-// sending clears them. "Ask for a change" in the file panel, or typing while something is
+// sending clears them. "Ask about this" in the file panel, or typing while something is
 // selected there, moves the cursor here (sideFileEvents.ts COMPOSER_FOCUS_EVENT).
 import { useEffect, useEffectEvent, type RefObject } from 'react';
 import InputArea from '../components/chat/InputArea';

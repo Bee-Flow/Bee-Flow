@@ -71,6 +71,28 @@ export function quoteOfSelection(selection: Selection | null, onPage: boolean): 
     return quoteItem(at.page, selection.toString(), onPage, box ?? undefined);
 }
 
+/** How far from a line's middle a finger still takes it (px): a line is a target of at least 32 px high. */
+const LINE_REACH_PX = 16;
+
+/**
+ * The line of a page's text layer a finger at (x, y) on screen takes: the one under it, else the nearest whose middle
+ * is within LINE_REACH_PX above or below and that the finger is beside (a little slack left and right). Null: none.
+ */
+export function lineNear(page: Element | null, x: number, y: number, reach = LINE_REACH_PX): Element | null {
+    if (!page) return null;
+    let near: Element | null = null;
+    let best = Infinity;
+    for (const span of page.querySelectorAll('[data-pdf-text-layer] span')) {
+        if (!span.textContent?.trim()) continue;
+        const r = span.getBoundingClientRect();
+        if (x < r.left - reach / 2 || x > r.right + reach / 2) continue;
+        const dy = Math.abs(y - (r.top + r.height / 2));
+        if (dy > Math.max(reach, r.height / 2)) continue;
+        if (dy < best) { best = dy; near = span; }
+    }
+    return near;
+}
+
 /** A click on one line of a text layer: that line, as a quote (the server finds its paragraph). */
 export function quoteOfLine(target: EventTarget | null, onPage: boolean): SelectedItem | null {
     const el = target instanceof Element ? target : null;
