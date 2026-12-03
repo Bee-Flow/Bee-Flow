@@ -115,8 +115,9 @@ export default function FileVersionBar(p: FileVersionBarProps) {
                 </button>
             )}
             <FileKindMark kind={fileKindOf(title)} small />
+            {/* Where the focus lands when the panel opens; the name is text, not a control, so it draws no ring. */}
             <h2 ref={headingRef} id={headingId} tabIndex={-1} title={title}
-                className={`min-w-0 flex-1 break-words text-sm font-semibold leading-snug line-clamp-2 rounded-sm ${FOCUS_RING}`}>{title}</h2>
+                className="min-w-0 flex-1 break-words text-sm font-semibold leading-snug line-clamp-2 outline-none">{title}</h2>
             {label && (
                 <div className="flex shrink-0 items-center gap-1.5 text-[13px] text-[var(--text-secondary)]">
                     {stepping && (

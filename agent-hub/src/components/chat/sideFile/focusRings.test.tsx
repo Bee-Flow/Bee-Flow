@@ -27,6 +27,14 @@ describe('focus rings in the file panel', () => {
         expect(slide.className).not.toContain('ring-offset');
     });
 
+    it('the file\'s name is plain text: the focus lands on it when the panel opens, without a ring around it', () => {
+        render(<FileVersionBar name="Offerte.pdf" versions={[1]} shown={1} onStep={vi.fn()} downloadUrl={null} onClose={vi.fn()} />);
+        const heading = screen.getByRole('heading', { name: 'Offerte.pdf' });
+        expect(heading.tagName).toBe('H2');
+        expect(heading.className).toContain('outline-none');
+        expect(heading.className).not.toMatch(/focus-visible:outline-solid|focus:ring|focus-visible:ring/);
+    });
+
     it('the version arrows keep room around the version label', () => {
         render(<FileVersionBar name="Deck.pptx" versions={[1, 2, 3]} shown={3} onStep={vi.fn()} downloadUrl={null} onClose={vi.fn()} />);
         const row = screen.getByTestId('file-panel-version').parentElement as HTMLElement;
