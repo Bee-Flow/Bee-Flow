@@ -144,7 +144,7 @@ In the `office-render` container (the compose files pass these through):
 |----------|---------|---------|
 | `OFFICE_RENDER_CONCURRENCY` | (derived) | Conversions at once. Unset: one per whole CPU of the container's quota, no more than its memory limit holds at `OFFICE_RENDER_JOB_MEMORY_MB` each, at most 4, at least 1 (2 with the compose defaults). Each is one office process of about 200-420 MB for ordinary files; raise `OFFICE_RENDER_MEM` with it. |
 | `OFFICE_RENDER_JOB_MEMORY_MB` | `300` | Memory one conversion is planned at when the number above is derived. |
-| `OFFICE_RENDER_BATCH_MAX` | `8` | Files of one kind (Word, spreadsheet or presentation, each under 5 MB) that wait together and may be converted by one office process, which ends after the last of them; starting LibreOffice is most of a small file's time. Each file still gets its own time-out, and a file that fails is converted again on its own. `1` = every file its own process. |
+| `OFFICE_RENDER_BATCH_MAX` | `8` | Files of one kind (Word files, or presentations, each under 5 MB; spreadsheets never) that wait together and may be converted by one office process, which ends after the last of them; starting LibreOffice is most of a small file's time. Each file still gets its own time-out, and a file that fails is converted again on its own. `1` = every file its own process. |
 | `OFFICE_RENDER_QUEUE_MAX` | `8` | Conversions waiting; the next one is answered `429`. `0` = none wait. |
 | `OFFICE_RENDER_TIMEOUT_MS` | `60000` | One conversion; past it the office process and everything it started is killed. |
 | `OFFICE_RENDER_MAX_INPUT_BYTES` | `52428800` (50 MB) | Largest file accepted. |

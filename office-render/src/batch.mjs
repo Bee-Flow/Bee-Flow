@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * Several files of one kind (all Word, all spreadsheets or all presentations) in ONE office process, which ends
+ * Several files of one kind (all Word files or all presentations; app.mjs batchGroupOf) in ONE office process, which ends
  * when the last of them is written, like a single conversion. Starting LibreOffice is most of the time a small
  * file takes (measured: a two-page Word file 0.4 s on its own, under 0.1 s more as the next file in the same
  * process), so files that wait together are converted together.

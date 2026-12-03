@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { conversionExecutor, createApp, authorised } from './app.mjs';
+import { batchGroupOf, conversionExecutor, createApp, authorised } from './app.mjs';
 import { readConfig } from './config.mjs';
 import { createLimiter } from './limiter.mjs';
 import { ConversionFailedError, ConversionTimeoutError } from './soffice.mjs';
@@ -190,4 +190,12 @@ test('health: the requests it wants in flight fill its slots and batches, never 
     assert.equal(await intake({ OFFICE_RENDER_CONCURRENCY: '2', OFFICE_RENDER_BATCH_MAX: '3' }), 6);
     assert.equal(await intake({ OFFICE_RENDER_CONCURRENCY: '2', OFFICE_RENDER_BATCH_MAX: '8', OFFICE_RENDER_QUEUE_MAX: '4' }), 4);
     assert.equal(await intake({ OFFICE_RENDER_CONCURRENCY: '2', OFFICE_RENDER_BATCH_MAX: '8', OFFICE_RENDER_QUEUE_MAX: '8' }), 8, 'the defaults');
+});
+
+test('batches: Word files with Word files, decks with decks; spreadsheets, large files and unknown sizes alone', () => {
+    assert.equal(batchGroupOf('docx', 10_000), 'writer');
+    assert.equal(batchGroupOf('odp', 10_000), 'impress');
+    assert.equal(batchGroupOf('xlsx', 10_000), '');
+    assert.equal(batchGroupOf('docx', 6 * 1024 * 1024), '');
+    assert.equal(batchGroupOf('docx', Number.NaN), '');
 });
