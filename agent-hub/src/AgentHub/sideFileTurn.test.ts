@@ -1,0 +1,79 @@
+import { act, renderHook } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { fileSelectionExtras, fileSelectionPayload, useFollowFileVersions } from './sideFileTurn';
+import useSideFileState, { type SideFileState } from './useSideFileState';
+import { openFileBeside } from '../components/chat/sideFile/sideFileEvents';
+
+/**
+ * The file panel's side of a turn: what the turn sends (refs only), what the sent message keeps for its chips,
+ * the panel state (a card's Open, steps between versions, selecting cleared on another version), and a new
+ * version arriving in the chat.
+ */
+const card = (name: string, version: number) => ({ role: 'assistant', content: 'ok', files: [{ officeOf: { name, version, storageKey: `users/u1/${name}.${version}` } }] });
+
+describe('file selection in a turn', () => {
+    it('sends the file, the version and the refs; the message keeps the roles for its chips', () => {
+        const { result } = renderHook(() => useSideFileState(() => {}));
+        expect(fileSelectionPayload(result.current)).toEqual({});
+        act(() => result.current.open({ name: 'Deck.pptx' }));
+        act(() => result.current.setSelection({ name: 'Deck.pptx', version: 3, items: [{ ref: 's3/2', slide: 3, role: 'title' }, { ref: 's4/bg', slide: 4, role: 'slide' }] }));
+        expect(fileSelectionPayload(result.current)).toEqual({ fileSelection: { name: 'Deck.pptx', version: 3, items: ['s3/2', 's4/bg'] } });
+        expect(fileSelectionExtras(result.current)).toEqual({ fileSelection: { name: 'Deck.pptx', version: 3, items: ['s3/2', 's4/bg'], roles: { 's3/2': 'title', 's4/bg': 'slide' }, selected: [{ ref: 's3/2', slide: 3, role: 'title' }, { ref: 's4/bg', slide: 4, role: 'slide' }] } });
+        act(() => result.current.removeRefs(['s3/2', 's4/bg']));
+        expect(result.current.selection).toBeNull();
+    });
+
+    it('an edit or a retry sends the selection its message was sent with, not what the panel holds now', () => {
+        const { result } = renderHook(() => useSideFileState(() => {}));
+        act(() => result.current.open({ name: 'Deck.pptx' }));
+        act(() => result.current.setSelection({ name: 'Deck.pptx', version: 4, items: [{ ref: 's1/2', slide: 1, role: 'title' }] }));
+        const stored = { role: 'user', content: 'bigger', fileSelection: { name: 'Deck.pptx', version: 3, items: ['s3/2', 's4/bg'], roles: { 's3/2': 'title' }, stub: '[Selection: Deck.pptx v3, 2 items on slides 3–4]' } };
+        expect(fileSelectionPayload(result.current, stored)).toEqual({ fileSelection: { name: 'Deck.pptx', version: 3, items: ['s3/2', 's4/bg'] } });
+        expect(fileSelectionExtras(result.current, stored)).toEqual({ fileSelection: { name: 'Deck.pptx', version: 3, items: ['s3/2', 's4/bg'], roles: { 's3/2': 'title', 's4/bg': 'slide' }, selected: [{ ref: 's3/2', slide: 3, role: 'title' }, { ref: 's4/bg', slide: 4, role: 'slide' }] } });
+        expect(fileSelectionPayload(result.current, { role: 'user', content: 'no selection' })).toEqual({});
+        // A live message keeps a Word quote whole, so a resend sends the same text again.
+        const quoted = { role: 'user', content: 'shorter', fileSelection: { name: 'Offer.docx', version: 2, items: [{ page: 2, quote: 'Payment within 30 days' }], pageCount: 3, roles: {}, selected: [{ ref: 'page:2/quote:1', slide: 2, role: 'quote', quote: 'Payment within 30 days' }] } };
+        expect(fileSelectionPayload(result.current, quoted)).toEqual({ fileSelection: { name: 'Offer.docx', version: 2, items: [{ page: 2, quote: 'Payment within 30 days' }], pageCount: 3 } });
+        expect(fileSelectionPayload(result.current)).toEqual({ fileSelection: { name: 'Deck.pptx', version: 4, items: ['s1/2'] } });
+    });
+
+    it('a card’s Open is claimed and opens the panel, closing the other occupants; another version clears the selection', () => {
+        const closeOthers = vi.fn();
+        const { result } = renderHook(() => useSideFileState(closeOthers));
+        let claimed = false;
+        act(() => { claimed = openFileBeside({ name: 'Deck.pptx', version: 2 }); });
+        expect(claimed).toBe(true);
+        expect(result.current.file).toEqual({ name: 'Deck.pptx', version: 2 });
+        expect(closeOthers).toHaveBeenCalled();
+        act(() => result.current.setSelection({ name: 'Deck.pptx', version: 2, items: [{ ref: 's1/2', slide: 1, role: 'title' }] }));
+        act(() => result.current.showVersion(null));
+        expect(result.current.selection).toBeNull();
+        act(() => result.current.setSelection({ name: 'Deck.pptx', version: 3, items: [{ ref: 's1/2', slide: 1, role: 'title' }] }));
+        act(() => result.current.dismiss());
+        expect(result.current.file).toBeNull();
+        expect(result.current.selection).not.toBeNull();
+    });
+
+    it('a new version in the chat steps the panel to it, or opens it when the side is free; opening a chat does neither', () => {
+        const state = (file: SideFileState['file']): SideFileState => ({
+            file, selection: null, open: vi.fn(), close: vi.fn(), dismiss: vi.fn(), showVersion: vi.fn(), setSelection: vi.fn(), removeRefs: vi.fn(), clearSelection: vi.fn(),
+            claimFocus: () => false, opener: () => null, sent: vi.fn(),
+        });
+        const shown = state({ name: 'Deck.pptx', version: 2 });
+        const { rerender } = renderHook(({ chat, messages }) => useFollowFileVersions(chat, messages, shown, false), { initialProps: { chat: 'c1', messages: [card('Deck.pptx', 2)] } });
+        rerender({ chat: 'c1', messages: [card('Deck.pptx', 2), card('Deck.pptx', 3)] });
+        expect(shown.showVersion).toHaveBeenCalledWith(null);
+
+        const free = state(null);
+        const second = renderHook(({ chat, messages }) => useFollowFileVersions(chat, messages, free, false), { initialProps: { chat: 'c1', messages: [] as unknown[] } });
+        second.rerender({ chat: 'c2', messages: [card('Deck.pptx', 4)] });
+        expect(free.open).not.toHaveBeenCalled();
+        second.rerender({ chat: 'c2', messages: [card('Deck.pptx', 4), card('Deck.pptx', 5)] });
+        expect(free.open).toHaveBeenCalledWith({ name: 'Deck.pptx', arrived: 5 });
+
+        const busy = state(null);
+        const third = renderHook(({ messages }) => useFollowFileVersions('c1', messages, busy, true), { initialProps: { messages: [] as unknown[] } });
+        third.rerender({ messages: [card('Deck.pptx', 2)] });
+        expect(busy.open).not.toHaveBeenCalled();
+    });
+});

@@ -139,7 +139,25 @@ async function shrinkOne(b64, mediaType) {
 }
 
 /**
- * In-place rewrite. Walks Claude messages, finds image blocks with
+ * Every content array of Claude messages that can hold an image: each message's own, and the
+ * content of each tool_result in it (a tool may answer with a picture).
+ * @param {Array<{ content?: unknown }>} messages
+ * @returns {Array<Array<any>>}
+ */
+function blockLists(messages) {
+    const lists = [];
+    for (const msg of messages) {
+        if (!msg || !Array.isArray(msg.content)) continue;
+        lists.push(msg.content);
+        for (const block of msg.content) {
+            if (block && block.type === 'tool_result' && Array.isArray(block.content)) lists.push(block.content);
+        }
+    }
+    return lists;
+}
+
+/**
+ * In-place rewrite. Walks Claude messages (tool_result contents included), finds image blocks with
  * source.type === 'base64', and downscales any whose dimensions exceed
  * MAX_DIM. Mutates and also returns the input array for convenience.
  */
@@ -149,10 +167,9 @@ async function downscaleClaudeMessages(messages) {
     let touched = 0;
     let dropped = 0;
     let usedBytes = 0;
-    for (const msg of messages) {
-        if (!msg || !Array.isArray(msg.content)) continue;
-        for (let i = 0; i < msg.content.length; i++) {
-            const block = msg.content[i];
+    for (const blocks of blockLists(messages)) {
+        for (let i = 0; i < blocks.length; i++) {
+            const block = blocks[i];
             if (!block || block.type !== 'image') continue;
             const src = block.source;
             if (!src || src.type !== 'base64' || !src.data) continue;
@@ -164,7 +181,7 @@ async function downscaleClaudeMessages(messages) {
                 // from 400-ing on dimension limits.
                 const approxBytes = Math.floor(src.data.length * 3 / 4);
                 if (approxBytes > FALLBACK_SIZE_HEURISTIC_BYTES) {
-                    msg.content[i] = {
+                    blocks[i] = {
                         type: 'text',
                         text: '[image omitted — server image processor unavailable, image too large to ship as-is]',
                     };
@@ -186,7 +203,7 @@ async function downscaleClaudeMessages(messages) {
             // rather than dropping a picture the model is being asked about.
             const bytes = Buffer.byteLength(block.source.data, 'base64');
             if (usedBytes + bytes > MAX_REQUEST_IMAGE_BYTES) {
-                msg.content[i] = {
+                blocks[i] = {
                     type: 'text',
                     text: '[image omitted — the request had already reached its image size budget. Say so if the answer depends on this image.]',
                 };

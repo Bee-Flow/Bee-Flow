@@ -1,15 +1,16 @@
 // @typecheck strict
 /**
- * document_download: the chat hands the user a download button for a
- * SPREADSHEET document. The file is built here from the stored cells, so the
- * model never retypes the data (which also keeps personal data out of it), and
- * kept under the caller's own storage prefix like the create_* Office tools
- * (integrations/officeFileDelivery.js). The result's `file` makes the chat
- * show a download card (routes/ai/directChat/toolResultEvents.js).
+ * document_download: the chat hands the user a document as a FILE.
  *
- * The scope check ("did the person point the AI at this document") and the
- * lookup are done by documentBuilderTools.executeDocumentTool; a read-only
- * viewer may download, as they may read.
+ *   - format "pdf": a designed document or a page as a real PDF card in the chat, with a check of the facts against
+ *     the file it was made from and the layout warnings (integrations/documentPdfDelivery.mts);
+ *   - xlsx / csv: a SPREADSHEET, built here from the stored cells, so the model never retypes the data (which also
+ *     keeps personal data out of it), and kept under the caller's own storage prefix like the create_* Office tools
+ *     (integrations/officeFileDelivery.js).
+ *
+ * The result's `file` makes the chat show a card (usecases/ai/directChat/toolResultEvents.js). The scope check ("did
+ * the person point the AI at this document") and the lookup are done by documentBuilderTools.executeDocumentTool;
+ * a read-only viewer may download, as they may read.
  */
 
 'use strict';
@@ -21,12 +22,15 @@ const DOCUMENT_DOWNLOAD_TOOL = {
     type: 'function',
     function: {
         name: 'document_download',
-        description: 'Give the user a DOWNLOAD LINK (and a download button in the chat) for a SPREADSHEET document: the whole workbook as .xlsx (every tab, formulas kept) or one tab as .csv. The file is built from the stored cells, so never retype the data and never rebuild the sheet with create_spreadsheet. For spreadsheets only. Reply with the link from the result.',
+        description: 'Hand the user a document as a FILE in the chat; the chat shows a card with Open and Download, so write no link and never send them to Documents for it.\n'
+            + 'PDF (format "pdf", the default for anything but a spreadsheet): a designed document or a page. Call it whenever the user asks for a PDF or a file to send. The card pages through the PDF. The result has `check` (did every amount, name and sentence of the file it was made from survive: create_document basedOn) and `layoutWarnings` (too wide, cut off, text over text, a row split over pages, a soft logo, a nearly empty last page): fix those with document_edit and call it again; the card is replaced. A remake worse than the PDF already delivered is not delivered (`delivered: false`, `kept`, `regression`): that version stays.\n'
+            + 'SPREADSHEET: xlsx (every tab, formulas kept) or one tab as csv, built from the stored cells: never retype the data or rebuild it with create_spreadsheet.',
         parameters: {
             type: 'object',
             properties: {
-                documentId: { type: 'string', description: 'The spreadsheet document to download.' },
-                format: { type: 'string', enum: ['xlsx', 'csv'], description: 'xlsx (default): all tabs. csv: one tab, the computed values.' },
+                documentId: { type: 'string', description: 'The document to download.' },
+                format: { type: 'string', enum: ['pdf', 'xlsx', 'csv'], description: 'pdf: a designed document or page. xlsx (default for a spreadsheet): all tabs. csv: one tab, the computed values.' },
+                fileName: { type: 'string', description: 'pdf only: the file name. Default: the document name.' },
                 tab: { type: 'string', description: 'csv only: the tab, by id or name (any case). Default: the first tab.' },
             },
             required: ['documentId'],
@@ -56,7 +60,7 @@ function csvTab(tabs, wanted) {
  */
 async function downloadSheetDocument(doc, args, ctx, deps = {}) {
     if (doc.docType !== 'spreadsheet') {
-        return { error: 'document_download is for spreadsheets. A designed document (page, invoice, deck) is downloaded from its own editor.' };
+        return { error: 'xlsx and csv are for spreadsheets. Download this document with format "pdf".' };
     }
     const format = args.format === 'csv' ? 'csv' : 'xlsx';
     const tabs = sheetTabsOf(doc);
@@ -107,4 +111,17 @@ async function downloadSheetDocument(doc, args, ctx, deps = {}) {
     };
 }
 
-module.exports = { DOCUMENT_DOWNLOAD_TOOL, downloadSheetDocument };
+/**
+ * The tool's entry: a PDF for a designed document or page (the default for anything but a spreadsheet), a workbook or
+ * csv for a spreadsheet.
+ * @param {Parameters<typeof downloadSheetDocument>[0] & { id: string }} doc   the document, already looked up and scope-checked
+ * @param {{ format?: string, tab?: string, fileName?: string }} args
+ * @param {import('./documentPdfDelivery.mts').PdfDeliveryCtx} ctx
+ */
+function downloadDocumentFile(doc, args, ctx) {
+    const format = args.format || (doc.docType === 'spreadsheet' ? 'xlsx' : 'pdf');
+    if (format !== 'pdf') return downloadSheetDocument(doc, { ...args, format }, ctx);
+    return require('./documentPdfDelivery.mts').deliverDocumentPdf(doc, args, ctx);
+}
+
+module.exports = { DOCUMENT_DOWNLOAD_TOOL, downloadSheetDocument, downloadDocumentFile };

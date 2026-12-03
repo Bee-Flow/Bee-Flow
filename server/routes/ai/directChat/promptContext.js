@@ -311,19 +311,32 @@ async function skillsContextFor({ activeSkillIds, userOrgForTiers, userId, conve
 }
 
 /**
+ * What the model says when someone asks for a generated picture and there is no image tool: in its
+ * first answer, one plain sentence and what can be done instead; an administrator also hears where
+ * it is switched on. No pipeline step or other tool is needed for that.
+ * @param {boolean} isAdmin
+ */
+function mediaUnavailableNote(isAdmin) {
+    const where = isAdmin
+        ? 'This person is an administrator: tell them it is switched on under Admin › AI & agents › Models › Image generation (in Dutch: Beheer › AI en agents › Modellen › Afbeeldingen maken).'
+        : 'An administrator can switch it on.';
+    return `\n\n[MEDIA GENERATION UNAVAILABLE]\nYou have no image or video generation tool. When the user asks you to generate, create or draw an image or video, answer at once, without other tools: one plain sentence that it is not available here, then what you can do instead (use a picture they attach, a colour, or shapes). ${where} Do NOT produce the media via HTML, CSS, Canvas, WebGL, SVG, create_webpage, or any other code-based workaround.`;
+}
+
+/**
  * Capability-honesty addenda: the truth about which media
  * tools are registered, so the model doesn't invent an image via HTML/WebGL
  * when generate_image is absent, and Gmail attachment reads steered to the
  * real tool rather than a hallucinated convert_document_to_text. With the composer's Image switch off the image tool
  * is out for this message only: the note about that switch says so, not this one.
  * @param {Array<{ function?: { name?: string } }>} directChatTools
- * @param {{ imageSwitchedOff?: boolean }} [opts]
+ * @param {{ imageSwitchedOff?: boolean, isAdmin?: boolean }} [opts]
  */
-function capabilityContextFor(directChatTools, { imageSwitchedOff = false } = {}) {
+function capabilityContextFor(directChatTools, { imageSwitchedOff = false, isAdmin = false } = {}) {
     const toolNames = new Set(directChatTools.map(t => t.function?.name).filter(Boolean));
     let capabilityContext = '';
     if (!imageSwitchedOff && !toolNames.has('generate_image') && !toolNames.has('generate_video')) {
-        capabilityContext += `\n\n[MEDIA GENERATION UNAVAILABLE]\nYou do NOT currently have an image or video generation tool. If the user asks you to generate, create, or draw an image or video, tell them it is unavailable on this workspace (an admin can enable it). Do NOT attempt to produce the media via HTML, CSS, Canvas, WebGL, SVG, create_webpage, or any other code-based workaround.`;
+        capabilityContext += mediaUnavailableNote(isAdmin);
     }
     if ([...toolNames].some(n => n.startsWith('gmail_'))) {
         capabilityContext += `\n\n[GMAIL / ATTACHMENTS]\nTo read an email body use gmail_read; to extract text from an email attachment use gmail_read_attachment. Do NOT call any generic convert/terminal/document-conversion tool — those do not exist. A file uploaded to this chat has its text in the message it came with; a file from an earlier message is read with read_file.`;

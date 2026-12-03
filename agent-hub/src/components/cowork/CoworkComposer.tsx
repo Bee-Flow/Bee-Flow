@@ -24,6 +24,7 @@
 import { ArrowUp, X } from 'lucide-react';
 import React, { useEffect, useRef } from 'react';
 import { isImeEnter } from '@/components/projects/workspace/chat/ime';
+import { COMPOSER_FRAME } from '@/components/shared/ComposerBox';
 import type { ModelTierMap } from '../../api/queries/modelTiers';
 import type { UseCoworkComposerReturn } from './useCoworkComposer';
 import useTranslation from '../../hooks/useTranslation';
@@ -148,7 +149,7 @@ export default function CoworkComposer({
             data-testid="cowork-composer"
             data-tour="cowork-composer"
             data-cowork-mode="cowork"
-            className="chat-composer relative flex flex-col rounded-2xl border transition-all focus-within:border-[var(--ui-focus)] [background:var(--bg-card)] [border-color:var(--ui-border-strong)]"
+            className={`chat-composer ${COMPOSER_FRAME} relative flex flex-col rounded-2xl transition-all [background:var(--bg-card)]`}
         >
             <div className={`${isMobile ? 'px-2' : 'px-4'} pt-3 pb-1`}>
                 <textarea

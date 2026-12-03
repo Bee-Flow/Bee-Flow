@@ -171,7 +171,9 @@ function makeDocumentVersionsRouter(deps = {}) {
             const live = await liveOf(read.document);
             if (live && typeof live.readHtml === 'function') html = await live.readHtml('document', read.document.id);
         }
-        const version = { ...read.version, content: { html: sanitize(html || ''), markdown: null } };
+        // A designed document's pictures, inside the HTML the history shows.
+        const shown = await require('../../core/documents/pictures/inlinePictures.mts').withDocumentPictures({ id: read.document?.id, docType: read.document?.docType, bodyHtml: html || '' });
+        const version = { ...read.version, content: { html: sanitize(String(shown.bodyHtml)), markdown: null } };
         res.json({ version, people: await peopleOf(req, [version]) });
     });
 

@@ -29,6 +29,7 @@ const log = require('../telemetry/log');
 const { NOT_SHARED } = require('../core/documents/aiDocumentScope');
 const { shouldSuggest } = require('../core/documents/suggestions/policy');
 const { DOCUMENT_TOOLS, DOCUMENT_TOOL_NAMES, pageStyleRefusal, cssSlotRefusal } = require('./documentBuilderToolDefs');
+const { storeFindReplace } = require('./documentEditStore.mts');
 const {
     documentUrl, liveToken, parseExpected, readLive, withCurrentBody, writeLive, editLive,
 } = require('./documentBuilderLive.mts');
@@ -158,7 +159,7 @@ function isDocumentTool(toolName) {
 }
 
 /**
- * @typedef {{ documentId?: string, name?: string, settings?: import('../stores/documentStore').DocSettings, useHouseStyle?: boolean, docType?: string,
+ * @typedef {{ documentId?: string, name?: string, settings?: import('../stores/documentStore').DocSettings, useHouseStyle?: boolean, docType?: string, basedOn?: unknown, fileName?: string,
  *   description?: string, kind?: string, expectedVersionId?: string, bodyHtml?: string, outline?: string,
  *   css?: string, summary?: string, slot?: string, find_text?: string, replace_text?: string,
  *   replace_all?: boolean, format?: string, tab?: string, mode?: string, range?: string }} DocumentToolArgs
@@ -172,16 +173,13 @@ async function createDocument(args, ctx, userId) {
     const name = typeof args.name === 'string' && args.name.trim()
         ? args.name.trim().slice(0, 200)
         : 'Untitled document';
-    // Only record a DECISION. An absent key means "nobody decided", which
-    // reads as the default ON — so a document made before the house style
-    // existed picks the letterhead up the moment one is configured.
-    const settings = { ...(args.settings || {}), ...(args.useHouseStyle === false ? {houseStyle:false} : {}) };
+    // The house style decision, and the chat file it is made from (core of ./documentBasedOn.mts).
+    const made = await require('./documentBasedOn.mts').newDocumentSettings(args, ctx, userId);
+    if ('error' in made) return { error: made.error };
     const doc = await documentStore.createDocument({
-        userId,
-        name,
-        docType: args.docType,
+        userId, name, docType: args.docType,
         description: typeof args.description === 'string' ? args.description.slice(0, 2000) : '',
-        settings, kind: args.kind,
+        settings: made.settings, kind: args.kind,
     });
 
     // The letterhead, handed over at the one moment it is useful: the model
@@ -189,8 +187,8 @@ async function createDocument(args, ctx, userId) {
     // composer injects (nothing to do); the FACTS are content, so they have
     // to be written into the body — which is also what lets the user
     // correct them by hand on this one invoice afterwards.
-    const house = args.useHouseStyle !== false && doc.docType !== 'page' ? await houseFactsFor(ctx.orgId) : null;
-    const lines = createdDocumentLines(doc, house);
+    const house = made.houseStyle && doc.docType !== 'page' ? await houseFactsFor(ctx.orgId) : null;
+    const lines = [...createdDocumentLines(doc, house), ...made.lines];
 
     // Made in this chat: the model may carry on with it for the rest of the turn.
     if (scope && typeof scope.markCreated === 'function') scope.markCreated(doc.id);
@@ -209,7 +207,10 @@ async function createDocument(args, ctx, userId) {
 /** @type {DocumentHandler} */
 async function downloadDocument(args, ctx, userId) {
     const doc = await documentStore.getDocument(String(args.documentId || ''), userId);
-    return doc ? require('./sheetDownloadTool').downloadSheetDocument(doc, args, { userId, incognito: ctx.incognito === true, send: ctx.send }) : { error: 'Document not found.' };
+    return doc ? require('./sheetDownloadTool').downloadDocumentFile(doc, args, {
+        userId, orgId: ctx.orgId || null, chatFiles: ctx.chatFiles, officeFiles: ctx.officeFiles, renders: ctx.documentRenders,
+        incognito: ctx.incognito === true, send: ctx.send,
+    }) : { error: 'Document not found.' };
 }
 
 /** @type {DocumentHandler} */
@@ -247,7 +248,7 @@ async function readDocument(args, ctx, userId) {
  * A page has no stylesheet, and a page edited live is written through the
  * live layer, so every open editor shows the change at once. Answers the
  * tool's result, or null to go on with the stored write.
- * @param {{ existing: DocView, updates: ReturnType<typeof writeUpdates>, args: DocumentToolArgs,
+ * @param {{ existing: DocView, updates: ReturnType<typeof import('./documentWriteUpdates.mts').writeUpdates>, args: DocumentToolArgs,
  *   ctx: DocToolCtx & {}, userId: string, documentId: string }} w
  */
 async function writePage({ existing, updates, args, ctx, userId, documentId }) {
@@ -292,6 +293,7 @@ async function storedAnswer(before, updated, userId, documentId, rest) {
         url: documentUrl(documentId),
         name: updated.name, versionId: updated.versionId,
         ...rest(updated),
+        ...require('./documentPictureNote.mts').pictureNote(updated),
     };
 }
 
@@ -306,7 +308,7 @@ async function writeDocument(args, ctx, userId) {
     const expected = parseExpected(args.expectedVersionId);
 
     const deck = existing.docType === 'presentation';
-    const updates = writeUpdates(args, deck);
+    const updates = require('./documentWriteUpdates.mts').writeUpdates(args, deck, existing.settings);
     if (Object.keys(updates).length === 0) {
         return { error: 'Nothing to write.', hint: deck ? 'Pass bodyHtml (the slide outline). A presentation has no css.' : 'Pass bodyHtml, css, or both.' };
     }
@@ -333,7 +335,8 @@ function editRefusal(doc, slot, args) {
     if (readOnlyFor(doc)) return READ_ONLY;
     if (doc.docType === 'spreadsheet') return sheetTools().SHEET_EDIT_REFUSAL;
     if (slot === 'css' && cssSlotRefusal(doc)) return cssSlotRefusal(doc);
-    if (doc.versionId && !args.expectedVersionId) return NEEDS_VERSION;
+    // A stylesheet find/replace is its own guard (a snippet that does not match says the text changed): no token.
+    if (doc.versionId && !args.expectedVersionId && slot === 'body') return NEEDS_VERSION;
     return null;
 }
 
@@ -378,7 +381,7 @@ async function editDocument(args, ctx, userId) {
     if (refusal) return refusal;
 
     const field = slot === 'body' ? 'bodyHtml' : 'css';
-    const edit = findReplaceFor(args, documentId, slotLabel(slot, doc.docType));
+    const edit = findReplaceFor(args, documentId, slotLabel(slot, doc.docType), slot === 'css');
 
     // The find/replace IS the concurrency guard. A full-slot write would
     // overwrite a hand-edit without noticing; a snippet that no longer
@@ -388,14 +391,9 @@ async function editDocument(args, ctx, userId) {
         const liveOut = await editLiveBody({ doc, documentId, ctx, userId, edit, args });
         if (liveOut) return liveOut;
     }
-    const out = edit(doc[field] || '');
-    if (out.error) return { error: out.error };
-
-    const stored = await storeUpdate(documentId, userId, {
-        [field]: out.content, expectedVersionId: parseExpected(args.expectedVersionId).versionId || doc.versionId, ...aiRevision(userId, args.summary),
-    });
-    if ('error' in stored) return stored;
-    return storedAnswer(doc, stored.updated, userId, documentId, () => ({ slot, message: out.message }));
+    const done = await storeFindReplace({ documentStore, documentId, userId, doc, field, edit, expectedVersionId: parseExpected(args.expectedVersionId).versionId, revision: aiRevision(userId, args.summary) });
+    if ('error' in done) return { error: done.error };
+    return storedAnswer(doc, done.updated, userId, documentId, () => ({ slot, message: done.message }));
 }
 
 /** @type {Record<string, DocumentHandler>} */
@@ -407,7 +405,9 @@ const HANDLERS = {
 /**
  * @param {string} toolName
  * @param {DocumentToolArgs} args
- * @param {{userId?: string, orgId?: string, conversationId?: string, agentId?: string, incognito?: boolean, send?: (event: string, data: Record<string, unknown>) => void, documentScope?: {has(id: string): boolean, add(id: string): void, markCreated?(id: string): void, createdInChat?(id: string): boolean}, suggestionStore?: any, announceSuggestions?: Function, engine?: any}} [ctx]
+ * @param {{userId?: string, orgId?: string, conversationId?: string, agentId?: string, incognito?: boolean, send?: (event: string, data: Record<string, unknown>) => void, documentScope?: {has(id: string): boolean, add(id: string): void, markCreated?(id: string): void, createdInChat?(id: string): boolean}, suggestionStore?: any, announceSuggestions?: Function, engine?: any,
+ *   chatFiles?: import('../core/documents/chatFiles.mts').ChatFile[] | null, officeFiles?: import('../core/documents/officeFileVersions.mts').OfficeTurnFiles | null, documentRenders?: Map<string, number> | null}} [ctx]
+ *   the chat's files (create_document basedOn, document_download pdf) and the PDFs made per document this turn
  */
 async function executeDocumentTool(toolName, args = {}, ctx = {}) {
     const userId = ctx.userId;
@@ -418,6 +418,10 @@ async function executeDocumentTool(toolName, args = {}, ctx = {}) {
     if (outsideScope(toolName, args, ctx.documentScope)) return { error: NOT_SHARED };
     const handler = Object.hasOwn(HANDLERS, toolName) ? HANDLERS[toolName] : null;
     if (!handler) return { error: `Unknown document tool: ${toolName}` };
+    // The person's own Word/PowerPoint file is changed, not rebuilt; one document per source (./builtFileGuard.mts).
+    const guard = toolName === 'create_document' ? require('./builtFileGuard.mts') : null;
+    const refused = guard ? await guard.createDocumentGuard(args, ctx, guard.createDocumentDeps(ctx, userId)) : null;
+    if (refused) return refused;
     // Image references become embedded pictures first: documents load nothing from the network.
     const embedded = await require('../core/media/documentImageArgs.mts').embedDocumentToolImages(toolName, args, userId);
     return 'error' in embedded ? { error: embedded.error } : handler(/** @type {DocumentToolArgs} */ (embedded.args), ctx, userId);
@@ -460,10 +464,12 @@ function outsideScope(toolName, args, scope) {
  * @param {DocumentToolArgs} args
  * @param {string} documentId
  * @param {string} label  what the slot is called in the answer
+ * @param {boolean} [css]  the slot is the stylesheet
  */
-function findReplaceFor(args, documentId, label) {
+function findReplaceFor(args, documentId, label, css = false) {
     /** @param {string} text */
     return (text) => applyFindReplace(text, {
+        css,
         findText: args.find_text,
         replaceText: args.replace_text ?? '',
         replaceAll: args.replace_all === true,
@@ -486,26 +492,8 @@ function readMessage(doc, { deck, live, readOnly, openSuggestions }) {
 }
 
 /**
- * The fields a document_write changes. A presentation has no stylesheet: its
- * look is settings.deck, painted by the deck engine, so a css write would be
- * stored and never read; its body may come as `outline`.
- * @param {DocumentToolArgs} args
- * @param {boolean} deck  the document is a presentation
- * @returns {{ settings?: DocumentToolArgs['settings'], bodyHtml?: string, css?: string }}
- */
-function writeUpdates(args, deck) {
-    /** @type {{ settings?: DocumentToolArgs['settings'], bodyHtml?: string, css?: string }} */
-    const updates = {};
-    if (args.settings) updates.settings = args.settings;
-    if (typeof args.bodyHtml === 'string') updates.bodyHtml = args.bodyHtml;
-    else if (deck && typeof args.outline === 'string') updates.bodyHtml = args.outline;
-    if (typeof args.css === 'string' && !deck) updates.css = args.css;
-    return updates;
-}
-
-/**
- * Store a document update. A document too large or changed since it was read
- * is the tool's error; any other failure is thrown.
+ * Store a document update. A document too large, changed since it was read or
+ * with a picture the caller may not use is the tool's error; any other failure is thrown.
  * @param {string} documentId
  * @param {string} userId
  * @param {Parameters<typeof documentStore.updateDocument>[2]} changes
@@ -513,9 +501,9 @@ function writeUpdates(args, deck) {
  */
 async function storeUpdate(documentId, userId, changes) {
     try {
-        return { updated: await documentStore.updateDocument(documentId, userId, changes) };
+        return { updated: await documentStore.updateDocument(documentId, userId, changes, { strictPictures: true }) };
     } catch (e) {
-        if (e.errorClass === 'document_too_large' || e.errorClass === 'document_conflict') return { error: /** @type {Error} */ (e).message };
+        if (['document_too_large', 'document_conflict', 'document_picture_unusable'].includes(e.errorClass)) return { error: /** @type {Error} */ (e).message };
         throw e;
     }
 }

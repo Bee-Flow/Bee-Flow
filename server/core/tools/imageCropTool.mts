@@ -1,10 +1,9 @@
 import { createRequire } from 'node:module';
-import { collectChatFiles, latestFiles, type ChatFile } from '../documents/chatFiles.mts';
-import { assetIdOf, isOwnStorageKey } from '../../stores/imageAssets.mts';
-import type { ImagePart } from '../documents/chatFiles.mts';
-import { IMAGE_FILENAME_SCHEMA, imageFilename, imageFilenameFromKey, imageStem } from '../media/imageFilename.mts';
+import type { ChatFile, ImagePart } from '../documents/chatFiles.mts';
+import { resolveChatImage } from '../media/chatImageSource.mts';
+import { IMAGE_FILENAME_SCHEMA, imageFilename, imageStem } from '../media/imageFilename.mts';
 import { imageReviewUrl } from '../media/imageReview.mts';
-import { CROP_PROPERTIES, cropImage, ImageCropError, inlineCropSource, readCropSource } from '../media/imageCrop.mts';
+import { CROP_PROPERTIES, cropImage, ImageCropError } from '../media/imageCrop.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 export const CROP_IMAGE = 'crop_image';
@@ -44,45 +43,9 @@ export const seams = {
     storeImage: () => (nodeRequire('./imageGenTool') as typeof import('./imageGenTool.js')).storeImage,
 };
 
-const readableImages = (files: ChatFile[]): ChatFile[] =>
-    files.filter((file) => file.kind === 'image' && file.state === 'readable');
-
-async function readKey(key: string, userId: string): Promise<Buffer> {
-    if (!isOwnStorageKey(key, userId)) throw new ImageCropError('This image is unavailable.');
-    return readCropSource(await seams.storage().streamFile(key));
-}
-
-async function readAttachment(file: ChatFile, userId: string): Promise<Source> {
-    if (file.inlineImage) return { bytes: inlineCropSource(file.inlineImage), filename: file.name };
-    if (file.storageKey) return { bytes: await readKey(file.storageKey, userId), filename: file.name };
-    throw new ImageCropError('This attachment does not contain a readable image.');
-}
-
-async function readAsset(asset: { storageKey: string; mimeType: string | null }, userId: string): Promise<Source> {
-    return { bytes: await readKey(asset.storageKey, userId), filename: imageFilenameFromKey(asset.storageKey, asset.mimeType) };
-}
-
-async function namedImage(name: string, files: ChatFile[], userId: string, incognito: boolean): Promise<Source> {
-    const file = files.find((entry) => entry.name.toLowerCase() === name.toLowerCase());
-    if (file) return readAttachment(file, userId);
-    const id = incognito ? null : assetIdOf(name);
-    const asset = id && await seams.assets().get(id, userId);
-    if (asset) return readAsset(asset, userId);
-    throw new ImageCropError('This image is unavailable. Use an attached filename or a reference to one of your images.');
-}
-
 async function imageSource(image: unknown, userId: string, caller: Caller): Promise<Source> {
-    const current = readableImages(collectChatFiles([{ attachments: caller.attachments }], userId));
-    const earlier = caller.incognito ? [] : readableImages(caller.chatFiles ?? []);
-    const files = latestFiles([...earlier, ...current]);
-    if (typeof image === 'string' && image.trim()) return namedImage(image.trim(), files, userId, caller.incognito === true);
-    if (current.length === 1) return readAttachment(current[0], userId);
-    const conversationId = caller.conversationId || caller.convId;
-    const shelf = conversationId && !caller.incognito ? await seams.assets().listForConversation(userId, conversationId, 2) : [];
-    const otherImages = shelf.filter((asset) => !files.some((file) => file.storageKey === asset.storageKey));
-    if (files.length === 1 && otherImages.length === 0) return readAttachment(files[0], userId);
-    if (files.length === 0 && otherImages.length === 1) return readAsset(otherImages[0], userId);
-    throw new ImageCropError('Choose an image by filename or asset reference, or attach a picture to crop.');
+    const { bytes, filename } = await resolveChatImage(image, { ...caller, userId }, seams);
+    return { bytes, filename };
 }
 
 export async function viewChatImage(args: { name?: unknown }, caller: Caller & { onViewImage?: (part: ImagePart, name: string) => void }) {

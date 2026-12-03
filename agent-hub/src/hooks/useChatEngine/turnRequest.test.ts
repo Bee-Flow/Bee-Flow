@@ -110,6 +110,15 @@ describe('buildTurnRequest: direct chat', () => {
         expect(payload).toMatchObject({ modelTier: 'fast', systemPrompt: 'sp', extra: 1, projectId: 'p1', activeSkillIds: ['s1'] });
     });
 
+    it('hands the extras the message an edit or a retry sends again, so what it was sent with goes again', () => {
+        const resent: ChatMessage = { id: 'u1', role: 'user', content: 'bigger', fileSelection: { name: 'Deck.pptx', version: 2, items: ['s2/2'] } };
+        const seen: unknown[] = [];
+        const getExtraPayload = (m?: ChatMessage | null) => { seen.push(m); return {}; };
+        buildTurnRequest(base({ isDirectMode: true, conversationId: 'c1', directMode: { getExtraPayload }, resent, historyOverride: [] }));
+        buildTurnRequest(base({ isDirectMode: true, conversationId: 'c1', directMode: { getExtraPayload } }));
+        expect(seen).toEqual([resent, undefined]);
+    });
+
     it('never sends the test fields on the direct path', () => {
         const { payload } = buildTurnRequest(base({ isDirectMode: true, testChat: { sessionId: 's', toolDecisions: { k: 'approve' } } }));
         expect(payload).not.toHaveProperty('test');

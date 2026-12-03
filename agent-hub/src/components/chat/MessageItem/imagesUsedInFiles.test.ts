@@ -58,4 +58,15 @@ describe('which images went into the file the answer built', () => {
         expect(split.shown).toHaveLength(0);
         expect(split.used).toHaveLength(5);
     });
+
+    it('a crop that names its source in a way no image goes by still counts the sheet made before it', () => {
+        const toolHistory = [
+            { name: 'generate_image', args: { prompt: 'a 3x3 sheet' }, filename: 'sheet.png' },
+            ...crops.map((c) => ({ name: 'crop_image', args: { image: 'asset:img_unknown_handle' }, filename: c.filename })),
+            { name: 'create_presentation', args: { title: 'History', slides: crops.map((c, i) => ({ title: `s${i}`, image: { url: c.url } })) } },
+        ];
+        const split = splitImagesUsedInFiles({ images: [sheet, ...crops], files: [deck], toolHistory });
+        expect(split.shown).toHaveLength(0);
+        expect(split.used).toHaveLength(10);
+    });
 });

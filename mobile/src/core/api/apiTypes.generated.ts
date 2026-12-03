@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2067 operations. */
+/** 2071 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -334,6 +334,18 @@ export interface ApiOperations {
         conversationId?: string | null;
         createImage?: boolean | null;
         disabledMedia?: Record<string, unknown> | null;
+        fileSelection?: {
+            items: Array<string | {
+                page: number;
+                quote: string;
+            } | {
+                area: [number, number, number, number];
+                page: number;
+            }>;
+            name: string;
+            pageCount?: number | null;
+            version: number;
+        } | null;
         history?: Array<unknown> | null;
         imageGenSettings?: Record<string, unknown> | null;
         incognito?: boolean | null;
@@ -3168,6 +3180,22 @@ export interface ApiOperations {
     'GET /api/feedback/summary': Op<NoParams, {
         endDate?: string;
         startDate?: string;
+    }>;
+    'GET /api/file-previews': Op<NoParams, {
+        file: string;
+        part: 'pdf' | 'map' | 'grid';
+        refs?: string;
+        rowsFrom?: number;
+        rowsTo?: number;
+        sheet?: string;
+    }>;
+    'POST /api/file-previews/drafts': Op<NoParams, UndeclaredQuery, Record<string, never>>;
+    'DELETE /api/file-previews/drafts': Op<NoParams, {
+        file: string;
+    }>;
+    'POST /api/file-previews/restore': Op<NoParams, UndeclaredQuery, {
+        conversationId: string;
+        file: string;
     }>;
     'GET /api/gmeet-notes-settings/user/me': Op;
     'PUT /api/gmeet-notes-settings/user/me': Op<NoParams, UndeclaredQuery, {

@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 import BasedOnLine from './BasedOnLine';
 import SourceBar from './SourceBar';
 import SourceLostNotice from './SourceLostNotice';
-import SourcesDrawer from './SourcesDrawer';
 import type { ChatSourceItem } from './chatSources';
 import { projectSourceOf } from './UseProject';
 
@@ -50,19 +49,6 @@ describe('SourceBar', () => {
     it('renders nothing for a chat without files', () => {
         const { container } = render(<SourceBar sources={[]} onOpen={vi.fn()} />);
         expect(container).toBeEmptyDOMElement();
-    });
-});
-
-describe('SourcesDrawer', () => {
-    it('explains each state, links the original and marks the file it was opened at', () => {
-        render(<SourcesDrawer open onClose={vi.fn()} sources={SOURCES} focusName="oud.PDF" />);
-        const list = screen.getByTestId('chat-sources-drawer');
-        expect(list).toHaveTextContent('Bee is reading this file.');
-        expect(list).toHaveTextContent('3 pages');
-        expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', expect.stringContaining('/api/storage/file/users/u/b.xlsx'));
-        const focused = list.querySelector('[data-focused]');
-        expect(focused).toHaveTextContent('Oud.pdf');
-        expect(focused).toHaveTextContent('Add it again to use it.');
     });
 });
 

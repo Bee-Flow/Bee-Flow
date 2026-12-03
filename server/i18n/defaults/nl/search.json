@@ -40,7 +40,10 @@
     "search.item.task": "Taak",
     "search.item.notebook": "Notitieboek",
     "search.item.meeting": "Vergadering",
-    "search.item.file": "Bestand"
+    "search.item.file": "Bestand",
+    "search.day_today": "Vandaag",
+    "search.day_yesterday": "Gisteren",
+    "search.days_ago": "{count} dagen geleden"
   },
   "sameAsEnglish": [
     "search.chat",

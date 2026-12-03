@@ -3,6 +3,7 @@ import { withoutTemplatePick } from '../templatePick';
 import MarkdownRenderer from '../../renderers/MarkdownRenderer';
 import ActivityIndicator, { type ToolRow } from './ActivityIndicator';
 import ChatErrorCard from './ChatErrorCard';
+import { withoutFileLinks } from './fileLinks';
 import useTranslation from '@/hooks/useTranslation';
 import type { ChatMessage } from './messageTypes';
 import type { SkillSummary } from '@/hooks/useChatEngine/types';
@@ -13,6 +14,8 @@ import type { SkillSummary } from '@/hooks/useChatEngine/types';
  */
 interface MessageContentBodyProps {
     msg: ChatMessage;
+    /** The files of the conversation that have a card: a link to one in an answer is drawn as its text (fileLinks.ts). */
+    fileNames?: ReadonlySet<string>;
     reasoningVisible: boolean;
     sessionSkills: SkillSummary[];
     /** "Try again" on the error card: the same as regenerating this answer. */
@@ -24,13 +27,21 @@ interface MessageContentBodyProps {
     modelTiers?: Record<string, { modelId?: string }>;
 }
 
-const MessageContentBody = ({ msg, reasoningVisible, sessionSkills, onRetry = null, onReport = null, onRetryTier = null, modelTiers }: MessageContentBodyProps) => {
+/** A "Restore this version" row says it in the reader's language, not in the line the model reads back. */
+function restoredLine(msg: ChatMessage, t: ReturnType<typeof useTranslation>['t']): string | null {
+    const r = msg.fileRestore as { from?: unknown; version?: unknown } | undefined;
+    if (!r || typeof r.from !== 'number' || typeof r.version !== 'number') return null;
+    return t('chat_file_viewer.restored', 'Version {from} restored as version {version}.', { from: r.from, version: r.version });
+}
+
+const MessageContentBody = ({ msg, fileNames, reasoningVisible, sessionSkills, onRetry = null, onReport = null, onRetryTier = null, modelTiers }: MessageContentBodyProps) => {
     const { t } = useTranslation();
     // NOT String(msg.content): on block content that yields the
     // literal "[object Object],[object Object]" users reported
     // in BFSF-307. Always read content through the walker.
     // A template picked in the composer travels as a last `[template:<id>]` line: not for the person's eyes.
-    const raw = messageContentToText(msg.content);
+    const said = restoredLine(msg, t) ?? messageContentToText(msg.content);
+    const raw = fileNames && msg.role !== 'user' ? withoutFileLinks(said, fileNames) : said;
     const errText = msg.role === 'user' ? withoutTemplatePick(raw) : raw;
     // BFSF-349: a turn that failed AFTER some of its tools ran keeps the reply
     // so far and the "done before the error" line, rendered as the answer they

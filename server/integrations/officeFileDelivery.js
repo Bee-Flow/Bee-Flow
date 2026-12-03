@@ -40,13 +40,12 @@ const FILE_TOOLS = {
     create_word_document: {
         ext: 'docx', kind: 'word', noun: 'Word document', ncTool: 'nextcloud_create_document',
         // What the model is told about the Documents copy.
-        copyNote: (id) => `Its copy in Documents (documentId ${id}) is what this chat changes when the user asks for a change: use document_read and document_edit on that documentId, not a new file.`,
+        copyNote: (id) => `It is a file of this chat: change it with office_edit on its name (a new version of the same file). Its copy in Documents (documentId ${id}) is for reading.`,
         build: (args, ctx) => require('./wordDocumentTools').buildWordDocument(args, ctx),
     },
     create_spreadsheet: {
         ext: 'xlsx', kind: 'spreadsheet', noun: 'Excel workbook', ncTool: 'nextcloud_create_spreadsheet',
-        // The editor has no number formats or conditional formatting, so a structural or formatting change rebuilds the file.
-        copyNote: (id) => `Its copy in Documents (documentId ${id}) is for reading and for small value changes the user asks for in the open sheet (document_read, document_write). To change this workbook (a new tab, a chart, a number format, formatting, a column), build the WHOLE workbook again with create_spreadsheet under the SAME title with every sheet and the change: that keeps the formatting, and the new card is the workbook from then on. This card's Download is this file until its copy is edited.`,
+        copyNote: (id) => `It is a file of this chat: change it with office_edit on its name (formatting, a new tab, a column: a new version of the same workbook). Its copy in Documents (documentId ${id}) is for reading.`,
         build: (args) => require('./spreadsheetTools').buildSpreadsheetFile(args),
     },
 };

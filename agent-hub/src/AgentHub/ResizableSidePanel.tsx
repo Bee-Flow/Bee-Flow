@@ -1,49 +1,95 @@
 // A document or webpage beside the chat, in a column whose width the person sets: drag the line between the chat and
 // the panel (or focus it and use the arrow keys; a double click goes back to the default). The width is remembered in
-// this browser. The chat keeps at least MIN_CHAT, the panel at least MIN_PANEL; by default the chat gets DEFAULT_CHAT.
-import { useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+// this browser; a panel with its own `storageKey` (the file panel) keeps its own width per person.
+// The chat keeps at least MIN_CHAT, the panel at least MIN_PANEL; by default the chat gets DEFAULT_CHAT.
+// A panel that may lie over the chat (`layer`, the file panel) keeps the chat at MIN_CHAT_BESIDE instead; when the row
+// has no room for both, the panel covers the chat above its composer (the chat's own box stays below it, so asking
+// about what is selected still works) and says so to what it holds (PanelLayoutContext). On the chat home the box is
+// in the middle of the chat, under the layer: the context says the layer covers it, so asking goes back to the chat.
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { PanelLayoutContext } from '../components/chat/sideFile/panelLayout';
 import useTranslation from '../hooks/useTranslation';
 import { logger } from '../utils/logger';
+import scopedStorage from '../utils/scopedStorage';
 
 const KEY = 'beeflow.chat.sidePanelWidth';
 const DEFAULT_CHAT = 400;
 const MIN_CHAT = 320;
 const MIN_PANEL = 360;
+/** The narrowest chat column beside a panel that may lie over it instead: text in it stays readable. */
+export const MIN_CHAT_BESIDE = 480;
 const STEP = 32;
+/** What marks the chat's composer in the row: a layer ends above it. */
+const COMPOSER = '[data-chat-composer]';
 
-function stored(): number | null {
+function stored(own?: string): number | null {
     try {
-        const n = Number(window.localStorage.getItem(KEY));
+        const n = Number(own ? scopedStorage.getItem(own) : window.localStorage.getItem(KEY));
         return Number.isFinite(n) && n > 0 ? n : null;
     } catch { return null; }
 }
 
-function remember(width: number | null): void {
+function remember(width: number | null, own?: string): void {
     try {
-        if (width == null) window.localStorage.removeItem(KEY);
+        if (own) {
+            if (width == null) scopedStorage.removeItem(own);
+            else scopedStorage.setItem(own, String(Math.round(width)));
+        } else if (width == null) window.localStorage.removeItem(KEY);
         else window.localStorage.setItem(KEY, String(Math.round(width)));
     } catch (err) { logger.debug('side panel width: not remembered', err); }
 }
 
 /** The width a panel can have in a row of `room` pixels: the wish, kept between the two minimums. */
-export function clampPanelWidth(wish: number | null, room: number): number {
-    const max = Math.max(MIN_PANEL, room - MIN_CHAT);
+export function clampPanelWidth(wish: number | null, room: number, minChat = MIN_CHAT): number {
+    const max = Math.max(MIN_PANEL, room - minChat);
     const want = wish ?? room - DEFAULT_CHAT;
     return Math.round(Math.min(max, Math.max(MIN_PANEL, want)));
 }
 
-export default function ResizableSidePanel({ className, children }: { className: string; children: ReactNode }) {
+/**
+ * How a panel sits in a row of `room` pixels: beside the chat at its width, or (`mayLayer`, and no room for the panel
+ * and a readable chat) as a layer over the chat. A row of 0 px is one nothing has laid out yet: beside.
+ */
+export function fitPanel(wish: number | null, room: number, mayLayer: boolean): { layer: boolean; width: number } {
+    if (!mayLayer) return { layer: false, width: clampPanelWidth(wish, room) };
+    if (room > 0 && room - MIN_PANEL < MIN_CHAT_BESIDE) return { layer: true, width: room };
+    return { layer: false, width: clampPanelWidth(wish, room, MIN_CHAT_BESIDE) };
+}
+
+interface ResizableSidePanelProps {
+    className: string;
+    children: ReactNode;
+    storageKey?: string;
+    /** Lie over the chat when beside it would leave the chat narrower than MIN_CHAT_BESIDE. */
+    layer?: boolean;
+}
+
+const LAYERED = { layer: true };
+const COVERING = { layer: true, coversComposer: true };
+const BESIDE = { layer: false };
+const LAYER_CLASS = 'absolute inset-x-0 top-0 z-30 flex min-w-0 flex-col border-b border-[var(--border-subtle)] bg-[var(--bg-primary)] shadow-[var(--ui-shadow-float)]';
+
+export default function ResizableSidePanel({ className, children, storageKey, layer: mayLayer = false }: ResizableSidePanelProps) {
     const { t } = useTranslation();
     const boxRef = useRef<HTMLDivElement>(null);
-    const wish = useRef<number | null>(stored());
+    const wish = useRef<number | null>(stored(storageKey));
+    const [layer, setLayer] = useState(false);
+    const [covers, setCovers] = useState(false);
+    const minChat = mayLayer ? MIN_CHAT_BESIDE : MIN_CHAT;
 
-    // The width is written on the element itself: a drag redraws nothing else.
-    const apply = (width: number) => {
+    // The width (and a layer's foot) is written on the element itself: a drag redraws nothing else.
+    const apply = (at: { layer: boolean; width: number }) => {
         const box = boxRef.current;
-        if (box) box.style.width = `${width}px`;
+        if (!box) return;
+        const composer = at.layer ? box.parentElement?.querySelector<HTMLElement>(COMPOSER) : null;
+        box.style.width = at.layer ? '' : `${at.width}px`;
+        box.style.bottom = at.layer ? `${composer?.offsetHeight ?? 0}px` : '';
+        if (at.layer !== layer) setLayer(at.layer);
+        const covering = at.layer && !composer;
+        if (covering !== covers) setCovers(covering);
     };
     const room = () => boxRef.current?.parentElement?.getBoundingClientRect().width ?? 0;
-    const fit = () => apply(clampPanelWidth(wish.current, room()));
+    const fit = () => apply(fitPanel(wish.current, room(), mayLayer));
 
     useLayoutEffect(() => {
         fit();
@@ -51,11 +97,13 @@ export default function ResizableSidePanel({ className, children }: { className:
         if (!parent || typeof ResizeObserver === 'undefined') return undefined;
         const watch = new ResizeObserver(() => fit());
         watch.observe(parent);
+        const composer = mayLayer ? parent.querySelector(COMPOSER) : null;
+        if (composer) watch.observe(composer);
         return () => watch.disconnect();
     });
 
     // What is kept is the width the panel got, not the wish beyond its limits.
-    const setWish = (width: number | null) => { wish.current = width == null ? null : clampPanelWidth(width, room()); fit(); remember(wish.current); };
+    const setWish = (width: number | null) => { wish.current = width == null ? null : clampPanelWidth(width, room(), minChat); fit(); remember(wish.current, storageKey); };
 
     const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
         e.preventDefault();
@@ -74,16 +122,16 @@ export default function ResizableSidePanel({ className, children }: { className:
     };
 
     const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
-        const now = clampPanelWidth(wish.current, room());
+        const now = clampPanelWidth(wish.current, room(), minChat);
         if (e.key === 'ArrowLeft') { e.preventDefault(); setWish(now + STEP); }
         if (e.key === 'ArrowRight') { e.preventDefault(); setWish(now - STEP); }
         if (e.key === 'Home') { e.preventDefault(); setWish(null); }
     };
 
     return (
-        <div ref={boxRef} className={`relative flex-none ${className}`} data-testid="side-panel-column">
-            {/* The line between chat and panel: wider to grab than to see. */}
-            <button
+        <div ref={boxRef} className={layer ? LAYER_CLASS : `relative flex-none ${className}`} data-testid="side-panel-column" data-layer={layer || undefined}>
+            {/* The line between chat and panel: wider to grab than to see. A layer has no width to set. */}
+            {!layer && <button
                 type="button"
                 aria-label={t('chat_state.side_panel_resize', 'Width of the panel beside the chat')}
                 title={t('chat_state.side_panel_resize_hint', 'Drag to change the width; double-click for the default')}
@@ -92,8 +140,8 @@ export default function ResizableSidePanel({ className, children }: { className:
                 onKeyDown={onKeyDown}
                 onDoubleClick={() => setWish(null)}
                 className="absolute inset-y-0 -left-1.5 z-20 w-3 cursor-col-resize outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent hover:after:bg-[var(--ui-focus)] focus-visible:after:bg-[var(--ui-focus)]"
-            />
-            {children}
+            />}
+            <PanelLayoutContext.Provider value={layer ? (covers ? COVERING : LAYERED) : BESIDE}>{children}</PanelLayoutContext.Provider>
         </div>
     );
 }

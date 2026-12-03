@@ -114,3 +114,9 @@ export function tierDescKey(tierKey: string) {
 export function tierDesc(t: (key: string, fallback: string) => string, tierKey: string, meta: { desc: string }): string {
     return TIER_META[tierKey] ? t(tierDescKey(tierKey), meta.desc) : meta.desc;
 }
+
+/** A tier's name and description in the UI language (a tooltip, a menu row); custom tiers carry their own words. */
+export function inLanguage<M extends { label: string; desc: string }>(t: (key: string, fallback: string) => string, tierKey: string, meta: M): M {
+    if (!TIER_META[tierKey]) return meta;
+    return { ...meta, label: t(tierI18nKey(tierKey), meta.label), desc: tierDesc(t, tierKey, meta) };
+}

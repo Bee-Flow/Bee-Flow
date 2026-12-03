@@ -69,6 +69,38 @@ const TURN_SHAPE = {
     disabledMedia: bag('disabledMedia').nullish(),
 };
 
+/**
+ * What the person selected in the file panel beside the chat: the file by name, the version on
+ * screen, and 1 to 20 items. An item is a ref ("s2/7" a shape, "s4/bg" a whole slide,
+ * "Sheet1!B2:D9" cells, "p:<id>" a paragraph), text selected on a page ({ page, quote }: Word, PDF)
+ * or a dragged area of a PDF page ({ page, area: [x, y, w, h] }, fractions of the page). `pageCount`
+ * is the number of pages the selection was made on. Closed. The server reads refs from the file
+ * itself and maps quotes to paragraphs there (usecases/ai/directChat/fileSelection.mts).
+ */
+const FILE_SELECTION_TEXT = 'fileSelection is { name, version, items, pageCount? } with 1 to 20 items: refs such as "s2/7" or "Sheet1!B2:D9", { page, quote } or { page, area: [x, y, w, h] }.';
+const PAGE_TEXT = 'page is a whole number from 1.';
+const AREA_TEXT = 'area is [x, y, w, h], each a fraction of the page from 0 to 1.';
+const QUOTE_TEXT = 'quote is the selected text, 1 to 2000 characters.';
+const pageNumber = (/** @type {string} */ message) => z.number({ error: typeError({ invalid: message }) }).int(message).min(1, message).max(100_000, message);
+const fraction = z.number({ error: typeError({ invalid: AREA_TEXT }) }).min(0, AREA_TEXT).max(1, AREA_TEXT);
+const SelectionRef = worded('Each item is a ref such as "s2/7".').min(1, FILE_SELECTION_TEXT).max(64, FILE_SELECTION_TEXT);
+const SelectionQuote = z.object({
+    page: pageNumber(PAGE_TEXT),
+    quote: worded(QUOTE_TEXT).trim().min(1, QUOTE_TEXT).max(2000, QUOTE_TEXT),
+}, { error: onUnknownKeys(FILE_SELECTION_TEXT, typeError({ invalid: FILE_SELECTION_TEXT })) }).strict();
+const SelectionArea = z.object({
+    page: pageNumber(PAGE_TEXT),
+    area: z.tuple([fraction, fraction, fraction, fraction], { error: typeError({ invalid: AREA_TEXT }) }),
+}, { error: onUnknownKeys(FILE_SELECTION_TEXT, typeError({ invalid: FILE_SELECTION_TEXT })) }).strict();
+const FileSelection = z.object({
+    name: text('fileSelection.name', 500),
+    version: z.number({ error: typeError({ invalid: 'fileSelection.version is a whole number from 1.' }) })
+        .int('fileSelection.version is a whole number from 1.').min(1, 'fileSelection.version is a whole number from 1.'),
+    items: z.array(z.union([SelectionRef, SelectionQuote, SelectionArea], { error: typeError({ invalid: FILE_SELECTION_TEXT }) }), { error: typeError({ invalid: FILE_SELECTION_TEXT }) })
+        .min(1, FILE_SELECTION_TEXT).max(20, FILE_SELECTION_TEXT),
+    pageCount: pageNumber('fileSelection.pageCount is a whole number from 1.').nullish(),
+}, { error: onUnknownKeys(FILE_SELECTION_TEXT, typeError({ invalid: FILE_SELECTION_TEXT })) }).strict();
+
 /** The direct chat's own additions. */
 const DirectTurnBody = orEmpty(z.object({
     ...TURN_SHAPE,
@@ -81,6 +113,7 @@ const DirectTurnBody = orEmpty(z.object({
     // The Studio document open next to the chat. Shape is checked again in
     // core/documents/aiDocumentScope.js; a bad value is ignored, not refused.
     sidePanelDocument: z.unknown().optional(),
+    fileSelection: FileSelection.nullish(),
     systemPrompt: text('systemPrompt', 200_000).nullish(),
     activeSkillIds: list('activeSkillIds').nullish(),
     activatedSessionSkillIds: list('activatedSessionSkillIds').nullish(),
@@ -144,4 +177,4 @@ const WebpageTurnBody = orEmpty(z.object({
     chatMode: z.enum(['ask', 'auto', 'plan'], { error: () => 'chatMode is ask, auto or plan.' }).nullish(),
 }, { error: typeError({ invalid: 'A chat turn is a JSON object.' }) }).passthrough());
 
-module.exports = { TURN_SHAPE, DirectTurnBody, NotebookTurnBody, NotebookSelection, WebpageTurnBody };
+module.exports = { TURN_SHAPE, FileSelection, DirectTurnBody, NotebookTurnBody, NotebookSelection, WebpageTurnBody };

@@ -1682,6 +1682,7 @@
   "core/documents/office/xlsxCharts.test.js": 547,
   "core/documents/office/xlsxWorkbook.test.js": 531,
   "core/documents/officeFileLibrary.test.js": 828,
+  "core/documents/ooxml/xlsx/large.test.js": 141563,
   "core/documents/pageDocument.test.js": 1518,
   "core/documents/pageMarks.test.js": 134,
   "core/documents/pageOffsets.test.js": 290,
