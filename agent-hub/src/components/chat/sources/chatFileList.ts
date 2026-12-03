@@ -29,7 +29,7 @@ export interface FileRowVersion {
 }
 
 /** What Download of a row asks for: the newest card, or the upload itself. */
-export interface DownloadTarget { url?: string; name?: string; documentId?: string; builtVersion?: string }
+interface DownloadTarget { url?: string; name?: string; documentId?: string; builtVersion?: string }
 
 export interface ChatFileRow {
     id: string;
@@ -87,7 +87,7 @@ const KIND_BY_ENDING: ReadonlyArray<[string[], FileKind]> = [
 const CARD_KIND: Record<string, FileKind> = { word: 'word', spreadsheet: 'spreadsheet', presentation: 'presentation', pdf: 'pdf' };
 
 /** A Word document, a workbook, a deck, a PDF or another file, by its card kind or its name. */
-export function kindOf(name: string, cardKind?: unknown): FileKind {
+function kindOf(name: string, cardKind?: unknown): FileKind {
     const n = lower(name);
     return KIND_BY_ENDING.find(([endings]) => endings.some((e) => n.endsWith(e)))?.[1] ?? CARD_KIND[text(cardKind)] ?? 'file';
 }

@@ -1,5 +1,6 @@
 // The top bar of the file panel: the file's name, ‹ Version N › (the label opens every version when the chat knows
-// more than one), Download and close; as a layer over the chat also "Back to the chat". The name is the panel's heading: the focus goes there when a person opens the panel.
+// more than one), Download and close; as a layer over the chat also "Back to the chat". The name is the panel's
+// heading: the focus goes there when a person opens the panel.
 // The person's upload is "Original"; the file a rebuilt file was made from is "Original: <its name>", one step
 // before the first version (fileVersions.ts). The name is the one the file goes by now.
 // The arrows never become `disabled`: a disabled control drops the focus, and the person stepping back to the
