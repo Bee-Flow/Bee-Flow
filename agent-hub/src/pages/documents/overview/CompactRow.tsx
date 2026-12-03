@@ -16,7 +16,7 @@ import type { ChatItem, PictureItem } from './chatItems';
 import { kindOfFamily } from './families';
 import type { LibraryItem, OverviewItem, TextItem } from './overviewItems';
 import { menuItemsOf, openLibraryItem, SameNameList, useWordsOf, type RowContext } from './OverviewRow';
-import { useKindLabel } from './overviewWords';
+import { alsoAsLabel, useKindLabel } from './overviewWords';
 import { MENU_SLOT } from './rowParts';
 
 const STRETCH = cx(
@@ -78,7 +78,7 @@ function LibraryLine({ item, same, ctx }: { item: LibraryItem; same: OverviewIte
     const open = () => openLibraryItem(item, ctx);
     const count = item.row.docType === 'file' ? item.row.file?.version ?? 1 : 1;
     return <Line item={item} same={same} ctx={ctx} testId={ctx.testIdOf?.(item) ?? `library-row-${item.id}`} words={[words.own, versions(count), words.when]}
-        open={open} menu={menuItemsOf(item, ctx, { ...menus, open: () => ctx.onOpen(item), edit: t('documents_overview.open_in_editor', 'Open in editor'), editInChat: t('documents_overview.edit', 'Edit') })} />;
+        open={open} menu={menuItemsOf(item, ctx, { ...menus, open: () => ctx.onOpen(item), edit: t('documents_overview.open_in_editor', 'Open in editor'), editInChat: t('documents_overview.edit', 'Edit'), also: (docType) => alsoAsLabel(docType, t) })} />;
 }
 
 function ChatLine({ item, same, ctx, acts }: { item: ChatItem | PictureItem; same: OverviewItem[]; ctx: RowContext; acts: NonNullable<RowContext['chat']> }) {

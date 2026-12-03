@@ -16,7 +16,7 @@ import { kindOfFamily } from './families';
 import type { OverviewItem } from './overviewItems';
 import type { ListSection } from './OverviewList';
 import { menuItemsOf, openLibraryItem, type RowContext } from './OverviewRow';
-import { useKindLabel } from './overviewWords';
+import { alsoAsLabel, useKindLabel } from './overviewWords';
 import { useFileMenu, useRowMenu } from './rowMenu';
 import FileTile from './FileTile';
 import { libraryFileDownloadUrl } from '@/api/libraryFilesApi';
@@ -65,7 +65,7 @@ function SameName({ count }: { count: number }) {
 
 /** A card's menu: a library row's own menu, or for a chat file Open and the one "Edit" (in its chat). */
 function cardMenu(item: OverviewItem, ctx: RowContext, menus: { menu: ReturnType<typeof useRowMenu>; fileMenu: ReturnType<typeof useFileMenu> }, open: () => void, t: ReturnType<typeof useTranslation>['t']): MenuItem[] {
-    if (item.source === 'library') return menuItemsOf(item, ctx, { ...menus, open: () => ctx.onOpen(item), edit: t('documents_overview.open_in_editor', 'Open in editor'), editInChat: t('documents_overview.edit', 'Edit') });
+    if (item.source === 'library') return menuItemsOf(item, ctx, { ...menus, open: () => ctx.onOpen(item), edit: t('documents_overview.open_in_editor', 'Open in editor'), editInChat: t('documents_overview.edit', 'Edit'), also: (docType) => alsoAsLabel(docType, t) });
     if (item.source === 'text' || !ctx.chat) return [];
     const ask = ctx.chat.onAskBee;
     return [

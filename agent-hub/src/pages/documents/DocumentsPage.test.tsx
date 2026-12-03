@@ -830,7 +830,7 @@ describe('files from chats', () => {
         expect(within(offer).getByTestId('file-row-expand')).toHaveTextContent(`${versions.length} versions`);
         expect(offer).toHaveTextContent('From chat ‘Jaarrekening netjes maken’');
         expect(within(offer).queryByRole('link', { name: /Jaarrekening/ })).not.toBeInTheDocument();
-        expect(chatRow('Offerte (nieuwe opmaak).pdf')).toHaveTextContent('Made from Offerte.docx');
+        expect(chatRow('Offerte (nieuwe opmaak).pdf').textContent).toMatch(/^(?!.*From chat).*Made from Offerte\.docx/);
         expect(chatRow('Plan.pptx')).toBeInTheDocument();
         expect(screen.getAllByTestId(/^picture-row-/)).toHaveLength(2);
         await userEvent.setup().click(within(offer).getByTestId('file-row-expand'));
@@ -875,7 +875,7 @@ describe('files from chats', () => {
         const u = userEvent.setup();
         const book = await waitFor(() => chatRow('Begroting.xlsx'));
         expect(screen.queryByTestId('library-row-copy1')).not.toBeInTheDocument();
-        await u.click(within(book).getByRole('button', { name: 'Also as a Bee Flow sheet' }));
+        await rowAction(u, 'Begroting.xlsx', 'Also as a Bee Flow sheet');
         await u.click(await screen.findByTestId('file-edit'));
         await waitFor(() => expect(window.location.pathname).toBe('/app'));
     });

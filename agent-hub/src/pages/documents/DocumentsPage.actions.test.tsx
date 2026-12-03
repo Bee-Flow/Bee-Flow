@@ -398,12 +398,13 @@ describe('real files in Documents', () => {
         await waitFor(() => expect(opened).toHaveBeenLastCalledWith('text-1'));
     });
 
-    it('folds the text made from a file into the file\'s row', async () => {
+    it('folds the text made from a file into the file\'s row, opened from its menu', async () => {
         api.list.mockReturnValue({ documents: [fileRow('f1', 'Jaarrekening.docx'), row('t1', { name: 'Jaarrekening', docType: 'page', copyOf: 'file:f1' })], total: 2, people: {} });
         renderPage();
         const fileRowEl = await screen.findByTestId('library-row-f1');
         expect(screen.queryByTestId('library-row-t1')).not.toBeInTheDocument();
-        await userEvent.click(within(fileRowEl).getByRole('button', { name: 'Also as a Bee Flow text' }));
+        expect(fileRowEl).not.toHaveTextContent('Also as a Bee Flow text');
+        await rowAction(userEvent.setup(), 'Jaarrekening.docx', 'Also as a Bee Flow text');
         await userEvent.click(await screen.findByTestId('file-edit'));
         expect(takeDocumentHandoff()).toBe('t1');
     });
@@ -561,7 +562,8 @@ describe('real files in Documents', () => {
         const chatRow = await screen.findByTestId(/^chat-row-/);
         expect(screen.queryByTestId('library-row-s1')).not.toBeInTheDocument();
         expect(screen.getByTestId('library-row-s2')).toBeInTheDocument();
-        await userEvent.click(within(chatRow).getByRole('button', { name: 'Also as a Bee Flow sheet' }));
+        await userEvent.click(within(chatRow).getByRole('button', { name: /^More actions for/ }));
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Also as a Bee Flow sheet' }));
         expect(await screen.findByTestId('side-file-panel')).toBeInTheDocument();
     });
 

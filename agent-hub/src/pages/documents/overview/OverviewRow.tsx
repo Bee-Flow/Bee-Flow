@@ -10,7 +10,7 @@ import { NameMatch } from '@/components/files/fileParts';
 import { fileWhen } from '@/components/chat/sources/fileRowParts';
 import { cx, FOCUS_RING, TEXT_XS } from '@/ui/cx';
 import { Menu, type MenuItem } from '@/ui/Menu';
-import { Pencil } from 'lucide-react';
+import { FileText, Pencil } from 'lucide-react';
 import { editBeeFlowDocument } from './editDocument';
 import type { LibraryRow, People } from '../documentQueries';
 import type { DocumentActs, DocumentRights } from '../library/documentMenu';
@@ -79,9 +79,17 @@ export function SameNameList({ items, ctx }: { items: OverviewItem[]; ctx: RowCo
     );
 }
 
-/** A row's menu: the place's own, a file's (with Edit, Download, a text of it), or the document menu. */
-export function menuItemsOf(item: LibraryItem, ctx: RowContext, use: { open: () => void; menu: ReturnType<typeof useRowMenu>; fileMenu: ReturnType<typeof useFileMenu>; edit: string; editInChat: string }): MenuItem[] {
-    const items = ownMenuOf(item, ctx, use);
+/** The Bee Flow copy made from a file (a text of a Word file), opened from the file's menu. */
+function copyItem(item: LibraryItem, ctx: RowContext, label: (docType: string) => string): MenuItem[] {
+    const copy = ctx.textCopies?.get(item.row.id);
+    if (!copy) return [];
+    return [{ id: 'copy', label: label(copy.docType), icon: FileText, onSelect: () => openLibraryItem({ ...item, id: copy.id, name: copy.name, row: copy }, ctx) }];
+}
+
+/** A row's menu: the place's own, a file's (with Edit, Download, a text of it, its Bee Flow copy), or the document menu. */
+export function menuItemsOf(item: LibraryItem, ctx: RowContext, use: { open: () => void; menu: ReturnType<typeof useRowMenu>; fileMenu: ReturnType<typeof useFileMenu>; edit: string; editInChat: string; also?: (docType: string) => string }): MenuItem[] {
+    const own = ownMenuOf(item, ctx, use);
+    const items = use.also ? [...own.slice(0, 2), ...copyItem(item, ctx, use.also), ...own.slice(2)] : own;
     if (!ctx.preview || !isBeeFlowKind(item) || item.row.archived || ctx.rights.archived) return items;
     // Where a click shows a document on the right: Edit first (a chat with it beside it, as for a file), then the way
     // into its own editor, which says so.
@@ -110,7 +118,7 @@ function RowMenu({ item, ctx }: { item: LibraryItem; ctx: RowContext }) {
     const menu = useRowMenu();
     const fileMenu = useFileMenu();
     const open = () => ctx.onOpen(item);
-    const items = menuItemsOf(item, ctx, { open, menu, fileMenu, edit: t('documents_overview.open_in_editor', 'Open in editor'), editInChat: t('documents_overview.edit', 'Edit') });
+    const items = menuItemsOf(item, ctx, { open, menu, fileMenu, edit: t('documents_overview.open_in_editor', 'Open in editor'), editInChat: t('documents_overview.edit', 'Edit'), also: (docType) => alsoAsLabel(docType, t) });
     if (!items.length) return <span className={MENU_SLOT} aria-hidden="true" />;
     return (
         <span data-row-menu className="relative z-10 shrink-0">
@@ -178,21 +186,6 @@ const quietLine = (words: ReturnType<ReturnType<typeof useWordsOf>>) => ({
     narrow: [words.own, words.when].filter(Boolean).join(' · '),
 });
 
-/** The text made from a file, inside the file's row. */
-function TextCopy({ item, ctx }: { item: LibraryItem; ctx: RowContext }) {
-    const { t } = useTranslation();
-    const copy = ctx.textCopies?.get(item.row.id);
-    if (!copy) return null;
-    return (
-        <div className={QUIET}>
-            <button type="button" onClick={() => openLibraryItem({ ...item, id: copy.id, name: copy.name, row: copy }, ctx)}
-                className={cx('relative z-10 truncate rounded-sm text-left underline-offset-2 hover:text-[var(--ui-text)] hover:underline', FOCUS_RING)}>
-                {alsoAsLabel(copy.docType, t)}
-            </button>
-        </div>
-    );
-}
-
 function LibraryRowView({ item, same, ctx }: { item: LibraryItem; same: OverviewItem[]; ctx: RowContext }) {
     const { t } = useTranslation();
     const where = useWhereLabel(ctx.me);
@@ -213,7 +206,7 @@ function LibraryRowView({ item, same, ctx }: { item: LibraryItem; same: Overview
             dragId={selectable(item, ctx) ? item.id : undefined}
             download={download} downloadOnHover
             onOpen={(line) => openLibraryItem(item, ctx, line ? line.version : null)}
-            selected={ctx.selection?.ids.includes(item.id)} details={<TextCopy item={item} ctx={ctx} />}
+            selected={ctx.selection?.ids.includes(item.id)}
             origin={<UnderName {...quietLine(words)} />}
             trailing={(
                 <>

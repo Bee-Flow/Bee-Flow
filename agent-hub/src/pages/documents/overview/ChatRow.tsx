@@ -1,15 +1,14 @@
 // A file or a picture from one of the person's chats as a row of the overview: the shared file row with the chat's
 // own versions (fileTimeline), where it came from as plain text ("From chat ‘…’"; the way into that chat is the one
-// "Edit"), the columns, Download of the newest and a menu (Open, Edit, Download). A library copy the chat
-// made of the file sits inside its row ("Also as a Bee Flow text") instead of being a row of its own.
+// "Edit"; a rebuilt file says what it was made from instead), the columns, Download of the newest and a menu. A
+// library copy the chat made of the file is not a row of its own: its row's menu opens it ("Also as a Bee Flow text").
 import { useMemo } from 'react';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import FileVersionRow from '@/components/files/FileVersionRow';
 import { fileWhen, newestVersion, rowDownloadUrl } from '@/components/chat/sources/fileRowParts';
 import { LineLinks, timelineOf } from '@/components/chat/sources/fileTimeline';
-import { cx, FOCUS_RING, TEXT_XS } from '@/ui/cx';
 import { Menu, type MenuItem } from '@/ui/Menu';
-import { Download, FolderInput, FolderTree, Pencil, Share2, SquareArrowOutUpRight, TextCursorInput } from 'lucide-react';
+import { Download, FileText, FolderInput, FolderTree, Pencil, Share2, SquareArrowOutUpRight, TextCursorInput } from 'lucide-react';
 import type { ChatFileToSave } from '@/components/files/useSaveChatFile';
 import type { LibraryRow } from '../documentQueries';
 import type { ChatItem, PictureItem } from './chatItems';
@@ -34,12 +33,7 @@ export interface ChatRowActs {
     boxRoom?: boolean;
 }
 
-// "Made from …" and "Also as a Bee Flow text" side by side on the line under the name, each cut where they do not fit.
-const DETAILS = cx('flex min-w-0 items-center gap-x-3 text-[var(--ui-text-muted)] [&>*]:min-w-0 [&>*]:truncate', TEXT_XS);
-
 const BOX_ROOM = <span className={BOX_SLOT} aria-hidden="true" />;
-
-const LINK = cx('relative z-10 max-w-full truncate rounded-sm text-left underline-offset-2 hover:text-[var(--ui-text)] hover:underline', FOCUS_RING);
 
 /** The words of a chat file's row: its type, when, where it lives and the chat it came from. */
 export function chatRowWords(item: ChatItem | PictureItem, t: TranslateFn, locale: string) {
@@ -105,8 +99,10 @@ export function useChatRowMenu(item: ChatItem | PictureItem, acts: ChatRowActs):
     if (item.source === 'picture') return common;
     const newest = newestVersion(item.file);
     const href = rowDownloadUrl(item.file);
+    const copy = acts.copies.get(item.id);
     return [
         ...common,
+        ...(copy ? [{ id: 'copy', label: alsoAsLabel(copy.docType, t), icon: FileText, onSelect: () => acts.onOpenRow(copy) }] : []),
         ...fileItems(item, acts, t),
         ...(href ? [{ id: 'download', label: newest ? t('documents_overview.menu.download_version', 'Download version {version}', { version: newest.version }) : t('chat_file_viewer.download', 'Download'), icon: Download, onSelect: () => { window.open(href, '_blank', 'noopener'); } }] : []),
     ];
@@ -121,21 +117,16 @@ function FileRowView({ item, acts, query }: { item: ChatItem; acts: ChatRowActs;
     const downloadLabel = newest
         ? t('chat_sources.download_version', 'Download version {version} of {name}', { version: newest.version, name: item.name })
         : t('chat_sources.download', 'Download {name}', { name: item.name });
-    const copy = acts.copies.get(item.id);
     const menu = useChatRowMenu(item, acts);
-    const details = (item.file.madeFrom || copy) ? (
-        <div className={DETAILS}>
-            {item.file.madeFrom && <LineLinks row={{ ...item.file, derived: [] }} onOpenName={(name) => acts.onOpenName(item, name)} />}
-            {copy && <button type="button" className={LINK} onClick={() => acts.onOpenRow(copy)}>{alsoAsLabel(copy.docType, t)}</button>}
-        </div>
-    ) : null;
+    // One phrase under the name: what a rebuilt file was made from, else the chat it came from.
+    const wide = item.file.madeFrom ? <LineLinks row={{ ...item.file, derived: [] }} onOpenName={(name) => acts.onOpenName(item, name)} /> : words.origin;
     return (
         <FileVersionRow id={item.id} name={item.name} kind={kindOfFamily(item.family)} inked badgeUnderName calm query={query} versions={versions}
-            testId={`chat-row-${item.file.id}`} details={details} leading={acts.boxRoom ? BOX_ROOM : null}
+            testId={`chat-row-${item.file.id}`} leading={acts.boxRoom ? BOX_ROOM : null}
             footer={item.file.derived.length ? <LineLinks row={item.file} onOpenName={(name) => acts.onOpenName(item, name)} from={false} /> : null}
             onOpen={(line) => acts.onOpenFile(item, line ? line.version : null)}
             download={href ? { href, fileName: item.name, label: downloadLabel } : null} downloadOnHover
-            origin={<UnderName narrow={words.when} wide={words.origin} />}
+            origin={<UnderName narrow={words.when} wide={wide} />}
             trailing={<><Columns words={words} /><RowMenu name={item.name} items={menu} /></>} />
     );
 }
