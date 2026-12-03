@@ -77,7 +77,8 @@ type GetAll = (sql: string, params?: unknown[]) => Promise<Array<Record<string, 
  * cascade with their documents; the objects would not.
  */
 export async function eraseOrganisationFiles(orgId: string, getAll: GetAll = (nodeRequire('../../db.js') as { getAll: GetAll }).getAll): Promise<number> {
-    const present = await getAll("SELECT to_regclass('public.studio_document_files') IS NOT NULL AS present");
+    // A parameter keeps db.run from reading the statement as schema work.
+    const present = await getAll('SELECT to_regclass($1::text) IS NOT NULL AS present', ['studio_document_files']);
     if (!present[0]?.present) return 0;
     const rows = await getAll("SELECT id, user_id FROM studio_documents WHERE organization_id = $1 AND doc_type = 'file'", [orgId]);
     for (const row of rows) await removeFileObjects(String(row.user_id), String(row.id));
