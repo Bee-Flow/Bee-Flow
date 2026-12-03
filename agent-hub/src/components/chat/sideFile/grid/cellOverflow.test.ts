@@ -45,5 +45,8 @@ describe('cellOverflow', () => {
         expect(fitNumber('-0,000012345', 50, 12)).toBe('-1E-05');
         expect(fitNumber('€ 1.134.567,70', 50, 12)).toBe('######');
         expect(fitNumber('12345678901', 30, 12)).toBe('###');
+        // Grouped thousands or two separators are a formatted number, not a General one: it is not rounded.
+        expect(fitNumber('1.234.567,5', 50, 12)).toBe('######');
+        expect(fitNumber('1,2,3456789', 50, 12)).toBe('######');
     });
 });

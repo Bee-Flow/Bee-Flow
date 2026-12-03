@@ -106,10 +106,19 @@ function roundedGeneral(text: string, chars: number): string | null {
     return null;
 }
 
+const isDigits = (part: string): boolean => part.length > 0 && [...part].every((c) => c >= '0' && c <= '9');
+
+/** Digits with at most one decimal separator ("." or ","), and an optional leading minus: a General number. */
+function isGeneralNumber(text: string): boolean {
+    const body = text.startsWith('-') ? text.slice(1) : text;
+    const parts = body.split(body.includes(',') ? ',' : '.');
+    return parts.length <= 2 && parts.every(isDigits);
+}
+
 /** A displayed number as it fits a cell `width` px wide in a `fontPx` font. */
 export function fitNumber(text: string, width: number, fontPx: number): string {
     const chars = Math.max(1, Math.floor((width - PAD) / (fontPx * DIGIT_EM)));
     if (text.length <= chars) return text;
-    const general = /^-?\d+([.,]\d+)?$/.test(text) ? roundedGeneral(text, chars) : null;
+    const general = isGeneralNumber(text) ? roundedGeneral(text, chars) : null;
     return general ?? '#'.repeat(chars);
 }
