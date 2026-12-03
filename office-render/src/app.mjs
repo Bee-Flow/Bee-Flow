@@ -2,7 +2,10 @@
 /**
  * The HTTP wrapper around the converter (node:http, no framework).
  *
- *   GET  /health                       200 { status, version, active, queued, concurrency }
+ *   GET  /health                       200 { status, version, active, queued, concurrency, intake }
+ *                                      intake: how many requests to keep in flight here so every slot is busy and
+ *                                      waiting files of one kind can share a process: concurrency plus
+ *                                      min(queueMax, concurrency x (batchMax - 1)); the server follows it
  *   POST /convert?format=docx          body = the file; 200 application/pdf
  *        (or the header X-Office-Format)
  *        X-Office-Priority: interactive | background
@@ -75,6 +78,9 @@ export function conversionExecutor({ converter, batchConverter }) {
         }
     };
 }
+
+/** Requests worth having in flight: every slot busy, plus room for the batches (src/batch.mjs). @param {{ concurrency: number, queueMax: number, batchMax: number }} c */
+export const intakeOf = (c) => c.concurrency + Math.min(c.queueMax, c.concurrency * (c.batchMax - 1));
 
 const digest = (/** @type {string} */ s) => crypto.createHash('sha256').update(s).digest();
 
@@ -191,7 +197,7 @@ export function createApp({ config, limiter, version, log }) {
         const url = new URL(req.url ?? '/', 'http://office-render');
         if (url.pathname === '/health') {
             if (req.method !== 'GET' && req.method !== 'HEAD') return refuse(req, res, 405, 'method_not_allowed');
-            return json(res, 200, { status: 'ok', version, active: limiter.active, queued: limiter.queued, concurrency: config.concurrency });
+            return json(res, 200, { status: 'ok', version, active: limiter.active, queued: limiter.queued, concurrency: config.concurrency, intake: intakeOf(config) });
         }
         if (url.pathname !== '/convert') return refuse(req, res, 404, 'not_found');
         if (req.method !== 'POST') return refuse(req, res, 405, 'method_not_allowed');

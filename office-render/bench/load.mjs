@@ -13,6 +13,9 @@
  *     --kinds docx,pptx    file kinds in the load and priority mixes (default docx,pptx: see "Workbooks" below)
  *     --pins all,0-1       CPU sets to pin the sidecar to with taskset ("all" = not pinned)
  *     --env KEY=VALUE      extra sidecar setting (repeatable)
+ *     --intake auto|all|<n>  requests in flight at the sidecar at once, the rest held back like the server's
+ *                          queue holds them (interactive first): auto = the `intake` its /health reports (all
+ *                          when it reports none: an older sidecar, whose server kept it busy without batching)
  *     --sidecar <dir>      the sidecar's src directory to run under load (default: this checkout's), e.g. an
  *                          export of an earlier commit for a before/after comparison
  *     --out <file.json>    all numbers as JSON as well
@@ -75,6 +78,7 @@ const CONCURRENCY = list('concurrency', '1,2,3,4');
 const COUNTS = list('counts', '10,30').map(Number);
 const PINS = list('pins', 'all,0-1');
 const KINDS = new Set(list('kinds', 'docx,pptx'));
+const INTAKE = one('intake', 'auto');
 const ofKinds = (/** @type {Record<string, string>} */ files) => Object.values(files).filter((f) => KINDS.has(extOf(f)));
 const EXTRA_ENV = Object.fromEntries((args.env ?? []).map((kv) => [kv.slice(0, kv.indexOf('=')), kv.slice(kv.indexOf('=') + 1)]));
 
@@ -181,22 +185,43 @@ async function startSidecar(/** @type {string} */ dir, /** @type {string} */ tem
         child.on('exit', (code) => reject(new Error(`sidecar exited with ${code}`)));
     });
     child.stdout.resume();
-    return { child, base: `http://127.0.0.1:${port}`, pid: /** @type {number} */ (child.pid), concurrency: listening.concurrency };
+    const health = await (await fetch(`http://127.0.0.1:${port}/health`)).json();
+    const intake = INTAKE === 'all' ? Infinity : INTAKE === 'auto' ? (Number(health.intake) || Infinity) : Number(INTAKE);
+    return { child, base: `http://127.0.0.1:${port}`, pid: /** @type {number} */ (child.pid), concurrency: listening.concurrency, intake };
+}
+
+/** At most `n` holders at once; a waiting interactive one goes before a waiting background one (the server's queue). */
+function gate(/** @type {number} */ n) {
+    let inside = 0;
+    /** @type {{ interactive: Array<() => void>, background: Array<() => void> }} */
+    const waiting = { interactive: [], background: [] };
+    return {
+        enter: (/** @type {string | undefined} */ priority) => new Promise((resolve) => {
+            if (inside < n) { inside += 1; resolve(undefined); } else waiting[priority === 'background' ? 'background' : 'interactive'].push(() => resolve(undefined));
+        }),
+        leave: () => { const next = waiting.interactive.shift() ?? waiting.background.shift(); if (next) next(); else inside -= 1; },
+    };
 }
 
 /**
- * Send every request of `plan` at its offset from one start; each answer's time from that start.
- * @param {string} base
+ * Send every request of `plan` at its offset from one start, at most `intake` in flight; each answer's time from that start.
+ * @param {{ base: string, intake: number }} sidecar
  * @param {Array<{ file: string, bytes: Buffer, at?: number, priority?: string }>} plan
  */
-async function burst(base, plan) {
+async function burst({ base, intake }, plan) {
     const t0 = performance.now();
+    const door = gate(intake);
     return Promise.all(plan.map(async ({ file, bytes, at = 0, priority }) => {
         if (at) await new Promise((resolve) => setTimeout(resolve, at));
-        const headers = priority ? { 'X-Office-Priority': priority } : {};
-        const res = await fetch(`${base}/convert?format=${extOf(file)}`, { method: 'POST', body: bytes, headers });
-        await res.arrayBuffer();
-        return { status: res.status, doneMs: performance.now() - t0, waitMs: performance.now() - t0 - at, priority };
+        await door.enter(priority);
+        try {
+            const headers = priority ? { 'X-Office-Priority': priority } : {};
+            const res = await fetch(`${base}/convert?format=${extOf(file)}`, { method: 'POST', body: bytes, headers });
+            await res.arrayBuffer();
+            return { status: res.status, doneMs: performance.now() - t0, waitMs: performance.now() - t0 - at, priority };
+        } finally {
+            door.leave();
+        }
     }));
 }
 
@@ -225,7 +250,7 @@ async function measured(/** @type {number} */ pid, /** @type {() => Promise<any>
 
 async function load(/** @type {string} */ dir, /** @type {string} */ template, /** @type {Record<string, string>} */ small, /** @type {Record<string, string>} */ big) {
     const rows = [];
-    console.log('\n## Simultaneous requests (times in ms from the moment all were sent)\n\n| CPUs | slots | mix | n | first | median | p95 | last | refused | peak RSS MB | peak PSS MB | cores |\n|---|---|---|---|---|---|---|---|---|---|---|---|');
+    console.log('\n## Simultaneous requests (times in ms from the moment all were sent)\n\n| CPUs | slots | in flight | mix | n | first | median | p95 | last | refused | peak RSS MB | peak PSS MB | cores |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|');
     const mixes = [
         ...COUNTS.map((n) => ({ mix: 'small', n, files: ofKinds(small) })),
         { mix: 'large', n: 10, files: ofKinds(big) },
@@ -237,12 +262,12 @@ async function load(/** @type {string} */ dir, /** @type {string} */ template, /
                 for (const { mix, n, files } of mixes) {
                     const bytes = await Promise.all(files.map((f) => fs.readFile(f)));
                     const plan = Array.from({ length: n }, (_, i) => ({ file: files[i % files.length], bytes: bytes[i % files.length] }));
-                    const m = await measured(sidecar.pid, () => burst(sidecar.base, plan));
+                    const m = await measured(sidecar.pid, () => burst(sidecar, plan));
                     const done = m.out.filter((r) => r.status === 200).map((r) => r.doneMs);
-                    const row = { cpus: pin, slots: sidecar.concurrency, mix, n, firstMs: Math.min(...done), medianMs: median(done), p95Ms: pct(done, 95), lastMs: Math.max(...done),
+                    const row = { cpus: pin, slots: sidecar.concurrency, inFlight: sidecar.intake, mix, n, firstMs: Math.min(...done), medianMs: median(done), p95Ms: pct(done, 95), lastMs: Math.max(...done),
                         refused: m.out.filter((r) => r.status !== 200).length, peakRssMb: m.peakRssMb, peakPssMb: m.peakPssMb, cores: m.cores };
                     rows.push(row);
-                    console.log(`| ${pin} | ${row.slots} | ${mix} | ${n} | ${ms(row.firstMs)} | ${ms(row.medianMs)} | ${ms(row.p95Ms)} | ${ms(row.lastMs)} | ${row.refused} | ${row.peakRssMb.toFixed(0)} | ${row.peakPssMb.toFixed(0)} | ${row.cores.toFixed(1)} |`);
+                    console.log(`| ${pin} | ${row.slots} | ${Number.isFinite(row.inFlight) ? row.inFlight : 'all'} | ${mix} | ${n} | ${ms(row.firstMs)} | ${ms(row.medianMs)} | ${ms(row.p95Ms)} | ${ms(row.lastMs)} | ${row.refused} | ${row.peakRssMb.toFixed(0)} | ${row.peakPssMb.toFixed(0)} | ${row.cores.toFixed(1)} |`);
                 }
             } finally {
                 sidecar.child.kill('SIGTERM');
@@ -265,7 +290,7 @@ async function priority(/** @type {string} */ dir, /** @type {string} */ templat
                 ...Array.from({ length: 8 }, (_, i) => ({ file: files[i % files.length], bytes: bytes[i % files.length], priority: 'background' })),
                 { file: files[0], bytes: bytes[0], at: 50, priority: 'interactive' },
             ];
-            const out = await burst(sidecar.base, plan);
+            const out = await burst(sidecar, plan);
             const person = out.find((r) => r.priority === 'interactive');
             const row = { cpus: pin, slots: sidecar.concurrency, personMs: person?.waitMs ?? NaN, backgroundLastMs: Math.max(...out.filter((r) => r.priority === 'background').map((r) => r.doneMs)) };
             rows.push(row);
