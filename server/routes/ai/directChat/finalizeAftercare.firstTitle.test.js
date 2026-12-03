@@ -93,3 +93,35 @@ test('when the title model fails the chat is named after its first message, neve
     assert.ok(h.titles.every(([, title]) => title !== 'New Chat'));
     assert.deepStrictEqual(h.titles.at(-1), ['c1', 'Summarise our moving plan']);
 });
+
+test('a title model that answers the chat or tags the language gives way to the first words of the message', async () => {
+    for (const answer of ['Goedemorgen. Ik kan de title generator-taak hier alleen uitvoeren, dus ik kan de', 'Wat kan dit (Dutch)']) {
+        const h = harness();
+        const adapter = { chat: async () => ({ content: answer }) };
+        const { pendingTitle } = await scheduleTitle({
+            conv: { title: 'New Chat' }, moderationViolation: false, convId: 'c1', userId: 'u1', send: h.send,
+            savedMessages: [{ role: 'user', content: 'Wat kan dit?' }, { role: 'assistant', content: 'Goedemorgen! Ik kan je helpen met documenten.' }],
+            tiers: {}, modelId: 'm', adapter, apiKey: 'k', apiUrl: '',
+        }, h.deps);
+        await pendingTitle;
+        assert.deepStrictEqual(h.titles.at(-1), ['c1', 'Wat kan dit?'], answer);
+    }
+});
+
+test('the title call gets the first exchange only, as quoted text', async () => {
+    const h = harness();
+    const asked = [];
+    const adapter = { chat: async (_k, _u, _m, messages) => { asked.push(messages); return { content: 'Verhuisplanning' }; } };
+    const { pendingTitle } = await scheduleTitle({
+        conv: { title: 'New Chat' }, moderationViolation: false, convId: 'c1', userId: 'u1', send: h.send,
+        savedMessages: [
+            { role: 'user', content: 'Summarise our moving plan' }, { role: 'assistant', content: 'Sure.' },
+            { role: 'user', content: 'Second question' }, { role: 'assistant', content: 'Second answer' },
+        ],
+        tiers: {}, modelId: 'm', adapter, apiKey: 'k', apiUrl: '',
+    }, h.deps);
+    await pendingTitle;
+    const user = String(asked[0][1].content);
+    assert.ok(user.includes('<conversation>\nUser: Summarise our moving plan\nAssistant: Sure.\n</conversation>'), user);
+    assert.ok(!user.includes('Second'), user);
+});

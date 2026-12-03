@@ -25,6 +25,7 @@
 import { createRequire } from 'node:module';
 import { bodyOf, countPageMarks } from './pageMarks.mts';
 import { versionFacts, type OfficeOfLike } from './chatFileVersionFacts.mts';
+import type { PdfQuality } from './pdfQuality.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { isPersistedSidecar } = nodeRequire('../conversation/historyMerge') as { isPersistedSidecar: (att: unknown) => boolean };
@@ -74,10 +75,12 @@ export interface ChatFile {
     line?: string;
     /** One line about the edit that made this version ("format_text s2/2…s8/2 (7)"). */
     lastChange?: string;
-    /** A PDF made from a document of the chat: which document, at which state of its content. */
-    built?: { documentId: string; fingerprint: string };
+    /** A PDF made from a document of the chat: which document, at which state of its content (and its revision id). */
+    built?: { documentId: string; fingerprint: string; versionId?: string };
     /** Checkable facts about a made PDF (its check against the original, the headings per page). */
     facts?: string;
+    /** A made PDF's numbers (pages, cut-off and crossing content, header, lost facts), to compare a remake with. */
+    quality?: PdfQuality;
 }
 
 interface SidecarLike {
@@ -253,6 +256,7 @@ export function versionFileOf(officeOf: OfficeOfLike | null | undefined, earlier
     delete file.line;
     delete file.built;
     delete file.facts;
+    delete file.quality;
     return Object.assign(file, versionFacts(officeOf));
 }
 
