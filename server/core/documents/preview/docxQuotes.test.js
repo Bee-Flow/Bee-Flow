@@ -2,7 +2,8 @@
  * core/documents/preview/docxQuotes.mts — text selected on the PDF pages of a Word file, mapped to the
  * document's own paragraphs with a plain string match: spacing, ligatures and capitals of the PDF
  * text do not matter, a quote over two paragraphs covers both, a repeated quote takes the match on
- * or next to its page (else the first, with a note), and a quote that matches nothing has no refs.
+ * or next to its page (else the first, with a note) and of those the paragraph it is the whole of (else the
+ * ones it starts), and a quote that matches nothing has no refs.
  *
  * Run: cd server && node --test core/documents/preview/docxQuotes.test.js
  */
@@ -41,6 +42,15 @@ test('a repeated quote: the match on or next to its page, else the first with a 
     const [unknownPages] = matchQuotes(stories, [{ quote: 'Total due', page: 3 }]);
     assert.deepEqual(unknownPages.refs, ['p:1']);
     assert.match(unknownPages.note, /appears 2 times; the first is used/);
+});
+
+test('a repeated quote on one page: the paragraph it is the whole of, else the one it starts, else all', () => {
+    const stories = [body('Acme Installations Ltd.', 'Dear Ms Smith,', 'We thank you on behalf of Acme Installations Ltd. for your order.', 'Acme Installations Ltd. Main Street 1')];
+    assert.deepEqual(matchQuotes(stories, [{ quote: 'Acme Installations Ltd.', page: 1 }], 1)[0].refs, ['p:1']);
+    assert.deepEqual(matchQuotes(stories, [{ quote: 'Acme Installa', page: 1 }], 1)[0].refs, ['p:1', 'p:4']);
+    assert.deepEqual(matchQuotes(stories, [{ quote: 'on behalf of', page: 1 }], 1)[0].refs, ['p:3']);
+    const twice = [body('Pay within 30 days, or pay within 30 days.')];
+    assert.deepEqual(matchQuotes(twice, [{ quote: 'within 30 days', page: 1 }], 1)[0].refs, ['p:1']);
 });
 
 test('a list number in front of a line still finds the paragraph; nothing found leaves no refs', () => {

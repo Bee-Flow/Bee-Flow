@@ -12,7 +12,8 @@
  * with NFKC (ligatures) and lower-cased (a PDF shows small caps and "all caps" as capitals), so
  * spacing differences between the PDF's text and the document do not matter. A quote that runs over
  * several paragraphs covers each of them. Several matches: the ones whose place in the body falls on
- * or next to the quote's page, else the first with a note. No match: whole lines of the quote are
+ * or next to the quote's page (of those the paragraph the quote is the whole of, else the ones it
+ * starts), else the first with a note. No match: whole lines of the quote are
  * tried (a list number or bullet in front of a line is dropped); still none leaves `refs` empty, and
  * the caller passes the quote on as an area of that page.
  *
@@ -99,14 +100,26 @@ function pageAt(index: Indexed, start: number, pageCount: number): number | null
     return Math.min(pageCount, Math.floor((start / index.bodyEnd) * pageCount) + 1);
 }
 
-function pickMatches(index: Indexed, starts: number[], q: QuoteInput, pageCount: number | undefined): { starts: number[]; note?: string } {
+/**
+ * Of several matches on the same pages, the paragraph the quote is the whole of (a clicked heading), else the
+ * paragraphs it starts (a clicked first line), else all of them.
+ */
+function preferParagraphs(index: Indexed, starts: number[], length: number): number[] {
+    if (starts.length <= 1) return starts;
+    const whole = starts.filter((s) => index.spans.some((p) => p.start === s && p.end === s + length));
+    if (whole.length) return whole;
+    const first = starts.filter((s) => index.spans.some((p) => p.start === s && p.end > p.start));
+    return first.length ? first : starts;
+}
+
+function pickMatches(index: Indexed, starts: number[], q: QuoteInput, pageCount: number | undefined, length: number): { starts: number[]; note?: string } {
     if (starts.length <= 1) return { starts };
     if (pageCount && pageCount > 0) {
         const near = starts.filter((s) => {
             const page = pageAt(index, s, pageCount);
             return page === null || Math.abs(page - q.page) <= NEAR_PAGES;
         });
-        if (near.length) return { starts: near };
+        if (near.length) return { starts: preferParagraphs(index, near, length) };
     }
     return { starts: [starts[0] as number], note: `This text appears ${starts.length} times; the first is used.` };
 }
@@ -129,7 +142,7 @@ function matchOne(index: Indexed, q: QuoteInput, pageCount: number | undefined):
     if (whole.length >= MIN_FOLDED) {
         const found = allIndexes(index.text, whole);
         if (found.length) {
-            const picked = pickMatches(index, found, q, pageCount);
+            const picked = pickMatches(index, found, q, pageCount, whole.length);
             const refs = [...new Set(picked.starts.flatMap((s) => refsAt(index, s, whole.length)))];
             return picked.note ? { page: q.page, refs, note: picked.note } : { page: q.page, refs };
         }
@@ -140,7 +153,7 @@ function matchOne(index: Indexed, q: QuoteInput, pageCount: number | undefined):
         if (folded.length < MIN_FOLDED) continue;
         const found = allIndexes(index.text, folded);
         if (!found.length) continue;
-        for (const s of pickMatches(index, found, q, pageCount).starts) for (const r of refsAt(index, s, folded.length)) refs.add(r);
+        for (const s of pickMatches(index, found, q, pageCount, folded.length).starts) for (const r of refsAt(index, s, folded.length)) refs.add(r);
     }
     return { page: q.page, refs: [...refs] };
 }
