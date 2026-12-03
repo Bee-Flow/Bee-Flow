@@ -21,6 +21,7 @@ import SideFileView, { Failed, NoPreview, Preparing, type PreviewView } from './
 import type { PagesPlace, PagesScroll } from './FilePages';
 import SheetPanel from './grid/SheetPanel';
 import LocalFilePanel from './LocalFilePanel';
+import PicturePanel from './PicturePanel';
 import usePanelFocus from './usePanelFocus';
 import useAskInChat from './useAskInChat';
 import useChangeFlash, { NO_REFS } from './useChangeFlash';
@@ -170,6 +171,8 @@ function useFlashParagraphs(mode: PanelMode | null, latestKey: string | null, fl
 }
 
 export default function SideFilePanel(props: SideFilePanelProps) {
+    const picture = props.state.file?.picture;
+    if (picture) return <PicturePanel state={props.state} name={props.state.file?.name ?? ''} versions={[1]} shown={null} src={picture} toolbar={props.toolbar} fullScreen={props.fullScreen} />;
     const local = props.state.file?.local;
     if (local) return <LocalFilePanel state={props.state} blob={local} fullScreen={props.fullScreen} openPdf={props.openPdf} />;
     return <SentFilePanel {...props} />;

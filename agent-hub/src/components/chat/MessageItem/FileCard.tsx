@@ -12,7 +12,7 @@ import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { PdfCheck } from './PdfCheckLine';
 import FileVersionsBadge from '../sources/FileVersionsBadge';
-import { FileKindMark, type FileKind } from '@/components/files/fileParts';
+import { FileKindMark, MiddleName, type FileKind } from '@/components/files/fileParts';
 import { useSaveChatFile } from '@/components/files/useSaveChatFile';
 import { useChatPlace, type ChatPlace } from '../chatPlaceContext';
 import { FolderInput } from 'lucide-react';
@@ -42,6 +42,9 @@ export interface GeneratedFile {
 
 /** A file's name on a card: it wraps to a second line before it is cut, so a narrow chat column still shows it. */
 export const CARD_NAME = 'break-words line-clamp-2';
+
+/** Every action on a file card (Open, Open in Nextcloud Office, Download): one quiet look, no colour. */
+export const CARD_ACTION = 'px-2.5 py-1 rounded-lg text-xs font-medium border border-[var(--border-subtle)] hover:bg-[var(--bg-secondary)]';
 
 export const fileSize = (n: number) => (Number(n) > 0 ? (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`) : '');
 
@@ -140,24 +143,24 @@ export function FileActions({ file, newest = null }: { file: GeneratedFile; newe
             {opener?.beside && (
                 <button type="button" onClick={opener.open}
                     aria-label={t('chat_file_viewer.open_label', 'Open {name} beside the chat', { name: opener.beside })}
-                    className="px-2.5 py-1 rounded-lg text-xs font-medium text-white [background:var(--accent-primary,#123a5e)]" data-testid="generated-file-open-beside">
+                    className={CARD_ACTION} data-testid="generated-file-open-beside">
                     {t('chat_file_viewer.open', 'Open')}
                 </button>
             )}
             {opener && !opener.beside && (
                 <button type="button" onClick={opener.open} aria-label={t('chat_file_steps.open_named', 'Open {name}', { name: file.name || t('chat.files.file', 'File') })}
-                    className="px-2.5 py-1 rounded-lg text-xs font-medium text-white [background:var(--accent-primary,#123a5e)]" data-testid="generated-file-open">
+                    className={CARD_ACTION} data-testid="generated-file-open">
                     {t('chat.files.open', 'Open')}
                 </button>
             )}
             {file.webUrl && (
-                <a href={file.webUrl} target="_blank" rel="noopener noreferrer" className="px-2.5 py-1 rounded-lg text-xs font-medium text-white [background:var(--accent-primary,#123a5e)]">
+                <a href={file.webUrl} target="_blank" rel="noopener noreferrer" className={CARD_ACTION}>
                     {t('chat.files.open_nextcloud', 'Open in Nextcloud Office')}
                 </a>
             )}
             {url && (
                 <a href={url} download={saveAs || true} onClick={() => toast.success(t('chat_file_steps.downloaded', 'Downloaded: {name}', { name: saveAs || t('chat.files.file', 'File') }))}
-                    className="px-2.5 py-1 rounded-lg text-xs font-medium border border-[var(--border-subtle)] hover:bg-[var(--bg-secondary)]">
+                    className={CARD_ACTION}>
                     {t('chat.download', 'Download')}
                 </a>
             )}
@@ -217,7 +220,8 @@ export function FileCardRow({ file, changes = 1, newest = null }: { file: Genera
         <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-[var(--border-subtle)] max-w-md bg-[var(--bg-tertiary)]">
             <FileKindMark kind={kind} />
             <div className="min-w-0 flex-1">
-                <div className={`text-sm font-medium ${CARD_NAME}`} title={file.name}>{file.name || t('chat.files.file', 'File')}</div>
+                {/* One line, cut in the middle, so the end and the extension stay in sight in any width. */}
+                <div className="text-sm font-medium" title={file.name}><MiddleName name={file.name || t('chat.files.file', 'File')} /></div>
                 <FileMetaLine file={file} meta={meta} />
             </div>
             {shown

@@ -31,7 +31,7 @@ export default function ImageLightbox({ lightboxImage, setLightboxImage }: { lig
                     <img
                         src={lightboxImage as string}
                         alt={t('chat.msg.lightbox_alt', 'Generated image')}
-                        className="max-w-full max-h-[85vh] object-contain rounded-xl shadow-2xl"
+                        className="max-w-full max-h-[85vh] object-contain rounded-xl bg-[var(--ui-bg-subtle)] shadow-2xl"
                     />
                     <div className="absolute top-3 right-3 flex items-center gap-2">
                         <a

@@ -7,7 +7,7 @@ import { statusWord } from './sourceWords';
 import { FileKindMark } from '@/components/files/fileParts';
 import { openRow } from './fileRowParts';
 import { pictureName } from './ImageTiles';
-import PictureViewer from './PictureViewer';
+import PictureViewer, { showPictureBeside } from './PictureViewer';
 import { fileCount, type ChatFileList, type ChatFileRow, type ChatImageItem } from './chatFileList';
 import type { ChatSourceItem } from './chatSources';
 
@@ -63,7 +63,7 @@ export default function SourcesMenu({ files, others = [], onOpen, onAdd = null }
         ...recentOf(files).map((r): MenuItem => {
             if ('row' in r) return rowItem(r.row, t, onOpen);
             const name = pictureName(r.image, r.at, t);
-            return { id: `picture-${r.image.id}`, label: name, leading: <img src={r.image.src} alt="" className="size-5 shrink-0 rounded-sm object-cover" />, onSelect: () => setPicture(r.at) };
+            return { id: `picture-${r.image.id}`, label: name, leading: <img src={r.image.src} alt="" className="size-5 shrink-0 rounded-sm object-cover" />, onSelect: () => { if (!showPictureBeside(r.image, name)) setPicture(r.at); } };
         }),
         ...others.map((s) => ({ id: `source-${s.key}`, label: s.name, icon: FolderOpen, onSelect: () => onOpen(s.name) })),
         { id: 'all', label: t('chat_sources.show_all', 'Show all'), icon: ListTree, onSelect: () => onOpen() },

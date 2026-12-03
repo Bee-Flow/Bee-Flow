@@ -26,6 +26,8 @@ export interface OpenFileDetail {
     quiet?: boolean;
     /** A new, empty file ("New" → Word in Documents): the composer asks what it should become. */
     fresh?: { documentId: string };
+    /** A picture of the chat: where it is read from; the panel shows it fitted, with zoom. */
+    picture?: string;
 }
 
 /** Ask the chat shell to show a file beside the chat. True when something took it. */

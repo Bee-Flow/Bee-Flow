@@ -62,4 +62,15 @@ describe('Save to Documents on a chat file card', () => {
         inChat({ ...card, url: '/api/studio-documents/d1/file/download?version=2' }, { conversationId: 'c1', projectId: null });
         expect(screen.queryByTestId('generated-file-save')).not.toBeInTheDocument();
     });
+
+    it('a card\'s actions share one quiet look, and its name stays on one line with its end in sight', () => {
+        const long = { ...card, name: 'Offerte groepenkast nieuwe opmaak definitief.docx', officeOf: { name: 'Offerte groepenkast nieuwe opmaak definitief.docx', version: 2 } };
+        inChat(long, { conversationId: 'c1', projectId: null });
+        const open = screen.getByTestId('generated-file-open-beside');
+        const download = screen.getByRole('link', { name: 'Download' });
+        expect(open.className).toBe(download.className);
+        const name = screen.getByTitle(long.name);
+        expect(name.className).not.toContain('line-clamp');
+        expect(name.lastElementChild?.lastElementChild).toHaveTextContent('tief.docx');
+    });
 });

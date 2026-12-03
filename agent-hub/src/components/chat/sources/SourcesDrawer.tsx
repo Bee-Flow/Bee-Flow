@@ -14,7 +14,7 @@ import { Drawer } from '@/ui/Drawer';
 import { SearchField } from '@/ui/fields';
 import FileRow from './FileRow';
 import ImageTiles, { pictureName } from './ImageTiles';
-import PictureViewer from './PictureViewer';
+import PictureViewer, { showPictureBeside } from './PictureViewer';
 import { matches } from '@/components/files/fileParts';
 import { useRowKeys } from '@/components/files/rowKeys';
 import { openRow } from './fileRowParts';
@@ -69,6 +69,12 @@ function Overview({ files, focusName, onClose, onAdd }: Omit<SourcesDrawerProps,
         onClose();
         window.setTimeout(() => openRow(row, version), 0);
     };
+    // A picture beside the chat too; the overlay only where no file panel takes it.
+    const openPicture = (at: number) => {
+        const shown = pictures[at];
+        if (shown && showPictureBeside(shown.item, shown.name)) onClose();
+        else setPicture(at);
+    };
     const openName = (name: string) => {
         const row = rowNamed(files.rows, name);
         if (row) open(row, null);
@@ -96,7 +102,7 @@ function Overview({ files, focusName, onClose, onAdd }: Omit<SourcesDrawerProps,
             {made.length > 0 && <Group title={t('chat_sources.group_made', 'Made in this chat')}>{list(made)}</Group>}
             {shownPictures.length > 0 && (
                 <Group title={t('chat_sources.group_images', 'Pictures')}>
-                    <ImageTiles items={shownPictures} query={query} onOpen={setPicture} />
+                    <ImageTiles items={shownPictures} query={query} onOpen={openPicture} />
                 </Group>
             )}
             {rows.length === 0 && shownPictures.length === 0 && (

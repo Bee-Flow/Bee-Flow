@@ -12,6 +12,8 @@ export interface SideFileTarget {
     local?: Blob;
     /** A new, empty file ("New" → Word in Documents): the composer asks what it should become. */
     fresh?: { documentId: string };
+    /** A picture of the chat: where it is read from. */
+    picture?: string;
 }
 
 /** The file panel's state as the hub passes it around: one object, so it travels as one prop. */
@@ -70,6 +72,7 @@ export default function useSideFileState(closeOthers: () => void): SideFileState
                 ...(typeof detail.arrived === 'number' ? { arrived: detail.arrived } : {}),
                 ...(detail.local ? { local: detail.local } : {}),
                 ...(detail.fresh ? { fresh: detail.fresh } : {}),
+                ...(detail.picture ? { picture: detail.picture } : {}),
             };
         });
         closeOthers();

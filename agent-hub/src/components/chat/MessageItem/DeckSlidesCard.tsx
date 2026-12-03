@@ -1,9 +1,10 @@
+import { MiddleName } from '@/components/files/fileParts';
 import { useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Presentation } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import useNearScreen from '@/hooks/useNearScreen';
-import { CARD_NAME, cardOpener, FileActions, FileCardRow, FileMetaLine, fileMeta, type GeneratedFile } from './FileCard';
+import { cardOpener, FileActions, FileCardRow, FileMetaLine, fileMeta, type GeneratedFile } from './FileCard';
 import { useDeckSlides, type LoadDeckHtml } from './deckSlides';
 import SlideStage from './SlideStage';
 import { useReached, useSlideKeys } from './useCardSteps';
@@ -53,7 +54,7 @@ function DeckCardShell({ file, slide, t }: { file: GeneratedFile; slide: ReactNo
             <div className="flex items-center gap-3 px-3 py-2.5">
                 <Presentation size={18} aria-hidden="true" className="shrink-0 text-[var(--text-secondary)]" />
                 <div className="min-w-0 flex-1">
-                    <div className={`text-sm font-medium ${CARD_NAME}`} title={file.name}>{file.name || t('chat.files.file', 'File')}</div>
+                    <div className="text-sm font-medium" title={file.name}><MiddleName name={file.name || t('chat.files.file', 'File')} /></div>
                     <FileMetaLine file={file} meta={meta} />
                 </div>
                 <FileActions file={file} />

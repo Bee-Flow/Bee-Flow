@@ -29,7 +29,7 @@ describe('the slides of a deck in its card', () => {
         render(<DeckSlidesCard file={file} loadHtml={loadHtml} />);
         expect(loadHtml).not.toHaveBeenCalled();
         expect(screen.getByTestId('deck-skeleton')).toBeInTheDocument();
-        expect(screen.getByText('History.pptx')).toBeInTheDocument();
+        expect(screen.getByTitle('History.pptx')).toBeInTheDocument();
         await user.tab();
         expect(loadHtml).toHaveBeenCalledWith('doc-1', expect.anything());
         expect(await screen.findByText('1 / 10')).toBeInTheDocument();
@@ -123,7 +123,7 @@ describe('the slides of a deck in its card', () => {
         render(<DeckSlidesCard file={file} loadHtml={loadHtml} />);
         await user.tab();
         await vi.waitFor(() => expect(screen.queryByTestId('deck-card')).not.toBeInTheDocument());
-        expect(screen.getByText('History.pptx')).toBeInTheDocument();
+        expect(screen.getByTitle('History.pptx')).toBeInTheDocument();
         expect(screen.getByText('Download')).toBeInTheDocument();
         expect(screen.queryByText(/404|error|could not/i)).not.toBeInTheDocument();
     });
@@ -133,7 +133,7 @@ describe('the slides of a deck in its card', () => {
         const { documentId: _none, ...incognito } = file;
         render(<DeckSlidesCard file={incognito} loadHtml={loadHtml} />);
         expect(screen.queryByTestId('deck-card')).not.toBeInTheDocument();
-        expect(screen.getByText('History.pptx')).toBeInTheDocument();
+        expect(screen.getByTitle('History.pptx')).toBeInTheDocument();
         expect(loadHtml).not.toHaveBeenCalled();
     });
 });
