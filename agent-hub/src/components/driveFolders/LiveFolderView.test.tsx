@@ -82,6 +82,12 @@ describe('the live folder view', () => {
         expect(await screen.findByText('This is no longer in OneDrive, or you no longer have access to it.')).toBeInTheDocument();
     });
 
+    it('a drive on an internal address the server may not call says who can allow it', async () => {
+        stubDriveApi({ [ITEMS]: refusal(503, 'drive_address_refused') });
+        renderDrive(<LiveFolderView connection={connection({ provider: 'nextcloud' })} />);
+        expect(await screen.findByText(/Nextcloud is on an internal address that Bee Flow may not call yet/)).toBeInTheDocument();
+    });
+
     it('opens a picture and a text file read-only in the viewer, from the file route', async () => {
         const calls = stubDriveApi({
             [ITEMS]: level([item('Photo.png'), item('Notes.txt')]),

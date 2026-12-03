@@ -23,6 +23,7 @@ const SIMPLE: Readonly<Record<string, string>> = {
     drive_shared_location_only: 'documents_drives.problem.shared_only',
     drive_unavailable: 'documents_drives.problem.unreachable',
     drive_unreachable: 'documents_drives.problem.unreachable',
+    drive_address_refused: 'documents_drives.problem.address_refused',
     drive_file_too_large: 'documents_drives.problem.too_large',
 };
 

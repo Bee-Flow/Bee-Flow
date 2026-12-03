@@ -128,6 +128,7 @@
     "documents_drives.problem.encrypted": "Deze map is end-to-end versleuteld in Nextcloud. Bee Flow kan hem niet openen.",
     "documents_drives.problem.shared_only": "Dit is een gedeelde map van je organisatie. Je beheerder kan hem toevoegen als gedeelde locatie.",
     "documents_drives.problem.unreachable": "{provider} is nu niet bereikbaar. Probeer het zo opnieuw.",
+    "documents_drives.problem.address_refused": "{provider} staat op een intern adres dat Bee Flow nog niet mag aanroepen. Vraag de beheerder van de Bee Flow-server om dat toe te staan.",
     "documents_drives.problem.too_large": "Dit bestand is groter dan Bee Flow opent.",
     "documents_drives.problem.generic": "Er ging iets mis: {message}",
     "documents_drives.problem.go_connections": "Naar Verbindingen",

@@ -100,10 +100,27 @@ export async function onDrive<T>(viewer: Viewer, provider: DriveProvider, run: (
             if (typeof e.retryAfterMs === 'number') throw throttled(name, noteThrottled(viewer.userId, provider, e.retryAfterMs));
             throw new HttpError(503, 'drive_unavailable', `${name} could not be reached. Try again in a moment.`);
         }
-        const mapped = driveHttpError(e, name);
+        const mapped = driveHttpError(e, name) || unreachable(err, name);
         if (mapped) throw mapped;
         throw err;
     }
+}
+
+/**
+ * A call that never reached the drive: the address is an internal one this server may not call, the connection
+ * failed, or it timed out. Null for anything else.
+ */
+function unreachable(err: unknown, name: string): Error | null {
+    const e = (err && typeof err === 'object' ? err : {}) as { name?: string; code?: string; cause?: { code?: string } };
+    const reason = e.cause?.code || e.code;
+    if (reason === 'EPRIVATEADDRESS') {
+        return new HttpError(503, 'drive_address_refused', `${name} is on an internal address that this Bee Flow server may not call. The server's administrator allows it with NEXTCLOUD_ALLOW_PRIVATE_HOSTS.`);
+    }
+    const failedFetch = err instanceof TypeError && e.cause !== undefined;
+    if (failedFetch || e.name === 'TimeoutError' || e.name === 'AbortError') {
+        return new HttpError(503, 'drive_unavailable', `${name} could not be reached. Try again in a moment.`);
+    }
+    return null;
 }
 
 function throttled(name: string, seconds: number): Error {

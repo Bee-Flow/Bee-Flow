@@ -135,6 +135,7 @@ module.exports = {
     "documents_drives.problem.encrypted": "This folder is end-to-end encrypted in Nextcloud. Bee Flow can't open it.",
     "documents_drives.problem.shared_only": "This is a shared folder of your organisation. Your administrator can add it as a shared location.",
     "documents_drives.problem.unreachable": "{provider} can't be reached right now. Try again in a moment.",
+    "documents_drives.problem.address_refused": "{provider} is on an internal address that Bee Flow may not call yet. Ask whoever manages the Bee Flow server to allow it.",
     "documents_drives.problem.too_large": "This file is larger than Bee Flow opens.",
     "documents_drives.problem.generic": "Something went wrong: {message}",
     "documents_drives.problem.go_connections": "Go to Connections",
