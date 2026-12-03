@@ -174,7 +174,7 @@ async function fitRaster(sharp: Sharp, input: Buffer, target: FitTarget): Promis
     const original: FittedPicture | null = keptMime ? { bytes: input, mime: keptMime, width: own, height: ownHeight, kept: true, kind } : null;
     // Already what fitting makes of it (a picture fitted before, carried in a package or a copied template): it keeps
     // its bytes, since encoding it again only loses quality or changes nothing.
-    if (original && keptMime === settledMime(kind, alpha, keptMime)) return original;
+    if (original && keptMime === settledMime(kind, alpha, original.mime)) return original;
     const { fits, out } = await withinBytes(stepsFor(src, kind, width, alpha), target.maxBytes);
     if (original && input.length <= out.bytes.length) return original;
     if (!fits) return { error: `This picture is still ${sizeText(out.bytes.length)} after it was made smaller; one picture may be ${sizeText(target.maxBytes)}.` };
