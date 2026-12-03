@@ -39,7 +39,7 @@ function knownNames(qc: QueryClient): Set<string> {
 }
 
 /** "Untitled document", or "Untitled document 2" and so on when that name is taken. */
-export function freeName(base: string, ext: string, taken: ReadonlySet<string>): string {
+function freeName(base: string, ext: string, taken: ReadonlySet<string>): string {
     if (!taken.has(`${base}.${ext}`.toLowerCase())) return base;
     for (let n = 2; ; n += 1) if (!taken.has(`${base} ${n}.${ext}`.toLowerCase())) return `${base} ${n}`;
 }

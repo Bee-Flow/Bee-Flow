@@ -141,7 +141,7 @@ function SelectBox({ item, sel }: { item: LibraryItem; sel: NonNullable<RowConte
 }
 
 /** The select box of a row and the room it takes on a touch screen: rows without a box keep that room there. */
-export function selectOf(item: LibraryItem, ctx: RowContext): Pick<FileVersionRowProps, 'select' | 'selecting' | 'leading'> {
+function selectOf(item: LibraryItem, ctx: RowContext): Pick<FileVersionRowProps, 'select' | 'selecting' | 'leading'> {
     const sel = ctx.selection;
     if (!sel || ctx.rights.archived) return {};
     if (!selectable(item, ctx)) return { leading: <span className={BOX_SLOT} aria-hidden="true" /> };

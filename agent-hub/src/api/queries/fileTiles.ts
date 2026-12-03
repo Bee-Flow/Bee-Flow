@@ -11,7 +11,7 @@ const AT_ONCE = 3;
 /** How often a miniature asks again while its PDF is on its way (about a minute and a half in all). */
 const MAX_TRIES = 30;
 /** The first rows and columns a workbook's miniature shows. */
-export const TILE_ROWS = 10;
+const TILE_ROWS = 10;
 export const TILE_COLUMNS = 4;
 
 let running = 0;
