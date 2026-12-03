@@ -2,7 +2,7 @@
 // in the grid, the column headings in the list), the type chips, the places column (whose and where, the folders, the archive; one menu in the
 // toolbar on a tablet or phone), then the rows: grouped by when they changed, or by where the search found them,
 // rows of the same name folded, and "Load more" at the end while the library has more.
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { cx, TEXT_SM } from '@/ui/cx';
 import { Button } from '@/ui/Button';
@@ -30,6 +30,7 @@ import PlacesNav, { placeMenuItems, type PlacesProps, type Where } from './Place
 import { inPeriod, newestFirst, periodStart } from './rowGroups';
 import { useOverviewLibrary, useTextMatches } from './useOverviewData';
 import { useLocations, type Locations } from './useLocations';
+import { useSteadyOrder } from './useSteadyOrder';
 import type { OverviewFilters } from './useOverviewFilters';
 
 export interface DocumentsOverviewProps {
@@ -265,8 +266,9 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
     const chat = useChatOverview(where, f, library.rows, viewer, useKeptActs(props.rowActs));
     const files = useLibraryFileActs(viewer, props.onOpenDocument);
     const textCopies = useMemo(() => textCopiesOf(library.rows), [library.rows]);
-    const items = useMemo(() => merged(library.rows.filter((r) => !chat.folded.has(r.id) && !isTextCopy(r, textCopies)).map(libraryItem).filter((item) => inPeriod(item, f.period)), chat.items, f.sort),
-        [library.rows, chat.folded, textCopies, chat.items, f.period, f.sort]);
+    const [held, setHeld] = useState(false);
+    const items = useSteadyOrder(useMemo(() => merged(library.rows.filter((r) => !chat.folded.has(r.id) && !isTextCopy(r, textCopies)).map(libraryItem).filter((item) => inPeriod(item, f.period)), chat.items, f.sort),
+        [library.rows, chat.folded, textCopies, chat.items, f.period, f.sort]), held, JSON.stringify([scope, f.family, f.search, f.sort, f.period, library.refreshing]));
     const libraryLine = useLibraryLine(props.me, library.people);
     const named = useMemo(() => new Set(library.rows.map((r) => r.id)), [library.rows]);
     const text = useTextMatches(f.search, !where.archived, named);
@@ -275,8 +277,7 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
     const locations = useLocations();
     const placesProps = placesPropsOf(props, locations, library.categories, library.rows);
     const list = <Body props={props} sections={sections} library={library} nothing={<Nothing props={props} searchCut={library.searchCut} />} chat={chat} files={files} viewer={viewer} textCopies={textCopies} wide={wide} />;
-    const live = locations.view;
-    const { bare, column } = layoutOf(!!viewer.viewed && wide, !!live);
+    const { bare, column } = layoutOf(!!viewer.viewed && wide, !!locations.view);
     const heading = f.search && library.status === 'ok' && !bare ? resultsHeading(sections, f, where, folders, t) : null;
     // A first visit is the welcome alone: no filters over a list that has nothing in it yet.
     if (welcome(props, library, chat)) {
@@ -289,9 +290,12 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
             <div className={cx('grid min-w-0 gap-6', column && 'lg:grid-cols-[200px_minmax(0,1fr)]')}>
                 {/* The places stay in sight while the list or the grid scrolls. */}
                 {column && <div className="hidden lg:sticky lg:top-2 lg:block lg:max-h-[calc(100dvh-1rem)] lg:self-start lg:overflow-y-auto lg:p-1 lg:-m-1"><PlacesNav {...placesProps} /></div>}
-                {live ? <div className="min-w-0">{live}</div> : (
+                {locations.view ? <div className="min-w-0">{locations.view}</div> : (
                     <ListColumn props={props} library={library} chat={chat} heading={heading} bare={bare}>
-                        <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine} onEdit={props.onOpen}>{list}<ListEnd library={library} chat={chat} f={f} /></WithViewer>
+                        {/* While the pointer is over the rows, an answer that reorders them waits (useSteadyOrder). */}
+                        <div className="min-w-0" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}>
+                            <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine} onEdit={props.onOpen}>{list}<ListEnd library={library} chat={chat} f={f} /></WithViewer>
+                        </div>
                     </ListColumn>
                 )}
             </div>
