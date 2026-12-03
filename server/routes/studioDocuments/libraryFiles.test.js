@@ -221,6 +221,27 @@ test('Ask Bee puts the file\'s card into a new chat, for a reader too, a picture
     assert.match(appended.at(-1).row.content, /view_image/);
 });
 
+test('storage that is down is a 503 and a lost object a 404, never a 500', async () => {
+    const made = await upload(DOCX, DOCX_MIME, 'Notulen.docx');
+    const id = made.body.document.id;
+    const { versions } = await kit.rows(id);
+    const available = kit.storage.isAvailable;
+    kit.storage.isAvailable = () => false;
+    try {
+        for (const [method, path, body] of [['GET', `/${id}/file/download`], ['POST', `/${id}/file/restore`, { version: 1 }], ['POST', `/${id}/file/convert`, {}]]) {
+            const res = await call(method, path, { body });
+            assert.deepEqual([res.status, res.body.code], [503, 'storage_unavailable'], `${method} ${path}`);
+        }
+        const added = await upload(DOCX, DOCX_MIME, 'Later.docx');
+        assert.deepEqual([added.status, added.body.code], [503, 'storage_unavailable'], 'an upload while storage is down');
+    } finally {
+        kit.storage.isAvailable = available;
+    }
+    kit.storage.objects.delete(versions[0].storage_key);
+    const lost = await call('GET', `/${id}/file/download`);
+    assert.deepEqual([lost.status, lost.body.code], [404, 'file_not_found']);
+});
+
 test('a file with macros is refused with its own sentence, whatever type it declares', async () => {
     for (const [type, fileName] of [['application/vnd.ms-word.document.macroEnabled.12', 'Brief.docm'], ['application/octet-stream', 'Cijfers.xlsm'], [DOCX_MIME, 'Deck.pptm']]) {
         const res = await upload(DOCX, type, undefined, fileName);

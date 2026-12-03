@@ -36,6 +36,7 @@ import { addUploadedFile, convertToPage, type LibraryActDeps } from '../../useca
 import { askAboutLibraryFile, saveChatFileToLibrary, type LibraryChatDeps } from '../../usecases/files/libraryFileChat.mts';
 import { libraryFileLimits } from '../../stores/document/libraryFileLimits.mts';
 import { LIBRARY_UPLOAD_TYPES } from '../../stores/document/libraryFileFormats.mts';
+import { LibraryFileUnavailable } from '../../stores/document/libraryFileObjects.mts';
 import { makeLibraryChatDeps, makeBlankFileDeps } from './libraryFileDeps.mts';
 import { abandonBlankFile, createBlankFile, type BlankFileDeps } from '../../usecases/files/libraryBlankFile.mts';
 
@@ -107,8 +108,12 @@ const orgIdOf = (req: Request): string | null => {
 const realFiles = () => (nodeRequire('../../stores/documentStore.js') as { libraryFiles: ReturnType<NonNullable<LibraryFileRouteDeps['files']>> }).libraryFiles;
 const realMaxVersions = (): number => (nodeRequire('../../core/documents/ooxml/limits.mts') as typeof import('../../core/documents/ooxml/limits.mts')).officeEditLimits().maxVersions;
 
-/** A refusal of the store (too large, not your folder, archived) as the client's error; anything else stays a 500. */
+/**
+ * A refusal of the store (too large, not your folder, archived) as the client's error, and bytes that cannot be kept
+ * or read now (storage down: 503, the object gone: 404); anything else stays a 500.
+ */
 function refusalOf(e: unknown): unknown {
+    if (e instanceof LibraryFileUnavailable) return new HttpError(e.status, e.errorClass, e.message);
     const err = e as { status?: number; errorClass?: string; message?: string };
     return err && err.status && err.status < 500 && !(e instanceof HttpError) ? new HttpError(err.status, err.errorClass || 'file_refused', String(err.message)) : e;
 }

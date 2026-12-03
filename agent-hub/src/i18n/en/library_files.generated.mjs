@@ -20,7 +20,8 @@ export default {
     "library_files.errors.file_sealed": "This file cannot be opened.",
     "library_files.errors.already_in_documents": "This file is already in Documents.",
     "library_files.errors.convert_unsupported": "Only a Word or PDF file can be turned into a text.",
-    "library_files.errors.file_not_for_chat": "Only Word, Excel, PowerPoint and PDF files can be opened in a chat.",
+    "library_files.errors.file_not_for_chat": "Only Word, Excel, PowerPoint and PDF files and pictures can be opened in a chat.",
     "library_files.errors.project_role": "Only an editor of the project can add files to it.",
     "library_files.errors.conversation_not_found": "This conversation could not be found.",
+    "library_files.errors.storage_unavailable": "File storage is not available right now. Try again in a minute.",
 };

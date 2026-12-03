@@ -14,9 +14,10 @@
     "library_files.errors.file_sealed": "Dit bestand kan niet worden geopend.",
     "library_files.errors.already_in_documents": "Dit bestand staat al in Documenten.",
     "library_files.errors.convert_unsupported": "Alleen een Word- of PDF-bestand kun je omzetten naar tekst.",
-    "library_files.errors.file_not_for_chat": "Alleen Word-, Excel-, PowerPoint- en PDF-bestanden kun je in een gesprek openen.",
+    "library_files.errors.file_not_for_chat": "Alleen Word-, Excel-, PowerPoint- en PDF-bestanden en afbeeldingen kun je in een gesprek openen.",
     "library_files.errors.project_role": "Alleen een bewerker van het project kan er bestanden aan toevoegen.",
-    "library_files.errors.conversation_not_found": "Dit gesprek is niet gevonden."
+    "library_files.errors.conversation_not_found": "Dit gesprek is niet gevonden.",
+    "library_files.errors.storage_unavailable": "De bestandsopslag is nu niet bereikbaar. Probeer het over een minuut opnieuw."
   },
   "sameAsEnglish": []
 }
