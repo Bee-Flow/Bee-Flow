@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import ChatActivity from './ChatActivity';
 import { describeChatTool } from './chatToolCallDisplay';
@@ -34,7 +35,7 @@ describe('a step that steered the assistant', () => {
         expect(describeChatTool({ name: 'document_download', args: PDF_ARGS, status: 'done' }, { result: { success: true, delivered: true } }).title).toBe('Made a PDF');
     });
 
-    it('is not counted as failed and shows no arguments', () => {
+    it('is not counted as failed and shows no arguments', async () => {
         render(<ChatActivity msg={{
             toolHistory: [
                 { name: 'create_document', args: { docType: 'quote', useHouseStyle: false }, status: 'done', steered: 'existing_document' },
@@ -43,6 +44,7 @@ describe('a step that steered the assistant', () => {
             toolResults: [{ name: 'document_download', result: { success: true, delivered: true } }],
         }} />);
         expect(screen.queryByText(/failed/)).toBeNull();
+        await userEvent.click(screen.getByTestId('chat-activity-fold'));
         expect(screen.getByText('Existing document used')).toBeTruthy();
         expect(screen.queryByText(/quote/i)).toBeNull();
         expect(screen.queryByText(/house style/i)).toBeNull();

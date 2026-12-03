@@ -50,15 +50,12 @@ import AppEmoji from '../../icons/AppEmoji';
  * story of the answer, not debugging output.
  *
  * FOR A MEMBER, NOT A DEVELOPER. It is a quiet list, no box:
- * one line per step, and for one step that line alone. A long list folds to
- * its count after the turn. Opening a step says in words what was asked and
+ * one line per step, and for one step that line alone. A list folds to its
+ * count once the turn has finished. Opening a step says in words what was asked and
  * what came back (toolDetailText.ts); the raw input and result are one click
  * further, under "Technical details", and whoever opens those once keeps them
  * open (toolDetailPref.ts).
  */
-/** After the turn a list longer than this folds to its header. */
-const FOLD_ABOVE = 3;
-
 interface ToolMessage {
     isStreaming?: boolean;
     toolHistory?: unknown;
@@ -109,12 +106,14 @@ interface ActivityListProps {
     t: TranslateFn;
 }
 
-/** The header (what is happening, how many steps, how long) and under it the steps; a long list folds after the turn. */
+/**
+ * The header (what is happening, how many steps, how long) and under it the steps. Open while the turn runs, folded
+ * once it has finished. A choice the person makes holds for the phase it was made in: one made while the turn runs
+ * lasts until the turn ends, then the list folds once; one made after the turn stays.
+ */
 function ActivityList({ rows, entries, results, streaming, failed, totalMs, t }: ActivityListProps) {
-    const [chosen, setChosen] = useState<boolean | null>(null);
-    const foldable = !streaming && rows.length > FOLD_ABOVE;
-    // Until someone folds or unfolds it: open while it runs, when something failed, and when it is short.
-    const open = !foldable || (chosen ?? failed > 0);
+    const [chosen, setChosen] = useState<{ open: boolean; streaming: boolean } | null>(null);
+    const open = chosen && chosen.streaming === streaming ? chosen.open : streaming;
     const count = rows.length === 1 ? t('chat_steps.count_one', '1 step') : t('chat_steps.count_other', '{count} steps', { count: rows.length });
     const header = (
         <>
@@ -135,13 +134,11 @@ function ActivityList({ rows, entries, results, streaming, failed, totalMs, t }:
     const HEADER = 'flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-2 py-1 text-[var(--ui-text-muted)]';
     return (
         <>
-            {foldable ? (
-                <button type="button" onClick={() => setChosen(!open)} aria-expanded={open} data-testid="chat-activity-fold"
-                    className={`${HEADER} rounded-[var(--ui-radius-md)] hover:bg-[var(--ui-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]`}>
-                    {header}
-                    <ChevronRight size={12} className={`flex-shrink-0 opacity-60 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true" />
-                </button>
-            ) : <div className={HEADER}>{header}</div>}
+            <button type="button" onClick={() => setChosen({ open: !open, streaming })} aria-expanded={open} data-testid="chat-activity-fold"
+                className={`${HEADER} rounded-[var(--ui-radius-md)] hover:bg-[var(--ui-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]`}>
+                {header}
+                <ChevronRight size={12} className={`flex-shrink-0 opacity-60 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true" />
+            </button>
             {open && (
                 <div className="flex flex-col">
                     {groupSteps(entries.map(e => e.name), rows.map(r => r.status)).map((group) => (group.kind === 'one'
