@@ -23,7 +23,7 @@ const DOCUMENT_DOWNLOAD_TOOL = {
     function: {
         name: 'document_download',
         description: 'Hand the user a document as a FILE in the chat; the chat shows a card with Open and Download, so write no link and never send them to Documents for it.\n'
-            + 'PDF (format "pdf", the default for anything but a spreadsheet): a designed document or a page. Call it whenever the user asks for a PDF or a file to send. The card pages through the PDF. The result has `check` (did every amount, name and sentence of the file it was made from survive: create_document basedOn) and `layoutWarnings` (too wide, cut off, a row split over pages, a soft logo, a nearly empty last page): fix those with document_edit and call it again; the card is replaced.\n'
+            + 'PDF (format "pdf", the default for anything but a spreadsheet): a designed document or a page. Call it whenever the user asks for a PDF or a file to send. The card pages through the PDF. The result has `check` (did every amount, name and sentence of the file it was made from survive: create_document basedOn) and `layoutWarnings` (too wide, cut off, text over text, a row split over pages, a soft logo, a nearly empty last page): fix those with document_edit and call it again; the card is replaced. A remake worse than the PDF already delivered is not delivered (`delivered: false`, `kept`, `regression`): that version stays.\n'
             + 'SPREADSHEET: xlsx (every tab, formulas kept) or one tab as csv, built from the stored cells: never retype the data or rebuild it with create_spreadsheet.',
         parameters: {
             type: 'object',
