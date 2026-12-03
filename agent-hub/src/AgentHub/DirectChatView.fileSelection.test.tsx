@@ -83,3 +83,20 @@ describe('DirectChatView: a selection in the file beside the chat', () => {
         expect(screen.getByTitle('Remove selection')).toBeInTheDocument();
     });
 });
+
+describe('DirectChatView: a selection in a file not sent yet, on the chat home', () => {
+    it('the home composer shows the chips, takes the cursor on "Ask about this", and sending clears the selection', async () => {
+        const state = sideFile([item('s1/2', 1)]);
+        const setChatInput = vi.fn();
+        const sendMessage = vi.fn();
+        renderDirectChatView({ ...directChatViewProps([]), sideFile: state, chatInput: 'Groter', setChatInput, sendMessage });
+        expect(screen.getByText('Slide 1 · Title')).toBeInTheDocument();
+        expect(screen.getByPlaceholderText('What do you want to know or change about this?')).toBeInTheDocument();
+        focusComposer('!');
+        await vi.waitFor(() => expect(setChatInput).toHaveBeenCalledWith('Groter!'));
+        await userEvent.setup().click(screen.getByTestId('send-message-button'));
+        expect(sendMessage).toHaveBeenCalledWith('Groter', []);
+        expect(state.clearSelection).toHaveBeenCalled();
+        expect(state.sent).toHaveBeenCalled();
+    });
+});
