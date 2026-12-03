@@ -114,6 +114,7 @@ const ERASURE_COVERAGE = Object.freeze({
     cowork_templates: { mode: 'detached', column: 'created_by' },
     studio_documents: { mode: 'deleted', column: 'user_id' },
     studio_document_versions: { mode: 'cascade', parent: 'studio_documents' },
+    studio_document_pictures: { mode: 'cascade', parent: 'studio_documents' },
     studio_document_folders: { mode: 'deleted', column: 'user_id' },
     document_suggestions: { mode: 'deleted', column: 'author_user_id' },
     word_templates: { mode: 'deleted', column: 'user_id' },

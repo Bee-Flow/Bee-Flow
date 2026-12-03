@@ -3809,7 +3809,6 @@ declare namespace DbRow {
     }
     /** Row of `studio_document_pictures`. */
     interface StudioDocumentPictures {
-        added_by: string | null;
         byte_size: number;
         created_at: Date;
         data: string;
