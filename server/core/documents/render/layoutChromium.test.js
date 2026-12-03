@@ -310,3 +310,14 @@ test('an e-mail address in a narrow column wraps at its hyphen: named from the P
     const warnings = wrappedAddresses(await readPdf(run.out.buffer));
     assert.ok(warnings.some((w) => w.includes("'info@voltaris-'")), warnings.join('\n'));
 });
+
+test('signature fields: the names sit side by side under room to sign, not above it', { skip: !executablePath }, async () => {
+    const body = '<section class="sign"><h3>Akkoord</h3><p>Voor akkoord, naam en datum:</p><div class="sign-row">'
+        + '<div class="sign-field"><p>Handtekening opdrachtgever</p></div><div class="sign-field"><p>Jeroen van der Linden, projectleider</p></div></div></section>';
+    const { pages } = await renderQuote({ css: '', body });
+    const at = (text) => pages[0].find((i) => i.text.includes(text));
+    const [label, name, lead] = [at('Handtekening'), at('Jeroen'), at('Voor akkoord')];
+    assert.ok(label && name && lead, pages[0].map((i) => i.text).join(' | '));
+    assert.ok(Math.abs(label.top - name.top) < 0.005, 'side by side');
+    assert.ok(name.top - lead.bottom > 14 / 297, `room to sign between the lead line and the names: ${name.top - lead.bottom}`);
+});
