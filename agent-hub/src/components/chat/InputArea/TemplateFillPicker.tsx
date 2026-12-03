@@ -13,7 +13,7 @@ import { useState } from 'react';
 import { FileText, Presentation, Search } from 'lucide-react';
 
 import { useMyTemplatesQuery, type MyTemplate } from '@/api/queries/projectPickers';
-import { useWordTemplates, type WordTemplate } from '@/api/queries/wordTemplates';
+import { mayUseWordTemplates, useWordTemplates, type WordTemplate } from '@/api/queries/wordTemplates';
 import { useOptionalSession } from '@/authedApp/SessionContext';
 import { isStudioBuilder } from '@/components/admin/Studio/studioNav';
 import useTranslation from '@/hooks/useTranslation';
@@ -102,8 +102,8 @@ interface TemplateFillPickerProps {
 /** The list with its fetch: mounted only while the picker is open, so a closed menu asks nothing. */
 function TemplateFillQueryList({ onPick }: { onPick: (template: MyTemplate) => void }) {
     const query = useMyTemplatesQuery(true);
-    // An operator can switch the Word templates off for the whole server (ENABLE_TEMPLATES=false).
-    const word = useWordTemplates(useOptionalSession()?.user?.featureFlags?.templates !== false);
+    // Word templates are behind the templates beta feature and the ENABLE_TEMPLATES switch.
+    const word = useWordTemplates(mayUseWordTemplates(useOptionalSession()?.user));
     return (
         <TemplateFillList
             templates={pickerTemplates(query.data?.templates ?? [], word.data ?? [])}

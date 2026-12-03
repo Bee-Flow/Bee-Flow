@@ -1,11 +1,10 @@
 /**
  * Who reaches the Word templates (routes/templates.js) and what a list answers.
  *
- *   - They are part of Documents → Templates and ungated like the library: a signed-in member without any beta
- *     feature lists, opens and fills their own templates; without a session it is a 401.
- *   - Every template carries the fields a form asks for (text, lists, yes/no choices), read from its tags.
- *   - Only the caller's own templates are read: tenantIsolation.matrix.test.js drives every route by id (kind
- *     wordTemplate) as a member of another organisation.
+ *   - They are behind the templates beta feature: a member without it gets a 403 before the store is read; without
+ *     a session it is a 401.
+ *   - With the feature, every template carries the fields a form asks for (text, lists, yes/no choices), read from
+ *     its tags.
  *
  * Run: cd server && node --test routes/templates.access.test.js
  */
@@ -23,19 +22,27 @@ const ROW = {
     parameters: JSON.stringify(['klant', '#regels', 'omschrijving', '/regels', '#korting', '/korting']), created_at: '2026-12-01T10:00:00Z', updated_at: '2026-12-02T10:00:00Z',
 };
 
+/** Who holds the templates beta feature in this test. */
+const granted = new Set(['u1']);
 const betaAsked = [];
 const { db, api } = h.routeUnderTest(test, '/api/templates', () => {
-    // A beta check here would be a gate: record any so the test can say none was asked.
     const beta = require('../core/entitlements/betaFeatures');
-    const real = beta.requireBetaFeature;
-    beta.requireBetaFeature = (id) => { betaAsked.push(id); return real(id); };
+    beta.requireBetaFeature = (id) => {
+        betaAsked.push(id);
+        return (req, res, next) => (granted.has(req.session?.user?.id) ? next() : res.status(403).json({ error: 'Beta feature not enabled' }));
+    };
     return require('./templates');
 }, { answer: (sql) => (/FROM word_templates/i.test(sql) ? { rows: [ROW], rowCount: 1 } : undefined) });
 
-test('a member without any beta feature lists their templates, each with its form fields', async () => {
+const reads = () => db.queries.filter((q) => q.includes('word_templates')).length;
+
+test('every template route is behind the templates beta feature', () => {
+    assert.deepStrictEqual(betaAsked, ['templates']);
+});
+
+test('a member with the feature lists their templates, each with its form fields', async () => {
     const res = await api.call('GET', '/api/templates');
     assert.strictEqual(res.status, 200, res.text);
-    assert.deepStrictEqual(betaAsked, [], 'no beta feature is asked for');
     const [tpl] = res.body.templates;
     assert.strictEqual(tpl.name, 'Offerte');
     assert.deepStrictEqual(tpl.fields, [
@@ -51,9 +58,19 @@ test('one template opens with its fields too', async () => {
     assert.strictEqual(res.body.template.fields.length, 3);
 });
 
-test('without a session it is a 401, before the store is read', async () => {
-    const readsBefore = db.queries.filter((q) => q.includes('word_templates')).length;
+test('a member without the feature gets a 403 on every route, before the store is read', async () => {
+    const before = reads();
+    const other = { ...h.USER, id: 'u2' };
+    for (const [method, path, body] of [['GET', '/api/templates'], ['GET', '/api/templates/t1'], ['POST', '/api/templates/t1/fill', { values: {} }], ['DELETE', '/api/templates/t1']]) {
+        const res = await api.call(method, path, { user: other, body });
+        assert.strictEqual(res.status, 403, `${method} ${path}`);
+    }
+    assert.strictEqual(reads(), before);
+});
+
+test('without a session it is a 401 or 403, before the store is read', async () => {
+    const before = reads();
     const res = await api.call('GET', '/api/templates', { user: null });
-    assert.strictEqual(res.status, 401);
-    assert.strictEqual(db.queries.filter((q) => q.includes('word_templates')).length, readsBefore);
+    assert.ok([401, 403].includes(res.status), String(res.status));
+    assert.strictEqual(reads(), before);
 });

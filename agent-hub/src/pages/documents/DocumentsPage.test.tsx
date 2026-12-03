@@ -374,18 +374,18 @@ describe('DocumentsPage: own templates in the gallery', () => {
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor from-tpl');
     });
 
-    it('offers only what can be a template in the Templates view, and no own templates there', async () => {
+    it('"New template" in the Templates view asks what it should make: a PDF or a PowerPoint (Word only with its feature)', async () => {
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
         await templatesTab(u);
         expect(screen.getByTestId('documents-new')).toHaveTextContent('New template');
         await u.click(screen.getByTestId('documents-new'));
-        const gallery = await screen.findByTestId('document-gallery');
-        expect(within(gallery).getByText('Pages, notebooks and spreadsheets are made in Documents.')).toBeInTheDocument();
-        expect(within(gallery).queryByTestId('documents-new-page')).not.toBeInTheDocument();
-        expect(within(gallery).queryByTestId('documents-new-template-tpl-1')).not.toBeInTheDocument();
-        expect(within(gallery).getByTestId('documents-new-presentation')).toBeInTheDocument();
+        const dialog = await screen.findByTestId('new-template-dialog');
+        expect(within(dialog).getByTestId('new-template-pdf')).toBeInTheDocument();
+        expect(within(dialog).getByTestId('new-template-pptx')).toBeInTheDocument();
+        expect(within(dialog).queryByTestId('new-template-word')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('document-gallery')).not.toBeInTheDocument();
     });
 });
 
@@ -541,6 +541,12 @@ afterEach(() => { vi.unstubAllGlobals(); });
         await u.click(screen.getByRole('tab', { name: 'Templates' }));
         expect(screen.getByTestId('documents-new')).toHaveTextContent('New template');
         const pdf = await screen.findByRole('region', { name: 'Makes a PDF' });
+        // One "New template": the header's, which asks what it should make.
+        expect(screen.queryByTestId('templates-new')).toBeNull();
+        await u.click(screen.getByTestId('documents-new'));
+        expect(await screen.findByTestId('new-template-dialog')).toHaveTextContent('What should the template make?');
+        expect(screen.queryByTestId('document-gallery')).toBeNull();
+        await u.keyboard('{Escape}');
         const builtIn = await within(pdf).findByTestId('template-row-builtin:proposal');
         expect(builtIn).toHaveTextContent('4 fields');
         const mine = within(pdf).getByTestId('template-row-mine');

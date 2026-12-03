@@ -21,10 +21,11 @@ const log = require('../telemetry/log');
 const { extractDocxText, extractParameters, generateTemplateContext, autoCreateTemplateKB, autoParameterizeTemplate } = require('../usecases/templateAi');
 const { localTemplateFile, renderWordTemplate, wordTemplateFields } = require('../core/documents/wordTemplateFill.mts');
 const router = express.Router();
+const { requireBetaFeature } = require('../core/entitlements/betaFeatures');
 const multer = require('multer');
 
-// Word templates are part of Documents → Templates, ungated like the library (server/index.js):
-// requireAuth on each route is the gate, and every store read is the caller's own.
+// Gate all template routes behind the templates beta feature
+router.use(requireBetaFeature('templates'));
 const crypto = require('crypto');
 const templateStore = require('../stores/templateStore');
 const storageStore = require('../stores/storageStore');

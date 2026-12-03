@@ -2,15 +2,15 @@
 // built-in quote, invoice, letter, …), "Makes a Word file" (the person's Word templates: their own .docx with
 // fields, filled in with its layout kept) and "Makes a PowerPoint" (deck templates). A group shows when it has
 // templates, or when the person may add one there. "Use" starts the fill of that kind; "New template" asks first
-// what it should make. The page's filter field narrows all three groups; a long list also gets a chip per output.
+// what it should make (the page header's button opens it: openNewTemplate). The page's filter field narrows all three
+// groups; a long list also gets a chip per output.
 // Text blocks keep their own view.
 //
 // The page mounts this in place of TemplatesView and hands it the same props: the library rows it lists (already
 // narrowed by the page's own filters), the built-in templates' search text (null while another filter is set, which
 // the built-ins and the Word templates never meet) and what to do with a built-in one.
 
-import { Plus } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { WordTemplate } from '@/api/queries/wordTemplates';
 import { useRowKeys } from '@/components/files/rowKeys';
 import useTranslation from '@/hooks/useTranslation';
@@ -30,21 +30,19 @@ import WordTemplateEditDialog from './WordTemplateEditDialog';
 
 type Groups = ReturnType<typeof useTemplateGroups>;
 
-function Toolbar({ g, onNew }: { g: Groups; onNew: () => void }) {
+const NEW_TEMPLATE_EVENT = 'beeflow:new-template';
+
+/** "New template" from outside the tab (the page header): the tab asks what the template should make. */
+export function openNewTemplate(): void {
+    window.dispatchEvent(new Event(NEW_TEMPLATE_EVENT));
+}
+
+function OutputChips({ g }: { g: Groups }) {
     const { t } = useTranslation();
     return (
-        <div className="flex items-center gap-2">
-            {g.long && (
-                <div role="group" aria-label={t('documents_templates.filter_label', 'Show templates that make')} className="flex min-w-0 flex-1 gap-1 overflow-x-auto max-sm:-mx-1 max-sm:px-1">
-                    <FilterChip label={t('documents_templates.all', 'All')} selected={!g.output} onChange={() => g.setOutput(null)} />
-                    {OUTPUTS.map((o) => <FilterChip key={o} label={t(...groupTitleKey(o))} selected={g.output === o} onChange={(on) => g.setOutput(on ? o : null)} />)}
-                </div>
-            )}
-            <span className="ml-auto shrink-0">
-                <Button icon={Plus} onClick={onNew} data-testid="templates-new" aria-label={t('documents_templates.new', 'New template')}>
-                    <span className="max-sm:sr-only">{t('documents_templates.new', 'New template')}</span>
-                </Button>
-            </span>
+        <div role="group" aria-label={t('documents_templates.filter_label', 'Show templates that make')} className="flex min-w-0 gap-1 overflow-x-auto max-sm:-mx-1 max-sm:px-1">
+            <FilterChip label={t('documents_templates.all', 'All')} selected={!g.output} onChange={() => g.setOutput(null)} />
+            {OUTPUTS.filter((o) => g.canAdd[o] || g.groups[o].length > 0).map((o) => <FilterChip key={o} label={t(...groupTitleKey(o))} selected={g.output === o} onChange={(on) => g.setOutput(on ? o : null)} />)}
         </div>
     );
 }
@@ -77,10 +75,15 @@ function OutputTemplates({ list, locale, onUseStarter, builtInQuery = '' }: Temp
     const [editing, setEditing] = useState<WordTemplate | null>(null);
     const root = useRef<HTMLDivElement>(null);
     useRowKeys(root, true);
+    useEffect(() => {
+        const onNew = () => setAdding({ initial: null });
+        window.addEventListener(NEW_TEMPLATE_EVENT, onNew);
+        return () => window.removeEventListener(NEW_TEMPLATE_EVENT, onNew);
+    }, []);
     const wordActs = { onEdit: setEditing, onDownload: acts.download, onDelete: (tpl: WordTemplate) => { void acts.askDelete(tpl); } };
     return (
         <div ref={root} className="flex flex-col gap-5" data-testid="templates-by-output">
-            <Toolbar g={g} onNew={() => setAdding({ initial: null })} />
+            {g.long && <OutputChips g={g} />}
             {acts.failure && <p role="alert" className={cx('m-0 text-[var(--ui-danger)]', TEXT_SM)}>{acts.failure}</p>}
             {list.status === 'error' && <Problem text={t('documents_templates.load_failed', 'The templates could not be loaded.')} onRetry={list.onRetry} />}
             {g.word.isError && <Problem text={t('documents_templates.load_word_failed', 'Your Word templates could not be loaded.')} onRetry={() => { void g.word.refetch(); }} />}

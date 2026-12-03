@@ -1813,19 +1813,19 @@ No request schema.
 
 ### `GET /api/templates`
 
-**Access:** Signed-in user
+**Access:** Signed-in user · Capability `templates`
 
 No request schema.
 
 ### `GET /api/templates/:id`
 
-**Access:** Signed-in user
+**Access:** Signed-in user · Capability `templates`
 
 No request schema.
 
 ### `PUT /api/templates/:id`
 
-**Access:** Signed-in user
+**Access:** Signed-in user · Capability `templates`
 
 **Body**
 
@@ -1838,19 +1838,19 @@ No request schema.
 
 ### `DELETE /api/templates/:id`
 
-**Access:** Signed-in user
+**Access:** Signed-in user · Capability `templates`
 
 No request schema.
 
 ### `GET /api/templates/:id/download`
 
-**Access:** Signed-in user
+**Access:** Signed-in user · Capability `templates`
 
 No request schema.
 
 ### `POST /api/templates/:id/fill`
 
-**Access:** Signed-in user
+**Access:** Signed-in user · Capability `templates`
 
 **Body**
 
@@ -1860,7 +1860,7 @@ No request schema.
 
 ### `POST /api/templates/:id/fill-and-store`
 
-**Access:** Signed-in user
+**Access:** Signed-in user · Capability `templates`
 
 **Body**
 
@@ -1870,13 +1870,13 @@ No request schema.
 
 ### `GET /api/templates/download-filled/:filename`
 
-**Access:** Signed-in user
+**Access:** Signed-in user · Capability `templates`
 
 No request schema.
 
 ### `POST /api/templates/upload`
 
-**Access:** Signed-in user
+**Access:** Signed-in user · Capability `templates`
 
 **Body**
 

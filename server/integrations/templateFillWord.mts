@@ -9,8 +9,9 @@
  * chat builds, version 1 of a file of this conversation (builtFileGuard.mts registerFileOfFamily), so office_edit,
  * the file panel and its versions work on it at once.
  *
- * ACCESS. The store reads only the caller's own templates; an id of anyone else's is the same "not found". Values
- * still masked by the Privacy Shield are refused, never written into the file.
+ * ACCESS. Word templates are behind the templates beta feature (as /api/templates is) and the ENABLE_TEMPLATES
+ * switch: without them nothing is listed and a word: id is the same "not found" as an unknown one. The store reads
+ * only the caller's own templates. Values still masked by the Privacy Shield are refused, never written into the file.
  */
 
 import { createRequire } from 'node:module';
@@ -28,6 +29,8 @@ const NOT_FOUND = 'Template not found. Call document_templates_list to see the t
 
 /** Where the Word templates come from and where a filled one is kept: injectable, so the tools are tested without storage. */
 export interface WordSource {
+    /** Whether this person may use Word templates at all. */
+    allowed: (userId: string) => Promise<boolean>;
     list: (userId: string) => Promise<WordTemplate[]>;
     get: (id: string, userId: string) => Promise<WordTemplate | null>;
     render: (template: WordTemplate, values: Record<string, unknown>) => Promise<{ buffer: Buffer; fileName: string; contentType: string }>;
@@ -39,6 +42,11 @@ type TemplateStore = { getTemplates: (userId: string, o?: { limit?: number }) =>
 type Storage = { isAvailable: () => boolean; buildKey: (u: string, c: string, f: string) => string; uploadFile: (k: string, b: Buffer, t: string) => Promise<unknown>; buildProxyUrl: (k: string) => string };
 
 export const realWordSource: WordSource = {
+    allowed: async (userId) => {
+        if (process.env.ENABLE_TEMPLATES === 'false') return false;
+        const beta = nodeRequire('../core/entitlements/betaFeatures') as { userHasBetaFeature: (u: string, f: string) => Promise<boolean> };
+        return beta.userHasBetaFeature(userId, 'templates');
+    },
     list: (userId) => (nodeRequire('../stores/templateStore') as TemplateStore).getTemplates(userId, { limit: 50 }),
     get: (id, userId) => (nodeRequire('../stores/templateStore') as TemplateStore).getTemplate(id, userId),
     render: renderWordTemplate,
@@ -61,13 +69,14 @@ function listed(t: WordTemplate): Record<string, unknown> {
 
 /** The person's Word templates whose name or description holds `query` (all of them without one). */
 export async function listWordTemplates(source: WordSource, userId: string, query: string): Promise<Record<string, unknown>[]> {
+    if (!(await source.allowed(userId))) return [];
     const q = query.trim().toLowerCase();
     const all = await source.list(userId);
     return all.filter((t) => !q || `${t.name || ''} ${t.description || ''}`.toLowerCase().includes(q)).map(listed);
 }
 
 const templateOf = async (source: WordSource, templateId: string, userId: string): Promise<WordTemplate | null> =>
-    source.get(templateId.slice(WORD_PREFIX.length), userId);
+    ((await source.allowed(userId)) ? source.get(templateId.slice(WORD_PREFIX.length), userId) : null);
 
 /** template_fill_start for a Word template: its fields and instructions; nothing is made until finish. */
 export async function startWordFill(source: WordSource, templateId: string, userId: string): Promise<Record<string, unknown>> {
@@ -83,14 +92,14 @@ export async function startWordFill(source: WordSource, templateId: string, user
 /** template_fill_finish for a Word template: the filled .docx as a file card, version 1 of a file of this chat. */
 export async function finishWordFill(source: WordSource, args: { templateId?: unknown; values?: unknown }, ctx: BuilderCtx, userId: string): Promise<Record<string, unknown>> {
     const templateId = String(args.templateId);
+    const template = await templateOf(source, templateId, userId);
+    if (!template) return { error: NOT_FOUND };
     const values = args.values;
     if (!values || typeof values !== 'object' || Array.isArray(values) || Object.keys(values).length > MAX_VALUES) {
         return { templateId, error: `Pass values as an object of at most ${MAX_VALUES} fields by key, e.g. { "klant": "Van Dijk" }.` };
     }
     const masked = findMaskedToken(values);
     if (masked) return { templateId, error: `A value is masked by the Privacy Shield (${masked}) and its real value is unknown in this conversation, so nothing was filled in. Ask the user for it.` };
-    const template = await templateOf(source, templateId, userId);
-    if (!template) return { error: NOT_FOUND };
     let made;
     try {
         made = await source.render(template, values as Record<string, unknown>);

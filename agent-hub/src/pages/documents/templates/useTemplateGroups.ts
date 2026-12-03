@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 import { useOptionalSession } from '@/authedApp/SessionContext';
-import { useWordTemplates, type WordTemplate } from '@/api/queries/wordTemplates';
+import { mayUseWordTemplates, useWordTemplates, type WordTemplate } from '@/api/queries/wordTemplates';
 import { useStarters, type Starter } from '../documentQueries';
 import type { LibraryListProps } from '../library/LibraryList';
 import { groupTemplates, LONG_LIST, shownOutputs, templateItems, type TemplateOutput } from './templateOutputs';
@@ -23,8 +23,8 @@ function sourcesOf(list: LibraryListProps, starters: Query<Starter[]>, word: Que
 }
 
 export function useTemplateGroups({ list, locale, builtInQuery }: { list: LibraryListProps; locale: string; builtInQuery: string | null }) {
-    // An operator can switch the Word templates off for the whole server (ENABLE_TEMPLATES=false).
-    const wordOn = useOptionalSession()?.user?.featureFlags?.templates !== false;
+    // Word templates are behind the templates beta feature and the ENABLE_TEMPLATES switch.
+    const wordOn = mayUseWordTemplates(useOptionalSession()?.user);
     // Another filter of the page (category, folder) is set: the built-ins and the Word templates have none of those.
     const outside = builtInQuery === null;
     const starters = useStarters(locale, !outside);

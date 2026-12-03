@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionProvider } from '@/authedApp/SessionContext';
@@ -7,7 +7,7 @@ import { takeComposerHandoff } from '@/components/chat/composerHandoff';
 import { jsonResponse, stubRecordingFetch, type RecordedCall } from '@/test/recordingFetch';
 import { withQueryClient } from '@/test/queryWrapper';
 import type { LibraryListProps } from '../library/LibraryList';
-import TemplatesByOutput from './TemplatesByOutput';
+import TemplatesByOutput, { openNewTemplate } from './TemplatesByOutput';
 
 /**
  * The Templates tab sorted by what a template makes: three groups and what lands in each, "Use" starting the flow of
@@ -60,8 +60,8 @@ function listProps(over: Partial<LibraryListProps> = {}): LibraryListProps {
     };
 }
 
-function renderTab(list = listProps(), { onUseStarter = vi.fn(), wordOff = false } = {}) {
-    const user = { id: 'me', featureFlags: wordOff ? { templates: false } : {} } as unknown as AuthedUser;
+function renderTab(list = listProps(), { onUseStarter = vi.fn(), wordOff = false, beta = true } = {}) {
+    const user = { id: 'me', betaFeatures: beta ? ['templates'] : [], featureFlags: wordOff ? { templates: false } : {} } as unknown as AuthedUser;
     render(withQueryClient(
         <SessionProvider user={user}>
             <TemplatesByOutput part="template" list={list} locale="en" busy={false} onUseStarter={onUseStarter} builtInQuery="" />
@@ -97,6 +97,16 @@ describe('the Templates tab by output', () => {
         renderTab(listProps(), { wordOff: true });
         await group('Makes a PDF');
         expect(screen.queryByRole('region', { name: 'Makes a Word file' })).toBeNull();
+        expect(calls.some((c) => c.url.endsWith('/api/templates'))).toBe(false);
+    });
+
+    it('without the Word-templates beta feature the tab is the PDF and PowerPoint groups, and nothing hints at Word', async () => {
+        renderTab(listProps({ rows: [...Array.from({ length: 8 }, (_, i) => ({ id: `t${i}`, name: `Letter ${i}`, userId: 'me', docType: 'letter', kind: 'template' })), ROWS[1]] }), { beta: false });
+        await group('Makes a PDF');
+        await group('Makes a PowerPoint');
+        expect(screen.queryByRole('region', { name: 'Makes a Word file' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Makes a Word file' })).toBeNull();
+        expect(document.body.textContent).not.toMatch(/Word/);
         expect(calls.some((c) => c.url.endsWith('/api/templates'))).toBe(false);
     });
 
@@ -151,7 +161,8 @@ describe('the Templates tab by output', () => {
     it('"New template" asks what it should make; a Word file is an upload with help on writing fields', async () => {
         const { list } = renderTab();
         const u = userEvent.setup();
-        await u.click(await screen.findByTestId('templates-new'));
+        await screen.findByTestId('template-row-quote');
+        act(() => openNewTemplate());
         const dialog = await screen.findByTestId('new-template-dialog');
         expect(within(dialog).getByText('What should the template make?')).toBeInTheDocument();
         await u.click(within(dialog).getByTestId('new-template-word'));
@@ -170,7 +181,8 @@ describe('the Templates tab by output', () => {
     it('a Word upload refuses another kind of file before sending it', async () => {
         renderTab();
         const u = userEvent.setup({ applyAccept: false });
-        await u.click(await screen.findByTestId('templates-new'));
+        await screen.findByTestId('template-row-quote');
+        act(() => openNewTemplate());
         await u.click(await screen.findByTestId('new-template-word'));
         await u.upload(screen.getByTestId('new-template-word-input'), new File(['x'], 'notes.pdf', { type: 'application/pdf' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('Choose a Word file (.docx).');
@@ -202,7 +214,7 @@ describe('the Templates tab by output', () => {
 
     it('the page\'s filter text narrows the Word templates and the built-ins too', async () => {
         render(withQueryClient(
-            <SessionProvider user={{ id: 'me', featureFlags: {} } as unknown as AuthedUser}>
+            <SessionProvider user={{ id: 'me', betaFeatures: ['templates'], featureFlags: {} } as unknown as AuthedUser}>
                 <TemplatesByOutput part="template" list={listProps({ rows: [], filtered: true })} locale="en" busy={false} onUseStarter={vi.fn()} builtInQuery="engage" />
             </SessionProvider>,
         ));

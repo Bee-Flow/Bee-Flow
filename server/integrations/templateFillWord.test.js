@@ -20,11 +20,12 @@ const PARAMS = ['klant', '#regels', 'omschrijving', '/regels', '#spoed', '/spoed
 const templateDocx = () => minimalDocx(['Voor {{klant}}', '{{#regels}}', '- {{omschrijving}}', '{{/regels}}', '{{#spoed}}', 'Met spoed.', '{{/spoed}}']);
 
 /** Alice's one Word template; files kept in memory under her own prefix. */
-function wordSource() {
+function wordSource({ allowed = true } = {}) {
     const kept = [];
     const rendered = [];
     return {
         kept, rendered,
+        allowed: async (userId) => allowed && userId === 'alice',
         list: async (userId) => (userId === 'alice' ? [{ id: 'w1', name: 'Opdrachtbevestiging', description: 'Voor nieuwe klanten', fileName: 'Opdracht.docx', storageKey: 'users/alice/templates/o.docx', parameters: PARAMS, instructions: 'Formeel' }] : []),
         get: async (id, userId) => (id === 'w1' && userId === 'alice' ? (await wordSource().list('alice'))[0] : null),
         render: async (template, values) => {
@@ -40,8 +41,8 @@ function wordSource() {
 
 const emptyStore = { getDocument: async () => null, listDocuments: async () => [], createDocument: async () => { throw new Error('nothing is made'); }, updateDocument: async () => null };
 
-function setup() {
-    const word = wordSource();
+function setup(options) {
+    const word = wordSource(options);
     const handlers = makeTemplateFillHandlers({ store: emptyStore, starters: async () => [], word });
     const ctx = { documentScope: { has: () => false, add() {}, markCreated() {} }, conversationId: 'c1', userId: 'alice', chatFiles: [], officeFiles: null };
     return { word, handlers, ctx };
@@ -52,6 +53,14 @@ test('document_templates_list names a Word template with the others: word:<id>, 
     const out = await handlers.document_templates_list({ query: 'opdracht' }, ctx, 'alice');
     assert.deepEqual(out.templates, [{ templateId: 'word:w1', name: 'Opdrachtbevestiging', docType: 'word', fieldCount: 3, requiredCount: 0, description: 'Voor nieuwe klanten' }]);
     assert.deepEqual((await handlers.document_templates_list({ query: 'factuur' }, ctx, 'alice')).templates, []);
+});
+
+test('a person without the Word-templates beta feature is offered none, and a word: id is the same "not found"', async () => {
+    const { handlers, ctx, word } = setup({ allowed: false });
+    assert.deepEqual((await handlers.document_templates_list({}, ctx, 'alice')).templates, []);
+    assert.match((await handlers.template_fill_start({ templateId: 'word:w1' }, ctx, 'alice')).error, /Template not found/);
+    assert.match((await handlers.template_fill_finish({ templateId: 'word:w1', values: { klant: 'x' } }, ctx, 'alice')).error, /Template not found/);
+    assert.deepEqual(word.rendered, []);
 });
 
 test('a project\'s team chat is not offered a Word template: its file would be one person\'s', async () => {

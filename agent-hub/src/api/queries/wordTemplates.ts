@@ -23,6 +23,15 @@ export interface WordTemplate {
     fields?: WordField[];
 }
 
+/**
+ * Whether this person sees Word templates at all: they are behind the templates beta feature (as /api/templates is)
+ * and the operator's ENABLE_TEMPLATES switch. The person's beta features come with their session (/auth/my-permissions).
+ */
+export function mayUseWordTemplates(user: { betaFeatures?: unknown; featureFlags?: object | null } | null | undefined): boolean {
+    const flags = user?.featureFlags as { templates?: unknown } | null | undefined;
+    return !!user && flags?.templates !== false && Array.isArray(user.betaFeatures) && user.betaFeatures.includes('templates');
+}
+
 const wordKeys = { all: ['word-templates'] as const, one: (id: string) => ['word-templates', id] as const };
 
 /** The caller's own Word templates; off while `enabled` is false (the operator switched Word templates off). */

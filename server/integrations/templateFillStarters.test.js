@@ -8,7 +8,7 @@ const assert = require('node:assert');
 
 const { makeTemplateFillHandlers } = require('./templateFillTools.mts');
 /** No Word templates: the person's own Word templates have tests of their own (templateFillWord.test.js). */
-const NO_WORD = { list: async () => [], get: async () => null, render: async () => { throw new Error('no render'); }, keep: async () => ({ error: 'no storage' }) };
+const NO_WORD = { allowed: async () => false, list: async () => [], get: async () => null, render: async () => { throw new Error('no render'); }, keep: async () => ({ error: 'no storage' }) };
 const { starterTemplates } = require('./templateFillStarters.mts');
 
 function fakeStore() {

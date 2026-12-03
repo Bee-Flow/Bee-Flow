@@ -39,7 +39,7 @@ import useTemplateFile from './library/useTemplateFile';
 import { TEMPLATE_FILE_ACCEPT } from '@/api/templateFileApi';
 import { BulkBar, LibraryToolbar, useLibraryLayout, type LibraryLayout } from './library/LibraryControls';
 import LibraryList, { type LibraryListProps } from './library/LibraryList';
-import TemplatesByOutput from './templates/TemplatesByOutput';
+import TemplatesByOutput, { openNewTemplate } from './templates/TemplatesByOutput';
 import EncryptionUnlock, { isKeyUnavailable } from './library/EncryptionUnlock';
 import StarterGallery, { type NewChoice } from './library/StarterGallery';
 import { addCategories } from './library/categoryFiling';
@@ -213,7 +213,7 @@ export default function DocumentsPage({ mode = 'workspace', initialDocumentId = 
     if (selectedId) return <DocumentEditor key={selectedId} documentId={selectedId} onBack={() => select(null)} currentUser={p.me.data || null} />;
 
     return (
-        <LibraryView p={p} onOpen={open} onNew={openGallery} onExport={(row) => { void exportRow(row); }} onUseStarter={(starter) => startFromBuiltIn(p, starter, select)}
+        <LibraryView p={p} onOpen={open} onNew={f.kind === 'template' ? openNewTemplate : openGallery} onExport={(row) => { void exportRow(row); }} onUseStarter={(starter) => startFromBuiltIn(p, starter, select)}
             onHouseStyle={mode === 'studio' ? () => setShowHouseStyle(true) : undefined} onImport={pickTemplateFile} importing={importing} importer={importer}>
             <input ref={importInputRef} type="file" accept={TEMPLATE_FILE_ACCEPT} className="hidden" data-testid="documents-import-input"
                 onChange={(e) => { void importFile(e.target.files?.[0]); }} />
