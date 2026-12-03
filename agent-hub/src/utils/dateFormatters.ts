@@ -151,6 +151,8 @@ export interface FormatRelativeDateOptions {
     todayShowsTime?: boolean;
     /** Options forwarded to toLocaleDateString for the fallback branch. */
     fallbackOptions?: Intl.DateTimeFormatOptions;
+    /** The reader's words for today, yesterday and "n days ago" (English without them). */
+    words?: { today: string; yesterday: string; daysAgo: (days: number) => string };
 }
 
 /**
@@ -162,7 +164,7 @@ export interface FormatRelativeDateOptions {
  */
 export function formatRelativeDate(input: DateLike, opts: FormatRelativeDateOptions = {}): string {
     if (input == null || input === '') return '';
-    const { locale, todayShowsTime = false, fallbackOptions } = opts;
+    const { locale, todayShowsTime = false, fallbackOptions, words } = opts;
     try {
         const d = input instanceof Date ? input : new Date(input);
         if (Number.isNaN(d.getTime())) return String(input);
@@ -175,10 +177,10 @@ export function formatRelativeDate(input: DateLike, opts: FormatRelativeDateOpti
         if (diffDays <= 0) {
             return todayShowsTime
                 ? d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
-                : 'Today';
+                : words?.today ?? 'Today';
         }
-        if (diffDays === 1) return 'Yesterday';
-        if (diffDays < 7) return `${diffDays}d ago`;
+        if (diffDays === 1) return words?.yesterday ?? 'Yesterday';
+        if (diffDays < 7) return words ? words.daysAgo(diffDays) : `${diffDays}d ago`;
         return d.toLocaleDateString(locale, fallbackOptions);
     } catch {
         return String(input);

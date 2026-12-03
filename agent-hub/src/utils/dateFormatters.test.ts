@@ -169,7 +169,13 @@ describe('formatRelativeDate', () => {
         // Earlier this same day stays today.
         expect(formatRelativeDate(new Date(2026, 4, 15, 0, 30, 0))).toBe('Today');
     });
-    it('honors todayShowsTime: same-day returns the time of day (hh:mm)', () => {
+    it('says the day in the reader’s words when given them', () => {
+        const words = { today: 'Vandaag', yesterday: 'Gisteren', daysAgo: (n: number) => `${n} dagen geleden` };
+        expect(formatRelativeDate('2026-05-15T09:00:00Z', { words })).toBe('Vandaag');
+        expect(formatRelativeDate('2026-05-14T09:00:00Z', { words })).toBe('Gisteren');
+        expect(formatRelativeDate('2026-05-12T09:00:00Z', { words })).toBe('3 dagen geleden');
+    });
+        it('honors todayShowsTime: same-day returns the time of day (hh:mm)', () => {
         const out = formatRelativeDate('2026-05-15T09:00:00Z', { todayShowsTime: true });
         // Locale-formatted time (could be "11:00", "11:00 AM", "11.00", etc.) — just
         // assert it contains digits and is not the literal "Today" word.
