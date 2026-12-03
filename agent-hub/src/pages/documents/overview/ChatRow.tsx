@@ -3,7 +3,7 @@
 // "Ask Bee"), the columns, Download of the newest and a menu (Open, Ask Bee, Download). A library copy the chat
 // made of the file sits inside its row ("Also as a Bee Flow text") instead of being a row of its own.
 import { useMemo } from 'react';
-import useTranslation from '@/hooks/useTranslation';
+import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import FileVersionRow from '@/components/files/FileVersionRow';
 import { fileWhen, newestVersion, rowDownloadUrl } from '@/components/chat/sources/fileRowParts';
 import { LineLinks, timelineOf } from '@/components/chat/sources/fileTimeline';
@@ -36,14 +36,19 @@ const BOX_ROOM = <span className="w-[13px] shrink-0" aria-hidden="true" />;
 
 const LINK = cx('relative z-10 truncate rounded-sm text-left underline-offset-2 hover:text-[var(--ui-text)] hover:underline', FOCUS_RING);
 
-function useWords(item: ChatItem | PictureItem) {
-    const { t, locale } = useTranslation();
+/** The words of a chat file's row: its type, when, where it lives and the chat it came from. */
+export function chatRowWords(item: ChatItem | PictureItem, t: TranslateFn, locale: string) {
     return {
         kind: item.source === 'picture' ? t('documents_overview.kind.picture', 'Picture') : familyLabel(item.family, t),
         when: fileWhen(item.updatedAt ?? undefined, t, locale),
         where: item.conversation.projectId ? t('documents_overview.where.project', 'In a project') : t('documents_overview.where.private', 'Private'),
         origin: t('documents_overview.origin.from_chat', 'From chat ‘{title}’', { title: item.conversation.title || t('documents_overview.origin.untitled_chat', 'Untitled chat') }),
     };
+}
+
+function useWords(item: ChatItem | PictureItem) {
+    const { t, locale } = useTranslation();
+    return chatRowWords(item, t, locale);
 }
 
 function Columns({ words }: { words: ReturnType<typeof useWords> }) {

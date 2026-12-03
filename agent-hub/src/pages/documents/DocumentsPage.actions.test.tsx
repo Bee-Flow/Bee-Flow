@@ -343,6 +343,15 @@ describe('real files in Documents', () => {
         await waitFor(() => expect(opened).toHaveBeenLastCalledWith('t1'));
     });
 
+    it('says of each row folded under a name what it is and where it came from', async () => {
+        const at = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+        api.list.mockReturnValue({ documents: [fileRow('f1', 'Offerte.docx', { updatedAt: at(1) }), row('t2', { name: 'Offerte.docx', docType: 'page', updatedAt: at(2) })], total: 2, people: {} });
+        renderPage();
+        const head = await screen.findByTestId('library-row-f1');
+        await userEvent.click(within(head).getByRole('button', { name: '1 more with the name Offerte.docx' }));
+        expect(within(head).getByTestId('same-name-rows')).toHaveTextContent('Offerte.docxBee Flow text · Made by you');
+    });
+
     it('does not claim nothing exists when the server could not search every protected name', async () => {
         api.list.mockImplementation((q: Record<string, string>) => (q.query ? { documents: [], total: 0, people: {}, searchCut: true } : { documents: [row('a')], total: 1, people: {} }));
         renderPage();

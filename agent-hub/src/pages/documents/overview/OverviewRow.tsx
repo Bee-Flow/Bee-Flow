@@ -17,7 +17,7 @@ import { familyLabel, useKindLabel, useOriginLabel, useWhereLabel } from './over
 import { useFileMenu, useRowMenu, type FileActs } from './rowMenu';
 import { libraryTimeline, useLibraryFile, versionNumbers } from './libraryFile';
 import { CELL, COLUMNS, QUIET, UnderName } from './rowParts';
-import ChatRow, { type ChatRowActs } from './ChatRow';
+import ChatRow, { chatRowWords, type ChatRowActs } from './ChatRow';
 
 export interface RowContext {
     me: string | null;
@@ -54,20 +54,24 @@ function TypeCell({ kind, detail }: { kind: string; detail: string | null }) {
     );
 }
 
-/** The other rows of the same name: each its own document, opened on its own. */
+/** The other rows of the same name: each its own document, opened on its own, saying what it is and where it came from. */
 function SameNameList({ items, ctx }: { items: OverviewItem[]; ctx: RowContext }) {
     const { t, locale } = useTranslation();
-    const origin = useOriginLabel(ctx.me, ctx.people);
+    const words = useWordsOf(ctx);
+    const lineOf = (item: OverviewItem): string => {
+        if (item.source === 'library') { const w = words(item); return [w.kind, w.origin, w.when].join(' · '); }
+        if (item.source === 'text') return [words.kindLabel({ docType: item.hit.docType || '' }).kind, fileWhen(item.updatedAt ?? undefined, t, locale)].join(' · ');
+        const w = chatRowWords(item, t, locale);
+        return [w.kind, w.origin, w.when].join(' · ');
+    };
     return (
         <ul className="m-0 flex list-none flex-col border-l border-[var(--ui-border)] p-0 pl-3" data-testid="same-name-rows">
             {items.map((item) => (
                 <li key={item.id}>
                     <button type="button" onClick={() => ctx.onOpen(item)}
                         className={cx('flex min-h-9 w-full min-w-0 items-center gap-2 rounded-[var(--ui-radius-sm)] px-2 text-left hover:bg-[var(--ui-bg-subtle)] pointer-coarse:min-h-[var(--ui-height-control-touch)]', TEXT_XS, FOCUS_RING)}>
-                        <span className="min-w-0 truncate font-medium text-[var(--ui-text)]">{item.name}</span>
-                        <span className="shrink-0 text-[var(--ui-text-muted)]">
-                            {[item.source === 'library' ? origin(item.row) : null, fileWhen(item.updatedAt ?? undefined, t, locale)].filter(Boolean).join(' · ')}
-                        </span>
+                        <span className="min-w-0 shrink truncate font-medium text-[var(--ui-text)]">{item.name}</span>
+                        <span className="min-w-0 truncate text-[var(--ui-text-muted)]">{lineOf(item)}</span>
                     </button>
                 </li>
             ))}
@@ -124,12 +128,14 @@ function useFileVersions(item: LibraryItem, me: string | null) {
 }
 
 /** The words of a library row: its type (a file by its family), where it came from, when. */
-function useRowWords(item: LibraryItem, ctx: RowContext) {
+function useWordsOf(ctx: Pick<RowContext, 'me' | 'people'>) {
     const { t, locale } = useTranslation();
     const kindLabel = useKindLabel();
     const origin = useOriginLabel(ctx.me, ctx.people);
-    const label = item.row.docType === 'file' ? { kind: familyLabel(item.family, t), detail: null } : kindLabel(item.row);
-    return { ...label, origin: origin(item.row), when: fileWhen(item.updatedAt ?? undefined, t, locale) };
+    return Object.assign((item: LibraryItem) => {
+        const label = item.row.docType === 'file' ? { kind: familyLabel(item.family, t), detail: null } : kindLabel(item.row);
+        return { ...label, origin: origin(item.row), when: fileWhen(item.updatedAt ?? undefined, t, locale) };
+    }, { kindLabel });
 }
 
 /** The text made from a file, inside the file's row. */
@@ -150,7 +156,7 @@ function TextCopy({ item, ctx }: { item: LibraryItem; ctx: RowContext }) {
 function LibraryRowView({ item, same, ctx }: { item: LibraryItem; same: OverviewItem[]; ctx: RowContext }) {
     const { t } = useTranslation();
     const where = useWhereLabel(ctx.me);
-    const words = useRowWords(item, ctx);
+    const words = useWordsOf(ctx)(item);
     const { versions, onVersionsOpen } = useFileVersions(item, ctx.me);
     const files = item.row.docType === 'file' ? ctx.files : undefined;
     const fold = same.length ? {
