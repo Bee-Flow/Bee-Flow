@@ -1,7 +1,7 @@
 /**
  * "New" → Word, Excel or PowerPoint in Documents (routes/studioDocuments/libraryFiles.mts POST /files/new):
  *
- *   createBlankFile   an empty file of that kind in Documents (core/documents/blankOfficeFile.mts), filed in the folder
+ *   createBlankFile   an empty file of that kind in Documents (./blankOfficeFile.mts), filed in the folder
  *                     or the project it was started from, and the regular chat it opens in ("Ask Bee" on a library
  *                     file, ./libraryFileChat.mts): what Bee changes there is the file's next version. The file stays out
  *                     of the list until its first change (stores/document/libraryFileList.mts holdBlank).
@@ -12,7 +12,7 @@
  * never removed here (they may be waiting for Bee), and a changed one is an ordinary file.
  */
 import { createRequire } from 'node:module';
-import { BLANK_FORMAT, type BlankKind } from '../../core/documents/blankOfficeFile.mts';
+import { BLANK_FORMAT, type BlankKind } from './blankOfficeFile.mts';
 import { chatNameOf } from './libraryFileChat.mts';
 
 const nodeRequire = createRequire(import.meta.url);

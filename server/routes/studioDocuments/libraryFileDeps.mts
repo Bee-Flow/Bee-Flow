@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import type { Request } from 'express';
 import { askAboutLibraryFile, type LibraryChatDeps } from '../../usecases/files/libraryFileChat.mts';
 import type { BlankFileDeps } from '../../usecases/files/libraryBlankFile.mts';
-import { blankOfficeBytes } from '../../core/documents/blankOfficeFile.mts';
+import { blankOfficeBytes } from '../../usecases/files/blankOfficeFile.mts';
 import type { OfficeStorage } from '../../core/documents/officeFileVersions.mts';
 import { realConversations } from '../filePreviews.mts';
 

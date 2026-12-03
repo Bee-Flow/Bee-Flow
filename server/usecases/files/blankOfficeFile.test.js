@@ -4,7 +4,7 @@
  * A new, empty Word, Excel or PowerPoint file, made by the same builders as the chat's create_word_document,
  * create_spreadsheet and create_presentation: a real file of its kind (an OOXML package), nothing typed in it.
  *
- * Run: cd server && node --test core/documents/blankOfficeFile.test.js
+ * Run: cd server && node --test usecases/files/blankOfficeFile.test.js
  */
 
 const { test } = require('node:test');
