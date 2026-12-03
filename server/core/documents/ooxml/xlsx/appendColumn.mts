@@ -176,7 +176,7 @@ export function appendColumn(ctx: XlsxEditContext, args: Record<string, unknown>
     ctx.draft.splice(entry.part, splices);
     if (target.table) growTable(ctx.draft, target.table, { newColumn: input.header });
     growDefinedNames(ctx.draft, ctx.workbook(), entry, edge);
-    ctx.valuesChanged(entry.part, formulas > 0);
+    ctx.valuesChanged(entry.part, formulas > 0, [written]);
     const where = target.table ? `table ${target.table.displayName} on "${entry.name}"` : `"${entry.name}"`;
     return {
         summary: `Added column ${columnLetters(col)} "${input.header}" to ${where} (${cellName(top, col)}:${cellName(bottom, col)}).`, warnings: formulaWarning(formulas),

@@ -141,7 +141,7 @@ export function appendRows(ctx: XlsxEditContext, args: Record<string, unknown>):
     ctx.draft.splice(entry.part, [...planRows(scan, plan, prefixOf(scan)), ...(target.lastRow ? growSheetRanges(scan, edge) : [])]);
     if (target.table) growTable(ctx.draft, target.table, { bottom: Math.max(last, target.table.ref.bottom) });
     if (target.lastRow) growDefinedNames(ctx.draft, ctx.workbook(), entry, edge);
-    ctx.valuesChanged(entry.part, formulas > 0);
+    ctx.valuesChanged(entry.part, formulas > 0, [{ top: first, left: target.left, bottom: last, right }]);
     const where = target.table ? `table ${target.table.displayName} on "${entry.name}"` : `"${entry.name}"`;
     return {
         warnings: appendWarnings(ctx, entry.name, target.lastRow, formulas), summary: `Added ${rows.length} row${rows.length === 1 ? '' : 's'} to ${where} (rows ${first} to ${last}).`,

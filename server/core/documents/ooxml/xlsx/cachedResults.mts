@@ -1,18 +1,24 @@
 /**
- * After an edit that changed values or formulas, the stored results of the formulas on every
- * sheet it made stale (./staleResults.mts) are written again: each formula the product's
- * formula engine can compute (./formulaEval.mts) gets that result as its stored value, so the
+ * After an edit that changed values or formulas, the stored results of the formulas it made
+ * stale are written again: the formulas the edit wrote and every formula that reads a cell it
+ * wrote, directly or through other formulas (./formulaDependents.mts), on the sheets that can
+ * read them (./staleResults.mts). Every other formula keeps the result the file stored, byte
+ * for byte, so an edit never changes what an untouched cell shows. Each stale formula the
+ * product's formula engine can compute (./formulaEval.mts) gets that result as its stored value, so the
  * file panel, the AI's next look and an office suite that does not recalculate on opening all
  * show it. A formula the engine cannot compute, and every cell an array formula spills into,
  * keeps no stored result: an office suite computes it when it opens the file. The caller also
  * sets fullCalcOnLoad, so Excel replaces every stored result with its own.
  *
- *   writeCachedResults(draft, wb, changedParts, { now? })
+ *   writeCachedResults(draft, wb, changedParts, { written?, now? })
+ *     written: part -> the ranges the edit wrote ('all' = the whole sheet); without it every
+ *              formula on the stale sheets is computed again
  *     -> refs of the cells whose stored result changed ("Data!F2:G2", one per row run)
  */
 import { cellRefs } from './editReview.mts';
 import type { XlsxDraft } from './draft.mts';
 import { parseRange, inRange, type CellRange } from './cellRef.mts';
+import { dirtyCells, type WrittenCells } from './formulaDependents.mts';
 import { FormulaModel, type EvalValue } from './formulaEval.mts';
 import { WorkbookReader } from './reader.mts';
 import { staleSheetParts } from './staleResults.mts';
@@ -99,9 +105,17 @@ function differs(source: string, cell: FormulaCell, value: EvalValue): boolean {
     return old !== valueText(value);
 }
 
-export function writeCachedResults(draft: XlsxDraft, wb: WorkbookInfo, changedParts: ReadonlySet<string>, options: { now?: Date } = {}): string[] {
+/** True when the cell already stores exactly this result with the right type. */
+function storedAlready(source: string, cell: FormulaCell, value: EvalValue): boolean {
+    if (!cell.v) return false;
+    const t = attributeValue(cell.c, 't');
+    return (t ?? null) === TYPE[value.kind] && decodeXmlText(source.slice(cell.v.inner.start, cell.v.inner.end)) === valueText(value);
+}
+
+export function writeCachedResults(draft: XlsxDraft, wb: WorkbookInfo, changedParts: ReadonlySet<string>, options: { now?: Date; written?: WrittenCells } = {}): string[] {
     const stale = staleSheetParts(draft, wb, changedParts);
-    const model = new FormulaModel(new WorkbookReader(draft), { recompute: stale, ...(options.now ? { now: options.now } : {}) });
+    const dirty = options.written ? dirtyCells(draft, wb, options.written, stale) : null;
+    const model = new FormulaModel(new WorkbookReader(draft), { recompute: stale, ...(dirty ? { recomputeCells: dirty } : {}), ...(options.now ? { now: options.now } : {}) });
     const refs: string[] = [];
     for (const sheet of wb.sheets) {
         const part = sheet.part;
@@ -110,13 +124,16 @@ export function writeCachedResults(draft: XlsxDraft, wb: WorkbookInfo, changedPa
         const source = draft.text(part);
         const splices: Splice[] = [];
         const moved: Array<{ row: number; col: number }> = [];
+        const again = dirty?.get(part);
         for (const cell of formulaCells(source)) {
+            if (dirty && !again?.has(`${cell.row}:${cell.col}`)) continue;
             const value = cell.f ? results?.get(`${cell.row}:${cell.col}`) ?? null : null;
             if (!value) {
                 splices.push(...clearSplices(cell));
                 continue;
             }
             if (differs(source, cell, value)) moved.push({ row: cell.row, col: cell.col });
+            if (storedAlready(source, cell, value)) continue;
             splices.push(...writeSplices(source, cell, value));
         }
         if (splices.length) draft.splice(part, splices);
