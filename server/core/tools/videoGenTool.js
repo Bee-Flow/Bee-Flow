@@ -61,6 +61,18 @@ function isVideoGenTool(name) {
 }
 
 /**
+ * The stored answer does not carry a video: it is recorded as a file of its conversation (stores/agent/conversationFiles.mts),
+ * so a delete of the conversation removes it.
+ * @param {string | null | undefined} conversationId
+ * @param {string} key
+ */
+async function recordForConversation(conversationId, key) {
+    if (!conversationId) return;
+    await require('../../stores/agent/conversationFiles.mts').laterFileRecords.record(conversationId, key)
+        .catch((/** @type {unknown} */ e) => log.warn('[VideoGen Tool] the video was not recorded for its conversation:', /** @type {Error} */ (e).message));
+}
+
+/**
  * @param {(arg0: string, arg1: { name: string; message: string; } | { url: string; mimeType: string; }) => void} send
  * @param {import('./mediaUsage').MediaCaller | null} [caller] the dispatch context: who and which agent/conversation
  */
@@ -116,11 +128,7 @@ async function executeVideoGenTool(args, send, /** @type {import('express').Requ
             await storageStore.uploadFile(key, Buffer.from(result.videoBase64, 'base64'), result.mimeType || 'video/mp4');
             videoUrl = storageStore.buildProxyUrl(key);
             log.info('[VideoGen Tool] Saved to storage');
-            // The stored answer does not carry a video: it is recorded as a file of its conversation (stores/agent/conversationFiles.mts).
-            if (caller?.conversationId) {
-                const record = require('../../stores/agent/conversationFiles.mts').laterFileRecords.record(caller.conversationId, key);
-                await record.catch((/** @type {unknown} */ e) => log.warn('[VideoGen Tool] the video was not recorded for its conversation:', /** @type {Error} */ (e).message));
-            }
+            await recordForConversation(caller?.conversationId, key);
         } else {
             // Fallback: local disk
             const genDir = path.join(__dirname, '..', '..', 'data', 'uploads', 'generated');
