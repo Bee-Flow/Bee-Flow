@@ -23,19 +23,19 @@ test('each kind says which tool changes it, and a name cannot break out of its q
     assert.match(text, /"Say 'hi'" \(spreadsheet/);
 });
 
-test('a workbook the chat built with create_spreadsheet is REBUILT for a structural or formatting change, never changed with document_write', () => {
-    const text = madeDocumentsNote([{ id: 'w1', name: 'Q3 sales', kind: 'spreadsheet', tool: 'create_spreadsheet' }]);
-    assert.match(text, /"Q3 sales" \(spreadsheet, documentId w1\): read it with document_read; to change it \(a new tab, a chart, a number format, formatting, a column\) build the WHOLE workbook again with create_spreadsheet under the SAME title with every sheet/);
-    assert.match(text, /document_write is only for a small value change/);
-    assert.match(text, /the later one is the current workbook/);
+test('a file the chat built is changed with office_edit on its name, never rebuilt or changed in the editor copy', () => {
+    const text = madeDocumentsNote([{ id: 'w1', name: 'Q3 sales', kind: 'spreadsheet', tool: 'create_spreadsheet' }, { id: 'p1', name: 'Plan', kind: 'page', tool: 'create_word_document' }]);
+    assert.match(text, /"Q3 sales" \(spreadsheet, documentId w1\): its file is a file of this chat: change it with office_edit on its name/);
+    assert.match(text, /"Plan" \(page, documentId p1\): its file is a file of this chat/);
+    assert.doesNotMatch(text, /build the WHOLE workbook/);
     assert.doesNotMatch(text, /change it with document_write \{/, 'the workbook is not steered to document_write');
 });
 
-test('a spreadsheet made another way, and a Word document, are changed in their Documents copy', () => {
+test('a spreadsheet made another way is changed in its Documents copy, a built Word file with office_edit', () => {
     const text = madeDocumentsNote([
         { id: 's1', name: 'Budget', kind: 'spreadsheet', tool: 'create_document' },
         { id: 'p1', name: 'Plan', kind: 'page', tool: 'create_word_document' },
     ]);
     assert.match(text, /"Budget" \(spreadsheet, documentId s1\): .*change it with document_write \{ documentId, tab, cells, charts \}/);
-    assert.match(text, /"Plan" \(page, documentId p1\): read it with document_read, change it with document_edit \{ slot: "body" \}/);
+    assert.match(text, /"Plan" \(page, documentId p1\): its file is a file of this chat: change it with office_edit on its name/);
 });
