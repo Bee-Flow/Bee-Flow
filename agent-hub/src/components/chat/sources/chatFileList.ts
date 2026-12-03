@@ -95,8 +95,20 @@ export function kindOf(name: string, cardKind?: unknown): FileKind {
 const isImageAttachment = (a: Attachment) => text(a.type).startsWith('image/');
 const atOf = (msg: ChatMessage): string | number | undefined => (typeof msg.timestamp === 'string' || typeof msg.timestamp === 'number' ? msg.timestamp : undefined);
 
-/** The line a card belongs to: the `line` its officeOf names, else its own name. */
-const cardLine = (card: Card): string => text(card.officeOf?.line) || text(card.officeOf?.name) || text(card.name);
+const cardName = (card: Card): string => text(card.officeOf?.name) || text(card.name);
+
+/** Per card name, the line the newest card of that name says it continues (as the panel resolves it). */
+function linesByName(messages: readonly ChatMessage[]): Map<string, string> {
+    const out = new Map<string, string>();
+    for (const msg of messages) {
+        for (const raw of list(msg.files)) {
+            const card = raw as Card;
+            const line = text(card?.officeOf?.line);
+            if (line && !isShowFileCard(card)) out.set(lower(cardName(card)), line);
+        }
+    }
+    return out;
+}
 
 function imageOf(src: string | null, img: GeneratedImage, name: string, index: number, n: number): ChatImageItem | null {
     return src ? { id: `${index}:${n}:${src.slice(0, 80)}`, name, src, img, last: index } : null;
@@ -131,6 +143,8 @@ function collect(messages: readonly ChatMessage[]) {
     const seen = new Map<string, Seen>();
     const restores = new Map<string, number>();
     const images: ChatImageItem[] = [];
+    const named = linesByName(messages);
+    const cardLine = (card: Card): string => named.get(lower(cardName(card))) || cardName(card);
     const lineFor = (name: string, index: number): Line => {
         const id = lower(name);
         const line = lines.get(id) ?? { name, upload: null, cards: [], first: index, last: index };

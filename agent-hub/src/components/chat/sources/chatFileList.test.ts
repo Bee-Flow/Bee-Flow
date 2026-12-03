@@ -45,6 +45,16 @@ describe('chatFileList', () => {
         expect(rowNamed(rows, 'Brief.docx')).toBe(rows[0]);
     });
 
+    it('a card of the copy that does not name the line itself still joins it', () => {
+        const messages = [
+            user('u1', [upload('Deck.pptx')]),
+            answer('a1', { files: [versionCard('Deck-mooi.pptx', 2, {}, { derivedFrom: { name: 'Deck.pptx', version: 1 } })] }),
+            answer('a2', { files: [versionCard('Deck-mooi.pptx', 3, {}, { line: 'Deck.pptx', derivedFrom: { name: 'Deck-mooi.pptx', version: 2 } })] }),
+        ];
+        const { rows } = chatFileList(messages);
+        expect(rows.map((r) => [r.name, r.group])).toEqual([['Deck-mooi.pptx', 'yours']]);
+    });
+
     it('a restored version says which version it brought back', () => {
         const messages = [...filesChat(), answer('r1', { files: [versionCard(OFFER, 4, {}, { derivedFrom: { name: OFFER, version: 1 } })], fileRestore: { name: OFFER, from: 1, version: 4 } })];
         const offer = chatFileList(messages).rows[0];
