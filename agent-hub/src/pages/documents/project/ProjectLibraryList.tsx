@@ -87,7 +87,7 @@ export default function ProjectLibraryList(props: ProjectLibraryListProps) {
         ),
     };
     const sections = sectionsOf(items, sort !== 'name', t);
-    const list = props.layout === 'grid' && !viewer.viewed ? <OverviewGrid sections={sections} ctx={ctx} /> : <OverviewList sections={sections} ctx={ctx} sort={{ value: sort, set: setSort }} />;
+    const list = props.layout === 'grid' && !viewer.viewed ? <OverviewGrid sections={sections} ctx={ctx} /> : <OverviewList sections={sections} ctx={ctx} sort={{ value: sort, set: setSort }} whereHead={t('documents_library.column.owner', 'Owner')} />;
     return (
         <div data-testid="project-documents">
             <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine} onEdit={(item) => props.onOpen(row(item))}>{list}</WithViewer>

@@ -68,7 +68,7 @@ export default function NewMenu({ notebooks, folders = false, existing = false, 
                 {t('documents_overview.new.button', 'New')}
                 <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
             </Button>
-            <AnchoredMenu open={open} onClose={() => setOpen(false)} anchorRef={anchorRef} align="right" width={320} role="menu"
+            <AnchoredMenu open={open} onClose={() => setOpen(false)} anchorRef={anchorRef} align="right" width={360} role="menu"
                 aria-label={t('documents_overview.new.button', 'New')} data-testid="documents-new-menu" onKeyDown={moveInMenu}
                 className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-1.5 shadow-[var(--ui-shadow-float)]">
                 <Item icon={Upload} label={t('documents_overview.new.upload', 'Upload a file')} testId="documents-new-upload" disabled={busy} onClick={() => choose('upload')} />

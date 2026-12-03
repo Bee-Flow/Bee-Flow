@@ -334,6 +334,8 @@ describe('DocumentsTab: create failure and add', () => {
         await screen.findByTestId('project-document-d-theirs');
         const names = () => [...screen.getByTestId('project-documents').querySelectorAll('[data-testid^="project-document-d-"]')].map((el) => el.getAttribute('data-testid'));
         expect(names()).toEqual(['project-document-d-theirs', 'project-document-d-mine']);
+        // Inside a project "where" is known: the column says whose it is.
+        expect(screen.getByTestId('overview-columns')).toHaveTextContent('Owner');
         await user.click(screen.getByRole('button', { name: 'Name' }));
         expect(names()).toEqual(['project-document-d-mine', 'project-document-d-theirs']);
         await user.click(screen.getByRole('button', { name: 'Changed' }));

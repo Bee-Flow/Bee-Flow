@@ -43,7 +43,7 @@ function Head({ label, column, sort }: { label: string; column: 'name' | 'change
 }
 
 /** The column headings of a wide list (also over the skeleton while the list loads); with `sort` Name and Changed order it. */
-export function ListHeads({ boxes, sort }: { boxes: boolean; sort?: ListSort }) {
+export function ListHeads({ boxes, sort, whereHead }: { boxes: boolean; sort?: ListSort; whereHead?: string }) {
     const { t } = useTranslation();
     return (
         <div className={cx('hidden items-center gap-2.5 border-b border-[var(--ui-border)] px-2 pb-2 text-[var(--ui-text-muted)] @[720px]:flex', TEXT_XS)} aria-hidden={sort ? undefined : 'true'} data-testid="overview-columns">
@@ -52,7 +52,7 @@ export function ListHeads({ boxes, sort }: { boxes: boolean; sort?: ListSort }) 
             <span className="min-w-0 flex-1"><Head label={t('documents_overview.column.name', 'Name')} column="name" sort={sort} /></span>
             <span className={cx(DOWNLOAD_SLOT, 'h-auto pointer-coarse:h-auto')} />
             <span className={COLUMNS}>
-                <span>{t('documents_overview.column.where', 'Where')}</span>
+                <span>{whereHead ?? t('documents_overview.column.where', 'Where')}</span>
                 <Head label={t('documents_overview.column.changed', 'Changed')} column="changed" sort={sort} />
             </span>
             <span className={cx(MENU_SLOT, 'h-auto pointer-coarse:h-auto')} />
@@ -77,7 +77,7 @@ export function sectionsOf(items: readonly OverviewItem[], byTime: boolean, t: R
     return byTimeGroup(folded.map((f) => f.row), now).map(({ group, rows }) => ({ id: group, title: groupLabel(group, t), items: rows.map((r) => heads.get(r) as Folded<OverviewItem>) }));
 }
 
-export default function OverviewList({ sections, ctx, busy = false, sort }: { sections: ListSection[]; ctx: RowContext; busy?: boolean; sort?: ListSort }) {
+export default function OverviewList({ sections, ctx, busy = false, sort, whereHead }: { sections: ListSection[]; ctx: RowContext; busy?: boolean; sort?: ListSort; whereHead?: string }) {
     const { t } = useTranslation();
     const rootRef = useRef<HTMLDivElement>(null);
     useRowKeys(rootRef, sections.length > 0);
@@ -85,7 +85,7 @@ export default function OverviewList({ sections, ctx, busy = false, sort }: { se
     const titled = sections.length > 1 || sections.some((s) => s.id === 'name' || s.id === 'text');
     return (
         <div ref={rootRef} className="@container min-w-0" data-testid="overview-list">
-            {!ctx.compact && <ListHeads boxes={!!ctx.selection && !ctx.rights.archived} sort={sort} />}
+            {!ctx.compact && <ListHeads boxes={!!ctx.selection && !ctx.rights.archived} sort={sort} whereHead={whereHead} />}
             <ul className={cx('m-0 list-none p-0 transition-opacity', busy && 'opacity-60')} aria-busy={busy || undefined} aria-label={t('documents_overview.list_label', 'Documents')}>
                 {sections.map((section) => (
                     <Section key={section.id} title={titled ? section.title : null}>
