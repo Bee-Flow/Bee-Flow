@@ -71,6 +71,33 @@ describe('the pages of a PDF in its card', () => {
         expect(screen.getByTestId('pdf-card-download').getAttribute('download')).toBe('Offerte groepenkast.pdf');
     });
 
+    it('a click on the page opens the PDF beside the chat, Enter on it too; the arrows only page', async () => {
+        const user = userEvent.setup();
+        const asked: unknown[] = [];
+        const claim = (e: Event) => { asked.push((e as CustomEvent).detail); e.preventDefault(); };
+        window.addEventListener('beeflow:open-file-side', claim);
+        try {
+            card(file);
+            await user.tab();
+            await screen.findByText('1 / 2');
+            await user.click(screen.getByRole('button', { name: 'Next page' }));
+            expect(screen.getByText('2 / 2')).toBeInTheDocument();
+            expect(asked).toEqual([]);
+            const preview = screen.getByTestId('pdf-card-preview');
+            expect(preview).toHaveAccessibleName('Open Offerte groepenkast.pdf beside the chat');
+            expect(preview.className).toContain('cursor-pointer');
+            await user.click(preview);
+            expect(asked).toEqual([{ name: 'Offerte groepenkast.pdf', version: 1 }]);
+            preview.focus();
+            await user.keyboard('{Enter}');
+            expect(asked).toHaveLength(2);
+            expect(asked[1]).toEqual(asked[0]);
+            expect(screen.getByText('2 / 2')).toBeInTheDocument();
+        } finally {
+            window.removeEventListener('beeflow:open-file-side', claim);
+        }
+    });
+
     it('says quietly that everything matches, and in one line that opens to the list what does not', async () => {
         const user = userEvent.setup();
         card(file);
