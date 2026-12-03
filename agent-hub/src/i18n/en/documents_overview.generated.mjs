@@ -112,6 +112,7 @@ export default {
     "documents_overview.search.try_chats": "Looking in a chat? Try Search (Ctrl K).",
     "documents_overview.sort.created": "Created",
     "documents_overview.sort.name": "Name",
+    "documents_overview.sort.oldest": "Oldest change first",
     "documents_overview.sort.title": "Sort",
     "documents_overview.sort.updated": "Last changed",
     "documents_overview.types": "Type",

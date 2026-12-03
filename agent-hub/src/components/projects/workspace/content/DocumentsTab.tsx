@@ -100,14 +100,6 @@ function FolderSection({ folders, total, canEdit }: { folders: FolderView; total
 /** The type chip a project document answers to: a file by its own family, a Bee Flow kind by what it downloads as. */
 const familyOfDoc = (d: ProjectDocument): Family => familyOfRow({ docType: d.docType || 'document', file: d.file });
 
-/** How many of the project's documents and notebooks each type chip holds. */
-function familyCounts(documents: ProjectDocument[], notebooks: ProjectNotebook[]): Partial<Record<Family | 'all', number>> {
-    const counts: Partial<Record<Family | 'all', number>> = { all: documents.length + notebooks.length };
-    for (const d of documents) counts[familyOfDoc(d)] = (counts[familyOfDoc(d)] ?? 0) + 1;
-    if (notebooks.length) counts.notebook = notebooks.length;
-    return counts;
-}
-
 /** "Add a file": the hidden file field and the files it keeps in the project. */
 function useFileInput(projectId: string) {
     const files = useProjectFiles(projectId);
@@ -238,7 +230,7 @@ function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpe
                 extras={canEdit && <AddButtons notebooks={notebooksOn} onPick={setPicker} onImport={() => fileInput.current?.click()} />}
                 filters={total > 0 && (
                     <>
-                        <TypeChips f={{ family: kind, setFamily: setKind }} counts={familyCounts(items, notebooks)} families={FAMILIES.filter((x) => x !== 'notebook' || notebooksOn)} />
+                        <TypeChips f={{ family: kind, setFamily: setKind }} families={FAMILIES.filter((x) => x !== 'notebook' || notebooksOn)} />
                         <LayoutChoice value={layout} onChange={setLayout} />
                     </>
                 )}

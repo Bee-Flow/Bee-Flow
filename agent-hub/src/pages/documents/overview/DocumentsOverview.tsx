@@ -1,5 +1,5 @@
-// The Documents tab: one list of everything a person works with. The toolbar (search, period, sort, list or grid),
-// the type chips with their counts, the places column (whose and where, the folders, the archive; one menu in the
+// The Documents tab: one list of everything a person works with. The toolbar (search, period, list or grid; the sort
+// in the grid, the column headings in the list), the type chips, the places column (whose and where, the folders, the archive; one menu in the
 // toolbar on a tablet or phone), then the rows: grouped by when they changed, or by where the search found them,
 // rows of the same name folded, and "Load more" at the end while the library has more.
 import { useMemo, type ReactNode } from 'react';
@@ -7,7 +7,7 @@ import useTranslation from '@/hooks/useTranslation';
 import { cx, TEXT_SM } from '@/ui/cx';
 import { Button } from '@/ui/Button';
 import type { Folder, LibraryRow, People } from '../documentQueries';
-import { FAMILIES, type Family } from './families';
+import { FAMILIES } from './families';
 import FileViewer from './FileViewer';
 import { useFileViewer, type FileViewer as Viewer, type Viewed } from './useFileViewer';
 import { useLibraryFileActs } from './useLibraryFileActs';
@@ -27,7 +27,7 @@ import { OverviewToolbar, TypeChips } from './OverviewToolbar';
 import { periodLabel, placeLabel, useNotedOrigin, useWhereLabel } from './overviewWords';
 import PlacesNav, { placeMenuItems, type PlacesProps, type Where } from './PlacesNav';
 import { inPeriod, newestFirst, periodStart } from './rowGroups';
-import { useFamilyCounts, useOverviewLibrary, useTextMatches } from './useOverviewData';
+import { useOverviewLibrary, useTextMatches } from './useOverviewData';
 import { useLocations, type Locations } from './useLocations';
 import type { OverviewFilters } from './useOverviewFilters';
 
@@ -123,14 +123,17 @@ function Body({ props, sections, library, nothing, chat, files, viewer, textCopi
     if (library.status === 'error') return <LoadFailed onRetry={library.retry} />;
     if (!sections.length) return chat.chats.loading ? null : <>{nothing}</>;
     // With a file open beside it, the list is a narrow column of names (always rows).
-    return f.layout === 'grid' && !viewer.viewed ? <OverviewGrid sections={sections} ctx={ctx} /> : <OverviewList sections={sections} ctx={ctx} busy={library.refreshing} />;
+    // While searching the rows are in the groups the search found them in: the headings do not order them.
+    const sort = f.search ? undefined : { value: f.sort, set: f.setSort };
+    return f.layout === 'grid' && !viewer.viewed ? <OverviewGrid sections={sections} ctx={ctx} /> : <OverviewList sections={sections} ctx={ctx} busy={library.refreshing} sort={sort} />;
 }
 
-/** The library rows and the chat files in one order: by when they changed, by name, or (chat files by their last change) when made. */
+/** The library rows and the chat files in one order: by when they changed (either way round), by name, or (chat files by their last change) when made. */
 function merged(library: OverviewItem[], chats: OverviewItem[], sort: OverviewFilters['sort']): OverviewItem[] {
     if (!chats.length) return library;
     const all = [...library, ...chats];
-    return sort === 'name' ? all.sort((a, b) => a.name.localeCompare(b.name)) : newestFirst(all);
+    if (sort === 'name') return all.sort((a, b) => a.name.localeCompare(b.name));
+    return sort === 'oldest' ? newestFirst(all).reverse() : newestFirst(all);
 }
 
 /** The texts made from library files (`copyOf: file:<id>`), by the file's id: they sit inside the file's row. */
@@ -151,13 +154,6 @@ export function useLibraryLine(me: string | null, people: People) {
     const where = useWhereLabel(me);
     const origin = useNotedOrigin(me, people);
     return (item: LibraryItem) => [origin(item.row), where(item.row)].filter(Boolean).join(' · ');
-}
-
-/** The library's counts per type chip, with the chat files added. */
-function addCounts(a: Partial<Record<Family | 'all', number>>, b: Partial<Record<Family | 'all', number>>) {
-    const out = { ...a };
-    for (const [k, n] of Object.entries(b) as Array<[Family | 'all', number]>) out[k] = (out[k] ?? 0) + n;
-    return out;
 }
 
 /** "Ask Bee" from the panel: a chat file in its own chat at the version shown, a library file in a chat the server makes. */
@@ -249,7 +245,6 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
     const chat = useChatOverview(where, f, library.rows, viewer);
     const files = useLibraryFileActs(viewer, props.onOpenDocument);
     const textCopies = useMemo(() => textCopiesOf(library.rows), [library.rows]);
-    const counts = addCounts(useFamilyCounts(scope), chat.counts);
     const items = useMemo(() => merged(library.rows.filter((r) => !chat.folded.has(r.id) && !isTextCopy(r, textCopies)).map(libraryItem).filter((item) => inPeriod(item, f.period)), chat.items, f.sort),
         [library.rows, chat.folded, textCopies, chat.items, f.period, f.sort]);
     const libraryLine = useLibraryLine(props.me, library.people);
@@ -270,7 +265,7 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
     return (
         <div className="flex min-w-0 flex-col gap-3" data-testid="documents-overview">
             {!bare && <OverviewToolbar f={f} places={placeMenuItems(placesProps, t)} />}
-            {!bare && <TypeChips f={f} counts={counts} families={FAMILIES.filter((x) => x !== 'notebook' || library.notebooks)} />}
+            {!bare && <TypeChips f={f} families={FAMILIES.filter((x) => x !== 'notebook' || library.notebooks)} />}
             <div className={cx('grid min-w-0 gap-6', column && 'lg:grid-cols-[200px_minmax(0,1fr)]')}>
                 {/* The places stay in sight while the list or the grid scrolls. */}
                 {column && <div className="hidden lg:sticky lg:top-2 lg:block lg:max-h-[calc(100dvh-1rem)] lg:self-start lg:overflow-y-auto lg:p-1 lg:-m-1"><PlacesNav {...placesProps} /></div>}

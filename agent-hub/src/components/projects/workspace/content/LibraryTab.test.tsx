@@ -83,7 +83,9 @@ describe('LibraryTab', () => {
         await user.click(within(editor).getByRole('button', { name: 'Library' }));
         const library = await screen.findByTestId('project-library-tab');
         expect(navigate).toHaveBeenLastCalledWith('library', null);
-        expect(within(library).getByRole('radio', { name: 'All' })).toBeChecked();
+        // The Library's own switch, not the type chips' "All".
+        const show = () => screen.getByRole('radiogroup', { name: 'Show' });
+        expect(within(show()).getByRole('radio', { name: 'All' })).toBeChecked();
         await user.click(within(library).getByRole('radio', { name: 'Documents' }));
         await user.click(within(library).getByRole('radio', { name: 'List' }));
         await user.click(await screen.findByRole('button', { name: doc.name }));
@@ -93,7 +95,7 @@ describe('LibraryTab', () => {
 
         await user.click(within(await screen.findByTestId('designed-editor')).getByRole('button', { name: 'Library' }));
         expect(navigate).toHaveBeenLastCalledWith('documents', null);
-        await user.click(await screen.findByRole('radio', { name: 'All' }));
+        await user.click(within(await screen.findByRole('radiogroup', { name: 'Show' })).getByRole('radio', { name: 'All' }));
         expect(navigate).toHaveBeenLastCalledWith('library', null);
         await user.click(await screen.findByRole('button', { name: file.name }));
         expect(navigate).toHaveBeenLastCalledWith('knowledge', file.id);

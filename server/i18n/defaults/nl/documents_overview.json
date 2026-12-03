@@ -102,6 +102,7 @@
     "documents_overview.search.try_chats": "Zoek je in een gesprek? Probeer Zoeken (Ctrl K).",
     "documents_overview.sort.created": "Gemaakt",
     "documents_overview.sort.name": "Naam",
+    "documents_overview.sort.oldest": "Oudste wijziging eerst",
     "documents_overview.sort.title": "Sorteren",
     "documents_overview.sort.updated": "Laatst gewijzigd",
     "documents_overview.types": "Soort",

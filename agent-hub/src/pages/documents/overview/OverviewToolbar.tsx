@@ -1,12 +1,13 @@
-// The overview's controls: the search field ("/" goes there), the period and the sort as two quiet menus, list or
-// grid, and the type chips with their counts (one Tab stop; the arrow keys move between them; one row that scrolls
-// sideways where it does not fit, never two). Where the places
-// column does not fit (a tablet, a phone) the place is one menu in the row, and the period sits in the sort menu.
+// The overview's controls: the search field ("/" goes there), the period as a quiet menu, list or grid, and the type
+// chips (one Tab stop; the arrow keys move between them; one row that scrolls sideways where it does not fit, never
+// two). The list's column headings order it; the sort is a menu only where there are none (the grid). Where the
+// places column does not fit (a tablet, a phone) the place is one menu in the row, and the period sits in the sort
+// menu.
 import { useEffect, useRef, type RefObject } from 'react';
 import { ArrowDownWideNarrow, CalendarDays, LayoutGrid, List } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import { FileKindMark } from '@/components/files/fileParts';
-import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
 import { SearchField } from '@/ui/fields';
 import { Menu, type MenuItem } from '@/ui/Menu';
 import { onRovingKeyDown } from '@/ui/rovingFocus';
@@ -16,7 +17,7 @@ import { PERIODS } from './rowGroups';
 import { familyLabel, periodLabel, placeLabel, sortLabel } from './overviewWords';
 import type { OverviewFilters, OverviewSort } from './useOverviewFilters';
 
-const SORTS: readonly OverviewSort[] = ['updated', 'name', 'created'];
+const SORTS: readonly OverviewSort[] = ['updated', 'oldest', 'name', 'created'];
 
 /** "/" anywhere outside a field puts the cursor in the search. */
 function useSlashToSearch(input: RefObject<HTMLDivElement | null>) {
@@ -61,7 +62,7 @@ export function OverviewToolbar({ f, places }: { f: OverviewFilters; places: Men
             </span>
             <span className="shrink-0 lg:hidden"><Menu items={narrowMenu} icon={ArrowDownWideNarrow} label={t('documents_overview.sort.title', 'Sort')} /></span>
             <span className="hidden shrink-0 lg:inline-flex"><Menu items={periodItems(f, t)} icon={CalendarDays} label={periodLabel(f.period, t)} button={{ variant: 'ghost', size: 'sm' }} /></span>
-            <span className="hidden shrink-0 lg:inline-flex"><Menu items={sortItems()} icon={ArrowDownWideNarrow} label={sortLabel(f.sort, t)} button={{ variant: 'ghost', size: 'sm' }} /></span>
+            {f.layout === 'grid' && <span className="hidden shrink-0 lg:inline-flex" data-testid="overview-sort-menu"><Menu items={sortItems()} icon={ArrowDownWideNarrow} label={sortLabel(f.sort, t)} button={{ variant: 'ghost', size: 'sm' }} /></span>}
             <span className="hidden shrink-0 sm:inline-flex">
                 <SegmentedControl iconOnly label={t('documents_overview.view', 'Show as')} value={f.layout} onChange={f.setLayout}
                     options={[{ id: 'list', label: t('documents_overview.view_list', 'List'), icon: List }, { id: 'grid', label: t('documents_overview.view_grid', 'Grid'), icon: LayoutGrid }]} />
@@ -77,8 +78,8 @@ export function chipClass(on: boolean): string {
             : 'border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] text-[var(--ui-text)] hover:bg-[var(--ui-bg-subtle)]');
 }
 
-/** The type chips: All, then each family with how many it holds; the chosen one in the app's selected state. */
-export function TypeChips({ f, counts, families = FAMILIES }: { f: Pick<OverviewFilters, 'family' | 'setFamily'>; counts: Partial<Record<Family | 'all', number>>; families?: readonly Family[] }) {
+/** The type chips: All, then each family by its glyph and name (no counts, as in any file app); the chosen one in the app's selected state. */
+export function TypeChips({ f, families = FAMILIES }: { f: Pick<OverviewFilters, 'family' | 'setFamily'>; families?: readonly Family[] }) {
     const { t } = useTranslation();
     const ids: Array<Family | 'all'> = ['all', ...families];
     const current = f.family ?? 'all';
@@ -88,15 +89,12 @@ export function TypeChips({ f, counts, families = FAMILIES }: { f: Pick<Overview
             className="flex min-w-0 items-center gap-2 overflow-x-auto pb-1 [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)]">
             {ids.map((id) => {
                 const on = current === id;
-                const count = counts[id];
                 return (
                     <button key={id} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} data-roving data-testid={`overview-type-${id}`}
                         onClick={() => choose(id)} onKeyDown={(e) => onRovingKeyDown(e, ids, current, choose)}
                         className={chipClass(on)}>
                         {id !== 'all' && <FileKindMark kind={kindOfFamily(id)} small inked />}
                         {familyLabel(id, t)}
-                        {/* The count's room is there before the count, so the chips do not move when it arrives. */}
-                        <span className={cx('min-w-[2ch] text-center tabular-nums', TEXT_XS, on ? 'opacity-80' : 'text-[var(--ui-text-muted)]')}>{typeof count === 'number' ? count : ''}</span>
                     </button>
                 );
             })}

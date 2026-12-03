@@ -2,12 +2,12 @@
 // place, folder, archive, family and the name search; the count per type chip; and the documents whose text
 // matches the search (the one search behind Ctrl+K, which reads the text of the most recent documents).
 import { useEffect } from 'react';
-import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import scopedStorage from '@/utils/scopedStorage';
 import { useSearchQuery, type SearchHit } from '@/api/queries/shellSearch';
 import { listDocumentsPage } from '../documentsApi';
 import { docKeys, type LibraryRow, type People } from '../documentQueries';
-import { FAMILIES, listFilterOf, type Family } from './families';
+import { listFilterOf, type Family } from './families';
 import type { OverviewSort, Place } from './useOverviewFilters';
 
 const OVERVIEW_PAGE_SIZE = 30;
@@ -104,15 +104,6 @@ function countQuery(scope: OverviewScope, family: Family | null) {
         },
         staleTime: 30_000,
     };
-}
-
-/** How many library rows each type chip holds in this place (not narrowed by the search or the period). */
-export function useFamilyCounts(scope: OverviewScope): Partial<Record<Family | 'all', number>> {
-    const asked: Array<Family | 'all'> = ['all', ...FAMILIES];
-    const results = useQueries({ queries: asked.map((family) => countQuery(scope, family === 'all' ? null : family)) });
-    const counts: Partial<Record<Family | 'all', number>> = {};
-    asked.forEach((family, i) => { const n = results[i]?.data?.total; if (typeof n === 'number') counts[family] = n; });
-    return counts;
 }
 
 /** Whether this reader may start notebooks and sheets (the same request as the "All" count of the whole library). */

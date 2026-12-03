@@ -170,11 +170,12 @@ describe('the list', () => {
         await waitFor(() => expect(lastFilter()).not.toHaveProperty('category'));
     });
 
-    it('sorts by the last change, the name or when it was made, from the sort menu', async () => {
+    it('in the grid, sorts by the last change, the name or when it was made, from the sort menu', async () => {
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
         expect(lastFilter()).toMatchObject({ sort: 'updated' });
+        await u.click(screen.getByRole('radio', { name: 'Grid' }));
         await u.click(screen.getByRole('button', { name: 'Last changed' }));
         await u.click(screen.getByRole('menuitemradio', { name: 'Created' }));
         await waitFor(() => expect(lastFilter()).toMatchObject({ sort: 'created' }));

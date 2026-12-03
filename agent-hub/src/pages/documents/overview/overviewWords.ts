@@ -46,6 +46,7 @@ export function periodLabel(period: Period, t: TranslateFn): string {
 export function sortLabel(sort: OverviewSort, t: TranslateFn): string {
     if (sort === 'name') return t('documents_overview.sort.name', 'Name');
     if (sort === 'created') return t('documents_overview.sort.created', 'Created');
+    if (sort === 'oldest') return t('documents_overview.sort.oldest', 'Oldest change first');
     return t('documents_overview.sort.updated', 'Last changed');
 }
 

@@ -7,7 +7,8 @@ import type { Family } from './families';
 import type { Period } from './rowGroups';
 
 export type Place = 'all' | 'mine' | 'shared' | 'projects';
-export type OverviewSort = 'updated' | 'name' | 'created';
+/** Newest change first, oldest change first (the Changed heading clicked again), by name, newest made first. */
+export type OverviewSort = 'updated' | 'oldest' | 'name' | 'created';
 export type OverviewLayout = 'list' | 'grid';
 
 const SEARCH_DEBOUNCE_MS = 250;

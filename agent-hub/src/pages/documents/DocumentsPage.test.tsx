@@ -603,13 +603,12 @@ describe('the Documents overview', () => {
     });
 
     describe('type chips', () => {
-        it('lists the families with how many each holds, a Bee Flow kind under what it downloads as', async () => {
+        it('lists the families by name alone, no counts, and asks the server for no counts', async () => {
             renderPage();
             await screen.findByTestId('library-row-text');
-            await waitFor(() => expect(within(chips()).getByRole('radio', { name: /^Word/ })).toHaveTextContent('Word1'));
-            expect(within(chips()).getAllByRole('radio').map((c) => c.textContent?.replace(/\d+$/, ''))).toEqual(['All', 'Word', 'Excel', 'PowerPoint', 'PDF', 'Pictures', 'Notebooks']);
-            expect(within(chips()).getByRole('radio', { name: /^All/ })).toHaveTextContent('All5');
-            expect(within(chips()).getByRole('radio', { name: /^PDF/ })).toHaveTextContent('PDF1');
+            expect(within(chips()).getAllByRole('radio').map((c) => c.textContent)).toEqual(['All', 'Word', 'Excel', 'PowerPoint', 'PDF', 'Pictures', 'Notebooks']);
+            // One count request remains: what this reader may start (notebooks, sheets); none per chip.
+            expect(api.listDocumentsPage.mock.calls.filter((c) => (c[0] as Record<string, unknown>).limit === 1 && (c[0] as Record<string, unknown>).family)).toHaveLength(0);
             // Colour only in the glyph: no chip, row or badge carries a coloured fill.
             expect(document.querySelectorAll('[class*="-soft"]')).toHaveLength(0);
         });
@@ -710,10 +709,36 @@ describe('the Documents overview', () => {
             expect(screen.getByRole('heading', { name: 'Today' })).toBeInTheDocument();
             expect(screen.getByRole('heading', { name: 'Earlier' })).toBeInTheDocument();
             expect(rowNames()).toEqual(['text', 'sheet', 'deck', 'quote', 'nb']);
-            await u.click(screen.getByRole('button', { name: 'Last changed' }));
-            await u.click(screen.getByRole('menuitemradio', { name: 'Name' }));
+            await u.click(screen.getByRole('button', { name: 'Name' }));
             await waitFor(() => expect(rowNames()).toEqual(['sheet', 'deck', 'text', 'quote', 'nb']));
             expect(screen.queryByRole('heading', { name: 'Today' })).not.toBeInTheDocument();
+        });
+
+        it('the column headings order the list: Name by name, Changed newest first, and again oldest first', async () => {
+            renderPage();
+            const u = userEvent.setup();
+            await screen.findByTestId('library-row-text');
+            const changed = screen.getByRole('button', { name: 'Changed' });
+            expect(changed).toHaveAttribute('aria-pressed', 'true');
+            expect(screen.getByRole('button', { name: 'Name' })).toHaveAttribute('aria-pressed', 'false');
+            await u.click(screen.getByRole('button', { name: 'Name' }));
+            await waitFor(() => expect(lastList()).toMatchObject({ sort: 'name' }));
+            expect(screen.getByRole('button', { name: 'Name' })).toHaveAttribute('aria-pressed', 'true');
+            await u.click(changed);
+            await waitFor(() => expect(lastList()).toMatchObject({ sort: 'updated' }));
+            await u.click(changed);
+            await waitFor(() => expect(lastList()).toMatchObject({ sort: 'oldest' }));
+            await waitFor(() => expect(rowNames()).toEqual(['nb', 'quote', 'deck', 'sheet', 'text']));
+            expect(screen.getByRole('heading', { name: 'Earlier' })).toBeInTheDocument();
+        });
+
+        it('in the list the headings sort, so the sort menu is only there for the grid', async () => {
+            renderPage();
+            const u = userEvent.setup();
+            await screen.findByTestId('library-row-text');
+            expect(screen.queryByTestId('overview-sort-menu')).not.toBeInTheDocument();
+            await u.click(screen.getByRole('radio', { name: 'Grid' }));
+            expect(screen.getByTestId('overview-sort-menu')).toBeInTheDocument();
         });
 
         it('a period keeps only what changed in it, and an empty result offers to clear the filters', async () => {
@@ -840,12 +865,14 @@ describe('files from chats', () => {
         expect(within(offer).getAllByTestId('timeline-version')).toHaveLength(versions.length);
     });
 
-    it('counts them under their type chips and leaves them out of Shared with me', async () => {
+    it('shows them under their type chips and leaves them out of Shared with me', async () => {
         renderPage();
         const u = userEvent.setup();
         await waitFor(() => chatRow('Offerte.docx'));
-        await waitFor(() => expect(screen.getByTestId('overview-type-word')).toHaveTextContent('Word2'));
-        expect(screen.getByTestId('overview-type-image')).toHaveTextContent('Pictures2');
+        await u.click(screen.getByTestId('overview-type-image'));
+        await waitFor(() => expect(screen.queryByTestId(/^chat-row-/)).not.toBeInTheDocument());
+        expect(screen.getAllByTestId(/^picture-row-/)).toHaveLength(2);
+        await u.click(screen.getByTestId('overview-type-all'));
         await u.click(within(screen.getByTestId('overview-places')).getByRole('radio', { name: 'Shared with me' }));
         await waitFor(() => expect(screen.queryAllByTestId(/^chat-row-/)).toHaveLength(0));
     });

@@ -13,7 +13,6 @@ import { chatItemsOf, storedKeyOf, type ChatItem, type PictureItem } from './cha
 import useTranslation from '@/hooks/useTranslation';
 import toast from '@/components/shared/Toast';
 import { libraryFileErrorText } from '@/components/files/libraryFileError';
-import type { Family } from './families';
 import { inPeriod } from './rowGroups';
 import { useChatFiles } from './useChatFiles';
 import type { OverviewFilters } from './useOverviewFilters';
@@ -29,17 +28,6 @@ function matchesFilters(item: FileItem, where: Where, f: OverviewFilters): boole
     if (f.family && item.family !== f.family) return false;
     if (f.search && !item.name.toLowerCase().includes(f.search.toLowerCase())) return false;
     return inPeriod(item, f.period);
-}
-
-/** Per family, how many chat files this place holds (the search and the period aside, as the library's counts). */
-function countsOf(items: readonly FileItem[], where: Where): Partial<Record<Family | 'all', number>> {
-    const counts: Partial<Record<Family | 'all', number>> = {};
-    for (const item of items) {
-        if (where.place === 'projects' && !item.conversation.projectId) continue;
-        counts[item.family] = (counts[item.family] ?? 0) + 1;
-        counts.all = (counts.all ?? 0) + 1;
-    }
-    return counts;
 }
 
 /** A name without its extension, for comparing a file with the copy a chat made of it ("Uren.xlsx", "Uren"). */
@@ -73,7 +61,6 @@ export function useChatOverview(where: Where, f: OverviewFilters, libraryRows: r
     const copies = useMemo(() => copiesOf(all, libraryRows), [all, libraryRows]);
     const folded = useMemo(() => new Set([...copies.values()].map((r) => r.id)), [copies]);
     const items = useMemo(() => (shown ? all.filter((item) => matchesFilters(item, where, f)) : []), [shown, all, where, f]);
-    const counts = useMemo(() => (shown ? countsOf(all, where) : {}), [shown, all, where]);
     const save = useSaveChatFile();
     const open = useCallback((item: FileItem, version: number | null) => {
         if (item.source === 'picture' || item.family === 'image') { viewer.openPicture(item, version); return; }
@@ -99,7 +86,7 @@ export function useChatOverview(where: Where, f: OverviewFilters, libraryRows: r
         asked.catch((e: unknown) => { toast.error(libraryFileErrorText(t, e)); });
     }, [t]);
     return {
-        shown, chats, items, counts, copies, folded,
+        shown, chats, items, copies, folded,
         acts: { onOpenFile: open, onAskBee: ask, onOpenName: openName, onSave: save, copies },
     };
 }
