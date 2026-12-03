@@ -401,17 +401,12 @@ async function listDocumentsPage(context, options = {}) {
     const search = librarySearch(query, options.onlyFillable === true, bind);
     // Files only for a reader that asks for them (`includeFiles`); a sealed file's name is matched by opening it.
     const sealed = options.includeFiles === true && search.phrase ? await libraryFiles.sealedTitleMatches(a.userId, String(query).slice(0, 200), { archived }) : { ids: [], cut: false };
-    const sealedIds = sealed.ids;
-    if (sealedIds.length) search.clauses[0] = `(${search.clauses[0]} OR d.id = ANY(${bind(sealedIds)}::text[]))`;
+    if (sealed.ids.length) search.clauses[0] = `(${search.clauses[0]} OR d.id = ANY(${bind(sealed.ids)}::text[]))`;
     where.push(...search.clauses, options.includeFiles === true ? 'd.hidden_from_list = false' : `d.hidden_from_list = false AND d.doc_type <> '${FILE_DOC_TYPE}'`);
     if (options.family) where.push(require('./document/libraryFileList.mts').familyClause(options.family, bind));
     shared.query = search.phrase;
-    // Whose and where: the reader's own, shared with the reader by somebody else, or filed in a project.
-    const place = options.mine ? 'mine' : options.place;
-    shared.place = place;
-    if (place === 'mine') where.push('d.user_id = $2');
-    else if (place === 'shared') where.push('d.user_id <> $2');
-    else if (place === 'projects') where.push('d.project_id IS NOT NULL');
+    shared.place = options.mine ? 'mine' : options.place;
+    where.push(...require('./document/libraryPlace.mts').placeClauses('d', shared.place)); // whose and where
     if (kind) where.push(`d.kind = ${bind(kind)}`);
     else if (options.onlyFillable) where.push("d.kind != 'section'");
     if (options.onlyFillable) where.push(`d.doc_type <> ${bind(SHEET_DOC_TYPE)}`); // nothing in a sheet is filled in
@@ -446,16 +441,14 @@ async function listDocumentsPage(context, options = {}) {
     // An offset past the end answers no rows and so no window count; ask once.
     let total = rows[0] ? Number(rows[0].total_count) || 0 : 0;
     if (!rows.length && Number(params[params.length - 1]) > 0) {
-        // $1 (the page size) is not needed for a count; typed and passed as
-        // null so the filters keep their parameter numbers.
+        // $1 (the page size) is not needed for a count; typed and passed as null so the filters keep their numbers.
         const count = await getOne(`SELECT COUNT(*)::int AS n FROM (${from}) u WHERE $1::int IS NULL`, [null, ...params.slice(1, -1)]);
         total = Number(count?.n) || 0;
     }
     // `managed`: a template a Solution stage manages, whose archive the server refuses (document/libraryManaged.mts).
     /** @type {Array<NonNullable<ReturnType<typeof mapListRow>>>} */
     const listed = await libraryFiles.decorateList(rows.map(mapListRow));
-    // `searchCut`: the search could not open every sealed file name (DOCUMENTS_FILE_SEARCH_WINDOW).
-    return { documents: await require('./document/libraryManaged.mts').withManagedFlag(getAll, listed), total, searchCut: sealed.cut };
+    return { documents: await require('./document/libraryManaged.mts').withManagedFlag(getAll, listed), total, searchCut: sealed.cut }; // searchCut: not every sealed name was opened
 }
 async function listDocuments(context, options = {}) {
     return (await listDocumentsPage(context, options)).documents;

@@ -70,9 +70,7 @@ function notebookBranchSql(bound) {
     if (bound.query) where.push(`(n.name ILIKE ${bound.query} OR n.description ILIKE ${bound.query})`);
     if (bound.folderSet) where.push(bound.folder ? `n.folder_id = ${bound.folder}` : 'n.folder_id IS NULL');
     if (bound.category) where.push(`COALESCE(n.categories, '[]'::jsonb) @> ${bound.category}::jsonb`);
-    if (bound.place === 'mine') where.push('n.user_id = $2');
-    else if (bound.place === 'shared') where.push('n.user_id <> $2');
-    else if (bound.place === 'projects') where.push('n.project_id IS NOT NULL');
+    where.push(...require('./document/libraryPlace.mts').placeClauses('n', bound.place));
     return `SELECT n.id, n.user_id, n.name, '${NOTEBOOK_DOC_TYPE}'::text AS doc_type, COALESCE(n.description, '') AS description,
             'document'::text AS kind, ${visibility}::text AS visibility, n.folder_id, COALESCE(n.categories, '[]'::jsonb) AS categories,
             NULL::text AS version_id, 0 AS html_size, n.project_id, n.last_edited_by AS updated_by, n.archived,
