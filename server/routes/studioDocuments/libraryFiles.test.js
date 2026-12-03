@@ -203,7 +203,7 @@ test('saving the same file of a conversation again keeps one library file; newer
     assert.equal(await kit.files.findByOrigin('ben', originRef), null, 'only the person who saved it');
 });
 
-test('Ask Bee puts the file\'s card into a new chat, for a reader too, and refuses a picture', async () => {
+test('Ask Bee puts the file\'s card into a new chat, for a reader too, a picture as well', async () => {
     const made = await upload(DOCX, DOCX_MIME, 'Plan');
     const id = made.body.document.id;
     const asked = await call('POST', `/${id}/file/chat`, { body: {} });
@@ -214,7 +214,11 @@ test('Ask Bee puts the file\'s card into a new chat, for a reader too, and refus
     assert.match(officeOf.storageKey, new RegExp(`^users/ann/library/${id}/v1-`));
     assert.match(appended.at(-1).row.content, /next version in Documents/);
     const png = await upload(Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), 'image/png', 'logo.png');
-    assert.equal((await call('POST', `/${png.body.document.id}/file/chat`, { body: {} })).body.code, 'file_not_for_chat');
+    const picture = await call('POST', `/${png.body.document.id}/file/chat`, { body: {} });
+    assert.equal(picture.status, 200, 'a picture goes into the chat as a file of it');
+    assert.deepEqual([picture.body.card.kind, picture.body.card.officeOf.name, picture.body.card.mimeType], ['image', 'logo.png', 'image/png']);
+    assert.match(picture.body.card.officeOf.storageKey, /^users\/ann\/library\//, 'the library\'s own sealed version, not a copy');
+    assert.match(appended.at(-1).row.content, /view_image/);
 });
 
 test('a file with macros is refused with its own sentence, whatever type it declares', async () => {

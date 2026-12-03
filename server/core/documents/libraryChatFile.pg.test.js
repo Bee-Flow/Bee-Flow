@@ -4,7 +4,8 @@
  * A library file put into a chat ("Ask Bee", usecases/files/libraryFileChat.mts) is a file of that chat like an
  * upload: a chat whose only file is the library card lists it as readable, read_file returns its text, office_inspect
  * opens it, and nothing tells the model the file was not kept. A newer version made elsewhere (Documents, another
- * chat) is the one the chat's tools open. Against the real document store on PGlite, sealed under the owner's key
+ * chat) is the one the chat's tools open. A picture from Documents is looked at with view_image: its bytes are opened
+ * for this turn only, never signed into a link and never copied into the chat. Against the real document store on PGlite, sealed under the owner's key
  * (testUtils/libraryFile.testkit.js), and the real office tools (testUtils/officeToolKit.js).
  *
  * Run: cd server && node --test core/documents/libraryChatFile.pg.test.js
@@ -19,13 +20,15 @@ const { askAboutLibraryFile } = require('../../usecases/files/libraryFileChat.mt
 const { executeReadFile } = require('./chatFileRead.mts');
 const { offerChatFiles } = require('../../routes/ai/directChat/turnPhases');
 const { currentLibraryVersions } = require('./libraryChatFiles.mts');
+const { BUILTIN_TOOL_FAMILIES } = require('../tools/builtinToolFamilies');
+const { logoPng } = require('../../testUtils/pictureFixtures');
 
 const kit = useLibraryFileKit();
 const office = officeKit({ userId: 'ann' });
 
 /** "Ask Bee" on a new library file of ann's: the row the server puts into a new chat, as its only message. */
-async function askedChat(lines) {
-    const doc = await kit.addFile({ title: 'Kwartaal.docx', versions: [kit.version(await minimalDocx(lines))] });
+async function askedChat(lines, file = null) {
+    const doc = await kit.addFile(file ?? { title: 'Kwartaal.docx', versions: [kit.version(await minimalDocx(lines))] });
     const rows = [];
     await askAboutLibraryFile({ documentId: doc.id, userId: 'ann' }, {
         files: kit.files, readMessages: async () => [], appendRow: async (_id, _user, row) => { rows.push(row); },
@@ -36,10 +39,10 @@ async function askedChat(lines) {
 }
 
 /** One direct-chat turn over that history: its files, its tools and its prompt (routes/ai/directChat/turnPhases.js). */
-async function turnOver(history) {
+async function turnOver(history, vision = false) {
     const turn = {
         resolvedHistory: history, chatFiles: [], filesOnDemand: true, directChatTools: [],
-        volatileMessage: { role: 'system', content: 'Now: 10:00' }, adapter: { supportsVision: () => false }, modelId: 'm',
+        volatileMessage: { role: 'system', content: 'Now: 10:00' }, adapter: { supportsVision: () => vision }, modelId: 'm',
         libraryCurrent: await currentLibraryVersions(history, 'ann'),
     };
     offerChatFiles(turn, 'ann');
@@ -87,4 +90,23 @@ test('somebody who may not read the library file gets no newer version and no te
     const read = await executeReadFile({ name: 'Kwartaal.docx' }, (await turnOver(history)).chatFiles, { userId: 'eve' });
     assert.ok(read.error, 'nothing for another reader');
     assert.doesNotMatch(JSON.stringify(read), /Alleen voor ann/);
+});
+
+test('a picture from Documents is looked at with view_image: opened for this turn, never a link, never a copy', async () => {
+    kit.setTier('managed');
+    const picture = await logoPng(64, 48);
+    const objectsBefore = kit.storage.objects.size;
+    const { history } = await askedChat(null, { title: 'Logo.png', versions: [kit.version(picture, 'png')] });
+    assert.equal(kit.storage.objects.size, objectsBefore + 1, 'only the library file\'s own (sealed) bytes are stored');
+    const turn = await turnOver(history, true);
+    assert.match(turn.volatileMessage.content, /- Logo\.png \(image\): readable with view_image\./);
+    assert.ok(turn.directChatTools.some((t) => t.function.name === 'view_image'));
+    const family = BUILTIN_TOOL_FAMILIES.find((f) => f.name === 'chat_files');
+    const shown = [];
+    const out = await family.execute('view_image', { name: 'Logo.png' }, { userId: 'ann', chatFiles: turn.chatFiles, onViewImage: (part, name) => shown.push([part, name]) });
+    assert.equal(out.error, undefined, out.error);
+    assert.equal(shown.length, 1);
+    assert.match(shown[0][0].image_url.url, /^data:image\//, 'the picture itself, for this turn; no signed link to a sealed file');
+    const other = await family.execute('view_image', { name: 'Logo.png' }, { userId: 'eve', chatFiles: turn.chatFiles, onViewImage: () => assert.fail('nothing for another reader') });
+    assert.ok(other.error);
 });

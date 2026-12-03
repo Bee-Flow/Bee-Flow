@@ -5,7 +5,9 @@
  *                         regular chat, in the file's project when it is filed in one, or the caller's own chat), so
  *                         office_inspect / office_edit / view_file_pages / undo_file_change find it as a file of that
  *                         conversation (core/documents/libraryFileSource.mts). A change is the library file's next
- *                         version for somebody who may edit it, a copy in the chat for a reader.
+ *                         version for somebody who may edit it, a copy in the chat for a reader. A picture is looked
+ *                         at with view_image: its sealed version is opened for that turn only, never signed into a
+ *                         link or copied into the chat.
  *   saveChatFileToLibrary "Save to Documents" (or to a project) for a file of a conversation: every version of its
  *                         line is copied into a new library file, version for version, with its origin pointing back
  *                         to the conversation. The chat keeps its own versions. Saving the same file line of the same
@@ -53,8 +55,12 @@ export interface LibraryChatDeps extends Pick<RestoreDeps, 'readMessages' | 'app
     limits: { maxFileBytes: number; maxVersions: number };
 }
 
-const OFFICE_OR_PDF = new Set(['docx', 'docm', 'xlsx', 'xlsm', 'pptx', 'pptm', 'pdf']);
-const CARD_KIND: Readonly<Record<string, string>> = Object.freeze({ docx: 'word', docm: 'word', xlsx: 'spreadsheet', xlsm: 'spreadsheet', pptx: 'presentation', pptm: 'presentation', pdf: 'pdf' });
+const PICTURES = new Set(['png', 'jpeg', 'webp', 'gif']);
+const FOR_CHAT = new Set(['docx', 'docm', 'xlsx', 'xlsm', 'pptx', 'pptm', 'pdf', ...PICTURES]);
+const CARD_KIND: Readonly<Record<string, string>> = Object.freeze({
+    docx: 'word', docm: 'word', xlsx: 'spreadsheet', xlsm: 'spreadsheet', pptx: 'presentation', pptm: 'presentation', pdf: 'pdf',
+    png: 'image', jpeg: 'image', webp: 'image', gif: 'image',
+});
 
 /** The name the chat knows the file by: its title, with its format's extension. */
 export function chatNameOf(title: string, format: string): string {
@@ -90,7 +96,7 @@ export async function askAboutLibraryFile(
     const view = await deps.files.getFile(input.documentId, input.userId);
     if (!view) throw new HttpError(404, 'document_not_found', 'Document not found');
     const format = view.versions[view.versions.length - 1]?.format ?? '';
-    if (!OFFICE_OR_PDF.has(format)) throw new HttpError(415, 'file_not_for_chat', 'Only Word, Excel, PowerPoint and PDF files can be opened in a chat.');
+    if (!FOR_CHAT.has(format)) throw new HttpError(415, 'file_not_for_chat', 'Only Word, Excel, PowerPoint and PDF files and pictures can be opened in a chat.');
     let conversationId = input.conversationId || null;
     let messages: StoredRow[] = [];
     if (conversationId) {
@@ -102,9 +108,9 @@ export async function askAboutLibraryFile(
     }
     const card = libraryCard(view);
     const officeOf = card.officeOf as { name: string; version: number };
-    const how = view.canEdit
-        ? 'Change it with office_edit: each change becomes its next version in Documents, for everyone who can open it.'
-        : 'The person may only read it in Documents: a change is kept as a copy in this chat.';
+    const how = PICTURES.has(format) ? 'It is a picture: look at it with view_image.'
+        : view.canEdit ? 'Change it with office_edit: each change becomes its next version in Documents, for everyone who can open it.'
+            : 'The person may only read it in Documents: a change is kept as a copy in this chat.';
     const message: StoredRow = {
         id: randomUUID(), role: 'assistant', files: [card], timestamp: new Date().toISOString(),
         // What the model reads back on a later turn; the chat shows its own words for it (fileOpen).
