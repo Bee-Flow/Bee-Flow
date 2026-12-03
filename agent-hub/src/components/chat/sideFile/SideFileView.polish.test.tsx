@@ -76,7 +76,7 @@ describe('SideFileView: Word and PDF pages', () => {
         const p = words();
         render(<SideFileView {...p} />);
         await waitFor(() => expect(document.querySelectorAll('[data-pdf-text-layer] span').length).toBeGreaterThan(0));
-        expect(screen.getByRole('group', { name: 'Page 1. Select text to ask for a change.' })).toBeInTheDocument();
+        expect(screen.getByRole('group', { name: 'Page 1. Select text to ask about it or have it changed.' })).toBeInTheDocument();
         const line = document.querySelector('[data-pdf-viewer-page="2"] [data-pdf-text-layer] span') as HTMLElement;
         await user.pointer({ keys: '[MouseLeft]', target: line });
         expect(p.onSelect).toHaveBeenLastCalledWith([expect.objectContaining({ slide: 2, role: 'quote', quote: 'Payment within 30 days' })]);
@@ -117,7 +117,7 @@ describe('SideFileView: slides, keyboard and polish', () => {
         const p = props();
         const { rerender } = render(<SideFileView {...p} />);
         await waitFor(() => expect(overlay(1)).toBeTruthy());
-        const slide = screen.getByRole('group', { name: 'Slide 1. Arrow keys pick an object, Enter asks for a change.' });
+        const slide = screen.getByRole('group', { name: 'Slide 1. Arrow keys pick an object, Enter asks about it.' });
         expect(slide).toHaveAttribute('tabindex', '0');
         slide.focus();
         await user.keyboard('{ArrowRight}');

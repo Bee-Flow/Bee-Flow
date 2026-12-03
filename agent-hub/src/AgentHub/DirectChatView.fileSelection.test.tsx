@@ -9,7 +9,7 @@ import type { SelectedItem } from '../components/chat/sideFile/fileSelection';
 /**
  * What is selected in the file beside the chat sits above the composer as chips ("Slide 3 · Title"; more than three
  * collapse), the placeholder asks what should change, a chip's × takes it out, sending clears the selection, and
- * "Ask for a change" puts the cursor in the composer. The webpage selection chip stays as it was.
+ * "Ask about this" puts the cursor in the composer. The webpage selection chip stays as it was.
  */
 stubEmptyFetch();
 
@@ -65,7 +65,7 @@ describe('DirectChatView: a selection in the file beside the chat', () => {
         expect(state.clearSelection).toHaveBeenCalled();
     });
 
-    it('"Ask for a change" moves the cursor to the composer with what was typed', async () => {
+    it('"Ask about this" moves the cursor to the composer with what was typed', async () => {
         const setChatInput = vi.fn();
         renderView({ sideFile: sideFile([item('s3/2', 3)]), chatInput: 'Make ', setChatInput });
         focusComposer('i');

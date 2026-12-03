@@ -3,7 +3,7 @@
 // rows on screen, with the sheet tabs at the bottom. Selecting (gridSelection.ts): click a cell,
 // drag a range, click a column or row header, the corner for the whole sheet; Shift extends, Ctrl / Cmd adds. The
 // grid is a Tab stop (Tab leaves it): on focus the active cell shows at once (where it was, else the first used cell)
-// and its address is announced; the keys move as in a spreadsheet (gridKeys.ts), Enter asks for a change; Escape is
+// and its address is announced; the keys move as in a spreadsheet (gridKeys.ts), Enter asks about the selection; Escape is
 // the panel's. "Ask" sits beside the last selected block where it covers no data, else in the column-letter row
 // (askPlace.ts); the ranges a change touched are outlined, the grid scrolls to the first of them, and a sheet changed
 // as a whole (or a change on another sheet) outlines its tab.
@@ -187,11 +187,11 @@ export default function SheetGrid(p: SheetGridProps) {
     const frozen = Array.from({ length: g.frozenRows }, (_, i) => i + 1);
     const body = Array.from({ length: last - first + 1 }, (_, i) => first + i);
     const place = p.floatingAsk !== false && p.selected.length > 0 ? askAtBlock(g, ranges, textAt) : null;
-    const ask: ReactNode = place ? <AskButton place={place} onAsk={p.onAsk} label={t('chat_file_viewer.ask_change', 'Ask for a change')} /> : null;
+    const ask: ReactNode = place ? <AskButton place={place} onAsk={p.onAsk} label={t('chat_file_panel.ask_about', 'Ask about this')} /> : null;
     return (
         <div className="flex min-h-0 flex-1 flex-col" data-testid="sheet-grid">
             <div ref={scroller} role="grid" tabIndex={0} aria-multiselectable="true"
-                aria-label={t('chat_file_viewer.grid_label', 'Sheet {sheet}. Arrow keys move, Shift extends, Enter asks for a change.', { sheet: meta.sheet })}
+                aria-label={t('chat_file_viewer.grid_label', 'Sheet {sheet}. Arrow keys move, Shift extends, Enter asks about it.', { sheet: meta.sheet })}
                 className="relative min-h-0 flex-1 select-none overflow-auto bg-[#ffffff] text-[12px] text-[#111827] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1d4ed8] custom-scrollbar"
                 onScroll={(e) => setScroll({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })} onFocus={onFocus}
                 onPointerDown={(e) => pointer.down(e, scroller.current)} onPointerMove={pointer.move} onKeyDown={onKeyDown}>
