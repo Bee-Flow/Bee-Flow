@@ -173,6 +173,8 @@ function createTurnState({
         _turnAttachmentSummaries: /** @type {AttachmentIntake['_turnAttachmentSummaries']} */ (UNSET),
         // What the stored user message keeps of a selection in the file panel (./turnPhases.js noteFileSelection).
         fileSelectionRow: /** @type {import('../../../usecases/ai/directChat/fileSelection.mts').StoredFileSelection | null} */ (null),
+        /** The selection block, put in front of the person's message after the input gates (./toolLoopSetup.js). */
+        fileSelectionBlock: /** @type {string | null} */ (null),
 
         // ── runInputGates ─────────────────────────────────────────────
         userOrgId: /** @type {InputGates['userOrgId']} */ (UNSET),
