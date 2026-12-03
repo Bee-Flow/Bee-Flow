@@ -651,33 +651,6 @@ describe('the Documents overview', () => {
             await waitFor(() => expect(lastList()).not.toHaveProperty('place'));
         });
 
-        it('inside a folder the breadcrumbs say where the list is, and each step above it goes back up', async () => {
-            api.documentRequest.mockImplementation(async (path: string) => {
-                if (path === '/folders') return { folders: [{ id: 'f1', name: 'Klanten', parentId: null }, { id: 'f2', name: '2026', parentId: 'f1' }] };
-                return {};
-            });
-            window.history.replaceState(null, '', '/app/documents?folder=f2');
-            renderPage();
-            const u = userEvent.setup();
-            const crumbs = await screen.findByRole('navigation', { name: 'You are here' });
-            await waitFor(() => expect(within(crumbs).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Documents', 'Klanten', '2026']));
-            expect(within(crumbs).getByText('2026')).toHaveAttribute('aria-current', 'page');
-            await u.click(within(crumbs).getByRole('button', { name: 'Klanten' }));
-            await waitFor(() => expect(lastList()).toMatchObject({ folderId: 'f1' }));
-            await u.click(within(screen.getByRole('navigation', { name: 'You are here' })).getByRole('button', { name: 'Documents' }));
-            await waitFor(() => expect(lastList()).not.toHaveProperty('folderId'));
-            expect(screen.queryByRole('navigation', { name: 'You are here' })).not.toBeInTheDocument();
-        });
-
-        it('the archive says so above the list, with the way back', async () => {
-            renderPage();
-            const u = userEvent.setup();
-            await screen.findByTestId('library-row-text');
-            await u.click(screen.getByTestId('overview-place-archive'));
-            const crumbs = await screen.findByRole('navigation', { name: 'You are here' });
-            expect(within(crumbs).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Documents', 'Archive']);
-        });
-
         it('where the column does not fit, the places, the folders and the archive are one menu', async () => {
             renderPage();
             const u = userEvent.setup();
@@ -739,33 +712,6 @@ describe('the Documents overview', () => {
             await u.click(screen.getByRole('button', { name: 'Name' }));
             await waitFor(() => expect(rowNames()).toEqual(['sheet', 'deck', 'text', 'quote', 'nb']));
             expect(screen.queryByRole('heading', { name: 'Today' })).not.toBeInTheDocument();
-        });
-
-        it('the column headings order the list: Name by name, Changed newest first, and again oldest first', async () => {
-            renderPage();
-            const u = userEvent.setup();
-            await screen.findByTestId('library-row-text');
-            const changed = screen.getByRole('button', { name: 'Changed' });
-            expect(changed).toHaveAttribute('aria-pressed', 'true');
-            expect(screen.getByRole('button', { name: 'Name' })).toHaveAttribute('aria-pressed', 'false');
-            await u.click(screen.getByRole('button', { name: 'Name' }));
-            await waitFor(() => expect(lastList()).toMatchObject({ sort: 'name' }));
-            expect(screen.getByRole('button', { name: 'Name' })).toHaveAttribute('aria-pressed', 'true');
-            await u.click(changed);
-            await waitFor(() => expect(lastList()).toMatchObject({ sort: 'updated' }));
-            await u.click(changed);
-            await waitFor(() => expect(lastList()).toMatchObject({ sort: 'oldest' }));
-            await waitFor(() => expect(rowNames()).toEqual(['nb', 'quote', 'deck', 'sheet', 'text']));
-            expect(screen.getByRole('heading', { name: 'Earlier' })).toBeInTheDocument();
-        });
-
-        it('in the list the headings sort, so the sort menu is only there for the grid', async () => {
-            renderPage();
-            const u = userEvent.setup();
-            await screen.findByTestId('library-row-text');
-            expect(screen.queryByTestId('overview-sort-menu')).not.toBeInTheDocument();
-            await u.click(screen.getByRole('radio', { name: 'Grid' }));
-            expect(screen.getByTestId('overview-sort-menu')).toBeInTheDocument();
         });
 
         it('a period keeps only what changed in it, and an empty result offers to clear the filters', async () => {

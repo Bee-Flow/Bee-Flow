@@ -571,3 +571,79 @@ describe('real files in Documents', () => {
         expect(screen.queryByTestId('overview-search-heading')).not.toBeInTheDocument();
     });
 });
+
+/** The habits people bring from Explorer, Finder and Drive: column headings, breadcrumbs, right-click, double-click, drag onto a folder. */
+describe('finding the way as in any file app', () => {
+    it('the column headings order the list: Name by name, Changed newest first, and again oldest first; the sort menu is only for the grid', async () => {
+        renderPage();
+        const u = userEvent.setup();
+        await screen.findByTestId('library-row-a');
+        expect(screen.queryByTestId('overview-sort-menu')).not.toBeInTheDocument();
+        const changed = screen.getByRole('button', { name: 'Changed' });
+        expect(changed).toHaveAttribute('aria-pressed', 'true');
+        await u.click(screen.getByRole('button', { name: 'Name' }));
+        await waitFor(() => expect(lastFilter()).toMatchObject({ sort: 'name' }));
+        expect(screen.getByRole('button', { name: 'Name' })).toHaveAttribute('aria-pressed', 'true');
+        await u.click(changed);
+        await waitFor(() => expect(lastFilter()).toMatchObject({ sort: 'updated' }));
+        await u.click(changed);
+        await waitFor(() => expect(lastFilter()).toMatchObject({ sort: 'oldest' }));
+        await u.click(screen.getByRole('radio', { name: 'Grid' }));
+        expect(screen.getByTestId('overview-sort-menu')).toBeInTheDocument();
+    });
+
+    it('inside a folder the breadcrumbs say where the list is, and each step above it goes back up', async () => {
+        window.history.replaceState(null, '', '/app/documents?folder=f2');
+        renderPage();
+        const u = userEvent.setup();
+        const crumbs = await screen.findByRole('navigation', { name: 'You are here' });
+        await waitFor(() => expect(within(crumbs).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Documents', 'Customers', 'De Vries']));
+        expect(within(crumbs).getByText('De Vries')).toHaveAttribute('aria-current', 'page');
+        await u.click(within(crumbs).getByRole('button', { name: 'Customers' }));
+        await waitFor(() => expect(lastFilter()).toMatchObject({ folderId: 'f1' }));
+        await u.click(within(screen.getByRole('navigation', { name: 'You are here' })).getByRole('button', { name: 'Documents' }));
+        await waitFor(() => expect(lastFilter()).not.toHaveProperty('folderId'));
+        expect(screen.queryByRole('navigation', { name: 'You are here' })).not.toBeInTheDocument();
+    });
+
+    it('the archive says so above the list', async () => {
+        renderPage();
+        const u = userEvent.setup();
+        await screen.findByTestId('library-row-a');
+        await u.click(placeOf('archive'));
+        const crumbs = await screen.findByRole('navigation', { name: 'You are here' });
+        expect(within(crumbs).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Documents', 'Archive']);
+    });
+
+    it('a row dragged onto a folder in the places column moves there, and a toast says where it went', async () => {
+        api.list.mockReturnValue({ documents: [row('a'), row('b', { userId: 'anna' })], total: 2, people: {} });
+        renderPage();
+        const rowEl = await screen.findByTestId('library-row-a');
+        const folder = await within(screen.getByTestId('overview-places')).findByRole('button', { name: 'Customers' });
+        const carried = new Map<string, string>();
+        const dataTransfer = {
+            setData: (type: string, value: string) => { carried.set(type, value); },
+            getData: (type: string) => carried.get(type) ?? '',
+            get types() { return [...carried.keys()]; },
+            effectAllowed: '', dropEffect: '',
+        };
+        fireEvent.dragStart(rowEl.querySelector('[draggable="true"]') as HTMLElement, { dataTransfer });
+        fireEvent.dragOver(folder, { dataTransfer });
+        fireEvent.drop(folder, { dataTransfer });
+        await waitFor(() => expect(api.update).toHaveBeenCalledWith('a', { folderId: 'f1' }));
+        expect(await screen.findByText('"Doc a" is now in Customers.')).toBeInTheDocument();
+        // A row somebody shared with the reader is not theirs to file: it is not dragged.
+        expect(screen.getByTestId('library-row-b').querySelector('[draggable="true"]')).toBeNull();
+    });
+
+    it('a right-click on a row opens its own menu; a double-click opens it once', async () => {
+        renderPage();
+        const u = userEvent.setup();
+        const rowEl = await screen.findByTestId('library-row-b');
+        await u.pointer({ keys: '[MouseRight]', target: within(rowEl).getByRole('button', { name: /^Doc b/ }) });
+        expect(await screen.findByRole('menuitem', { name: 'Open in editor' })).toBeInTheDocument();
+        await u.keyboard('{Escape}');
+        await u.dblClick(within(rowEl).getByRole('button', { name: /^Doc b/ }));
+        expect(await screen.findByTestId('document-preview-frame')).toHaveAttribute('title', 'Doc b');
+    });
+});

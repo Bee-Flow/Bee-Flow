@@ -42933,6 +42933,8 @@ const EN_DEFAULTS = {
     "documents_overview.new.button": "New",
     "documents_overview.new.empty": "Start empty",
     "documents_overview.new.existing": "Add an existing document",
+    "documents_overview.moved_to": "\"{name}\" is now in {folder}.",
+    "documents_overview.move_failed": "\"{name}\" could not be moved.",
     "documents_overview.new.notebook": "Notebook",
     "documents_overview.new.template": "From a template",
     "documents_overview.new.template_hint": "A quote, invoice, letter or one of your office’s templates.",

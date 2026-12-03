@@ -39,7 +39,10 @@ export interface DocumentsOverviewProps {
     me: string | null;
     rowActs: RowContext['acts'];
     rights: RowContext['rights'];
-    places: Omit<PlacesProps, 'where' | 'folders' | 'counts' | 'categories' | 'category' | 'onCategory'>;
+    places: Omit<PlacesProps, 'where' | 'folders' | 'counts' | 'categories' | 'category' | 'onCategory' | 'onDropDocument'> & {
+        /** Move a library row into a folder ('' for none): a row dragged onto a folder of the places column. */
+        moveTo?: (row: LibraryRow, folderId: string) => void;
+    };
     onOpen: (item: OverviewItem) => void;
     /** Open a document by its id (the text made from a file). */
     onOpenDocument: (id: string) => void;
@@ -211,14 +214,16 @@ function layoutOf(fileOpen: boolean, live: boolean): { bare: boolean; column: bo
     return { bare: fileOpen || live, column: live || !fileOpen };
 }
 
-/** The places column's props: choosing a place, a folder, a category or the archive leaves an open connected folder. */
-function placesPropsOf(props: DocumentsOverviewProps, locations: Locations, categories: string[]): PlacesProps {
+/** The places column's props: choosing a place, a folder, a category or the archive leaves an open connected folder; a row dropped on a folder moves there. */
+function placesPropsOf(props: DocumentsOverviewProps, locations: Locations, categories: string[], rows: readonly LibraryRow[]): PlacesProps {
     const { places, f } = props;
+    const { moveTo } = places;
+    const onDropDocument = moveTo ? (id: string, folderId: string) => { const row = rows.find((r) => r.id === id); if (row) moveTo(row, folderId); } : undefined;
     const leave = <A extends unknown[]>(go: (...args: A) => void) => (...args: A) => { locations.close(); go(...args); };
     return {
         ...places, where: props.where, folders: props.folders, categories, category: f.category,
         onPlace: leave(places.onPlace), onFolder: leave(places.onFolder), onArchive: leave(places.onArchive), onCategory: leave(f.setCategory),
-        locations: locations.slot, locationItems: locations.menuItems,
+        locations: locations.slot, locationItems: locations.menuItems, onDropDocument,
     };
 }
 
@@ -257,7 +262,7 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
     const textItems = useMemo(() => text.hits.map(textItem).filter((item) => (!f.family || item.family === f.family) && inPeriod(item, f.period)), [text.hits, f.family, f.period]);
     const sections = useSections(items, textItems, f, t);
     const locations = useLocations();
-    const placesProps = placesPropsOf(props, locations, library.categories);
+    const placesProps = placesPropsOf(props, locations, library.categories, library.rows);
     const list = <Body props={props} sections={sections} library={library} nothing={<Nothing props={props} searchCut={library.searchCut} />} chat={chat} files={files} viewer={viewer} textCopies={textCopies} wide={wide} />;
     const live = locations.view;
     const { bare, column } = layoutOf(!!viewer.viewed && wide, !!live);

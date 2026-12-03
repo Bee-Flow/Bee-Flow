@@ -52,6 +52,8 @@
     "documents_overview.new.button": "Nieuw",
     "documents_overview.new.empty": "Leeg beginnen",
     "documents_overview.new.existing": "Bestaand document toevoegen",
+    "documents_overview.moved_to": "\"{name}\" staat nu in {folder}.",
+    "documents_overview.move_failed": "\"{name}\" kon niet worden verplaatst.",
     "documents_overview.new.notebook": "Notitieboek",
     "documents_overview.new.template": "Vanuit een sjabloon",
     "documents_overview.new.template_hint": "Offerte, factuur, brief of een sjabloon van jullie kantoor.",

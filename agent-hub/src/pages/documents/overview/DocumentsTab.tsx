@@ -1,12 +1,14 @@
 // The Documents tab wired to the library: the overview's places in the address (the folder, the archive), each row's
 // menu with today's actions and safeguards (useDocumentDialogs), and "Upload a file": the file is kept in Documents
-// as it is, in the open folder, and shows in the list at once. Dropping files on the list does the same.
+// as it is, in the open folder, and shows in the list at once. Dropping files on the list does the same. A row dragged
+// onto a folder in the places column moves there, and a toast says where it went.
 import type { ChangeEvent, ReactNode, RefObject } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { cx, TEXT_SM } from '@/ui/cx';
 import type { LibraryRow } from '../documentQueries';
 import { notebookRef } from '../notebookRef';
 import ImportDropArea from '../library/ImportDropArea';
+import toast from '@/components/shared/Toast';
 import type useDocumentDialogs from '../library/useDocumentDialogs';
 import type useFolderDialogs from '../library/useFolderDialogs';
 import type { LibraryPageState } from '../library/useLibraryPage';
@@ -46,9 +48,26 @@ function rowActsOf(documents: DocumentsTabProps['documents'], onFile: DocumentsT
     };
 }
 
+/** Move one row into a folder ('' for none) and say where it went; a refusal says so too. */
+function useMoveTo(p: LibraryPageState) {
+    const { t } = useTranslation();
+    return (row: LibraryRow, folderId: string) => {
+        if ((row.folderId || '') === folderId) return;
+        const name = folderId ? (p.folders.data || []).find((x) => x.id === folderId)?.name ?? '' : t('documents.library.root', 'Not in a folder');
+        p.actions.bulk.mutate({ rows: [row], patch: { folderId: folderId || null } }, {
+            onSuccess: (result) => {
+                if (result.failed.length) toast.error(t('documents_overview.move_failed', '"{name}" could not be moved.', { name: row.name }));
+                else toast.success(t('documents_overview.moved_to', '"{name}" is now in {folder}.', { name: row.name, folder: name }));
+            },
+            onError: p.fail,
+        });
+    };
+}
+
 export default function DocumentsTab(props: DocumentsTabProps) {
     const { t } = useTranslation();
     const { p, f, place, documents, folderDialogs, uploadRef } = props;
+    const moveTo = useMoveTo(p);
     const where = { place, folderId: p.f.folderId, archived: p.f.archived };
     const files = useAddFiles({ folderId: p.f.folderId || undefined });
     const onOpen = (item: OverviewItem) => {
@@ -79,6 +98,7 @@ export default function DocumentsTab(props: DocumentsTabProps) {
                     onArchive: () => { props.onPlace('all'); p.f.setArchived(true); },
                     onNewFolder: folderDialogs.newHere,
                     folderActs: { remove: folderDialogs.remove, rename: folderDialogs.rename, newIn: folderDialogs.newIn },
+                    moveTo,
                 }}
                 onOpen={onOpen} onOpenDocument={props.onOpenId} onUpload={() => uploadRef.current?.click()} onTemplate={props.onTemplate}
                 selection={{ ids: p.selection, set: p.setSelection }} top={props.filing} />

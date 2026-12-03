@@ -46,6 +46,8 @@ export interface PlacesProps {
     locations?: ReactNode;
     /** The same places as items of the places menu (tablet and phone), before the archive. */
     locationItems?: MenuItem[];
+    /** A row dragged onto a folder (or onto "Not in a folder", ''): move it there. */
+    onDropDocument?: (documentId: string, folderId: string) => void;
 }
 
 /** The categories in use, under the folders: one narrows the list, again lets go. */
@@ -95,7 +97,7 @@ export default function PlacesNav(props: PlacesProps) {
                 <IconButton icon={FolderPlus} label={t('doc_redesign.library.new_folder', 'New folder')} onClick={props.onNewFolder} />
             </div>
             <FolderSidebar folders={folders} folderId={where.archived ? undefined : where.folderId} onFolder={props.onFolder} showAll={false}
-                onDelete={props.folderActs.remove} onRename={props.folderActs.rename} onNew={props.folderActs.newIn} />
+                onDelete={props.folderActs.remove} onRename={props.folderActs.rename} onNew={props.folderActs.newIn} onDropDocument={props.onDropDocument} />
             <Categories props={props} />
             {props.locations && <div className="mt-4 flex flex-col gap-0.5" data-testid="overview-locations">{props.locations}</div>}
             <div className="my-2 border-t border-[var(--ui-border)]" />

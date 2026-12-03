@@ -210,6 +210,7 @@ function LibraryRowView({ item, same, ctx }: { item: LibraryItem; same: Overview
     return (
         <FileVersionRow id={item.id} name={name} kind={kindOfFamily(item.family)} inked badgeUnderName calm fold={fold} query={ctx.query}
             versions={versions} onVersionsOpen={onVersionsOpen} testId={ctx.testIdOf?.(item) ?? `library-row-${item.id}`} {...selectOf(item, ctx)}
+            dragId={selectable(item, ctx) ? item.id : undefined}
             download={download} downloadOnHover
             onOpen={(line) => openLibraryItem(item, ctx, line ? line.version : null)}
             selected={ctx.selection?.ids.includes(item.id)} details={<TextCopy item={item} ctx={ctx} />}

@@ -6,13 +6,15 @@
 // the one line under it, and a Download slot on every row, so every row has the same height and the same columns. A
 // box to tick the row (`select`) sits in the glyph's place, shown on hover and focus (beside it on a touch screen).
 // On the name: ArrowRight unfolds the versions, ArrowLeft folds them, Shift+F10 or the context-menu key opens the
-// row's menu.
+// row's menu; a right-click does too. A double-click opens the row once. A row given `dragId` can be dragged onto a
+// folder.
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ChevronDown, Download } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { FileKindMark, MiddleName, NameMatch, type FileKind } from './fileParts';
 import { rowTarget } from './rowKeys';
+import { dragDocument, isRepeatClick, openRowMenu } from './rowGestures';
 import VersionTimeline, { type TimelineVersion } from './VersionTimeline';
 import { VERSION_BADGE } from './VersionPopover';
 
@@ -63,6 +65,8 @@ export interface FileVersionRowProps {
     select?: ReactNode;
     /** Something is ticked: the boxes show on every row that has one. */
     selecting?: boolean;
+    /** The document id a drag of this row carries (onto a folder); absent: the row is not dragged. */
+    dragId?: string;
 }
 
 /** The room Download takes at the end of a row: rows without one keep it, so the columns line up. */
@@ -115,7 +119,7 @@ function NameBlock({ p, many, badge, foldBadge, setExpanded }: { p: FileVersionR
     const underName = p.badgeUnderName && (badge || foldBadge);
     return (
         <div className="min-w-0 flex-1">
-            <button type="button" {...rowTarget} onClick={() => p.onOpen(null)} onKeyDown={(e) => nameKeys(e, many, setExpanded)} title={p.name}
+            <button type="button" {...rowTarget} onClick={(e) => { if (!isRepeatClick(e)) p.onOpen(null); }} onKeyDown={(e) => nameKeys(e, many, setExpanded)} title={p.name}
                 className={cx(STRETCH, !p.calm && 'break-words line-clamp-2')}>
                 {p.calm ? <OneLineName name={p.name} query={p.query ?? ''} /> : <NameMatch name={p.name} query={p.query ?? ''} />}
             </button>
@@ -184,7 +188,8 @@ export default function FileVersionRow(props: FileVersionRowProps) {
     );
     return (
         <li data-testid={props.testId ?? 'file-row'} data-focused={props.selected || undefined} data-row-id={id}>
-            <div className={cx('group relative flex items-center gap-2.5 rounded-[var(--ui-radius-md)] px-2 py-1.5',
+            <div onContextMenu={openRowMenu} {...(props.dragId ? dragDocument(props.dragId) : {})}
+                className={cx('group relative flex items-center gap-2.5 rounded-[var(--ui-radius-md)] px-2 py-1.5',
                 props.calm ? 'min-h-14' : 'min-h-11 pointer-coarse:min-h-[var(--ui-height-control-touch)]', props.selected ? 'bg-[var(--ui-bg-selected)]' : 'hover:bg-[var(--ui-bg-subtle)]')}>
                 {props.leading}
                 <Mark p={props} />

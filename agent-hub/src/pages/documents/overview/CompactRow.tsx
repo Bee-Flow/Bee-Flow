@@ -6,6 +6,7 @@ import { useState, type ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { FileKindMark, MiddleName } from '@/components/files/fileParts';
 import { rowTarget } from '@/components/files/rowKeys';
+import { isRepeatClick, openRowMenu } from '@/components/files/rowGestures';
 import { fileWhen } from '@/components/chat/sources/fileRowParts';
 import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import type { MenuItem } from '@/ui/Menu';
@@ -40,11 +41,11 @@ function Line({ item, same, ctx, testId, words, open, menu }: LineProps) {
     const current = ctx.currentId === item.id;
     return (
         <li data-testid={testId} aria-current={current ? 'true' : undefined} data-row-id={item.id}>
-            <div className={cx('group relative flex h-14 items-center gap-2.5 rounded-[var(--ui-radius-md)] px-2',
+            <div onContextMenu={openRowMenu} className={cx('group relative flex h-14 items-center gap-2.5 rounded-[var(--ui-radius-md)] px-2',
                 current ? 'bg-[var(--ui-bg-selected)]' : 'hover:bg-[var(--ui-bg-subtle)]')}>
                 <FileKindMark kind={kindOfFamily(item.family)} inked />
                 <div className="min-w-0 flex-1">
-                    <button type="button" {...rowTarget} title={item.name} onClick={open} className={STRETCH}><MiddleName name={item.name} /></button>
+                    <button type="button" {...rowTarget} title={item.name} onClick={(e) => { if (!isRepeatClick(e)) open(); }} className={STRETCH}><MiddleName name={item.name} /></button>
                     <div className={cx('flex min-w-0 items-center gap-2 text-[var(--ui-text-muted)]', TEXT_XS)}>
                         <span className="min-w-0 truncate">{words.filter(Boolean).join(' · ')}</span>
                         {same.length > 0 && (
