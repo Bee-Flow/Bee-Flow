@@ -216,7 +216,7 @@ const InputArea = ({
     const {
         processFiles, handleFileSelect,
         handleDragEnter, handleDragLeave, handleDragOver, handleDrop,
-    } = useFileIntake({ attachments, setAttachments, setIsDragOver, fileInputRef, dropZoneRef, refuse: incognito || !!teamChat });
+    } = useFileIntake({ attachments, setAttachments, setIsDragOver, fileInputRef, dropZoneRef, refuse: incognito || !!teamChat, handoff: directMode ? { setInput } : null });
 
     // ---- Paste (Ctrl+V) ----
     // The textarea's own paste AND the document-level one, with every browser

@@ -120,7 +120,7 @@ export const INVENTORY: Row[] = [
     { page: 'appRun', flags: 'appRunId', url: `/app/apps/${APP_ID}`, shows: { text: 'This app is not available to you' }, nav: `apps/${APP_ID}` },
     { page: 'forms', url: '/app/forms', shows: { heading: 'Forms' }, nav: 'forms' },
     { page: 'formView', flags: 'formViewToken', url: '/app/forms/tok1', shows: { heading: 'This form is not available' }, nav: 'forms/tok1' },
-    { page: 'templates', url: '/app/templates', shows: { heading: 'Word Templates' }, nav: 'templates' },
+    { page: 'templates', flags: '→ documents?tab=templates (replace)', url: '/app/templates', lands: '/app/documents?tab=templates', shows: { testId: 'templates-by-output' }, nav: 'templates' },
     { page: 'search', url: '/app/search', shows: { testId: 'search-page' }, nav: 'search' },
     { page: 'uiGallery', url: '/app/ui-gallery', shows: { heading: 'Component gallery' }, nav: 'uiGallery' },
     { page: 'settings', flags: '→ settings/learning (replace)', url: '/app/learn', lands: '/app/settings/learning', shows: { current: 'nav-more' } },

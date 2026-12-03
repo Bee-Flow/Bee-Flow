@@ -52,7 +52,6 @@ const CaptureProvider = lazy(() => import('./pages/meeting-notes/capture/Capture
     .then(m => ({ default: m.CaptureProvider })));
 const CaptureModal = lazy(() => import('./pages/meeting-notes/capture/CaptureModal'));
 const MeetingCommandPalette = lazy(() => import('./components/global/MeetingCommandPalette'));
-const TemplatesPage = lazy(() => import('./pages/TemplatesPage'));
 const UiGalleryPage = lazy(() => import('./pages/uiGallery/UiGalleryPage'));
 const AppRunPage = lazy(() => import('./pages/apps/AppRunPage'));
 const AgentDesigner = lazy(() => import('./components/agents/AgentDesigner/index'));
@@ -485,10 +484,6 @@ function App() {
                     }}
                 />
             );
-        }
-        if (page === 'templates') {
-            if (user?.featureFlags?.templates === false) return navigateToPage('agents');
-            return routed('templates', <TemplatesPage user={user} onBack={() => navigateToPage('agents')} />);
         }
         if (page === 'uiGallery') return routed('uiGallery', <UiGalleryPage user={user} />);
 

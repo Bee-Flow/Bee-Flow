@@ -4,7 +4,8 @@
  * The person picks one of their templates (Documents → Templates, kind
  * 'template': a designed document or a presentation with a contract of typed
  * fields, core/documents/documentContract.js), or a built-in one
- * (templateFillStarters.mts). template_fill_start makes the
+ * (templateFillStarters.mts), or one of their Word templates (templateFillWord.mts: no
+ * document and no form; finish fills the .docx in). template_fill_start makes the
  * person's own private copy exactly as "Use template" does (POST
  * /api/studio-documents/:id/duplicate, routes/studioDocuments.js: same copied
  * slots, same settings through documentCopy.copySettings, so "Update available"
@@ -62,6 +63,8 @@ import { findMaskedToken } from '../core/privacy/maskedTokens.mts';
 import { findActiveFill, finishedSettings, isFinished, isLinkedTo, newFillLink, type FillScope } from './templateFillActive.mts';
 import { makeTeamHandlers, teamState, type DocumentFiling, type TeamCtx } from './templateFillTeamTools.mts';
 import { isStarterId, matchingStarters, realStarters, type StarterSource } from './templateFillStarters.mts';
+import type { BuilderCtx } from './builtFileGuard.mts';
+import { finishWordFill, isWordId, listWordTemplates, realWordSource, startWordFill, type WordSource } from './templateFillWord.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -75,6 +78,8 @@ type Scope = FillScope & { createdInChat?: (id: string) => boolean };
 /** `project`: a project's team chat, whose fills are documents of that project, shared by its members. */
 type Ctx = TeamCtx & { documentScope?: Scope | null, conversationId?: string | null };
 type Args = { query?: unknown, templateId?: unknown, name?: unknown, documentId?: unknown, values?: unknown, fresh?: unknown, projectId?: unknown };
+/** The chat's files ride along (executeDocumentTool), so a filled Word file becomes one of them. */
+type FileCtx = Ctx & BuilderCtx;
 type Doc = TemplateDoc & { projectId?: string | null };
 type Handler = (args: Args, ctx: Ctx, userId: string) => Promise<Record<string, unknown>>;
 
@@ -123,7 +128,10 @@ async function fillableDocument(store: TemplateFillStore, args: Args, ctx: Ctx, 
     return found;
 }
 
-type Deps = { db: () => TemplateFillStore, contract: () => ContractModule, ask?: AskDeps, starters: StarterSource };
+type Deps = { db: () => TemplateFillStore, contract: () => ContractModule, ask?: AskDeps, starters: StarterSource, word: WordSource };
+
+/** A person's own chat: a project's team chat fills the project's documents, and a Word file would be one person's. */
+const ownChat = (ctx: Ctx): boolean => !ctx.project;
 
 /** A template as the list names it: id, name, type and how many fields it has; null when it has no usable fields. */
 function listed(doc: TemplateDoc, c: ContractModule, builtIn: boolean): Record<string, unknown> | null {
@@ -137,8 +145,8 @@ function listed(doc: TemplateDoc, c: ContractModule, builtIn: boolean): Record<s
 }
 
 /** document_templates_list: the templates this user may fill in (their own and shared ones, then the built-in ones), with how many fields each has. */
-function listTemplates({ db, contract, starters }: Deps): Handler {
-    return async (args, _ctx, userId) => {
+function listTemplates({ db, contract, starters, word }: Deps): Handler {
+    return async (args, ctx, userId) => {
         const c = contract();
         const query = str(args.query).slice(0, 200);
         const rows = await db().listDocuments(userId, { kind: 'template', query, limit: MAX_LISTED, sort: 'updated' });
@@ -148,6 +156,7 @@ function listTemplates({ db, contract, starters }: Deps): Handler {
             const item = doc ? listed(doc, c, false) : null;
             if (item) templates.push(item);
         }
+        if (ownChat(ctx)) templates.push(...await listWordTemplates(word, userId, query));
         for (const doc of matchingStarters(await starters(userId), query)) {
             const item = listed(doc, c, true);
             if (item) templates.push(item);
@@ -197,6 +206,7 @@ function startFill(deps: Deps): Handler {
         const templateId = str(args.templateId);
         // The fill already going comes first: in a team chat a colleague goes on with it even when the
         // template itself is in someone else's library (the document is the project's, they may read it).
+        if (isWordId(templateId)) return ownChat(ctx) ? startWordFill(deps.word, templateId, userId) : { error: NOT_FOUND };
         const resumed = args.fresh !== true && templateId ? await resumedFill(db(), templateId, ctx, userId, c) : null;
         if (resumed) return resumed;
         const template = await fillableTemplate(deps, templateId, userId, c);
@@ -268,8 +278,9 @@ function fillStatus({ db, contract }: Deps): Handler {
 const CHECK_FIRST = 'Not finished yet: do the final check first. Call template_fill_review with your remarks on the filled-in values (an empty list when all are fine), tell the user what it found, and call this again when they agree.';
 
 /** template_fill_finish: refuse while something required is missing or it was never checked, else mark it finished and hand over the download. */
-function finishFill({ db, contract }: Deps): Handler {
+function finishFill({ db, contract, word }: Deps): Handler {
     return async (args, ctx, userId) => {
+        if (isWordId(str(args.templateId))) return ownChat(ctx) ? finishWordFill(word, args, ctx as FileCtx, userId) : { error: NOT_FOUND };
         const c = contract();
         const doc = await fillableDocument(db(), args, ctx, userId);
         if ('error' in doc) return doc;
@@ -296,12 +307,14 @@ const realFiling = (): DocumentFiling => {
 };
 
 /** The handlers on a store (and contract code) of the caller's choosing: the seam the tests use. */
-export function makeTemplateFillHandlers({ store, contract = realContract, filing = realFiling, ask, starters = realStarters }: {
+export function makeTemplateFillHandlers({ store, contract = realContract, filing = realFiling, ask, starters = realStarters, word = realWordSource }: {
     store: TemplateFillStore | (() => TemplateFillStore), contract?: () => ContractModule, filing?: () => DocumentFiling, ask?: AskDeps,
     /** The built-in templates offered next to the person's own (templateFillStarters.mts). */
     starters?: StarterSource,
+    /** The person's Word templates (templateFillWord.mts). */
+    word?: WordSource,
 }): Record<string, Handler> {
-    const deps: Deps = { db: () => (typeof store === 'function' ? store() : store), contract, starters, ...(ask ? { ask } : {}) };
+    const deps: Deps = { db: () => (typeof store === 'function' ? store() : store), contract, starters, word, ...(ask ? { ask } : {}) };
     const team = makeTeamHandlers<Ctx>({
         ...deps, filing, head, fillable: (args, ctx, userId) => fillableDocument(deps.db(), args, ctx, userId),
     });

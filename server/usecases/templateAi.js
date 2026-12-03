@@ -7,7 +7,7 @@ const storageStore = require('../stores/storageStore');
 const configStore = require('../stores/configStore');
 const { getProviderForModel } = require('../core/aiAgent');
 const { getAdapter } = require('../core/providers');
-const { badRequest, HttpError } = require('../core/http/errors');
+const { HttpError } = require('../core/http/errors');
 const { autoCreateTemplateKB } = require('./templateKb');
 const { generateTemplateContext } = require('./templateContext');
 
@@ -33,20 +33,8 @@ async function extractDocxText(buffer) {
     return result.value || '';
 }
 
-/**
- * The file behind a `local:` storage key, and only if it lies under
- * data/templates — the one place the upload above writes. The key comes
- * from the database, so a row edited to point elsewhere is refused rather
- * than read, streamed or overwritten.
- * @param {string} storageKey
- */
-function localTemplateFile(storageKey) {
-    const nodePath = require('path');
-    const root = nodePath.resolve(__dirname, '..', 'data', 'templates');
-    const file = nodePath.resolve(String(storageKey).slice('local:'.length));
-    if (!file.startsWith(root + nodePath.sep)) throw badRequest('invalid_storage_key', 'Template file is outside template storage');
-    return file;
-}
+// The file behind a `local:` storage key, refused outside data/templates (the one place the upload writes).
+const { localTemplateFile } = require('../core/documents/wordTemplateFill.mts');
 
 /**
  * @param {string} text

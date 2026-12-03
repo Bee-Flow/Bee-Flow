@@ -39,7 +39,7 @@ import useTemplateFile from './library/useTemplateFile';
 import { TEMPLATE_FILE_ACCEPT } from '@/api/templateFileApi';
 import { BulkBar, LibraryToolbar, useLibraryLayout, type LibraryLayout } from './library/LibraryControls';
 import LibraryList, { type LibraryListProps } from './library/LibraryList';
-import TemplatesView from './library/TemplatesView';
+import TemplatesByOutput, { openNewTemplate } from './templates/TemplatesByOutput';
 import EncryptionUnlock, { isKeyUnavailable } from './library/EncryptionUnlock';
 import StarterGallery, { type NewChoice } from './library/StarterGallery';
 import { addCategories } from './library/categoryFiling';
@@ -213,7 +213,7 @@ export default function DocumentsPage({ mode = 'workspace', initialDocumentId = 
     if (selectedId) return <DocumentEditor key={selectedId} documentId={selectedId} onBack={() => select(null)} currentUser={p.me.data || null} />;
 
     return (
-        <LibraryView p={p} onOpen={open} onNew={openGallery} onExport={(row) => { void exportRow(row); }} onUseStarter={(starter) => startFromBuiltIn(p, starter, select)}
+        <LibraryView p={p} onOpen={open} onNew={f.kind === 'template' ? openNewTemplate : openGallery} onExport={(row) => { void exportRow(row); }} onUseStarter={(starter) => startFromBuiltIn(p, starter, select)}
             onHouseStyle={mode === 'studio' ? () => setShowHouseStyle(true) : undefined} onImport={pickTemplateFile} importing={importing} importer={importer}>
             <input ref={importInputRef} type="file" accept={TEMPLATE_FILE_ACCEPT} className="hidden" data-testid="documents-import-input"
                 onChange={(e) => { void importFile(e.target.files?.[0]); }} />
@@ -269,7 +269,7 @@ function LibraryView({ p, onOpen, onNew, onExport, onUseStarter, onHouseStyle, o
                     {tab !== 'documents' && !f.archived ? (
                         <>
                             <FilingBar p={p} rows={listProps.rows} onArchive={documents.archiveAll} />
-                            <TemplatesView part={f.kind === 'section' ? 'section' : 'template'} list={listProps}
+                            <TemplatesByOutput part={f.kind === 'section' ? 'section' : 'template'} list={listProps}
                                 locale={p.locale} busy={actions.create.isPending} onUseStarter={onUseStarter} builtInQuery={builtInQuery(f)} layout={layout} />
                             <LibraryPager offset={f.offset} limit={PAGE_SIZE} total={p.list.data?.total} onOffset={f.setOffset} testId="documents-pager" />
                         </>
