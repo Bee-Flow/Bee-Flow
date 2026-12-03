@@ -280,10 +280,16 @@ export const VERSION_TOOLS: ReadonlySet<string> = new Set([
     OFFICE_EDIT_TOOL_NAME, 'undo_file_change', 'document_download', 'create_word_document', 'create_spreadsheet', 'create_presentation',
 ]);
 
-/** The file name and storage key of the version a tool result stored, or null. */
+/**
+ * The file name and storage key of the version a tool result stored, or null. A PDF download that stored nothing (a
+ * render worse than the delivered PDF or past the render limit: `delivered: false`; a document unchanged since its PDF:
+ * `unchanged: true`) may hand the card of the version that stays again; that card is no new version.
+ */
 export function storedVersionOf(r: { _toolName?: unknown; _toolResult?: unknown }): { name: string; storageKey: string | null } | null {
     if (typeof r._toolName !== 'string' || !VERSION_TOOLS.has(r._toolName) || !r._toolResult || typeof r._toolResult !== 'object') return null;
-    const of = (r._toolResult as { file?: { officeOf?: { name?: unknown; storageKey?: unknown } } }).file?.officeOf;
+    const result = r._toolResult as { delivered?: unknown; unchanged?: unknown; file?: { officeOf?: { name?: unknown; storageKey?: unknown } } };
+    if (result.delivered === false || result.unchanged === true) return null;
+    const of = result.file?.officeOf;
     if (typeof of?.name !== 'string' || !of.name) return null;
     return { name: of.name, storageKey: typeof of.storageKey === 'string' ? of.storageKey : null };
 }
