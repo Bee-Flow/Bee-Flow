@@ -117,6 +117,8 @@ function resultOf(r: { value: unknown; error: string | null } | undefined): Eval
 export interface FormulaModelOptions {
     /** Worksheet parts whose formulas are computed again, their stored results set aside. */
     recompute?: ReadonlySet<string>;
+    /** Per part in `recompute`: only these cells ("row:col") are computed again; the others keep their stored result. */
+    recomputeCells?: ReadonlyMap<string, ReadonlySet<string>>;
     now?: Date;
     maxCells?: number;
 }
@@ -124,6 +126,7 @@ export interface FormulaModelOptions {
 export class FormulaModel {
     readonly #reader: WorkbookReader;
     readonly #recompute: ReadonlySet<string>;
+    readonly #recomputeCells: ReadonlyMap<string, ReadonlySet<string>> | null;
     readonly #now: Date | undefined;
     readonly #maxCells: number;
     readonly #inputs = new Map<number, SheetInput>();
@@ -133,6 +136,7 @@ export class FormulaModel {
     constructor(reader: WorkbookReader, options: FormulaModelOptions = {}) {
         this.#reader = reader;
         this.#recompute = options.recompute ?? new Set();
+        this.#recomputeCells = options.recomputeCells ?? null;
         this.#now = options.now;
         this.#maxCells = options.maxCells ?? officeFormulaEvalMaxCells();
         this.#workbook = new Proxy({}, {
@@ -185,6 +189,7 @@ export class FormulaModel {
 
     #fill(input: SheetInput, scan: ReturnType<typeof scanSheet>): void {
         const env = this.#reader.envOf(scan);
+        const only = this.#recomputeCells ? this.#recomputeCells.get(input.part) ?? new Set<string>() : null;
         const recompute = this.#recompute.has(input.part);
         const spilled = (row: number, col: number): boolean => scan.arrays.some((a) => inRange(a, row, col));
         const sheets = this.#sheets(input);
@@ -194,7 +199,8 @@ export class FormulaModel {
                 const f = firstChild(cell.el, 'f');
                 const stored = constantValue(rawValue(cell, env));
                 const isFormula = Boolean(f) || spilled(cell.row, cell.col);
-                if (stored && (!isFormula || !recompute)) {
+                const again = recompute && (!only || only.has(keyOf(cell.row, cell.col)));
+                if (stored && (!isFormula || !again)) {
                     input.values.set(keyOf(cell.row, cell.col), stored);
                     input.cells[name] = engineText(stored);
                     continue;
