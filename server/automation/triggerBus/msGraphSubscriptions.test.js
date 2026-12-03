@@ -304,3 +304,81 @@ test('the Microsoft token is used even when the session\'s primary is Google', a
     await withFetch(async (url, opts) => { auth.push(opts.headers.Authorization); return { ok: true, status: 200 }; }, () => graph.renewExpiringSubscriptions(ctx));
     assert.deepStrictEqual(auth, ['Bearer ms-at'], 'never the Google token to Graph');
 });
+
+// ── OneDrive: the change type Graph accepts, the lifetime, a refused subscription ──
+//
+// A drive root subscription takes only `updated` (subscription resource type,
+// Graph v1.0); a driveItem subscription may live up to 42,300 minutes. Whether
+// a file is NEW is decided from the delta feed (pollers/msGraphDrive.mts).
+
+test('file.new and file.changed subscribe to `updated` on me/drive/root, for a day', async () => {
+    process.env.PUBLIC_BASE_URL = 'https://test.example.com';
+    const bodies = [];
+    try {
+        await withFetch(
+            async (url, opts) => { bodies.push(JSON.parse(opts.body)); return { ok: true, json: async () => ({ id: `graph-${bodies.length}` }) }; },
+            async () => {
+                for (const eventType of ['file.new', 'file.changed']) {
+                    const before = Date.now();
+                    const result = await graph.provisionSubscription({ id: 's1', provider: 'msgraph', userId: 'u1', automationId: 'a1', eventType }, SAMPLE_SESSION);
+                    assert.ok(result?.externalRef);
+                    const lifetime = Date.parse(result.expiresAt) - before;
+                    assert.ok(lifetime > 23 * 3600_000 && lifetime <= 24 * 3600_000 + 1000, `${eventType}: about a day (${lifetime} ms)`);
+                    assert.ok(lifetime < 42_300 * 60_000, 'under Graph\'s driveItem maximum');
+                }
+            },
+        );
+    } finally {
+        delete process.env.PUBLIC_BASE_URL;
+    }
+    assert.deepStrictEqual(bodies.map((b) => [b.resource, b.changeType]), [['me/drive/root', 'updated'], ['me/drive/root', 'updated']]);
+    assert.strictEqual(graph.lifetimeFor('mail.new'), graph.MSGRAPH_LIFETIME_MS, 'mail keeps its lifetime');
+});
+
+test('a refused drive subscription is logged once at warn with Graph\'s code (not its message) and returns null', async () => {
+    process.env.PUBLIC_BASE_URL = 'https://test.example.com';
+    const log = require('../../telemetry/log');
+    const realWarn = log.warn;
+    const warnings = [];
+    log.warn = (...args) => { warnings.push(args.join(' ')); };
+    let posts = 0;
+    try {
+        await withFetch(
+            async () => {
+                posts += 1;
+                return { ok: false, status: 403, text: async () => JSON.stringify({ error: { code: 'ExtensionError', message: 'Operation: Create; Exception: [Status Code: Forbidden; Reason: Access denied for person@example.com]' } }) };
+            },
+            async () => {
+                const result = await graph.provisionSubscription({ id: 's9', provider: 'msgraph', userId: 'u1', automationId: 'a1', eventType: 'file.new' }, SAMPLE_SESSION);
+                assert.strictEqual(result, null);
+            },
+        );
+    } finally {
+        log.warn = realWarn;
+        delete process.env.PUBLIC_BASE_URL;
+    }
+    assert.strictEqual(posts, 1, 'no retry');
+    assert.strictEqual(warnings.length, 1, 'one line');
+    assert.match(warnings[0], /s9 \(file\.new\): HTTP 403 ExtensionError; the trigger is polled instead/);
+    assert.doesNotMatch(warnings[0], /person@example\.com/, 'Graph\'s message is not logged');
+});
+
+test('each resource is renewed in its own lead time: a drive subscription in its last 2 hours, mail in its last 5 minutes', async () => {
+    const hour = 3600_000;
+    const at = (ms) => new Date(Date.now() + ms).toISOString();
+    const { ctx, calls } = renewCtx([
+        { id: 'drive-far', provider: 'msgraph', eventType: 'file.new', userId: 'u1', externalRef: 'g1', expiresAt: at(5 * hour) },
+        { id: 'drive-near', provider: 'msgraph', eventType: 'file.new', userId: 'u1', externalRef: 'g2', expiresAt: at(hour) },
+        { id: 'mail-far', provider: 'msgraph', eventType: 'mail.new', userId: 'u1', externalRef: 'g3', expiresAt: at(30 * 60_000) },
+        { id: 'mail-near', provider: 'msgraph', eventType: 'mail.new', userId: 'u1', externalRef: 'g4', expiresAt: at(2 * 60_000) },
+    ]);
+    const patched = [];
+    await withFetch(
+        async (url, opts) => { patched.push({ url, expiry: JSON.parse(opts.body).expirationDateTime }); return { ok: true, status: 200 }; },
+        () => graph.renewExpiringSubscriptions(ctx),
+    );
+    assert.deepStrictEqual(patched.map((p) => p.url.split('/').pop()), ['g2', 'g4']);
+    const driveLife = Date.parse(patched[0].expiry) - Date.now();
+    assert.ok(driveLife > 23 * hour, 'a drive subscription is renewed for a day');
+    assert.deepStrictEqual(calls.updates.map((u) => u.id), ['drive-near', 'mail-near']);
+});
