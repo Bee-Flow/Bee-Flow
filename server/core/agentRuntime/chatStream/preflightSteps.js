@@ -92,7 +92,9 @@ async function buildPromptWithMemory({ agent, agentId, userId, userMessage, user
     );
     return {
         memoryPolicy, memoryUsed: memoryUsedOut.items, isStrictKnowledge,
-        systemPrompt: _promptHalves.stable, volatileSystemPrompt: _promptHalves.volatile,
+        systemPrompt: _promptHalves.stable,
+        // Incognito: why the tools that keep something are missing (core/conversation/incognito.mts).
+        volatileSystemPrompt: _promptHalves.volatile + require('../../conversation/incognito.mts').incognitoPromptNote(messageMetadata?.incognito === true),
     };
 }
 
