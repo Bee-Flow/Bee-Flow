@@ -1,6 +1,7 @@
+import { renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { TranslateFn } from '@/hooks/useTranslation';
-import { familyLabel, fileKindLabel } from './overviewWords';
+import { familyLabel, fileKindLabel, useOriginLabel } from './overviewWords';
 
 const t = ((_key: string, fallback?: string) => fallback ?? _key) as TranslateFn;
 
@@ -13,5 +14,19 @@ describe('the words of a file\'s type', () => {
     it('a file of another family is called by its family', () => {
         expect(fileKindLabel('word', t)).toBe('Word');
         expect(fileKindLabel('pdf', t)).toBe('PDF');
+    });
+});
+
+describe('where a library row came from', () => {
+    const row = (over: Record<string, unknown> = {}) => ({ userId: 'me', docType: 'file', ...over }) as Parameters<ReturnType<typeof useOriginLabel>>[0];
+
+    it('a file kept from a chat names that chat', () => {
+        const { result } = renderHook(() => useOriginLabel('me', {}));
+        expect(result.current(row({ file: { format: 'docx', family: 'word', version: 2, size: 1, origin: { kind: 'conversation', conversationTitle: 'Groet-regel' } } }))).toBe('From chat ‘Groet-regel’');
+    });
+
+    it('a file the person added says so', () => {
+        const { result } = renderHook(() => useOriginLabel('me', {}));
+        expect(result.current(row({ file: { format: 'docx', family: 'word', version: 1, size: 1, origin: { kind: 'upload' } } }))).toBe('Added by you');
     });
 });

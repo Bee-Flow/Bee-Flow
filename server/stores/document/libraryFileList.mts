@@ -3,7 +3,7 @@
  * reaches sealed names, and the type chips by family.
  *
  *   - A row of the list carries `copyOf` (a document made beside a file: ./libraryFiles.mts FILES_DDL), and a file row
- *     its title in `name` and `file: { format, family, version, size }`. A title that cannot be opened here (zero-
+ *     its title in `name` and `file: { format, family, version, size, origin }`. A title that cannot be opened here (zero-
  *     knowledge, the person's key not loaded) gives `name: ''` and `file.locked: true`, never a failed list.
  *   - A file kept in clear is found by the list's own name search (its title is in the name column). A sealed one has
  *     no name there: `sealedTitleMatches` opens the names of the reader's newest DOCUMENTS_FILE_SEARCH_WINDOW files
@@ -30,6 +30,17 @@ async function openTitle(row: Row): Promise<string | null> {
     }
 }
 
+/** A file's sealed origin opened ({ kind, conversationTitle?, … }), or null when absent or not openable here. */
+async function openOrigin(row: Row): Promise<Record<string, unknown> | null> {
+    try {
+        const opened = await documentCrypto().openRow({ id: row.id, origin: row.origin });
+        const value: unknown = typeof opened.origin === 'string' ? JSON.parse(opened.origin) : opened.origin;
+        return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+    } catch {
+        return null;
+    }
+}
+
 export const isFamily = (value: unknown): value is FileFamily => typeof value === 'string' && (FILE_FAMILIES as readonly string[]).includes(value);
 
 /** The SQL of a family chip over alias `d`, its values bound with `bind`. */
@@ -47,7 +58,7 @@ export function makeFileList(deps: LibraryFileDeps) {
         const marks = await deps.rawGetAll('SELECT id, copy_of FROM studio_documents WHERE id = ANY($1::text[]) AND copy_of IS NOT NULL', [ids]);
         const copyOf = new Map(marks.map((m) => [String(m.id), String(m.copy_of)]));
         const fileIds = rows.filter((r) => r.docType === 'file').map((r) => r.id);
-        const files = fileIds.length ? await deps.rawGetAll(`SELECT f.id, f.document_id, f.title, f.format, f.current_version,
+        const files = fileIds.length ? await deps.rawGetAll(`SELECT f.id, f.document_id, f.title, f.origin, f.format, f.current_version,
                 (SELECT v.size FROM studio_document_file_versions v WHERE v.document_id = f.document_id AND v.version = f.current_version) AS size
             FROM studio_document_files f WHERE f.document_id = ANY($1::text[])`, [fileIds]) : [];
         const byDoc = new Map(files.map((f) => [String(f.document_id), f]));
@@ -58,7 +69,11 @@ export function makeFileList(deps: LibraryFileDeps) {
             if (!file) { out.push({ ...row, ...copy }); continue; }
             const title = await openTitle(file);
             const format = String(file.format);
-            const facts = { format, family: familyOfFormat(format), version: Number(file.current_version) || 1, size: Number(file.size) || 0, ...(title === null ? { locked: true } : {}) };
+            const origin = title === null ? null : await openOrigin(file);
+            const facts = {
+                format, family: familyOfFormat(format), version: Number(file.current_version) || 1, size: Number(file.size) || 0,
+                ...(origin ? { origin } : {}), ...(title === null ? { locked: true } : {}),
+            };
             out.push({ ...row, ...copy, name: title ?? '', file: facts });
         }
         return out;

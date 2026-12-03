@@ -95,6 +95,7 @@ test('the library list: files on request with their titles, sealed names found, 
     assert.equal(row.name, 'Begroting bakkerij.docx');
     assert.deepEqual([row.file.format, row.file.family, row.file.version], ['docx', 'word', 1]);
     assert.equal(all.documents.find((d) => d.id === page.id).copyOf, `file:${word.id}`);
+    assert.deepEqual(row.file.origin, { kind: 'upload' }, 'a row says where its file came from');
     const found = await kit.store.listDocumentsPage('ann', { includeFiles: true, query: 'BAKKERIJ' });
     assert.deepEqual(found.documents.map((d) => d.id), [word.id], 'a sealed name is found by opening it');
     const mine = new Set([word.id, sheet.id, page.id, hidden.id]);
