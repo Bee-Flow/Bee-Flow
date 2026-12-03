@@ -21,7 +21,7 @@ test('the footer is lifted in print media, and the answer becomes Chromium\'s te
     const calls = [];
     const page = {
         emulateMedia: async (o) => { calls.push(o.media); },
-        evaluate: async (script) => { calls.push(script === LIFT_SCRIPT); return { html: '<footer>x</footer>', height: 25, marginBottom: 70, ml: 60, mr: 60, inset: 19 }; },
+        evaluate: async (script) => { calls.push(script === LIFT_SCRIPT); return { html: '<footer>x</footer>', height: 25, margin: 70, ml: 60, mr: 60, inset: 19 }; },
     };
     const lifted = await liftPageFooter(page);
     assert.deepStrictEqual(calls, ['print', true]);
