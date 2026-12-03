@@ -125,6 +125,19 @@ test('a throttled drive answers 503 with the Retry-After it asked for', async ()
     assert.equal(res.status, 503);
     assert.equal(res.headers.get('retry-after'), '4');
     assert.equal(res.body.code, 'drive_throttled');
+    assert.deepEqual(res.body.details, { retryAfterSeconds: 4 }, 'the client reads the wait from the body too');
+});
+
+test('an account that must sign in again says so in the details, apart from one never connected', async () => {
+    const conn = await connectClients();
+    w.fail.next = Object.assign(new Error('expired'), { code: 'provider_not_connected', detail: 'needs_reauth' });
+    const expired = await api.call('GET', `/api/drive-connections/${conn.id}/items`, { user: ANN });
+    assert.equal(expired.status, 409);
+    assert.equal(expired.body.code, 'drive_not_connected');
+    assert.deepEqual(expired.body.details, { reason: 'needs_reauth' });
+    w.fail.next = Object.assign(new Error('none'), { code: 'provider_not_connected' });
+    const never = await api.call('GET', `/api/drive-connections/${conn.id}/items`, { user: ANN });
+    assert.deepEqual(never.body.details, { reason: 'not_connected' });
 });
 
 test('rename and disconnect', async () => {

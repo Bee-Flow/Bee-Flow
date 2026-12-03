@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # Other endpoints
 
-250 routes, 137 with a request schema. Back to the [endpoint reference](../reference.md).
+251 routes, 138 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -967,6 +967,21 @@ No request schema.
 | `locations[].path` | string |  | max length 500 |
 | `locations[].driveId` | string |  | max length 500 |
 | `locations[].itemId` | string |  | max length 500 |
+
+### `GET /api/org/drive-policy/browse`
+
+**Access:** Signed-in user · Admin of their own organisation
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `orgId` | string |  | max length 80 |
+| `provider` | one of `"nextcloud"`, `"onedrive"` | yes |  |
+| `parent` | string |  | max length 500 |
+| `drive` | string |  | max length 500 |
+| `view` | one of `"mine"`, `"shared"` |  |  |
+| `page` | string |  | max length 8192 |
 
 ### `POST /api/org/drive-policy/disconnect-all`
 

@@ -162,13 +162,14 @@ export function makeDriveConnectionsRouter(deps: DriveRouterDeps = {}): Router {
         await sendFile(req, res, opened, { connectionId: req.params.id, download: query.download === '1' });
     });
 
-    // A drive that throttled: the Retry-After it asked for goes back to the client with the 503.
-    router.use((err: Error & { retryAfterSeconds?: number }, _req: Request, res: Response, next: NextFunction) => {
-        if (err && typeof err.retryAfterSeconds === 'number' && !res.headersSent) res.setHeader('Retry-After', String(err.retryAfterSeconds));
-        next(err);
-    });
-
+    router.use(retryAfterOnError);
     return router;
+}
+
+/** A drive that throttled: the Retry-After it asked for goes back to the client with the 503. */
+export function retryAfterOnError(err: Error & { retryAfterSeconds?: number }, _req: Request, res: Response, next: NextFunction): void {
+    if (err && typeof err.retryAfterSeconds === 'number' && !res.headersSent) res.setHeader('Retry-After', String(err.retryAfterSeconds));
+    next(err);
 }
 
 /**

@@ -18,7 +18,7 @@ import { LAYER_PROVIDER, PROVIDER_NAME, type DriveDeps, type FileApi, type FileR
 import { noteThrottled, waitSeconds } from './driveThrottle.mts';
 
 const nodeRequire = createRequire(import.meta.url);
-const { HttpError } = nodeRequire('../../http/errors.js') as { HttpError: new (status: number, code: string, message: string) => Error & { retryAfterSeconds?: number } };
+const { HttpError } = nodeRequire('../../http/errors.js') as { HttpError: new (status: number, code: string, message: string, details?: unknown) => Error & { retryAfterSeconds?: number } };
 
 export interface Viewer { userId: string; orgId: string }
 
@@ -57,9 +57,9 @@ type DriveError = { code?: string; detail?: unknown; retryAfterMs?: number; stat
 function driveHttpError(e: DriveError, name: string): Error | null {
     switch (e.code) {
         case 'provider_not_connected':
-            return new HttpError(409, 'drive_not_connected', e.detail === 'needs_reauth'
-                ? `Reconnect your ${name} account under Settings, Connections.`
-                : `Connect your ${name} account under Settings, Connections first.`);
+            return e.detail === 'needs_reauth'
+                ? new HttpError(409, 'drive_not_connected', `Reconnect your ${name} account under Settings, Connections.`, { reason: 'needs_reauth' })
+                : new HttpError(409, 'drive_not_connected', `Connect your ${name} account under Settings, Connections first.`, { reason: 'not_connected' });
         case 'provider_integration_off':
             return new HttpError(403, 'drive_integration_off', `${name} is switched off for your account.`);
         case 'linker_unavailable':
@@ -107,7 +107,7 @@ export async function onDrive<T>(viewer: Viewer, provider: DriveProvider, run: (
 }
 
 function throttled(name: string, seconds: number): Error {
-    const err = new HttpError(503, 'drive_throttled', `${name} asked Bee Flow to slow down. Try again in ${seconds} seconds.`);
+    const err = new HttpError(503, 'drive_throttled', `${name} asked Bee Flow to slow down. Try again in ${seconds} seconds.`, { retryAfterSeconds: seconds });
     err.retryAfterSeconds = seconds;
     return err;
 }

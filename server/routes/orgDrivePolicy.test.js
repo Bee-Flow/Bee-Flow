@@ -28,7 +28,10 @@ const requirePrimaryOrgAdmin = () => (req, res, next) => {
     req.primaryOrgId = req.session.user.organizationId;
     return next();
 };
-const api = h.serve('/api/org/drive-policy', makeOrgDrivePolicyRouter({ requirePrimaryOrgAdmin, drive: () => w.deps }));
+// The caller's own organisation: a platform admin working on another organisation names it with ?orgId=.
+const homeOrgOf = async (req) => req.session.user.homeOrgId || req.session.user.organizationId;
+const PLATFORM = { id: 'root1', organizationId: 'org_a', homeOrgId: 'org_home', orgRole: 'org_admin', role: 'admin' };
+const api = h.serve('/api/org/drive-policy', makeOrgDrivePolicyRouter({ requirePrimaryOrgAdmin, homeOrgOf, drive: () => w.deps }));
 after(() => api.close());
 beforeEach(() => { w = driveWorld(); delete process.env.DRIVE_CONNECTIONS_ENABLED; });
 
@@ -38,6 +41,7 @@ test('members and anonymous callers are refused on every verb, and nothing is st
     assert.equal((await api.call('GET', '/api/org/drive-policy', { user: MEMBER })).status, 403);
     assert.equal((await api.call('PUT', '/api/org/drive-policy', { user: MEMBER, body: policy() })).status, 403);
     assert.equal((await api.call('POST', '/api/org/drive-policy/disconnect-all', { user: MEMBER, body: { provider: 'nextcloud' } })).status, 403);
+    assert.equal((await api.call('GET', '/api/org/drive-policy/browse?provider=nextcloud', { user: MEMBER })).status, 403);
     assert.equal((await api.call('GET', '/api/org/drive-policy', { user: null })).status, 401);
     assert.equal(w.audits.length, 0);
 });
@@ -74,4 +78,27 @@ test('the kill switch switches the provider off and reports what it removed', as
     assert.equal(res.body.removedConnections, 0);
     assert.ok(w.audits.some((a) => a.action === 'drive.policy.disconnect_all'));
     assert.equal((await api.call('POST', '/api/org/drive-policy/disconnect-all', { user: ADMIN, body: { provider: 'sharepoint' } })).status, 400);
+});
+
+test('the folder picker lists the admin\'s own drive with the provider still off, and only in their own organisation', async () => {
+    w.nc.tree('admin1', { '/Team Finance': { folder: true, mountType: 'group' }, '/Vault': { folder: true, encrypted: true } });
+    const res = await api.call('GET', '/api/org/drive-policy/browse?provider=nextcloud', { user: ADMIN });
+    assert.equal(res.status, 200, res.text);
+    const team = res.body.folders.find((f) => f.name === 'Team Finance');
+    assert.deepEqual({ ref: team.ref, shared: team.shared, connectable: team.connectable }, { ref: '/Team Finance', shared: true, connectable: true });
+    assert.equal(res.body.folders.find((f) => f.name === 'Vault').connectable, false);
+    assert.equal(w.audits.length, 0, 'a listing changes nothing and is not audited');
+    const elsewhere = await api.call('GET', '/api/org/drive-policy/browse?provider=nextcloud', { user: PLATFORM });
+    assert.equal(elsewhere.status, 409);
+    assert.equal(elsewhere.body.code, 'drive_browse_own_org_only');
+    assert.equal((await api.call('GET', '/api/org/drive-policy/browse?provider=sharepoint', { user: ADMIN })).status, 400);
+    assert.equal((await api.call('GET', '/api/org/drive-policy/browse?provider=nextcloud&surprise=1', { user: ADMIN })).status, 400);
+});
+
+test('a throttled drive in the folder picker answers 503 with the Retry-After', async () => {
+    w.fail.next = Object.assign(new Error('slow'), { code: 'spreadsheet_unavailable', retryAfterMs: 6000 });
+    const res = await api.call('GET', '/api/org/drive-policy/browse?provider=onedrive', { user: ADMIN });
+    assert.equal(res.status, 503);
+    assert.equal(res.headers.get('retry-after'), '6');
+    assert.deepEqual(res.body.details, { retryAfterSeconds: 6 });
 });

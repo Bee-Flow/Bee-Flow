@@ -84,13 +84,13 @@ function lastSegment(path: string): string {
 }
 
 /** One Bee Flow page of a whole Nextcloud level. */
-function pageOf<T>(all: T[], offset: number, size: number): { slice: T[]; next: number | null } {
+export function pageOf<T>(all: T[], offset: number, size: number): { slice: T[]; next: number | null } {
     if (size <= 0) return { slice: all, next: null };
     const slice = all.slice(offset, offset + size);
     return { slice, next: offset + size < all.length ? offset + size : null };
 }
 
-function offsetOf(token: string | undefined, scope: string, folder: string): number {
+export function offsetOf(token: string | undefined, scope: string, folder: string): number {
     if (!token) return 0;
     const n = Number(openPageToken(token, scope, folder));
     if (!Number.isSafeInteger(n) || n < 0) throw new HttpError(400, 'drive_page_invalid', 'That page token does not belong to this folder. Start the listing again.');
@@ -189,6 +189,8 @@ export interface PickerFolder {
     connectable: boolean;
     encrypted?: true;
     locationId?: string;
+    /** (the administrator's picker) a Nextcloud group folder or external storage, which members reach as a shared location. */
+    shared?: true;
 }
 
 export interface PickerListing {
@@ -267,7 +269,7 @@ async function odPickerTarget(api: FileApi, viewer: Viewer, query: BrowseQuery, 
     return { driveId, parentKey, listOpts: { parentId: { id: parentKey, driveId } } };
 }
 
-async function browseOneDrive(deps: DriveDeps, viewer: Viewer, query: BrowseQuery, location: DriveLocation | null): Promise<PickerListing> {
+export async function browseOneDrive(deps: DriveDeps, viewer: Viewer, query: BrowseQuery, location: DriveLocation | null): Promise<PickerListing> {
     const scope = `browse:${viewer.userId}:${location ? location.id : 'own'}`;
     const { api } = await viewerApi(deps, viewer, 'onedrive', { itemId: location ? String(location.target.itemId) : 'root' }, null);
     const { driveId, parentKey, listOpts } = await odPickerTarget(api, viewer, query, location);

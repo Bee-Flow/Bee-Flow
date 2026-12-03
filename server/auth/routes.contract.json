@@ -2625,6 +2625,10 @@
       "gate": "scope",
       "via": "orgAdminOfOwnOrg"
     },
+    "GET /api/org/drive-policy/browse": {
+      "gate": "scope",
+      "via": "orgAdminOfOwnOrg"
+    },
     "GET /api/org/mcp-access": {
       "gate": "scope",
       "via": "orgAdminOfOwnOrg"

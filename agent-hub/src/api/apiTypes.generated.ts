@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2078 operations. */
+/** 2079 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -4382,6 +4382,14 @@ export interface ApiOperations {
         }>;
         ownAccess?: 'read' | 'read_write';
         provider: 'nextcloud' | 'onedrive';
+    }>;
+    'GET /api/org/drive-policy/browse': Op<NoParams, {
+        drive?: string;
+        orgId?: string;
+        page?: string;
+        parent?: string;
+        provider: 'nextcloud' | 'onedrive';
+        view?: 'mine' | 'shared';
     }>;
     'POST /api/org/drive-policy/disconnect-all': Op<NoParams, {
         orgId?: string;
