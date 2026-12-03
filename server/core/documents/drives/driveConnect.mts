@@ -5,7 +5,8 @@
  * location visible to the person) and then asks the drive itself, with the person's own credential, whether the folder
  * exists, is a folder they can open, and (Nextcloud) is not end-to-end encrypted. Only then is a row written. The
  * access a person asks for is clamped to what the policy allows for that folder. Each connect, change and disconnect
- * writes an access-audit row naming the provider id and the label, never a path or a file.
+ * writes an access-audit row naming the provider id, never the label, a path or a file (a folder name often holds a
+ * client's name; the label and path are sealed at rest, stores/driveConnectionCrypto.mts).
  */
 
 import { createRequire } from 'node:module';
@@ -37,7 +38,9 @@ export interface PresentedConnection {
     kind: 'own' | 'location';
     locationId: string | null;
     providerId: string | null;
-    label: string;
+    /** null while the row is locked (zero knowledge without the owner's session key). */
+    label: string | null;
+    locked: boolean;
     access: DriveAccess;
     maxAccess: DriveAccess;
     status: ReturnType<typeof connectionStatus>;
@@ -54,6 +57,7 @@ export function presentConnection(conn: DriveConnection, pp: ProviderPolicy, gro
         locationId: conn.locationId,
         providerId: (conn.provider === 'nextcloud' ? conn.target.fileId : conn.target.itemId) ?? null,
         label: conn.label,
+        locked: conn.locked,
         access: clampAccess(conn.access, maxAccess),
         maxAccess,
         status: connectionStatus(conn, pp, groups),
@@ -68,7 +72,6 @@ function auditValues(conn: DriveConnection): Record<string, unknown> {
         kind: conn.kind,
         locationId: conn.locationId,
         providerId: (conn.provider === 'nextcloud' ? conn.target.fileId : conn.target.itemId) ?? null,
-        label: conn.label,
         access: conn.access,
     };
 }
@@ -107,7 +110,7 @@ export async function getConnection(deps: DriveDeps, viewer: Viewer, id: string)
 
 // ─── Connecting ─────────────────────────────────────────────────────────
 
-interface Resolved { kind: 'own' | 'location'; location: DriveLocation | null; target: DriveTarget; targetKey: string; folderName: string; ncInstanceId: string | null }
+interface Resolved { kind: 'own' | 'location'; location: DriveLocation | null; target: DriveTarget; folderName: string; ncInstanceId: string | null }
 
 function chooseLocation(vp: ViewerPolicy, body: ConnectBody): DriveLocation | null {
     if (!vp.pp.enabled) throw new HttpError(403, 'drive_provider_off', 'Your administrator has not switched these folders on.');
@@ -129,7 +132,7 @@ async function resolveNextcloud(deps: DriveDeps, viewer: Viewer, vp: ViewerPolic
     const { api } = await viewerApi(deps, viewer, 'nextcloud', { path: full }, ncInstanceId);
     const ref = await onDrive(viewer, 'nextcloud', () => checkNcLevel(api, full, kind, vp.locations));
     const last = full.split('/').filter(Boolean).pop();
-    return { kind, location, target: { path: full, fileId: ref.fileId ?? null }, targetKey: full, folderName: last || '', ncInstanceId };
+    return { kind, location, target: { path: full, fileId: ref.fileId ?? null }, folderName: last || '', ncInstanceId };
 }
 
 async function resolveOneDrive(deps: DriveDeps, viewer: Viewer, body: ConnectBody, location: DriveLocation | null): Promise<Resolved> {
@@ -143,7 +146,7 @@ async function resolveOneDrive(deps: DriveDeps, viewer: Viewer, body: ConnectBod
         if (!ref) throw outside();
         if (!ref.isFolder) throw new HttpError(400, 'drive_not_a_folder', 'That is a file, not a folder.');
         const id = String(ref.fileId || itemId);
-        return { kind: 'location', location, target: { driveId, itemId: id }, targetKey: `${driveId}|${id}`, folderName: String(ref.name || ''), ncInstanceId: null };
+        return { kind: 'location', location, target: { driveId, itemId: id }, folderName: String(ref.name || ''), ncInstanceId: null };
     }
     const itemId = odRef(body.itemId, 'root');
     const { api } = await viewerApi(deps, viewer, 'onedrive', { itemId }, null);
@@ -151,7 +154,7 @@ async function resolveOneDrive(deps: DriveDeps, viewer: Viewer, body: ConnectBod
     const ref = (await onDrive(viewer, 'onedrive', () => api.probe({ fileId: itemId, driveId }))).file;
     if (!ref || !ref.isFolder || !ref.fileId) throw new HttpError(400, 'drive_not_a_folder', 'That is a file, not a folder.');
     const realDrive = String(ref.driveId || driveId);
-    return { kind: 'own', location: null, target: { driveId: realDrive, itemId: ref.fileId }, targetKey: `${realDrive}|${ref.fileId}`, folderName: String(ref.name || ''), ncInstanceId: null };
+    return { kind: 'own', location: null, target: { driveId: realDrive, itemId: ref.fileId }, folderName: String(ref.name || ''), ncInstanceId: null };
 }
 
 function labelFor(body: ConnectBody, resolved: Resolved): string {
@@ -164,6 +167,18 @@ function labelFor(body: ConnectBody, resolved: Resolved): string {
     return (resolved.folderName || PROVIDER_NAME[provider]).slice(0, MAX_LABEL);
 }
 
+/**
+ * The person's existing connection of this folder, compared in clear on their own (opened) rows: a stored lookup key
+ * from before an encryption change would not match a fresh one. The store's keyed-hash index still guards two
+ * connects at once.
+ */
+async function alreadyConnected(deps: DriveDeps, viewer: Viewer, provider: DriveProvider, target: DriveTarget): Promise<DriveConnection | null> {
+    const mine = await deps.store.listForUser(viewer.userId, viewer.orgId);
+    return mine.find((c) => c.provider === provider && (provider === 'nextcloud'
+        ? c.target.path === target.path
+        : c.target.driveId === target.driveId && c.target.itemId === target.itemId)) || null;
+}
+
 /** Connect a folder (see the header). Answers the connection and whether it was already connected. */
 export async function connect(deps: DriveDeps, viewer: Viewer, body: ConnectBody): Promise<{ connection: PresentedConnection; alreadyConnected: boolean }> {
     const vp = await viewerPolicy(deps, viewer, body.provider);
@@ -172,10 +187,12 @@ export async function connect(deps: DriveDeps, viewer: Viewer, body: ConnectBody
         ? await resolveNextcloud(deps, viewer, vp, body, chosen)
         : await resolveOneDrive(deps, viewer, body, chosen);
     const max = resolved.location ? resolved.location.access : vp.pp.ownAccess;
+    const existing = await alreadyConnected(deps, viewer, body.provider, resolved.target);
+    if (existing) return { connection: presentConnection(existing, vp.pp, vp.groups), alreadyConnected: true };
     const result = await deps.store.create({
         id: deps.newId(), organizationId: viewer.orgId, userId: viewer.userId, provider: body.provider,
         kind: resolved.kind, locationId: resolved.location ? resolved.location.id : null,
-        target: resolved.target, targetKey: resolved.targetKey, label: labelFor(body, resolved),
+        target: resolved.target, label: labelFor(body, resolved),
         access: clampAccess(body.access, max), ncInstanceId: resolved.ncInstanceId,
     }, { maxPerUser: maxConnectionsPerUser(), maxPerOrg: maxConnectionsPerOrg() });
     if ('refused' in result) {

@@ -12,7 +12,8 @@
  *   GET    /:id/items           one level of it, live from the drive    ?parent=<ref>&page=<token>
  *   GET    /:id/file            one file of it, read-only, streamed      ?item=<ref>&download=1
  *
- * Nothing about a folder or a file is stored beyond the connection itself. With DRIVE_CONNECTIONS_ENABLED off every
+ * Nothing about a folder or a file is stored beyond the connection itself, whose label and Nextcloud path are sealed
+ * under the owner's encryption tier (a locked row lists with `locked: true` and no label). With DRIVE_CONNECTIONS_ENABLED off every
  * route answers 404. A drive that asked to slow down comes back as a 503 with Retry-After.
  */
 
@@ -41,6 +42,7 @@ const { perUserRateLimit } = nodeRequire('../utils/perUserRateLimit.js') as {
     perUserRateLimit: (opts: { windowMs: number; max: number; name: string }) => RequestHandler;
 };
 const log = nodeRequire('../telemetry/log.js') as { warn: (msg: string) => void };
+const { withDocumentEncryptionSession } = nodeRequire('../stores/lib/documentCrypto.js') as { withDocumentEncryptionSession: RequestHandler };
 
 // ─── What a caller may send ─────────────────────────────────────────────
 
@@ -114,6 +116,8 @@ export function makeDriveConnectionsRouter(deps: DriveRouterDeps = {}): Router {
         if (!drivesEnabled()) return next(new HttpError(404, 'not_found', 'Not found'));
         return next();
     });
+    // The owner's session key for a zero-knowledge organisation: labels and paths are sealed with it.
+    router.use(withDocumentEncryptionSession);
 
     async function viewerOf(req: Request): Promise<Viewer> {
         const userId = (req as Request & { session?: { user?: { id?: string } } }).session?.user?.id;

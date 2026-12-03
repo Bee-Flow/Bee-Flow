@@ -19,7 +19,7 @@ import { ncPathInside } from './drivePolicy.mts';
 import { assertUsable, checkNcLevel, ncJoin, onDrive, oneDriveInside, outside, viewerApi, type Viewer, type ViewerPolicy } from './driveAccess.mts';
 import type { DriveDeps } from './driveDeps.mts';
 import { openMaxBytes } from './driveLimits.mts';
-import { markerOf, ncRef, odRef, ownConnection } from './driveListing.mts';
+import { markerOf, ncRef, ncRootOf, odRef, ownConnection } from './driveListing.mts';
 import { afterOpen, cachedPreview } from './drivePreviewSeam.mts';
 import { bytesMatch, cappedChunks, SNIFF_BYTES, tooLarge, viewerFormatOf, type ViewerFormat } from './driveViewer.mts';
 
@@ -105,7 +105,7 @@ async function* bodyChunks(res: Response): AsyncGenerator<Uint8Array> {
 }
 
 async function openNextcloud(deps: DriveDeps, viewer: Viewer, conn: DriveConnection, vp: ViewerPolicy, item: string | undefined): Promise<OpenedFile> {
-    const root = conn.target.path || '/';
+    const root = ncRootOf(conn);
     const rel = ncRef(item);
     if (rel === '/') throw new HttpError(400, 'drive_not_a_file', 'Choose a file to open, not the folder itself.');
     const full = ncJoin(root, rel);

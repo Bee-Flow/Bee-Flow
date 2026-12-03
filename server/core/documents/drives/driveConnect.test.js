@@ -58,7 +58,7 @@ test('own folders: connected with the person\'s own credential, labelled by the 
     const { connection, alreadyConnected } = await c.connect(w.deps, ANN, { provider: 'nextcloud', path: 'Clients/', access: 'read_write' });
     assert.equal(alreadyConnected, false);
     assert.deepEqual({ ...connection, id: undefined, createdAt: undefined, updatedAt: undefined, providerId: undefined }, {
-        id: undefined, provider: 'nextcloud', kind: 'own', locationId: null, providerId: undefined, label: 'Clients',
+        id: undefined, provider: 'nextcloud', kind: 'own', locationId: null, providerId: undefined, label: 'Clients', locked: false,
         access: 'read', maxAccess: 'read', status: 'ok', createdAt: undefined, updatedAt: undefined,
     });
     assert.ok(w.calls.filter((x) => x.verb === 'resolve').every((x) => x.as === 'ann' && x.accept === 'all' && x.ncInstanceId === 'nc-instance-1'));
@@ -66,8 +66,8 @@ test('own folders: connected with the person\'s own credential, labelled by the 
     assert.deepEqual(row.target.path, '/Clients');
     assert.equal(row.ncInstanceId, 'nc-instance-1');
     const audit = w.audits.find((a) => a.action === 'drive.connection.connect');
-    assert.deepEqual(audit.newV, { provider: 'nextcloud', kind: 'own', locationId: null, providerId: row.target.fileId, label: 'Clients', access: 'read' });
-    assert.ok(!JSON.stringify(w.audits).includes('/Clients'), 'no path in the audit');
+    assert.deepEqual(audit.newV, { provider: 'nextcloud', kind: 'own', locationId: null, providerId: row.target.fileId, access: 'read' });
+    assert.ok(!JSON.stringify(w.audits).includes('Clients'), 'no path and no label in the audit');
     const again = await c.connect(w.deps, ANN, { provider: 'nextcloud', path: '/Clients' });
     assert.equal(again.alreadyConnected, true);
     assert.equal(w.store.rows.size, 1);
@@ -166,4 +166,16 @@ test('switching the provider off keeps the rows but reports them unusable', asyn
     w.policy.providers.nextcloud.enabled = true;
     w.policy.providers.nextcloud.allowOwnFolders = false;
     assert.equal((await c.overview(w.deps, ANN)).connections[0].status, 'own_not_allowed');
+});
+
+test('a locked connection (zero knowledge without the key) is listed with no label and cannot be listed into', async () => {
+    w.allow('nextcloud', { allowOwnFolders: true });
+    const { connection } = await c.connect(w.deps, ANN, { provider: 'nextcloud', path: '/Clients' });
+    const row = w.store.rows.get(connection.id);
+    Object.assign(row, { locked: true, label: null, target: { fileId: row.target.fileId } });
+    const o = await c.overview(w.deps, ANN);
+    assert.equal(o.connections[0].locked, true);
+    assert.equal(o.connections[0].label, null);
+    const { listItems } = require('./driveListing.mts');
+    await assert.rejects(() => listItems(w.deps, ANN, connection.id, {}), (e) => e.status === 423 && e.code === 'drive_locked');
 });

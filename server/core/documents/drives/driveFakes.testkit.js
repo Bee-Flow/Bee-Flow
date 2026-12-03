@@ -25,13 +25,14 @@ function makeStore() {
     return {
         rows,
         async create(row, { maxPerUser, maxPerOrg }) {
-            const dup = [...rows.values()].find((r) => r.userId === row.userId && r.provider === row.provider && r.targetKey === row.targetKey && r.organizationId === row.organizationId);
+            const keyOf = (r) => (r.provider === 'nextcloud' ? r.target.path : `${r.target.driveId}|${r.target.itemId}`);
+            const dup = [...rows.values()].find((r) => r.userId === row.userId && r.provider === row.provider && keyOf(r) === keyOf(row) && r.organizationId === row.organizationId);
             if (dup) return { duplicate: { ...dup } };
             const userCount = [...rows.values()].filter((r) => r.userId === row.userId && r.organizationId === row.organizationId).length;
             if (maxPerUser > 0 && userCount >= maxPerUser) return { refused: 'user_cap' };
             const orgCount = [...rows.values()].filter((r) => r.organizationId === row.organizationId).length;
             if (maxPerOrg > 0 && orgCount >= maxPerOrg) return { refused: 'org_cap' };
-            const stored = { ...row, createdAt: '2026-12-03T10:00:00.000Z', updatedAt: '2026-12-03T10:00:00.000Z' };
+            const stored = { ...row, locked: false, createdAt: '2026-12-03T10:00:00.000Z', updatedAt: '2026-12-03T10:00:00.000Z' };
             rows.set(row.id, stored);
             return { created: { ...stored } };
         },

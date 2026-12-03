@@ -115,7 +115,8 @@ test('saveDrivePolicy stores under the organisation key and audits without paths
     const [action, targetType, targetId, actor, , after, orgId] = audits[0];
     assert.deepEqual([action, targetType, targetId, actor, orgId], ['drive.policy.update', 'organization', 'org_a', 'admin1', 'org_a']);
     assert.ok(!JSON.stringify(audits[0]).includes('Secret Team Path'), 'no path in the audit row');
-    assert.deepEqual(after.locations, [{ id: 'loc_1', label: 'Team', access: 'read', audience: 'groups', groups: 1 }]);
+    assert.deepEqual(after.locations, [{ id: 'loc_1', access: 'read', audience: 'groups', groups: 1 }]);
+    assert.ok(!JSON.stringify(audits[0]).includes('Team'), 'no label in the audit row');
     const again = await p.getDrivePolicy('org_a', deps);
     assert.equal(again.providers.nextcloud.locations[0].target.path, '/Secret Team Path');
     assert.equal(again.updatedBy, 'admin1');

@@ -1661,6 +1661,7 @@ declare namespace DbRow {
         provider: string;
         target: Json;
         target_key: string;
+        target_path: string | null;
         updated_at: Date;
         user_id: string;
     }

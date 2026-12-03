@@ -1,21 +1,30 @@
 /**
  * drive_connections on a real Postgres (PGlite): a row is found only for its owner in its organisation, one row per
- * folder, both caps hold inside the INSERT, and the organisation-wide removals (kill switch, removed location) touch
- * only that organisation and provider.
+ * folder, both caps hold inside the INSERT, the organisation-wide removals (kill switch, removed location) touch
+ * only that organisation and provider, and the label and Nextcloud path are sealed at rest under the owner's
+ * encryption tier (managed: readable without a session; zero knowledge without the session key: locked).
  *
  * Run: cd server && node --test stores/driveConnections.pg.test.js
  */
 
 'use strict';
 
-const { test, before, after } = require('node:test');
+const { test, before, after, afterEach } = require('node:test');
 const assert = require('node:assert');
+const crypto = require('node:crypto');
+const content = require('./lib/documentCrypto');
 const { pgliteDb } = require('../testUtils/pgliteDb');
 const { makeDriveConnectionStore } = require('./driveConnections.mts');
 const { DRIVE_CONNECTIONS_DDL } = require('./ddl/drive-connections-2026-12.js');
 
 const { pg, db } = pgliteDb();
-const store = makeDriveConnectionStore(db);
+const store = makeDriveConnectionStore(db, { crypto: content });
+const ROOT = crypto.randomBytes(32);
+const original = { ...content.keySources };
+// The organisation's tier, per test; plain text unless a test switches encryption on.
+const tier = (policy) => { content.keySources.policy = async () => policy; content.keySources.userKey = async () => ROOT; };
+tier({ enabled: false, tier: 'none' });
+afterEach(() => { Object.assign(content.keySources, original); tier({ enabled: false, tier: 'none' }); });
 const NO_CAPS = { maxPerUser: 0, maxPerOrg: 0 };
 
 let n = 0;
@@ -23,7 +32,7 @@ function row(over = {}) {
     n += 1;
     return {
         id: `dc_${n}`, organizationId: 'org_a', userId: 'ann', provider: 'nextcloud', kind: 'own', locationId: null,
-        target: { path: `/Folder ${n}`, fileId: String(n) }, targetKey: `/Folder ${n}`, label: `Folder ${n}`, access: 'read', ncInstanceId: 'nc1',
+        target: { path: `/Folder ${n}`, fileId: String(n) }, label: `Folder ${n}`, access: 'read', ncInstanceId: 'nc1',
         ...over,
     };
 }
@@ -54,9 +63,9 @@ test('a connection is found, listed, changed and removed only by its owner in it
 });
 
 test('one row per folder: connecting the same folder again answers the existing row', async () => {
-    const r = row({ targetKey: '/Same', target: { path: '/Same' } });
+    const r = row({ target: { path: '/Same' } });
     await store.create(r, NO_CAPS);
-    const again = await store.create({ ...row(), targetKey: '/Same', target: { path: '/Same' } }, NO_CAPS);
+    const again = await store.create({ ...row(), target: { path: '/Same' } }, NO_CAPS);
     assert.equal(again.duplicate.id, r.id);
     await store.remove(r.id, 'ann', 'org_a');
 });
@@ -73,7 +82,7 @@ test('the per-person and per-organisation caps hold; 0 means no cap', async () =
 });
 
 test('kill switch and removed locations touch only that organisation and provider; counts are per location, per person', async () => {
-    await store.create(row({ provider: 'onedrive', target: { driveId: 'd', itemId: 'i1' }, targetKey: 'd|i1' }), NO_CAPS);
+    await store.create(row({ provider: 'onedrive', target: { driveId: 'd', itemId: 'i1' } }), NO_CAPS);
     await store.create(row({ kind: 'location', locationId: 'loc1' }), NO_CAPS);
     await store.create(row({ kind: 'location', locationId: 'loc1', userId: 'ben' }), NO_CAPS);
     await store.create(row({ kind: 'location', locationId: 'loc2' }), NO_CAPS);
@@ -85,4 +94,55 @@ test('kill switch and removed locations touch only that organisation and provide
     assert.equal(await store.removeForOrgProvider('org_a', 'nextcloud'), 1);
     assert.equal((await store.listForUser('ann', 'org_a')).length, 1, 'the OneDrive row stays');
     assert.equal(await store.removeForLocations('org_a', 'nextcloud', []), 0);
+});
+
+test('managed tier: no readable label or path at rest, the lookup key is a keyed hash, the owner reads both back', async () => {
+    tier({ enabled: true, tier: 'managed' });
+    const r = row({ label: 'Client Jansen', target: { path: '/Clients/Jansen BV', fileId: '77' } });
+    const { created } = await store.create(r, NO_CAPS);
+    assert.equal(created.label, 'Client Jansen');
+    assert.equal(created.target.path, '/Clients/Jansen BV');
+    assert.equal(created.locked, false);
+    const { rows: [raw] } = await pg.query('SELECT * FROM drive_connections WHERE id = $1', [r.id]);
+    const stored = JSON.stringify(raw);
+    for (const secret of ['Jansen', 'Clients', 'Client']) assert.ok(!stored.includes(secret), `${secret} at rest`);
+    assert.ok(raw.target_key.startsWith('h:'));
+    assert.deepEqual(raw.target, { fileId: '77' });
+    const again = await store.create(row({ label: 'x', target: { path: '/Clients/Jansen BV' } }), NO_CAPS);
+    assert.equal(again.duplicate.id, r.id, 'the keyed hash still finds the same folder');
+    const renamed = await store.update(r.id, 'ann', 'org_a', { label: 'Jansen 2027' });
+    assert.equal(renamed.label, 'Jansen 2027');
+    const { rows: [after] } = await pg.query('SELECT label FROM drive_connections WHERE id = $1', [r.id]);
+    assert.ok(!after.label.includes('Jansen'));
+    await pg.query('DELETE FROM drive_connections');
+});
+
+test('an envelope opens only as the field of its own row: copied to another row it reads as locked', async () => {
+    tier({ enabled: true, tier: 'managed' });
+    const a = row({ label: 'Secret A' });
+    const b = row({ userId: 'ben', organizationId: 'org_b', label: 'B', target: { path: '/B' } });
+    await store.create(a, NO_CAPS);
+    await store.create(b, NO_CAPS);
+    await pg.query('UPDATE drive_connections SET label = (SELECT label FROM drive_connections WHERE id = $1) WHERE id = $2', [a.id, b.id]);
+    const stolen = await store.getForUser(b.id, 'ben', 'org_b');
+    assert.equal(stolen.locked, true);
+    assert.equal(stolen.label, null);
+    await pg.query('DELETE FROM drive_connections');
+});
+
+test('zero knowledge without the owner\'s session key: the row lists as locked, with no label and no path', async () => {
+    tier({ enabled: true, tier: 'zk' });
+    const r = row({ label: 'Locked away', target: { path: '/Private' } });
+    const req = { session: { user: { id: 'ann' }, encryptionKey: ROOT.toString('base64') } };
+    await new Promise((resolve, reject) => content.withDocumentEncryptionSession(req, null, () => {
+        store.create(r, NO_CAPS).then((res) => { assert.equal(res.created.label, 'Locked away'); resolve(); }, reject);
+    }));
+    const [listed] = await store.listForUser('ann', 'org_a');
+    assert.equal(listed.locked, true);
+    assert.equal(listed.label, null);
+    assert.equal(listed.target.path, undefined);
+    await new Promise((resolve, reject) => content.withDocumentEncryptionSession(req, null, () => {
+        store.listForUser('ann', 'org_a').then(([open]) => { assert.equal(open.label, 'Locked away'); assert.equal(open.target.path, '/Private'); resolve(); }, reject);
+    }));
+    assert.equal((await store.remove(r.id, 'ann', 'org_a')).locked, true, 'a locked row can still be removed');
 });

@@ -113,6 +113,17 @@ function insideVisible(locations: DriveLocation[], path: string): DriveLocation 
     return locations.find((l) => l.target.path && ncPathInside(l.target.path, path)) || null;
 }
 
+/**
+ * The path of a Nextcloud connection, which is sealed at rest: a locked row (zero knowledge without the owner's
+ * session key) cannot be listed or opened until the key is loaded.
+ */
+export function ncRootOf(conn: DriveConnection): string {
+    if (conn.locked || typeof conn.target.path !== 'string') {
+        throw new HttpError(423, 'drive_locked', 'Your encryption key is not loaded in this session. Sign in again (or enter your encryption PIN) to open this folder.');
+    }
+    return conn.target.path;
+}
+
 /** The connection of this viewer, or the 404 every other caller gets. */
 export async function ownConnection(deps: DriveDeps, viewer: Viewer, id: string): Promise<DriveConnection> {
     const conn = await deps.store.getForUser(id, viewer.userId, viewer.orgId);
@@ -130,7 +141,7 @@ export async function listItems(deps: DriveDeps, viewer: Viewer, id: string, que
 }
 
 async function listNextcloud(deps: DriveDeps, viewer: Viewer, conn: DriveConnection, locations: DriveLocation[], query: { parent?: string; page?: string }): Promise<Listing> {
-    const root = conn.target.path || '/';
+    const root = ncRootOf(conn);
     const rel = ncRef(query.parent);
     const full = ncJoin(root, rel);
     const { api } = await viewerApi(deps, viewer, 'nextcloud', { path: root }, conn.ncInstanceId);
@@ -142,7 +153,7 @@ async function listNextcloud(deps: DriveDeps, viewer: Viewer, conn: DriveConnect
         restricted: conn.kind === 'own' && !!i.isFolder && !isOwnMount(i) && !insideVisible(locations, String(i.path)),
     }));
     return {
-        folder: { ref: rel, name: rel === '/' ? conn.label : lastSegment(rel) },
+        folder: { ref: rel, name: rel === '/' ? (conn.label ?? '') : lastSegment(rel) },
         items,
         nextPage: next === null ? null : sealPageToken({ scope: conn.id, folder: rel, next }),
     };
@@ -160,7 +171,7 @@ async function listOneDrive(deps: DriveDeps, viewer: Viewer, conn: DriveConnecti
     const listing = await onDrive(viewer, 'onedrive', () => api.list({ parentId: { id: parentId, driveId }, pageToken, pageSize: listPageSize() || null }));
     const items = (listing.items || []).filter((i) => i.fileId).map((i) => presentItem('onedrive', i, String(i.fileId)));
     return {
-        folder: { ref: parentId, name: parentId === rootId ? conn.label : String(folder.name || '') },
+        folder: { ref: parentId, name: parentId === rootId ? (conn.label ?? '') : String(folder.name || '') },
         items,
         nextPage: listing.nextPageToken ? sealPageToken({ scope: conn.id, folder: parentId, next: listing.nextPageToken }) : null,
     };

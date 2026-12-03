@@ -9,9 +9,14 @@
  *
  * Caps (core/documents/drives/driveLimits.mts) are checked in the INSERT itself, so two connects at once cannot pass
  * them; 0 means no cap.
+ *
+ * The label and the Nextcloud path are sealed under the owner's encryption tier (./driveConnectionCrypto.mts): the
+ * store takes and returns them in clear and keeps them sealed at rest. A row whose key is not available here (zero
+ * knowledge without the owner's session) comes back `locked`, with no label and no path.
  */
 
 import { createRequire } from 'node:module';
+import { LOCKED, lookupKey, openField, realContentCrypto, sealFields, type ContentCrypto } from './driveConnectionCrypto.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -38,12 +43,16 @@ export interface DriveConnection {
     provider: DriveProvider;
     kind: ConnectionKind;
     locationId: string | null;
+    /** Opaque ids, plus the Nextcloud path when the row could be opened. */
     target: DriveTarget;
-    label: string;
+    /** null when the row is locked. */
+    label: string | null;
     access: DriveAccess;
     ncInstanceId: string | null;
     createdAt: string | null;
     updatedAt: string | null;
+    /** The owner's key is not available here: label and path are unavailable. */
+    locked: boolean;
 }
 
 export interface NewConnection {
@@ -53,8 +62,8 @@ export interface NewConnection {
     provider: DriveProvider;
     kind: ConnectionKind;
     locationId: string | null;
+    /** The Nextcloud path in clear here; the store seals it. */
     target: DriveTarget;
-    targetKey: string;
     label: string;
     access: DriveAccess;
     ncInstanceId: string | null;
@@ -77,7 +86,7 @@ export interface DriveConnectionStore {
     countForUser(organizationId: string, userId: string): Promise<number>;
 }
 
-const COLUMNS = 'id, organization_id, user_id, provider, kind, location_id, target, label, access, nc_instance_id, created_at, updated_at';
+const COLUMNS = 'id, organization_id, user_id, provider, kind, location_id, target, target_path, label, access, nc_instance_id, created_at, updated_at';
 
 function iso(v: unknown): string | null {
     if (v instanceof Date) return v.toISOString();
@@ -88,27 +97,34 @@ function targetOf(v: unknown): DriveTarget {
     const raw = typeof v === 'string' ? JSON.parse(v) as unknown : v;
     const t = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
     const out: DriveTarget = {};
-    if (typeof t.path === 'string') out.path = t.path;
     if (typeof t.fileId === 'string') out.fileId = t.fileId;
     if (typeof t.driveId === 'string') out.driveId = t.driveId;
     if (typeof t.itemId === 'string') out.itemId = t.itemId;
     return out;
 }
 
-function rowOf(r: Record<string, unknown>): DriveConnection {
+async function rowOf(crypto: ContentCrypto, r: Record<string, unknown>): Promise<DriveConnection> {
+    const id = String(r.id);
+    const label = await openField(crypto, id, 'label', r.label);
+    const path = await openField(crypto, id, 'target_path', r.target_path);
+    const locked = label === LOCKED || path === LOCKED;
+    const labelText = label === LOCKED ? null : label;
+    const target = targetOf(r.target);
+    if (!locked && typeof path === 'string') target.path = path;
     return {
-        id: String(r.id),
+        id,
         organizationId: String(r.organization_id),
         userId: String(r.user_id),
         provider: String(r.provider) as DriveProvider,
         kind: String(r.kind) as ConnectionKind,
         locationId: r.location_id == null ? null : String(r.location_id),
-        target: targetOf(r.target),
-        label: String(r.label),
+        target,
+        label: locked ? null : labelText ?? '',
         access: String(r.access) === 'read_write' ? 'read_write' : 'read',
         ncInstanceId: r.nc_instance_id == null ? null : String(r.nc_instance_id),
         createdAt: iso(r.created_at),
         updatedAt: iso(r.updated_at),
+        locked,
     };
 }
 
@@ -121,23 +137,26 @@ async function countWhere(db: Queryable, sql: string, params: unknown[]): Promis
  * One statement: the row is written only while both caps still have room (0 = no cap), and a folder the person already
  * connected is left as it is; then the reason when nothing was written.
  */
-async function createRow(db: Queryable, row: NewConnection, { maxPerUser, maxPerOrg }: { maxPerUser: number; maxPerOrg: number }): Promise<CreateResult> {
+async function createRow(db: Queryable, crypto: ContentCrypto, row: NewConnection, { maxPerUser, maxPerOrg }: { maxPerUser: number; maxPerOrg: number }): Promise<CreateResult> {
+    const sealed = await sealFields(crypto, row, { label: row.label, path: row.provider === 'nextcloud' ? String(row.target.path ?? '') : null });
+    const targetKey = await lookupKey(crypto, row, row.provider, row.target);
+    const opaque: DriveTarget = row.provider === 'nextcloud' ? { fileId: row.target.fileId ?? null } : { driveId: row.target.driveId, itemId: row.target.itemId };
     const { rows } = await db.query(
-        `INSERT INTO drive_connections (id, organization_id, user_id, provider, kind, location_id, target, target_key, label, access, nc_instance_id)
-         SELECT $1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11
-          WHERE ($12::int = 0 OR (SELECT COUNT(*) FROM drive_connections WHERE user_id = $3 AND organization_id = $2) < $12::int)
-            AND ($13::int = 0 OR (SELECT COUNT(*) FROM drive_connections WHERE organization_id = $2) < $13::int)
+        `INSERT INTO drive_connections (id, organization_id, user_id, provider, kind, location_id, target, target_path, target_key, label, access, nc_instance_id)
+         SELECT $1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12
+          WHERE ($13::int = 0 OR (SELECT COUNT(*) FROM drive_connections WHERE user_id = $3 AND organization_id = $2) < $13::int)
+            AND ($14::int = 0 OR (SELECT COUNT(*) FROM drive_connections WHERE organization_id = $2) < $14::int)
          ON CONFLICT (user_id, provider, target_key) DO NOTHING
          RETURNING ${COLUMNS}`,
-        [row.id, row.organizationId, row.userId, row.provider, row.kind, row.locationId, JSON.stringify(row.target),
-            row.targetKey, row.label, row.access, row.ncInstanceId, maxPerUser, maxPerOrg],
+        [row.id, row.organizationId, row.userId, row.provider, row.kind, row.locationId, JSON.stringify(opaque),
+            sealed.path ?? null, targetKey, sealed.label, row.access, row.ncInstanceId, maxPerUser, maxPerOrg],
     );
-    if (rows[0]) return { created: rowOf(rows[0]) };
+    if (rows[0]) return { created: await rowOf(crypto, rows[0]) };
     const existing = await db.query(
         `SELECT ${COLUMNS} FROM drive_connections WHERE user_id = $1 AND provider = $2 AND target_key = $3 AND organization_id = $4`,
-        [row.userId, row.provider, row.targetKey, row.organizationId],
+        [row.userId, row.provider, targetKey, row.organizationId],
     );
-    if (existing.rows[0]) return { duplicate: rowOf(existing.rows[0]) };
+    if (existing.rows[0]) return { duplicate: await rowOf(crypto, existing.rows[0]) };
     if (maxPerUser > 0) {
         const mine = await countWhere(db, 'SELECT COUNT(*)::int AS n FROM drive_connections WHERE user_id = $1 AND organization_id = $2', [row.userId, row.organizationId]);
         if (mine >= maxPerUser) return { refused: 'user_cap' };
@@ -145,11 +164,12 @@ async function createRow(db: Queryable, row: NewConnection, { maxPerUser, maxPer
     return { refused: 'org_cap' };
 }
 
-export function makeDriveConnectionStore(db: Queryable, { ready = async () => {} }: { ready?: () => Promise<unknown> } = {}): DriveConnectionStore {
+export function makeDriveConnectionStore(db: Queryable, { ready = async () => {}, crypto = realContentCrypto() }: { ready?: () => Promise<unknown>; crypto?: ContentCrypto } = {}): DriveConnectionStore {
+    const open = (r: Record<string, unknown> | undefined) => (r ? rowOf(crypto, r) : Promise.resolve(null));
     return {
         async create(row, caps) {
             await ready();
-            return createRow(db, row, caps);
+            return createRow(db, crypto, row, caps);
         },
         async getForUser(id, userId, organizationId) {
             await ready();
@@ -157,7 +177,7 @@ export function makeDriveConnectionStore(db: Queryable, { ready = async () => {}
                 `SELECT ${COLUMNS} FROM drive_connections WHERE id = $1 AND user_id = $2 AND organization_id = $3`,
                 [id, userId, organizationId],
             );
-            return rows[0] ? rowOf(rows[0]) : null;
+            return open(rows[0]);
         },
         async listForUser(userId, organizationId) {
             await ready();
@@ -165,18 +185,19 @@ export function makeDriveConnectionStore(db: Queryable, { ready = async () => {}
                 `SELECT ${COLUMNS} FROM drive_connections WHERE user_id = $1 AND organization_id = $2 ORDER BY created_at, id`,
                 [userId, organizationId],
             );
-            return rows.map(rowOf);
+            return Promise.all(rows.map((r) => rowOf(crypto, r)));
         },
         async update(id, userId, organizationId, patch) {
             await ready();
+            const label = patch.label === undefined ? null : (await sealFields(crypto, { id, userId, organizationId }, { label: patch.label })).label;
             const { rows } = await db.query(
                 `UPDATE drive_connections
                     SET label = COALESCE($4, label), access = COALESCE($5, access), updated_at = NOW()
                   WHERE id = $1 AND user_id = $2 AND organization_id = $3
                   RETURNING ${COLUMNS}`,
-                [id, userId, organizationId, patch.label ?? null, patch.access ?? null],
+                [id, userId, organizationId, label ?? null, patch.access ?? null],
             );
-            return rows[0] ? rowOf(rows[0]) : null;
+            return open(rows[0]);
         },
         async remove(id, userId, organizationId) {
             await ready();
@@ -184,7 +205,7 @@ export function makeDriveConnectionStore(db: Queryable, { ready = async () => {}
                 `DELETE FROM drive_connections WHERE id = $1 AND user_id = $2 AND organization_id = $3 RETURNING ${COLUMNS}`,
                 [id, userId, organizationId],
             );
-            return rows[0] ? rowOf(rows[0]) : null;
+            return open(rows[0]);
         },
         async removeForOrgProvider(organizationId, provider) {
             await ready();

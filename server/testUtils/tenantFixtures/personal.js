@@ -25,7 +25,7 @@ const FIXTURES = [
             await initDB();
             const result = await driveConnectionStore().create({
                 id: `dc-matrix-${index}`, organizationId: orgId, userId, provider: 'nextcloud', kind: 'own', locationId: null,
-                target: { path: '/Matrix', fileId: '1' }, targetKey: '/Matrix', label: 'Matrix', access: 'read', ncInstanceId: null,
+                target: { path: '/Matrix', fileId: '1' }, label: 'Matrix', access: 'read', ncInstanceId: null,
             }, { maxPerUser: 0, maxPerOrg: 0 });
             return present('created' in result ? result.created : null, 'createDriveConnection').id;
         },

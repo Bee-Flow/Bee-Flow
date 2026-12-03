@@ -18,7 +18,7 @@
  * that cannot be read or parsed THROWS: a policy that fails to load must never read as "allowed".
  *
  * Every change writes an access-audit row (drive.policy.update / drive.policy.disconnect_all) with the provider,
- * the switches and each location's id, label, access and audience size: never a path or a drive id.
+ * the switches and each location's id, access and audience size: never a label, a path or a drive id.
  */
 
 import { createRequire } from 'node:module';
@@ -184,13 +184,16 @@ export async function getDrivePolicy(orgId: string, deps: PolicyDeps = realDeps(
     }
 }
 
-/** What an audit row says about a provider's policy: switches, and per location id, label, access and audience size. */
+/**
+ * What an audit row says about a provider's policy: switches, and per location id, access and audience size. Never a
+ * label or a path: a folder name often holds a client's name, and the audit log is not encrypted (the policy is).
+ */
 export function auditSummary(pp: ProviderPolicy): Record<string, unknown> {
     return {
         enabled: pp.enabled,
         allowOwnFolders: pp.allowOwnFolders,
         ownAccess: pp.ownAccess,
-        locations: pp.locations.map((l) => ({ id: l.id, label: l.label, access: l.access, audience: l.audience.mode, groups: l.audience.groupIds.length })),
+        locations: pp.locations.map((l) => ({ id: l.id, access: l.access, audience: l.audience.mode, groups: l.audience.groupIds.length })),
     };
 }
 
