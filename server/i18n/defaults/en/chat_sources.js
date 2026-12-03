@@ -22,6 +22,8 @@ module.exports = {
     "chat_sources.search_placeholder": "Find a file by name",
     "chat_sources.no_match": "No file with “{query}” in its name.",
     "chat_sources.versions_of": "{count} versions of {name}",
+    "chat_sources.versions_title": "Versions of {name}",
+    "chat_sources.version_label": "{label}: show all versions",
     "chat_sources.download_version": "Download version {version} of {name}",
     "chat_sources.download": "Download {name}",
     "chat_sources.open_version": "Open version {version} of {name}",

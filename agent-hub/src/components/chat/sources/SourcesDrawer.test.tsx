@@ -46,9 +46,10 @@ describe('the Files overview', () => {
         expect(within(rowOf(DECK)).queryByTestId('file-row-expand')).toBeNull();
         await u.click(badge);
         expect(badge).toHaveAttribute('aria-expanded', 'true');
-        const lines = within(within(offer).getByTestId('file-row-versions')).getAllByRole('button').map((b) => b.textContent);
-        expect(lines[0]).toMatch(/^Version 3Newest/);
-        expect(lines[2]).toMatch(/^Version 1.*Original$/);
+        const lines = within(within(offer).getByTestId('file-row-versions')).getAllByTestId('timeline-version').map((b) => b.textContent);
+        expect(lines[0]).toMatch(/^Version 3Newest.*Made by Bee$/);
+        expect(lines[2]).toMatch(/^Version 1Original.*Added by you$/);
+        expect(within(offer).getByRole('link', { name: 'Download version 2 of Offerte.docx' }).getAttribute('href')).toContain('version+2');
     });
 
     it('a click on the row opens the newest version on the right and closes the overview', async () => {
@@ -63,7 +64,7 @@ describe('the Files overview', () => {
         const u = userEvent.setup();
         renderDrawer();
         await u.click(within(rowOf(OFFER)).getByTestId('file-row-expand'));
-        await u.click(screen.getByRole('button', { name: 'Open version 2 of Offerte.docx' }));
+        await u.click(screen.getByRole('button', { name: /^Open version 2 of Offerte\.docx/ }));
         await waitFor(() => expect(opened).toEqual([{ name: OFFER, version: 2 }]));
     });
 

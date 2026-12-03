@@ -13,9 +13,9 @@ import { isShowFileCard } from '@/hooks/useChatEngine/sse/showFile';
 import { resolveUrl } from '../MessageItem/messageItemHelpers';
 import type { GeneratedImage } from '../MessageItem/imageGallery';
 import { attachmentKey, cardVersion, fileVersionsOf, isPreviewableName, type FileVersion } from '../sideFile/fileVersions';
+import type { FileKind } from '@/components/files/fileParts';
 import { deriveChatSources, type SourceStatus } from './chatSources';
 
-export type FileKind = 'word' | 'spreadsheet' | 'presentation' | 'pdf' | 'file';
 
 export interface FileRowVersion {
     name: string;

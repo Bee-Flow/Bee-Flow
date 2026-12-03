@@ -4,7 +4,8 @@ import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { Menu, type MenuItem } from '@/ui/Menu';
 import { statusWord } from './sourceWords';
-import { KindMark, openRow } from './fileRowParts';
+import { FileKindMark } from '@/components/files/fileParts';
+import { openRow } from './fileRowParts';
 import { pictureName } from './ImageTiles';
 import PictureViewer from './PictureViewer';
 import { fileCount, type ChatFileList, type ChatFileRow, type ChatImageItem } from './chatFileList';
@@ -43,7 +44,7 @@ function rowItem(row: ChatFileRow, t: TranslateFn, onOpen: (name: string) => voi
     return {
         id: `file-${row.id}`,
         label: row.status === 'ready' ? row.name : `${row.name} · ${statusWord(t, row.status)}`,
-        leading: <KindMark kind={row.kind} small />,
+        leading: <FileKindMark kind={row.kind} small />,
         ...(row.versions.length > 1 ? { hint: t('chat_sources.versions', '{count} versions', { count: row.versions.length }) } : {}),
         // Beside the chat when the panel can show it; otherwise the overview, at that file.
         onSelect: () => { if (!row.previewable || !openRow(row)) onOpen(row.name); },
