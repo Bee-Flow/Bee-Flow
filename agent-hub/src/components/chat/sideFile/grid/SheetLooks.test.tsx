@@ -7,7 +7,7 @@ import { cellsByRow, ROW_H } from './gridLayout';
 /**
  * The grid draws what is in the workbook: a formula the server could not compute shows its formula in grey with
  * "Calculated when the file is opened in Excel" (never a blank), borders, a data bar, a red conditional fill, the
- * workbook's font, and a tall title row.
+ * workbook's font, and a tall title row; a cell's full text is its title.
  */
 const WINDOW: GridWindow = {
     sheets: [{ name: 'Q3' }], sheet: 'Q3', size: { rows: 3, columns: 3 }, frozen: null,
@@ -39,6 +39,6 @@ describe('SheetGrid looks', () => {
         expect(title.style.height).toBe(`${2 * ROW_H}px`);
         expect(cell(2, 1).style.backgroundColor).toBe('rgb(255, 199, 206)');
         expect(cell(2, 3).style.backgroundImage).toContain('linear-gradient');
-        expect(cell(2, 1).title).toBe('');
+        expect(cell(2, 1).title).toBe('€ 2.222,49');
     });
 });

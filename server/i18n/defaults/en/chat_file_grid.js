@@ -4,4 +4,7 @@
 // is GENERATED from these files: after an edit, run `node scripts/gen-i18n-defaults.mjs`.
 module.exports = {
     "chat_file_grid.pending_formula": "Calculated when the file is opened in Excel",
+    "chat_file_grid.select_sheet": "Select the whole sheet",
+    "chat_file_grid.active_cell": "{cell} {text}",
+    "chat_file_grid.active_cell_empty": "{cell} empty",
 };

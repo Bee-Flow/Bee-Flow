@@ -14,6 +14,7 @@ import { XlsxDraft } from './draft.mts';
 import { SharedStringsWriter } from './sharedStrings.mts';
 import { scanSheet, type ScanOptions, type SheetScan } from './sheetScan.mts';
 import { writeCachedResults } from './cachedResults.mts';
+import type { CellRange } from './cellRef.mts';
 import { StylesBook } from './styles.mts';
 import { findSheet, readWorkbook, type SheetEntry, type WorkbookInfo } from './workbook.mts';
 import { attributeValue, firstChild, setAttribute, walkXml } from '../xmlSpans.mts';
@@ -76,6 +77,8 @@ export class XlsxEditContext {
     #anyFormula: boolean | undefined;
     #workbook: WorkbookInfo | null = null;
     readonly #changedSheets = new Set<string>();
+    /** Per worksheet part, the ranges operations wrote values or formulas into ('all': not told). */
+    readonly #written = new Map<string, CellRange[] | 'all'>();
 
     /** sha256 -> part of the pictures the package already holds (a picture is stored once). */
     readonly media: ReadonlyMap<string, string>;
@@ -151,9 +154,15 @@ export class XlsxEditContext {
         return this.#anyFormula;
     }
 
-    /** Called by an operation that wrote values or formulas into the sheet in `part`. */
-    valuesChanged(part: string, wroteFormula: boolean): void {
+    /**
+     * Called by an operation that wrote values or formulas into the sheet in `part`, with the
+     * ranges it wrote; without them every formula that can read the sheet is computed again.
+     */
+    valuesChanged(part: string, wroteFormula: boolean, ranges?: readonly CellRange[]): void {
         this.#changedSheets.add(part);
+        const known = this.#written.get(part);
+        if (!ranges || known === 'all') this.#written.set(part, 'all');
+        else this.#written.set(part, [...(known ?? []), ...ranges]);
         if (wroteFormula) this.#anyFormula = true;
         if (wroteFormula || this.hasAnyFormula()) this.recalc = true;
     }
@@ -167,7 +176,7 @@ export class XlsxEditContext {
     finish(): string[] {
         this.#strings?.flush();
         if (!this.recalc) return [];
-        const moved = writeCachedResults(this.draft, this.workbook(), this.#changedSheets);
+        const moved = writeCachedResults(this.draft, this.workbook(), this.#changedSheets, { written: this.#written });
         this.#markRecalc();
         return moved;
     }

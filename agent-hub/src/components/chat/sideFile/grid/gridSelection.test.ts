@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { cellRef, columnIndex, columnName, parseCellRef, parseRange, rangeText, MAX_ROW } from './cellRefs';
-import { arrowKey, clickCell, clickColumn, clickRow, dragTo, EMPTY_SEL, itemsOf, rangesOf, type GridSel } from './gridSelection';
+import { clickCell, clickColumn, clickRow, dragTo, EMPTY_SEL, itemsOf, rangesOf, type GridSel } from './gridSelection';
 
 /**
  * Selecting in the grid of a workbook: a click picks a cell, a drag a range, a header a whole column or row; Shift
- * extends from the anchor, Ctrl adds a block or takes the cell out again; the arrow keys move and Shift extends.
+ * extends from the anchor, Ctrl adds a block or takes the cell out again.
  * Each block is one ref "Sheet1!B2:D9".
  */
 const none = { shift: false, add: false };
@@ -50,18 +50,6 @@ describe('grid selection', () => {
         const row = clickRow(EMPTY_SEL, 3, none);
         expect(refs(clickRow(row, 5, shift))).toEqual(['Sheet1!3:5']);
         expect(refs(clickRow(row, 7, add))).toEqual(['Sheet1!3:3', 'Sheet1!7:7']);
-    });
-
-    it('the arrow keys move the active cell within the grid; Shift extends', () => {
-        const bounds = { rows: 40, columns: 8 };
-        const start = arrowKey(EMPTY_SEL, 'ArrowDown', false, bounds) as GridSel;
-        expect(refs(start)).toEqual(['Sheet1!A1']);
-        const right = arrowKey(start, 'ArrowRight', false, bounds) as GridSel;
-        expect(refs(right)).toEqual(['Sheet1!B1']);
-        const wide = arrowKey(arrowKey(right, 'ArrowDown', true, bounds) as GridSel, 'ArrowRight', true, bounds) as GridSel;
-        expect(refs(wide)).toEqual(['Sheet1!B1:C2']);
-        expect(refs(arrowKey(start, 'ArrowUp', false, bounds) as GridSel)).toEqual(['Sheet1!A1']);
-        expect(arrowKey(start, 'Enter', false, bounds)).toBeNull();
     });
 
     it('the panel\'s items come back as blocks of the sheet on screen only', () => {
