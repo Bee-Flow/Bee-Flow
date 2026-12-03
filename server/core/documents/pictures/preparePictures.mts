@@ -3,28 +3,29 @@
  * reference (`asset:img_…`) and never the bytes:
  *
  *   - a `data:image/…;base64,…` picture (pasted, or the frame of the editor saving what it shows) is fitted for print
- *     (./fitPicture.mts) and kept as a picture of the document; the same picture twice is kept once (by the sha-256 of
- *     what arrived and of what is kept);
+ *     (./fitPicture.mts) and kept as a picture of the document; the same picture twice is kept once (by the duplicate
+ *     key, `keyOf`, of what arrived and of what is kept);
  *   - an `asset:img_…` reference that is already a picture of the document stays;
- *   - one of the writer's own images (generate_image, an upload, extract_file_images) is fitted and kept under the
- *     reference the writer used;
+ *   - one of the writer's own images (generate_image, an upload, extract_file_images) is fitted and kept;
  *   - a picture of another document the writer may read (a copied section, a duplicate) is kept as it is there;
+ *   - a picture new to the document gets a new random reference, and the body is changed to name it;
  *   - anything else is unresolved: the call is refused when `strict` (the AI's tools), else it stays and renders
  *     nothing.
  *
  * Pure apart from the injected reads; the caller stores `add` with the document (stores/document/documentPictures.mts).
  */
 
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { findAssetRefs, findDataImages, placedWidthMm, refsIn, replaceSpans, ASSET_PREFIX, type Span } from './pictureTokens.mts';
 import { CONTENT_WIDTH_MM, documentPictureLimits, pixelsFor, sizeText, type PictureLimits } from './limits.mts';
 import { fitPicture, type FitResult, type FitTarget } from './fitPicture.mts';
 import { TOO_LARGE_LEAD } from './sizeCheck.mts';
 
-export interface PictureMeta { refId: string; sha256: string; sourceSha256: string | null }
+/** A picture the document has: its reference and its duplicate key (`PrepareDeps.keyOf` of its bytes). */
+export interface PictureMeta { refId: string; contentKey: string }
 export interface PictureSource { bytes: Buffer; mime: string }
-export interface KeptPicture extends PictureSource { sha256: string; width: number | null; height: number | null }
-export interface NewPicture extends KeptPicture { refId: string; sourceSha256: string | null }
+export interface KeptPicture extends PictureSource { width: number | null; height: number | null }
+export interface NewPicture extends KeptPicture { refId: string }
 
 /** What the model is told about one picture that was kept apart from the markup. */
 export interface PictureNote { ref: string; type: string; width: number | null; height: number | null; size: string; fitted: string }
@@ -37,6 +38,11 @@ export interface PrepareDeps {
     ownImage(refId: string): Promise<PictureSource | null>;
     /** The picture with this id of another document the writer may read, or null. */
     otherDocument(refId: string): Promise<KeptPicture | null>;
+    /**
+     * The duplicate key of a picture's bytes, the same function the document's stored keys were made with (a keyed
+     * hash under the document's own key when it is encrypted: stores/document/documentPictures.mts). Default sha-256.
+     */
+    keyOf?: (bytes: Buffer) => string;
     fit?: (bytes: Buffer, mime: string, target: FitTarget) => Promise<FitResult>;
     limits?: () => PictureLimits;
 }
@@ -51,6 +57,8 @@ export function pictureRefusal(message: string, status: number, errorClass: stri
 
 const sha256 = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');
 const refOf = (id: string): string => ASSET_PREFIX + id;
+/** A new reference: random, so it says nothing about the picture, and the same picture in two documents shares none. */
+const newRefId = (): string => `img_${randomBytes(12).toString('hex')}`;
 
 /** The print width for a picture placed at these spots of the body (the widest; the text column when one is not sized). */
 function printWidthMm(body: string, starts: number[]): number {
@@ -63,8 +71,10 @@ interface State {
     css: string;
     limits: PictureLimits;
     strict: boolean;
-    byRef: Map<string, PictureMeta>;
-    bySha: Map<string, string>;
+    byRef: Map<string, unknown>;
+    /** Duplicate key → reference. */
+    byKey: Map<string, string>;
+    keyOf: (bytes: Buffer) => string;
     add: NewPicture[];
     stored: PictureNote[];
     unresolved: string[];
@@ -75,8 +85,7 @@ interface State {
 function remember(state: State, picture: NewPicture, widthMm: number | null, kept: boolean): void {
     state.add.push(picture);
     state.byRef.set(picture.refId, picture);
-    state.bySha.set(picture.sha256, picture.refId);
-    if (picture.sourceSha256) state.bySha.set(picture.sourceSha256, picture.refId);
+    state.byKey.set(state.keyOf(picture.bytes), picture.refId);
     const fitted = kept ? 'kept as it was' : widthMm === null ? 'copied as it is' : `fitted for ${Math.round(widthMm)} mm at ${state.limits.dpi} dpi`;
     state.stored.push({ ref: refOf(picture.refId), type: picture.mime, width: picture.width, height: picture.height, size: sizeText(picture.bytes.length), fitted });
 }
@@ -85,7 +94,7 @@ function remember(state: State, picture: NewPicture, widthMm: number | null, kep
 async function fitted(state: State, source: PictureSource, widthMm: number): Promise<KeptPicture & { kept: boolean } | { error: string }> {
     const out = await state.fit(source.bytes, source.mime, { widthPx: pixelsFor(widthMm, state.limits.dpi), maxBytes: state.limits.pictureBytes });
     if ('error' in out) return out;
-    return { bytes: out.bytes, mime: out.mime, sha256: sha256(out.bytes), width: out.width || null, height: out.height || null, kept: out.kept };
+    return { bytes: out.bytes, mime: out.mime, width: out.width || null, height: out.height || null, kept: out.kept };
 }
 
 function unusable(state: State, what: string, reason: string): void {
@@ -101,23 +110,23 @@ async function moveOutData(state: State, slot: 'body' | 'css'): Promise<void> {
     const groups = new Map<string, { mime: string; bytes: Buffer; spans: Span[] }>();
     for (const s of spans) {
         const bytes = Buffer.from(s.base64, 'base64');
-        const key = sha256(bytes);
+        const key = state.keyOf(bytes);
         const group = groups.get(key) || { mime: s.mime, bytes, spans: [] };
         group.spans.push(s);
         groups.set(key, group);
     }
     const replaced: Array<Span & { value: string }> = [];
-    for (const [rawSha, group] of groups) {
-        let refId = state.bySha.get(rawSha) || null;
+    for (const [rawKey, group] of groups) {
+        let refId = state.byKey.get(rawKey) || null;
         if (!refId) {
             const widthMm = slot === 'body' ? printWidthMm(text, group.spans.map((s) => s.start)) : CONTENT_WIDTH_MM;
             const out = await fitted(state, group, widthMm);
             if ('error' in out) { unusable(state, `A pasted picture (${sizeText(group.bytes.length)})`, out.error); continue; }
-            refId = state.bySha.get(out.sha256) || null;
-            if (refId) state.bySha.set(rawSha, refId);
+            refId = state.byKey.get(state.keyOf(out.bytes)) || null;
+            if (refId) state.byKey.set(rawKey, refId);
             else {
-                refId = `img_${out.sha256.slice(0, 24)}`;
-                remember(state, { ...out, refId, sourceSha256: rawSha }, widthMm, out.kept);
+                refId = newRefId();
+                remember(state, { ...out, refId }, widthMm, out.kept);
             }
         }
         for (const s of group.spans) replaced.push({ ...s, value: refOf(refId) });
@@ -125,7 +134,7 @@ async function moveOutData(state: State, slot: 'body' | 'css'): Promise<void> {
     state[slot] = replaceSpans(text, replaced);
 }
 
-/** One reference the document does not have yet: its new id (itself, or the same picture already kept), or null. */
+/** One reference the document does not have yet: the reference it is kept under in this document (new, or the same picture already kept), or null. */
 async function adopt(state: State, id: string): Promise<string | null> {
     const own = await state.deps.ownImage(id);
     if (own) {
@@ -133,17 +142,19 @@ async function adopt(state: State, id: string): Promise<string | null> {
         const widthMm = printWidthMm(state.body, starts);
         const out = await fitted(state, own, widthMm);
         if ('error' in out) { unusable(state, refOf(id), out.error); return null; }
-        const same = state.bySha.get(out.sha256);
+        const same = state.byKey.get(state.keyOf(out.bytes));
         if (same) return same;
-        remember(state, { ...out, refId: id, sourceSha256: sha256(own.bytes) }, widthMm, out.kept);
-        return id;
+        const refId = newRefId();
+        remember(state, { ...out, refId }, widthMm, out.kept);
+        return refId;
     }
     const elsewhere = await state.deps.otherDocument(id);
     if (elsewhere) {
-        const same = state.bySha.get(elsewhere.sha256);
+        const same = state.byKey.get(state.keyOf(elsewhere.bytes));
         if (same) return same;
-        remember(state, { ...elsewhere, refId: id, sourceSha256: null }, null, false);
-        return id;
+        const refId = newRefId();
+        remember(state, { ...elsewhere, refId }, null, false);
+        return refId;
     }
     unusable(state, refOf(id), 'This image cannot be used here: it is not one of your own images. Call list_images to see the images you can use.');
     return null;
@@ -163,13 +174,10 @@ function startState(input: PrepareInput, known: PictureMeta[], deps: PrepareDeps
     const state: State = {
         body: typeof input.bodyHtml === 'string' ? input.bodyHtml : '', css: typeof input.css === 'string' ? input.css : '',
         limits: (deps.limits || documentPictureLimits)(), strict: input.strict === true,
-        byRef: new Map(known.map((m) => [m.refId, m])), bySha: new Map(), add: [], stored: [], unresolved: [],
+        byRef: new Map(known.map((m) => [m.refId, m])), byKey: new Map(known.map((m) => [m.contentKey, m.refId])),
+        keyOf: deps.keyOf || sha256, add: [], stored: [], unresolved: [],
         fit: deps.fit || ((bytes, mime, target) => fitPicture(bytes, mime, target)), deps,
     };
-    for (const m of known) {
-        state.bySha.set(m.sha256, m.refId);
-        if (m.sourceSha256) state.bySha.set(m.sourceSha256, m.refId);
-    }
     return state;
 }
 

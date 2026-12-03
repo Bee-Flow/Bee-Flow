@@ -3810,6 +3810,7 @@ declare namespace DbRow {
     /** Row of `studio_document_pictures`. */
     interface StudioDocumentPictures {
         byte_size: number;
+        content_key: string;
         created_at: Date;
         data: string;
         document_id: string;
@@ -3817,8 +3818,6 @@ declare namespace DbRow {
         id: string;
         mime_type: string;
         ref_id: string;
-        sha256: string;
-        source_sha256: string | null;
         width: number | null;
     }
     /** Row of `studio_document_versions`. */

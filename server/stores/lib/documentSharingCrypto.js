@@ -51,7 +51,8 @@ async function transition(client, type, storedRow, audience, files = { created: 
     if (type === 'document') {
         await resealRows(client, 'studio_document_versions', 'document_id', row.id, 'document-version',
             { body_html: false, css: false, snapshot: true }, resource, context);
-        await resealRows(client, 'studio_document_pictures', 'document_id', row.id, 'document-picture', { data: false }, resource, context);
+        // Sealed and keyed again under the new key; their references stay (document/documentPictures.mts).
+        await require('../document/documentPictures.mts').rekeyPictures(client, row.id, resource, context);
         if (row.doc_type === 'spreadsheet') await require('./sheetCrypto').transition(client, row, resource, context);
     } else {
         await resealRows(client, 'notebook_versions', 'notebook_id', row.id, 'notebook-version',

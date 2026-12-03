@@ -38,16 +38,16 @@ after(close);
 
 const PLAIN = { houseStyle: false };
 const BODY = () => `<img src="${dataUrl(logo)}" style="width:30mm"><p>Offerte</p><img src="${dataUrl(photo)}" style="width:80mm">`;
-const pictureRows = async (documentId) => (await pg.query('SELECT ref_id, sha256 FROM studio_document_pictures WHERE document_id = $1 ORDER BY ref_id', [documentId])).rows;
+const pictureRows = async (documentId) => (await pg.query('SELECT ref_id FROM studio_document_pictures WHERE document_id = $1', [documentId])).rows;
 
 test('a template captured with its pictures inside keeps them, byte for byte, when installed in another organisation', async () => {
     const source = await store.createDocument({ userId: 'ann', name: 'Offerte', docType: 'quote', kind: 'template', bodyHtml: BODY(), settings: PLAIN });
     const captured = await withDocumentPictures(await store.getDocument(source.id, 'ann'));
     assert.equal(captured.bodyHtml.includes('asset:img_'), false, 'the package carries the pictures, not references');
     const installed = await store.createDocument({ userId: 'olga', name: 'Offerte', docType: 'quote', kind: 'template', bodyHtml: captured.bodyHtml, settings: PLAIN });
-    assert.equal(installed.bodyHtml, source.bodyHtml, 'the same references');
-    assert.deepEqual(await pictureRows(installed.id), await pictureRows(source.id), 'the same pictures, not encoded a second time');
-    assert.equal((await withDocumentPictures(installed)).bodyHtml, captured.bodyHtml);
+    assert.notEqual(installed.bodyHtml, source.bodyHtml, 'references of its own');
+    assert.equal((await pictureRows(installed.id)).length, 2);
+    assert.equal((await withDocumentPictures(installed)).bodyHtml, captured.bodyHtml, 'the same pictures, byte for byte, not encoded a second time');
 });
 
 test('a release revision written into a template keeps its pictures with the document, and renders with them', async () => {
