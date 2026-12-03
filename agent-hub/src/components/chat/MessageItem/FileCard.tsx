@@ -22,8 +22,11 @@ export interface GeneratedFile {
     slideCount?: number;
     size?: number;
     path?: string;
-    /** A PDF (document_download format "pdf"): its pages, the file it was made from and the check against that file. */
-    pages?: number;
+    /**
+     * A PDF (document_download format "pdf"): its pages, the file it was made from and the check against that file. The
+     * pages are a count, or a list with a line per page (newer servers); fields a card does not know are left alone.
+     */
+    pages?: number | readonly unknown[];
     basedOn?: { name?: string };
     check?: PdfCheck;
     /** A changed copy of a file the person gave the chat: its version and what it was made from. */
@@ -75,6 +78,9 @@ const besideName = (file: GeneratedFile): string | null => {
     return v && isPreviewableName(v.name) ? v.name : null;
 };
 
+/** How many pages a PDF card says it has: a count, or a list of lines one per page; 0 when it says nothing usable. */
+export const pageCountOf = (pages: GeneratedFile['pages']): number => (typeof pages === 'number' ? pages : Array.isArray(pages) ? pages.length : 0);
+
 /** The version a card is of, or null when the file has no versions. */
 const versionOfCard = (file: GeneratedFile): number | null => (typeof file.officeOf?.version === 'number' ? file.officeOf.version : null);
 
@@ -87,14 +93,16 @@ export function FileActions({ file, newest = null }: { file: GeneratedFile; newe
     const beside = besideName(file);
     return (
         <div className="flex items-center gap-1.5 shrink-0">
-            {beside && !file.documentId && (
+            {/* A version of a file line (a changed copy, a restored one, a file the chat built) opens in the panel beside
+                the chat, also when a copy of it is in Documents. */}
+            {beside && (
                 <button type="button" onClick={() => openFileBeside({ name: beside, version: file.officeOf?.version ?? null })}
                     aria-label={t('chat_file_viewer.open_label', 'Open {name} beside the chat', { name: beside })}
                     className="px-2.5 py-1 rounded-lg text-xs font-medium text-white [background:var(--accent-primary,#123a5e)]" data-testid="generated-file-open-beside">
                     {t('chat_file_viewer.open', 'Open')}
                 </button>
             )}
-            {file.documentId && (
+            {file.documentId && !beside && (
                 <button type="button" onClick={() => openLibraryDocument(file.documentId as string)} aria-label={t('chat_file_steps.open_named', 'Open {name}', { name: file.name || t('chat.files.file', 'File') })}
                     className="px-2.5 py-1 rounded-lg text-xs font-medium text-white [background:var(--accent-primary,#123a5e)]" data-testid="generated-file-open">
                     {t('chat.files.open', 'Open')}

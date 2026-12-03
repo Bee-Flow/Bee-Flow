@@ -1,6 +1,6 @@
 import type { SseHandlerMap } from '../handlerTypes';
 import type { KbSource } from '../../types';
-import { isShowFileCard, showFileBeside } from '../showFile';
+import { isShowFileCard, showFileBeside, withFileCard } from '../showFile';
 
 /**
  * What makes two citations the same passage, as the server's own turn dedup
@@ -82,10 +82,7 @@ export const answerPartHandlers: SseHandlerMap = {
         if (isShowFileCard(data)) { showFileBeside(data); return; }
         if (data && (data.url || data.webUrl)) {
             const { replaces, ...file } = data as typeof data & { replaces?: string };
-            const kept = (f: unknown) => !replaces || (f as { url?: string }).url !== replaces;
-            setMessages(prev => prev.map(m =>
-                m.id === activeIdRef.current ? { ...m, files: [...(m.files || []).filter(kept), file] } : m
-            ));
+            setMessages(prev => withFileCard(prev, activeIdRef.current, file, replaces));
         }
     },
 

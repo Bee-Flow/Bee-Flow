@@ -3,7 +3,7 @@ import type { RefObject } from 'react';
 import ReactDOM from 'react-dom';
 import { useLocaleFormat } from '@/hooks/useLocaleFormat';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
-import { TIER_META } from '../../licensing/tierMeta';
+import { TIER_META, inLanguage } from '../../licensing/tierMeta';
 import type { ChatMessage } from './messageTypes';
 
 interface RetryTierMeta {
@@ -40,6 +40,7 @@ export const RetryTierMenu = ({ idx, onRetry, setShowRetryMenu, retryMenuRef, re
     const RETRY_KEYS = ['auto', 'fast', 'thinking', 'writer', 'pro'];
     const RETRY_TIERS: Record<string, RetryTierMeta> = Object.fromEntries(
         RETRY_KEYS.map((k: string) => [k, (TIER_META as Record<string, RetryTierMeta>)[k]]).filter(([, m]: Array<string | RetryTierMeta>) => m)
+            .map(([k, m]) => [k, inLanguage(t, k as string, m as RetryTierMeta)])
     );
     return ReactDOM.createPortal(
         <div
@@ -155,6 +156,7 @@ const MessageActionsRow = ({
                         }}
                         className="grid size-8 place-items-center hover:bg-[var(--ui-bg-hover)] rounded-[var(--ui-radius-md)] text-[var(--ui-text-subtle)] hover:text-[var(--ui-text)] transition-colors"
                         title={t('chat.copy', 'Copy')}
+                        aria-label={t('chat.copy', 'Copy')}
                         data-testid="msg-copy-btn"
                     >
                         {copied || copiedMd ? <Check className="size-4 text-green-500" /> : <Copy className="size-4" />}

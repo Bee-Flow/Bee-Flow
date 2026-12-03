@@ -9,6 +9,7 @@ import type { PdfDocHandle } from '@/components/shared/pdf/pdfTypes';
 import LocalFilePanel from './LocalFilePanel';
 import { blobOfDataUrl } from './openComposerFile';
 import { OPEN_FILE_SIDE_EVENT, type OpenFileDetail } from './sideFileEvents';
+import { withQueryClient } from '@/test/queryWrapper';
 
 /**
  * A file opens in the panel from its chip: in the composer before it is sent (its own bytes; a PDF is drawn from them,
@@ -61,15 +62,41 @@ describe('the panel with a file that is not sent yet', () => {
         const { result } = renderHook(() => useSideFileState(() => {}));
         const pdf = blobOfDataUrl(PDF_URL) as Blob;
         act(() => result.current.open({ name: 'Offerte.pdf', local: pdf }));
-        const { unmount } = render(<LocalFilePanel state={result.current} blob={pdf} openPdf={engine} />);
+        const { unmount } = render(withQueryClient(<LocalFilePanel state={result.current} blob={pdf} openPdf={engine} />));
         await waitFor(() => expect(engine).toHaveBeenCalled());
         expect(screen.getByRole('heading', { name: 'Offerte.pdf' })).toBeInTheDocument();
         expect(screen.queryByTestId('file-panel-version')).toBeNull();
         expect(screen.queryByTestId('file-panel-hint')).toBeNull();
         unmount();
-        act(() => result.current.open({ name: 'Brief.docx', local: new Blob(['PK']) }));
-        render(<LocalFilePanel state={result.current} blob={new Blob(['PK'])} />);
-        expect(screen.getByText('This file shows here once your message is sent.')).toBeInTheDocument();
+        // An Office file that cannot be kept for a look (no storage, refused): it shows once sent.
+        const docx = new Blob(['PK']);
+        act(() => result.current.open({ name: 'Brief.docx', local: docx }));
+        const refused = { create: vi.fn(async () => { throw new Error('refused'); }), remove: vi.fn(async () => undefined) };
+        render(withQueryClient(<LocalFilePanel state={result.current} blob={docx} draftApi={refused} />));
+        expect(await screen.findByText('This file shows here once your message is sent.')).toBeInTheDocument();
+        expect(refused.create).toHaveBeenCalledWith(docx, 'Brief.docx');
+    });
+
+    it('keeps an Office file as a draft while the panel shows it, draws it through the preview, and removes it after', async () => {
+        const { result } = renderHook(() => useSideFileState(() => {}));
+        const docx = new Blob(['PK']);
+        act(() => result.current.open({ name: 'Brief.docx', local: docx }));
+        const drafts = { create: vi.fn(async () => 'users/ann/drafts/1-a.docx'), remove: vi.fn(async () => undefined) };
+        const fetched: string[] = [];
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+            fetched.push(String(url));
+            return new Response(JSON.stringify({ code: 'renderer_unavailable' }), { status: 503, headers: { 'content-type': 'application/json' } });
+        });
+        try {
+            const { unmount } = render(withQueryClient(<LocalFilePanel state={result.current} blob={docx} draftApi={drafts} />));
+            expect(await screen.findByText('No preview for this file here. You can still ask the AI to change it.')).toBeInTheDocument();
+            expect(fetched.some((u) => u.includes('file=users%2Fann%2Fdrafts%2F1-a.docx') && u.includes('part=pdf'))).toBe(true);
+            expect(screen.queryByTestId('file-panel-hint')).toBeNull();
+            unmount();
+            expect(drafts.remove).toHaveBeenCalledWith('users/ann/drafts/1-a.docx');
+        } finally {
+            fetchSpy.mockRestore();
+        }
     });
 
     it('turns into the sent copy (its latest version) once the message goes', () => {

@@ -170,6 +170,13 @@
     border-color: var(--ui-border-strong);
 }
 /* The message box has the keyboard: the app's focus ring around the whole box (its textarea draws none of its own). */
+/* The file panel lying over a narrow chat (ResizableSidePanel's layer): until the message box is used (focused, or
+   something typed in it) it is one line, without its toolbar and the keyboard hint, so the file gets the room. */
+:has(> [data-testid="side-panel-column"][data-layer]) [data-chat-composer]:not(:focus-within):has(textarea:placeholder-shown) [data-composer-toolbar],
+:has(> [data-testid="side-panel-column"][data-layer]) [data-chat-composer]:not(:focus-within) [data-composer-hint] {
+    display: none;
+}
+
 .chat-composer:has(textarea:focus-visible) {
     outline: var(--ui-focus-width, 2px) solid var(--ui-focus);
     outline-offset: 2px;

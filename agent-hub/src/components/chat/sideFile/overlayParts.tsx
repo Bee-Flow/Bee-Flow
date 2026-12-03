@@ -28,7 +28,7 @@ export function Outline({ box, kind, refName }: { box: Box; kind: OutlineKind; r
     );
 }
 
-/** "Ask for a change": its own solid colours, readable on any page behind it. */
+/** "Ask about this": its own solid colours, readable on any page behind it. */
 export const ASK_BUTTON_CLASS = 'pointer-events-auto absolute z-10 inline-flex w-max select-none items-center gap-1 whitespace-nowrap rounded-full border border-[#111827]/25 bg-[#ffffff] px-2.5 py-1 text-xs font-medium text-[#111827] shadow-[0_2px_8px_rgba(0,0,0,0.35)] hover:bg-[#f3f4f6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8]';
 
 /** The button's size in CSS px, for placing it outside what is selected. */
@@ -42,7 +42,7 @@ interface AskButtonProps {
     onAsk: () => void;
 }
 
-/** "Ask for a change", outside the selection: above it, else below it, else at the top of the page. */
+/** "Ask about this", outside the selection: above it, else below it, else at the top of the page. */
 export function AskButton({ selected, page, onAsk }: AskButtonProps) {
     const { t } = useTranslation();
     const size = { w: Math.min(1, ASK_PX.w / Math.max(1, page.w)), h: Math.min(1, ASK_PX.h / Math.max(1, page.h)) };
@@ -61,7 +61,7 @@ export function AskButton({ selected, page, onAsk }: AskButtonProps) {
             data-place={at.where}
         >
             <Sparkles className="h-3 w-3" aria-hidden="true" />
-            {t('chat_file_viewer.ask_change', 'Ask for a change')}
+            {t('chat_file_panel.ask_about', 'Ask about this')}
         </button>
     );
 }
