@@ -58,6 +58,13 @@ test('a graphic stays lossless and keeps its transparency', async () => {
     assert.ok(await meanDiff(out.bytes, straight) < 0.5, 'no visible loss');
 });
 
+test('a picture fitted before, or a clean JPEG that needs no resizing, stays exactly as it was', async () => {
+    const fitted = await fitPicture(await photoPng(1600, 1000), 'image/png', { widthPx: 685, maxBytes: UNLIMITED });
+    const again = await fitPicture(fitted.bytes, fitted.mime, { widthPx: 685, maxBytes: UNLIMITED });
+    assert.equal(again.kept, true);
+    assert.equal(again.bytes, fitted.bytes);
+});
+
 test('a small clean picture that would not get smaller stays exactly as it was', async () => {
     const input = await sharp(await photoPng(300, 200)).jpeg({ quality: 70 }).toBuffer();
     const out = await fitPicture(input, 'image/jpeg', { widthPx: 1200, maxBytes: UNLIMITED });

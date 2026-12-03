@@ -52,3 +52,15 @@ export async function withDocumentPictures<T extends RenderableDoc>(doc: T, read
     if (missing > 0) log().warn(`[DocumentPictures] ${missing} picture reference(s) of a document render nothing`);
     return { ...doc, bodyHtml: b.text, css: c.text, ...(missing > 0 ? { missingPictures: missing } : {}) };
 }
+
+/**
+ * A stored row (snake_case, or with a camelCase revision snapshot over it) with its pictures inside, read the way a
+ * package captures a template (projects/stages/stagePayload.js compares the two).
+ */
+export async function withRowPictures<T extends Record<string, unknown>>(row: T): Promise<T> {
+    const camel = row.bodyHtml !== undefined;
+    const body = camel ? row.bodyHtml : row.body_html;
+    if (typeof body !== 'string' || !body.includes('asset:img_')) return row;
+    const shown = await withDocumentPictures({ id: row.id, docType: row.docType ?? row.doc_type, bodyHtml: body, css: row.css });
+    return { ...row, [camel ? 'bodyHtml' : 'body_html']: shown.bodyHtml, css: shown.css };
+}

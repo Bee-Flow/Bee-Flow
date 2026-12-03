@@ -356,18 +356,17 @@ async function readSkill(id, opts, deps) {
     return rowsOf(await dbOf(deps, opts.client).query('SELECT * FROM skills WHERE id = $1', [id]))[0] || null;
 }
 
-/** A template; with `opts.versionId` the content of that revision (the pin a fill_document step holds). */
+/** A template (its pictures inside, as a release captures them); with `opts.versionId` the content of that revision. */
 async function readDocument(id, opts, deps) {
     const q = dbOf(deps, opts.client);
     const row = rowsOf(await q.query('SELECT * FROM studio_documents WHERE id = $1', [id]))[0];
     if (!row) return null;
-    if (!opts.versionId) return row;
-    const v = rowsOf(await q.query(
-        'SELECT * FROM studio_document_versions WHERE id = $1 AND document_id = $2', [opts.versionId, id],
-    ))[0];
+    const inline = dep(deps, 'inlinePictures', () => require('../../core/documents/pictures/inlinePictures.mts').withRowPictures);
+    if (!opts.versionId) return inline(row);
+    const v = rowsOf(await q.query('SELECT * FROM studio_document_versions WHERE id = $1 AND document_id = $2', [opts.versionId, id]))[0];
     if (!v) return null;
     const snapshot = typeof v.snapshot === 'string' ? JSON.parse(v.snapshot) : v.snapshot;
-    return { ...row, ...(snapshot || { body_html: v.body_html, css: v.css }) };
+    return inline({ ...row, ...(snapshot || { body_html: v.body_html, css: v.css }) });
 }
 
 async function readKnowledgeBase(id, opts, deps) {
