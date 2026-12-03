@@ -96,9 +96,10 @@ describe('the version label in the file panel', () => {
         expect(screen.getByTestId('file-panel-previous')).toBeInTheDocument();
     });
 
-    it('stays plain text for a file the chat knows one version of', () => {
+    it('has no version control for a file the chat knows one version of', () => {
         inChat(<FileVersionBar name={DECK} versions={[1]} shown={1} onStep={vi.fn()} downloadUrl={null} onClose={vi.fn()} />);
-        expect(screen.getByTestId('file-panel-version').tagName).toBe('SPAN');
+        expect(screen.queryByTestId('file-panel-version')).toBeNull();
+        expect(screen.getByRole('heading', { name: DECK })).toBeInTheDocument();
     });
 });
 

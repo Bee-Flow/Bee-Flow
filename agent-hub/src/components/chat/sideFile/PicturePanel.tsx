@@ -5,6 +5,7 @@ import { useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode }
 import useTranslation from '@/hooks/useTranslation';
 import type { SideFileState } from '@/AgentHub/useSideFileState';
 import { useElementSize } from '@/components/shared/pdf/useElementSize';
+import type { FileKind } from '@/components/files/fileParts';
 import FileVersionBar from './FileVersionBar';
 import PageZoomButtons from './PageZoomButtons';
 import usePanelFocus from './usePanelFocus';
@@ -54,9 +55,9 @@ function Picture({ src, name }: { src: string; name: string }) {
 }
 
 /** The file panel's frame around anything shown on the right: the bar, the page's toolbar, then what it shows. */
-export function PanelFrame({ state, name, versions, shown, downloadUrl = null, onDownload = null, toolbar, fullScreen = false, children }: {
+export function PanelFrame({ state, name, versions, shown, downloadUrl = null, onDownload = null, toolbar, fullScreen = false, kind, children }: {
     state: SideFileState; name: string; versions: number[]; shown: number | null; downloadUrl?: string | null; onDownload?: (() => void) | null;
-    toolbar?: ReactNode; fullScreen?: boolean; children: ReactNode;
+    toolbar?: ReactNode; fullScreen?: boolean; kind?: FileKind; children: ReactNode;
 }) {
     const { t } = useTranslation();
     const focus = usePanelFocus(state);
@@ -67,7 +68,7 @@ export function PanelFrame({ state, name, versions, shown, downloadUrl = null, o
     return (
         <section className={`${frame} flex min-w-0 flex-col bg-[var(--bg-primary)] outline-none`} tabIndex={-1}
             aria-label={t('chat_file_viewer.panel_label', 'File preview')} data-testid="side-file-panel">
-            <FileVersionBar name={name} versions={versions} shown={shown ?? latest} stepping={versions.length > 1}
+            <FileVersionBar name={name} kind={kind} versions={versions} shown={shown ?? latest} stepping={versions.length > 1}
                 onStep={(v) => state.showVersion(v === latest ? null : v)} downloadUrl={downloadUrl} onDownload={onDownload} onClose={focus.close} onBack={focus.back}
                 headingRef={focus.headingRef} headingId={`${ids}-name`} />
             {toolbar}

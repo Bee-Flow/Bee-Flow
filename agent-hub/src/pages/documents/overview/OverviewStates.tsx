@@ -62,7 +62,7 @@ export function FirstVisit({ onUpload, onTemplate }: { onUpload: () => void; onT
                 {t('documents_overview.empty.body', 'Everything you work with comes here: files you upload, what you make with Bee in a chat, and what colleagues share with you.')}
             </p>
             <div className="flex flex-wrap justify-center gap-2">
-                <Button variant="primary" icon={Upload} onClick={onUpload} data-testid="overview-empty-upload">{t('documents_overview.new.upload', 'Upload a file')}</Button>
+                <Button variant="secondary" icon={Upload} onClick={onUpload} data-testid="overview-empty-upload">{t('documents_overview.new.upload', 'Upload a file')}</Button>
                 <Button variant="secondary" icon={LayoutTemplate} onClick={onTemplate} data-testid="overview-empty-template">{t('documents_overview.new.template', 'From a template')}</Button>
             </div>
             <p className={cx('m-0 mt-4 flex w-full items-center justify-center gap-2 rounded-[var(--ui-radius-lg)] border border-dashed border-[var(--ui-border-strong)] px-4 py-5 text-[var(--ui-text-muted)]', TEXT_SM)}>

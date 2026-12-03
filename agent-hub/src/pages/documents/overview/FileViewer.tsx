@@ -18,6 +18,7 @@ import useTranslation from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
 import { cx, TEXT_SM } from '@/ui/cx';
 import { docKeys } from '../documentQueries';
+import { kindOfFamily } from './families';
 import type { ChatItem, PictureItem } from './chatItems';
 import { libraryMessages, useLibraryFile } from './libraryFile';
 import type { LibraryItem } from './overviewItems';
@@ -88,7 +89,7 @@ function DocumentPanel({ props, item }: { props: FileViewerProps; item: LibraryI
     const toolbar = <Toolbar line={props.libraryLine(item)} title={t('documents_overview.ask_bee_in_editor', 'Opens it with Ask Bee beside it')}
         onEdit={() => props.onEdit(item)} mayEdit={mayEdit(item, props.me)} onAsk={() => { openBeeNextTime(); props.onEdit(item); }} />;
     return (
-        <PanelFrame state={props.viewer.side} name={item.name} versions={[]} shown={null} toolbar={toolbar} fullScreen={props.fullScreen}
+        <PanelFrame state={props.viewer.side} name={item.name} kind={kindOfFamily(item.family)} versions={[]} shown={null} toolbar={toolbar} fullScreen={props.fullScreen}
             onDownload={exported ? () => { exported.run().catch(failed); } : null}>
             <DocumentPreview item={item} />
         </PanelFrame>

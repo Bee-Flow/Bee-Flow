@@ -3,6 +3,7 @@
 // it to the server and the chat; tests render it with a stand-in PDF engine.
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import useTranslation from '@/hooks/useTranslation';
+import { FOCUS_RING } from '@/ui/cx';
 import type { OpenPdf } from '@/components/shared/pdf/usePdfDocument';
 import FilePages, { type PagesScroll } from './FilePages';
 import type { WordParagraph } from '@/api/queries/filePreviews';
@@ -127,14 +128,13 @@ function Unsent() {
 function OlderBanner({ version, steps, onRestore, restoring, failed, readOnly = false, canRestore = false }: { version: number; steps?: readonly VersionStep[]; onRestore: () => void; restoring: boolean; failed: boolean; readOnly?: boolean; canRestore?: boolean }) {
     const { t } = useTranslation();
     const step = steps?.find((s) => s.version === version);
-    // Read-only, it only says which version this is, on the neutral grey.
-    const look = readOnly ? 'border-[var(--ui-border)] bg-[var(--ui-bg-subtle)]' : 'border-[var(--warning)]/40 bg-[var(--warning)]/10';
+    // On the neutral grey; Restore is a secondary button: the panel's one primary action is elsewhere.
     return (
-        <div className={`flex shrink-0 items-center gap-3 border-b ${look} px-4 py-2 text-[13px]`} role="status" data-testid="file-panel-older">
+        <div className="flex shrink-0 items-center gap-3 border-b border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] px-4 py-2 text-[13px]" role="status" data-testid="file-panel-older">
             <span className="flex-1">{failed ? t('chat_file_viewer.restore_failed', 'This version could not be restored. Try again.') : olderVersionText(step, version, t)}</span>
             {/* Never `disabled` while restoring: that would drop the focus. */}
             {(!readOnly || canRestore) && isRestorable(step) && <button type="button" onClick={() => { if (!restoring) onRestore(); }} aria-disabled={restoring || undefined}
-                className="rounded-md bg-[var(--text-primary)] px-2.5 py-1 text-xs font-medium text-[var(--bg-primary)] aria-disabled:opacity-60">
+                className={`rounded-md border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--ui-text)] hover:bg-[var(--ui-bg-subtle)] aria-disabled:opacity-60 ${FOCUS_RING}`}>
                 {restoring ? t('chat_file_viewer.restoring', 'Restoring…') : t('chat_file_viewer.restore', 'Restore this version')}
             </button>}
         </div>

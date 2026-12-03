@@ -1,8 +1,9 @@
-// The top bar of the file panel: the file's name, ‹ Version N › (the label opens every version when the chat knows
-// more than one), Download and close; as a layer over the chat also "Back to the chat". The name is the panel's
-// heading: the focus goes there when a person opens the panel.
-// The person's upload is "Original"; the file a rebuilt file was made from is "Original: <its name>", one step
-// before the first version (fileVersions.ts). The name is the one the file goes by now.
+// The top bar of the file panel: the file's coloured type glyph and name, ‹ Version N of M › (the label opens every
+// version when the chat knows more than one), Download and close; as a layer over the chat also "Back to the chat".
+// The name is the panel's heading: the focus goes there when a person opens the panel.
+// Every version is said the same way ("Version 1 of 3", the newest and the person's upload too); a file with one
+// version has no version control. The file a rebuilt file was made from is "Original: <its name>", one step before
+// the first version (fileVersions.ts). The name is the one the file goes by now.
 // The arrows never become `disabled`: a disabled control drops the focus, and the person stepping back to the
 // first version would land at the top of the page. At an end they say so (aria-disabled), do nothing and leave the
 // Tab order. The bar's controls draw their focus ring inside, as the bar sits at the panel's top edge.
@@ -13,7 +14,7 @@ import { toast } from '@/components/shared/Toast';
 import { FOCUS_RING_INSET } from '@/ui/cx';
 import type { VersionStep } from './fileVersions';
 import PanelVersionLabel from '../sources/PanelVersionLabel';
-import { FileKindMark, fileKindOf } from '@/components/files/fileParts';
+import { FileKindMark, fileKindOf, type FileKind } from '@/components/files/fileParts';
 
 interface FileVersionBarProps {
     name: string;
@@ -35,6 +36,8 @@ interface FileVersionBarProps {
     headingId?: string;
     /** An older version's banner: drawn under the bar, reached with Tab right after the version arrows. */
     banner?: ReactNode;
+    /** The type's glyph where the name does not say it (a Bee Flow document); else read from the name. */
+    kind?: FileKind;
 }
 
 type T = ReturnType<typeof useTranslation>['t'];
@@ -50,12 +53,6 @@ function StepButton({ to, label, onStep, children, testId }: { to: number | unde
     );
 }
 
-/** "Original" or "Original: Offer.pdf" for the person's upload or a rebuilt file's source; null for any other version. */
-function originLabel(step: VersionStep | null | undefined, t: T): string | null {
-    if (step?.origin === 'source') return t('chat_file_versions.original_of', 'Original: {name}', { name: step.name });
-    if (step?.origin === 'upload') return t('chat_file_versions.original', 'Original');
-    return null;
-}
 
 /** The banner's words for an older version: the original by its name, any other version by its number. */
 export function olderVersionText(step: VersionStep | null | undefined, version: number, t: T): string {
@@ -64,14 +61,15 @@ export function olderVersionText(step: VersionStep | null | undefined, version: 
     return t('chat_file_viewer.older_banner', 'You are looking at version {version}.', { version });
 }
 
+/** "Version 2 of 3" for every numbered version; "Original: Offer.pdf" for a rebuilt file's source; nothing for one version. */
 function versionLabel(versions: number[], shown: number | null, step: VersionStep | undefined, t: T): string | null {
-    if (shown === null) return null;
-    const origin = originLabel(step, t);
-    if (origin) return origin;
-    const latest = versions.length > 0 && versions.indexOf(shown) === versions.length - 1;
-    return latest
-        ? t('chat_file_viewer.version', 'Version {version}', { version: shown })
-        : t('chat_file_viewer.version_of', 'Version {version} of {count}', { version: shown, count: versions[versions.length - 1] });
+    if (shown === null || versions.length < 2) return null;
+    if (step?.origin === 'source') return t('chat_file_versions.original_of', 'Original: {name}', { name: step.name });
+    // The source of a rebuilt file is version 0: it is not one of the file's own versions.
+    const own = versions.filter((v) => v > 0);
+    return own.length > 1
+        ? t('chat_file_viewer.version_of', 'Version {version} of {count}', { version: shown, count: own[own.length - 1] })
+        : t('chat_file_viewer.version', 'Version {version}', { version: shown });
 }
 
 /** What Download says and what confirms a download: the version on screen, or the original by that word. */
@@ -136,7 +134,7 @@ export default function FileVersionBar(p: FileVersionBarProps) {
                     {t('chat_file_panel.back_to_chat', 'Back to the chat')}
                 </button>
             )}
-            <FileKindMark kind={fileKindOf(title)} small />
+            <FileKindMark kind={p.kind ?? fileKindOf(title)} small inked />
             {/* Where the focus lands when the panel opens; the name is text, not a control, so it draws no ring. */}
             <h2 ref={headingRef} id={headingId} tabIndex={-1} title={title}
                 className="min-w-0 flex-1 break-words text-sm font-semibold leading-snug line-clamp-2 outline-none">{title}</h2>

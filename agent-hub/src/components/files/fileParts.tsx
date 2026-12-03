@@ -20,10 +20,11 @@ const KIND_INK: Record<FileKind, string> = {
 const KIND_BY_ENDING: ReadonlyArray<[string[], FileKind]> = [
     [['.docx', '.docm', '.doc', '.odt', '.rtf'], 'word'], [['.xlsx', '.xlsm', '.xls', '.ods', '.csv'], 'spreadsheet'],
     [['.pptx', '.pptm', '.ppt', '.odp'], 'presentation'], [['.pdf'], 'pdf'],
+    [['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp', '.tif', '.tiff', '.heic', '.avif'], 'image'],
 ];
 const CARD_KIND: Record<string, FileKind> = { word: 'word', spreadsheet: 'spreadsheet', presentation: 'presentation', pdf: 'pdf' };
 
-/** A Word document, a workbook, a deck, a PDF or another file, by its name, else by the kind its card names. */
+/** A Word document, a workbook, a deck, a PDF, a picture or another file, by its name, else by the kind its card names. */
 export function fileKindOf(name: unknown, cardKind?: unknown): FileKind {
     const n = typeof name === 'string' ? name.toLowerCase() : '';
     return KIND_BY_ENDING.find(([endings]) => endings.some((e) => n.endsWith(e)))?.[1] ?? CARD_KIND[typeof cardKind === 'string' ? cardKind : ''] ?? 'file';
