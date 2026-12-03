@@ -73,6 +73,13 @@ function sheetPrefix(name: string): string {
 /** "Sheet1!B2:D9". */
 export const cellRef = (sheet: string, r: CellRange): string => `${sheetPrefix(sheet)}!${rangeText(r)}`;
 
+/** A whole sheet as a ref: its name alone, quoted when it needs to be ("'Q3'": Q3 reads as a cell). */
+export const sheetRef = (sheet: string): string => sheetPrefix(sheet);
+
+const WHOLE_SHEET: Readonly<CellRange> = Object.freeze({ top: 1, left: 1, bottom: MAX_ROW, right: MAX_COL });
+
+export const isWholeSheet = (r: CellRange): boolean => r.top === 1 && r.left === 1 && r.bottom === MAX_ROW && r.right === MAX_COL;
+
 /** A ref split into its sheet and range (quotes removed), or null. */
 export function parseCellRef(ref: string): { sheet: string; range: CellRange } | null {
     const bang = ref.lastIndexOf('!');
@@ -81,6 +88,13 @@ export function parseCellRef(ref: string): { sheet: string; range: CellRange } |
     if (sheet.length >= 2 && sheet.startsWith("'") && sheet.endsWith("'")) sheet = sheet.slice(1, -1).split("''").join("'");
     const range = parseRange(ref.slice(bang + 1));
     return range ? { sheet, range } : null;
+}
+
+/** A ref of cells or of a whole sheet ("Sheet1", "'Q3'") split into its sheet and range, or null. */
+export function parseSheetRef(ref: string): { sheet: string; range: CellRange } | null {
+    if (ref.includes('!')) return parseCellRef(ref);
+    if (ref.length >= 2 && ref.startsWith("'") && ref.endsWith("'")) return { sheet: ref.slice(1, -1).split("''").join("'"), range: { ...WHOLE_SHEET } };
+    return ref && PLAIN_NAME.test(ref) && !parseRange(ref) ? { sheet: ref, range: { ...WHOLE_SHEET } } : null;
 }
 
 export const cellRange = (c: Cell): CellRange => ({ top: c.row, bottom: c.row, left: c.col, right: c.col });
