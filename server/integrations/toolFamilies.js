@@ -301,8 +301,8 @@ const INTEGRATION_TOOL_FAMILIES = [
     { name: 'custom_integration', order: 0, isTool: (/** @type {string} */ n) => require('./customIntegrationRunner').isCustomIntegrationTool(n), execute: executeCustomIntegration, parseName: (/** @type {string} */ n) => require('./customIntegrationRunner').parsePrefixedName(n) },
     { name: 'create_presentation', order: 40, isTool: (/** @type {string} */ n) => n === 'create_presentation', execute: executeCreatePresentation },
     { name: 'create_word_document', order: 50, isTool: (/** @type {string} */ n) => n === 'create_word_document' || n === 'create_spreadsheet', execute: executeOfficeFile },
-    // office_inspect / office_edit: a file the person gave the chat, changed in place as a new version (./officeFileTools.mts); show_file opens one beside the chat.
-    { name: 'office_files', order: 52, isTool: (/** @type {string} */ n) => n === 'office_inspect' || n === 'office_edit' || n === 'show_file', execute: (n, a, ctx) => require('./officeFileTools.mts').executeOfficeFileTool(n, a, ctx) },
+    // office_inspect / office_edit: a file the person gave the chat, changed in place as a new version (./officeFileTools.mts); show_file opens one beside the chat; undo_file_change takes this turn's version back.
+    { name: 'office_files', order: 52, isTool: (/** @type {string} */ n) => n === 'office_inspect' || n === 'office_edit' || n === 'show_file' || n === 'undo_file_change', execute: (n, a, ctx) => require('./officeFileTools.mts').executeOfficeFileTool(n, a, ctx) },
     { name: 'fireflies', order: 100, isTool: isFirefliesTool, execute: byUser(executeFirefliesTool) },
     { name: 'regex_generator', order: 110, isTool: isRegexGeneratorTool, execute: (n, a) => executeRegexGeneratorTool(n, a) },
     { name: 'youtrack', order: 120, isTool: isYouTrackTool, execute: byUser(executeYouTrackTool) },

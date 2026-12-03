@@ -2,9 +2,10 @@
  * The image a chat tool means, as bytes, read with the asking person's own access
  * (crop_image, view_image and office_edit use it):
  *
- *   1. an attached image by name: this turn's attachments and the conversation's earlier
- *      files (an earlier file only outside incognito); a storage key counts only under the
- *      person's own users/<id>/ prefix, else an inline data: URL;
+ *   1. an attached image by name (as attached, as the files list writes it, or without its
+ *      extension when that names one picture): this turn's attachments and the conversation's
+ *      earlier files (an earlier file only outside incognito); a storage key counts only under
+ *      the person's own users/<id>/ prefix, else an inline data: URL;
  *   2. an asset ref ("asset:img_…", what generate_image and crop_image return), looked up
  *      among the person's own image assets (not in incognito);
  *   3. nothing named: the one image attached to this message, else the one image this
@@ -80,8 +81,25 @@ async function readAsset(asset: StoredAsset, userId: string, sources: ImageSourc
     return withType(await readKey(asset.storageKey, userId, sources), imageFilenameFromKey(asset.storageKey, asset.mimeType), asset.mimeType);
 }
 
+const stem = (name: string): string => {
+    const dot = name.lastIndexOf('.');
+    return (dot > 0 ? name.slice(0, dot) : name).toLowerCase();
+};
+
+/**
+ * The attached picture a name means: the exact name, else the name as the files list writes it ("logo.png (this
+ * message)", quoted), else the one picture whose name without its extension is the given one ("logo").
+ */
+export function findNamedImage(raw: string, files: readonly ChatFile[]): ChatFile | null {
+    const name = raw.split(' (this message)')[0]?.trim().split('"').join('').toLowerCase() ?? '';
+    const exact = [...files].reverse().find((entry) => entry.name.toLowerCase() === name);
+    if (exact) return exact;
+    const byStem = files.filter((entry) => stem(entry.name) === stem(name));
+    return new Set(byStem.map((f) => f.name.toLowerCase())).size === 1 ? byStem[byStem.length - 1] as ChatFile : null;
+}
+
 async function namedImage(name: string, files: ChatFile[], userId: string, incognito: boolean, sources: ImageSources): Promise<ChatImage> {
-    const file = files.find((entry) => entry.name.toLowerCase() === name.toLowerCase());
+    const file = findNamedImage(name, files);
     if (file) return readAttachment(file, userId, sources);
     const id = incognito ? null : assetIdOf(name);
     const asset = id && await sources.assets().get(id, userId);
