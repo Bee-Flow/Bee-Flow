@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, FileText } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import useNearScreen from '@/hooks/useNearScreen';
-import { useChatFilePdf, type LoadChatFilePdf } from '@/api/queries/chatFilePdf';
+import { useChatFilePdf, type ChatFilePdfTarget, type LoadChatFilePdf } from '@/api/queries/chatFilePdf';
 import ViewerPage from '../../shared/pdf/ViewerPage';
 import { usePdfDocument, type OpenPdf } from '../../shared/pdf/usePdfDocument';
 import { useElementSize } from '../../shared/pdf/useElementSize';
@@ -98,10 +98,21 @@ function PdfActions({ file, t }: { file: GeneratedFile; t: TranslateFn }) {
     );
 }
 
+/**
+ * Where a card's PDF comes from: a version of a library file (a PDF from Documents put into the chat), or the stored
+ * PDF the chat made; null when the card names neither.
+ */
+function pdfTarget(file: GeneratedFile): ChatFilePdfTarget | null {
+    const library = file.officeOf?.library?.documentId;
+    const version = file.officeOf?.version;
+    if (library && typeof version === 'number') return { documentId: library, libraryVersion: version };
+    const key = storageKeyOfUrl(file.url);
+    return file.documentId && key ? { documentId: file.documentId, key, name: file.name, built: file.builtVersion } : null;
+}
+
 /** The PDF of a card, once wanted, opened with pdf.js; `broken` when it cannot be shown. */
 function usePdfPages(file: GeneratedFile, wanted: boolean, loadPdf?: LoadChatFilePdf, openPdf?: OpenPdf) {
-    const key = storageKeyOfUrl(file.url);
-    const target = wanted && file.documentId && key ? { documentId: file.documentId, key, name: file.name, built: file.builtVersion } : null;
+    const target = wanted ? pdfTarget(file) : null;
     const pdf = useChatFilePdf(target, loadPdf);
     const doc = usePdfDocument(pdf.data ?? null, openPdf);
     const [failed, setFailed] = useState(false);

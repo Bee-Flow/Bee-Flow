@@ -123,6 +123,19 @@ describe('the pages of a PDF in its card', () => {
         expect(screen.queryByText('Edit in Documents')).toBeNull();
     });
 
+    it('a PDF from Documents (Bewerken on a library file) shows its pages from that version, not an empty box', async () => {
+        const user = userEvent.setup();
+        const library: GeneratedFile = {
+            kind: 'pdf', name: 'Offerte.pdf', url: '/api/studio-documents/lib-1/file/download?version=3', documentId: 'lib-1', size: 84_000,
+            officeOf: { name: 'Offerte.pdf', version: 3, storageKey: 'users/u1/library/lib-1/v3.pdf', library: { documentId: 'lib-1' } },
+        };
+        const load = card(library);
+        await user.tab();
+        expect(load).toHaveBeenCalledWith({ documentId: 'lib-1', libraryVersion: 3 });
+        expect(await screen.findByText('1 / 2')).toBeInTheDocument();
+        expect(screen.queryByTestId('pdf-skeleton')).toBeNull();
+    });
+
     it('the files under a reply show a PDF with its pages', () => {
         render(withQueryClient(<GeneratedFiles msg={{ role: 'assistant', content: '', files: [file] } as never} />));
         expect(screen.getByTestId('pdf-card')).toBeInTheDocument();
