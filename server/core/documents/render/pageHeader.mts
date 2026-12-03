@@ -114,19 +114,23 @@ export function pageHeaderInfo(source: string | RawLayout | null | undefined): P
 }
 
 const wordsOf = (text: string): string[] => squash(text.toLowerCase()).split(' ').filter((w) => w.length > 1);
+/** A text without its spaces and line breaks, lower case: the header's lines in any line breaking. */
+const compact = (text: string): string => text.toLowerCase().split(/\s+/).join('');
 /** The share of a header's words that a page must hold for the header to count as found there. */
 const FOUND_SHARE = 0.8;
 
 /**
  * Per page of the finished PDF: is the header expected there, and is its text on the page (`found`, null when the
- * header has no text, a logo only). `pageTexts` is the text of each page, in order.
+ * header has no text, a logo only): the whole header text with its line breaks left out, or most of its words.
+ * `pageTexts` is the text of each page, in order.
  */
 export function headerPresence(info: PageHeaderFacts, pageTexts: readonly string[]): Array<{ page: number; expected: boolean; found: boolean | null }> {
     const words = wordsOf(info.text);
+    const whole = compact(info.text);
     return pageTexts.map((pageText, i) => {
         const expected = info.repeats && (!info.firstPageOnly || i > 0);
         const have = new Set(wordsOf(pageText));
-        const found = words.length === 0 ? null : words.filter((w) => have.has(w)).length / words.length >= FOUND_SHARE;
+        const found = words.length === 0 ? null : compact(pageText).includes(whole) || words.filter((w) => have.has(w)).length / words.length >= FOUND_SHARE;
         return { page: i + 1, expected, found };
     });
 }

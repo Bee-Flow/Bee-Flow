@@ -7,6 +7,7 @@
  *                                    clearly larger than the page body's text
  *   repeatedHeader(sourcePages)      the lines the source repeats at the top of every page (its header)
  *   headerOnPages(pages, lines)      per page whether the made PDF shows that header near its top
+ *   doubledPages(pages)              the pages that show a block of page 1 (its letterhead) twice
  *   pageLines(pages, headings, hdr)  per page one line: "2: header no; headings: Totalen · Planning", or
  *                                    the words a page starts with when it has no heading, so "the totals are
  *                                    under the table" cannot be said when they open page 2
@@ -82,11 +83,14 @@ export function repeatedHeader(sourcePages: readonly (readonly string[])[]): str
     return first.filter((line) => tops.every((top) => top.has(line)));
 }
 
-/** Per page whether one of the header lines stands near its top (null when there is no header to look for). */
+/**
+ * Per page whether one of the header lines stands near its top (null when there is no header to look for). A page
+ * header the browser draws in the top margin comes after the page's own text in the PDF, so the last lines count too.
+ */
 export function headerOnPages(pageTexts: readonly (readonly string[])[], header: readonly string[]): Array<boolean | null> {
     if (!header.length) return pageTexts.map(() => null);
     const wanted = new Set(header);
-    return pageTexts.map((lines) => lines.slice(0, HEADER_LINES).some((l) => wanted.has(fold(l))));
+    return pageTexts.map((lines) => [...lines.slice(0, HEADER_LINES), ...lines.slice(-HEADER_LINES)].some((l) => wanted.has(fold(l))));
 }
 
 /** The fact about a source that repeats its header on every page, when the made PDF does not; null otherwise. */
@@ -101,14 +105,33 @@ export function headerFact(sourceRepeats: boolean, header: ReadonlyArray<boolean
 
 const clip = (text: string, n: number): string => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
 
-/** Per page one line: whether it has the header, its headings, else the words it starts with. */
-export function pageLines(pageTexts: readonly (readonly string[])[], headings: readonly string[][], header: ReadonlyArray<boolean | null> = []): string[] {
+/** A line of page 1 that names a block (a letterhead line, an address): long enough, with a letter in it. */
+const BLOCK_LINE_CHARS = 12;
+const hasLetter = (text: string): boolean => text.toLowerCase() !== text.toUpperCase();
+
+/**
+ * The pages (1-based) that show a block of page 1 twice: at least two of its lines each stand there more than once
+ * (a letterhead pasted into the text under the page header that already repeats it).
+ */
+export function doubledPages(pageTexts: readonly (readonly string[])[]): number[] {
+    const block = new Set((pageTexts[0] ?? []).map(fold).filter((l) => l.length >= BLOCK_LINE_CHARS && hasLetter(l)));
+    if (block.size < 2) return [];
+    return pageTexts.flatMap((lines, i) => {
+        const seen = new Map<string, number>();
+        for (const l of lines.map(fold)) if (block.has(l)) seen.set(l, (seen.get(l) ?? 0) + 1);
+        return [...seen.values()].filter((n) => n > 1).length >= 2 ? [i + 1] : [];
+    });
+}
+
+/** Per page one line: whether it has the header (and a block of page 1 twice), its headings, else the words it starts with. */
+export function pageLines(pageTexts: readonly (readonly string[])[], headings: readonly string[][], header: ReadonlyArray<boolean | null> = [], twice: readonly number[] = []): string[] {
     const count = Math.max(pageTexts.length, headings.length);
     const out: string[] = [];
     for (let i = 0; i < count; i += 1) {
         const parts: string[] = [];
         const h = header[i];
         if (h === true || h === false) parts.push(`header ${h ? 'yes' : 'no'}`);
+        if (twice.includes(i + 1)) parts.push('the letterhead block twice');
         const list = headings[i] ?? [];
         if (list.length) parts.push(`headings: ${list.join(' · ')}`);
         else {
