@@ -40,6 +40,17 @@ const template = () => nodeRequire('./documentTemplate') as {
     listPlaceholders: (body: string) => Array<{ key: string; kind: 'value' | 'list' | 'condition' }>;
 };
 
+/** The download routes' `placeholders` (routes/studioDocuments.js GET /:id/pdf, /:id/pptx). */
+export const DOWNLOAD_PLACEHOLDERS = 'placeholders is 1 to print a value nobody gave as its label in brackets.';
+
+/**
+ * Whether a download prints open values as [Label]: a template always (it keeps no sample values), a document when
+ * the reader asked (placeholders=1: the Documents viewer shows it that way).
+ */
+export function printsGaps(req: { query?: Record<string, unknown> } | null | undefined, doc: { kind?: unknown }): boolean {
+    return doc.kind === 'template' || req?.query?.placeholders === '1';
+}
+
 /** What a missing value prints as: its label in brackets. */
 export function placeholderText(field: Field): string {
     return `[${String(field.label || field.key).trim() || field.key}]`;

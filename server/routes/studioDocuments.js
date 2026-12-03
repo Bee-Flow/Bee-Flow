@@ -141,13 +141,7 @@ const ListQuery = queryOf({
 const TemplatesQuery = queryOf({ ...listFilters, limit: pageOf('At most 200 are listed.').limit }, 'The template list');
 const StartersQuery = queryOf({ locale: docText('locale is a language code, like en or nl.', 20).optional() }, 'The starters');
 const VersionQuery = queryOf({ versionId: docText('versionId is the id of a revision.', 200).optional() }, 'This document');
-/** A download: a revision, and whether a value nobody gave prints as its label in brackets, as the document is shown. */
-const DownloadQuery = queryOf({
-    versionId: docText('versionId is the id of a revision.', 200).optional(),
-    placeholders: choice(['0', '1'], 'placeholders is 1 to print a value nobody gave as its label in brackets.').optional(),
-}, 'This document');
-/** Whether a download prints open values as [Label]: a template always, a document when the reader asked (the Documents viewer shows it that way). */
-const printsGaps = (/** @type {import('express').Request} */ req, doc) => doc.kind === 'template' || req.query?.placeholders === '1';
+const DownloadQuery = queryOf({ versionId: docText('versionId is the id of a revision.', 200).optional(), placeholders: choice(['0', '1'], require('../core/documents/templatePlaceholders.mts').DOWNLOAD_PLACEHOLDERS).optional() }, 'This document');
 const PreviewQuery = queryOf({ edit: choice(['0', '1'], 'edit is 1 for the editing bridge.').optional() }, 'The preview');
 /**
  * @param {string} name
@@ -765,7 +759,7 @@ async function renderPptx(/** @type {import('express').Request} */ req, doc) {
     const { renderFilledDocument } = require('../core/documents/renderFilledDocument');
     return renderFilledDocument({ document: doc, values: doc.settings.sampleValues || {},
         sectionOverrides: doc.settings.sectionOverrides || {}, orgId: orgIdOf(req), marking, format: 'pptx',
-        resolveImage: imageResolverFor(req, doc), placeholders: printsGaps(req, doc) });
+        resolveImage: imageResolverFor(req, doc), placeholders: require('../core/documents/templatePlaceholders.mts').printsGaps(req, doc) });
 }
 
 /** AI Act Art. 50(2) marking for a download, or null when the org marks nothing. */
@@ -797,9 +791,7 @@ router.get('/:id/pdf', requireAuth, validate({ query: DownloadQuery }), async (r
         const { renderFilledDocument } = require('../core/documents/renderFilledDocument');
         const out = await renderFilledDocument({ document: doc, values: doc.settings.sampleValues || {},
             sectionOverrides: doc.settings.sectionOverrides || {}, orgId: orgIdOf(req), marking, format: 'pdf',
-            // A template keeps no sample values: its gaps print as "[Label]" instead of refusing the file; a document's
-            // too when the reader asked (placeholders=1: the Documents viewer shows it so). The editor asks without.
-            resolveImage: imageResolverFor(req, doc), placeholders: printsGaps(req, doc) });
+            resolveImage: imageResolverFor(req, doc), placeholders: require('../core/documents/templatePlaceholders.mts').printsGaps(req, doc) });
 
         res.set('Content-Type', out.contentType);
         res.set('Content-Disposition', `attachment; filename="${pdfFilename(doc.name)}"`);

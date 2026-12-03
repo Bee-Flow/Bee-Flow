@@ -29,3 +29,22 @@ test('the closing round keeps the tools defined and lets none be called, and say
     assert.match(CLOSING_NOTE, /version/);
     assert.match(CLOSING_NOTE, /never .*order of your steps/i);
 });
+
+test('the closing round runs once at the cap: the last round kept, no tools to call, its asked-for tools dropped', async () => {
+    const { answerIfOwed } = require('./closingRound.mts');
+    const log = [];
+    const turn = { streamToolCalls: [{ id: 't16' }], muteAssistantText: true, chatOptions: { maxTokens: 100 }, directChatTools: [{ function: { name: 'office_edit' } }] };
+    const loop = { setVolatileGuard: (g) => log.push(['guard', g]), layoutVolatile: () => log.push(['layout']), traceStablePrefix: (l) => log.push(['trace', l]) };
+    const io = {
+        rounds: 15, maxRounds: 15, stepGuard: () => null, warn: () => {},
+        closeRound: () => log.push(['close', turn.streamToolCalls.length]),
+        stream: async (options) => { log.push(['stream', options.toolChoice]); turn.streamToolCalls = [{ id: 'asked-anyway' }]; },
+    };
+    assert.equal(await answerIfOwed(turn, loop, io), true);
+    assert.deepEqual(log.map((e) => e[0]), ['close', 'guard', 'layout', 'trace', 'stream']);
+    assert.deepEqual(log[0], ['close', 1], 'the narration of the last round is kept first');
+    assert.deepEqual(log[4], ['stream', 'none']);
+    assert.deepEqual(turn.streamToolCalls, [], 'a tool the closing round asked for anyway is never run');
+    assert.equal(turn.muteAssistantText, false);
+    assert.equal(await answerIfOwed(turn, loop, io), false, 'nothing pending: nothing owed');
+});
