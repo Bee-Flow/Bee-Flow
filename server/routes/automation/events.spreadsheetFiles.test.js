@@ -205,18 +205,20 @@ test('a Graph drive notification hints the OneDrive mirrors of that subscription
     assert.strictEqual(res.status, 202);
     await settle();
     assert.deepStrictEqual(hints, [{ provider: 'onedrive', userId: 'u1' }]);
-    assert.deepStrictEqual(order, ['dispatch', 'onProviderHint'], 'the trigger dispatch stays first and untouched');
+    assert.deepStrictEqual(order, ['due', 'onProviderHint'], 'the trigger row is made due first; the delta poller fires it');
 });
 
-test('a Graph drive notification for file.new fires nothing itself: it makes that row due for the delta poll', async () => {
-    reset();
-    SUBS.sub1 = { id: 's1', userId: 'u1', eventType: 'file.new', clientState: 'cs' };
-    const res = await graphPush([{ subscriptionId: 'sub1', clientState: 'cs', changeType: 'updated', resource: 'Users/x/Drive/Root' }]);
-    assert.strictEqual(res.status, 202);
-    await settle();
-    assert.deepStrictEqual(dispatched, [], 'an "updated" drive notification does not say a file is new');
-    assert.deepStrictEqual(subUpdates, [{ id: 's1', updates: { lastPolledAt: null } }]);
-    assert.deepStrictEqual(hints, [{ provider: 'onedrive', userId: 'u1' }], 'the mirrors are still hinted');
+test('a Graph drive notification for file.new or file.changed fires nothing itself: it makes that row due for the delta poll', async () => {
+    for (const eventType of ['file.new', 'file.changed']) {
+        reset();
+        SUBS.sub1 = { id: 's1', userId: 'u1', eventType, clientState: 'cs' };
+        const res = await graphPush([{ subscriptionId: 'sub1', clientState: 'cs', changeType: 'updated', resource: 'Users/x/Drive/Root' }]);
+        assert.strictEqual(res.status, 202);
+        await settle();
+        assert.deepStrictEqual(dispatched, [], `${eventType}: a drive notification names no file`);
+        assert.deepStrictEqual(subUpdates, [{ id: 's1', updates: { lastPolledAt: null } }]);
+        assert.deepStrictEqual(hints, [{ provider: 'onedrive', userId: 'u1' }], 'the mirrors are still hinted');
+    }
 });
 
 test('a notification without a resolved subscription hints nobody', async () => {

@@ -312,12 +312,12 @@ router.post('/events/msgraph', eventsLimiter, express.json({ limit: '128kb' }), 
             // there is no subscription to match against anyway (dropped
             // below by the user-scoped fail-closed check), so fall back to
             // a diagnostic-only label.
-            if (sub?.eventType === 'file.new') {
+            if (sub?.eventType === 'file.new' || sub?.eventType === 'file.changed') {
                 // A drive notification only says "something in the drive
-                // changed" (Graph sends `updated` for a drive root); which files
-                // are new is decided from the delta feed by the poller
-                // (automation/triggerBus/pollers/msGraphDrive.mts). The push
-                // makes that row due on the next polling tick instead of firing.
+                // changed" (Graph sends `updated` for a drive root) and names no
+                // file; which files are new or changed is read from the delta
+                // feed by the poller (automation/triggerBus/pollers/msGraphDrive.mts).
+                // The push makes that row due on the next polling tick instead of firing.
                 await automationStore.updateSubscription(sub.id, { lastPolledAt: null })
                     .catch((e) => bestEffort('routes/automation/events:msgraphDriveDue', e));
             } else {

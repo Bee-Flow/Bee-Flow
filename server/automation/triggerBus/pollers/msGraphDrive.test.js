@@ -7,9 +7,9 @@
  * an older file, a folder, a deleted item or an item without createdDateTime
  * does not fire as new; pages are followed to the delta link; a stored link
  * that is not Graph's is never followed (the bearer goes with it); an expired
- * token (410) re-anchors and keeps the ids that fired; file.changed is left to
- * a live push and polled without one; a row whose Graph subscription was never
- * created still fires file.new (the polling path).
+ * token (410) re-anchors and keeps the ids that fired; file.changed fires once
+ * per changed file whether or not a Graph subscription is live; a row whose
+ * Graph subscription was never created still fires file.new (the polling path).
  *
  * Graph is a fake graphFetch handed in through ctx.
  *
@@ -148,23 +148,16 @@ test('no Microsoft connection throws the reconnect text', async () => {
     await assert.rejects(() => pollers['file.new']({ id: 's1', userId: 'u1' }, {}), /connect Microsoft/);
 });
 
-test('file.changed: a live Graph subscription delivers it, so the poller reads nothing', async () => {
-    const live = { id: 's1', userId: 'u1', eventType: 'file.changed', externalRef: 'graph-1', expiresAt: new Date(Date.now() + 3600_000).toISOString(), lastCursor: cursorOf(link('A'), 60_000) };
-    const { pollers, asked, updates } = harness({ pages: { [link('A')]: { value: [file('x', 10 * 60_000)], '@odata.deltaLink': link('B') } } });
-    assert.deepStrictEqual(await pollers['file.changed'](live, {}), []);
-    assert.deepStrictEqual(asked, []);
-    assert.deepStrictEqual(updates, [{ id: 's1', patch: { lastCursor: null } }], 'the cursor is dropped: polling that resumes later anchors anew');
-});
-
-test('file.changed without a subscription (never created, or expired) fires once per changed file', async () => {
-    const pages = { [link('A')]: { value: [file('x', 10 * 60_000), { id: 'f', folder: {} }, file('y', 1000)], '@odata.deltaLink': link('B') } };
+test('file.changed fires once per changed file, with or without a live Graph subscription (the push only makes the row due)', async () => {
+    const pages = { [link('A')]: { value: [file('x', 10 * 60_000), { id: 'f', folder: {} }, file('y', 1000), file('z', 1000, { deleted: {} })], '@odata.deltaLink': link('B') } };
     for (const sub of [
-        { id: 's1', userId: 'u1', externalRef: null, expiresAt: null, lastCursor: cursorOf(link('A'), 60_000) },
-        { id: 's2', userId: 'u1', externalRef: 'graph-1', expiresAt: new Date(Date.now() - 1000).toISOString(), lastCursor: cursorOf(link('A'), 60_000) },
+        { id: 's1', userId: 'u1', externalRef: 'graph-1', lastCursor: cursorOf(link('A'), 60_000) },
+        { id: 's2', userId: 'u1', externalRef: null, lastCursor: cursorOf(link('A'), 60_000) },
     ]) {
-        const { pollers } = harness({ pages });
+        const { pollers, updates } = harness({ pages });
         const events = await pollers['file.changed'](sub, {});
-        assert.deepStrictEqual(events.map((e) => [e.changeType, e.resourceData.id]), [['updated', 'x'], ['updated', 'y']], sub.id);
+        assert.deepStrictEqual(events.map((e) => [e.changeType, e.resourceData.id, e.name]), [['updated', 'x', 'x.pdf'], ['updated', 'y', 'y.pdf']], sub.id);
+        assert.strictEqual(parseDriveCursor(updates.at(-1).patch.lastCursor).l, link('B'), 'the cursor moves, so the next tick does not fire them again');
     }
 });
 

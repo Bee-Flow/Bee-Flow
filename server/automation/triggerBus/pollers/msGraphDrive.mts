@@ -19,18 +19,15 @@
  *   an edit of an older file has a createdDateTime before the anchor or the
  *   window. Conservative on purpose: a file without a createdDateTime, or one
  *   moved in from elsewhere (it keeps its old creation time), does not fire.
- *   This row is polled whether or not the Graph subscription exists: a push
- *   only makes it due sooner (routes/automation/events.js), so a refused
- *   subscription (a work account without Files.Read.All, no public URL) leaves
- *   the trigger working on the polling tick.
- * file.changed: delivered by the Graph push while the subscription is live
- *   (the notification fires the automation, as it always did). When there is
- *   none (never created, or expired), this poller fires one event per changed
- *   file instead, so the trigger keeps working without push. With a live
- *   subscription it reads nothing and drops its cursor, so a change never
- *   fires twice, also not when polling resumes after the subscription lapsed.
+ * file.changed: one event per changed file (not a folder, not deleted).
  *
- * Both rest on msgraph rows in webhook mode being due for the crash-recovery
+ * Both rows are polled whether or not the Graph subscription exists: a push
+ * only makes the row due sooner (routes/automation/events.js), and one cursor
+ * serves both, so nothing fires twice. A refused subscription (a work account
+ * without Files.Read.All, no public URL) leaves the trigger working on the
+ * polling tick.
+ *
+ * This rests on msgraph rows in webhook mode being due for the crash-recovery
  * poll: the Graph route does not stamp lastPushAt, so getPollingSubscriptions
  * selects them on every tick (stores/automationStore/subscriptions.js).
  *
@@ -45,9 +42,6 @@
  */
 
 import { createRequire } from 'node:module';
-import { hasLivePush } from './msGraphPush.mts';
-
-export { hasLivePush };
 
 const nodeRequire = createRequire(import.meta.url);
 const log = nodeRequire('../../../telemetry/log.js') as { info: (...a: unknown[]) => void; warn: (...a: unknown[]) => void };
@@ -86,7 +80,6 @@ export interface DrivePolledSub {
     eventType?: string;
     lastCursor?: string | null;
     externalRef?: string | null;
-    expiresAt?: string | null;
 }
 
 /** A link this poller may send the bearer to: Graph v1.0 and nothing else. */
@@ -195,12 +188,6 @@ function graphStatusOf(err: unknown): number | null {
 export function createMsGraphDrivePollers(ctx: MsGraphDrivePollerCtx) {
     const poll = (kind: 'file.new' | 'file.changed') => async (sub: DrivePolledSub, session: unknown) => {
         const nowMs = Date.now();
-        // A live subscription delivers file.changed itself; polling it as well would fire every change twice.
-        // Its cursor is dropped, so polling that resumes later anchors anew instead of replaying what the push fired.
-        if (kind === 'file.changed' && hasLivePush(sub, nowMs)) {
-            if (sub.lastCursor) await ctx.store().updateSubscription(sub.id, { lastCursor: null });
-            return [];
-        }
         const ms = await ctx.microsoftSession(session, sub.userId, { needsSharedMailbox: false });
         if (!ms?.accessToken || ms.oauthProvider !== 'microsoft') {
             throw new Error('No Microsoft connection: connect Microsoft in Settings → Connections.');
