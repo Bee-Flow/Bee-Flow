@@ -7048,6 +7048,9 @@
     "POST /api/studio-documents/:id/file/restore": {
       "gate": "auth"
     },
+    "POST /api/studio-documents/:id/file/versions": {
+      "gate": "auth"
+    },
     "POST /api/studio-documents/:id/insert-section": {
       "gate": "auth"
     },

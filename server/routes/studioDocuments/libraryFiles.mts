@@ -94,6 +94,7 @@ const FromChatBody = bodyOf({
     conversationId: anId('conversationId'), name: worded(NAME_TEXT).min(1, NAME_TEXT).max(400, NAME_TEXT),
     projectId: anId('projectId').optional(), folderId: anId('folderId').optional(),
 }, 'Saving a file of a conversation');
+const NewVersionBody = bodyOf({}, 'A new version of a file');
 const VersionQuery = queryOf({ version: wholeNumber(VERSION_TEXT, { min: 1, max: 1_000_000 }).optional() }, 'A file version');
 const RestoreBody = bodyOf({ version: wholeNumber(VERSION_TEXT, { min: 1, max: 1_000_000 }) }, 'Restoring a version');
 const ConvertBody = bodyOf({ version: wholeNumber(VERSION_TEXT, { min: 1, max: 1_000_000 }).optional() }, 'Turning a file into a text');
@@ -178,7 +179,7 @@ export function makeLibraryFilesRouter(deps: LibraryFileRouteDeps = {}): Router 
         Promise.resolve(files().getFile(String(req.params.id), userIdOf(req)))
             .then((view) => next(view ? undefined : notFound('document_not_found', 'Document not found')), next);
     };
-    router.post('/:id/file/versions', requireAuth, adding, readable, uploadGuard({ maxBytes, allow: LIBRARY_UPLOAD_TYPES, refuse: macroRefusal }), async (req: Request<{ id: string }>, res: Response) => {
+    router.post('/:id/file/versions', requireAuth, adding, readable, uploadGuard({ maxBytes, allow: LIBRARY_UPLOAD_TYPES, refuse: macroRefusal }), validate({ body: NewVersionBody }), async (req: Request<{ id: string }>, res: Response) => {
         const made = await refused(() => addUploadedVersion({ documentId: req.params.id, userId: userIdOf(req as Request), file: req.file!, maxVersions: maxVersions() }, acts()));
         res.status(made.file.added ? 201 : 200).json(made);
     });

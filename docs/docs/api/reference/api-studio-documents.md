@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/studio-documents`
 
-85 routes, 54 with a request schema. Back to the [endpoint reference](../reference.md).
+86 routes, 55 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -178,6 +178,12 @@ No request schema.
 |-------|------|:--------:|-------|
 | `version` | integer | yes | min 1; max 1000000 |
 
+### `POST /api/studio-documents/:id/file/versions`
+
+**Access:** Signed-in user · middleware `readable`, `uploadGuardMiddleware`
+
+**Body:** object (no other keys)
+
 ### `POST /api/studio-documents/:id/insert-section`
 
 **Access:** Signed-in user · the handler also checks who the caller is
@@ -198,6 +204,7 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `versionId` | string |  | max length 200 |
+| `placeholders` | one of `"0"`, `"1"` |  |  |
 
 ### `DELETE /api/studio-documents/:id/permanently`
 
@@ -214,6 +221,7 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `versionId` | string |  | max length 200 |
+| `placeholders` | one of `"0"`, `"1"` |  |  |
 
 ### `POST /api/studio-documents/:id/presence`
 
