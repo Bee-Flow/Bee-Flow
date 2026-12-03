@@ -138,10 +138,11 @@ function pagesTitle(a: Record<string, unknown>, name: string, t: TranslateFn | n
     return stepTitle(w('chat_file_steps.page', 'Looked at page {page} of {name}', 'Looking at page {page} of {name}'), t, running, { name, page: shown });
 }
 
-/** The title of one of these tools' rows. `result` only helps to name a file the call left out. */
-export function officeStepTitle(name: string, args: unknown, result: unknown, t: TranslateFn | null | undefined, running: boolean): string {
-    const a = isPlainObject(args) ? args : {};
-    const file = fileNameOf(a, result) || say(t, 'chat_file_steps.the_file', 'the file');
+/** The title of one of these tools' rows. `step.result` only helps to name a file the call left out. */
+export function officeStepTitle(step: { name: string; args: unknown; result: unknown }, { t, running }: { t: TranslateFn | null | undefined; running: boolean }): string {
+    const { name } = step;
+    const a = isPlainObject(step.args) ? step.args : {};
+    const file = fileNameOf(a, step.result) || say(t, 'chat_file_steps.the_file', 'the file');
     if (name === 'view_file_pages') return pagesTitle(a, file, t, running);
     const one = ONE_WORDS[name];
     if (one) return stepTitle(one, t, running, { name: file });
@@ -166,7 +167,7 @@ export function stepFileOf(args: unknown): string | null {
  * Indexes of failed rows that a later row answered well: of the same tool, or about the same file (the web's
  * stepRecovery.ts). Such a row reads as done "after a second try", and is not counted as failed.
  */
-export function recoveredSteps(names: ReadonlyArray<string | undefined>, statuses: readonly string[], files: ReadonlyArray<string | null> = []): Set<number> {
+export function recoveredSteps(names: readonly (string | undefined)[], statuses: readonly string[], files: readonly (string | null)[] = []): Set<number> {
     const out: number[] = [];
     const doneTools = new Set<string>();
     const doneFiles = new Set<string>();
