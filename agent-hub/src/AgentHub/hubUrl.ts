@@ -34,6 +34,12 @@ interface HubHistoryState { hub: true; home?: 'direct' }
 const HUB_STATE: HubHistoryState = { hub: true };
 const DIRECT_HOME_STATE: HubHistoryState = { hub: true, home: 'direct' };
 
+/** Open the composer of a new direct chat from anywhere in the app, as Back and Forward would (useHubHistory). */
+export function openNewDirectChat(): void {
+    window.history.pushState(DIRECT_HOME_STATE, '', HUB_HOME_PATH);
+    window.dispatchEvent(new PopStateEvent('popstate', { state: DIRECT_HOME_STATE }));
+}
+
 /** Was this /app entry the composer of a new direct chat (and not the hub with nothing chosen)? */
 export function isDirectHomeEntry(state: unknown): boolean {
     return !!state && typeof state === 'object' && (state as { home?: unknown }).home === 'direct';

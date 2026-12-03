@@ -7,6 +7,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 
 const { makeTemplateFillHandlers } = require('./templateFillTools.mts');
+/** No Word templates: the person's own Word templates have tests of their own (templateFillWord.test.js). */
+const NO_WORD = { allowed: async () => false, list: async () => [], get: async () => null, render: async () => { throw new Error('no render'); }, keep: async () => ({ error: 'no storage' }) };
 const { starterTemplates } = require('./templateFillStarters.mts');
 
 function fakeStore() {
@@ -34,7 +36,7 @@ function fakeStore() {
 const scope = () => { const ids = new Set(); return { has: (id) => ids.has(id), add: (id) => ids.add(id), markCreated: (id) => ids.add(id) }; };
 const setup = (locale = 'en') => {
     const store = fakeStore();
-    return { store, handlers: makeTemplateFillHandlers({ store, starters: async () => starterTemplates(locale) }), ctx: { documentScope: scope(), conversationId: 'c1' } };
+    return { store, handlers: makeTemplateFillHandlers({ store, starters: async () => starterTemplates(locale), word: NO_WORD }), ctx: { documentScope: scope(), conversationId: 'c1' } };
 };
 
 test('the built-in templates are listed, in the language the person reads, and found by name', async () => {

@@ -2,7 +2,8 @@ import { render, screen, renderHook, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 
-import { TemplateFillList } from './TemplateFillPicker';
+import { pickerTemplates, TemplateFillList } from './TemplateFillPicker';
+import { mayUseWordTemplates } from '@/api/queries/wordTemplates';
 import useTemplateFill from './useTemplateFill';
 import { buildComposerTools, type ComposerTool } from './composerTools';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -101,5 +102,29 @@ describe('<TemplateFillList>', () => {
         expect(screen.getByText('Loading templates…')).toBeInTheDocument();
         rerender(<TemplateFillList templates={[]} loading={false} failed onPick={vi.fn()} />);
         expect(screen.getByText('Your templates could not be loaded.')).toBeInTheDocument();
+    });
+});
+
+describe('Word templates in the picker', () => {
+    it('are offered only to a person with the templates beta feature, unless the server switched them off', () => {
+        expect(mayUseWordTemplates({ betaFeatures: ['templates'], featureFlags: {} })).toBe(true);
+        expect(mayUseWordTemplates({ betaFeatures: ['skills'], featureFlags: {} })).toBe(false);
+        expect(mayUseWordTemplates({ featureFlags: {} })).toBe(false);
+        expect(mayUseWordTemplates({ betaFeatures: ['templates'], featureFlags: { templates: false } })).toBe(false);
+        expect(mayUseWordTemplates(null)).toBe(false);
+    });
+
+    it('come after the library\'s, under the id the template tools know them by, marked Word', () => {
+        const all = pickerTemplates(TEMPLATES, [{ id: 'w1', name: 'Opdrachtbevestiging' }]);
+        expect(all.map((x) => x.id)).toEqual(['tpl-1', 'tpl-2', 'word:w1']);
+        render(<SessionProvider user={null}><TemplateFillList templates={all} loading={false} failed={false} onPick={vi.fn()} /></SessionProvider>);
+        expect(screen.getByTestId('template-fill-option-word:w1').textContent).toContain('Word');
+    });
+
+    it('picking one sends its word: id for template_fill_start', () => {
+        const send = vi.fn();
+        const { result } = renderHook(() => useTemplateFill({ t, directMode: true, signedIn: true, incognito: false, send }));
+        act(() => result.current.onPickTemplate({ id: 'word:w1', name: 'Opdrachtbevestiging', docType: 'word' }));
+        expect(send.mock.calls[0][0]).toContain('[template:word:w1]');
     });
 });

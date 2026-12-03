@@ -296,6 +296,9 @@ describe('FROZEN_LEGACY: paths the server has minted into mailboxes and tickets'
 
     it('forwards the addresses people guess for the Learning Center, Help and tasks', () => {
         expect(matchAppRoute('/app/learn').redirect).toBe('/app/settings/learning');
+        // The Word templates moved into Documents → Templates; the old address and anything under it still land there.
+        expect(matchAppRoute('/app/templates')).toMatchObject({ page: 'templates', redirect: '/app/documents?tab=templates' });
+        expect(matchAppRoute('/app/templates/t1').redirect).toBe('/app/documents?tab=templates');
         expect(matchAppRoute('/app/help').redirect).toBe('/app/settings/help_support');
         expect(matchAppRoute('/app/tasks').redirect).toBe('/app/cowork');
     });

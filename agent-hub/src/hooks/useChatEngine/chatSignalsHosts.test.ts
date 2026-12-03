@@ -18,7 +18,7 @@ import { describe, expect, it } from 'vitest';
  *   2. the screens that run the chat engine are exactly the list below;
  *   3. only the Agent Hub chat (which renders the notice in both composers)
  *      hands the engine the marker getter. The meeting-notes sidebar, the
- *      templates page, the webpage editor and the notebook post through the
+ *      webpage editor and the notebook post through the
  *      same engine without a notice, so they send no marker and are not
  *      counted.
  *
@@ -69,7 +69,6 @@ describe('chat signals: who can send the marker', () => {
             'AgentHub/useAgentHubData.ts',
             // The builder's test chat (Test tab): an ephemeral test turn, passes no marker getter.
             'components/agents/AgentWizard/builderSplit/BuilderTabPanels.tsx',
-            'pages/TemplatesPage.tsx',
             // Ask Bee beside an open document: shows no notice, passes no marker getter.
             'pages/documents/editor/useDocumentChat.ts',
             'pages/documents/notebook/detail/useNotebookChat.ts',

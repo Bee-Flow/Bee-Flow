@@ -31,7 +31,7 @@ export const TEMPLATE_FILL_TOOLS: ToolDef[] = [
         type: 'function',
         function: {
             name: 'document_templates_list',
-            description: 'List the document templates this user may fill in (their own, and the templates shared with them or their team). Returns { templates: [{ templateId, name, docType, fieldCount, requiredCount, description }] }.\n\nUse it when the user wants to fill in a template but did not name one exactly, or names one you have no id for. When the user picked a template in the composer, its id is on the last line of their message as [template:<id>]: go straight to template_fill_start.',
+            description: 'List the document templates this user may fill in (their own, and the templates shared with them or their team; docType "word" is a Word file with {{fields}}). Returns { templates: [{ templateId, name, docType, fieldCount, requiredCount, description }] }.\n\nUse it when the user wants to fill in a template but did not name one exactly, or names one you have no id for. When the user picked a template in the composer, its id is on the last line of their message as [template:<id>]: go straight to template_fill_start.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -88,11 +88,13 @@ export const TEMPLATE_FILL_TOOLS: ToolDef[] = [
         type: 'function',
         function: {
             name: 'template_fill_finish',
-            description: `Finish the document being filled in. Only after the final check (template_fill_review) and after the user agreed: sum up in a sentence or two, let them confirm, then call this. When a required field is still missing it returns { complete: false, missingRequired } and nothing is finished: ask for those. When it was never checked it returns { needsCheck: true }: do the check first. When complete it returns { documentId, name, url, format, downloadUrl }: end your reply with the clickable link "[<name>](<url>)" (the user downloads it as PDF, or PowerPoint for a presentation, and saves it in a project or a project folder, from the card under your reply). ${DOC_ID}`,
+            description: `Finish the document being filled in. Only after the final check (template_fill_review) and after the user agreed: sum up in a sentence or two, let them confirm, then call this. When a required field is still missing it returns { complete: false, missingRequired } and nothing is finished: ask for those. When it was never checked it returns { needsCheck: true }: do the check first. When complete it returns { documentId, name, url, format, downloadUrl }: end your reply with the clickable link "[<name>](<url>)" (the user downloads it as PDF, or PowerPoint for a presentation, and saves it in a project or a project folder, from the card under your reply). ${DOC_ID} A Word template (docType "word") has no document: pass templateId and values, and it fills the .docx in, shown as a file card.`,
             parameters: {
                 type: 'object',
                 properties: {
                     documentId: { type: 'string', description: DOC_ID_PARAM },
+                    templateId: { type: 'string', description: 'Word templates only: the template\'s id.' },
+                    values: { type: 'object', description: 'Word templates only: the field values by key; a list as an array of objects, yes/no as true/false.' },
                 },
             },
         },

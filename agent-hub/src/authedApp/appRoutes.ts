@@ -268,7 +268,8 @@ export const APP_ROUTES: readonly RouteDef[] = [
     { pattern: '/app/meeting-notes', page: 'meetingNotes', redirect: '/app/meetings' },
     { pattern: '/app/meeting-notes/:meetingId/*', page: 'meetings', redirect: '/app/meetings/:meetingId' },
     { pattern: '/app/reports', page: 'reports' },
-    { pattern: '/app/templates', page: 'templates' },
+    // The Word templates moved into Documents → Templates ("Makes a Word file"); the old address keeps working.
+    { pattern: '/app/templates/*', page: 'templates', redirect: '/app/documents?tab=templates' },
     { pattern: '/app/search', page: 'search' },
     { pattern: '/app/ui-gallery', page: 'uiGallery' },
     // The desktop client's hand-over addresses.

@@ -117,6 +117,7 @@
     "chat_templates.fields_default": "Wordt gebruikt als je dit leeg laat"
   },
   "sameAsEnglish": [
-    "chat_templates.type_document"
+    "chat_templates.type_document",
+    "chat_templates.type_word"
   ]
 }

@@ -17,6 +17,7 @@
  *                                        `officeOf` (name, version, storage key, format) and the turn knows it at once,
  *                                        so office_inspect, office_edit, view_file_pages, extract_file_images and
  *                                        show_file open it by its card name in this turn and later ones
+ *   registerFileOfFamily(result, fmt, ctx) the same for a file another tool made in a known format (a filled Word template)
  */
 import { createRequire } from 'node:module';
 import type { ChatFile } from '../core/documents/chatFiles.mts';
@@ -178,7 +179,11 @@ export function keyOfProxyUrl(url: unknown): string | null {
 
 /** A built file as a file of the conversation: `officeOf` on its card, known to the turn at once. */
 export function registerBuiltFile<T>(result: T, toolName: string, ctx: BuilderCtx): T {
-    const family = FAMILY_OF_TOOL[toolName];
+    return registerFileOfFamily(result, FAMILY_OF_TOOL[toolName], ctx);
+}
+
+/** The same for a file another tool made in a known format (a Word template filled in: docx). */
+export function registerFileOfFamily<T>(result: T, family: OfficeFormat | undefined, ctx: BuilderCtx): T {
     const card = (result && typeof result === 'object' ? (result as { file?: unknown }).file : null) as Record<string, unknown> | null;
     const userId = ctx.userId;
     const key = keyOfProxyUrl(card?.url);
