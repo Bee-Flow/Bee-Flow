@@ -7,7 +7,7 @@ import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import FileVersionRow from '@/components/files/FileVersionRow';
 import { fileWhen, newestVersion, rowDownloadUrl } from '@/components/chat/sources/fileRowParts';
 import { LineLinks, timelineOf } from '@/components/chat/sources/fileTimeline';
-import { cx, FOCUS_RING } from '@/ui/cx';
+import { cx, FOCUS_RING, TEXT_XS } from '@/ui/cx';
 import { Menu, type MenuItem } from '@/ui/Menu';
 import { Download, FolderInput, MessageCircle, SquareArrowOutUpRight } from 'lucide-react';
 import type { ChatFileToSave } from '@/components/files/useSaveChatFile';
@@ -15,7 +15,7 @@ import type { LibraryRow } from '../documentQueries';
 import type { ChatItem, PictureItem } from './chatItems';
 import { kindOfFamily } from './families';
 import type { OverviewItem } from './overviewItems';
-import { CELL, COLUMNS, QUIET, UnderName } from './rowParts';
+import { CELL, COLUMNS, UnderName } from './rowParts';
 import { familyLabel } from './overviewWords';
 
 /** What a chat row can do, besides opening: Ask Bee, open another file of its chat, open its library copy. */
@@ -32,9 +32,12 @@ export interface ChatRowActs {
     boxRoom?: boolean;
 }
 
+// "Made from …" and "Also as a Bee Flow text" side by side when they fit, each on its own line when not.
+const DETAILS = cx('flex min-w-0 flex-wrap items-center gap-x-3 text-[var(--ui-text-muted)]', TEXT_XS);
+
 const BOX_ROOM = <span className="w-[13px] shrink-0" aria-hidden="true" />;
 
-const LINK = cx('relative z-10 truncate rounded-sm text-left underline-offset-2 hover:text-[var(--ui-text)] hover:underline', FOCUS_RING);
+const LINK = cx('relative z-10 max-w-full truncate rounded-sm text-left underline-offset-2 hover:text-[var(--ui-text)] hover:underline', FOCUS_RING);
 
 /** The words of a chat file's row: its type, when, where it lives and the chat it came from. */
 export function chatRowWords(item: ChatItem | PictureItem, t: TranslateFn, locale: string) {
@@ -97,7 +100,7 @@ function FileRowView({ item, acts, query }: { item: ChatItem; acts: ChatRowActs;
         ...(href ? [{ id: 'download', label: newest ? t('documents_overview.menu.download_version', 'Download version {version}', { version: newest.version }) : t('chat_file_viewer.download', 'Download'), icon: Download, onSelect: () => { window.open(href, '_blank', 'noopener'); } }] : []),
     ];
     const details = (item.file.madeFrom || copy) ? (
-        <div className={QUIET}>
+        <div className={DETAILS}>
             {item.file.madeFrom && <LineLinks row={{ ...item.file, derived: [] }} onOpenName={(name) => acts.onOpenName(item, name)} />}
             {copy && <button type="button" className={LINK} onClick={() => acts.onOpenRow(copy)}>{t('documents_overview.row.also_text', 'Also as a Bee Flow text')}</button>}
         </div>
