@@ -13,11 +13,11 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { usePglitePool } = require('../../testUtils/pglitePool');
-const { photoPng, logoPng, dataUrl } = require('../../testUtils/pictureFixtures');
+const { useDocumentPicturesDb } = require('../../testUtils/documentPicturesDb');
+const { logoPng, dataUrl } = require('../../testUtils/pictureFixtures');
 
-const { pg, close } = usePglitePool();
-const store = require('../documentStore');
+const db = useDocumentPicturesDb([['ann', 'org1'], ['ben', 'org1'], ['olga', 'org2']], { photo: [1600, 1100], logo: [1200, 400] });
+const { pg, close, store } = db;
 const pictures = require('./documentPictures.mts');
 const { withDocumentPictures } = require('../../core/documents/pictures/inlinePictures.mts');
 
@@ -28,13 +28,7 @@ let photo;
 let logo;
 
 before(async () => {
-    await pg.exec(`
-        CREATE TABLE users (id TEXT PRIMARY KEY, "organizationId" TEXT);
-        INSERT INTO users VALUES ('ann','org1'), ('ben','org1'), ('olga','org2');
-    `);
-    await store.initDB();
-    photo = await photoPng(1600, 1100);
-    logo = await logoPng(1200, 400);
+    ({ photo, logo } = await db.ready());
     pictures.seams.ownImage = async (id, userId) => IMAGES.get(`${userId}/${id}`) || null;
 });
 
