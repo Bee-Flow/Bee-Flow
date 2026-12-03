@@ -22,25 +22,10 @@ import { isOfficeStep, officeStepRow } from './officeSteps';
 import { pdfDownloadStep } from './pdfDownloadStep';
 import { isPlainObject, say as sayWith, str } from './stepText';
 import { errorOf, foundNothing, memberSafeError, missingOf } from './toolFailure';
+import { FILL_STEPS, isFillStep, plainStepTitle, visibleToolHistory, type ToolEntry, type ToolMessage } from './toolSteps';
 
-export { errorOf };
-
-/** One tool call of a turn, as `toolHistory` records it. */
-export interface ToolEntry {
-    name?: string;
-    status?: string;
-    args?: Record<string, unknown>;
-    startTime?: number;
-    endTime?: number;
-    resultPreview?: unknown;
-    [key: string]: unknown;
-}
-
-/** The parts of a message these helpers read. */
-interface ToolMessage {
-    toolHistory?: unknown;
-    toolResults?: unknown;
-}
+export { errorOf, visibleToolHistory };
+export type { ToolEntry };
 
 interface DescribeOptions {
     t?: TranslateFn | null;
@@ -48,25 +33,6 @@ interface DescribeOptions {
     result?: unknown;
     streaming?: boolean;
 }
-
-/** The tool the thinking panel already narrates: never a row here. */
-const HIDDEN_TOOLS = new Set<string | undefined>(['sequentialthinking']);
-
-/**
- * The template-fill tools: the form under the answer (TemplateFillCard) shows
- * what they did in the person's own terms, so they get a row only WHILE they
- * run, saying in plain words what the assistant is doing ("Filling in the
- * form · 4 fields"); once done, the form takes over.
- */
-const FILL_STEPS: Record<string, [key: string, fallback: string]> = {
-    document_templates_list: ['doc_members.step_templates', 'Looking up templates'],
-    template_fill_start: ['doc_members.step_start', 'Opening the template'],
-    template_fill_set_values: ['doc_members.step_values', 'Filling in the form'],
-    template_fill_status: ['doc_members.step_status', 'Checking what is filled in'],
-    template_fill_finish: ['doc_members.step_finish', 'Finishing the document'],
-};
-const isFillStep = (name: unknown): name is string => typeof name === 'string' && Object.hasOwn(FILL_STEPS, name);
-const shown = (e: ToolEntry): boolean => !HIDDEN_TOOLS.has(e.name) && (!isFillStep(e.name) || e.status === 'running');
 
 /** A running template-fill step's row: its plain title, and how many fields it fills in. */
 function fillStepRow(name: string, args: unknown, t: TranslateFn | null): { title: string; detail: string } {
@@ -104,32 +70,6 @@ function fileStepRow(name: string, args: unknown, t: TranslateFn | null): { titl
     return { title: say('chat_files.step_read', 'Read {name}', { name: file }), detail: '' };
 }
 
-/**
- * The steps a chat takes most, as a plain sentence in the reader's language instead of the tool's own name
- * ("Agent Search", "Create Word Document"): what was done, and what is being done while it runs.
- */
-const PLAIN_STEPS: Record<string, [done: string, doneFallback: string, doing: string, doingFallback: string]> = {
-    agent_search: ['chat_steps.did.search', 'Searched the internet', 'chat_steps.doing.search', 'Searching the internet'],
-    read_url: ['chat_steps.did.read_url', 'Read a web page', 'chat_steps.doing.read_url', 'Reading a web page'],
-    browse_web: ['chat_steps.did.browse', 'Opened a website', 'chat_steps.doing.browse', 'Opening a website'],
-    create_word_document: ['chat_steps.did.word', 'Made a Word document', 'chat_steps.doing.word', 'Making a Word document'],
-    create_spreadsheet: ['chat_steps.did.excel', 'Made an Excel file', 'chat_steps.doing.excel', 'Making an Excel file'],
-    create_presentation: ['chat_steps.did.slides', 'Made a presentation', 'chat_steps.doing.slides', 'Making a presentation'],
-    create_document: ['chat_steps.did.document', 'Made a document', 'chat_steps.doing.document', 'Making a document'],
-    generate_image: ['chat_steps.did.image', 'Made an image', 'chat_steps.doing.image', 'Making an image'],
-    crop_image: ['chat_gallery.step_crop_done', 'Cropped an image', 'chat_gallery.step_crop_doing', 'Cropping an image'],
-    memory_search: ['chat_steps.did.memory_search', 'Looked in memory', 'chat_steps.doing.memory_search', 'Looking in memory'],
-    memory_remember: ['chat_steps.did.memory_remember', 'Remembered this', 'chat_steps.doing.memory_remember', 'Remembering this'],
-};
-
-/** A plain sentence for a common step, or null for a tool that keeps its own name. `running`: said as going on. */
-export function plainStepTitle(name: string | null | undefined, t: TranslateFn | null, running = false): string | null {
-    if (!name || !Object.hasOwn(PLAIN_STEPS, name)) return null;
-    const [done, doneFallback, doing, doingFallback] = PLAIN_STEPS[name];
-    const [key, fallback] = running ? [doing, doingFallback] : [done, doneFallback];
-    return t ? t(key, fallback) : fallback;
-}
-
 const SESSION_SKILL_TOOL_NAMES = new Set<string | undefined>(['activate_session_skill', 'activate_skill']);
 
 /** An id (a UUID, or a long run of hex): it names a record for the machine and tells a reader nothing. */
@@ -147,12 +87,6 @@ const DETAIL_KEYS = [
 ];
 
 const DETAIL_MAX = 90;
-
-/** `msg.toolHistory` minus the rows the card must not show. */
-export function visibleToolHistory(msg: ToolMessage | null | undefined): ToolEntry[] {
-    const history = Array.isArray(msg?.toolHistory) ? msg.toolHistory : [];
-    return history.filter((e: ToolEntry) => isPlainObject(e) && shown(e));
-}
 
 /**
  * For activate_session_skill / activate_skill, the skill's own name ("Step 2:

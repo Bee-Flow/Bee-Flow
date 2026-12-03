@@ -3,7 +3,7 @@ import {
     type LucideIcon,
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
-import { plainStepTitle, visibleToolHistory } from './chatToolCallDisplay';
+import { plainStepTitle, visibleToolHistory } from './toolSteps';
 import type { SkillSummary } from '@/hooks/useChatEngine/types';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateParams } from '@/hooks/useTranslation';
