@@ -88,26 +88,35 @@ export const pageCountOf = (pages: GeneratedFile['pages']): number => (typeof pa
 /** The version a card is of, or null when the file has no versions. */
 const versionOfCard = (file: GeneratedFile): number | null => (typeof file.officeOf?.version === 'number' ? file.officeOf.version : null);
 
+/** What a card's Open does: the version beside the chat, else the copy in Documents (its side panel); null when neither. */
+export function cardOpener(file: GeneratedFile): { open: () => void; beside: string | null } | null {
+    const beside = besideName(file);
+    if (beside) return { beside, open: () => { openFileBeside({ name: beside, version: file.officeOf?.version ?? null }); } };
+    const id = file.documentId;
+    if (id) return { beside: null, open: () => openLibraryDocument(id) };
+    return null;
+}
+
 /** Open (its copy in Documents, or the file beside the chat), Open in Nextcloud Office, Download: whichever the file has. */
 export function FileActions({ file, newest = null }: { file: GeneratedFile; newest?: number | null }) {
     const { t } = useTranslation();
     // The person gets the file under its own name; an older version says which one it is.
     const saveAs = downloadNameFor(file.name || '', versionOfCard(file), newest, (version) => t('chat_file_steps.version_suffix', 'version {version}', { version }));
     const url = resolveUrl(chatFileDownloadPath(file, saveAs || undefined));
-    const beside = besideName(file);
+    const opener = cardOpener(file);
     return (
         <div className="flex items-center gap-1.5 shrink-0">
             {/* A version of a file line (a changed copy, a restored one, a file the chat built) opens in the panel beside
                 the chat, also when a copy of it is in Documents. */}
-            {beside && (
-                <button type="button" onClick={() => openFileBeside({ name: beside, version: file.officeOf?.version ?? null })}
-                    aria-label={t('chat_file_viewer.open_label', 'Open {name} beside the chat', { name: beside })}
+            {opener?.beside && (
+                <button type="button" onClick={opener.open}
+                    aria-label={t('chat_file_viewer.open_label', 'Open {name} beside the chat', { name: opener.beside })}
                     className="px-2.5 py-1 rounded-lg text-xs font-medium text-white [background:var(--accent-primary,#123a5e)]" data-testid="generated-file-open-beside">
                     {t('chat_file_viewer.open', 'Open')}
                 </button>
             )}
-            {file.documentId && !beside && (
-                <button type="button" onClick={() => openLibraryDocument(file.documentId as string)} aria-label={t('chat_file_steps.open_named', 'Open {name}', { name: file.name || t('chat.files.file', 'File') })}
+            {opener && !opener.beside && (
+                <button type="button" onClick={opener.open} aria-label={t('chat_file_steps.open_named', 'Open {name}', { name: file.name || t('chat.files.file', 'File') })}
                     className="px-2.5 py-1 rounded-lg text-xs font-medium text-white [background:var(--accent-primary,#123a5e)]" data-testid="generated-file-open">
                     {t('chat.files.open', 'Open')}
                 </button>

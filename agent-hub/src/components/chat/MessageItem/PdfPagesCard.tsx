@@ -66,14 +66,18 @@ function pdfMeta(file: GeneratedFile, pages: number, t: TranslateFn): string {
 /** The name the panel beside the chat knows the PDF by, and the version this card is. */
 const besideOf = (file: GeneratedFile) => ({ name: file.officeOf?.name || file.name || '', version: file.officeOf?.version ?? null });
 
+/** What the card's Open does: the PDF beside the chat, or in a new tab when there is no panel to take it. */
+function openPdfFile(file: GeneratedFile): void {
+    const url = resolveUrl(chatFileDownloadPath(file));
+    if (!openFileBeside(besideOf(file)) && url) window.open(url, '_blank', 'noopener');
+}
+
 function PdfActions({ file, t }: { file: GeneratedFile; t: TranslateFn }) {
     const shown = useShownFile();
     const beside = besideOf(file);
     const url = resolveUrl(chatFileDownloadPath(file));
     const isShown = !!shown && !!beside.name && shown.toLowerCase() === beside.name.toLowerCase();
-    const open = () => {
-        if (!openFileBeside(beside) && url) window.open(url, '_blank', 'noopener');
-    };
+    const open = () => openPdfFile(file);
     return (
         <div className="flex items-center gap-1.5 shrink-0">
             {isShown
@@ -103,8 +107,12 @@ function usePdfPages(file: GeneratedFile, wanted: boolean, loadPdf?: LoadChatFil
     return { doc: doc.doc, count: doc.doc?.numPages ?? 0, broken: failed || pdf.isError || doc.status === 'error', onRenderError: () => setFailed(true) };
 }
 
-/** The page area: the page with its controls, a quiet placeholder while it loads, or a line when it cannot be shown. */
-function PageArea({ pages, index, onStep, t }: { pages: ReturnType<typeof usePdfPages>; index: number; onStep: (to: number) => void; t: TranslateFn }) {
+/**
+ * The page area: the page with its controls, a quiet placeholder while it loads, or a line when it cannot be shown.
+ * Over the page lies a button that does what the card's Open does; the arrows and the counter come after it, on top,
+ * so they only page.
+ */
+function PageArea({ file, pages, index, onStep, t }: { file: GeneratedFile; pages: ReturnType<typeof usePdfPages>; index: number; onStep: (to: number) => void; t: TranslateFn }) {
     const [aspect, setAspect] = useState(Math.SQRT2);
     const [box, setBox] = useElementSize();
     let page;
@@ -116,6 +124,8 @@ function PageArea({ pages, index, onStep, t }: { pages: ReturnType<typeof usePdf
                     <ViewerPage doc={pages.doc} pageNumber={index + 1} width={box.w} height={box.w * aspect} rotation={0} textLayer={false} root={null}
                         onAspect={(_n, a) => setAspect(a)} onError={pages.onRenderError} />
                 )}
+                <button type="button" onClick={() => openPdfFile(file)} className="absolute inset-0 cursor-pointer" data-testid="pdf-card-preview"
+                    aria-label={t('chat_pdf_card.open_label', 'Open {name} beside the chat', { name: besideOf(file).name })} />
                 <PageControls index={index} count={pages.count} onStep={onStep} t={t} />
             </>
         );
@@ -136,7 +146,7 @@ export default function PdfPagesCard({ file, loadPdf, openPdf }: PdfPagesCardPro
     return (
         <div ref={ref} role="group" aria-label={name} data-testid="pdf-card"
             className="max-w-sm overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-tertiary)]">
-            <PageArea pages={pages} index={index} onStep={step} t={t} />
+            <PageArea file={file} pages={pages} index={index} onStep={step} t={t} />
             <div className="flex items-center gap-3 px-3 py-2.5">
                 <FileText size={18} aria-hidden="true" className="shrink-0 text-[var(--text-secondary)]" />
                 <div className="min-w-0 flex-1">

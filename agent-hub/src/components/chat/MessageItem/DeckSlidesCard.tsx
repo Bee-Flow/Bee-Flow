@@ -1,10 +1,9 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, Presentation, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Presentation } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import useNearScreen from '@/hooks/useNearScreen';
-import Modal from '../../shared/Modal';
-import { CARD_NAME, FileActions, FileCardRow, FileMetaLine, fileMeta, type GeneratedFile } from './FileCard';
+import { CARD_NAME, cardOpener, FileActions, FileCardRow, FileMetaLine, fileMeta, type GeneratedFile } from './FileCard';
 import { useDeckSlides, type LoadDeckHtml } from './deckSlides';
 import SlideStage from './SlideStage';
 import { useReached, useSlideKeys } from './useCardSteps';
@@ -13,8 +12,9 @@ import { useReached, useSlideKeys } from './useCardSteps';
  * The card of a deck the chat built, with its slides: the slide on top (16:9), previous/next and "3 / 10" over
  * it, the name, the slide count and the actions under it. The slides come from the deck's copy in Documents
  * (deckSlides.ts), asked for only once the card comes near the screen or someone reaches for it (focus, pointer).
- * With the focus anywhere in the card the arrow keys step through the slides. A click on the slide shows it
- * larger. A deck whose slides cannot be read is the plain file card, without a word.
+ * With the focus anywhere in the card the arrow keys step through the slides. The slide is a button that does what
+ * the card's Open does; the arrows and the counter sit over it as siblings, so they only step. A deck whose slides
+ * cannot be read is the plain file card, without a word.
  */
 interface DeckSlidesCardProps {
     file: GeneratedFile;
@@ -43,30 +43,6 @@ function SlideControls({ index, count, onStep, t }: { index: number; count: numb
     );
 }
 
-/** One slide large, with the same arrows; Escape and the scrim close it. */
-function DeckZoom({ name, html, count, index, onStep, onClose, t }: {
-    name: string; html: string; count: number; index: number; onStep: (to: number) => void; onClose: () => void; t: TranslateFn;
-}) {
-    useSlideKeys(null, true, index, count, onStep);
-    return (
-        <Modal open onClose={onClose} variant="bare" size="auto" zIndex={9999} label={name} className="w-[min(92vw,1200px)]">
-            <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-2 text-white">
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}</span>
-                    <button type="button" onClick={onClose} aria-label={t('chat_gallery.close_slides', 'Close')}
-                        className="flex size-8 items-center justify-center rounded-lg bg-black/60 hover:bg-black/80">
-                        <X size={16} aria-hidden="true" />
-                    </button>
-                </div>
-                <div className="relative aspect-[297/167] w-full overflow-hidden rounded-xl bg-white shadow-2xl">
-                    <SlideStage html={html} count={count} index={index} title={name} />
-                    <SlideControls index={index} count={count} onStep={onStep} t={t} />
-                </div>
-            </div>
-        </Modal>
-    );
-}
-
 /** The card's frame: the slide area on top, the name, the line under it and the actions below. */
 function DeckCardShell({ file, slide, t }: { file: GeneratedFile; slide: ReactNode; t: TranslateFn }) {
     const meta = fileMeta(file, t);
@@ -92,17 +68,17 @@ export default function DeckSlidesCard({ file, loadHtml }: DeckSlidesCardProps) 
     const near = useNearScreen(ref);
     const reached = useReached(ref);
     const [index, setIndex] = useState(0);
-    const [zoom, setZoom] = useState(false);
     const slides = useDeckSlides(file.documentId || '', !!file.documentId && (near || reached), loadHtml);
     const count = slides.state === 'ready' ? slides.count : 0;
     const step = (to: number) => setIndex(Math.max(0, Math.min(count - 1, to)));
-    useSlideKeys(ref, count > 0 && !zoom, index, count, step);
+    useSlideKeys(ref, count > 0, index, count, step);
     if (!file.documentId || slides.state === 'unavailable') return <FileCardRow file={file} />;
     const name = file.name || t('chat.files.file', 'File');
+    const opener = cardOpener(file);
     const slide = slides.state === 'ready' ? (
         <>
-            <button type="button" onClick={() => setZoom(true)} className="absolute inset-0 cursor-zoom-in"
-                aria-label={t('chat_gallery.slide_larger', 'Show slide {n} larger', { n: index + 1 })}>
+            <button type="button" onClick={opener?.open} disabled={!opener} className="absolute inset-0 cursor-pointer disabled:cursor-default"
+                aria-label={t('chat_file_viewer.open_label', 'Open {name} beside the chat', { name: opener?.beside || name })} data-testid="deck-card-preview">
                 <SlideStage html={slides.html} count={count} index={index} title={name} />
             </button>
             <SlideControls index={index} count={count} onStep={step} t={t} />
@@ -111,9 +87,6 @@ export default function DeckSlidesCard({ file, loadHtml }: DeckSlidesCardProps) 
     return (
         <div ref={ref}>
             <DeckCardShell file={file} slide={slide} t={t} />
-            {zoom && slides.state === 'ready' && (
-                <DeckZoom name={name} html={slides.html} count={count} index={index} onStep={step} onClose={() => setZoom(false)} t={t} />
-            )}
         </div>
     );
 }
