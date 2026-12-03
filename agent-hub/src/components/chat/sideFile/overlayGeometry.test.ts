@@ -38,6 +38,21 @@ describe('ask placement', () => {
         expect([a, b].some((s) => overlaps(button, s))).toBe(false);
         expect(unionBox([])).toBeNull();
     });
+
+    it('covers no text of the page: beside a short heading when the lines above and below are text', () => {
+        const heading: Box = [0.1, 0.5, 0.15, 0.03];
+        const text: Box[] = [[0.1, 0.44, 0.8, 0.05], [0.1, 0.54, 0.8, 0.1]];
+        const at = askPlacement([heading], SIZE, 0.01, text);
+        expect(at?.where).toBe('right');
+        const button: Box = [at?.x ?? 0, at?.y ?? 0, SIZE.w, SIZE.h];
+        expect([heading, ...text].some((s) => overlaps(button, s))).toBe(false);
+    });
+
+    it('with text all around it falls back to above, as without text to avoid', () => {
+        const line: Box = [0.05, 0.5, 0.9, 0.03];
+        const text: Box[] = [[0, 0, 1, 0.49], [0, 0.54, 1, 0.46]];
+        expect(askPlacement([line], SIZE, 0.01, text)?.where).toBe('above');
+    });
 });
 
 describe('objects on a page', () => {

@@ -3,7 +3,7 @@
 // Shift / Ctrl / Cmd adds to what is selected. The page is a Tab stop: Enter asks about the selection.
 // What is selected stays outlined on the page (the browser's own highlight goes once the composer
 // takes the cursor), and "Ask about this" sits outside it.
-import { useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import ViewerPage from '@/components/shared/pdf/ViewerPage';
 import type { PdfDocHandle } from '@/components/shared/pdf/pdfTypes';
@@ -42,6 +42,29 @@ function pointIn(e: ReactPointerEvent<HTMLElement>): { x: number; y: number } {
 }
 
 const NO_PARAGRAPHS: readonly WordParagraph[] = [];
+const NO_BOXES: readonly Box[] = [];
+
+/** The lines of text drawn on the page an element is in, as fractions of the page: what "Ask about this" leaves free. */
+function lineBoxesOf(el: HTMLElement | null): readonly Box[] {
+    const page = el?.closest('[data-pdf-viewer-page]');
+    const r = page?.getBoundingClientRect();
+    if (!page || !r?.width || !r.height) return NO_BOXES;
+    const out: Box[] = [];
+    for (const span of page.querySelectorAll('[data-pdf-text-layer] span')) {
+        if (!span.textContent?.trim()) continue;
+        const s = span.getBoundingClientRect();
+        if (s.width && s.height) out.push([(s.left - r.left) / r.width, (s.top - r.top) / r.height, s.width / r.width, s.height / r.height]);
+    }
+    return out;
+}
+
+/** The page's lines of text, read again whenever what is selected on it changes. */
+function useLineBoxes(selectedKey: string): [(el: HTMLDivElement | null) => void, readonly Box[]] {
+    const [el, setEl] = useState<HTMLDivElement | null>(null);
+    const [boxes, setBoxes] = useState<readonly Box[]>(NO_BOXES);
+    useLayoutEffect(() => { setBoxes(selectedKey ? lineBoxesOf(el) : NO_BOXES); }, [el, selectedKey]);
+    return [setEl, boxes];
+}
 
 function TextPageOverlay({ page, selected, drag, askHere, onAsk, pagePx, flashParagraphs = NO_PARAGRAPHS }: {
     page: number; selected: readonly SelectedItem[]; drag: Box | null; askHere: boolean; onAsk: () => void; pagePx: { w: number; h: number };
@@ -49,12 +72,13 @@ function TextPageOverlay({ page, selected, drag, askHere, onAsk, pagePx, flashPa
 }) {
     const here = selected.filter((i) => i.slide === page);
     const boxes = here.map((i) => i.box).filter((b): b is Box => !!b);
+    const [overlayRef, lines] = useLineBoxes(askHere ? here.map((i) => i.ref).join('\n') : '');
     return (
-        <div className="pointer-events-none absolute inset-0" data-text-overlay={page}>
+        <div ref={overlayRef} className="pointer-events-none absolute inset-0" data-text-overlay={page}>
             {flashParagraphs.length > 0 && <WordFlashOutlines paragraphs={flashParagraphs} />}
             {here.map((i) => (i.box ? <Outline key={i.ref} box={i.box} kind={i.role === 'area' ? 'selected' : 'quote'} refName={i.ref} /> : null))}
             {drag && <div aria-hidden="true" className="absolute border border-[#1d4ed8] bg-[#1d4ed8]/10 shadow-[0_0_0_1px_#ffffff]" style={boxStyle(drag)} />}
-            {askHere && here.length > 0 && <AskButton selected={boxes.length ? boxes : [[0, 0, 1, 0]]} page={pagePx} onAsk={onAsk} />}
+            {askHere && here.length > 0 && <AskButton selected={boxes.length ? boxes : [[0, 0, 1, 0]]} page={pagePx} onAsk={onAsk} avoid={lines} />}
         </div>
     );
 }

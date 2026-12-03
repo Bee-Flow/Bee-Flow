@@ -32,8 +32,7 @@ const fontPx = (size: number | undefined) => (size ? Math.round((size * 12) / 11
 /** The box of text that runs on over its neighbours, in the cell's own px. */
 const spillBox = (spill: Spill, width: number, height: number): CSSProperties => ({ left: -spill.left, width: width + spill.left + spill.right, height, lineHeight: `${height}px` });
 
-/** `ask`: the "ask" button when it sits in this row (the block it belongs to is surrounded by data). */
-export function HeaderRow({ look, ask }: { look: RowLook; ask?: ReactNode }) {
+export function HeaderRow({ look }: { look: RowLook }) {
     const { t } = useTranslation();
     const { g } = look;
     const cols = Array.from({ length: g.columns }, (_, i) => i + 1).filter((c) => (g.widths[c] ?? 0) > 0);
@@ -49,7 +48,6 @@ export function HeaderRow({ look, ask }: { look: RowLook; ask?: ReactNode }) {
                     {columnName(c)}
                 </div>
             ))}
-            {ask}
         </div>
     );
 }
@@ -141,23 +139,36 @@ export function GridRow({ look, row, cells, stickyTop }: { look: RowLook; row: n
     );
 }
 
-export function SheetTabs({ sheets, current, onSheet, flashed }: { sheets: ReadonlyArray<{ name: string; hidden?: boolean }>; current: string; onSheet: (name: string) => void; flashed?: ReadonlySet<string> }) {
+interface SheetTabsProps {
+    sheets: ReadonlyArray<{ name: string; hidden?: boolean }>;
+    current: string;
+    onSheet: (name: string) => void;
+    flashed?: ReadonlySet<string>;
+    /** Drawn at the right of the bar ("ask" for a block surrounded by data: there it covers nothing). */
+    end?: ReactNode;
+}
+
+/** The bar under the sheet: the sheet tabs, and at its right what `end` holds. */
+export function SheetTabs({ sheets, current, onSheet, flashed, end = null }: SheetTabsProps) {
     const { t } = useTranslation();
     const shown = sheets.filter((s) => !s.hidden);
-    if (shown.length === 0) return null;
+    if (shown.length === 0 && !end) return null;
     const names = shown.map((s) => s.name);
     // One Tab stop (the sheet on screen); the arrow keys, Home and End move between the sheets.
     return (
-        <div role="tablist" aria-label={t('chat_file_viewer.sheet_tabs', 'Sheets')}
-            className="flex shrink-0 gap-1 overflow-x-auto border-t border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2 py-1 custom-scrollbar">
-            {shown.map((s) => (
-                <button key={s.name} type="button" role="tab" aria-selected={s.name === current} onClick={() => onSheet(s.name)}
-                    tabIndex={s.name === current ? 0 : -1} data-roving onKeyDown={(e) => onRovingKeyDown(e, names, current, onSheet)}
-                    data-flash={flashed?.has(s.name) || undefined}
-                    className={`shrink-0 rounded-md px-2.5 py-1 text-xs focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] ${s.name === current ? 'bg-[var(--bg-primary)] font-semibold text-[var(--text-primary)] shadow-sm' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]'} ${flashed?.has(s.name) ? 'outline outline-2 -outline-offset-2 outline-[#15803d] motion-safe:animate-pulse' : ''}`}>
-                    {s.name}
-                </button>
-            ))}
+        <div className="flex shrink-0 items-center gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2 py-1" data-testid="sheet-bar">
+            <div role="tablist" aria-label={t('chat_file_viewer.sheet_tabs', 'Sheets')}
+                className="flex min-w-0 flex-1 gap-1 overflow-x-auto custom-scrollbar">
+                {shown.map((s) => (
+                    <button key={s.name} type="button" role="tab" aria-selected={s.name === current} onClick={() => onSheet(s.name)}
+                        tabIndex={s.name === current ? 0 : -1} data-roving onKeyDown={(e) => onRovingKeyDown(e, names, current, onSheet)}
+                        data-flash={flashed?.has(s.name) || undefined}
+                        className={`shrink-0 rounded-md px-2.5 py-1 text-xs focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] ${s.name === current ? 'bg-[var(--bg-primary)] font-semibold text-[var(--text-primary)] shadow-sm' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]'} ${flashed?.has(s.name) ? 'outline outline-2 -outline-offset-2 outline-[#15803d] motion-safe:animate-pulse' : ''}`}>
+                        {s.name}
+                    </button>
+                ))}
+            </div>
+            {end}
         </div>
     );
 }
