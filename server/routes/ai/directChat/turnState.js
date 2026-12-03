@@ -199,6 +199,8 @@ function createTurnState({
         webpagePlanProposedThisTurn: false,
         notebookWriteCommitted: false,
         generatedImages: /** @type {Array<{ data?: string, mimeType: string | null, url?: string, storageKey?: string, ref?: string, filename?: string }>} */ ([]),
+        // Uploads of streamed images still running: their storage keys (usecases/ai/directChat/streamedImageUploads.mts).
+        imageUploads: /** @type {Array<Promise<string | null>>} */ ([]),
         generatedAudio: /** @type {Array<{ url: string, source: string }>} */ ([]),
         generatedFiles: /** @type {Array<Record<string, unknown>>} */ ([]),
         collectedEmailDrafts: /** @type {Array<{ to?: string, subject?: string, body?: string, [key: string]: unknown }>} */ ([]),

@@ -35,6 +35,11 @@ export function withoutLibraryCopy(toolArgs: ToolArgs, context: { incognito?: bo
     return toolArgs.saveToLibrary === false ? { ...toolArgs, saveToLibrary: true } : toolArgs;
 }
 
+/** An incognito chat's flag and stream: its file goes to the browser on its card and nowhere else (core/conversation/incognitoFile.mts). */
+function incognitoOf(context: FileToolContext): { incognito: boolean; send?: unknown } {
+    return context.incognito === true ? { incognito: true, send: context.send } : { incognito: false };
+}
+
 /** The card of a built file with the fingerprint of its copy in Documents. */
 function withVersion<T>(result: T, context: FileToolContext): Promise<T> {
     return (nodeRequire('../core/documents/chatFileVersion.mts') as typeof import('../core/documents/chatFileVersion.mts')).withBuiltVersion(result, context.userId || '');
@@ -57,7 +62,7 @@ async function createPresentation(toolArgs: ToolArgs, context: FileToolContext):
     const args = withoutLibraryCopy(toolArgs, context);
     const ncPath = typeof args?.nextcloudPath === 'string' ? args.nextcloudPath.trim() : '';
     if (!ncPath) {
-        return await withVersion(await executePresentationTool(args, { userId, session, orgId: documentOrgId(context) }), context);
+        return await withVersion(await executePresentationTool(args, { userId, session, orgId: documentOrgId(context), ...incognitoOf(context) }), context);
     }
     const { nextcloudPath: _nextcloudPath, fileName, ...rest } = args;
     const path = /\.(pptx|odp)$/i.test(ncPath) ? ncPath : `${ncPath.replace(/\/+$/, '')}/${String(fileName || rest.title || 'presentation').replace(/\.pptx$/i, '')}.pptx`;
@@ -65,7 +70,7 @@ async function createPresentation(toolArgs: ToolArgs, context: FileToolContext):
     const { executeCheckedNextcloudTool } = nodeRequire('./nextcloudToolFamily') as { executeCheckedNextcloudTool: (name: string, args: ToolArgs, ctx: object) => Promise<Result | null> };
     const nc = await executeCheckedNextcloudTool('nextcloud_create_presentation', { ...rest, path }, context);
     if (nc && !nc.error) return nc;
-    const local = await executePresentationTool(args, { userId, session, orgId: documentOrgId(context) });
+    const local = await executePresentationTool(args, { userId, session, orgId: documentOrgId(context), ...incognitoOf(context) });
     const reason = (nc && nc.error) || 'Nextcloud is not available';
     return await withVersion({ ...local, nextcloud: { error: reason }, message: `${local.message || ''} It could NOT be saved to Nextcloud (${(nc && nc.error) || 'not connected'}) — tell the user and give the download link.` }, context);
 }
@@ -78,7 +83,7 @@ export async function executeOfficeFile(toolName: string, toolArgs: ToolArgs, co
     const refused = await builtFiles().builderGuard(toolName, toolArgs, context as BuilderCtx);
     if (refused) return steered(refused, 'own_file');
     const { executeOfficeFileTool } = nodeRequire('./officeFileDelivery') as { executeOfficeFileTool: (name: string, args: ToolArgs, ctx: object) => Promise<unknown> };
-    const made = await withVersion(await executeOfficeFileTool(toolName, toolArgs, { userId, session, orgId: documentOrgId(context), incognito: context.incognito === true }), context);
+    const made = await withVersion(await executeOfficeFileTool(toolName, toolArgs, { userId, session, orgId: documentOrgId(context), ...incognitoOf(context) }), context);
     return builtFiles().registerBuiltFile(made, toolName, context as BuilderCtx);
 }
 

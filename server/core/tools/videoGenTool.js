@@ -61,6 +61,18 @@ function isVideoGenTool(name) {
 }
 
 /**
+ * The stored answer does not carry a video: it is recorded as a file of its conversation (stores/agent/conversationFiles.mts),
+ * so a delete of the conversation removes it.
+ * @param {string | null | undefined} conversationId
+ * @param {string} key
+ */
+async function recordForConversation(conversationId, key) {
+    if (!conversationId) return;
+    await require('../../stores/agent/conversationFiles.mts').laterFileRecords.record(conversationId, key)
+        .catch((/** @type {unknown} */ e) => log.warn('[VideoGen Tool] the video was not recorded for its conversation:', /** @type {Error} */ (e).message));
+}
+
+/**
  * @param {(arg0: string, arg1: { name: string; message: string; } | { url: string; mimeType: string; }) => void} send
  * @param {import('./mediaUsage').MediaCaller | null} [caller] the dispatch context: who and which agent/conversation
  */
@@ -107,12 +119,16 @@ async function executeVideoGenTool(args, send, /** @type {import('express').Requ
         const storageStore = require('../../stores/storageStore');
         const filename = `video_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.mp4`;
 
-        if (storageStore.isAvailable()) {
+        if (caller?.incognito === true) {
+            // An incognito chat stores nothing: the video goes to the browser as a data: address only.
+            videoUrl = require('../conversation/incognitoFile.mts').dataUrlOf(Buffer.from(result.videoBase64, 'base64'), result.mimeType || 'video/mp4');
+        } else if (storageStore.isAvailable()) {
             const userId = req?.session?.user?.id || 'anonymous';
             const key = storageStore.buildKey(userId, 'videos', filename);
             await storageStore.uploadFile(key, Buffer.from(result.videoBase64, 'base64'), result.mimeType || 'video/mp4');
             videoUrl = storageStore.buildProxyUrl(key);
-            log.info(`[VideoGen Tool] Saved to RustFS: ${key}`);
+            log.info('[VideoGen Tool] Saved to storage');
+            await recordForConversation(caller?.conversationId, key);
         } else {
             // Fallback: local disk
             const genDir = path.join(__dirname, '..', '..', 'data', 'uploads', 'generated');
@@ -153,7 +169,7 @@ async function executeVideoGenTool(args, send, /** @type {import('express').Requ
         prompt,
         aspectRatio,
         durationSeconds,
-        videoUrl: videoUrl || null,
+        videoUrl: caller?.incognito === true ? null : (videoUrl || null),
     };
 }
 

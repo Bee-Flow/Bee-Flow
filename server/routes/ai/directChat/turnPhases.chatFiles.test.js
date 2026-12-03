@@ -91,3 +91,10 @@ test('an Office file or PDF whose original was kept, earlier or in this message,
     offerChatFiles(foreign, 'me');
     assert.ok(!names(foreign).includes('office_edit'), 'another person\'s file offers nothing');
 });
+
+test('an incognito turn is not offered the file tools that store a file: office_edit, undo_file_change, extract_file_images', () => {
+    const turn = { ...turnWith(), incognito: true };
+    turn.resolvedHistory[0].attachments.push({ name: 'Budget.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', storageKey: 'users/me/uploads/b.xlsx', format: 'xlsx', extractedText: '[Spreadsheet]', read: { state: 'read' } });
+    offerChatFiles(turn, 'me');
+    assert.deepStrictEqual(names(turn), ['web_search', 'read_file', 'view_image', 'office_inspect', 'show_file']);
+});
