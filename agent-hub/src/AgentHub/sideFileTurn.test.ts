@@ -94,6 +94,22 @@ describe('a file another page asked to show beside its chat', () => {
         expect(takeFileOpen('c1')).toBeNull();
     });
 
+    it('on a phone the chat shows with its place to type, the file as its card: the panel would cover the whole screen', () => {
+        vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width: 767px'), media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+        try {
+            parkFileOpen({ conversationId: 'c9', name: 'Offerte.pdf', version: null });
+            const { result } = renderHook(() => {
+                const sideFile = useSideFileState(() => undefined);
+                useSideFileInChat({ directChatMode: true, chat: { id: 'c9' }, messages: [card('Offerte.pdf', 1)], sideFile, others: [] });
+                return sideFile;
+            }, { wrapper: queryWrapper() });
+            expect(result.current.file).toBeNull();
+            expect(takeFileOpen('c9')).toBeNull();
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('waits until that chat shows its messages, through the chat id coming and going while it loads', () => {
         parkFileOpen({ conversationId: 'c2', name: 'Plan.docx', version: null });
         const { result, rerender } = renderHook(({ chatId, messages }) => {

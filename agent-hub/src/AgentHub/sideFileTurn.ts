@@ -105,10 +105,14 @@ export function useSideFileInChat({ directChatMode, chat, messages, sideFile, ot
     useHandedFileOpen(chatId, messages.length > 0, sideFile, onFresh);
 }
 
+/** A phone: a file panel there covers the whole screen, the composer included. */
+const phoneWidth = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches;
+
 /**
  * A file another page asked to show beside this chat ("Ask Bee" in Documents): opened once the chat is on screen with
  * its messages (the panel finds the file's versions in them). Until then it stays parked, so a chat id that comes and
- * goes while the chat loads does not lose it.
+ * goes while the chat loads does not lose it. On a phone it is not opened: the panel would cover the chat and the
+ * place to type, so the chat shows with its composer and the file as its card (Open shows it).
  */
 function useHandedFileOpen(chatId: string | null, loaded: boolean, sideFile: SideFileState, onFresh: (fresh: Fresh) => void): void {
     const open = useEffectEvent(() => {
@@ -116,7 +120,7 @@ function useHandedFileOpen(chatId: string | null, loaded: boolean, sideFile: Sid
         const handed = takeFileOpen(chatId);
         if (!handed) return;
         // A new, empty file: the person says what it should become, so the composer keeps the focus.
-        sideFile.open({ name: handed.name, version: handed.version, ...(handed.fresh ? { fresh: handed.fresh, quiet: true } : {}) });
+        if (!phoneWidth()) sideFile.open({ name: handed.name, version: handed.version, ...(handed.fresh ? { fresh: handed.fresh, quiet: true } : {}) });
         if (handed.fresh && chatId) {
             onFresh({ chatId, documentId: handed.fresh.documentId });
             focusComposer();
