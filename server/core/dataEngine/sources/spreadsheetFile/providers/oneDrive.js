@@ -17,8 +17,10 @@
  *     remoteItem.parentReference.driveId) go through one code path. `owned`
  *     is exactly "that driveId is mine".
  *   • bytes are fetched from the pre-authenticated @microsoft.graph.downloadUrl
- *     with a bare fetch — that host is NOT Graph and must never see the
- *     bearer token. Simple upload (PUT …/content) is capped at 4 MB by Graph;
+ *     without a bearer — that host is NOT Graph and must never see the token.
+ *     The link must be https on a documented drive content host
+ *     (oneDriveFormat.DRIVE_CONTENT_HOSTS), goes through the SSRF-guarded
+ *     fetch, and the body is read under the size cap. Simple upload (PUT …/content) is capped at 4 MB by Graph;
  *     above that an upload session with ranged PUTs is used, and it honours
  *     If-Match too.
  * The Excel workbook API (…/workbook/…) gives cell-precise reads and writes
@@ -50,11 +52,14 @@ const format = require('./oneDriveFormat');
 const { makeWorkbookCells } = require('./oneDriveWorkbook');
 const documents = require('./documents');
 const { bindChangeCursor } = require('./oneDriveDelta');
+const ssrfGuard = require('../../../../../utils/ssrfGuard');
+const { readBytesBounded } = require('../../../../http/httpResponseLimits');
+const { bestEffort } = require('../../../../../utils/bestEffort');
 
 const {
     provider, oauthProvider, integrationAppIds,
-    PAGE_SIZE, ITEM_SELECT, PROBE_SELECT, SIMPLE_UPLOAD_MAX, UPLOAD_CHUNK, DOWNLOAD_TIMEOUT_MS,
-    refusalRef, markerOf, markerEquals, toFileRef, graphError,
+    PAGE_SIZE, ITEM_SELECT, PROBE_SELECT, SIMPLE_UPLOAD_MAX, UPLOAD_CHUNK, DOWNLOAD_TIMEOUT_MS, DOWNLOAD_MAX_REDIRECTS,
+    isDriveContentUrl, refusalRef, markerOf, markerEquals, toFileRef, graphError,
 } = format;
 
 /** @typedef {import('./index').FileRef} FileRef */
@@ -256,20 +261,47 @@ async function download(g, file,{ maxBytes = null } = {}) {
     if (!p.downloadUrl) {
         throw new SpreadsheetSourceError(503, 'spreadsheet_unavailable', 'OneDrive gave no download link for this file.', { ref: g.refOf(file) });
     }
-    // Pre-authenticated URL on a content host: a bare fetch, NO bearer.
-    /** @type {Response} */
-    let res;
-    try {
-        res = await fetch(p.downloadUrl, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
-    } catch (e) {
-        throw new SpreadsheetSourceError(503, 'spreadsheet_unavailable', `OneDrive did not deliver the file (${e && /** @type {Error} */ (e).name === 'TimeoutError' ? 'timeout' : 'network error'}).`, { ref: g.refOf(file) });
+    const unavailable = (/** @type {unknown} */ e) => new SpreadsheetSourceError(503, 'spreadsheet_unavailable', `OneDrive did not deliver the file (${e && /** @type {Error} */ (e).name === 'TimeoutError' ? 'timeout' : 'network error'}).`, { ref: g.refOf(file) });
+    const res = await fetchContent(g, file, p.downloadUrl).catch((/** @type {unknown} */ e) => {
+        throw e instanceof SpreadsheetSourceError ? e : unavailable(e);
+    });
+    if (!res.ok) {
+        await res.body?.cancel().catch((/** @type {unknown} */ e) => bestEffort('core/dataEngine/sources/spreadsheetFile/providers/oneDrive:download', e));
+        throw fromHttp(provider, res.status, '', 'file', { ref: g.refOf(file) });
     }
-    if (!res.ok) throw fromHttp(provider, res.status, '', 'file', { ref: g.refOf(file) });
-    const buffer = Buffer.from(await res.arrayBuffer());
-    if (maxBytes && buffer.length > maxBytes) {
-        throw new SpreadsheetSourceError(413, 'spreadsheet_too_large', `"${p.name}" is larger than ${Math.round(maxBytes / 1048576)} MB.`, { ref: g.refOf(file) });
+    // Read under the cap: past it the stream is cancelled, whatever Content-Length said.
+    const { buffer, truncated } = await readBytesBounded(res, { byteCap: maxBytes || Infinity }).catch((/** @type {unknown} */ e) => { throw unavailable(e); });
+    if (truncated || !buffer) {
+        throw new SpreadsheetSourceError(413, 'spreadsheet_too_large', `"${p.name}" is larger than ${Math.round(Number(maxBytes) / 1048576)} MB.`, { ref: g.refOf(file) });
     }
     return { buffer, marker: p.marker };
+}
+
+/**
+ * GET a pre-authenticated content link: NO bearer, https on a documented drive
+ * content host only (format.isDriveContentUrl), through the SSRF-guarded fetch
+ * with a time-out, and a redirect followed only when it stays on such a host.
+ * @param {GraphCtx} g
+ * @param {FileRef} file
+ * @param {string} link
+ * @returns {Promise<Response>}
+ */
+async function fetchContent(g, file, link) {
+    let url = link;
+    for (let hop = 0; ; hop++) {
+        if (!isDriveContentUrl(url)) {
+            throw new SpreadsheetSourceError(502, 'spreadsheet_unavailable', 'OneDrive gave a download link outside its own content hosts; the file was not fetched.', { ref: g.refOf(file) });
+        }
+        // Read off the module at call time, so a test can stand in for it.
+        const res = /** @type {Response} */ (await ssrfGuard.safeFetch(url, { redirect: 'manual', timeoutMs: DOWNLOAD_TIMEOUT_MS }));
+        if (res.status < 300 || res.status > 399) return res;
+        await res.body?.cancel().catch((/** @type {unknown} */ e) => bestEffort('core/dataEngine/sources/spreadsheetFile/providers/oneDrive:fetchContent', e));
+        const location = res.headers.get('location');
+        if (!location || hop >= DOWNLOAD_MAX_REDIRECTS) {
+            throw new SpreadsheetSourceError(502, 'spreadsheet_unavailable', 'OneDrive redirected the download too often; the file was not fetched.', { ref: g.refOf(file) });
+        }
+        url = new URL(location, url).toString();
+    }
 }
 
 /**
@@ -396,5 +428,5 @@ module.exports = {
     // exported for tests
     toFileRef, parseAddress: format.parseAddress, colLetter: format.colLetter, workbookValue: format.workbookValue,
     workbookFormat: format.workbookFormat, needsTextFormat: format.needsTextFormat, refOf: refusalRef, pathOf: format.pathOf,
-    SIMPLE_UPLOAD_MAX, UPLOAD_CHUNK, ITEM_SELECT, PROBE_SELECT,
+    SIMPLE_UPLOAD_MAX, UPLOAD_CHUNK, ITEM_SELECT, PROBE_SELECT, isDriveContentUrl,
 };
