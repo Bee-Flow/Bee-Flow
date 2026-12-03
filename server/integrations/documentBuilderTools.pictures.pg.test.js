@@ -69,7 +69,8 @@ test('a generated image by its reference lands the same way; another member\'s i
         documentId: doc.id, slot: 'body', find_text: '<p>Kast</p>', replace_text: '<p>Kast</p><img src="asset:img_bbbbbbbbbbbbbbbbbbbbbbbb" style="width:58mm">', expectedVersionId: doc.versionId,
     }, { userId: 'ann', documentScope: scope(doc.id) });
     assert.equal(own.error, undefined, own.error);
-    assert.equal((await store.getDocument(doc.id, 'ann')).bodyHtml, '<p>Kast</p><img src="asset:img_bbbbbbbbbbbbbbbbbbbbbbbb" style="width:58mm">');
+    assert.match((await store.getDocument(doc.id, 'ann')).bodyHtml, /^<p>Kast<\/p><img src="asset:img_[0-9a-f]{24}" style="width:58mm">$/);
+    assert.match(own.pictures, /place it again/);
 
     const bens = await store.createDocument({ userId: 'ben', name: 'Offerte', docType: 'quote', bodyHtml: '<p>Kast</p>', settings: { houseStyle: false } });
     const refused = await executeDocumentTool('document_write', {

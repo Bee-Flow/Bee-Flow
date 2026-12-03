@@ -90,11 +90,12 @@ test('a render puts the pictures back, and saving what the render shows changes 
     assert.equal((await rows(doc.id)).length, 1);
 });
 
-test('an own image is kept under the reference the writer used; somebody else\'s image is refused', async () => {
+test('an own image is kept under a new reference of the document; somebody else\'s image is refused', async () => {
     IMAGES.set('ann/img_aaaaaaaaaaaaaaaaaaaaaaaa', { bytes: photo, mime: 'image/png' });
     const doc = await make('ann');
     const saved = await store.updateDocument(doc.id, 'ann', { bodyHtml: '<img src="asset:img_aaaaaaaaaaaaaaaaaaaaaaaa" style="width:100mm">', expectedVersionId: doc.versionId }, { strictPictures: true });
-    assert.equal(saved.bodyHtml, '<img src="asset:img_aaaaaaaaaaaaaaaaaaaaaaaa" style="width:100mm">');
+    assert.match(saved.bodyHtml, /^<img src="asset:img_[0-9a-f]{24}" style="width:100mm">$/);
+    assert.ok(!saved.bodyHtml.includes('img_aaaaaaaaaaaaaaaaaaaaaaaa'), 'the image\'s own id is not stored with the document');
     assert.equal((await rows(doc.id))[0].width, 1181, '100 mm at 300 dpi');
 
     const bens = await make('ben');
@@ -115,8 +116,10 @@ test('a copy keeps its pictures for a reader of the source; a stranger cannot pu
     const source = await make('ann', { bodyHtml: `<img src="${dataUrl(logo)}" style="width:20mm">` });
     const ref = source.bodyHtml.match(/asset:(img_[0-9a-f]+)/)[1];
     const copy = await make('ann', { bodyHtml: source.bodyHtml });
-    assert.equal(copy.bodyHtml, source.bodyHtml);
-    assert.deepEqual((await rows(copy.id)).map((r) => r.ref_id), [ref]);
+    const copyRef = copy.bodyHtml.match(/asset:(img_[0-9a-f]+)/)[1];
+    assert.notEqual(copyRef, ref, 'the copy names the picture with a reference of its own');
+    assert.deepEqual((await rows(copy.id)).map((r) => r.ref_id), [copyRef]);
+    assert.equal((await withDocumentPictures(copy)).bodyHtml, (await withDocumentPictures(source)).bodyHtml, 'the same picture');
     const theirs = await make('olga');
     await assert.rejects(
         store.updateDocument(theirs.id, 'olga', { bodyHtml: source.bodyHtml, expectedVersionId: theirs.versionId }, { strictPictures: true }),
@@ -163,4 +166,26 @@ test('the export of a document (its PDF render, the portability route) carries i
     await render.renderFilledDocument({ document: await store.getDocument(doc.id, 'ann') });
     assert.ok(html.includes(`data:${kept.mime};base64,${kept.bytes.toString('base64')}`), 'the picture is inside the exported HTML');
     assert.ok(!html.includes('asset:img_'), 'no reference is left for the renderer to resolve');
+});
+
+test('two documents holding the same picture share no stored value about it', async (t) => {
+    const contentCrypto = require('../lib/documentCrypto');
+    const realPolicy = contentCrypto.keySources.policy;
+    const realUserKey = contentCrypto.keySources.userKey;
+    contentCrypto.keySources.policy = async () => ({ enabled: true, tier: 'managed' });
+    contentCrypto.keySources.userKey = async (userId) => require('node:crypto').createHash('sha256').update(`key-of-${userId}`).digest();
+    t.after(() => { contentCrypto.keySources.policy = realPolicy; contentCrypto.keySources.userKey = realUserKey; });
+    const body = `<img src="${dataUrl(logo)}" style="width:30mm">`;
+    const one = await make('ann', { bodyHtml: body });
+    const two = await make('ann', { bodyHtml: body });
+    const stored = async (id) => (await pg.query('SELECT ref_id, content_key, data FROM studio_document_pictures WHERE document_id = $1', [id])).rows[0];
+    const [a, b] = [await stored(one.id), await stored(two.id)];
+    assert.notEqual(a.ref_id, b.ref_id);
+    assert.notEqual(a.content_key, b.content_key);
+    assert.notEqual(a.data, b.data);
+    const plainHash = require('node:crypto').createHash('sha256').update((await pictures.readPictures(one.id, [a.ref_id])).get(a.ref_id).bytes).digest('hex');
+    assert.ok(![a.ref_id, a.content_key, a.data].some((v) => v.includes(plainHash.slice(0, 24))), 'nothing stored is the picture\'s plain hash');
+    // Within one document the same picture is still found: a second write keeps one row.
+    await store.updateDocument(one.id, 'ann', { bodyHtml: `${body}<p>x</p>`, expectedVersionId: one.versionId });
+    assert.equal((await rows(one.id)).length, 1);
 });

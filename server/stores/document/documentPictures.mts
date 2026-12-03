@@ -18,7 +18,7 @@
  */
 
 import { createRequire } from 'node:module';
-import { randomUUID, createHash } from 'node:crypto';
+import { randomUUID, createHash, createHmac } from 'node:crypto';
 import type { KeptPicture, NewPicture, PictureFacts, PictureMeta, PictureSource } from '../../core/documents/pictures/preparePictures.mts';
 import { assertSlotSizes, documentPictureLimits, MAX_CSS_BYTES, preparePictures, readImageFile, refsIn } from '../../core/documents/pictures/index.mts';
 
@@ -38,6 +38,8 @@ interface DocumentCrypto {
     readingDb(db: unknown): Db;
     seal(value: string, resource: Record<string, unknown>, field: string, options?: { context?: CryptoContext | null }): Promise<unknown>;
     resourceOfDocument(doc: Record<string, unknown>): Record<string, unknown>;
+    openRow(row: Row): Promise<Row>;
+    keyFor(context: CryptoContext, type: string, id: string): Promise<Buffer>;
 }
 type Query = (sql: string, params?: unknown[]) => Promise<Row[]>;
 
@@ -46,8 +48,7 @@ export const PICTURES_DDL: readonly string[] = Object.freeze([
         id TEXT PRIMARY KEY,
         document_id TEXT NOT NULL REFERENCES studio_documents(id) ON DELETE CASCADE,
         ref_id TEXT NOT NULL,
-        sha256 TEXT NOT NULL,
-        source_sha256 TEXT,
+        content_key TEXT NOT NULL,
         mime_type TEXT NOT NULL,
         byte_size INTEGER NOT NULL,
         width INTEGER,
@@ -80,18 +81,21 @@ export const seams = {
 
 const sha256 = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');
 
-/** The pictures of one document by reference: their bytes and type. A picture whose bytes do not match its sha-256 is left out. */
+/**
+ * The pictures of one document by reference: their bytes and type. A sealed picture is authenticated by its envelope;
+ * one stored in clear whose bytes do not match its key (the plain sha-256) is left out.
+ */
 export async function readPictures(documentId: string, refIds: readonly string[]): Promise<Map<string, KeptPicture>> {
     const out = new Map<string, KeptPicture>();
     if (!documentId || refIds.length === 0) return out;
     const rows = await seams.db().getAll(
-        `SELECT id, ref_id, sha256, mime_type, width, height, data FROM studio_document_pictures WHERE document_id = $1 AND ref_id = ANY($2::text[])`,
+        `SELECT id, ref_id, content_key, mime_type, width, height, data, left(data, 1) = '{' AS sealed FROM studio_document_pictures WHERE document_id = $1 AND ref_id = ANY($2::text[])`,
         [documentId, [...refIds]],
     );
     for (const row of rows) {
         const bytes = Buffer.from(String(row.data ?? ''), 'base64');
-        if (sha256(bytes) !== row.sha256) { log().warn('[DocumentPictures] a stored picture does not match its checksum; left out'); continue; }
-        out.set(String(row.ref_id), { bytes, mime: String(row.mime_type), sha256: String(row.sha256), width: row.width == null ? null : Number(row.width), height: row.height == null ? null : Number(row.height) });
+        if (row.sealed !== true && sha256(bytes) !== row.content_key) { log().warn('[DocumentPictures] a stored picture does not match its checksum; left out'); continue; }
+        out.set(String(row.ref_id), { bytes, mime: String(row.mime_type), width: row.width == null ? null : Number(row.width), height: row.height == null ? null : Number(row.height) });
     }
     return out;
 }
@@ -121,9 +125,9 @@ const sameContext = (a: CryptoContext | null | undefined, b: CryptoContext): boo
     && (a.scope ?? null) === (b.scope ?? null) && (a.tier ?? null) === (b.tier ?? null)
     && (a.orgId ?? null) === (b.orgId ?? null) && (a.userId ?? null) === (b.userId ?? null);
 
-/** How the document's body is sealed right now (read from its envelope in the caller's transaction), or null in clear. */
-async function bodyContext(client: Client, documentId: string): Promise<CryptoContext | null> {
-    const { rows } = await client.query(
+/** How the document's body is sealed right now (read from its envelope, in the caller's transaction), or null in clear. */
+async function bodyContext(query: Query, documentId: string): Promise<CryptoContext | null> {
+    const rows = await query(
         `SELECT CASE WHEN left(body_html, 1) = '{' THEN (body_html::jsonb) -> 'documentContext' END AS context FROM studio_documents WHERE id = $1`,
         [documentId],
     );
@@ -134,30 +138,40 @@ async function bodyContext(client: Client, documentId: string): Promise<CryptoCo
 const pictureResource = (resource: Record<string, unknown>, id: string): Record<string, unknown> => ({ ...resource, type: 'document-picture', id });
 
 /**
- * Seal again, in the caller's transaction, every picture of the document that is not sealed the way its body is
- * (stored in clear before encryption was switched on, or under another tier or scope). Nothing when the body is in
- * clear: a picture never goes back to clear text.
+ * The duplicate key of a picture of a document sealed under `context`: an HMAC-SHA256 under a key derived from the
+ * document's own key, so the stored key says nothing about the picture to anybody without it, and the same picture
+ * in two documents has two unrelated keys. The plain sha-256 for a document in clear.
  */
-async function sealLikeBody(client: Client, saved: Record<string, unknown> & { id: string }, context: CryptoContext | null): Promise<number> {
-    if (!context) return 0;
-    const resource = crypto().resourceOfDocument(saved);
+export async function keyFunction(context: CryptoContext | null, documentId: string): Promise<(bytes: Buffer) => string> {
+    if (!context) return sha256;
+    const key = await crypto().keyFor(context, 'document-picture-key', documentId);
+    return (bytes) => createHmac('sha256', key).update(bytes).digest('hex');
+}
+
+/**
+ * Seal again and key again, in the caller's transaction, the pictures of a document under `context` (all of them, or
+ * only those sealed otherwise). The reference stays: the bodies and revisions that name a picture keep naming it.
+ */
+export async function rekeyPictures(client: Client, documentId: string, resource: Record<string, unknown>, context: CryptoContext, { onlyStale = false }: { onlyStale?: boolean } = {}): Promise<number> {
     const { rows } = await client.query(
         `SELECT id, CASE WHEN left(data, 1) = '{' THEN (data::jsonb) -> 'documentContext' END AS context FROM studio_document_pictures WHERE document_id = $1`,
-        [saved.id],
+        [documentId],
     );
-    const stale = rows.filter((r) => !sameContext(r.context as CryptoContext | null, context)).map((r) => String(r.id));
-    for (const id of stale) {
-        const { rows: [row] } = await client.query('SELECT id, data FROM studio_document_pictures WHERE id = $1 FOR UPDATE', [id]);
-        if (!row) continue;
-        const data = await crypto().seal(String(row.data), pictureResource(resource, id), 'data', { context });
-        await client.query('UPDATE studio_document_pictures SET data = $2 WHERE id = $1', [id, data]);
+    const ids = rows.filter((r) => !onlyStale || !sameContext(r.context as CryptoContext | null, context)).map((r) => String(r.id));
+    const keyOf = ids.length ? await keyFunction(context, documentId) : sha256;
+    for (const id of ids) {
+        const { rows: [stored] } = await client.query('SELECT id, data FROM studio_document_pictures WHERE id = $1 FOR UPDATE', [id]);
+        if (!stored) continue;
+        const plain = String((await crypto().openRow(stored)).data);
+        const data = await crypto().seal(plain, pictureResource(resource, id), 'data', { context });
+        await client.query('UPDATE studio_document_pictures SET data = $2, content_key = $3 WHERE id = $1', [id, data, keyOf(Buffer.from(plain, 'base64'))]);
     }
-    return stale.length;
+    return ids.length;
 }
 
 async function metaOf(documentId: string): Promise<PictureMeta[]> {
-    const rows = await seams.db().getAll('SELECT ref_id, sha256, source_sha256 FROM studio_document_pictures WHERE document_id = $1', [documentId]);
-    return rows.map((r) => ({ refId: String(r.ref_id), sha256: String(r.sha256), sourceSha256: r.source_sha256 ? String(r.source_sha256) : null }));
+    const rows = await seams.db().getAll('SELECT ref_id, content_key FROM studio_document_pictures WHERE document_id = $1', [documentId]);
+    return rows.map((r) => ({ refId: String(r.ref_id), contentKey: String(r.content_key) }));
 }
 
 /** How many other documents holding a reference are tried before it counts as unknown. */
@@ -199,7 +213,10 @@ export function makeDocumentPictures(deps: DocumentPicturesDeps) {
         if (typeof updates.bodyHtml !== 'string' && typeof updates.css !== 'string') return { updates, taken: null };
         const docType = options.docType ?? (options.fresh ? undefined : (await seams.db().getOne('SELECT doc_type FROM studio_documents WHERE id = $1', [documentId]))?.doc_type);
         if ((!options.fresh && docType === undefined) || !holdsPictures(docType)) return { updates, taken: null, docType };
+        // Duplicates are found with the keys the document's pictures are stored under (its body's key now).
+        const keyOf = options.fresh ? sha256 : await keyFunction(await bodyContext((sql, params) => seams.db().getAll(sql, params), documentId), documentId);
         const prepared = await preparePictures({ bodyHtml: updates.bodyHtml, css: updates.css, strict: options.strict }, {
+            keyOf,
             existing: () => (options.fresh ? Promise.resolve([]) : metaOf(documentId)),
             ownImage: (refId) => seams.ownImage(refId, writerId),
             otherDocument: (refId) => elsewhere(refId, documentId, writerId),
@@ -215,18 +232,20 @@ export function makeDocumentPictures(deps: DocumentPicturesDeps) {
      * the body now is, and (once more pictures than the limit are no longer in the body) those no revision places.
      */
     async function keep(client: Client, saved: Record<string, unknown> & { id: string }, taken: Taken | null): Promise<void> {
-        const context = await bodyContext(client, saved.id);
-        await sealLikeBody(client, saved, context);
-        if (!taken) return;
+        const context = await bodyContext(async (sql, params) => (await client.query(sql, params)).rows, saved.id);
         const resource = crypto().resourceOfDocument(saved);
+        // Sealed (and keyed) the way the body now is; never back to clear text when the body is in clear.
+        if (context) await rekeyPictures(client, saved.id, resource, context, { onlyStale: true });
+        if (!taken) return;
+        const keyOf = await keyFunction(context, saved.id);
         for (const p of taken.add) {
             const id = randomUUID();
             const bytes = p.bytes.toString('base64');
             const data = context ? await crypto().seal(bytes, pictureResource(resource, id), 'data', { context }) : bytes;
             await client.query(
-                `INSERT INTO studio_document_pictures (id, document_id, ref_id, sha256, source_sha256, mime_type, byte_size, width, height, data)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (document_id, ref_id) DO NOTHING`,
-                [id, saved.id, p.refId, p.sha256, p.sourceSha256, p.mime, p.bytes.length, p.width, p.height, data],
+                `INSERT INTO studio_document_pictures (id, document_id, ref_id, content_key, mime_type, byte_size, width, height, data)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (document_id, ref_id) DO NOTHING`,
+                [id, saved.id, p.refId, keyOf(p.bytes), p.mime, p.bytes.length, p.width, p.height, data],
             );
         }
         const limit = documentPictureLimits().pictures;

@@ -26,8 +26,9 @@ const { logoPng, dataUrl } = require('../../testUtils/pictureFixtures');
 
 const { pg, close } = usePglitePool();
 const store = require('../documentStore');
-const { readPictures } = require('./documentPictures.mts');
+const { readPictures, keyFunction } = require('./documentPictures.mts');
 const contentCrypto = require('../lib/documentCrypto');
+const { withDocumentPictures } = require('../../core/documents/pictures/inlinePictures.mts');
 const projectRole = require('../lib/projectRole');
 
 const { swap, restore } = makeSwaps();
@@ -55,55 +56,75 @@ after(async () => { restore(); await close(); });
 /** As the person is signed in with their zero-knowledge key loaded. */
 const asAnn = (fn) => contentCrypto.sessions.run({ session: { user: { id: 'ann' }, encryptionKey: KEYS.session.toString('base64') } }, fn);
 const make = (extra = {}) => store.createDocument({ userId: 'ann', name: 'Offerte', docType: 'quote', bodyHtml: `<img src="${dataUrl(logo)}" style="width:40mm"><p>v1</p>`, settings: { houseStyle: false }, ...extra });
-const stored = async (documentId) => (await pg.query('SELECT ref_id, sha256, data FROM studio_document_pictures WHERE document_id = $1', [documentId])).rows;
+const stored = async (documentId) => (await pg.query('SELECT ref_id, content_key, data FROM studio_document_pictures WHERE document_id = $1', [documentId])).rows;
 const isPicture = async (base64) => sharp(Buffer.from(base64, 'base64')).metadata().then(() => true, () => false);
 const contextOf = (data) => JSON.parse(data).documentContext;
 
-/** The stored picture is no picture any more, opens to the same bytes, and is sealed with `expect`. */
-async function assertSealed(documentId, sha, expect) {
+const plainHash = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
+
+/** The stored picture before a change: its reference, its duplicate key and the plain hash of its bytes. */
+async function pictureOf(documentId) {
     const [row] = await stored(documentId);
-    assert.equal(row.sha256, sha);
+    const bytes = (await readPictures(documentId, [row.ref_id])).get(row.ref_id).bytes;
+    return { ref: row.ref_id, contentKey: row.content_key, hash: plainHash(bytes) };
+}
+
+/**
+ * After the change: the same reference, no picture bytes any more, sealed with `expect`, opening to the same bytes,
+ * and its duplicate key made again under the new key (never the plain hash).
+ */
+async function assertSealed(documentId, before, expect) {
+    const [row] = await stored(documentId);
+    assert.equal(row.ref_id, before.ref, 'the reference the body names stays');
     assert.ok(row.data.startsWith('{'), 'an envelope, not base64 picture bytes');
     assert.equal(await isPicture(row.data), false);
     assert.deepEqual({ scope: contextOf(row.data).scope, tier: contextOf(row.data).tier }, expect);
     const opened = (await readPictures(documentId, [row.ref_id])).get(row.ref_id);
-    assert.equal(crypto.createHash('sha256').update(opened.bytes).digest('hex'), sha, 'opens to the same bytes');
+    assert.equal(plainHash(opened.bytes), before.hash, 'opens to the same bytes');
+    assert.notEqual(row.content_key, before.hash, 'the duplicate key is not the plain hash');
+    assert.notEqual(row.content_key, before.contentKey, 'the duplicate key was made again');
+    assert.equal(row.content_key, (await keyFunction(contextOf(row.data), documentId))(opened.bytes), 'under the new key, in the same step');
 }
 
 test('encryption switched on: the next write seals the pictures with the body, in clear before', async () => {
     const doc = await make();
     const [plain] = await stored(doc.id);
     assert.equal(await isPicture(plain.data), true, 'no encryption yet: the picture is stored as it is');
+    const before = await pictureOf(doc.id);
     tier = 'managed';
     await store.updateDocument(doc.id, 'ann', { bodyHtml: doc.bodyHtml.replace('v1', 'v2'), expectedVersionId: doc.versionId });
     const { rows: [row] } = await pg.query('SELECT body_html FROM studio_documents WHERE id = $1', [doc.id]);
     assert.ok(row.body_html.startsWith('{'), 'the body is sealed');
-    await assertSealed(doc.id, plain.sha256, { scope: 'user', tier: 'managed' });
+    await assertSealed(doc.id, before, { scope: 'user', tier: 'managed' });
+    const first = await store.getDocumentVersion(doc.id, 'ann', doc.versionId);
+    const shown = await withDocumentPictures(first);
+    assert.equal(shown.missingPictures, undefined, 'the first revision still shows its picture');
+    assert.ok(shown.bodyHtml.includes('data:image/'));
 });
 
 test('managed to zero-knowledge: the next write seals the pictures under the person\'s own key', async () => {
     tier = 'managed';
     const doc = await make();
-    const [before] = await stored(doc.id);
-    assert.equal(contextOf(before.data).tier, 'managed');
+    assert.equal(contextOf((await stored(doc.id))[0].data).tier, 'managed');
+    const before = await pictureOf(doc.id);
     tier = 'zk';
     await asAnn(async () => {
         await store.updateDocument(doc.id, 'ann', { bodyHtml: doc.bodyHtml.replace('v1', 'v2'), expectedVersionId: doc.versionId });
-        await assertSealed(doc.id, before.sha256, { scope: 'user', tier: 'zk' });
+        await assertSealed(doc.id, before, { scope: 'user', tier: 'zk' });
     });
 });
 
 test('a sharing change and filing into a project seal the pictures with the organisation key, like the body', async () => {
     tier = 'managed';
     const shared = await make({ kind: 'template' });
-    const [one] = await stored(shared.id);
+    const one = await pictureOf(shared.id);
     await store.updateDocument(shared.id, 'ann', { visibility: 'team', expectedVersionId: shared.versionId });
-    await assertSealed(shared.id, one.sha256, { scope: 'organisation', tier: 'managed' });
+    await assertSealed(shared.id, one, { scope: 'organisation', tier: 'managed' });
 
     const filed = await make();
-    const [two] = await stored(filed.id);
+    const two = await pictureOf(filed.id);
     assert.equal(await store.setDocumentProject(filed.id, 'ann', 'p1'), true);
-    await assertSealed(filed.id, two.sha256, { scope: 'organisation', tier: 'managed' });
+    await assertSealed(filed.id, two, { scope: 'organisation', tier: 'managed' });
 });
 
 test('the pictures go with their document: deleted for good, the owner erased, the organisation erased', async () => {
