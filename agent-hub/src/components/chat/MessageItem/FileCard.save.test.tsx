@@ -48,6 +48,14 @@ describe('Save to Documents on a chat file card', () => {
         expect(await screen.findByText('This file is already in Documents.')).toBeInTheDocument();
     });
 
+    it('saved again, it says the file is in Documents already, not a second time saved', async () => {
+        stubServer(200, { document: { id: 'd1', name: 'Offerte.docx' }, alreadyInDocuments: true });
+        inChat(card, { conversationId: 'c1', projectId: null });
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Save to Documents: Offerte.docx' }));
+        expect(await screen.findByText('This file is already in Documents.')).toBeInTheDocument();
+        expect(screen.queryByText('"Offerte.docx" is in Documents.')).not.toBeInTheDocument();
+    });
+
     it('is not offered outside a chat, nor on a file that is in the library already', () => {
         inChat(card, null);
         expect(screen.queryByTestId('generated-file-save')).not.toBeInTheDocument();

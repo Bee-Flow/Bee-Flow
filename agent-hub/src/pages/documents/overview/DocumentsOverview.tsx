@@ -11,7 +11,7 @@ import { FAMILIES, type Family } from './families';
 import FileViewer from './FileViewer';
 import { useFileViewer, type FileViewer as Viewer, type Viewed } from './useFileViewer';
 import { useLibraryFileActs } from './useLibraryFileActs';
-import { askBeeAboutChatPicture, askBeeAboutLibraryFile, askBeeAboutLibraryPicture, askBeeInChat } from './askBee';
+import { askBeeAboutChatPicture, askBeeAboutLibraryFile, askBeeInChat } from './askBee';
 import { libraryFileErrorText } from '@/components/files/libraryFileError';
 import toast from '@/components/shared/Toast';
 import { ChatFilesBanner, OlderChats } from './ChatFilesStatus';
@@ -165,7 +165,6 @@ function askFromViewer(viewed: Viewed, version: number | null, fail: (e: unknown
     if (viewed.kind === 'document') return;
     if (viewed.kind === 'chat') askBeeInChat(viewed.item.conversation, viewed.item.name, version, storedKeyOf(viewed.item, version)).catch(fail);
     else if (viewed.kind === 'picture') askBeeAboutChatPicture(viewed.item.conversation, viewed.item.name, storedKeyOf(viewed.item, version)).catch(fail);
-    else if (viewed.item.row.file?.family === 'picture') askBeeAboutLibraryPicture(viewed.item.row.id, viewed.item.name, version).catch(fail);
     else askBeeAboutLibraryFile(viewed.item.row.id, viewed.item.name).catch(fail);
 }
 

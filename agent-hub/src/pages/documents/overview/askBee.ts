@@ -1,9 +1,9 @@
 // "Ask Bee" about a file: always the regular chat, with the file open on the right. A file from a regular chat opens
-// that chat at the version that was on screen; a file in the library is put in a chat by the server (a new regular
-// chat, in its project when it is filed in one) and that chat opens with the file beside it. An agent's chat has no
+// that chat at the version that was on screen; a file in the library, a picture too, is put in a chat by the server
+// (a new regular chat, in its project when it is filed in one) and that chat opens with the file beside it. An agent's chat has no
 // file panel (its turns carry no selection in a file: only the regular chat's route reads one), so a file from an
 // agent's chat goes into a new regular chat as an attachment instead.
-import { askBeeAboutFile, chatFileBytes, libraryFileBytes } from '@/api/libraryFilesApi';
+import { askBeeAboutFile, chatFileBytes } from '@/api/libraryFilesApi';
 import { askBeeWithFiles } from '@/components/chat/composerHandoff';
 import { parkFileOpen } from '@/components/chat/sideFile/fileOpenHandoff';
 import { navigate } from '@/router/history';
@@ -44,12 +44,4 @@ export async function askBeeAboutChatPicture(conversation: ChatRef, name: string
         return;
     }
     navigate(conversationPath(conversation), { state: { page: 'agents' } });
-}
-
-/**
- * A picture in the library: attached to a new regular chat like any picture a person picks. The server does not put
- * a library picture in a chat itself (a protected picture is not handed to the model by reference).
- */
-export async function askBeeAboutLibraryPicture(documentId: string, name: string, version: number | null): Promise<void> {
-    askBeeWithFiles([await libraryFileBytes(documentId, name, version)]);
 }

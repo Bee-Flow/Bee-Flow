@@ -69,13 +69,6 @@ export async function abandonNewFile(documentId: string): Promise<void> {
     await apiRequest('POST /api/studio-documents/files/new/abandon', { body: { documentId } });
 }
 
-/** A version (null: the newest) of a library file as a file of this name (to attach it to a new chat). */
-export async function libraryFileBytes(id: string, name: string, version: number | null = null): Promise<File> {
-    const res = await apiRequest('GET /api/studio-documents/{id}/file/download', { params: { id }, ...(version ? { query: { version } } : {}) });
-    const blob = await res.blob();
-    return new File([blob], name, { type: blob.type || 'application/octet-stream' });
-}
-
 /** Keep this file in Documents, as it is. */
 export async function addLibraryFile(file: File, { folderId }: { folderId?: string } = {}): Promise<DocumentAnswer['document']> {
     const form = new FormData();
@@ -88,8 +81,9 @@ export async function addLibraryFile(file: File, { folderId }: { folderId?: stri
 }
 
 /** A chat's file, every version of it, kept in Documents (or in a project). */
-export async function saveChatFile(input: { conversationId: string; name: string; projectId?: string; folderId?: string }): Promise<DocumentAnswer['document']> {
-    return (await apiJson<'POST /api/studio-documents/files/from-chat', DocumentAnswer>('POST /api/studio-documents/files/from-chat', { body: input })).document;
+/** A chat file kept in Documents; saved before, the same library file comes back (`alreadyInDocuments`) with the chat's newer versions added. */
+export async function saveChatFile(input: { conversationId: string; name: string; projectId?: string; folderId?: string }): Promise<DocumentAnswer & { alreadyInDocuments?: boolean }> {
+    return apiJson<'POST /api/studio-documents/files/from-chat', DocumentAnswer & { alreadyInDocuments?: boolean }>('POST /api/studio-documents/files/from-chat', { body: input });
 }
 
 export const getLibraryFile = (id: string): Promise<LibraryFileView> => apiJson<'GET /api/studio-documents/{id}/file', LibraryFileView>('GET /api/studio-documents/{id}/file', { params: { id } });

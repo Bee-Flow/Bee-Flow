@@ -4,7 +4,7 @@ import { libraryFileErrorText } from '@/components/files/libraryFileError';
 import toast from '@/components/shared/Toast';
 import useTranslation from '@/hooks/useTranslation';
 import type { LibraryRow } from '../documentQueries';
-import { askBeeAboutLibraryFile, askBeeAboutLibraryPicture } from './askBee';
+import { askBeeAboutLibraryFile } from './askBee';
 import type { LibraryItem } from './overviewItems';
 import type { RowContext } from './OverviewRow';
 import type { FileViewer } from './useFileViewer';
@@ -15,8 +15,7 @@ export function useLibraryFileActs(viewer: FileViewer, onOpenDocument: (id: stri
     return {
         open: (item: LibraryItem, version: number | null) => { viewer.openLibrary(item, version); },
         askBee: (row: LibraryRow) => {
-            const asked = row.file?.family === 'picture' ? askBeeAboutLibraryPicture(row.id, row.name, null) : askBeeAboutLibraryFile(row.id, row.name);
-            asked.catch(fail);
+            askBeeAboutLibraryFile(row.id, row.name).catch(fail);
         },
         download: (row: LibraryRow) => { downloadLibraryFile(row.id, null, row.name).catch(fail); },
         convert: (row: LibraryRow) => {

@@ -355,18 +355,22 @@ describe('real files in Documents', () => {
         await waitFor(() => expect(api.fileAct).toHaveBeenCalledWith('restore', 'f1', { version: 2 }));
     });
 
-    it('"Ask Bee" puts the file in a regular chat and opens it there; "Make it a text" opens the text made from it; a picture is attached to a new chat', async () => {
+    it('"Ask Bee" puts the file in a regular chat and opens it there, a picture too; "Make it a text" opens the text made from it', async () => {
         api.list.mockReturnValue({ documents: [fileRow('f1', 'Jaarrekening.docx'), fileRow('p1', 'Logo.png', { file: { format: 'png', family: 'picture', version: 1, size: 3 } })], total: 2, people: {} });
-        api.fileAct.mockImplementation((act: string) => (act === 'chat'
-            ? json({ conversationId: 'c9', card: { name: 'Jaarrekening.docx', officeOf: { name: 'Jaarrekening.docx' } } })
-            : json({ document: { id: 'text-1' }, picturesLeftOut: false }, 201)));
+        api.fileAct.mockImplementation((act: string, id: string) => {
+            if (act !== 'chat') return json({ document: { id: 'text-1' }, picturesLeftOut: false }, 201);
+            const name = id === 'p1' ? 'Logo.png' : 'Jaarrekening.docx';
+            return json({ conversationId: id === 'p1' ? 'c8' : 'c9', card: { name, officeOf: { name } } });
+        });
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-f1');
         expect(await rowActions(u, 'Logo.png')).not.toContain('Make it a text to type in');
         await rowAction(u, 'Logo.png', 'Ask Bee');
-        await waitFor(() => expect(takeComposerHandoff()?.files.map((f) => f.name)).toEqual(['Logo.png']));
-        expect(api.fileAct).not.toHaveBeenCalled();
+        await waitFor(() => expect(window.location.pathname).toBe('/app/d/c8'));
+        expect(api.fileAct).toHaveBeenCalledWith('chat', 'p1', expect.anything());
+        expect(takeFileOpen('c8')).toEqual({ conversationId: 'c8', name: 'Logo.png', version: null });
+        expect(takeComposerHandoff()).toBeNull();
         await rowAction(u, 'Jaarrekening.docx', 'Ask Bee');
         await waitFor(() => expect(window.location.pathname).toBe('/app/d/c9'));
         expect(takeFileOpen('c9')).toEqual({ conversationId: 'c9', name: 'Jaarrekening.docx', version: null });
@@ -413,9 +417,10 @@ describe('real files in Documents', () => {
         expect(within(panel).getByRole('button', { name: /Ask Bee/ })).toBeInTheDocument();
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         api.addFile.mockClear();
+        api.fileAct.mockImplementation(() => json({ conversationId: 'c8', card: { name: 'Logo.png', officeOf: { name: 'Logo.png' } } }));
         await u.click(within(panel).getByRole('button', { name: /Ask Bee/ }));
-        await waitFor(() => expect(takeComposerHandoff()?.files.map((f) => f.name)).toEqual(['Logo.png']));
-        expect(api.fileAct).not.toHaveBeenCalled();
+        await waitFor(() => expect(window.location.pathname).toBe('/app/d/c8'));
+        expect(api.fileAct).toHaveBeenCalledWith('chat', 'p1', expect.anything());
     });
 
     it('beside an open file the list is a calm column: the name on one line, type, versions and when under it, the open one marked', async () => {

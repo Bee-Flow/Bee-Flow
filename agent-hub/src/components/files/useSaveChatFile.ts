@@ -13,8 +13,13 @@ export function useSaveChatFile(): (file: ChatFileToSave) => Promise<boolean> {
     const qc = useQueryClient();
     return async ({ conversationId, name, projectId }) => {
         try {
-            await saveChatFile({ conversationId, name, ...(projectId ? { projectId } : {}) });
+            const saved = await saveChatFile({ conversationId, name, ...(projectId ? { projectId } : {}) });
             void qc.invalidateQueries({ queryKey: ['studio-documents'] });
+            // Saved before: the same library file, with the chat's newer versions added to it.
+            if (saved.alreadyInDocuments) {
+                toast.info(t('library_files.errors.already_in_documents', 'This file is already in Documents.'));
+                return true;
+            }
             toast.success(projectId
                 ? t('documents_overview.saved_to_project', '"{name}" is in the project\'s Library.', { name })
                 : t('documents_overview.saved', '"{name}" is in Documents.', { name }));
