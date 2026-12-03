@@ -126,6 +126,8 @@ function createTurnState({
         documentScope: /** @type {ReturnType<typeof import('../../../core/documents/aiDocumentScope').createDocumentScope>} */ (UNSET),
         // The earlier files of this conversation read_file / view_image may read (core/documents/chatFiles.mts).
         chatFiles: /** @type {import('../../../core/documents/chatFiles.mts').ChatFile[]} */ ([]),
+        // The current version of each Documents file the conversation names (core/documents/libraryChatFiles.mts).
+        libraryCurrent: /** @type {ReadonlyMap<string, import('../../../core/documents/libraryChatFiles.mts').LibraryCurrent> | null} */ (null),
         // Earlier files are listed and read on demand instead of replayed (a model that takes tools).
         filesOnDemand: false,
         // What each of those files is worth now (core/documents/chatSources.mts): sent as `chat_sources`, kept on the answer.

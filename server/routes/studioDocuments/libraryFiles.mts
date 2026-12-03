@@ -8,8 +8,10 @@
  *                                        out of the list until its first change (usecases/files/libraryBlankFile.mts)
  *   POST   /files/new/abandon            { documentId } → { removed }: its chat was left without a word: the untouched
  *                                        file goes, with that empty chat
- *   POST   /files/from-chat              { conversationId, name, projectId?, folderId? } → 201 { document }: a file of a
- *                                        conversation, with its versions, copied into Documents (or a project)
+ *   POST   /files/from-chat              { conversationId, name, projectId?, folderId? } → 201 { document,
+ *                                        alreadyInDocuments: false }: a file of a conversation, with its versions, copied
+ *                                        into Documents (or a project); the same file of the same conversation again →
+ *                                        200 { document, alreadyInDocuments: true }, the chat's newer versions added
  *   GET    /:id/file                     → { document, versions, canEdit }
  *   GET    /:id/file/download?version=N  the bytes of a version (the newest without `version`)
  *   POST   /:id/file/restore             { version } → { document, version }: that version again, as the newest
@@ -34,6 +36,7 @@ import { addUploadedFile, convertToPage, type LibraryActDeps } from '../../useca
 import { askAboutLibraryFile, saveChatFileToLibrary, type LibraryChatDeps } from '../../usecases/files/libraryFileChat.mts';
 import { libraryFileLimits } from '../../stores/document/libraryFileLimits.mts';
 import { LIBRARY_UPLOAD_TYPES } from '../../stores/document/libraryFileFormats.mts';
+import { LibraryFileUnavailable } from '../../stores/document/libraryFileObjects.mts';
 import { makeLibraryChatDeps, makeBlankFileDeps } from './libraryFileDeps.mts';
 import { abandonBlankFile, createBlankFile, type BlankFileDeps } from '../../usecases/files/libraryBlankFile.mts';
 
@@ -105,8 +108,12 @@ const orgIdOf = (req: Request): string | null => {
 const realFiles = () => (nodeRequire('../../stores/documentStore.js') as { libraryFiles: ReturnType<NonNullable<LibraryFileRouteDeps['files']>> }).libraryFiles;
 const realMaxVersions = (): number => (nodeRequire('../../core/documents/ooxml/limits.mts') as typeof import('../../core/documents/ooxml/limits.mts')).officeEditLimits().maxVersions;
 
-/** A refusal of the store (too large, not your folder, archived) as the client's error; anything else stays a 500. */
+/**
+ * A refusal of the store (too large, not your folder, archived) as the client's error, and bytes that cannot be kept
+ * or read now (storage down: 503, the object gone: 404); anything else stays a 500.
+ */
 function refusalOf(e: unknown): unknown {
+    if (e instanceof LibraryFileUnavailable) return new HttpError(e.status, e.errorClass, e.message);
     const err = e as { status?: number; errorClass?: string; message?: string };
     return err && err.status && err.status < 500 && !(e instanceof HttpError) ? new HttpError(err.status, err.errorClass || 'file_refused', String(err.message)) : e;
 }
@@ -156,8 +163,8 @@ export function makeLibraryFilesRouter(deps: LibraryFileRouteDeps = {}): Router 
 
     router.post('/files/from-chat', requireAuth, adding, validate({ body: FromChatBody }), async (req: Request, res: Response) => {
         const body = req.body as { conversationId: string; name: string; projectId?: string; folderId?: string };
-        const document = await refused(() => saveChatFileToLibrary({ ...body, userId: userIdOf(req) }, chat(req)));
-        res.status(201).json({ document });
+        const saved = await refused(() => saveChatFileToLibrary({ ...body, userId: userIdOf(req) }, chat(req)));
+        res.status(saved.alreadyInDocuments ? 200 : 201).json({ document: saved.document, alreadyInDocuments: saved.alreadyInDocuments });
     });
 
     router.get('/:id/file', requireAuth, async (req: Request<{ id: string }>, res: Response) => {

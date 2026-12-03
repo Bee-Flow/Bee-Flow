@@ -17,7 +17,18 @@ export interface FileStorage {
     deletePrefix(prefix: string): Promise<unknown>;
 }
 
-export class LibraryFileUnavailable extends Error {}
+/** Bytes that cannot be kept or read now: storage down (503), the object gone (404), too large to open here (413). */
+export class LibraryFileUnavailable extends Error {
+    readonly status: number;
+    readonly errorClass: string;
+    constructor(message: string, status: number, errorClass: string) {
+        super(message);
+        this.status = status;
+        this.errorClass = errorClass;
+    }
+}
+
+const STORAGE_DOWN = [503, 'storage_unavailable'] as const;
 
 export const objectSeams = {
     storage: (): FileStorage => nodeRequire('../storageStore.js') as FileStorage,
@@ -30,19 +41,19 @@ const STORED_TYPE = 'application/octet-stream';
 
 export async function putObject(key: string, bytes: Buffer): Promise<void> {
     const storage = objectSeams.storage();
-    if (!storage.isAvailable()) throw new LibraryFileUnavailable('File storage is not available right now, so the file cannot be kept.');
+    if (!storage.isAvailable()) throw new LibraryFileUnavailable('File storage is not available right now, so the file cannot be kept.', ...STORAGE_DOWN);
     await storage.uploadFile(key, bytes, STORED_TYPE);
 }
 
 /** The stored bytes of a key, at most `maxBytes` (0 = no cap). */
 export async function getObject(key: string, maxBytes = 0): Promise<Buffer> {
     const storage = objectSeams.storage();
-    if (!storage.isAvailable()) throw new LibraryFileUnavailable('File storage is not available right now, so the file cannot be opened.');
+    if (!storage.isAvailable()) throw new LibraryFileUnavailable('File storage is not available right now, so the file cannot be opened.', ...STORAGE_DOWN);
     let source: Awaited<ReturnType<FileStorage['streamFile']>>;
     try {
         source = await storage.streamFile(key);
     } catch {
-        throw new LibraryFileUnavailable('The kept copy of this file could not be found any more.');
+        throw new LibraryFileUnavailable('The kept copy of this file could not be found any more.', 404, 'file_not_found');
     }
     const chunks: Buffer[] = [];
     let length = 0;
@@ -50,7 +61,7 @@ export async function getObject(key: string, maxBytes = 0): Promise<Buffer> {
         const bytes = typeof chunk === 'string' ? Buffer.from(chunk) : Buffer.from(chunk);
         length += bytes.length;
         // The encryption header and tag add 33 bytes to what was stored.
-        if (maxBytes > 0 && length > maxBytes + 64) throw new LibraryFileUnavailable('This file is too large to be opened here.');
+        if (maxBytes > 0 && length > maxBytes + 64) throw new LibraryFileUnavailable('This file is too large to be opened here.', 413, 'file_too_large');
         chunks.push(bytes);
     }
     return Buffer.concat(chunks, length);

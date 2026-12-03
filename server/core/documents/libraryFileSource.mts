@@ -3,16 +3,16 @@
  * conversation (usecases/files/askAboutLibraryFile.mts); from then on the chat's file tools treat it as a file of the
  * conversation, by its storage key (stores/document/libraryFileKeys.mts):
  *
- *   - reading (office_inspect, office_edit, view_file_pages, the panel's preview) goes through the library's own read
- *     rule: whoever may read the document reads the file, sealed or not (`readLibraryKey`); everybody else gets nothing,
- *     whatever key a card or a request names;
+ *   - reading (read_file, office_inspect, office_edit, view_file_pages, the panel's preview) goes through the
+ *     library's own read rule: whoever may read the document reads the file, sealed or not (`readLibraryKey`,
+ *     `readLibraryText`); everybody else gets nothing, whatever key a card or a request names;
  *   - a change made in the chat becomes the next version of the library file itself when the person may edit it
  *     (core/documents/fileVersionWriter.mts); a reader gets a copy in their own chat instead;
  *   - the picture of a sealed file is cached under a keyed id and stored encrypted (`previewInputOf`).
  */
 import { createRequire } from 'node:module';
 import { isLibraryFileKey, libraryFileUrl, parseLibraryFileKey } from '../../stores/document/libraryFileKeys.mts';
-import type { FileBytes } from '../../stores/document/libraryFileReads.mts';
+import type { FileBytes, FileVersionView } from '../../stores/document/libraryFileReads.mts';
 import type { VersionInput, WriteOutcome } from '../../stores/document/libraryFileWrites.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -21,6 +21,7 @@ export { isLibraryFileKey, parseLibraryFileKey };
 
 export interface LibraryFileAccess {
     readByKey(key: string, actor: string, maxBytes?: number): Promise<FileBytes | null>;
+    getFile(documentId: string, actor: string): Promise<{ versions: FileVersionView[] } | null>;
     addVersion(documentId: string, actor: string, input: VersionInput): Promise<WriteOutcome>;
     dropVersion(documentId: string, actor: string, wanted: { version: number; conversationId: string }): Promise<number | null>;
 }
@@ -53,6 +54,24 @@ export async function readLibraryKey(key: string, userId: string, maxBytes = 0):
         const e = err as { status?: number; message?: string };
         if (e.status === 423) return { error: 'This file is encrypted and your encryption key is not loaded. Unlock it, then try again.' };
         return { error: e.message && e.status && e.status < 500 ? e.message : 'The kept copy of this file could not be opened.' };
+    }
+}
+
+/** The most bytes a file of a chat is opened with (OFFICE_EDIT_MAX_FILE_BYTES). */
+const chatFileMaxBytes = (): number => (nodeRequire('./ooxml/limits.mts') as typeof import('./ooxml/limits.mts')).officeEditLimits().maxFileBytes;
+
+/**
+ * The text of a library file version for this reader (read_file), read from its own bytes on this server, or the
+ * sentence that says why not (never throws). The parser is told the format only, never the file's sealed name.
+ */
+export async function readLibraryText(key: string, userId: string): Promise<{ text: string } | { error: string }> {
+    const read = await readLibraryKey(key, userId, chatFileMaxBytes());
+    if ('error' in read) return read;
+    try {
+        const { parseDocument } = nodeRequire('./documentParser') as { parseDocument(b: Buffer, type: string, name: string): Promise<string> };
+        return { text: await parseDocument(read.file.bytes, read.file.contentType, `file.${read.file.format}`) };
+    } catch {
+        return { error: 'The text of this file could not be read.' };
     }
 }
 

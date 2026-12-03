@@ -28,7 +28,7 @@ import { createRequire } from 'node:module';
 import { bodyOf, countPageMarks } from './pageMarks.mts';
 import { versionFacts, type OfficeOfLike } from './chatFileVersionFacts.mts';
 import type { PdfQuality } from './pdfQuality.mts';
-import { isFileKeyOf } from './libraryFileSource.mts';
+import { isFileKeyOf, isLibraryFileKey } from './libraryFileSource.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { isPersistedSidecar } = nodeRequire('../conversation/historyMerge') as { isPersistedSidecar: (att: unknown) => boolean };
@@ -243,16 +243,30 @@ function addCardVersions(msg: MessageLike | null | undefined, files: ChatFile[],
     }
 }
 
+const PICTURE_FORMATS: ReadonlySet<string> = new Set(['png', 'jpeg', 'jpg', 'webp', 'gif']);
+
+/**
+ * A version of a Documents library file in the chat: readable from its own bytes (read_file reads the text of this
+ * version, ./libraryFileSource.mts readLibraryText; a picture is looked at), never the text of an earlier upload
+ * that happens to carry the same name.
+ */
+function libraryFileOf(officeOf: OfficeOfLike & { name: string }): ChatFile {
+    const picture = typeof officeOf.format === 'string' && PICTURE_FORMATS.has(officeOf.format.toLowerCase());
+    return { name: officeOf.name, kind: picture ? 'image' : kindOf(null, officeOf.name), state: 'readable' };
+}
+
 /**
  * A changed copy of a person's file (the card office_edit leaves), as a file of the conversation under the
  * same name, so a name finds its latest version. It keeps the text the upload was read as (read_file reads
- * that); its bytes are the copy's own. Only a copy under the asking person's own prefix counts.
+ * that); its bytes are the copy's own. Only a copy under the asking person's own prefix counts, or a version of a
+ * Documents library file (read through its document's read rule).
  */
 export function versionFileOf(officeOf: OfficeOfLike | null | undefined, earlier: ChatFile[], userId: string | null | undefined): ChatFile | null {
     if (!officeOf || typeof officeOf !== 'object' || typeof officeOf.name !== 'string' || !officeOf.name) return null;
     if (!isFileKeyOf(officeOf.storageKey, userId) || typeof officeOf.version !== 'number' || officeOf.version < 1) return null;
     const before = findFile(earlier, officeOf.name);
-    const base: ChatFile = before ? { ...before } : { name: officeOf.name, kind: kindOf(null, officeOf.name), state: 'unavailable' };
+    const fresh: ChatFile = { name: officeOf.name, kind: kindOf(null, officeOf.name), state: 'unavailable' };
+    const base: ChatFile = isLibraryFileKey(officeOf.storageKey) ? libraryFileOf({ ...officeOf, name: officeOf.name }) : before ? { ...before } : fresh;
     const file: ChatFile = { ...base, name: officeOf.name, storageKey: officeOf.storageKey, version: officeOf.version };
     delete file.derivedFrom;
     delete file.lastChange;

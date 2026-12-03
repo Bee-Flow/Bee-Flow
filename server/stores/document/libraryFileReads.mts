@@ -16,6 +16,8 @@ export interface FileVersionView {
     by: VersionMeta['by'] | null;
     from: number | null;
     conversationId: string | null;
+    /** Saved from a chat: the version number it has there. */
+    chatVersion: number | null;
     name: string | null;
     createdBy: string | null;
     createdAt: unknown;
@@ -52,7 +54,7 @@ export function versionView(row: Row, documentId: string): FileVersionView {
     const version = Number(row.version);
     return {
         version, format: String(row.format), size: Number(row.size) || 0, by: meta?.by ?? null, from: meta?.from ?? null,
-        conversationId: meta?.conversationId ?? null, name: meta?.name ?? null, createdBy: (row.created_by as string | null) ?? null,
+        conversationId: meta?.conversationId ?? null, chatVersion: typeof meta?.chatVersion === 'number' ? meta.chatVersion : null, name: meta?.name ?? null, createdBy: (row.created_by as string | null) ?? null,
         createdAt: row.created_at, storageKey: String(row.storage_key), url: libraryFileUrl(documentId, version),
     };
 }

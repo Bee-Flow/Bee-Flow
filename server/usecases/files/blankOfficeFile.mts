@@ -32,7 +32,7 @@ export async function blankOfficeBytes(kind: BlankKind, ctx: { title: string; sh
         const { buildSpreadsheetFile } = nodeRequire('../../integrations/spreadsheetTools.js') as { buildSpreadsheetFile(a: Record<string, unknown>): Promise<Built> };
         return builtBytes(await buildSpreadsheetFile({ sheets: [{ name: ctx.sheetName, rows: [['']] }] }), kind);
     }
-    const { featureModule } = nodeRequire('../featureModules.js') as { featureModule(name: string): { renderPresentation(a: Record<string, unknown>): Promise<Built> } };
+    const { featureModule } = nodeRequire('../../core/featureModules.js') as { featureModule(name: string): { renderPresentation(a: Record<string, unknown>): Promise<Built> } };
     const out = await featureModule('services/presentationRenderer').renderPresentation({
         deck: { title: ctx.title, slides: [{ title: ctx.title }] }, title: ctx.title, orgId: ctx.orgId ?? null, houseStyle: true,
     });
