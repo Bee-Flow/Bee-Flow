@@ -17,7 +17,7 @@ const { setupSessionSkills } = require('./sessionSkillSetup');
 const { claimSharedThreadTurn } = require('./sharedThreadLock');
 const { swapModelForActiveStage } = require('../../../usecases/ai/directChat/stageModelSwap');
 const { processAttachmentsAndUserMessage } = require('./attachmentIntake');
-const { withholdIncognitoTools } = require('../../../core/conversation/incognito.mts');
+const { withholdIncognitoTools, incognitoPromptNote } = require('../../../core/conversation/incognito.mts');
 
 /**
  * What the earlier files of this conversation are worth to this answer, for
@@ -166,6 +166,8 @@ async function runSetupPhases(turn, body) {
         canUseNotebooks: turn.canUseNotebooks, toolCatalogText: turn.toolCatalogText,
         directChatTools: turn.directChatTools, filesOnDemand: turn.filesOnDemand,
     }));
+    // Incognito: why the tools that keep something are missing (core/conversation/incognito.mts).
+    if (turn.volatileMessage) turn.volatileMessage.content += incognitoPromptNote(turn.incognito);
 
     // What the document tools may touch this turn: the open document, what
     // this chat made, what the person's own messages point at.

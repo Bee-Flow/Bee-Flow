@@ -82,20 +82,49 @@ test('the policy switches memory off whatever the client sent, and makes an agen
     assert.deepStrictEqual(plain, { memoryReadEnabled: true, ephemeral: true }, 'a turn that is not incognito is left alone');
 });
 
-test('the withheld list is exactly the memory tools, the notebook tools and the file tools that store a file', () => {
+/** The tools of a family that an incognito chat may keep: they only read (or hand a file to the browser). */
+const READS = new Set([
+    'document_read', 'document_download', 'document_templates_list', 'template_fill_status',
+    'webpages_list', 'webpage_db_schema', 'webpage_db_query', 'webpage_file_read',
+    'regex_list_rules', 'regex_test_pattern',
+]);
+/** @param {Array<{ function: { name: string } }>} tools */
+const writersOf = (tools) => tools.map((t) => t.function.name).filter((n) => !READS.has(n));
+
+test('the withheld list is exactly the tools that keep something: memory, notebooks, files, documents, web pages, reminders, scheduled tasks, knowledge-base additions, regex rules, published skills', () => {
     const { MEMORY_TOOLS } = require('../../integrations/memoryTools');
     const { WORKSPACE_TOOLS } = require('../../integrations/workspaceTools');
     const { editTool } = require('../../integrations/officeFileToolDefs.mts');
     const { undoFileChangeTool } = require('../../integrations/undoFileChangeTool.mts');
     const { extractFileImagesTool } = require('../tools/extractFileImagesTool.mts');
-    const storing = [editTool(['docx']), undoFileChangeTool(), extractFileImagesTool()];
-    const real = [...MEMORY_TOOLS, ...WORKSPACE_TOOLS, ...storing].map((t) => t.function.name).sort();
-    assert.deepStrictEqual([...INCOGNITO_WITHHELD_TOOLS].sort(), real, 'a withheld tool was added or renamed: keep the list in step');
+    const { DOCUMENT_TOOLS } = require('../../integrations/documentBuilderTools');
+    const { WEBPAGE_AUTOMATION_TOOLS } = require('../../integrations/webpageAutomationTools');
+    const { BUILDER_TOOLS } = require('../../integrations/webpageBuilderTools');
+    const { REGEX_GENERATOR_TOOLS } = require('../../integrations/regexGeneratorTools');
+    const { KB_INGEST_TOOLS } = require('../../integrations/kbIngestTools');
+    const { PUBLISH_SESSION_SKILL_TOOL_NAME } = require('../tools/sessionSkillRuntime');
+    const real = new Set([
+        ...[...MEMORY_TOOLS, ...WORKSPACE_TOOLS, editTool(['docx']), undoFileChangeTool(), extractFileImagesTool()].map((t) => t.function.name),
+        // Every member of these families that does not only read: a new one fails here until it is sorted.
+        ...writersOf([...DOCUMENT_TOOLS, ...WEBPAGE_AUTOMATION_TOOLS, ...BUILDER_TOOLS, ...REGEX_GENERATOR_TOOLS, ...KB_INGEST_TOOLS]),
+        'set_reminder', 'set_ai_task', PUBLISH_SESSION_SKILL_TOOL_NAME,
+    ]);
+    assert.deepStrictEqual([...INCOGNITO_WITHHELD_TOOLS].sort(), [...real].sort(), 'a withheld tool was added or renamed: keep the list in step');
+    // set_reminder and set_ai_task are built in, not in a family list: they are dispatched by these names.
+    const { BUILTIN_TOOL_FAMILIES } = require('../tools/builtinToolFamilies');
+    for (const name of ['set_reminder', 'set_ai_task']) assert.ok(BUILTIN_TOOL_FAMILIES.some((f) => f.isTool(name)), name);
+});
+
+test('an incognito turn is told in its prompt why those tools are missing; any other turn is not', () => {
+    const { incognitoPromptNote } = require('./incognito.mts');
+    assert.match(incognitoPromptNote(true), /incognito chat.*nothing.*stored.*normal chat/is);
+    assert.ok(incognitoPromptNote(true).length < 400, 'one short sentence');
+    assert.strictEqual(incognitoPromptNote(false), '');
 });
 
 test('withholding drops those tools only on an incognito turn, and keeps everything else in order', () => {
-    const tools = [tool('agent_search'), tool('memory_search'), tool('notebook_write'), tool('set_reminder'), tool('memory_remember'), { name: 'notebook_read' }];
-    assert.deepStrictEqual(withholdIncognitoTools(tools, true).map((t) => t.function?.name ?? t.name), ['agent_search', 'set_reminder']);
+    const tools = [tool('agent_search'), tool('memory_search'), tool('notebook_write'), tool('gmail_search'), tool('memory_remember'), { name: 'notebook_read' }];
+    assert.deepStrictEqual(withholdIncognitoTools(tools, true).map((t) => t.function?.name ?? t.name), ['agent_search', 'gmail_search']);
     assert.strictEqual(withholdIncognitoTools(tools, false), tools, 'not incognito: the same list');
     assert.strictEqual(withholdIncognitoTools(tools, undefined), tools);
     assert.strictEqual(isIncognitoWithheldTool('memory_remember'), true);

@@ -25,7 +25,10 @@
  *     reads no address, and nothing is written to storage, Documents or a
  *     file record;
  *   - the same turn without `incognito` still creates its conversation (the
- *     control: the recorder sees writes when there are writes).
+ *     control: the recorder sees writes when there are writes);
+ *   - a normal turn with a streamed image whose upload is slow ends with
+ *     `done` without waiting for it; the object is recorded for the
+ *     conversation when the upload finishes.
  *
  * Run: cd server && node --test routes/ai/directChat/streamTurn.incognito.test.js
  */
@@ -40,11 +43,12 @@ const h = require('../../../testUtils/routeHarness');
 const { makeSwaps } = require('../../../testUtils/swaps');
 const { parseSse } = require('../../../testUtils/builderStreamHarness');
 const { ladderPglite } = require('../../../testUtils/pgliteTemplate');
+const { WRITING_TOOL_SAMPLE, writersIn } = require('../../../testUtils/incognitoWritingTools');
 
 /** What the fake provider saw, per stream call; every memory extraction asked for. */
 const seen = { streams: [], extractions: 0 };
 /** The chunks the fake provider streams back; a test may set its own, and a tool call for its first round. */
-const reply = { chunks: ['Hello from the model.'], toolUse: /** @type {{ name: string, input: object } | null} */ (null) };
+const reply = { chunks: ['Hello from the model.'], toolUse: /** @type {{ name: string, input: object } | null} */ (null), image: /** @type {{ data: string, mimeType: string } | null} */ (null) };
 
 const fakeAdapter = {
     name: 'fake',
@@ -57,6 +61,7 @@ const fakeAdapter = {
             cb('done', { usage: { input_tokens: 11, output_tokens: 5 } });
             return;
         }
+        if (reply.image) cb('image', reply.image);
         for (const text of reply.chunks) cb('text', { text });
         cb('done', { usage: { input_tokens: 11, output_tokens: 5 } });
     },
@@ -83,7 +88,7 @@ function swapSeams() {
     swaps.swap(aiAgent, 'getProviderForModel', async () => ({ providerType: 'fake', providerName: 'Fake', url: 'http://fake.invalid', apiKey: 'k', model: 'fake-model' }));
     swaps.swap(require('../../../core/providers'), 'getAdapter', () => fakeAdapter);
     swaps.swap(require('../../../core/tools/directChatToolStack'), 'buildDirectChatToolStack', async () => ({
-        tools: [tool('agent_search'), tool('memory_search'), tool('memory_remember'), tool('notebook_read'), ...extraTools],
+        tools: [tool('agent_search'), tool('memory_search'), tool('memory_remember'), tool('notebook_read'), ...WRITING_TOOL_SAMPLE.map(tool), ...extraTools],
         n8nOrgId: null,
     }));
     // The extractor makes its own model call; counted, never run.
@@ -109,7 +114,7 @@ const contentReads = () => db.queries.filter((q) => /^\s*SELECT\b/i.test(q) && /
 /** Usage rows are written fire-and-forget; give them a moment to land. */
 const settled = () => new Promise((resolve) => setTimeout(resolve, 200));
 
-test.beforeEach(() => { seen.streams.length = 0; seen.extractions = 0; reply.chunks = ['Hello from the model.']; reply.toolUse = null; });
+test.beforeEach(() => { seen.streams.length = 0; seen.extractions = 0; reply.chunks = ['Hello from the model.']; reply.toolUse = null; reply.image = null; });
 
 test('incognito refusals: a conversation id, attachments and Swarm are a 400 with their code, before anything is read', async () => {
     const cases = [
@@ -157,6 +162,9 @@ test('an incognito turn answers and stores nothing of the conversation', async (
     for (const name of ['memory_search', 'memory_remember', 'notebook_read']) {
         assert.ok(!tools.includes(name), `${name} was offered to an incognito turn`);
     }
+    assert.deepStrictEqual(writersIn(tools), [], 'a tool that keeps something was offered to an incognito turn');
+    // The model is told why, in the turn's own system block.
+    assert.ok(messages.some((m) => m.role === 'system' && /incognito chat/i.test(String(m.content))), 'the prompt does not say the chat is incognito');
 
     // The cost row is kept, and it names no conversation.
     const { rows: usage } = await pg.query("SELECT conversation_id FROM ai_usage_log WHERE user_id = 'u1'");
@@ -252,6 +260,8 @@ test('control: the same turn without incognito creates its conversation', async 
     assert.strictEqual(await count("SELECT COUNT(*) AS n FROM direct_conversations WHERE user_id = 'u1'"), 1, 'the conversation row exists');
     assert.ok(contentWrites().length > 0, 'the recorder sees writes when there are writes');
     assert.ok(seen.streams[0].tools.includes('memory_search'), 'without incognito the memory tools are offered');
+    assert.deepStrictEqual(writersIn(seen.streams[0].tools), [...WRITING_TOOL_SAMPLE, 'set_reminder', 'set_ai_task'], 'without incognito the tools that keep something are offered');
+    assert.ok(!seen.streams[0].messages.some((m) => m.role === 'system' && /incognito chat/i.test(String(m.content))), 'a normal turn is told it is incognito');
     assert.strictEqual(seen.extractions, 1, 'without incognito the turn goes to memory extraction');
     assert.ok(contentReads().some((q) => /\buser_memories\b/i.test(q)), 'without incognito the memories are read for the prompt');
 });
@@ -270,4 +280,32 @@ test('a new direct chat using a project is listed privately for its owner', asyn
     assert.deepStrictEqual(mine.map(chat => [chat.id, chat.shared]), [[created.data.conversationId, false]]);
     assert.deepStrictEqual(await list('someone-else', 'p-private-start'), []);
     assert.ok(seen.streams[0].messages.some(message => String(message.content).includes('Codename Maple')));
+});
+
+test('a streamed image whose upload is slow: the turn ends (done) without waiting; the answer keeps the image and its object is recorded for the conversation when the upload finishes', async () => {
+    const turnSwaps = makeSwaps();
+    /** @type {() => void} */
+    let finishUpload = () => {};
+    try {
+        const storageStore = require('../../../stores/storageStore');
+        turnSwaps.swap(storageStore, 'isAvailable', () => true);
+        turnSwaps.swap(storageStore, 'uploadFile', () => new Promise((resolve) => { finishUpload = () => resolve(undefined); }));
+        reply.image = { data: Buffer.from('png-bytes').toString('base64'), mimeType: 'image/png' };
+        const started = Date.now();
+        const res = await post({ message: 'Draw a bee.', modelTier: 'fast' });
+        assert.strictEqual(res.status, 200, res.text);
+        assert.ok(Date.now() - started < 5000, `the stream waited for the upload: ${Date.now() - started} ms`);
+        const done = eventsOf(res.text).find((e) => e.event === 'done');
+        assert.ok(done?.data.conversationId, 'the turn ended with done while the upload was still running');
+        const convId = done.data.conversationId;
+        const { rows: [answer] } = await pg.query(`SELECT meta_json FROM conversation_messages WHERE conversation_id = $1 AND role = 'assistant'`, [convId]);
+        assert.deepStrictEqual(JSON.parse(answer.meta_json).images.map((i) => i.data), [reply.image.data], 'the stored answer keeps the image itself');
+        finishUpload();
+        await settled();
+        const { rows: files } = await pg.query('SELECT storage_key FROM conversation_files WHERE conversation_id = $1', [convId]);
+        assert.match(String(files[0]?.storage_key), /^users\/u1\/images\/img_\d+_[0-9a-f]+\.png$/, 'the object is a file of the conversation');
+    } finally {
+        finishUpload();
+        turnSwaps.restore();
+    }
 });
