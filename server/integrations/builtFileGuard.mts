@@ -4,8 +4,10 @@
  *
  *   builderGuard(tool, args, ctx)        a build whose content IS an uploaded Word, Excel or PowerPoint file of that
  *                                        kind (most of that file's facts: amounts, names, dates, codes) is refused:
- *                                        the person's file is changed with office_edit. A new document only with
- *                                        `newFile: true`. The upload's facts are read once per turn (cached).
+ *                                        the person's file is changed with office_edit, with saveAs for a separate
+ *                                        copy. Their upload always stays as version 1, so "keep my original" asks for
+ *                                        no new document; the builders take no flag around this. The upload's facts
+ *                                        are read once per turn (cached).
  *   createDocumentGuard(args, ctx, …)    create_document `basedOn` an uploaded Word/PowerPoint file of the same kind
  *                                        is refused the same way (a PDF can only be rebuilt, so it is exempt); a
  *                                        second document from the same source in one conversation is refused,
@@ -29,18 +31,9 @@ const nodeRequire = createRequire(import.meta.url);
 
 export interface BuilderCtx { userId?: string | null; chatFiles?: ChatFile[] | null; officeFiles?: OfficeTurnFiles | null }
 
-export const NEW_FILE_PROPERTY = Object.freeze({ type: 'boolean', description: 'Only when the person asked for a new file instead of a change to theirs.' });
-
 const FAMILY_OF_TOOL: Readonly<Record<string, OfficeFormat>> = Object.freeze({
     create_word_document: 'docx', create_spreadsheet: 'xlsx', create_presentation: 'pptx',
 });
-
-/** The builders' definitions with `newFile`. */
-export function withNewFileFlag<T extends { function: { name: string; parameters: { properties: Record<string, unknown> } } }>(defs: readonly T[]): T[] {
-    return defs.map((d) => (FAMILY_OF_TOOL[d.function.name] || d.function.name === 'create_document'
-        ? { ...d, function: { ...d.function, parameters: { ...d.function.parameters, properties: { ...d.function.parameters.properties, newFile: NEW_FILE_PROPERTY } } } }
-        : d));
-}
 
 export interface GuardDeps {
     /** The full extracted text of a kept upload (its extraction), or null. */
@@ -96,7 +89,7 @@ export function contentText(value: unknown, out: string[] = []): string {
     return out.join('\n');
 }
 
-const refusal = (name: string): string => `This is the person's own file "${name}": change it with office_edit (formatting included), so they keep their file. A new document only when they ask for one (newFile:true).`;
+const refusal = (name: string): string => `This is the person's own file "${name}": change it with office_edit (formatting included), so they keep their file. Its upload always stays as version 1; for a separate copy add saveAs.`;
 
 /** The uploaded file whose facts the content holds, or null. */
 async function matchingUpload(text: string, ctx: BuilderCtx & { userId: string }, family: OfficeFormat, deps: GuardDeps): Promise<ResolvedOfficeFile | null> {
@@ -112,10 +105,10 @@ async function matchingUpload(text: string, ctx: BuilderCtx & { userId: string }
     return best?.file ?? null;
 }
 
-/** create_word_document / create_spreadsheet / create_presentation: refused when the content is an upload of that kind. */
+/** create_word_document / create_spreadsheet / create_presentation: refused when the content is an upload of that kind, whatever the call says. */
 export async function builderGuard(toolName: string, args: Record<string, unknown>, ctx: BuilderCtx, deps: GuardDeps = defaultDeps()): Promise<{ error: string } | null> {
     const family = FAMILY_OF_TOOL[toolName];
-    if (!family || args.newFile === true || !ctx.userId) return null;
+    if (!family || !ctx.userId) return null;
     const found = await matchingUpload(contentText(args), { ...ctx, userId: ctx.userId }, family, deps).catch(() => null);
     return found ? { error: refusal(found.name) } : null;
 }
