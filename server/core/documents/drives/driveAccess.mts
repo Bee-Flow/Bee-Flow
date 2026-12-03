@@ -100,21 +100,47 @@ export async function onDrive<T>(viewer: Viewer, provider: DriveProvider, run: (
             if (typeof e.retryAfterMs === 'number') throw throttled(name, noteThrottled(viewer.userId, provider, e.retryAfterMs));
             throw new HttpError(503, 'drive_unavailable', `${name} could not be reached. Try again in a moment.`);
         }
-        const mapped = driveHttpError(e, name) || unreachable(err, name);
+        // A refused address first: it can sit below a sign-in refusal (linker_unavailable) whose own words would
+        // send the person to reconnect an account that is fine.
+        const mapped = (refusedAddress(err) && unreachable(err, name)) || driveHttpError(e, name) || unreachable(err, name);
         if (mapped) throw mapped;
         throw err;
     }
 }
 
+/** The codes of a Nextcloud address this server refused to call: at connect time (ssrfGuard), or before (nextcloudTarget). */
+const ADDRESS_REFUSED = new Set(['EPRIVATEADDRESS', 'ENEXTCLOUDPRIVATEHOST']);
+
+type ErrorLink = { code?: string; host?: string; cause?: unknown; errors?: unknown };
+
+/** The refused address in an error's cause chain (a failed fetch nests it, several tried addresses list it): its host, or null. */
+export function refusedAddress(err: unknown, depth = 0): { host: string | null } | null {
+    if (!err || typeof err !== 'object' || depth > 6) return null;
+    const e = err as ErrorLink;
+    if (typeof e.code === 'string' && ADDRESS_REFUSED.has(e.code)) return { host: typeof e.host === 'string' && e.host ? e.host : null };
+    if (Array.isArray(e.errors)) {
+        for (const inner of e.errors) {
+            const found = refusedAddress(inner, depth + 1);
+            if (found) return found;
+        }
+    }
+    return refusedAddress(e.cause, depth + 1);
+}
+
+/** The setting a server operator changes to let this server call a Nextcloud on a private address. */
+export const PRIVATE_HOSTS_SETTING = 'NEXTCLOUD_ALLOW_PRIVATE_HOSTS';
+
 /**
  * A call that never reached the drive: the address is an internal one this server may not call, the connection
- * failed, or it timed out. Null for anything else.
+ * failed, or it timed out. Null for anything else. The refused host travels on the error, outside its details: only
+ * the server's operator is shown it (routes/driveConnections.mts operatorDetailOnError).
  */
 function unreachable(err: unknown, name: string): Error | null {
     const e = (err && typeof err === 'object' ? err : {}) as { name?: string; code?: string; cause?: { code?: string } };
-    const reason = e.cause?.code || e.code;
-    if (reason === 'EPRIVATEADDRESS') {
-        return new HttpError(503, 'drive_address_refused', `${name} is on an internal address that this Bee Flow server may not call. The server's administrator allows it with NEXTCLOUD_ALLOW_PRIVATE_HOSTS.`);
+    const refused = refusedAddress(err);
+    if (refused) {
+        const out = new HttpError(503, 'drive_address_refused', `${name} is on an internal address that this Bee Flow server may not call. The server's operator can allow it.`, { setting: PRIVATE_HOSTS_SETTING });
+        return Object.assign(out, { refusedHost: refused.host });
     }
     const failedFetch = err instanceof TypeError && e.cause !== undefined;
     if (failedFetch || e.name === 'TimeoutError' || e.name === 'AbortError') {
