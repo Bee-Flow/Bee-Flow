@@ -1,7 +1,8 @@
 /**
  * The template picker behind "Fill in a template" in the composer's "+" menu:
  * the caller's own templates and those shared with them (the Documents
- * library's own query), with a search box. Choosing one hands it to `onPick`;
+ * library's own query) and their Word templates (id `word:<id>`, the id the
+ * chat's template tools know them by), with a search box. Choosing one hands it to `onPick`;
  * useTemplateFill turns that into the chat message.
  *
  * Like every picker in the "+" menu's flyout it is a `<div class="relative">`
@@ -12,6 +13,7 @@ import { useState } from 'react';
 import { FileText, Presentation, Search } from 'lucide-react';
 
 import { useMyTemplatesQuery, type MyTemplate } from '@/api/queries/projectPickers';
+import { useWordTemplates, type WordTemplate } from '@/api/queries/wordTemplates';
 import { useOptionalSession } from '@/authedApp/SessionContext';
 import { isStudioBuilder } from '@/components/admin/Studio/studioNav';
 import useTranslation from '@/hooks/useTranslation';
@@ -63,6 +65,8 @@ export function TemplateFillList({ templates, loading, failed, onPick }: Templat
                     {shown.map((tpl) => {
                         const deck = tpl.docType === 'presentation';
                         const Icon = deck ? Presentation : FileText;
+                        const type = deck ? t('chat_templates.type_presentation', 'Presentation')
+                            : tpl.docType === 'word' ? t('chat_templates.type_word', 'Word') : t('chat_templates.type_document', 'Document');
                         return (
                             <li key={tpl.id}>
                                 <button
@@ -73,9 +77,7 @@ export function TemplateFillList({ templates, loading, failed, onPick }: Templat
                                 >
                                     <Icon size={14} className="text-[var(--text-tertiary)] shrink-0" aria-hidden="true" />
                                     <span className="flex-1 min-w-0 truncate">{tpl.name}</span>
-                                    <span className="text-[11px] text-[var(--text-tertiary)] shrink-0">
-                                        {deck ? t('chat_templates.type_presentation', 'Presentation') : t('chat_templates.type_document', 'Document')}
-                                    </span>
+                                    <span className="text-[11px] text-[var(--text-tertiary)] shrink-0">{type}</span>
                                 </button>
                             </li>
                         );
@@ -84,6 +86,11 @@ export function TemplateFillList({ templates, loading, failed, onPick }: Templat
             )}
         </div>
     );
+}
+
+/** The library's templates, then the Word templates under the id the chat's template tools know them by. */
+export function pickerTemplates(library: MyTemplate[], word: Array<Pick<WordTemplate, 'id' | 'name'>>): MyTemplate[] {
+    return [...library, ...word.map((w) => ({ id: `word:${w.id}`, name: w.name, docType: 'word' }))];
 }
 
 interface TemplateFillPickerProps {
@@ -95,9 +102,11 @@ interface TemplateFillPickerProps {
 /** The list with its fetch: mounted only while the picker is open, so a closed menu asks nothing. */
 function TemplateFillQueryList({ onPick }: { onPick: (template: MyTemplate) => void }) {
     const query = useMyTemplatesQuery(true);
+    // An operator can switch the Word templates off for the whole server (ENABLE_TEMPLATES=false).
+    const word = useWordTemplates(useOptionalSession()?.user?.featureFlags?.templates !== false);
     return (
         <TemplateFillList
-            templates={query.data?.templates ?? []}
+            templates={pickerTemplates(query.data?.templates ?? [], word.data ?? [])}
             loading={query.isLoading}
             failed={query.isError}
             onPick={onPick}
