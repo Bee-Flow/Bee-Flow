@@ -304,12 +304,30 @@ in a Compose override file, next to the value in `.env`.
 
 | Variable | Default | What it relaxes |
 |----------|---------|-----------------|
-| `NEXTCLOUD_ALLOW_PRIVATE_HOSTS` | empty (refuse) | Lets the server call a Nextcloud on a private or loopback address. A comma-separated list of hosts allows exactly those; `1` allows every private address, for every Nextcloud address anyone on the server enters. Cloud-metadata addresses stay refused. |
+| `NEXTCLOUD_ALLOW_PRIVATE_HOSTS` | empty (refuse) | Lets the server call a Nextcloud on a private or loopback address. A comma-separated list of hosts allows exactly those; `1` allows every private address, for every Nextcloud address anyone on the server enters. Cloud-metadata addresses stay refused. It covers every call to Nextcloud alike: chat tools, user sync, the connector's address (`localhost`, a LAN address, or a name that resolves to one) and connected folders. Without it a connected folder answers `drive_address_refused`: a person reads that their administrator must allow it, a platform admin the host to list. See [Nextcloud on a private address](#nextcloud-on-a-private-address). |
 | `COMPONENT_ALLOW_PRIVATE_HOSTS` | empty (refuse) | Lets workflow components reach private addresses; see [above](#workflow-components-and-internal-addresses). |
 | `KB_ALLOW_PRIVATE_HOSTS` | off | `1` lets knowledge-base web sources fetch private addresses, for an intranet wiki. Only the exact value `1` counts. Cloud-metadata addresses and non-http(s) schemes stay refused. |
 | `FIREBIRD_ALLOW_PRIVATE_HOSTS` | off | `1` allows a private or loopback Firebird host on `DEPLOYMENT_MODE=cloud`; see [Inbound and integration limits](#inbound-and-integration-limits). |
 | `N8N_ALLOW_INSECURE_TLS` | off | `1` stops certificate verification for `https` calls to n8n, for a self-signed or internal n8n. Only the exact value `1` counts, and it is read once at start-up. The n8n API key travels over that connection. |
 | `LICENSE_ALLOW_BUNDLED_KEY` | off | `true` lets a production server verify licence keys against a development public key file; see [Connecting to the license server](../licensing/server-deploy.md). |
+
+### Nextcloud on a private address
+
+The server makes every Nextcloud call itself, also when Nextcloud is connected through the
+Nextcloud connector (the server calls the connector's address, which Nextcloud's AppAPI fronts).
+When that address is private, list its host in `.env` next to the server's `docker-compose.yml`
+and restart the server:
+
+```bash
+NEXTCLOUD_ALLOW_PRIVATE_HOSTS=nextcloud.lan          # one host
+NEXTCLOUD_ALLOW_PRIVATE_HOSTS=nextcloud.lan,10.0.0.5 # several
+```
+
+The host is what the server connects to, without scheme or path (a port may be written and is
+ignored). The installer writes it when it asked for a private Nextcloud. A platform admin who
+opens a connected folder or the folder picker while the host is missing is shown the exact host
+to list; [Folders from OneDrive and Nextcloud](../admin/drive-folders.md) describes what other
+people see.
 
 ## Datatable storage limits
 
