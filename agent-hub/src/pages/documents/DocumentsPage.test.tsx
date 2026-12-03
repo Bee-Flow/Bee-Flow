@@ -446,9 +446,9 @@ afterEach(() => { vi.unstubAllGlobals(); });
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
-        await rowAction(u, 'Doc a', 'Folder and categories…');
-        const dialog = await screen.findByRole('dialog');
-        await u.selectOptions(within(dialog).getByTestId('file-row-folder'), 'f1');
+        await rowAction(u, 'Doc a', 'Move to a folder…');
+        const dialog = await screen.findByRole('dialog', { name: 'Move to a folder' });
+        await u.click(within(within(dialog).getByTestId('file-row-folder')).getByRole('radio', { name: 'Klanten' }));
         await u.type(within(dialog).getByTestId('file-row-categories'), 'Sales, Q3');
         await u.click(within(dialog).getByRole('button', { name: 'Save' }));
         await waitFor(() => expect(api.updateDocument).toHaveBeenCalledWith('a', { folderId: 'f1', categories: ['Sales', 'Q3'] }));
@@ -849,19 +849,22 @@ describe('files from chats', () => {
         await waitFor(() => expect(screen.queryAllByTestId(/^chat-row-/)).toHaveLength(0));
     });
 
-    it('opens a version in the chat\'s file panel, read-only, with one "Edit" that opens that chat at that version', async () => {
+    it('opens a version in the chat\'s file panel, read-only, with one "Edit": a new chat with the file, kept in Documents first, never the old chat', async () => {
+        const kept = jsonResponse({ document: { id: 'k1', name: 'Offerte.docx', docType: 'file' }, alreadyInDocuments: true });
+        const calls = stubRecordingFetch((call) => (call.url.includes('/files/from-chat') ? kept : jsonResponse({ conversationId: 'c-new', card: { name: 'Offerte.docx' } }, 201)));
         renderPage();
         const u = userEvent.setup();
         const offer = await waitFor(() => chatRow('Offerte.docx'));
         await u.click(within(offer).getByTestId('file-row-expand'));
         await u.click(within(offer).getByRole('button', { name: /^Open version 2 of Offerte.docx/ }));
         const panel = await screen.findByTestId('side-file-panel');
-        expect(panel).toHaveTextContent('Offerte.docx v2 read-only');
-        expect(panel).toHaveTextContent('From chat ‘Jaarrekening netjes maken’ · Private');
+        expect(panel).toHaveTextContent(/Offerte\.docx v2 read-only.*From chat ‘Jaarrekening netjes maken’ · Private/);
         expect(within(panel).getAllByRole('button').filter((b) => /^(edit|ask bee)$/i.test(b.textContent || ''))).toHaveLength(1);
         await u.click(within(panel).getByRole('button', { name: 'Edit Offerte.docx' }));
-        expect(window.location.pathname).toBe('/app/d/c1');
-        expect(takeFileOpen('c1')).toEqual({ conversationId: 'c1', name: 'Offerte.docx', version: 2 });
+        await waitFor(() => expect(window.location.pathname).toBe('/app/d/c-new'));
+        expect(calls.filter((c) => c.method === 'POST').map((c) => c.url.replace(/^.*\/api\/studio-documents/, ''))).toEqual(['/files/from-chat', '/k1/file/chat']);
+        expect(takeFileOpen('c-new')).toMatchObject({ conversationId: 'c-new', name: 'Offerte.docx' });
+        vi.unstubAllGlobals();
     });
 
     it('folds the library copy a chat made of a file into that file\'s row', async () => {

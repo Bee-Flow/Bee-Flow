@@ -9,7 +9,7 @@ import { fileWhen, newestVersion, rowDownloadUrl } from '@/components/chat/sourc
 import { LineLinks, timelineOf } from '@/components/chat/sources/fileTimeline';
 import { cx, FOCUS_RING, TEXT_XS } from '@/ui/cx';
 import { Menu, type MenuItem } from '@/ui/Menu';
-import { Download, FolderInput, Pencil, SquareArrowOutUpRight } from 'lucide-react';
+import { Download, FolderInput, FolderTree, Pencil, Share2, SquareArrowOutUpRight, TextCursorInput } from 'lucide-react';
 import type { ChatFileToSave } from '@/components/files/useSaveChatFile';
 import type { LibraryRow } from '../documentQueries';
 import type { ChatItem, PictureItem } from './chatItems';
@@ -24,8 +24,10 @@ export interface ChatRowActs {
     onAskBee: (item: ChatItem | PictureItem, version: number | null) => void;
     onOpenName: (item: ChatItem, name: string) => void;
     onOpenRow: (row: LibraryRow) => void;
-    /** "Save to Documents" (to the project for a project chat): every version kept in the library. */
+    /** "Save to the project" for a project chat's file: every version kept in the project's Library. */
     onSave: (file: ChatFileToSave) => Promise<boolean>;
+    /** Move to a folder, rename or share: the file is kept in Documents first (quietly), then that is done to it. */
+    onKept?: (item: ChatItem, act: 'file' | 'rename' | 'share') => void;
     /** The library copy of a chat file, by the file row's item id. */
     copies: ReadonlyMap<string, LibraryRow>;
     /** The room of the library rows' select box, so every name starts at the same place. */
@@ -72,17 +74,28 @@ export function RowMenu({ name, items }: { name: string; items: MenuItem[] }) {
     );
 }
 
-/** "Save to Documents", or to the project for a file of a project chat. */
-function saveItem(item: ChatItem, acts: ChatRowActs, t: ReturnType<typeof useTranslation>['t']): MenuItem {
+/**
+ * What a chat file is filed with: in a project chat "Save to the project"; elsewhere the library's own file actions
+ * (move to a folder, rename, share), done on the file once it is kept, as on any row of Documents.
+ */
+function fileItems(item: ChatItem, acts: ChatRowActs, t: ReturnType<typeof useTranslation>['t']): MenuItem[] {
     const projectId = item.conversation.projectId || null;
-    return {
-        id: 'save', icon: FolderInput,
-        label: projectId ? t('documents_overview.save_to_project', 'Save to the project') : t('documents_overview.save', 'Save to Documents'),
-        onSelect: () => { void acts.onSave({ conversationId: item.conversation.id, name: item.name, projectId }); },
-    };
+    if (projectId || !acts.onKept) {
+        return [{
+            id: 'save', icon: FolderInput,
+            label: projectId ? t('documents_overview.save_to_project', 'Save to the project') : t('documents_overview.save', 'Save to Documents'),
+            onSelect: () => { void acts.onSave({ conversationId: item.conversation.id, name: item.name, projectId }); },
+        }];
+    }
+    const kept = acts.onKept;
+    return [
+        { id: 'file', icon: FolderTree, label: t('documents_overview.menu.move_folder', 'Move to a folder…'), onSelect: () => kept(item, 'file') },
+        { id: 'rename', icon: TextCursorInput, label: t('doc_redesign.menu.rename', 'Rename'), onSelect: () => kept(item, 'rename') },
+        { id: 'share', icon: Share2, label: t('doc_redesign.bar.share', 'Share'), onSelect: () => kept(item, 'share') },
+    ];
 }
 
-/** A chat file's or picture's menu: Open, Edit (in its chat), and for a file Save to Documents and Download of the newest. */
+/** A chat file's or picture's menu: Open, Edit (a new chat with it beside it), and for a file the filing actions and Download of the newest. */
 export function useChatRowMenu(item: ChatItem | PictureItem, acts: ChatRowActs): MenuItem[] {
     const { t } = useTranslation();
     const common: MenuItem[] = [
@@ -94,7 +107,7 @@ export function useChatRowMenu(item: ChatItem | PictureItem, acts: ChatRowActs):
     const href = rowDownloadUrl(item.file);
     return [
         ...common,
-        saveItem(item, acts, t),
+        ...fileItems(item, acts, t),
         ...(href ? [{ id: 'download', label: newest ? t('documents_overview.menu.download_version', 'Download version {version}', { version: newest.version }) : t('chat_file_viewer.download', 'Download'), icon: Download, onSelect: () => { window.open(href, '_blank', 'noopener'); } }] : []),
     ];
 }

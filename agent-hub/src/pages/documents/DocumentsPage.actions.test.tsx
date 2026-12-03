@@ -19,7 +19,7 @@ import { takeDocumentHandoff } from '@/components/chat/documentHandoff';
 
 const api = {
     list: vi.fn(), deleteDocument: vi.fn(), unarchive: vi.fn(), get: vi.fn(), update: vi.fn(), makeFolder: vi.fn(), renameFolder: vi.fn(), deleteForGood: vi.fn(), importFile: vi.fn(),
-    addFile: vi.fn(), file: vi.fn(), fileAct: vi.fn(), chats: vi.fn(), previews: vi.fn(), newFile: vi.fn(),
+    addFile: vi.fn(), file: vi.fn(), fileAct: vi.fn(), chats: vi.fn(), previews: vi.fn(), newFile: vi.fn(), fromChat: vi.fn(),
 };
 let folders: Array<{ id: string; name: string; parentId: string | null }> = [];
 
@@ -55,6 +55,7 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
         case 'GET /:id/preview': return new Response('<html><body><h1>Hello</h1></body></html>', { headers: { 'Content-Type': 'text/html' } });
         case 'GET /:id/file/download': return new Response('PNG', { headers: { 'Content-Type': 'image/png' } });
         case 'POST /:id/new': return api.newFile(body);
+        case 'POST /:id/from-chat': api.fromChat(body); return json({ document: { id: 'kept', name: (body as { name: string }).name, docType: 'file', userId: 'me' }, alreadyInDocuments: true });
         case 'POST /:id/file/restore': case 'POST /:id/file/convert': case 'POST /:id/file/chat': return api.fileAct(path.split('/').pop(), id, body);
         default: return json({}, 404);
     }
@@ -87,7 +88,7 @@ const placeOf = (name: string) => screen.getByTestId(`overview-place-${name}`);
 describe('a document\'s menu', () => {
     it('offers the owner sharing, renaming, a copy, a project, a folder, the template file and the archive', async () => {
         renderPage();
-        expect(await rowActions(userEvent.setup(), 'Doc a')).toEqual(['Edit', 'Open in editor', 'Share', 'Rename', 'Make a copy', 'Move to project…', 'Folder and categories…', 'Template file', 'Download as PDF', 'Archive']);
+        expect(await rowActions(userEvent.setup(), 'Doc a')).toEqual(['Edit', 'Open in editor', 'Share', 'Rename', 'Make a copy', 'Move to project…', 'Move to a folder…', 'Template file', 'Download as PDF', 'Archive']);
     });
 
     it('moves out instead of in when it is in a project', async () => {
@@ -562,6 +563,27 @@ describe('real files in Documents', () => {
         expect(await screen.findByTestId('side-file-panel')).toBeInTheDocument();
     });
 
+    it('a file from a chat moves to a folder from its own menu: kept in Documents quietly first, no "Save to Documents" asked', async () => {
+        const key = 'users/me/uploads/1_Brief.docx';
+        api.chats.mockReturnValue([{ id: 'c1', kind: 'direct', title: 'Brief', updatedAt: new Date().toISOString(), messages: [
+            { role: 'user', content: 'hier', timestamp: new Date().toISOString(), attachments: [{ name: 'Brief.docx', type: 'x', storageKey: key, url: `/api/storage/file/${key}` }] },
+        ] }]);
+        renderPage();
+        const u = userEvent.setup();
+        const chatRow = await screen.findByTestId(/^chat-row-/);
+        await u.click(within(chatRow).getByRole('button', { name: 'More actions for Brief.docx' }));
+        const items = screen.getAllByRole('menuitem').map((i) => i.textContent);
+        expect(items).toEqual(expect.arrayContaining(['Move to a folder…', 'Rename', 'Share']));
+        expect(items).not.toContain('Save to Documents');
+        await u.click(screen.getByRole('menuitem', { name: 'Move to a folder…' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Move to a folder' });
+        expect(api.fromChat).toHaveBeenCalledWith({ conversationId: 'c1', name: 'Brief.docx' });
+        await u.click(within(dialog).getByRole('radio', { name: 'Customers' }));
+        await u.click(within(dialog).getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(api.update).toHaveBeenCalledWith('kept', { folderId: 'f1', categories: [] }));
+        expect(await screen.findByText('"Brief.docx" is now in Customers.')).toBeInTheDocument();
+    });
+
     it('does not claim nothing exists when the server could not search every protected name', async () => {
         api.list.mockImplementation((q: Record<string, string>) => (q.query ? { documents: [], total: 0, people: {}, searchCut: true } : { documents: [row('a')], total: 1, people: {} }));
         renderPage();
@@ -604,6 +626,13 @@ describe('finding the way as in any file app', () => {
         await u.click(within(screen.getByRole('navigation', { name: 'You are here' })).getByRole('button', { name: 'Documents' }));
         await waitFor(() => expect(lastFilter()).not.toHaveProperty('folderId'));
         expect(screen.queryByRole('navigation', { name: 'You are here' })).not.toBeInTheDocument();
+    });
+
+    it('the Where column names the folder a row is filed in', async () => {
+        api.list.mockReturnValue({ documents: [row('a', { folderId: 'f2' }), row('b')], total: 2, people: {} });
+        renderPage();
+        expect(await screen.findByTestId('library-row-a')).toHaveTextContent('De Vries');
+        expect(screen.getByTestId('library-row-b')).toHaveTextContent('Private');
     });
 
     it('the archive says so above the list', async () => {

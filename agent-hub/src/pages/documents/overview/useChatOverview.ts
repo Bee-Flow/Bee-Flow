@@ -1,12 +1,14 @@
 // The files of the person's chats in the overview: read where they belong (All, Mine, In projects for a project
 // chat; not in Shared with me, a folder, a category or the archive), narrowed by the type, the search and the period
 // like the library rows, counted per type chip, and the library copies a chat made of a file (the text beside a
-// Word file it built) folded into that file's row. Opening one shows it in the chat's own file panel here; "Ask Bee"
-// goes to its chat; "Save to Documents" keeps it in the library (in its project for a project chat).
+// Word file it built) folded into that file's row. Opening one shows it in the chat's own file panel here. "Edit",
+// "Move to a folder", "Rename" and "Share" first keep a file in the library, quietly (keepChatFile.ts), then do what
+// they do on that library file: "Edit" starts a new regular chat with it beside it. A picture's "Edit" goes to its chat.
 import { useCallback, useMemo } from 'react';
 import { rowDownloadUrl } from '@/components/chat/sources/fileRowParts';
 import type { LibraryRow } from '../documentQueries';
-import { askBeeAboutChatPicture, askBeeInChat } from './askBee';
+import { askBeeAboutChatPicture, askBeeAboutLibraryFile } from './askBee';
+import { keepChatFile } from './keepChatFile';
 import { useSaveChatFile } from '@/components/files/useSaveChatFile';
 import type { FileViewer } from './useFileViewer';
 import { chatItemsOf, storedKeyOf, type ChatItem, type PictureItem } from './chatItems';
@@ -53,7 +55,15 @@ function copiesOf(all: readonly FileItem[], libraryRows: readonly LibraryRow[]):
     return out;
 }
 
-export function useChatOverview(where: Where, f: OverviewFilters, libraryRows: readonly LibraryRow[], viewer: FileViewer) {
+/** What the library does with one of its rows, for a chat file once it is kept (the overview's row acts). */
+export interface KeptActs { file?: (row: LibraryRow) => void; rename?: (row: LibraryRow) => void; share?: (row: LibraryRow) => void }
+
+/** The library's move, rename and share, held steady for the chat rows. */
+export function useKeptActs({ file, rename, share }: KeptActs): KeptActs {
+    return useMemo(() => ({ file, rename, share }), [file, rename, share]);
+}
+
+export function useChatOverview(where: Where, f: OverviewFilters, libraryRows: readonly LibraryRow[], viewer: FileViewer, kept: KeptActs = {}) {
     const shown = shownIn(where, f.category);
     const chats = useChatFiles(shown);
     const all = useMemo(() => chatItemsOf(chats.conversations), [chats.conversations]);
@@ -78,17 +88,27 @@ export function useChatOverview(where: Where, f: OverviewFilters, libraryRows: r
         if (target) open(target, null);
     }, [all, open]);
     const { t } = useTranslation();
+    const fail = useCallback((e: unknown) => { toast.error(libraryFileErrorText(t, e)); }, [t]);
     const ask = useCallback((item: FileItem, version: number | null) => {
-        const stored = storedKeyOf(item, version);
         const asked = item.source === 'picture' || item.family === 'image'
-            ? askBeeAboutChatPicture(item.conversation, item.name, stored)
-            : askBeeInChat(item.conversation, item.name, version, stored);
-        asked.catch((e: unknown) => { toast.error(libraryFileErrorText(t, e)); });
-    }, [t]);
+            ? askBeeAboutChatPicture(item.conversation, item.name, storedKeyOf(item, version))
+            : editChatFile(item);
+        asked.catch(fail);
+    }, [fail]);
+    const onKept = useCallback((item: ChatItem, act: keyof KeptActs) => {
+        const then = kept[act];
+        if (then) keepChatFile(item).then(then, fail);
+    }, [kept, fail]);
     return {
         shown, chats, items, copies, folded,
-        acts: { onOpenFile: open, onAskBee: ask, onOpenName: openName, onSave: save, copies },
+        acts: { onOpenFile: open, onAskBee: ask, onOpenName: openName, onSave: save, onKept, copies },
     };
 }
 
 export type ChatOverview = ReturnType<typeof useChatOverview>;
+
+/** "Edit" on a file from a chat: always a new regular chat with the file beside it, never its old chat with all its history. */
+export async function editChatFile(item: ChatItem): Promise<void> {
+    const row = await keepChatFile(item);
+    await askBeeAboutLibraryFile(row.id, row.name);
+}

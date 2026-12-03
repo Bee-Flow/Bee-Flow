@@ -13,7 +13,8 @@ import { projectRoutePath } from '../../utils/projectRoutes';
 import { projectErrorText } from '../../components/projects/workspace/projectErrorText';
 import DocumentEditor from './DocumentEditor';
 import HouseStylePanel from './HouseStylePanel';
-import { type LibraryRow, type Starter } from './documentQueries';
+import { type Folder, type LibraryRow, type Starter } from './documentQueries';
+import toast from '@/components/shared/Toast';
 import FileRowDialog from './library/FileRowDialog';
 import LibraryHeader from './library/LibraryHeader';
 import useFolderDialogs from './library/useFolderDialogs';
@@ -66,6 +67,13 @@ function filingNotice(result: FilingResult, what: 'move' | 'categorise', t: Tran
     return what === 'move'
         ? t('doc_library.bulk_moved_partial', 'Moved {done} of {total}; {failed} could not be moved.', counts)
         : t('doc_library.bulk_categorised_partial', 'Categorised {done} of {total}; {failed} could not be categorised.', counts);
+}
+
+/** What a toast says once one row is filed: where it went, or that the categories are saved. */
+function filedText(row: LibraryRow, folderId: string | null, folders: Folder[], t: Translate): string {
+    if ((row.folderId || null) === folderId) return t('documents_overview.filed', 'Saved.');
+    const folder = folderId ? folders.find((x) => x.id === folderId)?.name ?? '' : t('documents.library.root', 'Not in a folder');
+    return t('documents_overview.moved_to', '"{name}" is now in {folder}.', { name: row.name, folder });
 }
 
 /** A document started before and never touched is opened again; a template or text block is always a new one. */
@@ -297,7 +305,7 @@ function LibraryView({ p, abilities, onOpen, onOpenId, onGallery, onChoose, busy
             {fileRow && (
                 <FileRowDialog key={fileRow.id} row={fileRow} folders={folders} suggestions={p.list.data?.categories ?? []} busy={actions.bulk.isPending} onClose={() => setFileRow(null)}
                     onSave={(patch) => actions.bulk.mutate({ rows: [fileRow], patch }, {
-                        onSuccess: (result) => { p.setError(filingNotice(result, 'move', t)); setFileRow(null); },
+                        onSuccess: (result) => { p.setError(filingNotice(result, 'move', t)); if (!result.failed.length) toast.success(filedText(fileRow, patch.folderId, folders, t)); setFileRow(null); },
                         onError: p.fail,
                     })} />
             )}

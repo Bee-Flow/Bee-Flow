@@ -11,11 +11,11 @@ import { FAMILIES } from './families';
 import FileViewer from './FileViewer';
 import { useFileViewer, type FileViewer as Viewer, type Viewed } from './useFileViewer';
 import { useLibraryFileActs } from './useLibraryFileActs';
-import { askBeeAboutChatPicture, askBeeAboutLibraryFile, askBeeInChat } from './askBee';
+import { askBeeAboutChatPicture, askBeeAboutLibraryFile } from './askBee';
 import { libraryFileErrorText } from '@/components/files/libraryFileError';
 import toast from '@/components/shared/Toast';
 import { ChatFilesBanner, OlderChats } from './ChatFilesStatus';
-import { useChatOverview, type ChatOverview } from './useChatOverview';
+import { editChatFile, useChatOverview, useKeptActs, type ChatOverview } from './useChatOverview';
 import { storedKeyOf } from './chatItems';
 import { useViewport } from '@/hooks/useViewport';
 import { libraryItem, textItem, type LibraryItem, type OverviewItem } from './overviewItems';
@@ -117,10 +117,21 @@ function Nothing({ props, searchCut }: { props: DocumentsOverviewProps; searchCu
 
 interface BodyProps { props: DocumentsOverviewProps; sections: ListSection[]; library: ReturnType<typeof useOverviewLibrary>; nothing: ReactNode; chat: ChatOverview; files: RowContext['files']; viewer: Viewer; textCopies: ReadonlyMap<string, LibraryRow>; wide: boolean }
 
+/** Where a row lives, in the Where column: the folder it is filed in by name, else private, shared or in a project. */
+function useWhereOf(me: string | null, folders: readonly Folder[]) {
+    const where = useWhereLabel(me);
+    return (item: LibraryItem): string => {
+        const { folderId, projectId } = item.row;
+        const folder = folderId && !projectId ? folders.find((x) => x.id === folderId) : undefined;
+        return folder ? folder.name : where(item.row);
+    };
+}
+
 function Body({ props, sections, library, nothing, chat, files, viewer, textCopies, wide }: BodyProps) {
     const { f, me, rowActs, rights, onOpen } = props;
+    const whereOf = useWhereOf(me, props.folders);
     const ctx: RowContext = {
-        me, people: library.people, query: f.search, acts: rowActs, rights, onOpen, selection: props.selection, files, textCopies,
+        me, people: library.people, query: f.search, acts: rowActs, rights, onOpen, selection: props.selection, files, textCopies, whereOf,
         chat: { ...chat.acts, onOpenRow: (row) => (row.docType === 'notebook' ? onOpen(libraryItem(row)) : viewer.openDocument(libraryItem(row))), boxRoom: !!props.selection && !rights.archived },
         preview: viewer.openDocument,
         ...compactBeside(viewer, wide),
@@ -162,10 +173,10 @@ export function useLibraryLine(me: string | null, people: People) {
     return (item: LibraryItem) => [origin(item.row), where(item.row)].filter(Boolean).join(' · ');
 }
 
-/** "Ask Bee" from the panel: a chat file in its own chat at the version shown, a library file in a chat the server makes. */
+/** "Edit" from the panel: a file (from a chat too) in a new chat the server makes with the file beside it; a picture from a chat in its chat. */
 function askFromViewer(viewed: Viewed, version: number | null, fail: (e: unknown) => void): void {
     if (viewed.kind === 'document') return;
-    if (viewed.kind === 'chat') askBeeInChat(viewed.item.conversation, viewed.item.name, version, storedKeyOf(viewed.item, version)).catch(fail);
+    if (viewed.kind === 'chat') editChatFile(viewed.item).catch(fail);
     else if (viewed.kind === 'picture') askBeeAboutChatPicture(viewed.item.conversation, viewed.item.name, storedKeyOf(viewed.item, version)).catch(fail);
     else askBeeAboutLibraryFile(viewed.item.row.id, viewed.item.name).catch(fail);
 }
@@ -251,7 +262,7 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
     const scope = { place: where.place, folderId: where.folderId, archived: where.archived, category: f.category };
     const library = useOverviewLibrary(scope, f.family, f.search, f.sort);
     const viewer = useFileViewer();
-    const chat = useChatOverview(where, f, library.rows, viewer);
+    const chat = useChatOverview(where, f, library.rows, viewer, useKeptActs(props.rowActs));
     const files = useLibraryFileActs(viewer, props.onOpenDocument);
     const textCopies = useMemo(() => textCopiesOf(library.rows), [library.rows]);
     const items = useMemo(() => merged(library.rows.filter((r) => !chat.folded.has(r.id) && !isTextCopy(r, textCopies)).map(libraryItem).filter((item) => inPeriod(item, f.period)), chat.items, f.sort),
