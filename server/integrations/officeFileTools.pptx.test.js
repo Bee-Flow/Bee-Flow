@@ -54,7 +54,7 @@ test('AT-3 through the tool: the generated image ref becomes the background of e
     const out = /** @type {any} */ (await kit.edit(turn, { file: FILE, operations: [{ op: 'set_background', image: 'asset:img_night01' }] }));
     assert.equal(out.error, undefined, out.error);
     assert.deepEqual(asked, [{ ref: 'asset:img_night01', userId: 'u1', conversationId: 'conv-1' }], 'resolved once, with the caller\'s own id');
-    assert.deepEqual(Object.keys(out), ['file', 'version', 'madeFrom', 'applied', 'after', 'warnings', 'notChanged']);
+    assert.deepEqual(Object.keys(out), ['file', 'version', 'madeFrom', 'applied', 'after', 'warnings', 'notChanged', 'problems'], 'black titles on a dark picture: a version to fix or take back');
     assert.equal(out.madeFrom, 'Historie.pptx v1');
     assert.ok(out.applied[0].summary.startsWith('Set the picture night.png as the background of s1-s3'), out.applied[0].summary);
     assert.ok(out.warnings.some((w) => w.kind === 'contrast' && w.ref === 's1/2'), JSON.stringify(out.warnings));
@@ -104,4 +104,14 @@ test('after an edit, the earlier inspect results of that file in the turn become
     assert.equal(collapseEarlierOfficeReads(messages, 'Historie.pptx'), 1);
     assert.equal(messages[2].content, '[Earlier: looked into Historie.pptx (view layout). The file has changed since; call office_inspect again if you need it.]');
     assert.equal(messages[3].content, '{"blocks":[]}');
+});
+
+test('a picture laid over the text: the result names the covered text and makes the broken version the model\'s to fix or take back (K4)', async () => {
+    const { kit, turn } = await kitWithImages();
+    const out = /** @type {any} */ (await kit.edit(turn, { file: FILE, operations: [{ op: 'add_picture', slides: '1', image: 'asset:img_night01', box: { x: 0, y: 0, w: 100, h: 100 } }] }));
+    assert.equal(out.error, undefined, out.error);
+    assert.ok(out.warnings.some((/** @type {any} */ w) => w.kind === 'overlap' && w.ref === 's1/2' && w.detail.includes('lies over 100% of the text of s1/2 (title)')), JSON.stringify(out.warnings));
+    assert.match(out.problems, /^Version 2 has \d+ layout problems \(s1\/2, s1\/3[^)]*\), see warnings\. Fix them in this turn, or call undo_file_change to put the previous version back; start your answer with what you fixed or that the previous version is back\.$/);
+    const plain = /** @type {any} */ (await kit.edit(turn, { file: FILE, operations: [{ op: 'set_notes', slide: 2, text: 'Hello' }] }));
+    assert.equal(plain.problems, undefined, 'an edit without layout problems says nothing of them');
 });

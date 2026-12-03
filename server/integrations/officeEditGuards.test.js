@@ -3,7 +3,8 @@
  * What office_edit checks around the engine (integrations/officeEditGuards.mts, officeEditAnswer.mts,
  * showFileTool.mts), through the tool with the real engine:
  *   - a turn with a selection: an edit that reaches outside it is refused before anything is stored;
- *     with outsideSelection the change is made and the answer's first field says it was outside;
+ *     with outsideSelection, when the person's message asks for more, the change is made and the answer's first
+ *     field says it was outside; a message that names nothing outside the selection keeps the refusal;
  *   - an Excel operation without a sheet takes the selected sheet;
  *   - after a visual change: look once when page pictures are offered, else report without checking;
  *   - a Word edit hands back the new version's paragraph ids, or none when paragraphs moved;
@@ -23,12 +24,14 @@ const { overlaps } = require('./officeEditGuards.mts');
 const DECK = { name: 'Historie.pptx' };
 
 /** A deck in the chat with the person's selection on it (and page pictures offered or not). @param {{ items?: string[], pages?: boolean }} [o] */
+/** @param {{ items?: string[], pages?: boolean, message?: string }} [o] */
 async function deckTurn(o = {}) {
     const kit = officeKit();
     const upload = kit.upload('Historie.pptx', await layoutDeck());
     const turn = kit.turn([{ role: 'user', attachments: [upload] }]);
     if (o.items) turn.officeFiles.selection = () => ({ name: 'Historie.pptx', version: 1, items: /** @type {string[]} */ (o.items), roles: {} });
     if (o.pages !== undefined) turn.officeFiles.pagesViewable = () => /** @type {boolean} */ (o.pages);
+    if (o.message !== undefined) turn.officeFiles.message = () => /** @type {string} */ (o.message);
     return { kit, turn };
 }
 
@@ -36,20 +39,32 @@ test('a selection is binding: an edit of another slide is refused and nothing is
     const { kit, turn } = await deckTurn({ items: ['s2/2'] });
     const stored = kit.files.size;
     const out = /** @type {any} */ (await kit.edit(turn, { file: DECK, operations: [{ op: 'format_text', refs: ['s3/2'], bold: true }] }));
-    assert.deepEqual(out, { error: 'The person selected s2/2 in Historie.pptx. Outside it: #1 format_text s3/2. Change only the selection, or, when the person plainly asked for more, repeat with outsideSelection:true.', stored: false, steer: 'selection' });
+    assert.deepEqual(out, { error: 'The person selected s2/2 in Historie.pptx. Outside it: #1 format_text s3/2. The person\'s message names nothing outside it: change only the selection.', stored: false, steer: 'selection' });
     assert.equal(kit.files.size, stored, 'no version stored');
     const own = /** @type {any} */ (await kit.edit(turn, { file: DECK, operations: [{ op: 'format_text', refs: ['s2/2'], italic: true }] }));
     assert.equal(own.error, undefined, own.error);
     assert.equal(own.note, undefined);
 });
 
-test('outsideSelection: the change is made and the answer starts by saying it was outside the selection', async () => {
-    const { kit, turn } = await deckTurn({ items: ['s2/2', 's2/3'] });
+test('outsideSelection with a message that asks for more: the change is made and the answer starts by saying it was outside the selection', async () => {
+    const { kit, turn } = await deckTurn({ items: ['s2/2', 's2/3'], message: 'en maak de titel op dia 3 ook vet' });
     const out = /** @type {any} */ (await kit.edit(turn, { file: DECK, outsideSelection: true, operations: [{ op: 'format_text', refs: ['s3/2'], bold: true }] }));
     assert.equal(out.error, undefined, out.error);
     assert.equal(Object.keys(out)[0], 'note');
     assert.equal(out.note, 'Changed outside the person\'s selection (s2/2, s2/3 in Historie.pptx: #1 format_text s3/2): say so first in your answer.');
     assert.equal(out.version, 2);
+});
+
+test('a selection left from before and "maak het mooier": outsideSelection is not enough, the edit is refused', async () => {
+    const { kit, turn } = await deckTurn({ items: ['s2/2'], message: 'maak het mooier' });
+    const stored = kit.files.size;
+    const out = /** @type {any} */ (await kit.edit(turn, { file: DECK, outsideSelection: true, operations: [{ op: 'format_text', refs: ['s3/2'], bold: true }] }));
+    assert.equal(out.stored, false);
+    assert.match(out.error, /^The person selected s2\/2 in Historie\.pptx\. Outside it: #1 format_text s3\/2\. The person's message names nothing outside it: change only the selection\.$/);
+    assert.equal(kit.files.size, stored);
+    const whole = await deckTurn({ items: ['s2/2'], message: 'maak de hele presentatie mooier' });
+    const asked = /** @type {any} */ (await whole.kit.edit(whole.turn, { file: DECK, operations: [{ op: 'format_text', refs: ['s3/2'], bold: true }] }));
+    assert.match(asked.error, /as the message asks for more, repeat with outsideSelection:true\.$/);
 });
 
 test('a whole selected slide covers its shapes; a metadata-only edit with a selection is refused', async () => {

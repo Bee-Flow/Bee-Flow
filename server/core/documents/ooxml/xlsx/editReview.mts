@@ -7,13 +7,15 @@
  *            lines (a formatted range with its look: "Data!A1:D1 → bold fill#DDEBF7")
  *   changed  the refs the operations changed ("Data!B2:D9") and the formula results that moved
  *            with them, in sheet order (./orderedRefs), for the version card
- *   issues   numbers the edit wrote as text, as { ref, kind: 'text-number', detail }
+ *   issues   numbers the edit wrote as text, as { ref, kind: 'text-number', detail }; formula cells whose
+ *            value moved with the written cells, as one { ref, kind: 'recalculated', detail: "'Q3'!F2:G4
+ *            follow from 'Q3'!E2:E4: their values were recalculated." }
  *
  * One streaming pass per changed sheet, keeping only the rows the lines need.
  *
  *   cellRefs(sheet, cells)   the refs of written cells: one per row run, or the bounding range
  */
-import { columnLetters, type CellRange } from './cellRef.mts';
+import { columnLetters, rangeName, type CellRange } from './cellRef.mts';
 import { readCell } from './cellRead.mts';
 import { rowLine } from './cellLines.mts';
 import type { XlsxDraft } from './draft.mts';
@@ -131,6 +133,34 @@ export function orderedRefs(wb: WorkbookInfo, refs: readonly string[]): string[]
     return kept.sort((a, b) => a.index - b.index || top(a.range) - top(b.range) || left(a.range) - left(b.range)).map((x) => x.ref);
 }
 
+const FOLLOW_REFS = 6;
+
+/** Row runs of the same columns on consecutive rows joined into one range ('Q3'!F2:G2, 'Q3'!F3:G3 → 'Q3'!F2:G3). */
+export function joinedRefs(refs: readonly string[]): string[] {
+    const out: Array<{ sheet: string | null; range: CellRange }> = [];
+    const loose: string[] = [];
+    for (const ref of refs) {
+        const p = parseSheetRef(ref);
+        if (!p?.range) { loose.push(ref); continue; }
+        const last = out[out.length - 1];
+        if (last && last.sheet === p.sheet && last.range.left === p.range.left && last.range.right === p.range.right && last.range.bottom + 1 === p.range.top) {
+            last.range = { ...last.range, bottom: p.range.bottom };
+        } else out.push({ sheet: p.sheet, range: p.range });
+    }
+    return [...out.map((r) => (r.sheet ? sheetRef(r.sheet, r.range) : rangeName(r.range))), ...loose];
+}
+
+const listed = (refs: readonly string[]): string => (refs.length > FOLLOW_REFS ? `${refs.slice(0, FOLLOW_REFS).join(', ')} and ${refs.length - FOLLOW_REFS} more` : refs.join(', '));
+
+/** The fact that formula cells moved with the written ones, or null. */
+function followIssue(outcomes: readonly OpOutcome[], recalculated: readonly string[]): XlsxIssue | null {
+    if (!recalculated.length) return null;
+    const follow = joinedRefs(recalculated);
+    const written = joinedRefs(outcomes.filter((o) => o.show === 'values').flatMap((o) => o.refs ?? []));
+    const from = written.length ? ` follow from ${listed(written)}` : ' changed with this edit';
+    return { ref: follow[0] as string, kind: 'recalculated', detail: `${listed(follow)}${from}: their values were recalculated.` };
+}
+
 /** The lines, refs and issues of an edit's outcomes, read from its draft; `recalculated`: the cells whose formula result changed. */
 export function reviewXlsxEdit(draft: XlsxDraft, outcomes: readonly OpOutcome[], recalculated: readonly string[] = []): { after: string[]; changed: string[]; issues: XlsxIssue[] } {
     const review = new Review(draft);
@@ -142,5 +172,6 @@ export function reviewXlsxEdit(draft: XlsxDraft, outcomes: readonly OpOutcome[],
         review.issues.push(...(o.issues ?? []));
     }
     const changed = orderedRefs(review.reader.wb, [...outcomes.flatMap((o) => o.refs ?? []), ...recalculated]);
-    return { after, changed, issues: review.issues.slice(0, 20) };
+    const follow = followIssue(outcomes, orderedRefs(review.reader.wb, recalculated));
+    return { after, changed, issues: [...review.issues.slice(0, 20), ...(follow ? [follow] : [])] };
 }

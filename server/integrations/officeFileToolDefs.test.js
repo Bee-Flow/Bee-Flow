@@ -35,5 +35,5 @@ test('with every format: refs and fields say what they mean for PowerPoint, Exce
         assert.ok(props.refs.description.includes(word), `refs: ${word}`);
         assert.ok(props.fields.description.includes(word), `fields: ${word}`);
     }
-    assert.deepEqual(props.view.enum, ['overview', 'outline', 'styles', 'cells', 'slides', 'layout', 'metadata']);
+    assert.deepEqual(props.view.enum, ['overview', 'outline', 'styles', 'cells', 'compare', 'slides', 'layout', 'metadata']);
 });

@@ -7,7 +7,8 @@
  */
 
 export const EXCEL_INSPECT_VIEW = 'Excel "cells": without range a summary (sheets, header rows, tables, column kinds and number formats, formula counts, warnings, first rows); '
-    + 'with range:"Data!A1:H60" or refs:["Data!B:B"] the rows as lines ("A2:D2 | "Pens" | 3 | =B2*C2 → 30", "_×3" = three empty cells); fields:["format"] adds each cell\'s look. "styles" lists cell formats.';
+    + 'with range:"Data!A1:H60" or refs:["Data!B:B"] the rows as lines ("A2:D2 | "Pens" | 3 | =B2*C2 → 30", "_×3" = three empty cells). "styles" lists cell formats. '
+    + '"compare" (against): changed cells; formula results (totals) same or not.';
 
 export const EXCEL_EDIT_BLOCK = 'Excel: cells by ref: "Data!B2:D9", whole columns "Data!B:D", rows "Data!3:5"; a range may carry its sheet instead of "sheet". '
     + 'set_cells {sheet, cells: {B2: 12.5 | "text" | {formula: "=B2*C2"} | {value, numberFormat} | {date: "2026-01-31"}}, replaceFormula?}; '
@@ -29,6 +30,7 @@ export function addExcelInspectProperties(props: Record<string, unknown>): void 
     props.sheet = { type: 'string', description: 'Excel: the sheet (or put it in range).' };
     props.range = { type: 'string', description: 'Excel: "Data!A1:H60", or "A1:H60" with sheet.' };
     props.refs = { type: 'array', items: { type: 'string' }, description: joined(props.refs, 'Excel: ranges such as "Data!B2:D9".') };
+    props.against = { type: 'string', description: 'Excel compare: "original" or a version.' };
     const fields = (props.fields as Schema | undefined)?.items?.enum ?? [];
     props.fields = {
         type: 'array', items: { type: 'string', enum: [...new Set([...fields, 'format'])] },

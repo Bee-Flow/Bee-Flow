@@ -8,8 +8,9 @@
  *                                              it (a selected slide holds its shapes, a selected header
  *                                              cell its column); one that reaches outside is refused
  *                                              before anything is stored, naming what falls outside,
- *                                              unless the call says outsideSelection: true (then the
- *                                              result's first field says so)
+ *                                              unless the call says outsideSelection: true AND the
+ *                                              person's message asks for more (./selectionReach.mts;
+ *                                              then the result's first field says so)
  *   checkPictureOps(...)                       replace_picture only on a picture the person selected or
  *                                              when their message asks for a picture to be replaced
  *   lookHint(...)                              after a visual change of a deck or document: look once
@@ -25,6 +26,7 @@ import type { ResolvedOfficeFile } from '../core/documents/officeFileRef.mts';
 import { rangesOverlap } from '../core/documents/ooxml/xlsx/cellRef.mts';
 import { parseSheetRef, quoteSheet } from '../core/documents/ooxml/xlsx/sheetRef.mts';
 import { formatFamily, type OfficeFormat } from './officeFileToolDefs.mts';
+import { asksBeyondSelection } from './selectionReach.mts';
 
 /** The person's selection of this turn, as the stored user message keeps it (usecases/ai/directChat/fileSelection.mts). */
 export interface TurnSelection {
@@ -187,11 +189,11 @@ function outsideOf(input: { file: ResolvedOfficeFile; ops: readonly Operation[];
 /**
  * The selection rule: in a turn with a selection every operation stays inside it (a selected slide holds its
  * shapes, a selected header cell its column). An edit that reaches outside is refused (nothing is stored) and
- * the refusal names what falls outside, unless the call says the person asked for more (outsideSelection:
- * true); the result then says so first.
+ * the refusal names what falls outside, unless the call says outsideSelection: true and the person's own
+ * message asks for more than the selection (`message`, ./selectionReach.mts); the result then says so first.
  */
 export function checkSelection(
-    input: { file: ResolvedOfficeFile; ops: readonly Operation[]; outcome: Pick<EditDone, 'changed' | 'applied'>; outsideSelection: boolean },
+    input: { file: ResolvedOfficeFile; ops: readonly Operation[]; outcome: Pick<EditDone, 'changed' | 'applied'>; outsideSelection: boolean; message?: unknown },
     selection: TurnSelection | null | undefined,
 ): SelectionVerdict {
     if (!selection) return { ok: true };
@@ -200,8 +202,10 @@ export function checkSelection(
     const outside = outsideOf(input, items, sameName(selection.name, input.file.name));
     if (!outside.length) return { ok: true };
     const where = `${chips(selection.items)} in ${selection.name}`;
-    if (!input.outsideSelection) {
-        return { ok: false, error: `The person selected ${where}. Outside it: ${outside.join('; ')}. Change only the selection, or, when the person plainly asked for more, repeat with outsideSelection:true.` };
+    const beyond = asksBeyondSelection(input.message, selection, formatFamily(input.file.format || input.file.name));
+    if (!input.outsideSelection || !beyond) {
+        const next = beyond ? 'Change only the selection, or, as the message asks for more, repeat with outsideSelection:true.' : 'The person\'s message names nothing outside it: change only the selection.';
+        return { ok: false, error: `The person selected ${where}. Outside it: ${outside.join('; ')}. ${next}` };
     }
     return { ok: true, note: `Changed outside the person's selection (${where}: ${outside.join('; ')}): say so first in your answer.` };
 }

@@ -60,9 +60,8 @@ function officeFileToolDefinitions({ oneDrive = true } = {}) {
         ...require('./wordDocumentTools').WORD_DOCUMENT_TOOLS,
         ...require('./spreadsheetTools').SPREADSHEET_TOOLS,
     ];
-    const { withNewFileFlag } = require('./builtFileGuard.mts');
-    if (oneDrive) return withNewFileFlag(defs);
-    return withNewFileFlag(defs).map((d) => {
+    if (oneDrive) return defs;
+    return defs.map((d) => {
         const { oneDrivePath: _omit, ...properties } = d.function.parameters.properties;
         return { ...d, function: { ...d.function, parameters: { ...d.function.parameters, properties } } };
     });

@@ -71,6 +71,6 @@ test('the Word part of the tool descriptions: signatures of the common operation
     assert.ok(text.includes('Change styles rather than every paragraph'));
     assert.ok(!text.includes('format_text {refs|slides+match'), 'no PowerPoint operations');
     assert.deepEqual(inspect.function.parameters.properties.view.enum, ['overview', 'outline', 'styles', 'metadata']);
-    assert.deepEqual(officeToolDefinitions(['docx', 'xlsx'])[0].function.parameters.properties.view.enum, ['overview', 'outline', 'styles', 'cells', 'metadata']);
+    assert.deepEqual(officeToolDefinitions(['docx', 'xlsx'])[0].function.parameters.properties.view.enum, ['overview', 'outline', 'styles', 'cells', 'compare', 'metadata']);
     assert.match(inspect.function.parameters.properties.refs.description, /^Word styles view: paragraphs "p:<id>"/);
 });
