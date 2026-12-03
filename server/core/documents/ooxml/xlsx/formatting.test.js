@@ -141,3 +141,27 @@ test('an unknown operation close to a real one is answered with that operation; 
     assert.deepEqual(result.after, ['Hours!A5:C5 | "Dee" | "7" | 30']);
     assert.deepEqual(result.issues, [{ ref: 'Hours!B5', kind: 'text-number', detail: 'B5 holds "7" as text, so it does not count in sums; write it as a number.' }]);
 });
+
+test('column widths come back as facts: a value cut off by set_column_width, one autofit cannot fit, a column autofit left alone', async () => {
+    const before = await fx.exceljsWorkbookXlsx();
+    const narrow = await editAndCheck(before, [
+        { op: 'set_cells', sheet: 'Sales', cells: { B3: 'Tandartspraktijk Mondzorg Noord' } },
+        { op: 'set_column_width', sheet: 'Sales', columns: 'B', width: 12 },
+    ]);
+    assert.deepEqual(narrow.result.issues, [{ ref: 'Sales!B3', kind: 'cut', detail: narrow.result.issues[0]?.detail }]);
+    assert.match(narrow.result.issues[0].detail, /^column B is 12 wide; "Tandartspraktijk Mondzorg Noord" \(B3\) needs about \d+(\.\d)?, so it is cut off\.$/);
+    const wide = await editAndCheck(before, [{ op: 'set_column_width', sheet: 'Sales', columns: 'A:B', width: 40 }]);
+    assert.deepEqual(wide.result.issues, []);
+    assert.match(wide.result.applied[0].summary, /to 40; every value fits\.$/);
+
+    const long = 'x'.repeat(120);
+    const capped = await editAndCheck(before, [
+        { op: 'set_cells', sheet: 'Sales', cells: { B3: long } },
+        { op: 'format_range', sheet: 'Sales', range: 'C1:C9', wrap: true },
+        { op: 'autofit_columns', sheet: 'Sales', columns: 'B:C' },
+    ]);
+    assert.equal(capped.result.issues.length, 1, JSON.stringify(capped.result.issues));
+    assert.match(capped.result.issues[0].detail, /^column B is 80 wide; "x{39}…" \(B3\) needs about \d+(\.\d)?, so it is cut off\.$/);
+    assert.match(capped.result.applied.at(-1).summary, /; 1 still too narrow\.$/);
+    assert.ok(capped.result.warnings.includes('autofit left column C of "Sales" as it was: its cells wrap.'), JSON.stringify(capped.result.warnings));
+});
