@@ -177,7 +177,7 @@ async function changed(job: { file: ResolvedOfficeFile; bytes: Buffer; ops: Oper
     if ('error' in prepared) return { result: { error: prepared.error, stored: false } };
     const outcome = await applyEdit(file, bytes, prepared.ops, ackOf(args.acknowledge), deps);
     if (outcome.ok === false) return { result: { error: outcome.errors.map((e) => e.message).join(' '), errors: outcome.errors.map((e) => ({ i: e.i })), stored: false } };
-    const scope = checkSelection({ file, ops: prepared.ops, outcome, outsideSelection: args.outsideSelection === true }, selection);
+    const scope = checkSelection({ file, ops: prepared.ops, outcome, outsideSelection: args.outsideSelection === true, message: ctx.officeFiles?.message?.() }, selection);
     if (scope.ok === false) return { result: { error: scope.error, stored: false } };
     const said = await inNotation(editAnswer(outcome), file, ctx, deps);
     const answer = outcome.bytes && formatFamily(file.format || file.name) === 'docx' ? withNewParagraphIds(said, prepared.ops, sha256(bytes), sha256(outcome.bytes)) : said;

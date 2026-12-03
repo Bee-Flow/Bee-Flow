@@ -139,7 +139,7 @@ export function editTool(formats: readonly OfficeFormat[]) {
                     operations: { type: 'array', minItems: 1, items: { type: 'object', properties: { op: { type: 'string' } }, required: ['op'] } },
                     saveAs: { type: 'string', description: 'Optional new file name for this version; by default the version keeps the file\'s name.' },
                     acknowledge: { type: 'array', items: { type: 'string', enum: ackValues }, description: 'Only after the person agreed to what an earlier refusal said.' },
-                    outsideSelection: { type: 'boolean', description: 'Only when the person plainly asked to change something other than their selection.' },
+                    outsideSelection: { type: 'boolean', description: 'Only when the person\'s own message asks for more than the selection.' },
                 },
                 required: ['operations'],
             },
