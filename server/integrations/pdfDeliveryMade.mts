@@ -17,7 +17,7 @@ import { layoutWarnings, probeLayout, rawLayoutOf, type RawLayout } from '../cor
 import { bandOverlaps, wrappedAddresses } from '../core/documents/render/pdfTextLayout.mts';
 import { sha256 } from '../core/documents/officeFileVersions.mts';
 import { headerFactsOf } from './pdfHeaderFacts.mts';
-import { checkLine, factsLine, pageHeadings, pageLines } from './pdfPageFacts.mts';
+import { checkLine, doubledPages, factsLine, pageHeadings, pageLines } from './pdfPageFacts.mts';
 import { basedOnOf, PDF_MIME, type BasedOn, type PdfDeliveryCtx, type PdfDeliveryDeps, type PdfDocument } from './pdfDeliveryTypes.mts';
 
 type Result = Record<string, unknown>;
@@ -75,15 +75,17 @@ export async function renderAndCheck(doc: PdfDocument, ctx: PdfDeliveryCtx, deps
     const { warnings, bandOverlaps: crossing } = warningsOf(layout, read, pdf);
     const check = checked === 'unreadable' ? null : checked;
     const pages = pdf?.pages ?? 0;
+    const twice = doubledPages(pageTexts);
     const quality: PdfQuality = {
         pages, measured: layout !== null,
         cut: layout ? layout.overflow.length + layout.outside.length + layout.clipped.length : 0,
         overlaps: (layout ? layout.overlaps.filter((o) => o.kind === 'overlap').length : 0) + crossing,
         header: headerShown(header), lost: check ? check.missing.length + check.changed.length : null, pictures: layout ? layout.images.length : 0,
+        doubled: twice.length,
     };
     return {
         buffer: rendered.buffer, pages, warnings, basedOn, check, unreadable: checked === 'unreadable',
-        pageFacts: pageLines(pageTexts, pageHeadings(read), header), headerFact: fact, quality,
+        pageFacts: pageLines(pageTexts, pageHeadings(read), header, twice), headerFact: fact, quality,
     };
 }
 

@@ -112,7 +112,8 @@
       "overlaps": 0,
       "header": null,
       "lost": 0,
-      "pictures": 0
+      "pictures": 0,
+      "doubled": 0
      }
     }
    },
@@ -174,7 +175,8 @@
       "overlaps": 0,
       "header": null,
       "lost": 0,
-      "pictures": 0
+      "pictures": 0,
+      "doubled": 0
      }
     }
    },

@@ -73,7 +73,7 @@ test('the PDF card: pages, the check against the original, the layout warnings a
     assert.ok(layoutWarnings[0].startsWith('Wider than the page by 30 px'));
     assert.ok(layoutWarnings[1].includes('last page (2) holds only 20 characters'));
     const { facts, quality, ...kept } = officeOf;
-    assert.deepStrictEqual(quality, { pages: 2, measured: true, cut: 1, overlaps: 0, header: null, lost: 0, pictures: 0 }, 'the numbers a remake is compared on');
+    assert.deepStrictEqual(quality, { pages: 2, measured: true, cut: 1, overlaps: 0, header: null, lost: 0, pictures: 0, doubled: 0 }, 'the numbers a remake is compared on');
     assert.deepStrictEqual({ ...kept, packageHash: typeof officeOf.packageHash }, {
         name: 'Offerte (nieuwe opmaak).pdf', version: 1, storageKey: key, format: 'pdf', packageHash: 'string', derivedFrom: { name: 'Offerte.pdf', version: 1 },
         built: { documentId: 'doc1', fingerprint: 'fp-doc1' },
