@@ -20,7 +20,8 @@ import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { collectChatFiles } from '../../core/documents/chatFiles.mts';
 import { latestVersionOfLine, lineOf, newestOfLine, officeFilesOf, type ResolvedOfficeFile } from '../../core/documents/officeFileRef.mts';
-import { OfficeFileUnavailable, readOwnFile, storeVersion, versionCard, type OfficeStorage } from '../../core/documents/officeFileVersions.mts';
+import { OfficeFileUnavailable, readOwnFile, versionCard, type OfficeStorage } from '../../core/documents/officeFileVersions.mts';
+import { writeFileVersion } from '../../core/documents/fileVersionWriter.mts';
 import { exceeds } from '../../core/documents/ooxml/limits.mts';
 import { previewFormatOf } from '../../core/documents/preview/previewSource.mts';
 
@@ -83,8 +84,11 @@ export async function restoreFileVersion(
         throw err;
     }
     const format = formatOf(source, key);
-    const version = latest + 1;
-    const stored = await storeVersion({ userId, name, bytes, format }, deps.storage);
+    // A library file the person may edit gets the restore as its next version in Documents (core/documents/fileVersionWriter.mts).
+    const stored = await writeFileVersion({
+        userId, name, bytes, format, sourceKey: newestOfLine(files, line)?.storageKey ?? key, conversationId, by: 'restore', from: source.version, maxVersions: deps.limits.maxVersions,
+    }, deps.storage);
+    const version = stored.library?.version ?? latest + 1;
     const card = versionCard({ name, version, derivedFrom: { name: source.name, version: source.version }, key: stored.key, url: stored.url, format, bytes, line });
     const as = name === source.name ? `version ${version}` : `version ${version} of "${name}"`;
     const row: StoredRow = {

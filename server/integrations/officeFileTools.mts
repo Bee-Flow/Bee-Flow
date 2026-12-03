@@ -37,8 +37,9 @@ import type { ChatFile } from '../core/documents/chatFiles.mts';
 import { applyEdit, checkOperations, type EditDeps, type EditDone, type Operation } from '../core/documents/officeEdit.mts';
 import { latestVersionOf, latestVersionOfLine, lineOf, officeFilesOf, OFFICE_EDIT_TOOL_NAME, OFFICE_INSPECT_TOOL_NAME, resolveOfficeFile, type ResolvedOfficeFile } from '../core/documents/officeFileRef.mts';
 import {
-    filesOfTurn, OfficeFileUnavailable, readOwnFile, sha256, storeVersion, versionCard, type OfficeStorage, type OfficeTurnFiles,
+    filesOfTurn, OfficeFileUnavailable, readOwnFile, sha256, versionCard, type OfficeStorage, type OfficeTurnFiles,
 } from '../core/documents/officeFileVersions.mts';
+import { COPIED_NOTE, writeFileVersion } from '../core/documents/fileVersionWriter.mts';
 import { inspectFile, type InspectDeps } from '../core/documents/officeInspect.mts';
 import { isOfficeFileError } from '../core/documents/ooxml/errors.mts';
 import { normaliseOpRefs } from '../core/documents/ooxml/opRefs.mts';
@@ -52,7 +53,7 @@ import { defaultOfficeImageDeps, withResolvedImages, type OfficeImageDeps } from
 import { formatFamily, officeToolDefinitions } from './officeFileToolDefs.mts';
 import { localCellLines, personLanguage } from './officeNotation.mts';
 import { executeShowFile, SHOW_FILE_TOOL_NAME } from './showFileTool.mts';
-import { executeUndoFileChange, UNDO_FILE_CHANGE_TOOL_NAME } from './undoFileChangeTool.mts';
+import { executeUndoFileChangeAsync, UNDO_FILE_CHANGE_TOOL_NAME } from './undoFileChangeTool.mts';
 import { steered } from '../core/tools/toolOutcome.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -226,19 +227,37 @@ async function editOne(file: ResolvedOfficeFile, args: Result, ctx: OfficeToolCo
     if ('result' in done) return done.result;
     const { outcome, answer, note } = done;
     if (!outcome.bytes) return { ...answer.model, stored: false, note: 'Nothing in the file needed changing, so no new version was stored.' };
+    return storeEdit({ file, target, outcome: { ...outcome, bytes: outcome.bytes }, answer, note }, ctx, deps);
+}
+
+type StoreJob = { file: ResolvedOfficeFile; target: { name: string; latest: number; line: string }; outcome: EditDone & { bytes: Buffer }; answer: ReturnType<typeof editAnswer>; note: string | undefined };
+
+/** Store the changed file as this turn's version of its line, and answer with its card. */
+async function storeEdit(job: StoreJob, ctx: OfficeToolContext & { userId: string }, deps: OfficeToolDeps): Promise<Result> {
+    const { file, target, outcome, answer, note } = job;
     const { name, line } = target;
-    const stored = await storeVersion({ userId: ctx.userId, name, bytes: outcome.bytes, format: outcome.format }, deps.storage);
-    deps.warmPreview?.({ bytes: outcome.bytes, format: outcome.format, ownerPrefix: `users/${ctx.userId}/` });
     const earlier = turnVersionOf(ctx.officeFiles, line);
-    const turn = keepTurnVersion(ctx.officeFiles, { line, name, version: target.latest + 1, derivedFrom: { name: file.name, version: file.version }, changed: answer.changed, summary: answer.lastChange, url: stored.url });
+    // A library file the person may edit gets its next version in Documents itself (core/documents/fileVersionWriter.mts).
+    const stored = await writeFileVersion({
+        userId: ctx.userId, name, bytes: outcome.bytes, format: outcome.format, sourceKey: file.storageKey, conversationId: ctx.conversationId ?? null,
+        by: 'edit', replaceVersion: earlier?.library ? earlier.version : null, maxVersions: deps.limits.maxVersions,
+    }, deps.storage);
+    if (!stored.library) deps.warmPreview?.({ bytes: outcome.bytes, format: outcome.format, ownerPrefix: `users/${ctx.userId}/` });
+    const turn = keepTurnVersion(ctx.officeFiles, { line, name, version: stored.library?.version ?? target.latest + 1, derivedFrom: { name: file.name, version: file.version }, changed: answer.changed, summary: answer.lastChange, url: stored.url, library: stored.library });
     const card = versionCard({ name, version: turn.version, derivedFrom: turn.derivedFrom, key: stored.key, url: stored.url, format: outcome.format, bytes: outcome.bytes, changed: turn.changed, summary: turnSummary(turn), line });
     // This turn's earlier card of the line, under another name (saveAs), makes way for this one: one version, one card.
     if (earlier && earlier.name !== name) card.drops = earlier.url;
     replaceTurnFile(ctx.officeFiles, card, line, filesOfTurn(ctx.chatFiles, ctx.officeFiles, ctx.userId), ctx.userId);
     const look = lookHint(file, outcome, ctx.officeFiles?.pagesViewable?.());
     const problems = problemsLine(answer.model.warnings, turn.version);
-    const same = turn.edits > 1 ? { sameVersion: `Version ${turn.version} holds all ${turn.edits} edits of this turn: describe them together, once.` } : {};
-    return { ...(note ? { note } : {}), file: card, version: turn.version, madeFrom: `${turn.derivedFrom.name} v${turn.derivedFrom.version}`, ...same, ...answer.model, ...(problems ? { problems } : {}), ...(look ? { look } : {}) };
+    const same = turn.edits > 1 ? `Version ${turn.version} holds all ${turn.edits} edits of this turn: describe them together, once.` : undefined;
+    const head = present({ note, copied: stored.copied ? COPIED_NOTE : undefined });
+    return { ...head, file: card, version: turn.version, madeFrom: `${turn.derivedFrom.name} v${turn.derivedFrom.version}`, ...present({ sameVersion: same }), ...answer.model, ...present({ problems, look }) };
+}
+
+/** The fields that have a value, in the order given. */
+function present(fields: Record<string, unknown>): Result {
+    return Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined && v !== null && v !== ''));
 }
 
 /** office_edit. Never throws. Edits of one file in one turn run one after the other. */
@@ -265,6 +284,6 @@ export async function executeOfficeEdit(raw: unknown, ctx: OfficeToolContext, de
 /** The dispatcher's entry (integrations/toolFamilies.js); show_file opens a file beside the chat (./showFileTool.mts), undo_file_change takes this turn's version back (./undoFileChangeTool.mts). */
 export function executeOfficeFileTool(toolName: string, args: unknown, ctx: OfficeToolContext): Promise<Result> {
     if (toolName === SHOW_FILE_TOOL_NAME) return Promise.resolve(executeShowFile(args, ctx, defaultOfficeToolDeps().storage));
-    if (toolName === UNDO_FILE_CHANGE_TOOL_NAME) return Promise.resolve(executeUndoFileChange(args, ctx, defaultOfficeToolDeps().storage));
+    if (toolName === UNDO_FILE_CHANGE_TOOL_NAME) return executeUndoFileChangeAsync(args, ctx, defaultOfficeToolDeps().storage);
     return toolName === OFFICE_EDIT_TOOL_NAME ? executeOfficeEdit(args, ctx) : executeOfficeInspect(args, ctx);
 }

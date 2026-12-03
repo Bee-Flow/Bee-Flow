@@ -3,7 +3,7 @@
  * storage key (the chat's file tools and the preview route ask that way). Every read goes through the document's
  * own read rule (documentStore.getDocument): its owner, the people it is shared with, the members of its project.
  */
-import { decryptBytes, isEncrypted } from './libraryFileCrypto.mts';
+import { decryptBytes, encryptBytes, isEncrypted } from './libraryFileCrypto.mts';
 import { contentTypeOf, familyOfFormat } from './libraryFileFormats.mts';
 import { libraryFileUrl, parseLibraryFileKey } from './libraryFileKeys.mts';
 import { getObject } from './libraryFileObjects.mts';
@@ -26,7 +26,19 @@ export interface FileVersionView {
 
 export interface FileFacts { title: string; format: string; family: string | null; version: number; size: number; origin: FileOrigin | null; versions: number }
 
-export interface FileBytes { bytes: Buffer; format: string; contentType: string; version: number; title: string; documentId: string }
+/** How the picture of a sealed file is cached: under its keyed id, encrypted under the file's own key. */
+export interface PreviewSeal { cacheId: string; sealing: { seal(pdf: Buffer): Buffer; open(stored: Buffer): Buffer } }
+
+export interface FileBytes { bytes: Buffer; format: string; contentType: string; version: number; title: string; documentId: string; preview?: PreviewSeal }
+
+/** The preview seal of a version of a sealed file; none for a file in clear (its picture is cached like any other). */
+function previewSealOf(file: Row, version: Row): PreviewSeal | undefined {
+    const fileKey = typeof file.file_key === 'string' && file.file_key ? file.file_key : null;
+    const cacheId = String(version.content_key || '');
+    if (!fileKey || cacheId.length !== 64) return undefined;
+    const bound = `preview:${cacheId}`;
+    return { cacheId, sealing: { seal: (pdf) => encryptBytes(pdf, fileKey, bound), open: (stored) => decryptBytes(stored, fileKey, bound) } };
+}
 
 const userOf = (actor: Actor): string => (typeof actor === 'string' ? actor : actor.userId);
 const asObject = <T,>(value: unknown): T | null => {
@@ -120,7 +132,11 @@ export function makeFileReads(deps: LibraryFileDeps) {
         const wanted = versions.find((v) => v.storage_key === key);
         if (!file || !wanted) return null;
         const format = String(wanted.format);
-        return { bytes: await bytesOf(file, wanted, maxBytes), format, contentType: contentTypeOf(format), version: Number(wanted.version), title: String(file.title ?? ''), documentId: parsed.documentId };
+        const preview = previewSealOf(file, wanted);
+        return {
+            bytes: await bytesOf(file, wanted, maxBytes), format, contentType: contentTypeOf(format), version: Number(wanted.version),
+            title: String(file.title ?? ''), documentId: parsed.documentId, ...(preview ? { preview } : {}),
+        };
     }
 
     return { getFile, getFileDocument, withFileFacts, readVersion, readByKey, fileRowsOf: rowsOf, fileBytesOf: bytesOf };

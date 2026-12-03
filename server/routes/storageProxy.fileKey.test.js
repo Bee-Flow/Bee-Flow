@@ -39,6 +39,7 @@ const KEYS = [
     'users/me/notebooks/n1/Überschrift (1).png',
     'shared/logo.png',
     'users/victim/uploads/secret.png',
+    'users/me/library/doc-1/v1-0d6c1f3e-4b7a-4a51-9f0e-2c1d3e4f5a6b.docx',
 ];
 
 const express = require('express');
@@ -116,4 +117,10 @@ test('another user\'s file is still refused', async () => {
     const res = await get(buildProxyUrl('users/victim/uploads/secret.png'));
     assert.strictEqual(res.status, 403);
     assert.ok(!res.body.includes('secret'), 'the file exists, and its bytes stayed in storage');
+});
+
+test('the library part of a person\'s own prefix is not served: a library file has its own door', async () => {
+    const res = await get(buildProxyUrl('users/me/library/doc-1/v1-0d6c1f3e-4b7a-4a51-9f0e-2c1d3e4f5a6b.docx'));
+    assert.strictEqual(res.status, 404);
+    assert.ok(!res.body.includes('library'), 'no bytes came back');
 });
