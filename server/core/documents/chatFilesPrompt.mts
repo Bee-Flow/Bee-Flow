@@ -274,13 +274,25 @@ function readsFile(args: Record<string, unknown>, name: string): boolean {
     return !fileName || fileName.toLowerCase() === name.toLowerCase();
 }
 
-/** collapseEarlierOfficeReads for every office_edit of a tool round that stored a version. */
+/** Tools whose result card is a new version of a file of the conversation (an edit, a version taken back, a rebuild, a made PDF). */
+export const VERSION_TOOLS: ReadonlySet<string> = new Set([
+    OFFICE_EDIT_TOOL_NAME, 'undo_file_change', 'document_download', 'create_word_document', 'create_spreadsheet', 'create_presentation',
+]);
+
+/** The file name and storage key of the version a tool result stored, or null. */
+export function storedVersionOf(r: { _toolName?: unknown; _toolResult?: unknown }): { name: string; storageKey: string | null } | null {
+    if (typeof r._toolName !== 'string' || !VERSION_TOOLS.has(r._toolName) || !r._toolResult || typeof r._toolResult !== 'object') return null;
+    const of = (r._toolResult as { file?: { officeOf?: { name?: unknown; storageKey?: unknown } } }).file?.officeOf;
+    if (typeof of?.name !== 'string' || !of.name) return null;
+    return { name: of.name, storageKey: typeof of.storageKey === 'string' ? of.storageKey : null };
+}
+
+/** collapseEarlierOfficeReads and collapseEarlierPagePictures for every result of a tool round that stored a version of a file. */
 export function collapseAfterOfficeEdits(messages: unknown[], results: ReadonlyArray<{ _toolName?: unknown; _toolResult?: unknown }>): number {
     let collapsed = 0;
     for (const r of results) {
-        const card = r._toolName === OFFICE_EDIT_TOOL_NAME && r._toolResult && typeof r._toolResult === 'object' ? (r._toolResult as { file?: { officeOf?: { name?: unknown } } }).file : undefined;
-        const name = card?.officeOf?.name;
-        if (typeof name === 'string' && name) collapsed += collapseEarlierOfficeReads(messages, name) + collapseEarlierPagePictures(messages, name);
+        const name = storedVersionOf(r)?.name;
+        if (name) collapsed += collapseEarlierOfficeReads(messages, name) + collapseEarlierPagePictures(messages, name);
     }
     return collapsed;
 }

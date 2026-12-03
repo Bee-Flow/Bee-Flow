@@ -3,7 +3,8 @@
  * with every value the Privacy Shield replaced (or would replace) covered.
  *
  *   view_file_pages { file?, pages (required, "1-2"), region?: { page, x, y, w, h }, sheet? }
- *     → pictures on this turn's prompt (the way view_image adds one), and for the model
+ *     → the pictures, each with its label and the file version it shows (onViewImage; the chat puts them in this
+ *       result, ../../usecases/ai/directChat/roundPictures.mts), and for the model
  *       { seen: "You are looking at pages 1–2 of <file> (version 3, …)", name, totalPages, shown: [{ page, covered }],
  *         notShown: [{ page, reason }] }
  *
@@ -29,6 +30,8 @@ import { OfficeFileUnavailable } from '../documents/officeFileVersions.mts';
 import { parsePageRange } from '../documents/pageMarks.mts';
 import { pagePictureLimits, type PagePictureLimits } from '../documents/pagePictures/limits.mts';
 import { NOT_SHOWN_TEXT } from '../documents/pagePictures/mask.mts';
+import { pagePictureLabel } from '../documents/pagePictures/promptPictures.mts';
+import type { ResolvedOfficeFile } from '../documents/officeFileRef.mts';
 import { showPages, type Region, type ShowDeps, type ShowResult } from '../documents/pagePictures/showPages.mts';
 import { shieldStateOf, type ShieldState } from '../documents/pagePictures/shieldDeps.mts';
 import { FILE_PICTURES_EVENT, pagesShownRow } from '../documents/pagePictures/trustRow.mts';
@@ -39,6 +42,9 @@ import { extractFileImagesTool } from './extractFileImagesTool.mts';
 const nodeRequire = createRequire(import.meta.url);
 
 export const VIEW_FILE_PAGES = 'view_file_pages';
+
+/** What the answer says when no picture came: once, without handing the check to the person. */
+export const SAY_ONCE = 'Say once in your answer that you could not look at the pages; never ask the person to check them.';
 
 export const VIEW_FILE_PAGES_DESCRIPTION = 'See pages of a PDF or Office file of this conversation as pictures, to judge how they look (layout, spacing, '
     + 'contrast, where a logo sits), also after you changed it. Not for reading text (read_file). pages is required ("1-2"); at most 4 per call '
@@ -84,7 +90,8 @@ export function filePictureTools(files: readonly ChatFile[], userId: string | nu
 }
 
 export interface ViewPagesContext extends PictureFileContext {
-    onViewImage?: ((part: ImagePart, name: string) => void) | null;
+    /** Shows a picture this turn; `meta.file` is the file version it is a page of. */
+    onViewImage?: ((part: ImagePart, label: string, meta?: { file: { name: string; storageKey: string } }) => void) | null;
     orgShield?: unknown;
     send?: ((event: string, data: unknown) => void) | null;
 }
@@ -125,10 +132,11 @@ function pagesOf(raw: unknown, sheet: boolean, perCall: number): { pages: number
     return { pages: all.slice(0, cap), over: all.slice(cap, cap + 10) };
 }
 
-function attach(ctx: ViewPagesContext, name: string, result: ShowResult): void {
+/** Each picture to the turn, named with its file, pages and version, and with the file it shows (../../usecases/ai/directChat/roundPictures.mts). */
+function attach(ctx: ViewPagesContext, file: ResolvedOfficeFile, result: ShowResult): void {
     for (const p of result.pictures) {
-        const label = `${name} ${p.pages.length > 1 ? `pages ${p.pages.join(', ')}` : `page ${p.pages[0]}`}`;
-        ctx.onViewImage?.({ type: 'image_url', image_url: { url: `data:image/png;base64,${p.png.toString('base64')}`, detail: 'auto' } }, label);
+        const part: ImagePart = { type: 'image_url', image_url: { url: `data:image/png;base64,${p.png.toString('base64')}`, detail: 'auto' } };
+        ctx.onViewImage?.(part, pagePictureLabel(file.name, p.pages, file.version), { file: { name: file.name, storageKey: file.storageKey } });
     }
 }
 
@@ -148,10 +156,11 @@ function answer(file: { name: string; version: number }, result: ShowResult, ove
     ];
     const seen = result.shown.map((s) => s.page);
     const out: Result = seen.length
-        ? { seen: `You are looking at ${pagesText(seen)} of "${name}" (version ${file.version}, ${result.totalPages} page${result.totalPages === 1 ? '' : 's'}): the pictures are attached to the person's latest message. Say what you see.` }
+        ? { seen: `You are looking at ${pagesText(seen)} of "${name}" (version ${file.version}, ${result.totalPages} page${result.totalPages === 1 ? '' : 's'}): each picture is labelled "${pagePictureLabel(name, [seen[0] as number], file.version)}" and so on. Say what you see.` }
         : {};
     Object.assign(out, { name, totalPages: result.totalPages, shown: result.shown });
     if (notShown.length) out.notShown = notShown;
+    if (!seen.length) out.say = SAY_ONCE;
     return out;
 }
 
@@ -182,10 +191,12 @@ function noteTrust(ctx: ViewPagesContext, state: ShieldState, name: string, resu
     if (row) ctx.send?.(FILE_PICTURES_EVENT, { rows: [row] });
 }
 
+const notSeen = (error: string): Result => ({ error: `${error} ${SAY_ONCE}` });
+
 function failure(err: unknown): Result {
-    if (err instanceof OfficeFileUnavailable || (err instanceof Error && err.name === 'PagePicturesError')) return { error: (err as Error).message };
+    if (err instanceof OfficeFileUnavailable || (err instanceof Error && err.name === 'PagePicturesError')) return notSeen((err as Error).message);
     (nodeRequire('../../utils/bestEffort') as { bestEffort: (l: string, e: unknown) => void }).bestEffort('tools/viewFilePages', err);
-    return { error: 'The pages of this file could not be shown.' };
+    return notSeen('The pages of this file could not be shown.');
 }
 
 const NO_VISION = 'This model cannot look at pictures, so pages cannot be shown. Use office_inspect view "layout" for the layout facts.';
@@ -208,14 +219,14 @@ export async function executeViewFilePages(raw: unknown, ctx: ViewPagesContext, 
     if (!pages.length) return answer(found.file, { totalPages: 0, pictures: [], shown: [], notShown: [] }, req.over, capped);
     try {
         const pdf = await pdfBytesOf(found.file, userId, deps, deps.limits.maxFileBytes, waitOf(deps));
-        if ('error' in pdf) return pdf;
+        if ('error' in pdf) return notSeen(pdf.error);
         const state = shieldStateOf(ctx.orgShield);
         const file = { name: found.file.name, version: found.file.version };
         const result = await showPages(pdf.bytes, { pages, region: req.region, sheet: req.sheet }, state, {
             runJob: deps.runJob, limits: deps.limits, maskDeps: (total) => deps.maskDeps(state, ctx, file, total),
         });
         if (key) shownInTurn.set(key, used + result.pictures.length);
-        attach(ctx, found.file.name, result);
+        attach(ctx, found.file, result);
         noteTrust(ctx, state, found.file.name, result);
         return answer(found.file, result, req.over, capped);
     } catch (err) {
