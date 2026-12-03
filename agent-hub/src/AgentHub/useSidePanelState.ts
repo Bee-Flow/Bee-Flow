@@ -4,6 +4,7 @@ import type { PreviewSelection } from '../pages/webpages/preview/usePreviewToken
 import type { WebpageRow } from '../api/webpageEditorTypes';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import useSideFileState from './useSideFileState';
+import { onDocumentHandoff } from '@/components/chat/documentHandoff';
 
 // Side-panel state for the chat workspace: the notebook pane, the Gamma
 // preview, the webpage side panel and the document side panel (all mutually
@@ -145,7 +146,10 @@ const useSidePanelState = () => {
         };
         window.addEventListener('beeflow:open-webpage-side', onOpenSide as EventListener);
         window.addEventListener('beeflow:open-document-side', onOpenDocSide as EventListener);
+        // "Edit" on a document in Documents: the new chat opens with it beside it.
+        const stopHandoff = onDocumentHandoff(openDocumentInSidePanel);
         return () => {
+            stopHandoff();
             window.removeEventListener('beeflow:open-webpage-side', onOpenSide as EventListener);
             window.removeEventListener('beeflow:open-document-side', onOpenDocSide as EventListener);
         };

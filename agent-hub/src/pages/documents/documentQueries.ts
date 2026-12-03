@@ -63,9 +63,6 @@ export interface LibraryRow {
     categories?: string[];
     versionId?: string;
     projectId?: string | null;
-    /** The reader's role in the row's project, and on a share, where the answer carries them. */
-    projectRole?: 'owner' | 'editor' | 'viewer';
-    sharingRole?: 'editor' | 'viewer';
     updatedBy?: string | null;
     updatedAt?: string;
     archived?: boolean;

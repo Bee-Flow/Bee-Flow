@@ -92,7 +92,7 @@ describe('DocumentsPage: workspace and Studio management', () => {
         await userEvent.keyboard('{Escape}');
         expect(screen.getByTestId('documents-new')).toBeInTheDocument();
         await userEvent.click(within(screen.getByTestId('library-row-b')).getByRole('button', { name: /^Doc b/ }));
-        await userEvent.click(await screen.findByTestId('document-edit'));
+        await rowAction(userEvent.setup(), 'Doc b', 'Open in editor');
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor b');
         expect(onDocumentChange).toHaveBeenCalledWith('b');
     });
@@ -761,11 +761,11 @@ describe('the Documents overview', () => {
             expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor old');
         });
 
-        it('shows each old kind on the right, and opens it in its own editor with Edit', async () => {
+        it('shows each old kind on the right, and opens it in its own editor from its menu', async () => {
             renderPage();
             const u = userEvent.setup();
             await u.click(within(await screen.findByTestId('library-row-text')).getByRole('button', { name: 'Notulen overleg' }));
-            await u.click(await screen.findByTestId('document-edit'));
+            await rowAction(u, 'Notulen overleg', 'Open in editor');
             expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor text');
         });
 
@@ -791,7 +791,7 @@ describe('the Documents overview', () => {
             first.focus();
             await u.keyboard('{Enter}');
             expect(await screen.findByTestId('side-file-panel')).toBeInTheDocument();
-            await u.click(screen.getByTestId('document-edit'));
+            await rowAction(u, 'Notulen overleg', 'Open in editor');
             expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor text');
         });
     });
@@ -813,7 +813,7 @@ describe('the Documents overview', () => {
 
 /**
  * The files of the person's chats in the overview: one row per file with its versions (the chat's own), opened in the
- * chat's file panel read-only, with one "Ask Bee" that opens that chat at the version shown, or a new chat with the
+ * chat's file panel read-only, with one "Edit" that opens that chat at the version shown, or a new chat with the
  * file for one without a chat; a library copy folded into its file's row; the failure banner and older chats.
  */
 describe('files from chats', () => {
@@ -850,7 +850,7 @@ describe('files from chats', () => {
         await waitFor(() => expect(screen.queryAllByTestId(/^chat-row-/)).toHaveLength(0));
     });
 
-    it('opens a version in the chat\'s file panel, read-only, with one "Ask Bee" that opens that chat at that version', async () => {
+    it('opens a version in the chat\'s file panel, read-only, with one "Edit" that opens that chat at that version', async () => {
         renderPage();
         const u = userEvent.setup();
         const offer = await waitFor(() => chatRow('Offerte.docx'));
@@ -859,8 +859,8 @@ describe('files from chats', () => {
         const panel = await screen.findByTestId('side-file-panel');
         expect(panel).toHaveTextContent('Offerte.docx v2 read-only');
         expect(panel).toHaveTextContent('From chat ‘Jaarrekening netjes maken’ · Private');
-        expect(within(panel).getAllByRole('button').filter((b) => /bee/i.test(b.textContent || ''))).toHaveLength(1);
-        await u.click(within(panel).getByRole('button', { name: 'Ask Bee' }));
+        expect(within(panel).getAllByRole('button').filter((b) => /^(edit|ask bee)$/i.test(b.textContent || ''))).toHaveLength(1);
+        await u.click(within(panel).getByRole('button', { name: 'Edit Offerte.docx' }));
         expect(window.location.pathname).toBe('/app/d/c1');
         expect(takeFileOpen('c1')).toEqual({ conversationId: 'c1', name: 'Offerte.docx', version: 2 });
     });
@@ -874,8 +874,8 @@ describe('files from chats', () => {
         const book = await waitFor(() => chatRow('Begroting.xlsx'));
         expect(screen.queryByTestId('library-row-copy1')).not.toBeInTheDocument();
         await u.click(within(book).getByRole('button', { name: 'Also as a Bee Flow sheet' }));
-        await u.click(await screen.findByTestId('document-edit'));
-        expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor copy1');
+        await u.click(await screen.findByTestId('file-edit'));
+        await waitFor(() => expect(window.location.pathname).toBe('/app'));
     });
 
     it('says when they could not be loaded, keeps the library rows, and tries again', async () => {

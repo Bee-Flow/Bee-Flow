@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '../../test/queryWrapper';
-import { listMock } from './library/libraryTestKit';
+import { listMock, rowAction } from './library/libraryTestKit';
 
 /**
  * A spreadsheet is a document type for a reader who may use datatables: a row
@@ -47,7 +47,7 @@ beforeEach(() => {
 const renderPage = () => render(withQueryClient(<DocumentsPage />));
 
 describe('DocumentsPage: spreadsheets', () => {
-    it('lists a spreadsheet as a Bee Flow sheet under Excel, shows it on the right, and opens it in the editor with Edit', async () => {
+    it('lists a spreadsheet as a Bee Flow sheet under Excel, shows it on the right, and opens it in the editor from its menu', async () => {
         renderPage();
         const row = await screen.findByTestId('library-row-s1');
         expect(row).toHaveTextContent('Bee Flow sheet');
@@ -57,7 +57,7 @@ describe('DocumentsPage: spreadsheets', () => {
         await u.click(within(row).getByText('Budget'));
         expect(await screen.findByTestId('side-file-panel')).toBeInTheDocument();
         expect(screen.queryByTestId('editor-stub')).not.toBeInTheDocument();
-        await u.click(screen.getByTestId('document-edit'));
+        await rowAction(u, 'Budget', 'Open in editor');
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor s1');
     });
 

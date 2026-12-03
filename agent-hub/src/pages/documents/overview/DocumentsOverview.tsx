@@ -223,11 +223,11 @@ function placesPropsOf(props: DocumentsOverviewProps, locations: Locations, cate
 }
 
 /** The list with a file open beside it: on a wide screen a column of names and the panel; else the panel over all. */
-export function WithViewer({ viewer, wide, libraryLine, onEdit, me, children }: { viewer: Viewer; wide: boolean; libraryLine: (item: LibraryItem) => string; onEdit: (item: LibraryItem) => void; me: string | null; children: ReactNode }) {
+export function WithViewer({ viewer, wide, libraryLine, onEdit, children }: { viewer: Viewer; wide: boolean; libraryLine: (item: LibraryItem) => string; onEdit: (item: LibraryItem) => void; children: ReactNode }) {
     const { t } = useTranslation();
     const viewed = viewer.viewed;
     if (!viewed) return <>{children}</>;
-    const panel = <FileViewer viewer={viewer} viewed={viewed} libraryLine={libraryLine} fullScreen={!wide} onEdit={onEdit} me={me}
+    const panel = <FileViewer viewer={viewer} viewed={viewed} libraryLine={libraryLine} fullScreen={!wide} onEdit={onEdit}
         onAskBee={(v, version) => askFromViewer(v, version, (e) => toast.error(libraryFileErrorText(t, e)))} />;
     if (!wide) return <>{children}{panel}</>;
     return (
@@ -276,7 +276,7 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
                 {column && <div className="hidden lg:sticky lg:top-2 lg:block lg:max-h-[calc(100dvh-1rem)] lg:self-start lg:overflow-y-auto lg:p-1 lg:-m-1"><PlacesNav {...placesProps} /></div>}
                 {live ? <div className="min-w-0">{live}</div> : (
                     <ListColumn props={props} library={library} chat={chat} heading={heading}>
-                        <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine} onEdit={props.onOpen} me={props.me}>{list}<ListEnd library={library} chat={chat} f={f} /></WithViewer>
+                        <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine} onEdit={props.onOpen}>{list}<ListEnd library={library} chat={chat} f={f} /></WithViewer>
                     </ListColumn>
                 )}
             </div>

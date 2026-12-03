@@ -51,7 +51,7 @@ describe('LibraryTab', () => {
         expect(screen.queryByTestId('project-reference-section')).toBeNull();
     });
 
-    it('shows a shared document from cards and rows, opens it with Edit, and returns to the part of the Library it was opened from', async () => {
+    it('shows a shared document from cards and rows, opens it in its editor from its menu, and returns to the part of the Library it was opened from', async () => {
         const doc = { id: 'd1', name: 'Customer portal rollout plan', docType: 'presentation', userId: 'owner', editable: false, projectId: 'p1', bodyHtml: '<p>Launch plan</p>', settings: {} };
         const file = { id: 'f1', name: 'Handbook.pdf', status: 'ready' };
         const api = makeFakeApi({
@@ -72,8 +72,9 @@ describe('LibraryTab', () => {
         ));
 
         await user.click(await screen.findByRole('button', { name: doc.name }));
-        // A click shows it on the right; its editor is one button further.
-        await user.click(await screen.findByTestId('document-edit'));
+        // A click shows it on the right; its editor is in its menu.
+        await user.click((await screen.findAllByRole('button', { name: `More actions for ${doc.name}` }))[0] as HTMLElement);
+        await user.click(screen.getByRole('menuitem', { name: 'Open in editor' }));
         const editor = await screen.findByTestId('designed-editor', {}, { timeout: 5000 });
         expect(within(editor).getByRole('heading', { name: doc.name })).toBeInTheDocument();
         expect(navigate).toHaveBeenLastCalledWith('documents', doc.id);
@@ -86,7 +87,8 @@ describe('LibraryTab', () => {
         await user.click(within(library).getByRole('radio', { name: 'Documents' }));
         await user.click(within(library).getByRole('radio', { name: 'List' }));
         await user.click(await screen.findByRole('button', { name: doc.name }));
-        await user.click(await screen.findByTestId('document-edit'));
+        await user.click((await screen.findAllByRole('button', { name: `More actions for ${doc.name}` }))[0] as HTMLElement);
+        await user.click(screen.getByRole('menuitem', { name: 'Open in editor' }));
         expect(await screen.findByTestId('designed-editor')).toBeInTheDocument();
 
         await user.click(within(await screen.findByTestId('designed-editor')).getByRole('button', { name: 'Library' }));

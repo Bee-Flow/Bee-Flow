@@ -8,7 +8,7 @@ import { rowTarget, useRowKeys } from '@/components/files/rowKeys';
 import { fileWhen } from '@/components/chat/sources/fileRowParts';
 import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { Menu, type MenuItem } from '@/ui/Menu';
-import { MessageCircle, SquareArrowOutUpRight } from 'lucide-react';
+import { Pencil, SquareArrowOutUpRight } from 'lucide-react';
 import DocThumbnail from '../library/DocThumbnail';
 import { kindOfFamily } from './families';
 import type { OverviewItem } from './overviewItems';
@@ -54,14 +54,14 @@ function kindOf(item: OverviewItem, kindLabel: ReturnType<typeof useKindLabel>, 
     return familyLabel(item.family, t);
 }
 
-/** A card's menu: a library row's own menu, or for a chat file Open and the one "Ask Bee". */
+/** A card's menu: a library row's own menu, or for a chat file Open and the one "Edit" (in its chat). */
 function cardMenu(item: OverviewItem, ctx: RowContext, menus: { menu: ReturnType<typeof useRowMenu>; fileMenu: ReturnType<typeof useFileMenu> }, open: () => void, t: ReturnType<typeof useTranslation>['t']): MenuItem[] {
-    if (item.source === 'library') return menuItemsOf(item, ctx, { ...menus, open: () => ctx.onOpen(item), edit: t('documents_overview.open_in_editor', 'Open in editor') });
+    if (item.source === 'library') return menuItemsOf(item, ctx, { ...menus, open: () => ctx.onOpen(item), edit: t('documents_overview.open_in_editor', 'Open in editor'), editInChat: t('documents_overview.edit', 'Edit') });
     if (item.source === 'text' || !ctx.chat) return [];
     const ask = ctx.chat.onAskBee;
     return [
         { id: 'open', label: t('project_frame.row.open', 'Open'), icon: SquareArrowOutUpRight, onSelect: open },
-        { id: 'ask', label: t('documents_overview.ask_bee', 'Ask Bee'), icon: MessageCircle, onSelect: () => ask(item, null) },
+        { id: 'edit', label: t('documents_overview.edit', 'Edit'), icon: Pencil, onSelect: () => ask(item, null) },
     ];
 }
 

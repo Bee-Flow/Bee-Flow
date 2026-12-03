@@ -1,6 +1,6 @@
 // A file or a picture from one of the person's chats as a row of the overview: the shared file row with the chat's
 // own versions (fileTimeline), where it came from as plain text ("From chat ‘…’"; the way into that chat is the one
-// "Ask Bee"), the columns, Download of the newest and a menu (Open, Ask Bee, Download). A library copy the chat
+// "Edit"), the columns, Download of the newest and a menu (Open, Edit, Download). A library copy the chat
 // made of the file sits inside its row ("Also as a Bee Flow text") instead of being a row of its own.
 import { useMemo } from 'react';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
@@ -9,7 +9,7 @@ import { fileWhen, newestVersion, rowDownloadUrl } from '@/components/chat/sourc
 import { LineLinks, timelineOf } from '@/components/chat/sources/fileTimeline';
 import { cx, FOCUS_RING, TEXT_XS } from '@/ui/cx';
 import { Menu, type MenuItem } from '@/ui/Menu';
-import { Download, FolderInput, MessageCircle, SquareArrowOutUpRight } from 'lucide-react';
+import { Download, FolderInput, Pencil, SquareArrowOutUpRight } from 'lucide-react';
 import type { ChatFileToSave } from '@/components/files/useSaveChatFile';
 import type { LibraryRow } from '../documentQueries';
 import type { ChatItem, PictureItem } from './chatItems';
@@ -18,7 +18,7 @@ import type { OverviewItem } from './overviewItems';
 import { BOX_SLOT, CELL, COLUMNS, UnderName } from './rowParts';
 import { alsoAsLabel, fileKindLabel } from './overviewWords';
 
-/** What a chat row can do, besides opening: Ask Bee, open another file of its chat, open its library copy. */
+/** What a chat row can do, besides opening: Edit (in its chat), open another file of its chat, open its library copy. */
 export interface ChatRowActs {
     onOpenFile: (item: ChatItem | PictureItem, version: number | null) => void;
     onAskBee: (item: ChatItem | PictureItem, version: number | null) => void;
@@ -83,12 +83,12 @@ function saveItem(item: ChatItem, acts: ChatRowActs, t: ReturnType<typeof useTra
     };
 }
 
-/** A chat file's or picture's menu: Open, Ask Bee, and for a file Save to Documents and Download of the newest. */
+/** A chat file's or picture's menu: Open, Edit (in its chat), and for a file Save to Documents and Download of the newest. */
 export function useChatRowMenu(item: ChatItem | PictureItem, acts: ChatRowActs): MenuItem[] {
     const { t } = useTranslation();
     const common: MenuItem[] = [
         { id: 'open', label: t('project_frame.row.open', 'Open'), icon: SquareArrowOutUpRight, onSelect: () => acts.onOpenFile(item, null) },
-        { id: 'ask', label: t('documents_overview.ask_bee', 'Ask Bee'), icon: MessageCircle, onSelect: () => acts.onAskBee(item, null) },
+        { id: 'edit', label: t('documents_overview.edit', 'Edit'), icon: Pencil, onSelect: () => acts.onAskBee(item, null) },
     ];
     if (item.source === 'picture') return common;
     const newest = newestVersion(item.file);

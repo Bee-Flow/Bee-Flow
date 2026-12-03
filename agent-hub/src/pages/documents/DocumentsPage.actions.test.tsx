@@ -7,13 +7,14 @@ import DocumentsPage from './DocumentsPage';
 import { rowAction, rowActions, showArchive } from './library/libraryTestKit';
 import { takeFileOpen } from '@/components/chat/sideFile/fileOpenHandoff';
 import { takeComposerHandoff } from '@/components/chat/composerHandoff';
+import { takeDocumentHandoff } from '@/components/chat/documentHandoff';
 
 /**
  * What a document's menu does in the library: renaming, deleting for good from
  * the archive, archiving several with one Undo; the folders as a tree that is
  * kept over a reload; and the library's real files: added (picked or dropped)
  * as the files they are, their versions, opened on the right, restored,
- * "Ask Bee" in a regular chat, made a text to type in.
+ * "Edit" in a regular chat, made a text to type in.
  */
 
 const api = {
@@ -86,7 +87,7 @@ const placeOf = (name: string) => screen.getByTestId(`overview-place-${name}`);
 describe('a document\'s menu', () => {
     it('offers the owner sharing, renaming, a copy, a project, a folder, the template file and the archive', async () => {
         renderPage();
-        expect(await rowActions(userEvent.setup(), 'Doc a')).toEqual(['Open in editor', 'Share', 'Rename', 'Make a copy', 'Move to project…', 'Folder and categories…', 'Template file', 'Download as PDF', 'Archive']);
+        expect(await rowActions(userEvent.setup(), 'Doc a')).toEqual(['Edit', 'Open in editor', 'Share', 'Rename', 'Make a copy', 'Move to project…', 'Folder and categories…', 'Template file', 'Download as PDF', 'Archive']);
     });
 
     it('moves out instead of in when it is in a project', async () => {
@@ -350,12 +351,12 @@ describe('real files in Documents', () => {
         await u.click(await within(fileRowEl).findByRole('button', { name: /^Open version 2 of Jaarrekening.docx/ }));
         const panel = await screen.findByTestId('side-file-panel');
         expect(within(panel).getByTestId('file-viewer-toolbar')).toHaveTextContent('Added by you · Private');
-        expect(within(panel).getAllByRole('button', { name: /Ask Bee/ })).toHaveLength(1);
+        expect(within(panel).getAllByRole('button', { name: /^Edit / })).toHaveLength(1);
         await u.click(await within(panel).findByRole('button', { name: 'Restore this version' }));
         await waitFor(() => expect(api.fileAct).toHaveBeenCalledWith('restore', 'f1', { version: 2 }));
     });
 
-    it('"Ask Bee" puts the file in a regular chat and opens it there, a picture too; "Make it a text" opens the text made from it', async () => {
+    it('"Edit" puts the file in a regular chat and opens it there, a picture too; "Make it a text" opens the text made from it', async () => {
         api.list.mockReturnValue({ documents: [fileRow('f1', 'Jaarrekening.docx'), fileRow('p1', 'Logo.png', { file: { format: 'png', family: 'picture', version: 1, size: 3 } })], total: 2, people: {} });
         api.fileAct.mockImplementation((act: string, id: string) => {
             if (act !== 'chat') return json({ document: { id: 'text-1' }, picturesLeftOut: false }, 201);
@@ -366,12 +367,12 @@ describe('real files in Documents', () => {
         const u = userEvent.setup();
         await screen.findByTestId('library-row-f1');
         expect(await rowActions(u, 'Logo.png')).not.toContain('Make it a text to type in');
-        await rowAction(u, 'Logo.png', 'Ask Bee');
+        await rowAction(u, 'Logo.png', 'Edit');
         await waitFor(() => expect(window.location.pathname).toBe('/app/d/c8'));
         expect(api.fileAct).toHaveBeenCalledWith('chat', 'p1', expect.anything());
         expect(takeFileOpen('c8')).toEqual({ conversationId: 'c8', name: 'Logo.png', version: null });
         expect(takeComposerHandoff()).toBeNull();
-        await rowAction(u, 'Jaarrekening.docx', 'Ask Bee');
+        await rowAction(u, 'Jaarrekening.docx', 'Edit');
         await waitFor(() => expect(window.location.pathname).toBe('/app/d/c9'));
         expect(takeFileOpen('c9')).toEqual({ conversationId: 'c9', name: 'Jaarrekening.docx', version: null });
         await rowAction(u, 'Jaarrekening.docx', 'Make it a text to type in');
@@ -384,11 +385,11 @@ describe('real files in Documents', () => {
         const fileRowEl = await screen.findByTestId('library-row-f1');
         expect(screen.queryByTestId('library-row-t1')).not.toBeInTheDocument();
         await userEvent.click(within(fileRowEl).getByRole('button', { name: 'Also as a Bee Flow text' }));
-        await userEvent.click(await screen.findByTestId('document-edit'));
-        await waitFor(() => expect(opened).toHaveBeenLastCalledWith('t1'));
+        await userEvent.click(await screen.findByTestId('file-edit'));
+        expect(takeDocumentHandoff()).toBe('t1');
     });
 
-    it('a Bee Flow document opens on the right too, read-only, with Edit for its editor; a notebook opens as before', async () => {
+    it('a Bee Flow document opens on the right too, read-only; Edit opens a new chat with it beside it, its own editor is in its menu', async () => {
         api.list.mockReturnValue({ documents: [row('t1', { name: 'Notulen', docType: 'page' }), row('n1', { name: 'Onderzoek', docType: 'notebook' })], total: 2, people: {} });
         renderPage();
         const u = userEvent.setup();
@@ -396,14 +397,17 @@ describe('real files in Documents', () => {
         const panel = await screen.findByTestId('side-file-panel');
         expect(within(panel).getByRole('heading', { name: 'Notulen' })).toBeInTheDocument();
         expect(await within(panel).findByTestId('document-preview-frame')).toHaveAttribute('srcdoc', expect.stringContaining('Hello'));
-        expect(within(panel).getByRole('button', { name: /Ask Bee/ })).toBeInTheDocument();
         expect(within(panel).getByRole('button', { name: 'Download' })).toBeInTheDocument();
         expect(opened).not.toHaveBeenCalled();
-        await u.click(within(panel).getByRole('button', { name: 'Edit' }));
+        await u.click(within(panel).getByRole('button', { name: 'Edit Notulen' }));
+        await waitFor(() => expect(window.location.pathname).toBe('/app'));
+        expect(takeDocumentHandoff()).toBe('t1');
+        expect(opened).not.toHaveBeenCalled();
+        await rowAction(u, 'Notulen', 'Open in editor');
         expect(opened).toHaveBeenLastCalledWith('t1');
     });
 
-    it('a picture opens on the right like any file: its name, download, close and Ask Bee, the picture fitted with zoom', async () => {
+    it('a picture opens on the right like any file: its name, download, close and Edit, the picture fitted with zoom', async () => {
         const pic = fileRow('p1', 'Logo.png', { file: { format: 'png', family: 'picture', version: 2, size: 3 } });
         api.list.mockReturnValue({ documents: [pic], total: 1, people: {} });
         api.file.mockReturnValue({ document: { id: 'p1', name: 'Logo.png' }, canEdit: true, versions: [version(1, 'upload', { format: 'png' }), version(2, 'edit', { format: 'png' })] });
@@ -414,11 +418,11 @@ describe('real files in Documents', () => {
         expect(within(panel).getByRole('heading', { name: 'Logo.png' })).toBeInTheDocument();
         expect(within(panel).getByRole('img', { name: 'Logo.png' })).toHaveAttribute('src', expect.stringContaining('/api/studio-documents/p1/file/download'));
         expect(within(panel).getByRole('button', { name: 'Zoom in' })).toBeInTheDocument();
-        expect(within(panel).getByRole('button', { name: /Ask Bee/ })).toBeInTheDocument();
+        expect(within(panel).getByRole('button', { name: 'Edit Logo.png' })).toBeInTheDocument();
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         api.addFile.mockClear();
         api.fileAct.mockImplementation(() => json({ conversationId: 'c8', card: { name: 'Logo.png', officeOf: { name: 'Logo.png' } } }));
-        await u.click(within(panel).getByRole('button', { name: /Ask Bee/ }));
+        await u.click(within(panel).getByRole('button', { name: 'Edit Logo.png' }));
         await waitFor(() => expect(window.location.pathname).toBe('/app/d/c8'));
         expect(api.fileAct).toHaveBeenCalledWith('chat', 'p1', expect.anything());
     });
@@ -478,7 +482,7 @@ describe('real files in Documents', () => {
         const card = await screen.findByTestId('overview-card');
         expect(card).toHaveTextContent('Word');
         expect(card).not.toHaveTextContent('Designed document');
-        expect(await rowActions(u, 'Jaarrekening.docx')).toContain('Ask Bee');
+        expect(await rowActions(u, 'Jaarrekening.docx')).toContain('Edit');
         await u.click(within(card).getByRole('button', { name: 'Jaarrekening.docx' }));
         expect(await screen.findByTestId('side-file-panel')).toBeInTheDocument();
         expect(opened).not.toHaveBeenCalled();

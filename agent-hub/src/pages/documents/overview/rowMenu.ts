@@ -1,7 +1,7 @@
 // A library row's menu in the overview: the one document menu (documentMenu.ts) as it is everywhere, with Download
 // in the format the row exports to (a text as Word, a sheet as Excel, a presentation as PowerPoint, a designed
 // document as PDF) before Archive. A notebook and anything in the archive have no download here.
-import { Download, FileText, MessageCircle } from 'lucide-react';
+import { Download, FileText, Pencil } from 'lucide-react';
 import { downloadSheetXlsx } from '@/api/sheetApi';
 import toast from '@/components/shared/Toast';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
@@ -40,7 +40,7 @@ export function useRowMenu() {
     };
 }
 
-/** What a file row can do besides the document menu: Ask Bee, its newest version's download, a text made from it. */
+/** What a file row can do besides the document menu: Edit (in a chat with it beside it), its newest version's download, a text made from it. */
 export interface FileActs {
     askBee: (row: LibraryRow) => void;
     download: (row: LibraryRow) => void;
@@ -51,12 +51,12 @@ export interface FileActs {
 const NOT_FOR_FILES = new Set(['copy', 'exportFile']);
 const CONVERTIBLE = new Set(['docx', 'docm', 'pdf']);
 
-/** A file's own items (Ask Bee, Download, a text of a Word or PDF file) after Open in a menu. */
+/** A file's own items (Edit, Download, a text of a Word or PDF file) after Open in a menu. */
 export function withFileItems(items: MenuItem[], row: LibraryRow, files: FileActs, t: TranslateFn): MenuItem[] {
     const kept = items.filter((i) => !NOT_FOR_FILES.has(i.id));
     const format = row.file?.format ?? '';
     const own: MenuItem[] = [
-        { id: 'ask', label: t('documents_overview.ask_bee', 'Ask Bee'), icon: MessageCircle, onSelect: () => files.askBee(row) },
+        { id: 'edit', label: t('documents_overview.edit', 'Edit'), icon: Pencil, onSelect: () => files.askBee(row) },
         { id: 'download', label: t('chat_file_viewer.download', 'Download'), icon: Download, onSelect: () => files.download(row) },
         ...(CONVERTIBLE.has(format) ? [{ id: 'convert', label: t('documents_overview.menu.convert_file', 'Make it a text to type in'), icon: FileText, onSelect: () => files.convert(row) }] : []),
     ];

@@ -9,6 +9,8 @@ import { NameMatch } from '@/components/files/fileParts';
 import { fileWhen } from '@/components/chat/sources/fileRowParts';
 import { cx, FOCUS_RING, TEXT_XS } from '@/ui/cx';
 import { Menu, type MenuItem } from '@/ui/Menu';
+import { Pencil } from 'lucide-react';
+import { editBeeFlowDocument } from './editDocument';
 import type { LibraryRow, People } from '../documentQueries';
 import type { DocumentActs, DocumentRights } from '../library/documentMenu';
 import { kindOfFamily } from './families';
@@ -31,7 +33,7 @@ export interface RowContext {
     selection?: { ids: readonly string[]; set: (ids: string[]) => void };
     /** What the rows of chat files can do. */
     chat?: ChatRowActs;
-    /** What a library file's row can do: open it (at a version) on the right, Ask Bee, download, make a text of it. */
+    /** What a library file's row can do: open it (at a version) on the right, Edit, download, make a text of it. */
     files?: FileActs & { open: (item: LibraryItem, version: number | null) => void };
     /** The text made from a library file, by the file's id: it sits inside the file's row. */
     textCopies?: ReadonlyMap<string, LibraryRow>;
@@ -83,11 +85,14 @@ export function SameNameList({ items, ctx }: { items: OverviewItem[]; ctx: RowCo
     );
 }
 
-/** A row's menu: the place's own, a file's (with Ask Bee, Download, a text of it), or the document menu. */
-export function menuItemsOf(item: LibraryItem, ctx: RowContext, use: { open: () => void; menu: ReturnType<typeof useRowMenu>; fileMenu: ReturnType<typeof useFileMenu>; edit: string }): MenuItem[] {
+/** A row's menu: the place's own, a file's (with Edit, Download, a text of it), or the document menu. */
+export function menuItemsOf(item: LibraryItem, ctx: RowContext, use: { open: () => void; menu: ReturnType<typeof useRowMenu>; fileMenu: ReturnType<typeof useFileMenu>; edit: string; editInChat: string }): MenuItem[] {
     const items = ownMenuOf(item, ctx, use);
-    // Where a click shows a document on the right, the menu's first item is the way into its editor, and says so.
-    return ctx.preview && isBeeFlowKind(item) ? items.map((i) => (i.id === 'open' ? { ...i, label: use.edit } : i)) : items;
+    if (!ctx.preview || !isBeeFlowKind(item) || item.row.archived || ctx.rights.archived) return items;
+    // Where a click shows a document on the right: Edit first (a chat with it beside it, as for a file), then the way
+    // into its own editor, which says so.
+    const edit: MenuItem = { id: 'edit', label: use.editInChat, icon: Pencil, onSelect: () => editBeeFlowDocument(item.row.id, use.open) };
+    return [edit, ...items.map((i) => (i.id === 'open' ? { ...i, label: use.edit } : i))];
 }
 
 function ownMenuOf(item: LibraryItem, ctx: RowContext, use: { open: () => void; menu: ReturnType<typeof useRowMenu>; fileMenu: ReturnType<typeof useFileMenu> }): MenuItem[] {
@@ -111,7 +116,7 @@ function RowMenu({ item, ctx }: { item: LibraryItem; ctx: RowContext }) {
     const menu = useRowMenu();
     const fileMenu = useFileMenu();
     const open = () => ctx.onOpen(item);
-    const items = menuItemsOf(item, ctx, { open, menu, fileMenu, edit: t('documents_overview.open_in_editor', 'Open in editor') });
+    const items = menuItemsOf(item, ctx, { open, menu, fileMenu, edit: t('documents_overview.open_in_editor', 'Open in editor'), editInChat: t('documents_overview.edit', 'Edit') });
     if (!items.length) return <span className={MENU_SLOT} aria-hidden="true" />;
     return (
         <span data-row-menu className="relative z-10 shrink-0">
