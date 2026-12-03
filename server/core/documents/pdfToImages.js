@@ -44,15 +44,39 @@ function loadCanvas() {
 
 /** @type {typeof import('pdfjs-dist/legacy/build/pdf.mjs') | null} */
 let _pdfjs = null;
-/** The pdf.js module (getDocument, OPS), imported once. */
+/** The pdf.js module (getDocument, OPS), imported once, bound to its own worker code. */
 async function loadPdfjs() {
     if (_pdfjs) return _pdfjs;
-    const mod = await Promise.race([
+    const mod = /** @type {typeof import('pdfjs-dist/legacy/build/pdf.mjs')} */ (await Promise.race([
         import('pdfjs-dist/legacy/build/pdf.mjs'),
         new Promise((_, reject) => setTimeout(() => reject(new Error('pdfjs-dist import timed out after 10s')), 10000)),
-    ]);
-    _pdfjs = /** @type {typeof import('pdfjs-dist/legacy/build/pdf.mjs')} */ (mod);
+    ]));
+    await bindOwnWorker(mod);
+    _pdfjs = mod;
     return _pdfjs;
+}
+
+/**
+ * On a server pdf.js runs its "worker" on the calling thread, and takes the worker code it finds on
+ * `globalThis.pdfjsWorker` first. The text reader (pdf-parse) brings a pdf.js of another version that puts its own
+ * there, so in a document parse worker that had read a PDF's text every page picture failed ("The API version …
+ * does not match the Worker version …"). pdf.js settles which worker code it uses once, on first use: settle it here
+ * on our own version, then put back what was there, so the text reader keeps its own.
+ * @param {typeof import('pdfjs-dist/legacy/build/pdf.mjs')} mod
+ */
+async function bindOwnWorker(mod) {
+    const holder = /** @type {{ pdfjsWorker?: unknown }} */ (globalThis);
+    const had = Object.hasOwn(holder, 'pdfjsWorker');
+    const before = holder.pdfjsWorker;
+    const own = /** @type {{ WorkerMessageHandler: unknown }} */ (await import('pdfjs-dist/legacy/build/pdf.worker.mjs'));
+    holder.pdfjsWorker = { WorkerMessageHandler: own.WorkerMessageHandler };
+    try {
+        // Reading it settles (and keeps) the worker code pdf.js will use from now on.
+        void (/** @type {{ _setupFakeWorkerGlobal?: unknown }} */ (/** @type {unknown} */ (mod.PDFWorker)))._setupFakeWorkerGlobal;
+    } finally {
+        if (had) holder.pdfjsWorker = before;
+        else delete holder.pdfjsWorker;
+    }
 }
 
 /** The folder pdfjs-dist is installed in (its build files sit two levels down). */
