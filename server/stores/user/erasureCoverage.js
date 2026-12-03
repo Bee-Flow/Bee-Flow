@@ -135,6 +135,8 @@ const ERASURE_COVERAGE = Object.freeze({
     project_item_reads: { mode: 'deleted', column: 'user_id' },
     project_member_colors: { mode: 'deleted', column: 'user_id' },
     project_sidebar_pins: { mode: 'deleted', column: 'user_id' },
+    // The folders the person connected from their own drive: references only, no file content.
+    drive_connections: { mode: 'deleted', column: 'user_id' },
     project_member_state: { mode: 'deleted', column: 'user_id' },
     project_notification_mutes: { mode: 'deleted', column: 'user_id' },
     project_ai_feedback: { mode: 'deleted', column: 'user_id' },

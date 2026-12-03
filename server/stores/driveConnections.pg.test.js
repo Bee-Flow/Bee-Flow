@@ -1,0 +1,89 @@
+// @typecheck
+/**
+ * drive_connections on a real Postgres (PGlite): a row is found only for its owner in its organisation, one row per
+ * folder, both caps hold inside the INSERT, and the organisation-wide removals (kill switch, removed location) touch
+ * only that organisation and provider.
+ *
+ * Run: cd server && node --test stores/driveConnections.pg.test.js
+ */
+
+'use strict';
+
+const { test, before, after } = require('node:test');
+const assert = require('node:assert');
+const { pgliteDb } = require('../testUtils/pgliteDb');
+const { makeDriveConnectionStore } = require('./driveConnections.mts');
+const { DRIVE_CONNECTIONS_DDL } = require('./ddl/drive-connections-2026-12.js');
+
+const { pg, db } = pgliteDb();
+const store = makeDriveConnectionStore(db);
+const NO_CAPS = { maxPerUser: 0, maxPerOrg: 0 };
+
+let n = 0;
+function row(over = {}) {
+    n += 1;
+    return {
+        id: `dc_${n}`, organizationId: 'org_a', userId: 'ann', provider: 'nextcloud', kind: 'own', locationId: null,
+        target: { path: `/Folder ${n}`, fileId: String(n) }, targetKey: `/Folder ${n}`, label: `Folder ${n}`, access: 'read', ncInstanceId: 'nc1',
+        ...over,
+    };
+}
+
+before(async () => { for (const sql of DRIVE_CONNECTIONS_DDL) await pg.exec(sql); });
+after(async () => { await pg.close(); });
+
+test('the schema can be created again without changes', async () => {
+    for (const sql of DRIVE_CONNECTIONS_DDL) await pg.exec(sql);
+});
+
+test('a connection is found, listed, changed and removed only by its owner in its organisation', async () => {
+    const r = row();
+    const { created } = await store.create(r, NO_CAPS);
+    assert.equal(created.id, r.id);
+    assert.deepEqual(created.target, { path: r.target.path, fileId: r.target.fileId });
+    assert.equal(await store.getForUser(r.id, 'ben', 'org_a'), null, 'another person');
+    assert.equal(await store.getForUser(r.id, 'ann', 'org_b'), null, 'another organisation');
+    assert.deepEqual((await store.listForUser('ann', 'org_a')).map((c) => c.id), [r.id]);
+    assert.deepEqual(await store.listForUser('ann', 'org_b'), []);
+    assert.equal(await store.update(r.id, 'ben', 'org_a', { label: 'x' }), null);
+    const renamed = await store.update(r.id, 'ann', 'org_a', { label: 'Clients', access: 'read_write' });
+    assert.equal(renamed.label, 'Clients');
+    assert.equal(renamed.access, 'read_write');
+    assert.equal(await store.remove(r.id, 'ben', 'org_a'), null);
+    assert.equal((await store.remove(r.id, 'ann', 'org_a')).id, r.id);
+    assert.equal(await store.getForUser(r.id, 'ann', 'org_a'), null);
+});
+
+test('one row per folder: connecting the same folder again answers the existing row', async () => {
+    const r = row({ targetKey: '/Same', target: { path: '/Same' } });
+    await store.create(r, NO_CAPS);
+    const again = await store.create({ ...row(), targetKey: '/Same', target: { path: '/Same' } }, NO_CAPS);
+    assert.equal(again.duplicate.id, r.id);
+    await store.remove(r.id, 'ann', 'org_a');
+});
+
+test('the per-person and per-organisation caps hold; 0 means no cap', async () => {
+    const caps = { maxPerUser: 2, maxPerOrg: 3 };
+    assert.ok((await store.create(row({ userId: 'cas' }), caps)).created);
+    assert.ok((await store.create(row({ userId: 'cas' }), caps)).created);
+    assert.deepEqual(await store.create(row({ userId: 'cas' }), caps), { refused: 'user_cap' });
+    assert.ok((await store.create(row({ userId: 'dan' }), caps)).created);
+    assert.deepEqual(await store.create(row({ userId: 'eve' }), caps), { refused: 'org_cap' });
+    assert.ok((await store.create(row({ userId: 'eve' }), NO_CAPS)).created);
+    await pg.query('DELETE FROM drive_connections');
+});
+
+test('kill switch and removed locations touch only that organisation and provider; counts are per location, per person', async () => {
+    await store.create(row({ provider: 'onedrive', target: { driveId: 'd', itemId: 'i1' }, targetKey: 'd|i1' }), NO_CAPS);
+    await store.create(row({ kind: 'location', locationId: 'loc1' }), NO_CAPS);
+    await store.create(row({ kind: 'location', locationId: 'loc1', userId: 'ben' }), NO_CAPS);
+    await store.create(row({ kind: 'location', locationId: 'loc2' }), NO_CAPS);
+    await store.create(row({ organizationId: 'org_b', kind: 'location', locationId: 'loc1' }), NO_CAPS);
+    assert.deepEqual(await store.countByLocation('org_a', 'nextcloud'), { loc1: 2, loc2: 1 });
+    assert.equal(await store.countForUser('org_a', 'ann'), 3);
+    assert.equal(await store.removeForLocations('org_a', 'nextcloud', ['loc1']), 2);
+    assert.deepEqual(await store.countByLocation('org_b', 'nextcloud'), { loc1: 1 }, 'the other organisation keeps its row');
+    assert.equal(await store.removeForOrgProvider('org_a', 'nextcloud'), 1);
+    assert.equal((await store.listForUser('ann', 'org_a')).length, 1, 'the OneDrive row stays');
+    assert.equal(await store.removeForLocations('org_a', 'nextcloud', []), 0);
+});

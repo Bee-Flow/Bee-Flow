@@ -1,0 +1,232 @@
+/**
+ * The folders people connected to the live folder view of Documents, on `drive_connections`
+ * (stores/ddl/drive-connections-2026-12.js).
+ *
+ * Every read and write of one row names its owner and organisation in the WHERE: a row is only ever found for the
+ * person who connected it, in the organisation it was connected in. The organisation-wide operations (the kill switch,
+ * a removed shared location, the counts an administrator sees) take the organisation as their first argument and
+ * nothing else can widen them.
+ *
+ * Caps (core/documents/drives/driveLimits.mts) are checked in the INSERT itself, so two connects at once cannot pass
+ * them; 0 means no cap.
+ */
+
+import { createRequire } from 'node:module';
+
+const nodeRequire = createRequire(import.meta.url);
+
+export interface Queryable {
+    query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount?: number | null }>;
+}
+
+export type DriveProvider = 'nextcloud' | 'onedrive';
+export type DriveAccess = 'read' | 'read_write';
+export type ConnectionKind = 'own' | 'location';
+
+/** Where a connected folder is: a Nextcloud path in the person's own tree, or a OneDrive drive and item. */
+export interface DriveTarget {
+    path?: string;
+    fileId?: string | null;
+    driveId?: string;
+    itemId?: string;
+}
+
+export interface DriveConnection {
+    id: string;
+    organizationId: string;
+    userId: string;
+    provider: DriveProvider;
+    kind: ConnectionKind;
+    locationId: string | null;
+    target: DriveTarget;
+    label: string;
+    access: DriveAccess;
+    ncInstanceId: string | null;
+    createdAt: string | null;
+    updatedAt: string | null;
+}
+
+export interface NewConnection {
+    id: string;
+    organizationId: string;
+    userId: string;
+    provider: DriveProvider;
+    kind: ConnectionKind;
+    locationId: string | null;
+    target: DriveTarget;
+    targetKey: string;
+    label: string;
+    access: DriveAccess;
+    ncInstanceId: string | null;
+}
+
+export type CreateResult =
+    | { created: DriveConnection }
+    | { duplicate: DriveConnection }
+    | { refused: 'user_cap' | 'org_cap' };
+
+export interface DriveConnectionStore {
+    create(row: NewConnection, caps: { maxPerUser: number; maxPerOrg: number }): Promise<CreateResult>;
+    getForUser(id: string, userId: string, organizationId: string): Promise<DriveConnection | null>;
+    listForUser(userId: string, organizationId: string): Promise<DriveConnection[]>;
+    update(id: string, userId: string, organizationId: string, patch: { label?: string; access?: DriveAccess }): Promise<DriveConnection | null>;
+    remove(id: string, userId: string, organizationId: string): Promise<DriveConnection | null>;
+    removeForOrgProvider(organizationId: string, provider: DriveProvider): Promise<number>;
+    removeForLocations(organizationId: string, provider: DriveProvider, locationIds: string[]): Promise<number>;
+    countByLocation(organizationId: string, provider: DriveProvider): Promise<Record<string, number>>;
+    countForUser(organizationId: string, userId: string): Promise<number>;
+}
+
+const COLUMNS = 'id, organization_id, user_id, provider, kind, location_id, target, label, access, nc_instance_id, created_at, updated_at';
+
+function iso(v: unknown): string | null {
+    if (v instanceof Date) return v.toISOString();
+    return v == null ? null : String(v);
+}
+
+function targetOf(v: unknown): DriveTarget {
+    const raw = typeof v === 'string' ? JSON.parse(v) as unknown : v;
+    const t = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const out: DriveTarget = {};
+    if (typeof t.path === 'string') out.path = t.path;
+    if (typeof t.fileId === 'string') out.fileId = t.fileId;
+    if (typeof t.driveId === 'string') out.driveId = t.driveId;
+    if (typeof t.itemId === 'string') out.itemId = t.itemId;
+    return out;
+}
+
+function rowOf(r: Record<string, unknown>): DriveConnection {
+    return {
+        id: String(r.id),
+        organizationId: String(r.organization_id),
+        userId: String(r.user_id),
+        provider: String(r.provider) as DriveProvider,
+        kind: String(r.kind) as ConnectionKind,
+        locationId: r.location_id == null ? null : String(r.location_id),
+        target: targetOf(r.target),
+        label: String(r.label),
+        access: String(r.access) === 'read_write' ? 'read_write' : 'read',
+        ncInstanceId: r.nc_instance_id == null ? null : String(r.nc_instance_id),
+        createdAt: iso(r.created_at),
+        updatedAt: iso(r.updated_at),
+    };
+}
+
+export function makeDriveConnectionStore(db: Queryable, { ready = async () => {} }: { ready?: () => Promise<unknown> } = {}): DriveConnectionStore {
+    async function countWhere(sql: string, params: unknown[]): Promise<number> {
+        const { rows } = await db.query(sql, params);
+        return Number(rows[0]?.n) || 0;
+    }
+
+    return {
+        async create(row, { maxPerUser, maxPerOrg }) {
+            await ready();
+            // One statement: the row is written only while both caps still have room (0 = no cap), and a folder the
+            // person already connected is left as it is.
+            const { rows } = await db.query(
+                `INSERT INTO drive_connections (id, organization_id, user_id, provider, kind, location_id, target, target_key, label, access, nc_instance_id)
+                 SELECT $1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11
+                  WHERE ($12::int = 0 OR (SELECT COUNT(*) FROM drive_connections WHERE user_id = $3 AND organization_id = $2) < $12::int)
+                    AND ($13::int = 0 OR (SELECT COUNT(*) FROM drive_connections WHERE organization_id = $2) < $13::int)
+                 ON CONFLICT (user_id, provider, target_key) DO NOTHING
+                 RETURNING ${COLUMNS}`,
+                [row.id, row.organizationId, row.userId, row.provider, row.kind, row.locationId, JSON.stringify(row.target),
+                    row.targetKey, row.label, row.access, row.ncInstanceId, maxPerUser, maxPerOrg],
+            );
+            if (rows[0]) return { created: rowOf(rows[0]) };
+            const existing = await db.query(
+                `SELECT ${COLUMNS} FROM drive_connections WHERE user_id = $1 AND provider = $2 AND target_key = $3 AND organization_id = $4`,
+                [row.userId, row.provider, row.targetKey, row.organizationId],
+            );
+            if (existing.rows[0]) return { duplicate: rowOf(existing.rows[0]) };
+            if (maxPerUser > 0) {
+                const mine = await countWhere('SELECT COUNT(*)::int AS n FROM drive_connections WHERE user_id = $1 AND organization_id = $2', [row.userId, row.organizationId]);
+                if (mine >= maxPerUser) return { refused: 'user_cap' };
+            }
+            return { refused: 'org_cap' };
+        },
+        async getForUser(id, userId, organizationId) {
+            await ready();
+            const { rows } = await db.query(
+                `SELECT ${COLUMNS} FROM drive_connections WHERE id = $1 AND user_id = $2 AND organization_id = $3`,
+                [id, userId, organizationId],
+            );
+            return rows[0] ? rowOf(rows[0]) : null;
+        },
+        async listForUser(userId, organizationId) {
+            await ready();
+            const { rows } = await db.query(
+                `SELECT ${COLUMNS} FROM drive_connections WHERE user_id = $1 AND organization_id = $2 ORDER BY created_at, id`,
+                [userId, organizationId],
+            );
+            return rows.map(rowOf);
+        },
+        async update(id, userId, organizationId, patch) {
+            await ready();
+            const { rows } = await db.query(
+                `UPDATE drive_connections
+                    SET label = COALESCE($4, label), access = COALESCE($5, access), updated_at = NOW()
+                  WHERE id = $1 AND user_id = $2 AND organization_id = $3
+                  RETURNING ${COLUMNS}`,
+                [id, userId, organizationId, patch.label ?? null, patch.access ?? null],
+            );
+            return rows[0] ? rowOf(rows[0]) : null;
+        },
+        async remove(id, userId, organizationId) {
+            await ready();
+            const { rows } = await db.query(
+                `DELETE FROM drive_connections WHERE id = $1 AND user_id = $2 AND organization_id = $3 RETURNING ${COLUMNS}`,
+                [id, userId, organizationId],
+            );
+            return rows[0] ? rowOf(rows[0]) : null;
+        },
+        async removeForOrgProvider(organizationId, provider) {
+            await ready();
+            const { rowCount } = await db.query('DELETE FROM drive_connections WHERE organization_id = $1 AND provider = $2', [organizationId, provider]);
+            return rowCount ?? 0;
+        },
+        async removeForLocations(organizationId, provider, locationIds) {
+            await ready();
+            if (locationIds.length === 0) return 0;
+            const { rowCount } = await db.query(
+                `DELETE FROM drive_connections WHERE organization_id = $1 AND provider = $2 AND kind = 'location' AND location_id = ANY($3::text[])`,
+                [organizationId, provider, locationIds],
+            );
+            return rowCount ?? 0;
+        },
+        async countByLocation(organizationId, provider) {
+            await ready();
+            const { rows } = await db.query(
+                `SELECT location_id, COUNT(DISTINCT user_id)::int AS n FROM drive_connections
+                  WHERE organization_id = $1 AND provider = $2 AND kind = 'location' GROUP BY location_id`,
+                [organizationId, provider],
+            );
+            const out: Record<string, number> = {};
+            for (const r of rows) if (r.location_id != null) out[String(r.location_id)] = Number(r.n) || 0;
+            return out;
+        },
+        async countForUser(organizationId, userId) {
+            await ready();
+            return countWhere('SELECT COUNT(*)::int AS n FROM drive_connections WHERE organization_id = $1 AND user_id = $2', [organizationId, userId]);
+        },
+    };
+}
+
+type RealDb = { pool: Queryable; exec: (sql: string) => Promise<unknown> };
+type StoreInit = { makeStoreInit: (tag: string, fn: () => Promise<void>) => () => Promise<void> };
+const realDb = (): RealDb => nodeRequire('../db.js') as RealDb;
+
+/** The schema init (ledgered, memoised); storeModules.js starts it at boot. */
+export const initDB: () => Promise<void> = (nodeRequire('./lib/storeInit.js') as StoreInit).makeStoreInit('DriveConnectionStore', async () => {
+    const { DRIVE_CONNECTIONS_DDL } = nodeRequire('./ddl/drive-connections-2026-12.js') as { DRIVE_CONNECTIONS_DDL: readonly string[] };
+    const db = realDb();
+    for (const sql of DRIVE_CONNECTIONS_DDL) await db.exec(sql);
+});
+
+let defaultStore: DriveConnectionStore | null = null;
+
+/** The store on the server's pool. */
+export function driveConnectionStore(): DriveConnectionStore {
+    if (!defaultStore) defaultStore = makeDriveConnectionStore({ query: (sql, params) => realDb().pool.query(sql, params) }, { ready: initDB });
+    return defaultStore;
+}
