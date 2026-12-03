@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { fileSelectionExtras, fileSelectionPayload, useFollowFileVersions } from './sideFileTurn';
+import { fileSelectionExtras, fileSelectionPayload, useFollowFileVersions, useSideFileInChat } from './sideFileTurn';
+import { parkFileOpen, takeFileOpen } from '../components/chat/composerHandoff';
 import useSideFileState, { type SideFileState } from './useSideFileState';
 import { openFileBeside } from '../components/chat/sideFile/sideFileEvents';
 
@@ -75,5 +76,20 @@ describe('file selection in a turn', () => {
         const third = renderHook(({ messages }) => useFollowFileVersions('c1', messages, busy, true), { initialProps: { messages: [] as unknown[] } });
         third.rerender({ messages: [card('Deck.pptx', 2)] });
         expect(busy.open).not.toHaveBeenCalled();
+    });
+});
+
+describe('a file another page asked to show beside its chat', () => {
+    it('opens once that chat is on screen, at the version asked for, and only for that chat', () => {
+        parkFileOpen({ conversationId: 'c1', name: 'Offerte.docx', version: 2 });
+        const { result, rerender } = renderHook(({ chatId }) => {
+            const sideFile = useSideFileState(() => undefined);
+            useSideFileInChat({ directChatMode: true, chat: chatId ? { id: chatId } : null, messages: [], sideFile, others: [] });
+            return sideFile;
+        }, { initialProps: { chatId: 'other' as string | null } });
+        expect(result.current.file).toBeNull();
+        rerender({ chatId: 'c1' });
+        expect(result.current.file).toMatchObject({ name: 'Offerte.docx', version: 2 });
+        expect(takeFileOpen('c1')).toBeNull();
     });
 });

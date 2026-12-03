@@ -4,8 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Toaster } from '@/components/shared/Toast';
 import { testQueryClient, withQueryClient } from '@/test/queryWrapper';
 import { setCurrentUser } from '@/utils/scopedStorage';
-import { takeComposerFiles } from '@/components/chat/composerHandoff';
-import { filterChoice, listMock, openFilter, rowAction, rowActions, showArchive } from './library/libraryTestKit';
+import type React from 'react';
+import { takeComposerFiles, takeFileOpen } from '@/components/chat/composerHandoff';
+import { filesChat, upload, user, versionCard, answer as answerMessage } from '@/components/chat/sources/chatFiles.fixture';
+import { fileVersionsOf } from '@/components/chat/sideFile/fileVersions';
+import { filterChoice, libraryServer, listMock, openFilter, rowAction, rowActions, showArchive } from './library/libraryTestKit';
 
 /**
  * The library page: the Documents tab is the overview (its own tests are in overview/DocumentsOverview.test.tsx);
@@ -15,7 +18,8 @@ import { filterChoice, listMock, openFilter, rowAction, rowActions, showArchive 
  * templates; several rows are filed at once; the Templates tab keeps its cards and filters.
  */
 
-const { api, client, search } = vi.hoisted(() => ({
+const { api, client, search, myFiles } = vi.hoisted(() => ({
+    myFiles: vi.fn(),
     api: {
         listDocumentsPage: vi.fn(), documentRequest: vi.fn(), createDocument: vi.fn(), deleteDocument: vi.fn(),
         unarchiveDocument: vi.fn(), updateDocument: vi.fn(), createSpreadsheet: vi.fn(),
@@ -29,6 +33,13 @@ vi.mock('./DocumentEditor', () => ({ default: ({ documentId, onBack }: { documen
 vi.mock('./HouseStylePanel', () => ({ default: () => <div data-testid="house-style-stub" /> }));
 vi.mock('@/api/queries/shellSearch', () => ({
     useSearchQuery: (term: string, enabled: boolean) => ({ data: enabled ? { results: { documents: search.hits.filter((h) => String(h.snippet).toLowerCase().includes(term.toLowerCase())) } } : undefined, isFetching: false }),
+}));
+vi.mock('@/api/myFilesApi', () => ({ fetchMyFiles: myFiles }));
+// The chat's file panel is tested with the chat; here it shows the file and version it was given.
+vi.mock('@/components/chat/sideFile/SideFilePanel', () => ({
+    default: ({ state, toolbar, readOnly }: { state: { file: { name: string; version: number | null } | null }; toolbar?: React.ReactNode; readOnly?: boolean }) => (
+        state.file ? <section data-testid="side-file-panel">{state.file.name} v{state.file.version ?? 'newest'} {readOnly ? 'read-only' : ''}{toolbar}</section> : null
+    ),
 }));
 vi.mock('./notebook/detail/NotebookDetail', () => ({ default: ({ notebookId }: { notebookId: string }) => <div data-testid="notebook-stub">notebook {notebookId}</div> }));
 
@@ -48,6 +59,7 @@ beforeEach(() => {
     sessionStorage.clear();
     window.history.replaceState(null, '', '/app/documents');
     search.hits = [];
+    myFiles.mockReset().mockResolvedValue({ conversations: [], window: 100, more: false, before: null });
     for (const fn of Object.values(api)) fn.mockReset();
     client.get.mockReset().mockImplementation(async (path: string) => (path === '/api/studio-documents'
         ? { documents: [TEMPLATE], spreadsheets: false }
@@ -553,19 +565,8 @@ const ROWS = [
     row('quote', { name: 'Offerte groenonderhoud', docType: 'quote', updatedAt: daysAgo(40) }),
     row('nb', { name: 'Onderzoek', docType: 'notebook', updatedAt: daysAgo(50) }),
 ];
-const FILTER_OF: Record<string, (r: { docType: string }) => boolean> = {
-    page: (r) => r.docType === 'page', spreadsheet: (r) => r.docType === 'spreadsheet', presentation: (r) => r.docType === 'presentation',
-    notebook: (r) => r.docType === 'notebook', designed: (r) => !['page', 'spreadsheet', 'presentation', 'notebook'].includes(r.docType),
-};
-/** The library as the server answers it: narrowed by type, name search and sort, the counts following from it. */
-function serve(rows: Array<ReturnType<typeof row>>, extra: Record<string, unknown> = {}) {
-    api.listDocumentsPage.mockImplementation(listMock((q) => {
-        let docs = rows.filter((r) => !q.docType || FILTER_OF[String(q.docType)]?.(r));
-        if (q.query) docs = docs.filter((r) => r.name.toLowerCase().includes(String(q.query).toLowerCase()));
-        if (q.sort === 'name') docs = [...docs].sort((a, b) => a.name.localeCompare(b.name));
-        return { documents: docs, total: docs.length, people: {}, notebooks: true, spreadsheets: true, ...extra };
-    }));
-}
+/** The library as the server answers it (libraryTestKit.libraryServer). */
+const serve = (rows: Array<ReturnType<typeof row>>, extra: Record<string, unknown> = {}) => api.listDocumentsPage.mockImplementation(libraryServer(rows, extra));
 
 const chips = () => screen.getByRole('radiogroup', { name: 'Type' });
 const rowNames = () => screen.getAllByTestId(/^library-row-/).map((r) => r.getAttribute('data-row-id'));
@@ -578,12 +579,8 @@ const rowNames = () => screen.getAllByTestId(/^library-row-/).map((r) => r.getAt
  */
 describe('the Documents overview', () => {
     beforeEach(() => {
-        sessionStorage.clear();
         localStorage.clear();
         setCurrentUser(null);
-        search.hits = [];
-        window.history.replaceState(null, '', '/app/documents');
-        for (const fn of Object.values(api)) fn.mockReset();
         client.get.mockReset().mockResolvedValue({ user: { id: 'me', displayName: 'Me' } });
         api.documentRequest.mockImplementation(async (path: string) => {
             if (path === '/folders') return { folders: [{ id: 'f1', name: 'Klanten', parentId: null }] };
@@ -806,5 +803,94 @@ describe('the Documents overview', () => {
             expect(takeComposerFiles()?.map((f) => f.name)).toEqual(['Jaarrekening.docx']);
             expect(api.createDocument).not.toHaveBeenCalled();
         });
+    });
+});
+
+/**
+ * The files of the person's chats in the overview: one row per file with its versions (the chat's own), opened in the
+ * chat's file panel read-only, with one "Ask Bee" that opens that chat at the version shown, or a new chat with the
+ * file for one without a chat; a library copy folded into its file's row; the failure banner and older chats.
+ */
+describe('files from chats', () => {
+    const conversation = (extra: Record<string, unknown> = {}) => ({ id: 'c1', kind: 'direct', title: 'Jaarrekening netjes maken', updatedAt: new Date().toISOString(), projectId: null, messages: filesChat(), ...extra });
+    beforeEach(() => {
+        client.get.mockReset().mockResolvedValue({ user: { id: 'me', displayName: 'Me' } });
+        api.documentRequest.mockImplementation(async (path: string) => (path === '/folders' ? { folders: [] } : {}));
+        lists({ documents: [row('lib', { name: 'Notulen', docType: 'page' })], total: 1, people: {} });
+        myFiles.mockResolvedValue({ conversations: [conversation()], window: 100, more: false, before: null });
+    });
+    const chatRow = (name: string) => screen.getAllByTestId(/^chat-row-/).find((r) => within(r).queryByRole('button', { name })) as HTMLElement;
+
+    it('lists each file once with the versions its chat has, and where it came from in plain text', async () => {
+        renderPage();
+        const offer = await waitFor(() => chatRow('Offerte.docx'));
+        const versions = fileVersionsOf(filesChat(), 'Offerte.docx').filter((v) => v.origin !== 'source');
+        expect(within(offer).getByTestId('file-row-expand')).toHaveTextContent(`${versions.length} versions`);
+        expect(offer).toHaveTextContent('From chat ‘Jaarrekening netjes maken’');
+        expect(within(offer).queryByRole('link', { name: /Jaarrekening/ })).not.toBeInTheDocument();
+        expect(chatRow('Offerte (nieuwe opmaak).pdf')).toHaveTextContent('Made from Offerte.docx');
+        expect(chatRow('Plan.pptx')).toBeInTheDocument();
+        expect(screen.getAllByTestId(/^picture-row-/)).toHaveLength(2);
+        await userEvent.setup().click(within(offer).getByTestId('file-row-expand'));
+        expect(within(offer).getAllByTestId('timeline-version')).toHaveLength(versions.length);
+    });
+
+    it('counts them under their type chips and leaves them out of Shared with me', async () => {
+        renderPage();
+        const u = userEvent.setup();
+        await waitFor(() => chatRow('Offerte.docx'));
+        await waitFor(() => expect(screen.getByTestId('overview-type-word')).toHaveTextContent('Word2'));
+        expect(screen.getByTestId('overview-type-image')).toHaveTextContent('Pictures2');
+        await u.click(within(screen.getByTestId('overview-places')).getByRole('radio', { name: 'Shared with me' }));
+        await waitFor(() => expect(screen.queryAllByTestId(/^chat-row-/)).toHaveLength(0));
+    });
+
+    it('opens a version in the chat\'s file panel, read-only, with one "Ask Bee" that opens that chat at that version', async () => {
+        renderPage();
+        const u = userEvent.setup();
+        const offer = await waitFor(() => chatRow('Offerte.docx'));
+        await u.click(within(offer).getByTestId('file-row-expand'));
+        await u.click(within(offer).getByRole('button', { name: /^Open version 2 of Offerte.docx/ }));
+        const panel = await screen.findByTestId('side-file-panel');
+        expect(panel).toHaveTextContent('Offerte.docx v2 read-only');
+        expect(panel).toHaveTextContent('From chat ‘Jaarrekening netjes maken’ · Private');
+        expect(within(panel).getAllByRole('button').filter((b) => /bee/i.test(b.textContent || ''))).toHaveLength(1);
+        await u.click(within(panel).getByRole('button', { name: 'Ask Bee' }));
+        expect(window.location.pathname).toBe('/app/d/c1');
+        expect(takeFileOpen('c1')).toEqual({ conversationId: 'c1', name: 'Offerte.docx', version: 2 });
+    });
+
+    it('folds the library copy a chat made of a file into that file\'s row', async () => {
+        lists({ documents: [row('copy1', { name: 'Begroting', docType: 'spreadsheet' }), row('lib', { name: 'Notulen', docType: 'page' })], total: 2, people: {} });
+        const built = [user('u1', [], '2026-12-03T09:00:00'), answerMessage('a1', { files: [versionCard('Begroting.xlsx', 1, { source: 'create_spreadsheet', documentId: 'copy1' })] }, '2026-12-03T09:01:00')];
+        myFiles.mockResolvedValue({ conversations: [conversation({ messages: built })], window: 100, more: false, before: null });
+        renderPage();
+        const u = userEvent.setup();
+        const book = await waitFor(() => chatRow('Begroting.xlsx'));
+        expect(screen.queryByTestId('library-row-copy1')).not.toBeInTheDocument();
+        await u.click(within(book).getByRole('button', { name: 'Also as a Bee Flow text' }));
+        expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor copy1');
+    });
+
+    it('says when they could not be loaded, keeps the library rows, and tries again', async () => {
+        myFiles.mockRejectedValueOnce(new Error('boom'));
+        renderPage();
+        const u = userEvent.setup();
+        expect(await screen.findByTestId('chat-files-failed')).toHaveTextContent('Your files from chats could not be loaded.');
+        expect(screen.getByTestId('library-row-lib')).toBeInTheDocument();
+        await u.click(within(screen.getByTestId('chat-files-failed')).getByRole('button', { name: 'Try again' }));
+        await waitFor(() => chatRow('Offerte.docx'));
+    });
+
+    it('reads the files of older chats on request', async () => {
+        myFiles.mockResolvedValueOnce({ conversations: [conversation({ messages: [user('u1', [upload('Nieuw.docx')])] })], window: 1, more: true, before: '2026-12-01T10:00:00.000000Z' });
+        myFiles.mockResolvedValueOnce({ conversations: [conversation({ id: 'c0', messages: [user('u0', [upload('Oud.pdf')])] })], window: 1, more: false, before: null });
+        renderPage();
+        const u = userEvent.setup();
+        await waitFor(() => chatRow('Nieuw.docx'));
+        await u.click(screen.getByTestId('chat-files-older'));
+        await waitFor(() => chatRow('Oud.pdf'));
+        expect(myFiles).toHaveBeenLastCalledWith('2026-12-01T10:00:00.000000Z');
+        expect(screen.queryByTestId('chat-files-older')).not.toBeInTheDocument();
     });
 });

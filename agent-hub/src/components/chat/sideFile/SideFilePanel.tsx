@@ -35,6 +35,9 @@ interface SideFilePanelProps {
     onRestored?: (message: Record<string, unknown>) => void;
     fullScreen?: boolean;
     openPdf?: OpenPdf;
+    /** Shown outside the chat (Documents): nothing is selected or restored here, and `toolbar` sits under the bar. */
+    readOnly?: boolean;
+    toolbar?: ReactNode;
 }
 
 function previewOf(query: ReturnType<typeof useFilePreview>, shown: FileVersion | null): PreviewView {
@@ -156,7 +159,15 @@ export default function SideFilePanel(props: SideFilePanelProps) {
     return <SentFilePanel {...props} />;
 }
 
-function SentFilePanel({ state, messages, conversationId, onRestored, fullScreen = false, openPdf }: SideFilePanelProps) {
+/** Whether the shown version takes a selection: the newest, in the chat, where the file's kind allows it. */
+function canSelect(readOnly: boolean | undefined, isLatest: boolean, mode: PanelMode | null, map: HitMapLike | null): boolean {
+    if (readOnly || !isLatest) return false;
+    return mode === 'objects' ? map?.selectable === true : mode !== null;
+}
+
+interface HitMapLike { selectable?: boolean }
+
+function SentFilePanel({ state, messages, conversationId, onRestored, fullScreen = false, openPdf, readOnly, toolbar }: SideFilePanelProps) {
     const { name, versions, latest, shown, isLatest } = useShownVersion(state.file, messages);
     const focus = usePanelFocus(state);
     const mode = panelModeOf(name);
@@ -188,7 +199,7 @@ function SentFilePanel({ state, messages, conversationId, onRestored, fullScreen
         if (fileKey) void queryClient.resetQueries({ queryKey: mode === 'grid' ? ['file-preview', 'grid', fileKey] : filePreviewKeys.pdf(fileKey) });
     };
     const downloadUrl = fileKey ? resolveUrl(storageFileUrl(fileKey)) || null : null;
-    const selectable = isLatest && (mode === 'objects' ? file.map?.selectable === true : mode !== null);
+    const selectable = canSelect(readOnly, isLatest, mode, file.map);
     const shownFlash = isLatest ? flash : NO_REFS;
     const grid = gridOf({
         mode, fileKey, sheet, onSheet: setSheet, selected, flash: shownFlash, selectable, select, ask: () => ask(), fullScreen,
@@ -202,7 +213,7 @@ function SentFilePanel({ state, messages, conversationId, onRestored, fullScreen
             onStep={(v) => state.showVersion(latest && v === latest.version ? null : v)}
             onRestore={() => { void restore.restore(); }} restoring={restore.restoring} restoreFailed={restore.failed} restored={restore.count}
             onRetry={retry} onClose={focus.close} onBack={focus.back} headingRef={focus.headingRef} onAsk={ask} downloadUrl={downloadUrl} fullScreen={fullScreen} openPdf={openPdf}
-            hintSeen={hintSeen} onHintSeen={() => setHintSeen(true)}
+            hintSeen={hintSeen} onHintSeen={() => setHintSeen(true)} readOnly={readOnly} toolbar={toolbar}
         />
     );
 }

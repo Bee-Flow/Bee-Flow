@@ -50,6 +50,9 @@ export function FirstVisit({ onUpload, onTemplate }: { onUpload: () => void; onT
                 <Button variant="primary" icon={Upload} onClick={onUpload} data-testid="overview-empty-upload">{t('documents_overview.new.upload', 'Upload a file')}</Button>
                 <Button variant="secondary" icon={LayoutTemplate} onClick={onTemplate} data-testid="overview-empty-template">{t('documents_overview.new.template', 'From a template')}</Button>
             </div>
+            <p className={cx('m-0 mt-4 flex w-full items-center justify-center gap-2 rounded-[var(--ui-radius-lg)] border border-dashed border-[var(--ui-border-strong)] px-4 py-5 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                <Upload aria-hidden="true" className="size-4" />{t('documents_overview.empty.drop', 'You can also drop files here')}
+            </p>
         </div>
     );
 }

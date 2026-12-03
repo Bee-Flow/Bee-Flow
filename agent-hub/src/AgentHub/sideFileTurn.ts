@@ -7,8 +7,11 @@
 //     items as `selected`; the stored row carries refs and roles after a reload);
 //   - useFollowFileVersions: a new version of a file arriving in the chat steps the panel to it, or
 //     opens the panel when nothing else is open beside the chat. Opening another chat does not count;
-//   - useSideFileInChat: that, and the file (and what is selected in it) closed when another chat opens.
+//   - useSideFileInChat: that, the file (and what is selected in it) closed when another chat opens, and a file
+//     another page handed to this chat (composerHandoff.parkFileOpen) shown once the chat is on screen.
+import { useEffect, useEffectEvent } from 'react';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
+import { takeFileOpen } from '../components/chat/composerHandoff';
 import { useCloseDocumentOnChatSwitch } from './useSidePanelState';
 import type { FileSelection } from '../components/chat/sideFile/fileSelection';
 import { selectionPayload, storedItems, type SelectionPayload } from '../components/chat/sideFile/selectionChips';
@@ -84,4 +87,14 @@ export function useSideFileInChat({ directChatMode, chat, messages, sideFile, ot
     const chatId = directChatMode ? chat?.id ?? null : null;
     useCloseDocumentOnChatSwitch(chatId, !!(sideFile.file || sideFile.selection), sideFile.close);
     useFollowFileVersions(chatId, messages, sideFile, others.some(Boolean));
+    useHandedFileOpen(chatId, sideFile);
+}
+
+/** A file another page asked to show beside this chat ("Ask Bee" in Documents): opened once the chat is on screen. */
+function useHandedFileOpen(chatId: string | null, sideFile: SideFileState): void {
+    const open = useEffectEvent(() => {
+        const handed = takeFileOpen(chatId);
+        if (handed) sideFile.open({ name: handed.name, version: handed.version });
+    });
+    useEffect(() => { open(); }, [chatId]);
 }

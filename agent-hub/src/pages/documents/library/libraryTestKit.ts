@@ -59,3 +59,18 @@ export function listMock(rows: (query: Record<string, unknown>) => ListAnswer | 
         return { ...all, documents: all.documents.slice(0, 1) };
     };
 }
+
+const FILTER_OF: Record<string, (r: { docType: string }) => boolean> = {
+    page: (r) => r.docType === 'page', spreadsheet: (r) => r.docType === 'spreadsheet', presentation: (r) => r.docType === 'presentation',
+    notebook: (r) => r.docType === 'notebook', designed: (r) => !['page', 'spreadsheet', 'presentation', 'notebook'].includes(r.docType),
+};
+
+/** The library as the server answers it: narrowed by type, name search and sort, the type chips' counts following from it. */
+export function libraryServer(rows: ReadonlyArray<{ name: string; docType: string }>, extra: Record<string, unknown> = {}) {
+    return listMock((q) => {
+        let docs = rows.filter((r) => !q.docType || FILTER_OF[String(q.docType)]?.(r));
+        if (q.query) docs = docs.filter((r) => r.name.toLowerCase().includes(String(q.query).toLowerCase()));
+        if (q.sort === 'name') docs = [...docs].sort((a, b) => a.name.localeCompare(b.name));
+        return { documents: docs, total: docs.length, people: {}, notebooks: true, spreadsheets: true, ...extra };
+    });
+}

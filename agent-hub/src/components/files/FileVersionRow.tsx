@@ -50,6 +50,8 @@ export interface FileVersionRowProps {
     leading?: ReactNode;
     /** The row's test id, where a page names its rows its own way. */
     testId?: string;
+    /** Download shows on hover and focus only (always on touch), where the row has more at its end. */
+    downloadOnHover?: boolean;
 }
 
 const STRETCH = cx(
@@ -103,10 +105,11 @@ function NameBlock({ p, many, badge, foldBadge, setExpanded }: { p: FileVersionR
     );
 }
 
-function DownloadLink({ download }: { download: NonNullable<FileVersionRowProps['download']> }) {
+function DownloadLink({ download, onHover }: { download: NonNullable<FileVersionRowProps['download']>; onHover?: boolean }) {
     return (
         <a href={download.href} download={download.fileName} aria-label={download.label} title={download.label} data-testid="file-row-download"
-            className={cx('relative z-10 inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--ui-radius-sm)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-surface)] hover:text-[var(--ui-text)]', 'pointer-coarse:size-11', FOCUS_RING)}>
+            className={cx('relative z-10 inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--ui-radius-sm)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-surface)] hover:text-[var(--ui-text)]', 'pointer-coarse:size-11', FOCUS_RING,
+                onHover && 'opacity-0 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100')}>
             <Download aria-hidden="true" className="size-4" />
         </a>
     );
@@ -135,7 +138,7 @@ export default function FileVersionRow(props: FileVersionRowProps) {
                 <FileKindMark kind={props.kind} inked={props.inked} />
                 <NameBlock p={props} many={many} badge={badge} foldBadge={foldBadge} setExpanded={setExpanded} />
                 {!props.badgeUnderName && badge}
-                {props.download && <DownloadLink download={props.download} />}
+                {props.download && <DownloadLink download={props.download} onHover={props.downloadOnHover} />}
                 {props.trailing}
             </div>
             {many && expanded && (

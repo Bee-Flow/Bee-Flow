@@ -2,7 +2,6 @@
 // its colour, the name, under it where it came from, then the columns Type, Where and Changed on a wide list (on a
 // narrow one they become the line under the name: "Word · today 10:42") and the row's menu. Rows with the same name
 // fold under the newest one ("+2 with the same name"); a document found by its text shows the matching snippet.
-import type { ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import FileVersionRow from '@/components/files/FileVersionRow';
 import { NameMatch } from '@/components/files/fileParts';
@@ -15,6 +14,8 @@ import { kindOfFamily } from './families';
 import type { LibraryItem, OverviewItem, TextItem } from './overviewItems';
 import { useKindLabel, useOriginLabel, useWhereLabel } from './overviewWords';
 import { useRowMenu } from './rowMenu';
+import { CELL, COLUMNS, QUIET, UnderName } from './rowParts';
+import ChatRow, { type ChatRowActs } from './ChatRow';
 
 export interface RowContext {
     me: string | null;
@@ -25,12 +26,10 @@ export interface RowContext {
     onOpen: (item: OverviewItem) => void;
     /** The rows ticked for filing several at once (the rows the reader owns). */
     selection?: { ids: readonly string[]; set: (ids: string[]) => void };
+    /** What the rows of chat files can do. */
+    chat?: ChatRowActs;
 }
 
-/** The columns on a wide list; the list is a size container (OverviewList). */
-export const COLUMNS = 'hidden shrink-0 grid-cols-[140px_170px_120px] items-center gap-3 @[720px]:grid';
-const CELL = cx('min-w-0 truncate text-[var(--ui-text-muted)]', TEXT_XS);
-const QUIET = cx('flex min-w-0 items-center gap-1 truncate text-[var(--ui-text-muted)]', TEXT_XS);
 
 function TypeCell({ kind, detail }: { kind: string; detail: string | null }) {
     return (
@@ -38,16 +37,6 @@ function TypeCell({ kind, detail }: { kind: string; detail: string | null }) {
             <span className="truncate text-[var(--ui-text)]">{kind}</span>
             {detail && <span className="truncate">{detail}</span>}
         </span>
-    );
-}
-
-/** On a narrow list: the type and when, in the line under the name; on a wide one: where it came from. */
-function UnderName({ narrow, wide }: { narrow: string; wide: ReactNode }) {
-    return (
-        <div className={QUIET}>
-            <span className="truncate @[720px]:hidden">{narrow}</span>
-            <span className="hidden min-w-0 truncate @[720px]:inline">{wide}</span>
-        </div>
     );
 }
 
@@ -152,5 +141,6 @@ function TextRowView({ item, ctx }: { item: TextItem; ctx: RowContext }) {
 
 export default function OverviewRow({ item, same, ctx }: { item: OverviewItem; same: OverviewItem[]; ctx: RowContext }) {
     if (item.source === 'text') return <TextRowView item={item} ctx={ctx} />;
+    if (item.source === 'chat' || item.source === 'picture') return ctx.chat ? <ChatRow item={item} acts={ctx.chat} query={ctx.query} /> : null;
     return <LibraryRowView item={item} same={same} ctx={ctx} />;
 }

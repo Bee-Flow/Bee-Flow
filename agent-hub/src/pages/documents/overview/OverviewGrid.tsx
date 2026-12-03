@@ -7,13 +7,14 @@ import { FileKindMark } from '@/components/files/fileParts';
 import { rowTarget, useRowKeys } from '@/components/files/rowKeys';
 import { fileWhen } from '@/components/chat/sources/fileRowParts';
 import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
-import { Menu } from '@/ui/Menu';
+import { Menu, type MenuItem } from '@/ui/Menu';
+import { MessageCircle, SquareArrowOutUpRight } from 'lucide-react';
 import DocThumbnail from '../library/DocThumbnail';
 import { kindOfFamily } from './families';
 import type { OverviewItem } from './overviewItems';
 import type { ListSection } from './OverviewList';
 import type { RowContext } from './OverviewRow';
-import { useKindLabel } from './overviewWords';
+import { familyLabel, useKindLabel } from './overviewWords';
 import { useRowMenu } from './rowMenu';
 
 const STRETCH = "line-clamp-1 min-w-0 text-left font-medium text-[var(--ui-text)] after:absolute after:inset-0 after:rounded-[var(--ui-radius-lg)] after:content-[''] focus-visible:outline-none focus-visible:after:outline-[length:var(--ui-focus-width)] focus-visible:after:outline-solid focus-visible:after:outline-[color:var(--ui-focus)]";
@@ -21,15 +22,37 @@ const NEUTRAL_BADGE = cx('absolute right-2 top-2 rounded-full border border-[var
 
 function Picture({ item }: { item: OverviewItem }) {
     if (item.source === 'library') return <DocThumbnail row={item.row} />;
+    if (item.source === 'picture') {
+        return <span className="flex aspect-[4/3] w-full items-center justify-center bg-[var(--ui-bg-subtle)] p-3"><img src={item.picture.src} alt="" className="max-h-full max-w-full object-contain" /></span>;
+    }
     return <span className="flex aspect-[4/3] w-full items-center justify-center bg-[var(--ui-bg-subtle)]"><FileKindMark kind={kindOfFamily(item.family)} inked /></span>;
+}
+
+/** What a card says it is: a Bee Flow kind under its plain name, a chat file by its family. */
+function kindOf(item: OverviewItem, kindLabel: ReturnType<typeof useKindLabel>, t: ReturnType<typeof useTranslation>['t']): string {
+    if (item.source === 'library') return kindLabel(item.row).kind;
+    if (item.source === 'text') return kindLabel({ docType: item.hit.docType || '' }).kind;
+    return familyLabel(item.family, t);
+}
+
+/** A card's menu: a library row's own menu, or for a chat file Open and the one "Ask Bee". */
+function cardMenu(item: OverviewItem, ctx: RowContext, menu: ReturnType<typeof useRowMenu>, open: () => void, t: ReturnType<typeof useTranslation>['t']): MenuItem[] {
+    if (item.source === 'library') return menu(item.row, { ...ctx.acts, open: () => ctx.onOpen(item) }, ctx.rights);
+    if (item.source === 'text' || !ctx.chat) return [];
+    const ask = ctx.chat.onAskBee;
+    return [
+        { id: 'open', label: t('project_frame.row.open', 'Open'), icon: SquareArrowOutUpRight, onSelect: open },
+        { id: 'ask', label: t('documents_overview.ask_bee', 'Ask Bee'), icon: MessageCircle, onSelect: () => ask(item, null) },
+    ];
 }
 
 function Card({ item, same, ctx }: { item: OverviewItem; same: OverviewItem[]; ctx: RowContext }) {
     const { t, locale } = useTranslation();
     const kindLabel = useKindLabel();
     const menu = useRowMenu();
-    const kind = kindLabel(item.source === 'library' ? item.row : { docType: item.hit.docType || '' }).kind;
-    const items = item.source === 'library' ? menu(item.row, { ...ctx.acts, open: () => ctx.onOpen(item) }, ctx.rights) : [];
+    const kind = kindOf(item, kindLabel, t);
+    const open = () => (item.source === 'chat' || item.source === 'picture' ? ctx.chat?.onOpenFile(item, null) : ctx.onOpen(item));
+    const items = cardMenu(item, ctx, menu, open, t);
     return (
         <li className="group relative flex min-w-0 flex-col gap-2" data-testid="overview-card">
             <span className="relative block overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)]">
@@ -39,7 +62,7 @@ function Card({ item, same, ctx }: { item: OverviewItem; same: OverviewItem[]; c
             <span className="flex min-w-0 items-start gap-2 px-1">
                 <FileKindMark kind={kindOfFamily(item.family)} small inked />
                 <span className="flex min-w-0 flex-1 flex-col">
-                    <button type="button" {...rowTarget} title={item.name} onClick={() => ctx.onOpen(item)} className={cx(STRETCH, TEXT_SM)}>{item.name}</button>
+                    <button type="button" {...rowTarget} title={item.name} onClick={open} className={cx(STRETCH, TEXT_SM)}>{item.name}</button>
                     <span className={cx('truncate text-[var(--ui-text-muted)]', TEXT_XS)}>{[kind, fileWhen(item.updatedAt ?? undefined, t, locale)].filter(Boolean).join(' · ')}</span>
                 </span>
                 {items.length > 0 && (

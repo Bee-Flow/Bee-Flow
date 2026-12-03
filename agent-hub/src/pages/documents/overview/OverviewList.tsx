@@ -8,7 +8,8 @@ import { useRowKeys } from '@/components/files/rowKeys';
 import { cx, TEXT_XS } from '@/ui/cx';
 import { byTimeGroup, foldSameName, type Folded } from './rowGroups';
 import type { OverviewItem } from './overviewItems';
-import OverviewRow, { COLUMNS, type RowContext } from './OverviewRow';
+import OverviewRow, { type RowContext } from './OverviewRow';
+import { COLUMNS } from './rowParts';
 import { groupLabel } from './overviewWords';
 
 export interface ListSection { id: string; title: string | null; items: Array<Folded<OverviewItem>> }

@@ -62,7 +62,7 @@ export default function DocumentsTab(props: DocumentsTabProps) {
     const where = { place, folderId: p.f.folderId, archived: p.f.archived };
     const onOpen = (item: OverviewItem) => {
         if (item.source === 'library') props.onOpenRow(item.row);
-        else props.onOpenId(item.hit.docType === 'notebook' ? notebookRef(item.hit.id) : item.hit.id);
+        else if (item.source === 'text') props.onOpenId(item.hit.docType === 'notebook' ? notebookRef(item.hit.id) : item.hit.id);
     };
     const picked = (e: ChangeEvent<HTMLInputElement>) => {
         const files = Array.from(e.target.files ?? []);

@@ -1,0 +1,115 @@
+// A file or a picture from one of the person's chats as a row of the overview: the shared file row with the chat's
+// own versions (fileTimeline), where it came from as plain text ("From chat ‘…’"; the way into that chat is the one
+// "Ask Bee"), the columns, Download of the newest and a menu (Open, Ask Bee, Download). A library copy the chat
+// made of the file sits inside its row ("Also as a Bee Flow text") instead of being a row of its own.
+import { useMemo } from 'react';
+import useTranslation from '@/hooks/useTranslation';
+import FileVersionRow from '@/components/files/FileVersionRow';
+import { fileWhen, newestVersion, rowDownloadUrl } from '@/components/chat/sources/fileRowParts';
+import { LineLinks, timelineOf } from '@/components/chat/sources/fileTimeline';
+import { cx, FOCUS_RING } from '@/ui/cx';
+import { Menu, type MenuItem } from '@/ui/Menu';
+import { Download, MessageCircle, SquareArrowOutUpRight } from 'lucide-react';
+import type { LibraryRow } from '../documentQueries';
+import type { ChatItem, PictureItem } from './chatItems';
+import { kindOfFamily } from './families';
+import type { OverviewItem } from './overviewItems';
+import { CELL, COLUMNS, QUIET, UnderName } from './rowParts';
+import { familyLabel } from './overviewWords';
+
+/** What a chat row can do, besides opening: Ask Bee, open another file of its chat, open its library copy. */
+export interface ChatRowActs {
+    onOpenFile: (item: ChatItem | PictureItem, version: number | null) => void;
+    onAskBee: (item: ChatItem | PictureItem, version: number | null) => void;
+    onOpenName: (item: ChatItem, name: string) => void;
+    onOpenRow: (row: LibraryRow) => void;
+    /** The library copy of a chat file, by the file row's item id. */
+    copies: ReadonlyMap<string, LibraryRow>;
+    /** The room of the library rows' select box, so every name starts at the same place. */
+    boxRoom?: boolean;
+}
+
+const BOX_ROOM = <span className="w-[13px] shrink-0" aria-hidden="true" />;
+
+const LINK = cx('relative z-10 truncate rounded-sm text-left underline-offset-2 hover:text-[var(--ui-text)] hover:underline', FOCUS_RING);
+
+function useWords(item: ChatItem | PictureItem) {
+    const { t, locale } = useTranslation();
+    return {
+        kind: item.source === 'picture' ? t('documents_overview.kind.picture', 'Picture') : familyLabel(item.family, t),
+        when: fileWhen(item.updatedAt ?? undefined, t, locale),
+        where: item.conversation.projectId ? t('documents_overview.where.project', 'In a project') : t('documents_overview.where.private', 'Private'),
+        origin: t('documents_overview.origin.from_chat', 'From chat ‘{title}’', { title: item.conversation.title || t('documents_overview.origin.untitled_chat', 'Untitled chat') }),
+    };
+}
+
+function Columns({ words }: { words: ReturnType<typeof useWords> }) {
+    return (
+        <span className={COLUMNS}>
+            <span className={cx(CELL, 'text-[var(--ui-text)]')}>{words.kind}</span>
+            <span className={CELL}>{words.where}</span>
+            <span className={CELL}>{words.when}</span>
+        </span>
+    );
+}
+
+function RowMenu({ name, items }: { name: string; items: MenuItem[] }) {
+    const { t } = useTranslation();
+    return (
+        <span data-row-menu className="relative z-10 shrink-0">
+            <Menu items={items} label={t('documents_overview.row.more', 'More actions for {name}', { name })} />
+        </span>
+    );
+}
+
+function FileRowView({ item, acts, query }: { item: ChatItem; acts: ChatRowActs; query: string }) {
+    const { t, locale } = useTranslation();
+    const words = useWords(item);
+    const versions = useMemo(() => timelineOf(item.file, t, locale), [item.file, t, locale]);
+    const newest = newestVersion(item.file);
+    const href = rowDownloadUrl(item.file);
+    const downloadLabel = newest
+        ? t('chat_sources.download_version', 'Download version {version} of {name}', { version: newest.version, name: item.name })
+        : t('chat_sources.download', 'Download {name}', { name: item.name });
+    const copy = acts.copies.get(item.id);
+    const menu: MenuItem[] = [
+        { id: 'open', label: t('project_frame.row.open', 'Open'), icon: SquareArrowOutUpRight, onSelect: () => acts.onOpenFile(item, null) },
+        { id: 'ask', label: t('documents_overview.ask_bee', 'Ask Bee'), icon: MessageCircle, onSelect: () => acts.onAskBee(item, null) },
+        ...(href ? [{ id: 'download', label: newest ? t('documents_overview.menu.download_version', 'Download version {version}', { version: newest.version }) : t('chat_file_viewer.download', 'Download'), icon: Download, onSelect: () => { window.open(href, '_blank', 'noopener'); } }] : []),
+    ];
+    const details = (item.file.madeFrom || copy) ? (
+        <div className={QUIET}>
+            {item.file.madeFrom && <LineLinks row={{ ...item.file, derived: [] }} onOpenName={(name) => acts.onOpenName(item, name)} />}
+            {copy && <button type="button" className={LINK} onClick={() => acts.onOpenRow(copy)}>{t('documents_overview.row.also_text', 'Also as a Bee Flow text')}</button>}
+        </div>
+    ) : null;
+    return (
+        <FileVersionRow id={item.id} name={item.name} kind={kindOfFamily(item.family)} inked badgeUnderName query={query} versions={versions}
+            testId={`chat-row-${item.file.id}`} details={details} leading={acts.boxRoom ? BOX_ROOM : null}
+            footer={item.file.derived.length ? <LineLinks row={item.file} onOpenName={(name) => acts.onOpenName(item, name)} from={false} /> : null}
+            onOpen={(line) => acts.onOpenFile(item, line ? line.version : null)}
+            download={href ? { href, fileName: item.name, label: downloadLabel } : null} downloadOnHover
+            origin={<UnderName narrow={[words.kind, words.when].join(' · ')} wide={words.origin} />}
+            trailing={<><Columns words={words} /><RowMenu name={item.name} items={menu} /></>} />
+    );
+}
+
+function PictureRowView({ item, acts, query }: { item: PictureItem; acts: ChatRowActs; query: string }) {
+    const { t } = useTranslation();
+    const words = useWords(item);
+    const menu: MenuItem[] = [
+        { id: 'open', label: t('project_frame.row.open', 'Open'), icon: SquareArrowOutUpRight, onSelect: () => acts.onOpenFile(item, null) },
+        { id: 'ask', label: t('documents_overview.ask_bee', 'Ask Bee'), icon: MessageCircle, onSelect: () => acts.onAskBee(item, null) },
+    ];
+    return (
+        <FileVersionRow id={item.id} name={item.name} kind="image" inked badgeUnderName query={query} versions={[]} testId={`picture-row-${item.id}`} leading={acts.boxRoom ? BOX_ROOM : null}
+            onOpen={() => acts.onOpenFile(item, null)}
+            download={{ href: item.picture.src, fileName: item.name, label: t('chat_sources.download', 'Download {name}', { name: item.name }) }} downloadOnHover
+            origin={<UnderName narrow={[words.kind, words.when].join(' · ')} wide={words.origin} />}
+            trailing={<><Columns words={words} /><RowMenu name={item.name} items={menu} /></>} />
+    );
+}
+
+export default function ChatRow({ item, acts, query }: { item: OverviewItem & (ChatItem | PictureItem); acts: ChatRowActs; query: string }) {
+    return item.source === 'chat' ? <FileRowView item={item} acts={acts} query={query} /> : <PictureRowView item={item} acts={acts} query={query} />;
+}
