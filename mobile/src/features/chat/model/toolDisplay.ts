@@ -242,7 +242,7 @@ export function describeTool(tool: ToolActivity, { streaming = false, t = null }
             ? (tool.endTime as number) - (tool.startTime as number)
             : null;
     // A refusal that steered the assistant, or a PDF render that kept the delivered version: one calm line, no failure.
-    const steered = tool.status === 'done' ? steeredLine(tool, tool.result ?? null, t) : null;
+    const steered = tool.status === 'done' ? steeredLine(tool, tool.result ?? null, t ?? null) : null;
     if (steered) return { title: steered, detail: '', status: 'steered', error: null, outcome: null, durationMs };
     const office = isOfficeStep(tool.name);
     const title = office ? officeStepTitle(tool.name, tool.args, tool.result ?? null, t, tool.status === 'running' && streaming) : toolLabel(tool.name);
