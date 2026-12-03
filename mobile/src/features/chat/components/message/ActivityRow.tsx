@@ -36,6 +36,7 @@ const GLYPH: Record<Exclude<ToolRow['status'], 'running'>, IconName> = {
     failed: 'TriangleAlert',
     interrupted: 'Minus',
     empty: 'Minus',
+    steered: 'Minus',
 };
 
 export function ActivityRow({ n, row, onOpen }: { n: number; row: ToolRow; onOpen: () => void }) {
