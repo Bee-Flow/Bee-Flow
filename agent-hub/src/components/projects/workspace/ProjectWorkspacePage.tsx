@@ -382,7 +382,7 @@ function AddMenu({ project, role, go }: { project: Project; role: ProjectRole; g
     const { t } = useTranslation();
     const items = useAddItems(project, role, go, () => go('members'));
     if (items.length === 0) return null;
-    return <Menu items={items} icon={Plus} label={t('project_frame.add.label', 'Add')} />;
+    return <Menu items={items} icon={Plus} label={t('documents_overview.new.button', 'New')} />;
 }
 
 export default function ProjectWorkspacePage(props: ProjectWorkspacePageProps) {

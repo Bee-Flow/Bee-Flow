@@ -261,7 +261,7 @@ export default function OverviewTab({
                 <div className="flex min-w-0 flex-col gap-5">
                     {addItems.length > 0 && (
                         <div data-testid="overview-add">
-                            <Menu items={addItems} icon={Plus} label={t('project_frame.add.label', 'Add')} button={{ variant: 'secondary', size: 'sm' }} />
+                            <Menu items={addItems} icon={Plus} label={t('documents_overview.new.button', 'New')} button={{ variant: 'primary', size: 'sm' }} />
                         </div>
                     )}
                     <MyOpenTasks projectId={projectId} me={currentUser?.id} readOnly={!!readOnly || role === 'viewer'} onOpenTab={onOpenTab} />
