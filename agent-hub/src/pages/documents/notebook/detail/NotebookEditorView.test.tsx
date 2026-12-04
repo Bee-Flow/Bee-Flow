@@ -385,7 +385,7 @@ describe('beside the main chat (panel)', () => {
 
         await fromMenu(user, 'Open full screen');
         expect(onOpenInStudio).toHaveBeenCalled();
-        await user.click(screen.getByRole('button', { name: 'Close' }));
+        await user.click(screen.getByRole('button', { name: 'Documents' }));
         expect(onBack).toHaveBeenCalled();
     });
 

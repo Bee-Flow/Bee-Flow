@@ -10,6 +10,7 @@ import { editDocumentInChat } from '@/components/chat/documentHandoff';
 let viewportIsMobile = false;
 beforeEach(() => {
     viewportIsMobile = false;
+    window.history.replaceState(null, '', '/');
     window.matchMedia = (query: string) => ({
         matches: /max-width:\s*767px/.test(query) ? viewportIsMobile : !viewportIsMobile,
         media: query,

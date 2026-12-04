@@ -529,14 +529,13 @@ describe('SpreadsheetEditor beside the chat', () => {
         const onBack = vi.fn();
         const onOpenInStudio = vi.fn();
         const { user, cell } = await open(onBack, { variant: 'panel', onOpenInStudio });
-        expect(screen.queryByRole('button', { name: 'Documents' })).not.toBeInTheDocument();
         await user.click(cell('B2'));
         await user.keyboard('x{Enter}');
         await user.click(screen.getByRole('button', { name: 'More' }));
         await user.click(await screen.findByRole('menuitem', { name: 'Open full screen' }));
         await waitFor(() => expect(onOpenInStudio).toHaveBeenCalledWith('doc-1'));
         expect(sheetApi.patchSheet).toHaveBeenCalledWith('doc-1', { B2: 'x' });
-        await user.click(screen.getByRole('button', { name: 'Close' }));
+        await user.click(screen.getByRole('button', { name: 'Documents' }));
         await waitFor(() => expect(onBack).toHaveBeenCalled());
     });
 });

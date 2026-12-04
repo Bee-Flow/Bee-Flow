@@ -64,6 +64,9 @@ interface ChatSidePanelsProps {
 // render identically in both modes apart from which conversation id the
 // notebook binds to (and the onAskAI debug log's mode tag). Moved verbatim
 // from AgentHub.jsx's renderSidePanels.
+/** The column of a document beside the chat, moved to the left edge: first in the row, its line on the other side. */
+export const documentLeftClass = (wrapper: string): string => `order-first ${wrapper.replace('border-l', 'border-r').replace('slide-in-from-right', 'slide-in-from-left')}`;
+
 const ChatSidePanels = ({
     mode, isMobile, notebooksEnabled, notebookWrapperClass, documentWrapperClass = notebookWrapperClass,
     showNotebook, setShowNotebook, showGammaPreview, setShowGammaPreview,
@@ -120,7 +123,8 @@ const ChatSidePanels = ({
                     </div>
                 )}
                 {!isMobile && sidePanelDocumentId && !showNotebook && !showGammaPreview && !sidePanelWebpageId && (
-                    <ResizableSidePanel className={documentWrapperClass}>
+                    // The document on the left, the chat (the helper) on the right, as in a notebook (documentLeftClass).
+                    <ResizableSidePanel className={documentLeftClass(documentWrapperClass)} side="left">
                         <SideDocumentPanel
                             documentId={sidePanelDocumentId}
                             onClose={closeDocumentPanel}
