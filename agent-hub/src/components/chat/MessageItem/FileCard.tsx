@@ -129,6 +129,14 @@ function SaveButton({ name, place }: { name: string; place: ChatPlace }) {
     );
 }
 
+/** What confirms a download: the version and the file's name when the card is a version, else the name it is saved under. */
+function downloadedWords(file: GeneratedFile, saveAs: string, t: ReturnType<typeof useTranslation>['t']): string {
+    const version = versionOfCard(file);
+    const name = file.officeOf?.name || file.name;
+    if (version !== null && name) return t('chat_file_panel.downloading_version', 'Downloading version {version} of {name}', { version, name });
+    return t('chat_file_steps.downloaded', 'Downloaded: {name}', { name: saveAs || t('chat.files.file', 'File') });
+}
+
 /** Open (its copy in Documents, or the file beside the chat), Open in Nextcloud Office, Download, Save to Documents: whichever the file has. */
 export function FileActions({ file, newest = null }: { file: GeneratedFile; newest?: number | null }) {
     const { t } = useTranslation();
@@ -159,7 +167,7 @@ export function FileActions({ file, newest = null }: { file: GeneratedFile; newe
                 </a>
             )}
             {url && (
-                <a href={url} download={saveAs || true} onClick={() => toast.success(t('chat_file_steps.downloaded', 'Downloaded: {name}', { name: saveAs || t('chat.files.file', 'File') }))}
+                <a href={url} download={saveAs || true} onClick={() => toast.success(downloadedWords(file, saveAs, t))}
                     className={CARD_ACTION}>
                     {t('chat.download', 'Download')}
                 </a>

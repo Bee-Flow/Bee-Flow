@@ -164,7 +164,8 @@ describe('GeneratedFiles', () => {
             link.addEventListener('click', (e) => e.preventDefault());
             expect(link.getAttribute('download')).toBe('Brief-netjes.docx');
             await user.click(link);
-            expect(toasts).toEqual(['Downloaded: Brief-netjes.docx']);
+            // The toast names the version, as the panel's Download does.
+            expect(toasts).toEqual(['Downloading version 3 of Brief-netjes.docx']);
             window.removeEventListener('beeflow:toast', listen);
         });
 
