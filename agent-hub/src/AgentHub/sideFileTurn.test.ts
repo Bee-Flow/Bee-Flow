@@ -78,6 +78,21 @@ describe('file selection in a turn', () => {
         third.rerender({ messages: [card('Deck.pptx', 2)] });
         expect(busy.open).not.toHaveBeenCalled();
     });
+
+    it('a new version under a new name (a new file named on its first change) moves the panel to it', () => {
+        const shown: SideFileState = {
+            file: { name: 'Naamloos rekenblad.xlsx', version: null }, selection: null, open: vi.fn(), close: vi.fn(), dismiss: vi.fn(), showVersion: vi.fn(),
+            setSelection: vi.fn(), removeRefs: vi.fn(), clearSelection: vi.fn(), claimFocus: () => false, opener: () => null, sent: vi.fn(),
+        };
+        const renamed = { role: 'assistant', files: [{ officeOf: { name: 'Omzet per maand.xlsx', version: 2, storageKey: 'users/u1/omzet.2', line: 'Naamloos rekenblad.xlsx' } }] };
+        const other = { role: 'assistant', files: [{ officeOf: { name: 'Notes.docx', version: 1, storageKey: 'users/u1/notes.1' } }] };
+        const first = [card('Naamloos rekenblad.xlsx', 1)];
+        const { rerender } = renderHook(({ messages }) => useFollowFileVersions('c1', messages, shown, false), { initialProps: { messages: first as unknown[] } });
+        rerender({ messages: [...first, renamed] });
+        expect(shown.open).toHaveBeenCalledWith({ name: 'Omzet per maand.xlsx', arrived: 2 });
+        rerender({ messages: [...first, renamed, other] });
+        expect(shown.open).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe('a file another page asked to show beside its chat', () => {

@@ -18,7 +18,7 @@ import { handedFileOpen, takeFileOpen } from '../components/chat/sideFile/fileOp
 import { useCloseDocumentOnChatSwitch } from './useSidePanelState';
 import type { FileSelection } from '../components/chat/sideFile/fileSelection';
 import { selectionPayload, storedItems, type SelectionPayload } from '../components/chat/sideFile/selectionChips';
-import { latestCardVersion } from '../components/chat/sideFile/fileVersions';
+import { fileVersionsOf, latestCardVersion, type FileVersion } from '../components/chat/sideFile/fileVersions';
 import type { SideFileState } from './useSideFileState';
 import { useChatPanelMemory } from './chatPanelMemory';
 
@@ -73,6 +73,11 @@ const signatureOf = (messages: readonly unknown[]): string => {
     return latest ? `${latest.name.toLowerCase()}#${latest.version}` : '';
 };
 
+/** Whether `latest` is a version of the line the file `name` belongs to (under another name). */
+function sameLine(messages: readonly unknown[], name: string, latest: FileVersion): boolean {
+    return fileVersionsOf(messages, name).some((v) => v.key === latest.key) || fileVersionsOf(messages, latest.name).some((v) => v.name.toLowerCase() === name.toLowerCase());
+}
+
 export function useFollowFileVersions(
     chatId: string | null,
     messages: readonly unknown[],
@@ -87,6 +92,8 @@ export function useFollowFileVersions(
         if (!latest) return;
         const shown = sideFile.file;
         if (shown && shown.name.toLowerCase() === latest.name.toLowerCase()) sideFile.showVersion(null);
+        // The shown file got a new name with this version (a new file named on its first change): the panel follows it.
+        else if (shown && sameLine(messages, shown.name, latest)) sideFile.open({ name: latest.name, arrived: latest.version });
         else if (!shown && !otherPanelOpen) sideFile.open({ name: latest.name, arrived: latest.version });
     });
 }
