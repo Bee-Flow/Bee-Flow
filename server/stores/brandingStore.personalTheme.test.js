@@ -21,17 +21,8 @@ process.env.NODE_ENV = 'test';
 const test = require('node:test');
 const assert = require('node:assert');
 
-// The config rows live in a Map: the store's one dependency, replaced on the
-// configStore singleton it calls through (no module mocking).
-const rows = new Map();
-const configStore = require('./configStore');
-const real = { getConfig: configStore.getConfig, setConfig: configStore.setConfig, deleteConfig: configStore.deleteConfig };
-configStore.getConfig = async (key) => (rows.has(key) ? structuredClone(rows.get(key)) : null);
-configStore.setConfig = async (key, value) => { rows.set(key, structuredClone(value)); };
-configStore.deleteConfig = async (key) => { rows.delete(key); };
-const store = require('./brandingStore');
-test.after(() => { Object.assign(configStore, real); });
-test.beforeEach(() => rows.clear());
+// The config rows live in a Map, in place of the store's one dependency (testUtils/brandingRows).
+const { rows, store } = require('../testUtils/brandingRows').brandingStoreOnRows(test);
 
 test('a member on a removed light theme is moved to Light once, and the theme says from what', async () => {
     rows.set('branding.user.u1', { preset: 'sepia', wallpaperPreset: 'sand' });
