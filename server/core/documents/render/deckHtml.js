@@ -172,10 +172,20 @@ const SCREEN_DECK_SCRIPT = `<script>(function(){
  * Speaker notes are not printed (a PDF has no notes pane).
  *
  * `mode: 'screen'` is the viewer the Documents editor, the chat's slides card
- * and the library show: the same sections, each wrapped as a scaled card, so
+ * and the library show (`countWords`: the count under the slides in the reader's words): the same sections, each wrapped as a scaled card, so
  * what a person sees on screen is the PDF's page and the .pptx's slide.
  */
-function deckToSlidesHtml(deck, { theme = /** @type {Record<string, unknown> | null} */ (null), marking = null, date = '', author = '', title = '', mode = 'print' } = {}) {
+/**
+ * The count under the slides in the viewer, in the reader's words (`one` / `other` with "{count}"), English without them.
+ * @param {number} count
+ * @param {{ one?: string, other?: string } | null} words
+ */
+function slideCountText(count, words) {
+    const text = (count === 1 ? words?.one : words?.other) || (count === 1 ? '{count} slide' : '{count} slides');
+    return escapeHtml(text.replaceAll('{count}', String(count)));
+}
+
+function deckToSlidesHtml(deck, { theme = /** @type {Record<string, unknown> | null} */ (null), marking = null, date = '', author = '', title = '', mode = 'print', countWords = /** @type {{ one?: string, other?: string } | null} */ (null) } = {}) {
     const { deckSlideHtml, coverSlideHtml, deckSlidesCss, FIT_SCRIPT } = require('./deckSlideHtml.mts');
     const resolved = ensureResolvedTheme(theme) || resolveDeckTheme(null);
     const t = deckThemeCss(theme);
@@ -199,7 +209,7 @@ function deckToSlidesHtml(deck, { theme = /** @type {Record<string, unknown> | n
     return slidesDocument({
         title: title || deck.title,
         css: deckSlidesCss(t) + SCREEN_DECK_CSS,
-        body: `<div class="deck-viewer">${framed.join('')}<div class="deck-count">${all.length} ${all.length === 1 ? 'slide' : 'slides'}</div></div>${FIT_SCRIPT}${SCREEN_DECK_SCRIPT}`,
+        body: `<div class="deck-viewer">${framed.join('')}<div class="deck-count">${slideCountText(all.length, countWords)}</div></div>${FIT_SCRIPT}${SCREEN_DECK_SCRIPT}`,
     });
 }
 

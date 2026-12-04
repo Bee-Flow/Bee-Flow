@@ -7,6 +7,7 @@ describe('parseFrameMessage: what the frame may say', () => {
     it('reads each bridge message into its kind', () => {
         expect(parseFrameMessage({ __beeflowDocReady: true })).toEqual({ kind: 'ready' });
         expect(parseFrameMessage({ __beeflowDocDirty: true, html: '<p>x</p>', requestId: 'r1' })).toEqual({ kind: 'dirty', html: '<p>x</p>', requestId: 'r1' });
+        expect(parseFrameMessage({ __beeflowDocDirty: true, html: '<p>x</p>', untouched: true })).toEqual({ kind: 'dirty', html: '<p>x</p>', untouched: true });
         expect(parseFrameMessage({ __beeflowDocCaret: true, sectionId: 'pricing' })).toEqual({ kind: 'caret', sectionId: 'pricing' });
         expect(parseFrameMessage({ __beeflowDocOutline: true, items: [{ index: 0, level: 9, text: 'Intro', sectionId: null }] }))
             .toEqual({ kind: 'outline', items: [{ index: 0, level: 3, text: 'Intro', sectionId: null }] });

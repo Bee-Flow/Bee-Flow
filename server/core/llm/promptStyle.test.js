@@ -62,3 +62,9 @@ test('Dutch is informal by default and follows the person\'s "u": a person who w
     assert.match(s, /"je"/);
     assert.match(s, /writes "u"/);
 });
+
+test('a colour is named in words to the user, not as a code', () => {
+    const { buildResponseLanguageRule } = require('./promptStyle');
+    const s = buildResponseLanguageRule();
+    assert.ok(s.includes('Name a colour in words (red, dark blue), never as a code such as #FF0000'));
+});

@@ -13,6 +13,8 @@
  *   insert_picture          { sheet, anchor, image, width?, height? }             ./picture.mts
  *   append_rows             { sheet, rows: [[...] | { header: value }], table?, fillDown? }
  *   append_column           { sheet, header, values? | formula?, numberFormat?, table? }
+ *   insert_rows             { sheet, before | after, count?, extendRanges? }       ./insertRows.mts
+ *   delete_rows             { sheet, from, count? }                               ./deleteRows.mts
  *   add_sheet               { name, rows? }
  *   rename_sheet            { sheet, name }
  *
@@ -23,6 +25,7 @@
 import { appendColumn } from './appendColumn.mts';
 import { appendRows } from './appendRows.mts';
 import { autofitColumns } from './autofit.mts';
+import { deleteRows } from './deleteRows.mts';
 import { addConditionalFormat } from './conditionalFormat.mts';
 import { setColumnWidth, setRowHeight } from './dimensions.mts';
 import type { OpOutcome, XlsxEditContext } from './editContext.mts';
@@ -30,6 +33,7 @@ import { formatRange } from './formatRange.mts';
 import { freezePanes } from './freezePanes.mts';
 import { ALIASES, SIGNATURES } from './opSignatures.mts';
 import { insertPicture } from './picture.mts';
+import { insertRows } from './insertRows.mts';
 import { setCells } from './setCells.mts';
 import { addSheet, renameSheet } from './sheets.mts';
 import { setTableStyle } from './tableStyle.mts';
@@ -48,13 +52,13 @@ export const OPERATIONS: Readonly<Record<string, Operation>> = Object.freeze({
     insert_picture: insertPicture,
     append_rows: appendRows,
     append_column: appendColumn,
+    insert_rows: insertRows,
+    delete_rows: deleteRows,
     add_sheet: addSheet,
     rename_sheet: renameSheet,
 });
 
 const NOT_YET: Readonly<Record<string, string>> = Object.freeze({
-    insert_rows: 'Inserting rows in the middle of a sheet is not supported yet; rows can be added at the end with append_rows.',
-    delete_rows: 'Deleting rows is not supported yet.',
     insert_columns: 'Inserting columns in the middle of a sheet is not supported yet; a column can be added on the right with append_column.',
     delete_columns: 'Deleting columns is not supported yet.',
     delete_sheet: 'Deleting a sheet is not supported yet.',

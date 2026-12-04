@@ -1,11 +1,12 @@
 // What a chat had open beside it (a file, at a version, or a Bee Flow document), kept per chat for this browser tab
 // (sessionStorage), so coming back to a chat from the history shows it again. A panel closed there stays closed; another
-// chat's panel is that chat's own. A chat this tab never showed (a new tab, the next day, another device) opens with the
-// newest file of its cards beside it, unless something else holds the side. On a phone a file is not reopened: the
-// panel would cover the place to type.
+// chat's panel is that chat's own. A chat this tab never showed (a new tab, the next day, another device) opens with what
+// it worked on last beside it: the newest file of its cards, or the Bee Flow document its newest answer read or changed
+// with the document tools, unless something else holds the side. On a phone nothing is reopened: the panel would cover
+// the place to type.
 import { useEffect, useEffectEvent, useRef } from 'react';
 import type { SideFileState, SideFileTarget } from './useSideFileState';
-import { latestCardVersion } from '../components/chat/sideFile/fileVersions';
+import { latestCardVersion, type FileVersion } from '../components/chat/sideFile/fileVersions';
 import { logger } from '../utils/logger';
 
 const KEY = 'beeflow:chat-panels';
@@ -60,6 +61,37 @@ function panelOf(file: SideFileTarget | null, documentId: string | null): ChatPa
     return documentId ? { document: documentId } : { none: true };
 }
 
+/** The tools that work on a Bee Flow document the person put beside the chat (making one is not that). */
+const DOCUMENT_TOOL_PREFIXES = ['document_', 'sheet_', 'template_fill_'];
+const MAKES_A_DOCUMENT = new Set(['template_fill_start']);
+
+interface ToolStep { name?: unknown; args?: { documentId?: unknown } | null; status?: unknown }
+
+/** The Bee Flow document an answer read or changed with the document tools (its newest step), or null. */
+function documentOfTurn(message: unknown): string | null {
+    const steps = (message as { role?: unknown; toolHistory?: unknown } | null);
+    if (steps?.role !== 'assistant' || !Array.isArray(steps.toolHistory)) return null;
+    for (let i = steps.toolHistory.length - 1; i >= 0; i -= 1) {
+        const step = steps.toolHistory[i] as ToolStep | null;
+        const name = typeof step?.name === 'string' ? step.name : '';
+        const id = step?.args?.documentId;
+        if (step?.status === 'error' || MAKES_A_DOCUMENT.has(name) || !DOCUMENT_TOOL_PREFIXES.some((p) => name.startsWith(p))) continue;
+        if (typeof id === 'string' && id) return id;
+    }
+    return null;
+}
+
+/** What a chat worked on last: the newest file of its cards, or the document of its newest document turn. */
+function newestBeside(messages: readonly unknown[]): { file: FileVersion } | { document: string } | null {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+        const file = latestCardVersion([messages[i]]);
+        if (file) return { file };
+        const document = documentOfTurn(messages[i]);
+        if (document) return { document };
+    }
+    return null;
+}
+
 const phoneWidth = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches;
 
 /**
@@ -83,8 +115,9 @@ export function useChatPanelMemory({ chatId, messages, sideFile, document, sideT
     const signature = JSON.stringify(panelOf(file, documentId));
     const reopen = useEffectEvent((panel: ChatPanel | typeof NEWEST) => {
         if (panel === NEWEST) {
-            const newest = documentId || sideTaken() || phoneWidth() ? null : latestCardVersion(messages);
-            if (newest) sideFile.open({ name: newest.name, version: null, quiet: true });
+            const newest = documentId || sideTaken() || phoneWidth() ? null : newestBeside(messages);
+            if (newest && 'file' in newest) sideFile.open({ name: newest.file.name, version: null, quiet: true });
+            else if (newest && document) document.open(newest.document);
             // Nothing to show: what the chat has beside it now is what it keeps.
             else if (chatId) keepChatPanel(chatId, panelOf(file, documentId));
         } else if ('document' in panel) document?.open(panel.document);

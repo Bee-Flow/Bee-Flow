@@ -8,6 +8,9 @@
  *
  * A shape whose text grows a lot while its box shrinks text to fit or does not
  * grow gets a warning (fitWarnings).
+ *
+ * replace_text and set_shape_text name the slide paragraphs whose text they change ("s2/7!p3", `paragraphs` of
+ * the applied operation), so the selection guard can hold an edit to a clicked bullet.
  */
 import { countField, textField } from '../docx/editPlan.mts';
 import { replaceAcross, replaceArgs, replaceSummary, type SearchParagraph } from '../docx/replaceText.mts';
@@ -72,16 +75,33 @@ export const setShapeText: OpHandler = (ctx, op, i) => {
         if (conflict) return { error: conflict };
     }
     const source = slide.doc.source;
+    const paragraphs = changedParagraphs(shape.paragraphs.map((p) => p.text), texts).map((n) => `s${slide.number}/${shape.id}!p${n}`);
     ctx.plan.add(slide.part, shape.txBody ? paragraphSplices(source, shape.txBody, texts, shape.paragraphs) : [newTextBody(source, shape, texts)]);
     ctx.lengths.set(shape, textLength(texts));
     ctx.changes.refs.add(`s${slide.number}/${shape.id}`);
-    return `Set the text of slide ${slide.number}, shape "${shape.name}".`;
+    return { summary: `Set the text of slide ${slide.number}, shape "${shape.name}".`, paragraphs };
 };
 
-function slideParagraphs(slide: PptxSlide): SearchParagraph[] {
+/**
+ * The paragraphs (numbered from 1, in the text before) a rewrite changes: what lies between the unchanged paragraphs
+ * at the start and at the end. Paragraphs only added are counted at the paragraph they follow (or the first).
+ */
+export function changedParagraphs(before: readonly string[], after: readonly string[]): number[] {
+    let head = 0;
+    while (head < before.length && head < after.length && before[head] === after[head]) head += 1;
+    let tail = 0;
+    while (tail < before.length - head && tail < after.length - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail += 1;
+    const last = before.length - tail;
+    if (last > head) return Array.from({ length: last - head }, (_, k) => head + k + 1);
+    return after.length > before.length ? [Math.max(head, 1)] : [];
+}
+
+type SlideParagraph = SearchParagraph & { paragraphRef?: string };
+
+function slideParagraphs(slide: PptxSlide): SlideParagraph[] {
     const source = slide.doc.source;
     return slide.shapes.flatMap((shape) => [
-        ...shape.paragraphs.map((pt) => ({ part: slide.part, source, pt, where: `slide ${slide.number}, shape "${shape.name}"` })),
+        ...shape.paragraphs.map((pt, k) => ({ part: slide.part, source, pt, where: `slide ${slide.number}, shape "${shape.name}"`, paragraphRef: `s${slide.number}/${shape.id}!p${k + 1}` })),
         ...(shape.cells ?? []).flat(2).map((pt) => ({ part: slide.part, source, pt, where: `slide ${slide.number}, table "${shape.name}"` })),
     ]);
 }
@@ -97,11 +117,13 @@ export const replaceText: OpHandler = (ctx, op, i) => {
     if ('error' in args) return args;
     const scope = typeof op.scope === 'string' ? op.scope : 'all';
     if (!['slides', 'notes', 'all'].includes(scope)) return { error: `Operation ${i} (replace_text) has scope "${scope}"; use slides, notes or all.` };
-    const paragraphs = ctx.model.slides.flatMap((slide) => [
+    const paragraphs: SlideParagraph[] = ctx.model.slides.flatMap((slide) => [
         ...(scope !== 'notes' ? slideParagraphs(slide) : []),
         ...(scope !== 'slides' ? notesParagraphs(slide) : []),
     ]);
-    return replaceSummary(args, replaceAcross(ctx.plan, i, paragraphs, args));
+    const outcome = replaceAcross(ctx.plan, i, paragraphs, args);
+    const changed = outcome.paragraphs.flatMap((p) => ((p as SlideParagraph).paragraphRef ? [(p as SlideParagraph).paragraphRef as string] : []));
+    return { summary: replaceSummary(args, outcome), ...(changed.length ? { paragraphs: changed } : {}) };
 };
 
 export const setNotes: OpHandler = (ctx, op, i) => {

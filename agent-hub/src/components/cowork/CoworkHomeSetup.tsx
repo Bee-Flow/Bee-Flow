@@ -19,6 +19,8 @@ import type { TaskSetup } from './useTaskSetup';
 /** What a person can do with the set-up on screen. */
 export interface SetupActions {
     stop: () => void;
+    /** Why the last Stop did not stop the making; null when it did, or none was pressed. */
+    stopError: string | null;
     again: () => void;
     open: (id: string) => void;
     /** Bee is free for something else; the making goes on. */
@@ -64,6 +66,7 @@ function Running({ setup, actions, item, t }: { setup: TaskSetup; actions: Setup
                 <button type="button" className={LINK_INLINE} onClick={() => actions.open(setup.id)}>{t('cowork_home_flow.open_assignment', 'Open the assignment')}</button>
                 <button type="button" className={LINK_INLINE} onClick={actions.aside}>{t('cowork_home_flow.setup.aside', 'Ask something else meanwhile')}</button>
             </Actions>
+            {actions.stopError && <p role="alert" className={`text-center ${ALERT}`} data-testid="cowork-setup-stop-error">{actions.stopError}</p>}
         </div>
     </CoworkActivity>;
 }

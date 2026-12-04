@@ -73,7 +73,7 @@ const houseStyle = require('../core/documents/documentHouseStyle');
 const { prepareDocument, getContract } = require('../core/documents/documentContract');
 const { extractSection, insertSection } = require('../core/documents/documentSections');
 const { houseStyleCssFor: houseStyleCssForDocument } = require('../core/documents/renderFilledDocument');
-const { isDeckDocument, renderDeckDocument, emptyDeckHtml } = require('../core/documents/deckDocument');
+const { isDeckDocument, renderDeckDocument, emptyDeckHtml, deckSlideCountWords } = require('../core/documents/deckDocument');
 const { validate } = require('../core/http/validate');
 const { HttpError } = require('../core/http/errors');
 const { z, worded, bodyOf, queryOf, choice, wholeNumber, typeError } = require('../core/http/schemaParts');
@@ -204,6 +204,7 @@ async function previewHtmlFor(/** @type {import('express').Request} */ req, doc,
         const out = await renderDeckDocument({
             document: doc, values, sectionOverrides, draft, format: 'html', orgId: orgIdOf(req),
             resolveImage: imageResolverFor(req, doc), assertFilled: false, marking: await markingFor(req),
+            countWords: await deckSlideCountWords(req.session.user.id),
         });
         return out.html;
     }
@@ -552,10 +553,23 @@ router.post('/:id/insert-section', requireAuth, validate({ body: bodies.insertSe
 
 // ── Read / update / delete ───────────────────────────────────────────
 
+/**
+ * A page whose body was stored as the escaped text of an HTML document is read as the HTML it was meant to be
+ * (the Markdown reader once showed such tags as literal text). Stored bytes stay; the next save writes the repair.
+ * @template {{ docType?: string, bodyHtml?: string }} D
+ * @param {D} doc
+ * @returns {D}
+ */
+function withRepairedPageBody(doc) {
+    if (doc?.docType !== 'page' || typeof doc.bodyHtml !== 'string') return doc;
+    const bodyHtml = require('../core/markdown').repairEscapedHtml(doc.bodyHtml);
+    return bodyHtml === doc.bodyHtml ? doc : { ...doc, bodyHtml };
+}
+
 router.get('/:id', requireAuth, async (req, res) => {
     try {
         const userId = req.session.user.id;
-        const doc = await documentStore.getDocument(req.params.id, userId);
+        const doc = withRepairedPageBody(await documentStore.getDocument(req.params.id, userId));
         if (!doc) return res.status(404).json({ error: 'Document not found' });
         // Archiving is the owner's (or an org admin's, for a team template or
         // section); editing is also open to a project's editors and owner.
@@ -675,7 +689,7 @@ function sendPreview(res, html) {
 
 router.get('/:id/preview', requireAuth, validate({ query: PreviewQuery }), async (req, res) => {
     try {
-        const doc = await documentStore.getDocument(req.params.id, req.session.user.id);
+        const doc = withRepairedPageBody(await documentStore.getDocument(req.params.id, req.session.user.id));
         if (!doc) return res.status(404).json({ error: 'Document not found' });
         // `edit=1` asks for the hand-editing bridge. The bytes are identical
         // otherwise, so a reader never carries the editor's script. A

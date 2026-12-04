@@ -7,9 +7,12 @@
  * another task; a new row in a table; a file in a folder; a webhook) and Uses (its apps, and how it works). Each row
  * sends only its own fields, so a new name never moves the clock. Sends to saves each choice at once
  * (./TaskSetSendsTo.tsx).
+ *
+ * The date, time and days of When are on the task's own clock (its `timezone`), shown and saved there, whatever zone
+ * the browser is in; a task without a zone of its own (or with one this browser does not know) is on the browser's.
  */
+import { getTzParts, wallClockToUtc } from '@shared/schedule/nextRun.mjs';
 import { defaultMailTrigger, isMailTriggerItem, normaliseMailTrigger } from '../mailTrigger';
-import { nextOccurrence, toDateInput, toTimeInput } from '../coworkSchedule';
 import type { StartChoice, StartKind, StartState } from '@/api/coworkStart';
 import type { CoworkItem, MailTrigger } from '@/api/cowork.types';
 import type { CoworkItemChange } from '@/api/coworkTask';
@@ -35,6 +38,8 @@ export interface TaskDraft {
     days: string[];
     date: string;
     time: string;
+    /** The time zone the date, time and days are on: the task's own. */
+    zone: string;
     mail: MailTrigger;
     afterId: string;
     tableId: string;
@@ -62,10 +67,38 @@ function nextOf(item: Pick<CoworkItem, 'nextRunAt'>, now: Date): Date {
     return Number.isNaN(next.getTime()) ? now : next;
 }
 
-/** Its days as tokens; a plain "every week" runs on the weekday of its next run. */
-function daysOfItem(item: Pick<CoworkItem, 'daysOfWeek'>, repeat: Repeat, at: Date): string[] {
+/** The browser's own time zone. */
+const browserZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+
+/** The zone the task's clock is on: its own, when this browser knows it, else the browser's. */
+function zoneOf(item: Pick<CoworkItem, 'timezone'>): string {
+    const own = item.timezone;
+    if (!own) return browserZone();
+    try {
+        new Intl.DateTimeFormat('en', { timeZone: own });
+        return own;
+    } catch {
+        return browserZone();
+    }
+}
+
+/** The zone to name beside the time, when it is not the browser's own; null when it is. */
+export function otherZone(draft: Pick<TaskDraft, 'zone'>): string | null {
+    return draft.zone === browserZone() ? null : draft.zone;
+}
+
+const pad = (n: number): string => String(n).padStart(2, '0');
+
+/** The wall clock of `zone` at `at`, as the date and time inputs want it, and its weekday token. */
+function clockIn(at: Date, zone: string): { date: string; time: string; day: string } {
+    const p = getTzParts(at, zone);
+    return { date: `${p.year}-${pad(p.month)}-${pad(p.day)}`, time: `${pad(p.hour)}:${pad(p.minute)}`, day: p.weekday };
+}
+
+/** Its days as tokens; a plain "every week" runs on the weekday of its next run, on its own clock. */
+function daysOfItem(item: Pick<CoworkItem, 'daysOfWeek'>, repeat: Repeat, day: string): string[] {
     const own = Array.isArray(item.daysOfWeek) ? item.daysOfWeek.map((d) => String(d).toLowerCase().slice(0, 3)) : [];
-    return own.length === 0 && repeat === 'weekly' ? [['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][at.getDay()]] : own;
+    return own.length === 0 && repeat === 'weekly' ? [day] : own;
 }
 
 /** What a start on an event points at: the task it follows, the table, the folder. */
@@ -75,7 +108,8 @@ function targetsOf(start: StartState | null | undefined): Pick<TaskDraft, 'after
 
 /** The draft of a task as it is. */
 export function draftOf(item: CoworkItem, start: StartState | null | undefined, mode: TaskMode, now: Date = new Date()): TaskDraft {
-    const at = nextOf(item, now);
+    const zone = zoneOf(item);
+    const at = clockIn(nextOf(item, now), zone);
     const stored = item.repeatInterval ?? '';
     const repeat: Repeat = isRepeat(stored) ? stored : 'daily';
     return {
@@ -83,9 +117,10 @@ export function draftOf(item: CoworkItem, start: StartState | null | undefined, 
         prompt: item.prompt ?? '',
         kind: startKindOf(item, start),
         repeat,
-        days: daysOfItem(item, repeat, at),
-        date: toDateInput(at),
-        time: item.timeOfDay ?? toTimeInput(at),
+        days: daysOfItem(item, repeat, at.day),
+        date: at.date,
+        time: item.timeOfDay ?? at.time,
+        zone,
         mail: item.triggerKind === 'app_event' && item.trigger ? item.trigger : defaultMailTrigger(),
         ...targetsOf(start),
         mode,
@@ -144,13 +179,26 @@ function daysOf(draft: TaskDraft): string[] | null {
     return null;
 }
 
-/** The next moment a clock start runs: the chosen date for a start on a date, the next matching time for the rest. */
+/** The first moment ahead of `now` at the draft's time on its own clock, on one of `days` when it names any. */
+function nextOnClock(draft: TaskDraft, days: string[] | null, now: Date): Date | null {
+    if (!isTimeOfDay(draft.time)) return null;
+    const [hh, mm] = draft.time.split(':').map(Number);
+    const today = getTzParts(now, draft.zone);
+    for (let i = 0; i <= 7; i += 1) {
+        const at = wallClockToUtc(today.year, today.month, today.day + i, hh, mm, draft.zone);
+        if (at > now && (!days || days.includes(getTzParts(at, draft.zone).weekday))) return at;
+    }
+    return null;
+}
+
+/** The next moment a clock start runs, on the task's own clock: the chosen date for a start on a date, the next matching time for the rest. */
 export function nextRunOf(draft: TaskDraft, now: Date = new Date()): Date | null {
     const [hh, mm] = draft.time.split(':').map(Number);
     if (draft.repeat === 'hourly') return new Date(now.getTime() + 60 * 60_000);
-    if (draft.repeat === 'daily' || draft.repeat === 'weekdays' || draft.repeat === 'weekly') return nextOccurrence(draft.time, daysOf(draft), { now });
+    if (draft.repeat === 'daily' || draft.repeat === 'weekdays' || draft.repeat === 'weekly') return nextOnClock(draft, daysOf(draft), now);
     const [y, m, d] = draft.date.split('-').map(Number);
-    const at = new Date(y, (m || 1) - 1, d || 1, hh || 0, mm || 0, 0, 0);
+    if (!y) return null;
+    const at = wallClockToUtc(y, m || 1, d || 1, hh || 0, mm || 0, draft.zone);
     return Number.isNaN(at.getTime()) ? null : at;
 }
 
@@ -175,7 +223,7 @@ function whenChange(draft: TaskDraft, now: Date): CoworkItemChange | null {
         repeatInterval: draft.repeat || null,
         daysOfWeek: draft.repeat === 'weekly' ? daysOf(draft) : null,
         timeOfDay: draft.repeat !== 'hourly' && isTimeOfDay(draft.time) ? draft.time : null,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+        timezone: draft.zone,
         ...(next ? { nextRunAt: next.toISOString() } : {}),
     };
 }

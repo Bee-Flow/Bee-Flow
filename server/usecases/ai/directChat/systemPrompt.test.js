@@ -84,3 +84,11 @@ test('the prompt itself sets no form of address: the reply rule follows the pers
 test('the prompt names no place of the app in English: the model copies the name into an answer in another language', () => {
     assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /Documents button|to Documents|in (Studio → )?Documents\b/);
 });
+
+test('a document that is no longer open beside the chat does not make earlier confirmed changes doubtful', () => {
+    const { NOT_SHARED } = require('../../../core/documents/aiDocumentScope');
+    for (const text of [DEFAULT_SYSTEM_PROMPT, NOT_SHARED]) {
+        assert.match(text, /earlier in this chat[^.]*tool result[^.]*confirmed[^.]*stands/i, 'an earlier change its tool result confirmed stands');
+        assert.match(text, /never (call|question)|do not (call|question)/i);
+    }
+});

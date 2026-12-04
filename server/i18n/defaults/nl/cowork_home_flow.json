@@ -49,6 +49,7 @@
     "cowork_home_flow.start_line": "Zeg Bee wat er moet gebeuren: nu, later of steeds opnieuw.",
     "cowork_home_flow.status.on": "Aan",
     "cowork_home_flow.stop": "Stoppen",
+    "cowork_home_flow.stop_failed": "Bee kon het niet stoppen. Probeer het opnieuw.",
     "cowork_home_flow.test.bad_heading": "De test is niet gelukt",
     "cowork_home_flow.test.blocked": "De stappen kunnen zo niet draaien. Probeer het opnieuw, of zeg het met andere woorden.",
     "cowork_home_flow.test.failed": "De test is bij een stap gestopt. Er is niets verstuurd of gewijzigd.",

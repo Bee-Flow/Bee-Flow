@@ -139,7 +139,7 @@ async function runGates(turn, { message, attachments }) {
 
 /**
  * The title is generated in the background (finalizeTurn). `done` has gone
- * out, so the client has already unblocked; keep the socket open long enough
+ * out and the client ends its busy state on it (useChatEngine onDone); keep the socket open long enough
  * for the `title` event to ride along, bounded, because the title is a
  * nicety and the slot behind it may be busy. After the bound, `send` is a
  * no-op on the ended response and the title is still persisted.

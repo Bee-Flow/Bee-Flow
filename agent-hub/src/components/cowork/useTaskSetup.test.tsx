@@ -19,7 +19,7 @@ const posts = (path: string) => calls.filter((c) => c.method === 'POST' && c.url
 afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); });
 
 /** A server with one job, which the test moves on; `tried` is what the plan says of its test. */
-function serve(first: PlanJob | null = null, { refuse, tried = null }: { refuse?: { error: string; code: string }; tried?: object | null } = {}) {
+function serve(first: PlanJob | null = null, { refuse, tried = null, stopRefused }: { refuse?: { error: string; code: string }; tried?: object | null; stopRefused?: Response } = {}) {
     const world: { job: PlanJob | null; approved: object | null; gone: boolean } = { job: first, approved: null, gone: false };
     calls = stubRecordingFetch(({ url, method }) => {
         if (method === 'POST' && url.endsWith('/plan/make')) {
@@ -27,6 +27,7 @@ function serve(first: PlanJob | null = null, { refuse, tried = null }: { refuse?
             world.job = job();
             return jsonResponse({ job: world.job });
         }
+        if (method === 'POST' && url.endsWith('/stop') && stopRefused) return stopRefused;
         if (method === 'POST' && url.endsWith('/stop')) { world.job = job({ status: 'stopped', phase: null }); return jsonResponse({ stopped: true, what: 'making' }); }
         if (url.endsWith('/plan') && world.gone) return jsonResponse({ error: 'Not found' }, 404);
         if (url.endsWith('/plan')) return jsonResponse({ automationId: 'auto-1', draft: null, approved: world.approved, widens: [], upToDate: !!world.approved, tried, job: world.job });
@@ -154,5 +155,22 @@ describe('useTaskSetup', () => {
         await waitFor(() => expect(hook.result.current.setup).toMatchObject({ ...FOLLOWED, status: 'stopped' }));
         expect(posts('/api/cowork/new/stop')).toHaveLength(1);
         expect(onReady).not.toHaveBeenCalled();
+    });
+
+    it('a Stop the server refuses is said, and the making it meant to stop goes on being followed', async () => {
+        serve(null, { stopRefused: jsonResponse({ error: 'Nothing is being made right now.' }, 409) });
+        const { hook } = follow();
+        await act(async () => { await hook.result.current.begin({ ...TASK, setup: WAITS }); });
+        act(() => hook.result.current.stop());
+        await waitFor(() => expect(hook.result.current.stopError).toBe('Nothing is being made right now.'));
+        expect(hook.result.current.setup).toMatchObject({ status: 'running', stopping: false });
+    });
+
+    it('a Stop that fails without a reason says so in the reader\'s words', async () => {
+        serve(null, { stopRefused: new Response('', { status: 502 }) });
+        const { hook } = follow();
+        await act(async () => { await hook.result.current.begin({ ...TASK, setup: WAITS }); });
+        act(() => hook.result.current.stop());
+        await waitFor(() => expect(hook.result.current.stopError).toBe('Bee could not stop it. Try again.'));
     });
 });

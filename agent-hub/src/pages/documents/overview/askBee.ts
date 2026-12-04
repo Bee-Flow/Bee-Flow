@@ -3,12 +3,14 @@
 // (a new regular chat, in its project when it is filed in one) and that chat opens with the file beside it. An agent's chat has no
 // file panel (its turns carry no selection in a file: only the regular chat's route reads one), so a file from an
 // agent's chat goes into a new regular chat as an attachment instead.
-import { askBeeAboutFile, chatFileBytes } from '@/api/libraryFilesApi';
+import { askBeeAboutFile, chatFileBytes, putLibraryFileInChat } from '@/api/libraryFilesApi';
 import { askBeeWithFiles } from '@/components/chat/composerHandoff';
 import { markMadeForFile, parkFileOpen } from '@/components/chat/sideFile/fileOpenHandoff';
+import { rememberDocumentsReturn } from '@/components/chat/documentsReturn';
 import { navigate } from '@/router/history';
 import { apiRequest } from '@/api/typedRequest';
 import scopedStorage from '@/utils/scopedStorage';
+import { usedRecently } from '@/components/chat/editChatReuse';
 
 export interface ChatRef { id: string; kind: 'direct' | 'agent'; agentId?: string }
 
@@ -37,18 +39,65 @@ const MAX_EDIT_CHATS = 50;
 
 interface EditChat { conversationId: string; version: number | null; name: string }
 
+interface ChatRow { role?: unknown; timestamp?: unknown; files?: unknown; fileOpen?: { documentId?: unknown; version?: unknown } | null }
+interface CardRow { name?: unknown; officeOf?: { name?: unknown; line?: unknown; version?: unknown; library?: { documentId?: unknown } | null } | null }
+
+const lower = (v: unknown): string => (typeof v === 'string' ? v.toLowerCase() : '');
+const rowsOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+/** Whether a row brought a file into the chat, and whether that file is this one (by its Documents file, or its name). */
+function fileOfRow(row: ChatRow, documentId: string, name: string): 'this' | 'other' | null {
+    if (row.fileOpen) return row.fileOpen.documentId === documentId ? 'this' : 'other';
+    const cards = rowsOf(row.files).map((c) => (c as CardRow | null)?.officeOf).filter(Boolean);
+    if (!cards.length) return null;
+    const wanted = lower(name);
+    return cards.some((of) => of?.library?.documentId === documentId || (wanted && (lower(of?.name) === wanted || lower(of?.line) === wanted))) ? 'this' : 'other';
+}
+
+/** The newest version of the Documents file this chat holds (what Edit put in, or a change written to the file). */
+function libraryVersionIn(rows: readonly ChatRow[], documentId: string): number {
+    let newest = 0;
+    for (const row of rows) {
+        if (row.fileOpen?.documentId === documentId && typeof row.fileOpen.version === 'number') newest = Math.max(newest, row.fileOpen.version);
+        for (const card of rowsOf(row.files)) {
+            const of = (card as CardRow | null)?.officeOf;
+            if (of?.library?.documentId === documentId && typeof of.version === 'number') newest = Math.max(newest, of.version);
+        }
+    }
+    return newest;
+}
+
 /**
- * The chat Edit opened for this file before, when the person has said nothing in it yet and the file is still at the
- * version it was put in at: opening it again is the same chat, not another "Untitled chat". Null otherwise.
+ * Whether the chat is still at work on this file: used within EDIT_CHAT_REUSE_MS (editChatReuse.ts), and the newest file brought into it
+ * is still this one (the person did not move on to another file there).
  */
-async function untouchedEditChat(documentId: string, version: number | null): Promise<EditChat | null> {
+function stillOnThisFile(rows: readonly ChatRow[], documentId: string, name: string, now: number): boolean {
+    if (!usedRecently(rows, now)) return false;
+    for (let i = rows.length - 1; i >= 0; i -= 1) {
+        const file = fileOfRow(rows[i] as ChatRow, documentId, name);
+        if (file) return file === 'this';
+    }
+    return false;
+}
+
+/**
+ * The chat Edit opened for this file before, when Edit should open it again instead of another chat:
+ *   - the person has said nothing in it yet and the file is still at the version it was put in at, or
+ *   - the person is still at work on this file there: the chat was used in the last eight hours and the newest file
+ *     brought into it is still this one. A newer version of the file is then put into it first (`behind`).
+ * Null otherwise: a new chat.
+ */
+async function reusableEditChat(documentId: string, version: number | null): Promise<(EditChat & { behind: boolean; spoke: boolean }) | null> {
     const kept = scopedStorage.getJSON<Record<string, EditChat>>(EDIT_CHATS, {}) ?? {};
     const chat = kept[documentId];
-    if (!chat?.conversationId || version === null || chat.version !== version) return null;
+    if (!chat?.conversationId) return null;
     try {
         const res = await apiRequest('GET /ai/direct/conversations/{id}', { params: { id: chat.conversationId } });
-        const messages = ((await res.json()) as { messages?: unknown }).messages;
-        return Array.isArray(messages) && !messages.some((m) => (m as { role?: unknown })?.role === 'user') ? chat : null;
+        const rows = rowsOf(((await res.json()) as { messages?: unknown }).messages) as ChatRow[];
+        const spoke = rows.some((m) => m?.role === 'user');
+        if (!spoke) return version !== null && chat.version === version ? { ...chat, behind: false, spoke } : null;
+        if (!stillOnThisFile(rows, documentId, chat.name, Date.now())) return null;
+        return { ...chat, behind: version !== null && libraryVersionIn(rows, documentId) < version, spoke };
     } catch {
         return null;
     }
@@ -65,31 +114,38 @@ function rememberEditChat(documentId: string, chat: EditChat): void {
 
 /**
  * A library file: the server puts it in a regular chat, which then opens with the file on the right. `version`: the
- * file's current version, when known; the chat Edit opened for it before is opened again while nothing was said there.
- * Left without a word, that chat goes (AgentHub/untouchedFileChats).
+ * file's current version, when known. The chat Edit opened for it before is opened again while nothing was said there,
+ * or while the person is still at work on this file there (reusableEditChat); otherwise Edit makes a new chat. A chat
+ * nothing was said in goes when it is left without a word (AgentHub/untouchedFileChats).
  */
 export async function askBeeAboutLibraryFile(documentId: string, fallbackName: string, version: number | null = null): Promise<void> {
-    const again = await untouchedEditChat(documentId, version);
+    const again = await reusableEditChat(documentId, version);
     if (again) {
-        // Still nobody said anything in it: left again without a word, it goes.
-        markMadeForFile(again.conversationId);
+        if (again.behind) await putLibraryFileInChat(documentId, again.conversationId);
+        rememberEditChat(documentId, { conversationId: again.conversationId, version, name: again.name });
+        // Still nobody said anything in it: left again without a word, it goes. A chat with words in it always stays.
+        if (!again.spoke) markMadeForFile(again.conversationId);
+        rememberDocumentsReturn(conversationPath({ id: again.conversationId, kind: 'direct' }));
         await askBeeInChat({ id: again.conversationId, kind: 'direct' }, again.name || fallbackName, null);
         return;
     }
     const { conversationId, name } = await askBeeAboutFile(documentId);
     rememberEditChat(documentId, { conversationId, version, name: name || fallbackName });
     markMadeForFile(conversationId);
+    rememberDocumentsReturn(conversationPath({ id: conversationId, kind: 'direct' }));
     await askBeeInChat({ id: conversationId, kind: 'direct' }, name || fallbackName, null);
 }
 
 /**
- * A picture from a chat: its regular chat opens, where the picture already is (the chat's file panel shows files,
- * not pictures); a picture from an agent's chat is attached to a new regular chat.
+ * A picture from a chat: attached to a new regular chat, like a file the person picked there, with Image on for that
+ * chat (the stored switch is left alone), so an edit request is ready to send. Only a picture that is not a stored
+ * file falls back to the chat it was made in.
  */
 export async function askBeeAboutChatPicture(conversation: ChatRef, name: string, stored: string | null): Promise<void> {
-    if (conversation.kind === 'agent') {
-        if (stored) askBeeWithFiles([await chatFileBytes(stored, name)]);
+    if (stored) {
+        askBeeWithFiles([await chatFileBytes(stored, name)], '', { image: true });
         return;
     }
+    if (conversation.kind === 'agent') return;
     navigate(conversationPath(conversation), { state: { page: 'agents' } });
 }

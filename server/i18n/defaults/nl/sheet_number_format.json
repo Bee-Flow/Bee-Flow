@@ -1,0 +1,14 @@
+{
+  "translations": {
+    "sheet_number_format.date": "Datum",
+    "sheet_number_format.label": "Getalnotatie van de geselecteerde cellen",
+    "sheet_number_format.none": "Geen notatie",
+    "sheet_number_format.number": "Getal met decimalen",
+    "sheet_number_format.save_failed": "De getalnotatie kon niet worden opgeslagen. Probeer het opnieuw.",
+    "sheet_number_format.thousands": "Scheidingsteken voor duizendtallen"
+  },
+  "sameAsEnglish": [
+    "sheet_number_format.currency",
+    "sheet_number_format.percent"
+  ]
+}

@@ -11,6 +11,8 @@ interface SheetCellProps {
     col: number;
     display: string;
     numeric: boolean;
+    /** A negative number its format shows in red. */
+    negative?: boolean;
     /** The error the cell ended in as shown ("#DIV/0!"), else null. */
     error: string | null;
     errorTip: string;
@@ -60,6 +62,9 @@ function CellInput({ draft, label, actions }: { draft: string; label: string; ac
 function SheetCell(p: SheetCellProps) {
     const editing = p.draft !== null;
     let tone = '';
+    let ink = 'text-[var(--text-primary)]';
+    if (p.error) ink = 'text-[var(--error)] font-medium';
+    else if (p.negative) ink = 'text-[var(--error)]';
     if (p.active) tone = 'outline outline-2 -outline-offset-2 outline-[var(--accent-primary)] z-[1] ';
     if (p.referenced) tone += 'bg-[color-mix(in_srgb,var(--warning)_28%,transparent)] ';
     else if (p.flash) tone += 'bg-[color-mix(in_srgb,var(--accent-primary)_24%,transparent)] transition-colors ';
@@ -74,7 +79,7 @@ function SheetCell(p: SheetCellProps) {
             {editing && p.origin === 'grid' ? (
                 <CellInput draft={p.draft ?? ''} label={p.inputLabel} actions={p.actions} />
             ) : (
-                <div className={`px-1.5 h-[27px] truncate leading-[27px] select-none ${p.numeric ? 'text-right' : 'text-left'} ${p.error ? 'text-[var(--error)] font-medium' : 'text-[var(--text-primary)]'}`}>
+                <div className={`px-1.5 h-[27px] truncate leading-[27px] select-none ${p.numeric ? 'text-right' : 'text-left'} ${ink}`}>
                     {editing ? p.draft : p.display}
                     {p.error && <span className="sr-only">{p.errorTip}</span>}
                 </div>

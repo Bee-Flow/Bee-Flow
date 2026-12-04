@@ -169,6 +169,21 @@ _CC_GROUPED_RE = re.compile(
     r"\b(?:\d{4}(?:[\s\-]\d{4}){3}(?:[\s\-]\d{3})?|\d{4}[\s\-]\d{6}[\s\-]\d{5})\b"
 )
 
+
+def _card_prefix_ok(ent: dict[str, Any]) -> bool:
+    """A card number never starts with 0.
+
+    The first digit of a card number names the issuer's industry (ISO/IEC
+    7812), and 0 is not given to card issuers. What does start with 0 and run
+    to thirteen digits or more is a phone number behind the international
+    prefix (`0031…`, `0049…`), and one in ten of those passes Luhn. Such a run
+    is left to the detectors that can read it: the phone patterns and the
+    model.
+    """
+    first = next((c for c in ent["text"] if c.isdigit()), "")
+    return first != "0"
+
+
 _IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 
 # IPv6. The previous pattern was `\b(?:[0-9A-Fa-f]{1,4}:){2,7}[0-9A-Fa-f]{1,4}\b`,

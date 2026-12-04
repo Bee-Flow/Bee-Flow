@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SheetData } from '@/api/sheetApi';
-import { sheetGridOf } from './DocumentPreview';
+import { pageForPane, sheetGridOf } from './DocumentPreview';
 
 /** A Bee Flow sheet on the right shows its numbers and dates in the reader's own notation; typed text stays as typed. */
 const sheet = (cells: Record<string, string>, locale: 'nl' | 'en' = 'en'): SheetData => ({ columns: 4, rows: 4, cells, readOnly: true, locale });
@@ -25,5 +25,21 @@ describe('a Bee Flow sheet in the file panel', () => {
         const grid = sheetGridOf(sheet({ A1: '1372.987', A2: '2026-07-01' }), 'en-GB');
         expect(textOf(grid, 1, 1)).toBe('1372.987');
         expect(textOf(grid, 2, 1)).toBe('01/07/2026');
+    });
+});
+
+describe('a text or designed document on the right', () => {
+    const page = '<!DOCTYPE html><html><head><style>@media screen{body{width:210mm}}</style></head><body><p>Tekst</p></body></html>';
+
+    it('wraps its lines to the pane instead of running off its right edge', () => {
+        const html = pageForPane(page, false);
+        expect(html).toMatch(/@media screen\{body\{width:auto!important;max-width:210mm/);
+        // After the page's own sheet, so it wins.
+        expect(html.indexOf('width:auto!important')).toBeGreaterThan(html.indexOf('width:210mm}'));
+        expect(html).toContain('<p>Tekst</p>');
+    });
+
+    it('leaves a presentation as its viewer draws it', () => {
+        expect(pageForPane(page, true)).toBe(page);
     });
 });

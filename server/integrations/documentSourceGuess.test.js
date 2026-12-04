@@ -61,14 +61,15 @@ function world(recognised) {
 
 const DOC = { id: 'doc1', name: 'Offerte nieuw', docType: 'quote', bodyHtml: '<p>x</p>', settings: {} };
 const SOURCE = { name: 'Offerte.pdf', version: 1, storageKey: 'users/u1/uploads/o.pdf' };
+const WORD_SOURCE = { name: 'Offerte.docx', version: 1, storageKey: 'users/u1/uploads/o.docx' };
 
 test('delivery stores a recognised source as an explicit basedOn, checks against it and says so', async () => {
-    const w = world(SOURCE);
+    const w = world(WORD_SOURCE);
     const out = await deliverDocumentPdf(DOC, {}, w.ctx, w.deps);
-    assert.deepEqual(w.saved, { id: 'doc1', userId: 'u1', settings: { houseStyle: false, basedOn: SOURCE } });
-    assert.equal(out.basedOn, 'based on Offerte.pdf (recognised from its content)');
-    assert.match(out.check.summary, /^check: \d+ of \d+ facts match Offerte\.pdf/);
-    assert.deepEqual(out.file.officeOf.derivedFrom, { name: 'Offerte.pdf', version: 1 }, 'the panel steps back to the original');
+    assert.deepEqual(w.saved, { id: 'doc1', userId: 'u1', settings: { houseStyle: false, basedOn: WORD_SOURCE } });
+    assert.equal(out.basedOn, 'based on Offerte.docx (recognised from its content)');
+    assert.match(out.check.summary, /^check: \d+ of \d+ facts match Offerte\.docx/);
+    assert.deepEqual(out.file.officeOf.derivedFrom, { name: 'Offerte.docx', version: 1 }, 'the panel steps back to the original');
 });
 
 test('nothing recognised: nothing stored, no check; an explicit basedOn is never second-guessed', async () => {
@@ -79,4 +80,16 @@ test('nothing recognised: nothing stored, no check; an explicit basedOn is never
     const out = await deliverDocumentPdf({ ...DOC, settings: { basedOn: { name: 'Other.docx', storageKey: 'users/u1/uploads/x.docx' } } }, {}, explicit.ctx, explicit.deps);
     assert.deepEqual([explicit.recogniseCalls, explicit.saved, out.basedOn], [0, null, undefined]);
     assert.match(out.check.summary, /Other\.docx/);
+});
+
+test('a document that names no source but holds a PDF of the chat is no second PDF: that PDF itself is changed (replace_pages)', async () => {
+    const w = world(SOURCE);
+    const uploads = [];
+    w.deps.storage.uploadFile = async (k) => { uploads.push(k); };
+    const out = await deliverDocumentPdf(DOC, {}, w.ctx, w.deps);
+    assert.equal(out.steer, 'own_file', 'the chat shows one calm line, not a failed step');
+    assert.match(out.error, /office_edit file "Offerte\.pdf" replace_pages \{pages:\[n\], source:\{documentId:"doc1"\}\}/);
+    assert.match(out.error, /"Offerte\.pdf"/);
+    assert.match(out.error, /create_document \{basedOn: "Offerte\.pdf"\}/, 'a separate PDF in a new look stays possible when asked for');
+    assert.deepEqual([uploads, w.saved, w.recogniseCalls], [[], null, 1], 'no PDF stored, no source stored on the document');
 });

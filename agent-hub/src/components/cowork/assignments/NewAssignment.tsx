@@ -238,7 +238,7 @@ export default function NewAssignment({ close, open }: CoworkSheetPanelProps) {
                 {step === 'test' && review && (
                     <AssignmentTestStep state={test.state} steps={review.fixed} turningOn={test.turningOn} turnOnError={test.turnOnError}
                         onStart={() => { void test.start(withTier(startPayload(review.view, review.fixed), selectedTier), review.fixed); }} onTurnOn={() => { void test.turnOn(); }}
-                        onAgain={test.again} onStop={test.stop} onBack={() => setStep('review')} onReword={() => setStep('describe')} onOpen={(id) => open({ kind: 'task', id })} />
+                        onAgain={test.again} onStop={() => { void test.stop(); }} stopping={test.stopping} stopError={test.stopError} onBack={() => setStep('review')} onReword={() => setStep('describe')} onOpen={(id) => open({ kind: 'task', id })} />
                 )}
             </div>
         </ItemPage>

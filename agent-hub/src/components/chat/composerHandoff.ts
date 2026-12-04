@@ -7,11 +7,17 @@ import { openNewDirectChat } from '@/AgentHub/hubUrl';
 interface Handoff { files: File[]; text: string }
 
 let pending: Handoff | null = null;
+// The handoff asks for Image to be on in that new chat only (a picture opened for editing); the stored switch stays as it is.
+let imageWanted = false;
 const HANDOFF_EVENT = 'beeflow:composer-handoff';
 
-/** Open a new regular chat with these files in its composer (and, optionally, a first line typed). */
-export function askBeeWithFiles(files: File[], text = ''): void {
+/**
+ * Open a new regular chat with these files in its composer (and, optionally, a first line typed). `image`: the chat
+ * starts with the Image switch on, for that chat alone.
+ */
+export function askBeeWithFiles(files: File[], text = '', options: { image?: boolean } = {}): void {
     pending = { files, text };
+    imageWanted = !!options.image;
     openNewDirectChat();
     window.dispatchEvent(new Event(HANDOFF_EVENT));
 }
@@ -41,4 +47,21 @@ export function useComposerHandoff(enabled: boolean, accept: (files: File[], tex
         window.addEventListener(HANDOFF_EVENT, onHandoff);
         return () => window.removeEventListener(HANDOFF_EVENT, onHandoff);
     }, [enabled]);
+}
+
+/** Whether the handoff asked for Image on in its chat, taken once. */
+export function takeImageWanted(): boolean {
+    const wanted = imageWanted;
+    imageWanted = false;
+    return wanted;
+}
+
+/** The chat takes the handoff's wish for Image on, on mount and whenever more arrives; `turnOn` is for this chat only. */
+export function useImageWanted(turnOn: () => void): void {
+    const claim = useEffectEvent(() => { if (takeImageWanted()) turnOn(); });
+    useEffect(() => {
+        claim();
+        window.addEventListener(HANDOFF_EVENT, claim);
+        return () => window.removeEventListener(HANDOFF_EVENT, claim);
+    }, []);
 }

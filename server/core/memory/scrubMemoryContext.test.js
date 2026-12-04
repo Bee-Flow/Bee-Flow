@@ -128,9 +128,10 @@ test('a first name in a memory folds onto the token of the account name', async 
     const deps = fakeDeps();
     deps.ALL_PII_CATEGORY_IDS = ['Person', 'Email'];
     deps.detectPii = async (text) => {
-        const i = text.indexOf('- My name is Ada');
-        const at = i + '- My name is '.length;
-        return { hasPii: true, entities: [{ category: 'Person', text: 'Ada', offset: at, length: 3 }] };
+        // The detector is handed the note on its own, without its list marker.
+        const i = text.indexOf('My name is Ada');
+        if (i < 0) return { hasPii: false, entities: [] };
+        return { hasPii: true, entities: [{ category: 'Person', text: 'Ada', offset: i + 'My name is '.length, length: 3 }] };
     };
     const id = buildUserIdentity({ displayName: 'Ada Visser' });
     const text = id.text + '<memories>\n- My name is Ada\n</memories>\n';
@@ -181,4 +182,34 @@ test('tokenise failure falls back to labels that cover every mention of a known 
     const r = await tokenizeMemoryContext('Name: Jan Jansen\n- Jan Jansen likes tea', { enabled: true }, { conversationId: 'c9', userId: 'u1', deps, knownEntities: known });
     assert.strictEqual(r.mode, 'labels');
     assert.ok(!r.text.includes('Jan Jansen'), r.text);
+});
+
+// ─── One scan per note, remembered (memoryBlockScan) ─────────────────
+test('a turn with the same notes does not ask the detector again; a new note is asked alone', async () => {
+    require('./memoryBlockScan.mts')._resetMemoryScanCache();
+    const deps = fakeDeps();
+    const asked = [];
+    deps.detectPii = async (text) => {
+        asked.push(text);
+        const i = text.indexOf('tom');
+        return {
+            hasPii: i >= 0, engineFingerprint: 'engine-1',
+            entities: i < 0 ? [] : [{ category: 'Person', label: 'Person', text: 'tom', offset: i, length: 3 }],
+        };
+    };
+    const block = (...notes) => `<memories>\n## Active Memory\n${notes.map((n) => `- ${n}\n`).join('')}</memories>\n`;
+
+    const first = await tokenizeMemoryContext(block('My name is tom', 'Likes tea'), { enabled: true }, { conversationId: 'c1', userId: 'u1', deps });
+    assert.match(first.text, /My name is \[person_1\]/);
+    assert.deepStrictEqual(asked, ['<memories>\n## Active Memory', 'My name is tom', 'Likes tea', '</memories>']);
+
+    asked.length = 0;
+    const again = await tokenizeMemoryContext(block('My name is tom', 'Likes tea'), { enabled: true }, { conversationId: 'c1', userId: 'u1', deps });
+    assert.deepStrictEqual(asked, []);
+    assert.strictEqual(again.text, first.text);
+
+    const next = await tokenizeMemoryContext(block('Likes tea', 'Works with tom', 'My name is tom'), { enabled: true }, { conversationId: 'c1', userId: 'u1', deps });
+    assert.deepStrictEqual(asked, ['Works with tom']);
+    assert.match(next.text, /Works with \[person_1\]/);
+    assert.ok(!next.text.includes('tom'));
 });

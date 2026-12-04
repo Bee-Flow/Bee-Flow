@@ -26,6 +26,7 @@ import PageToolbar from './editor/PageToolbar';
 import usePageDocument from './editor/usePageDocument';
 import { editInChatAction, withSave } from './editor/editInChat';
 import { useSaveUnsent } from './editor/usePageRecovery';
+import usePendingSuggestionMarks from './editor/usePendingSuggestionMarks';
 
 export interface PageEditorProps {
     initial: StudioDocument;
@@ -72,10 +73,12 @@ function PageNotices({ p, onOpenConflict, onOpenHistory }: { p: ReturnType<typeo
 /**
  * The AI's proposals for this page: the open count for the toolbar, the
  * focused one, and the drawer opening by itself when a NEW batch arrives
- * (batches already waiting when the page was opened do not).
+ * (batches already waiting when the page was opened do not; they are marked
+ * in the page instead, so they are seen without opening the drawer).
  */
-function usePageSuggestions(documentId: string, side: SidePanel, setSide: (s: SidePanel) => void) {
+function usePageSuggestions(documentId: string, side: SidePanel, setSide: (s: SidePanel) => void, editorRef: React.RefObject<NotebookEditorHandle | null>) {
     const query = useDocumentSuggestions(documentId);
+    usePendingSuggestionMarks(editorRef, query.data?.suggestions, side === 'suggestions');
     const [focusedId, setFocusedId] = useState<string | null>(null);
     const seen = useRef<Set<string> | null>(null);
     const sideRef = useRef(side);
@@ -128,7 +131,7 @@ export default function PageEditor({ initial, people, variant, currentUser, onBa
     const [side, setSide] = useState<SidePanel>(null);
     const [outline, setOutline] = useState<OutlineItem[]>([]);
     const [conflictOpen, setConflictOpen] = useState(false);
-    const sug = usePageSuggestions(initial.id, side, setSide);
+    const sug = usePageSuggestions(initial.id, side, setSide, editorRef);
     const [canComment, isPanel] = [!!initial.projectId, variant === 'panel'];
     const edit = editInChatAction(initial, isPanel);
 

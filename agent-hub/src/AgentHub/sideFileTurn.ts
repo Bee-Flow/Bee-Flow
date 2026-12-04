@@ -9,7 +9,8 @@
 //     opens the panel when nothing else is open beside the chat. Opening another chat does not count;
 //   - useSideFileInChat: that, the file (and what is selected in it) closed when another chat opens, a file
 //     another page handed to this chat (fileOpenHandoff.parkFileOpen) shown once the chat is on screen with its messages,
-//     and what a chat had open beside it shown again when it opens again (chatPanelMemory.ts).
+//     what a chat had open beside it shown again when it opens again (chatPanelMemory.ts), and a Bee Flow document
+//     tied to the chat Edit opened for it (documentChat.ts).
 import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
 import { useAbandonNewFileMutation } from '@/api/queries/newFileAbandon';
 import { focusChatBox } from '../components/chat/sideFile/sideFileEvents';
@@ -21,6 +22,8 @@ import { selectionPayload, storedItems, type SelectionPayload } from '../compone
 import { fileVersionsOf, latestCardVersion, type FileVersion } from '../components/chat/sideFile/fileVersions';
 import type { SideFileState } from './useSideFileState';
 import { useChatPanelMemory } from './chatPanelMemory';
+import { useDocumentChat } from './documentChat';
+import { documentParkedForChat } from '../components/chat/documentHandoff';
 
 /**
  * The composer's placeholder beside a file: about what is pointed at in it; for a new, empty file ("New" → Word in
@@ -117,8 +120,9 @@ export function useSideFileInChat({ directChatMode, chat, messages, sideFile, ot
 }): void {
     const chatId = directChatMode ? chat?.id ?? null : null;
     useCloseDocumentOnChatSwitch(chatId, !!(sideFile.file || sideFile.selection), sideFile.close);
-    const sideTaken = () => others.some(Boolean) || !!handedFileOpen(chatId);
+    const sideTaken = () => others.some(Boolean) || !!handedFileOpen(chatId) || !!documentParkedForChat(chatId);
     useChatPanelMemory({ chatId, messages, sideFile, document, sideTaken });
+    useDocumentChat(chatId, messages.length > 0, document);
     useFollowFileVersions(chatId, messages, sideFile, others.some(Boolean));
     const onFresh = useLeaveUntouched(onScreen ? chatId : null, messages, onChatGone);
     useHandedFileOpen(chatId, messages.length > 0, sideFile, onFresh);

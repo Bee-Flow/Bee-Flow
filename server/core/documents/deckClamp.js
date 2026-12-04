@@ -3,14 +3,28 @@ const { slideStyle } = require('./deckChart');
 const { SLIDE_LAYOUTS, MAX_CARDS, DeckError, clampText, inferLayout } = require('./deckBase');
 
 /**
- * @param {{ text: string, level?: number }[]} bullets
+ * A bullet's bold runs after a clamp: kept while the text is whole, one bold run when the shortened
+ * bullet was bold throughout, else dropped (the runs must add up to the text).
+ * @param {{ text: string, runs?: Array<{ text: string, bold?: true }> }} b
+ * @param {string} text
+ */
+function clampedRuns(b, text) {
+    if (!b.runs || !text) return {};
+    if (text === b.text) return { runs: b.runs };
+    return b.runs.every((r) => r.bold) ? { runs: [{ text, bold: /** @type {const} */ (true) }] } : {};
+}
+
+/**
+ * @param {{ text: string, level?: number, runs?: Array<{ text: string, bold?: true }> }[]} bullets
  * @param {{ maxBulletChars: number }} limits
  * @param {string[]} warnings
  * @param {string} label
  */
 function clampBullets(bullets, limits, warnings, label) {
-    return bullets.map((b) => ({ text: clampText(b.text, limits.maxBulletChars, warnings, `${label}: a bullet`), level: b.level ? 1 : 0 }))
-        .filter((b) => b.text);
+    return bullets.map((b) => {
+        const text = clampText(b.text, limits.maxBulletChars, warnings, `${label}: a bullet`);
+        return { text, level: b.level ? 1 : 0, ...clampedRuns(b, text) };
+    }).filter((b) => b.text);
 }
 
 /** A quote without a text is no quote. */

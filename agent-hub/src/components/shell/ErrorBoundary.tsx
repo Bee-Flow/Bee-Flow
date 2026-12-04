@@ -1,6 +1,7 @@
 import React from 'react';
 import { reportClientError } from '../../utils/clientErrorReporter';
 import useTranslation from '../../hooks/useTranslation';
+import { useTranslationWithoutProvider } from '../../hooks/useTranslationWithoutProvider';
 import { logger } from '../../utils/logger';
 
 /**
@@ -31,7 +32,8 @@ interface RootFallbackProps {
 }
 
 function RootFallback({ error, info, onReload, onReset }: RootFallbackProps) {
-    const { t } = useTranslation();
+    // The root boundary sits above the translation provider: a crash takes the provider with it.
+    const { t } = useTranslationWithoutProvider();
     return (
         <div
             role="alert"

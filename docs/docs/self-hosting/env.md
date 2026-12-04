@@ -233,6 +233,7 @@ Optional; empty means the default.
 | `OFFICE_EDIT_MAX_VERSIONS` | `20` | Changed versions of one Office file kept per conversation. `0` = unlimited. |
 | `PDF_EDIT_MAX_PAGES` | `5000` | Pages a PDF may have (before and after the change) for the AI to replace, insert, delete, move or rotate its pages in a chat. `0` = unlimited. |
 | `PDF_EDIT_MAX_COPIED_PAGES` | `500` | Pages one such edit copies into the PDF from other files (a rendered designed document or another PDF of the chat). `0` = unlimited. |
+| `PDF_TEXT_MAX_PAGES` | `200` | Pages the AI searches for a text it changes in place in a PDF (`replace_text`) when it names no page; a longer PDF needs the page named. `0` = unlimited. |
 | `OFFICE_EDIT_MAX_TARGETS` | `2000` | Objects one operation of an Office edit may change, counted after its target is expanded: shapes of a PowerPoint file ("all slides", "every title") and paragraphs of a Word file ("every heading", "all"). An Excel edit names its cells by range and is not counted. `0` = unlimited. |
 | `OFFICE_EDIT_MAX_IMAGES` | `10` | Different pictures one edit may put into an Office file. `0` = unlimited. |
 | `OFFICE_IMAGE_MAX_LONG_EDGE` | `2560` | Pixels on the long side of a picture put into an Office file; a larger picture is scaled down first. `0` = unlimited. |
@@ -426,6 +427,8 @@ tests and organisation-wide import do.
 | `SERVICES_API_KEY` | (none) | Shared secret for calls to the bundled sidecars (guard-service, classify-service). The guard-service and classify-service require it: they enforce it on every request except `/health` and refuse to start without one (`./selfhost.sh` generates it). Set `SERVICES_ALLOW_OPEN=1` on them only to run open on a trusted network. Note it has **no** `GUARD_` prefix on that side. |
 | `PII_SERVICE_URL` | (none — opt-in) | Guard-service base URL, e.g. `http://guard-service:8100`. Unset means PII detection is disabled entirely. |
 | `PII_SERVICE_API_KEY` | falls back to `SERVICES_API_KEY` | Sent as `X-API-Key` to the guard; must match the guard's own `SERVICES_API_KEY`. |
+| `PII_MEMORY_SCAN_CACHE_SECONDS` | `28800` (8 hours) | How long the server keeps the guard's answer for one remembered note (and for each fixed part of the memory block), so a chat turn only asks the guard about notes it has not seen. Kept per piece: a hash and the found positions, never the text or the value. Dropped earlier when the guard reports another engine. `0` = keep nothing. |
+| `PII_MEMORY_SCAN_CACHE_MAX` | `5000` | How many of those answers one server process keeps (least recently used goes first). `0` = no limit. |
 | `GUARD_SERVICE_URL` | (none — opt-in) | Sidecar health probe for `/api/guard/health`; returns `not-configured` when unset. |
 | `GUARD_MAX_BODY_BYTES` | `33554432` (32 MiB) | On the guard-service: the largest request body it reads, checked before the JSON is parsed (a `413` above it). Sized above `GUARD_PII_HARD_MAX_CHARS` with room for JSON escaping. `0` = no bound. |
 

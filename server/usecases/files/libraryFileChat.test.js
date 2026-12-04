@@ -84,3 +84,26 @@ test('Edit in Documents on a deck the chat built before cards named their versio
     assert.deepEqual([saved.document.id, saved.alreadyInDocuments], ['doc-9', false]);
     assert.equal(made[0].versions.length, 1);
 });
+
+test('Edit on a chat\'s copy of a Documents file opens that Documents file instead of refusing it as "already in Documents"', async () => {
+    const libKey = 'users/ben/library/doc-lib/v1-0b6f4a9e-2a4c-4c39-9a51-0d8c1f7e2b11.docx';
+    const copyKey = 'users/ann/documents/9_ab_brief.docx';
+    const card = (key, version) => ({ name: 'Brief.docx', source: 'office_edit', officeOf: { name: 'Brief.docx', version, storageKey: key, format: 'docx', ...(version > 1 ? { derivedFrom: { name: 'Brief.docx', version: version - 1 } } : {}) } });
+    const d = deps([]);
+    d.readMessages = async () => [{ id: 'm1', role: 'assistant', files: [card(libKey, 1)] }, { id: 'm2', role: 'assistant', files: [card(copyKey, 2)] }];
+    const asked = [];
+    d.files.getFile = async (id, userId) => { asked.push([id, userId]); return id === 'doc-lib' ? { document: { id, name: 'Brief.docx' }, versions: [], canEdit: false } : null; };
+    d.files.addFile = async () => { throw new Error('no second file'); };
+    const saved = await saveChatFileToLibrary({ conversationId: 'c1', name: 'Brief.docx', userId: 'ann' }, d);
+    assert.deepEqual([saved.document.id, saved.alreadyInDocuments], ['doc-lib', true]);
+    assert.deepEqual(asked, [['doc-lib', 'ann']], 'read as the reader, whose access decides');
+    assert.equal(d.added.length, 0, 'no version is added to it');
+});
+
+test('a chat\'s copy of a Documents file the reader can no longer open is still refused', async () => {
+    const libKey = 'users/ben/library/doc-gone/v1-0b6f4a9e-2a4c-4c39-9a51-0d8c1f7e2b11.docx';
+    const d = deps([]);
+    d.readMessages = async () => [{ id: 'm1', role: 'assistant', files: [{ name: 'Brief.docx', source: 'office_edit', officeOf: { name: 'Brief.docx', version: 1, storageKey: libKey, format: 'docx' } }] }];
+    d.files.getFile = async () => null;
+    await assert.rejects(saveChatFileToLibrary({ conversationId: 'c1', name: 'Brief.docx', userId: 'ann' }, d), (e) => e.status === 409 && e.code === 'already_in_documents');
+});

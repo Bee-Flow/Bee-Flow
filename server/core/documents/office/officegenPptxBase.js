@@ -134,23 +134,28 @@ function templateOverlayObjects(side) {
 }
 
 /**
- * @param {Array<{ text: string, level?: number }>} bullets
+ * One text run per bullet, or one per part of a bullet with bold parts (deckBase boldRuns): the
+ * paragraph options ride on its first run and the line break on its last, as pptxgenjs reads them.
+ * @param {Array<{ text: string, level?: number, runs?: Array<{ text: string, bold?: true }> }>} bullets
  * @param {{ text: string, bodyFont: string }} th
  * @param {{ fontSize?: number, subSize?: number }} [sizes]
  */
 function bulletRuns(bullets, th, { fontSize = FONT.bullets, subSize = FONT.subBullets } = {}) {
-    return bullets.map((b) => ({
-        text: String(b.text),
-        options: {
-            bullet: b.level ? { indent: 18 } : true,
-            indentLevel: b.level ? 1 : 0,
-            fontSize: b.level ? subSize : fontSize,
-            color: th.text,
-            fontFace: th.bodyFont,
-            breakLine: true,
-            paraSpaceAfter: b.level ? FONT.subBulletAfter : FONT.bulletAfter,
-        },
-    }));
+    return bullets.flatMap((b) => {
+        const parts = b.runs?.length ? b.runs : [{ text: String(b.text) }];
+        const size = b.level ? subSize : fontSize;
+        return parts.map((part, n) => ({
+            text: String(part.text),
+            options: {
+                ...(n === 0 ? { bullet: b.level ? { indent: 18 } : true, indentLevel: b.level ? 1 : 0, paraSpaceAfter: b.level ? FONT.subBulletAfter : FONT.bulletAfter } : {}),
+                fontSize: size,
+                color: th.text,
+                fontFace: th.bodyFont,
+                ...(part.bold ? { bold: true } : {}),
+                ...(n === parts.length - 1 ? { breakLine: true } : {}),
+            },
+        }));
+    });
 }
 
 /** The body of a bullets slide: an optional paragraph, then the bullets. */

@@ -394,6 +394,8 @@ No request schema.
 | `rowsFrom` | integer |  | min 1; max 1048576 |
 | `rowsTo` | integer |  | min 1; max 1048576 |
 | `refs` | string |  | max length 4000 |
+| `quote` | string |  | min length 1; max length 2000 |
+| `page` | integer |  | min 1; max 100000 |
 | `priority` | one of `"interactive"`, `"background"` |  |  |
 
 ### `POST /api/file-previews/drafts`

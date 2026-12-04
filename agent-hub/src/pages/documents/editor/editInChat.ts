@@ -9,7 +9,7 @@ export function isPhone(): boolean {
 
 export function editInChatAction(doc: { id: string; projectId?: string | null }, isPanel: boolean): (() => void) | undefined {
     if (isPanel || isPhone()) return undefined;
-    return () => editDocumentInChat(doc.id, doc.projectId ?? null);
+    return () => { void editDocumentInChat(doc.id, doc.projectId ?? null); };
 }
 
 /** The edit, after what was typed is saved (the chat reads the stored document). */

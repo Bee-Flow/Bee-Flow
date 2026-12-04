@@ -9,6 +9,8 @@
  *   replace_pages, insert_pages, …         on a PDF, a run of page operations goes to ./pdfPages.mts as one list (one
  *                                          load, one save); `deps.pdfSource` reads an operation's `source`, and
  *                                          `pdfPages` says which pages replace_pages took out and put in
+ *   replace_text                           on a PDF, a short run of text changed where it stands (./pdfText.mts)
+ *   crop, grayscale, rotate, …             on a picture, local edits in its own format (../media/imageEdit.mts)
  *
  * Signed files, one rule for every format: an edit of a signed package is refused unless
  * `acknowledge` holds "signature_removed"; with it the signature parts are dropped first
@@ -20,8 +22,10 @@
  * 1 over the whole call, and a message that names its operation names it by that same number).
  * Nothing is returned to store when any operation refused.
  */
+import { editImage, ImageEditError } from '../media/imageEdit.mts';
 import { findMaskedToken } from '../privacy/maskedTokens.mts';
 import { applyPdfPageOps, PDF_PAGE_OPERATIONS, PdfPageError, pdfPageLimits, PdfSourceError, type LoadPdfSource, type PageTrack } from './pdfPages.mts';
+import { replacePdfText } from './pdfText.mts';
 import { SIGNATURE_REMOVED, SIGNED_REFUSAL } from './ooxml/docx/signature.mts';
 import { isOfficeFileError } from './ooxml/errors.mts';
 import { exceeds } from './ooxml/limits.mts';
@@ -32,7 +36,17 @@ import type { ResolvedOfficeFile } from './officeFileRef.mts';
 export const META_OPERATIONS: ReadonlySet<string> = new Set(['set_properties', 'remove_personal_info']);
 
 export type Operation = Record<string, unknown> & { op: string };
-export interface Applied { i: number; op: string; summary: string; refs?: string[] }
+export interface Applied {
+    i: number;
+    op: string;
+    summary: string;
+    refs?: string[];
+    /**
+     * PowerPoint text operations: the paragraphs whose text they change, "s2/7!p3" (paragraph 3 of s2/7). Read by the
+     * selection guard only (integrations/officeEditGuards.mts), never shown to the model.
+     */
+    paragraphs?: string[];
+}
 export interface EditError { i?: number; message: string }
 /** A finding about the changed file (PowerPoint: a new overlap, off-slide shape, likely overflow, low contrast). */
 export interface EditIssue { ref: string; kind: string; detail: string }
@@ -229,7 +243,15 @@ async function applyPdfOp(op: Operation, i: number, w: Working, deps: EditDeps):
         if (r.bytes !== w.bytes && r.removed.length) w.take(r.bytes);
         return [];
     }
-    return [{ i, message: `Operation ${i}: a PDF's pages are changed with replace_pages, insert_pages, delete_pages, move_pages or rotate_pages, its properties with set_properties or remove_personal_info; "${op.op}" is none of these. To change what a page says or looks like, make that page as a designed document and replace_pages it in.` }];
+    if (op.op === 'replace_text') {
+        const r = await replacePdfText(w.bytes, op, i);
+        w.applied.push({ i, op: op.op, summary: r.summary });
+        w.warn(r.warnings);
+        w.after.push(...r.after);
+        w.take(r.bytes);
+        return [];
+    }
+    return [{ i, message: `Operation ${i}: a PDF's text is changed in place with replace_text, its pages with replace_pages, insert_pages, delete_pages, move_pages or rotate_pages, its properties with set_properties or remove_personal_info; "${op.op}" is none of these. To change more of a page than a short run of text, make that page as a designed document and replace_pages it in.` }];
 }
 
 /** No source can be read in this call (the caller gave no reader). */
@@ -289,9 +311,24 @@ function done(w: Working, format: string): EditDone {
     };
 }
 
+/** A picture: every operation on one working copy, the result in the picture's own format. */
+async function applyImage(bytes: Buffer, ops: Operation[]): Promise<EditOutcome> {
+    try {
+        const out = await editImage(bytes, ops);
+        const w = new Working(bytes);
+        w.applied.push(...out.applied);
+        w.after.push(`Picture: ${out.width}x${out.height} px, ${out.format}.`);
+        w.take(out.bytes);
+        return done(w, out.format);
+    } catch (err) {
+        if (err instanceof ImageEditError) return { ok: false, errors: [{ message: err.message }] };
+        throw err;
+    }
+}
+
 /** Apply the operations to a file's bytes; the new bytes (null when nothing changed) or the refusals. */
 export async function applyEdit(file: ResolvedOfficeFile, bytes: Buffer, ops: Operation[], acknowledge: string[], deps: EditDeps): Promise<EditOutcome> {
-    if (file.kind === 'image') return { ok: false, errors: [{ message: 'A picture can be looked into here (office_inspect), not changed. To crop it, use crop_image.' }] };
+    if (file.kind === 'image') return applyImage(bytes, ops);
     if (file.kind === 'pdf') return applyPdf(bytes, ops, deps);
     return applyPackage(bytes, ops, acknowledge, deps);
 }

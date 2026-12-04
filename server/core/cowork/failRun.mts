@@ -11,7 +11,7 @@ import { RunTakenOverError } from './runDeadline.mts';
 import { endOneOff, isRepeating } from './runShared.mts';
 
 const nodeRequire = createRequire(import.meta.url);
-const log = nodeRequire('../../telemetry/log') as { info: (m: string) => void };
+const log = nodeRequire('../../telemetry/log') as { info: (m: string) => void; error: (m: string, detail?: string) => void };
 const { bestEffort } = nodeRequire('../../utils/bestEffort') as { bestEffort: (label: string, err: unknown) => void };
 
 interface FailedTask { id: string; userId: string; title?: string | null; repeatInterval?: string | null; daysOfWeek?: readonly string[] | null; nextRunAt?: string | null }
@@ -42,6 +42,20 @@ async function moveOn(task: FailedTask, manual: boolean, code: RunCode | null, s
     }
 }
 
+/**
+ * Move the clock, and when that throws, still let the row close: left open it reads "Running" until the reaper. The
+ * error is logged. A moment of the item's own that could not move would be due again on the next tick, so that item is
+ * switched off first (its owner hears of the failure and switches it on again); a run by hand moved no moment of its own.
+ */
+async function moveOnOrSwitchOff(task: FailedTask, manual: boolean, code: RunCode | null, store: FailStore): Promise<void> {
+    try {
+        await moveOn(task, manual, code, store);
+    } catch (e) {
+        log.error(`[AITaskRunner] The clock of ${task.id} did not move after its failed run; the run is closed all the same:`, (e as Error)?.message);
+        if (!manual) await store.updateTask(task.id, { isActive: false }).catch((off: unknown) => bestEffort('core/cowork/failRun:switchOff', off));
+    }
+}
+
 /** Tell the owner about the failure, in their language and in words. A notice that cannot be sent fails nothing. */
 async function tellOwner(task: FailedTask, err: Error, closing: Closing | undefined): Promise<void> {
     try {
@@ -68,7 +82,7 @@ export async function failRun(task: FailedTask, err: Error, { manual = false, st
     }
     const code = runCodeOf(err) ?? (isAiUnavailable(err) ? 'ai_unavailable' : null);
     // Before the error is marked: once the item stops saying 'running', a tick must not find this moment still due.
-    await moveOn(task, manual, code, store);
+    await moveOnOrSwitchOff(task, manual, code, store);
     const closing = code && !close?.outcome ? { ...close, outcome: { kind: code } } : close;
     if (await store.markError(task.id, err, closing) === false) return;
     // Ended by its owner's own choice: nothing went wrong, so nobody is alarmed.

@@ -67,19 +67,24 @@ interface ChatActivityProps {
 }
 
 export default function ChatActivity({ msg, sessionSkills = [], t: tProp = null }: ChatActivityProps) {
-    const { t: tHook } = useTranslation();
+    const { t: tHook, resolvedLocale } = useTranslation();
     const t = tProp || tHook;
     const entries = visibleToolHistory(msg);
     if (entries.length === 0) return null;
 
     const streaming = !!(msg as ToolMessage).isStreaming;
     const results = entries.map((_, i) => resultFor(msg, i));
-    const described = entries.map((entry, i) => describeChatTool(entry, { t, sessionSkills, result: results[i], streaming }));
+    const english = !resolvedLocale || resolvedLocale.toLowerCase().startsWith('en');
+    const described = entries.map((entry, i) => describeChatTool(entry, { t, sessionSkills, result: results[i], streaming, english }));
     // A refused call the assistant then did successfully is not a failure: it reads as done, after a second try.
-    const recovered = recoveredSteps(entries.map(e => e.name), described.map(r => r.status), entries.map(stepFileOf));
-    const rows = described.map((r, i) => (recovered.has(i)
-        ? { ...r, status: 'done' as const, error: null, outcome: t('chat_file_steps.after_retry', 'after a second try') }
-        : r));
+    const recovered = recoveredSteps(entries.map(e => e.name), described.map(r => r.status), entries.map((e, i) => stepFileOf(e, results[i])));
+    // While the turn runs, a failed step is not yet a failure: the assistant may still try another way. It stays
+    // folded and quiet; only what the finished turn left failed opens and is counted.
+    const rows = described.map((r, i): Row => {
+        if (recovered.has(i)) return { ...r, status: 'done', error: null, outcome: t('chat_file_steps.after_retry', 'after a second try') };
+        if (streaming && r.status === 'failed') return { ...r, status: 'retrying', outcome: t('chat_steps.retrying', 'trying another way') };
+        return r;
+    });
     const failed = rows.filter(r => r.status === 'failed').length;
 
     // One finished step that went well is its own line: a header would only count it.
@@ -93,8 +98,11 @@ export default function ChatActivity({ msg, sessionSkills = [], t: tProp = null 
     );
 }
 
+/** A step as the list shows it: described, or still being retried while the turn runs. */
+type Row = Omit<ReturnType<typeof describeChatTool>, 'status'> & { status: ReturnType<typeof describeChatTool>['status'] | 'retrying' };
+
 interface ActivityListProps {
-    rows: ReturnType<typeof describeChatTool>[];
+    rows: Row[];
     entries: ToolEntry[];
     results: unknown[];
     streaming: boolean;
@@ -111,6 +119,8 @@ function ActivityList({ rows, entries, results, streaming, failed, t }: Activity
     const [chosen, setChosen] = useState<{ open: boolean; streaming: boolean } | null>(null);
     const open = chosen && chosen.streaming === streaming ? chosen.open : streaming;
     const count = rows.length === 1 ? t('chat_steps.count_one', '1 step') : t('chat_steps.count_other', '{count} steps', { count: rows.length });
+    const firstFailed = rows.find(r => r.status === 'failed');
+    const firstReason = firstFailed ? firstFailed.error || firstFailed.title : '';
     const header = (
         <>
             {streaming
@@ -123,6 +133,10 @@ function ActivityList({ rows, entries, results, streaming, failed, t }: Activity
                     <TriangleAlert size={12} />
                     {t('chat.act.failed_count', '{n} failed', { n: failed })}
                 </span>
+            )}
+            {/* Folded, the count alone said nothing: the first failed step's reason in plain words beside it. */}
+            {failed > 0 && !open && firstReason && (
+                <span className="min-w-0 truncate text-[var(--ui-text-subtle)]" data-testid="chat-activity-failed-reason" title={firstReason}>{firstReason}</span>
             )}
         </>
     );
@@ -202,7 +216,7 @@ interface StatusGlyphProps {
 function StatusGlyph({ status }: StatusGlyphProps) {
     if (status === 'running') return <Loader2 size={12} className="flex-shrink-0 animate-spin motion-reduce:animate-none text-[var(--accent-primary)]" />;
     if (status === 'failed') return <TriangleAlert size={12} className="flex-shrink-0 [color:var(--warning)]" />;
-    if (status === 'interrupted' || status === 'empty' || status === 'steered') return <Minus size={12} className="flex-shrink-0 text-[var(--text-tertiary)]" />;
+    if (status === 'interrupted' || status === 'empty' || status === 'steered' || status === 'retrying') return <Minus size={12} className="flex-shrink-0 text-[var(--text-tertiary)]" />;
     return <Check size={12} className="flex-shrink-0 text-emerald-500" />;
 }
 
@@ -220,7 +234,7 @@ function renderPayloadPart(value: { query?: string; path?: string; to?: string; 
 }
 
 interface ActivityRowProps {
-    row: ReturnType<typeof describeChatTool>;
+    row: Row;
     entry: ToolEntry;
     result: unknown;
     t: TranslateFn;

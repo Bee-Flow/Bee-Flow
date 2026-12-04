@@ -30,6 +30,7 @@ import { editInChatAction, withSave } from './editInChat';
 import EditorNotices, { readOnlyReasonOf } from './EditorNotices';
 import EditorStatusBar from './EditorStatusBar';
 import { isUntitled } from './pageTitle';
+import { useDeckSelectionChannel } from './deckSelection';
 import { slideAt } from './useDeckDraft';
 import type { WorkspaceHandle } from './useDesignedDocument';
 import useDesignedEditor, { type DesignedEditorState } from './useDesignedEditor';
@@ -52,6 +53,8 @@ export interface DesignedEditorProps {
 function DeckPane({ e, isPanel }: { e: DesignedEditorState; isPanel: boolean }) {
     const { t } = useTranslation();
     const { s, deck, canvasRef } = e;
+    // Beside the chat, text selected in the outline is what "this" means in the next message.
+    const onSelectText = useDeckSelectionChannel(s.doc.id, isPanel);
     const nameAfterTitle = (title: string) => {
         if (isUntitled(s.doc.name, t('documents.untitled_deck', 'Untitled presentation'), 'Untitled presentation')) s.rename(title.slice(0, 200));
     };
@@ -59,7 +62,7 @@ function DeckPane({ e, isPanel }: { e: DesignedEditorState; isPanel: boolean }) 
         <div className={`${isPanel ? 'h-2/5 w-full' : 'h-2/5 sm:h-auto sm:w-[38%]'} min-w-0 min-h-0 shrink-0 border-r border-b border-[var(--border-subtle)]`} data-testid="deck-outline-pane">
             <DeckOutlineEditor value={s.doc.bodyHtml} epoch={`${s.reloadKey}:${s.panelEpoch}`} disabled={s.readOnly} onTitle={nameAfterTitle}
                 onChange={(text) => { s.autosave.markDirty(text); deck.previewDraft({ bodyHtml: text }); }}
-                onCaret={(text, caret) => canvasRef.current?.goto(slideAt(text, caret))} />
+                onCaret={(text, caret) => canvasRef.current?.goto(slideAt(text, caret))} onSelectText={onSelectText} />
         </div>
     );
 }

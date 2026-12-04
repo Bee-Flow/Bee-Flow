@@ -2,7 +2,9 @@
   "translations": {
     "doc_server.copy_name": "{name} — kopie",
     "doc_server.sheet_tab_name": "Blad{n}",
-    "doc_server.untitled_spreadsheet": "Naamloze spreadsheet"
+    "doc_server.untitled_spreadsheet": "Naamloze spreadsheet",
+    "doc_server.deck_slide_count_one": "{count} dia",
+    "doc_server.deck_slide_count": "{count} dia's"
   },
   "sameAsEnglish": []
 }

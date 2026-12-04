@@ -29,6 +29,16 @@ test('percentage crops use the displayed orientation of camera photos', async ()
     assert.ok(red > 245 && blue < 10);
 });
 
+test('a ratio with a region grows around the region, so no edge of it is cut off', async () => {
+    // The left 40% (48x60, red) asked as a square: 60x60 that holds all of it, not 48x48 inside it.
+    const { bytes, width, height, mimeType } = await cropImage(await landscape(), { region: { left: 0, top: 0, width: 40, height: 100 }, aspect_ratio: '1:1' });
+    assert.deepEqual([width, height], [60, 60]);
+    assert.equal(mimeType, 'image/png', 'a PNG stays a PNG');
+    const { data, info } = await sharp(bytes).raw().toBuffer({ resolveWithObject: true });
+    const right = 59 * info.channels;
+    assert.ok(data[right] > 245, 'the full region is in');
+});
+
 test('an out-of-bounds rectangle and non-raster input are refused', async () => {
     await assert.rejects(cropImage(await landscape(), { region: { left: 80, top: 0, width: 30, height: 80 } }), /fit within/);
     await assert.rejects(cropImage(Buffer.from('<svg></svg>'), { aspect_ratio: '1:1' }), /supported raster/);
@@ -46,12 +56,12 @@ test('chat can crop a single attachment in one call and display a reusable resul
         userId: 'owner', conversationId: 'chat', attachments: [{ name: 'Landscape.png', type: 'image/png', content: `data:image/png;base64,${data}` }],
     });
     assert.equal(result.ref, 'asset:img_abcd');
-    assert.equal(result.filename, 'landscape-cropped.webp');
+    assert.equal(result.filename, 'landscape-cropped.png');
     assert.equal(shown[0].payload.filename, result.filename);
     assert.deepEqual([result.width, result.height], [60, 60]);
     assert.equal(shown[0].event, 'image');
     assert.equal(shown[0].payload.data, saved[0].image.imageBase64);
-    assert.deepEqual(saved[0].owner, { userId: 'owner', orgId: null, conversationId: 'chat', incognito: false, privateOnly: true, filename: 'landscape-cropped.webp' });
+    assert.deepEqual(saved[0].owner, { userId: 'owner', orgId: null, conversationId: 'chat', incognito: false, privateOnly: true, filename: 'landscape-cropped.png' });
 });
 
 test('chat does not stream someone else’s asset or read saved images in incognito', async (t) => {
@@ -89,8 +99,8 @@ test('chat lets the model open a stored source and automatically inspect the cro
 
     const crop = require('../tools/builtinToolFamilies').BUILTIN_TOOL_FAMILIES.find((family) => family.name === 'crop_image');
     const result = await crop.execute('crop_image', { image: 'asset:img_abcd', aspect_ratio: '3:1' }, caller);
-    assert.deepEqual([result.width, result.height, result.filename], [120, 40, 'cosmic-horse-cropped.webp']);
+    assert.deepEqual([result.width, result.height, result.filename], [120, 40, 'cosmic-horse-cropped.png']);
     assert.match(result.visualReview, /Inspect every new image/);
-    assert.deepEqual(inspected.map(({ label }) => label), ['cosmic-horse.png', 'New output to inspect: cosmic-horse-cropped.webp']);
+    assert.deepEqual(inspected.map(({ label }) => label), ['cosmic-horse.png', 'New output to inspect: cosmic-horse-cropped.png']);
     assert.ok(inspected.every(({ part }) => part.image_url.url.startsWith('data:image/jpeg;base64,')));
 });

@@ -108,10 +108,16 @@
     "cowork.mail_selection.summary_folder": "map \"{name}\"",
     "cowork.mail_trigger.option_hint_one": "{app}, afgehandeld door de agent",
     "cowork.mail_trigger.option_hint_any": "Je mail, afgehandeld door de agent",
-    "cowork.mail_trigger.none_connected_any": "Koppel eerst je mail in Instellingen → Koppelingen."
+    "cowork.mail_trigger.none_connected_any": "Koppel eerst je mail in Instellingen → Koppelingen.",
+    "cowork.created_toast": "\"{title}\" ingepland — {schedule}. Je kunt het wijzigen onder Cowork in de zijbalk.",
+    "cowork.when.moment_date": "{date} om {time}",
+    "cowork.when.moment_today": "Vandaag om {time}",
+    "cowork.when.moment_tomorrow": "Morgen om {time}",
+    "cowork.when.summary_now_then": "Nu, daarna {repeat}"
   },
   "sameAsEnglish": [
     "cowork.how.ai",
-    "cowork.mail_drafts.title"
+    "cowork.mail_drafts.title",
+    "cowork.when.summary_repeat"
   ]
 }

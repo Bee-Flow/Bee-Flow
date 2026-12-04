@@ -224,7 +224,7 @@ function useHomeSetup({ onOpenTask, onAskTask, keep }: Pick<CoworkHomeProps, 'on
         if (isSpeaking(home)) setReadyTask(task);
         else onOpenTask(task.id);
     }, [onOpenTask]);
-    const { setup, begin, stop, again, dismiss, remove, removeError } = useTaskSetup(finish, { keep });
+    const { setup, begin, stop, stopError, again, dismiss, remove, removeError } = useTaskSetup(finish, { keep });
     useEffect(() => { dismissSetup.current = dismiss; });
     const created = useCallback((item: CoworkItem, sentence: string) => {
         openedDuringSetup.current = '';
@@ -239,7 +239,7 @@ function useHomeSetup({ onOpenTask, onAskTask, keep }: Pick<CoworkHomeProps, 'on
         setReadyTask(null);
         onAskTask?.(id, text, isShared);
     };
-    return { homeElement, setup, setupActions: { stop, again, open, aside: dismiss, remove, removeError }, created, readyTask, openFromBee, askFromBee };
+    return { homeElement, setup, setupActions: { stop, stopError, again, open, aside: dismiss, remove, removeError }, created, readyTask, openFromBee, askFromBee };
 }
 
 interface HomeSectionsProps extends Pick<TasksSectionProps, 'list' | 'cards' | 'home'> {
