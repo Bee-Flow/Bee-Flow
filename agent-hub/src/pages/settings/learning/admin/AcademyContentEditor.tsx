@@ -3,8 +3,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useAcademyApi } from './academyApi';
 import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
 import useConfirm from '@/components/shared/useConfirm';
-import { CHIP, CHIP_SUCCESS, INPUT } from '@/components/shared/adminUi';
-import { buttonClass } from '@/components/shared/buttonClasses';
+import { CHIP, CHIP_SUCCESS } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, FOCUS_RING_INSET, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { Checkbox, FIELD, Select, TextField } from '@/ui/fields';
+import { IconButton } from '@/ui/IconButton';
 import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
 import type { TFn, Choice, SlideStep, QuizStep, ExerciseStep, Step, StepPatch, Lesson, Course, CourseEntry, ServerChoice, ServerStep, ServerLesson, FieldProps, ErrorTextProps, IconBtnProps, EmojiRowProps, StatusChipProps, SlideFormProps, QuizFormProps, ExerciseFormProps, StepEditorProps, LessonEditorProps } from './AcademyContentEditor.types';
 /**
@@ -94,46 +97,45 @@ function newStep(type: Step['type']): Step {
 
 /* ── Small shared UI bits (house style: OrgAcademyPanel) ─────────────────── */
 
-const inputClass = INPUT;
+/** A multi-line field: the kit's field shape without the fixed height. */
+const TEXTAREA = cx(FIELD, 'h-auto w-full py-2');
+/** A card of the editor: a border, no shadow. */
+const CARD = 'rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]';
+/** A section heading inside the tab: 16 semibold. */
+const HEADING = 'm-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]';
+/** A quiet line in an empty card. */
+const EMPTY = cx('text-center text-[var(--ui-text-muted)]', TEXT_SM);
 
 const Field = ({ label, children, hint }: FieldProps) => (
     <div>
-        <label className="block text-xs font-medium mb-1 text-[var(--text-secondary)]">{label}</label>
+        <label className={cx('mb-1.5 block font-medium text-[var(--ui-text)]', TEXT_MD)}>{label}</label>
         {children}
-        {hint && <div className="text-[11px] mt-1 text-[var(--text-muted)]">{hint}</div>}
+        {hint && <div className={cx('mt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>{hint}</div>}
     </div>
 );
 
 const ErrorText = ({ children }: ErrorTextProps) => (
-    children ? <div className="text-xs mt-2 text-[var(--error-ink)]" role="alert">{children}</div> : null
+    children ? <div className={cx('mt-2 text-[var(--ui-danger)]', TEXT_SM)} role="alert">{children}</div> : null
 );
 
-const PrimaryBtn = ({ children, ...props }: React.ComponentProps<'button'>) => (
-    <button type="button" {...props} className={buttonClass('primary', 'md')}>
-        {children}
-    </button>
+const PrimaryBtn = (props: React.ComponentProps<typeof Button>) => <Button variant="primary" {...props} />;
+
+const GhostBtn = (props: React.ComponentProps<typeof Button>) => <Button variant="secondary" {...props} />;
+
+const IconBtn = ({ title, disabled, onClick, icon }: IconBtnProps) => (
+    <IconButton icon={icon} label={title} size="sm" disabled={disabled} onClick={onClick} />
 );
 
-const GhostBtn = ({ children, ...props }: React.ComponentProps<'button'>) => (
-    <button type="button" {...props} className={buttonClass('secondary', 'md')}>
-        {children}
-    </button>
-);
-
-const IconBtn = ({ title, disabled, onClick, children }: IconBtnProps) => (
-    <button type="button" title={title} aria-label={title} disabled={disabled} onClick={onClick}
-        className="w-7 h-7 rounded-md border flex items-center justify-center transition-colors hover:bg-[var(--bg-tertiary)] disabled:opacity-30 border-[var(--border-default)] text-[var(--text-secondary)]">
-        {children}
-    </button>
-);
-
+/** The emoji choices: each a pressed button, the chosen one on the selected fill. */
 const EmojiRow = ({ value, onChange, emojis }: EmojiRowProps) => (
     <div className="flex flex-wrap gap-1.5">
         {emojis.map((e) => (
             <button key={e} type="button" onClick={() => onChange(e)} aria-pressed={value === e}
-                className={`w-9 h-9 rounded-lg border text-lg flex items-center justify-center transition-colors hover:bg-[var(--item-hover-bg)] ${value === e
-                    ? 'border-[var(--text-primary)] bg-[var(--item-active-bg)]'
-                    : 'border-[var(--border-default)] bg-[var(--bg-card)]'}`}>
+                className={cx(
+                    'flex size-9 items-center justify-center rounded-[var(--ui-radius-md)] border text-lg transition-colors hover:bg-[var(--ui-bg-hover)]',
+                    value === e ? 'border-[var(--ui-text)] bg-[var(--ui-bg-selected)]' : 'border-[var(--ui-border)] bg-[var(--ui-bg-surface)]',
+                    FOCUS_RING,
+                )}>
                 {e}
             </button>
         ))}
@@ -158,16 +160,16 @@ function SlideForm({ step, onChange, t }: SlideFormProps) {
     return (
         <div className="space-y-3">
             <Field label={t('org.academy.content.step_title', 'Title')}>
-                <input className={inputClass} value={step.title}
+                <TextField className="w-full" value={step.title}
                     onChange={(e) => onChange({ title: e.target.value })} />
             </Field>
             <Field label={t('org.academy.content.slide_body', 'Body (Markdown)')}>
-                <textarea className={`${inputClass} min-h-[140px] font-mono`} value={step.bodyMd}
+                <textarea className={cx(TEXTAREA, 'min-h-[140px] font-mono')} value={step.bodyMd}
                     onChange={(e) => onChange({ bodyMd: e.target.value })} />
             </Field>
             {step.bodyMd.trim() && (
                 <Field label={t('org.academy.content.preview', 'Preview')}>
-                    <div className="rounded-lg border p-3 text-sm border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--text-secondary)]">
+                    <div className={cx('rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] p-3 text-[var(--ui-text)]', TEXT_MD)}>
                         <MarkdownRenderer content={step.bodyMd} />
                     </div>
                 </Field>
@@ -188,46 +190,44 @@ function QuizForm({ step, onChange, t }: QuizFormProps) {
     return (
         <div className="space-y-3">
             <Field label={t('org.academy.content.step_title', 'Title')}>
-                <input className={inputClass} value={step.title}
+                <TextField className="w-full" value={step.title}
                     placeholder={t('org.academy.content.quiz_title_ph', 'Quick check')}
                     onChange={(e) => onChange({ title: e.target.value })} />
             </Field>
             <Field label={t('org.academy.content.quiz_question', 'Question')}>
-                <input className={inputClass} value={step.question}
+                <TextField className="w-full" value={step.question}
                     onChange={(e) => onChange({ question: e.target.value })} />
             </Field>
             <Field label={t('org.academy.content.quiz_choices', 'Choices (2–6, tick the correct ones)')}>
                 <div className="space-y-1.5">
                     {step.choices.map((c, idx) => (
                         <div key={c.id} className="flex items-center gap-2">
-                            <input type="checkbox" checked={c.correct} className="accent-[var(--text-primary)]"
+                            <Checkbox checked={c.correct}
                                 title={t('org.academy.content.quiz_correct', 'Correct answer')}
                                 onChange={(e) => setChoice(idx, { correct: e.target.checked })} />
-                            <input className={inputClass} value={c.label}
+                            <TextField className="w-full" value={c.label}
                                 placeholder={`${t('org.academy.content.quiz_choice', 'Choice')} ${idx + 1}`}
                                 onChange={(e) => setChoice(idx, { label: e.target.value })} />
-                            <IconBtn title={t('org.academy.content.remove', 'Remove')}
+                            <IconBtn icon={Trash2} title={t('org.academy.content.remove', 'Remove')}
                                 disabled={step.choices.length <= 2}
-                                onClick={() => onChange({ choices: step.choices.filter((_, i) => i !== idx) })}>
-                                <Trash2 className="w-3.5 h-3.5" />
-                            </IconBtn>
+                                onClick={() => onChange({ choices: step.choices.filter((_, i) => i !== idx) })} />
                         </div>
                     ))}
                 </div>
                 {step.choices.length < MAX_CHOICES && (
-                    <button type="button" className="mt-1.5 text-xs font-medium hover:underline text-[var(--accent-primary)]"
+                    <Button variant="ghost" size="sm" icon={Plus} className="mt-1.5"
                         onClick={() => onChange({ choices: [...step.choices, { id: mintLocalId('c'), label: '', correct: false }] })}>
-                        + {t('org.academy.content.add_choice', 'Add choice')}
-                    </button>
+                        {t('org.academy.content.add_choice', 'Add choice')}
+                    </Button>
                 )}
             </Field>
-            <label className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
-                <input type="checkbox" checked={step.multi} className="accent-[var(--text-primary)]"
+            <label className={cx('flex items-center gap-2 text-[var(--ui-text)]', TEXT_MD)}>
+                <Checkbox checked={step.multi}
                     onChange={(e) => onChange({ multi: e.target.checked })} />
                 {t('org.academy.content.quiz_multi', 'Multiple answers can be correct')}
             </label>
             <Field label={t('org.academy.content.quiz_explanation', 'Explanation (shown after answering)')}>
-                <input className={inputClass} value={step.explanation}
+                <TextField className="w-full" value={step.explanation}
                     onChange={(e) => onChange({ explanation: e.target.value })} />
             </Field>
         </div>
@@ -239,20 +239,20 @@ function ExerciseForm({ step, onChange, t }: ExerciseFormProps) {
     return (
         <div className="space-y-3">
             <Field label={t('org.academy.content.step_title', 'Title')}>
-                <input className={inputClass} value={step.title}
+                <TextField className="w-full" value={step.title}
                     placeholder={t('org.academy.content.exercise_title_ph', 'Hands-on practice')}
                     onChange={(e) => onChange({ title: e.target.value })} />
             </Field>
             <Field label={t('org.academy.content.exercise_task', 'Task (what the learner must do)')}>
-                <textarea className={`${inputClass} min-h-16`} value={step.task}
+                <textarea className={cx(TEXTAREA, 'min-h-16')} value={step.task}
                     onChange={(e) => onChange({ task: e.target.value })} />
             </Field>
             <Field label={t('org.academy.content.exercise_instruction', 'Instruction (shown above the answer box)')}>
-                <input className={inputClass} value={step.instruction}
+                <TextField className="w-full" value={step.instruction}
                     onChange={(e) => onChange({ instruction: e.target.value })} />
             </Field>
             <Field label={t('org.academy.content.exercise_placeholder', 'Answer box placeholder')}>
-                <input className={inputClass} value={step.placeholder}
+                <TextField className="w-full" value={step.placeholder}
                     onChange={(e) => onChange({ placeholder: e.target.value })} />
             </Field>
             <Field label={t('org.academy.content.exercise_criteria', 'Grading criteria (private, max 6)')}
@@ -260,36 +260,34 @@ function ExerciseForm({ step, onChange, t }: ExerciseFormProps) {
                 <div className="space-y-1.5">
                     {step.criteria.map((c, idx) => (
                         <div key={idx} className="flex items-center gap-2">
-                            <input className={inputClass} value={c}
+                            <TextField className="w-full" value={c}
                                 placeholder={`${t('org.academy.content.exercise_criterion', 'Criterion')} ${idx + 1}`}
                                 onChange={(e) => setCriterion(idx, e.target.value)} />
-                            <IconBtn title={t('org.academy.content.remove', 'Remove')}
+                            <IconBtn icon={Trash2} title={t('org.academy.content.remove', 'Remove')}
                                 disabled={step.criteria.length <= 1}
-                                onClick={() => onChange({ criteria: step.criteria.filter((_, i) => i !== idx) })}>
-                                <Trash2 className="w-3.5 h-3.5" />
-                            </IconBtn>
+                                onClick={() => onChange({ criteria: step.criteria.filter((_, i) => i !== idx) })} />
                         </div>
                     ))}
                 </div>
                 {step.criteria.length < MAX_CRITERIA && (
-                    <button type="button" className="mt-1.5 text-xs font-medium hover:underline text-[var(--accent-primary)]"
+                    <Button variant="ghost" size="sm" icon={Plus} className="mt-1.5"
                         onClick={() => onChange({ criteria: [...step.criteria, ''] })}>
-                        + {t('org.academy.content.add_criterion', 'Add criterion')}
-                    </button>
+                        {t('org.academy.content.add_criterion', 'Add criterion')}
+                    </Button>
                 )}
             </Field>
             <div className="grid grid-cols-2 gap-3">
                 <Field label={t('org.academy.content.exercise_pass_score', 'Pass score (1–100)')}>
-                    <input type="number" min={1} max={100} className={inputClass} value={step.passScore}
+                    <TextField type="number" min={1} max={100} className="w-full" value={step.passScore}
                         onChange={(e) => onChange({ passScore: e.target.value === '' ? '' : Number(e.target.value) })} />
                 </Field>
                 <Field label={t('org.academy.content.exercise_max_attempts', 'Max attempts (1–10)')}>
-                    <input type="number" min={1} max={10} className={inputClass} value={step.maxAttempts}
+                    <TextField type="number" min={1} max={10} className="w-full" value={step.maxAttempts}
                         onChange={(e) => onChange({ maxAttempts: e.target.value === '' ? '' : Number(e.target.value) })} />
                 </Field>
             </div>
             <Field label={t('org.academy.content.exercise_guidance', 'Grading guidance (private note to the AI coach)')}>
-                <textarea className={`${inputClass} min-h-14`} value={step.guidance}
+                <textarea className={cx(TEXTAREA, 'min-h-14')} value={step.guidance}
                     onChange={(e) => onChange({ guidance: e.target.value })} />
             </Field>
         </div>
@@ -305,22 +303,16 @@ const STEP_META: Record<string, { icon: string; labelKey: string; labelFallback:
 function StepEditor({ step, index, count, onChange, onMove, onDelete, t }: StepEditorProps) {
     const meta = STEP_META[step.type];
     return (
-        <div className="rounded-xl border p-4 border-[var(--border-default)] bg-[var(--bg-card)]">
+        <div className={cx(CARD, 'p-4')}>
             <div className="flex items-center gap-2 mb-3">
                 <span className="text-base" aria-hidden="true">{meta.icon}</span>
-                <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                <span className={cx('font-medium text-[var(--ui-text-subtle)]', TEXT_SM)}>
                     {index + 1}. {t(meta.labelKey, meta.labelFallback)}
                 </span>
                 <div className="ml-auto flex items-center gap-1">
-                    <IconBtn title={t('org.academy.content.move_up', 'Move up')} disabled={index === 0} onClick={() => onMove(index, -1)}>
-                        <ArrowUp className="w-3.5 h-3.5" />
-                    </IconBtn>
-                    <IconBtn title={t('org.academy.content.move_down', 'Move down')} disabled={index === count - 1} onClick={() => onMove(index, 1)}>
-                        <ArrowDown className="w-3.5 h-3.5" />
-                    </IconBtn>
-                    <IconBtn title={t('org.academy.content.delete_step', 'Delete step')} onClick={() => onDelete(index)}>
-                        <Trash2 className="w-3.5 h-3.5" />
-                    </IconBtn>
+                    <IconBtn icon={ArrowUp} title={t('org.academy.content.move_up', 'Move up')} disabled={index === 0} onClick={() => onMove(index, -1)} />
+                    <IconBtn icon={ArrowDown} title={t('org.academy.content.move_down', 'Move down')} disabled={index === count - 1} onClick={() => onMove(index, 1)} />
+                    <IconBtn icon={Trash2} title={t('org.academy.content.delete_step', 'Delete step')} onClick={() => onDelete(index)} />
                 </div>
             </div>
             {step.type === 'slide' && <SlideForm step={step} onChange={onChange} t={t} />}
@@ -350,33 +342,33 @@ function LessonEditor({ lesson, onChange, onSave, onBack, busy, error, notice, t
 
     return (
         <div>
-            <div className="flex items-center gap-2 mb-4">
+            <div className="mb-6 flex items-center gap-2">
                 <GhostBtn onClick={onBack}>
-                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <ArrowLeft className="size-4" strokeWidth={1.75} aria-hidden="true" />
                     {t('org.academy.content.back_to_course', 'Back to course')}
                 </GhostBtn>
                 <div className="ml-auto flex items-center gap-2">
-                    {notice && <span role="status" className="text-xs text-[var(--success-ink)]">{notice}</span>}
+                    {notice && <span role="status" className={cx('text-[var(--ui-success)]', TEXT_SM)}>{notice}</span>}
                     <PrimaryBtn onClick={onSave} disabled={busy}>
-                        <Save className="w-3.5 h-3.5" />
+                        <Save className="size-4" strokeWidth={1.75} aria-hidden="true" />
                         {t('org.academy.content.save_lesson', 'Save lesson')}
                     </PrimaryBtn>
                 </div>
             </div>
 
-            <div className="rounded-xl border p-4 mb-4 space-y-3 border-[var(--border-default)] bg-[var(--bg-card)]">
+            <div className={cx(CARD, 'mb-6 space-y-3 p-4')}>
                 <div className="grid md:grid-cols-2 gap-3">
                     <Field label={t('org.academy.content.lesson_title', 'Lesson title')}>
-                        <input className={inputClass} value={lesson.title}
+                        <TextField className="w-full" value={lesson.title}
                             onChange={(e) => patch({ title: e.target.value })} />
                     </Field>
                     <Field label={t('org.academy.content.lesson_minutes', 'Estimated minutes')}>
-                        <input type="number" min={1} max={120} className={inputClass} value={lesson.estMinutes}
+                        <TextField type="number" min={1} max={120} className="w-full" value={lesson.estMinutes}
                             onChange={(e) => patch({ estMinutes: e.target.value === '' ? '' : Number(e.target.value) })} />
                     </Field>
                 </div>
                 <Field label={t('org.academy.content.lesson_desc', 'Description')}>
-                    <textarea className={`${inputClass} min-h-14`} value={lesson.desc}
+                    <textarea className={cx(TEXTAREA, 'min-h-14')} value={lesson.desc}
                         onChange={(e) => patch({ desc: e.target.value })} />
                 </Field>
                 <Field label={t('org.academy.content.lesson_icon', 'Icon')}>
@@ -385,14 +377,14 @@ function LessonEditor({ lesson, onChange, onSave, onBack, busy, error, notice, t
             </div>
 
             <div className="flex items-center gap-2 mb-3 flex-wrap">
-                <span className="text-sm font-semibold text-[var(--text-primary)]">
+                <h2 className={HEADING}>
                     {t('org.academy.content.steps', 'Steps')}
-                </span>
+                </h2>
                 {lesson.steps.length < MAX_STEPS && (
                     <div className="ml-auto flex items-center gap-1.5">
                         {Object.keys(STEP_META).map((type) => (
                             <GhostBtn key={type} onClick={() => patch({ steps: [...lesson.steps, newStep(type as Step['type'])] })}>
-                                <Plus className="w-3.5 h-3.5" />
+                                <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
                                 {t(STEP_META[type].labelKey, STEP_META[type].labelFallback)}
                             </GhostBtn>
                         ))}
@@ -401,7 +393,7 @@ function LessonEditor({ lesson, onChange, onSave, onBack, busy, error, notice, t
             </div>
 
             {lesson.steps.length === 0 ? (
-                <div className="rounded-xl border p-6 text-sm text-center border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-muted)]">
+                <div className={cx('rounded-[var(--ui-radius-lg)] border border-dashed border-[var(--ui-border)] p-6', EMPTY)}>
                     {t('org.academy.content.no_steps', 'No steps yet — add a slide, quiz or exercise above.')}
                 </div>
             ) : (
@@ -642,54 +634,52 @@ export default function AcademyContentEditor() {
     if (course) {
         return (
             <div>
-                <div className="flex items-center gap-2 mb-4 flex-wrap">
+                <div className="mb-6 flex flex-wrap items-center gap-2">
                     <GhostBtn onClick={closeCourse}>
-                        <ArrowLeft className="w-3.5 h-3.5" />
+                        <ArrowLeft className="size-4" strokeWidth={1.75} aria-hidden="true" />
                         {t('org.academy.content.back_to_courses', 'All courses')}
                     </GhostBtn>
                     <StatusChip status={status} t={t} />
                     <div className="ml-auto flex items-center gap-2 flex-wrap">
-                        {notice && <span role="status" className="text-xs text-[var(--success-ink)]">{notice}</span>}
+                        {notice && <span role="status" className={cx('text-[var(--ui-success)]', TEXT_SM)}>{notice}</span>}
                         <GhostBtn onClick={handleDeleteCourse} disabled={busy}>
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="size-4" strokeWidth={1.75} aria-hidden="true" />
                             {t('org.academy.content.delete_course', 'Delete')}
                         </GhostBtn>
                         {status === 'published' ? (
                             <GhostBtn onClick={handleUnpublish} disabled={busy || !course.id}>
-                                <GlobeLock className="w-3.5 h-3.5" />
+                                <GlobeLock className="size-4" strokeWidth={1.75} aria-hidden="true" />
                                 {t('org.academy.content.unpublish', 'Unpublish')}
                             </GhostBtn>
                         ) : (
-                            <button type="button" onClick={handlePublish} disabled={busy}
-                                className={buttonClass('success', 'md')}>
-                                <Globe className="w-3.5 h-3.5" />
+                            <Button variant="secondary" icon={Globe} onClick={handlePublish} disabled={busy}>
                                 {t('org.academy.content.publish', 'Publish')}
-                            </button>
+                            </Button>
                         )}
                         <PrimaryBtn onClick={handleSaveCourse} disabled={busy}>
-                            <Save className="w-3.5 h-3.5" />
+                            <Save className="size-4" strokeWidth={1.75} aria-hidden="true" />
                             {t('org.academy.content.save_course', 'Save course')}
                         </PrimaryBtn>
                     </div>
                 </div>
 
-                <div className="rounded-xl border p-4 mb-4 space-y-3 border-[var(--border-default)] bg-[var(--bg-card)]">
+                <div className={cx(CARD, 'mb-6 space-y-3 p-4')}>
                     <div className="grid md:grid-cols-2 gap-3">
                         <Field label={t('org.academy.content.course_title', 'Course title')}>
-                            <input className={inputClass} value={course.title}
+                            <TextField className="w-full" value={course.title}
                                 onChange={(e) => setCourse((prev) => ({ ...(prev as Course), title: e.target.value }))} />
                         </Field>
                         <Field label={t('org.academy.content.course_level', 'Level')}>
-                            <select className={inputClass} value={course.level}
+                            <Select wrapperClassName="w-full" value={course.level}
                                 onChange={(e) => setCourse((prev) => ({ ...(prev as Course), level: e.target.value }))}>
                                 <option value="beginner">{t('org.academy.content.level_beginner', 'Beginner')}</option>
                                 <option value="intermediate">{t('org.academy.content.level_intermediate', 'Intermediate')}</option>
                                 <option value="advanced">{t('org.academy.content.level_advanced', 'Advanced')}</option>
-                            </select>
+                            </Select>
                         </Field>
                     </div>
                     <Field label={t('org.academy.content.course_desc', 'Description')}>
-                        <textarea className={`${inputClass} min-h-14`} value={course.desc}
+                        <textarea className={cx(TEXTAREA, 'min-h-14')} value={course.desc}
                             onChange={(e) => setCourse((prev) => ({ ...(prev as Course), desc: e.target.value }))} />
                     </Field>
                     <Field label={t('org.academy.content.course_icon', 'Icon')}>
@@ -697,7 +687,7 @@ export default function AcademyContentEditor() {
                     </Field>
                     <div className="grid md:grid-cols-2 gap-3">
                         <Field label={t('org.academy.content.badge_title', 'Badge title (earned on completion)')}>
-                            <input className={inputClass} value={course.badgeTitle}
+                            <TextField className="w-full" value={course.badgeTitle}
                                 placeholder={course.title || undefined}
                                 onChange={(e) => setCourse((prev) => ({ ...(prev as Course), badgeTitle: e.target.value }))} />
                         </Field>
@@ -708,51 +698,45 @@ export default function AcademyContentEditor() {
                 </div>
 
                 <div className="flex items-center gap-2 mb-3">
-                    <span className="text-sm font-semibold text-[var(--text-primary)]">
+                    <h2 className={HEADING}>
                         {t('org.academy.content.lessons', 'Lessons')}
-                    </span>
+                    </h2>
                     {course.lessonIds.length < MAX_LESSONS && (
                         <div className="ml-auto">
                             <GhostBtn onClick={addLesson}>
-                                <Plus className="w-3.5 h-3.5" />
+                                <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
                                 {t('org.academy.content.add_lesson', 'Add lesson')}
                             </GhostBtn>
                         </div>
                     )}
                 </div>
 
-                <div className="rounded-xl border overflow-hidden border-[var(--border-default)] bg-[var(--bg-card)]">
+                <div className={cx(CARD, 'overflow-hidden')}>
                     {course.lessonIds.length === 0 ? (
-                        <div className="p-6 text-sm text-center text-[var(--text-muted)]">
+                        <div className={cx('p-6', EMPTY)}>
                             {t('org.academy.content.no_lessons', 'No lessons yet — a course needs at least one lesson before publishing.')}
                         </div>
                     ) : (
-                        <div className="divide-y divide-[var(--border-subtle)]">
+                        <div className="divide-y divide-[var(--ui-border)]">
                             {course.lessonIds.map((lessonId, idx) => {
                                 const lesson = lessons[lessonId];
                                 return (
-                                    <div key={lessonId} className="px-4 py-2.5 flex items-center gap-3 hover:bg-[var(--bg-secondary)] transition-colors">
+                                    <div key={lessonId} className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-[var(--ui-bg-hover)]">
                                         <span className="text-lg" aria-hidden="true">{lesson?.icon || '📘'}</span>
-                                        <button type="button" className="flex-1 min-w-0 text-left"
+                                        <button type="button" className={cx('min-w-0 flex-1 rounded-[var(--ui-radius-sm)] text-left', FOCUS_RING)}
                                             onClick={() => { setActiveLessonId(lessonId); setError(null); }}>
-                                            <span className="text-sm font-medium block truncate text-[var(--text-primary)]">
+                                            <span className={cx('block truncate font-medium text-[var(--ui-text)]', TEXT_MD)}>
                                                 {lesson?.title || t('org.academy.content.untitled_lesson', 'Untitled lesson')}
                                             </span>
-                                            <span className="text-[11px] text-[var(--text-muted)]">
+                                            <span className={cx('text-[var(--ui-text-muted)]', TEXT_XS)}>
                                                 {isTempId(lessonId)
                                                     ? t('org.academy.content.not_saved', 'Not saved yet')
                                                     : `${lesson?.steps?.length ?? 0} ${t('org.academy.content.steps_count', 'steps')} · ${lesson?.estMinutes ?? '—'} ${t('org.academy.content.minutes_short', 'min')}`}
                                             </span>
                                         </button>
-                                        <IconBtn title={t('org.academy.content.move_up', 'Move up')} disabled={idx === 0} onClick={() => moveLesson(idx, -1)}>
-                                            <ArrowUp className="w-3.5 h-3.5" />
-                                        </IconBtn>
-                                        <IconBtn title={t('org.academy.content.move_down', 'Move down')} disabled={idx === course.lessonIds.length - 1} onClick={() => moveLesson(idx, 1)}>
-                                            <ArrowDown className="w-3.5 h-3.5" />
-                                        </IconBtn>
-                                        <IconBtn title={t('org.academy.content.delete_lesson', 'Delete lesson')} onClick={() => deleteLesson(lessonId)}>
-                                            <Trash2 className="w-3.5 h-3.5" />
-                                        </IconBtn>
+                                        <IconBtn icon={ArrowUp} title={t('org.academy.content.move_up', 'Move up')} disabled={idx === 0} onClick={() => moveLesson(idx, -1)} />
+                                        <IconBtn icon={ArrowDown} title={t('org.academy.content.move_down', 'Move down')} disabled={idx === course.lessonIds.length - 1} onClick={() => moveLesson(idx, 1)} />
+                                        <IconBtn icon={Trash2} title={t('org.academy.content.delete_lesson', 'Delete lesson')} onClick={() => deleteLesson(lessonId)} />
                                     </div>
                                 );
                             })}
@@ -780,44 +764,44 @@ function AcademyContentEditorSection2({ t, newCourse }: { t: (key: string | unde
     return <div className="flex items-center justify-between gap-3 mb-4">
         <div>
             <div className="flex items-center gap-2 mb-1">
-                <BookOpen className="w-4 h-4 text-[var(--text-muted)]" aria-hidden="true" />
-                <h3 className="text-base font-semibold text-[var(--text-primary)]">
+                <BookOpen className="size-4 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+                <h2 className={HEADING}>
                     {t('org.academy.content.title', 'Custom courses')}
-                </h3>
+                </h2>
             </div>
-            <p className="text-sm text-[var(--text-muted)]">
+            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t('org.academy.content.subtitle', 'Author your own Academy courses. Drafts stay private until you publish them to your members.')}
             </p>
         </div>
         <PrimaryBtn onClick={newCourse}>
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="size-4" strokeWidth={1.75} aria-hidden="true" />
             {t('org.academy.content.new_course', 'New course')}
         </PrimaryBtn>
     </div>;
 }
 
 function AcademyContentEditorSection({ loadingList, courses, t, openCourse, busy }: { loadingList: boolean; courses: CourseEntry[] | null; t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; openCourse: (entry: CourseEntry) => Promise<void>; busy: boolean; }) {
-    return <div className="rounded-xl border overflow-hidden border-[var(--border-default)] bg-[var(--bg-card)]">
+    return <div className={cx(CARD, 'overflow-hidden')}>
         {loadingList ? (
             <div className="animate-pulse space-y-2 p-5">
                 {[...Array(3)].map((_, i) => (
-                    <div key={i} className="h-10 rounded-lg bg-[var(--bg-tertiary)]" />
+                    <div key={i} className="h-10 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)]" />
                 ))}
             </div>
         ) : !courses || courses.length === 0 ? (
-            <div className="p-8 text-sm text-center text-[var(--text-muted)]">
+            <div className={cx('p-8', EMPTY)}>
                 {t('org.academy.content.empty', 'No custom courses yet — create your first one.')}
             </div>
         ) : (
-            <div className="divide-y divide-[var(--border-subtle)]">
+            <div className="divide-y divide-[var(--ui-border)]">
                 {courses.map((entry) => (
                     <button key={entry.courseId} type="button" onClick={() => openCourse(entry)} disabled={busy}
-                        className="w-full px-5 py-3 flex items-center gap-3 text-left hover:bg-[var(--bg-secondary)] transition-colors disabled:opacity-60">
-                        <span className="text-sm font-medium flex-1 min-w-0 truncate text-[var(--text-primary)]">
+                        className={cx('flex w-full items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-[var(--ui-bg-hover)] disabled:opacity-60', FOCUS_RING_INSET)}>
+                        <span className={cx('min-w-0 flex-1 truncate font-medium text-[var(--ui-text)]', TEXT_MD)}>
                             {entry.title}
                         </span>
                         <StatusChip status={entry.status} t={t} />
-                        <span className="text-[11px] w-24 text-right flex-shrink-0 text-[var(--text-muted)]">
+                        <span className={cx('w-24 shrink-0 text-right text-[var(--ui-text-muted)]', TEXT_XS)}>
                             {entry.updatedAt ? new Date(entry.updatedAt).toLocaleDateString() : '—'}
                         </span>
                     </button>
