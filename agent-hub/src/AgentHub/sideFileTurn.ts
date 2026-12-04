@@ -12,7 +12,7 @@
 //     and what a chat had open beside it shown again when it opens again (chatPanelMemory.ts).
 import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
 import { useAbandonNewFileMutation } from '@/api/queries/newFileAbandon';
-import { focusComposer } from '../components/chat/sideFile/sideFileEvents';
+import { focusChatBox } from '../components/chat/sideFile/sideFileEvents';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { handedFileOpen, takeFileOpen } from '../components/chat/sideFile/fileOpenHandoff';
 import { useCloseDocumentOnChatSwitch } from './useSidePanelState';
@@ -130,7 +130,8 @@ function useHandedFileOpen(chatId: string | null, loaded: boolean, sideFile: Sid
         if (!phoneWidth()) sideFile.open({ name: handed.name, version: handed.version, ...(handed.fresh ? { fresh: handed.fresh, quiet: true } : {}) });
         if (handed.fresh && chatId) {
             onFresh({ chatId, documentId: handed.fresh.documentId });
-            focusComposer();
+            // The chat has only just opened: its box may be drawn a moment later.
+            focusChatBox();
         }
     });
     useEffect(() => { open(); }, [chatId, loaded]);

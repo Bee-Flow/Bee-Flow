@@ -6,7 +6,9 @@
 // has no room for both, the panel covers the chat above its composer (the chat's own box stays below it, so asking
 // about what is selected still works) and says so to what it holds (PanelLayoutContext). On the chat home the box is
 // in the middle of the chat, under the layer: the context says the layer covers it, so asking goes back to the chat.
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+// Tab from the last control of such a panel goes on to the chat's message box (the box comes before the panel in the
+// page, so Tab would otherwise leave the page there).
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { PanelLayoutContext } from '../components/chat/sideFile/panelLayout';
 import useTranslation from '../hooks/useTranslation';
 import { logger } from '../utils/logger';
@@ -37,6 +39,32 @@ function remember(width: number | null, own?: string): void {
         } else if (width == null) window.localStorage.removeItem(KEY);
         else window.localStorage.setItem(KEY, String(Math.round(width)));
     } catch (err) { logger.debug('side panel width: not remembered', err); }
+}
+
+const TABBABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), iframe, [tabindex]:not([tabindex="-1"])';
+
+/** The controls Tab stops at inside `root`, in order (left out: what is hidden, and what roves with the arrow keys). */
+function tabStops(root: HTMLElement): HTMLElement[] {
+    return Array.from(root.querySelectorAll<HTMLElement>(TABBABLE)).filter((el) => !el.closest('[hidden], [inert], [aria-hidden="true"]') && el.tabIndex >= 0);
+}
+
+/** Tab on the last control of the panel: on to the chat's message box beside or under it. */
+function useTabToComposer(boxRef: { current: HTMLDivElement | null }, on: boolean): void {
+    useEffect(() => {
+        const box = boxRef.current;
+        if (!on || !box) return undefined;
+        const onKey = (e: globalThis.KeyboardEvent) => {
+            if (e.key !== 'Tab' || e.shiftKey || e.defaultPrevented) return;
+            const stops = tabStops(box);
+            if (stops[stops.length - 1] !== e.target) return;
+            const message = box.parentElement?.querySelector<HTMLTextAreaElement>(`${COMPOSER} textarea:not(:disabled)`);
+            if (!message) return;
+            e.preventDefault();
+            message.focus();
+        };
+        box.addEventListener('keydown', onKey);
+        return () => box.removeEventListener('keydown', onKey);
+    }, [boxRef, on]);
 }
 
 /** The width a panel can have in a row of `room` pixels: the wish, kept between the two minimums. */
@@ -76,6 +104,7 @@ export default function ResizableSidePanel({ className, children, storageKey, la
     const [layer, setLayer] = useState(false);
     const [covers, setCovers] = useState(false);
     const minChat = mayLayer ? MIN_CHAT_BESIDE : MIN_CHAT;
+    useTabToComposer(boxRef, mayLayer);
 
     // The width (and a layer's foot) is written on the element itself: a drag redraws nothing else.
     const apply = (at: { layer: boolean; width: number }) => {

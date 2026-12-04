@@ -154,6 +154,25 @@ describe('a file another page asked to show beside its chat', () => {
         }
     });
 
+    it('after New → Excel the cursor lands in the new chat\'s box, also when the chat draws its box a moment later', async () => {
+        parkFileOpen({ conversationId: 'c5', name: 'Naamloos rekenblad.xlsx', version: null, fresh: { documentId: 'd5' } });
+        renderHook(() => {
+            const sideFile = useSideFileState(() => undefined);
+            useSideFileInChat({ directChatMode: true, chat: { id: 'c5' }, messages: [card('Naamloos rekenblad.xlsx', 1)], sideFile, others: [] });
+        }, { wrapper: queryWrapper() });
+        const form = document.createElement('form');
+        form.dataset.testid = 'chat-input-form';
+        const box = document.createElement('textarea');
+        form.appendChild(box);
+        await new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); });
+        document.body.appendChild(form);
+        try {
+            await vi.waitFor(() => expect(document.activeElement).toBe(box));
+        } finally {
+            form.remove();
+        }
+    });
+
     it('the composer beside a new, empty file asks what it should become; something pointed at in a file asks about that', () => {
         const t = (_key: string, fallback: string) => fallback;
         const fresh = { file: { name: 'Naamloos document.docx', version: null, fresh: { documentId: 'd1' } } };

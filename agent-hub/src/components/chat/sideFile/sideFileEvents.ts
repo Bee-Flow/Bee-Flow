@@ -44,6 +44,33 @@ export function focusComposer(typed = ''): void {
     window.dispatchEvent(new CustomEvent<{ typed: string }>(COMPOSER_FOCUS_EVENT, { detail: { typed } }));
 }
 
+const PANEL = '[data-testid="side-file-panel"]';
+const CHAT_BOX = '[data-testid="chat-input-form"] textarea';
+/** Frames the chat's box is looked for while a chat that just opened draws it (about half a second). */
+const BOX_FRAMES = 30;
+
+/** Nobody holds the focus, or the file panel does. */
+const focusFree = (): boolean => {
+    const active = document.activeElement;
+    return !active || active === document.body || !active.isConnected || !!active.closest(PANEL);
+};
+
+/**
+ * The cursor into the chat's message box: the composer takes it itself; a box that is not there yet (a chat that just
+ * opened) or not ready (still disabled) is waited for a few frames. Somebody who moved the focus elsewhere keeps it.
+ */
+export function focusChatBox(frames = BOX_FRAMES): void {
+    if (typeof window === 'undefined') return;
+    focusComposer();
+    const attempt = (left: number) => requestAnimationFrame(() => {
+        if (!focusFree()) return;
+        const box = document.querySelector<HTMLTextAreaElement>(CHAT_BOX);
+        if (box && !box.disabled) box.focus();
+        if (document.activeElement !== box && left > 1) attempt(left - 1);
+    });
+    attempt(frames);
+}
+
 let shownName: string | null = null;
 const listeners = new Set<() => void>();
 
