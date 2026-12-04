@@ -231,15 +231,18 @@ function OrgAcademyOverview() {
                                             {m.email && <div className={cx('truncate text-[var(--ui-text-muted)]', TEXT_XS)}>{m.email}</div>}
                                         </div>
                                         {/* Course completion dots */}
-                                        <div className="w-36 flex items-center gap-1.5 flex-shrink-0" aria-label={t('org.academy.col_courses', 'Courses')}>
-                                            {courses.map((c: AcademyCourse) => {
-                                                const done = (m.coursesDone || []).includes(c.id);
-                                                return (
-                                                    <span key={c.id} title={`${c.title}${done ? ' ✓' : ''}`}
-                                                        className={cx('inline-block size-2.5 rounded-full', done ? 'bg-[var(--ui-success)]' : 'border-[1.5px] border-[var(--ui-border-strong)] bg-transparent')} />
-                                                );
-                                            })}
-                                            <span className={cx('ml-1 tabular-nums text-[var(--ui-text-muted)]', TEXT_XS)}>
+                                        <div className="flex w-36 shrink-0 items-center gap-2" aria-label={t('org.academy.col_courses', 'Courses')}>
+                                            {/* Many courses wrap onto a second row rather than squeezing the dots. */}
+                                            <span className="flex min-w-0 flex-1 flex-wrap gap-1">
+                                                {courses.map((c: AcademyCourse) => {
+                                                    const done = (m.coursesDone || []).includes(c.id);
+                                                    return (
+                                                        <span key={c.id} title={`${c.title}${done ? ' ✓' : ''}`}
+                                                            className={cx('inline-block size-2.5 shrink-0 rounded-full', done ? 'bg-[var(--ui-success)]' : 'border-[1.5px] border-[var(--ui-border-strong)] bg-transparent')} />
+                                                    );
+                                                })}
+                                            </span>
+                                            <span className={cx('shrink-0 tabular-nums text-[var(--ui-text-muted)]', TEXT_XS)}>
                                                 {(m.coursesDone || []).length}/{courses.length}
                                             </span>
                                         </div>
