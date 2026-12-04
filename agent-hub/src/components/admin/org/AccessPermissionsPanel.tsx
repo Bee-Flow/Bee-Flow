@@ -45,6 +45,8 @@ interface AccessPermissionsPanelProps {
     onNavigate?: (path: string) => void;
     /** true: Grants and Ceiling as tabs above the page (the admin dashboard, whose rail is the navigation). Left out: a section column. */
     tabs?: boolean;
+    /** With `tabs`: the page frame draws Grants and Ceiling as the page's tabs, so the panel renders the open one only. */
+    framed?: boolean;
 }
 
 /**
@@ -81,7 +83,7 @@ function useAccessOrg(isSuperAdmin: boolean) {
     return { choice, orgId, orgName: choice?.orgName ?? orgId };
 }
 
-export default function AccessPermissionsPanel({ user: userProp, activeSection = 'grants', onNavigate, tabs = false }: AccessPermissionsPanelProps) {
+export default function AccessPermissionsPanel({ user: userProp, activeSection = 'grants', onNavigate, tabs = false, framed = false }: AccessPermissionsPanelProps) {
     const { t } = useTranslation();
     // Inside the app shell the signed-in person and the navigation come from
     // context; a host outside it (a test, a kit) still hands them as props.
@@ -144,7 +146,7 @@ export default function AccessPermissionsPanel({ user: userProp, activeSection =
         return null;
     };
 
-    if (tabs && sections.length === 1) return <div className="flex flex-col gap-5" data-testid="access-tabs-page">{renderBody()}</div>;
+    if (tabs && (framed || sections.length === 1)) return <div className="flex flex-col gap-5" data-testid="access-tabs-page">{renderBody()}</div>;
     if (tabs) return <AccessTabsPage sections={sections} active={active} onSelect={handleSectionClick}>{renderBody()}</AccessTabsPage>;
 
     return (

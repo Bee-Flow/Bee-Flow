@@ -60,7 +60,7 @@ describe('AdminTabContent: the frames', () => {
         render(withQueryClient(<AdminTabContent {...props({ activeTab: 'monitoring', adminPath: { seg1: 'monitoring', seg2: 'overview', seg3: '' } })} />));
         const tab = screen.getByTestId('admin-tab-monitoring');
         const header = within(tab).getByTestId('admin-page-header');
-        expect(within(header).getByRole('heading', { level: 2, name: 'Page' })).toBeInTheDocument();
+        expect(within(header).getByRole('heading', { level: 1, name: 'Page' })).toBeInTheDocument();
         expect(header).not.toHaveTextContent('What the page is for.');
         expect(tab.querySelector('[data-admin-page-width]')).toHaveAttribute('data-admin-page-width', 'wide');
         expect(tab).toHaveClass('overflow-auto');

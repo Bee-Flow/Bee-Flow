@@ -104,9 +104,10 @@ function writeUrlOrg(id: string | null): void {
 /**
  * Owns the dashboard's organisation choice. `locationKey` changes on every
  * dashboard navigation, so the URL gets ?org back after the app router pushed a
- * path without it.
+ * path without it. `persist: false` reads the choice without writing it to the
+ * URL or this browser (a reader outside the dashboard: the search's admin pages).
  */
-export function useAdminOrg(user: Readonly<Record<string, unknown>> | null | undefined, locationKey: string): AdminOrgChoice {
+export function useAdminOrg(user: Readonly<Record<string, unknown>> | null | undefined, locationKey: string, { persist = true }: { persist?: boolean } = {}): AdminOrgChoice {
     const platformAdmin = isPlatformAdmin(user);
     const [requested, setRequested] = useState<string | null>(() => (platformAdmin ? readUrlOrg() ?? readStoredOrg() : null));
     const query = useAdminOrganizationsQuery(platformAdmin);
@@ -121,10 +122,10 @@ export function useAdminOrg(user: Readonly<Record<string, unknown>> | null | und
 
     useEffect(() => {
         // While pending, the URL and the remembered choice keep the requested id.
-        if (!platformAdmin || pending) return;
+        if (!persist || !platformAdmin || pending) return;
         writeUrlOrg(orgId);
         if (organizationsLoaded) writeStoredOrg(orgId);
-    }, [platformAdmin, pending, orgId, organizationsLoaded, locationKey]);
+    }, [persist, platformAdmin, pending, orgId, organizationsLoaded, locationKey]);
 
     return {
         isPlatformAdmin: platformAdmin,

@@ -1,6 +1,6 @@
-// The admin dashboard's scope: the bar above every tab, the organisation picker
-// (URL ?org=, remembered per browser), the orgId it puts on the lists, and the
-// rail's two blocks.
+// The admin dashboard's scope: the chip or picker in every page header, the
+// organisation picker (URL ?org=, remembered per browser), the orgId it puts on
+// the lists, and the menu's two sides.
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
@@ -46,31 +46,36 @@ function renderDashboard({ user = platformAdmin as object, seg1 = 'security', se
     return { onNavigate };
 }
 
-const bar = () => screen.getByTestId('admin-scope-bar');
+const scope = () => screen.getByTestId('admin-scope');
 const picker = () => screen.getByRole('combobox', { name: 'Organisation' });
-const rail = () => within(screen.getByTestId('admin-rail'));
+const menu = () => within(within(screen.getByTestId('admin-rail')).getByRole('navigation', { name: 'Admin Dashboard' }));
 const userListReads = () => asked.filter(u => u.includes('/auth/users'));
 const orgParam = () => new URLSearchParams(window.location.search).get('org');
 
 describe('platform admin: the organisation picker', () => {
-    it('starts on all organisations: the bar, the rail line and the lists say so, no orgId is sent', async () => {
+    // Changed on purpose (admin redesign): the picker is the header's scope; the menu has no line of its own about it.
+    it('starts on all organisations: the picker and the lists say so, no orgId is sent', async () => {
         renderDashboard();
-        await waitFor(() => expect(picker().querySelectorAll('option')).toHaveLength(3));
+        // The first render of the file loads the panels' modules too: more than the default second.
+        await waitFor(() => expect(picker().querySelectorAll('option')).toHaveLength(3), { timeout: 5000 });
         expect(picker()).toHaveValue('');
-        expect(bar()).toHaveTextContent('Showing every organisation on this server');
-        expect(rail().getByTestId('admin-rail-section-org-subtitle')).toHaveTextContent('All organisations');
+        expect(picker()).toHaveAttribute('data-testid', 'admin-org-picker');
+        expect(scope()).toHaveAttribute('data-kind', 'picker');
+        expect(scope()).toHaveAttribute('data-reach', 'all-orgs');
+        expect(scope()).toHaveTextContent('Showing every organisation on this server');
+        expect(within(screen.getByTestId('admin-page-header')).getByTestId('admin-scope')).toBeInTheDocument();
         await waitFor(() => expect(userListReads().length).toBeGreaterThan(0));
         expect(userListReads().every(u => !u.includes('orgId='))).toBe(true);
     });
 
-    it('a choice updates the URL, the sentence, the rail line and the orgId on the next list read, and is remembered', async () => {
+    it('a choice updates the URL, the sentence and the orgId on the next list read, and is remembered', async () => {
         const user = userEvent.setup();
         renderDashboard();
         await waitFor(() => expect(picker().querySelectorAll('option')).toHaveLength(3));
         await user.selectOptions(picker(), 'Org B');
         expect(orgParam()).toBe('org-b');
-        expect(bar()).toHaveTextContent('Showing Org B only');
-        expect(rail().getByTestId('admin-rail-section-org-subtitle')).toHaveTextContent('Org B');
+        expect(scope()).toHaveTextContent('Showing Org B only');
+        expect(scope()).toHaveAttribute('data-reach', 'one-org');
         await waitFor(() => expect(userListReads().at(-1)).toContain('/auth/users?scope=admin&orgId=org-b'));
         expect(asked.some(u => u.includes('/auth/groups?scope=admin&orgId=org-b'))).toBe(true);
         expect(window.localStorage.getItem('beeflow.admin.org')).toBe('org-b');
@@ -84,7 +89,7 @@ describe('platform admin: the organisation picker', () => {
         window.history.replaceState(null, '', '/app/admin/security?org=org-b');
         renderDashboard();
         await waitFor(() => expect(picker()).toHaveValue('org-b'));
-        expect(bar()).toHaveTextContent('Showing Org B only');
+        expect(scope()).toHaveTextContent('Showing Org B only');
         expect(userListReads().every(u => u.includes('orgId=org-b'))).toBe(true);
     });
 
@@ -101,7 +106,7 @@ describe('platform admin: the organisation picker', () => {
         await waitFor(() => expect(picker().querySelectorAll('option')).toHaveLength(3));
         await waitFor(() => expect(orgParam()).toBeNull());
         expect(picker()).toHaveValue('');
-        expect(bar()).toHaveTextContent('Showing every organisation on this server');
+        expect(scope()).toHaveTextContent('Showing every organisation on this server');
         await waitFor(() => expect(userListReads().at(-1)).not.toContain('orgId='));
     });
 
@@ -134,58 +139,60 @@ describe('organisation admin', () => {
         renderDashboard({ user: orgAdmin });
         await waitFor(() => expect(userListReads().length).toBeGreaterThan(0));
         expect(screen.queryByRole('combobox', { name: 'Organisation' })).not.toBeInTheDocument();
-        expect(bar()).toHaveTextContent('Organisation: Org A');
-        expect(within(rail().getByTestId('admin-rail-section-org')).getByRole('heading', { name: 'Org A' })).toBeInTheDocument();
-        expect(rail().queryByTestId('admin-rail-section-instance')).not.toBeInTheDocument();
+        expect(scope()).toHaveTextContent('Organisation: Org A');
+        expect(scope()).toHaveAttribute('data-kind', 'org');
+        // Changed on purpose (admin redesign): the organisation's name as a quiet line, and no side switch.
+        expect(menu().getByTestId('admin-menu-org-name')).toHaveTextContent('Org A');
+        expect(menu().queryByRole('radiogroup')).not.toBeInTheDocument();
         expect(asked.some(u => u.includes('orgId='))).toBe(false);
         expect(orgParam()).toBe('org-b'); // left alone: the URL is not this viewer's state
     });
 });
 
-describe('the bar follows the open section', () => {
-    it('a server-wide tab of the Users screen switches the bar to the whole server', async () => {
+describe('the scope follows the open section', () => {
+    it('a server-wide tab of the Users screen switches the scope to the whole server', async () => {
         renderDashboard({ seg3: 'roles' });
-        await waitFor(() => expect(bar()).toHaveAttribute('data-kind', 'server'));
-        expect(bar()).toHaveTextContent('Changes here apply to every organisation on this server');
+        await waitFor(() => expect(scope()).toHaveAttribute('data-kind', 'server'));
+        expect(scope()).toHaveAttribute('title', 'Changes here apply to every organisation on this server');
     });
 
-    it('a whole-server tab gets the whole-server bar', () => {
+    it('a whole-server page gets the whole-server chip', () => {
         renderDashboard({ seg1: 'modules', seg2: '' });
-        expect(bar()).toHaveAttribute('data-kind', 'server');
+        expect(scope()).toHaveAttribute('data-kind', 'server');
+        expect(scope()).toHaveTextContent('Whole server');
     });
 });
 
-describe('the rail', () => {
-    // Changed on purpose (wave 2): the whole-server block has the group headings too, none over a group of one row.
-    it('shows a platform admin two different blocks: the organisations and the whole server, each with its sub-headings', () => {
+describe('the menu', () => {
+    // Changed on purpose (admin redesign): a switch between the two sides, each with its group headings.
+    it('shows a platform admin the side of the page on screen, and the other side on the switch', async () => {
+        const user = userEvent.setup();
         renderDashboard({ seg1: 'modules', seg2: '', license: { tier: 'enterprise', deploymentMode: 'cloud' } });
-        const org = within(rail().getByTestId('admin-rail-section-org'));
-        const server = within(rail().getByTestId('admin-rail-section-instance'));
-        expect(org.getByRole('heading', { name: 'Organisations' })).toBeInTheDocument();
-        expect(org.getByText('Security & access')).toBeInTheDocument();
-        expect(server.getByRole('heading', { name: 'Whole server' })).toBeInTheDocument();
-        // Changed on purpose (wave 2): System agents joins AI configuration, so AI & agents has its heading too.
-        for (const eyebrow of ['AI & agents', 'Identity & access', 'Connections', 'Operations', 'Platform', 'Website']) expect(server.getByText(eyebrow)).toBeInTheDocument();
-        expect(server.getAllByRole('link').map(a => a.textContent)).toEqual(expect.arrayContaining(['AI configuration', 'Modules', 'Support inbox', 'Release Notes']));
+        expect(menu().getByRole('radio', { name: 'Server' })).toHaveAttribute('aria-checked', 'true');
+        for (const eyebrow of ['AI & agents', 'Identity & access', 'Connections', 'Operations', 'Platform', 'Website']) expect(menu().getByText(eyebrow)).toBeInTheDocument();
+        expect(menu().getAllByRole('link').map(a => a.textContent)).toEqual(expect.arrayContaining(['AI configuration', 'Modules', 'Support inbox', 'Release Notes']));
+        await user.click(menu().getByRole('radio', { name: 'Organisation' }));
+        expect(menu().getByText('Security & access')).toBeInTheDocument();
+        expect(menu().queryByRole('link', { name: 'Modules' })).not.toBeInTheDocument();
     });
 
-    it('keeps the two blocks in the phone drawer', async () => {
+    it('keeps the switch in the phone drawer', async () => {
         const user = userEvent.setup();
         renderDashboard({ seg1: 'modules', seg2: '' });
         await user.click(screen.getByRole('button', { name: 'Admin sections: Modules' }));
         const drawer = within(await screen.findByRole('dialog', { name: 'Admin sections' }));
-        expect(drawer.getByTestId('admin-rail-section-org')).toBeInTheDocument();
-        expect(drawer.getByTestId('admin-rail-section-instance')).toBeInTheDocument();
+        expect(drawer.getByRole('radio', { name: 'Server' })).toHaveAttribute('aria-checked', 'true');
+        expect(drawer.getByRole('radio', { name: 'Organisation' })).toBeInTheDocument();
     });
 
-    it('keeps the Organisation sections as rows in the phone drawer, each going to its own address', async () => {
+    it('keeps the Organisation pages in the phone drawer, each going to its own address', async () => {
         const user = userEvent.setup();
         const { onNavigate } = renderDashboard({ seg1: 'organisation', seg2: 'encryption' });
-        await user.click(screen.getByRole('button', { name: 'Admin sections: Encryption' }));
+        await user.click(screen.getByRole('button', { name: 'Admin sections: Security' }));
         const drawer = within(await screen.findByRole('dialog', { name: 'Admin sections' }));
-        expect(drawer.getByRole('link', { name: 'Encryption' })).toHaveAttribute('aria-current', 'page');
-        await user.click(drawer.getByRole('link', { name: 'MCP client access' }));
-        expect(onNavigate).toHaveBeenCalledWith('admin/organisation/mcp-access');
+        expect(drawer.getByRole('link', { name: 'Security' })).toHaveAttribute('aria-current', 'page');
+        await user.click(drawer.getByRole('link', { name: 'MCP' }));
+        expect(onNavigate).toHaveBeenCalledWith('admin/organisation/mcp');
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 });

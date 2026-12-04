@@ -1,18 +1,19 @@
 import React, { useState } from 'react';
 import { useTranslation } from '../hooks/useTranslation';
-import { ArrowLeft, ChevronDown, Menu } from 'lucide-react';
 import ProductWebsitePanel from '../components/admin/product-website/ProductWebsitePanel';
 import AdminAccessDenied from '../components/admin/dashboard/AdminAccessDenied';
-import AdminRail from '../components/admin/dashboard/AdminRail';
 import AdminTabContent from '../components/admin/dashboard/AdminTabContent';
-import { ADMIN_TABS, fixedOrgViewOf, resolveAdminTab, shownAdminScope } from '../components/admin/dashboard/adminTabs';
-import type { AdminScope, AdminTab } from '../components/admin/dashboard/adminTabs';
-import { useAdminRail } from '@/components/admin/dashboard/adminRailRows';
-import AdminScopeBar from '@/components/admin/dashboard/AdminScopeBar';
+import { ADMIN_TABS, fixedOrgViewOf, shownAdminScope } from '../components/admin/dashboard/adminTabs';
+import type { AdminScope as AdminScopeKind, AdminTab } from '../components/admin/dashboard/adminTabs';
+import AdminInterimChrome from '@/components/admin/dashboard/AdminInterimChrome';
+import AdminMenu from '@/components/admin/dashboard/AdminMenu';
+import AdminOverview from '@/components/admin/dashboard/AdminOverview';
+import AdminScope from '@/components/admin/dashboard/AdminScope';
+import { AdminPageChromeProvider } from '@/components/admin/dashboard/adminPageChrome';
 import { scopeBarView, type ScopeBarView } from '@/components/admin/dashboard/scopeBarView';
 import { AdminOrgProvider, useAdminOrg, type AdminOrgChoice } from '@/components/admin/dashboard/useAdminOrg';
+import { useAdminMenu } from '@/components/admin/dashboard/useAdminMenu';
 import { AdminScopeOverrideProvider } from '../components/admin/dashboard/useAdminScopeOverride';
-import Modal from '../components/shared/Modal';
 import Spinner from '@/components/shared/Spinner';
 import type { AdminCurrentUser } from '../components/admin/org/userManagement/types';
 import { useAdminTabAccess } from '@/components/admin/dashboard/useAdminTabAccess';
@@ -27,16 +28,16 @@ interface AdminDashboardProps {
 }
 
 /**
- * The global admin dashboard. Wide (lg and up): a Studio-style rail on the
- * left (components/admin/dashboard/AdminRail) and the current tab beside it,
- * edge to edge. Narrower: a slim top bar that names the current tab and
- * opens the same rail as a drawer from the left, so the content keeps the
- * whole width. The tab registry and its gating live in adminTabs.ts.
+ * The global admin dashboard: the admin menu (AdminMenu: the pages of the
+ * organisation and, for a platform admin, of the server) beside the page on
+ * screen, drawn by the page frame (AdminPage: header, tabs, the current tab's
+ * description, the content), or the overview on the bare address. The menu's
+ * column and the narrow drawer are AdminInterimChrome until the shell's sidebar
+ * holds the menu. The tab registry and its gating live in adminTabs.ts; the
+ * pages and their tabs in adminPages.ts.
  */
 const AdminDashboard = ({ user, onBack, adminPath = {}, onNavigate }: AdminDashboardProps) => {
-    const { t } = useTranslation();
-    const [drawerOpen, setDrawerOpen] = useState(false);
-    const [scopeOverride, setScopeOverride] = useState<AdminScope | null>(null);
+    const [scopeOverride, setScopeOverride] = useState<AdminScopeKind | null>(null);
     const orgChoice = useAdminOrg(user, [adminPath.seg1, adminPath.seg2, adminPath.seg3].join('/'));
 
     // The permission test and the tab gates (dashboard/useAdminTabAccess). Platform
@@ -47,23 +48,13 @@ const AdminDashboard = ({ user, onBack, adminPath = {}, onNavigate }: AdminDashb
     // operator-only tabs that then 403 on every request, which reads as a broken
     // console rather than a clean denial.
     const { hasPermission, isSuperAdmin, checkTabAccess, canOpenDashboard, gatesPending } = useAdminTabAccess(user);
-    const isPlatformAdmin = isSuperAdmin;
-    // Old addresses land on their new place (adminPathAliases); a tab that exists
-    // but is not this viewer's is refused on its own address, not swapped.
-    const { activeTab, agentSection, path, firstAllowedTab, isTabAllowed } = resolveAdminTab(adminPath, checkTabAccess);
-    // The rail (adminRailRows): the Organisation tab's rows from its section rules,
-    // on the chosen organisation's availability; the current row names the page
-    // (the header AdminPage draws for every tab).
-    const { sections, activeRow, currentLabel, currentDescription } = useAdminRail({
-        user, choice: orgChoice, tabs: ADMIN_TABS.filter(tab => checkTabAccess(tab)), isPlatformAdmin, activeTab, section: path.seg2, t,
-    });
+    // The menu's pages, and the page on screen: old addresses land on their new place
+    // (adminPathAliases); a tab that exists but is not this viewer's is refused on
+    // its own address, not swapped.
+    const menu = useAdminMenu({ user, choice: orgChoice, isPlatformAdmin: isSuperAdmin, checkTabAccess, adminPath });
+    const { activeTab, agentSection, path, firstAllowedTab, isTabAllowed } = menu.resolved;
 
-    const handleTabClick = (rowId: string) => {
-        setDrawerOpen(false);
-        if (onNavigate) {
-            onNavigate(`admin/${rowId}`);
-        }
-    };
+    const go = (rowPath: string) => onNavigate(rowPath ? `admin/${rowPath}` : 'admin');
 
     // The subscription gate sends everyone of a cloud organisation without a plan
     // to its licence page; someone who cannot open it is told whom to ask.
@@ -72,16 +63,16 @@ const AdminDashboard = ({ user, onBack, adminPath = {}, onNavigate }: AdminDashb
     if (!canOpenDashboard) return <AdminAccessDenied scope={onOrgLicensePage ? 'no-plan' : 'whole'} onBack={onBack} />;
 
     // Product website — full-screen builder. It escapes the admin chrome
-    // entirely (no dashboard rail; its rail row carries the full-screen mark,
+    // entirely (no menu; its menu row carries the full-screen mark,
     // AdminTab.escapesChrome): the builder owns its own TopBar and
     // navigates back / cross-links via onExit / onNavigate. Gating is
     // identical to the tab (checkTabAccess ran above); a forbidden request
     // falls through to the normal chrome + the access-denied state below.
-    if (activeTab === 'product-website' && isTabAllowed) {
+    if (!menu.overview && activeTab === 'product-website' && isTabAllowed) {
         return (
             <div className="h-full bg-[var(--bg-primary)]">
                 <ProductWebsitePanel
-                    onExit={() => handleTabClick(firstAllowedTab?.id || 'agents')}
+                    onExit={() => go(firstAllowedTab?.id || 'agents')}
                     onNavigate={onNavigate}
                 />
             </div>
@@ -89,55 +80,37 @@ const AdminDashboard = ({ user, onBack, adminPath = {}, onNavigate }: AdminDashb
     }
 
     const activeDef = ADMIN_TABS.find(tab => tab.id === activeTab);
-    const barView = isTabAllowed
-        ? barViewFor(activeDef, scopeOverride, user, orgChoice, [path.seg2, path.seg3])
-        : null;
-    const railProps = {
-        title: t('admin.dashboard_title'),
-        sections,
-        activeRow,
-        onSelect: handleTabClick,
-        onBack,
-        backTitle: t('admin.back_to_chat'),
-    };
+    const barView = isTabAllowed ? barViewFor(activeDef, scopeOverride, user, orgChoice, [path.seg2, path.seg3]) : null;
+    const renderMenu = (afterSelect: () => void) => (
+        <AdminMenu
+            sides={menu.sides}
+            activePageId={menu.page?.id ?? null}
+            overviewActive={menu.overview}
+            currentSide={menu.side}
+            isPlatformAdmin={isSuperAdmin}
+            orgName={orgChoice.homeOrganization?.name ?? null}
+            onSelect={(rowPath) => { afterSelect(); go(rowPath); }}
+        />
+    );
 
     return (
-        <div className="flex h-full bg-[var(--bg-primary)]">
-            <AdminRail {...railProps} className="hidden lg:flex" />
-            <div className="flex min-w-0 flex-1 flex-col">
-                <AdminTopBar
-                    onBack={onBack}
-                    backTitle={railProps.backTitle}
-                    sectionsLabel={t('admin.nav_sections', 'Admin sections')}
-                    currentLabel={currentLabel}
-                    drawerOpen={drawerOpen}
-                    onOpen={() => setDrawerOpen(true)}
-                />
-                {barView && <AdminScopeBar view={barView} choice={orgChoice} />}
-                <div className="relative min-h-0 flex-1">
-                    {isTabAllowed
-                        ? (
-                            <AdminOrgGate choice={orgChoice}>
-                                <AdminScopeOverrideProvider value={setScopeOverride}>
-                                    <AdminTabContent activeTab={activeTab} hasPermission={hasPermission} agentSection={agentSection} adminPath={path} title={currentLabel} description={currentDescription} />
-                                </AdminScopeOverrideProvider>
-                            </AdminOrgGate>
-                        )
-                        : <RefusedTab pending={gatesPending} noPlan={onOrgLicensePage} />}
-                </div>
-            </div>
-            <Modal
-                open={drawerOpen}
-                onClose={() => setDrawerOpen(false)}
-                placement="left"
-                variant="bare"
-                size="auto"
-                className="w-72 max-w-[85vw] overflow-hidden"
-                label={t('admin.nav_sections', 'Admin sections')}
-            >
-                <AdminRail {...railProps} inDrawer />
-            </Modal>
-        </div>
+        <AdminInterimChrome renderMenu={renderMenu} currentLabel={menu.heading.title} onBack={onBack}>
+            {menu.overview
+                ? <div className="absolute inset-0"><AdminOverview sides={menu.sides} isPlatformAdmin={isSuperAdmin} onSelect={go} /></div>
+                : (
+                    <AdminPageChromeProvider value={{ tabs: menu.tabs, activeTab: menu.activeRow, onSelectTab: go, home: barView ? <AdminScope view={barView} choice={orgChoice} /> : undefined }}>
+                        {isTabAllowed
+                            ? (
+                                <AdminOrgGate choice={orgChoice}>
+                                    <AdminScopeOverrideProvider value={setScopeOverride}>
+                                        <AdminTabContent activeTab={activeTab} hasPermission={hasPermission} agentSection={agentSection} adminPath={path} title={menu.heading.title} description={menu.heading.description} />
+                                    </AdminScopeOverrideProvider>
+                                </AdminOrgGate>
+                            )
+                            : <RefusedTab pending={gatesPending} noPlan={onOrgLicensePage} />}
+                    </AdminPageChromeProvider>
+                )}
+        </AdminInterimChrome>
     );
 };
 
@@ -148,8 +121,8 @@ function hasHomeOrg(user: AdminCurrentUser | null): boolean {
     return homeOrgIdOf(user) !== null;
 }
 
-/** What the scope bar says for the active tab (the section and part the URL names), or null for no bar. */
-function barViewFor(tab: AdminTab | undefined, override: AdminScope | null, user: AdminCurrentUser | null, choice: AdminOrgChoice, [section, part]: [string?, string?]): ScopeBarView | null {
+/** What the header's scope says for the active tab (the section and part the URL names), or null for none. */
+function barViewFor(tab: AdminTab | undefined, override: AdminScopeKind | null, user: AdminCurrentUser | null, choice: AdminOrgChoice, [section, part]: [string?, string?]): ScopeBarView | null {
     const scope = shownAdminScope({ tab, override, section, hasHomeOrg: hasHomeOrg(user) });
     if (!scope || !tab) return null;
     return scopeBarView({
@@ -189,44 +162,4 @@ function PaneSpinner({ testId }: { testId: string }) {
 function AdminOrgGate({ choice, children }: { choice: AdminOrgChoice; children: React.ReactNode }) {
     if (choice.pending) return <PaneSpinner testId="admin-org-pending" />;
     return <AdminOrgProvider value={choice}>{children}</AdminOrgProvider>;
-}
-
-interface AdminTopBarProps {
-    onBack?: React.MouseEventHandler<HTMLButtonElement>;
-    backTitle: string;
-    sectionsLabel: string;
-    currentLabel: string;
-    drawerOpen: boolean;
-    onOpen: () => void;
-}
-
-/** Below lg: the way back and a button that names the current tab and opens the rail as a drawer. */
-function AdminTopBar({ onBack, backTitle, sectionsLabel, currentLabel, drawerOpen, onOpen }: AdminTopBarProps) {
-    return (
-        <div className="flex h-12 shrink-0 items-center gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2 lg:hidden" data-testid="admin-topbar">
-            {onBack && (
-                <button
-                    type="button"
-                    onClick={onBack}
-                    title={backTitle}
-                    aria-label={backTitle}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] transition-colors hover:bg-[var(--item-hover-bg)] hover:text-[var(--text-primary)]"
-                >
-                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                </button>
-            )}
-            <button
-                type="button"
-                onClick={onOpen}
-                aria-haspopup="dialog"
-                aria-expanded={drawerOpen}
-                aria-label={`${sectionsLabel}: ${currentLabel}`}
-                className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-[var(--item-hover-bg)]"
-            >
-                <Menu className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
-                <span className="min-w-0 truncate text-[14px] font-semibold text-[var(--text-primary)]">{currentLabel}</span>
-                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--text-tertiary)]" aria-hidden="true" />
-            </button>
-        </div>
-    );
 }
