@@ -308,6 +308,7 @@ export default {
     "documents.style.website": "Website",
     "documents.subtitle": "Invoices, quotes and letters — laid out for paper, editable by hand, downloadable as PDF.",
     "documents.title": "Documents",
+    "documents.back_home": "Back to all documents",
     "documents.tools.assistant": "Bee",
     "documents.tools.design": "Design",
     "documents.tools.label": "Document tools",
