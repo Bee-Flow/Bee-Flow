@@ -20,8 +20,9 @@ locations you add, and their own folders if you allow it.
 - **People may connect their own folders**: their own OneDrive (and what colleagues share with
   them), or their own files in Nextcloud and what is shared with them. Nextcloud group folders and
   external storage are never "own" folders: they are reachable only as a shared location.
-- **Access**: read only. *Read and write* can be chosen and is stored, but changing files from
-  Bee Flow comes later; until then every folder opens read-only.
+- **Access**: the most a folder may be, *Read only* (the default) or *Read and write*. With *Read
+  and write*, each person chooses per folder whether Bee saves its changes back to the files
+  there (see below). Lowering it to *Read only* takes effect at once, for every folder.
 
 The switch needs the provider itself first: a Nextcloud bound to the organisation (Admin
 dashboard → Connections → Nextcloud), or Microsoft 365 set up for OneDrive. The card says so and
@@ -51,7 +52,21 @@ Under **Settings → Connections → Connected folders** a person sees their fol
 locations they may still connect (one click). **Connect a folder** asks where (only the places you
 allow; skipped when there is one), shows the picker, and connects the chosen folder with one
 button. Folders already connected are marked. A connected folder opens live, one level at a time;
-PDF, Word, Excel, PowerPoint, pictures and text open read-only in the viewer.
+in Documents a file opens on the right, in the same viewer as a file of Bee Flow.
+
+**Edit** on a Word, Excel, PowerPoint or PDF file opens a chat with the file beside it, as for a
+file of Bee Flow. Bee Flow then keeps a working copy of that file with its versions; the file in
+Documents shows those versions from then on.
+
+- In a folder set to *Read only*, every change stays a version in Bee Flow. The file in OneDrive or
+  Nextcloud is never changed.
+- In a folder set to *Read and write* (where you allow it), each new version is also saved back to
+  the file, with the person's own account. When the file changed in OneDrive or Nextcloud since Bee
+  Flow last had it, Bee Flow does not overwrite it: the change stays a version in Bee Flow, and the
+  next time the file opens, the version from the drive comes in on top.
+
+A person sets a folder to *Read and write* when connecting it, or later in the folder's menu
+(**Access**).
 
 When something is in the way, the person reads one sentence about it: sign in again (Settings →
 Connections), the folder moved or was removed in the drive (disconnect and connect it again), the
@@ -83,7 +98,8 @@ metadata addresses stay refused either way. The same setting applies to every Ne
   connected.
 - **OneDrive "Shared with me"**: Microsoft is phasing this list out, so it may show nothing. Add a
   folder someone shares as a shared location instead.
-- **Changing files from Bee Flow**: comes later.
+- **Uploading, renaming or deleting files in a connected folder**: not from Bee Flow; only Bee's
+  changes to a file are saved back.
 
 ## Privacy
 

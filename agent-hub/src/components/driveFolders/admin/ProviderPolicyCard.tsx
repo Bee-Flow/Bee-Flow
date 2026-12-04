@@ -77,7 +77,7 @@ export default function ProviderPolicyCard({ provider, view, connected, homeOrg 
                     <div className="flex flex-col gap-2">
                         <SwitchRow checked={view.allowOwnFolders} disabled={busy} onChange={(on) => void apply({ allowOwnFolders: on })}
                             label={t('documents_drives.admin.own_label')} description={t(provider === 'onedrive' ? 'documents_drives.admin.own_desc_onedrive' : 'documents_drives.admin.own_desc_nextcloud')} />
-                        {view.allowOwnFolders && <AccessChoice name={`own-access-${provider}`} legend={t('documents_drives.admin.own_access')} value={view.ownAccess} disabled={busy} onChange={(a) => void apply({ ownAccess: a })} />}
+                        {view.allowOwnFolders && <AccessChoice name={`own-access-${provider}`} legend={t('documents_drives.admin.own_access')} value={view.ownAccess} disabled={busy} hint={t('documents_drives.admin.write_hint')} onChange={(a) => void apply({ ownAccess: a })} />}
                     </div>
                     <SharedLocations provider={provider} locations={view.locations} homeOrg={homeOrg} busy={busy} onSave={(locations) => apply({ locations })} />
                 </div>

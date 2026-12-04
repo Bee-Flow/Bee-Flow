@@ -118,6 +118,21 @@ describe('Connected folders', () => {
         await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path === '/api/drive-connections/dc_1')).toBe(true));
     });
 
+    it('lets a folder go from read only to read and write in its access menu, only where the administrator allows it', async () => {
+        const calls = stubDriveApi({
+            'GET /api/drive-connections': overview({ connections: [connection({ maxAccess: 'read_write' }), connection({ id: 'dc_2', label: 'Archive', maxAccess: 'read' })] }),
+            'PATCH /api/drive-connections/dc_1': () => jsonResponse({ connection: connection({ access: 'read_write', maxAccess: 'read_write' }) }),
+        });
+        renderDrive(<ConnectedFolders />);
+        await userEvent.click(await screen.findByRole('button', { name: 'Access for Archive' }));
+        expect(screen.getByRole('menuitemradio', { name: /Read and write/ })).toBeDisabled();
+        await userEvent.keyboard('{Escape}');
+        await userEvent.click(screen.getByRole('button', { name: 'Access for Plans' }));
+        expect(screen.getByRole('menuitemradio', { name: 'Read only' })).toHaveAttribute('aria-checked', 'true');
+        await userEvent.click(screen.getByRole('menuitemradio', { name: 'Read and write' }));
+        await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ access: 'read_write' }));
+    });
+
     it('opens a folder in place, live from the drive', async () => {
         stubDriveApi({
             'GET /api/drive-connections': overview({ connections: [connection()] }),

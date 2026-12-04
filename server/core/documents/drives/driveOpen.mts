@@ -17,7 +17,7 @@ import { createRequire } from 'node:module';
 import type { DriveConnection } from '../../../stores/driveConnections.mts';
 import { ncPathInside } from './drivePolicy.mts';
 import { assertUsable, checkNcLevel, ncJoin, onDrive, oneDriveInside, outside, viewerApi, type Viewer, type ViewerPolicy } from './driveAccess.mts';
-import type { DriveDeps } from './driveDeps.mts';
+import type { DriveDeps, FileRef } from './driveDeps.mts';
 import { openMaxBytes } from './driveLimits.mts';
 import { markerOf, ncRef, ncRootOf, odRef, ownConnection } from './driveListing.mts';
 import { afterOpen, cachedPreview } from './drivePreviewSeam.mts';
@@ -37,6 +37,17 @@ export interface OpenedFile {
     chunks: AsyncIterable<Uint8Array>;
     /** Stop reading from the drive (a client that went away). */
     abort: () => void;
+    /** The drive's own id of the file (Nextcloud file id, OneDrive item id). */
+    providerId: string;
+    /** The drive's marker of these bytes, the one a write is guarded by (Nextcloud etag, OneDrive eTag), or null. */
+    match: string | null;
+}
+
+/** The marker a write over a file is guarded by: Nextcloud's etag, OneDrive's eTag (its cTag says nothing to If-Match). */
+export function writeMarkerOf(provider: 'nextcloud' | 'onedrive', ref: FileRef): string | null {
+    const m = ref.marker || {};
+    const pick = provider === 'nextcloud' ? (m.etag ?? ref.etag) : m.eTag;
+    return typeof pick === 'string' && pick ? pick : null;
 }
 
 /** The first bytes must fit the format before any chunk is handed on. */
@@ -129,6 +140,8 @@ async function openNextcloud(deps: DriveDeps, viewer: Viewer, conn: DriveConnect
         size: typeof probe.size === 'number' ? probe.size : null,
         chunks: sniffed(cappedChunks(bodyChunks(res), maxBytes, () => ac.abort()), format),
         abort: () => ac.abort(),
+        providerId: key.providerId,
+        match: writeMarkerOf('nextcloud', probe.file),
     };
 }
 
@@ -154,5 +167,7 @@ async function openOneDrive(deps: DriveDeps, viewer: Viewer, conn: DriveConnecti
         size: buffer.length,
         chunks: sniffed(cappedChunks(one(), maxBytes), format),
         abort: () => {},
+        providerId: itemId,
+        match: writeMarkerOf('onedrive', file),
     };
 }

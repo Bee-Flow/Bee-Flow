@@ -9,7 +9,8 @@ import { toast } from '@/components/shared/Toast';
 import useTranslation from '@/hooks/useTranslation';
 import { cx, TEXT_XS } from '@/ui/cx';
 import { IconButton } from '@/ui/IconButton';
-import { useConnectFolder, useDriveOverview, useReauthNeeded, type DriveConnection, type DriveOverview, type VisibleLocation } from '@/api/queries/driveFolders';
+import { useConnectFolder, useConnectionAccess, useDriveOverview, useReauthNeeded, type DriveAccess, type DriveConnection, type DriveOverview, type VisibleLocation } from '@/api/queries/driveFolders';
+import { driveErrorText } from './driveProblemText';
 import ConnectFolderDialog from './ConnectFolderDialog';
 import ConnectionRow from './ConnectionRow';
 import PlacesConnectionRow from './PlacesConnectionRow';
@@ -70,8 +71,13 @@ function AvailableLocations({ overview }: { overview: DriveOverview }) {
 interface ListProps { overview: DriveOverview; onOpen: (c: DriveConnection) => void; setDialog: (d: Dialog) => void; compact?: boolean }
 
 function ConnectionList({ overview, onOpen, setDialog, compact = false }: ListProps) {
-    const { t } = useTranslation();
+    const { t, locale } = useTranslation();
     const reauth = useReauthNeeded();
+    const access = useConnectionAccess();
+    const setAccess = (c: DriveConnection) => (next: DriveAccess) => access.mutate({ id: c.id, access: next }, {
+        onSuccess: () => toast.success(t(next === 'read_write' ? 'documents_drives.access.now_write' : 'documents_drives.access.now_read', { label: c.label ?? '' })),
+        onError: (err) => toast.error(driveErrorText(t, err, c.provider, locale)),
+    });
     if (!overview.connections.length) {
         return (
             <div className="rounded-lg border border-dashed border-[var(--border-default)] px-4 py-5 text-center">
@@ -85,7 +91,7 @@ function ConnectionList({ overview, onOpen, setDialog, compact = false }: ListPr
             {overview.connections.map((c) => {
                 const Row = compact ? PlacesConnectionRow : ConnectionRow;
                 return <Row key={c.id} connection={c} overview={overview} reauth={!!reauth[c.id]} onOpen={() => onOpen(c)}
-                    onRename={() => setDialog({ kind: 'rename', connection: c })} onDisconnect={() => setDialog({ kind: 'disconnect', connection: c })} />;
+                    onRename={() => setDialog({ kind: 'rename', connection: c })} onAccess={setAccess(c)} onDisconnect={() => setDialog({ kind: 'disconnect', connection: c })} />;
             })}
         </ul>
     );

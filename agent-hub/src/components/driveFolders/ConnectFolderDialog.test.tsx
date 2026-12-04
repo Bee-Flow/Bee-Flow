@@ -48,6 +48,28 @@ describe('connecting a folder', () => {
         await waitFor(() => expect(onClose).toHaveBeenCalled());
     });
 
+    it('offers read and write only where the administrator allows it, and sends it when chosen', async () => {
+        const calls = stubDriveApi({
+            'GET /api/drive-connections/browse': LISTING([folder('Plans')]),
+            'POST /api/drive-connections': () => jsonResponse({ connection: connection(), alreadyConnected: false }, 201),
+        });
+        open(overview({ providers: { ...OD_ONLY.providers, onedrive: { ...OD_ONLY.providers.onedrive, ownAccess: 'read_write' } } }));
+        const d = await dialog();
+        expect(within(d).getByRole('radio', { name: 'Read only' })).toBeChecked();
+        await userEvent.click(within(d).getByRole('radio', { name: 'Read and write' }));
+        await userEvent.click(await within(d).findByRole('button', { name: 'Plans' }));
+        await userEvent.click(within(d).getByRole('button', { name: 'Connect “Plans”' }));
+        await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ provider: 'onedrive', itemId: 'plans', driveId: 'd1', access: 'read_write' }));
+    });
+
+    it('has no access choice where the administrator allows read only', async () => {
+        stubDriveApi({ 'GET /api/drive-connections/browse': LISTING([folder('Plans')]) });
+        open();
+        const d = await dialog();
+        await within(d).findByRole('button', { name: 'Plans' });
+        expect(within(d).queryByRole('radio', { name: 'Read and write' })).not.toBeInTheDocument();
+    });
+
     it('opens a folder with its own button, keeps focus in the dialog, and connects the folder you are in', async () => {
         const calls = stubDriveApi({
             'GET /api/drive-connections/browse': (call: DriveCall) => jsonResponse(call.query.get('parent') === 'plans'

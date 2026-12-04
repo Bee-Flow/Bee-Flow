@@ -123,7 +123,7 @@ export default function LocationDialog({ provider, location, homeOrg, busy, onSa
                     <input id="drive-location-label" className={TEXT_INPUT} value={label} maxLength={120} onChange={(e) => setLabel(e.target.value)} />
                     <p className={HINT_TEXT}>{t('documents_drives.label_hint', { provider: providerName(t, provider) })}</p>
                 </div>
-                <AccessChoice name="drive-location-access" legend={t('documents_drives.loc.access')} value={access} onChange={setAccess} />
+                <AccessChoice name="drive-location-access" legend={t('documents_drives.loc.access')} value={access} onChange={setAccess} hint={t('documents_drives.admin.write_hint')} />
                 <AudienceChoice value={audience} onChange={setAudience} />
                 {tried && problem && <p role="alert" className="m-0 text-[13px] font-medium text-[var(--text-primary)]">{problem}</p>}
             </div>

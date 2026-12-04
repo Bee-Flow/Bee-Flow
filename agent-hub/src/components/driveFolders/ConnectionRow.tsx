@@ -1,10 +1,12 @@
 // One connected folder in the person's list: the provider mark, its name in Bee Flow, where it is in plain words,
-// whether it can be used now (and why not), its access, and rename / disconnect.
+// whether it can be used now (and why not), its access (changed in the access menu), and rename / disconnect.
 
 import { Pencil, Unlink } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
-import type { DriveConnection, DriveOverview } from '@/api/queries/driveFolders';
+import type { DriveAccess, DriveConnection, DriveOverview } from '@/api/queries/driveFolders';
+import { Menu } from '@/ui/Menu';
+import { accessMenuItems } from './accessMenu';
 import { accessLabel, BADGE, ProviderGlyph, providerName } from './driveLook';
 import { ICON_ACTION } from './driveUi';
 
@@ -23,16 +25,18 @@ export function stateOf(conn: DriveConnection, reauth: boolean): 'ok' | 'locked'
     return reauth ? 'reauth' : 'ok';
 }
 
-interface Props {
+/** A connected folder's row, in Settings and in the Documents places column (PlacesConnectionRow). */
+export interface ConnectionRowProps {
     connection: DriveConnection;
     overview: DriveOverview;
     reauth: boolean;
     onOpen: () => void;
     onRename: () => void;
+    onAccess: (access: DriveAccess) => void;
     onDisconnect: () => void;
 }
 
-export default function ConnectionRow({ connection, overview, reauth, onOpen, onRename, onDisconnect }: Props) {
+export default function ConnectionRow({ connection, overview, reauth, onOpen, onRename, onAccess, onDisconnect }: ConnectionRowProps) {
     const { t } = useTranslation();
     const state = stateOf(connection, reauth);
     const label = connection.label ?? t('documents_drives.mine.locked_name');
@@ -51,6 +55,7 @@ export default function ConnectionRow({ connection, overview, reauth, onOpen, on
                 </span>
                 <span className="hidden shrink-0 sm:block"><span className={BADGE}>{accessLabel(t, connection.access)}</span></span>
             </button>
+            <Menu label={t('documents_drives.access.menu', { label })} items={accessMenuItems(t, connection, onAccess)} />
             <button type="button" className={ICON_ACTION} disabled={connection.locked} onClick={onRename} aria-label={t('documents_drives.mine.rename', { label })} title={t('documents_drives.mine.rename_title')}>
                 <Pencil size={16} aria-hidden="true" />
             </button>

@@ -11,6 +11,9 @@
  *   DELETE /:id                 disconnect it
  *   GET    /:id/items           one level of it, live from the drive    ?parent=<ref>&page=<token>
  *   GET    /:id/file            one file of it, read-only, streamed      ?item=<ref>&download=1
+ *   POST   /:id/working-copy    { item, create? } → { workingCopy: { documentId, version, access, inSync } | null }: Bee Flow's
+ *                               working copy of a file ("Edit"; core/documents/drives/driveWorkingCopy.mts), brought up to date
+ *                               with the drive; made with `create`, else null when there is none
  *   GET    /:id/preview         a Word, PowerPoint or .xls file as the converter's PDF (?item=<ref>&part=pdf: 200, or
  *                               202 with retryAfterMs, 503 renderer_unavailable, 415 preview_unsupported), a workbook as
  *                               a window of its grid (&part=grid&sheet=&rowsFrom=&rowsTo=); same gate and limit as /file
@@ -26,6 +29,7 @@ import type { NextFunction, Request, RequestHandler, Response, Router } from 'ex
 import { browse, listItems, type BrowseQuery as PickerQuery } from '../core/documents/drives/driveListing.mts';
 import { connect, disconnect, getConnection, overview, updateConnection, type ConnectBody as ConnectRequest } from '../core/documents/drives/driveConnect.mts';
 import { openFile } from '../core/documents/drives/driveOpen.mts';
+import { realWorkingCopyDeps, workingCopy, type WorkingCopyDeps } from '../core/documents/drives/driveWorkingCopy.mts';
 import { driveGridPreview, drivePdfPreview, realDrivePreviewDeps, type DrivePreviewDeps } from '../core/documents/drives/drivePreview.mts';
 import { gridRows, personLocale, sendNotReady } from './filePreviews.mts';
 import { defaultDriveDeps, type DriveDeps } from '../core/documents/drives/driveDeps.mts';
@@ -102,6 +106,10 @@ const PreviewQuery = queryOf({
     rowsTo: z.coerce.number({ error: 'rowsTo is the last row to send, from 1.' }).int().min(1).max(1_048_576).optional(),
 }, 'A file preview');
 const NoQuery = queryOf({}, 'This request');
+const WorkingCopyBody = bodyOf({
+    item: REF('item'),
+    create: z.boolean({ error: 'create is true or false.' }).optional(),
+}, 'A working copy of a file');
 
 // ─── The router ─────────────────────────────────────────────────────────
 
@@ -110,6 +118,8 @@ export interface DriveRouterDeps {
     drive?: () => DriveDeps;
     /** The caller's own organisation, or null. */
     homeOrgOf?: (req: Request) => Promise<string | null>;
+    /** The library and the rest a working copy needs (driveWorkingCopy.mts); its drive is this router's. */
+    copies?: () => Omit<WorkingCopyDeps, 'drive'>;
     /** The converter and the workbook reader of the Office preview, plus the person's language. */
     preview?: () => DrivePreviewDeps & { localeOf?: (req: Request, userId: string) => Promise<string> };
 }
@@ -178,6 +188,12 @@ export function makeDriveConnectionsRouter(deps: DriveRouterDeps = {}): Router {
         const query = req.query as { item: string; download?: '0' | '1' };
         const opened = await openFile(drive(), await viewerOf(req), req.params.id, { item: query.item });
         await sendFile(req, res, opened, { connectionId: req.params.id, download: query.download === '1' });
+    });
+
+    router.post('/:id/working-copy', requireAuth, openLimit, validate({ params: IdParams, body: WorkingCopyBody }), async (req: IdReq, res: Response) => {
+        const body = req.body as { item: string; create?: boolean };
+        const copies = (deps.copies || realWorkingCopyDeps)();
+        res.json({ workingCopy: await workingCopy({ ...copies, drive: drive() }, await viewerOf(req), req.params.id, { item: body.item, create: body.create === true }) });
     });
 
     mountPreview(router, { requireAuth, limit: openLimit, viewerOf, drive, preview: deps.preview || realDrivePreviewDeps });
