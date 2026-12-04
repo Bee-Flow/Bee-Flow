@@ -2,6 +2,7 @@ import { AlertTriangle, ArrowRight, Lock, Search, X } from 'lucide-react';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { loadRecent, loadRecentItems, saveRecent, saveRecentItem, type RecentItem } from './searchRecents';
 import { matchPlaces, searchPlaces, startPlaces, type SearchPlace } from './searchPlaces';
+import { useAdminSearchPlaces } from './useAdminSearchPlaces';
 import { PlaceRows, SearchStart } from './SearchStart';
 import useTranslation from '../../hooks/useTranslation';
 import type { TranslateFn } from '../../hooks/useTranslation';
@@ -184,10 +185,10 @@ function useWhere(isOpen: boolean) {
 /** Under "All" a section shows this many rows, so every section is in sight; "Show all" opens its scope. */
 const GROUP_CAP = 4;
 
-/** The places the hub names for this person; in a host that names none, what everyone has. */
-function usePlaces<A extends { id: string }>({ places }: SearchOverlayProps<A>) {
+/** The places the hub names for this person (in a host that names none, what everyone has), then the admin pages they get. */
+function usePlaces<A extends { id: string }>({ places, isOpen }: SearchOverlayProps<A>) {
     const { t } = useTranslation();
-    return useMemo(() => places ?? searchPlaces(t), [places, t]);
+    return useAdminSearchPlaces(isOpen, useMemo(() => places ?? searchPlaces(t), [places, t]));
 }
 
 /** The overlay's own state: the words, the chosen row and scope, the recent searches. */
@@ -244,7 +245,7 @@ function SearchOverlay<A extends { id: string }>(props: SearchOverlayProps<A>) {
 
     const groups = useMemo(() => buildGroups(search.answer, search.olderHits, scope, GROUP_CAP), [search.answer, search.olderHits, scope]);
     const rows = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
-    const places = usePlaces(props);
+    const { places, source: adminPlacesSource } = usePlaces(props);
     const placeHits = useMemo(() => (onNavigate && scope === 'all' ? matchPlaces(places, trimmed) : []), [onNavigate, scope, places, trimmed]);
     const offset = placeHits.length;
     const actions = useOverlayActions(props, state, rows, place.project, placeHits);
@@ -278,6 +279,7 @@ function SearchOverlay<A extends { id: string }>(props: SearchOverlayProps<A>) {
                     <SearchActions t={t} onSeeAll={actions.seeAll} />
                 )}
                 {searched && <SearchFooter t={t} answer={search.answer} />}
+                {adminPlacesSource}
             </div>
         </div>
     );

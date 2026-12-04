@@ -132,7 +132,9 @@ describe('Organisation Info page', () => {
             <AdminPage title="Organisation info"><OrganisationSection user={CLOUD_USER} activeSection="info" orgId="org1" /></AdminPage>,
         ));
         expect(await screen.findByLabelText('Company Name')).toHaveValue('Old BV');
-        const headings = screen.getAllByRole('heading', { level: 2 });
+        // Changed on purpose (admin redesign): the frame's title is the page's one h1.
+        expect(screen.queryAllByRole('heading', { level: 2 })).toEqual([]);
+        const headings = screen.getAllByRole('heading', { level: 1 });
         expect(headings.map(h => h.textContent)).toEqual(['Organisation info']);
         expect(screen.getByTestId('admin-page-header')).toContainElement(headings[0] ?? null);
     });

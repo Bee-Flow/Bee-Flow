@@ -53,8 +53,9 @@ const ROW_PARTS: Readonly<Record<string, readonly string[]>> = {
 function knownSections(tab: AdminTab): ((section: string, part: string) => boolean) | null {
     const partOk = (section: string, part: string) => !part || !Object.hasOwn(ROW_PARTS, `${tab.id}/${section}`) || ROW_PARTS[`${tab.id}/${section}`].includes(part);
     if (tab.railRows?.length) {
-        // A tab's rail rows (top-level or child rows) are its sections.
-        const ids = tab.railRows.map(row => row.section);
+        // A tab's rail rows (top-level or child rows) are its sections; a page's own address names its first
+        // tab by the panel's name for it too (admin/people/users, admin/roles/roles, admin/access/grants).
+        const ids = [...tab.railRows.map(row => row.section), ...(Object.hasOwn(IN_PAGE_SECTIONS, tab.id) ? IN_PAGE_SECTIONS[tab.id] : [])];
         return (section, part) => ids.includes(tab.id === 'organisation' ? orgSectionAlias(section) ?? section : section) && partOk(section, part);
     }
     if (tab.id === 'compliance') return (section) => section === DEFAULT_SECTION || resolveSection(section) !== DEFAULT_SECTION;

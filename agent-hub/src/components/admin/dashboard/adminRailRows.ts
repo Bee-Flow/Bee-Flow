@@ -1,26 +1,25 @@
-// The rows of the admin dashboard's rail, as one list. Every tab the viewer may
-// open is one row, except where a tab declares sections that are rows of the
-// rail themselves (AdminTab.railRows, by SECTION scope rather than tab scope):
+// The rows of the admin dashboard's menu, as one list (the rail view model the
+// menu's pages fold, adminPages). Every tab the viewer may open is one row,
+// except where a tab declares sections that are rows of the rail themselves
+// (AdminTab.railRows, by SECTION scope rather than tab scope):
 //   row    a top-level row in the group and block it names; a tab whose
 //          declared rows are all of this kind gives way to them (the
 //          Organisation tab: each section the viewer gets, organisation/
 //          orgSections deciding which, is a row of its own);
-//   child  indented under the tab's own row while that tab is open; the tab's
-//          own address opens its first child.
+//   child  a tab of the tab's own page; the tab's own address opens its first
+//          child (a child with section '' IS the tab's own address).
 // A tab with a railGate (AdminTab) draws its own row only when the gate opens.
 // Inside a group the rows follow ADMIN_RAIL_ORDER (adminTabs). A row's id is
 // its path under admin/: `tab` or `tab/section`.
 
-import { Building2, Server } from 'lucide-react';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { openOrgSection, visibleOrgSections, type OrgFactsUser, type OrgHubSection, type OrgSectionFacts } from '@/components/admin/organisation/orgSections';
 import { useOrgSectionFacts } from '@/components/admin/organisation/useOrgSectionFacts';
 import { resolveAgentSection } from '@/components/agents/agentSections';
 import { useLicenseContext } from '@/components/licensing/LicenseContext';
 import { isHomeOrgAdmin } from '@/utils/adminAccess';
-import type { AdminRailRowView, AdminRailSectionView } from './AdminRail';
-import type { AdminRailBlock, AdminRailGateContext, AdminRailRowDef } from './adminRailRowDef';
-import { ADMIN_TABS, buildAdminRailSections, type AdminRailSection, type AdminTab } from './adminTabs';
+import type { AdminRailBlock, AdminRailGateContext, AdminRailRowDef, AdminRailRowView, AdminRailSectionView } from './adminRailRowDef';
+import { ADMIN_TABS, buildAdminRailSections, type AdminTab } from './adminTabs';
 import type { AdminOrgChoice } from './useAdminOrg';
 import { effectiveAdminOrgOf } from './useEffectiveAdminOrgId';
 import { useHasNextcloudInstances } from './useServerNextcloudFacts';
@@ -91,6 +90,11 @@ export function railShownTabs<T extends AdminTab>(tabs: readonly T[], viewer: Ra
     return tabs.filter(tab => !tab.railGate || tab.railGate(ctx));
 }
 
+/** The id of a tab's declared row: `tab/section`, or the tab's own id for section ''. */
+export function rowIdOf(tabId: string, section: string): string {
+    return section ? `${tabId}/${section}` : tabId;
+}
+
 /** A tab whose declared rows are all top-level rows has no row of its own. */
 function givesWay(tab: AdminTab): boolean {
     return !!tab.railRows?.length && tab.railRows.every(row => row.kind === 'row');
@@ -98,7 +102,8 @@ function givesWay(tab: AdminTab): boolean {
 
 function sectionRow(tab: AdminTab, row: AdminRailRowDef): RailTab {
     return {
-        ...tab, id: `${tab.id}/${row.section}`, labelKey: row.labelKey, labelFallback: row.labelFallback, icon: row.icon,
+        ...tab, id: rowIdOf(tab.id, row.section), labelKey: row.labelKey, labelFallback: row.labelFallback, icon: row.icon,
+        descriptionKey: row.descriptionKey, descriptionFallback: row.descriptionFallback,
         group: row.group, block: row.block, serverWide: !!row.serverWide, escapesChrome: !!row.escapesChrome,
     };
 }
@@ -141,8 +146,8 @@ export function activeRailRow(activeTab: string, section: string | undefined, ro
     const tab = tabs.find(candidate => candidate.id === activeTab);
     if (!visible || !tab) return activeTab;
     if (!givesWay(tab)) {
-        const named = visible.find(row => row.section === section) ?? visible.find(row => row.kind === 'child');
-        return named ? `${activeTab}/${named.section}` : activeTab;
+        const named = (section ? visible.find(row => row.section === section) : undefined) ?? visible.find(row => row.kind === 'child');
+        return named ? rowIdOf(activeTab, named.section) : activeTab;
     }
     const tops = visible.filter(row => row.kind === 'row').map(row => row.section);
     return `${activeTab}/${openSectionOf(activeTab, tops, section)}`;
@@ -162,6 +167,7 @@ function rowNamingOf(id: string, tabs: readonly AdminTab[]): RowNaming | undefin
     const [tabId, section] = id.split('/');
     const tab = tabs.find(candidate => candidate.id === tabId);
     if (!tab) return undefined;
+    // A tab's own address is named by the tab (its '' child is only the tab's label in the page's tab row).
     return (section ? tab.railRows?.find(row => row.section === section) : undefined) ?? tab;
 }
 
@@ -188,49 +194,29 @@ interface AdminRailViewInput {
     tabs: readonly AdminTab[];
     rows: VisibleRailRows;
     isPlatformAdmin: boolean;
-    choice: AdminOrgChoice;
     t: TranslateFn;
 }
 
-/** The rail as it is drawn: its blocks, their groups and rows. */
-export function adminRailView({ tabs, rows, isPlatformAdmin, choice, t }: AdminRailViewInput): AdminRailSectionView[] {
-    return buildAdminRailSections(railTabsOf(tabs, rows, t), isPlatformAdmin).map(section => railSectionView(section, choice, t));
+/** The rail as the menu folds it: its sides, their groups (each named) and rows. */
+export function adminRailView({ tabs, rows, isPlatformAdmin, t }: AdminRailViewInput): AdminRailSectionView[] {
+    return buildAdminRailSections(railTabsOf(tabs, rows, t), isPlatformAdmin).map(section => ({
+        id: section.id,
+        groups: section.groups.map(group => ({ id: group.id, label: t(group.labelKey, group.labelFallback), tabs: group.tabs.map(tab => rowView(tab, t)) })),
+    }));
 }
 
 function rowView(tab: RailTab, t: TranslateFn): AdminRailRowView {
+    const description = tab.descriptionKey ? t(tab.descriptionKey, tab.descriptionFallback) : undefined;
     return {
         id: tab.id, label: t(tab.labelKey, tab.labelFallback), icon: tab.icon, serverWide: !!tab.serverWide,
-        escapesChrome: !!tab.escapesChrome, ...(tab.children?.length ? { children: tab.children } : {}),
+        escapesChrome: !!tab.escapesChrome, ...(description ? { description } : {}), ...(tab.children?.length ? { children: tab.children } : {}),
     };
 }
 
-/**
- * One block of the rail as it is drawn. The organisation block is headed
- * "Organisations" with the current choice under it for a platform admin, and by
- * the organisation's name for anyone else. The whole-server block has the same
- * group headings, except over a group of one row, where a heading would only
- * repeat the row.
- */
-function railSectionView(section: AdminRailSection<RailTab>, choice: AdminOrgChoice, t: TranslateFn): AdminRailSectionView {
-    const rows = (tabs: readonly RailTab[]) => tabs.map(tab => rowView(tab, t));
-    if (section.id === 'instance') {
-        return {
-            id: 'instance',
-            label: t('admin.scope_instance', 'Whole server'),
-            icon: Server,
-            groups: section.groups.map(group => ({
-                id: group.id,
-                label: group.tabs.length > 1 ? t(group.labelKey, group.labelFallback) : '',
-                tabs: rows(group.tabs),
-            })),
-        };
-    }
-    const groups = section.groups.map(group => ({ id: group.id, label: t(group.labelKey, group.labelFallback), tabs: rows(group.tabs) }));
-    if (choice.isPlatformAdmin) {
-        const subtitle = choice.orgId ? (choice.orgName ?? choice.orgId) : t('admin.scope_all_orgs', 'All organisations');
-        return { id: 'org', label: t('admin.rail_group_orgs', 'Organisations'), subtitle, icon: Building2, groups };
-    }
-    return { id: 'org', label: choice.homeOrganization?.name ?? t('admin.scope_org', 'Your organisation'), icon: Building2, groups };
+/** Whether the users screen lets this viewer manage the organisation's users (UserManagement canManageUsers). */
+export function canManageUsersOf(user: Pick<OrgFactsUser, 'permissions' | 'isAdmin'> | null): boolean {
+    const perms = user?.permissions ?? [];
+    return !!user?.isAdmin || perms.some(p => p === 'all' || p === 'manage_users' || p === 'admin_security');
 }
 
 interface AdminRailInput {
@@ -239,23 +225,17 @@ interface AdminRailInput {
     /** The tabs the viewer may open. */
     tabs: readonly AdminTab[];
     isPlatformAdmin: boolean;
-    activeTab: string;
-    /** The section the (resolved) address names. */
-    section: string;
     t: TranslateFn;
 }
 
-interface AdminRailState {
+/** The rail view model for this viewer: its sides, and the rows each tab with sections shows them. */
+export interface AdminRailModel {
     sections: AdminRailSectionView[];
-    activeRow: string;
-    /** The current row's label (the narrow top bar, the page header); the tab's own name, else the dashboard's. */
-    currentLabel: string;
-    /** The current row's description, the line under the page header; none when the row has none. */
-    currentDescription?: string;
+    rows: VisibleRailRows;
 }
 
-/** The rail of the dashboard for this viewer and address: its blocks, the current row and its label. */
-export function useAdminRail({ user, choice, tabs, isPlatformAdmin, activeTab, section, t }: AdminRailInput): AdminRailState {
+/** The rail of the dashboard for this viewer, on the organisation the dashboard works on. */
+export function useAdminRail({ user, choice, tabs, isPlatformAdmin, t }: AdminRailInput): AdminRailModel {
     const org = useOrgRailSections(user, choice, tabs.some(tab => tab.id === ORG_TAB));
     const { hasFeature } = useLicenseContext();
     // The tier as the tab gates read it: a failed licence read keeps the last answer's rows.
@@ -268,10 +248,8 @@ export function useAdminRail({ user, choice, tabs, isPlatformAdmin, activeTab, s
         hasFeature: (feature) => !!hasFeature(feature),
         hasTier: (tier) => !!hasTier(tier),
         hasNextcloudInstances,
+        canManageUsers: canManageUsersOf(user),
     };
     const rows = visibleRailRows(tabs, { org, viewer });
-    const sections = adminRailView({ tabs: railShownTabs(tabs, viewer), rows, isPlatformAdmin, choice, t });
-    const activeRow = activeRailRow(activeTab, section, rows);
-    const heading = adminRowHeading(sections, activeRow, t, t('admin.dashboard_title'));
-    return { sections, activeRow, currentLabel: heading.label, currentDescription: heading.description };
+    return { sections: adminRailView({ tabs: railShownTabs(tabs, viewer), rows, isPlatformAdmin, t }), rows };
 }

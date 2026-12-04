@@ -1,0 +1,30 @@
+{
+  "translations": {
+    "admin_shell.filter_none": "Geen pagina gevonden voor \"{query}\".",
+    "admin_shell.filter_pages": "Pagina's filteren",
+    "admin_shell.overview": "Overzicht",
+    "admin_shell.page_ai_config_desc": "De AI-aanbieders, modellen, zoek- en chatinstellingen van deze server.",
+    "admin_shell.page_appearance_desc": "Hoe deze server eruitziet, en de iconensets waaruit mensen kunnen kiezen.",
+    "admin_shell.page_chat_models": "Chat en modellen",
+    "admin_shell.page_chat_models_desc": "De modellen die leden mogen gebruiken, hoe lange gesprekken worden behandeld en wat de AI onthoudt.",
+    "admin_shell.page_integrations": "Koppelingen",
+    "admin_shell.page_integrations_desc": "Welke koppelingen de organisatie heeft, de mappen die mensen mogen zien en antwoorden die automatiseringen hergebruiken.",
+    "admin_shell.page_licence_desc": "De licentie van deze server, en de functies die voor iedereen aanstaan.",
+    "admin_shell.page_mcp_desc": "De MCP-servers die de agents van de organisatie gebruiken, en de externe AI-clients die bij haar gegevens mogen.",
+    "admin_shell.page_organisation_desc": "De gegevens van de organisatie, en haar abonnement en plaatsen.",
+    "admin_shell.page_platform_services_desc": "De diensten die deze server voor elke organisatie gebruikt: e-mail, transcriptie en sleutels van externe diensten.",
+    "admin_shell.page_product_website_desc": "De productwebsite bouwen en bewerken.",
+    "admin_shell.page_security_desc": "Hoe leden inloggen, en hoe de gegevens van de organisatie zijn versleuteld.",
+    "admin_shell.page_tabs": "Onderdelen van {page}",
+    "admin_shell.page_usage_desc": "Hoe de organisatie AI gebruikt, wat het kost en welke problemen leden hebben gemeld.",
+    "admin_shell.scope_personal": "Alleen voor jou",
+    "admin_shell.search_where": "Beheer",
+    "admin_shell.search_where_page": "Beheer · {page}",
+    "admin_shell.side_label": "Pagina's van",
+    "admin_shell.side_org": "Organisatie"
+  },
+  "sameAsEnglish": [
+    "admin_shell.page_mcp",
+    "admin_shell.side_server"
+  ]
+}

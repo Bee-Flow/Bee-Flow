@@ -1,3 +1,4 @@
+import { Package } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
 import type { MoreAccess } from '@/authedApp/morePlaces';
 import { matchPlaces, searchPlaces, startPlaces } from './searchPlaces';
@@ -19,6 +20,15 @@ describe('the places of the menu in the search', () => {
         expect(ids('wachtwoord')).toContain('settings-account');
         expect(ids('donker')).toContain('settings-appearance');
         expect(ids('gmail')).toContain('settings-connections');
+    });
+
+    it('finds a place by its description from three letters on, below a match on the name', () => {
+        const places = [
+            { id: 'a', label: 'Modules', where: 'Admin', Icon: Package, page: 'admin/modules', words: [], description: 'Optional extensions.' },
+            { id: 'b', label: 'Extensions', where: 'Admin', Icon: Package, page: 'admin/x', words: [] },
+        ];
+        expect(matchPlaces(places, 'extens').map((p) => p.id)).toEqual(['b', 'a']);
+        expect(matchPlaces(places, 'op').map((p) => p.id)).toEqual([]);
     });
 
     it('offers a gated place only to someone who has it', () => {
