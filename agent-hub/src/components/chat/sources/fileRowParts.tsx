@@ -1,6 +1,7 @@
 // What the Files menu, overview and version badges share: when a version was made, Download of a row, and opening
 // a file or one of its versions.
 import { intlLocale } from '@/hooks/useLocaleFormat';
+import { listDate } from '@/utils/displayDates';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { resolveUrl } from '../MessageItem/messageItemHelpers';
 import { openLibraryDocument } from '../MessageItem/openLibraryDocument';
@@ -19,7 +20,7 @@ export function fileWhen(at: string | number | undefined, t: TranslateFn, appLoc
     const days = Math.round((day(now) - day(d)) / 86_400_000);
     if (days === 0) return t('chat_sources.today_at', 'today {time}', { time });
     if (days === 1) return t('chat_sources.yesterday_at', 'yesterday {time}', { time });
-    return `${d.toLocaleDateString(locale, { day: 'numeric', month: 'short' })} ${time}`;
+    return listDate(d, appLocale, { now });
 }
 
 /** The address Download of a row points at, under the name the person gets. */
