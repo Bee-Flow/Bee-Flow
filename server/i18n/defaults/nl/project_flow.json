@@ -49,6 +49,7 @@
     "project_flow.tasks.done_toast": "\"{title}\" is klaar",
     "project_flow.tasks.gone": "Deze taak bestaat niet meer, of je kunt hem niet zien.",
     "project_flow.tasks.new_hint": "Wie, wanneer en de details kun je daarna toevoegen.",
+    "project_flow.tasks.new_hint_rest": "Druk op Enter om de taak te maken. Een omschrijving, stappen en koppelingen voeg je daarna toe.",
     "project_flow.tasks.show_all": "Alle taken tonen"
   },
   "sameAsEnglish": []

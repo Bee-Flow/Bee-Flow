@@ -21,7 +21,7 @@ const COLUMN_PREFIX = 'column:';
 // Header actions show while the lane is hovered or holds focus, and always on touch screens.
 const LANE_REVEAL = 'opacity-0 group-hover/lane:opacity-100 group-focus-within/lane:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity';
 
-/** A ghost "+ Add task" row that opens into a card-shaped draft: Enter adds, Shift+Enter breaks the line, Esc cancels. */
+/** A ghost "+ Add task" row that opens into a card-shaped draft: Enter adds and closes it, Shift+Enter breaks the line, Esc cancels. */
 function QuickAdd({ columnId, open, onOpenChange, onCreate }: {
     columnId: string; open: boolean; onOpenChange: (open: boolean) => void; onCreate: (id: string, title: string) => Promise<void>;
 }) {
@@ -31,7 +31,8 @@ function QuickAdd({ columnId, open, onOpenChange, onCreate }: {
     const submit = async () => {
         if (!title.trim() || busy) return;
         setBusy(true);
-        try { await onCreate(columnId, title.trim()); setTitle(''); } catch (err) { logger.debug('the parent shows the error; the draft stays', err); }
+        // Added: the composer closes, as the list's does, instead of leaving an empty box behind.
+        try { await onCreate(columnId, title.trim()); setTitle(''); onOpenChange(false); } catch (err) { logger.debug('the parent shows the error; the draft stays', err); }
         finally { setBusy(false); }
     };
     if (!open) {

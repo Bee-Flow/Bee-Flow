@@ -77,6 +77,10 @@
     "project_work.tasks.board_columns": "Kolommen van het bord…",
     "project_work.tasks.col_title": "Titel",
     "project_work.tasks.date_clear": "Wissen: {label}",
+    "project_work.tasks.calendar_previous": "Vorige maand",
+    "project_work.tasks.calendar_next": "Volgende maand",
+    "project_work.tasks.calendar_clear": "Wissen",
+    "project_work.tasks.calendar_today": "Vandaag",
     "project_work.tasks.due": "Deadline",
     "project_work.tasks.empty": "Schrijf op wat er moet gebeuren, wie het doet en wanneer het klaar moet zijn.",
     "project_work.tasks.empty_example": "Bijvoorbeeld: \"Offerte meubels laten tekenen\", voor Ilse, klaar op vrijdag.",
@@ -126,6 +130,7 @@
     "project_work.chats.filter_team",
     "project_work.tasks.date_value",
     "project_work.tasks.start",
+    "project_work.tasks.status_of",
     "project_work.use_project.chip"
   ]
 }

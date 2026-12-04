@@ -272,6 +272,30 @@ describe('TasksHome', () => {
         undoable.mockRestore();
     });
 
+    it('also lists a task I made and gave to nobody, but not one a colleague made for nobody', async () => {
+        api.routes['GET /api/projects/c/tasks'] = { tasks: [{ ...task('t5', ME), assigneeIds: [] }, { ...task('t6', ME), assigneeIds: [], createdBy: 'other' }] };
+        const { user } = renderHome();
+        await user.click(await screen.findByRole('tab', { name: 'My tasks 3' }));
+        expect(await screen.findByTestId('my-task-t5')).toBeInTheDocument();
+        expect(screen.queryByTestId('my-task-t6')).toBeNull();
+    });
+
+    it('changes a status from the row, with the same choice as the task panel', async () => {
+        const { user } = renderHome();
+        await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));
+        await user.selectOptions(await screen.findByRole('combobox', { name: 'Status: Task t1' }), 'doing');
+        await waitFor(() => expect(api.callsTo('PATCH', '/api/projects/a/tasks/t1')[0]?.body).toEqual({ status: 'doing' }));
+    });
+
+    it('saves a deadline picked in the task beside the list', async () => {
+        const { user } = renderHome({ myTasks: 'list/t1', onMyTasks: vi.fn() });
+        expect(await screen.findByTestId('task-title')).toHaveValue('Task t1');
+        await user.click(screen.getByRole('button', { name: /^Due:/ }));
+        await user.click(within(screen.getByTestId('task-date-calendar')).getByRole('button', { name: /^\D*\b19 December 2026/ }));
+        await waitFor(() => expect(api.callsTo('PATCH', '/api/projects/a/tasks/t1').map((c) => c.body)).toContainEqual({ dueDate: '2026-12-19' }));
+        expect(screen.getByTestId('task-drawer')).toBeInTheDocument();
+    });
+
     it('completes a task when it is ticked', async () => {
         const { user } = renderTasks();
         await user.click(await screen.findByRole('checkbox', { name: 'Mark "Task t1" as done' }));

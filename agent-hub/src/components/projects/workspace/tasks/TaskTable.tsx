@@ -1,5 +1,5 @@
 // The List view of the Tasks tab: a table of every task with a tick to finish
-// it, its title, who has it, when it is due and its status. A column heading
+// it, its title, who has it, when it is due and its status (changed right there). A column heading
 // sorts by that column; clicking it again turns the order around.
 
 import { ArrowDown, ArrowUp } from 'lucide-react';
@@ -11,6 +11,7 @@ import type { useChatPeople } from '../chat/chatPeople';
 import { Assignees } from './TaskRow';
 import { LabelChip, TaskListTitle, TypeChip } from './TaskFields';
 import { visibleLabels, workItemType } from './taskPlanning';
+import TaskStatusSelect from './TaskStatusSelect';
 import { formatDue, isOverdue, statusLabel } from './taskText';
 
 type People = ReturnType<typeof useChatPeople>;
@@ -68,7 +69,11 @@ function Row({ task, canEdit, people, selected, onOpen, onStatus, t, locale }: {
             <td className={cx('wrap-anywhere px-3 py-2 tabular-nums', isOverdue(task.dueDate, task.status) ? 'font-medium text-[var(--ui-danger)]' : 'text-[var(--ui-text-muted)]')}>
                 {task.dueDate ? formatDue(task.dueDate, locale) : ''}
             </td>
-            <td className="wrap-anywhere px-3 py-2 text-[var(--ui-text-muted)]">{statusLabel(t, task.status)}</td>
+            <td className="px-1 py-0.5 text-[var(--ui-text-muted)]">
+                {canEdit
+                    ? <TaskStatusSelect value={task.status} title={title} onChange={onStatus} />
+                    : <span className="wrap-anywhere px-2">{statusLabel(t, task.status)}</span>}
+            </td>
         </tr>
     );
 }

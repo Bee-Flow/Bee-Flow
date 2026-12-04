@@ -120,6 +120,15 @@ describe('TasksTab: board and list', () => {
         expect(client.patch).toHaveBeenCalledWith('/api/projects/p1/tasks/2', { status: 'done' });
     });
 
+    it('changes a status from the list with the same choice as the task panel', async () => {
+        const user = userEvent.setup();
+        useList();
+        renderTab();
+        const table = within(await screen.findByTestId('project-task-table'));
+        await user.selectOptions(table.getByRole('combobox', { name: 'Status: Task 2' }), 'doing');
+        expect(client.patch).toHaveBeenCalledWith('/api/projects/p1/tasks/2', { status: 'doing' });
+    });
+
     it('filters by who a task is given to, and shows the filter as a pill', async () => {
         const user = userEvent.setup();
         useList();
@@ -254,6 +263,24 @@ describe('TasksTab: the task drawer', () => {
         await user.type(await screen.findByTestId('new-task-title'), 'Inform the staff{Enter}');
         expect(client.post).toHaveBeenCalledWith('/api/projects/p1/tasks', expect.objectContaining({ title: 'Inform the staff' }));
         expect(await screen.findByTestId('task-title')).toHaveValue('Inform the staff');
+    });
+
+    it('makes a new task in one step: status, who and when are there next to the title from the start', async () => {
+        const user = userEvent.setup();
+        client.post.mockImplementation(async (_path: string, body: Partial<ProjectTask>) => {
+            const made = task('n', JSON.parse(JSON.stringify(body)) as Partial<ProjectTask>);
+            tasks = [...tasks, made];
+            return { task: made };
+        });
+        renderTab();
+        await screen.findByTestId('board-task-1');
+        await user.click(screen.getByTestId('new-task-button'));
+        const drawer = within(await screen.findByTestId('task-drawer'));
+        await user.selectOptions(drawer.getByRole('combobox', { name: 'Status' }), 'doing');
+        expect(drawer.getByRole('button', { name: /Due/ })).toBeInTheDocument();
+        await user.type(drawer.getByTestId('new-task-title'), 'Book the van{Enter}');
+        expect(client.post).toHaveBeenCalledWith('/api/projects/p1/tasks', { title: 'Book the van', status: 'doing' });
+        expect(await screen.findByTestId('task-title')).toHaveValue('Book the van');
     });
 
     it('closes a new task with Escape, and keeps what was typed for the next time', async () => {

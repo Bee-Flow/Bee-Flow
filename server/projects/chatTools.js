@@ -8,7 +8,7 @@
  *                     document as a reusable TEMPLATE with {{fields}}
  *   create_notebook   a notebook in the project, optionally with a first text
  *
- *   list_project_items, read_project_item, edit_notebook
+ *   list_project_items, read_project_item, edit_notebook, list_project_tasks
  *                     what the project already holds: find a notebook or document, read
  *                     it, and change a notebook in place (projects/chatItemTools.mts),
  *                     so an existing notebook is worked on, not made a second time
@@ -182,6 +182,8 @@ function makeProjectChatTools(deps = {}) {
             // read to answer from; only a notebook can be changed.
             if (out.length || meetingsHeld(project)) out.push(ITEM_DEFINITIONS.list_project_items, ITEM_DEFINITIONS.read_project_item);
             if (notebooksHere) out.push(ITEM_DEFINITIONS.edit_notebook);
+            // A project holds tasks unless it is a Studio Solution: what is open can be read to answer from.
+            if (project.kind !== 'solution') out.push(ITEM_DEFINITIONS.list_project_tasks);
             out.push(...await fillTools.offered(project, userId));
             if (await searchAvailable()) out.push(searchDefinition());
         } catch (err) {
