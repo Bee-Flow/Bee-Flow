@@ -119,6 +119,8 @@ function names(d: Required<WorkDeps>) {
 }
 
 export type TaskQuery = { userId: string, project?: string, projectId?: string, mineOnly?: boolean, includeDone?: boolean };
+/** What the model reads: the tasks, or a sentence that says why there are none. */
+export type TaskList = { ok: boolean, error?: string, scope?: string, tasks?: Array<Record<string, unknown>>, more?: number, message?: string };
 
 /** Which projects the question is about: one by id, the ones with the word in their name, or all (undefined). */
 function projectFilter(q: TaskQuery, wanted: string): ((p: WorkProject) => boolean) | undefined {
@@ -163,7 +165,7 @@ async function projectRows(d: Required<WorkDeps>, project: WorkProject, q: TaskQ
  * exactly, or `project` as a part of its name). `mineOnly` defaults to true
  * across projects and to false for one project.
  */
-export async function listTasks(deps: WorkDeps, q: TaskQuery) {
+export async function listTasks(deps: WorkDeps, q: TaskQuery): Promise<TaskList> {
     const d = resolve(deps);
     const wanted = clip(q.project, QUERY_MAX).toLowerCase();
     const narrowed = Boolean(q.projectId || wanted);
@@ -215,6 +217,8 @@ async function followTasks(d: Required<WorkDeps>, note: NoteRow, projects: Map<s
 }
 
 export type MeetingQuery = { userId: string, req?: unknown, query?: string, projectId?: string, limit?: number };
+/** What the model reads: the meeting notes, or a sentence that says why there are none. */
+export type MeetingList = { ok: boolean, error?: string, meetings?: Array<Record<string, unknown>>, note?: string, message?: string };
 
 type MeetingScope = { q: MeetingQuery, access: Access, projects: Map<string, WorkProject> };
 
@@ -270,7 +274,7 @@ async function readPicked(d: Required<WorkDeps>, picked: NoteCard[], limit: numb
  * items; `projectId` keeps the ones filed in that project, `query` the ones
  * with it in the title.
  */
-export async function listMeetings(deps: WorkDeps, q: MeetingQuery) {
+export async function listMeetings(deps: WorkDeps, q: MeetingQuery): Promise<MeetingList> {
     const d = resolve(deps);
     const access: Access = { orgIds: await d.orgIdsOf(q.req), userGroupIds: await d.userGroups(q.userId) };
     const projects = new Map((await readableProjects(d, q.userId)).map((p) => [p.id, p]));

@@ -46,7 +46,7 @@ function deps(over = {}) {
     return {
         boardsRead,
         notesRead,
-        d: {
+        d: /** @type {import('./workView.mts').WorkDeps} */ ({
             listUserProjects: async () => Object.values(P),
             userGroups: async () => [],
             getProjectRole: async (/** @type {string} */ _u, /** @type {string} */ id) => (id === 'p3' ? null : 'editor'),
@@ -65,7 +65,7 @@ function deps(over = {}) {
             },
             orgIdsOf: async () => ['org1'],
             ...over,
-        },
+        }),
     };
 }
 
