@@ -203,7 +203,7 @@ const OrgNcPairingPanel = () => {
                                 <IconButton
                                     size="sm"
                                     icon={justCopiedId === c.id ? Check : Copy}
-                                    label={t('nc_pairing.copy', 'Copy')}
+                                    label={justCopiedId === c.id ? t('nc_pairing.copied', 'Copied!') : t('nc_pairing.copy', 'Copy')}
                                     onClick={() => copy(c.id, shown)}
                                 />
                             )}
