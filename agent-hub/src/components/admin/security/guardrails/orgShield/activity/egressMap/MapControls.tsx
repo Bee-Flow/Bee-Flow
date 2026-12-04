@@ -8,6 +8,7 @@
 import { Globe2, Maximize2, Minus, Plus, type LucideIcon } from 'lucide-react';
 
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, FOCUS_RING_INSET } from '@/ui/cx';
 
 interface Props {
     onZoomIn: () => void;
@@ -24,9 +25,9 @@ function Control({ icon: Icon, label, onClick }: { icon: LucideIcon; label: stri
             onClick={onClick}
             aria-label={label}
             title={label}
-            className="w-[30px] h-[30px] grid place-items-center bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--text-primary)]"
+            className={cx('size-8 grid place-items-center bg-transparent text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)]', FOCUS_RING_INSET)}
         >
-            <Icon className="w-3.5 h-3.5" strokeWidth={2.25} aria-hidden="true" />
+            <Icon className="size-4" strokeWidth={1.75} aria-hidden="true" />
         </button>
     );
 }
@@ -36,7 +37,7 @@ export function MapControls({ onZoomIn, onZoomOut, onFit, onWorld, t }: Props) {
         <div
             role="group"
             aria-label={t('egress_map.controls', 'Map controls')}
-            className="absolute right-2.5 top-2.5 z-10 flex flex-col divide-y divide-[var(--border-subtle)] rounded-lg overflow-hidden bg-[var(--bg-card)] shadow-[var(--shadow-sm)] border border-[var(--border-subtle)]"
+            className="absolute right-2.5 top-2.5 z-10 flex flex-col divide-y divide-[var(--ui-border)] rounded-[var(--ui-radius-md)] overflow-hidden bg-[var(--ui-bg-surface)] border border-[var(--ui-border)]"
         >
             <Control icon={Plus} label={t('egress_map.zoom_in', 'Zoom in')} onClick={onZoomIn} />
             <Control icon={Minus} label={t('egress_map.zoom_out', 'Zoom out')} onClick={onZoomOut} />

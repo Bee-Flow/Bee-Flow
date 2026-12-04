@@ -10,6 +10,8 @@ import { Info } from 'lucide-react';
 import { useId } from 'react';
 
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, FOCUS_RING_INSET, TEXT_MD, TEXT_XS } from '@/ui/cx';
+import { Tag } from '@/ui/Tag';
 import { fNum } from '@/pages/settings/usage/format';
 import { REGION_FILL } from '../../shieldPalette';
 import type { DestinationType } from './egressMapContract';
@@ -50,9 +52,7 @@ function noteFor(d: MapDestination, missing: UnplacedReason | null, t: Translate
 function TypePill({ type, t }: { type: DestinationType | undefined; t: TranslateFn }) {
     if (!type) return null;
     return (
-        <span className="text-[10px] font-semibold px-[7px] py-0.5 rounded-full border border-[var(--border-default)] text-[var(--text-secondary)] whitespace-nowrap">
-            {type === 'web_search' ? t('egress_map.type_web_search', 'Web search') : t('egress_map.type_tool', 'Tool')}
-        </span>
+        <Tag label={type === 'web_search' ? t('egress_map.type_web_search', 'Web search') : t('egress_map.type_tool', 'Tool')} className="whitespace-nowrap" />
     );
 }
 
@@ -84,14 +84,18 @@ export function DestinationRow({ d, bar, missing, type, selected, lit, onHover, 
             aria-pressed={selected}
             aria-label={t('admin.shield_activity_filter_dest', 'Filter on {host}', { host: d.host })}
             data-lit={lit || undefined}
-            className={`${LIST_COLUMNS} w-full text-left py-2 pl-[34px] pr-[18px] border-t border-[var(--border-subtle)] text-[13px] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_4%,transparent)] data-[lit]:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] aria-pressed:bg-[color-mix(in_srgb,var(--info-ink)_7%,transparent)] aria-pressed:shadow-[inset_3px_0_0_var(--info-ink)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--info)]`}
+            className={cx(
+                LIST_COLUMNS,
+                'w-full text-left py-2 pl-9 pr-4 border-t border-[var(--ui-border)] transition-colors hover:bg-[var(--ui-bg-hover)] data-[lit]:bg-[var(--ui-bg-hover)] aria-pressed:bg-[var(--ui-bg-selected)]',
+                TEXT_MD, FOCUS_RING_INSET,
+            )}
         >
             <span className="min-w-0">
-                <span className="block truncate font-mono text-xs text-[var(--text-primary)]">{d.host}</span>
-                <span className="block truncate text-[11px] text-[var(--text-tertiary)]">{whereLine(d, t)}</span>
+                <span className={cx('block truncate font-mono text-[var(--ui-text)]', TEXT_XS)} title={d.host}>{d.host}</span>
+                <span className={cx('block truncate text-[var(--ui-text-muted)]', TEXT_XS)}>{whereLine(d, t)}</span>
                 {note && (
-                    <span className="flex gap-[5px] items-start mt-1 text-[11px] leading-[15px] text-[var(--info-ink)]">
-                        <Info className="w-[11px] h-[11px] shrink-0 mt-0.5" aria-hidden="true" />
+                    <span className={cx('flex gap-1.5 items-start mt-1 text-[var(--info-ink)]', TEXT_XS)}>
+                        <Info className="size-3 shrink-0 mt-0.5" aria-hidden="true" />
                         <span>{note}</span>
                     </span>
                 )}
@@ -99,11 +103,11 @@ export function DestinationRow({ d, bar, missing, type, selected, lit, onHover, 
             <span className="hidden @xl:block"><TypePill type={type} t={t} /></span>
             <span className="flex items-center gap-2 min-w-0">
                 <Bar bar={bar} colour={REGION_FILL[d.state]} />
-                <span className="min-w-[34px] shrink-0 whitespace-nowrap text-[11px] text-[var(--text-tertiary)] tabular-nums">
+                <span className={cx('min-w-[34px] shrink-0 whitespace-nowrap text-[var(--ui-text-subtle)] tabular-nums', TEXT_XS)}>
                     {t('egress_map.pd', '{m} pd', { m: fNum(d.piiEvents) })}
                 </span>
             </span>
-            <span className="text-right font-semibold tabular-nums text-[var(--text-primary)]">{fNum(d.total)}</span>
+            <span className="text-right font-semibold tabular-nums text-[var(--ui-text)]">{fNum(d.total)}</span>
         </button>
     );
 }
