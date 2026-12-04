@@ -151,6 +151,14 @@ export default function TierSlider({ tiers = {}, value = 'fast', onChange, memor
         return () => document.removeEventListener('mousedown', handler);
     }, []);
 
+    // Escape closes the panel, like any popover.
+    useEffect(() => {
+        if (!open) return;
+        const onEscape = (event: KeyboardEvent) => { if (event.code === 'Escape') setOpen(false); };
+        document.addEventListener('keydown', onEscape);
+        return () => document.removeEventListener('keydown', onEscape);
+    }, [open]);
+
     const metaFor = useCallback((key: string) => (
         TIER_META[key] ? inLanguage(t, key, TIER_META[key])
             : (key?.startsWith('custom:') ? customTierMeta(key, tiers[key]) : null) || inLanguage(t, 'fast', TIER_META.fast)

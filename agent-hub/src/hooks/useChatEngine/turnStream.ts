@@ -43,6 +43,8 @@ export interface ChatTurn {
      * "interrupted": the answer on screen is the whole answer.
      */
     sawDone: boolean;
+    /** The turn was closed on screen (busy state ended, message no longer streaming): once, however it ended. */
+    closed?: boolean;
     conversationId: string | undefined;
     /** ISO time the memory chip asks "what did this turn save since". */
     startedAt: string;
@@ -61,6 +63,11 @@ export interface TurnStreamHandlers {
     /** The SSE dispatcher (handleSSEEventRef.current). */
     dispatch: (event: string, data: SseEventData, ids: SseDispatchIds) => void;
     isDirectMode: boolean;
+    /**
+     * The terminal `done` arrived: the answer is complete and stored. The stream may stay open a little longer for
+     * background extras (the chat title), which must not keep the turn looking busy.
+     */
+    onDone?: () => void;
     /** Direct chats report a created/renamed conversation to the page. */
     onDirectConversation?: (info: { conversationId?: string | null; title?: string | null }) => void;
     /**
@@ -135,6 +142,7 @@ export function applyTurnEvent(turn: ChatTurn, event: string, raw: SseEventData,
         flusher: turn.flusher,
         workRef: turn.workRef,
     });
+    if (event === 'done') handlers.onDone?.();
 }
 
 /** The stream is over (done, failed or aborted): no more frames, and its question is no longer being answered. */

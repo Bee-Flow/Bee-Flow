@@ -10,6 +10,9 @@ export default {
     "doc_notebook_panel.busy_shorten": "Shortening…",
     "doc_notebook_panel.busy_expand": "Expanding…",
     "doc_notebook_panel.busy_ask": "Working on your question…",
+    "doc_notebook_panel.user_rewrite": "Rewrite",
+    "doc_notebook_panel.user_shorten": "Shorten",
+    "doc_notebook_panel.user_expand": "Expand",
     "doc_notebook_panel.failed": "Bee could not finish this. Try again.",
     "doc_notebook_panel.read_in_studio": "Read it all in Studio",
 };

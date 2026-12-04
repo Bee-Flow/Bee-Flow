@@ -221,6 +221,9 @@ async function buildDocumentContext({ documentContent, notebook, notebookId, doc
     return { documentContext, documentTruncation, docPiiTokenMap, scannedDocumentContent };
 }
 
+/** @type {Record<string, string>} */
+const ACTION_VERB = { rewrite: 'rewrite it', shorten: 'make it shorter', expand: 'expand it with more detail' };
+
 /**
  * Append the user's editor selection (set by the Ask AI / rewrite /
  * shorten / expand bubble menu actions on the frontend). When present,
@@ -236,8 +239,8 @@ function buildSelectionContext(notebookSelection) {
             ? notebookSelection.text.slice(0, MAX_SEL_CHARS) + '…[truncated]'
             : notebookSelection.text;
         const actionHint = notebookSelection.action && ['rewrite', 'shorten', 'expand'].includes(notebookSelection.action)
-            ? `The user explicitly invoked "${notebookSelection.action}" on this selection, so you MUST call notebook_doc_replace with find_text set to the exact selection above and replace_text set to your revised version.`
-            : `If the user asks you to edit, rewrite, or change "this" / "the text" / "the selection", use notebook_doc_replace with find_text set to the EXACT string above. If they ask a question, answer about this text specifically.`;
+            ? `The user explicitly invoked "${notebookSelection.action}" on this selection (${ACTION_VERB[notebookSelection.action]}), so you MUST call notebook_doc_replace with find_text set to the exact selection above and replace_text set to your revised version.`
+            : `If the user asks you to edit, rewrite, or change "this" / "the text" / "the selection", use notebook_doc_replace with find_text set to the EXACT string above. If they ask a question, answer about this text specifically. If the request cannot be met by changing the text, answer briefly instead.`;
         selectionContext =
             `\n\n[SELECTED TEXT IN DOCUMENT]\n` +
             `The user has highlighted the following text in the editor:\n` +
