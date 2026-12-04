@@ -73,12 +73,29 @@ function unlinkLine(line: string, names: ReadonlySet<string>): string {
     return out + line.slice(i);
 }
 
-/** The answer's Markdown with every link to a file of the conversation drawn as its text; code blocks are left alone. */
+/** A line that is nothing but a link to a file of the conversation (a list mark before it at most): its card says it. */
+function onlyFileLink(line: string, names: ReadonlySet<string>): boolean {
+    let s = line.trim();
+    for (const mark of ['- ', '* ', '• ']) if (s.startsWith(mark)) s = s.slice(mark.length).trim();
+    const bare = bareText(s);
+    if (!bare.startsWith('[')) return false;
+    const link = linkAt(bare, 0);
+    if (!link || link.end !== bare.length - 1) return false;
+    return names.has(nameKey(bareText(link.label))) || names.has(nameKey(targetName(link.target)));
+}
+
+/**
+ * The answer's Markdown with every link to a file of the conversation drawn as its text, and a line that is only
+ * such a link left out (the file's card stands under the answer); code blocks are left alone.
+ */
 export function withoutFileLinks(markdown: string, names: ReadonlySet<string>): string {
     if (!names.size || !markdown.includes('](')) return markdown;
     let inCode = false;
-    return markdown.split('\n').map((line) => {
-        if (line.trimStart().startsWith('```')) { inCode = !inCode; return line; }
-        return inCode ? line : unlinkLine(line, names);
-    }).join('\n');
+    const out: string[] = [];
+    for (const line of markdown.split('\n')) {
+        if (line.trimStart().startsWith('```')) { inCode = !inCode; out.push(line); continue; }
+        if (inCode) out.push(line);
+        else if (!onlyFileLink(line, names)) out.push(unlinkLine(line, names));
+    }
+    return out.join('\n');
 }
