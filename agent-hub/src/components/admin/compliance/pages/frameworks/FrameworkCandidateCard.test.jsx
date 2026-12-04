@@ -79,7 +79,7 @@ describe('FrameworkCandidateCard — enable / disable', () => {
         render(<FrameworkCandidateCard framework={base({ recently_in_force: true })} now={NOW} onEnable={onEnable} />);
         const btn = screen.getByTestId('fw-enable');
         expect(btn.dataset.primary).toBe('true');
-        expect(btn.style.background).toBe('var(--button-primary-bg)');
+        expect(btn.className).toContain('bg-[var(--ui-primary)]'); // the kit's primary Button
         await user.click(btn);
         expect(onEnable).toHaveBeenCalledWith('cra');
     });
@@ -88,7 +88,7 @@ describe('FrameworkCandidateCard — enable / disable', () => {
         render(<FrameworkCandidateCard framework={base({ id: 'pld', in_force_since: null, in_force_from: '2026-12-09' })} now={NOW} />);
         const btn = screen.getByTestId('fw-enable');
         expect(btn.dataset.primary).toBe('false');
-        expect(btn.style.background).toBe('');
+        expect(btn.className).not.toContain('bg-[var(--ui-primary)]');
     });
 
     it('busy disables both the enable button and the relevance chip', () => {
