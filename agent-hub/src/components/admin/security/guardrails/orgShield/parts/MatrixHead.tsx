@@ -1,4 +1,5 @@
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import type { MatrixColumn } from './categoryMatrixModel';
 
 /**
@@ -12,8 +13,8 @@ import type { MatrixColumn } from './categoryMatrixModel';
  * that is the one state of this table that lets personal data out unchanged.
  */
 
-const LABEL = 'block text-[10px] font-bold uppercase tracking-[0.05em]';
-const SUB = 'block text-[11px] font-normal normal-case tracking-normal mt-0.5';
+const LABEL = cx('block font-semibold', TEXT_SM);
+const SUB = cx('block font-normal mt-0.5', TEXT_XS);
 const CELL = 'px-1.5 py-2.5 text-left align-bottom';
 
 interface MatrixHeadProps {
@@ -30,10 +31,10 @@ function ExternalHead({ n, total, canBlockExternal, t }: { n: number; total: num
     else if (open) sub = t('shield_look.col_external_none', '{n} of {total} — anything may leave', { n, total });
     return (
         <th scope="col" className={CELL}>
-            <span className={`${LABEL} ${open ? 'text-[var(--warning-ink)]' : 'text-[var(--text-primary)]'}`}>
+            <span className={`${LABEL} ${open ? 'text-[var(--warning-ink)]' : 'text-[var(--ui-text)]'}`}>
                 {t('shield_look.col_external', 'Hold back · outside tools')}
             </span>
-            <span className={`${SUB} ${open ? 'text-[var(--warning-ink)]' : 'text-[var(--text-tertiary)]'}`}>{sub}</span>
+            <span className={`${SUB} ${open ? 'text-[var(--warning-ink)]' : 'text-[var(--ui-text-subtle)]'}`}>{sub}</span>
         </th>
     );
 }
@@ -41,26 +42,26 @@ function ExternalHead({ n, total, canBlockExternal, t }: { n: number; total: num
 export default function MatrixHead({ counts, total, canBlockExternal, t }: MatrixHeadProps) {
     return (
         <thead>
-            <tr className="bg-[var(--bg-secondary)] border-y border-[var(--border-default)]">
-                <th scope="col" className="pl-[18px] pr-1.5 py-2.5 text-left align-bottom">
-                    <span className={`${LABEL} text-[var(--text-tertiary)]`}>
+            <tr className="bg-[var(--ui-bg-subtle)] border-y border-[var(--ui-border)]">
+                <th scope="col" className="pl-4 pr-1.5 py-2.5 text-left align-bottom">
+                    <span className={`${LABEL} text-[var(--ui-text-muted)]`}>
                         {t('admin.shield_matrix_col_kind', 'Kind')}
                     </span>
                 </th>
                 <th scope="col" className={CELL}>
-                    <span className={`${LABEL} text-[var(--text-primary)]`}>
+                    <span className={`${LABEL} text-[var(--ui-text)]`}>
                         {t('admin.shield_matrix_col_detect', 'Hide from AI')}
                     </span>
-                    <span className={`${SUB} text-[var(--text-tertiary)]`}>
+                    <span className={`${SUB} text-[var(--ui-text-subtle)]`}>
                         {t('shield_look.col_detect_sub', 'look for it · {n} of {total}', { n: counts.detect, total })}
                     </span>
                 </th>
                 <ExternalHead n={counts.external} total={total} canBlockExternal={canBlockExternal} t={t} />
-                <th scope="col" className="pl-1.5 pr-[18px] py-2.5 text-left align-bottom">
-                    <span className={`${LABEL} text-[var(--text-primary)]`}>
+                <th scope="col" className="pl-1.5 pr-4 py-2.5 text-left align-bottom">
+                    <span className={`${LABEL} text-[var(--ui-text)]`}>
                         {t('shield_look.col_internal', 'Hold back · own server')}
                     </span>
-                    <span className={`${SUB} text-[var(--text-tertiary)]`}>
+                    <span className={`${SUB} text-[var(--ui-text-subtle)]`}>
                         {t('shield_look.col_count', '{n} of {total}', { n: counts.internal, total })}
                     </span>
                 </th>

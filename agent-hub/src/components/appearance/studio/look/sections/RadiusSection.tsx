@@ -1,6 +1,7 @@
 import Slider from '@/components/shared/Slider';
 import RadiusChip from '../../shared/RadiusChip';
 import { SECTION_IDS } from '../useLookForm';
+import LookSectionHeader from './LookSectionHeader';
 import type { LookForm, LookSectionProps } from '../useLookForm';
 import { useTranslation } from '@/hooks/useTranslation';
 
@@ -11,15 +12,11 @@ export default function RadiusSection({ form, setForm, saving }: LookSectionProp
             id={SECTION_IDS.radius}
             aria-labelledby={`${SECTION_IDS.radius}-heading`}
         >
-            <h3
+            <LookSectionHeader
                 id={`${SECTION_IDS.radius}-heading`}
-                className="text-base font-semibold mb-1 text-[var(--text-primary)]"
-            >
-                {t('appearance.radius_corner_roundness', 'Corner roundness')}
-            </h3>
-            <p className="text-xs mb-4 text-[var(--text-muted)]">
-                {t('appearance.radius_a_multiplier_applied_to_every_rounded', 'A multiplier applied to every rounded corner in the app.')}
-            </p>
+                title={t('appearance.radius_corner_roundness', 'Corner roundness')}
+                description={t('appearance.radius_a_multiplier_applied_to_every_rounded', 'A multiplier applied to every rounded corner in the app.')}
+            />
             <Slider
                 value={form.radiusScale}
                 onChange={(v: number) => setForm((f: LookForm | null) => ({ ...(f as LookForm), radiusScale: v }))}

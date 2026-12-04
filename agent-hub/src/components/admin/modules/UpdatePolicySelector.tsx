@@ -1,7 +1,7 @@
 import { useTranslation } from '@/hooks/useTranslation';
 import type { UpdatePolicy } from '@/api/queries/modules.types';
-
-const SELECT = 'text-xs rounded-lg border px-1.5 py-1 outline-none disabled:opacity-50 bg-[var(--bg-primary)] text-[var(--text-primary)] border-[var(--border-default)] focus:border-[var(--accent-primary)]';
+import { cx, TEXT_XS } from '@/ui/cx';
+import { Select } from '@/ui/fields';
 
 export interface PolicyChange {
     channel: string;
@@ -25,30 +25,28 @@ export default function UpdatePolicySelector({ policy, busy = false, onChange }:
 
     return (
         <div className="flex items-center gap-2 flex-wrap" data-testid="update-policy-selector" onClick={(e) => e.stopPropagation()}>
-            <span className="text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
+            <span className={cx('font-medium text-[var(--ui-text-subtle)]', TEXT_XS)}>
                 {t('modules.update_policy')}
             </span>
-            <select
+            <Select
                 value={channel}
                 disabled={busy}
                 onChange={(e) => onChange({ channel: e.target.value, pin })}
-                className={SELECT}
                 aria-label={t('modules.update_policy_channel')}
             >
                 <option value="stable">{t('modules.channel_stable')}</option>
                 <option value="beta">{t('modules.channel_beta')}</option>
-            </select>
-            <select
+            </Select>
+            <Select
                 value={pin}
                 disabled={busy}
                 onChange={(e) => onChange({ channel, pin: e.target.value })}
-                className={SELECT}
                 aria-label={t('modules.update_policy_pin')}
             >
                 <option value="none">{t('modules.pin_none')}</option>
                 <option value="major">{t('modules.pin_major')}</option>
                 <option value="minor">{t('modules.pin_minor')}</option>
-            </select>
+            </Select>
         </div>
     );
 }

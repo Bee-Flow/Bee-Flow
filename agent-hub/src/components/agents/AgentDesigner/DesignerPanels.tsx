@@ -5,9 +5,10 @@ import { filterAvailableIntegrations, type IntegrationAvailabilityStatus } from 
 import { USER_ACCESS, type DesignerIntegrationAccess } from './useDesignerIntegrationAccess';
 import { Bot } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { PRIMARY_BTN } from '@/components/shared/adminUi';
-import EmptyState from '@/components/shared/EmptyState';
 import SectionHeader from '@/components/shared/SectionHeader';
+import { Button } from '@/ui/Button';
+import { EmptyState } from '@/ui/EmptyState';
+import { cx, TEXT_SM } from '@/ui/cx';
 import SectionNav from '@/components/shared/SectionNav';
 import KnowledgePanelJs from '../../knowledge/KnowledgePanel';
 
@@ -38,7 +39,7 @@ export function DesignerSectionNav({ integrationStatus, access, activeSection, s
         { id: 'share', label: t('agent_designer.nav_share', 'Share & embed') },
     ];
     return (
-        <div className="w-full shrink-0 border-b border-[var(--border-default)] md:w-40 md:border-b-0 md:border-r">
+        <div className="w-full shrink-0 border-b border-[var(--ui-border)] md:w-44 md:border-b-0 md:border-r">
             <SectionNav
                 label={t('agent_studio.agent_designer_sections', 'Agent settings')}
                 items={items}
@@ -83,7 +84,7 @@ export function KnowledgeSection(p: KnowledgeSectionProps) {
                         onKnowledgeBaseIdsChange={p.setKnowledgeBaseIds}
                     />
                 ) : (
-                    <div className="flex h-full flex-col items-center justify-center rounded-lg border border-dashed border-[var(--border-default)] p-6 text-sm text-[var(--text-tertiary)]">
+                    <div className={cx('flex flex-col items-center justify-center rounded-[var(--ui-radius-lg)] border border-dashed border-[var(--ui-border-strong)] px-6 py-10 text-center text-[var(--ui-text-muted)]', TEXT_SM)}>
                         <p className="m-0">
                             {t('agent_studio.agent_designer_please_save_the_agent_first_to_add', 'Please save the agent first to add knowledge.')}
                         </p>
@@ -94,22 +95,27 @@ export function KnowledgeSection(p: KnowledgeSectionProps) {
     );
 }
 
-/** Nothing selected: what the designer is for, and a way to start. */
+/**
+ * Nothing selected: what the designer is for, and the screen's one primary
+ * action. The list beside it starts an agent too (its + and "Create with AI"),
+ * quietly, so the empty list carries no second call to action.
+ */
 export function DesignerEmptyState({ systemMode, onCreate }: { systemMode: boolean; onCreate: () => void }) {
     const { t } = useTranslation();
     return (
-        <EmptyState
-            className="flex-1"
-            icon={<Bot className="h-10 w-10" />}
-            title={t('agent_studio.agent_designer_agent_designer', 'Agent Designer')}
-            description={systemMode
-                ? t('agent_designer.empty_system', 'Select a system agent in the list to edit it.')
-                : t('agent_studio.agent_designer_select_an_agent_from_the_sidebar_to', 'Select an agent from the sidebar to edit, or create a new one to start building your custom AI workflow assistant.')}
-            action={systemMode ? undefined : (
-                <button type="button" onClick={onCreate} className={PRIMARY_BTN}>
-                    {t('agent_studio.agent_designer_create_new_agent', 'Create new agent')}
-                </button>
-            )}
-        />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+            <EmptyState
+                icon={Bot}
+                title={t('agent_studio.agent_designer_agent_designer', 'Agent Designer')}
+                message={systemMode
+                    ? t('agent_designer.empty_system', 'Select a system agent in the list to edit it.')
+                    : t('agent_studio.agent_designer_select_an_agent_from_the_sidebar_to', 'Select an agent from the sidebar to edit, or create a new one to start building your custom AI workflow assistant.')}
+                action={systemMode ? undefined : (
+                    <Button variant="primary" onClick={onCreate}>
+                        {t('agent_studio.agent_designer_create_new_agent', 'Create new agent')}
+                    </Button>
+                )}
+            />
+        </div>
     );
 }

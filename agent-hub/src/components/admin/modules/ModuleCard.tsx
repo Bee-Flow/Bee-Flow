@@ -2,7 +2,11 @@ import { AlertTriangle, Bug, Check, Download, Globe, Inbox, Loader2, Mic, Packag
 import type { LucideIcon } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { AdminModule, ModuleCapability, ModuleRequirement } from '@/api/queries/modules.types';
-import { CHIP_SUCCESS, CHIP_WARNING, DOT_LIVE, DOT_WARN, PRIMARY_BTN, SECONDARY_BTN } from '@/components/shared/adminUi';
+import { CHIP_SUCCESS, CHIP_WARNING, DOT_LIVE, DOT_WARN } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { IconButton } from '@/ui/IconButton';
+import { Tag } from '@/ui/Tag';
 
 interface ModuleCardProps {
     module: AdminModule;
@@ -10,6 +14,9 @@ interface ModuleCardProps {
     onRemoveRequest: (module: AdminModule) => void;
     busy?: boolean;
 }
+
+/** A quiet label over a block of the card: sentence case, 12 px. */
+const GROUP_LABEL = cx('mb-1 font-medium text-[var(--ui-text-subtle)]', TEXT_XS);
 
 // module.icon arrives as a free-form string: an emoji, a lucide name from the
 // server catalog (e.g. 'shield' for Security Scan), or something we may not
@@ -22,7 +29,47 @@ function ModuleIcon({ icon }: { icon?: string | null }) {
         return <span className="text-2xl leading-none">{icon}</span>;
     }
     const Glyph = NAMED_ICONS[String(icon || '').toLowerCase()] || Package;
-    return <Glyph className="w-6 h-6 text-[var(--text-muted)]" />;
+    return <Glyph className="size-6 text-[var(--ui-text-muted)]" strokeWidth={1.75} />;
+}
+
+/** The footer: Active and Remove once imported, else Import (disabled, with the reason, while a requirement is unmet). */
+function ModuleCardFooter({ module, onImport, onRemoveRequest, busy }: ModuleCardProps) {
+    const { t } = useTranslation();
+    if (module.status === 'imported') {
+        return (
+            <div className="flex items-center gap-2">
+                <span className={cx('flex items-center gap-1.5 font-medium text-[var(--ui-success)]', TEXT_SM)}>
+                    <span className={DOT_LIVE} /> {t('modules.active', 'Active')}
+                </span>
+                <div className="flex-1" />
+                <IconButton
+                    icon={busy ? Loader2 : Trash2}
+                    size="sm"
+                    label={t('modules.remove')}
+                    onClick={() => onRemoveRequest(module)}
+                    disabled={busy}
+                    className={cx('enabled:hover:text-[var(--ui-danger)]', busy && '[&_svg]:animate-spin')}
+                />
+            </div>
+        );
+    }
+    if (module.requirementsMet) {
+        return (
+            <Button variant="secondary" icon={Download} busy={busy} onClick={() => onImport(module)} className="w-full">
+                {busy ? t('modules.importing') : t('modules.import')}
+            </Button>
+        );
+    }
+    return (
+        <>
+            <Button variant="secondary" icon={Download} disabled className="w-full">
+                {t('modules.import')}
+            </Button>
+            <p className={cx('mt-2 flex items-center gap-1 text-[var(--ui-warning)]', TEXT_SM)}>
+                <AlertTriangle className="size-4 shrink-0" aria-hidden="true" /> {t('modules.requirements_blocked')}
+            </p>
+        </>
+    );
 }
 
 export default function ModuleCard({ module, onImport, onRemoveRequest, busy }: ModuleCardProps) {
@@ -32,61 +79,55 @@ export default function ModuleCard({ module, onImport, onRemoveRequest, busy }: 
     const capabilities = module.capabilities || [];
 
     return (
-        <div className="rounded-xl border p-4 transition-all hover:shadow-lg relative flex flex-col bg-[var(--bg-secondary)] border-[var(--border-default)]">
+        <div className="relative flex flex-col gap-3 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4">
             {/* Status badge */}
             {imported ? (
-                <div className="absolute top-3 right-3">
+                <div className="absolute right-3 top-3">
                     <span className={CHIP_SUCCESS}>
-                        <Check className="w-3 h-3" /> {t('modules.badge_imported')}
+                        <Check className="size-3" aria-hidden="true" /> {t('modules.badge_imported')}
                     </span>
                 </div>
             ) : !module.requirementsMet ? (
-                <div className="absolute top-3 right-3">
+                <div className="absolute right-3 top-3">
                     <span className={CHIP_WARNING}>
-                        <AlertTriangle className="w-3 h-3" /> {t('modules.badge_requirements_unmet')}
+                        <AlertTriangle className="size-3" aria-hidden="true" /> {t('modules.badge_requirements_unmet')}
                     </span>
                 </div>
             ) : null}
 
             {/* Icon + name + category */}
-            <div className="flex items-start gap-3 mb-2 pr-24">
+            <div className="flex items-start gap-3 pr-24">
                 <ModuleIcon icon={module.icon} />
                 <div className="min-w-0">
-                    <h4 className="text-sm font-semibold truncate text-[var(--text-primary)]">
+                    <h2 className={cx('m-0 truncate font-semibold text-[var(--ui-text)]', TEXT_MD)}>
                         {module.name}
-                    </h4>
-                    <div className="flex items-center gap-1.5 mt-0.5">
-                        {module.category && (
-                            <span className="text-xs px-1.5 py-0.5 rounded bg-[var(--bg-tertiary)] text-[var(--text-muted)]">
-                                {module.category}
-                            </span>
-                        )}
+                    </h2>
+                    <div className="mt-1 flex items-center gap-1.5">
+                        {module.category && <Tag label={module.category} />}
                         {module.version && (
-                            <span className="text-xs text-[var(--text-muted)]">v{module.version}</span>
+                            <span className={cx('text-[var(--ui-text-subtle)]', TEXT_XS)}>v{module.version}</span>
                         )}
                     </div>
                 </div>
             </div>
 
             {/* Description */}
-            <p className="text-xs leading-relaxed mb-3 text-[var(--text-secondary)]">
+            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {module.description}
             </p>
 
             {/* Requirements */}
             {requirements.length > 0 && (
-                <div className="mb-3">
-                    <div className="text-[11px] font-medium uppercase tracking-wide mb-1 text-[var(--text-muted)]">
-                        {t('modules.requirements')}
-                    </div>
+                <div>
+                    <div className={GROUP_LABEL}>{t('modules.requirements')}</div>
                     <div className="space-y-1">
                         {requirements.map((req: ModuleRequirement) => (
-                            <div key={req.id} className="text-xs flex items-start gap-1.5 text-[var(--text-secondary)]">
+                            <div key={req.id} className={cx('flex items-start gap-2 text-[var(--ui-text)]', TEXT_SM)}>
                                 <span className={`${req.met ? DOT_LIVE : DOT_WARN} mt-1.5`} />
                                 <span className="min-w-0">
                                     {req.label}
                                     {!req.met && req.detail && (
-                                        <span className="block text-[var(--text-muted)]">{req.detail}</span>
+                                        <span className="block text-[var(--ui-text-muted)]">{req.detail}</span>
                                     )}
                                 </span>
                             </div>
@@ -97,62 +138,16 @@ export default function ModuleCard({ module, onImport, onRemoveRequest, busy }: 
 
             {/* Capabilities */}
             {capabilities.length > 0 && (
-                <div className="mb-3">
-                    <div className="text-[11px] font-medium uppercase tracking-wide mb-1 text-[var(--text-muted)]">
-                        {t('modules.capabilities')}
-                    </div>
+                <div>
+                    <div className={GROUP_LABEL}>{t('modules.capabilities')}</div>
                     <div className="flex flex-wrap gap-1">
-                        {capabilities.map((cap: ModuleCapability) => (
-                            <span key={cap.id} className="text-xs px-1.5 py-0.5 rounded bg-[var(--bg-tertiary)] text-[var(--text-muted)]">
-                                {cap.label}
-                            </span>
-                        ))}
+                        {capabilities.map((cap: ModuleCapability) => <Tag key={cap.id} label={cap.label} />)}
                     </div>
                 </div>
             )}
 
-            {/* Footer */}
             <div className="mt-auto pt-1">
-                {imported ? (
-                    <div className="flex items-center gap-2">
-                        <span className="flex items-center gap-1.5 text-xs font-medium text-[var(--success-ink)]">
-                            <span className={DOT_LIVE} /> {t('modules.active', 'Active')}
-                        </span>
-                        <div className="flex-1" />
-                        <button
-                            onClick={() => onRemoveRequest(module)}
-                            disabled={busy}
-                            className="p-1.5 rounded-lg text-[var(--error-ink)] hover:bg-[color-mix(in_srgb,var(--error)_10%,transparent)] transition-colors disabled:opacity-50"
-                            title={t('modules.remove')}
-                            aria-label={t('modules.remove')}
-                        >
-                            {busy
-                                ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                : <Trash2 className="w-3.5 h-3.5" />}
-                        </button>
-                    </div>
-                ) : module.requirementsMet ? (
-                    <button
-                        onClick={() => onImport(module)}
-                        disabled={busy}
-                        className={`${PRIMARY_BTN} w-full`}
-                    >
-                        {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-                        {busy ? t('modules.importing') : t('modules.import')}
-                    </button>
-                ) : (
-                    <>
-                        <button
-                            disabled
-                            className={`${SECONDARY_BTN} w-full`}
-                        >
-                            <Download className="w-3.5 h-3.5" /> {t('modules.import')}
-                        </button>
-                        <p className="text-xs mt-1.5 flex items-center gap-1 text-[var(--warning-ink)]">
-                            <AlertTriangle className="w-3 h-3 flex-shrink-0" /> {t('modules.requirements_blocked')}
-                        </p>
-                    </>
-                )}
+                <ModuleCardFooter module={module} onImport={onImport} onRemoveRequest={onRemoveRequest} busy={busy} />
             </div>
         </div>
     );

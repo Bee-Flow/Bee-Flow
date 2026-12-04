@@ -1,5 +1,9 @@
 import { useId, useState } from 'react';
 
+import { Button } from '@/ui/Button';
+import { cx, TEXT_SM } from '@/ui/cx';
+import { TextField } from '@/ui/fields';
+
 /**
  * Input + Add button + inline error, with Enter as a first-class submit.
  *
@@ -38,7 +42,7 @@ function AddRow({
     return (
         <div>
             <div className="flex gap-2">
-                <input
+                <TextField
                     type="text"
                     value={value}
                     disabled={disabled}
@@ -48,21 +52,14 @@ function AddRow({
                     onChange={e => { setValue(e.target.value); if (error) setError(null); }}
                     onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
                     placeholder={placeholder}
-                    className={'flex-1 min-w-0 h-[34px] px-2.5 rounded-[8px] border text-xs border-[var(--border-default)] bg-[var(--bg-card)] '
-                        + 'text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] disabled:opacity-50 '
-                        + (mono ? 'font-mono' : '')}
+                    className={cx('flex-1', mono && 'font-mono')}
                 />
-                <button
-                    type="button"
-                    onClick={submit}
-                    disabled={disabled || !value.trim()}
-                    className="h-[34px] px-3 rounded-[8px] border text-xs font-semibold cursor-pointer border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] disabled:opacity-40 disabled:cursor-not-allowed"
-                >
+                <Button variant="secondary" onClick={submit} disabled={disabled || !value.trim()}>
                     {addLabel}
-                </button>
+                </Button>
             </div>
             {error && (
-                <p id={errorId} role="alert" className="text-[11px] mt-1.5 mb-0 text-[var(--error-ink)]">
+                <p id={errorId} role="alert" className={cx('mt-1.5 mb-0 text-[var(--error-ink)]', TEXT_SM)}>
                     {error}
                 </p>
             )}

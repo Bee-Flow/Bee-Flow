@@ -20,7 +20,7 @@ export function MapLegend({ t, showOrigin }: { t: TranslateFn; showOrigin: boole
     return (
         <ul
             aria-label={t('egress_map.legend_label', 'Map legend')}
-            className="absolute left-2.5 bottom-2.5 z-10 m-0 list-none flex flex-wrap gap-x-3 gap-y-0.5 px-2.5 py-1.5 rounded-lg max-w-[calc(100%-20px)] @3xl:max-w-[calc(100%-320px)] bg-[color-mix(in_srgb,var(--bg-card)_92%,transparent)] text-[11px] leading-4 text-[var(--text-secondary)]"
+            className="absolute left-2.5 bottom-2.5 z-10 m-0 list-none flex flex-wrap gap-x-3 gap-y-0.5 px-2.5 py-1.5 rounded-[var(--ui-radius-md)] max-w-[calc(100%-20px)] @3xl:max-w-[calc(100%-320px)] bg-[color-mix(in_srgb,var(--ui-bg-surface)_92%,transparent)] text-[length:var(--ui-text-xs)] leading-[var(--ui-leading-xs)] text-[var(--ui-text-muted)]"
         >
             {items.map(([swatch, label]) => (
                 <li key={label} className="inline-flex items-center gap-[5px]">

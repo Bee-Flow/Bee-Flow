@@ -1,7 +1,9 @@
 import { Bot, Lock, PenLine, Sparkles } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import Button from '@/components/shared/Button';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { Checkbox } from '@/ui/fields';
 import type { AssistInput, CustomDataError, PersonalDataFinding } from '@/api/queries/customData';
 import { customDataErrorCode, useAssistMutation, useAssistPreviewQuery } from '@/api/queries/customData';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -46,9 +48,9 @@ function personalDataLine(findings: PersonalDataFinding[], outbound: { name: str
 
 function Outbound({ name, description, lookalikes, t }: { name: string; description: string; lookalikes: string[]; t: TranslateFn }) {
     const row = (label: string, value: string) => (
-        <div className="flex gap-2 text-xs">
-            <dt className="shrink-0 w-32 text-[var(--text-tertiary)]">{label}</dt>
-            <dd className="m-0 min-w-0 break-words text-[var(--text-primary)]">{value}</dd>
+        <div className={cx('flex gap-2', TEXT_SM)}>
+            <dt className="shrink-0 w-32 text-[var(--ui-text-muted)]">{label}</dt>
+            <dd className="m-0 min-w-0 break-words text-[var(--ui-text)]">{value}</dd>
         </div>
     );
     return (
@@ -74,7 +76,7 @@ function Suggestion({ state, dispatch, t }: Pick<StepProps, 'state' | 'dispatch'
         dispatch({ type: 'go', step: 0 });
     };
     return (
-        <p role="status" className="m-0 text-xs text-[var(--text-primary)]">
+        <p role="status" className={cx('m-0 text-[var(--ui-text)]', TEXT_SM)}>
             {t('shield_data.assist_suggests', 'The assistant thinks {method} fits better.', { method: methodName(m, t) })}{' '}
             <LinkButton onClick={accept}>{t('shield_data.assist_switch', 'Switch')}</LinkButton>{' '}
             <LinkButton onClick={() => dispatch({ type: 'dismiss_suggestion' })}>{t('shield_data.assist_keep', 'Keep mine')}</LinkButton>
@@ -86,9 +88,8 @@ function KeepFixed({ state, dispatch, proposal, t }: Pick<StepProps, 'state' | '
     if (state.type.method !== 'pattern' || proposal.length === 0) return null;
     const on = (state.tests.keepFixed || []).length > 0;
     return (
-        <label className="flex items-start gap-2 text-xs text-[var(--text-primary)] cursor-pointer">
-            <input
-                type="checkbox"
+        <label className={cx('flex items-start gap-2 text-[var(--ui-text)] cursor-pointer', TEXT_SM)}>
+            <Checkbox
                 className="mt-0.5"
                 checked={on}
                 onChange={e => dispatch({ type: 'set_keep_fixed', keepFixed: e.target.checked ? proposal : [] })}
@@ -139,22 +140,22 @@ function AssistantCard({ state, dispatch, ctx, t, onWriteOwn }: StepProps & { on
     const outbound = preview.data?.outbound;
     const problem = stale ? null : errorText(assist.error, outbound, t) || errorText(preview.error, outbound, t);
     return (
-        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-secondary)] px-3.5 py-3 flex flex-col gap-2.5">
-            <p className="m-0 flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
-                <Bot className="w-4 h-4 text-[var(--text-secondary)]" aria-hidden="true" />
+        <div className="rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] p-4 flex flex-col gap-3">
+            <p className={cx('m-0 flex items-center gap-2 font-medium text-[var(--ui-text)]', TEXT_MD)}>
+                <Bot className="size-4 text-[var(--ui-text-muted)]" aria-hidden="true" />
                 {t('shield_data.assist_intro', 'The assistant can write sentences to test with. It only sees:')}
             </p>
             {preview.data
                 ? <Outbound {...preview.data.outbound} t={t} />
-                : preview.isFetching && <p className="m-0 text-xs text-[var(--text-tertiary)]">{t('shield_data.assist_checking', 'Checking what the assistant would see…')}</p>}
+                : preview.isFetching && <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('shield_data.assist_checking', 'Checking what the assistant would see…')}</p>}
             <Note Icon={Lock} tone="muted">
                 {t('shield_data.assist_footnote', 'Your real examples stay on your server. We put them into the sentences here, after the assistant is done.')}
             </Note>
             <KeepFixed state={state} dispatch={dispatch} proposal={preview.data?.keepFixedProposal || []} t={t} />
-            {stale && <p role="status" className="m-0 text-[11px] text-[var(--warning-ink)]">{t('shield_data.assist_stale', 'Something changed. Check what the assistant will see above, then press the button again.')}</p>}
-            {problem && <p role="alert" className="m-0 text-[11px] text-[var(--error-ink)]">{problem}</p>}
+            {stale && <p role="status" className={cx('m-0 text-[var(--warning-ink)]', TEXT_SM)}>{t('shield_data.assist_stale', 'Something changed. Check what the assistant will see above, then press the button again.')}</p>}
+            {problem && <p role="alert" className={cx('m-0 text-[var(--error-ink)]', TEXT_SM)}>{problem}</p>}
             <span className="flex gap-2 flex-wrap">
-                <Button size="sm" icon={Sparkles} onClick={write} disabled={!preview.data} busy={assist.isPending}>
+                <Button size="sm" variant="secondary" icon={Sparkles} onClick={write} disabled={!preview.data} busy={assist.isPending}>
                     {t('shield_data.assist_write', 'Write test sentences')}
                 </Button>
                 <Button size="sm" variant="secondary" icon={PenLine} onClick={onWriteOwn}>{t('shield_data.assist_own', 'Write my own')}</Button>

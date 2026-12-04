@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react';
 import React, { useCallback, useId, useRef } from 'react';
 import type { KeyboardEvent } from 'react';
 
+import { cx, FOCUS_RING_INSET, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import type { StripItem } from '../orgShieldStrip';
 import { SHIELD_ROW } from '../shieldLayout';
 
@@ -45,15 +46,16 @@ interface TabProps {
 function tabClass(item: StripItem, selected: boolean): string {
     // No `min-w-0`: a step never gets narrower than its label, which must
     // never be cut. Only the read-out under it gives way (see summaryClass).
-    const base = 'flex flex-col justify-center gap-0.5 py-1.5 px-3 rounded-[9px] text-left transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
+    const base = cx('flex flex-col justify-center gap-0.5 py-1.5 px-3 rounded-[var(--ui-radius-sm)] text-left transition-colors disabled:opacity-40 disabled:cursor-not-allowed', FOCUS_RING_INSET);
     // Standalone pills share the first row between them once the path
     // has moved to a row of its own (see the narrow layout below).
     const shape = item.inPipeline ? 'flex-1' : 'shrink-0 border @max-[939px]/strip:flex-1';
     let look: string;
-    if (selected) look = 'bg-[var(--text-primary)] text-[rgb(from_var(--bg-card)_r_g_b_/_1)] border-transparent';
-    else if (item.inPipeline) look = 'bg-transparent text-[var(--text-primary)]';
-    else look = 'bg-[var(--bg-card)] text-[var(--text-primary)] border-[var(--border-default)]';
-    const hover = selected ? '' : 'enabled:hover:bg-[color-mix(in_srgb,var(--text-primary)_6%,transparent)]';
+    if (selected) look = 'bg-[var(--ui-bg-selected)] text-[var(--ui-text)] border-[var(--ui-border-strong)]';
+    else if (item.inPipeline) look = 'bg-transparent text-[var(--ui-text-muted)]';
+    else look = 'bg-[var(--ui-bg-surface)] text-[var(--ui-text-muted)] border-[var(--ui-border)]';
+    if (selected && item.inPipeline) look += ' ring-1 ring-inset ring-[var(--ui-border-strong)]';
+    const hover = selected ? '' : 'enabled:hover:bg-[var(--ui-bg-hover)] enabled:hover:text-[var(--ui-text)]';
     return [base, shape, look, hover].filter(Boolean).join(' ');
 }
 
@@ -62,10 +64,10 @@ function summaryClass(item: StripItem, selected: boolean): string {
     // min-w-full` keeps it out of the step's minimum width) and ellipsises;
     // a standalone pill is sized to fit both lines.
     const indent = item.inPipeline ? 'pl-[22px] w-0 min-w-full' : 'pl-[19px]';
-    let tone = 'text-[var(--text-tertiary)]';
-    if (selected) tone = 'text-[color-mix(in_srgb,rgb(from_var(--bg-card)_r_g_b_/_1)_72%,var(--text-primary))]';
-    else if (item.summaryTone === 'warn') tone = 'text-[var(--warning-ink)]';
-    return `text-[11px] leading-[14px] truncate ${indent} ${tone}`;
+    let tone = 'text-[var(--ui-text-subtle)]';
+    if (item.summaryTone === 'warn') tone = 'text-[var(--warning-ink)]';
+    else if (selected) tone = 'text-[var(--ui-text-muted)]';
+    return cx('truncate', TEXT_XS, indent, tone);
 }
 
 /**
@@ -94,17 +96,20 @@ function Tab({
             onKeyDown={onKeyDown}
             className={tabClass(item, selected)}
         >
-            <span className="flex items-center gap-1.5 text-xs font-semibold leading-[15px] whitespace-nowrap">
+            <span className={cx('flex items-center gap-1.5 font-medium whitespace-nowrap', TEXT_SM, selected && 'font-semibold')}>
                 {item.step ? (
                     <span
                         aria-hidden="true"
-                        className={'w-4 h-4 rounded-full grid place-items-center shrink-0 text-[10px] font-bold '
-                            + (selected ? 'bg-[var(--bg-card)] text-[var(--text-primary)]' : 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)]')}
+                        className={cx(
+                            'size-4 rounded-full grid place-items-center shrink-0 font-semibold tabular-nums',
+                            TEXT_XS,
+                            selected ? 'bg-[var(--ui-primary)] text-[var(--ui-on-primary)]' : 'bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)] border border-[var(--ui-border)]',
+                        )}
                     >
                         {item.step}
                     </span>
                 ) : (
-                    <item.Icon className="w-[13px] h-[13px] shrink-0" aria-hidden="true" />
+                    <item.Icon className="size-3.5 shrink-0" aria-hidden="true" />
                 )}
                 {item.label}
             </span>
@@ -117,8 +122,8 @@ function Tab({
 
 function Chevron() {
     return (
-        <span aria-hidden="true" className="grid place-items-center shrink-0 text-[var(--text-tertiary)]">
-            <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+        <span aria-hidden="true" className="grid place-items-center shrink-0 text-[var(--ui-text-subtle)]">
+            <ChevronRight className="size-3.5" aria-hidden="true" />
         </span>
     );
 }
@@ -185,7 +190,7 @@ function ShieldPipeline({
         >
             {items.filter(it => it.id === 'overview').map(tab)}
 
-            <div className="flex-1 flex items-stretch gap-0.5 p-[3px] rounded-[11px] bg-[var(--bg-secondary)] border border-[var(--border-subtle)] @max-[939px]/strip:order-last @max-[939px]/strip:basis-full">
+            <div className="flex-1 flex items-stretch gap-0.5 p-0.5 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] border border-[var(--ui-border)] @max-[939px]/strip:order-last @max-[939px]/strip:basis-full">
                 {stages.map((item, i) => (
                     <React.Fragment key={item.id}>
                         {i > 0 && <Chevron />}

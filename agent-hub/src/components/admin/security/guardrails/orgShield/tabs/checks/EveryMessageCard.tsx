@@ -1,4 +1,6 @@
 import ChoiceCards, { type ChoiceCardOption } from '@/components/shared/ChoiceCards';
+import { cx, FOCUS_RING, TEXT_MD } from '@/ui/cx';
+import RiskNote from '../../parts/RiskNote';
 import ToggleCard from '../../parts/ToggleCard';
 import { CheckCard } from './CheckCard';
 import type { ChecksFields, ChecksLicence, TranslateFn } from './checksTypes';
@@ -35,7 +37,7 @@ function actionOptions(licence: ChecksLicence, t: TranslateFn): ChoiceCardOption
                         href={licence.upgradeUrl || 'https://beeflow.nl/pricing'}
                         target="_blank"
                         rel="noreferrer"
-                        className="font-medium text-[var(--text-primary)] underline underline-offset-2 hover:opacity-80"
+                        className={cx('rounded-[var(--ui-radius-sm)] font-medium text-[var(--ui-accent-ink)] underline underline-offset-2', FOCUS_RING)}
                     >
                         {t('license.upgrade_at_beeflow', 'Upgrade at beeflow.nl')}
                     </a>
@@ -65,8 +67,8 @@ export function EveryMessageCard({
             title={t('shield_checks.every_title', 'On every message')}
             subtitle={t('shield_checks.every_sub', 'always on · runs for every AI, inside or outside')}
         >
-            <div className="px-[18px] py-3.5 flex flex-col gap-2.5">
-                <h4 className="m-0 text-[13px] font-semibold text-[var(--text-primary)]">
+            <div className="px-4 py-4 flex flex-col gap-3">
+                <h4 className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD)}>
                     {t('shield_checks.action_heading', 'When we find personal data')}
                 </h4>
                 <ChoiceCards
@@ -78,10 +80,10 @@ export function EveryMessageCard({
                     ariaLabel={t('admin.pii_action_on_detection', 'What happens when we find personal data')}
                 />
                 {placeholders && !licence.canTokenizePii && (
-                    <p className="m-0 text-xs leading-[17px] text-[var(--warning-ink)]">
+                    <RiskNote tone="warning">
                         {t('admin.shield_action_unlicensed_note',
-                            'Placeholders are saved for this organisation, but your plan does not include them — messages are stopped instead, until you upgrade or choose “Do not send the message”.')}
-                    </p>
+                                'Placeholders are saved for this organisation, but your plan does not include them — messages are stopped instead, until you upgrade or choose “Do not send the message”.')}
+                    </RiskNote>
                 )}
             </div>
 

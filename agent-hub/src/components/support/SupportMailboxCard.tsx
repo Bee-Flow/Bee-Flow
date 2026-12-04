@@ -9,7 +9,8 @@ import { Mail, Unlink } from 'lucide-react';
 import { useTranslation } from '../../hooks/useTranslation';
 import { SettingsGroup } from '@/components/shared/SettingsList';
 import useConfirm from '@/components/shared/useConfirm';
-import { ALERT_INFO, ALERT_WARNING, DANGER_BTN } from '@/components/shared/adminUi';
+import { ALERT_INFO, ALERT_WARNING } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
 import { formatRelative } from './supportInboxLabels';
 import { useSupportMailbox } from './useSupportMailbox';
 
@@ -20,7 +21,7 @@ export default function SupportMailboxCard() {
     const count = mailbox?.count || 0;
     return (
         <SettingsGroup
-            title={<span className="inline-flex items-center gap-2"><Mail className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />{t('support.mailbox_card_title', 'Mailbox')}</span>}
+            title={<span className="inline-flex items-center gap-2"><Mail className="size-4 text-[var(--ui-text-muted)]" aria-hidden="true" />{t('support.mailbox_card_title', 'Mailbox')}</span>}
             description={t('support.mailbox_card_desc', 'Tickets reach this inbox from the Help button inside the app and from the contact form on the website. The inbox has no mailbox of its own.')}
         >
             {mailbox?.connected ? (
@@ -31,10 +32,9 @@ export default function SupportMailboxCard() {
                             : t('support.support_inbox_ticket_other', '{count} tickets here came in over a connected mailbox', { count })}
                         {mailbox.lastAt ? ` ${t('support.mailbox_last_message', '· last message {when}', { when: formatRelative(mailbox.lastAt) })}` : ''}
                     </span>
-                    <button type="button" onClick={disconnectMailbox} disabled={disconnecting} className={`${DANGER_BTN} shrink-0`}>
-                        <Unlink className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Button variant="secondary" size="sm" icon={Unlink} onClick={disconnectMailbox} disabled={disconnecting}>
                         {disconnecting ? t('support.inbox_mailbox_disconnecting', 'Disconnecting…') : t('support.inbox_mailbox_disconnect', 'Disconnect mailbox')}
-                    </button>
+                    </Button>
                 </div>
             ) : (
                 <div className={ALERT_INFO} data-testid="support-mailbox-none">

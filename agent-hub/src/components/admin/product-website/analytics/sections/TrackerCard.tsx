@@ -1,7 +1,10 @@
+import { useId } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
+import { cx, TEXT_MD } from '@/ui/cx';
+import { Switch, TextField } from '@/ui/fields';
 import { Card } from '../AsyncCard';
+import { HINT } from '../text';
 import type { TrackerSettings, FieldProps, ToggleProps } from './SettingsSection.types';
-import { INPUT, LABEL } from '@/components/mcpLibrary/ui';
 
 /**
  * Tracker options mirrored onto the public <script> tag.
@@ -16,12 +19,12 @@ export function TrackerCard({ tracker, onChange }: { tracker: TrackerSettings; o
     return (
         <Card title={t('cms_site.analytics.settings.tracker_title', 'What the tracker records')}>
             <Field label={t('cms_site.analytics.settings.env_tag', 'Environment tag')} hint={t('cms_site.analytics.settings.env_tag_hint', 'Optional label attached to every event, so you can tell staging from production in the same Umami instance.')}>
-                <input value={tracker.tag || ''} onChange={(e) => onChange('tag', e.target.value)}
-                    placeholder={t('cms_site.analytics.settings.env_tag_ph', 'production')} className={inputClass} />
+                <TextField value={tracker.tag || ''} onChange={(e) => onChange('tag', e.target.value)}
+                    placeholder={t('cms_site.analytics.settings.env_tag_ph', 'production')} />
             </Field>
             <Field label={t('cms_site.analytics.settings.domains', 'Only track these domains')} hint={t('cms_site.analytics.settings.domains_hint', 'Comma-separated hostnames. Leave blank to track wherever the site is served. Useful to stop a staging copy polluting your numbers.')}>
-                <input value={tracker.domains || ''} onChange={(e) => onChange('domains', e.target.value)}
-                    placeholder={t('cms_site.analytics.settings.domains_ph', 'www.example.com, example.com')} className={inputClass} />
+                <TextField value={tracker.domains || ''} onChange={(e) => onChange('domains', e.target.value)}
+                    placeholder={t('cms_site.analytics.settings.domains_ph', 'www.example.com, example.com')} />
             </Field>
             <Toggle label={t('cms_site.analytics.settings.hash', 'Drop #anchors from URLs')}
                 hint={t('cms_site.analytics.settings.hash_hint', 'On by default — otherwise /pricing#plans and /pricing count as two different pages.')}
@@ -32,42 +35,39 @@ export function TrackerCard({ tracker, onChange }: { tracker: TrackerSettings; o
             <Toggle label={t('cms_site.analytics.settings.dnt', 'Honour Do Not Track')}
                 hint={t('cms_site.analytics.settings.dnt_hint', 'Skip visitors whose browser sends a DNT header. They then appear nowhere in your numbers.')}
                 checked={!!tracker.doNotTrack} onChange={(v) => onChange('doNotTrack', v)} />
-            <p className="text-[11px] text-[var(--text-tertiary)] mt-0.5 mx-0 mb-0">
+            <p className={HINT}>
                 {t('cms_site.analytics.settings.tracker_note', "Saved with the button above. Changes apply on a visitor's next page load — no republish needed. Core Web Vitals are always collected: they are browser timings only, carried by the same request as the pageview.")}
             </p>
         </Card>
     );
 }
 
+/** A form field: its label (14 px medium) holds the control, so a click on the label focuses it; the hint under it. */
 export function Field({ label, hint, children }: FieldProps) {
     return (
-        <div className="mb-3.5">
-            <label className={labelClass}>{label}</label>
-            {children}
-            {hint && <p className="text-[11px] text-[var(--text-tertiary)] mt-1 mx-0 mb-0">{hint}</p>}
+        <div className="flex flex-col gap-1">
+            <label className="flex flex-col gap-1.5">
+                <span className={labelClass}>{label}</span>
+                {children}
+            </label>
+            {hint && <p className={HINT}>{hint}</p>}
         </div>
     );
 }
 
+/** An on/off setting: the label and its hint on the left, the switch (named by the label) on the right. */
 export function Toggle({ label, hint, checked, onChange }: ToggleProps) {
+    const labelId = useId();
     return (
-        <div className="flex items-center justify-between mb-3.5">
-            <div>
-                <div className="text-[13px] font-semibold text-[var(--text-primary)]">{label}</div>
-                {hint && <div className="text-[11px] text-[var(--text-tertiary)]">{hint}</div>}
+        <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+                <div id={labelId} className={labelClass}>{label}</div>
+                {hint && <p className={HINT}>{hint}</p>}
             </div>
-            <button
-                onClick={() => onChange(!checked)}
-                aria-pressed={checked}
-                type="button"
-                className={`relative h-6 w-[42px] shrink-0 cursor-pointer rounded-full border-0 transition-colors ${checked ? 'bg-[var(--accent-primary)]' : 'bg-[var(--bg-tertiary)] ring-1 ring-inset ring-[var(--border-default)]'}`}
-            >
-                <span className={`absolute top-[3px] w-[18px] h-[18px] rounded-full shadow-sm transition-[left] ${checked ? 'bg-[var(--accent-primary-fg)]' : 'bg-[var(--bg-card)]'} ${checked ? 'left-[21px]' : 'left-[3px]'}`} />
-            </button>
+            <Switch checked={checked} onChange={onChange} aria-labelledby={labelId} />
         </div>
     );
 }
 
-/** The settings form's input and label: the Studio recipes, with the room above an input its label used to get. */
-export const inputClass = `${INPUT} mt-1`;
-export const labelClass = LABEL;
+/** The label of a field or a group of choices: 14 px medium in the ink. */
+export const labelClass = cx('font-medium text-[var(--ui-text)]', TEXT_MD);

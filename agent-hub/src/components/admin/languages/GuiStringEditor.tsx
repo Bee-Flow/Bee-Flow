@@ -1,149 +1,16 @@
-import { Check, Copy, Search } from 'lucide-react';
-import { memo, useCallback, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { KeyboardEvent } from 'react';
+import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react';
 import AiTranslateControl, { AiTranslateResult } from './AiTranslateControl';
+import GuiStringRow from './GuiStringRow';
 import { LANGUAGES_API } from './useLanguages';
+import { filterKeys, GUI_PAGE_SIZE, lastPageOffset, useGuiStrings, type FilterState, type GuiStats, type ShowOnly } from './guiStrings';
 import useAiTranslate, { translateRequest } from '@/hooks/useAiTranslate';
 import { useTranslation } from '@/hooks/useTranslation';
-import { getLanguages, sendLanguagesJson } from '@/api/languages';
-import { logger } from '@/utils/logger';
+import Pager from '@/components/shared/Pager';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { SearchField, Select } from '@/ui/fields';
 import ProgressFill from './ProgressFill';
 
-const FIELD = 'border-[var(--border-default)] text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]';
-const TH = 'text-left px-3 py-2 font-semibold text-[var(--text-secondary)] border-b border-[var(--border-default)]';
-
-interface GuiStats {
-    translated?: number;
-    total?: number;
-    missing?: number;
-    progress?: number;
-}
-
-/** GET /api/languages/:locale/gui */
-interface GuiData {
-    defaults?: Record<string, string>;
-    translations?: Record<string, string>;
-    namespaces?: string[];
-    stats?: GuiStats;
-}
-
-type ShowOnly = 'all' | 'missing' | 'translated';
-
-interface GuiStringRowProps {
-    stringKey: string;
-    defaultValue: string;
-    translation: string;
-    onSave: (key: string, value: string) => void;
-    isSaved: boolean;
-    isEnglish: boolean;
-}
-
-/** One key: the English default and an inline translation input that saves on blur. */
-const GuiStringRow = memo(function GuiStringRow({ stringKey, defaultValue, translation, onSave, isSaved, isEnglish }: GuiStringRowProps) {
-    const { t } = useTranslation();
-    const [value, setValue] = useState(translation);
-    const [editing, setEditing] = useState(false);
-
-    const [prevTranslation, setPrevTranslation] = useState(translation);
-    if (prevTranslation !== translation) {
-        setPrevTranslation(translation);
-        setValue(translation);
-    }
-
-    const handleBlur = () => {
-        setEditing(false);
-        if (value !== translation) onSave(stringKey, value);
-    };
-
-    const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === 'Enter') e.currentTarget.blur();
-        if (e.key === 'Escape') { setValue(translation); setEditing(false); }
-    };
-
-    return (
-        <tr className="group hover:bg-[var(--bg-secondary)] transition-colors [border-bottom:1px_solid_var(--border-subtle)]">
-            <td className="px-3 py-1.5 font-mono text-[11px] break-all text-[var(--text-muted)]">{stringKey}</td>
-            <td className="px-3 py-1.5 text-[var(--text-secondary)]">{defaultValue}</td>
-            <td className="px-3 py-1">
-                {isEnglish ? (
-                    <span className="text-[var(--text-muted)]">{defaultValue}</span>
-                ) : (
-                    <div className="flex items-center gap-1">
-                        <input
-                            value={value}
-                            onChange={e => setValue(e.target.value)}
-                            onFocus={() => setEditing(true)}
-                            onBlur={handleBlur}
-                            onKeyDown={handleKeyDown}
-                            placeholder={defaultValue}
-                            className={`w-full px-2 py-1 rounded border bg-transparent text-xs text-[var(--text-primary)] outline-none transition-colors focus:border-[var(--accent-primary)] focus:bg-[var(--bg-primary)] ${editing ? 'border-[var(--accent-primary)]' : 'border-transparent'}`}
-                        />
-                        {isSaved && <Check className="w-3.5 h-3.5 text-[var(--success-ink)] shrink-0" aria-label={t('admin_languages.saved', 'Saved')} />}
-                        {!value && (
-                            <button onClick={() => { setValue(defaultValue); onSave(stringKey, defaultValue); }} className="p-1 rounded opacity-0 group-hover:opacity-50 hover:!opacity-100 transition-opacity" title={t('admin_languages.copy_default_short', 'Copy default')} aria-label={t('admin_languages.copy_default_short', 'Copy default')}>
-                                <Copy className="w-3 h-3" />
-                            </button>
-                        )}
-                    </div>
-                )}
-            </td>
-        </tr>
-    );
-});
-
-const NO_TRANSLATIONS: Record<string, string> = {};
-
-/** Load the locale's GUI strings; `reload` refetches after an AI run. */
-function useGuiStrings(locale: string) {
-    const queryClient = useQueryClient();
-    const key = ['languages', locale, 'gui'] as const;
-    const query = useQuery<GuiData>({
-        queryKey: key,
-        staleTime: 0,
-        retry: false,
-        queryFn: async () => (await getLanguages(`${locale}/gui`)).json(),
-    });
-    const data = query.data ?? null;
-    const translations = data?.translations ?? NO_TRANSLATIONS;
-    const [savedKey, setSavedKey] = useState<string | null>(null);
-    const { refetch } = query;
-    const reload = useCallback(() => { void refetch(); }, [refetch]);
-
-    const save = useMutation({
-        mutationFn: async ({ stringKey, value }: { stringKey: string; value: string }) => {
-            const res = await sendLanguagesJson('PATCH', `${locale}/gui`, { updates: { [stringKey]: value } });
-            return res.ok ? { stringKey, result: await res.json() } : null;
-        },
-        onSuccess: (saved) => {
-            if (!saved) return;
-            queryClient.setQueryData<GuiData>(key, (prev) => (prev ? { ...prev, translations: saved.result.translations } : prev));
-            setSavedKey(saved.stringKey);
-            setTimeout(() => setSavedKey(null), 1500);
-        },
-        onError: (err) => logger.warn('GUI string save failed', err),
-    });
-    const { mutate } = save;
-    const saveTranslation = useCallback((stringKey: string, value: string) => mutate({ stringKey, value }), [mutate]);
-
-    return { data, translations, savedKey, reload, saveTranslation };
-}
-
-interface FilterState {
-    search: string;
-    namespace: string;
-    showOnly: ShowOnly;
-}
-
-function filterKeys(defaults: Record<string, string>, translations: Record<string, string>, { search, namespace, showOnly }: FilterState): string[] {
-    return Object.keys(defaults).filter(key => {
-        if (namespace !== 'all' && !key.startsWith(namespace + '.')) return false;
-        if (showOnly === 'missing' && translations[key]) return false;
-        if (showOnly === 'translated' && !translations[key]) return false;
-        if (search && !key.toLowerCase().includes(search.toLowerCase()) && !defaults[key].toLowerCase().includes(search.toLowerCase())) return false;
-        return true;
-    });
-}
+const TH = cx('border-b border-[var(--ui-border)] px-3 py-2 text-left font-medium text-[var(--ui-text-muted)]', TEXT_SM);
 
 interface GuiFiltersProps extends FilterState {
     setSearch: (v: string) => void;
@@ -157,36 +24,117 @@ interface GuiFiltersProps extends FilterState {
 function GuiFilters({ search, setSearch, namespace, setNamespace, showOnly, setShowOnly, namespaces, keyCount, stats }: GuiFiltersProps) {
     const { t } = useTranslation();
     return (
-        <div className="flex items-center gap-2 mb-3 shrink-0 flex-wrap">
-            <div className="relative flex-1 min-w-48">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--text-muted)]" />
-                <input value={search} onChange={e => setSearch(e.target.value)} placeholder={t('admin_languages.search_keys', 'Search keys or values...')} className={`w-full pl-8 pr-3 py-1.5 rounded-lg text-xs border bg-[var(--bg-secondary)] ${FIELD}`} />
-            </div>
-            <select value={namespace} onChange={e => setNamespace(e.target.value)} className={`px-2 py-1.5 rounded-lg text-xs border bg-[var(--bg-secondary)] ${FIELD}`}>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <SearchField value={search} onChange={setSearch} label={t('admin_languages.search_keys', 'Search keys or values...')} wrapperClassName="min-w-48 flex-1" />
+            <Select value={namespace} onChange={e => setNamespace(e.target.value)} wrapperClassName="w-48">
                 <option value="all">{t('admin_languages.all_sections', 'All Sections')}</option>
                 {namespaces.map(ns => <option key={ns} value={ns}>{ns}</option>)}
-            </select>
-            <select value={showOnly} onChange={e => setShowOnly(e.target.value as ShowOnly)} className={`px-2 py-1.5 rounded-lg text-xs border bg-[var(--bg-secondary)] ${FIELD}`}>
+            </Select>
+            <Select value={showOnly} onChange={e => setShowOnly(e.target.value as ShowOnly)} wrapperClassName="w-44">
                 <option value="all">{t('admin_languages.filter_all', 'All ({n})', { n: keyCount })}</option>
                 <option value="missing">{t('admin_languages.filter_missing', 'Missing ({n})', { n: stats.missing || 0 })}</option>
                 <option value="translated">{t('admin_languages.filter_translated', 'Translated ({n})', { n: stats.translated || 0 })}</option>
-            </select>
+            </Select>
         </div>
     );
 }
 
-/** Every GUI string of one locale, filterable, edited inline. */
-export default function GuiStringEditor({ locale }: { locale: string }) {
-    const { t } = useTranslation();
-    const { data, translations, savedKey, reload, saveTranslation } = useGuiStrings(locale);
-    const [search, setSearch] = useState('');
-    const [namespace, setNamespace] = useState('all');
-    const [showOnly, setShowOnly] = useState<ShowOnly>('all');
+/**
+ * The filter, the page of the filtered list on screen, and the rows edited
+ * since the filter last changed. Any filter change starts at the first page
+ * and forgets the edited rows; a save changes neither, so the row just edited
+ * stays where it was (see filterKeys for why it also stays under Missing).
+ */
+function useGuiTable(index: Parameters<typeof filterKeys>[0], translations: Record<string, string>) {
+    const [search, setSearchValue] = useState('');
+    const [namespace, setNamespaceValue] = useState('all');
+    const [showOnly, setShowOnlyValue] = useState<ShowOnly>('all');
+    const [offset, setOffset] = useState(0);
+    const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set());
+    // Typing stays at keyboard speed; the filter over every key follows a moment later.
+    const deferredSearch = useDeferredValue(search);
+    const restart = () => { setOffset(0); setKept(new Set()); };
+    const setSearch = (v: string) => { setSearchValue(v); restart(); };
+    const setNamespace = (v: string) => { setNamespaceValue(v); restart(); };
+    const setShowOnly = (v: ShowOnly) => { setShowOnlyValue(v); restart(); };
+    const keep = useCallback((key: string) => setKept(prev => (prev.has(key) ? prev : new Set(prev).add(key))), []);
 
-    // GUI translate hits two endpoints in parallel (GUI strings + system
-    // prompts) and folds the prompt count into the success message; the other
-    // sub-panels translate a single endpoint (see useAiTranslate).
-    const ai = useAiTranslate({
+    const filteredKeys = useMemo(
+        () => filterKeys(index, translations, { search: deferredSearch, namespace, showOnly }, kept),
+        [index, translations, deferredSearch, namespace, showOnly, kept],
+    );
+    // A list that shrank under the current page shows its last page.
+    const at = Math.min(offset, lastPageOffset(filteredKeys.length));
+    const pageKeys = filteredKeys.slice(at, at + GUI_PAGE_SIZE);
+    return { search, setSearch, namespace, setNamespace, showOnly, setShowOnly, filteredKeys, pageKeys, at, setOffset, keep };
+}
+
+interface GuiTableProps {
+    table: ReturnType<typeof useGuiTable>;
+    defaults: Record<string, string>;
+    translations: Record<string, string>;
+    savedKey: string | null;
+    onSave: (key: string, value: string) => void;
+    isEnglish: boolean;
+}
+
+/** One page of the filtered keys, with the pager under it; a page change scrolls back to the top. */
+function GuiTable({ table, defaults, translations, savedKey, onSave, isEnglish }: GuiTableProps) {
+    const { t } = useTranslation();
+    const scrollRef = useRef<HTMLDivElement>(null);
+    const goTo = (next: number) => {
+        table.setOffset(next);
+        scrollRef.current?.scrollTo?.({ top: 0 });
+    };
+    return (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)]">
+            <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
+                <table className="w-full table-fixed">
+                    <thead className="sticky top-0 z-10 bg-[var(--ui-bg-subtle)]">
+                        <tr>
+                            <th className={cx(TH, 'w-1/4')}>{t('admin_languages.col_key', 'Key')}</th>
+                            <th className={cx(TH, 'w-[37.5%]')}>{t('admin_languages.english_default', 'English Default')}</th>
+                            <th className={cx(TH, 'w-[37.5%]')}>{t('admin_languages.col_translation', 'Translation')}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {table.pageKeys.map(key => (
+                            <GuiStringRow
+                                key={key}
+                                stringKey={key}
+                                defaultValue={defaults[key]}
+                                translation={translations[key] || ''}
+                                onSave={onSave}
+                                isSaved={savedKey === key}
+                                isEnglish={isEnglish}
+                            />
+                        ))}
+                        {table.filteredKeys.length === 0 && (
+                            <tr><td colSpan={3} className={cx('py-8 text-center text-[var(--ui-text-muted)]', TEXT_MD)}>{t('admin_languages.no_keys', 'No matching keys')}</td></tr>
+                        )}
+                    </tbody>
+                </table>
+            </div>
+            <Pager
+                offset={table.at}
+                limit={GUI_PAGE_SIZE}
+                total={table.filteredKeys.length}
+                onOffset={goTo}
+                testId="gui-strings-pager"
+                className="shrink-0 border-t border-[var(--ui-border)]"
+            />
+        </div>
+    );
+}
+
+/**
+ * GUI translate hits two endpoints in parallel (GUI strings + system prompts)
+ * and folds the prompt count into the success message; the other sub-panels
+ * translate a single endpoint (see useAiTranslate).
+ */
+function useGuiAiTranslate(locale: string, reload: () => void) {
+    const { t } = useTranslation();
+    return useAiTranslate({
         request: async (tier) => {
             const [result, promptResult] = await Promise.all([
                 translateRequest(`${LANGUAGES_API}/${locale}/ai-translate`, tier),
@@ -200,19 +148,29 @@ export default function GuiStringEditor({ locale }: { locale: string }) {
         },
         onReload: reload,
     });
+}
 
-    if (!data) return <div className="flex items-center justify-center h-full text-[var(--text-muted)]">{t('common.loading', 'Loading...')}</div>;
+/** Every GUI string of one locale, filterable over the whole set, a page at a time, edited inline. */
+export default function GuiStringEditor({ locale }: { locale: string }) {
+    const { t } = useTranslation();
+    const { data, defaults, index, translations, savedKey, reload, saveTranslation } = useGuiStrings(locale);
+    const table = useGuiTable(index, translations);
+    const { keep } = table;
+    const onSave = useCallback((key: string, value: string) => {
+        keep(key);
+        saveTranslation(key, value);
+    }, [keep, saveTranslation]);
+    const ai = useGuiAiTranslate(locale, reload);
 
-    const defaults = data.defaults || {};
-    const filteredKeys = filterKeys(defaults, translations, { search, namespace, showOnly });
+    if (!data) return <div className={cx('flex h-full items-center justify-center text-[var(--ui-text-muted)]', TEXT_MD)}>{t('common.loading', 'Loading...')}</div>;
+
     const stats = data.stats || {};
 
     return (
-        <div className="h-full flex flex-col p-4 overflow-hidden">
-            {/* Stats bar */}
-            <div className="flex items-center gap-4 mb-3 shrink-0">
+        <div className="flex h-full flex-col gap-3 overflow-hidden pt-4">
+            <div className="flex shrink-0 flex-wrap items-center gap-4">
                 <ProgressFill percent={stats.progress || 0} />
-                <span className="text-xs font-medium shrink-0 text-[var(--text-secondary)]">
+                <span className={cx('shrink-0 tabular-nums text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {stats.translated || 0} / {stats.total || 0} ({stats.progress || 0}%)
                 </span>
                 {locale !== 'en' && (
@@ -222,42 +180,15 @@ export default function GuiStringEditor({ locale }: { locale: string }) {
             <AiTranslateResult result={ai.result} />
 
             <GuiFilters
-                search={search} setSearch={setSearch}
-                namespace={namespace} setNamespace={setNamespace}
-                showOnly={showOnly} setShowOnly={setShowOnly}
+                search={table.search} setSearch={table.setSearch}
+                namespace={table.namespace} setNamespace={table.setNamespace}
+                showOnly={table.showOnly} setShowOnly={table.setShowOnly}
                 namespaces={data.namespaces || []}
-                keyCount={Object.keys(defaults).length}
+                keyCount={index.length}
                 stats={stats}
             />
 
-            {/* Table */}
-            <div className="flex-1 overflow-y-auto rounded-xl border [border-color:var(--border-default)] [scrollbar-width:thin]">
-                <table className="w-full text-xs">
-                    <thead className="sticky top-0 z-10 [background:var(--bg-tertiary)]">
-                        <tr>
-                            <th className={`${TH} w-1/4`}>{t('admin_languages.col_key', 'Key')}</th>
-                            <th className={`${TH} w-[37.5%]`}>{t('admin_languages.english_default', 'English Default')}</th>
-                            <th className={`${TH} w-[37.5%]`}>{t('admin_languages.col_translation', 'Translation')}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {filteredKeys.map(key => (
-                            <GuiStringRow
-                                key={key}
-                                stringKey={key}
-                                defaultValue={defaults[key]}
-                                translation={translations[key] || ''}
-                                onSave={saveTranslation}
-                                isSaved={savedKey === key}
-                                isEnglish={locale === 'en'}
-                            />
-                        ))}
-                        {filteredKeys.length === 0 && (
-                            <tr><td colSpan={3} className="text-center py-8 text-[var(--text-muted)]">{t('admin_languages.no_keys', 'No matching keys')}</td></tr>
-                        )}
-                    </tbody>
-                </table>
-            </div>
+            <GuiTable table={table} defaults={defaults} translations={translations} savedKey={savedKey} onSave={onSave} isEnglish={locale === 'en'} />
         </div>
     );
 }

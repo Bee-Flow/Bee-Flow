@@ -35,8 +35,9 @@ beforeEach(() => {
 describe('OrgEncryptionEditor', () => {
     it('heads its tier block itself and leaves the page title to the dashboard frame', async () => {
         render(withQueryClient(<OrgEncryptionEditor orgId="o1" />));
-        expect(await screen.findByRole('heading', { level: 3, name: 'Encryption level' })).toBeInTheDocument();
-        expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument();
+        // The frame's page title is the only h1; the panel's own headings start at h2.
+        expect(await screen.findByRole('heading', { level: 2, name: 'Encryption level' })).toBeInTheDocument();
+        expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
     });
 
     it('keeps Save off until another tier is chosen, and Cancel puts the stored tier back', async () => {

@@ -3,6 +3,8 @@ import { FONT_OPTIONS } from '@/components/appearance/ThemeContext';
 import type { ThemeOption } from '@/components/appearance/ThemeContext.types';
 
 import { SECTION_IDS } from '../useLookForm';
+import LookSectionHeader from './LookSectionHeader';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_XS } from '@/ui/cx';
 import type { LookForm, LookSectionProps } from '../useLookForm';
 import { useTranslation } from '@/hooks/useTranslation';
 
@@ -23,15 +25,11 @@ export default function TypographySection({ form, setForm, saving }: LookSection
             id={SECTION_IDS.typography}
             aria-labelledby={`${SECTION_IDS.typography}-heading`}
         >
-            <h3
+            <LookSectionHeader
                 id={`${SECTION_IDS.typography}-heading`}
-                className="text-base font-semibold mb-1 text-[var(--text-primary)]"
-            >
-                {t('appearance.typography_typography', 'Typography')}
-            </h3>
-            <p className="text-xs mb-4 text-[var(--text-muted)]">
-                {t('appearance.typography_applied_app_wide_the_first_option_uses', 'Applied app-wide. The first option uses the operating system\'s native UI font.')}
-            </p>
+                title={t('appearance.typography_typography', 'Typography')}
+                description={t('appearance.typography_applied_app_wide_the_first_option_uses', 'Applied app-wide. The first option uses the operating system\'s native UI font.')}
+            />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {FONT_OPTIONS.map((font: ThemeOption) => {
                     const active = form.font === font.id;
@@ -42,27 +40,16 @@ export default function TypographySection({ form, setForm, saving }: LookSection
                             disabled={saving}
                             onClick={() => setForm((f: LookForm | null) => ({ ...(f as LookForm), font: font.id }))}
                             aria-pressed={active}
-                            className="text-left p-3 rounded-xl border transition-all"
-                            style={{
-                                borderColor: active ? 'var(--accent-primary)' : 'var(--border-default)',
-                                background: active ? 'var(--bg-card-hover)' : 'var(--bg-card)',
-                                boxShadow: active
-                                    ? '0 0 0 2px color-mix(in srgb, var(--accent-primary) 18%, transparent)'
-                                    : 'none',
-                                cursor: saving ? 'not-allowed' : 'pointer',
-                            }}
+                            className={cx(
+                                'rounded-[var(--ui-radius-lg)] border p-3 text-left transition-colors disabled:cursor-not-allowed',
+                                active ? 'border-[var(--ui-text)] bg-[var(--ui-bg-subtle)]' : 'border-[var(--ui-border)] bg-[var(--ui-bg-surface)] hover:border-[var(--ui-border-strong)]',
+                                FOCUS_RING,
+                            )}
                         >
-                            <div
-                                className="text-sm font-semibold"
-                                style={{ color: 'var(--text-primary)', fontFamily: FONT_STACKS_PREVIEW[font.id] }}
-                            >
-                                {font.label}
-                            </div>
-                            <div
-                                className="text-[11px] mt-1 truncate"
-                                style={{ color: 'var(--text-muted)', fontFamily: FONT_STACKS_PREVIEW[font.id] }}
-                            >
-                                {FONT_SAMPLE}
+                            {/* The font is the sample's data: each card is set in the font it offers. */}
+                            <div style={{ fontFamily: FONT_STACKS_PREVIEW[font.id] }}>
+                                <div className={cx('font-semibold text-[var(--ui-text)]', TEXT_MD)}>{font.label}</div>
+                                <div className={cx('mt-1 truncate text-[var(--ui-text-muted)]', TEXT_XS)}>{FONT_SAMPLE}</div>
                             </div>
                         </button>
                     );

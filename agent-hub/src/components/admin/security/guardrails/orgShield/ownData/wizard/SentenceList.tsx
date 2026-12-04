@@ -1,6 +1,7 @@
 import React from 'react';
 
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import AddRow from '../../parts/AddRow';
 import { LIMITS } from '../ownDataModel';
 import type { Mark } from '../testBench';
@@ -20,7 +21,7 @@ function Legend({ tested, t }: { tested: boolean; t: TranslateFn }) {
         </span>
     );
     return (
-        <p className="flex gap-3 flex-wrap m-0 text-[11px] text-[var(--text-tertiary)]">
+        <p className={cx('flex gap-x-3 gap-y-1 flex-wrap m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
             {tested ? (
                 <>
                     {item('bg-[color-mix(in_srgb,var(--success)_30%,transparent)]', t('shield_data.legend_found', 'Found'))}
@@ -51,12 +52,12 @@ function SentenceList({
     };
     return (
         <section aria-labelledby="own-data-sentences" className="flex flex-col gap-2">
-            <h4 id="own-data-sentences" className="text-xs font-semibold m-0 text-[var(--text-primary)]">
+            <h4 id="own-data-sentences" className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD)}>
                 {t('shield_data.sentences_title', 'Test sentences ({n} of 40)', { n: sentences.length })}
             </h4>
             <Legend tested={!!state.run} t={t} />
             {sentences.length > 0 && (
-                <ul className="list-none p-0 m-0 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)]">
+                <ul className="list-none p-0 m-0 rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]">
                     {sentences.map(s => (
                         <TestSentence
                             key={s.id}

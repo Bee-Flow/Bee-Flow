@@ -11,6 +11,7 @@
 import React from 'react';
 
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
 import type { Totals } from '../shieldTotals';
 import { OUTCOME_FILL, REGION_FILL, REGION_ORDER } from '../../shieldPalette';
 import { SegmentBar, Sparkline } from './miniCharts';
@@ -50,21 +51,21 @@ function KpiCard({ label, value, tone, active, onClick, chart, below, sub }: Car
             type="button"
             aria-pressed={active}
             onClick={onClick}
-            className={`flex min-w-0 flex-col gap-2 rounded-xl border bg-[var(--bg-card)] px-4 py-3.5 text-left transition-colors hover:bg-[var(--bg-secondary)] ${
-                active
-                    ? 'border-[var(--text-primary)] shadow-[0_0_0_1px_var(--text-primary)]'
-                    : 'border-[var(--border-default)] shadow-[var(--shadow-sm)]'
-            }`}
+            className={cx(
+                'flex min-w-0 flex-col gap-2 rounded-[var(--ui-radius-lg)] border bg-[var(--ui-bg-surface)] p-4 text-left transition-colors hover:bg-[var(--ui-bg-subtle)]',
+                active ? 'border-[var(--ui-text)] bg-[var(--ui-bg-subtle)]' : 'border-[var(--ui-border)]',
+                FOCUS_RING,
+            )}
         >
-            <span className="text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--text-tertiary)]">{label}</span>
+            <span className={cx('font-medium text-[var(--ui-text-muted)]', TEXT_SM)}>{label}</span>
             <span className="flex items-end gap-3">
-                <span className={`text-[30px] font-bold leading-8 tabular-nums ${tone === 'warn' ? 'text-[var(--warning-ink)]' : 'text-[var(--text-primary)]'}`}>
+                <span className={cx('text-[length:var(--ui-text-3xl)] leading-[var(--ui-leading-3xl)] font-semibold tabular-nums', tone === 'warn' ? 'text-[var(--warning-ink)]' : 'text-[var(--ui-text)]')}>
                     {value}
                 </span>
                 {chart && <span className="min-w-0 flex-1 pb-[5px]">{chart}</span>}
             </span>
             {below}
-            <span className="text-xs text-[var(--text-secondary)]">{sub}</span>
+            <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{sub}</span>
         </button>
     );
 }
@@ -84,7 +85,7 @@ function FoundValue({ totals, fmt, t }: Pick<Props, 'totals' | 'fmt' | 't'>) {
         <>
             {fmt(totals.findings)}
             {totals.findingsFloor && (
-                <span className="ml-1 text-[13px] font-semibold text-[var(--text-tertiary)]">{t('shield_activity.kpi_or_more', 'or more')}</span>
+                <span className={cx('ml-1 font-medium text-[var(--ui-text-muted)]', TEXT_SM)}>{t('shield_activity.kpi_or_more', 'or more')}</span>
             )}
         </>
     );

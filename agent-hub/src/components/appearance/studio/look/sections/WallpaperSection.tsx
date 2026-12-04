@@ -7,6 +7,10 @@ import { toast } from '@/components/shared/Toast';
 import useConfirm from '@/components/shared/useConfirm';
 import { useTheme } from '@/components/appearance/ThemeContext';
 import { SECTION_IDS } from '../useLookForm';
+import LookSectionHeader from './LookSectionHeader';
+import { ALERT_WARNING } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import type { LookForm, LookSectionProps } from '../useLookForm';
 import { useTranslation } from '@/hooks/useTranslation';
 import { messageOf } from '@/utils/caughtError';
@@ -78,52 +82,32 @@ export default function WallpaperSection({ form, setForm, saving }: LookSectionP
             aria-labelledby={`${SECTION_IDS.wallpaper}-heading`}
             className="space-y-5"
         >
-            <header>
-                <h3
-                    id={`${SECTION_IDS.wallpaper}-heading`}
-                    className="text-base font-semibold mb-1 text-[var(--text-primary)]"
-                >
-                    {t('appearance.wallpaper_wallpaper', 'Wallpaper')}
-                </h3>
-                <p className="text-xs text-[var(--text-muted)]">
-                    {t('appearance.wallpaper_optional_photo_background_plus_a', 'Optional photo background, plus a curated mood palette. The image renders behind every preset, not just Glass.')}
-                </p>
-            </header>
+            <LookSectionHeader
+                id={`${SECTION_IDS.wallpaper}-heading`}
+                title={t('appearance.wallpaper_wallpaper', 'Wallpaper')}
+                description={t('appearance.wallpaper_optional_photo_background_plus_a', 'Optional photo background, plus a curated mood palette. The image renders behind every preset, not just Glass.')}
+            />
 
             {wallpaperFullUrl ? (
-                <div
-                    className="rounded-xl border overflow-hidden border-[var(--border-default)]"
-                >
-                    <div className="relative aspect-[16/9] bg-[var(--bg-secondary)]">
+                <div className="overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)]">
+                    <div className="relative aspect-[16/9] bg-[var(--ui-bg-subtle)]">
                         <img
                             src={wallpaperFullUrl}
                             alt={t('appearance.wallpaper_current_wallpaper', 'Current wallpaper')}
                             className="absolute inset-0 w-full h-full object-cover"
                         />
                     </div>
-                    <div
-                        className="p-3 flex items-center justify-between gap-3 bg-[var(--bg-card)]"
-                    >
-                        <span className="text-xs text-[var(--text-muted)]">
+                    <div className="flex items-center justify-between gap-3 border-t border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-3">
+                        <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                             {t('appearance.wallpaper_active_across_every_theme', 'Active across every theme.')}
                         </span>
                         <div className="flex items-center gap-2">
-                            <button
-                                type="button"
-                                onClick={() => fileRef.current?.click()}
-                                disabled={uploading || saving}
-                                className="px-3 py-1.5 rounded-lg text-xs font-medium border inline-flex items-center gap-1.5 disabled:opacity-50 hover:bg-[var(--bg-tertiary)] border-[var(--border-default)] text-[var(--text-secondary)]"
-                            >
-                                <Upload className="w-3.5 h-3.5" /> {t('appearance.wallpaper_replace', 'Replace')}
-                            </button>
-                            <button
-                                type="button"
-                                onClick={handleDelete}
-                                disabled={uploading || saving}
-                                className="px-3 py-1.5 rounded-lg text-xs font-medium border inline-flex items-center gap-1.5 disabled:opacity-50 border-[var(--border-default)] text-[var(--text-muted)]"
-                            >
-                                <Trash2 className="w-3.5 h-3.5" /> {t('appearance.wallpaper_remove', 'Remove')}
-                            </button>
+                            <Button size="sm" icon={Upload} busy={uploading} onClick={() => fileRef.current?.click()} disabled={uploading || saving}>
+                                {t('appearance.wallpaper_replace', 'Replace')}
+                            </Button>
+                            <Button size="sm" variant="ghost" icon={Trash2} onClick={handleDelete} disabled={uploading || saving}>
+                                {t('appearance.wallpaper_remove', 'Remove')}
+                            </Button>
                         </div>
                     </div>
                 </div>
@@ -136,18 +120,17 @@ export default function WallpaperSection({ form, setForm, saving }: LookSectionP
                     onDragOver={(e: React.DragEvent<HTMLButtonElement>) => { e.preventDefault(); setDragging(true); }}
                     onDrop={onDrop}
                     disabled={uploading || saving}
-                    className="w-full rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-2 py-10 px-6 transition-colors"
-                    style={{
-                        borderColor: dragging ? 'var(--accent-primary)' : 'var(--border-default)',
-                        background: dragging ? 'var(--bg-card-hover)' : 'var(--bg-card)',
-                        color: 'var(--text-muted)',
-                    }}
+                    className={cx(
+                        'flex w-full flex-col items-center justify-center gap-2 rounded-[var(--ui-radius-lg)] border border-dashed px-6 py-10 text-[var(--ui-text-muted)] transition-colors disabled:cursor-not-allowed',
+                        dragging ? 'border-[var(--ui-text)] bg-[var(--ui-bg-subtle)]' : 'border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] hover:bg-[var(--ui-bg-hover)]',
+                        FOCUS_RING,
+                    )}
                 >
-                    {uploading ? <Loader2 className="w-6 h-6 animate-spin" /> : <ImageIcon className="w-7 h-7" />}
-                    <div className="text-sm font-medium text-[var(--text-secondary)]">
+                    {uploading ? <Loader2 className="size-6 animate-spin" aria-hidden="true" /> : <ImageIcon className="size-6" aria-hidden="true" />}
+                    <div className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>
                         {t('appearance.wallpaper_drop_an_image_or_click_to_choose', 'Drop an image, or click to choose')}
                     </div>
-                    <div className="text-[11px]">{t('appearance.wallpaper_jpg_png_or_webp_up_to_5_mb', 'JPG, PNG, or WebP — up to 5 MB')}</div>
+                    <div className={TEXT_SM}>{t('appearance.wallpaper_jpg_png_or_webp_up_to_5_mb', 'JPG, PNG, or WebP — up to 5 MB')}</div>
                 </button>
             )}
             <input
@@ -171,11 +154,11 @@ export default function WallpaperSection({ form, setForm, saving }: LookSectionP
             />
 
             <div>
-                <div className="flex items-center gap-2 mb-3">
-                    <h4 className="text-sm font-medium text-[var(--text-primary)]">
+                <div className="mb-3 flex items-baseline gap-2">
+                    <h3 className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD)}>
                         {t('appearance.wallpaper_mood', 'Mood')}
-                    </h4>
-                    <span className="text-[11px] text-[var(--text-muted)]">
+                    </h3>
+                    <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {t('appearance.wallpaper_curated_colour_backdrop_for_glass', '— curated colour backdrop for Glass surfaces')}
                     </span>
                 </div>
@@ -186,10 +169,8 @@ export default function WallpaperSection({ form, setForm, saving }: LookSectionP
                     disabled={saving}
                 />
                 {!wallpaperFullUrl && !form.preset.startsWith('glass') && (
-                    <p
-                        className="text-[11px] mt-3 px-3 py-2 rounded-lg inline-flex items-center gap-2 [background:rgba(245,158,11,0.08)] [color:var(--warning,#f59e0b)]!"
-                    >
-                        <AlertCircle className="w-3.5 h-3.5" />
+                    <p className={cx(ALERT_WARNING, 'mt-3 items-center')}>
+                        <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
                         {t('appearance.wallpaper_moods_only_show_under_glass_themes', 'Moods only show under Glass themes. Pick one anyway — it activates when you switch.')}
                     </p>
                 )}

@@ -1,5 +1,11 @@
-import { useMemo, useState } from 'react';
-import { Sparkles, Plus, Search, Users, Lock, Edit2, Check, Zap } from 'lucide-react';
+import { useId, useMemo, useState } from 'react';
+import { Sparkles, Plus, Users, Lock, Edit2, Check, Zap } from 'lucide-react';
+import Spinner from '@/components/shared/Spinner';
+import { Button } from '@/ui/Button';
+import { EmptyState } from '@/ui/EmptyState';
+import { IconButton } from '@/ui/IconButton';
+import { SearchField, Switch } from '@/ui/fields';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import { useSkills, type Skill, type SkillForm } from '../../hooks/useSkills';
 import useTranslation from '../../hooks/useTranslation';
 import { kindColorVar } from '../shared/kindColors';
@@ -80,68 +86,49 @@ export default function AgentSkillsTab({ user, attachedSkillIds = [], onChangeAt
                 <div>
                     <div className="flex items-center gap-2">
                         <Sparkles size={16} style={{ color: kindColorVar('skill') }} aria-hidden="true" />
-                        <h3 className="text-sm font-semibold m-0 text-[var(--text-primary)]">
+                        <h3 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">
                             {t('agent_skills.title', 'Attached skills')}
                         </h3>
                     </div>
-                    <p className="text-xs m-0 mt-1 text-[var(--text-secondary)]">
+                    <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {t('agent_skills.help', 'A skill attached here applies to every conversation with this agent.')}
                     </p>
                 </div>
-                <button
-                    onClick={() => { setEditingSkill(null); setShowForm(true); }}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-semibold shadow-sm transition-opacity hover:opacity-90 bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]"
-                >
-                    <Plus size={13} aria-hidden="true" /> {t('agent_skills.new', 'New skill')}
-                </button>
+                <Button variant="secondary" size="sm" icon={Plus} onClick={() => { setEditingSkill(null); setShowForm(true); }}>
+                    {t('agent_skills.new', 'New skill')}
+                </Button>
             </div>
 
-            <div className="relative">
-                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-[var(--text-tertiary)]" aria-hidden="true" />
-                <input
-                    value={search}
-                    onChange={e => setSearch(e.target.value)}
-                    placeholder={t('agent_skills.search', 'Search skills…')}
-                    aria-label={t('agent_skills.search', 'Search skills…')}
-                    className="w-full pl-9 pr-3 py-2 text-[13px] rounded-lg border outline-none transition-colors focus:border-[var(--accent-primary)] [background:var(--bg-secondary)] [border-color:var(--border-subtle)]! [color:var(--text-primary)]!"
-                />
-            </div>
+            <SearchField value={search} onChange={setSearch} label={t('agent_skills.search', 'Search skills…')} />
 
             {loading && (
                 <div className="flex items-center justify-center py-10">
-                    <div className="w-5 h-5 rounded-full border-[2.5px] border-[var(--border-subtle)] border-t-[var(--accent-primary)] animate-spin" />
-                    <span className="sr-only">{t('agent_skills.loading', 'Loading skills…')}</span>
+                    <Spinner size="sm" label={t('agent_skills.loading', 'Loading skills…')} />
                 </div>
             )}
 
             {error && (
-                <div className="py-3 text-center text-sm text-[var(--error)]" role="status">
-                    {error} —{' '}
-                    <button onClick={refresh} className="underline text-[var(--accent-primary)]">
+                <div className={cx('flex items-center justify-center gap-2 py-3 text-[var(--ui-danger)]', TEXT_MD)} role="status">
+                    <span>{error} —</span>
+                    <Button variant="ghost" size="sm" onClick={refresh}>
                         {t('agent_skills.retry', 'retry')}
-                    </button>
+                    </Button>
                 </div>
             )}
 
             {!loading && !error && filtered.length === 0 && (
-                <div className="py-8 text-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)]">
-                    <Zap size={26} className="mx-auto mb-2" style={{ color: kindColorVar('skill') }} aria-hidden="true" />
-                    <div className="text-sm font-medium text-[var(--text-primary)]">
-                        {search
-                            ? t('agent_skills.no_match', 'No skills match your search')
-                            : t('agent_skills.none', 'No skills yet')}
-                    </div>
-                    <p className="text-xs mt-1 text-[var(--text-secondary)]">
-                        {search
-                            ? t('agent_skills.no_match_help', 'Try a different search term.')
-                            : t('agent_skills.none_help', 'Create one to get started.')}
-                    </p>
+                <div className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)]">
+                    <EmptyState
+                        icon={Zap}
+                        title={search ? t('agent_skills.no_match', 'No skills match your search') : t('agent_skills.none', 'No skills yet')}
+                        message={search ? t('agent_skills.no_match_help', 'Try a different search term.') : t('agent_skills.none_help', 'Create one to get started.')}
+                    />
                 </div>
             )}
 
             {!loading && !error && filtered.length > 0 && (
                 <div
-                    className="rounded-xl border divide-y overflow-hidden border-[var(--border-subtle)] bg-[var(--bg-secondary)]"
+                    className="divide-y divide-[var(--ui-border)] overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)]"
                 >
                     {filtered.map(skill => (
                         <SkillRow
@@ -158,8 +145,8 @@ export default function AgentSkillsTab({ user, attachedSkillIds = [], onChangeAt
             )}
 
             {attachedSkillIds.length > 0 && (
-                <div className="flex items-center gap-2 text-[12px] pt-1 text-[var(--text-secondary)]">
-                    <Check size={13} className="[color:var(--success)]" aria-hidden="true" />
+                <div className={cx('flex items-center gap-2 pt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                    <Check aria-hidden="true" className="size-4 text-[var(--ui-success)]" />
                     {t('agent_skills.attached_count', '{count} skills attached', { count: attachedSkillIds.length })}
                 </div>
             )}
@@ -186,59 +173,45 @@ interface SkillRowProps {
     t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams) => string;
 }
 
+/**
+ * One skill: the whole row is the switch's <label>, so a click anywhere on it
+ * attaches or detaches the skill once; the edit button beside it stays its own control.
+ */
 function SkillRow({ skill, attached, canEdit, onToggle, onEdit, t }: SkillRowProps) {
+    const switchId = `agent-skill-${useId()}`;
+    // The kit's Switch passes extra attributes through to its button; the id ties the row's <label> to it.
+    const switchAttrs = { id: switchId };
     return (
-        <div
-            className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-[var(--bg-tertiary)] cursor-pointer"
-            onClick={onToggle}
+        <label
+            htmlFor={switchId}
+            className="flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors hover:bg-[var(--ui-bg-subtle)]"
             data-testid="agent-skill-row"
             data-skill-id={skill.id}
         >
-            <div
-                className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 text-[16px] bg-[var(--bg-tertiary)]"
-            >
+            <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] text-base">
                 {(skill.icon as string | undefined) || '⚡'}
-            </div>
-            <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-1.5">
-                    <span className="text-sm font-medium truncate text-[var(--text-primary)]">
+            </span>
+            <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5">
+                    <span className={cx('truncate font-medium text-[var(--ui-text)]', TEXT_MD)}>
                         {skill.name}
                     </span>
                     {skill.isShared
-                        ? <Users size={10} className="text-[var(--text-tertiary)]" aria-label={t('skill_form.shared_org', 'Shared with org')} />
-                        : <Lock size={10} className="text-[var(--text-tertiary)]" aria-label={t('skill_form.private', 'Private')} />}
-                </div>
-                <div className="text-[11px] truncate text-[var(--text-tertiary)]">
+                        ? <Users className="size-3.5 shrink-0 text-[var(--ui-text-subtle)]" aria-label={t('skill_form.shared_org', 'Shared with org')} />
+                        : <Lock className="size-3.5 shrink-0 text-[var(--ui-text-subtle)]" aria-label={t('skill_form.private', 'Private')} />}
+                </span>
+                <span className={cx('block truncate text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {/* What attaching this actually costs: a static skill is in
                         every prompt; a dynamic one only when the agent asks. */}
                     {skill.dynamicActivation
                         ? t('agent_skills.dynamic', 'only when the agent needs it')
                         : (skill.description || t('agent_skills.always', 'applied to every message'))}
-                </div>
-            </div>
+                </span>
+            </span>
             {canEdit && (
-                <button
-                    onClick={(e) => { e.stopPropagation(); onEdit(); }}
-                    className="w-7 h-7 rounded-md flex items-center justify-center transition-colors hover:bg-[var(--bg-primary)] text-[var(--text-tertiary)]"
-                    title={t('agent_skills.edit', 'Edit skill')}
-                    aria-label={t('agent_skills.edit', 'Edit skill')}
-                >
-                    <Edit2 size={13} aria-hidden="true" />
-                </button>
+                <IconButton icon={Edit2} size="sm" onClick={(e) => { e.preventDefault(); e.stopPropagation(); onEdit(); }} label={t('agent_skills.edit', 'Edit skill')} />
             )}
-            <label
-                className="relative inline-flex items-center cursor-pointer flex-shrink-0"
-                onClick={e => e.stopPropagation()}
-            >
-                <input
-                    type="checkbox"
-                    checked={attached}
-                    onChange={onToggle}
-                    aria-label={t('agent_skills.attach', 'Attach {name}', { name: skill.name })}
-                    className="sr-only peer"
-                />
-                <div className="w-9 h-5 rounded-full bg-[var(--bg-tertiary)] border border-[var(--border-default)] peer after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-[var(--text-tertiary)] after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:after:translate-x-4 peer-checked:after:bg-[var(--accent-primary-fg)] peer-checked:bg-[var(--accent-primary)] peer-checked:border-[var(--accent-primary)]" />
-            </label>
-        </div>
+            <Switch {...switchAttrs} checked={attached} onChange={onToggle} label={t('agent_skills.attach', 'Attach {name}', { name: skill.name })} />
+        </label>
     );
 }

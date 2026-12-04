@@ -60,10 +60,11 @@ describe('AgentDesigner', () => {
     it('locks duplicate and delete on someone else\'s unpublished agent for an agent editor', async () => {
         seed = { agents: AGENTS };
         renderWithClient(<AgentDesigner user={{ id: 'u1', orgRole: 'agent_editor' }} />);
-        const beta = (await screen.findByText('Beta')).closest('[role="button"]') as HTMLElement;
-        expect(within(beta).getByTitle('Delete agent')).toBeDisabled();
-        const alpha = screen.getByText('Alpha').closest('[role="button"]') as HTMLElement;
-        await userEvent.click(within(alpha).getByTitle('Duplicate agent'));
+        // A row is the ui/ListRow shape: the name is the row's button, the actions sit beside it.
+        const beta = (await screen.findByText('Beta')).closest('[data-agent-row]') as HTMLElement;
+        expect(within(beta).getByRole('button', { name: 'Delete agent' })).toBeDisabled();
+        const alpha = screen.getByText('Alpha').closest('[data-agent-row]') as HTMLElement;
+        await userEvent.click(within(alpha).getByRole('button', { name: 'Duplicate agent' }));
         expect(api.duplicateAgent).toHaveBeenCalledWith(AGENTS[0]);
         expect(api.selectAgent).not.toHaveBeenCalled();
     });
@@ -119,7 +120,7 @@ describe('AgentDesigner', () => {
         expect(screen.queryByRole('heading', { name: 'Edit agent' })).toBeNull();
         expect(screen.queryByText('Configure identity, logic, and safeguards.')).toBeNull();
         expect(screen.queryByText('Agents')).toBeNull();
-        expect(screen.getByTitle('Create new agent (empty)')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Create new agent (empty)' })).toBeInTheDocument();
         await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
         expect(api.saveAgent).toHaveBeenCalled();
     });

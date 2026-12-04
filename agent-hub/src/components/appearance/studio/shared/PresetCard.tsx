@@ -1,11 +1,13 @@
 import { Check } from 'lucide-react';
 import PresetSwatch from '../../PresetSwatch';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import type { LucideIcon } from 'lucide-react';
 
 /**
  * PresetCard — preset tile used by the Look editor's preset grid. Wraps the
- * shared PresetSwatch with a header row (icon + label + selected check) and
- * a one-line hint. Pure presentational; the parent owns selection state.
+ * shared PresetSwatch (which draws the preset itself, whatever the current
+ * theme) with a header row (icon + label + selected check) and a one-line
+ * hint. Pure presentational; the parent owns selection state.
  */
 interface Props {
     id: string;
@@ -32,36 +34,26 @@ export default function PresetCard({
             disabled={disabled}
             onClick={() => onSelect(id)}
             aria-pressed={selected}
-            className="flex flex-col justify-start text-left p-3 rounded-xl border transition-all"
-            style={{
-                borderColor: selected ? 'var(--accent-primary)' : 'var(--border-default)',
-                background: selected ? 'var(--bg-card-hover)' : 'var(--bg-card)',
-                boxShadow: selected
-                    ? '0 0 0 2px color-mix(in srgb, var(--accent-primary) 18%, transparent), 0 1px 2px rgba(0,0,0,0.04)'
-                    : 'none',
-                opacity: disabled ? 0.5 : 1,
-                cursor: disabled ? 'not-allowed' : 'pointer',
-            }}
+            className={cx(
+                'flex flex-col justify-start rounded-[var(--ui-radius-lg)] border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                selected ? 'border-[var(--ui-text)] bg-[var(--ui-bg-subtle)]' : 'border-[var(--ui-border)] bg-[var(--ui-bg-surface)] hover:border-[var(--ui-border-strong)]',
+                FOCUS_RING,
+            )}
         >
             <PresetSwatch preset={id} />
-            <div className="flex items-center gap-2 mt-2">
+            <div className="mt-2 flex items-center gap-2">
                 {Icon && (
-                    <Icon
-                        className="w-4 h-4"
-                        style={{ color: selected ? 'var(--accent-primary)' : 'var(--text-muted)' }}
-                    />
+                    <Icon className={cx('size-4', selected ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]')} aria-hidden="true" />
                 )}
-                <span className="text-sm font-medium text-[var(--text-primary)]">
+                <span className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>
                     {label}
                 </span>
                 {selected && (
-                    <Check
-                        className="w-3.5 h-3.5 ml-auto text-[var(--accent-primary)]"
-                    />
+                    <Check className="ml-auto size-4 text-[var(--ui-text)]" aria-hidden="true" />
                 )}
             </div>
             {hint && (
-                <p className="text-[11px] mt-1 leading-snug text-[var(--text-muted)]">
+                <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {hint}
                 </p>
             )}

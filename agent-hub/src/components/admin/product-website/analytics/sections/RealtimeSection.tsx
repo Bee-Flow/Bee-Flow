@@ -25,6 +25,8 @@ import MinuteBars from '../charts/MinuteBars';
 import type { MinuteBucket } from '../charts/MinuteBars';
 import { CHIP_WARNING, DOT_LIVE } from '@/components/mcpLibrary/ui';
 import { SERIES, Empty, SkeletonGrid, StatGrid, StatTile, mapToRows, fmtAgo, fmt } from '../ui';
+import { HINT, META } from '../text';
+import { cx, FOCUS_RING, TEXT_MD } from '@/ui/cx';
 import { Card, ErrorNote, Skeleton } from '../AsyncCard';
 import { ACCENT, BarList } from '../BarList';
 import type { DrillHandler, SectionProps } from '../ui.types';
@@ -94,7 +96,7 @@ export default function RealtimeSection({ scope, onDrill }: SectionProps) {
 
     if (loading && !payload) {
         return (
-            <div className="flex flex-col gap-3.5">
+            <div className="flex flex-col gap-4">
                 <SkeletonGrid count={4} height={78} />
                 <Skeleton height={140} />
                 <Skeleton height={240} />
@@ -115,7 +117,7 @@ export default function RealtimeSection({ scope, onDrill }: SectionProps) {
     const onlineNow = active.payload?.visitors ?? active.payload?.x ?? null;
 
     return (
-        <div className="flex flex-col gap-3.5">
+        <div className="flex flex-col gap-4">
             <StatGrid>
                 <StatTile icon={Activity} label={t('cms_site.analytics.realtime.online', 'Online now')} color={ACCENT}
                     value={onlineNow != null ? fmt(onlineNow) : '—'}
@@ -138,7 +140,7 @@ export default function RealtimeSection({ scope, onDrill }: SectionProps) {
                 />
             </Card>
 
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-3">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-4">
                 <Card title={t('cms_site.analytics.realtime.pages', 'Pages being read')} icon={FileText}>
                     <BarList rows={urls} onDrill={(v) => onDrill('path', v)}
                         emptyText={t('cms_site.analytics.realtime.no_pages', 'Nobody on the site right now.')} />
@@ -157,14 +159,14 @@ export default function RealtimeSection({ scope, onDrill }: SectionProps) {
                 {events.length === 0 ? (
                     <Empty text={t('cms_site.analytics.realtime.no_activity', 'No activity yet. Open your published site in another tab to see it appear here.')} />
                 ) : (
-                    <div className="flex flex-col gap-[5px] max-h-[380px] overflow-y-auto">
+                    <div className="flex max-h-[380px] flex-col gap-1.5 overflow-y-auto">
                         {events.slice(0, 60).map((e, i) => (
                             <ActivityRow key={`${e.sessionId}-${e.createdAt}-${i}`} event={e} onDrill={onDrill} />
                         ))}
                     </div>
                 )}
                 {custom.length > 0 && (
-                    <p className="text-[11px] text-[var(--text-tertiary)] mt-2.5 mx-0 mb-0">
+                    <p className={HINT}>
                         {t('cms_site.analytics.realtime.interactions', '{n} of these are interactions, not just page loads.', { n: fmt(custom.length) })}
                     </p>
                 )}
@@ -177,17 +179,18 @@ function ActivityRow({ event: e, onDrill }: { event: RealtimeEvent; onDrill?: Dr
     const { t } = useTranslation();
     const isEvent = !!e.eventName;
     return (
-        <div className={`flex items-center gap-2.5 rounded-r-lg rounded-l-[2px] border-l-2 bg-[var(--bg-secondary)] px-2.5 py-1.5 ${isEvent ? 'border-[var(--warning)]' : 'border-transparent'}`}>
+        <div className={`flex items-center gap-3 rounded-r-[var(--ui-radius-md)] rounded-l-[2px] border-l-2 bg-[var(--ui-bg-subtle)] px-3 py-1.5 ${isEvent ? 'border-[var(--ui-warning)]' : 'border-transparent'}`}>
             {isEvent && <span className={`${CHIP_WARNING} shrink-0`}>{e.eventName}</span>}
             <button
+                type="button"
                 onClick={() => e.urlPath && onDrill?.('path', e.urlPath)}
                 title={e.urlPath ? t('cms_site.analytics.common.filter_by', 'Filter by {value}', { value: e.urlPath }) : undefined}
-                className={`flex-1 min-w-0 text-left bg-transparent border-0 p-0 text-xs text-[var(--text-primary)] overflow-hidden text-ellipsis whitespace-nowrap ${e.urlPath ? 'cursor-pointer' : 'cursor-default'}`}
+                className={cx('min-w-0 flex-1 truncate rounded-[var(--ui-radius-sm)] bg-transparent p-0 text-left text-[var(--ui-text)]', TEXT_MD, FOCUS_RING, e.urlPath ? 'cursor-pointer hover:underline' : 'cursor-default')}
             >{e.urlPath || '/'}</button>
-            <span className="text-[11px] text-[var(--text-tertiary)] shrink-0">
+            <span className={cx(META, 'shrink-0')}>
                 {[e.browser, e.os, e.country].filter(Boolean).join(' · ')}
             </span>
-            <span className="text-[11px] text-[var(--text-tertiary)] shrink-0 min-w-[62px] text-right">
+            <span className={cx(META, 'min-w-[64px] shrink-0 text-right')}>
                 {fmtAgo(e.createdAt, undefined, t)}
             </span>
         </div>
@@ -197,7 +200,7 @@ function ActivityRow({ event: e, onDrill }: { event: RealtimeEvent; onDrill?: Dr
 function LiveDot() {
     const { t } = useTranslation();
     return (
-        <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-tertiary)]">
+        <span className={cx(META, 'inline-flex items-center gap-1.5')}>
             <span aria-hidden="true" className={`${DOT_LIVE} animate-pulse`} />
             {t('cms_site.analytics.realtime.live_every', 'live · every {n}s', { n: POLL_MS / 1000 })}
         </span>

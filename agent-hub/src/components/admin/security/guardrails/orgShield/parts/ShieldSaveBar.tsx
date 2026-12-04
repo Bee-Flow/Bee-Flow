@@ -1,6 +1,8 @@
 import { CircleCheck } from 'lucide-react';
 
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import type { DirtyChip } from '../orgShieldStrip';
 import { SHIELD_ROW } from '../shieldLayout';
 
@@ -44,14 +46,14 @@ export function ShieldSaveBar({
     t: TranslateFn;
 }) {
     return (
-        <div className="shrink-0 border-t border-[var(--border-default)] bg-[var(--bg-card)]">
-        <div className={`flex items-center flex-wrap gap-2 px-6 py-3 [@media(max-height:780px)]:py-2 text-xs ${SHIELD_ROW}`}>
+        <div className="shrink-0 border-t border-[var(--ui-border)] bg-[var(--ui-bg-surface)]">
+        <div className={cx('flex items-center flex-wrap gap-2 px-6 py-3 [@media(max-height:780px)]:py-2', TEXT_SM, SHIELD_ROW)}>
             {isDirty ? (
                 <DirtySummary stages={dirtyStages} onGoTo={onGoTo} t={t} />
             ) : (
                 <>
-                    <CircleCheck className="w-3.5 h-3.5 shrink-0 text-[var(--text-tertiary)]" aria-hidden="true" />
-                    <span className="text-[var(--text-tertiary)]">{t('admin.shield_no_unsaved', 'No unsaved changes')}</span>
+                    <CircleCheck className="size-3.5 shrink-0 text-[var(--ui-text-subtle)]" aria-hidden="true" />
+                    <span className="text-[var(--ui-text-subtle)]">{t('admin.shield_no_unsaved', 'No unsaved changes')}</span>
                 </>
             )}
 
@@ -66,21 +68,18 @@ export function ShieldSaveBar({
             <div className="flex-1" />
 
             {isDirty && onDiscard && (
-                <button type="button" onClick={onDiscard} className="hover:underline text-[var(--text-secondary)]">
+                <Button variant="ghost" size="sm" onClick={onDiscard}>
                     {t('admin.shield_discard', 'Discard')}
-                </button>
+                </Button>
             )}
-            <button
-                type="button"
+            <Button
+                variant={isDirty ? 'primary' : 'secondary'}
+                size="sm"
                 onClick={onSave}
                 disabled={saving || !canSave}
-                className={'rounded-[9px] px-3.5 py-[7px] text-xs font-semibold leading-4 whitespace-nowrap transition-opacity disabled:opacity-50 '
-                    + (isDirty
-                        ? 'bg-[var(--text-primary)] text-[rgb(from_var(--bg-card)_r_g_b_/_1)] enabled:hover:opacity-90'
-                        : 'bg-[var(--bg-tertiary)] text-[var(--text-tertiary)] enabled:hover:text-[var(--text-secondary)]')}
             >
                 {saving ? t('admin.guard_saving', 'Saving...') : t('shield_shell.save_changes', 'Save changes')}
-            </button>
+            </Button>
         </div>
         </div>
     );
@@ -89,11 +88,11 @@ export function ShieldSaveBar({
 function DirtySummary({ stages, onGoTo, t }: { stages: DirtyChip[]; onGoTo?: (id: string) => void; t: TranslateFn }) {
     return (
         <>
-            <span aria-hidden="true" className="w-2 h-2 rounded-full shrink-0 bg-[var(--warning)]" />
-            <span className="font-medium text-[var(--text-primary)]">{t('admin.shield_unsaved', 'Unsaved changes')}</span>
+            <span aria-hidden="true" className="size-2 rounded-full shrink-0 bg-[var(--ui-warning)]" />
+            <span className="font-medium text-[var(--ui-text)]">{t('admin.shield_unsaved', 'Unsaved changes')}</span>
             {stages.length > 0 && (
                 <>
-                    <span className="text-[var(--text-secondary)]">
+                    <span className="text-[var(--ui-text-muted)]">
                         {stages.length === 1
                             ? t('shield_shell.unsaved_on_one', 'on 1 step:')
                             : t('admin.shield_unsaved_on', 'on {n} steps:', { n: stages.length })}
@@ -103,11 +102,14 @@ function DirtySummary({ stages, onGoTo, t }: { stages: DirtyChip[]; onGoTo?: (id
                             key={stage.id}
                             type="button"
                             onClick={() => onGoTo?.(stage.id)}
-                            className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full whitespace-nowrap hover:opacity-80 border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)]"
+                            className={cx(
+                                'inline-flex items-center gap-1.5 font-medium px-2 py-0.5 rounded-[var(--ui-radius-sm)] whitespace-nowrap border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)]',
+                                TEXT_XS, FOCUS_RING,
+                            )}
                         >
-                            <stage.Icon className="w-[11px] h-[11px]" aria-hidden="true" />
+                            <stage.Icon className="size-3" aria-hidden="true" />
                             {stage.label}
-                            {stage.count > 0 && <span className="text-[var(--text-tertiary)]">· {stage.count}</span>}
+                            {stage.count > 0 && <span className="text-[var(--ui-text-subtle)]">· {stage.count}</span>}
                         </button>
                     ))}
                 </>

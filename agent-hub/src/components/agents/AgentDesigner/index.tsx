@@ -18,9 +18,12 @@ import { useDesignerIntegrationAccess, type DesignerIntegrationAccess } from "./
 import type { DesignerSectionProps } from "./sections/sectionProps";
 import { useTranslation } from '@/hooks/useTranslation';
 import { API_BASE, authFetch } from "@/utils/helpers";
-import { CHIP_ERROR, PRIMARY_BTN } from '@/components/shared/adminUi';
+import { CHIP_ERROR } from '@/components/shared/adminUi';
 import SectionHeader from '@/components/shared/SectionHeader';
 import { buildsAgents } from '@/utils/agentRights';
+import { isImageAvatar, resolveAvatarSrc } from '@/utils/agentAvatar';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD } from '@/ui/cx';
 
 /** The designer's state (hooks/useAgentState.ts). */
 type DesignerState = ReturnType<typeof useAgentState>;
@@ -105,15 +108,15 @@ const AgentDesigner = ({
     adminOrgId: systemMode ? null : orgId,
   };
   return (
-    <div className="h-full flex flex-col bg-[var(--bg-primary)]">
+    <div className="h-full flex flex-col bg-[var(--ui-bg-surface)]">
       {/* Title bar — only rendered when inline (onClose provided) */}
       {onClose && (
-        <div className="flex flex-shrink-0 items-center border-b border-[var(--border-default)] px-5 py-3">
-          <span className="text-sm font-semibold text-[var(--text-primary)]">{t('agent_studio.agent_designer_agent_designer', 'Agent Designer')}</span>
+        <div className="flex flex-shrink-0 items-center border-b border-[var(--ui-border)] px-5 py-3">
+          <span className={cx('font-semibold text-[var(--ui-text)]', TEXT_MD)}>{t('agent_studio.agent_designer_agent_designer', 'Agent Designer')}</span>
         </div>
       )}
       {/* Main Content */}
-      <div className="flex-1 flex flex-col md:flex-row overflow-hidden bg-[var(--bg-primary)]">
+      <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
         {/* 1. Agent List Sidebar */}
         <AgentListSidebar
           agents={state.agents}
@@ -152,9 +155,9 @@ function SaveControls({ isReadonly, saving, canSave, onSave }: { isReadonly: boo
       {isReadonly && (
         <span className={CHIP_ERROR}>{t('agent_studio.agent_designer_read_only_unpublished', 'Read-only (Unpublished)')}</span>
       )}
-      <button type="button" onClick={onSave} disabled={saving || !canSave || isReadonly} className={PRIMARY_BTN}>
+      <Button variant="primary" size="sm" onClick={onSave} busy={saving} disabled={!canSave || isReadonly}>
         {saving ? t('agent_designer.saving', 'Saving…') : t('agent_designer.save_changes', 'Save changes')}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -183,6 +186,23 @@ function WorkspaceActions({ state, api, systemMode, isReadonly }: { state: Desig
   );
 }
 
+/**
+ * Which agent the actions are about, on the left of the action row: its avatar
+ * and name as they stand in the form (no heading: the page frame names the page).
+ */
+function OpenAgentLabel({ avatar, name, isCreating }: { avatar: string; name: string; isCreating: boolean }) {
+  const { t } = useTranslation();
+  const label = name.trim() || (isCreating ? t('agent_studio.agent_designer_create_new_agent', 'Create new agent') : '');
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-2">
+      <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)] text-base">
+        {isImageAvatar(avatar) ? <img src={resolveAvatarSrc(avatar)} alt="" className="size-full object-cover" /> : avatar}
+      </span>
+      <span className={cx('min-w-0 truncate font-medium text-[var(--ui-text)]', TEXT_MD)} title={label || undefined}>{label}</span>
+    </div>
+  );
+}
+
 /** The open agent: its header (publish, save) and the section it is on. */
 function AgentWorkspace({ state, api, systemMode, isReadonly, sharedProps, integrationAccess, actionsOnly = false }: {
   state: DesignerState;
@@ -201,14 +221,15 @@ function AgentWorkspace({ state, api, systemMode, isReadonly, sharedProps, integ
   return (
     <div className="flex-1 flex w-full min-w-0">
       {/* Configuration Area */}
-      <div className="flex-1 flex flex-col min-w-0 xl:min-w-[600px] border-r border-[var(--border-default)]">
+      <div className="flex-1 flex flex-col min-w-0 xl:min-w-[600px]">
         {/* Header */}
         {actionsOnly ? (
-          <div className="flex flex-wrap items-center justify-end gap-2 border-b border-[var(--border-default)] px-6 py-2" data-testid="agent-workspace-actions">
+          <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--ui-border)] px-6 py-2" data-testid="agent-workspace-actions">
+            <OpenAgentLabel avatar={state.avatar} name={state.name} isCreating={isCreating} />
             {actions}
           </div>
         ) : (
-          <div className="border-b border-[var(--border-default)] px-6 py-4">
+          <div className="border-b border-[var(--ui-border)] px-6 py-4">
             <SectionHeader
               title={isCreating ? t('agent_studio.agent_designer_create_new_agent', 'Create new agent') : t('agent_designer.edit_agent', 'Edit agent')}
               description={t('agent_studio.agent_designer_configure_identity_logic_and', 'Configure identity, logic, and safeguards.')}

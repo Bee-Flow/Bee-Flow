@@ -243,11 +243,13 @@ describe('a tab that exists but is not the viewer\'s', () => {
         expect(screen.getByTestId('admin-access-denied-section')).toBeInTheDocument();
     });
 
-    // Changed on purpose (wave 2): People (admin_security) is the first tab of this viewer in registry order now.
-    it('a name no tab has opens the first tab this viewer may open', () => {
+    // Changed on purpose (admin in the one shell): a name no tab has is read as the bare address, so a
+    // mistyped or retired address lands on the overview and not on whichever tab is first in the registry.
+    it('a name no tab has opens the overview', () => {
         renderAt({ seg1: 'no-such-tab' });
         expect(screen.queryByTestId('admin-access-denied-section')).not.toBeInTheDocument();
-        expect(screen.getByTestId('admin-tab-people')).toBeInTheDocument();
+        expect(screen.queryByTestId('admin-tab-people')).not.toBeInTheDocument();
+        expect(screen.getByTestId('admin-overview')).toBeInTheDocument();
     });
 
     it('the old bare Security address (the people list) opens People, not an empty Security pane', () => {

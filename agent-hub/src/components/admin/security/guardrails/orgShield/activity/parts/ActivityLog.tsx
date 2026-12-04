@@ -7,6 +7,9 @@
 import { ScrollText, SearchX } from 'lucide-react';
 
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { EmptyState } from '@/ui/EmptyState';
 import { formatDay } from '../shieldDates';
 import { groupByDay, type StreamRow } from '../shieldStream';
 import { LOG_GRID, LogRow, WIDE_ONLY } from './LogRow';
@@ -40,7 +43,7 @@ function Head({ t }: { t: TranslateFn }) {
         t('shield_activity.col_went', 'Went to'),
     ];
     return (
-        <div className={`${LOG_GRID} border-y border-[var(--border-default)] bg-[var(--bg-secondary)] px-[18px] py-1.5 text-[10px] font-bold uppercase tracking-[0.05em] text-[var(--text-tertiary)]`}>
+        <div className={cx(LOG_GRID, 'border-y border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] px-4 py-2 font-medium text-[var(--ui-text-subtle)]', TEXT_XS)}>
             {heads.map((h, i) => <span key={h} className={i === 2 ? WIDE_ONLY : undefined}>{h}</span>)}
             <span />
         </div>
@@ -49,28 +52,30 @@ function Head({ t }: { t: TranslateFn }) {
 
 function Empty({ onClear, t }: { onClear: () => void; t: TranslateFn }) {
     return (
-        <div className="flex flex-col items-center gap-1.5 p-7 text-xs text-[var(--text-tertiary)]">
-            <SearchX className="h-[18px] w-[18px]" aria-hidden="true" />
-            <p className="m-0">{t('shield_activity.no_rows', 'Nothing matches this combination.')}</p>
-            <button type="button" onClick={onClear} className="font-semibold text-[var(--text-secondary)] underline">
-                {t('admin.shield_activity_clear_all', 'Clear all')}
-            </button>
-        </div>
+        <EmptyState
+            icon={SearchX}
+            message={t('shield_activity.no_rows', 'Nothing matches this combination.')}
+            action={(
+                <Button variant="secondary" onClick={onClear}>
+                    {t('admin.shield_activity_clear_all', 'Clear all')}
+                </Button>
+            )}
+        />
     );
 }
 
 function Footer({ rows, shown, onMore, capped, limit, fmt, t }: Pick<Props, 'rows' | 'shown' | 'onMore' | 'capped' | 'limit' | 'fmt' | 't'>) {
     const visible = Math.min(shown, rows.length);
     return (
-        <div className="flex flex-wrap items-center gap-2.5 border-t border-[var(--border-default)] px-[18px] py-2.5 text-xs text-[var(--text-tertiary)]">
+        <div className={cx('flex flex-wrap items-center gap-3 border-t border-[var(--ui-border)] px-4 py-3 text-[var(--ui-text-muted)]', TEXT_SM)}>
             <span>
                 {t('shield_activity.showing', 'Showing {n} of {total}', { n: fmt(visible), total: fmt(rows.length) })}
                 {capped && ` · ${t('admin.shield_activity_stops_at', 'stops at {n}', { n: limit })}`}
             </span>
             {rows.length > visible && (
-                <button type="button" onClick={onMore} className="font-semibold text-[var(--text-primary)] underline">
+                <Button variant="secondary" size="sm" onClick={onMore}>
                     {t('shield_activity.show_more', 'Show {n} more', { n: Math.min(PAGE, rows.length - visible) })}
-                </button>
+                </Button>
             )}
         </div>
     );
@@ -90,9 +95,9 @@ export function ActivityLog(props: Props) {
                     {rows.length === 0 && <Empty onClear={onClear} t={t} />}
                     {groups.map(g => (
                         <div key={g.day || 'none'}>
-                            <div className="flex items-baseline gap-2 border-b border-[var(--border-subtle)] px-[18px] pb-1.5 pt-2.5 text-xs">
-                                <b className="text-[var(--text-primary)]">{g.day ? formatDay(g.day, locale, { weekday: true }) : '—'}</b>
-                                <span className="text-[11px] text-[var(--text-tertiary)]">
+                            <div className={cx('flex items-baseline gap-2 border-b border-[var(--ui-border)] px-4 pb-2 pt-3', TEXT_SM)}>
+                                <span className="font-semibold text-[var(--ui-text)]">{g.day ? formatDay(g.day, locale, { weekday: true }) : '—'}</span>
+                                <span className={cx('text-[var(--ui-text-subtle)]', TEXT_XS)}>
                                     {perDay.get(g.day) === 1
                                         ? t('shield_activity.day_count_one', '1 message or call')
                                         : t('shield_activity.day_count', '{n} messages & calls', { n: fmt(perDay.get(g.day) || 0) })}

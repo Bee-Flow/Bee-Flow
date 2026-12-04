@@ -15,14 +15,15 @@
 // Until the list arrives (or when the server has none) the current tier is the
 // only option, and the server falls back to its default model.
 
-import { AlertCircle, Check, Languages, Loader2 } from 'lucide-react';
+import { AlertCircle, Check, Languages, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
-import type { ReactNode } from 'react';
 import { useConfigChatModels } from '@/api/queries/configModels';
 import type { AiTranslateResult as AiTranslateResultData } from '@/hooks/useAiTranslate';
 import { useTranslation } from '@/hooks/useTranslation';
 import { configuredTierKeys, tierI18nKey, TIER_META } from '@/components/licensing/tierMeta';
-import { ALERT_ERROR, ALERT_SUCCESS, PRIMARY_BTN } from '@/components/shared/adminUi';
+import { ALERT_ERROR, ALERT_SUCCESS } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { Select } from '@/ui/fields';
 
 /** Orchestration modes and custom tiers: not one translating model. */
 const NOT_A_TRANSLATION_TIER = new Set(['auto', 'standard', 'swarm']);
@@ -47,7 +48,7 @@ interface AiTranslateControlProps {
     translating: boolean;
     /** Untranslated count; 0 disables the button. */
     missing?: number;
-    icon?: ReactNode;
+    icon?: LucideIcon;
     showCount?: boolean;
     className?: string;
 }
@@ -60,7 +61,7 @@ export default function AiTranslateControl({
     missing,
     icon,
     showCount = true,
-    className = 'flex items-center gap-1.5 shrink-0',
+    className = 'flex items-center gap-2 shrink-0',
 }: AiTranslateControlProps) {
     const { t } = useTranslation();
     const chatModels = useConfigChatModels();
@@ -75,27 +76,25 @@ export default function AiTranslateControl({
 
     return (
         <div className={className}>
-            <select
+            <Select
                 value={tier}
                 onChange={e => onTierChange(e.target.value)}
                 disabled={translating}
                 aria-label={t('platform_panels.translate_tier', 'Model tier for AI translation')}
-                className="px-2 py-1 rounded-lg text-xs border outline-none bg-[var(--bg-secondary)] border-[var(--border-default)] text-[var(--text-primary)] focus:border-[var(--accent-primary)]"
             >
                 {options.map(key => <option key={key} value={key}>{t(tierI18nKey(key), TIER_META[key]?.label ?? key)}</option>)}
-            </select>
-            <button
-                type="button"
+            </Select>
+            <Button
+                variant="primary"
                 onClick={onTranslate}
-                disabled={translating || missing === 0}
-                className={PRIMARY_BTN}
+                busy={translating}
+                disabled={missing === 0}
+                icon={translating ? undefined : (icon ?? Languages)}
             >
-                {translating ? (
-                    <><Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> {t('admin_languages.ai.translating', 'Translating...')}</>
-                ) : (
-                    <>{icon ?? <Languages className="w-3.5 h-3.5" aria-hidden="true" />} {t('admin_languages.ai.translate', 'AI Translate')}{showCount ? ` (${missing || 0})` : ''}</>
-                )}
-            </button>
+                {translating
+                    ? t('admin_languages.ai.translating', 'Translating...')
+                    : <>{t('admin_languages.ai.translate', 'AI Translate')}{showCount ? ` (${missing || 0})` : ''}</>}
+            </Button>
         </div>
     );
 }
@@ -106,11 +105,11 @@ export default function AiTranslateControl({
 export function AiTranslateResult({ result }: { result: AiTranslateResultData | null }) {
     if (!result) return null;
     return (
-        <div className={`${result.error ? ALERT_ERROR : ALERT_SUCCESS} mb-3 items-center`} role={result.error ? 'alert' : 'status'}>
+        <div className={`${result.error ? ALERT_ERROR : ALERT_SUCCESS} shrink-0 items-center`} role={result.error ? 'alert' : 'status'}>
             {result.error ? (
-                <><AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> {result.error}</>
+                <><AlertCircle className="size-4 shrink-0" aria-hidden="true" /> {result.error}</>
             ) : (
-                <><Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> {result.message}</>
+                <><Check className="size-4 shrink-0" aria-hidden="true" /> {result.message}</>
             )}
         </div>
     );

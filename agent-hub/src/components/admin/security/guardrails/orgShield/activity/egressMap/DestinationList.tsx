@@ -9,6 +9,7 @@
  */
 
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, FOCUS_RING_INSET, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { fNum } from '@/pages/settings/usage/format';
 import { REGION_BG, type Region } from '../../shieldPalette';
 import { REGION_WORDS, wordFor } from '../activityLabels';
@@ -37,10 +38,10 @@ function regionLabel(region: Region, t: TranslateFn): string {
 function GroupHeader({ group, first, filters, t }: { group: DestinationGroup; first: boolean; filters?: EgressMapFilters; t: TranslateFn }) {
     const body = (
         <>
-            <span aria-hidden="true" className={`w-[9px] h-[9px] rounded-[3px] shrink-0 ${REGION_BG[group.region]}`} />
-            <span className="font-semibold text-[var(--text-primary)]">{regionLabel(group.region, t)}</span>
+            <span aria-hidden="true" className={`size-2.5 rounded-[3px] shrink-0 ${REGION_BG[group.region]}`} />
+            <span className="font-semibold text-[var(--ui-text)]">{regionLabel(group.region, t)}</span>
             {group.calls !== null && (
-                <span className="text-[var(--text-tertiary)] tabular-nums">
+                <span className="text-[var(--ui-text-muted)] tabular-nums">
                     {group.pct !== null
                         ? t('egress_map.group_calls_pct', '{n} calls · {p}%', { n: fNum(group.calls), p: group.pct })
                         : t('egress_map.calls', '{n} calls', { n: fNum(group.calls) })}
@@ -48,7 +49,7 @@ function GroupHeader({ group, first, filters, t }: { group: DestinationGroup; fi
             )}
         </>
     );
-    const frame = `w-full flex items-center gap-2 px-[18px] pt-2.5 pb-1.5 text-xs text-left ${first ? '' : 'border-t border-[var(--border-default)]'}`;
+    const frame = cx('w-full flex items-center gap-2 px-4 pt-3 pb-2 text-left', TEXT_SM, !first && 'border-t border-[var(--ui-border)]');
     // Without the pane's filters there is no region filter to set: a heading, not a button.
     if (!filters) return <div className={frame}>{body}</div>;
     return (
@@ -56,7 +57,7 @@ function GroupHeader({ group, first, filters, t }: { group: DestinationGroup; fi
             type="button"
             aria-pressed={filters.selectedRegion === group.region}
             onClick={() => filters.onSelectRegion(group.region)}
-            className={`${frame} hover:bg-[color-mix(in_srgb,var(--text-primary)_4%,transparent)] aria-pressed:bg-[var(--bg-secondary)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--info)]`}
+            className={cx(frame, 'hover:bg-[var(--ui-bg-hover)] aria-pressed:bg-[var(--ui-bg-selected)]', FOCUS_RING_INSET)}
         >
             {body}
         </button>
@@ -65,7 +66,7 @@ function GroupHeader({ group, first, filters, t }: { group: DestinationGroup; fi
 
 function ColumnHeader({ t }: { t: TranslateFn }) {
     return (
-        <div className={`${LIST_COLUMNS} px-[18px] py-1.5 border-y border-[var(--border-default)] bg-[var(--bg-secondary)] text-[10px] tracking-[0.05em] uppercase font-bold text-[var(--text-tertiary)]`}>
+        <div className={cx(LIST_COLUMNS, 'px-4 py-2 border-y border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] font-medium text-[var(--ui-text-subtle)]', TEXT_XS)}>
             <span>{t('egress_map.col_destination', 'Destination')}</span>
             <span className="hidden @xl:block">{t('egress_map.col_type', 'Type')}</span>
             <span className="truncate">{t('egress_map.col_bar', 'Calls · with personal data')}</span>
@@ -81,7 +82,7 @@ export function DestinationList({ items, unplaced, selected, hovered, onHover, o
         <div className="@container flex flex-col min-w-0">
             <ColumnHeader t={t} />
             {groups.length === 0 && (
-                <p className="m-0 px-[18px] py-3 text-[11px] text-[var(--text-tertiary)]">
+                <p className={cx('m-0 px-4 py-3 text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t('admin.shield_activity_no_destinations', 'No outgoing calls in this period.')}
                 </p>
             )}

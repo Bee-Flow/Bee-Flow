@@ -12,6 +12,7 @@ import { ChartColumnStacked } from 'lucide-react';
 import { useId, useState } from 'react';
 
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, FOCUS_RING_INSET, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { OUTCOME_SHORT_WORDS, wordFor } from '../activityLabels';
 import { OUTCOME_ORDER, type Outcome } from '../outcomes';
 import { dayKey, formatDay } from '../shieldDates';
@@ -47,7 +48,7 @@ function Tooltip({ id, stack, index, count, locale, fmt, t }: { id: string; stac
         <div
             id={id}
             role="tooltip"
-            className={`pointer-events-none absolute bottom-[calc(100%+10px)] z-10 w-[190px] rounded-[10px] bg-[var(--text-primary)] px-3 py-2.5 text-[11px] leading-[18px] text-[rgb(from_var(--bg-card)_r_g_b_/_1)] shadow-[var(--shadow-md)] ${tipPlace(index, count)}`}
+            className={cx('pointer-events-none absolute bottom-[calc(100%+10px)] z-10 w-[200px] rounded-[var(--ui-radius-md)] bg-[var(--ui-text)] px-3 py-2.5 text-[rgb(from_var(--ui-bg-surface)_r_g_b_/_1)] shadow-[var(--ui-shadow-float)]', TEXT_XS, tipPlace(index, count))}
         >
             <div className="mb-1 font-semibold">
                 {t('shield_activity.day_total', '{day} · {n} total', { day: formatDay(stack.day, locale, { weekday: true }), n: fmt(stack.total) })}
@@ -56,7 +57,7 @@ function Tooltip({ id, stack, index, count, locale, fmt, t }: { id: string; stac
                 <div key={o} className="grid grid-cols-[10px_minmax(0,1fr)_auto] items-center gap-[7px]">
                     <span aria-hidden="true" className={outcomeDot(o)} />
                     <span>{wordFor(OUTCOME_SHORT_WORDS, o, t)}</span>
-                    <b className="tabular-nums">{fmt(stack.outcomes[o])}</b>
+                    <span className="font-semibold tabular-nums">{fmt(stack.outcomes[o])}</span>
                 </div>
             ))}
         </div>
@@ -108,7 +109,7 @@ function Bars({ stacks, selectedDay, onToggleDay, locale, fmt, t }: Omit<Props, 
                             onClick={() => onToggleDay(s.day)}
                             onFocus={() => setActive(i)}
                             onBlur={() => setActive(null)}
-                            className={`h-full w-full overflow-hidden rounded-t-[3px] disabled:cursor-default ${active === i ? 'bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)]' : ''} ${selectedDay && !chosen ? 'opacity-35' : ''}`}
+                            className={cx('h-full w-full overflow-hidden rounded-t-[3px] disabled:cursor-default', active === i && 'bg-[var(--ui-bg-hover)]', selectedDay && !chosen && 'opacity-35', FOCUS_RING_INSET)}
                         >
                             <Bar stack={s} scale={scale} />
                         </button>
@@ -126,7 +127,7 @@ export function DayChart(props: Props) {
     const max = axisMax(stacks);
     const step = labelStep(stacks.length);
     return (
-        <Panel className="flex flex-col gap-3.5 px-[18px] pb-3 pt-3.5" label={t('shield_activity.day_title', 'Day by day')}>
+        <Panel className="flex flex-col gap-4 p-4" label={t('shield_activity.day_title', 'Day by day')}>
             <PanelHead
                 className=""
                 icon={ChartColumnStacked}
@@ -135,10 +136,10 @@ export function DayChart(props: Props) {
                 right={peak ? t('shield_activity.day_peak', 'peak {n} on {day}', { n: fmt(peak.total), day: formatDay(peak.day, locale) }) : null}
             />
             <div className="grid grid-cols-[30px_minmax(0,1fr)] gap-x-2 gap-y-1.5 pt-4">
-                <div aria-hidden="true" className="relative h-[150px] text-[10px] tabular-nums text-[var(--text-tertiary)]">
-                    <span className="absolute right-0 top-[-6px]">{max}</span>
-                    <span className="absolute right-0 top-[69px]">{max / 2}</span>
-                    <span className="absolute bottom-[-6px] right-0">0</span>
+                <div aria-hidden="true" className={cx('relative h-[150px] tabular-nums text-[var(--ui-text-subtle)]', TEXT_XS)}>
+                    <span className="absolute right-0 top-[-8px]">{max}</span>
+                    <span className="absolute right-0 top-[67px]">{max / 2}</span>
+                    <span className="absolute bottom-[-8px] right-0">0</span>
                 </div>
                 <div className="relative h-[150px]">
                     <div aria-hidden="true" className="absolute inset-x-0 top-0 border-t border-dashed border-[var(--border-subtle)]" />
@@ -147,7 +148,7 @@ export function DayChart(props: Props) {
                     <Bars {...props} />
                 </div>
                 <div />
-                <div aria-hidden="true" className={`flex text-[10px] text-[var(--text-tertiary)] ${GAP(stacks.length)}`}>
+                <div aria-hidden="true" className={cx('flex text-[var(--ui-text-subtle)]', TEXT_XS, GAP(stacks.length))}>
                     {stacks.map((s, i) => (
                         <span key={s.day} className={`flex min-w-0 flex-1 whitespace-nowrap ${labelAlign(i, stacks.length)}`}>
                             {(stacks.length - 1 - i) % step === 0 ? formatDay(s.day, locale) : ''}
@@ -156,7 +157,7 @@ export function DayChart(props: Props) {
                 </div>
             </div>
             {since && (
-                <p className="m-0 text-[11px] text-[var(--text-tertiary)]">
+                <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t('shield_activity.day_since', 'Only the most recent rows are loaded, so this covers {date} onwards.', { date: formatDay(dayKey(since) || '', locale, { weekday: true }) })}
                 </p>
             )}
