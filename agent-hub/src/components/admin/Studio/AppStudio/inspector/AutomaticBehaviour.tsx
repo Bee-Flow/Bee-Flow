@@ -19,7 +19,7 @@ export interface AutomaticBehaviourProps {
 export default function AutomaticBehaviour({ definition, appId = null, disabled = false }: AutomaticBehaviourProps) {
     const { t } = useTranslation();
     const lookups = useEffectLookups(definition, appId);
-    const rows = automaticRows(definition, t);
+    const rows = automaticRows(definition, t, lookups.tableName);
     return (
         <div data-testid="automatic-behaviour">
             <SectionTitle>{t('studio_apps_effects.automatic_title', 'Automatic behaviour')}</SectionTitle>

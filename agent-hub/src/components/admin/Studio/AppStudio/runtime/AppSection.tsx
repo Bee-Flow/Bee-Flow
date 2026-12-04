@@ -12,6 +12,8 @@ import {
 import { sectionThemeScope } from './themeScope';
 import BackgroundImageLayer from './assets/BackgroundImageLayer';
 import './css/sections.css';
+// The bands (background primary/contrast, page_header spotlight) of the sections and of the nodes in them.
+import './css/bands.css';
 import type { ReactNode } from 'react';
 import type { AppSection as AppSectionModel } from '../inspector/appDefinition';
 import type { SectionModel } from './sectionModel';

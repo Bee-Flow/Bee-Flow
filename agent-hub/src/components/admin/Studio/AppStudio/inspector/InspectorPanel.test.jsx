@@ -3,9 +3,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import InspectorPanel from './InspectorPanel';
 import { nodeLabel } from './nodeLabel';
+import { setAdvancedMode } from '../editor/advancedMode';
 import { getComponentEntry } from '../runtime/componentRegistry';
 import { AppEditorProvider, useAppEditor } from '../state/AppEditorContext';
 import { findNode, collectIds } from '../state/definitionOps';
@@ -58,7 +59,10 @@ async function renderPanel({ nodeId = null, lock = false } = {}) {
  * options" disclosure. Everything these tests pin still exists; reaching some
  * of it is now one click deeper, so the click is part of the test.
  */
+// The Actions and Logic accordions belong to Advanced mode; the plain tab is a summary.
+afterEach(() => setAdvancedMode(false));
 function showBehaviour() {
+    setAdvancedMode(true);
     fireEvent.click(screen.getByRole('radio', { name: 'Behaviour' }));
 }
 function openDisclosures() {
@@ -101,6 +105,14 @@ describe('InspectorPanel — selection modes', () => {
         expect(screen.getByText('Logic')).toBeInTheDocument();
         // …and the two halves are genuinely separate: Style is not in Behaviour.
         expect(screen.queryByText('Content')).toBeNull();
+    });
+
+    it('without Advanced mode the Behaviour tab is a summary, with no Actions or Logic accordions', async () => {
+        await renderPanel({ nodeId: 'cmp_refre1' });
+        fireEvent.click(screen.getByRole('radio', { name: 'Behaviour' }));
+        expect(screen.getByTestId('behaviour-summary')).toBeInTheDocument();
+        expect(screen.queryByText('Actions')).toBeNull();
+        expect(screen.queryByText('Logic')).toBeNull();
     });
 
     it('selecting a section (sec_*) shows the section style knobs', async () => {

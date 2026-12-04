@@ -158,8 +158,13 @@ export const SEALED_FRAME_SANDBOX = 'allow-scripts';
  * relay) runs, and no frame may load into it from anywhere (frame-src 'none', child-src 'none';
  * a srcdoc document is not a load). The inner frame's navigations are held to this policy, so
  * the component cannot navigate its own frame away, whatever policy the app page has.
+ *
+ * The inner srcdoc document inherits this policy on top of its own, so this one must allow what
+ * the inner one does for images and fonts (data: only, nothing that reaches a network): without
+ * img-src and font-src here, default-src 'none' would block the block's data: images and the
+ * app fonts the host embeds as data: rules.
  */
-export const SEALED_OUTER_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'none'; child-src 'none'; base-uri 'none'; form-action 'none'";
+export const SEALED_OUTER_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-src 'none'; child-src 'none'; base-uri 'none'; form-action 'none'";
 
 /** Text for a double-quoted attribute. */
 function attr(text: string): string {

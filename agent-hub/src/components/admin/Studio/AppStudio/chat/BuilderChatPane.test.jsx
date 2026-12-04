@@ -936,31 +936,13 @@ describe('BuilderChatPane', () => {
         await user.click(screen.getByText('Build it'));
 
         // The approval failed before anything was built: the card is back, edits included.
+        expect(await screen.findByDisplayValue('My CRM')).toBeInTheDocument();
         await user.click(await screen.findByText('Try again'));
         await waitFor(() => expect(streamCalls().length).toBe(3));
         const retry = JSON.parse(streamCalls()[2][1].body);
         expect(retry.message).toBeUndefined();
         expect(retry.plan).toEqual(expect.objectContaining({ planId: 'pl-1', action: 'approve' }));
         expect(retry.plan.plan.title).toBe('My CRM');
-    });
-
-    it('brings the plan card back after an approval that failed before building anything', async () => {
-        const user = userEvent.setup();
-        mockAuthFetchStreams(
-            sseResponse([
-                sse('plan', { planId: 'pl-1', plan: { title: 'Tracker', tables: [], roles: [], datasets: [], screens: [] } }),
-                sse('done', { appId: 'app-1', awaitingPlan: true }),
-            ]),
-            sseResponse([sse('error', { message: 'x', code: 'internal' })]),
-        );
-        renderPane({ chrome: { flush: vi.fn().mockResolvedValue(), commitTurn: vi.fn(), markSaved: vi.fn() } });
-
-        await sendMessage('Build a CRM');
-        await user.click(await screen.findByText('Build it'));
-        await waitFor(() => expect(streamCalls().length).toBe(2));
-        await waitFor(() => expect(ctxRef.current.streamLock).toBe(false));
-        expect(await screen.findByDisplayValue('Tracker')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Build it' })).toBeInTheDocument();
     });
 
     it('a refusal before the stream opens keeps its meaning: a 429 shows the friendly copy and Try again', async () => {

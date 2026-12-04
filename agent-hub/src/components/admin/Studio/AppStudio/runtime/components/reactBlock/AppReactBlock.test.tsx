@@ -3,6 +3,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadReactRuntime } from '@/marketing/reactBlock/loadRuntime';
 import { SEALED_FRAME_CSP, SEALED_OUTER_CSP } from '@/marketing/reactBlock/frameDoc';
 import { renderScreen, screenApp } from '@/test/appScreenRender';
+import { withQueryClient } from '@/test/queryWrapper';
+import type { AppDefinition } from '@/components/admin/Studio/AppStudio/inspector/appDefinition';
 import type { RunOpts } from '../../actionRunner/core';
 import AppRenderer from '../../AppRenderer';
 import { DataProvider } from '../../DataContext';
@@ -20,6 +22,11 @@ const BLOCK = {
 };
 const node = (block: unknown = BLOCK) => ({ id: 'cmp_rb0000001', type: 'react_block', visible: true, style: { span: 12 }, props: { block } });
 const ACTIONS = { [ACTION]: { kind: 'toast', message: 'picked' } };
+
+/** The test app with an uploaded font as its body role (design.fonts, schema 3), typed as the stored JSON. */
+function withUploadedBodyFont(): AppDefinition {
+    return JSON.parse(JSON.stringify({ ...screenApp([node()], ACTIONS), design: { fonts: { body: 'asset:font_1' } } }));
+}
 
 const frameOf = (container: HTMLElement) => container.querySelector('iframe') as HTMLIFrameElement;
 
@@ -136,14 +143,28 @@ describe('AppReactBlock', () => {
         expect(innerDoc).toContain(':where(.bf-btn)');
     });
 
+    it('keeps the fallback font where there is no query provider (the headless screenshot mount): nothing is fetched', async () => {
+        resetFrameFontCache();
+        const fetchSpy = vi.spyOn(window, 'fetch');
+        try {
+            const definition = withUploadedBodyFont();
+            const { container } = render(<DataProvider appId="app_1"><AppRenderer definition={definition} screenId="scr_case" mode="run" /></DataProvider>);
+            await act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
+            expect(fetchSpy).not.toHaveBeenCalled();
+            expect(frameOf(container).getAttribute('srcdoc')).not.toContain('@font-face');
+        } finally {
+            fetchSpy.mockRestore();
+        }
+    });
+
     it('embeds an uploaded font of the design as a data: rule the host read; the frame itself fetches nothing', async () => {
         resetFrameFontCache();
         const bytes = new Uint8Array(32);
         bytes.set([0x77, 0x4f, 0x46, 0x32]);
         const fetchSpy = vi.spyOn(window, 'fetch').mockImplementation(async () => new Response(bytes.buffer, { status: 200 }));
         try {
-            const definition = { ...screenApp([node()], ACTIONS), design: { fonts: { body: 'asset:font_1' } } };
-            const { container } = render(<DataProvider appId="app_1"><AppRenderer definition={definition} screenId="scr_case" mode="run" /></DataProvider>);
+            const definition = withUploadedBodyFont();
+            const { container } = render(withQueryClient(<DataProvider appId="app_1"><AppRenderer definition={definition} screenId="scr_case" mode="run" /></DataProvider>));
             const frame = frameOf(container);
             await vi.waitFor(() => expect(frame.getAttribute('srcdoc')).toContain('data:font/woff2;base64,d09GMg'));
             expect(String(fetchSpy.mock.calls[0][0])).toContain('/api/studio-apps/app_1/assets/font_1');

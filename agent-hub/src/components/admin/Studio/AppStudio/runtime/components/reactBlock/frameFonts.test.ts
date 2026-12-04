@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-    coversLatin, familyNames, FONT_FILE_MAX_BYTES, FONT_TOTAL_MAX_BYTES, fontFaceCss, frameFontFaces, loadFontCss, resetFrameFontCache,
+    coversLatin, familyNames, FONT_FILE_MAX_BYTES, FONT_TOTAL_MAX_BYTES, fontFaceCss, frameFontCss, frameFontFaces, loadFontCss, resetFrameFontCache,
     type FrameFontFace,
 } from './frameFonts';
 
@@ -106,7 +106,7 @@ describe('frame fonts: the bytes', () => {
     });
 
     it('skips a file over the per-file cap (by its header or its bytes) and anything that is not a font', async () => {
-        fetchSpy.mockImplementation(async (url) => {
+        fetchSpy.mockImplementation(async (url: RequestInfo | URL) => {
             const u = String(url);
             if (u.endsWith('declared.woff2')) return respond(woff2(16), { headers: { 'content-length': String(FONT_FILE_MAX_BYTES + 1) } });
             if (u.endsWith('big.woff2')) return respond(woff2(FONT_FILE_MAX_BYTES + 1));
@@ -133,6 +133,16 @@ describe('frame fonts: the bytes', () => {
         expect(css).toBe('@font-face{font-family:"Evilbodybackgroundurlx";src:url(data:font/woff2;base64,AAAA);font-weight:400;font-style:normal;font-display:swap;}');
         expect(css.match(/[{}]/g)).toEqual(['{', '}']);
         expect(fontFaceCss([[face('/fonts/a.woff2', { range: 'U+0000-00ff, U+04??, U+zz, U+1-2-3' }), data]])).toContain('unicode-range:U+0000-00FF,U+04??;');
+    });
+
+    it('looks at the page again while a design font\'s stylesheet is still on its way', async () => {
+        fetchSpy.mockImplementation(async () => respond(woff2(16)));
+        const rules: unknown[] = [];
+        const page = pageWith(rules);
+        setTimeout(() => { rules.push(SATOSHI); }, 5);
+        const css = await frameFontCss(page, [`'Satoshi', sans-serif`], TRANSPORT, 10);
+        expect(css).toContain('font-family:"Satoshi"');
+        expect(await frameFontCss(pageWith([]), ['system-ui'], TRANSPORT, 1)).toBe('');
     });
 
     it('reads an uploaded font with the viewer\'s cookie, like the app page links it', async () => {

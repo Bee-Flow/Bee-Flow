@@ -10,14 +10,14 @@ import { describe, expect, it } from 'vitest';
  * inspector again at laptop widths.
  *
  * The header is now the shared Studio chrome (Studio artboard 1b, plan P1):
- * kind tile · name · "Saved · v12" · five segments · "⚠ n to check" ·
+ * kind tile · name · "Saved · v12" · four segments (five in Advanced mode) · "⚠ n to check" ·
  * "View as ▾" · [● LIVE | Publish] · ⋯ — and it KEEPS its wrapping
  * @container instead of the artboard's fixed 48px, because it sits between
  * the chat pane and the inspector (recorded deviation). The fold stages
  * changed shape with it:
  *
  *   wide      every control with its words
- *   <@6xl     the five segment labels go SR-ONLY (icons remain, names
+ *   <@6xl     the segment labels go SR-ONLY (icons remain, names
  *             survive for screen readers) and "View as" drops its lead-in
  *   <@4xl     the View-as capsule folds away — the ⋯ menu, which is always
  *             mounted, carries "View as role…", ⌘K and version history
@@ -66,7 +66,7 @@ describe('EditorHeader — the responsive fold stays wired', () => {
 
     it('the segments fold to icons below @6xl without losing their names', async () => {
         const src = await readHeader();
-        // sr-only, not hidden: the five segment names must survive the fold.
+        // sr-only, not hidden: the segment names (four, five in Advanced mode) must survive the fold.
         expect(src).toMatch(/@max-6xl\/edhead:sr-only/);
         expect(src).not.toMatch(/segmentLabel[\s\S]{0,120}@max-6xl\/edhead:hidden/);
     });

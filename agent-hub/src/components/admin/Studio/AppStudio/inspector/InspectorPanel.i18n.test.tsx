@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 
 /**
  * A TRANSLATED inspector shell.
@@ -70,6 +70,7 @@ vi.mock('@/hooks/useAutomationApi', () => ({
 }));
 
 import InspectorPanel from './InspectorPanel';
+import { setAdvancedMode } from '../editor/advancedMode';
 import { AppEditorProvider, useAppEditor } from '../state/AppEditorContext';
 import { KITCHEN_SINK } from '../state/sampleDefinitions';
 import type { TranslateParams } from '@/hooks/useTranslation';
@@ -107,7 +108,10 @@ async function renderPanel(nodeId: unknown) {
 }
 
 /** "Behaviour" is not in the stub, so the tab keeps its English name here. */
+// The Actions and Logic accordions belong to Advanced mode; the plain tab is a summary.
+afterEach(() => setAdvancedMode(false));
 function showBehaviour() {
+    setAdvancedMode(true);
     fireEvent.click(screen.getByRole('radio', { name: 'Behaviour' }));
 }
 

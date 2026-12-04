@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useOptionalQueryClient } from '@/api/queries/optionalQueryClient';
 import { studioAppFetch } from '@/api/queries/studioApps';
 import { assetNeedsFetch, assetUrl, type AssetTransport } from '../../assets/assetUrl';
 import { FONT_STACKS } from '../../appDesign';
@@ -19,8 +20,9 @@ import { FONT_ROLE_FAMILIES } from '../../fonts/fontRoles';
  * pass FONT_TOTAL_MAX_BYTES, because every block on the screen carries them in its document.
  *
  * Every file is read once per page (a module cache shared by all blocks, one request in flight
- * per address) and the result of a set of faces is kept, so a second block gets it at once. The
- * block never waits: it draws with the fallback and its frame is rebuilt once the rules arrive.
+ * per address) and the result of a set of faces is kept (and the query of a set of stacks), so a
+ * second block gets it at once. The block never waits: it draws with the fallback and its frame
+ * is rebuilt once the rules arrive.
  */
 
 /** The largest font file embedded. The design fonts are 8–48 KB a file (agent-hub/public/fonts). */
@@ -288,28 +290,35 @@ const RESCAN_TRIES = 5;
 const RESCAN_MS = 400;
 
 /**
+ * The rules for the families of `stacks` on this page: the faces are read from the page's
+ * stylesheets, again a few times while a design font's stylesheet is still on its way.
+ */
+export async function frameFontCss(doc: Document, stacks: readonly string[], transport: AssetTransport, wait = RESCAN_MS): Promise<string> {
+    let scan = frameFontFaces(doc, stacks, transport);
+    for (let tries = RESCAN_TRIES; scan.waiting && tries > 0; tries -= 1) {
+        await new Promise((resolve) => { setTimeout(resolve, wait); });
+        scan = frameFontFaces(doc, stacks, transport);
+    }
+    return loadFontCss(scan.faces, transport);
+}
+
+/**
  * The @font-face rules for the app fonts named in `stacks` (the body and heading stacks the block
  * theme resolved), '' until they arrive. Never blocks the block: it draws with the fallback first.
+ * A query per set of stacks and viewer, kept for the page; off where there is no query provider
+ * (the headless screenshot mount), which then keeps the fallback.
  */
 export function useFrameFontCss(stacks: readonly string[], transport: AssetTransport): string {
-    const [css, setCss] = useState('');
-    const stacksKey = stacks.join('\n');
+    const { client, attached } = useOptionalQueryClient();
     const { appId = null, publicToken = null } = transport;
-    useEffect(() => {
-        if (typeof document === 'undefined') return undefined;
-        const viewer: AssetTransport = { appId, publicToken };
-        let live = true;
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const scan = (triesLeft: number) => {
-            const { faces, waiting } = frameFontFaces(document, stacksKey.split('\n'), viewer);
-            void loadFontCss(faces, viewer).then((next) => { if (live) setCss(next); });
-            if (waiting && triesLeft > 0) timer = setTimeout(() => scan(triesLeft - 1), RESCAN_MS);
-        };
-        scan(RESCAN_TRIES);
-        return () => {
-            live = false;
-            if (timer) clearTimeout(timer);
-        };
-    }, [stacksKey, appId, publicToken]);
-    return css;
+    const named = stacks.some((stack) => familyNames(stack).length > 0);
+    const { data } = useQuery({
+        queryKey: ['react-block-frame-fonts', ...stacks, appId, publicToken],
+        queryFn: () => frameFontCss(document, stacks, { appId, publicToken }),
+        enabled: attached && named && typeof document !== 'undefined',
+        staleTime: Infinity,
+        gcTime: Infinity,
+        retry: false,
+    }, client);
+    return data ?? '';
 }

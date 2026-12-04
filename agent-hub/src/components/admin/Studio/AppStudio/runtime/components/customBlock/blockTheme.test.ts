@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { buildFrameDocument, FRAME_THEME_KEYS, themeVariables } from '@shared/blockTemplate/index.mjs';
 import { FALLBACK_THEME, FRAME_VARIABLES, resolveBlockTheme, themeVariablesOf } from './blockTheme';
 
+// A shadow as the browser resolves an app's --app-shadow-1: it passes the frame's value filter whole.
+const SHADOW = 'rgba(15, 20, 30, 0.06) 0px 1px 2px 0px';
+
 /** A host inside an app root that carries `vars`, as the app shell writes them. */
 function hostIn(vars: Record<string, string>, appearance?: 'light' | 'dark') {
     const root = document.createElement('div');
@@ -46,9 +49,10 @@ describe('blockTheme', () => {
 
     it('hands a custom_block frame the new variables too, as plain values in its :root', () => {
         const doc = buildFrameDocument({ body: '<p>a</p>', theme: themeVariablesOf({ ...FALLBACK_THEME, fontHeading: `"Fraunces", serif` }) });
-        expect(doc).toContain('--bf-primary-soft:rgba(15, 118, 110, 0.1);');
+        expect(buildFrameDocument({ body: '', theme: themeVariablesOf({ ...FALLBACK_THEME, shadowLg: SHADOW }) })).toContain(`--bf-shadow-lg:${SHADOW};`);
+        expect(doc).toContain('--bf-primary-soft:color-mix(in srgb, #0F766E 10%, transparent);');
         expect(doc).toContain('--bf-success:#059669;');
-        expect(doc).toContain('--bf-shadow:0 1px 2px rgba(15, 20, 30, 0.06), 0 1px 1px rgba(15, 20, 30, 0.04);');
+        expect(doc).toContain('--bf-shadow:none;');
         expect(doc).toContain('--bf-font-heading:Fraunces, serif;');
         expect(doc).toContain('--bf-space:4px;');
     });

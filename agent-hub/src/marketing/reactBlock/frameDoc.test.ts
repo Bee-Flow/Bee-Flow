@@ -116,7 +116,11 @@ describe('buildReactFrameDoc, sealed (App Studio react_block)', () => {
     });
 
     it('wraps the component frame in an outer frame that no frame may navigate past', () => {
-        expect(SEALED_OUTER_CSP).toBe("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'none'; child-src 'none'; base-uri 'none'; form-action 'none'");
+        expect(SEALED_OUTER_CSP).toBe("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-src 'none'; child-src 'none'; base-uri 'none'; form-action 'none'");
+        // The inner document inherits this policy too: images and fonts stay data: only, and nothing connects.
+        expect(SEALED_OUTER_CSP).not.toContain('connect-src');
+        expect(SEALED_OUTER_CSP).not.toContain('unsafe-eval');
+        expect(SEALED_OUTER_CSP).not.toMatch(/(img|font)-src [^;]*(https?:|\*|'self')/);
         const inner = doc({ policy: 'sealed' });
         const outer = buildSealedOuterDoc(inner, 'Sim "1"');
         expect(outer.startsWith(`<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="${SEALED_OUTER_CSP}">`)).toBe(true);

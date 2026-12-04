@@ -2,8 +2,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useRef, useState } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import toast from '@/components/shared/Toast';
+import { setAdvancedMode } from './advancedMode';
 
 // The component palette reads the session-cached component catalog for its
 // per-card descriptions, so the shell needs the QueryClient it always has
@@ -47,6 +48,8 @@ const app = {
     version: 3,
     isPublished: false,
 };
+
+afterEach(() => setAdvancedMode(false));
 
 describe('AppEditorShell', () => {
     beforeEach(() => {
@@ -189,6 +192,8 @@ describe('AppEditorShell', () => {
 
     it('opens Data / Logic / Roles from the segments, and keeps ⋯ a pure menu', async () => {
         const user = userEvent.setup();
+        // Logic is a segment only in Advanced mode.
+        setAdvancedMode(true);
         render(<AppEditorShell app={app} onClose={vi.fn()} />);
 
         // Data, Logic and Roles are three of the five segments now — not tools

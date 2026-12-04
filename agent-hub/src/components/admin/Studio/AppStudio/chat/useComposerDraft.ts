@@ -46,5 +46,7 @@ export default function useComposerDraft(
         if (at === null || !el || el.value.length !== at) return;
         caretAt.current = null;
         el.setSelectionRange(at, at);
+        // The caret is at the end of a long request: show it.
+        el.scrollTop = el.scrollHeight;
     }, [input, composerRef]);
 }

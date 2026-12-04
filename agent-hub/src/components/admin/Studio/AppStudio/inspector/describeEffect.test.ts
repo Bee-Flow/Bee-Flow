@@ -55,9 +55,24 @@ describe('describeEffect: the states', () => {
 describe('describeEffect: long flows', () => {
     const steps = [toast('a'), toast('b'), { kind: 'wait', seconds: 2 }, { kind: 'navigate', screenId: 'scr_thanks' }, toast('e'), toast('f'), toast('g')];
 
-    it('names four clauses and counts the rest', () => {
+    it('names four clauses, the most meaningful ones first, and counts the rest with a tail of its own', () => {
+        // The wait is the least telling step, so it is one of the three left out.
         expect(describeEffect('a', defWith({ a: { kind: 'sequence', steps } }), en).text)
-            .toBe('Shows the message “a”, shows the message “b”, waits 2 seconds, opens the Thanks screen and 3 more steps.');
+            .toBe('Shows the message “a”, shows the message “b”, opens the Thanks screen, shows the message “e”, and 3 more steps.');
+        expect(describeEffect('a', defWith({ a: { kind: 'sequence', steps } }), nl).text)
+            .toBe('Toont het bericht “a”, toont het bericht “b”, opent het scherm Thanks, toont het bericht “e” en nog 3 stappen.');
+    });
+
+    it('leaves bookkeeping out when anything else speaks, and does not count it as "more steps"', () => {
+        const bookkeeping = [{ kind: 'set_variable', name: 'runStatus' }, { kind: 'set_variable', name: 'request' }, { kind: 'refresh', tableId: 'tbl_rarq' }];
+        const mixed = [...bookkeeping, { kind: 'update_record', tableId: 'tbl_rarq' }, { kind: 'await_approval' }, ...bookkeeping, toast('Done')];
+        expect(describeEffect('a', defWith({ a: { kind: 'sequence', steps: mixed } }), en).text)
+            .toBe('Changes a row in Requests, asks for approval and waits for the decision and shows the message “Done”.');
+    });
+
+    it('lets bookkeeping speak when nothing else would', () => {
+        expect(describeEffect('a', defWith({ a: { kind: 'sequence', steps: [{ kind: 'set_variable', name: 'runStatus' }, { kind: 'refresh' }] } }), en).text)
+            .toBe('Remembers runStatus and refreshes the data.');
     });
 
     it('says "step" for exactly one more', () => {

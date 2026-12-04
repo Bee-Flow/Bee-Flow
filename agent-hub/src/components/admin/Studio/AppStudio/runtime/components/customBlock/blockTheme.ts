@@ -35,12 +35,18 @@ export interface BlockTheme {
     fontHeading: string;
 }
 
+const FALLBACK_PRIMARY = '#0F766E';
+
+/**
+ * Outside an app shell (no tokens at all) the frame still gets a usable value for every key. The
+ * soft tint is mixed from the primary rather than spelled out, and there is no elevation there.
+ */
 export const FALLBACK_THEME: BlockTheme = {
     appearance: 'light',
-    primary: '#0F766E',
+    primary: FALLBACK_PRIMARY,
     primaryContrast: '#ffffff',
-    primarySoft: 'rgba(15, 118, 110, 0.1)',
-    accent: '#0F766E',
+    primarySoft: `color-mix(in srgb, ${FALLBACK_PRIMARY} 10%, transparent)`,
+    accent: FALLBACK_PRIMARY,
     background: '#ffffff',
     surface: '#ffffff',
     text: '#111827',
@@ -49,8 +55,8 @@ export const FALLBACK_THEME: BlockTheme = {
     success: '#059669',
     warning: '#d97706',
     danger: '#dc2626',
-    shadow: '0 1px 2px rgba(15, 20, 30, 0.06), 0 1px 1px rgba(15, 20, 30, 0.04)',
-    shadowLg: '0 2px 6px rgba(15, 20, 30, 0.08), 0 8px 24px rgba(15, 20, 30, 0.06)',
+    shadow: 'none',
+    shadowLg: 'none',
     radius: '8px',
     space: '4px',
     font: 'system-ui, sans-serif',
