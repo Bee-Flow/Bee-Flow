@@ -1,7 +1,8 @@
 import { ShieldCheck, ShieldOff } from 'lucide-react';
 
 import type { TranslateFn } from '@/hooks/useTranslation';
-import Toggle from '@/components/shared/Toggle';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { Switch } from '@/ui/fields';
 
 interface Props {
     enabled: boolean;
@@ -10,58 +11,50 @@ interface Props {
     t: TranslateFn;
 }
 
-const SWITCH_ID = 'org-shield-enable';
+const TITLE_ID = 'org-shield-enable-title';
 
 /**
  * The one switch the Overview owns: the shield on or off for everyone.
  *
- * The title is a <label> for the switch, so clicking the words toggles it
- * like clicking the track does. The switch keeps its own aria-label (the same
- * words), because a label that only wrapped the track once left screen
- * readers announcing an anonymous checkbox.
+ * The switch is the kit's (role="switch"), named by the title through
+ * `aria-labelledby`, because a label that only wrapped the track once left
+ * screen readers announcing an anonymous checkbox. The icon, the title, the
+ * On/Off word and the switch sit in one `<label>` drawn as `display:
+ * contents`, so clicking the words toggles it like clicking the track does.
+ * The description stays outside that label: a click on the explanation of a
+ * switch that turns protection off for everyone must not flip it.
  */
 export default function MasterSwitch({ enabled, onChange, readOnly = false, t }: Props) {
     const Icon = enabled ? ShieldCheck : ShieldOff;
     return (
-        <div className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-default)] shadow-[var(--shadow-sm)] px-[18px] py-3.5 flex items-center gap-3.5">
-            <span
-                aria-hidden="true"
-                className={enabled
-                    ? 'w-9 h-9 rounded-[10px] grid place-items-center shrink-0 bg-[color-mix(in_srgb,var(--success-ink)_12%,transparent)] text-[var(--success-ink)]'
-                    : 'w-9 h-9 rounded-[10px] grid place-items-center shrink-0 bg-[var(--bg-tertiary)] text-[var(--text-tertiary)]'}
-            >
-                <Icon className="w-[18px] h-[18px]" aria-hidden="true" />
-            </span>
-            <div className="flex-1 min-w-0">
-                <label
-                    htmlFor={SWITCH_ID}
-                    className={readOnly
-                        ? 'block text-sm font-semibold text-[var(--text-primary)]'
-                        : 'block text-sm font-semibold text-[var(--text-primary)] cursor-pointer'}
+        <div className="rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-surface)] border border-[var(--ui-border)] px-4 py-4 grid grid-cols-[36px_minmax(0,1fr)_auto_auto] items-center gap-x-3">
+            <label className={cx('contents', !readOnly && 'cursor-pointer')}>
+                <span
+                    aria-hidden="true"
+                    className={cx(
+                        'row-span-2 size-9 rounded-[var(--ui-radius-md)] grid place-items-center shrink-0',
+                        enabled ? 'bg-[var(--ui-success-soft)] text-[var(--success-ink)]' : 'bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]',
+                    )}
                 >
+                    <Icon className="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
+                </span>
+                <span id={TITLE_ID} className={cx('block font-semibold text-[var(--ui-text)]', TEXT_MD)}>
                     {t('admin.shield_enable')}
-                </label>
-                <p className="m-0 text-xs text-[var(--text-secondary)]">
-                    {t('admin.shield_enable_desc_strong',
-                        'Applies to every chat and every agent in this organisation. Off means nothing is checked, at all.')}
-                </p>
-            </div>
-            <span
-                aria-hidden="true"
-                className={enabled
-                    ? 'text-xs font-semibold text-[var(--success-ink)]'
-                    : 'text-xs font-semibold text-[var(--text-tertiary)]'}
-            >
-                {enabled ? t('common.on', 'On') : t('common.off', 'Off')}
-            </span>
-            <Toggle
-                id={SWITCH_ID}
-                checked={enabled}
-                onChange={onChange}
-                disabled={readOnly}
-                ariaLabel={t('admin.shield_enable')}
-                className="shrink-0 flex"
-            />
+                </span>
+                <span
+                    aria-hidden="true"
+                    className={cx('row-span-2 font-medium', TEXT_SM, enabled ? 'text-[var(--success-ink)]' : 'text-[var(--ui-text-muted)]')}
+                >
+                    {enabled ? t('common.on', 'On') : t('common.off', 'Off')}
+                </span>
+                <span className="row-span-2 flex items-center">
+                    <Switch checked={enabled} onChange={onChange} disabled={readOnly} aria-labelledby={TITLE_ID} />
+                </span>
+            </label>
+            <p className={cx('col-start-2 m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                {t('admin.shield_enable_desc_strong',
+                    'Applies to every chat and every agent in this organisation. Off means nothing is checked, at all.')}
+            </p>
         </div>
     );
 }

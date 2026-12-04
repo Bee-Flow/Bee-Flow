@@ -2,6 +2,7 @@ import { Ban, Eye, OctagonAlert, ShieldCheck, UserCheck, Users } from 'lucide-re
 import { Fragment } from 'react';
 
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { isGuardDown, type GuardStatus, type OverviewFields } from './types';
 
 /**
@@ -53,7 +54,7 @@ function sampleParts(t: TranslateFn): ReadonlyArray<{ text: string } | { token: 
 /** A placeholder as the chat draws it: a quiet theme chip. */
 function Placeholder({ children }: { children: string }) {
     return (
-        <span className="px-[5px] py-px rounded border border-[var(--border-default)] bg-[var(--bg-tertiary)] text-[var(--text-primary)] font-semibold text-xs whitespace-nowrap" data-testid="shield-preview-placeholder">
+        <span className={cx('px-1 py-px rounded-[var(--ui-radius-sm)] border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] text-[var(--ui-text)] font-semibold whitespace-nowrap', TEXT_XS)} data-testid="shield-preview-placeholder">
             {children}
         </span>
     );
@@ -61,22 +62,22 @@ function Placeholder({ children }: { children: string }) {
 
 function ChatPreview({ tokenising, transparency, t }: { tokenising: boolean; transparency: boolean; t: TranslateFn }) {
     return (
-        <div className="rounded-[10px] bg-[var(--bg-secondary)] p-3 flex flex-col gap-2">
+        <div className="rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] p-3 flex flex-col gap-2">
             {tokenising ? (
-                <p className="m-0 flex items-center gap-1.5 flex-wrap text-[11px]">
-                    <ShieldCheck className="w-3 h-3 text-[var(--success-ink)]" aria-hidden="true" />
-                    <b className="font-semibold text-[var(--success-ink)]">
+                <p className={cx('m-0 flex items-center gap-1.5 flex-wrap', TEXT_XS)}>
+                    <ShieldCheck className="size-3.5 text-[var(--success-ink)]" aria-hidden="true" />
+                    <span className="font-semibold text-[var(--success-ink)]">
                         {t('shield_overview.preview_replaced', '{n} details replaced', { n: SAMPLE_TOKENS })}
-                    </b>
-                    <span className="text-[var(--text-tertiary)]">{t('shield_overview.preview_replaced_tail', 'before this went to the AI')}</span>
+                    </span>
+                    <span className="text-[var(--ui-text-muted)]">{t('shield_overview.preview_replaced_tail', 'before this went to the AI')}</span>
                 </p>
             ) : (
-                <p className="m-0 flex items-center gap-1.5 text-[11px] font-semibold text-[var(--error-ink)]">
-                    <Ban className="w-3 h-3" aria-hidden="true" />
+                <p className={cx('m-0 flex items-center gap-1.5 font-semibold text-[var(--error-ink)]', TEXT_XS)}>
+                    <Ban className="size-3.5" aria-hidden="true" />
                     {t('privacy.action_blocked', 'Blocked')}
                 </p>
             )}
-            <p className="m-0 px-3 py-2.5 rounded-[10px] bg-[var(--bg-card)] text-[13px] leading-[22px] text-[var(--text-primary)]">
+            <p className={cx('m-0 px-3 py-2.5 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-surface)] text-[var(--ui-text)] leading-[22px]', TEXT_MD)}>
                 {tokenising
                     ? sampleParts(t).map((part, i) => ('token' in part
                         ? <Placeholder key={i}>{part.token}</Placeholder>
@@ -86,9 +87,9 @@ function ChatPreview({ tokenising, transparency, t }: { tokenising: boolean; tra
             </p>
             {/* The reveal panel's audience, stated where the choice shows. */}
             {transparency && (
-                <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] text-[var(--text-tertiary)]">
-                    <span className="inline-flex items-center gap-[5px]">
-                        <Eye className="w-[11px] h-[11px]" aria-hidden="true" />
+                <div className={cx('flex items-center justify-between gap-2 flex-wrap text-[var(--ui-text-muted)]', TEXT_XS)}>
+                    <span className="inline-flex items-center gap-1">
+                        <Eye className="size-3" aria-hidden="true" />
                         {t('shield_overview.preview_reveal', 'Click to reveal')}
                     </span>
                     <span className="text-[var(--warning-ink)]">{t('shield_overview.preview_audience', 'anyone in this conversation')}</span>
@@ -105,16 +106,16 @@ function LastCheckPreview({ mode, t }: { mode: string; t: TranslateFn }) {
     else if (mode === 'block') body = t('admin.shield_preview_dlp_block', 'The message is stopped before it reaches a model outside your organisation.');
     else body = t('admin.shield_preview_dlp_ask', 'On a model outside your organisation, the person is shown what was found and chooses.');
     return (
-        <div className="rounded-[10px] border border-[var(--border-subtle)] px-3 py-2.5 flex flex-col gap-1.5">
-            <p className="m-0 flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-primary)]">
-                <UserCheck className="w-3 h-3" aria-hidden="true" />
+        <div className="rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] px-3 py-2.5 flex flex-col gap-1.5">
+            <p className={cx('m-0 flex items-center gap-1.5 font-semibold text-[var(--ui-text)]', TEXT_SM)}>
+                <UserCheck className="size-3.5" aria-hidden="true" />
                 {t('dlp.review_title', 'Check this before it goes to the AI')}
             </p>
-            <p className="m-0 text-[11px] leading-4 text-[var(--text-secondary)]">{body}</p>
+            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{body}</p>
             {mode === 'ask' && (
                 <div className="flex gap-1.5 flex-wrap pt-0.5">
                     {[t('dlp.action_block', 'Block'), t('dlp.action_allow', 'Send anyway'), t('dlp.action_redact', 'Redact and send')].map(label => (
-                        <span key={label} className="text-[10px] font-semibold px-2 py-0.5 rounded-md border border-[var(--border-default)] text-[var(--text-secondary)]">
+                        <span key={label} className={cx('font-medium px-2 py-0.5 rounded-[var(--ui-radius-sm)] border border-[var(--ui-border)] text-[var(--ui-text-muted)]', TEXT_XS)}>
                             {label}
                         </span>
                     ))}
@@ -137,15 +138,15 @@ export default function WhatPeopleSee({ f, guard, t }: Props) {
     return (
         <section
             aria-labelledby="org-shield-people-see"
-            className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-default)] shadow-[var(--shadow-sm)] px-4 py-3.5 flex flex-col gap-2.5"
+            className="rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-surface)] border border-[var(--ui-border)] p-4 flex flex-col gap-3"
         >
             <div className="flex items-center gap-2">
-                <Users className="w-[15px] h-[15px] text-[var(--text-secondary)]" aria-hidden="true" />
-                <h4 id="org-shield-people-see" className="m-0 text-[13px] font-semibold text-[var(--text-primary)]">
+                <Users className="size-4 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+                <h4 id="org-shield-people-see" className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD)}>
                     {t('admin.shield_preview_title', 'What your people see')}
                 </h4>
             </div>
-            <p className="m-0 text-xs leading-[18px] text-[var(--text-secondary)]">
+            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t('shield_overview.preview_desc', 'How a chat looks with your current settings.')}
             </p>
             <ChatPreview tokenising={tokenising} transparency={transparency} t={t} />
@@ -153,9 +154,9 @@ export default function WhatPeopleSee({ f, guard, t }: Props) {
             {/* The claim rule, at the one moment it is load-bearing: while the
                 scanner is down the chat must NOT say "protected". */}
             {isGuardDown(guard) && (
-                <div className="flex gap-2 items-start pt-2 border-t border-[var(--border-subtle)]">
-                    <OctagonAlert className="w-3.5 h-3.5 shrink-0 mt-px text-[var(--error-ink)]" aria-hidden="true" />
-                    <p className="m-0 text-[11px] leading-4 text-[var(--text-secondary)]">
+                <div className="flex gap-2 items-start rounded-[var(--ui-radius-md)] bg-[var(--ui-danger-soft)] px-3 py-2">
+                    <OctagonAlert className="size-4 shrink-0 mt-0.5 text-[var(--error-ink)]" aria-hidden="true" />
+                    <p className={cx('m-0 text-[var(--ui-text)]', TEXT_SM)}>
                         {t('admin.shield_preview_guard_down',
                             'While the detection service is down the chat says the protection is temporarily unavailable and the message is not sent. It never says “protected”.')}
                     </p>
