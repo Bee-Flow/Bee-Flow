@@ -63,4 +63,3 @@ export interface Proposal {
 }
 export interface LibraryEntry { id: string; name: string }
 export interface UpdateEntry { sectionId?: string; name: string }
-export interface HistoryEntry { role: string; content: string | undefined }

@@ -8,10 +8,6 @@
  *   PATCH /:id/sheet          { cells: { B3: '12', C3: '=SUM(B1:B3)', D4: '' } } → { ok, cells }
  *   GET   /:id/sheet.csv      the computed values, as a CSV download
  *   GET   /:id/sheet.xlsx     every tab as one Excel workbook, formulas kept (core/documents/sheetExport)
- *   POST  /:id/sheet/assistant  { message, selection?, selectionKind?, history?, modelTier? }
- *                             → { reply, changes: { B2: { before, after } }, tier }
- *                             the spreadsheet assistant (core/documents/sheetAssist):
- *                             reads and changes the sheet, the changes already saved
  *   (and `duplicateSheet`, which POST /:id/duplicate hands a spreadsheet to)
  *
  * The cells live in a datatable owned by the document's owner
@@ -49,16 +45,6 @@ const CreateBody = bodyOf({
     reuseBlank: z.boolean({ error: 'reuseBlank is true to open the one you started and never touched instead of a second one.' }).optional(),
 }, 'Starting a spreadsheet');
 const CELLS_TEXT = 'cells maps a cell such as "B3" to what is typed in it ("" clears it).';
-const DEPTHS = ['auto', 'fast', 'thinking', 'pro', 'deep_thinking'];
-const ROLE_TEXT = 'history is the earlier turns: { role: user|assistant, content }.';
-const AssistantBody = bodyOf({
-    message: worded('Say what the assistant should do.').trim().min(1, 'Say what the assistant should do.').max(4000, 'Keep the request under 4,000 characters.'),
-    selection: worded('selection is a cell or range such as B2:D9.').max(20).nullable().optional(),
-    selectionKind: z.enum(['cell', 'range', 'rows', 'columns'], { error: () => 'selectionKind is cell, range, rows or columns.' }).nullable().optional(),
-    modelTier: z.enum(/** @type {[string, ...string[]]} */ (DEPTHS), { error: () => `modelTier is one of ${DEPTHS.join(', ')}.` }).optional(),
-    tab: z.string().max(100).optional(),
-    history: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(4000) }), { error: typeError({ invalid: ROLE_TEXT }) }).max(20).optional(),
-}, 'Asking the spreadsheet assistant');
 const WriteBody = bodyOf({
     cells: z.record(z.string(), z.union([z.string(), z.null()]), { error: typeError({ required: CELLS_TEXT, invalid: CELLS_TEXT }) }),
 }, 'Changing cells');
@@ -128,9 +114,6 @@ async function attachTab(cellsApi, documentsApi, doc, ctx, nextTabs, tableId) {
  *   gate?: import('./sheetGate').Middleware, // the datatables gates as one middleware
  *   evaluate?: (cells: Record<string, string>, options?: { locale?: string }) => any, // shared/expr/sheet.mjs evaluateSheet
  *   requireAuth?: import('express').RequestHandler,
- *   assistant?: Pick<typeof import('../../core/documents/sheetAssist/sheetAssistant'), 'ask'>,
- *   checkLimits?: (orgId: string|null, userId: string) => Promise<string|null>,
- *   assistantLimiter?: import('express').RequestHandler,
  *   serverName?: (userId: string, key: string, vars: Record<string, unknown>) => Promise<string>,
  *   untouched?: typeof import('../../usecases/untouchedDocument.mts').findUntouched,
  *   readerLocale?: (userId: string) => Promise<string> }} [deps]
@@ -148,17 +131,11 @@ function makeSheetRouter(deps = {}) {
         return boundGate;
     };
     const requireSheets = (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res, /** @type {(err?: unknown) => void} */ next) => gate()(req, res, next);
-    const assistant = () => deps.assistant || require('../../core/documents/sheetAssist/sheetAssistant');
     // A name the person did not give (a new sheet, a tab, a copy), in their own language.
     const nameFor = deps.serverName || ((/** @type {string} */ userId, /** @type {string} */ key, /** @type {Record<string, unknown>} */ vars) => require('../../core/documents/serverNames.mts').serverName(userId, key, vars));
     // The creator's language decides how a new sheet reads typed numbers (1,5 or 1.5), for every reader after.
     const readerLocale = deps.readerLocale || ((/** @type {string} */ userId) => require('../../core/documents/serverNames.mts').readerLocale(userId));
     const untouched = deps.untouched || ((/** @type {Parameters<typeof import('../../usecases/untouchedDocument.mts').findUntouched>} */ ...args) => require('../../usecases/untouchedDocument.mts').findUntouched(...args));
-    const checkLimits = deps.checkLimits || ((orgId, userId) => require('../../core/entitlements/limits').checkSubscriptionLimits(orgId, 'chat', userId));
-    // An answer is several model calls; this is well above a person working
-    // with the panel and still stops a runaway loop.
-    const assistantLimiter = deps.assistantLimiter || require('../../utils/perUserRateLimit')
-        .perUserRateLimit({ windowMs: 60_000, max: 20, name: 'sheet-assistant' });
 
     /** The spreadsheet this reader may see, or a 404 (another type is not a sheet). */
     async function sheetFor(/** @type {SheetReq} */ req) {
@@ -287,20 +264,6 @@ function makeSheetRouter(deps = {}) {
         if (!updated) throw notFound('sheet_not_found', 'Spreadsheet not found');
         await cells().dropSheetTable(doc.userId, removed.datatableId).catch((e) => bestEffort('routes/studioDocuments/sheet:makeSheetRouter', e));
         res.json({ tabs });
-    }));
-
-    router.post('/:id/sheet/assistant', requireAuth, assistantLimiter, validate({ body: AssistantBody }), handle(async (req, res) => {
-        const { doc } = await sheetFor(req);
-        const userId = req.session.user.id;
-        const orgId = req.session.connectorOrgId || req.session.user.organizationId || null;
-        const limit = await checkLimits(orgId, userId);
-        if (limit) throw new HttpError(402, 'usage_limit', String(limit));
-        const answer = await assistant().ask(doc, {
-            message: req.body.message, selection: req.body.selection || null, selectionKind: req.body.selectionKind || null,
-            history: req.body.history || [], modelTier: req.body.modelTier || 'auto', userId, orgId,
-            ...(req.body.tab ? { tabId: req.body.tab } : {}),
-        });
-        res.json(answer);
     }));
 
     /**

@@ -400,6 +400,8 @@ async function editDocument(args, ctx, userId) {
 const HANDLERS = {
     create_document: createDocument, document_download: downloadDocument, document_read: readDocument,
     document_write: writeDocument, document_edit: editDocument, ...require('./templateFillTools.mts').TEMPLATE_FILL_HANDLERS,
+    ...Object.fromEntries([...require('./sheetChatTools.mts').SHEET_CHAT_TOOL_NAMES].map((/** @type {string} */ name) => [name,
+        /** @type {DocumentHandler} */ ((args, _ctx, userId) => require('./sheetChatTools.mts').executeSheetChatTool(name, args, userId))])),
 };
 
 /**
@@ -453,7 +455,8 @@ async function openSuggestionsOf(doc, ctx) {
  * @param {DocToolCtx['documentScope']} scope
  */
 function outsideScope(toolName, args, scope) {
-    return toolName !== 'create_document' && ['document_read', 'document_write', 'document_edit', 'document_download'].includes(toolName)
+    return toolName !== 'create_document'
+        && (['document_read', 'document_write', 'document_edit', 'document_download'].includes(toolName) || require('./sheetChatTools.mts').SHEET_CHAT_TOOL_NAMES.has(toolName))
         && !(scope && typeof scope.has === 'function' && scope.has(String(args.documentId || '')));
 }
 

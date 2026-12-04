@@ -58,7 +58,7 @@ const DOCUMENT_TOOLS = [
             parameters: {
                 type: 'object',
                 properties: {
-                    documentId: { type: 'string', description: 'The document to read.' }, tab: { type: 'string', description: 'SPREADSHEETS ONLY: the tab to read, by id or name (any case). Default: the first tab. The answer lists all tabs.' }, mode: { type: 'string', enum: ['outline'], description: 'SPREADSHEETS ONLY: "outline" answers with every tab\'s columns (header, type, fill, min/max, category values) and no rows. Start here for a dashboard, pivot or summary.' }, range: { type: 'string', description: 'SPREADSHEETS ONLY: read just this part of the tab, e.g. "A1:F30". A large tab without a range answers with its first rows.' },
+                    documentId: { type: 'string', description: 'The document to read.' }, tab: { type: 'string', description: 'SPREADSHEETS ONLY: the tab to read, by id or name (any case). Default: the first tab. The answer lists all tabs.' }, mode: { type: 'string', enum: ['outline'], description: 'SPREADSHEETS ONLY: "outline" answers with every tab\'s columns (header, type, fill, min/max, category values) and no rows. Start here for a dashboard, pivot or summary.' }, range: { type: 'string', description: 'SPREADSHEETS ONLY: read just this part of the tab, e.g. "A1:F30". A large tab without a range answers with its first rows, and a large range with its first rows only: to find, count, change or page through many rows use the sheet_ tools.' },
                 },
                 required: ['documentId'],
             },
@@ -118,6 +118,8 @@ for (const tool of DOCUMENT_TOOLS) {
 }
 
 DOCUMENT_TOOLS.push(require('./sheetDownloadTool').DOCUMENT_DOWNLOAD_TOOL);
+// A spreadsheet's bulk work, run on the server (find, replace, rows page by page, formulas, a pivot): ./sheetChatTools.mts.
+DOCUMENT_TOOLS.push(...require('./sheetChatTools.mts').SHEET_CHAT_TOOLS);
 // Filling in a template with the user (templateFillTools.mts), offered wherever create_document is.
 DOCUMENT_TOOLS.push(...require('./templateFillToolDefs.mts').TEMPLATE_FILL_TOOLS);
 const DOCUMENT_TOOL_NAMES = new Set(DOCUMENT_TOOLS.map(t => t.function.name));

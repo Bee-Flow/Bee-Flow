@@ -1,5 +1,5 @@
 // The bar of a page: the one editor bar (EditorBar) with its five controls.
-// Ask Bee opens the chat about this page beside it; Download holds the PDF,
+// Edit opens the regular chat with this page beside it; Download holds the PDF,
 // the Word file and Print; the three-dot menu holds rename, outline, find, Bee's
 // suggestions, comments, history, filing and, beside a chat, the full screen.
 // Between the name and the controls: live presence, or the save state of a
@@ -39,9 +39,8 @@ export interface PageToolbarProps {
     onOpenInStudio?: () => void;
     /** The reader: the owner shares the page from here. */
     currentUserId?: string | null;
-    /** Ask Bee: the chat about this page, open or not. */
-    onAskBee?: () => void;
-    askBeeOpen?: boolean;
+    /** Edit: the regular chat with this page beside it (absent beside a chat). */
+    onEdit?: () => void;
 }
 
 function useMoreItems(props: PageToolbarProps): EditorMenuItem[] {
@@ -96,7 +95,7 @@ export default function PageToolbar(props: PageToolbarProps) {
     return (
         <div className="shrink-0" data-testid="page-toolbar">
             <EditorBar name={doc.name} onRename={props.readOnly ? undefined : (name) => { void props.onRename(name); }} isPanel={isPanel} onLeave={props.onLeave} status={status} {...share.bar}
-                askBee={{ onClick: () => props.onAskBee?.(), pressed: props.askBeeOpen, disabled: !props.onAskBee }} downloads={downloads} more={more} />
+                onEdit={props.onEdit} downloads={downloads} more={more} />
             {share.dialog}
             {rename.dialog}
             {filing.dialog}

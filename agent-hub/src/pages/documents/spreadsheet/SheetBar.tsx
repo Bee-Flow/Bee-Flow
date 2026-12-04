@@ -1,6 +1,6 @@
 // The bar of a spreadsheet: the one editor bar (EditorBar) with the same five
-// controls as a page or a designed document. Ask Bee opens the sheet's
-// assistant; Download holds Excel and CSV; the three-dot menu holds rename,
+// controls as a page or a designed document. Edit opens the regular chat with
+// the sheet beside it; Download holds Excel and CSV; the three-dot menu holds rename,
 // filing and, beside a chat, the full screen. The sheet's own tools (formula
 // bar, chart) are a row under it, in SpreadsheetEditor.
 
@@ -8,7 +8,7 @@ import { FileDown, FileSpreadsheet, Maximize2 } from 'lucide-react';
 import type React from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import type { StudioDocument } from '../documentQueries';
-import EditorBar, { type EditorBarProps, type EditorMenuItem } from '../editor/EditorBar';
+import EditorBar, { type EditorMenuItem } from '../editor/EditorBar';
 import { useEditorShare, useFilingItem, useProjectItem, useRenameItem } from '../editor/editorBarParts';
 
 export interface SheetBarProps {
@@ -21,7 +21,8 @@ export interface SheetBarProps {
     status: React.ReactNode;
     onLeave: () => void;
     onRename: (name: string) => void;
-    askBee: EditorBarProps['askBee'];
+    /** Edit: the regular chat with this sheet beside it (absent beside a chat). */
+    onEdit?: () => void;
     downloading: boolean;
     onDownload: (format: 'xlsx' | 'csv') => void;
     onOpenInStudio?: () => void;
@@ -46,7 +47,7 @@ export default function SheetBar(props: SheetBarProps) {
     return (
         <div className="shrink-0" data-testid="sheet-bar">
             <EditorBar name={props.name} onRename={readOnly ? undefined : props.onRename} isPanel={props.isPanel} onLeave={props.onLeave} status={props.status} {...share.bar}
-                askBee={props.askBee} downloads={downloads} more={more} />
+                onEdit={props.onEdit} downloads={downloads} more={more} />
             {share.dialog}
             {rename.dialog}
             {filing.dialog}

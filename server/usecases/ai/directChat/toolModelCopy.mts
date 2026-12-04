@@ -6,8 +6,17 @@
  *                                     version card (`file` with `officeOf`) is left out, the chat
  *                                     shows it (./toolResultEvents.js); a failed notebook write
  *                                     drops its revert content
- *   modelCopyOf(result, streamed)     that, as the string the tool message carries
+ *   modelCopyOf(result, streamed)     that, as the string the tool message carries, cut at the
+ *                                     agent runtime's cap (core/agentRuntime/toolRound/toolContent.js)
+ *                                     so one oversize result cannot fill the context window
+ *
+ * A spreadsheet write's undo payload (`_sheetEdit`, every changed cell before and after) is for the
+ * open editor only (./toolExecSteps.js sends it with `document_update`): never in the model copy.
  */
+import { createRequire } from 'node:module';
+
+const nodeRequire = createRequire(import.meta.url);
+const { truncateToolContent } = nodeRequire('../../../core/agentRuntime/toolRound/toolContent') as { truncateToolContent: (s: string) => string };
 
 type ToolResult = Record<string, unknown>;
 
@@ -24,6 +33,10 @@ export function compactToolResultForLLM(toolResult: unknown): unknown {
         const { _nbWriteFailed, _revertContent, ...rest } = result;
         return rest;
     }
+    if (Object.hasOwn(result, '_sheetEdit')) {
+        const { _sheetEdit, ...rest } = result;
+        return rest;
+    }
     return result;
 }
 
@@ -33,10 +46,10 @@ export function compactToolResultForLLM(toolResult: unknown): unknown {
  * (or wraps it as `{ result }`) so it is not encoded twice.
  */
 export function modelCopyOf(toolResult: unknown, streamed: boolean): string {
-    if (!streamed) return typeof toolResult === 'string' ? toolResult : JSON.stringify(compactToolResultForLLM(toolResult));
+    if (!streamed) return truncateToolContent(typeof toolResult === 'string' ? toolResult : JSON.stringify(compactToolResultForLLM(toolResult)));
     let resultObj = toolResult;
     if (typeof toolResult === 'string') {
         try { resultObj = JSON.parse(toolResult); } catch { resultObj = { result: toolResult }; }
     }
-    return JSON.stringify(compactToolResultForLLM(resultObj));
+    return truncateToolContent(JSON.stringify(compactToolResultForLLM(resultObj)));
 }

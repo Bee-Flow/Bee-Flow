@@ -311,6 +311,8 @@ export interface SseEventData {
     blocks?: unknown;
     cells?: unknown;
     sheetIndex?: number;
+    /** document_update of a spreadsheet: the tab and every cell the chat changed, before and after. */
+    sheet?: unknown;
     notebookspaceContent?: string;
     attachments?: PiiAttachment[];
     /** `attachments_read`: per file of the user turn, what the chat could read of it. `chat_sources`: per earlier file, its state. */

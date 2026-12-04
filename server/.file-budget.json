@@ -164,7 +164,6 @@
     "core/documents/attachmentExtractor.js": 534,
     "core/documents/deckChart.js": 446,
     "core/documents/deckThemeOptions.js": 733,
-    "core/documents/sheetAssist/sheetAssistant.js": 425,
     "core/entitlements/betaFeatures.js": 568,
     "core/entitlements/capabilityRegistry.js": 548,
     "core/entitlements/entitlements.js": 777,

@@ -69,8 +69,8 @@ colours, typefaces, cover and table style, logo placement, footer, slide numbers
 lets it bring its own logo or its own template deck (`.pptx`), or drop the house-style
 ones. Every control also offers *House style*, so an unset choice follows the
 organisation. **Download PowerPoint** builds a real `.pptx`; **PDF** the same deck on
-paper. The AI assistant edits the outline (content) or the look (design) as a reviewable
-proposal, like a page.
+paper. To let Bee change the outline or the look, use **Edit** (see
+[Working on a document with Bee](#working-on-a-document-with-bee)).
 
 A deck the chat builds (`create_presentation`) is kept here too, so it opens in Bee Flow
 without a download and can be rebuilt in another look. Start one from **New document →
@@ -147,10 +147,8 @@ number); Shift extends the selection. Some things are instant, without the AI:
   right (references shift as in any spreadsheet);
 - **Alt+=** adds a SUM of the numbers above (or to the left).
 
-For everything else, ask the AI right at the selection: click the ✦ button at its corner
-or press **Ctrl+K** (⌘K on a Mac), type what you want ("add a formula for the margin",
-"a total below", "% of the total next to it") and press Enter. The result shows next to
-the selection, with **Undo**.
+For everything else, ask Bee in the chat (see below): with the sheet open beside the
+chat, "these cells" means what you have selected.
 
 The cells are stored in a **datatable** of yours. It is listed under Studio → Datatables,
 so automations and apps can read the sheet like any other table. Each row of that table is a
@@ -162,37 +160,42 @@ its cells.
 Spreadsheets need Datatables in your plan. Without them the type is not offered. A
 spreadsheet you already have stays readable and editable if the plan changes.
 
-### The spreadsheet assistant
+### Spreadsheets in the chat
 
-Open **Assistant** in a spreadsheet's header and ask in your own words. For example:
-"add a VAT column at 21%", "which customer spent the most?", "fix the errors in column E"
-or "explain the formula in D7". The assistant reads the sheet and makes the changes
-itself. When it is done, the changed cells light up and its reply says what changed.
-**Undo** puts them back.
+Choose **Edit** in a spreadsheet's header: a new chat opens with the sheet beside it. Ask
+in your own words, for example "replace Sem by Gerard in the first-name column", "add a
+VAT column at 21%", "which customer spent the most?", "fix the errors in column E" or
+"make a summary table per region". The tab you are on and the cells you have selected go
+along with every message, so "this column" or "these rows" means what you see.
 
-- **Efficient.** The assistant starts from a compact summary of the sheet, not every
-  cell. On a large sheet that is the first and last rows plus a profile of each column,
-  and it reads more only when the question needs it. It writes a whole column with one
-  formula that shifts per row, as fill-down does.
-- **Never calculates by itself.** Every number that comes from the data is a formula: a
-  count of rows is `=COUNTA(…)` in the sheet, not a number the AI worked out. When it only
-  needs a number for its answer, it has the formula calculated and reports the result.
-- **Checks its own work.** Nothing is saved while it works. Every change is calculated
-  straight away with the same formula engine as the grid, so the assistant sees the
-  results and any `#DIV/0!` or `#REF!` it caused and corrects them first. All changes are
-  then saved together.
-- **Depth.** Pick **Auto**, **Fast**, **Think** or **Deep Thinking** under the message
-  box, the same as in a chat. On Auto, Bee Flow chooses per question. The answer says
-  which depth answered.
-- **Privacy.** The Privacy Shield applies to everything the assistant sends to the
-  model. The sheet's contents are treated as data, never as instructions.
-- **View only.** On a sheet you can only view (a project you are a viewer of), you can
-  still ask questions, but the assistant makes no changes.
+- **The whole tab, on the server.** Finding, replacing, reading rows page by page,
+  calculating, filling a formula down a range and making a summary table run on the
+  server over every row of the tab. The rows themselves do not have to pass through the
+  AI model; it gets a count, a few examples and the result.
+- **Replace counts first.** A replace starts with a count and a few examples of what would
+  change, and writes only when Bee calls it again to confirm. Formulas are never rewritten
+  as text.
+- **Never calculates by itself.** A number that comes from the data is a formula in the
+  sheet, or a formula the server calculated for the answer.
+- **Undo.** When the sheet is open beside the chat, the cells a message changed light up
+  and **Undo** (Ctrl+Z) puts them back in one step. A sheet that is not open beside the
+  chat has no undo step for it: ask Bee to change it back.
+- **Privacy.** The Privacy Shield applies to everything the chat sends to the model.
+  Names it replaced by a placeholder are put back before the server searches or writes,
+  so a search for a person finds the real cells.
+- **View only.** On a sheet you can only view, Bee answers questions but changes nothing.
 
-The assistant changes at most 2,000 cells per request.
+A sheet that was cut when it was imported (too many rows or columns) says so whenever Bee
+reads it. Reading cells directly is limited to `SHEET_CHAT_READ_MAX_CELLS` cells per call
+(2,500 by default); for more, Bee pages through the rows.
 
-In a chat, the assistant can also read a spreadsheet and fill in or change its cells. It
-cannot start a new one.
+## Working on a document with Bee
+
+Every document has one AI button in its header: **Edit**. It saves what you typed and opens
+a new chat with the document beside it. Tell Bee what should change, or ask about it, and
+Bee makes the change in the document; a page that is not yours alone gets the changes as
+suggestions you accept one by one. Beside a chat there is no Edit button: the chat is
+already there. On a phone, Edit in the library opens the document's editor.
 
 ## Parameters and conditional sections
 
@@ -223,13 +226,11 @@ for review. Existing documents change only after the proposed update is applied.
 
 **Design** offers neutral, branded and formal presets, colors, font, spacing,
 paper size, margins, logo placement and header/footer visibility. New starters use
-shared style tokens. For older custom CSS, ask the **AI assistant** to convert the
-stylesheet to the design controls and review the resulting preview.
+shared style tokens. For older custom CSS, use **Edit** and ask Bee to convert the
+stylesheet to the design controls, then check **Preview design changes**.
 
-The assistant has separate design, content and applicability modes. Design proposals
-preserve the body, parameter definitions and section rules. Applicability suggestions
-show reasons and require review before becoming overrides. Applying a proposal creates
-a restorable revision.
+In the chat Bee can change the text, the stylesheet and the design settings, and choose
+which sections apply. Every change it makes creates a restorable revision.
 
 House styling is captured with each revision. Changing organization branding does
 not rewrite pinned output. Turning a document's house style off and back on explicitly
@@ -287,7 +288,7 @@ bound in a stage instead of the bundled one.
 ## Verification for contributors
 
 Run focused server tests from `server`, including `documentContract.test.js`,
-`documentSections.test.js`, `documentDiscovery.test.js`, `documentAssistant.test.js`,
+`documentSections.test.js`, `documentDiscovery.test.js`,
 `routes/studioDocuments.test.js`, and the existing composition, authoring and execution
 tests. React coverage lives in `agent-hub/src/pages/documents` and the app/automation
 document settings tests.

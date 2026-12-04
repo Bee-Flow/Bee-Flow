@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/studio-documents`
 
-86 routes, 55 with a request schema. Back to the [endpoint reference](../reference.md).
+84 routes, 53 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -61,21 +61,6 @@ No request schema.
 **Access:** Signed-in user · the handler also checks who the caller is
 
 No request schema.
-
-### `POST /api/studio-documents/:id/ai-proposal`
-
-**Access:** Signed-in user · the handler also checks who the caller is
-
-**Body**
-
-| Field | Type | Required | Notes |
-|-------|------|:--------:|-------|
-| `message` | string | yes | max length 12000 |
-| `mode` | one of `"design"`, `"content"`, `"applicability"` |  |  |
-| `values` | object or null |  |  |
-| `history` | array of object |  |  |
-| `history[].role` | string | yes | max length 20 |
-| `history[].content` | any |  |  |
 
 ### `GET /api/studio-documents/:id/chat-file`
 
@@ -342,23 +327,6 @@ No request schema.
 **Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
 
 No request schema.
-
-### `POST /api/studio-documents/:id/sheet/assistant`
-
-**Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
-
-**Body**
-
-| Field | Type | Required | Notes |
-|-------|------|:--------:|-------|
-| `message` | string | yes | min length 1; max length 4000 |
-| `selection` | string or null |  |  |
-| `selectionKind` | one of `"cell"`, `"range"`, `"rows"`, `"columns"` or null |  |  |
-| `modelTier` | one of `"auto"`, `"fast"`, `"thinking"`, `"pro"`, `"deep_thinking"` |  |  |
-| `tab` | string |  | max length 100 |
-| `history` | array of object |  | max items 20 |
-| `history[].role` | one of `"user"`, `"assistant"` | yes |  |
-| `history[].content` | string | yes | max length 4000 |
 
 ### `POST /api/studio-documents/:id/sheet/tabs`
 

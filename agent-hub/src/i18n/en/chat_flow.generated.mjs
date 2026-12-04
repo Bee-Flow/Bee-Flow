@@ -27,4 +27,11 @@ export default {
     "chat_flow.tool_document_edit": "Edited the document",
     "chat_flow.tool_document_download": "Prepared the document for download",
     "chat_flow.tool_document_add_to_project": "Added the document to the project",
+    "chat_flow.tool_sheet_find": "Searched the spreadsheet",
+    "chat_flow.tool_sheet_replace": "Replaced values in the spreadsheet",
+    "chat_flow.tool_sheet_replace_dry_run": "Checked what to replace in the spreadsheet",
+    "chat_flow.tool_sheet_query": "Read rows of the spreadsheet",
+    "chat_flow.tool_sheet_evaluate": "Calculated in the spreadsheet",
+    "chat_flow.tool_sheet_fill_formula": "Filled a formula in the spreadsheet",
+    "chat_flow.tool_sheet_create_pivot": "Made a summary table in the spreadsheet",
 };

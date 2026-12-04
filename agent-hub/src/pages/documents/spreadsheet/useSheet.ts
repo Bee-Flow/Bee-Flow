@@ -13,6 +13,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getSheet } from '@/api/sheetApi';
+import { chatSheetEditOf, sideOf, useCellFlash, type ChatSheetEdit } from './chatSheetEdit';
 import { evaluateSheet } from './sheetEngine';
 import { missingRefTabs, usedRowsOf } from './sheetModel';
 import useServerCells, { overlay } from './useServerCells';
@@ -110,12 +111,26 @@ export default function useSheet(id: string) {
         refreshRef.current().catch(() => undefined);
     }, [queue.status, cells, data]);
 
+    // The chat wrote cells of the tab on screen: take them as saved, as one undo step, and light them up.
+    const { flashed, flash } = useCellFlash();
+    const takeChatEdit = useCallback((edit: ChatSheetEdit) => {
+        const after = sideOf(edit, 'after');
+        server.applySaved(after);
+        historyRef.current?.push(after, sideOf(edit, 'before'));
+        flash(Object.keys(after));
+    }, [server, flash]);
+    const takeChatEditRef = useRef(takeChatEdit);
+    useLayoutEffect(() => { takeChatEditRef.current = takeChatEdit; });
+
     // The AI wrote to this document (chat tool): take its cells, but never under an unsaved edit.
     const idle = queue.idle;
     useEffect(() => {
         const onUpdated = (e: Event) => {
-            if ((e as CustomEvent).detail?.documentId !== idRef.current) return;
+            const detail = (e as CustomEvent).detail;
+            if (detail?.documentId !== idRef.current) return;
             if (!idle()) { staleRef.current = true; return; }
+            const edit = chatSheetEditOf(detail.sheet);
+            if (edit && edit.tab === tabRef.current) { takeChatEditRef.current(edit); return; }
             refreshRef.current().catch(() => undefined);
         };
         window.addEventListener('beeflow:document-updated', onUpdated);
@@ -166,7 +181,7 @@ export default function useSheet(id: string) {
         loadError: query.isError ? (query.error as Error) : null,
         reload: () => { query.refetch().catch(() => undefined); },
         readOnly, columns: data?.columns ?? 26,
-        cells, computed, usedRows, locale,
+        cells, computed, usedRows, locale, flashed,
         tabs: data?.tabs,
         activeTab: tab,
         status: queue.status, error: queue.error, savedAt: queue.savedAt,

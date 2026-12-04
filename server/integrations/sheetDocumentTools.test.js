@@ -213,3 +213,43 @@ test('a Dutch sheet is computed the Dutch way for the chat too (1,5 is a number)
     const en = await readSheetDocument(doc, { cells: typed, evaluate: evaluateSheet });
     assert.strictEqual(en.computed.A3, '10', 'an en sheet leaves 1,5 as text');
 });
+
+test('a write carries every changed cell with what it held before, for one undo step in the open sheet', async () => {
+    writes.length = 0;
+    const out = await writeSheetDocument(doc, { cells: { A1: '2', A2: '30', C9: 'new', B1: '' } }, { cells });
+    assert.deepStrictEqual(out._sheetEdit, {
+        tab: 't1',
+        changes: { A2: { before: '3', after: '30' }, C9: { before: '', after: 'new' }, B1: { before: 'note', after: '' } },
+    });
+    assert.strictEqual(out.saved, 4);
+});
+
+test('a reader the document is shared with to view cannot write its cells through the chat', async () => {
+    writes.length = 0;
+    const out = await writeSheetDocument({ ...doc, sharingRole: 'viewer' }, { cells: { A1: 'x' } }, { cells });
+    assert.match(out.error, /read-only/);
+    assert.deepStrictEqual(writes, []);
+    const read = await readSheetDocument({ ...doc, sharingRole: 'viewer' }, { cells, evaluate: evaluateSheet });
+    assert.strictEqual(read.readOnly, true);
+});
+
+test('a range read returns at most SHEET_CHAT_READ_MAX_CELLS filled cells, whole rows, and says how to read on', async () => {
+    const big = {};
+    for (let r = 1; r <= 2000; r++) for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') big[`${c}${r}`] = String(r);
+    const reader = { async readSheet() { return { cells: big, rows: 2000, columns: 26 }; } };
+    const out = await readSheetDocument(doc, { cells: reader, evaluate: () => ({}), readMaxCells: 2600 }, { range: 'A1:Z2000' });
+    assert.strictEqual(Object.keys(out.cells).length, 2600);
+    assert.ok(out.cells.Z100 && !out.cells.A101, 'whole rows only');
+    assert.match(out.message, /rows 1–100 of A1:Z2000/);
+    assert.match(out.message, /sheet_query/);
+    const unlimited = await readSheetDocument(doc, { cells: reader, evaluate: () => ({}), readMaxCells: 0 }, { range: 'A1:Z2000' });
+    assert.strictEqual(Object.keys(unlimited.cells).length, 52000);
+});
+
+test('a tab that was cut at import says so on every read', async () => {
+    const cut = { ...doc, settings: { sheet: { ...doc.settings.sheet, importCut: { dt1: { droppedRows: 340, droppedCols: 0 } } } } };
+    const out = await readSheetDocument(cut, { cells, evaluate: evaluateSheet });
+    assert.match(out.message, /cut when it was imported: 340 row\(s\) past row 2000/);
+    const other = await readSheetDocument(cut, { cells, evaluate: evaluateSheet }, { tab: 'Totals' });
+    assert.doesNotMatch(other.message, /cut when it was imported/);
+});

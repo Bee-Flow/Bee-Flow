@@ -84,7 +84,7 @@ test('the policy switches memory off whatever the client sent, and makes an agen
 
 /** The tools of a family that an incognito chat may keep: they only read (or hand a file to the browser). */
 const READS = new Set([
-    'document_read', 'document_download', 'document_templates_list', 'template_fill_status',
+    'document_read', 'document_download', 'document_templates_list', 'template_fill_status', 'sheet_find', 'sheet_query', 'sheet_evaluate',
     'webpages_list', 'webpage_db_schema', 'webpage_db_query', 'webpage_file_read',
     'regex_list_rules', 'regex_test_pattern',
 ]);
