@@ -17,10 +17,13 @@ const { boldRuns } = require('./deckBase');
 const { bulletRuns } = require('./office/officegenPptxBase');
 const { _test } = require('./render/documentRenderer');
 
+/** normalizeDeck answers a plain object; the tests read its slides. @param {unknown} input @returns {{ slides: { bullets: any[] }[] }} */
+const deckOf = (input) => /** @type {any} */ (normalizeDeck(/** @type {any} */ (input)));
+
 const OUTLINE = '# Thuiswerken\n\n## Voordelen\n- **Meer focus door minder reizen**\n- Minder kosten\n- **Rust:** minder onderbrekingen\n';
 
 test('a bold point keeps its bold parts as runs; the text stays plain', () => {
-    const [focus, costs, rest] = normalizeDeck(OUTLINE).slides[0].bullets;
+    const [focus, costs, rest] = deckOf(OUTLINE).slides[0].bullets;
     assert.deepStrictEqual(focus, { text: 'Meer focus door minder reizen', level: 0, runs: [{ text: 'Meer focus door minder reizen', bold: true }] });
     assert.deepStrictEqual(costs, { text: 'Minder kosten', level: 0 });
     assert.deepStrictEqual(rest.runs, [{ text: 'Rust:', bold: true }, { text: ' minder onderbrekingen' }]);
@@ -34,7 +37,7 @@ test('runs never show other words than the text', () => {
 });
 
 test('a JSON point marked bold is bold', () => {
-    const deck = normalizeDeck({ title: 'D', slides: [{ title: 'S', bullets: [{ text: 'Eerste', bold: true }, 'Tweede'] }] });
+    const deck = deckOf({ title: 'D', slides: [{ title: 'S', bullets: [{ text: 'Eerste', bold: true }, 'Tweede'] }] });
     assert.deepStrictEqual(deck.slides[0].bullets[0].runs, [{ text: 'Eerste', bold: true }]);
     assert.strictEqual(deck.slides[0].bullets[1].runs, undefined);
 });
@@ -48,7 +51,7 @@ test('the slide HTML paints the bold part bold', () => {
 
 test('the .pptx gets a bold run, the paragraph options on its first run and the break on its last', () => {
     const th = { text: '222222', bodyFont: 'Arial' };
-    const runs = bulletRuns(normalizeDeck(OUTLINE).slides[0].bullets, th);
+    const runs = bulletRuns(deckOf(OUTLINE).slides[0].bullets, th);
     assert.deepStrictEqual(runs.map((r) => [r.text, Boolean(r.options.bold), Boolean(r.options.bullet), Boolean(r.options.breakLine)]), [
         ['Meer focus door minder reizen', true, true, true],
         ['Minder kosten', false, true, true],
