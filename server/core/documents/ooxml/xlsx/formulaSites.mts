@@ -7,7 +7,7 @@
  * just the formula texts that change.
  *
  *   rewriteFormulaSites(draft, wb, { formula, sheetName? })
- *     formula(text)     the new text, or null to leave it
+ *     formula(text, part)   the new text, or null to leave it (part: where the text is stored)
  *     sheetName(name)   for attributes that hold a bare sheet name (pivot cache sources)
  *   returns { parts, formulas, unreadable }: parts changed, formulas changed, and formulas
  *   the tokenizer could not read (left as they were)
@@ -19,7 +19,7 @@ import { decodeXmlText, escapeAttribute, escapeText, setAttribute, walkXml, type
 import { replaceSpan, type Splice } from '../xmlEdit.mts';
 
 export interface FormulaRewriter {
-    formula: (text: string) => string | null;
+    formula: (text: string, part: string) => string | null;
     sheetName?: (name: string) => string | null;
 }
 
@@ -33,19 +33,21 @@ const FORMULA_ELEMENTS = new Set(['f', 'formula', 'formula1', 'formula2', 'defin
 
 class SiteWalker {
     readonly source: string;
+    readonly part: string;
     readonly rewriter: FormulaRewriter;
     readonly splices: Splice[] = [];
     formulas = 0;
     unreadable = 0;
 
-    constructor(source: string, rewriter: FormulaRewriter) {
+    constructor(source: string, part: string, rewriter: FormulaRewriter) {
         this.source = source;
+        this.part = part;
         this.rewriter = rewriter;
     }
 
     attempt(text: string): string | null {
         try {
-            return this.rewriter.formula(text);
+            return this.rewriter.formula(text, this.part);
         } catch (err) {
             if (!(err instanceof FormulaSyntaxError)) throw err;
             this.unreadable += 1;
@@ -103,7 +105,7 @@ function formulaParts(draft: XlsxDraft, wb: WorkbookInfo): string[] {
 export function rewriteFormulaSites(draft: XlsxDraft, wb: WorkbookInfo, rewriter: FormulaRewriter): RewriteReport {
     const report: RewriteReport = { parts: [], formulas: 0, unreadable: 0 };
     for (const part of formulaParts(draft, wb)) {
-        const walker = new SiteWalker(draft.text(part), rewriter);
+        const walker = new SiteWalker(draft.text(part), part, rewriter);
         walkXml(walker.source, { open: (el) => walker.open(el), close: (el) => walker.close(el) }, { partName: part });
         report.formulas += walker.formulas;
         report.unreadable += walker.unreadable;
