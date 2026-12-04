@@ -3,8 +3,10 @@
 // Agent Search defaults. Shown on AI configuration > Search & retrieval
 // (ai-config/WebSearchProviderConfig, which reads the state itself) and, until
 // the integrations panel drops its Search section, there. The bindings are
-// threaded in as props.
+// threaded in as props. One primary per view: "Save defaults" is the page's,
+// so the Save beside a key field is secondary.
 import type React from 'react';
+import { Check } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { Field, FieldGrid, SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
 import type { SearchSectionProps } from './adminPanel.types';
@@ -13,6 +15,7 @@ import { ApiError } from '@/api/mutate';
 import { apiRequest } from '@/api/typedRequest';
 import { Select, Switch, TextField } from '@/ui/fields';
 import { Banner } from '@/ui/Banner';
+import { Button } from '@/ui/Button';
 import { cx, TEXT_MD } from '@/ui/cx';
 
 const MASK = '••••••••••••••••';
@@ -104,7 +107,7 @@ function BingRows(p: SearchSectionProps) {
             >
                 <div className="flex gap-2">
                     <TextField type="password" value={p.bingSearchKey} onChange={(e: React.ChangeEvent<HTMLInputElement>) => p.setBingSearchKey(e.target.value)} placeholder={p.hasBingSearchKey ? MASK : t('ai_model_setup.search_bing_placeholder', 'Bing Search subscription key')} className="w-full" />
-                    <SaveButton saving={p.savingBingKey} onClick={save}>{t('integ.search_save', 'Save')}</SaveButton>
+                    <Button variant="secondary" icon={Check} busy={p.savingBingKey} onClick={save}>{t('integ.search_save', 'Save')}</Button>
                 </div>
             </SettingRow>
             <SettingRow htmlFor="bing-market" label={t('integ.search_market_optional', 'Market (optional)')} hint={t('integ.search_set_the_market_for_locale_aware', 'Set the market for locale-aware results (e.g. nl-NL for Dutch). Leave empty for auto-detection.')}>
@@ -139,7 +142,7 @@ function SerperRow(p: SearchSectionProps) {
         >
             <div className="flex gap-2">
                 <TextField type="password" value={p.serperApiKey} onChange={(e: React.ChangeEvent<HTMLInputElement>) => p.setSerperApiKey(e.target.value)} placeholder={p.hasSerperKey ? MASK : t('ai_model_setup.search_serper_placeholder', 'Serper.dev API key')} className="w-full" />
-                <SaveButton saving={p.savingSerperKey} onClick={save}>{t('integ.search_save', 'Save')}</SaveButton>
+                <Button variant="secondary" icon={Check} busy={p.savingSerperKey} onClick={save}>{t('integ.search_save', 'Save')}</Button>
             </div>
         </SettingRow>
     );
