@@ -10,7 +10,7 @@
  *   deliverToLibrary(made, job)         the PDF written as its next version: the card and what the model reads
  */
 import { latestFiles, type ChatFile } from '../core/documents/chatFiles.mts';
-import { COPIED_NOTE } from '../core/documents/fileVersionWriter.mts';
+import { COPIED_NOTE, type WrittenVersion } from '../core/documents/fileVersionWriter.mts';
 import { isLibraryFileKey } from '../core/documents/libraryFileSource.mts';
 import { filesOfTurn, rememberVersion } from '../core/documents/officeFileVersions.mts';
 import { cardOf, modelFactsOf, type Made } from './pdfDeliveryMade.mts';
@@ -21,6 +21,8 @@ type Result = Record<string, unknown>;
 
 /** The Documents PDF of the chat this document was made into (its latest version still says so), or null. */
 export function libraryTargetOf(ctx: PdfDeliveryCtx, documentId: string): ChatFile | null {
+    // An incognito chat stores nothing, not even a version of a Documents file.
+    if (ctx.incognito === true) return null;
     const latest = latestFiles(filesOfTurn(ctx.chatFiles, ctx.officeFiles, ctx.userId));
     for (let i = latest.length - 1; i >= 0; i -= 1) {
         const f = latest[i] as ChatFile;
@@ -48,27 +50,40 @@ function takeEarlier(ctx: PdfDeliveryCtx, name: string): ChatFile | null {
     return earlier;
 }
 
-/** The PDF as the next version of the Documents file it was made into. Throws only what the writer throws. */
-export async function deliverToLibrary(made: Made, job: LibraryJob): Promise<Result> {
-    const { doc, ctx, deps, target } = job;
-    if (!deps.writeVersion) return { error: 'This PDF cannot be stored as a version of its file here.' };
-    const from = { name: target.name, version: target.version ?? 1 };
+/** Write the PDF as the next version of `target` (this turn's own version again, when there is one). */
+async function writeNext(made: Made, job: LibraryJob, write: NonNullable<PdfDeliveryDeps['writeVersion']>): Promise<WrittenVersion> {
+    const { ctx, deps, target } = job;
     const earlier = takeEarlier(ctx, target.name);
-    const stored = await deps.writeVersion({
+    return write({
         userId: ctx.userId, name: target.name, bytes: made.buffer, format: 'pdf', sourceKey: target.storageKey as string, conversationId: ctx.conversationId ?? null,
         by: 'edit', replaceVersion: earlier?.version ?? null, maxVersions: deps.limits().maxVersions ?? 20,
     });
-    const { library, copied, url, key: storageKey } = stored;
-    const name = library && stored.name ? stored.name : target.name;
-    const version = library?.version ?? from.version + 1;
-    const file = cardOf(made, doc, { name, storageKey, url, version, ...(job.builtVersion ? { builtVersion: job.builtVersion } : {}) });
+}
+
+/** The card of the written version: the made PDF's, as a version of the Documents file (its document, its line). */
+function libraryCard(made: Made, job: LibraryJob, stored: WrittenVersion, at: { name: string; version: number; from: { name: string; version: number } }): Result {
+    const { library, url, key: storageKey } = stored;
+    const file = cardOf(made, job.doc, { name: at.name, storageKey, url, version: at.version, ...(job.builtVersion ? { builtVersion: job.builtVersion } : {}) });
     const officeOf = file.officeOf as Result;
-    officeOf.derivedFrom = from;
+    officeOf.derivedFrom = at.from;
     if (library) {
         officeOf.library = { documentId: library.documentId };
         file.documentId = library.documentId;
         delete file.builtVersion;
     }
+    return file;
+}
+
+/** The PDF as the next version of the Documents file it was made into. Throws only what the writer throws. */
+export async function deliverToLibrary(made: Made, job: LibraryJob): Promise<Result> {
+    const { ctx, deps, target } = job;
+    if (!deps.writeVersion) return { error: 'This PDF cannot be stored as a version of its file here.' };
+    const from = { name: target.name, version: target.version ?? 1 };
+    const stored = await writeNext(made, job, deps.writeVersion);
+    const { library, copied } = stored;
+    const name = library && stored.name ? stored.name : target.name;
+    const version = library?.version ?? from.version + 1;
+    const file = libraryCard(made, job, stored, { name, version, from });
     rememberVersion(ctx.officeFiles, file, filesOfTurn(ctx.chatFiles, ctx.officeFiles, ctx.userId), ctx.userId);
     return {
         success: true,

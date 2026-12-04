@@ -97,22 +97,28 @@ function libraryCard(view: FileView, built: Built | null): Record<string, unknow
  * rewriting text a browser drew glyph by glyph or rebuilding its pages. Null for anything else, never throws.
  */
 async function builtOf(view: FileView, userId: string, deps: LibraryChatDeps): Promise<Built | null> {
-    const current = view.versions[view.versions.length - 1];
-    const origin = view.document.file?.origin;
-    if (!current || current.format !== 'pdf' || current.by !== 'conversation' || !origin || origin.kind !== 'conversation' || !deps.documentFingerprint) return null;
-    const conversationId = current.conversationId || origin.conversationId;
-    if (!conversationId || typeof current.chatVersion !== 'number') return null;
+    const saved = savedPdfOf(view);
+    if (!saved || !deps.documentFingerprint) return null;
     try {
-        const messages = await deps.readMessages(conversationId, userId);
-        const line = (origin.line || '').toLowerCase();
+        const messages = await deps.readMessages(saved.conversationId, userId);
         const made = collectChatFiles(messages ?? [], userId, { trusted: true })
-            .filter((f) => f.built && f.version === current.chatVersion && (f.line || f.name).toLowerCase() === line).pop();
+            .filter((f) => f.built && f.version === saved.chatVersion && (f.line || f.name).toLowerCase() === saved.line).pop();
         if (!made?.built) return null;
         const now = await deps.documentFingerprint(made.built.documentId, userId);
         return now && now === made.built.fingerprint ? made.built : null;
     } catch {
         return null;
     }
+}
+
+/** A PDF whose current version is the one saved from a chat: that chat, its file line and the chat's version number. */
+function savedPdfOf(view: FileView): { conversationId: string; line: string; chatVersion: number } | null {
+    const current = view.versions[view.versions.length - 1];
+    const origin = view.document.file?.origin;
+    if (current?.format !== 'pdf' || current.by !== 'conversation' || origin?.kind !== 'conversation') return null;
+    const conversationId = current.conversationId || origin.conversationId;
+    if (!conversationId || typeof current.chatVersion !== 'number') return null;
+    return { conversationId, line: (origin.line || '').toLowerCase(), chatVersion: current.chatVersion };
 }
 
 /** A new, empty file ("New" → Word): its first change names it (stores/document/libraryFileWrites.mts firstName). */

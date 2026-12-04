@@ -128,9 +128,9 @@ function unchanged(f: ChatFile, doc: PdfDocument, ctx: PdfDeliveryCtx, storage: 
     };
 }
 
-/** The file of the chat the document holds, when it names none; null when none is clear. */
-async function recognisedSource(doc: PdfDocument, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps): Promise<BasedOn | null> {
-    if (basedOnOf(doc.settings)) return null;
+/** The file of the chat the document holds, when it names none and is no Documents PDF's own; null when none is clear. */
+async function recognisedSource(doc: PdfDocument, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps, target: ChatFile | null): Promise<BasedOn | null> {
+    if (target || basedOnOf(doc.settings)) return null;
     return deps.recognise(deps.documentText(doc), ctx).catch(() => null);
 }
 
@@ -205,8 +205,16 @@ async function keepDelivered(before: ChatFile, made: Made, regression: Regressio
 /** How many things the check against the original and the layout check ask to put right. */
 const problemsOf = (made: Made): number => made.warnings.length + (made.check && !made.check.ok ? 1 : 0);
 
+/** The PDF as the next version of the Documents file it was made into (./pdfDeliveryLibrary.mts). Never throws. */
+function libraryDelivery(made: Made, turn: Turn, target: ChatFile, builtVersion: string | undefined): Promise<Result> {
+    const { doc, ctx, deps, left, language } = turn;
+    return deliverToLibrary(made, { doc, ctx, deps, target, left, language, ...(builtVersion ? { builtVersion } : {}), problems: problemsOf(made) })
+        .catch((err: unknown) => ({ error: err instanceof Error ? err.message : 'The PDF could not be stored as the next version of its file.' }));
+}
+
 /** Store the PDF as the next version of its name, its card in the turn, and the result the model reads. */
-async function deliver(made: Made, turn: Turn, more: { args: { fileName?: unknown }; builtVersion?: string; recognised: boolean; regression: Regression | null }): Promise<Result> {
+async function deliver(made: Made, turn: Turn, more: { args: { fileName?: unknown }; builtVersion?: string; recognised: boolean; regression: Regression | null; target: ChatFile | null }): Promise<Result> {
+    if (more.target) return libraryDelivery(made, turn, more.target, more.builtVersion);
     const { doc, ctx, deps, left, language } = turn;
     const name = nameOf(doc, made.basedOn, more.args, language, deps);
     if (ctx.incognito === true) return deliverIncognito(made, doc, ctx, name);
@@ -249,8 +257,8 @@ export async function deliverDocumentPdf(given: PdfDocument, args: { fileName?: 
     if (given.docType === 'spreadsheet') return { error: 'A spreadsheet downloads as xlsx or csv, not as a PDF.' };
     if (ctx.incognito !== true && !deps.storage.isAvailable()) return { error: 'File storage is not available on this server, so the PDF cannot be kept. Ask an administrator to configure storage.' };
     // A Documents PDF of the chat made from this document: the delivery is its next version (./pdfDeliveryLibrary.mts).
-    const target = ctx.incognito === true ? null : libraryTargetOf(ctx, given.id);
-    const source = target ? null : await recognisedSource(given, ctx, deps);
+    const target = libraryTargetOf(ctx, given.id);
+    const source = await recognisedSource(given, ctx, deps, target);
     if (source && isPdfName(source.name)) return samePdfRefusal(source, given.id);
     const { doc, recognised, builtVersion, before } = await startOf(given, source, ctx, deps);
     if (before) return unchanged(before, doc, ctx, deps.storage);
@@ -263,9 +271,5 @@ export async function deliverDocumentPdf(given: PdfDocument, args: { fileName?: 
     const delivered = deliveredOf(ctx, doc.id);
     const regression = delivered?.quality ? regressionOf(delivered.quality, made.quality) : null;
     if (delivered && regression?.worse) return keepDelivered(delivered, made, regression, turn);
-    if (target) {
-        return deliverToLibrary(made, { doc, ctx, deps, target, left: taken.left, language, builtVersion, problems: problemsOf(made) })
-            .catch((err: unknown) => ({ error: err instanceof Error ? err.message : 'The PDF could not be stored as the next version of its file.' }));
-    }
-    return deliver(made, turn, { args, builtVersion, recognised, regression });
+    return deliver(made, turn, { args, builtVersion, recognised, regression, target });
 }
