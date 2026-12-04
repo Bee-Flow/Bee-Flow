@@ -99,7 +99,7 @@ may move at any time.
 | User & group management (Security tab) | ✅ | ✅ | ✅ |
 | System agents / Monitoring / Compliance / Support / Appearance / Product Website tabs | — | ✅ | ✅ |
 | Beta features | — | ✅ | ✅ |
-| Theme picker (per user/org) | ✅ | ✅ | ✅ |
+| Theme choice per person (Light, Dark, System, colour theme) | ✅ | ✅ | ✅ |
 
 Legend: ✅ available · — not available
 
@@ -129,7 +129,7 @@ of the dashboard — not shown locked.
 | Monitoring (Usage & Monitoring) | — | ✅ |
 | Compliance | — | ✅ |
 | Support (Bee Flow inbox) | — | ✅ |
-| Appearance (branding studio) | — | ✅ |
+| Appearance (default theme, icon packs) | — | ✅ |
 | Product Website, Website Analytics, Release Notes (cloud only) | — | ✅ |
 
 **Subscriptions** is a Bee Flow Cloud operator surface — it's cloud-only and
