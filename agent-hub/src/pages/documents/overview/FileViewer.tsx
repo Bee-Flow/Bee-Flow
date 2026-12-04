@@ -24,6 +24,8 @@ import { libraryMessages, useLibraryFile } from './libraryFile';
 import type { LibraryItem } from './overviewItems';
 import type { FileViewer as Viewer, Viewed } from './useFileViewer';
 import SharedWith from './SharedWith';
+import { ChatFilesContext } from '@/components/chat/sources/chatFilesContext';
+import { chatFileList } from '@/components/chat/sources/chatFileList';
 
 export interface FileViewerProps {
     viewer: Viewer;
@@ -115,6 +117,7 @@ function LibraryPanel({ props, item }: { props: FileViewerProps; item: LibraryIt
     const file = useLibraryFile(picture ? null : id);
     const view = file.data;
     const hooks: LibraryFileHooks = {
+        documentId: id,
         downloadUrl: (version) => libraryFileDownloadUrl(id, version),
         ...(view?.canEdit ? { restore: async (version: number) => { const made = await restoreLibraryFile(id, version); await qc.invalidateQueries({ queryKey: docKeys.all }); return made; } } : {}),
     };
@@ -138,5 +141,10 @@ export default function FileViewer(props: FileViewerProps) {
     const toolbar = <Toolbar line={`${t('documents_overview.origin.from_chat', 'From chat ‘{title}’', { title })} · ${where}`} name={viewed.item.name}
         title={editHint(t, false)} onEdit={() => props.onAskBee(viewed, viewer.side.file?.version ?? null)} />;
     if (viewed.kind === 'picture') return <ChatPicture props={props} item={viewed.item} toolbar={toolbar} />;
-    return <SideFilePanel state={viewer.side} messages={conversation.messages} conversationId={null} readOnly toolbar={toolbar} fullScreen={props.fullScreen} />;
+    // The chat's files, so the version label lists the file's versions as it does beside the chat.
+    return (
+        <ChatFilesContext.Provider value={chatFileList(conversation.messages)}>
+            <SideFilePanel state={viewer.side} messages={conversation.messages} conversationId={null} readOnly toolbar={toolbar} fullScreen={props.fullScreen} />
+        </ChatFilesContext.Provider>
+    );
 }

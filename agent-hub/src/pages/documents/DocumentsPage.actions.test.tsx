@@ -384,6 +384,10 @@ describe('real files in Documents', () => {
         expect(within(panel).getByTestId('file-viewer-toolbar')).toHaveTextContent('Private');
         expect(within(panel).getByTestId('file-viewer-toolbar')).not.toHaveTextContent('Added by you');
         expect(within(panel).getAllByRole('button', { name: /^Edit: / })).toHaveLength(1);
+        // The version label is the same control as beside the chat: it opens every version.
+        await u.click(within(panel).getByRole('button', { name: /^Version 2 of 3: show all versions/ }));
+        expect(await screen.findByRole('button', { name: /^Open version 1 of Jaarrekening.docx/ })).toBeInTheDocument();
+        await u.keyboard('{Escape}');
         await u.click(await within(panel).findByRole('button', { name: 'Restore this version' }));
         await waitFor(() => expect(api.fileAct).toHaveBeenCalledWith('restore', 'f1', { version: 2 }));
         expect(await screen.findByText('Version 2 restored as version 4.')).toBeInTheDocument();

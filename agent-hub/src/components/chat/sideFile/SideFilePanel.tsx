@@ -46,6 +46,8 @@ interface SideFilePanelProps {
 }
 
 export interface LibraryFileHooks {
+    /** The library file shown (Documents' own panel): the version label lists its versions, as beside the chat. */
+    documentId?: string;
     downloadUrl: (version: number) => string;
     restore?: (version: number) => Promise<unknown>;
 }
@@ -184,6 +186,9 @@ function useShownFile(mode: PanelMode | null, fileKey: string | null, shown: Fil
     return { view, map: map.data ?? null, visible };
 }
 
+/** The library file the panel's versions are: the chat's line of it, else Documents' own panel's file. */
+const libraryIdOf = (fromChat: string | null, library: LibraryFileHooks | undefined): string | null => fromChat ?? library?.documentId ?? null;
+
 /** The chat's cards learn which file and version the panel shows (the one on screen says "Open on the right"). */
 function useAnnounceShown(name: string, shown: FileVersion | null) {
     const version = shown ? shown.version : null;
@@ -257,7 +262,7 @@ function SentFilePanel({ state, messages: chatMessages, conversationId, onRestor
         states: { loading: <Preparing shownKey={fileKey} />, unavailable: <NoPreview downloadUrl={downloadUrl} name={name} />, failed: <Failed onRetry={retry} /> },
     });
     return (
-        <LibraryLineContext.Provider value={line.documentId}>
+        <LibraryLineContext.Provider value={libraryIdOf(line.documentId, library)}>
         <SideFileView
             name={name} mode={mode ?? 'objects'} grid={grid} scroll={scroll} onPageCount={setPageCount}
             versions={versions.map((v) => v.version)} steps={versions} shown={shown ? shown.version : null} isLatest={isLatest} shownKey={fileKey}
