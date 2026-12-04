@@ -78,6 +78,29 @@ function verifyEvidence(memory, sourceText) {
 }
 
 
+/** A conversation token (`[person_12]`, or as a model may rewrite it: `[person12]`) that is still in a text. */
+const TOKEN_LEFT = /\[[a-z][a-z_]*[_ ]?\d+\]/i;
+
+/** For the model, when the message carries conversation tokens. */
+const TOKEN_NOTE = 'Values in square brackets such as [person_12] stand for a name or number the user wrote. Copy them exactly as they are.\n\n';
+
+/**
+ * A memory the model wrote from a tokenised message, with the values put back.
+ * null when a token is left that the conversation has no value for: such a
+ * memory would mean nothing in any other conversation.
+ * @param {Record<string, any>} memory
+ * @param {(text: string) => string} restore
+ */
+function withValues(memory, restore) {
+    const out = { ...memory };
+    for (const field of ['content', 'subject', 'value', 'evidence_quote']) {
+        if (typeof out[field] !== 'string') continue;
+        out[field] = restore(out[field]);
+        if (TOKEN_LEFT.test(out[field])) return null;
+    }
+    return out;
+}
+
 /**
  * Extract memories from conversation messages
  * @param {string} userId - User ID
@@ -86,8 +109,12 @@ function verifyEvidence(memory, sourceText) {
  * @param {string} conversationId - Conversation ID for source tracking
  * @param {string} projectId - Optional project ID for scoping memory
  * @param {string} userOrgId - Optional org ID for EU-mode model overrides
+ * @param {{ restore?: ((text: string) => string) | null }} [options]
+ *   restore: the message carries conversation tokens; this puts their values
+ *   back. The model reads the message as given, and the memories are stored
+ *   with the values.
  */
-async function extractFromConversation(userId, agentId, messages, conversationId = null, projectId = null, userOrgId = null) {
+async function extractFromConversation(userId, agentId, messages, conversationId = null, projectId = null, userOrgId = null, { restore = null } = {}) {
     // Anonymous visitors get nothing extracted. `POST /agents/:id/chat` is
     // unauthenticated by design (embed widget) and `getEffectiveUserId` mints
     // `guest_<random>` rather than 401-ing, so this is the one place that
@@ -141,7 +168,7 @@ async function extractFromConversation(userId, agentId, messages, conversationId
 
         const messages = [
             { role: 'system', content: systemPrompt },
-            { role: 'user', content: `Today's date: ${new Date().toISOString().slice(0, 10)}\n\nExtract memories from this user message:\n\n"${userText.slice(0, EXTRACTION_MAX_CHARS.user)}"` }
+            { role: 'user', content: `Today's date: ${new Date().toISOString().slice(0, 10)}\n\n${restore ? TOKEN_NOTE : ''}Extract memories from this user message:\n\n"${userText.slice(0, EXTRACTION_MAX_CHARS.user)}"` }
         ];
 
         let responseFormat;
@@ -172,10 +199,17 @@ async function extractFromConversation(userId, agentId, messages, conversationId
 
         // Store each extracted memory with evidence verification
         const created = [];
-        for (const memory of memories) {
+        // What the writer and the stored row get: the text as the user wrote it.
+        const writtenText = restore ? restore(userText) : userText;
+        for (const extracted of memories) {
             // VERIFY EVIDENCE: The quote must exist in the source text
-            if (!verifyEvidence(memory, userText)) {
-                log.info(`[MemoryExtractor] Evidence verification failed (${memory.type || '?'})`);
+            if (!verifyEvidence(extracted, userText)) {
+                log.info(`[MemoryExtractor] Evidence verification failed (${extracted.type || '?'})`);
+                continue;
+            }
+            const memory = restore ? withValues(extracted, restore) : extracted;
+            if (!memory) {
+                log.info(`[MemoryExtractor] Skipped: a token without a value (${extracted.type || '?'})`);
                 continue;
             }
 
@@ -201,7 +235,7 @@ async function extractFromConversation(userId, agentId, messages, conversationId
                 sensitivity: memory.sensitivity,
             }, {
                 userId, orgId: userOrgId, agentId: writeAgentId, projectId,
-                conversationId, origin: 'inferred', userText,
+                conversationId, origin: 'inferred', userText: writtenText,
             });
             log.info(`[MemoryExtractor] ${outcome.action}${outcome.reason ? ` (${outcome.reason})` : ''}${outcome.id ? ` ${outcome.id}` : ''}`);
             const id = outcome.id;
