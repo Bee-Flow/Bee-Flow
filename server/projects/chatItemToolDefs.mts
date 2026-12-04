@@ -4,7 +4,7 @@
  * offers them next to its create tools).
  */
 
-export const ITEM_TOOL_NAMES: readonly string[] = Object.freeze(['list_project_items', 'read_project_item', 'edit_notebook']);
+export const ITEM_TOOL_NAMES: readonly string[] = Object.freeze(['list_project_items', 'read_project_item', 'edit_notebook', 'list_project_tasks']);
 
 export const ITEM_DEFINITIONS = Object.freeze({
     list_project_items: {
@@ -41,6 +41,23 @@ export const ITEM_DEFINITIONS = Object.freeze({
                     query: { type: 'string', description: 'For mode "search": the text to look for.' },
                 },
                 required: ['kind', 'id'],
+            },
+        },
+    },
+    list_project_tasks: {
+        type: 'function',
+        function: {
+            name: 'list_project_tasks',
+            description: 'List the open tasks of THIS project, earliest deadline first: { ok, tasks: [{ title, project, status, due, overdue?, assignees }] }. '
+                + 'Call it whenever a member asks what is open, who does what, what is late, or how the project stands; the meeting notes (list_project_items) hold the action points that were agreed. '
+                + '`mine_only` keeps the tasks of the member who asked; `include_done` adds the recently finished ones. Read only.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    mine_only: { type: 'boolean', description: 'Only the tasks of the member who asked (default false).' },
+                    include_done: { type: 'boolean', description: 'Also the recently finished tasks (default false).' },
+                },
+                required: [],
             },
         },
     },

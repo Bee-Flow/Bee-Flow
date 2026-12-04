@@ -9,7 +9,7 @@ import FileVersionRow, { type FileVersionRowProps } from '@/components/files/Fil
 import { NameMatch } from '@/components/files/fileParts';
 import { fileWhen } from '@/components/chat/sources/fileRowParts';
 import { cx, FOCUS_RING, TEXT_XS } from '@/ui/cx';
-import { Menu, type MenuItem } from '@/ui/Menu';
+import { Menu, useRowContextMenu, type MenuItem } from '@/ui/Menu';
 import { FileText, Pencil } from 'lucide-react';
 import { editBeeFlowDocument } from './editDocument';
 import type { LibraryRow, People } from '../documentQueries';
@@ -122,12 +122,17 @@ export function openLibraryItem(item: LibraryItem, ctx: Pick<RowContext, 'files'
 /** A text, a designed document, a presentation or a spreadsheet: shown read-only on the right, changed in its editor. */
 const isBeeFlowKind = (item: LibraryItem): boolean => item.row.docType !== 'file' && item.row.docType !== 'notebook';
 
-function RowMenu({ item, ctx }: { item: LibraryItem; ctx: RowContext }) {
+/** A library row's menu items: the one list behind its three-dot button and its right-click menu. */
+function useRowItems(item: LibraryItem, ctx: RowContext): MenuItem[] {
     const { t } = useTranslation();
     const menu = useRowMenu();
     const fileMenu = useFileMenu();
     const open = () => ctx.onOpen(item);
-    const items = menuItemsOf(item, ctx, { open, menu, fileMenu, edit: t('documents_overview.open_in_editor', 'Open in editor'), editInChat: t('documents_overview.edit', 'Edit'), also: (docType) => alsoAsLabel(docType, t) });
+    return menuItemsOf(item, ctx, { open, menu, fileMenu, edit: t('documents_overview.open_in_editor', 'Open in editor'), editInChat: t('documents_overview.edit', 'Edit'), also: (docType) => alsoAsLabel(docType, t) });
+}
+
+function RowMenu({ item, items }: { item: LibraryItem; items: MenuItem[] }) {
+    const { t } = useTranslation();
     if (!items.length) return <span className={MENU_SLOT} aria-hidden="true" />;
     return (
         <span data-row-menu className="relative z-10 shrink-0">
@@ -201,6 +206,8 @@ function LibraryRowView({ item, same, ctx }: { item: LibraryItem; same: Overview
     const words = useWordsOf(ctx)(item);
     const { versions, onVersionsOpen } = useFileVersions(item, ctx.me);
     const files = item.row.docType === 'file' ? ctx.files : undefined;
+    const items = useRowItems(item, ctx);
+    const pointerMenu = useRowContextMenu(items);
     const fold = same.length ? {
         // Quiet words in the line under the name, not a pill: a bare "+7" read as if an upload had been merged.
         label: t('documents_overview.row.same_name', '+{count} with the same name', { count: same.length }),
@@ -211,7 +218,7 @@ function LibraryRowView({ item, same, ctx }: { item: LibraryItem; same: Overview
     const download = files && item.name ? { href: libraryFileDownloadUrl(item.row.id), fileName: item.name, label: t('chat_sources.download', 'Download {name}', { name: item.name }) } : null;
     return (
         <FileVersionRow id={item.id} name={name} kind={kindOfFamily(item.family)} inked badgeUnderName calm fold={fold} query={ctx.query}
-            versions={versions} onVersionsOpen={onVersionsOpen} testId={ctx.testIdOf?.(item) ?? `library-row-${item.id}`} {...selectOf(item, ctx)}
+            versions={versions} onVersionsOpen={onVersionsOpen} testId={ctx.testIdOf?.(item) ?? `library-row-${item.id}`} {...selectOf(item, ctx)} onContextMenu={pointerMenu.onContextMenu}
             dragId={selectable(item, ctx) ? item.id : undefined}
             download={download} downloadOnHover
             onOpen={(line) => openLibraryItem(item, ctx, line ? line.version : null)}
@@ -224,7 +231,8 @@ function LibraryRowView({ item, same, ctx }: { item: LibraryItem; same: Overview
                         <span className={CELL}>{words.when}</span>
                     </span>
                     {ctx.trailingOf?.(item)}
-                    <RowMenu item={item} ctx={ctx} />
+                    <RowMenu item={item} items={items} />
+                    {pointerMenu.menu}
                 </>
             )} />
     );

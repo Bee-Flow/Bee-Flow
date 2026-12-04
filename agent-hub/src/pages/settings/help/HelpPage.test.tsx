@@ -83,4 +83,18 @@ describe('HelpPage', () => {
         render(withQueryClient(page({ isSelfHosted: false })));
         expect(await screen.findByText('Bee Flow support')).toBeInTheDocument();
     });
+
+    it('explains the main parts under a Help heading, with a link to the documentation', async () => {
+        serve('IT desk');
+        render(withQueryClient(page()));
+        expect(screen.getByRole('heading', { name: 'Help' })).toBeInTheDocument();
+        for (const part of ['chat', 'search', 'agents', 'cowork', 'documents', 'approvals']) expect(screen.getByTestId(`help-guide-${part}`), part).toBeInTheDocument();
+        expect(screen.getByTestId('help-guide-docs')).toHaveAttribute('href', 'https://docs.beeflow.ai');
+    });
+
+    it('leaves out the parts this person does not have', async () => {
+        serve('IT desk');
+        render(withQueryClient(page()));
+        for (const part of ['projects', 'tasks', 'meetings']) expect(screen.queryByTestId(`help-guide-${part}`), part).toBeNull();
+    });
 });

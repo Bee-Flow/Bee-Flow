@@ -338,6 +338,7 @@ async function notifyApprovalDeciders(app, approval, prompt) {
                 title: `🔔 Approval needed: ${app.name || 'App'}`,
                 message: prompt.slice(0, 500),
                 link: targets.link,
+                words: { title: { id: 'automation_notice.app_approval_title', vars: { name: app.name || 'App' } } },
             }).catch((e) => bestEffort('appStudio/actionExecutor/approvalStep:requestApprovalStep#4', e));
         }
     } catch (e) {

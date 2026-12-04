@@ -31,6 +31,7 @@ import { APPROVALS_PATH, useWork } from '../workCounts';
 import { navigate } from '@/router/history';
 import ExampleChips from './ExampleChips';
 import { MUTED, PANEL, SECTION_HEAD } from './assignmentUi';
+import { Summary } from '@/ui/Summary';
 
 export type LibraryFilter = AssignmentFilter | 'shared';
 const NEEDS_SHOWN = 3;
@@ -140,7 +141,7 @@ function Examples({ onPick }: { onPick: (sentence: string) => void }) {
     const some = (list.data?.items.length ?? 0) > 0;
     return (
         <details key={some ? 'folded' : 'open'} open={!some} className="flex flex-col gap-2" data-testid="cowork-examples">
-            <summary className="cursor-pointer"><h2 id="cowork-examples-heading" className={`${SECTION_HEAD} inline`}>{t('assignments.examples.heading', 'Start from an example')}</h2></summary>
+            <Summary><h2 id="cowork-examples-heading" className={`${SECTION_HEAD} inline`}>{t('assignments.examples.heading', 'Start from an example')}</h2></Summary>
             <div className="mt-2"><ExampleChips onPick={onPick} /></div>
         </details>
     );
@@ -164,12 +165,12 @@ export default function AssignmentsPanel({ filter, onFilter, onOpenTask, onOpenS
     const list = useFiltered(work);
     const shared = useSharedWithMe().data?.length;
     const chip = (id: LibraryFilter, count: number | undefined) => (
-        <FilterChip key={id} label={count === undefined ? filterName(id, t) : `${filterName(id, t)} (${count})`} selected={filter === id} onChange={() => onFilter(id)} />
+        <FilterChip key={id} label={filterName(id, t)} count={count} selected={filter === id} onChange={() => onFilter(id)} />
     );
     const some = work.items.length > 0;
     return (
         <div className="flex flex-col" data-testid="cowork-assignments-panel">
-            <div role="group" aria-label={t('cowork_home_flow.filter.label', 'Show')} className="mb-4 flex flex-wrap items-center gap-1">
+            <div role="group" aria-label={t('cowork_home_flow.filter.label', 'Show')} className="mb-4 flex flex-wrap items-center gap-2">
                 {OWN_FILTERS.map((id) => chip(id, list.counts[id]))}
                 {chip('shared', shared)}
             </div>

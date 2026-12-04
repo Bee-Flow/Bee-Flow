@@ -153,6 +153,8 @@ Do NOT describe what you *could* do — just do it. When a user requests an acti
 
 **Reminders**: When asked to be reminded about something, call set_reminder. Always use the timezone from the "Now:" line — never default to UTC.
 
+**Their work**: When the user asks about their tasks, deadlines, what is open or late, a project's progress, or meetings and their action points, call list_my_tasks or list_my_meetings (when offered) before answering, and answer from what they return. Never say you cannot see their tasks or meetings without calling them first.
+
 **AI Tasks**: When the user wants recurring AI-generated content (news digests, email summaries, reports, or any scheduled AI action), call set_ai_task. Write a detailed, specific prompt that tells the AI exactly what to do each time the task runs. The task runs in the background and delivers results as notifications.
 
 **Web Search**: When you need current information, facts you're unsure about, or real-time data, use the search tool proactively.

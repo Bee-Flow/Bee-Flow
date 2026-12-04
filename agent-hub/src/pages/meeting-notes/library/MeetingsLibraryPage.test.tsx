@@ -86,12 +86,12 @@ describe('the Meetings list page', () => {
     it('filters on whose meetings with one click', async () => {
         const user = userEvent.setup();
         renderPage({ meetings: [
-            { id: 'a', title: 'Mine', ownerId: 'me', isOwner: true, createdAt: '2026-11-20T09:00:00.000Z' },
-            { id: 'b', title: 'Theirs', ownerId: 'other', isOwner: false, createdAt: '2026-11-21T09:00:00.000Z' },
+            { id: 'a', title: 'My standup', ownerId: 'me', isOwner: true, createdAt: '2026-11-20T09:00:00.000Z' },
+            { id: 'b', title: 'Their standup', ownerId: 'other', isOwner: false, createdAt: '2026-11-21T09:00:00.000Z' },
         ] });
-        await user.click(screen.getByRole('radio', { name: 'Shared with me' }));
-        expect(screen.queryByRole('button', { name: 'Mine' })).toBeNull();
-        expect(screen.getByRole('button', { name: 'Theirs' })).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'Shared with me' }));
+        expect(screen.queryByRole('button', { name: 'My standup' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Their standup' })).toBeTruthy();
     });
 
     it('shows the tags as chips with their counts, one click filters', async () => {

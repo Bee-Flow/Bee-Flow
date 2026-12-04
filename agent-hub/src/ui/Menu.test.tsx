@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Menu } from './Menu';
+import { Menu, useRowContextMenu } from './Menu';
 import { Dialog } from './Dialog';
 
 describe('ui/Menu', () => {
@@ -82,5 +82,31 @@ describe('ui/Menu', () => {
         await user.keyboard('{Escape}');
         expect(screen.queryByRole('dialog')).toBeNull();
         expect(screen.getByRole('button', { name: 'Project actions' })).toHaveFocus();
+    });
+});
+
+describe('useRowContextMenu', () => {
+    function Row({ onPick }: { onPick: () => void }) {
+        const { onContextMenu, menu } = useRowContextMenu([{ id: 'edit', label: 'Edit', onSelect: onPick }]);
+        return <div data-testid="row" onContextMenu={onContextMenu}>Row{menu}</div>;
+    }
+
+    it('opens the row\'s items on right-click and runs the one chosen', async () => {
+        const onPick = vi.fn();
+        render(<Row onPick={onPick} />);
+        expect(screen.queryByRole('menu')).toBeNull();
+        fireEvent.contextMenu(screen.getByTestId('row'), { clientX: 10, clientY: 20 });
+        await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+        expect(onPick).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('menu')).toBeNull();
+    });
+
+    it('leaves the browser\'s own menu for a row without items', () => {
+        function Empty() {
+            const { onContextMenu, menu } = useRowContextMenu([]);
+            return <div data-testid="row" onContextMenu={onContextMenu}>Row{menu}</div>;
+        }
+        render(<Empty />);
+        expect(fireEvent.contextMenu(screen.getByTestId('row'))).toBe(true);
     });
 });

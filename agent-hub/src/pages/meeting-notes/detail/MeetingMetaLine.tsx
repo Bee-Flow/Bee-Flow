@@ -3,7 +3,7 @@ import { AlertTriangle, Loader2, Play, VolumeX } from 'lucide-react';
 import { Button } from '@/ui/Button';
 import { cx, PAGE_COLUMN, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import useTranslation from '@/hooks/useTranslation';
-import { intlLocale } from '@/hooks/useLocaleFormat';
+import { longDate } from '@/utils/displayDates';
 import { formatMeetingLength } from '../lib/format';
 import { meetingPeople } from '../lib/meetingPeople';
 import MeetingFaces from './MeetingFaces';
@@ -104,18 +104,9 @@ function namesOf(names: string[], t: ReturnType<typeof useTranslation>['t']): st
     return t('meetings_v2.names_more', '{a}, {b} and {count} others', { a: names[0], b: names[1], count: names.length - 2 });
 }
 
-/** "Thursday 27 November 2026, 09:00" in the interface's language. */
+/** "Thursday 27 November 2026, 09:00" in the interface's language (the app's long date). */
 function whenOf(value: unknown, locale: string | undefined): string {
-    if (typeof value !== 'string' && typeof value !== 'number') return '';
-    const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return '';
-    try {
-        return new Intl.DateTimeFormat(intlLocale(locale || 'en'), {
-            weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
-        }).format(d);
-    } catch {
-        return d.toLocaleString();
-    }
+    return typeof value === 'string' || typeof value === 'number' ? longDate(value, locale) : '';
 }
 
 /** "Dutch" / "Nederlands" for a stored "nl"; the code itself when the browser cannot name it. */

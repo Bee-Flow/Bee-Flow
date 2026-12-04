@@ -7,7 +7,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { ArrowDownWideNarrow, CalendarDays, Grid3x3, LayoutGrid, List } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import { FileKindMark } from '@/components/files/fileParts';
-import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
+import { filterChipClass, FilterChip } from '@/ui/FilterChip';
 import { SearchField } from '@/ui/fields';
 import { Menu, type MenuItem } from '@/ui/Menu';
 import { SegmentedControl } from '@/ui/SegmentedControl';
@@ -81,12 +81,8 @@ export function OverviewToolbar({ f, places, sorts = SORTS, headingsSort = false
     );
 }
 
-/** A type chip's look, also the Templates tab's output chips: white with a border, the chosen one in the app's selected state. */
-export function chipClass(on: boolean): string {
-    return cx('inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 transition-colors duration-[var(--ui-motion-fast)] pointer-coarse:h-10', TEXT_SM, FOCUS_RING,
-        on ? 'border-[var(--ui-primary)] bg-[var(--ui-primary)] font-medium text-[var(--ui-on-primary)]'
-            : 'border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] text-[var(--ui-text)] hover:bg-[var(--ui-bg-subtle)]');
-}
+/** A type chip's look, also the Templates tab's output chips: the app's one filter chip. */
+export const chipClass = filterChipClass;
 
 /** The type chips: All, then each family by its glyph and name (no counts, as in any file app); the chosen one in the app's selected state. */
 export function TypeChips({ f, families = FAMILIES }: { f: Pick<OverviewFilters, 'family' | 'setFamily'>; families?: readonly Family[] }) {
@@ -100,13 +96,10 @@ export function TypeChips({ f, families = FAMILIES }: { f: Pick<OverviewFilters,
             {ids.map((id) => {
                 const on = current === id;
                 return (
-                    <button key={id} type="button" aria-pressed={on} data-testid={`overview-type-${id}`}
-                        onClick={() => choose(id)} className={chipClass(on)}
+                    <FilterChip key={id} selected={on} testId={`overview-type-${id}`} onChange={() => choose(id)}
+                        icon={id !== 'all' ? <FileKindMark kind={kindOfFamily(id)} small inked /> : undefined} label={familyLabel(id, t)}
                         // Reached with Tab, the chip comes fully into sight, its end clear of the fade (scroll-pe-8).
-                        onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })}>
-                        {id !== 'all' && <FileKindMark kind={kindOfFamily(id)} small inked />}
-                        {familyLabel(id, t)}
-                    </button>
+                        onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })} />
                 );
             })}
             {/* Room under the fade at the end, so the last chip (and its focus ring) never sits under it. */}

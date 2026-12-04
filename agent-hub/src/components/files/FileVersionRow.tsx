@@ -8,7 +8,7 @@
 // On the name: ArrowRight unfolds the versions, ArrowLeft folds them, Shift+F10 or the context-menu key opens the
 // row's menu; a right-click does too. A double-click opens the row once. A row given `dragId` can be dragged onto a
 // folder.
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { ChevronDown, Download } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
@@ -51,6 +51,8 @@ export interface FileVersionRowProps {
     fold?: RowFold | null;
     /** After Download: columns and the row's menu (mark the menu's wrapper with `data-row-menu`). */
     trailing?: ReactNode;
+    /** Right-click on the row: the row's menu at the pointer (ui/Menu useRowContextMenu). Without it the click presses the row's menu button. */
+    onContextMenu?: (e: ReactMouseEvent<HTMLElement>) => void;
     /** Before the glyph (a box to select the row). */
     leading?: ReactNode;
     /** The row's test id, where a page names its rows its own way. */
@@ -171,6 +173,9 @@ function RowDownload({ p }: { p: FileVersionRowProps }) {
     return p.calm ? <span className={DOWNLOAD_SLOT} aria-hidden="true" /> : null;
 }
 
+/** A right-click: the row's own pointer menu when it has one, else the press of its menu button. */
+const contextMenuOf = (p: FileVersionRowProps) => p.onContextMenu ?? openRowMenu;
+
 export default function FileVersionRow(props: FileVersionRowProps) {
     const { id, name, versions, fold } = props;
     const { t } = useTranslation();
@@ -188,7 +193,7 @@ export default function FileVersionRow(props: FileVersionRowProps) {
     );
     return (
         <li data-testid={props.testId ?? 'file-row'} data-focused={props.selected || undefined} data-row-id={id}>
-            <div onContextMenu={openRowMenu} {...(props.dragId ? dragDocument(props.dragId) : {})}
+            <div onContextMenu={contextMenuOf(props)} {...(props.dragId ? dragDocument(props.dragId) : {})}
                 className={cx('group relative flex items-center gap-2.5 rounded-[var(--ui-radius-md)] px-2 py-1.5',
                 props.calm ? 'min-h-14' : 'min-h-11 pointer-coarse:min-h-[var(--ui-height-control-touch)]', props.selected ? 'bg-[var(--ui-bg-selected)]' : 'hover:bg-[var(--ui-bg-subtle)]')}>
                 {props.leading}

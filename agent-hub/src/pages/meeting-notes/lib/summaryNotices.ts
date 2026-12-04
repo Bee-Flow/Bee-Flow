@@ -76,6 +76,22 @@ export function splitSummaryNotices(summary: string | null | undefined): { notic
     return { notices, body: lines.slice(i).join('\n').trim() };
 }
 
+/** The words a summary may open with as its own title, in lower case: the page already has that heading. */
+const SUMMARY_TITLES = new Set(['summary', 'samenvatting', 'zusammenfassung', 'résumé', 'resumen', 'meeting summary', 'vergadersamenvatting']);
+
+/**
+ * The summary without a first line that is only the word "Summary" as a markdown heading (a template often writes
+ * one): the section above it is already called that, and two headings in a row read as a mistake.
+ */
+export function withoutRepeatedTitle(body: string, ownTitle = ''): string {
+    const lines = body.split('\n');
+    const first = lines[0]?.trim() ?? '';
+    if (!first.startsWith('#')) return body;
+    const text = first.replace(/^#+/, '').trim().replace(/[:*_]+$/, '').replace(/^\*+/, '').trim().toLowerCase();
+    if (!SUMMARY_TITLES.has(text) && text !== ownTitle.trim().toLowerCase()) return body;
+    return lines.slice(1).join('\n').trim();
+}
+
 /** A notice in the reader's language, naming the button by its real label. */
 export function noticeText(t: TranslateFn, n: SummaryNotice): string {
     const button = t('meeting_notes.regenerate', 'Regenerate');

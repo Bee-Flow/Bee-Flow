@@ -1,4 +1,4 @@
-import { TIER_META, tierI18nKey, tierLabel } from '../../licensing/tierMeta';
+import { tierDisplayName } from '../../licensing/tierMeta';
 import { nOf } from '../../admin/Studio/KnowledgeStudio/plural';
 import type { KbSource, TokenisationInfo } from '@/hooks/useChatEngine/types';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
@@ -55,7 +55,7 @@ const HowIGotThisAnswer = ({ msg, idx, allMessages, hasPrivacyInfo, t: tProp, sh
     const totalMs = visibleTools.reduce((acc: number, t: ToolEntry) => acc + (t.endTime && t.startTime ? t.endTime - t.startTime : 0), 0);
     const totalSec = totalMs > 0 ? (totalMs / 1000).toFixed(1) : null;
     // A built-in depth in the person's language; a custom tier carries its own name.
-    const depthName = (key: string) => (TIER_META[key] ? t(tierI18nKey(key), tierLabel(key)) : tierLabel(key));
+    const depthName = (key: string) => tierDisplayName(t, key);
     return (
     <div className="mt-3 pt-3 p-3 rounded-lg [background-color:rgba(0,0,0,0.018)] [border:1px_solid_rgba(0,0,0,0.05)]">
         <details className="group/reasoning">

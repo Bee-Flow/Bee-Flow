@@ -115,7 +115,7 @@ describe('SecuritySection — status probe', () => {
         expect(screen.getByText('Two-factor authentication is on')).toBeInTheDocument();
         expect(screen.getByText('8 recovery codes remaining')).toBeInTheDocument();
         expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Regenerate recovery codes' })).toBeInTheDocument();
-        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Disable' })).toBeInTheDocument();
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Turn off two-step verification' })).toBeInTheDocument();
     });
 
     it('SECURITY: a failing status probe says it failed, never "off" with an Enable button', async () => {
@@ -362,7 +362,7 @@ describe('SecuritySection — disable and regenerate', () => {
         renderWithClient(<SecuritySection />);
         await screen.findByText('Two-factor authentication is on');
 
-        await user.click(screen.getByRole<HTMLButtonElement>('button', { name: 'Disable' }));
+        await user.click(screen.getByRole<HTMLButtonElement>('button', { name: 'Turn off two-step verification' }));
         await user.clear(screen.getByPlaceholderText('000000 or a1b2-c3d4'));
         await user.type(screen.getByPlaceholderText('000000 or a1b2-c3d4'), '123456');
         await user.click(screen.getByRole<HTMLButtonElement>('button', { name: 'Disable' }));

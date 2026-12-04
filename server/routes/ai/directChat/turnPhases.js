@@ -84,8 +84,9 @@ function officeFormats(turn, userId) {
  * the list of them in the volatile system block (core/documents/chatFiles.mts,
  * chatFilesPrompt.mts). Only on demand, and only when there is a file. A file
  * from Documents is there at its current version (`turn.libraryCurrent`,
- * core/documents/libraryChatFiles.mts).
- * @param {{ resolvedHistory: unknown, libraryCurrent?: ReadonlyMap<string, import('../../../core/documents/libraryChatFiles.mts').LibraryCurrent> | null, directChatTools: Array<{ function?: { name?: string } }>, chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], filesOnDemand?: boolean, incognito?: boolean, volatileMessage?: { content?: unknown } | null, adapter?: { supportsVision?: (modelId: string) => boolean } | null, modelId?: string, attachments?: Array<{ name?: unknown, type?: unknown }> | null }} turn
+ * core/documents/libraryChatFiles.mts). The document a PDF among them was built from joins the turn's
+ * document scope.
+ * @param {{ resolvedHistory: unknown, documentScope?: { add?(id: unknown): void } | null, libraryCurrent?: ReadonlyMap<string, import('../../../core/documents/libraryChatFiles.mts').LibraryCurrent> | null, directChatTools: Array<{ function?: { name?: string } }>, chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], filesOnDemand?: boolean, incognito?: boolean, volatileMessage?: { content?: unknown } | null, adapter?: { supportsVision?: (modelId: string) => boolean } | null, modelId?: string, attachments?: Array<{ name?: unknown, type?: unknown }> | null }} turn
  * @param {string} userId
  */
 function offerChatFiles(turn, userId) {
@@ -93,6 +94,8 @@ function offerChatFiles(turn, userId) {
     const { filesManifest } = require('../../../core/documents/chatFilesPrompt.mts');
     const { withCurrentLibraryVersions } = require('../../../core/documents/libraryChatFiles.mts');
     turn.chatFiles = withCurrentLibraryVersions(collectChatFiles(turn.resolvedHistory, userId), turn.libraryCurrent, userId);
+    // A PDF of the chat that is a render of a document: that document is shared with the turn (rule (d) of the scope).
+    require('../../../core/documents/aiDocumentScope').shareSourceDocuments(turn.documentScope, turn.chatFiles);
     if (!turn.filesOnDemand || !Array.isArray(turn.directChatTools)) return;
     const vision = !!(turn.adapter?.supportsVision && turn.modelId && turn.adapter.supportsVision(turn.modelId));
     const offered = new Set(turn.directChatTools.map(t => t?.function?.name));

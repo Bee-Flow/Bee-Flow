@@ -12,6 +12,7 @@
  *                        meeting note as its summary, decisions, open
  *                        questions, action items and then the transcript
  *   edit_notebook        insert into, or replace text in, one notebook
+ *   list_project_tasks   the project's open tasks and who has them (workView.mts)
  *
  * Every call runs as the member who asked and is checked again when it runs:
  * owner or editor on the project, a container that holds the kind, the
@@ -36,6 +37,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { listTasks, type WorkDeps } from './workView.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const log = nodeRequire('../telemetry/log') as { warn: (msg: string, meta?: unknown) => void };
@@ -111,9 +113,11 @@ export type ItemToolDeps = {
     makeWriter?: (o: { notebookId: string, userId: string, baseHtml: string, expectedVersion: number | null }) => Writer,
     feed?: FeedPort,
     markdownToHtml?: (md: string) => string,
+    work?: WorkDeps,
 };
 
-type Ports = Omit<Required<ItemToolDeps>, 'notebooks' | 'documents' | 'meetings' | 'feed'> & {
+type Ports = Omit<Required<ItemToolDeps>, 'notebooks' | 'documents' | 'meetings' | 'feed' | 'work'> & {
+    work: WorkDeps,
     // Resolved when used, as chatTools.js resolves its stores.
     notebooks: () => NotebookPort,
     documents: () => DocumentPort,
@@ -144,6 +148,7 @@ function resolvePorts(deps: ItemToolDeps): Ports {
     const collab = () => nodeRequire('../core/collab/notebookCollab');
     return {
         ...deps,
+        work: deps.work || {},
         notebooks: () => deps.notebooks || nodeRequire('../stores/notebookStore'),
         documents: () => deps.documents || nodeRequire('../stores/documentStore'),
         meetings: () => deps.meetings || nodeRequire('../stores/transcriptionStore'),
@@ -351,14 +356,27 @@ async function editNotebook(run: Run, args: Args): Promise<string> {
     return persist(run, nb, current, after);
 }
 
+/** This project's tasks, read as the member who asked (projects/workView.mts holds the gates and the allow-list). */
+async function listProjectTasks(run: Run, args: Args): Promise<string> {
+    const spent = overBudget(run);
+    if (spent) return refuse(spent);
+    const { project, userId } = run.who;
+    const role = await run.getProjectRole(userId, project.id);
+    if (role !== 'owner' && role !== 'editor') return refuse('The person who asked can no longer use this project.');
+    if (project.kind === 'solution') return refuse('This project holds no tasks.');
+    run.state.reads += 1;
+    return JSON.stringify(await listTasks(run.work, { userId, projectId: project.id, mineOnly: args.mine_only === true, includeDone: args.include_done === true }));
+}
+
 const RUNNERS: Record<string, (run: Run, args: Args) => Promise<string>> = {
+    list_project_tasks: listProjectTasks,
     list_project_items: listItems,
     read_project_item: readItem,
     edit_notebook: editNotebook,
 };
 
 /**
- * `forAnswer(who)` is one answer's run: `execute(name, args)` for the three
+ * `forAnswer(who)` is one answer's run: `execute(name, args)` for the four
  * tools, and `edited` (`{ kind, id, name }` in order) for the message that
  * follows. A failure the model sees is a sentence, never an internal error.
  */

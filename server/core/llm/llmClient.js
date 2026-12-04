@@ -517,7 +517,7 @@ class LLMClient {
                 reasoningEffort: 'none',   // Disable reasoning for OpenAI models too
                 ...chatOpts,
             });
-            return this._sanitiseTitle(result.content || '');
+            return require('./titleCase.mts').sentenceCaseTitle(this._sanitiseTitle(result.content || ''), typeof userMessage === 'string' ? userMessage : '');
         } catch (e) {
             log.error('[LLMClient.generateTitle] inference failed:', e.message);
             return 'New Chat';

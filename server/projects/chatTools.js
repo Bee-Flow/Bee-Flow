@@ -8,7 +8,7 @@
  *                     document as a reusable TEMPLATE with {{fields}}
  *   create_notebook   a notebook in the project, optionally with a first text
  *
- *   list_project_items, read_project_item, edit_notebook
+ *   list_project_items, read_project_item, edit_notebook, list_project_tasks
  *                     what the project already holds: find a notebook or document, read
  *                     it, and change a notebook in place (projects/chatItemTools.mts),
  *                     so an existing notebook is worked on, not made a second time
@@ -164,6 +164,22 @@ function makeProjectChatTools(deps = {}) {
     /** @param {{ kind?: string | null }} project */
     const meetingsHeld = (project) => membership().isAllowedIn('meeting', project.kind ?? null);
 
+    /**
+     * The tools on what the project already holds. Whatever can be made can first be looked for, and the
+     * meeting notes filed here can be read to answer from; only a notebook can be changed. A project holds
+     * tasks unless it is a Studio Solution: what is open can be read to answer from.
+     * @param {{ kind?: string | null }} project
+     * @param {boolean} canMake
+     * @param {boolean} notebooksHere
+     */
+    function itemDefinitions(project, canMake, notebooksHere) {
+        const out = [];
+        if (canMake || meetingsHeld(project)) out.push(ITEM_DEFINITIONS.list_project_items, ITEM_DEFINITIONS.read_project_item);
+        if (notebooksHere) out.push(ITEM_DEFINITIONS.edit_notebook);
+        if (project.kind !== 'solution') out.push(ITEM_DEFINITIONS.list_project_tasks);
+        return out;
+    }
+
     /** The tool definitions this asker may be offered right now. */
     async function offered({ project, userId, orgId, session }) {
         const out = [];
@@ -173,10 +189,7 @@ function makeProjectChatTools(deps = {}) {
             if (membership().isAllowedIn('document', project.kind ?? null)) out.push(DEFINITIONS.create_document);
             const notebooksHere = membership().isAllowedIn('notebook', project.kind ?? null) && await notebooksAllowed({ userId, orgId, session });
             if (notebooksHere) out.push(DEFINITIONS.create_notebook);
-            // Whatever can be made can first be looked for, and the meeting notes filed here can be
-            // read to answer from; only a notebook can be changed.
-            if (out.length || meetingsHeld(project)) out.push(ITEM_DEFINITIONS.list_project_items, ITEM_DEFINITIONS.read_project_item);
-            if (notebooksHere) out.push(ITEM_DEFINITIONS.edit_notebook);
+            out.push(...itemDefinitions(project, out.length > 0, notebooksHere));
             out.push(...await fillTools.offered(project, userId));
             if (await searchAvailable()) out.push(searchDefinition());
         } catch (err) {

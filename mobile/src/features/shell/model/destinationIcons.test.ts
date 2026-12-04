@@ -18,7 +18,8 @@ function glyphByHref(): Map<string, string> {
         if (section.target.kind === 'route' && section.id !== 'solutions') out.set(section.target.href, section.icon);
     }
     // The New Chat row is the pen; the Chat destination is the tab, with the tab's glyph.
-    for (const row of [...CORE_NAV, ...SECONDARY_NAV]) if (row.key !== 'new-chat') out.set(row.href, row.icon);
+    // A place without a screen on the phone (href null) shares no destination.
+    for (const row of [...CORE_NAV, ...SECONDARY_NAV]) if (row.key !== 'new-chat' && row.href) out.set(row.href, row.icon);
     return out;
 }
 

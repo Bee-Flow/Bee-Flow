@@ -1,11 +1,12 @@
 // The bell and its drawer (./NotificationCenter.tsx, ./notifications/NotificationDrawer.tsx): the bell's number is what
 // waits for the member, the drawer lists Needs you, Running and Updates, a waiting line opens its assignment, and
 // Escape closes the drawer. The network is the seam (a recording fetch); no module is mocked.
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderWithClient } from '@/test/render';
 import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
+import { navigate } from '@/router/history';
 import NotificationCenter from './NotificationCenter';
 
 const NOW = new Date().toISOString();
@@ -40,8 +41,8 @@ describe('the bell and its drawer', () => {
         expect(within(bell).getByTestId('bell-count')).toHaveTextContent('1');
         await user.click(bell);
         const drawer = await screen.findByRole('dialog', { name: 'Notifications' });
-        // It opens from the left, the side of the bell at the menu's foot.
-        expect(drawer.className).toContain('modal-slide-in-left');
+        // It opens from the right, like the other panels.
+        expect(drawer.className).toContain('modal-slide-in-right');
         expect(within(drawer).getByRole('heading', { name: 'Needs you (1)' })).toBeVisible();
         expect(within(drawer).getByText('Approve: send “Weekly digest”')).toBeVisible();
         expect(within(drawer).getByRole('heading', { name: 'Running (1)' })).toBeVisible();
@@ -68,7 +69,7 @@ describe('the bell and its drawer', () => {
         await user.click(await screen.findByRole('button', { name: 'Notifications, 2 waiting for you' }));
         const drawer = await screen.findByRole('dialog', { name: 'Notifications' });
         await user.click(within(drawer).getByRole('button', { name: 'Review: 2 approvals wait for you' }));
-        expect(window.location.pathname).toBe('/app/studio/approvals');
+        expect(window.location.pathname).toBe('/app/approvals');
         await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull());
     });
 
@@ -79,7 +80,7 @@ describe('the bell and its drawer', () => {
         await user.click(await screen.findByRole('button', { name: 'Notifications' }));
         const drawer = await screen.findByRole('dialog', { name: 'Notifications' });
         await user.click(await within(drawer).findByRole('button', { name: 'Approvals' }));
-        expect(window.location.pathname).toBe('/app/studio/approvals');
+        expect(window.location.pathname).toBe('/app/approvals');
         view.unmount();
 
         serve();
@@ -151,19 +152,28 @@ describe('the bell and its drawer', () => {
         await user.keyboard('{Escape}');
         await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull());
     });
-    it('opens right beside the menu the bell stands in, and beside the icon rail when the menu is shut', async () => {
+    it('opens on the right, like the other panels, in the menu and beside the icon rail alike', async () => {
         serve({ needs: [], unread: 0 });
         const user = userEvent.setup();
         const inMenu = renderWithClient(<aside data-testid="sidebar"><NotificationCenter variant="icon" /></aside>);
         await user.click(await screen.findByRole('button', { name: /Notifications/ }));
-        const beside = await screen.findByRole('dialog', { name: 'Notifications' });
-        expect(beside.className).toContain('ml-[260px]');
-        // The menu's own tone, and no grey veil over the page: it keeps the colours of the reader's theme.
-        expect(beside.querySelector('[data-side="left"]')!.className).toContain('bg-[var(--ui-bg-app)]');
-        expect(beside.parentElement!.className).not.toContain('ui-scrim');
+        const drawer = await screen.findByRole('dialog', { name: 'Notifications' });
+        expect(drawer.querySelector('[data-side="right"]')).not.toBeNull();
+        expect(drawer.querySelector('[data-side="left"]')).toBeNull();
+        expect(drawer.className).not.toContain('ml-[260px]');
         inMenu.unmount();
         renderWithClient(<nav data-testid="shell-rail"><NotificationCenter variant="icon" /></nav>);
         await user.click(await screen.findByRole('button', { name: /Notifications/ }));
-        expect((await screen.findByRole('dialog', { name: 'Notifications' })).className).toContain('ml-14');
+        expect((await screen.findByRole('dialog', { name: 'Notifications' })).className).not.toContain('ml-14');
+    });
+
+    it('closes when the address changes, so it never stays over the next page', async () => {
+        serve({ needs: [], unread: 0 });
+        const user = userEvent.setup();
+        renderWithClient(<NotificationCenter variant="icon" />);
+        await user.click(await screen.findByRole('button', { name: /Notifications/ }));
+        await screen.findByRole('dialog', { name: 'Notifications' });
+        act(() => { navigate('/app/settings/notifications'); });
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull());
     });
 });

@@ -1,10 +1,9 @@
 import { AudioLines, Check, Loader2, Share2, TriangleAlert } from 'lucide-react';
 import { cx, TEXT_MD, TEXT_XS } from '@/ui/cx';
 import useTranslation from '@/hooks/useTranslation';
-import { intlLocale } from '@/hooks/useLocaleFormat';
 import { formatMeetingLength } from '../lib/format';
 import { failureShort } from '../lib/failureText';
-import { meetingDate } from '../lib/meetingDates';
+import { listDate } from '@/utils/displayDates';
 import SourceBadge from '../detail/SourceBadge';
 import { isImportedSource } from '../lib/sourceBadge';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -80,16 +79,9 @@ export function actionsPhrase(meeting: LibraryMeeting, t: TranslateFn): string {
     return '';
 }
 
-/** "27 Nov, 09:00": the day and the time the meeting came in. */
+/** "27 Nov, 09:00": the day and the time the meeting came in (the app's list date). */
 function whenOf(value: string | undefined, locale: string | undefined): string {
-    const day = meetingDate(value, locale);
-    const ms = Date.parse(value || '');
-    if (!day || !Number.isFinite(ms)) return day;
-    try {
-        return `${day}, ${new Intl.DateTimeFormat(intlLocale(locale), { hour: '2-digit', minute: '2-digit' }).format(new Date(ms))}`;
-    } catch {
-        return day;
-    }
+    return listDate(value, locale);
 }
 
 function peopleOf(count: unknown, t: TranslateFn): string {

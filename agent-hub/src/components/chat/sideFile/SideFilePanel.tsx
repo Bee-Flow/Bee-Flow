@@ -317,7 +317,7 @@ function SentFilePanel({ state, messages: chatMessages, conversationId, onRestor
             onStep={(v) => state.showVersion(latest && v === latest.version ? null : v)}
             onRestore={() => { void restore.restore(); }} restoring={restore.restoring} restoreFailed={restore.failed} restored={restore.count}
             onRetry={retry} onClose={focus.close} onBack={focus.back} headingRef={focus.headingRef} onAsk={ask} downloadUrl={downloadUrl} fullScreen={fullScreen} openPdf={openPdf}
-            hintSeen={hintSeen} onHintSeen={() => setHintSeen(true)} readOnly={readOnly} toolbar={toolbar} canRestore={!!library?.restore}
+            hintSeen={hintSeen} onHintSeen={() => setHintSeen(true)} emptyNote={!!state.file.fresh && versions.length <= 1} readOnly={readOnly} toolbar={toolbar} canRestore={!!library?.restore}
         />
         </LibraryLineContext.Provider>
     );

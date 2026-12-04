@@ -1,0 +1,18 @@
+{
+  "translations": {
+    "help_member.intro": "Waar elk onderdeel van Bee Flow voor dient en waar je het vindt.",
+    "help_member.chat": "Chat: vraag Bee van alles, of laat Bee met je bestanden werken. Begin met Nieuwe chat in het menu links.",
+    "help_member.search": "Zoeken: vind chats, vergaderingen, documenten, projecten en taken op hun titel of de woorden erin. Druk overal op Ctrl K.",
+    "help_member.agents": "Agents: kant-en-klare helpers voor een vaste klus, zoals antwoorden uit je eigen documenten. Open Agents in het menu.",
+    "help_member.cowork": "Cowork: geef Bee een klus en kom later terug voor het resultaat. Wat op jou wacht staat naast Cowork in het menu.",
+    "help_member.documents": "Documenten: je Word-bestanden, spreadsheets, presentaties en notities, en de sjablonen om mee te beginnen. Open Documenten in het menu.",
+    "help_member.projects": "Projecten: één plek voor een doel met collega's, met de chats, documenten en taken erbij. Open Projecten in het menu.",
+    "help_member.tasks": "Taken: alles wat aan jou is toegewezen in je projecten, als lijst, bord of planning. Open Taken in het menu.",
+    "help_member.meetings": "Vergaderingen: neem een vergadering op en krijg de notulen en actiepunten. Open Vergaderingen in het menu.",
+    "help_member.approvals": "Goedkeuringen: wat op jouw besluit wacht en wat je eerder hebt besloten. Open Meer in het menu en kies Goedkeuringen.",
+    "help_member.docs_link": "Lees de volledige documentatie"
+  },
+  "sameAsEnglish": [
+    "help_member.heading"
+  ]
+}

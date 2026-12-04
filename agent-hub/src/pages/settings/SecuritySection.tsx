@@ -310,7 +310,7 @@ export default function SecuritySection() {
                                 <RefreshCw className="w-4 h-4" /> {t('mfa.regenerate_codes', 'Regenerate recovery codes')}
                             </button>
                             <button onClick={() => { setMode('disable'); setError(''); }} className="px-3 py-2 rounded-lg border border-red-500/30 text-sm font-medium text-[var(--error-ink)] flex items-center gap-1.5">
-                                <ShieldOff className="w-4 h-4" /> {t('mfa.disable', 'Disable')}
+                                <ShieldOff className="w-4 h-4" /> {t('mfa.turn_off', 'Turn off two-step verification')}
                             </button>
                         </div>
                     )}

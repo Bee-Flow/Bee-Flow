@@ -38,8 +38,6 @@ export interface RunningEntry {
 export interface NotificationDrawerProps {
     open: boolean;
     onClose: () => void;
-    /** What the bell stands in, so the drawer opens right beside it; null on a phone (the drawer takes the screen). */
-    beside?: 'menu' | 'rail' | null;
     waiting: readonly NeedCardData[];
     /** Approvals that wait on this person and are not one of Cowork's own messages: one line to Approvals. */
     otherApprovals: number;
@@ -61,7 +59,7 @@ export interface NotificationDrawerProps {
 }
 
 function Heading({ id, children }: { id: string; children: string }) {
-    return <h3 id={id} className="m-0 mb-1 px-3 text-[length:var(--ui-text-xs)] font-semibold uppercase tracking-wide text-[var(--ui-text-muted)]">{children}</h3>;
+    return <h3 id={id} className="m-0 mb-1 px-3 text-[length:var(--ui-text-xs)] font-semibold text-[var(--ui-text-muted)]">{children}</h3>;
 }
 
 function Waiting({ waiting, otherApprovals, onOpen, onApprovals }: { waiting: readonly NeedCardData[]; otherApprovals: number; onOpen: NotificationDrawerProps['onOpenAssignment']; onApprovals: () => void }) {
@@ -161,8 +159,8 @@ export default function NotificationDrawer(p: NotificationDrawerProps) {
         </>
     ) : undefined;
     return (
-        // On the left, right beside the menu: the bell is at the menu's foot, and a panel at the far right was a screen away from it.
-        <Drawer open={p.open} onClose={p.onClose} title={t('notifications.title', 'Notifications')} footer={footer} side="left" beside={p.beside}>
+        // On the right, like every other panel (assignments, tasks, Ask Bee).
+        <Drawer open={p.open} onClose={p.onClose} title={t('notifications.title', 'Notifications')} footer={footer}>
             <Waiting waiting={p.waiting} otherApprovals={p.otherApprovals} onOpen={p.onOpenAssignment} onApprovals={p.onOpenApprovals} />
             <Running running={p.running} />
             <Updates notifications={p.notifications} loading={p.loading} expandedId={p.expandedId} actions={p.actions} />

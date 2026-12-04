@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { useTeamChatTrace, type TeamChatAiMeta, type TeamChatTrace } from '@/api/queries/projectChats';
 import { useTranslation } from '@/hooks/useTranslation';
 import { toast } from '@/components/shared/Toast';
-import { tierLabel } from '@/components/licensing/tierMeta';
+import { tierDisplayName } from '@/components/licensing/tierMeta';
 
 function Block({ label, note, text }: { label: string; note?: string; text: string }) {
     const { t } = useTranslation();
@@ -62,10 +62,10 @@ function AnswerSummary({ meta, depth, t }: { meta: TeamChatAiMeta; depth: string
     return (
         <>
             <Brain className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
-            <span className="font-medium">{t('project_chat.trace_title', 'How I got this answer')}</span>
+            <span className="font-medium">{t('chat.msg.how_i_got_this', 'How I got this answer')}</span>
             {depth && (
                 <span className="px-1.5 py-px rounded-full bg-[var(--bg-tertiary)] text-[var(--text-primary)]">
-                    {meta.requestedTier === 'auto' ? t('project_chat.answer_auto_tier', 'Auto → {tier}', { tier: depth }) : depth}
+                    {meta.requestedTier === 'auto' ? t('chat.msg.auto_picked', 'Auto → {tier}', { tier: depth }) : depth}
                 </span>
             )}
             {meta.redacted > 0 && (
@@ -96,7 +96,7 @@ export default function AnswerTrace({ meta, projectId, chatId, messageId }: { me
     const [open, setOpen] = useState(false);
     const canOpen = !!meta.trace && !!projectId && !!chatId;
     const query = useTeamChatTrace(projectId || '', chatId || '', messageId, canOpen && open);
-    const depth = meta.tier ? tierLabel(meta.tier, {}) : '';
+    const depth = meta.tier ? tierDisplayName(t, meta.tier) : '';
     if (!depth && !meta.redacted) return null;
     const summary = <AnswerSummary meta={meta} depth={depth} t={t} />;
     if (!canOpen) {

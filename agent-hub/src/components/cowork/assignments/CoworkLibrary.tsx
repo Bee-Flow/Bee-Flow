@@ -14,6 +14,7 @@
 import { useState, type ReactNode } from 'react';
 import { Drawer } from '@/ui/Drawer';
 import { Button } from '@/ui/Button';
+import { CountBadge } from '@/ui/CountBadge';
 import { Menu, type MenuItem } from '@/ui/Menu';
 import { PageHeader } from '@/ui/PageHeader';
 import { LibraryPage } from '@/ui/PageTemplates';
@@ -106,7 +107,7 @@ export default function CoworkLibrary({ admin, bee, shown, asked, onOpenTask, on
     const assignments = t('assignments.panel.title', 'Assignments');
     const opener = (
         <Button variant="secondary" onClick={panel.show} aria-haspopup="dialog" data-testid="cowork-assignments-button">
-            {`${assignments} (${items.length})`}
+            {assignments}<CountBadge count={items.length} />
             {waiting.total > 0 && <span className="ml-1 inline-block size-2 rounded-full bg-[var(--ui-accent,var(--ui-text))]" role="img" aria-label={t('cowork_home_flow.needs_dot', 'Something needs you')} data-testid="cowork-waiting-dot" />}
         </Button>
     );

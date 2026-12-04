@@ -106,7 +106,7 @@ Org Word/DOCX kantoorstijl "${houseStyle.name}" wordt automatisch toegepast op e
 }
 
 const NOTEBOOK_CAPABILITY = `\n\n[NOTEBOOK CAPABILITY]
-A Notebook panel is available in the user's UI. Tools:
+A Notebook panel is available in the user's UI. When you write Dutch, call it "notitieboek" (never "notitieblok" or "notebook"). Tools:
 - notebook_read: Read content. Modes: "outline" (default—headings+stats), "section" (one section by heading), "search" (find text), "full" (entire doc). Use outline first, then section/search for targeted access.
 - notebook_write: Replace ALL content (for new documents or full rewrites). Write in Markdown.
 - notebook_replace: Replace a SPECIFIC portion (find_text + replace_text). Preferred for partial edits.
