@@ -88,7 +88,7 @@ describe('upcomingMeta.ts matches upcomingMeta.js', () => {
     });
 
     it('picks the same footer notices', () => {
-        const cases: { rows: NoticeRow[]; postSummaryBack: boolean | undefined; meetAutoRecordArmed: boolean }[] = [
+        const cases: { rows: NoticeRow[]; postSummaryBack: boolean | undefined; meetAutoRecordArmed: boolean; teamsAutoRecordArmed?: boolean }[] = [
             { rows: [{ provider: 'talk', status: 'will_record' }], postSummaryBack: true, meetAutoRecordArmed: false },
             { rows: [{ provider: 'talk', status: 'will_record' }], postSummaryBack: false, meetAutoRecordArmed: false },
             { rows: [{ provider: 'talk', status: 'upcoming' }], postSummaryBack: true, meetAutoRecordArmed: false },
@@ -103,6 +103,9 @@ describe('upcomingMeta.ts matches upcomingMeta.js', () => {
                 postSummaryBack: undefined,
                 meetAutoRecordArmed: true,
             },
+            { rows: [{ provider: 'teams', status: 'will_record' }], postSummaryBack: undefined, meetAutoRecordArmed: false },
+            { rows: [{ provider: 'teams', status: 'manual_record_teams' }], postSummaryBack: undefined, meetAutoRecordArmed: false, teamsAutoRecordArmed: true },
+            { rows: [{ provider: 'teams', status: 'upcoming' }], postSummaryBack: undefined, meetAutoRecordArmed: false, teamsAutoRecordArmed: true },
         ];
         for (const c of cases) {
             const webRows = c.rows.map((r) => ({ provider: r.provider, status: r.status, m: { organizerSelf: r.organizerSelf } }));

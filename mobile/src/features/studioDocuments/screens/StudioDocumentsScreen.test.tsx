@@ -22,10 +22,23 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('@/core/api/client', () => jest.requireActual('@/shared/testing/screenMocks').apiClient());
 jest.mock('@/core/api/shareFile', () => ({ shareServerFile: jest.fn() }));
+jest.mock('@/core/auth/AuthProvider', () => ({ useCurrentUser: () => ({ id: 'me' }) }));
+jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
+jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 
 const ROWS = [
-    { id: 'd1', name: 'Invoice ACME', docType: 'invoice', kind: 'document', visibility: 'private', categories: ['sales'], updatedAt: '2026-09-20T10:00:00Z' },
-    { id: 'd2', name: 'Quarterly review', docType: 'presentation', kind: 'document', visibility: 'private', categories: [], updatedAt: '2026-09-21T10:00:00Z' },
+    { id: 'd1', userId: 'me', name: 'Invoice ACME', docType: 'invoice', kind: 'document', visibility: 'private', categories: ['sales'], updatedAt: '2026-09-20T10:00:00Z' },
+    { id: 'd2', userId: 'me', name: 'Quarterly review', docType: 'presentation', kind: 'document', visibility: 'private', categories: [], updatedAt: '2026-09-21T10:00:00Z' },
+    {
+        id: 'f1',
+        userId: 'someone',
+        name: 'Contract.docx',
+        docType: 'file',
+        kind: 'document',
+        visibility: 'private',
+        categories: [],
+        file: { format: 'docx', family: 'word', version: 2, size: 2048 },
+    },
 ];
 const STARTERS = [
     { id: 'invoice', name: 'Invoice', docType: 'invoice', settings: { contract: { parameters: [{}, {}, {}, {}, {}] } } },
@@ -52,26 +65,34 @@ describe('StudioDocumentsScreen', () => {
         await renderScreen(<StudioDocumentsScreen />);
         expect(await screen.findByText('Invoice ACME')).toBeTruthy();
         expect(screen.getByText('Invoice · Private · sales')).toBeTruthy();
-        expect(screen.getByText('Presentation · Private')).toBeTruthy();
-        fireEvent.press(screen.getByText('Invoice ACME'));
-        expect(mockPush).toHaveBeenCalledWith('/documents/d1');
+        expect(screen.getByText('Bee Flow presentation · Private')).toBeTruthy();
+        expect(screen.getByText('Word · Shared with me')).toBeTruthy();
+        fireEvent.press(screen.getByText('Contract.docx'));
+        expect(mockPush).toHaveBeenLastCalledWith('/documents/file/f1');
     });
 
-    it('asks the server for the chosen view and format', async () => {
+    it('lists real files too, and asks the server for the chosen place, type and view', async () => {
         await renderScreen(<StudioDocumentsScreen />);
         await screen.findByText('Invoice ACME');
-        fireEvent.press(screen.getByText('Templates'));
-        await waitFor(() => expect(get).toHaveBeenLastCalledWith('/api/studio-documents', expect.objectContaining({ query: expect.objectContaining({ kind: 'template' }) })));
-        fireEvent.press(screen.getByText('Presentations'));
+        expect(get.mock.calls[0]?.[1].query).toMatchObject({ kind: 'document', files: '1' });
+        fireEvent.press(screen.getByText('Shared with me'));
+        await waitFor(() => expect(get).toHaveBeenLastCalledWith('/api/studio-documents', expect.objectContaining({ query: expect.objectContaining({ place: 'shared' }) })));
+        fireEvent.press(screen.getByText('PowerPoint'));
         await waitFor(() =>
-            expect(get).toHaveBeenLastCalledWith('/api/studio-documents', expect.objectContaining({ query: expect.objectContaining({ docType: 'presentation' }) })),
+            expect(get).toHaveBeenLastCalledWith('/api/studio-documents', expect.objectContaining({ query: expect.objectContaining({ place: 'shared', family: 'powerpoint' }) })),
         );
+        fireEvent.press(screen.getByText('Notebooks'));
+        await waitFor(() => expect(get.mock.lastCall?.[1].query).toMatchObject({ docType: 'notebook' }));
+        fireEvent.press(screen.getByText('Templates'));
+        await waitFor(() => expect(get.mock.lastCall?.[1].query).toMatchObject({ kind: 'template' }));
+        expect(get.mock.lastCall?.[1].query.files).toBeUndefined();
     });
 
     it('creates a document from a starter and opens it', async () => {
         await renderScreen(<StudioDocumentsScreen />);
         await screen.findByText('Invoice ACME');
-        fireEvent.press(screen.getByLabelText('New document'));
+        fireEvent.press(screen.getByLabelText('Add to Documents'));
+        fireEvent.press(await screen.findByText('New document'));
         expect(await screen.findByText('5 parameters')).toBeTruthy();
         fireEvent.press(screen.getByText('Pitch deck'));
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/studio-documents', { name: 'Pitch deck', locale: 'en', kind: 'document', starterId: 'deck-pitch' }));
@@ -87,5 +108,23 @@ describe('StudioDocumentsScreen', () => {
         expect(del).not.toHaveBeenCalled();
         fireEvent.press(screen.getByText('Archive'));
         await waitFor(() => expect(del).toHaveBeenCalledWith('/api/studio-documents/d1'));
+    });
+
+    it('opens a notebook and a spreadsheet where they belong, not in the page editor', async () => {
+        get.mockImplementation((path: string) =>
+            path === '/api/studio-documents'
+                ? Promise.resolve({
+                      documents: [
+                          { id: 'n1', name: 'Field notes', docType: 'notebook', kind: 'document', visibility: 'private', categories: [] },
+                          { id: 's1', name: 'Budget', docType: 'spreadsheet', kind: 'document', visibility: 'private', categories: [] },
+                      ],
+                  })
+                : Promise.reject(new Error(`unexpected ${path}`)),
+        );
+        await renderScreen(<StudioDocumentsScreen />);
+        fireEvent.press(await screen.findByText('Field notes'));
+        expect(mockPush).toHaveBeenLastCalledWith('/notebooks/n1');
+        fireEvent.press(screen.getByText('Budget'));
+        expect(mockPush).toHaveBeenLastCalledWith('/documents/sheet/s1');
     });
 });

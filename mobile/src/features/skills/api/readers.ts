@@ -47,6 +47,8 @@ export const readSkill: (raw: unknown) => Skill = shapeOf({
     icon: field.str(''),
     isShared: field.bool(false),
     dynamicActivation: field.bool(false),
+    agentOnly: field.optBool,
+    category: field.strOrNull,
     sharedGroups: field.strArray,
     automationId: field.strOrNull,
     enabledIntegrations: field.strArray,

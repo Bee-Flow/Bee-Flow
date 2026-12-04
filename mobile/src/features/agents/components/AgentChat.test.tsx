@@ -3,7 +3,7 @@
  * "Message {name}...", so a translated catalogue reaches the phone too.
  */
 
-import { screen } from '@testing-library/react-native';
+import { fireEvent, screen } from '@testing-library/react-native';
 import React from 'react';
 
 import { api } from '@/core/api/client';
@@ -37,4 +37,19 @@ beforeEach(() => {
 it("asks in the web's words, with the agent's name", async () => {
     await renderScreen(<AgentChat agent={AGENT} conversationId={null} onConversationId={jest.fn()} />);
     expect(await screen.findByPlaceholderText('Message Inkoopassistent...')).toBeTruthy();
+});
+
+describe('an incognito agent chat', () => {
+    it('is chosen before the first message and says what that means', async () => {
+        await renderScreen(<AgentChat agent={AGENT} conversationId={null} onConversationId={jest.fn()} />);
+        expect(screen.queryByText('Not saved, no memory, and it ends when you leave this chat.')).toBeNull();
+        await fireEvent.press(await screen.findByText('Incognito chat'));
+        expect(await screen.findByText('Not saved, no memory, and it ends when you leave this chat.')).toBeTruthy();
+    });
+
+    it('cannot be switched on for a conversation that exists', async () => {
+        await renderScreen(<AgentChat agent={AGENT} conversationId="c1" onConversationId={jest.fn()} />);
+        await screen.findByPlaceholderText('Message Inkoopassistent...');
+        expect(screen.queryByText('Incognito chat')).toBeNull();
+    });
 });

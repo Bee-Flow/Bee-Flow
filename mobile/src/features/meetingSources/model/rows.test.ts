@@ -1,6 +1,6 @@
 import { fileFacts, normaliseFolder, titleFromFileName } from './imports';
-import { applyRecordAnswer, meetChipStatus, talkChipStatus, upcomingRows } from './rows';
-import type { MeetMeeting, MeetMeetings, TalkMeeting, TalkMeetings } from './types';
+import { applyRecordAnswer, meetChipStatus, talkChipStatus, teamsChipStatus, upcomingRows } from './rows';
+import type { MeetMeeting, MeetMeetings, TalkMeeting, TalkMeetings, TeamsMeeting, TeamsMeetings } from './types';
 
 const base = {
     end: null,
@@ -160,5 +160,48 @@ describe('import helpers', () => {
         expect(normaliseFolder('Recordings/')).toBe('/Recordings');
         expect(normaliseFolder('  ')).toBe('/Recordings');
         expect(normaliseFolder('/Audio')).toBe('/Audio');
+    });
+});
+
+const teamsMeeting = (patch: Partial<TeamsMeeting> = {}): TeamsMeeting => ({
+    ...base,
+    title: 'Teams',
+    start: '2026-09-25T08:00:00Z',
+    eventId: 't1',
+    seriesMasterId: null,
+    organizerSelf: true,
+    recordingControlledByHost: false,
+    importedNoteId: null,
+    status: 'upcoming',
+    ...patch,
+});
+
+const teamsList = (patch: Partial<TeamsMeetings> = {}): TeamsMeetings => ({
+    connection: { microsoftConnected: true, teamsScopesGranted: true, hasMeetingWriteScope: true, hasTranscriptScope: false, needsReauth: false },
+    autoImport: true,
+    autoImportOrgOff: false,
+    autoRecordConfig: true,
+    meetings: [teamsMeeting()],
+    ...patch,
+});
+
+describe('Teams rows', () => {
+    it('derives the chip like the web: organiser only, note, off, and who starts the recording', () => {
+        expect(teamsChipStatus(teamsMeeting({ status: 'organizer_only' }), true, true)).toBe('not_organizer');
+        expect(teamsChipStatus(teamsMeeting({ importedNoteId: 'n' }), true, true)).toBe('recorded');
+        expect(teamsChipStatus(teamsMeeting({ excluded: true }), true, true)).toBe('upcoming');
+        expect(teamsChipStatus(teamsMeeting(), false, true)).toBe('upcoming');
+        expect(teamsChipStatus(teamsMeeting(), true, true)).toBe('will_record');
+        expect(teamsChipStatus(teamsMeeting(), true, false)).toBe('manual_record_teams');
+    });
+
+    it('lists Teams beside the others by start time, with a switch only for the organiser', () => {
+        const rows = upcomingRows(null, null, teamsList({ meetings: [teamsMeeting(), teamsMeeting({ eventId: 't2', organizerSelf: false, status: 'organizer_only' })] }));
+        expect(rows.map((row) => [row.key, row.provider, row.toggleable])).toEqual([
+            ['teams:t1', 'teams', true],
+            ['teams:t2', 'teams', false],
+        ]);
+        expect(rows[0]?.status).toBe('will_record');
+        expect(upcomingRows(null, null, teamsList({ connection: { ...teamsList().connection, teamsScopesGranted: false } }))[0]?.toggleable).toBe(false);
     });
 });

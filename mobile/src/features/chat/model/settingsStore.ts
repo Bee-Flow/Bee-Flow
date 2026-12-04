@@ -32,6 +32,8 @@ export interface ChatPreferences {
     /** `auto` is the one tier the server always offers. */
     modelTier: ModelTier;
     webSearchEnabled: boolean;
+    /** Bee may open websites in a browser (browse_web); only ever on beside web search. */
+    browseWebEnabled: boolean;
 }
 
 export const DEFAULT_PREFERENCES: ChatPreferences = {
@@ -40,6 +42,7 @@ export const DEFAULT_PREFERENCES: ChatPreferences = {
     // is a legibility fix, not a policy change — if egress should be off by
     // default on a GDPR product, that is an owner's decision, not this file's.
     webSearchEnabled: true,
+    browseWebEnabled: true,
 };
 
 interface State extends ChatPreferences {
@@ -70,6 +73,10 @@ export function parsePreferences(raw: string | null): ChatPreferences {
                 typeof parsed?.webSearchEnabled === 'boolean'
                     ? parsed.webSearchEnabled
                     : DEFAULT_PREFERENCES.webSearchEnabled,
+            browseWebEnabled:
+                typeof parsed?.browseWebEnabled === 'boolean'
+                    ? parsed.browseWebEnabled
+                    : DEFAULT_PREFERENCES.browseWebEnabled,
         };
     } catch {
         return DEFAULT_PREFERENCES;
@@ -108,6 +115,7 @@ export function setChatPreferences(next: Partial<ChatPreferences>): void {
     const merged: ChatPreferences = {
         modelTier: next.modelTier ?? state.modelTier,
         webSearchEnabled: next.webSearchEnabled ?? state.webSearchEnabled,
+        browseWebEnabled: next.browseWebEnabled ?? state.browseWebEnabled,
     };
     emit({ ...merged, ready: true });
     persist(merged);

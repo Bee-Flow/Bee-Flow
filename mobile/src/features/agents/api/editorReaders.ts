@@ -18,7 +18,14 @@ export const readAgentDetail: (raw: unknown) => AgentDetail = shapeOf({
     unpublishedChanges: field.optNum,
 });
 
-const readSkillRef = shapeOf({ id: field.strOrNull, name: field.str('') });
+const readSkillRef = shapeOf({
+    id: field.strOrNull,
+    name: field.str(''),
+    description: field.optStr,
+    instructions: field.optStr,
+    activation: field.optStr,
+    draft: field.optRecord<Record<string, unknown>>,
+});
 
 /** The plan as normalizePlan leaves it (server/routes/agents/wizard.js). Absent stays absent. */
 const readPlan: (raw: unknown) => RefinedPlan = shapeOf({
@@ -59,3 +66,6 @@ export const readPublishedVersion = shapeOf({
     publishedVersion: field.optNum,
     unpublishedChanges: field.optNum,
 });
+
+/** POST /api/skills/from-plan — the ids of the skills to attach. */
+export const readFromPlanIds = (raw: unknown): string[] => shapeOf({ attachedSkillIds: field.strArray })(raw).attachedSkillIds;

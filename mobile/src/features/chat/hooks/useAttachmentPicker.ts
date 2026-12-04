@@ -96,5 +96,5 @@ export function useAttachmentPicker(initial?: Attachment[]) {
     const remove = useCallback((index: number) => setAttachments((prev) => prev.filter((_, j) => j !== index)), []);
     const clear = useCallback(() => setAttachments([]), []);
 
-    return { attachments, pickDocument, pickImage, takePhoto, remove, clear };
+    return { attachments, pickDocument, pickImage, takePhoto, add: stage, remove, clear };
 }

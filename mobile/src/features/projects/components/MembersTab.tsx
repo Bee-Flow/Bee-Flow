@@ -1,7 +1,8 @@
 /**
  * Members — who can reach this project, and what they may do (the web's
- * Members tab). The owner adds people and groups, changes a member's role
- * and removes them; anyone on the project as a person can leave it.
+ * Members tab). The owner invites people and groups (editors too, while the
+ * project lets them), changes a member's role and removes them; anyone on
+ * the project as a person can leave it. Names come with the member list.
  */
 
 import React, { useState } from 'react';
@@ -12,12 +13,12 @@ import { useTranslation, type TranslateFn } from '@/core/i18n';
 import { cardRows, useConfirm, type Block } from '@/shared/patterns';
 import { ActionMenu, Button, LoadingState, useToast } from '@/shared/ui';
 
-import { AddMemberSheet } from './AddMemberSheet';
+import { AddMemberSheet, principalKey } from './AddMemberSheet';
 import { MemberRow, OwnerRow } from './MemberRows';
 import { Strip } from './Strip';
 import { block, TabBlocks } from './TabBlocks';
 import { useChangeMemberRole, useRemoveMember } from '../hooks/mutations';
-import { useDirectory, useProjectMembers } from '../hooks/queries';
+import { useProjectMembers } from '../hooks/queries';
 import type { SolutionState } from '../hooks/useSolution';
 import { memberTitle, nameResolver, type NameFor } from '../model/people';
 import type { ProjectShare } from '../model/types';
@@ -72,44 +73,39 @@ function peopleBlocks(owner: string, members: ProjectShare[], page: { meId?: str
     });
 }
 
-/** Around the people: the owner's invite button, a failed read, and why names are missing. */
-function frameBlocks(t: TranslateFn, flags: { isOwner: boolean; failed: boolean; namesHidden: boolean }, onAdd: () => void) {
+/** Above the people: the invite button for whoever may invite, and a failed read. */
+function frameBlocks(t: TranslateFn, flags: { canInvite: boolean; failed: boolean }, onAdd: () => void): Block[] {
     const top: Block[] = [];
-    if (flags.isOwner) {
-        top.push(block('add', () => <Button label={t('mobile.projects.add_member', 'Add people')} iconName="Plus" variant="secondary" size="sm" onPress={onAdd} testID="members-add" />, 'none'));
+    if (flags.canInvite) {
+        top.push(block('add', () => <Button label={t('project_home.members.invite_title', 'Invite people')} iconName="Plus" variant="secondary" size="sm" onPress={onAdd} testID="members-add" />, 'none'));
     }
     if (flags.failed) {
         top.push(block('error', () => <Strip tone="warning">{t('projects.section_unavailable', 'Could not load this section. Your items are safe — try again shortly.')}</Strip>));
     }
-    const bottom: Block[] = flags.namesHidden
-        ? [block('names', () => <Strip tone="quiet">{t('mobile.projects.names_hidden', 'Names are only shown to administrators — everyone else sees roles.')}</Strip>, 'inner')]
-        : [];
-    return { top, bottom };
+    return top;
+}
+
+/** The owner always; an editor only while the project lets editors invite (the server's own rule). */
+export function canInvite(role: SolutionState['role'], editorsCanInvite: boolean | undefined): boolean {
+    return role === 'owner' || (role === 'editor' && editorsCanInvite === true);
 }
 
 export function MembersTab({ id, sol }: { id: string; sol: SolutionState }) {
     const t = useTranslation();
     const me = useCurrentUser();
     const members = useProjectMembers(id);
-    const directory = useDirectory();
-    const nameFor = nameResolver(directory.data);
+    const nameFor = nameResolver(members.data);
     // A new key per opening starts the invite afresh.
     const [invite, setInvite] = useState({ open: false, key: 0 });
     const [acting, setActing] = useState<ProjectShare | null>(null);
+    const openInvite = () => setInvite((was) => ({ open: true, key: was.key + 1 }));
     if (members.isLoading) return <LoadingState />;
 
     const list = members.data?.members ?? [];
     const owner = members.data?.ownerId ?? sol.project.data?.ownerId ?? '';
-    const frame = frameBlocks(
-        t,
-        { isOwner: sol.isOwner, failed: members.isError, namesHidden: directory.data?.users.length === 0 },
-        () => setInvite((s) => ({ open: true, key: s.key + 1 })),
-    );
-    const blocks: Block[] = [
-        ...frame.top,
-        ...peopleBlocks(owner, list, { meId: me?.id, nameFor, onPress: sol.isOwner ? setActing : undefined }),
-        ...frame.bottom,
-    ];
+    const top = frameBlocks(t, { canInvite: canInvite(sol.role, sol.project.data?.editorsCanInvite), failed: members.isError }, openInvite);
+    const blocks: Block[] = [...top, ...peopleBlocks(owner, list, { meId: me?.id, nameFor, onPress: sol.isOwner ? setActing : undefined })];
+    const taken = new Set([principalKey({ type: 'user', id: owner }), ...list.map((m) => principalKey({ type: m.sharedWithType, id: m.sharedWithId }))]);
     return (
         <>
             <TabBlocks blocks={blocks} onRefresh={() => members.refetch()} />
@@ -117,7 +113,7 @@ export function MembersTab({ id, sol }: { id: string; sol: SolutionState }) {
                 key={invite.key}
                 projectId={id}
                 visible={invite.open}
-                taken={new Set([owner, ...list.map((m) => m.sharedWithId)])}
+                taken={taken}
                 onClose={() => setInvite((s) => ({ ...s, open: false }))}
             />
             <MemberMenu projectId={id} share={acting} title={acting ? memberTitle(acting, me?.id, nameFor, t) : ''} onClose={() => setActing(null)} />

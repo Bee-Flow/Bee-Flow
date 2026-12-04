@@ -12,8 +12,11 @@ import { View } from 'react-native';
 
 import { useTranslation } from '@/core/i18n';
 import { useTheme, useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
+import type { ComposerExtras } from '@/features/chat/model/composerExtras';
 import type { ChatContext } from '@/features/chat/model/types';
 import { Chip, Icon } from '@/shared/ui';
+
+import { ToolChips } from './ToolChips';
 
 const makeStyles = (theme: Theme) => ({
     row: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: theme.spacing.sm },
@@ -25,6 +28,10 @@ export function ContextRow({
     activeSkillCount,
     onChange,
     onOpen,
+    document,
+    project,
+    imageMode = false,
+    onImageOff,
 }: {
     context: ChatContext;
     /** Names for the attached ids; a base still loading shows as "Knowledge base". */
@@ -34,6 +41,12 @@ export function ContextRow({
     onOpen: () => void;
     /** See the `sources` note on ComposerProps. */
     sources?: boolean;
+    /** The document Bee reads for this chat, and the project it draws on. */
+    document?: ComposerExtras['document'];
+    project?: ComposerExtras['project'];
+    /** The Image switch is on for the next message. */
+    imageMode?: boolean;
+    onImageOff?: () => void;
 }) {
     const t = useTranslation();
     const theme = useTheme();
@@ -43,10 +56,12 @@ export function ContextRow({
     // Nothing attached, nothing to draw. This row is a child of the composer
     // card, which lays its children out with a `gap` — so an empty <View> is
     // not free, it buys a blank line above the message box.
-    if (context.knowledgeBaseIds.length === 0 && activeSkillCount === 0) return null;
+    const toolsOn = Boolean(document?.selected) || Boolean(project?.selected) || imageMode;
+    if (context.knowledgeBaseIds.length === 0 && activeSkillCount === 0 && !toolsOn) return null;
 
     return (
         <View accessibilityLabel={t('mobile.chat.context_row', 'What this chat can use')} style={styles.row}>
+            <ToolChips document={document} project={project} imageMode={imageMode} onImageOff={onImageOff} />
             {context.knowledgeBaseIds.map((id) => (
                 <Chip
                     key={id}

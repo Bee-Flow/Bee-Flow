@@ -6,6 +6,7 @@
  *   going     "Testing the automation… · Send the email · 2/5 · 12s"
  *   failed    "Failed at Send the email" (or the request's own error)
  *   finished  "Test run finished · 5 steps · 1.2s"
+ *   dry done  "Dry run: nothing was sent or written · 5 steps · 1.2s"
  *   waiting   "Waiting for a form at Ask for details" (answer it in the web builder)
  *   deciding  "Waiting for your decision (test)", "Waiting for Finance (2)"
  *
@@ -52,11 +53,17 @@ function stepCount(state: TestRunState): number {
     return state.rows.filter((r) => !r.parentStepId).length;
 }
 
-function settledText(state: TestRunState, t: Translate): string {
+/**
+ * "Test run finished · 5 steps · 1.2s". A finished DRY run (runFocus
+ * 'dry_done') opens with what the web's run banner says of one instead:
+ * nothing was sent or written.
+ */
+function settledText(state: TestRunState, t: Translate, dry: boolean): string {
     const n = stepCount(state);
     const steps = n === 1 ? t('automations.canvas.summary_step', '{n} step', { n }) : t('automations.canvas.summary_steps', '{n} steps', { n });
     const ms = testDurationMs(state);
-    return [t('mobile.flow.run.done', 'Test run finished'), steps, ms == null ? null : formatDuration(ms)].filter(Boolean).join(' · ');
+    const head = dry ? t('automations.canvas.run_dry_done', 'Dry run: nothing was sent or written') : t('mobile.flow.run.done', 'Test run finished');
+    return [head, steps, ms == null ? null : formatDuration(ms)].filter(Boolean).join(' · ');
 }
 
 export function runBannerModel(
@@ -99,5 +106,11 @@ function settledModel(state: TestRunState, focus: RunFocus | null, t: Translate,
     const failed = run ? statusToken(run.status).tone === 'error' : false;
     if (failed) return { tone: 'error', text: run?.error || t('mobile.flow.run.failed', 'The test run failed'), stepId: null, live: false };
     if (run && runPhase(run).phase === 'cancelled') return { tone: 'info', text: t('mobile.flow.run.stopped', 'Test run stopped'), stepId: null, live: false };
-    return { tone: 'success', text: settledText(state, t), stepId: null, live: false };
+    return finishedModel(state, focus, t);
+}
+
+/** A run that ended well; a dry one in a neutral tone, since nothing it did reached anyone. */
+function finishedModel(state: TestRunState, focus: RunFocus | null, t: Translate): RunBannerModel {
+    const dry = focus?.state === 'dry_done';
+    return { tone: dry ? 'info' : 'success', text: settledText(state, t, dry), stepId: null, live: false };
 }

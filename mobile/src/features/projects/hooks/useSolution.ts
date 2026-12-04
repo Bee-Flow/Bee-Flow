@@ -49,6 +49,8 @@ export function useSolution(id: string) {
         role,
         isOwner,
         canEdit: role === 'owner' || role === 'editor',
+        /** A team project holds tasks, documents and meetings; a Studio Solution (or a project not read yet) does not. */
+        team: Boolean(project.data) && project.data?.kind !== 'solution',
         /** Blueprint packaging is on this plan: publish, export, versions, installs, upgrades. */
         packaging,
         version: blueprintVersionFor(blueprints.data, id),

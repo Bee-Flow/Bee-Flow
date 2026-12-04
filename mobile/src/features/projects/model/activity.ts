@@ -2,9 +2,9 @@
  * One line of a project's activity trail, in words — the port of
  * formatActivity in the web's components/projects/ProjectDetailPage.jsx.
  *
- * Names come from the directory when the caller may read it (see people.ts);
- * otherwise the line says "Someone" and a short id, exactly as the web does
- * for a member without admin rights. An action this table does not know is
+ * Names come from the project's member list (see people.ts); someone it does
+ * not name (they left, or belong to another organisation) reads as "Someone"
+ * and a short id. An action this table does not know is
  * named as the server wrote it, humanised, rather than dropped: a feed that
  * silently skips a row is a feed that lies about what happened.
  */

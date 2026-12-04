@@ -18,7 +18,7 @@ import {
     useRunStream,
     type RunEvent,
 } from '@/features/automations';
-import { useNeedsYou, useSchedules, useSharedWithMe } from '@/features/cowork';
+import { useCoworkHome, useNeedsYou, useSchedules, useSharedWithMe } from '@/features/cowork';
 import { useReminders, useTasks } from '@/features/tasks';
 import { useUserRefresh } from '@/shared/patterns';
 
@@ -33,6 +33,7 @@ export function useCoworkHub() {
     const coworkNeeds = useNeedsYou();
     // Other people's work shared with the caller; the section only shows when there is some.
     const shared = useSharedWithMe();
+    const home = useCoworkHome();
     const automations = useAutomations();
     const active = useActiveRuns({ busyMs: 10_000, idleMs: 60_000 });
     const recent = useRecentRuns();
@@ -71,7 +72,7 @@ export function useCoworkHub() {
     // The person's pull only. Every run event invalidates the recent runs, so
     // their `isRefetching` would drop the refresh circle in by itself.
     const { refreshing, onRefresh: refreshAll } = useUserRefresh(() =>
-        Promise.all([automations.refetch(), active.refetch(), recent.refetch(), tasks.refetch(), reminders.refetch(), coworkNeeds.refetch(), shared.refetch()]),
+        Promise.all([automations.refetch(), active.refetch(), recent.refetch(), tasks.refetch(), reminders.refetch(), coworkNeeds.refetch(), shared.refetch(), home.refetch()]),
     );
 
     return {
@@ -79,6 +80,7 @@ export function useCoworkHub() {
         schedules,
         coworkNeeds,
         shared,
+        home,
         automations,
         active,
         recent,

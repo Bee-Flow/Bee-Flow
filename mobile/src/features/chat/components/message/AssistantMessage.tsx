@@ -20,18 +20,18 @@ import { ToolConfirmCard } from '@/features/chat/components/cards/ToolConfirmCar
 import { useTranscriptActions } from '@/features/chat/hooks/transcriptActions';
 import { answerText } from '@/features/chat/model/answer';
 import type { ChatMessage } from '@/features/chat/model/types';
-import { Text, useToast } from '@/shared/ui';
+import { useToast } from '@/shared/ui';
 
 import { ActivityCard } from './ActivityCard';
 import { AnswerBody } from './AnswerBody';
 import { AnswerChips } from './AnswerChips';
 import { AnswerTrace } from './AnswerTrace';
 import { MessageActions } from './MessageActions';
+import { StoppedNote } from './StoppedNote';
 import { ThinkingPanel } from './ThinkingPanel';
 
 const makeStyles = (theme: Theme) => ({
     answer: { paddingHorizontal: theme.spacing.lg, paddingVertical: theme.spacing.sm },
-    stopped: { marginTop: theme.spacing.sm },
 });
 
 export function AssistantMessage({ message }: { message: ChatMessage }) {
@@ -55,11 +55,7 @@ export function AssistantMessage({ message }: { message: ChatMessage }) {
             ) : null}
             <AnswerBody message={message} onRetry={onRetry ? () => onRetry(message) : undefined} onLongPress={copy} />
             <AnswerCards message={message} />
-            {message.interrupted ? (
-                <Text variant="label" tone="warning" style={styles.stopped}>
-                    {t('mobile.chat.stopped_early', 'Answer stopped early')}
-                </Text>
-            ) : null}
+            <StoppedNote message={message} />
             <AnswerChips message={message} />
             <AnswerTrace message={message} />
             {message.streaming ? null : <MessageActions message={message} />}

@@ -64,10 +64,10 @@ const client = () =>
         },
     });
 
-const draw = () =>
+const draw = (brief?: string) =>
     renderWithProviders(
         <ToastProvider>
-            <CoworkHubScreen />
+            <CoworkHubScreen brief={brief} />
         </ToastProvider>,
         { queryClient: client() },
     );
@@ -78,6 +78,11 @@ beforeEach(() => {
 });
 
 describe('CoworkHubScreen', () => {
+    it('starts the composer with the sentence a chat handed over', async () => {
+        await draw('Every Monday: send me the weekly totals');
+        expect(await screen.findByDisplayValue('Every Monday: send me the weekly totals')).toBeTruthy();
+    });
+
     it('draws every section of the hub', async () => {
         await draw();
         expect(await screen.findByText('Needs you')).toBeTruthy();

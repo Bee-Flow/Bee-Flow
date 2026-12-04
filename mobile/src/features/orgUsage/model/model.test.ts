@@ -83,7 +83,7 @@ describe('report helpers', () => {
 
     it('filters feedback and judges the positive rate', () => {
         const item = (rating: 'up' | 'down', comment: string | null): FeedbackItem => ({
-            id: `${rating}${comment}`, rating, comment, userId: null, agentName: null, model: null, source: null, createdAt: '', hasConversation: false,
+            id: `${rating}${comment}`, rating, comment, person: null, agentName: null, model: null, source: null, createdAt: '', hasConversation: false,
         });
         const items = [item('up', null), item('down', 'bad'), item('down', null)];
         expect(filterFeedback(items, 'positive')).toHaveLength(1);

@@ -24,7 +24,8 @@ export interface RunFocus {
     label: string;
     done: number;
     total: number;
-    state: 'running' | 'error';
+    /** 'dry_done': a dry run that finished without a failure. Nothing was sent, and the line says so. */
+    state: 'running' | 'error' | 'dry_done';
     /** When the RUN began: the earliest row's start. */
     startedAt: string | null;
     /** The step the line names is parked on a form page. */
@@ -64,19 +65,31 @@ export function computeRunFocus({
     runSteps,
     runInFlight = false,
     definition,
-}: { runSteps?: readonly FocusRow[] | null; runInFlight?: boolean; definition?: DefinitionInput } = {}): RunFocus | null {
+    dryFinished = false,
+}: {
+    runSteps?: readonly FocusRow[] | null;
+    runInFlight?: boolean;
+    definition?: DefinitionInput;
+    /** The run these rows belong to is a dry run that has finished (runPhase: isDry and done). */
+    dryFinished?: boolean;
+} = {}): RunFocus | null {
     const graph = liveGraph(definition);
     const liveIds = new Set(graph.map((s) => s.id).filter(Boolean));
     const rows = (runSteps || []).filter((s) => s?.stepId && liveIds.has(s.stepId));
     const found = targetOf(rows, runInFlight);
-    if (!found.target?.stepId && !runInFlight) return null;
+    const done = rows.filter((s) => DONE_STATES.includes(String(s.status))).length;
+    if (!found.target?.stepId && !runInFlight) {
+        // A finished dry run names no step and counts no time: it only says that nothing was sent or written.
+        if (!dryFinished || rows.length === 0) return null;
+        return { stepId: null, label: '', done, total: graph.length, state: 'dry_done', startedAt: null, awaitingForm: false, awaitingApproval: false, pausedAt: null };
+    }
 
     const stepId = found.target?.stepId || null;
     const step = stepId ? graph.find((s) => s.id === stepId) : null;
     return {
         stepId,
         label: labelOf(step, stepId),
-        done: rows.filter((s) => DONE_STATES.includes(String(s.status))).length,
+        done,
         total: graph.length,
         state: found.moving ? 'running' : found.failed ? 'error' : 'running',
         startedAt: earliestStart(rows),

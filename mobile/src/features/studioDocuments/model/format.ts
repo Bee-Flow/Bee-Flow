@@ -97,7 +97,7 @@ export function conditionText(t: TranslateFn, condition: Condition | null): stri
 }
 
 /** A cache-safe file name for a download (the server's pdfFilename, simplified). */
-export function fileNameFor(name: string, extension: 'pdf' | 'pptx' | 'html'): string {
+export function fileNameFor(name: string, extension: string): string {
     const base = name.normalize('NFKD').replace(/[^\w\s.-]/g, '').trim().replace(/\s+/g, '-').slice(0, 80) || 'document';
     return `${base}.${extension}`;
 }

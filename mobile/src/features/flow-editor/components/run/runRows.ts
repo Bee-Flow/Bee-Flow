@@ -11,10 +11,12 @@
  *   - a dry run's side effects are said, not dumped: "would notify on …",
  *     "would call …" with its arguments, and an output synthesised from a
  *     sample (because the live read failed or came back empty) is marked;
+ *   - a step the dry run held back (a send or write it only simulated,
+ *     automations model/simulatedStep.ts) says so instead of "done";
  *   - the runner's plumbing flags on a synthesised output are stripped.
  */
 
-import { buildNameMap, friendlyStepName, nameFor, type AutomationRunStep } from '@/features/automations';
+import { buildNameMap, friendlyStepName, nameFor, simulatedWriteKind, type AutomationRunStep, type SimulatedKind } from '@/features/automations';
 import type { DefinitionInput, Translate } from '@/features/flow-editor/model';
 
 // The naming half lives with the run vocabulary in features/automations, whose
@@ -55,6 +57,8 @@ export interface RunRowModel {
     status: string;
     durationMs: number | null;
     sample: SampleReason | null;
+    /** The dry run held this step back (it would have sent, written or acted): its `success` row did nothing. */
+    held: SimulatedKind | null;
     notify: { channels: string[]; title: string } | null;
     /** "Would call <tool>", with the arguments it would have sent. */
     call: { tool: string; args: unknown } | null;
@@ -94,6 +98,7 @@ export function runRowModel(row: AutomationRunStep, index: number, names: Readon
         status: row.status,
         durationMs: durationOf(row),
         sample: sampleOf(out),
+        held: simulatedWriteKind(row),
         notify,
         call,
         output: notify || call ? undefined : stripDryRunMeta(row.output ?? undefined),

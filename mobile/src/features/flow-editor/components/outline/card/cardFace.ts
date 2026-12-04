@@ -11,7 +11,8 @@ import type { OutlineStyles } from '../outlineStyles';
 
 /** The card's frame: its corners by family, its border by run status. */
 export function cardChromeStyles(card: CardModel, styles: OutlineStyles) {
-    const tone = statusTone(card.status ?? (card.pinned ? 'pinned' : null));
+    // A held-back dry-run step keeps the neutral border: its `success` row did not send anything.
+    const tone = card.simulated ? null : statusTone(card.status ?? (card.pinned ? 'pinned' : null));
     return [
         styles.card,
         card.family === 'trigger' ? styles.triggerEdge : null,

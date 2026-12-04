@@ -50,7 +50,7 @@ function projectHome(project: Pick<Project, 'name'>, members: ProjectMembers | u
 /** May this reader add people? The owner always; an editor while the owner lets editors invite. */
 export function canInviteTo(project: Project, role: ProjectRole): boolean {
     if (project.archivedAt) return false;
-    return role === 'owner' || (role === 'editor' && project.editorsCanInvite !== false);
+    return role === 'owner' || (role === 'editor' && project.editorsCanInvite === true);
 }
 
 /** Everything the Share dialog needs for one project. */

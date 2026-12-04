@@ -39,6 +39,12 @@ describe('parsePreferences', () => {
         });
     });
 
+    it('keeps a stored Browse websites choice, on unless it was switched off', () => {
+        expect(parsePreferences('{}').browseWebEnabled).toBe(true);
+        expect(parsePreferences(JSON.stringify({ browseWebEnabled: false })).browseWebEnabled).toBe(false);
+        expect(parsePreferences(JSON.stringify({ browseWebEnabled: 'no' })).browseWebEnabled).toBe(true);
+    });
+
     it('ignores a stored value of the wrong type rather than trusting it', () => {
         const parsed = parsePreferences(
             JSON.stringify({ modelTier: 42, webSearchEnabled: 'yes' } as unknown as ChatPreferences),
@@ -60,7 +66,7 @@ describe('setChatPreferences', () => {
         setChatPreferences({ modelTier: 'deep' });
 
         const raw = await AsyncStorage.getItem('beeflow.chat.settings.v1');
-        expect(parsePreferences(raw)).toEqual({ modelTier: 'deep', webSearchEnabled: false });
+        expect(parsePreferences(raw)).toEqual({ modelTier: 'deep', webSearchEnabled: false, browseWebEnabled: true });
     });
 });
 

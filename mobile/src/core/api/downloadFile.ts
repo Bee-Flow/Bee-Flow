@@ -51,7 +51,7 @@ type BodyReader = { read: () => Promise<{ done: boolean; value?: Uint8Array }> }
 type StreamingBody = { getReader?: () => BodyReader } | null | undefined;
 
 /** Write the response body into `file`, chunk by chunk where possible. */
-async function writeBody(
+export async function writeBody(
     file: File,
     res: { body?: unknown; arrayBuffer: () => Promise<ArrayBuffer> },
 ): Promise<void> {

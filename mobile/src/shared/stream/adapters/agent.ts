@@ -38,6 +38,8 @@ export interface AgentTurn extends AnswerParts {
      * fix it, and retrying is the wrong affordance to offer.
      */
     accessDenied: boolean;
+    /** Cowork noticed this kind of turn comes back on this weekday (0 Sunday … 6 Saturday): the chat offers to make it an assignment. */
+    coworkWeekday: number | null;
     done: boolean;
 }
 
@@ -51,6 +53,7 @@ export function emptyAgentTurn(): AgentTurn {
         title: null,
         error: null,
         accessDenied: false,
+        coworkWeekday: null,
         done: false,
     };
 }
@@ -111,7 +114,11 @@ export const AGENT_FRAMES: FrameAdapter<AgentTurn> = {
     memory_extraction_failed: IGNORE,
     tools_loaded: IGNORE,
     tool_progress: IGNORE,
-    // "You ask this every Monday. Let Cowork do it?" (core/cowork/habits/habitSignals.mts): the web shows it as a chip
-    // that opens Cowork with the message as its brief. Making a cowork stays on the computer, so the phone shows none.
-    cowork_suggestion: IGNORE,
+    // "You ask this every Monday. Make this an assignment?" (core/cowork/habits/habitSignals.mts): the chat offers it as a
+    // chip that opens a new Cowork assignment with the message as its brief. An event without a weekday offers nothing.
+    cowork_suggestion: (turn, d) => {
+        if (typeof d.weekday !== 'number') return false;
+        turn.coworkWeekday = d.weekday;
+        return true;
+    },
 };

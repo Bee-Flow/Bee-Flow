@@ -73,6 +73,73 @@ it('shows why a knowledge base did not stick', async () => {
     expect(screen.getByText('Some of those knowledge bases are not available to you. Nothing was changed.')).toBeTruthy();
 });
 
+describe('the tools of a private chat', () => {
+    const open = async (extras: ComposerExtras) => {
+        await show(extras);
+        await fireEvent.press(screen.getByLabelText('Message tools'));
+    };
+
+    it('adds a document or a meeting only where the surface offers them', async () => {
+        await open({ document: { selected: null, onChange: jest.fn() }, meetings: true });
+        expect(screen.getByText('From Documents')).toBeTruthy();
+        expect(screen.getByText('Bee only reads the document you open here.')).toBeTruthy();
+        expect(screen.getByText('From Meetings')).toBeTruthy();
+    });
+
+    it('starts a request for a document in the message box, in front of what was typed', async () => {
+        await show({ create: true });
+        await fireEvent.changeText(screen.getByLabelText('Chat message'), 'the Q3 results');
+        await fireEvent.press(screen.getByLabelText('Message tools'));
+        await fireEvent.press(screen.getByText('Presentation'));
+        expect(screen.getByDisplayValue('Make a presentation about the Q3 results')).toBeTruthy();
+    });
+
+    it('offers the Image switch only where an image generator is allowed', async () => {
+        await open({ create: true });
+        expect(screen.queryByText('Image')).toBeNull();
+    });
+
+    it('offers Browse websites next to web search, only where a browser is set up', async () => {
+        await open({ browse: true });
+        expect(screen.getByText('Browse websites')).toBeTruthy();
+    });
+
+    it('lets a chat use a project, and stop using it', async () => {
+        const onChange = jest.fn();
+        await open({ project: { selected: { id: 'p1', name: 'Tax 2026' }, onChange } });
+        await fireEvent.press(screen.getByText('Use a project: Tax 2026'));
+        expect(onChange).toHaveBeenCalledWith(null);
+    });
+
+    it('takes no files and no media in an incognito chat, and says why', async () => {
+        await open({ incognito: true, mediaGates: { ...NO_MEDIA, image: true }, create: true, document: { selected: null, onChange: jest.fn() } });
+        expect(screen.getByText(/Attachments are off in an incognito chat/)).toBeTruthy();
+        expect(screen.queryByText('From Documents')).toBeNull();
+        expect(screen.queryByText('Image')).toBeNull();
+        expect(screen.queryByText('Presentation')).toBeNull();
+    });
+
+    it('sends the Image switch with the message', async () => {
+        const onSend = jest.fn();
+        await renderScreen(
+            <Composer
+                onSend={onSend}
+                onStop={jest.fn()}
+                streaming={false}
+                settings={SETTINGS}
+                onSettingsChange={jest.fn()}
+                tiers={{}}
+                extras={{ mediaGates: { ...NO_MEDIA, image: true }, create: true }}
+            />,
+        );
+        await fireEvent.press(screen.getByLabelText('Message tools'));
+        await fireEvent(screen.getByText('Image'), 'valueChange', true);
+        await fireEvent.changeText(screen.getByLabelText('Chat message'), 'a bee on a flower');
+        await fireEvent.press(screen.getByLabelText('Send message'));
+        expect(onSend).toHaveBeenCalledWith('a bee on a flower', [], { createImage: true });
+    });
+});
+
 describe('in the app’s language', () => {
     afterEach(() => _reset());
 

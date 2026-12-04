@@ -5,6 +5,7 @@
  */
 
 export { SkillScreen } from './screens/SkillScreen';
+export { SkillStoreScreen } from './screens/SkillStoreScreen';
 export { SkillsScreen } from './screens/SkillsScreen';
 
 export { useSkills } from './hooks/queries';

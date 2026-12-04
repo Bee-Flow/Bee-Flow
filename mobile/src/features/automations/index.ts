@@ -38,6 +38,7 @@ export { mayStartRun, VIEW_ONLY_RUN_HINT } from './model/runAccess';
 export { isLiveStatus, isMovingRun, statusLabel, statusToken } from './model/status';
 export { decisionOutcome, type DecisionOutcome } from './model/decisionOutcome';
 export { simulatedPauseOf, simulatedPauseText, type SimulatedPause } from './model/simulatedPause';
+export { isSimulatedWrite, simulatedLine, simulatedResultText, simulatedWriteKind, type SimulatedKind } from './model/simulatedStep';
 export { absoluteTime, formatDuration } from './model/time';
 export { errorClassText, errorClassWords, triggerText, triggerWords, type Words } from './model/runWords';
 export { describeTrigger, triggerIcon } from './model/trigger';

@@ -6,3 +6,7 @@
 
 export { UpcomingMeetingsScreen } from './screens/UpcomingMeetingsScreen';
 export { MeetingImportsScreen } from './screens/MeetingImportsScreen';
+export { TeamsNotesScreen } from './screens/TeamsNotesScreen';
+
+/** The upcoming meetings, read by My tasks' "My work" strip too. */
+export { useMeetMeetings, useNextcloudConnected, useTalkMeetings } from './hooks/queries';

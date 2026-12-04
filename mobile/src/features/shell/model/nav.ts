@@ -8,8 +8,8 @@
  * Only the SPEC lives here, the web's lists in full. The phone's drawer draws
  * New chat, Approvals (conditional), Search and Agents; Cowork, Documents and
  * Projects open from the Studio tab and the sitemap instead, Meetings is the
- * Record tab, and the web's Tasks (a member's tasks across their projects) has
- * no screen on the phone yet.
+ * Record tab, and Tasks (a member's tasks across their projects) opens My
+ * tasks from the drawer's Projects list and the sitemap.
  */
 
 import type { StudioAppMeta } from '@/features/apps';
@@ -42,8 +42,8 @@ export const SECONDARY_NAV = [
     { key: 'cowork', labelKey: 'shell.places.cowork', labelFallback: 'Cowork', icon: 'Handshake', href: '/cowork' },
     { key: 'documents', labelKey: 'shell.places.documents', labelFallback: 'Documents', icon: 'FileText', href: '/documents' },
     { key: 'projects', labelKey: 'shell.places.projects', labelFallback: 'Projects', icon: 'FolderOpen', href: '/projects' },
-    // The phone's own /tasks is another list (what Bee was asked to come back about), so this row opens nothing here.
-    { key: 'tasks', labelKey: 'my_work.title', labelFallback: 'Tasks', icon: 'CheckSquare', href: null },
+    // My tasks across projects; the phone's own /tasks is another list (what Bee was asked to come back about).
+    { key: 'tasks', labelKey: 'my_work.title', labelFallback: 'Tasks', icon: 'CheckSquare', href: '/my-tasks' },
     { key: 'meetings', labelKey: 'shell.places.meetings', labelFallback: 'Meetings', icon: 'Mic', href: '/record' },
 ] as const satisfies readonly (NavSpec | WebOnlySpec)[];
 

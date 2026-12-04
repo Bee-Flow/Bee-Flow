@@ -9,7 +9,8 @@ tests under `src/meta/`; the rest are review rules.
 ```
 app/            routes (expo-router). Thin: read params, render a screen.
 src/core/       app-wide plumbing: api, auth, crypto, i18n, theme, access, providers, diagnostics
-src/shared/     domain-free building blocks: ui, patterns, stream, markdown, navigation, device, lib
+src/shared/     domain-free building blocks: ui, patterns, stream, markdown, navigation, device, lib,
+                builder (the AI builders' work modes, questions, plan and proposal cards)
 src/features/   one folder per domain (chat, automations, org, …)
 src/meta/       tests about the repository itself (CI filters, native deps, routes)
 ```

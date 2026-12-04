@@ -34,6 +34,7 @@ export type {
     DraftRecord,
     Drafts,
     GeneratedFile,
+    OfficeOf,
     KbSource,
     MapEmbed,
     PendingToolCall,

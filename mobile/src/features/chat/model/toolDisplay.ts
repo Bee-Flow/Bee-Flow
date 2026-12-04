@@ -16,9 +16,12 @@
 
 import type { TranslateFn } from '@/core/i18n';
 
+import { fileStepArgs, fileStepRow, imageStepDetail, isFileStep } from './fileSteps';
 import { isOfficeStep, officeStepTitle, say } from './officeSteps';
+import { plainStepTitle } from './plainSteps';
 import { steeredLine } from './steeredStep';
 import type { ToolActivity } from './types';
+import { pdfDownloadStep } from '../mirror/pdfDownloadStep';
 
 /** The tool whose calls the thinking panel already narrates; never a row here. */
 const HIDDEN_TOOLS = new Set(['sequentialthinking']);
@@ -230,6 +233,12 @@ function endOf(tool: ToolActivity, streaming: boolean, t: TranslateFn | null | u
     return { status: error || tool.status === 'error' ? 'failed' : 'done', error, outcome: null };
 }
 
+/** How long a call took, when it says when it started and ended. */
+function durationOf(tool: ToolActivity): number | null {
+    if (!Number.isFinite(tool.startTime) || !Number.isFinite(tool.endTime)) return null;
+    return (tool.endTime as number) - (tool.startTime as number);
+}
+
 /**
  * The row for one call. `interrupted` is a call still running when the stream
  * ended — a stopped turn, a dropped connection — and gets no tick: nothing
@@ -237,16 +246,28 @@ function endOf(tool: ToolActivity, streaming: boolean, t: TranslateFn | null | u
  * it did to which file (./officeSteps.ts); `t` translates those words.
  */
 export function describeTool(tool: ToolActivity, { streaming = false, t = null }: { streaming?: boolean; t?: TranslateFn | null } = {}): ToolRow {
-    const durationMs =
-        Number.isFinite(tool.startTime) && Number.isFinite(tool.endTime)
-            ? (tool.endTime as number) - (tool.startTime as number)
-            : null;
+    const durationMs = durationOf(tool);
     // A refusal that steered the assistant, or a PDF render that kept the delivered version: one calm line, no failure.
     const steered = tool.status === 'done' ? steeredLine(tool, tool.result ?? null, t ?? null) : null;
     if (steered) return { title: steered, detail: '', status: 'steered', error: null, outcome: null, durationMs };
-    const office = isOfficeStep(tool.name);
-    const title = office ? officeStepTitle({ name: tool.name, args: tool.args, result: tool.result ?? null }, { t, running: tool.status === 'running' && streaming }) : toolLabel(tool.name);
-    return { title: startCapital(title), detail: office ? '' : detailOf(tool.args), ...endOf(tool, streaming, t), durationMs };
+    const running = tool.status === 'running' && streaming;
+    const args = fileStepArgs(tool);
+    const step = fileStepOrOffice(tool, args, t, running);
+    const title = startCapital(step?.title ?? plainStepTitle(tool.name, t, running) ?? toolLabel(tool.name));
+    const detail = step ? step.detail : (imageStepDetail(tool) ?? detailOf(args));
+    return { title, detail, ...endOf(tool, streaming, t), durationMs };
+}
+
+/** The row of a call that has words of its own: a file read again, a file worked on, a PDF made. */
+function fileStepOrOffice(
+    tool: ToolActivity,
+    args: Record<string, unknown> | undefined,
+    t: TranslateFn | null | undefined,
+    running: boolean,
+): { title: string; detail: string } | null {
+    if (isFileStep(tool.name)) return fileStepRow(tool.name, args, t, detailOf);
+    if (isOfficeStep(tool.name)) return { title: officeStepTitle({ name: tool.name, args: tool.args, result: tool.result ?? null }, { t, running }), detail: '' };
+    return pdfDownloadStep(tool.name, tool.args, t ?? null, running);
 }
 
 /** Bounded: a search result is kilobytes of JSON, and the sheet is a glance, not a viewer. */

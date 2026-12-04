@@ -22,6 +22,6 @@ export const projectKeys = {
     blueprints: ['automate', 'blueprints'] as const,
     /** What the caller could file into a project, per kind. */
     candidates: (kind: string) => ['automate', 'candidates', kind] as const,
-    /** Names for member ids — one best-effort read, shared by every project. */
-    directory: ['automate', 'directory'] as const,
+    /** The invite search, per typed name. */
+    principals: (id: string, q: string) => ['automate', 'project', id, 'principals', q] as const,
 };

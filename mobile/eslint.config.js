@@ -149,7 +149,7 @@ module.exports = [
         // one type per route, so its length is content.
         ignores: [
             'android/**', 'ios/**', '.expo/**', 'node_modules/**', 'expo-env.d.ts', 'dist/**',
-            'src/shared/expr/vendor/**', 'src/features/flow-editor/bindings/mirror/**',
+            'src/shared/expr/vendor/**', 'src/features/flow-editor/bindings/mirror/**', 'src/features/chat/mirror/**',
             'vendor/*/index.js', 'src/core/api/apiTypes.generated.ts',
         ],
     },

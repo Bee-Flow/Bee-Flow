@@ -20,14 +20,15 @@
  * its props are kept stable there so it does not re-render with it.
  */
 
-import * as Haptics from 'expo-haptics';
 import React, { memo, useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View, type StyleProp, type TextStyle } from 'react-native';
 
 import { useTranslation } from '@/core/i18n';
 import { useTheme, useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
 import { useAttachmentPicker } from '@/features/chat/hooks/useAttachmentPicker';
+import { useComposerDraft } from '@/features/chat/hooks/useComposerDraft';
 import type { ComposerExtras } from '@/features/chat/model/composerExtras';
+import { seeded } from '@/features/chat/model/composerSeeds';
 import { type TierMap } from '@/features/chat/model/tiers';
 import { type Attachment, type ComposerSettings } from '@/features/chat/model/types';
 import { useActiveSkills } from '@/features/skills';
@@ -42,8 +43,14 @@ import { ThreadBanner } from './ThreadBanner';
 export type { ComposerSettings } from '@/features/chat/model/types';
 export type { ComposerExtras } from '@/features/chat/model/composerExtras';
 
+/** What one send carries beyond its words and files. */
+export interface SendOptions {
+    /** The Image switch was on: this message asks for an image. */
+    createImage?: boolean;
+}
+
 export interface ComposerProps {
-    onSend: (text: string, attachments: Attachment[]) => void;
+    onSend: (text: string, attachments: Attachment[], options?: SendOptions) => void;
     onStop: () => void;
     streaming: boolean;
     settings: ComposerSettings;
@@ -99,45 +106,40 @@ const makeStyles = (theme: Theme) => ({
 
 const NO_EXTRAS: ComposerExtras = {};
 
+function composerPlaceholder(t: ReturnType<typeof useTranslation>, thread: boolean, own: string | undefined): string {
+    if (thread) return t('chat.composer.placeholder_thread', 'Reply to thread...');
+    return own ?? t('chat.composer.placeholder_direct', 'Message AI...');
+}
+
+function ComposerNotice({ text, style }: { text: string | null | undefined; style: StyleProp<TextStyle> }) {
+    if (!text) return null;
+    return (
+        <Text variant="caption" tone="warning" style={style}>
+            {text}
+        </Text>
+    );
+}
+
 export const Composer = memo(function Composer(props: ComposerProps) {
     const { onSend, onStop, streaming, settings, onSettingsChange, tiers, sources = true, extras = NO_EXTRAS } = props;
     const t = useTranslation();
     const theme = useTheme();
     const styles = useThemedStyles(makeStyles);
     const { activeSkillIds } = useActiveSkills();
-    const [text, setText] = useState(props.initialText ?? '');
     const [panel, setPanel] = useState<ComposerPanel>(null);
     const picker = useAttachmentPicker(props.initialAttachments);
     const disabled = Boolean(props.disabledReason);
-    const canSend = (text.trim().length > 0 || picker.attachments.length > 0) && !disabled;
+    const draft = useComposerDraft({ initialText: props.initialText, extras, picker, disabled, streaming, onSend, onStop });
+    const { text, setText, files, canSend } = draft;
     const changeContext = (next: Partial<ComposerSettings>) => onSettingsChange({ ...settings, ...next });
-    const placeholder = extras.thread
-        ? t('chat.composer.placeholder_thread', 'Reply to thread...')
-        : (props.placeholder ?? t('chat.composer.placeholder_direct', 'Message AI...'));
-
-    const submit = () => {
-        if (streaming) {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-            onStop();
-            return;
-        }
-        if (!canSend) return;
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        onSend(text.trim(), picker.attachments);
-        setText('');
-        picker.clear();
-    };
+    const placeholder = composerPlaceholder(t, Boolean(extras.thread), props.placeholder);
 
     return (
         <View style={styles.shell}>
-            {props.disabledReason || extras.notice ? (
-                <Text variant="caption" tone="warning" style={styles.reason}>
-                    {props.disabledReason || extras.notice}
-                </Text>
-            ) : null}
+            <ComposerNotice text={props.disabledReason || extras.notice} style={styles.reason} />
             {extras.thread ? <ThreadBanner title={extras.thread.title} onExit={extras.thread.onExit} /> : null}
             <View style={styles.card}>
-                {picker.attachments.length > 0 ? <AttachmentChips attachments={picker.attachments} onRemove={picker.remove} /> : null}
+                {files.length > 0 ? <AttachmentChips attachments={picker.attachments} onRemove={picker.remove} /> : null}
                 <ContextRow
                     context={settings}
                     bases={props.knowledgeBaseNames ?? []}
@@ -145,6 +147,10 @@ export const Composer = memo(function Composer(props: ComposerProps) {
                     onChange={changeContext}
                     onOpen={() => setPanel('context')}
                     sources={sources}
+                    document={extras.document}
+                    project={extras.project}
+                    imageMode={draft.imageMode}
+                    onImageOff={() => draft.setImageOn(false)}
                 />
                 <TextInput
                     value={text}
@@ -162,7 +168,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
                     streaming={streaming}
                     canSend={canSend}
                     onPlus={() => setPanel('context')}
-                    onSubmit={submit}
+                    onSubmit={draft.submit}
                     onDictated={extras.dictation ? (words) => setText((prev) => (prev.trim() ? `${prev.trimEnd()} ${words}` : words)) : undefined}
                     shield={extras.shield}
                     dial={{ tiers, value: settings.modelTier, onChange: (next) => changeContext({ modelTier: next }), memory: props.memory }}
@@ -175,9 +181,10 @@ export const Composer = memo(function Composer(props: ComposerProps) {
                 onChange={changeContext}
                 sources={sources}
                 picker={picker}
-                mediaGates={extras.mediaGates}
-                apps={extras.apps}
+                extras={extras}
                 onVoice={props.onVoice}
+                image={{ on: draft.imageMode, onChange: draft.setImageOn }}
+                onSeed={(seed) => setText((current) => seeded(current, seed))}
             />
         </View>
     );

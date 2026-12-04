@@ -1,5 +1,5 @@
 /**
- * A task in full: what it asks, when it next runs, what it answered last time,
+ * A task in full: what it asks, when it next runs, what it answered last time (as Markdown, as it was written),
  * and the things you can do to it. A sheet rather than a screen because every
  * one of those actions returns you straight to the list. Delete asks first:
  * the server removes the task for good.
@@ -11,8 +11,9 @@ import { StyleSheet, View } from 'react-native';
 import { describeError } from '@/core/api/errors';
 import { timeAgo, useTranslation, type TranslateFn } from '@/core/i18n';
 import { useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
-import { absoluteTime, previewValue } from '@/features/automations';
+import { absoluteTime } from '@/features/automations';
 import { nOf } from '@/shared/lib/plural';
+import { Markdown } from '@/shared/markdown';
 import { useConfirm } from '@/shared/patterns';
 import { Button, Sheet, Text, useToast } from '@/shared/ui';
 
@@ -36,7 +37,7 @@ function lastRunLine(task: AiTask, t: TranslateFn): string {
 function TaskDetails({ task }: { task: AiTask }) {
     const t = useTranslation();
     const styles = useThemedStyles(makeStyles);
-    const lastResult = previewValue(task.lastResult, 800);
+    const lastResult = task.lastResult?.trim() || null;
     return (
         <>
             <View style={styles.block}>
@@ -70,10 +71,8 @@ function TaskDetails({ task }: { task: AiTask }) {
                     <Text variant="label" tone="tertiary">
                         {t('mobile.tasks.section_answer', 'LAST ANSWER')}
                     </Text>
-                    <View style={styles.answer}>
-                        <Text variant="body" tone="secondary" selectable>
-                            {lastResult}
-                        </Text>
+                    <View style={styles.answer} testID="task-last-answer">
+                        <Markdown value={lastResult} streaming={false} />
                     </View>
                 </View>
             ) : null}

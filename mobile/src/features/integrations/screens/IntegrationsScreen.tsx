@@ -96,6 +96,7 @@ export function IntegrationsScreen() {
 
                 <ConnectedAccountsGroup
                     statuses={statuses}
+                    orgAllowed={orgAllowed}
                     disconnecting={disconnect.isPending ? (disconnect.variables ?? null) : null}
                     onConnect={(connector) => {
                         if (connector.flow === 'token') setGithubSheet(true);

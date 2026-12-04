@@ -96,7 +96,7 @@ const stillRunning = (job: MeetImportJob | null | undefined) => meetImportPhase(
  * the event whose import is still running (its row stays busy), null once
  * it has an outcome.
  */
-export function useMeetImportFollow(outcome: MeetImportOutcome) {
+export function useMeetImportFollow(outcome: MeetImportOutcome, source: 'gmeet' | 'teams' = 'gmeet') {
     // Latest callbacks, so callers can pass inline functions.
     const latest = useRef(outcome);
     useEffect(() => {
@@ -113,7 +113,7 @@ export function useMeetImportFollow(outcome: MeetImportOutcome) {
         return () => clearTimeout(timer);
     }, [watched]);
     const timedOut = watched !== null && timedOutFor === watched.attempt;
-    const job = useMeetImportJob(watched && !timedOut ? watched : null, stillRunning);
+    const job = useMeetImportJob(watched && !timedOut ? watched : null, stillRunning, source);
     let phase: MeetImportPhase | null = null;
     if (watched) phase = timedOut ? 'failed' : meetImportPhase(job.data);
 

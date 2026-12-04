@@ -20,6 +20,52 @@ export interface CoworkSchedule {
     agentId: string | null;
     conversationId: string | null;
     createdAt: string | null;
+    /** Why it is off (server stores/coworkClock.mts InactiveReason); null while it is on, and for one that never said. */
+    inactiveReason: InactiveReason | null;
+    /** What starts it: 'schedule' (the clock), or an event ('app_event', 'file', ...). */
+    triggerKind: string;
+    /** What an event start listens for ({ provider, event }); null for a task on the clock. */
+    trigger: CoworkTrigger | null;
+    /** The approved steps a run follows; null while none is approved. */
+    planId: string | null;
+    /** The automation its steps are made from; null without steps. */
+    planAutomationId: string | null;
+    /** Runs that asked for review and wait for the owner (0 from an older server). */
+    openReviewCount: number;
+    /** The open run's start; null when nothing runs. */
+    currentRunStartedAt: string | null;
+    /** A run of it is on the go (the server's one answer, server core/cowork/runState.mts). */
+    running: boolean;
+    /** What it may spend on AI in a month, in euros; null: no limit. */
+    monthlyBudget: number | null;
+    /** Where its set-up stands: it waits for its steps ('wanted'), making them failed, or the AI works it out ('ai'). */
+    setup: CoworkSetupView | null;
+    /** The last making of its steps (server usecases/coworkPlanJob.mts); null when there was none. */
+    planJob: CoworkPlanJob | null;
+}
+
+export interface CoworkTrigger {
+    provider: string | null;
+    event: string | null;
+}
+
+/** Why an item is off (cowork_schedules.inactive_reason, server stores/coworkClock.mts INACTIVE_REASONS). */
+export const INACTIVE_REASONS = ['owner', 'ended', 'review', 'choose_time', 'budget', 'sign_in'] as const;
+export type InactiveReason = (typeof INACTIVE_REASONS)[number];
+
+/** A task's set-up as the phone reads it (server stores/coworkSetup.mts setupViewOf). */
+export interface CoworkSetupView {
+    steps: 'wanted' | 'failed' | 'ai' | null;
+    sendsTo: { me: boolean; others: string[] } | null;
+    askFirst: boolean | null;
+    canUndo: boolean;
+}
+
+/** The making of an item's steps, as far as its status needs it. */
+export interface CoworkPlanJob {
+    kind: 'make' | 'change';
+    status: 'running' | 'done' | 'failed' | 'stopped';
+    phase: string | null;
 }
 
 /** One entry of a schedule's history — `rowToRun` in coworkStore.js. */
@@ -33,6 +79,12 @@ export interface CoworkRun {
     createdAt?: string | null;
     /** What the run asked its owner, and how it was handled; null for a run that asked nothing. */
     review?: CoworkReview | null;
+    /** How it ended in its owner's words (the step and the cause); the raw error stays in `error`. */
+    plain?: string | null;
+    /** true: something came out; false: done, nothing to report; null/absent: not measured. */
+    producedOutput?: boolean | null;
+    /** The approved steps this run followed; null for a prompt or agent run. */
+    planId?: string | null;
 }
 
 /** `reviewOf` in server/stores/coworkRows.js: the question a run stopped at. */
@@ -44,8 +96,8 @@ export interface CoworkReview {
     resolution: string | null;
 }
 
-/** The three ways the owner handles a waiting review (POST /api/cowork/:id/runs/:runId/review). */
-export type ReviewAction = 'answer' | 'done_myself' | 'not_needed';
+/** How the owner handles a run (POST /api/cowork/:id/runs/:runId/review): the three answers to a waiting review, or `dismiss` to put a failed run aside. */
+export type ReviewAction = 'answer' | 'done_myself' | 'not_needed' | 'dismiss';
 
 export type SharedRole = 'viewer' | 'approver';
 
@@ -107,6 +159,8 @@ export interface ComposedCowork {
     timeOfDay?: string | null;
     runOnce?: boolean;
     agentId?: string | null;
+    /** The part of the sentence that asks for the result to be sent, and to whom ("me" and addresses). */
+    delivery?: { quote: string; to: string[] } | null;
 }
 
 /**
@@ -120,12 +174,18 @@ export interface CoworkNeed {
     title: string;
     plan: string | null;
     /** A repair, or a change its owner asked for (`owner_request`). */
-    repair?: { reasonCode?: string | null } | null;
-}
-
-/** An item's goal as the phone shows it: the sentence and its latest count (server/usecases/coworkGoals.mts). */
-export interface CoworkGoalLine {
-    sentence: string;
-    met: number | null;
-    total: number | null;
+    repair?: { proposalId?: string | null; reasonCode?: string | null; stepTitle?: string | null } | null;
+    /** A review or a decision: the run it is about. */
+    runId?: string | null;
+    /** A review: the agent's reason; steps that cannot run: the server's sentence. */
+    reason?: string | null;
+    /** A decision: the approval to decide, and who decides it when that is someone else (then the owner only waits). */
+    approvalId?: string | null;
+    decidedBy?: string | null;
+    /** A sign-in: the item can be resumed without signing in again, and the apps to sign in to. */
+    connection?: { canResume: boolean; providers: string[] } | null;
+    /** A plan: how its try-out went, whether its steps are older than the instructions, whether Cowork can fix its wiring. */
+    tried?: string | null;
+    stale?: boolean;
+    fixable?: boolean;
 }

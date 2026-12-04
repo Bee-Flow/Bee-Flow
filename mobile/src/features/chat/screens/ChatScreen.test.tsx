@@ -96,7 +96,7 @@ it('keeps a stopped question and the words that arrived after the server is aske
 
     // The refetch after the turn lands, and the server saved nothing.
     await waitFor(() => expect(conversationReads()).toBe(2));
-    expect(await screen.findByText('Answer stopped early')).toBeTruthy();
+    expect(await screen.findByText('Stopped')).toBeTruthy();
     expect(screen.getByText('Summarise the report')).toBeTruthy();
     expect(screen.getByText('The first half')).toBeTruthy();
 });

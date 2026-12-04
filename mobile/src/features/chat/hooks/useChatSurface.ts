@@ -25,6 +25,8 @@ export interface ChatSurfaceInput {
     conversation: () => readonly ChatMessage[];
     onRetry: (answer: ChatMessage, tier?: string | null) => void;
     onEdit: (question: ChatMessage, text: string) => void;
+    /** Sends a plain message in this conversation. */
+    onSend: (text: string) => void;
     kbRefusal: KbRefusal | null;
     /** The conversation is a thread shared into a project; its title heads the banner. */
     thread: { title: string | null } | null;
@@ -35,7 +37,7 @@ export function useChatSurface(input: ChatSurfaceInput): { actions: TranscriptAc
     const router = useRouter();
     const shield = useShieldLine();
     const mediaGates = useMediaGates();
-    const { conversationId, streaming, tiers, conversation, onRetry, onEdit, kbRefusal, thread } = input;
+    const { conversationId, streaming, tiers, conversation, onRetry, onEdit, onSend, kbRefusal, thread } = input;
 
     const actions = useMemo<TranscriptActions>(
         () => ({
@@ -45,10 +47,11 @@ export function useChatSurface(input: ChatSurfaceInput): { actions: TranscriptAc
             conversation,
             onRetry: streaming ? undefined : onRetry,
             onEdit: streaming ? undefined : onEdit,
+            onContinue: streaming ? undefined : () => onSend(t('chat_flow.continue_prompt', 'Please continue where you stopped.')),
             tiers,
             showSources: true,
         }),
-        [conversationId, conversation, streaming, onRetry, onEdit, tiers],
+        [conversationId, conversation, streaming, onRetry, onEdit, onSend, tiers, t],
     );
 
     const threadTitle = thread?.title ?? null;

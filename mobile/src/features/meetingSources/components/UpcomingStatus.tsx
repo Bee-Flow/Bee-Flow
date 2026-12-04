@@ -22,6 +22,8 @@ function statusBadge(status: string, t: TranslateFn): { label: string; tone: Bad
             return { label: t('meetings.upcoming_organizer_only', 'Organizer only'), tone: 'neutral' };
         case 'manual_record':
             return { label: t('meetings.upcoming_record_in_meet', 'Record in Meet'), tone: 'warning' };
+        case 'manual_record_teams':
+            return { label: t('meetings.upcoming_record_in_teams', 'Record in Teams'), tone: 'warning' };
         default:
             return { label: t('meetings.upcoming_upcoming', 'Upcoming'), tone: 'neutral' };
     }

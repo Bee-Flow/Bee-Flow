@@ -27,6 +27,7 @@ export interface TimelinePoint {
     period: string;
     cost: number;
     tokens: number | null;
+    calls: number | null;
 }
 
 /** One row of any breakdown report, whatever it is grouped by. */
@@ -34,9 +35,13 @@ export interface BreakdownRow {
     key: string;
     title: string;
     subtitle: string | null;
+    /** The raw model of a model row: null when the call carried no model name. */
+    model: string | null;
     calls: number | null;
     tokens: number | null;
     cost: number;
+    inputCost: number | null;
+    outputCost: number | null;
 }
 
 export type BreakdownReport =
@@ -55,11 +60,17 @@ export interface FeedbackSummary {
     withComments: number;
 }
 
+/** The person behind a row: a pseudonym ("Member · K7Q2") unless an audited reveal named them. */
+export interface QualityPerson {
+    id: string;
+    name: string;
+}
+
 export interface FeedbackItem {
     id: string;
     rating: 'up' | 'down';
     comment: string | null;
-    userId: string | null;
+    person: QualityPerson | null;
     agentName: string | null;
     model: string | null;
     source: string | null;
@@ -78,17 +89,25 @@ export interface Termination {
     id: number;
     timestamp: string;
     type: string;
+    person: QualityPerson | null;
+    agentId: string | null;
     agentName: string | null;
     model: string | null;
     errorCode: string | null;
     errorLine: string | null;
+    promptTokens: number;
+    completionTokens: number;
+    attachmentBytes: number;
 }
 
 export interface TerminationsByAgent {
     agentId: string | null;
     agentName: string | null;
     total: number;
+    maxTokens: number;
+    maxIterations: number;
     errors: number;
+    aborted: number;
 }
 
 export interface TerminationPoint {

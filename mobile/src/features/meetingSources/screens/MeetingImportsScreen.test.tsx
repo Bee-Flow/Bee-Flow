@@ -231,4 +231,65 @@ describe('MeetingImportsScreen', () => {
         await fireEvent.press(screen.getByText('Reconnect'));
         expect(mockPush).toHaveBeenCalledWith('/integrations');
     });
+
+    describe('Microsoft Teams', () => {
+        const teamsWith = (jobs: () => Job[], items: Record<string, unknown>[]) => {
+            (api.get as jest.Mock).mockImplementation((path: string) => {
+                if (path === '/api/transcriptions/teams-recordings') {
+                    return Promise.resolve({ connection: { microsoftConnected: true, teamsScopesGranted: true }, items });
+                }
+                if (path === '/api/transcriptions/teams-imports') return Promise.resolve({ items: jobs() });
+                return Promise.resolve(ANSWERS[path] ?? null);
+            });
+        };
+        const openTeams = async () => {
+            await renderScreen();
+            await fireEvent.press(await screen.findByText('Microsoft Teams'));
+        };
+
+        it('imports a Teams meeting, follows its job and opens the note', async () => {
+            let current: Job | null = null;
+            teamsWith(() => (current ? [current] : []), [{ eventId: 'tm1', title: 'Quarter plan', recordingState: 'available' }]);
+            (api.post as jest.Mock).mockResolvedValue({ jobId: 'j1', status: 'pending' });
+            await openTeams();
+            expect(await screen.findByText('Quarter plan')).toBeTruthy();
+            current = meetJob({ status: 'ingested', transcriptionId: 'n7' });
+            await fireEvent.press(screen.getByText('Transcribe'));
+            expect(api.post).toHaveBeenCalledWith(
+                '/api/transcriptions/from-teams',
+                { event_id: 'tm1' },
+                expect.objectContaining({ retry: false }),
+            );
+            await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/recordings/n7'), { timeout: 8000 });
+        });
+
+        it('offers a transcript-only meeting and says why a meeting without a recording cannot be imported', async () => {
+            teamsWith(() => [], [
+                { eventId: 'a', title: 'Only text', recordingState: 'transcript_only' },
+                { eventId: 'b', title: 'Nothing yet', recordingState: 'none' },
+            ]);
+            await openTeams();
+            expect(await screen.findByText(/transcript only, no audio/)).toBeTruthy();
+            expect(screen.getAllByText('Transcribe')).toHaveLength(1);
+            expect(screen.getByText('No recording')).toBeTruthy();
+        });
+
+        it('says why a Teams import failed', async () => {
+            teamsWith(() => ((api.post as jest.Mock).mock.calls.length ? [meetJob({ status: 'failed', errorCode: 'not_organizer' })] : []), [
+                { eventId: 'tm1', title: 'Quarter plan', recordingState: 'available' },
+            ]);
+            (api.post as jest.Mock).mockResolvedValue({ jobId: 'j1', status: 'pending' });
+            await openTeams();
+            await fireEvent.press(await screen.findByText('Transcribe'));
+            expect(await screen.findByText('Only the organiser of a meeting can import it.')).toBeTruthy();
+        });
+
+        it('asks to reconnect an expired connection', async () => {
+            (api.get as jest.Mock).mockImplementation((path: string) =>
+                Promise.resolve(path === '/api/transcriptions/teams-recordings' ? { connection: { needsReauth: true }, items: [] } : ANSWERS[path] ?? null),
+            );
+            await openTeams();
+            expect(await screen.findByText(/Reconnect to list and import the Teams meetings/)).toBeTruthy();
+        });
+    });
 });

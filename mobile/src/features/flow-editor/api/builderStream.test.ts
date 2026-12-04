@@ -132,3 +132,34 @@ describe('the builder turn', () => {
         expect(turn.resumed?.conversation).toHaveLength(1);
     });
 });
+
+describe('the work modes’ frames', () => {
+    const PLAN = { id: 'p1', version: 2, title: 'Mail digest', goal: 'Send one mail a day', steps: ['1. Read the inbox', 'Summarise'], status: 'review', pauseAfterStep: true, datatables: [{ name: 'Log', fields: [{ name: 'Day', type: 'date' }] }] };
+
+    it('reads the plan, the questions and the proposal onto the turn and hands each to onReview', () => {
+        const onReview = jest.fn();
+        const { turn, sink } = play([
+            ['review_plan', { plan: PLAN }],
+            ['review_questions', { questions: [{ id: 'q1', prompt: 'Which inbox?', options: ['Work', 'Home'], header: 'Inbox' }, { id: '', prompt: 'x', options: ['y'] }], planId: 'p1' }],
+            ['proposal_preview', { id: 'r1', definition: DEF, baseDefinition: { steps: [], edges: [] }, title: 'Digest', usedDatatables: [{ id: 't1', name: 'Log', stepIds: ['s1'] }] }],
+        ], { onReview });
+        expect(sink.onUnhandled).not.toHaveBeenCalled();
+        expect(turn.review.plan).toMatchObject({ id: 'p1', version: 2, status: 'review', pauseAfterStep: true, steps: ['1. Read the inbox', 'Summarise'] });
+        expect(turn.review.plan?.datatables).toEqual([{ id: null, key: null, name: 'Log', fields: [{ name: 'Day', type: 'date' }] }]);
+        expect(turn.review.questions).toEqual([{ id: 'q1', prompt: 'Which inbox?', options: ['Work', 'Home'], header: 'Inbox' }]);
+        expect(turn.review.questionsPlanId).toBe('p1');
+        expect(turn.review.proposal).toMatchObject({ id: 'r1', title: 'Digest', description: null, pendingDatatables: [] });
+        expect(turn.review.proposal?.usedDatatables).toEqual([{ id: 't1', name: 'Log', pending: false, newlyBound: false, stepIds: ['s1'] }]);
+        expect(onReview.mock.calls.map(([patch]) => Object.keys(patch as object))).toEqual([['plan'], ['questions', 'questionsPlanId'], ['proposal']]);
+    });
+
+    it('drops a plan without an id, questions without options, and a planning round has no plan id', () => {
+        const { turn } = play([
+            ['review_plan', { plan: { title: 'no id' } }],
+            ['review_questions', { questions: [{ id: 'q1', prompt: 'p', options: [] }], planId: null }],
+        ]);
+        expect(turn.review.plan).toBeNull();
+        expect(turn.review.questions).toBeNull();
+        expect(turn.review.questionsPlanId).toBeNull();
+    });
+});

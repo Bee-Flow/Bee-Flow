@@ -21,11 +21,13 @@ import { nullable } from '@/core/api/contract';
 import {
     readAgentDetail,
     readPublishedVersion,
+    readFromPlanIds,
     readRefineAnswer,
     readVersionRef,
     type RefineAnswer,
 } from './editorReaders';
 import type { AgentDetail, createPayload, savePayload } from '../model/draft';
+import type { PlannedSkill } from '../model/refineApply';
 import type { buildRefineContext } from '../model/refineMerge';
 
 const agentPath = (id: string) => `/agents/${encodeURIComponent(id)}`;
@@ -82,4 +84,13 @@ export async function snapshotBeforeRefine(id: string): Promise<string | null> {
 
 export async function restoreAgentVersion(id: string, versionId: string): Promise<void> {
     await api.post(`/versions/${encodeURIComponent(id)}/${encodeURIComponent(versionId)}/restore`, undefined, NO_RETRY);
+}
+
+/**
+ * POST /api/skills/from-plan: reuse by name, otherwise create. Answers the ids
+ * to attach. A write, so no retry (a second try could create twice).
+ */
+export async function createPlannedSkills(skills: readonly PlannedSkill[]): Promise<string[]> {
+    const res = await api.post<unknown>('/api/skills/from-plan', { skills }, { retry: false, timeoutMs: 120_000 });
+    return readFromPlanIds(res);
 }

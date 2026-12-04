@@ -24,10 +24,10 @@ import { INTEGRATION_CATALOG, useUserSettings } from '@/features/integrations';
 import { useSkills } from '@/features/skills';
 
 import { useRestoreVersion, useSaveAgent } from './editor';
-import { refineAgent, snapshotBeforeRefine } from '../api/editorEndpoints';
+import { createPlannedSkills, refineAgent, snapshotBeforeRefine } from '../api/editorEndpoints';
 import type { AgentDetail } from '../model/draft';
 import { availableAgentApps, selectableTierKeys } from '../model/editorOptions';
-import { draftFromMerged, refineContextOf, refineStateOf, resolvedSkillIds } from '../model/refineApply';
+import { draftFromMerged, refineContextOf, refineStateOf, resolvedSkillIds, splitPlannedSkills } from '../model/refineApply';
 import { diffRefinedPlan, mergeRefinedPlan } from '../model/refineMerge';
 import { withUndo, type RefineTurn } from '../model/refineTurns';
 
@@ -48,7 +48,7 @@ function useRefineWorld() {
         appIds: availableAgentApps(INTEGRATION_CATALOG, settings.data?.orgEnabledIntegrations, settings.isSuccess).map((a) => a.id),
         tierKeys: selectableTierKeys(tiers.data),
         skillNames: new Map(list.map((s) => [s.id, s.name] as const)),
-        skillIds: new Set(list.map((s) => s.id)),
+        skills: list,
     };
 }
 
@@ -81,13 +81,24 @@ export function useRefine(agent: AgentDetail) {
         });
         const undoVersionId = await snapshotBeforeRefine(agent.id);
         const { draft, state } = refineStateOf(agent);
+        const { attachIds, proposals } = splitPlannedSkills(answer.plan.skills, world.skills);
+        // A refused or failed create leaves the agent without those skills; the rest of the refine still lands.
+        let createdIds: string[] = [];
+        let skillsNotAdded: string[] = [];
+        if (proposals.length > 0) {
+            try {
+                createdIds = await createPlannedSkills(proposals);
+            } catch {
+                skillsNotAdded = proposals.map((p) => p.name);
+            }
+        }
         const merged = mergeRefinedPlan(state, answer.plan, answer.preserved, {
             availableIntegrationIds: world.appIds,
             selectableTierKeys: world.tierKeys,
-            resolvedSkillIds: resolvedSkillIds(draft.config.attachedSkillIds, answer.plan, world.skillIds),
+            resolvedSkillIds: resolvedSkillIds(draft.config.attachedSkillIds, attachIds, createdIds),
         });
         await save.mutateAsync({ draft: draftFromMerged(draft, merged), rev: agent.rev, persona: merged.persona });
-        push({ kind: 'done', changes: diffRefinedPlan(state, merged), undoVersionId, undo: 'idle' });
+        push({ kind: 'done', changes: diffRefinedPlan(state, merged), undoVersionId, undo: 'idle', ...(skillsNotAdded.length > 0 ? { skillsNotAdded } : {}) });
     };
 
     const refine = async (text: string, tier: string) => {

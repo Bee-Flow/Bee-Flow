@@ -30,6 +30,8 @@ export interface TranscriptActions {
     onRetry?: (answer: ChatMessage, tier?: string | null) => void;
     /** Replace a question with new words and answer it again. Absent while a turn streams. */
     onEdit?: (question: ChatMessage, text: string) => void;
+    /** Ask Bee to carry on where a stopped answer ended. Absent while a turn streams. */
+    onContinue?: () => void;
     /** Approve or decline an action the agent was held from. Absent: the card is a notice. */
     onToolDecision?: (call: PendingToolCall, decision: ToolDecision) => void;
     /** This session's decisions, by callId (else argsKey). */

@@ -1,158 +1,83 @@
 /**
  * What sits behind a signed-out screen.
  *
- * The web login is not a flat page: it is a 160° gradient from --bg-primary
- * through --bg-secondary to --bg-tertiary with four slow-pulsing accent blobs
- * over it (agent-hub/src/pages/LoginPage.tsx). Reproducing it here is not
- * decoration for its own sake — the first screen of the app is the one that
- * says which product this is, and a flat `bgPrimary` fill reads as an
- * unfinished screen rather than as Bee Flow.
+ * The web sign-in is a still honeycomb in two opposite corners, drawn in the
+ * theme's ink at 13% and faded out towards the card (agent-hub/src/pages/login/
+ * LoginChrome.tsx), over the theme's own ground. The phone draws the same: a
+ * 160° gradient from bgPrimary through bgSecondary to bgTertiary, and the two
+ * patches of comb on top. Nothing moves, so there is no reduce-motion case and
+ * nothing runs on the JS thread while somebody types a password.
  *
- * Drawn in react-native-svg, which the app already ships (Charts, QrCode),
- * rather than pulling in expo-linear-gradient: a linear gradient package could
- * not draw the radial blobs anyway, so it would be a second native dependency
- * for half the job.
- *
- * The pulse is RN's own Animated on `opacity` with `useNativeDriver`, so it
- * runs on the UI thread and costs nothing on the JS thread while somebody is
- * typing a password. It stops entirely when the OS reports "reduce motion".
+ * Drawn in react-native-svg, which the app already ships (Charts, QrCode). The
+ * lightness is the one the app already resolved for the organisation (Day or
+ * Night, tokens.ts), so the ink is whatever readable colour the theme has.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
-import {
-    AccessibilityInfo,
-    Animated,
-    Easing,
-    StyleSheet,
-    useWindowDimensions,
-    View,
-} from 'react-native';
-import Svg, { Circle, Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
+import React, { useId, useMemo } from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import Svg, { Defs, LinearGradient, Mask, Path, Pattern, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { useTheme } from '@/core/theme/ThemeProvider';
 
+/** The web's own cell: one hexagon and the stem down to the next row, 56 by 97. */
+const CELL = { width: 56, height: 97, path: 'M28 0 56 16.17V48.5L28 64.67 0 48.5V16.17ZM28 64.67V97' } as const;
+
+/** Ink strength of the comb, the web's `opacity-[0.13]`. */
+const COMB_OPACITY = 0.13;
+
 /**
- * The four blobs, in the web's own terms: a fraction of the viewport for size
- * and position, the peak opacity, and the period of one breath. Ids are
- * namespaced because react-native-svg's gradient ids are global on Android.
+ * The two patches. `fade` is where the mask turns transparent, as a fraction
+ * of the patch's farthest-corner radius (the web's 68% and 66%).
  */
-const BLOBS = [
-    { id: 'a', size: 1.35, x: -0.1, y: -0.05, from: 'left', opacity: 0.07, period: 4000, delay: 0 },
-    { id: 'b', size: 0.85, x: -0.05, y: 0.78, from: 'right', opacity: 0.05, period: 5000, delay: 1500 },
-    { id: 'c', size: 0.5, x: 0.15, y: 0.6, from: 'left', opacity: 0.04, period: 6000, delay: 800 },
-    { id: 'd', size: 0.34, x: 0.3, y: 0.15, from: 'right', opacity: 0.06, period: 7000, delay: 2000 },
+const PATCHES = [
+    { id: 'top', corner: 'top-right', maxWidth: 760, widthShare: 0.9, height: 620, fade: 0.68 },
+    { id: 'bottom', corner: 'bottom-left', maxWidth: 520, widthShare: 0.7, height: 440, fade: 0.66 },
 ] as const;
 
-/** Android's "remove animations" setting, watched rather than read once. */
-function useReducedMotion(): boolean {
-    const [reduced, setReduced] = useState(false);
-    useEffect(() => {
-        let alive = true;
-        void AccessibilityInfo.isReduceMotionEnabled().then((value) => {
-            if (alive) setReduced(value);
-        });
-        const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
-        return () => {
-            alive = false;
-            sub.remove();
-        };
-    }, []);
-    return reduced;
+/** The web's CSS size for a patch: at most `maxWidth`, at most `widthShare` of the viewport. */
+export function patchWidth(patch: { maxWidth: number; widthShare: number }, viewportWidth: number): number {
+    return Math.min(patch.maxWidth, viewportWidth * patch.widthShare);
 }
 
-function Blob({
-    spec,
-    colour,
-    width,
-    height,
-    animate,
-}: {
-    spec: (typeof BLOBS)[number];
-    colour: string;
-    width: number;
-    height: number;
-    animate: boolean;
-}) {
-    const size = width * spec.size;
-    // Lazy initial state rather than a ref: the value has to survive a
-    // re-render (a keystroke in the password field must not restart the loop),
-    // and useState's initialiser is the one way to construct it once that the
-    // React Compiler's rules allow to be read during render.
-    const [progress] = useState(() => new Animated.Value(1));
-
-    useEffect(() => {
-        if (!animate) {
-            progress.setValue(1);
-            return;
-        }
-        const half = spec.period / 2;
-        const loop = Animated.loop(
-            Animated.sequence([
-                Animated.timing(progress, {
-                    toValue: 0.5,
-                    duration: half,
-                    easing: Easing.inOut(Easing.ease),
-                    useNativeDriver: true,
-                }),
-                Animated.timing(progress, {
-                    toValue: 1,
-                    duration: half,
-                    easing: Easing.inOut(Easing.ease),
-                    useNativeDriver: true,
-                }),
-            ]),
-        );
-        const timer = setTimeout(() => loop.start(), spec.delay);
-        return () => {
-            clearTimeout(timer);
-            loop.stop();
-        };
-    }, [animate, progress, spec.delay, spec.period]);
-
+function Honeycomb({ patch, colour, viewportWidth }: { patch: (typeof PATCHES)[number]; colour: string; viewportWidth: number }) {
+    // Gradient and pattern ids are global on Android: one set per mounted patch.
+    const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
+    const width = patchWidth(patch, viewportWidth);
+    const top = patch.corner === 'top-right';
     return (
-        <Animated.View
-            style={{
-                position: 'absolute',
-                width: size,
-                height: size,
-                top: height * spec.y,
-                ...(spec.from === 'left' ? { left: width * spec.x } : { right: width * spec.x }),
-                opacity: progress.interpolate({
-                    inputRange: [0.5, 1],
-                    outputRange: [spec.opacity / 2, spec.opacity],
-                }),
-            }}
-        >
-            {/* Sized in absolute units rather than percentages: react-native-svg
-                resolves a percentage against the *viewBox*, and there is none
-                here, so a "100%" root would collapse on some Android versions. */}
-            <Svg width={size} height={size}>
+        <View style={[styles.patch, top ? styles.topRight : styles.bottomLeft]}>
+            <Svg width={width} height={patch.height}>
                 <Defs>
-                    <RadialGradient id={`bf-auth-blob-${spec.id}`} cx="50%" cy="50%" r="50%">
-                        <Stop offset="0" stopColor={colour} stopOpacity="1" />
-                        {/* transparent at 70%, exactly as the web's
-                            `radial-gradient(circle, c, transparent 70%)`. */}
-                        <Stop offset="0.7" stopColor={colour} stopOpacity="0" />
+                    <Pattern id={`comb-${uid}`} width={CELL.width} height={CELL.height} patternUnits="userSpaceOnUse">
+                        <Path d={CELL.path} fill="none" stroke={colour} strokeWidth={1} />
+                    </Pattern>
+                    {/* Farthest-corner ellipse from the patch's corner: radius √2 in each axis. */}
+                    <RadialGradient id={`fade-${uid}`} cx={top ? '1' : '0'} cy={top ? '0' : '1'} r="1.414" gradientUnits="objectBoundingBox">
+                        <Stop offset="0" stopColor="#ffffff" stopOpacity="1" />
+                        <Stop offset={String(patch.fade)} stopColor="#ffffff" stopOpacity="0" />
                     </RadialGradient>
+                    <Mask id={`mask-${uid}`} x="0" y="0" width={width} height={patch.height} maskUnits="userSpaceOnUse">
+                        <Rect x={0} y={0} width={width} height={patch.height} fill={`url(#fade-${uid})`} />
+                    </Mask>
                 </Defs>
-                <Circle
-                    cx={size / 2}
-                    cy={size / 2}
-                    r={size / 2}
-                    fill={`url(#bf-auth-blob-${spec.id})`}
+                <Rect
+                    x={0}
+                    y={0}
+                    width={width}
+                    height={patch.height}
+                    fill={`url(#comb-${uid})`}
+                    opacity={COMB_OPACITY}
+                    mask={`url(#mask-${uid})`}
                 />
             </Svg>
-        </Animated.View>
+        </View>
     );
 }
 
 export function AuthBackdrop() {
     const theme = useTheme();
     const { width, height } = useWindowDimensions();
-    const reduced = useReducedMotion();
-
-    const { bgPrimary, bgSecondary, bgTertiary, accentPrimary, accentSecondary, glass } =
-        theme.colors;
+    const { bgPrimary, bgSecondary, bgTertiary, textPrimary, glass } = theme.colors;
 
     // 160deg in CSS points down and slightly right: the gradient's direction
     // vector is (sin160°, -cos160°) ≈ (0.34, 0.94), which is what the SVG
@@ -174,22 +99,20 @@ export function AuthBackdrop() {
     );
 
     return (
-        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        <View style={StyleSheet.absoluteFill} pointerEvents="none" testID="auth-backdrop">
             {/* A glass theme's bgPrimary is literally `transparent`, and an SVG
-                stop of "transparent" resolves to transparent BLACK — a dark
-                smear over the blur that is the whole point of those themes. So
-                the gradient is skipped and the blobs float on the blur. */}
+                stop of "transparent" resolves to transparent BLACK, so the
+                gradient is skipped there and the comb floats on the blur. */}
             {glass ? null : base}
-            {BLOBS.map((spec) => (
-                <Blob
-                    key={spec.id}
-                    spec={spec}
-                    colour={spec.id === 'a' || spec.id === 'c' ? accentPrimary : accentSecondary}
-                    width={width}
-                    height={height}
-                    animate={!reduced}
-                />
+            {PATCHES.map((patch) => (
+                <Honeycomb key={patch.id} patch={patch} colour={textPrimary} viewportWidth={width} />
             ))}
         </View>
     );
 }
+
+const styles = StyleSheet.create({
+    patch: { position: 'absolute' },
+    topRight: { top: 0, right: 0 },
+    bottomLeft: { bottom: 0, left: 0 },
+});

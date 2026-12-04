@@ -83,19 +83,43 @@ it('keeps the words that arrived above the error card of a turn that failed half
     const cut: ChatMessage = { id: 'h', role: 'assistant', content: 'The first paragraph.', error: 'The connection to the server was lost.' };
     await show(cut, { onRetry });
     expect(screen.getByText('The first paragraph.')).toBeTruthy();
-    expect(screen.getByText('Something went wrong')).toBeTruthy();
-    expect(screen.getByText('The connection to the server was lost.')).toBeTruthy();
+    expect(screen.getByText('Bee could not answer')).toBeTruthy();
+    // The technical text waits behind Details.
+    expect(screen.queryByText('The connection to the server was lost.')).toBeNull();
 
     // Still the answer: a long press copies the words, and Retry is under them.
     await fireEvent(screen.getByText('The first paragraph.'), 'longPress');
     expect(Clipboard.setStringAsync).toHaveBeenCalledWith('The first paragraph.');
-    await fireEvent.press(screen.getByText('Retry'));
+    await fireEvent.press(screen.getByText('Try again'));
     expect(onRetry).toHaveBeenCalledWith(cut);
 });
 
 it('marks an answer that was stopped, and keeps its words', async () => {
     await show({ id: 'st', role: 'assistant', content: 'The first half', interrupted: true }, { onRetry: jest.fn() });
     expect(screen.getByText('The first half')).toBeTruthy();
-    expect(screen.getByText('Answer stopped early')).toBeTruthy();
+    expect(screen.getByText('Stopped')).toBeTruthy();
     expect(screen.getByLabelText('Retry response')).toBeTruthy();
+});
+
+describe('continuing a stopped answer', () => {
+    const STOPPED: ChatMessage = { id: 'st', role: 'assistant', content: 'The first half', interrupted: true };
+
+    it('offers Continue on the latest answer', async () => {
+        const onContinue = jest.fn();
+        await show(STOPPED, { onContinue, conversation: () => [STOPPED] });
+        await fireEvent.press(screen.getByText('Continue'));
+        expect(onContinue).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers it on no older answer', async () => {
+        const later: ChatMessage = { id: 'u2', role: 'user', content: 'And then?' };
+        await show(STOPPED, { onContinue: jest.fn(), conversation: () => [STOPPED, later] });
+        expect(screen.getByText('Stopped')).toBeTruthy();
+        expect(screen.queryByText('Continue')).toBeNull();
+    });
+
+    it('offers nothing when the surface gives no way to continue', async () => {
+        await show(STOPPED, { conversation: () => [STOPPED] });
+        expect(screen.queryByText('Continue')).toBeNull();
+    });
 });

@@ -8,6 +8,13 @@ import { api } from '@/core/api/client';
 
 import {
     getNextcloudConnected,
+    getTeamsNotesUser,
+    importFromTeams,
+    listTeamsImports,
+    listTeamsMeetings,
+    listTeamsRecordings,
+    saveTeamsNotesUser,
+    setTeamsRecord,
     importFromMeet,
     importFromNextcloud,
     listMeetImports,
@@ -22,7 +29,7 @@ import {
 
 jest.mock('@/core/api/client', () => {
     const actual = jest.requireActual('@/core/api/client');
-    return { ...actual, api: { get: jest.fn(), post: jest.fn(), patch: jest.fn() } };
+    return { ...actual, api: { get: jest.fn(), post: jest.fn(), patch: jest.fn(), put: jest.fn() } };
 });
 
 const get = api.get as jest.Mock;
@@ -146,5 +153,70 @@ describe('imports', () => {
             jobId: 'j1',
         });
         expect(post.mock.calls[0][1]).toEqual({ event_id: 'e1', meeting_code: 'abc-defg-hij', title: 'Sync' });
+    });
+});
+
+describe('Microsoft Teams', () => {
+    it('reads Teams meetings with their connection and the org switch', async () => {
+        get.mockResolvedValue({
+            connection: { microsoftConnected: true, teamsScopesGranted: true, hasMeetingWriteScope: false },
+            autoImport: true,
+            autoImportOrgOff: false,
+            meetings: [{ eventId: 'e1', seriesMasterId: 's1', title: 'Sync', organizerSelf: true, status: 'upcoming' }],
+        });
+        const out = await listTeamsMeetings();
+        expect(get.mock.calls[0][0]).toBe('/api/transcriptions/teams-meetings');
+        expect(out.connection).toEqual({
+            microsoftConnected: true,
+            teamsScopesGranted: true,
+            hasMeetingWriteScope: false,
+            hasTranscriptScope: false,
+            needsReauth: false,
+        });
+        expect(out.meetings[0]).toMatchObject({ eventId: 'e1', seriesMasterId: 's1', organizerSelf: true, excluded: false });
+    });
+
+    it('switches one meeting by event id, once, with its series master', async () => {
+        patch.mockResolvedValue({ ok: true, effectiveRecord: false, overridden: true, autoRecordingConfig: 'unset' });
+        const answer = await setTeamsRecord('ev 1', true, 'master');
+        expect(patch).toHaveBeenCalledWith('/api/transcriptions/teams-meetings/ev%201', { record: true, seriesMasterId: 'master' }, { retry: false });
+        expect(answer).toEqual({ effectiveRecord: false, overridden: true, autoRecordingConfig: 'unset' });
+    });
+
+    it('lists recent recordings including transcript-only ones, and the jobs', async () => {
+        get.mockResolvedValueOnce({
+            connection: { microsoftConnected: true },
+            items: [{ eventId: 'e', title: 'T', recordingState: 'transcript_only', importedNoteId: null }, { eventId: 'f', recordingState: 'odd' }],
+        });
+        const out = await listTeamsRecordings();
+        expect(out.items.map((i) => i.recordingState)).toEqual(['transcript_only', 'none']);
+        get.mockResolvedValueOnce({ items: [{ id: 'j1', status: 'ingested', transcriptionId: 'n1' }] });
+        expect((await listTeamsImports())[0]).toMatchObject({ id: 'j1', transcriptionId: 'n1' });
+        expect(get.mock.calls[1][0]).toBe('/api/transcriptions/teams-imports');
+    });
+
+    it('imports a meeting: the note, or the job to follow, never retried', async () => {
+        post.mockResolvedValueOnce({ jobId: 'job1', status: 'pending' });
+        expect(await importFromTeams({ eventId: 'e1' })).toEqual({ id: null, pending: true, jobId: 'job1' });
+        expect(post).toHaveBeenCalledWith('/api/transcriptions/from-teams', { event_id: 'e1' }, expect.objectContaining({ retry: false }));
+        post.mockResolvedValueOnce({ id: 'n9', dedup: true });
+        expect((await importFromTeams({ eventId: 'e1' })).id).toBe('n9');
+    });
+
+    it('reads the settings and sends back only the settings, whole', async () => {
+        get.mockResolvedValue({
+            source: 'transcript',
+            autoImport: true,
+            language: 'de',
+            lookbackHours: 24,
+            connection: { microsoftConnected: true },
+            orgImport: { active: true },
+            adminName: 'x',
+        });
+        const user = await getTeamsNotesUser();
+        expect(user.settings).toEqual({ source: 'transcript', autoImport: true, autoRecordConfig: false, language: 'de', lookbackHours: 24 });
+        expect(user.orgImportActive).toBe(true);
+        await saveTeamsNotesUser(user.settings);
+        expect((api.put as jest.Mock).mock.calls[0]).toEqual(['/api/teams-notes-settings/user/me', user.settings, { retry: false }]);
     });
 });

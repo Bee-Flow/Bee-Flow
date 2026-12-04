@@ -6,20 +6,20 @@
  * sends none (api/builder.ts builderTurnBody).
  */
 
-import React, { useState } from 'react';
+import React, { useState, type ReactNode } from 'react';
 import { View, type ViewStyle } from 'react-native';
 
 import { useTranslation } from '@/core/i18n';
 import { useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
 import { useTiers } from '@/features/chat';
 import { tierName, tierOptions, type TierConfig } from '@/features/flow-editor/components/editors/ai/tiers';
-import { ActionMenu, Chip, Icon, IconButton, TextField } from '@/shared/ui';
+import { ActionMenu, Chip, Icon, IconButton, Text, TextField } from '@/shared/ui';
 
 const makeStyles = (theme: Theme) => ({
     shell: { gap: theme.spacing.sm } satisfies ViewStyle,
     row: { flexDirection: 'row', alignItems: 'flex-end', gap: theme.spacing.sm } satisfies ViewStyle,
     field: { flex: 1 } satisfies ViewStyle,
-    tiers: { flexDirection: 'row' } satisfies ViewStyle,
+    tiers: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm } satisfies ViewStyle,
     send: { color: theme.colors.accentText },
     stop: { color: theme.colors.error },
 });
@@ -32,14 +32,18 @@ export interface AiComposerProps {
     streaming: boolean;
     onSend: () => void;
     onStop: () => void;
+    /** Beside the tier: how the assistant works (the work-mode picker). */
+    mode?: ReactNode;
+    /** One line over the field, e.g. that a proposal is being applied; sending waits meanwhile. */
+    busyNote?: string | null;
 }
 
-export function AiComposer({ text, onText, tier, onTier, streaming, onSend, onStop }: AiComposerProps) {
+export function AiComposer({ text, onText, tier, onTier, streaming, onSend, onStop, mode = null, busyNote = null }: AiComposerProps) {
     const t = useTranslation();
     const styles = useThemedStyles(makeStyles);
     const [picking, setPicking] = useState(false);
     const tiers = (useTiers('automation').data ?? {}) as TierConfig;
-    const canSend = text.trim().length > 0 && !streaming;
+    const canSend = text.trim().length > 0 && !streaming && !busyNote;
     return (
         <View style={styles.shell}>
             <View style={styles.tiers}>
@@ -49,7 +53,9 @@ export function AiComposer({ text, onText, tier, onTier, streaming, onSend, onSt
                     disabled={streaming}
                     testID="ai-tier"
                 />
+                {mode}
             </View>
+            {busyNote ? <Text variant="caption" tone="tertiary" accessibilityRole="text">{busyNote}</Text> : null}
             <View style={styles.row}>
                 <View style={styles.field}>
                     <TextField

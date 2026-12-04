@@ -165,7 +165,11 @@ export const kbSources: FrameHandler<{ sources: KbSource[] }> = (turn, d) => {
 };
 
 export const imageAdded: FrameHandler<{ images: TurnImage[] }> = (turn, d) => {
-    const image = { data: str(d.data), mimeType: str(d.mimeType) || 'image/png' };
+    const image: TurnImage = { data: str(d.data), mimeType: str(d.mimeType) || 'image/png' };
+    for (const key of ['url', 'ref', 'filename'] as const) {
+        const value = str(d[key]);
+        if (value) image[key] = value;
+    }
     if (image.data) turn.images = [...turn.images, image];
 };
 

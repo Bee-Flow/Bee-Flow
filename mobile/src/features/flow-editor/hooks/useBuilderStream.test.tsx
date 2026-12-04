@@ -181,3 +181,55 @@ it('refuses the turn when the latest edits cannot be saved', async () => {
     expect(result.current.draft.store.getState().locked).toBe(false);
     await unmount();
 });
+
+it('sends the work mode, starts from the session’s review, and keeps what each turn leaves to review', async () => {
+    const { wrapper } = setup();
+    get.mockImplementation(async (path: string) => {
+        if (path === '/api/automation/a1') return { automation: { id: 'a1', definition: DEF, version: 2 } };
+        if (path.startsWith('/api/automation/builder/session/')) {
+            return { snapshot: {
+                sessionId: 'bs0', conversation: [],
+                reviewPlan: { id: 'p1', version: 1, title: 'Plan', goal: 'G', steps: ['a'], status: 'review' },
+                reviewQuestions: [{ id: 'q1', prompt: 'Which?', options: ['A'] }],
+                proposal: { id: 'r0', definition: AI_DRAFT, baseDefinition: DEF },
+            } };
+        }
+        return {};
+    });
+    const finish = feed([
+        { event: 'review_plan', data: { plan: { id: 'p1', version: 1, title: 'Plan', goal: 'G', steps: ['a'], status: 'building' } } },
+        { event: 'proposal_preview', data: { definition: AI_DRAFT, baseDefinition: DEF } },
+    ]);
+    const { result, unmount } = await renderHook(
+        () => {
+            const draft = useFlowDraft('a1');
+            return { draft, ai: useBuilderStream(draft) };
+        },
+        { wrapper },
+    );
+    await waitFor(() => expect(result.current.ai.review.plan?.id).toBe('p1'));
+    expect(result.current.ai.review.questions).toHaveLength(1);
+    expect(result.current.ai.review.proposal?.id).toBe('r0');
+
+    let sending: Promise<void> = Promise.resolve();
+    const work = { workMode: 'plan', alwaysPlanLarge: true, pauseAfterStep: false, approvedPlanId: 'p1', selectedStepId: null };
+    await act(async () => {
+        sending = result.current.ai.send('I approve this plan.', { work });
+    });
+    const [, opts] = mockStreamSse.mock.calls[0] as [string, { body: Record<string, unknown> }];
+    expect(opts.body).toMatchObject(work);
+    // The questions are answered and the old preview replaced by this turn's; the plan is the turn's own now.
+    await waitFor(() => expect(result.current.ai.review.plan?.status).toBe('building'));
+    expect(result.current.ai.review.questions).toBeNull();
+    expect(result.current.ai.review.proposal).toMatchObject({ id: null, definition: AI_DRAFT });
+    await act(async () => {
+        finish();
+        await sending;
+    });
+    await act(async () => {
+        result.current.ai.patchReview({ proposal: null });
+    });
+    expect(result.current.ai.review.proposal).toBeNull();
+    expect(result.current.ai.review.plan?.id).toBe('p1');
+    await unmount();
+});

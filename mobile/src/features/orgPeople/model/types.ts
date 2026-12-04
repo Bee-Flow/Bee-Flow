@@ -29,6 +29,8 @@ export interface Member {
     mfaEnabled?: boolean;
     lastSeenAt: string | null;
     createdAt?: string;
+    /** Self-hosted monthly AI budget in euro; null or absent is none. */
+    monthlyCostLimit?: number | null;
 }
 
 /** `GET /auth/groups` (auth/admin/groupRoleRoutes.js over stores/user/groups.js). */
@@ -43,6 +45,8 @@ export interface OrgGroup {
     allowedTiers: string[];
     /** 'manual', or where a synced group came from ('nextcloud', 'azure', …). */
     source?: string;
+    /** Self-hosted AI budget per member per month in euro; null or absent is none. */
+    perUserCostLimit?: number | null;
 }
 
 /** `GET /auth/invitations` (auth/admin/invitationRoutes.js, stores/invitationStore.js). */

@@ -12,14 +12,13 @@
  */
 
 import { ApiError, api } from '@/core/api/client';
-import { nullable } from '@/core/api/contract';
+import { field, nullable, pick } from '@/core/api/contract';
 import { withId } from '@/shared/lib/withId';
 
 import {
     readComposed,
     readNeeds,
     readReceipt,
-    readGoalLine,
     readRuns,
     readSchedule,
     readSchedules,
@@ -29,7 +28,6 @@ import {
 import type { CoworkPayload } from '../model/schedule';
 import type {
     ComposedCowork,
-    CoworkGoalLine,
     CoworkNeed,
     CoworkReceipt,
     CoworkRun,
@@ -91,6 +89,12 @@ export async function runNow(id: string): Promise<void> {
     await api.post(`${path(id)}/run-now`);
 }
 
+/** Stop what is on the go: the making of its steps, their test, or its run. A 409 says nothing was running. */
+export async function stopSchedule(id: string): Promise<{ stopped: boolean; what: string | null }> {
+    const raw = await api.post<unknown>(`${path(id)}/stop`);
+    return { stopped: pick(raw, 'stopped') === true, what: field.strOrNull(pick(raw, 'what')) };
+}
+
 export async function deleteSchedule(id: string): Promise<void> {
     await api.delete(path(id));
 }
@@ -118,7 +122,7 @@ export async function getRunReceipt(id: string, runId: string, signal?: AbortSig
     }
 }
 
-/** Handle a run that asked its owner: answer it (the agent continues), or close it as done by hand or not needed. */
+/** Handle a run that asked its owner: answer it (the agent continues), close it as done by hand or not needed, or put a failed run aside. */
 export async function resolveReview(id: string, runId: string, action: ReviewAction, answer?: string): Promise<void> {
     await api.post(
         `${path(id)}/runs/${encodeURIComponent(runId)}/review`,
@@ -126,7 +130,3 @@ export async function resolveReview(id: string, runId: string, action: ReviewAct
     );
 }
 
-/** An item's goal line: its sentence and latest count, or null without a goal. */
-export async function getGoal(id: string, signal?: AbortSignal): Promise<CoworkGoalLine | null> {
-    return readGoalLine(await api.get<unknown>(`${path(id)}/goal`, { signal }));
-}

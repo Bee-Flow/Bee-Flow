@@ -44,14 +44,16 @@ beforeEach(() => {
 describe('reads', () => {
     it('lists with the filters as the server names them, empty ones left out', async () => {
         get.mockResolvedValue({ documents: [{ id: 'a' }] });
-        const rows = await listStudioDocuments({ kind: 'template', format: '', query: '  ' }, 30);
+        const rows = await listStudioDocuments({ kind: 'template', place: 'all', family: null, query: '  ' }, 30);
         expect(rows.map((r) => r.id)).toEqual(['a']);
         expect(get).toHaveBeenCalledWith('/api/studio-documents', {
-            query: { kind: 'template', query: undefined, docType: undefined, sort: 'updated', limit: 30, offset: 30 },
+            query: { kind: 'template', query: undefined, sort: 'updated', limit: 30, offset: 30 },
             signal: undefined,
         });
-        await listStudioDocuments({ kind: 'document', format: 'presentation', query: 'acme' }, 0);
-        expect(get.mock.calls[1]?.[1].query).toMatchObject({ query: 'acme', docType: 'presentation', offset: 0 });
+        await listStudioDocuments({ kind: 'document', place: 'mine', family: 'image', query: 'acme' }, 0);
+        expect(get.mock.calls[1]?.[1].query).toMatchObject({ files: '1', place: 'mine', family: 'picture', query: 'acme', offset: 0 });
+        await listStudioDocuments({ kind: 'document', place: 'all', family: 'notebook', query: '' }, 0);
+        expect(get.mock.calls[2]?.[1].query).toMatchObject({ docType: 'notebook' });
     });
 
     it('reads one document, its versions and the starters', async () => {
@@ -108,10 +110,14 @@ describe('shareStudioDocument', () => {
         await shareStudioDocument('d1', 'Invoice 42 / ACME', 'pdf');
         await shareStudioDocument('d1', 'Deck', 'pptx');
         await shareStudioDocument('d1', '', 'preview');
+        await shareStudioDocument('d1', 'Notes', 'docx');
+        await shareStudioDocument('d1', 'Budget', 'xlsx');
         expect((shareServerFile as jest.Mock).mock.calls).toEqual([
             ['/api/studio-documents/d1/pdf', 'Invoice-42-ACME.pdf', 'application/pdf'],
             ['/api/studio-documents/d1/pptx', 'Deck.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'],
             ['/api/studio-documents/d1/preview', 'document.html', 'text/html'],
+            ['/api/studio-documents/d1/docx', 'Notes.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+            ['/api/studio-documents/d1/sheet.xlsx', 'Budget.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
         ]);
     });
 });

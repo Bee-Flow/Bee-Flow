@@ -106,6 +106,7 @@ import FilePlus from 'lucide-react-native/icons/file-plus';
 import FileSearch from 'lucide-react-native/icons/file-search';
 import FileSpreadsheet from 'lucide-react-native/icons/file-spreadsheet';
 import FileText from 'lucide-react-native/icons/file-text';
+import FileType from 'lucide-react-native/icons/file-type';
 import FileUp from 'lucide-react-native/icons/file-up';
 import Files from 'lucide-react-native/icons/files';
 import FingerprintPattern from 'lucide-react-native/icons/fingerprint-pattern';
@@ -119,6 +120,7 @@ import Funnel from 'lucide-react-native/icons/funnel';
 import GalleryVertical from 'lucide-react-native/icons/gallery-vertical';
 import Gauge from 'lucide-react-native/icons/gauge';
 import Gavel from 'lucide-react-native/icons/gavel';
+import Ghost from 'lucide-react-native/icons/ghost';
 import Gift from 'lucide-react-native/icons/gift';
 import GitBranch from 'lucide-react-native/icons/git-branch';
 import GitCommitHorizontal from 'lucide-react-native/icons/git-commit-horizontal';
@@ -127,6 +129,8 @@ import GitFork from 'lucide-react-native/icons/git-fork';
 import Globe from 'lucide-react-native/icons/globe';
 import GraduationCap from 'lucide-react-native/icons/graduation-cap';
 import GripVertical from 'lucide-react-native/icons/grip-vertical';
+import Hammer from 'lucide-react-native/icons/hammer';
+import Hand from 'lucide-react-native/icons/hand';
 import Handshake from 'lucide-react-native/icons/handshake';
 import HardDrive from 'lucide-react-native/icons/hard-drive';
 import Hash from 'lucide-react-native/icons/hash';
@@ -136,6 +140,7 @@ import Hourglass from 'lucide-react-native/icons/hourglass';
 import House from 'lucide-react-native/icons/house';
 import Image from 'lucide-react-native/icons/image';
 import ImagePlus from 'lucide-react-native/icons/image-plus';
+import Images from 'lucide-react-native/icons/images';
 import Import from 'lucide-react-native/icons/import';
 import Inbox from 'lucide-react-native/icons/inbox';
 import Info from 'lucide-react-native/icons/info';
@@ -174,6 +179,7 @@ import MessageCircle from 'lucide-react-native/icons/message-circle';
 import MessageCircleQuestionMark from 'lucide-react-native/icons/message-circle-question-mark';
 import MessageSquare from 'lucide-react-native/icons/message-square';
 import MessageSquareQuote from 'lucide-react-native/icons/message-square-quote';
+import MessageSquareText from 'lucide-react-native/icons/message-square-text';
 import MessagesSquare from 'lucide-react-native/icons/messages-square';
 import Mic from 'lucide-react-native/icons/mic';
 import MicOff from 'lucide-react-native/icons/mic-off';
@@ -401,6 +407,7 @@ export const ICON_REGISTRY = {
     FileSignature: FilePenLine,
     FileSpreadsheet,
     FileText,
+    FileType,
     FileUp,
     FileWarning: FileExclamationPoint,
     Files,
@@ -416,6 +423,7 @@ export const ICON_REGISTRY = {
     GalleryVertical,
     Gauge,
     Gavel,
+    Ghost,
     Gift,
     GitBranch,
     GitCommitHorizontal,
@@ -426,6 +434,8 @@ export const ICON_REGISTRY = {
     Globe2: Earth,
     GraduationCap,
     GripVertical,
+    Hammer,
+    Hand,
     Handshake,
     HardDrive,
     Hash,
@@ -438,6 +448,7 @@ export const ICON_REGISTRY = {
     House,
     Image,
     ImagePlus,
+    Images,
     Import,
     Inbox,
     Info,
@@ -477,6 +488,7 @@ export const ICON_REGISTRY = {
     MessageCircleQuestion: MessageCircleQuestionMark,
     MessageSquare,
     MessageSquareQuote,
+    MessageSquareText,
     MessagesSquare,
     Mic,
     MicOff,

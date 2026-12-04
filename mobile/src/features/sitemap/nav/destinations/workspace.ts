@@ -164,6 +164,15 @@ export const WORKSPACE: Destination[] = [
         keywords: ['meeting', 'calendar', 'auto-record', 'talk', 'google meet', 'gepland', 'opnemen'],
     }),
     destination({
+        id: 'teams-meeting-notes',
+        label: { i18nKey: 'settings.teams_notes_title', en: 'Microsoft Teams in Meetings' },
+        hint: { i18nKey: 'mobile.sitemap.teams_notes.hint', en: 'Your Teams meetings, recordings to import, and the text Bee works from' },
+        icon: 'Video',
+        href: '/upcoming-meetings/teams',
+        group: 'Workspace',
+        keywords: ['teams', 'microsoft', 'meeting', 'transcript', 'recording', 'vergadering', 'opname'],
+    }),
+    destination({
         id: 'meeting-imports',
         label: { i18nKey: 'mobile.sitemap.meeting_imports.label', en: 'Import a meeting recording' },
         hint: { i18nKey: 'mobile.sitemap.meeting_imports.hint', en: 'Transcribe a Talk call, a Nextcloud audio file or a Meet recording' },

@@ -1,5 +1,5 @@
 import type { AgentDetail } from './draft';
-import { draftFromMerged, refineContextOf, refineStateOf, resolvedSkillIds } from './refineApply';
+import { draftFromMerged, refineContextOf, refineStateOf, resolvedSkillIds, splitPlannedSkills } from './refineApply';
 
 const AGENT: AgentDetail = {
     id: 'a1',
@@ -36,10 +36,20 @@ describe('refine glue', () => {
         expect(refineStateOf(AGENT).state.persona).toEqual({ mode: 'free', freeText: 'Help.' });
     });
 
-    it('adds only existing skills the plan named, never subtracts', () => {
-        const plan = { skills: [{ id: 's2', name: 'x' }, { id: 'ghost', name: 'y' }, { id: null, name: 'new' }] };
-        expect(resolvedSkillIds(['s1'], plan, new Set(['s1', 's2']))).toEqual(['s1', 's2']);
-        expect(resolvedSkillIds(undefined, {}, new Set())).toEqual([]);
+    it('adds the skills the plan named that exist, never subtracts', () => {
+        const plan = { skills: [{ id: 's2', name: 'x' }, { id: 'ghost', name: 'y' }, { id: null, name: 'Tickets' }, { id: null, name: 'new' }] };
+        const existing = [{ id: 's1', name: 'Tickets' }, { id: 's2', name: 'Other' }];
+        const { attachIds, proposals } = splitPlannedSkills(plan.skills, existing);
+        expect(attachIds).toEqual(['s2', 's1']);
+        expect(proposals.map((p) => p.name)).toEqual(['new']);
+        expect(resolvedSkillIds(['s1'], attachIds, [])).toEqual(['s1', 's2']);
+        expect(resolvedSkillIds(undefined, [], [])).toEqual([]);
+    });
+
+    it('a skill the plan invents is created: its id lands on the agent', () => {
+        const { proposals } = splitPlannedSkills([{ id: null, name: 'Reply drafts', description: 'd', instructions: 'i', activation: 'dynamic', draft: { steps: [] } }], []);
+        expect(proposals).toEqual([{ id: null, name: 'Reply drafts', description: 'd', instructions: 'i', activation: 'dynamic', draft: { steps: [] } }]);
+        expect(resolvedSkillIds(['s1'], [], ['sk-new', 's1'])).toEqual(['s1', 'sk-new']);
     });
 
     it('turns the merge back into a draft', () => {

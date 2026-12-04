@@ -4,7 +4,11 @@ export const chatKeys = {
     conversation: (id: string) => ['chat', 'conversation', id] as const,
     labels: ['chat', 'labels'] as const,
     sessionSkills: (id: string) => ['chat', 'session-skills', id] as const,
+    filePdf: (storageKey: string) => ['chat', 'file-pdf', storageKey] as const,
 };
+
+/** Documents' own list: a file kept from a chat makes it stale (the keys live with features/studioDocuments). */
+export const libraryKeys = { all: ['studio-documents'] as const };
 
 /** The tiers a user may pick, per task type — entitlements, not preferences. */
 export const tierKeys = {

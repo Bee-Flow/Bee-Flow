@@ -42,7 +42,7 @@ describe('members (auth/admin/userRoutes.js)', () => {
 
     it('still allows every key updateMember sends, and the self-demotion opt-in', () => {
         const allowed = /USER_UPDATE_FIELDS = Object\.freeze\(\[([\s\S]*?)\]\)/.exec(userSupport)?.[1] ?? '';
-        for (const key of ['groups', 'orgRole', 'status']) expect(allowed).toContain(`'${key}'`);
+        for (const key of ['groups', 'orgRole', 'status', 'monthlyCostLimit']) expect(allowed).toContain(`'${key}'`);
         expectAll(userSupport, ["'confirmSelfDemotion'"]);
         expectAll(users, ["code: 'confirm_self_demotion'", 'wasEnabled']);
     });
@@ -51,7 +51,7 @@ describe('members (auth/admin/userRoutes.js)', () => {
         for (const col of ['"displayName"', 'email', 'status', '"orgRole"', 'groups', '"createdAt"', 'provider']) {
             expect(usersStore).toContain(col);
         }
-        expectAll(usersStore, ['mfaEnabled: !!u.mfa_enabled', 'lastSeenAt: u.last_seen_at']);
+        expectAll(usersStore, ['mfaEnabled: !!u.mfa_enabled', 'lastSeenAt: u.last_seen_at', 'monthlyCostLimit: u.monthly_cost_limit ?? null']);
     });
 });
 
@@ -90,7 +90,7 @@ describe('groups and roles (auth/admin/groupRoleRoutes.js)', () => {
         const create = /const CreateGroupBody = z\.object\(\{([\s\S]*?)\}\)\.strict\(\)/.exec(groups)?.[1] ?? '';
         for (const key of ['name:', 'description:', 'organizationId:']) expect(create).toContain(key);
         const update = /const UpdateGroupBody = z\.object\(\{([\s\S]*?)\}\)\.strict\(\)/.exec(groups)?.[1] ?? '';
-        for (const key of ['description:', 'allowedTiers:', 'orgRole:']) expect(update).toContain(key);
+        for (const key of ['description:', 'allowedTiers:', 'orgRole:', 'perUserCostLimit:']) expect(update).toContain(key);
         expectAll(groups, [
             'userId: worded(MEMBER_TEXT)',
             'permissions: z.array(worded(PERMISSIONS_TEXT)',
@@ -98,7 +98,7 @@ describe('groups and roles (auth/admin/groupRoleRoutes.js)', () => {
             'editablePermissions: orgRolePolicy.EDITABLE_PERMISSIONS',
             'res.json({ id: roleId, permissions: stored })',
         ]);
-        expectAll(groupStore, ['allowedTiers: parseJSON(g.allowedTiers, [])', 'orgRole', 'source']);
+        expectAll(groupStore, ['allowedTiers: parseJSON(g.allowedTiers, [])', 'orgRole', 'source', 'perUserCostLimit: g.per_user_cost_limit ?? null']);
     });
 });
 

@@ -15,6 +15,8 @@ import type { ProjectResources } from './types';
 
 const EMPTY: ProjectResources = {
     role: 'owner',
+    documents: [],
+    meetings: [],
     notebooks: [],
     automations: [],
     apps: [],

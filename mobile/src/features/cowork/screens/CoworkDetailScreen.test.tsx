@@ -84,12 +84,180 @@ describe('CoworkDetailScreen', () => {
         expect(mockBack).not.toHaveBeenCalled();
     });
 
+    it('saves it as a template only once confirmed', async () => {
+        (api.post as jest.Mock).mockResolvedValue({ template: { id: 't1' }, warnings: [] });
+        await open();
+        await fireEvent.press(screen.getByTestId('cowork-save-template'));
+        expect(await screen.findByText(/Colleagues in your organisation can start from it/)).toBeTruthy();
+        expect(api.post).not.toHaveBeenCalled();
+        const buttons = screen.getAllByLabelText('Save as template');
+        await fireEvent.press(buttons[buttons.length - 1]!);
+        await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/cowork/c1/save-as-template', {}));
+        expect(await screen.findByText('Saved. Colleagues find it under "Start from a template".')).toBeTruthy();
+    });
+
     it('draws its actions in the web’s words', async () => {
         await open();
         expect(screen.getByText('What it does')).toBeTruthy();
         expect(screen.getByText('Pause')).toBeTruthy();
         expect(screen.getByText('Run now')).toBeTruthy();
         expect(screen.getByText('Changing what this asks for is desktop work — open it in the web app.')).toBeTruthy();
+    });
+
+    describe('why it is off, and what stops it', () => {
+        const serveItem = (over: Record<string, unknown>) =>
+            (api.get as jest.Mock).mockImplementation((path: string) =>
+                Promise.resolve(path === '/api/cowork/c1' ? { ...SCHEDULE, ...over } : []),
+            );
+
+        it('a task waiting for a time says so and offers no Resume', async () => {
+            serveItem({ isActive: false, inactiveReason: 'choose_time' });
+            await open();
+            expect(screen.getByText('Choose when it runs. Until then it waits.')).toBeTruthy();
+            expect(screen.getByText('Needs you')).toBeTruthy();
+            expect(screen.queryByText('Resume')).toBeNull();
+        });
+
+        it('a task its owner paused reads as paused, with Resume', async () => {
+            serveItem({ isActive: false, inactiveReason: 'owner' });
+            await open();
+            expect(screen.getByText('Paused')).toBeTruthy();
+            expect(screen.getByText('Resume')).toBeTruthy();
+        });
+
+        it('a task an app signed out of reads as failed, not paused', async () => {
+            serveItem({ isActive: false, inactiveReason: 'sign_in' });
+            await open();
+            expect(screen.getByText('Failed')).toBeTruthy();
+            expect(screen.queryByText('Paused')).toBeNull();
+        });
+
+        it('a running task offers Stop instead of Run now, and says Stopping once pressed', async () => {
+            serveItem({ running: true, currentRunStartedAt: '2026-09-02T10:00:00Z' });
+            (api.post as jest.Mock).mockResolvedValue({ stopped: true, what: 'run' });
+            await open();
+            expect(screen.getByText('Running')).toBeTruthy();
+            expect(screen.queryByText('Run now')).toBeNull();
+            await fireEvent.press(screen.getByTestId('cowork-task-stop'));
+            await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/cowork/c1/stop'));
+            expect(await screen.findByText('Stopping…')).toBeTruthy();
+        });
+    });
+
+    describe('its fixed steps', () => {
+        const step = (id: string, kind: string, title: string, effect: string, app: string | null = null) => ({ id, type: 'integration_action', kind, title, effect, app, depth: 0 });
+        const PLAN = {
+            automationId: 'a1',
+            draft: {
+                view: { steps: [step('mail', 'fixed', 'Get the new mail', 'reads', 'outlook'), step('digest', 'deliver', 'Send me the digest', 'sends')], runOrder: ['mail', 'digest'] },
+                permissions: { grants: [{ app: 'outlook', effect: 'reads', tools: [] }], sends: 'owner' },
+                findings: [],
+                fingerprint: 'f'.repeat(64),
+                recipients: { digest: 'owner' },
+            },
+            approved: null,
+            upToDate: false,
+            stepChanges: [],
+            tried: null,
+        };
+        const serve = (plan: unknown, tryState: unknown = null, item: Record<string, unknown> = { planAutomationId: 'a1' }) =>
+            (api.get as jest.Mock).mockImplementation((path: string) => {
+                if (path === '/api/cowork/c1') return Promise.resolve({ ...SCHEDULE, ...item });
+                if (path === '/api/cowork/c1/plan') return Promise.resolve(plan);
+                if (path === '/api/cowork/c1/plan/try/t1') return Promise.resolve(tryState);
+                return Promise.resolve([]);
+            });
+
+        it('lists the steps with their words and what they may do', async () => {
+            serve(PLAN);
+            await open();
+            expect(await screen.findByText('1. Get the new mail')).toBeTruthy();
+            expect(screen.getByText('Reads · Outlook')).toBeTruthy();
+            expect(screen.getByText('Sends to you')).toBeTruthy();
+            expect(screen.getByLabelText('May read: Outlook')).toBeTruthy();
+        });
+
+        it('approves exactly the steps on screen, only once confirmed', async () => {
+            serve(PLAN);
+            (api.post as jest.Mock).mockResolvedValue({ ...PLAN, upToDate: true, activation: 'on' });
+            await open();
+            await fireEvent.press(await screen.findByTestId('cowork-plan-approve'));
+            expect(await screen.findByText('Approve these steps?')).toBeTruthy();
+            expect(api.post).not.toHaveBeenCalled();
+            const buttons = screen.getAllByLabelText('Approve');
+            await fireEvent.press(buttons[buttons.length - 1]!);
+            await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/cowork/c1/plan/approve', { fingerprint: 'f'.repeat(64) }));
+        });
+
+        it('tests them once and follows the test step by step', async () => {
+            serve(PLAN, {
+                tryId: 't1', status: 'success', done: true, error: null,
+                steps: [
+                    { id: 'mail', title: 'Get the new mail', kind: 'fixed', effect: 'reads', status: 'success', held: false },
+                    { id: 'digest', title: 'Send me the digest', kind: 'deliver', effect: 'sends', status: 'success', held: true, preview: 'Two orders are late.' },
+                ],
+            });
+            (api.post as jest.Mock).mockResolvedValue({ tryId: 't1', fingerprint: 'f'.repeat(64) });
+            await open();
+            await fireEvent.press(await screen.findByTestId('cowork-plan-test'));
+            await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/cowork/c1/plan/try'));
+            expect(await screen.findByText('Tested just now on your real data. Nothing was changed or sent.')).toBeTruthy();
+            expect(screen.getByText('Two orders are late.')).toBeTruthy();
+        });
+
+        it('has Bee make steps that are not made yet', async () => {
+            serve({ automationId: null, draft: null, approved: null, upToDate: false, stepChanges: [], tried: null }, null, { setup: { steps: 'wanted' } });
+            (api.post as jest.Mock).mockResolvedValue({ job: null });
+            await open();
+            expect(await screen.findByText('The steps are not made yet. Until they are, nothing runs.')).toBeTruthy();
+            await fireEvent.press(await screen.findByTestId('cowork-plan-make'));
+            await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/cowork/c1/plan/make', { background: true }));
+        });
+    });
+
+    describe('what Cowork proposes', () => {
+        const REPAIR = {
+            id: 'p1', kind: 'repair', reasonCode: 'reference_unresolved', stepTitle: 'Get mail', status: 'open', fingerprint: 'e'.repeat(64),
+            changes: [{ id: 's1', title: 'Get mail', kind: 'fixed', change: 'changed' }], widens: [], replay: null, undoVersion: null,
+        };
+        const serve = (proposals: unknown[]) =>
+            (api.get as jest.Mock).mockImplementation((path: string) => {
+                if (path === '/api/cowork/c1') return Promise.resolve(SCHEDULE);
+                if (path === '/api/cowork/c1/proposals') return Promise.resolve({ proposals });
+                return Promise.resolve([]);
+            });
+
+        it('shows a repair and approves exactly the one that was looked at', async () => {
+            serve([REPAIR]);
+            (api.post as jest.Mock).mockResolvedValue({ proposals: [{ ...REPAIR, status: 'approved' }] });
+            await open();
+            expect(await screen.findByText("Step 'Get mail' found nothing to work on. A fix is ready.")).toBeTruthy();
+            expect(screen.getByText('Nothing it could not do before.')).toBeTruthy();
+            await fireEvent.press(screen.getByTestId('cowork-proposal-approve'));
+            await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/cowork/c1/proposals/p1/approve', { fingerprint: 'e'.repeat(64) }));
+            await waitFor(() => expect(screen.queryByTestId('cowork-proposal-p1')).toBeNull());
+        });
+
+        it('puts a proposal aside', async () => {
+            serve([REPAIR]);
+            (api.post as jest.Mock).mockResolvedValue({ proposals: [] });
+            await open();
+            await fireEvent.press(await screen.findByTestId('cowork-proposal-dismiss'));
+            await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/cowork/c1/proposals/p1/dismiss', {}));
+        });
+
+        it('undoes a step that runs without AI, only once confirmed', async () => {
+            serve([{ ...REPAIR, id: 'p2', kind: 'fixed_step', reasonCode: 'steady', status: 'approved', undoVersion: 4 }]);
+            (api.post as jest.Mock).mockResolvedValue({});
+            await open();
+            expect(await screen.findByText("'Get mail' now runs without AI. Faster, and it costs nothing.")).toBeTruthy();
+            await fireEvent.press(screen.getByTestId('cowork-proposal-undo'));
+            await screen.findByText('Restore brings back the steps as they were approved then. Nothing else of the assignment changes.');
+            expect(api.post).not.toHaveBeenCalled();
+            const buttons = screen.getAllByLabelText('Undo');
+            await fireEvent.press(buttons[buttons.length - 1]!);
+            await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/cowork/c1/plan/restore', { version: 4 }));
+        });
     });
 
     describe('a run that asked its owner', () => {
@@ -140,7 +308,7 @@ describe('CoworkDetailScreen', () => {
             await open();
             await screen.findByText('Sent the digest.');
             expect(api.get).not.toHaveBeenCalledWith('/api/cowork/c1/runs/r0/receipt', expect.anything());
-            await fireEvent.press(screen.getByLabelText('Completed'));
+            await fireEvent.press(screen.getByTestId('cowork-run-r0'));
             expect(await screen.findByText('Receipt #7 · signed')).toBeTruthy();
         });
 
@@ -148,7 +316,7 @@ describe('CoworkDetailScreen', () => {
             serve(noReceipt);
             await open();
             await screen.findByText('Sent the digest.');
-            await fireEvent.press(screen.getByLabelText('Completed'));
+            await fireEvent.press(screen.getByTestId('cowork-run-r0'));
             await waitFor(() => expect(api.get).toHaveBeenCalledWith('/api/cowork/c1/runs/r0/receipt', expect.anything()));
             expect(screen.queryByTestId('cowork-receipt')).toBeNull();
         });

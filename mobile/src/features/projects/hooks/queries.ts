@@ -7,9 +7,10 @@ import {
     getProjectMembers,
     getProjectResources,
     listActivity,
-    listDirectory,
     listProjects,
     listProjectThreads,
+    PRINCIPAL_MIN_CHARS,
+    searchPrincipals,
 } from '../api/endpoints';
 import { projectKeys } from '../api/keys';
 
@@ -70,12 +71,14 @@ export function useProjectActivity(id: string, enabled = true) {
     });
 }
 
-/** Names for member ids, when the caller is allowed to see them at all. */
-export function useDirectory() {
+/** The invite search: asks once two characters are typed, and keeps each answer a little while. */
+export function useProjectPrincipals(id: string, q: string) {
+    const needle = q.trim();
     return useQuery({
-        queryKey: projectKeys.directory,
-        queryFn: ({ signal }) => listDirectory(signal),
-        staleTime: 10 * 60_000,
+        queryKey: projectKeys.principals(id, needle),
+        queryFn: ({ signal }) => searchPrincipals(id, needle, signal),
+        enabled: Boolean(id) && needle.length >= PRINCIPAL_MIN_CHARS,
+        staleTime: 30_000,
         retry: false,
     });
 }

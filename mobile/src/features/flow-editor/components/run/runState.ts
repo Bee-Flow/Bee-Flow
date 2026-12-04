@@ -20,6 +20,7 @@
 
 import type { AutomationRun, AutomationRunStep, RunEvent } from '@/features/automations';
 import type { StepRunMode, StepRunResult, TestRunResult } from '@/features/flow-editor/api';
+import { runPhase } from '@/shared/runs/runPhase';
 
 export type TestRunKind = 'dry' | 'step';
 
@@ -185,4 +186,16 @@ export function settleStoppedRun(state: TestRunState, run: AutomationRun | null,
         run: stopped,
         rows: state.rows.map((r) => (WAITING_ROW.has(String(r.status)) ? { ...r, status: 'cancelled' } : r)),
     };
+}
+
+/**
+ * The last test is a dry run that has finished (the web's runIdentityOf
+ * `dryFinished`: runPhase isDry and done), so the line over the flow says
+ * nothing was sent or written. "Run live" shares the kind, so the run row's
+ * phase decides, never the kind.
+ */
+export function dryRunFinished(state: TestRunState): boolean {
+    if (state.pending || !state.run) return false;
+    const phase = runPhase(state.run);
+    return phase.isDry && phase.phase === 'done';
 }

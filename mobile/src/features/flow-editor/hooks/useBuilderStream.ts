@@ -27,7 +27,8 @@ import { useTurnStream, type TurnSource } from '@/shared/stream';
 import { refreshAutomationViews } from './cacheSync';
 import { useBuilderSession } from './queries';
 import type { FlowDraft } from './useFlowDraft';
-import { BUILDER_STREAM_PATH, builderTurnBody, type BuilderMessage } from '../api/builder';
+import { BUILDER_STREAM_PATH, builderTurnBody, type BuilderMessage, type BuilderWorkInput } from '../api/builder';
+import { NO_REVIEW, type BuilderReview } from '../api/builderReview';
 import { builderFrames, emptyBuilderTurn, type BuilderFrameCallbacks, type BuilderTurn } from '../api/builderStream';
 import { flowKeys } from '../api/keys';
 import { UnsavedDraftError } from '../state/ensureSaved';
@@ -44,8 +45,17 @@ export interface BuilderStream {
     streaming: boolean;
     /** Earlier turns, oldest first; the live one is `turn`. */
     transcript: BuilderMessage[];
-    send: (message: string) => Promise<void>;
+    /** The plan, questions and proposal waiting for the person: the session's, then what each turn sent. */
+    review: BuilderReview;
+    /** Replace parts of it: a dismissed card, a reviewed plan. */
+    patchReview: (patch: Partial<BuilderReview>) => void;
+    send: (message: string, options?: BuilderSendOptions) => Promise<void>;
     stop: () => void;
+}
+
+export interface BuilderSendOptions {
+    /** The work mode and its keys; without them the turn builds directly. */
+    work?: BuilderWorkInput | null;
 }
 
 /**
@@ -53,7 +63,7 @@ export interface BuilderStream {
  * created the automation hands its id over here; useFlowDraft then announces it
  * (FlowDraftOptions.onCreated), exactly as for an automation created by a save.
  */
-function useFrameCallbacks(draft: FlowDraft, sessionId: { current: string | null }) {
+function useFrameCallbacks(draft: FlowDraft, sessionId: { current: string | null }, onReview: (patch: Partial<BuilderReview>) => void) {
     const queryClient = useQueryClient();
     const latest = useRef<BuilderFrameCallbacks>({});
     useEffect(() => {
@@ -66,6 +76,7 @@ function useFrameCallbacks(draft: FlowDraft, sessionId: { current: string | null
             onDraft: (definition) => state().replaceDefinition(definition, { persisted: true }),
             onValidation: (validation) => state().setIssues('builder', validation),
             onMetadata: () => refreshAutomationViews(queryClient, state().automationId),
+            onReview,
         };
     });
     return latest;
@@ -82,17 +93,22 @@ interface Transcript {
     turns: BuilderMessage[];
 }
 
-export function useBuilderStream(draft: FlowDraft, options: BuilderStreamOptions = {}): BuilderStream {
+export function useBuilderStream(draft: FlowDraft, streamOptions: BuilderStreamOptions = {}): BuilderStream {
     const queryClient = useQueryClient();
     const sessionId = useRef<string | null>(null);
     const inFlight = useRef(false);
     const [local, setLocal] = useState<Transcript>({ base: null, turns: [] });
-    const callbacks = useFrameCallbacks(draft, sessionId);
-    const [adapter] = useState(() => builderFrames(() => callbacks.current));
     const automationId = useStore(draft.store, (s) => s.automationId);
     const session = useBuilderSession(automationId);
     const stored = session.data?.conversation ?? [];
     const transcript = local.base ? [...local.base, ...local.turns] : stored;
+    // The session's review until this screen changes it; from then on its own copy.
+    const [ownReview, setOwnReview] = useState<BuilderReview | null>(null);
+    const storedReview = session.data?.review ?? NO_REVIEW;
+    const review = ownReview ?? storedReview;
+    const patchReview = (patch: Partial<BuilderReview>) => setOwnReview((current) => ({ ...(current ?? storedReview), ...patch }));
+    const callbacks = useFrameCallbacks(draft, sessionId, patchReview);
+    const [adapter] = useState(() => builderFrames(() => callbacks.current));
 
     const stream = useTurnStream<BuilderTurn>({
         empty: emptyBuilderTurn,
@@ -106,10 +122,12 @@ export function useBuilderStream(draft: FlowDraft, options: BuilderStreamOptions
             }
             const id = store.automationId;
             if (id) void queryClient.invalidateQueries({ queryKey: flowKeys.definition(id) });
+            // The next visit reads the review this turn left, not the one before it.
+            if (id) void queryClient.invalidateQueries({ queryKey: flowKeys.builderSession(id) });
         },
     });
 
-    const runTurn = async (message: string) => {
+    const runTurn = async (message: string, options: BuilderSendOptions) => {
         const store = draft.store.getState();
         if (!(await store.flush())) throw new UnsavedDraftError(draft.store.getState().saveError);
         const history = transcript.map(({ role, content }) => ({ role, content }));
@@ -117,27 +135,30 @@ export function useBuilderStream(draft: FlowDraft, options: BuilderStreamOptions
         setLocal((current) => ({ base: current.base ?? stored, turns: [...current.turns, asked] }));
         store.setLocked(true);
         store.setIssues('builder', null);
+        // A new message answers the questions and replaces a waiting preview; the plan stays.
+        patchReview({ questions: null, questionsPlanId: null, proposal: null });
         const body = builderTurnBody({
             message,
             automationId: draft.store.getState().automationId,
             builderSessionId: sessionId.current ?? session.data?.sessionId ?? null,
             history,
-            modelTier: options.modelTier,
-            canvasScope: options.canvasScope,
+            modelTier: streamOptions.modelTier,
+            canvasScope: streamOptions.canvasScope,
+            work: options.work ?? null,
         });
         await stream.run(BUILDER_STREAM_PATH, body);
     };
 
     /** One turn at a time: a second send while one streams is ignored (stop it first). */
-    const send = async (message: string) => {
+    const send = async (message: string, options: BuilderSendOptions = {}) => {
         if (inFlight.current) return;
         inFlight.current = true;
         try {
-            await runTurn(message);
+            await runTurn(message, options);
         } finally {
             inFlight.current = false;
         }
     };
 
-    return { turn: stream.store, streaming: stream.streaming, transcript, send, stop: stream.stop };
+    return { turn: stream.store, streaming: stream.streaming, transcript, review, patchReview, send, stop: stream.stop };
 }

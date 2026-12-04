@@ -15,10 +15,10 @@ import {
     getProjectMembers,
     getProjectResources,
     listActivity,
-    listDirectory,
     listProjects,
     listProjectThreads,
     removeMember,
+    searchPrincipals,
     shareProject,
     updateProject,
 } from './endpoints';
@@ -73,6 +73,20 @@ describe('reads', () => {
         expect(res?.datatables).toBeNull();
         expect(res?.notebooks).toBeNull();
         expect(res?.approvals?.[0]).toMatchObject({ prompt: 'Approve?', status: 'pending' });
+        // A Solution's listing has no documents or meetings: not read, never "none".
+        expect(res?.documents).toBeNull();
+        expect(res?.meetings).toBeNull();
+    });
+
+    it('reads a team project’s documents and meetings by allow-list', async () => {
+        get.mockResolvedValueOnce({
+            role: 'editor',
+            documents: [{ id: 'd1', name: 'Offer', docType: 'document', userId: 'u1', updatedBy: 'u2', updatedAt: '2026-12-01T10:00:00Z', bodyHtml: '<p>x</p>' }],
+            meetings: [{ id: 'm1', title: 'Kick-off', durationSeconds: 1800, actionItemCount: 3, createdAt: '2026-12-02T09:00:00Z', transcript: 'secret' }],
+        });
+        const res = await getProjectResources('p1');
+        expect(res?.documents).toEqual([{ id: 'd1', name: 'Offer', docType: 'document', userId: 'u1', updatedBy: 'u2', updatedAt: '2026-12-01T10:00:00Z', createdAt: null }]);
+        expect(res?.meetings).toEqual([{ id: 'm1', title: 'Kick-off', status: 'completed', durationSeconds: 1800, actionItemCount: 3, createdAt: '2026-12-02T09:00:00Z' }]);
     });
 
     it('reads members, threads and a page of activity', async () => {
@@ -92,9 +106,29 @@ describe('reads', () => {
         ]);
     });
 
-    it('reads names best-effort: a refusal is an empty directory, not an error', async () => {
-        get.mockRejectedValueOnce(new Error('403')).mockResolvedValueOnce([{ id: 'g1', name: 'Finance' }]);
-        expect(await listDirectory()).toEqual({ users: [], groups: [{ id: 'g1', name: 'Finance' }] });
+    it('reads member names from the member list, and only the name', async () => {
+        get.mockResolvedValueOnce({
+            ownerId: 'u1',
+            members: [],
+            people: { u1: { name: 'Ada', avatar: '🐝', email: 'ada@example.test' }, u2: {}, u3: { email: 'x@example.test' } },
+            groups: { g1: { name: 'Finance', memberCount: 4 } },
+        });
+        const members = await getProjectMembers('p1');
+        expect(members?.people).toEqual({ u1: 'Ada' });
+        expect(members?.groups).toEqual({ g1: 'Finance' });
+        expect(JSON.stringify(members)).not.toContain('@example.test');
+    });
+
+    it('searches the invite principals by name: groups first, never an address', async () => {
+        get.mockResolvedValueOnce({
+            users: [{ id: 'u7', name: 'Ann', email: 'ann@example.test', avatar: null }, { id: 'u8' }],
+            groups: [{ id: 'g1', name: 'Annex', memberCount: '3' }],
+        });
+        expect(await searchPrincipals('p 1', 'an')).toEqual([
+            { type: 'group', id: 'g1', name: 'Annex', memberCount: 3 },
+            { type: 'user', id: 'u7', name: 'Ann', memberCount: null },
+        ]);
+        expect(get).toHaveBeenLastCalledWith('/api/projects/p%201/principals', expect.objectContaining({ query: { q: 'an' } }));
     });
 });
 

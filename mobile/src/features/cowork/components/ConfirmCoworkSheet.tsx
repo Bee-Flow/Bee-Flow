@@ -1,20 +1,24 @@
 /**
  * The confirm sheet — the moment of consent. Everything on it is what WILL
- * happen, not what was asked: the AI's title, the AI's instruction, and the
- * schedule as a sentence. One button creates; closing the sheet creates
- * nothing.
+ * happen, not what was asked: the AI's title, the AI's instruction, the
+ * schedule as a sentence, and who it sends to (with "show me each message
+ * first"). One button creates, with that as its set-up (model/setup.ts);
+ * closing the sheet creates nothing.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { useCan } from '@/core/access';
 import { describeError } from '@/core/api/errors';
 import { useTranslation } from '@/core/i18n';
 import { useTheme, useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
 import { Banner, Button, Icon, Sheet, Text } from '@/shared/ui';
 
+import { ConfirmSendsTo } from './ConfirmSendsTo';
 import type { Proposal } from '../model/proposal';
 import { repeatLabel } from '../model/schedule';
+import { setupFor, type CoworkSetup } from '../model/setup';
 
 const makeStyles = (theme: Theme) =>
     StyleSheet.create({
@@ -35,12 +39,16 @@ function ProposalBody({
     proposal: Proposal;
     error: Error | null;
     creating: boolean;
-    onCreate: () => void;
+    onCreate: (setup: CoworkSetup) => void;
     onDismiss: () => void;
 }) {
     const t = useTranslation();
     const theme = useTheme();
     const styles = useThemedStyles(makeStyles);
+    // Fixed steps are set up only where the organisation has them (the web's useMayHaveSteps).
+    const steps = useCan('automations');
+    const [recipients, setRecipients] = useState(proposal.recipients);
+    const [showFirst, setShowFirst] = useState(true);
     return (
         <View style={styles.body}>
             <View style={styles.heading}>
@@ -61,6 +69,8 @@ function ProposalBody({
                 </Text>
             </View>
 
+            <ConfirmSendsTo recipients={recipients} steps={steps} showFirst={showFirst} onRecipients={setRecipients} onShowFirst={setShowFirst} />
+
             {error ? <Banner tone="error">{describeError(error).message}</Banner> : null}
 
             <View style={styles.actions}>
@@ -72,8 +82,9 @@ function ProposalBody({
                               })
                             : t('mobile.cowork.schedule_it', 'Schedule it')
                     }
-                    onPress={onCreate}
+                    onPress={() => onCreate(setupFor(recipients, steps, showFirst))}
                     loading={creating}
+                    testID="cowork-confirm-start"
                 />
                 <Button label={t('shield_data.act_not_this', 'Not this')} variant="ghost" onPress={onDismiss} />
             </View>
@@ -91,7 +102,7 @@ export function ConfirmCoworkSheet({
     proposal: Proposal | null;
     error: Error | null;
     creating: boolean;
-    onCreate: (proposal: Proposal) => void;
+    onCreate: (proposal: Proposal, setup: CoworkSetup) => void;
     onDismiss: () => void;
 }) {
     const t = useTranslation();
@@ -102,7 +113,7 @@ export function ConfirmCoworkSheet({
                     proposal={proposal}
                     error={error}
                     creating={creating}
-                    onCreate={() => onCreate(proposal)}
+                    onCreate={(setup) => onCreate(proposal, setup)}
                     onDismiss={onDismiss}
                 />
             ) : null}

@@ -25,3 +25,37 @@ export function connectorState(connector: Connector, status: IntegrationStatus |
         connected: Boolean(status?.connected),
     };
 }
+
+/**
+ * The catalogue ids that switch a connector's account on (agent-hub
+ * utils/integrationFamilies): Google and Microsoft by their apps, the rest by
+ * their own id.
+ */
+const FAMILY_IDS: Readonly<Record<string, readonly string[]>> = {
+    google: ['gmail', 'google-calendar', 'google-drive'],
+    microsoft: ['outlook', 'outlook-readonly', 'ms-calendar', 'onedrive', 'ms-contacts'],
+    linkedin: ['linkedin'],
+    withings: ['withings'],
+    github: ['github'],
+};
+
+/**
+ * Does this account belong in the list? Settings show only what a member can
+ * use (the web's Connections page): an account the organisation did not
+ * switch on, or no administrator has set up, is not listed at all, with no
+ * "ask your administrator" in its place. One the person already linked stays,
+ * so it can still be disconnected. Without the organisation's list (still
+ * loading, or none) nothing is hidden for that reason.
+ */
+export function connectorVisible(
+    connector: Connector,
+    status: IntegrationStatus | null,
+    orgAllowed: readonly string[] | null | undefined,
+): boolean {
+    const state = connectorState(connector, status);
+    if (state.connected || state.needsReauth) return true;
+    if (state.notConfigured) return false;
+    if (!orgAllowed) return true;
+    const family = FAMILY_IDS[connector.provider] ?? [connector.provider];
+    return family.some((id) => orgAllowed.includes(id));
+}

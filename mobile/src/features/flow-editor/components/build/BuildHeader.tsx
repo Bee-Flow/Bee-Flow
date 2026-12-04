@@ -5,8 +5,10 @@
  * and ⋯. Saved changes that are not live yet, and Make vN live, are
  * PublishBanner's: the name keeps this row's room.
  *
- *   status action  Draft or Paused: "Go live", which validates the saved flow
- *                  at the strict stage first. Live: "Live", which asks before
+ *   status action  Draft or Paused: "Go live", which asks first (GoLiveSheet:
+ *                  what will really happen, and for a new version how ready
+ *                  it is) and then validates the saved flow at the strict
+ *                  stage. Live: "Live", which asks before
  *                  switching the automation off. Neither while the AI builds or a
  *                  test runs, nor on a flow with no trigger or no steps (the
  *                  web's canActivate) — going live then would check a
@@ -30,8 +32,9 @@ import { useConfirm } from '@/shared/patterns';
 import { ActionMenu, Button, Icon, IconButton, ObjectHeader, useToast, type ActionMenuItem } from '@/shared/ui';
 
 import { DiagnoseSheet } from './DiagnoseSheet';
+import { GoLiveSheet } from './GoLiveSheet';
 import { reportLiveRefusal } from './liveRefusal';
-import { liveVersionWord, type LiveState } from './liveState';
+import { liveStateOf, liveVersionWord, type LiveState } from './liveState';
 import { saveWords } from './saveWords';
 
 export interface BuildHeaderProps {
@@ -85,12 +88,14 @@ function goLiveHint(live: LiveState | null | undefined, t: TranslateFn): string 
     return undefined;
 }
 
-type StatusActionProps = Pick<BuildHeaderProps, 'flowKey' | 'isActive' | 'live' | 'canActivate' | 'busy' | 'onFindings'>;
+type StatusActionProps = Pick<BuildHeaderProps, 'flowKey' | 'automationId' | 'isActive' | 'isDraft' | 'live' | 'canActivate' | 'busy' | 'onFindings'>;
 
-function useStatusAction({ flowKey, isActive, live, canActivate, busy, onFindings }: StatusActionProps) {
+function useStatusAction({ flowKey, automationId, isActive, isDraft, live, canActivate, busy, onFindings }: StatusActionProps) {
     const t = useTranslation();
     const { toast } = useToast();
     const confirm = useConfirm();
+    // Go live asks first (GoLiveSheet, the web's GoLiveDialog): what goes live, and how ready it is.
+    const [asking, setAsking] = useState(false);
     const activate = useActivateFlow(flowKey, {
         onSuccess: (_result, active) =>
             toast(active ? t('mobile.flow.live_now', 'Live — it runs on its trigger now') : t('mobile.flow.paused_now', 'Switched off'), 'success'),
@@ -119,20 +124,33 @@ function useStatusAction({ flowKey, isActive, live, canActivate, busy, onFinding
         );
     }
     return (
-        <Button
-            size="sm"
-            variant="primary"
-            label={t('mobile.flow.activate', 'Go live')}
-            accessibilityHint={
-                canActivate
-                    ? goLiveHint(live, t)
-                    : t('mobile.flow.activate_needs', 'Needs a trigger and at least one step first')
-            }
-            disabled={busy || !canActivate}
-            loading={activate.isPending}
-            onPress={() => activate.mutate(true)}
-            testID="build-status-action"
-        />
+        <>
+            <Button
+                size="sm"
+                variant="primary"
+                label={t('mobile.flow.activate', 'Go live')}
+                accessibilityHint={
+                    canActivate
+                        ? goLiveHint(live, t)
+                        : t('mobile.flow.activate_needs', 'Needs a trigger and at least one step first')
+                }
+                disabled={busy || !canActivate}
+                loading={activate.isPending}
+                onPress={() => setAsking(true)}
+                testID="build-status-action"
+            />
+            <GoLiveSheet
+                action={asking ? 'activate' : null}
+                // A server without the live split: the pre-split reading of the row (never live, or paused).
+                live={live ?? liveStateOf({ isActive, isDraft })}
+                automationId={automationId}
+                onCancel={() => setAsking(false)}
+                onConfirm={() => {
+                    setAsking(false);
+                    activate.mutate(true);
+                }}
+            />
+        </>
     );
 }
 

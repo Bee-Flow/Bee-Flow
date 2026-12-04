@@ -10,7 +10,7 @@ import { activityLine, humaniseAction } from './activity';
 import { nameResolver } from './people';
 import type { ActivityItem } from './types';
 
-const nameFor = nameResolver({ users: [{ id: 'u1', displayName: 'Ada' }, { id: 'u2', displayName: 'Grace' }], groups: [{ id: 'g1', name: 'Finance' }] });
+const nameFor = nameResolver({ people: { u1: 'Ada', u2: 'Grace' }, groups: { g1: 'Finance' } });
 
 const item = (over: Partial<ActivityItem>): ActivityItem => ({
     id: 'a',

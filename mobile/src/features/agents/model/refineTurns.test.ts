@@ -1,7 +1,7 @@
-import { changeLabel, lastDoneIndex, undoLabel, undoStateOf, withUndo, type RefineTurn } from './refineTurns';
+import { skillsNotAddedNotice, changeLabel, lastDoneIndex, undoLabel, undoStateOf, withUndo, type RefineTurn } from './refineTurns';
 
 const t = (_key: string, fallback: string, params?: Record<string, string | number>) =>
-    fallback.replace('{count}', String(params?.count ?? ''));
+    fallback.replace('{count}', String(params?.count ?? '')).replace('{name}', String(params?.name ?? ''));
 
 describe('refine turns', () => {
     it('words each change, singular and plural by key', () => {
@@ -35,5 +35,12 @@ describe('refine turns', () => {
         const next = withUndo(turns, 3, 'busy');
         expect(next[3]).toMatchObject({ undo: 'busy' });
         expect(next[1]).toBe(turns[1]);
+    });
+
+    it('says which new skills could not be added, and nothing when all went in', () => {
+        expect(skillsNotAddedNotice(t, undefined)).toBeNull();
+        expect(skillsNotAddedNotice(t, [])).toBeNull();
+        expect(skillsNotAddedNotice(t, ['Reply drafts'])).toBe('Bee could not add the new skill Reply drafts; the rest of the change is in.');
+        expect(skillsNotAddedNotice(t, ['A', 'B'])).toBe('Bee could not add the new skills A, B; the rest of the change is in.');
     });
 });

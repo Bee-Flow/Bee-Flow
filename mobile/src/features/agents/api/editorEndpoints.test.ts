@@ -7,6 +7,7 @@ import { api } from '@/core/api/client';
 
 import {
     createAgent,
+    createPlannedSkills,
     getAgentDraft,
     publishAgentVersion,
     refineAgent,
@@ -79,5 +80,12 @@ describe('agent editor endpoints', () => {
         post.mockResolvedValueOnce({});
         await restoreAgentVersion('a1', 'v9');
         expect(post).toHaveBeenLastCalledWith('/versions/a1/v9/restore', undefined, { retry: false });
+    });
+
+    it('creates the skills a plan proposed through from-plan, once, and reads the ids to attach', async () => {
+        post.mockResolvedValue({ attachedSkillIds: ['sk-new'], createdSkills: [{ id: 'sk-new' }] });
+        const skill = { id: null, name: 'Reply drafts', description: '', instructions: '', activation: 'static' as const, draft: null };
+        expect(await createPlannedSkills([skill])).toEqual(['sk-new']);
+        expect(post).toHaveBeenCalledWith('/api/skills/from-plan', { skills: [skill] }, expect.objectContaining({ retry: false }));
     });
 });

@@ -66,12 +66,12 @@ const makeStyles = (theme: Theme) =>
         sendReady: { backgroundColor: theme.colors.accentFill },
     });
 
-export function ComposeCowork() {
+export function ComposeCowork({ initialBrief = '' }: { /** A sentence to start from, handed over by a chat's offer. */ initialBrief?: string }) {
     const t = useTranslation();
     const theme = useTheme();
     const styles = useThemedStyles(makeStyles);
     const { toast } = useToast();
-    const [brief, setBrief] = useState('');
+    const [brief, setBrief] = useState(initialBrief);
     const [proposal, setProposal] = useState<Proposal | null>(null);
 
     const compose = useComposeCowork(setProposal);
@@ -120,7 +120,7 @@ export function ComposeCowork() {
                 proposal={proposal}
                 error={create.isError ? create.error : null}
                 creating={create.isPending}
-                onCreate={(p) => create.mutate(p)}
+                onCreate={(p, setup) => create.mutate({ proposal: p, setup })}
                 onDismiss={() => setProposal(null)}
             />
         </View>

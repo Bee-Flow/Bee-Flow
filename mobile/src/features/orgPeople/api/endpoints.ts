@@ -68,6 +68,8 @@ export interface MemberPatch {
     orgRole?: string;
     status?: string;
     groups?: string[];
+    /** Self-hosted monthly AI budget in euro; null removes it. */
+    monthlyCostLimit?: number | null;
     confirmSelfDemotion?: true;
 }
 
@@ -112,7 +114,12 @@ export async function createGroup(body: {
 }
 
 /** One key at a time, as the web sends it. `orgRole: ''` is "User (default)". */
-export type GroupPatch = { description: string } | { orgRole: string } | { allowedTiers: string[] };
+export type GroupPatch =
+    | { description: string }
+    | { orgRole: string }
+    | { allowedTiers: string[] }
+    /** Self-hosted AI budget every member of the group gets per month in euro; null removes it. */
+    | { perUserCostLimit: number | null };
 
 export async function updateGroup(id: string, patch: GroupPatch): Promise<void> {
     await api.put(`/auth/groups/${seg(id)}`, patch);

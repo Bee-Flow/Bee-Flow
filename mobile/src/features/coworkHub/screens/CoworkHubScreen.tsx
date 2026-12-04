@@ -23,7 +23,7 @@ import { ListSkeleton, Screen, ScreenHeader, useToast } from '@/shared/ui';
 import { hubBlocks } from '../components/hubBlocks';
 import { useCoworkHub } from '../hooks/useCoworkHub';
 
-export function CoworkHubScreen() {
+export function CoworkHubScreen({ brief }: { /** A sentence the composer starts with (a chat's "Make this an assignment"). */ brief?: string }) {
     const t = useTranslation();
     const { toast } = useToast();
     const [taskSheet, setTaskSheet] = useState(false);
@@ -58,7 +58,7 @@ export function CoworkHubScreen() {
               * the chat tab pins its own: describe the work, the AI works out
               * the schedule, a sheet asks before anything is created.
               */}
-            <ComposeCowork />
+            <ComposeCowork initialBrief={brief} />
 
             <TaskSheet visible={taskSheet} onClose={() => setTaskSheet(false)} />
             <ReminderSheet visible={reminderSheet} onClose={() => setReminderSheet(false)} />

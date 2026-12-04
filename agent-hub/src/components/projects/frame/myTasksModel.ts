@@ -46,7 +46,7 @@ export function collectMyTasks(projects: readonly Project[], facts: Record<strin
 function compareMyTasks(a: MyTask, b: MyTask): number {
     const due = (a.task.dueDate || '9999-12-31').localeCompare(b.task.dueDate || '9999-12-31');
     if (due) return due;
-    const rank = priorityRank(b.task.priority) - priorityRank(a.task.priority);
+    const rank = priorityRank(a.task.priority) - priorityRank(b.task.priority);
     return rank || a.task.title.localeCompare(b.task.title);
 }
 

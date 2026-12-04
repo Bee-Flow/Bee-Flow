@@ -1,7 +1,9 @@
 /**
- * The editor's overflow menu — the rest of the web toolbar: the preview as a
- * page, the PowerPoint download of a deck, the per-document house-style
- * switch, duplicate, "Save a copy as template", rename and archive.
+ * The editor's overflow menu — the rest of the web toolbar: ask Bee about the
+ * document (a new chat with it beside it), the preview as a page, the
+ * PowerPoint download of a deck, a page as Word in the house style, the
+ * per-document house-style switch, duplicate, "Save a copy as template",
+ * rename and archive.
  */
 
 import { useRouter } from 'expo-router';
@@ -15,6 +17,7 @@ import type { ExportFormat } from '../api/endpoints';
 import { useDeleteStudioDocument, useDuplicateStudioDocument } from '../hooks/mutations';
 import { useArchiveConfirm } from '../hooks/useArchiveConfirm';
 import type { DocumentWrite } from '../hooks/useDocumentWriter';
+import { askBeeRoute } from '../model/askBee';
 import { isDeck } from '../model/format';
 import { houseStylePatch, usesHouseStyle } from '../model/patches';
 import type { StudioDocument } from '../model/types';
@@ -48,7 +51,8 @@ function useMenuActions(doc: StudioDocument, write: DocumentWrite) {
     };
     const toggleHouseStyle = () =>
         write((current) => houseStylePatch(!usesHouseStyle(current ?? doc), current)).catch(onError);
-    return { duplicate, askArchive, toggleHouseStyle };
+    const askBee = () => router.push(askBeeRoute(doc));
+    return { duplicate, askArchive, toggleHouseStyle, askBee };
 }
 
 export function DocumentMenu({ doc, visible, onClose, write, onExport, onRename }: DocumentMenuProps) {
@@ -57,8 +61,12 @@ export function DocumentMenu({ doc, visible, onClose, write, onExport, onRename 
     const deck = isDeck(doc);
     const editable = doc.editable;
     const items: ActionMenuItem[] = [
+        { id: 'ask', label: t('project_chat_hints.ask_ai', 'Ask Bee about this'), icon: 'Sparkles', onPress: actions.askBee },
         { id: 'preview', label: t('mobile.studio_documents.open_preview', 'Open the preview as a page'), icon: 'Eye', onPress: () => onExport('preview') },
         ...(deck ? [{ id: 'pptx', label: t('documents.download_pptx', 'Download PowerPoint'), icon: 'Presentation' as const, onPress: () => onExport('pptx') }] : []),
+        ...(doc.docType === 'page'
+            ? [{ id: 'docx', label: t('documents_overview.menu.download_word', 'Download as Word'), icon: 'FileText' as const, onPress: () => onExport('docx') }]
+            : []),
         {
             id: 'house-style',
             label: usesHouseStyle(doc) ? t('documents.house_style_on', 'House style') : t('documents.house_style_off', 'No house style'),

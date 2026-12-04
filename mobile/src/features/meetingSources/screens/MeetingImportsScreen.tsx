@@ -21,9 +21,10 @@ import { Banner, Button, Screen, ScreenHeader, Segmented, Text } from '@/shared/
 import { MeetRecordingsList } from '../components/MeetRecordingsList';
 import { NextcloudFilesList } from '../components/NextcloudFilesList';
 import { TalkRecordingsList } from '../components/TalkRecordingsList';
+import { TeamsRecordingsList } from '../components/TeamsRecordingsList';
 import { useImportFlow } from '../hooks/useImportFlow';
 
-type Source = 'talk' | 'files' | 'meet';
+type Source = 'talk' | 'files' | 'meet' | 'teams';
 
 const styles = StyleSheet.create({
     top: { paddingHorizontal: 16, paddingBottom: 8, gap: 8 },
@@ -32,6 +33,9 @@ const styles = StyleSheet.create({
 function pickHint(source: Source, t: TranslateFn): string {
     if (source === 'meet') {
         return t('meetings.gmeet_pick', 'Pick a recorded Meet call — Bee Flow transcribes it with your configured engine.');
+    }
+    if (source === 'teams') {
+        return t('meetings.teams_pick', 'Pick a Teams meeting you organised — Bee Flow transcribes its recording with your configured engine.');
     }
     if (source === 'files') {
         return t(
@@ -52,6 +56,7 @@ export function MeetingImportsScreen() {
         talk: <TalkRecordingsList flow={flow} onOpenNote={openNote} />,
         files: <NextcloudFilesList flow={flow} onOpenNote={openNote} />,
         meet: <MeetRecordingsList flow={flow} onOpenNote={openNote} />,
+        teams: <TeamsRecordingsList flow={flow} onOpenNote={openNote} />,
     };
 
     return (
@@ -66,6 +71,7 @@ export function MeetingImportsScreen() {
                         { value: 'talk', label: t('meetings.capture_tile_talk_title', 'Nextcloud Talk') },
                         { value: 'files', label: t('mobile.recording.nextcloud_files', 'Nextcloud files') },
                         { value: 'meet', label: t('meetings.capture_tile_gmeet_title', 'Google Meet') },
+                        { value: 'teams', label: t('meetings.capture_tile_teams_title', 'Microsoft Teams') },
                     ]}
                 />
                 <Text variant="caption" tone="tertiary">

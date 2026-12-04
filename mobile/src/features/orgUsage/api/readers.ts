@@ -11,6 +11,7 @@ import type {
     BreakdownRow,
     FeedbackItem,
     FeedbackSummary,
+    QualityPerson,
     Termination,
     TerminationPoint,
     TerminationSummary,
@@ -18,6 +19,16 @@ import type {
     TimelinePoint,
     UsageTotals,
 } from '../model/types';
+
+const readPerson = shapeOf({ id: field.str(''), name: field.str('') });
+
+/** `person: { id, name }`, or null for an anonymous row (core/privacy/personColumn.js). */
+function personOf(raw: unknown): QualityPerson | null {
+    const p = field.recordOrNull(raw);
+    if (!p) return null;
+    const person = readPerson(p);
+    return person.name || person.id ? person : null;
+}
 
 const readSummaryFields = shapeOf({
     total_calls: field.numOrNull,
@@ -57,6 +68,8 @@ const readTimelineRows = shapeListOf({
     estimated_cost: field.numOrNull,
     billed_cost: field.numOrNull,
     total_tokens: field.numOrNull,
+    total_calls: field.numOrNull,
+    calls: field.numOrNull,
 });
 
 export function readTimeline(raw: unknown): TimelinePoint[] {
@@ -64,6 +77,7 @@ export function readTimeline(raw: unknown): TimelinePoint[] {
         period: r.period,
         cost: r.estimated_cost ?? r.billed_cost ?? 0,
         tokens: r.total_tokens,
+        calls: r.total_calls ?? r.calls,
     }));
 }
 
@@ -80,6 +94,8 @@ const readUsageRows = shapeListOf({
     estimated_cost: field.numOrNull,
     billed_cost: field.numOrNull,
     total_cost: field.numOrNull,
+    input_cost: field.numOrNull,
+    output_cost: field.numOrNull,
 });
 
 type UsageRow = ReturnType<typeof readUsageRows>[number];
@@ -112,9 +128,12 @@ export function readBreakdown(report: BreakdownReport, raw: unknown): BreakdownR
             return {
                 ...name,
                 key: `${name.key}#${i}`,
+                model: r.model,
                 calls: r.calls,
                 tokens: r.total_tokens,
                 cost: r.estimated_cost ?? r.billed_cost ?? r.total_cost ?? 0,
+                inputCost: r.input_cost,
+                outputCost: r.output_cost,
             };
         })
         .sort((a, b) => b.cost - a.cost);
@@ -131,7 +150,7 @@ const readFeedbackRows = shapeListOf({
     id: field.str(''),
     rating: field.oneOf(['up', 'down'] as const, 'down'),
     comment: field.strOrNull,
-    user_id: field.strOrNull,
+    person: field.raw,
     agent_name: field.strOrNull,
     agent_id: field.strOrNull,
     model: field.strOrNull,
@@ -145,7 +164,7 @@ export function readFeedback(raw: unknown): FeedbackItem[] {
         id: r.id || `f${i}`,
         rating: r.rating,
         comment: r.comment || null,
-        userId: r.user_id,
+        person: personOf(r.person),
         agentName: r.agent_name ?? r.agent_id,
         model: r.model,
         source: r.source,
@@ -165,10 +184,15 @@ const readTerminationRows = shapeListOf({
     id: field.num(0),
     timestamp: field.str(''),
     termination_type: field.str(''),
+    person: field.raw,
+    agent_id: field.strOrNull,
     agent_name: field.strOrNull,
     model: field.strOrNull,
     error_code: field.strOrNull,
     error_first_line: field.strOrNull,
+    prompt_tokens: field.num(0),
+    completion_tokens: field.num(0),
+    attachment_bytes: field.num(0),
 });
 
 /** `/api/terminations/org` answers `{ rows }`. */
@@ -177,17 +201,38 @@ export function readTerminations(raw: unknown): Termination[] {
         id: r.id,
         timestamp: r.timestamp,
         type: r.termination_type,
+        person: personOf(r.person),
+        agentId: r.agent_id,
         agentName: r.agent_name,
         model: r.model,
         errorCode: r.error_code,
         errorLine: r.error_first_line,
+        promptTokens: r.prompt_tokens,
+        completionTokens: r.completion_tokens,
+        attachmentBytes: r.attachment_bytes,
     }));
 }
 
-const readByAgentRows = shapeListOf({ agent_id: field.strOrNull, agent_name: field.strOrNull, total: field.num(0), errors: field.num(0) });
+const readByAgentRows = shapeListOf({
+    agent_id: field.strOrNull,
+    agent_name: field.strOrNull,
+    total: field.num(0),
+    max_tokens: field.num(0),
+    max_iterations: field.num(0),
+    errors: field.num(0),
+    aborted: field.num(0),
+});
 
 export function readTerminationsByAgent(raw: unknown): TerminationsByAgent[] {
-    return readByAgentRows(pick(raw, 'rows')).map((r) => ({ agentId: r.agent_id, agentName: r.agent_name, total: r.total, errors: r.errors }));
+    return readByAgentRows(pick(raw, 'rows')).map((r) => ({
+        agentId: r.agent_id,
+        agentName: r.agent_name,
+        total: r.total,
+        maxTokens: r.max_tokens,
+        maxIterations: r.max_iterations,
+        errors: r.errors,
+        aborted: r.aborted,
+    }));
 }
 
 const readPointRows = shapeListOf({ period: field.str(''), termination_type: field.str(''), count: field.num(0) });

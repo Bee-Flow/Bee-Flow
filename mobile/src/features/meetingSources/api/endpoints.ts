@@ -24,6 +24,9 @@ import {
     readRecordAnswer,
     readTalkMeetings,
     readTalkRooms,
+    readTeamsMeetings,
+    readTeamsNotesUser,
+    readTeamsRecordings,
 } from './readers';
 import type {
     MeetConnection,
@@ -34,6 +37,11 @@ import type {
     RecordAnswer,
     TalkMeetings,
     TalkRoom,
+    TeamsConnection,
+    TeamsMeetings,
+    TeamsNotesSettings,
+    TeamsNotesUser,
+    TeamsRecording,
 } from '../model/types';
 
 const BASE = '/api/transcriptions';
@@ -116,4 +124,46 @@ export async function importFromMeet(recording: Pick<MeetRecording, 'eventId' | 
         ...(recording.title ? { title: recording.title } : {}),
     };
     return readImportResult(await api.post<unknown>(`${BASE}/from-gmeet`, body, { retry: false, timeoutMs: IMPORT_DEADLINE }));
+}
+
+export async function listTeamsMeetings(signal?: AbortSignal): Promise<TeamsMeetings> {
+    return readTeamsMeetings(await api.get<unknown>(`${BASE}/teams-meetings`, { signal }));
+}
+
+/**
+ * Switch one Teams meeting's auto-import, by calendar event id. The series
+ * master id goes along so a later "whole series" choice can find it; the phone
+ * only ever switches the one meeting.
+ */
+export async function setTeamsRecord(eventId: string, record: boolean, seriesMasterId: string | null): Promise<RecordAnswer> {
+    const body = { record, ...(seriesMasterId ? { seriesMasterId } : {}) };
+    const res = await api.patch<unknown>(`${BASE}/teams-meetings/${encodeURIComponent(eventId)}`, body, { retry: false });
+    return readRecordAnswer(res, record);
+}
+
+/** Teams meetings the person organised that ended in the last week, and whether each has a recording. */
+export async function listTeamsRecordings(
+    signal?: AbortSignal,
+): Promise<{ connection: TeamsConnection; items: TeamsRecording[] }> {
+    return readTeamsRecordings(await api.get<unknown>(`${BASE}/teams-recordings`, { signal }));
+}
+
+/** The import jobs of the last week (same rows as Meet's). */
+export async function listTeamsImports(signal?: AbortSignal): Promise<MeetImportJob[]> {
+    return readMeetImports(await api.get<unknown>(`${BASE}/teams-imports`, { signal }));
+}
+
+/** The note when the meeting was imported before, else 202 with the background job to follow. */
+export async function importFromTeams(recording: Pick<TeamsRecording, 'eventId'>, language?: string): Promise<ImportAnswer> {
+    const body = { event_id: recording.eventId, ...(language ? { language } : {}) };
+    return readImportResult(await api.post<unknown>(`${BASE}/from-teams`, body, { retry: false, timeoutMs: IMPORT_DEADLINE }));
+}
+
+export async function getTeamsNotesUser(signal?: AbortSignal): Promise<TeamsNotesUser> {
+    return readTeamsNotesUser(await api.get<unknown>('/api/teams-notes-settings/user/me', { signal, retry: false }));
+}
+
+/** The whole settings body, as the server stores it with no merge. */
+export async function saveTeamsNotesUser(settings: TeamsNotesSettings): Promise<void> {
+    await api.put('/api/teams-notes-settings/user/me', settings, { retry: false });
 }

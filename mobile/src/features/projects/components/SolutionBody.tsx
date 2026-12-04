@@ -11,8 +11,11 @@ import { CheckTab } from './CheckTab';
 import { ContentTab } from './ContentTab';
 import { FlowTab } from './FlowTab';
 import { InstallsTab } from './InstallsTab';
+import { LibraryTab } from './LibraryTab';
+import { MeetingsTab } from './MeetingsTab';
 import { MembersTab } from './MembersTab';
 import { OverviewTab } from './OverviewTab';
+import { TasksTab } from './TasksTab';
 import { VersionsTab } from './VersionsTab';
 import { useOpenLink } from '../hooks/useOpenLink';
 import type { SolutionState } from '../hooks/useSolution';
@@ -21,6 +24,12 @@ import type { SolutionTab } from '../model/tabs';
 export function SolutionBody({ id, tab, sol, onTab }: { id: string; tab: SolutionTab; sol: SolutionState; onTab: (tab: SolutionTab) => void }) {
     const openLink = useOpenLink();
     switch (tab) {
+        case 'tasks':
+            return <TasksTab id={id} />;
+        case 'library':
+            return <LibraryTab id={id} sol={sol} />;
+        case 'meetings':
+            return <MeetingsTab sol={sol} />;
         case 'control':
             return <CheckTab sol={sol} />;
         case 'versions':

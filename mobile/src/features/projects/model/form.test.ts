@@ -58,6 +58,9 @@ describe('the Solution tabs', () => {
         expect(visibleTabs({ isOwner: false, packaging: true })).not.toContain('installs');
         expect(visibleTabs({ isOwner: true, packaging: false })).not.toContain('versions');
         expect(visibleTabs({ isOwner: false, packaging: false })).toHaveLength(7);
+        // A team project has tasks; a Studio Solution does not.
+        expect(visibleTabs({ isOwner: false, packaging: false, team: true })).toContain('tasks');
+        expect(visibleTabs({ isOwner: false, packaging: false })).not.toContain('tasks');
     });
 
     it('falls back to Content for a tab that is not there', () => {

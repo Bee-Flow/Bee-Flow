@@ -75,6 +75,12 @@ export const MOBILE_ICONS = [
     'Braces', 'Dna', 'FilePenLine', 'SquareStack',
     // Rich answers (shared/markdown): link cards, diagram full view, test reports.
     'ArrowRight', 'Bug', 'Maximize2',
+    // The builder assistant's work modes and plan review (shared/builder).
+    'Hammer', 'Hand', 'MessageSquareText',
+    // The incognito chat (features/chat).
+    'Ghost',
+    // The images an answer put into a file (features/chat).
+    'Images',
 ];
 
 /**
@@ -91,7 +97,7 @@ export const FLOW_EDITOR_ICONS = [
     'ChevronsDown', 'ClipboardList', 'Clock', 'Code', 'Code2', 'Copy', 'Eye', 'FilePen', 'FilePlus', 'FileSignature',
     'FileText', 'FileUp', 'GitFork', 'Globe', 'Hourglass', 'Layers', 'ListFilter', 'LogIn', 'LogOut', 'Mail',
     'MousePointer2', 'OctagonX', 'Pencil', 'Plus', 'Presentation', 'RectangleHorizontal', 'RefreshCw', 'Repeat',
-    'Rows3', 'ScanText', 'Search', 'FileSpreadsheet', 'TableProperties',
+    'Rows3', 'ScanText', 'Search', 'FileSpreadsheet', 'FileType', 'TableProperties',
     'Share2', 'ShieldAlert', 'ShieldCheck', 'Sigma', 'Sparkles', 'Split', 'StickyNote', 'Table2', 'Tag', 'Trash2',
     'VenetianMask', 'Webhook', 'Wrench', 'Zap',
     // The step-symbol picker (flow/stepIcons.jsx ICON_DEFS).

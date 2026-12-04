@@ -15,6 +15,9 @@ import type { StudioDocument } from './types';
 
 const DOC: StudioDocument = {
     id: 'd1',
+    userId: 'u1',
+    projectId: null,
+    file: null,
     name: 'Invoice',
     docType: 'invoice',
     description: '',

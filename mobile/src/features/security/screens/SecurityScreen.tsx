@@ -12,6 +12,7 @@
 import React, { useState } from 'react';
 
 import { useTranslation } from '@/core/i18n';
+import { VoiceprintGroup } from '@/features/voiceprint';
 import { useToast, GroupedScroll, Screen, ScreenHeader } from '@/shared/ui';
 
 import { AppLockGroup } from '../components/AppLockGroup';
@@ -71,6 +72,7 @@ export function SecurityScreen() {
                     onTurnOff={() => setDisableSheet(true)}
                 />
                 <EncryptionGroup />
+                <VoiceprintGroup />
                 <SessionsGroup />
             </GroupedScroll>
 

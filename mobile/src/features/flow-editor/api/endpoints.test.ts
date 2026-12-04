@@ -7,6 +7,7 @@
 import { api, ApiError } from '@/core/api/client';
 
 import { builderTurnBody, getBuilderSession } from './builder';
+import { postBuilderReview } from './builderReview';
 import { agentPreviewQuery, getAgentPreview, getCatalog, getTableColumns } from './catalog';
 import { createFlow, getFlowAutomation, isVersionChanged, publishFlow, saveFlow, setFlowActive } from './definition';
 import { createFolder, deleteFolder, moveToFolder, updateFolder } from './folders';
@@ -260,5 +261,37 @@ describe('the AI builder', () => {
         expect(body).toMatchObject({ modelTier: 'auto', canvasScope: null, webSearchEnabled: true });
         expect(builderTurnBody({ message: 'x', automationId: 'a', builderSessionId: 'b', history: [], seedMetadata: { title: 'T' } }).seedMetadata).toEqual({ title: 'T' });
         expect(typeof builderTurnBody({ message: 'x', automationId: null, builderSessionId: null, history: [] }).timezone).toBe('string');
+    });
+
+    it('sends the work-mode keys together, and only with a work mode', () => {
+        const work = { workMode: 'plan', alwaysPlanLarge: true, pauseAfterStep: false, approvedPlanId: 'p1', selectedStepId: null };
+        const body = builderTurnBody({ message: 'x', automationId: 'a', builderSessionId: null, history: [], work: { ...work, extra: 1 } as typeof work });
+        expect(body).toMatchObject(work);
+        expect(body).not.toHaveProperty('extra');
+        expect(builderTurnBody({ message: 'x', automationId: 'a', builderSessionId: null, history: [], work: { ...work, workMode: '' } })).not.toHaveProperty('approvedPlanId');
+    });
+
+    it('reads the review the session keeps: the plan, the questions with the plan they pause, the proposal', async () => {
+        get.mockResolvedValueOnce({ snapshot: {
+            reviewPlan: { id: 'p1', version: 1, title: 'T', goal: 'G', steps: ['a'], status: 'paused' },
+            reviewQuestions: [{ id: 'q1', prompt: 'Which?', options: ['A'] }],
+            questionsMeta: { round: 1, planId: 'p1', mode: 'plan' },
+            proposal: { id: 'r1', definition: DEF, baseDefinition: DEF },
+        } });
+        const snapshot = await getBuilderSession('a1');
+        expect(snapshot?.review.plan).toMatchObject({ id: 'p1', status: 'paused' });
+        expect(snapshot?.review.questions).toHaveLength(1);
+        expect(snapshot?.review.questionsPlanId).toBe('p1');
+        expect(snapshot?.review.proposal?.id).toBe('r1');
+        get.mockResolvedValueOnce({ snapshot: { questionsMeta: { planId: 'p1' } } });
+        expect((await getBuilderSession('a1'))?.review).toEqual({ plan: null, questions: null, questionsPlanId: null, proposal: null });
+    });
+
+    it('records a review action and reads what Apply and Discard answer', async () => {
+        post.mockResolvedValueOnce({ ok: true, outcome: 'applied', definition: DEF, createdDatatables: [{ ref: 'pending:1', id: 't1', name: 'Log' }] });
+        await expect(postBuilderReview('a 1', 'applyProposal', 'r1')).resolves.toEqual({ definition: DEF, createdDatatables: [{ name: 'Log' }], keptDatatables: [] });
+        expect(post).toHaveBeenLastCalledWith('/api/automation/builder/session/a%201/review', { action: 'applyProposal', revisionId: 'r1' });
+        post.mockResolvedValueOnce({ ok: true, outcome: 'discarded', keptDatatables: [{ id: 't2', name: 'Old' }] });
+        await expect(postBuilderReview('a1', 'discardProposal', 'r1')).resolves.toEqual({ definition: null, createdDatatables: [], keptDatatables: [{ name: 'Old' }] });
     });
 });

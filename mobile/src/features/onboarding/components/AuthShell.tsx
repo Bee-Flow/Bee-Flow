@@ -8,7 +8,7 @@
  * better than a title bar with nothing in it.
  *
  * The shape is the web login's, deliberately (agent-hub/src/pages/LoginPage.tsx):
- * a gradient backdrop with slow accent blobs, and the content in one centred
+ * a gradient backdrop with a still honeycomb in two corners, and the content in one centred
  * card with the Bee Flow mark at its head. This is the first screen anybody
  * sees, and it has to be recognisably the same product as the browser tab
  * their colleague is using — a flat dark page with a generic glyph is not.

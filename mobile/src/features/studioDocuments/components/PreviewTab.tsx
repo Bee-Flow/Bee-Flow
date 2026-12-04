@@ -3,8 +3,9 @@
  * conditional section applies (worked out on the phone as you type, with the
  * server's own rule — model/contract.ts), "Validate & preview", and the PDF.
  *
- * On a plain document the values are stored with it; on a template the
- * server keeps none — they only feed this preview.
+ * A document is filled in with the fill-in form every place shows (FillTab):
+ * saved as it is typed, checked by the assistant, and in a project filled in
+ * together. A template only takes sample data here, which feeds this preview.
  */
 
 import React from 'react';
@@ -12,46 +13,20 @@ import { View } from 'react-native';
 
 import { useTranslation } from '@/core/i18n';
 import { useThemedStyles } from '@/core/theme/ThemeProvider';
-import { Badge, Button, Segmented, Text } from '@/shared/ui';
+import { Button, Text } from '@/shared/ui';
 
 import { makeEditorStyles } from './editorStyles';
+import { FillTab } from './FillTab';
+import { SectionChoice, type Choice } from './SectionChoice';
 import { TabFrame } from './TabFrame';
 import { ValidationCard } from './ValidationCard';
 import { ValueInput } from './ValueInput';
 import { useValidateStudioDocument } from '../hooks/mutations';
 import type { DocumentWrite } from '../hooks/useDocumentWriter';
 import { useSettingsDraft } from '../hooks/useSettingsDraft';
-import { evaluateCondition, nestValues } from '../model/contract';
-import { sectionStateLabel } from '../model/format';
+import { nestValues } from '../model/contract';
 import { sampleValuesOf, sectionOverridesOf, valuesPatch, type ValuesDraft } from '../model/patches';
-import type { ContractSection, StudioDocument } from '../model/types';
-
-type Choice = 'automatic' | 'include' | 'exclude';
-const TONES = { included: 'success', excluded: 'neutral', unresolved: 'warning' } as const;
-
-function SectionChoice({ section, choice, values, onChange }: { section: ContractSection; choice: Choice; values: Record<string, unknown>; onChange: (c: Choice) => void }) {
-    const t = useTranslation();
-    const state = choice === 'include' ? 'included' : choice === 'exclude' ? 'excluded' : evaluateCondition(section.condition, values).state;
-    return (
-        <View>
-            <Text variant="caption" tone="secondary">
-                {section.title || section.id}
-            </Text>
-            <Segmented<Choice>
-                options={[
-                    { value: 'automatic', label: t('automations.line_color_panel.automatic', 'Automatic') },
-                    { value: 'include', label: t('automations.document_fields.include', 'Include') },
-                    { value: 'exclude', label: t('automations.document_fields.exclude', 'Exclude') },
-                ]}
-                value={choice}
-                onChange={onChange}
-                accessibilityLabel={section.title}
-                fullWidth
-            />
-            <Badge label={sectionStateLabel(t, state)} tone={TONES[state]} />
-        </View>
-    );
-}
+import type { StudioDocument } from '../model/types';
 
 export interface PreviewTabProps {
     doc: StudioDocument;
@@ -60,7 +35,7 @@ export interface PreviewTabProps {
     exporting: boolean;
 }
 
-export function PreviewTab({ doc, write, onOpenPdf, exporting }: PreviewTabProps) {
+function SampleValuesTab({ doc, write, onOpenPdf, exporting }: PreviewTabProps) {
     const t = useTranslation();
     const styles = useThemedStyles(makeEditorStyles);
     const draft = useSettingsDraft<ValuesDraft>({ sampleValues: sampleValuesOf(doc), sectionOverrides: sectionOverridesOf(doc) }, write, valuesPatch);
@@ -108,4 +83,8 @@ export function PreviewTab({ doc, write, onOpenPdf, exporting }: PreviewTabProps
             </View>
         </TabFrame>
     );
+}
+
+export function PreviewTab(props: PreviewTabProps) {
+    return props.doc.kind === 'document' ? <FillTab {...props} /> : <SampleValuesTab {...props} />;
 }

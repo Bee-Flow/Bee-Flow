@@ -9,8 +9,15 @@
  * design and the per-document house-style switch.
  */
 
-/** stores/documentStore.js DOC_TYPES. */
-export const DOC_TYPES = ['invoice', 'quote', 'letter', 'report', 'security', 'document', 'presentation'] as const;
+import type { Family } from './families';
+
+/**
+ * stores/documentStore.js DOC_TYPES: a 'page' is written in the rich-text
+ * editor, a 'spreadsheet' keeps its cells in a sheet, a 'file' is a Word,
+ * Excel, PowerPoint, PDF or picture file kept as it is. The list also carries
+ * 'notebook' rows, which are no studio document type.
+ */
+export const DOC_TYPES = ['invoice', 'quote', 'letter', 'report', 'security', 'document', 'presentation', 'page', 'spreadsheet', 'file'] as const;
 export type DocType = (typeof DOC_TYPES)[number];
 
 export const DOC_KINDS = ['document', 'template', 'section'] as const;
@@ -63,9 +70,25 @@ export interface DocumentContract {
     sections: ContractSection[];
 }
 
+/**
+ * A real file's facts on its list row (stores/document/libraryFileList.mts
+ * decorateList). `locked`: its name cannot be opened here (zero-knowledge
+ * without the session key).
+ */
+export interface FileFacts {
+    format: string;
+    family: string | null;
+    version: number;
+    size: number;
+    locked: boolean;
+    /** Where it came from: 'upload', 'conversation' (with the chat's title), 'blank', … */
+    origin: { kind: string; conversationTitle: string } | null;
+}
+
 /** One row of the list: no slots (mapListRow). */
 export interface StudioDocumentRow {
     id: string;
+    userId: string;
     name: string;
     docType: string;
     description: string;
@@ -75,6 +98,9 @@ export interface StudioDocumentRow {
     versionId: string | null;
     htmlSize: number;
     updatedAt: string | null;
+    projectId: string | null;
+    /** A file's facts; null for every other row. */
+    file: FileFacts | null;
 }
 
 export type DocumentSettings = Record<string, unknown>;
@@ -132,9 +158,13 @@ export interface DocumentPatch {
     summary?: string;
 }
 
+/** Whose: everything the reader may open, their own, shared with them, filed in a project. */
+export type Place = 'all' | 'mine' | 'shared' | 'projects';
+
 export interface DocumentFilters {
     kind: DocKind;
-    /** '' lists pages and presentations; 'page' is every type but presentations. */
-    format: '' | 'page' | 'presentation';
+    /** One type chip (overview/families.ts), or every type. */
+    family: Family | null;
+    place: Place;
     query: string;
 }

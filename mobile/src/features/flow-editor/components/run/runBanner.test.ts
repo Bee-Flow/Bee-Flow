@@ -9,7 +9,7 @@ import type { FlowDefinition } from '@/features/flow-editor/model';
 
 import { runBannerModel } from './runBanner';
 import { computeRunFocus } from './runFocus';
-import { beginRun, IDLE_TEST_RUN, settleDryRun, type TestRunState } from './runState';
+import { beginRun, dryRunFinished, IDLE_TEST_RUN, settleDryRun, type TestRunState } from './runState';
 import { effectiveRunByStep } from './runStatus';
 
 const t = (_key: string, fallback: string, params?: Record<string, string | number>) =>
@@ -71,6 +71,17 @@ it('sums up a run that finished', () => {
         steps: [row('a', 'success'), row('b', 'success'), row('a/x', 'success', { parentStepId: 'a' })],
     }, T0 + 2000);
     expect(model(done)).toEqual({ tone: 'success', text: 'Test run finished · 2 steps · 1.5s', stepId: null, live: false });
+});
+
+it('says that a finished dry run sent and wrote nothing (and a live test does not)', () => {
+    const settle = (run: Partial<AutomationRun>) => settleDryRun(beginRun(IDLE_TEST_RUN, { kind: 'dry', now: T0 }), {
+        run: { id: 'r1', status: 'success', durationMs: 1500, ...run } as AutomationRun,
+        steps: [row('a', 'success'), row('b', 'success', { stepType: 'notification', output: { _dryRun: true } })],
+    }, T0 + 2000);
+    const shown = (state: TestRunState) => runBannerModel(state, computeRunFocus({ runSteps: state.rows, definition: DEF, dryFinished: dryRunFinished(state) }), { running: false, t });
+    expect(shown(settle({ mode: 'dry_run' }))).toEqual({ tone: 'info', text: 'Dry run: nothing was sent or written · 2 steps · 1.5s', stepId: null, live: false });
+    expect(shown(settle({ mode: 'live' }))?.text).toBe('Test run finished · 2 steps · 1.5s');
+    expect(shown(settle({ mode: 'dry_run', status: 'error' }))?.tone).toBe('error');
 });
 
 it('says a request that failed in its own words, pointing at the step it asked for', () => {

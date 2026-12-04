@@ -205,6 +205,8 @@ export interface CoworkPayload {
     timeOfDay?: string;
     agentId?: string;
     startNow?: true;
+    /** What the confirmation adds: fixed steps or not, who it sends to, and whether its owner sees each message first. */
+    setup?: { steps: boolean; sendsTo: string[]; askFirst?: boolean };
 }
 
 export interface CoworkDraft {

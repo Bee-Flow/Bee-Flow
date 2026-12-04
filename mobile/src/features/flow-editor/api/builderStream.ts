@@ -31,6 +31,7 @@ import {
     type BuilderToolCall,
     type BuilderValidation,
 } from './builder';
+import { readPlan, readProposal, readQuestions, type BuilderReview } from './builderReview';
 import { normalizeDefinitionShape } from '../model/normalize';
 import type { FlowDefinition } from '../model/types';
 
@@ -65,6 +66,8 @@ export interface BuilderTurn extends TurnBase {
     resumed: BuilderSnapshot | null;
     /** An `error` frame that says the draft is safe and the message can simply be sent again. */
     transient: boolean;
+    /** What the turn left to review, as far as it said (work modes): a key is absent until its frame came. */
+    review: Partial<BuilderReview>;
 }
 
 export function emptyBuilderTurn(): BuilderTurn {
@@ -91,6 +94,7 @@ export function emptyBuilderTurn(): BuilderTurn {
         aborted: null,
         resumed: null,
         transient: false,
+        review: {},
         error: null,
         done: false,
     };
@@ -106,6 +110,8 @@ export interface BuilderFrameCallbacks {
     onFinalized?: (automationId: string) => void;
     /** The automation's name changed (builder_set_metadata, or the server's own fallback). */
     onMetadata?: (title: string) => void;
+    /** A plan, questions or a proposal to review arrived (only the keys this frame is about). */
+    onReview?: (patch: Partial<BuilderReview>) => void;
 }
 
 const idOf = (d: FrameData): string | null => str(d.automationId) || null;
@@ -167,6 +173,24 @@ const thinkingSummary: FrameHandler<BuilderTurn> = (turn, d) => {
     if (!text || (turn.thinkingSummary && turn.thinkingSummary.seq > seq)) return false;
     turn.thinkingSummary = { text, seq };
 };
+
+/**
+ * The work modes' frames (discuss / approve / plan, chatStream.js): the plan
+ * under review (`review_plan`), the model's questions (`review_questions`,
+ * with the approved plan they pause) and a staged proposal
+ * (`proposal_preview`). The web's reducer stores each as it comes.
+ */
+const review = (callbacks: () => BuilderFrameCallbacks, read: (d: FrameData) => Partial<BuilderReview>): FrameHandler<BuilderTurn> => (turn, d) => {
+    const patch = read(d);
+    turn.review = { ...turn.review, ...patch };
+    callbacks().onReview?.(patch);
+};
+
+const reviewFrames = (callbacks: () => BuilderFrameCallbacks) => ({
+    review_plan: review(callbacks, (d) => ({ plan: readPlan(d.plan) })),
+    review_questions: review(callbacks, (d) => ({ questions: readQuestions(d.questions), questionsPlanId: str(d.planId) || null })),
+    proposal_preview: review(callbacks, (d) => ({ proposal: readProposal(d) })),
+});
 
 /** `callbacks` is read per frame, so a re-rendered screen's latest ones are used. */
 export function builderFrames(callbacks: () => BuilderFrameCallbacks): FrameAdapter<BuilderTurn> {
@@ -241,14 +265,7 @@ export function builderFrames(callbacks: () => BuilderFrameCallbacks): FrameAdap
         // disable and the server's gates decide either way.
         web_search: IGNORE,
 
-        // The web's work modes (discuss / approve / plan, workMode in
-        // chatStream.js): a reviewed plan, the model's clarifying questions,
-        // and a staged proposal to accept or discard. The phone sends no
-        // workMode, so its turns build directly; a plan left on a session by
-        // the desktop is reviewed there.
-        review_plan: IGNORE,
-        review_questions: IGNORE,
-        proposal_preview: IGNORE,
+        ...reviewFrames(callbacks),
 
         // What happened to the pictures attached to a turn (shown to the
         // model, skipped, or a model that cannot see). The phone attaches

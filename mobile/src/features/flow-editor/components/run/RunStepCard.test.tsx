@@ -26,6 +26,7 @@ function row(over: Partial<RunRowModel> = {}): RunRowModel {
         status: 'success',
         durationMs: 1200,
         sample: null,
+        held: null,
         notify: null,
         call: null,
         output: undefined,
@@ -47,6 +48,12 @@ describe('RunStepCard', () => {
         expect(screen.getByText('Invoice number')).toBeTruthy();
         expect(screen.getByText('No')).toBeTruthy();
         expect(screen.queryByText('"F-12"')).toBeNull();
+    });
+
+    it('says what a dry run held back instead of a plain success', async () => {
+        await renderScreen(<RunStepCard row={row({ stepType: 'notification', held: 'send' })} onOpenStep={jest.fn()} />);
+        expect(screen.getByTestId('run-held-s1').props.children).toBe('Simulated: not sent');
+        expect(screen.getByText('simulated')).toBeTruthy();
     });
 });
 

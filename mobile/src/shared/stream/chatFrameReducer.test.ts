@@ -340,3 +340,14 @@ describe('what each surface ignores on purpose', () => {
         expect(fold(AGENT_FRAMES, emptyAgentTurn(), [['running', { label: 'x' }]]).unknown).toEqual(['running']);
     });
 });
+
+describe('the Cowork suggestion', () => {
+    it('is kept on an agent turn with its weekday, and offers nothing without one', () => {
+        const { turn, marks } = fold(AGENT_FRAMES, emptyAgentTurn(), [['cowork_suggestion', { weekday: 1 }]]);
+        expect(turn.coworkWeekday).toBe(1);
+        expect(marks).toEqual(['cowork_suggestion']);
+        const none = fold(AGENT_FRAMES, emptyAgentTurn(), [['cowork_suggestion', {}], ['cowork_suggestion', { weekday: 'monday' }]]);
+        expect(none.turn.coworkWeekday).toBeNull();
+        expect(none.marks).toEqual([]);
+    });
+});

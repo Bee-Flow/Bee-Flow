@@ -48,8 +48,8 @@ export function UpcomingRow({ row, talkMode, busy, overridden, error, notice, on
     const title = m.title || t('meetings.untitled', 'Untitled meeting');
     const hint = recordReasonHint(m.recordReason, record, t, { recordDecided: m.recordDecided, overridden });
     const tags = meetingTags(m);
-    const provider = row.provider === 'gmeet' ? 'Meet' : 'Talk';
-    const mode = row.provider === 'gmeet' || talkMode === 'video' ? 'Video' : 'Mic';
+    const provider = row.provider === 'gmeet' ? 'Meet' : row.provider === 'teams' ? 'Teams' : 'Talk';
+    const mode = row.provider !== 'talk' || talkMode === 'video' ? 'Video' : 'Mic';
 
     return (
         <Card>

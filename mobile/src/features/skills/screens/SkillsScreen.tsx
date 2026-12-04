@@ -17,7 +17,7 @@ import { useTranslation, type TranslateFn } from '@/core/i18n';
 import { useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
 import { AddFab } from '@/features/knowledge';
 import { QueryList } from '@/shared/patterns';
-import { FilterPills, Screen, ScreenHeader, useToast } from '@/shared/ui';
+import { FilterPills, Icon, IconButton, Screen, ScreenHeader, useToast } from '@/shared/ui';
 
 import { NewSkillSheet } from '../components/NewSkillSheet';
 import { SkillDeleteSheets } from '../components/SkillDeleteSheets';
@@ -79,7 +79,11 @@ export function SkillsScreen({ startCreating }: { startCreating?: boolean }) {
 
     return (
         <Screen edges={['top', 'bottom']}>
-            <ScreenHeader title={t('skills_studio.title', 'Skills')} subtitle={subtitle(t, activeSkillIds.length)} />
+            <ScreenHeader
+                title={t('skills_studio.title', 'Skills')}
+                subtitle={subtitle(t, activeSkillIds.length)}
+                actions={<IconButton icon={<Icon name="Store" size={20} />} accessibilityLabel={t('skillStore.title', 'Skill store')} onPress={() => router.push('/skills/store')} />}
+            />
             <QueryList
                 query={sorted}
                 keyExtractor={(skill) => skill.id}

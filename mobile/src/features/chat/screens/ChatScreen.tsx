@@ -19,15 +19,18 @@ import { StyleSheet, View } from 'react-native';
 import { useTranslation } from '@/core/i18n';
 import { useTheme } from '@/core/theme/ThemeProvider';
 import { consumePendingShare, describeSharedPayload } from '@/features/search';
-import { ErrorState, Icon, IconButton, LoadingState, Screen, ScreenHeader, useToast } from '@/shared/ui';
+import { Icon, IconButton, Screen, ScreenHeader, useToast } from '@/shared/ui';
 
 import { Composer } from '../components/composer/Composer';
-import { ChatTranscript } from '../components/transcript/ChatTranscript';
+import { IncognitoBanner } from '../components/incognito/IncognitoBanner';
+import { IncognitoToggle } from '../components/incognito/IncognitoToggle';
+import { ChatBody } from '../components/transcript/ChatBody';
 import { TurnNotices } from '../components/transcript/TurnNotices';
+import { ChatPlaceContext, useChatPlaceOf } from '../hooks/chatPlace';
 import { useAnswerLeaveGuard } from '../hooks/useAnswerLeaveGuard';
+import { useChatScreenState } from '../hooks/useChatScreenState';
 import { useChatSurface } from '../hooks/useChatSurface';
-import { useComposerSettings, useConversationGrounding } from '../hooks/useComposerSettings';
-import { useDirectChat } from '../hooks/useDirectChat';
+import { useConversationGrounding } from '../hooks/useComposerSettings';
 import type { Attachment } from '../model/types';
 
 export interface ChatScreenProps {
@@ -41,6 +44,19 @@ export interface ChatScreenProps {
     project?: string;
     /** The home composer's brain switch was off when the draft was sent. */
     memoryOff?: boolean;
+    /** A Documents page the chat is about (`docKind`: notebook, page or deck). Bee reads only that document. */
+    doc?: string;
+    docKind?: string;
+    /** The chat starts incognito: nothing of it is stored. */
+    incognito?: boolean;
+    /** The draft asks for an image (the home composer's Image switch was on). */
+    draftImage?: boolean;
+}
+
+/** The header's title: the conversation's own, else what a blank screen is. */
+function screenTitle(title: string | null | undefined, isNew: boolean, t: ReturnType<typeof useTranslation>): string {
+    if (title) return title;
+    return isNew ? t('mobile.chat.new_chat', 'New chat') : t('mobile.chat.title', 'Chat');
 }
 
 /**
@@ -69,16 +85,12 @@ function useSharedDraft(isNew: boolean): { text: string; attachments: Attachment
     return shared;
 }
 
-export function ChatScreen({ id, kb, draft, project, memoryOff }: ChatScreenProps) {
+export function ChatScreen(props: ChatScreenProps) {
     const t = useTranslation();
     const theme = useTheme();
     const router = useRouter();
     const { toast } = useToast();
-    // The tier dial's brain icon. Per conversation, not persisted: pausing
-    // memory is a decision about what you are about to say.
-    const [memoryEnabled, setMemoryEnabled] = useState(!memoryOff);
-    const composer = useComposerSettings(kb);
-    const chat = useDirectChat({ id, draft, settings: composer.settings, memoryEnabled, project });
+    const { composer, incognito, setIncognito, memory, tiers, chat, tools } = useChatScreenState(props);
     const shared = useSharedDraft(chat.isNew);
     const { conversationId, query, stream } = chat;
     const conversation = query.data;
@@ -92,10 +104,13 @@ export function ChatScreen({ id, kb, draft, project, memoryOff }: ChatScreenProp
         conversation: chat.conversation,
         onRetry: chat.handleRetry,
         onEdit: chat.handleEdit,
+        onSend: (text) => chat.handleSend(text, []),
         kbRefusal: composer.kbRefusal,
         thread: conversation?.shared_scope === 'project' ? { title: conversation.title } : null,
     });
-    const memory = useMemo(() => ({ enabled: memoryEnabled, onToggle: () => setMemoryEnabled((v) => !v) }), [memoryEnabled]);
+    const place = useChatPlaceOf(conversationId, conversation);
+    const extras = useMemo(() => ({ ...surface.extras, ...tools }), [surface.extras, tools]);
+    const canSwitchIncognito = chat.isNew && chat.messages.length === 0 && !stream.streaming;
     const openDetails = useCallback(() => router.push(`/chat/${conversationId}/details`), [router, conversationId]);
     const openVoice = useCallback(() => router.push('/voice'), [router]);
 
@@ -103,7 +118,7 @@ export function ChatScreen({ id, kb, draft, project, memoryOff }: ChatScreenProp
         <Screen edges={['top', 'bottom']} avoidKeyboard>
             <Stack.Screen options={{ headerShown: false }} />
             <ScreenHeader
-                title={conversation?.title || (chat.isNew ? t('mobile.chat.new_chat', 'New chat') : t('mobile.chat.title', 'Chat'))}
+                title={screenTitle(conversation?.title, chat.isNew, t)}
                 // Only while streaming, and only in words: what a person wants
                 // to know is that it is still going, not the server's stage.
                 subtitle={stream.streaming ? t('mobile.chat.working', 'Working on it…') : undefined}
@@ -118,21 +133,19 @@ export function ChatScreen({ id, kb, draft, project, memoryOff }: ChatScreenProp
                 }
             />
 
-            {/* Only with nothing to show: a new chat's id arrives with its
-                first answer, and the fetch that follows must not hide it. */}
-            {query.isLoading && conversationId && chat.messages.length === 0 ? (
-                <LoadingState />
-            ) : query.isError ? (
-                <ErrorState error={query.error} onRetry={() => void query.refetch()} />
-            ) : chat.messages.length === 0 ? (
-                // Nothing: an empty thread is the composer and the space above
-                // it, which is what the web shows.
-                <View style={styles.empty} />
-            ) : (
-                <ChatTranscript messages={chat.messages} store={stream.store} actions={surface.actions} />
-            )}
+            {incognito ? <IncognitoBanner /> : null}
+
+            <ChatPlaceContext.Provider value={place}>
+                <ChatBody chat={chat} actions={surface.actions} />
+            </ChatPlaceContext.Provider>
 
             <TurnNotices store={stream.store} onResolveDlp={stream.resolveDlp} />
+
+            {canSwitchIncognito ? (
+                <View style={styles.switchRow}>
+                    <IncognitoToggle on={incognito} onChange={setIncognito} />
+                </View>
+            ) : null}
 
             <Composer
                 onSend={chat.handleSend}
@@ -141,7 +154,7 @@ export function ChatScreen({ id, kb, draft, project, memoryOff }: ChatScreenProp
                 streaming={stream.streaming}
                 settings={composer.settings}
                 onSettingsChange={composer.onSettingsChange}
-                tiers={composer.tiers}
+                tiers={tiers}
                 knowledgeBaseNames={composer.knowledgeBaseNames}
                 onVoice={openVoice}
                 // The server could not open this conversation's history with
@@ -149,12 +162,12 @@ export function ChatScreen({ id, kb, draft, project, memoryOff }: ChatScreenProp
                 disabledReason={chat.locked ? t('mobile.chat.history_locked', 'This conversation cannot be continued on this device: its history could not be unlocked.') : undefined}
                 initialText={shared.text}
                 initialAttachments={shared.attachments}
-                extras={surface.extras}
+                extras={extras}
             />
         </Screen>
     );
 }
 
 const styles = StyleSheet.create({
-    empty: { flex: 1 },
+    switchRow: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 12, paddingBottom: 4 },
 });

@@ -5,6 +5,7 @@
  */
 
 import { buildCoworkPayload, describeSchedule, nextOccurrence, titleFromBrief } from './schedule';
+import { recipientsOf, type Recipients } from './setup';
 import type { ComposedCowork } from './types';
 
 /** Everything the confirm sheet needs to show, and the payload it would send. */
@@ -14,6 +15,8 @@ export interface Proposal {
     scheduleSentence: string;
     repeat: string | null;
     payload: ReturnType<typeof buildCoworkPayload>;
+    /** Who the sentence asked the result to be sent to; nobody when it did not ask. */
+    recipients: Recipients;
 }
 
 /** The composer's answer with every gap filled: the brief's own words, no repeat, no agent. */
@@ -57,5 +60,6 @@ export function proposalFrom(brief: string, spec: ComposedCowork | null): Propos
         scheduleSentence: describeSchedule({ presetId: runAt ? '' : 'now', runAt, repeatInterval: repeat }),
         repeat,
         payload,
+        recipients: recipientsOf(spec?.delivery, brief),
     };
 }

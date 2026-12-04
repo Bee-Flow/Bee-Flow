@@ -1,53 +1,74 @@
 /**
- * Studio Documents — invoices, quotes, letters and presentations, laid out
- * for paper and downloadable as PDF (the web's DocumentsPage).
- *
- * The same library views as the web (documents, templates, reusable
- * sections), the same format filter, and a server-side search. A row opens
- * the editor; its overflow duplicates or archives it; "New document" opens
- * the starter gallery. Folders, bulk moves and categories stay on the web.
+ * Documents — the web's Documents overview, natively: Bee Flow documents
+ * (pages, sheets, presentations, designed documents, notebooks) and real files
+ * (Word, Excel, PowerPoint, PDF, pictures) in one list, narrowed by whose they
+ * are and one type chip, with a server-side search. The library views
+ * (documents, templates, reusable sections) stay. A row opens where it
+ * belongs (model/openRoute); its overflow asks Bee, downloads, duplicates or
+ * archives it; "+" starts a document, adds a file or a photo from the phone,
+ * or an empty Office file in a chat. Files from chats and connected folders
+ * are a tap away. Folders, bulk moves and categories stay on the web.
  */
 
 import { useRouter } from 'expo-router';
 import React, { createContext, useContext, useState } from 'react';
 import { StyleSheet, View, type ListRenderItem } from 'react-native';
 
+import { useCurrentUser } from '@/core/auth/AuthProvider';
 import { useLocale, useTranslation } from '@/core/i18n';
 import { useTheme } from '@/core/theme/ThemeProvider';
 import { QueryList } from '@/shared/patterns';
-import { FilterPills, Icon, IconButton, Screen, ScreenHeader, Segmented } from '@/shared/ui';
+import { Button, Icon, IconButton, Screen, ScreenHeader } from '@/shared/ui';
 
+import { AddMenu } from '../components/AddMenu';
 import { DocumentRow } from '../components/DocumentRow';
+import { LibraryFilters } from '../components/LibraryFilters';
 import { NewDocumentSheet } from '../components/NewDocumentSheet';
 import { RowActions } from '../components/RowActions';
 import { useCreateStudioDocument } from '../hooks/mutations';
 import { useStudioDocumentPages } from '../hooks/queries';
 import { useDebounced } from '../hooks/useDebounced';
+import { useLibraryAdd } from '../hooks/useLibraryAdd';
 import { createRequestFor, type StarterChoice } from '../model/create';
-import { kindTabLabel } from '../model/format';
-import { DOC_KINDS, type DocKind, type DocumentFilters, type StudioDocumentRow } from '../model/types';
+import type { Family } from '../model/families';
+import { documentRoute } from '../model/openRoute';
+import type { DocKind, Place, StudioDocumentRow } from '../model/types';
 
-const styles = StyleSheet.create({ controls: { paddingHorizontal: 16, paddingBottom: 8, gap: 8 } });
+const styles = StyleSheet.create({ links: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 8 } });
 
 interface RowHandlers {
+    me: string | null;
     open: (row: StudioDocumentRow) => void;
     more: (row: StudioDocumentRow) => void;
 }
-const RowContext = createContext<RowHandlers>({ open: () => undefined, more: () => undefined });
+const RowContext = createContext<RowHandlers>({ me: null, open: () => undefined, more: () => undefined });
 
 function ContextRow({ row }: { row: StudioDocumentRow }) {
-    const { open, more } = useContext(RowContext);
-    return <DocumentRow row={row} onOpen={open} onMore={more} />;
+    const { me, open, more } = useContext(RowContext);
+    return <DocumentRow row={row} me={me} onOpen={open} onMore={more} />;
 }
 const renderRow: ListRenderItem<StudioDocumentRow> = ({ item }) => <ContextRow row={item} />;
 const keyOf = (row: StudioDocumentRow) => row.id;
 
 function useLibraryFilters() {
     const [kind, setKind] = useState<DocKind>('document');
-    const [format, setFormat] = useState<DocumentFilters['format']>('');
+    const [place, setPlace] = useState<Place>('all');
+    const [family, setFamily] = useState<Family | null>(null);
     const [search, setSearch] = useState('');
     const query = useDebounced(search);
-    return { kind, setKind, format, setFormat, search, setSearch, filters: { kind, format, query } };
+    return { kind, setKind, place, setPlace, family, setFamily, search, setSearch, filters: { kind, place, family, query } };
+}
+
+/** Files from the person's chats and their connected folders: the other places the web overview lists. */
+function OtherPlaces() {
+    const t = useTranslation();
+    const router = useRouter();
+    return (
+        <View style={styles.links}>
+            <Button label={t('mobile.studio_documents.chat_files', 'From my chats')} iconName="MessagesSquare" size="sm" variant="secondary" onPress={() => router.push('/documents/chat-files')} />
+            <Button label={t('mobile.studio_documents.folders', 'Connected folders')} iconName="FolderOpen" size="sm" variant="secondary" onPress={() => router.push('/documents/folders')} />
+        </View>
+    );
 }
 
 function useNewDocument(kind: DocKind, startOpen: boolean) {
@@ -79,8 +100,11 @@ export function StudioDocumentsScreen({ startCreating }: { startCreating?: boole
     const library = useLibraryFilters();
     const pages = useStudioDocumentPages(library.filters);
     const creator = useNewDocument(library.kind, startCreating === true);
+    const add = useLibraryAdd();
+    const [adding, setAdding] = useState(false);
     const [menuFor, setMenuFor] = useState<StudioDocumentRow | null>(null);
-    const handlers: RowHandlers = { open: (row) => router.push(`/documents/${row.id}`), more: setMenuFor };
+    const handlers: RowHandlers = { me: useCurrentUser().id, open: (row) => router.push(documentRoute(row)), more: setMenuFor };
+    const plus = () => (library.kind === 'document' ? setAdding(true) : creator.setOpen(true));
 
     return (
         <Screen edges={['top', 'bottom']}>
@@ -90,30 +114,20 @@ export function StudioDocumentsScreen({ startCreating }: { startCreating?: boole
                 actions={
                     <IconButton
                         icon={<Icon name="Plus" size={20} color={theme.colors.textPrimary} />}
-                        accessibilityLabel={t('documents.new', 'New document')}
-                        onPress={() => creator.setOpen(true)}
+                        accessibilityLabel={t('mobile.studio_documents.add_title', 'Add to Documents')}
+                        onPress={plus}
                     />
                 }
             />
-            <View style={styles.controls}>
-                <Segmented
-                    options={DOC_KINDS.map((kind) => ({ value: kind, label: kindTabLabel(t, kind) }))}
-                    value={library.kind}
-                    onChange={library.setKind}
-                    fullWidth
-                    accessibilityLabel={t('mobile.studio_documents.views', 'Library views')}
-                />
-                <FilterPills
-                    value={library.format === '' ? 'all' : library.format}
-                    onChange={(next) => library.setFormat(next === 'all' ? '' : next)}
-                    options={[
-                        { value: 'all', label: t('mobile.studio_documents.format.all', 'Pages & presentations') },
-                        { value: 'page', label: t('mobile.studio_documents.format.pages', 'Pages') },
-                        { value: 'presentation', label: t('mobile.studio_documents.presentations', 'Presentations') },
-                    ]}
-                    accessibilityLabel={t('mobile.studio_documents.format.label', 'Document type')}
-                />
-            </View>
+            <LibraryFilters
+                kind={library.kind}
+                onKind={library.setKind}
+                place={library.place}
+                onPlace={library.setPlace}
+                family={library.family}
+                onFamily={library.setFamily}
+            />
+            {library.kind === 'document' ? <OtherPlaces /> : null}
             <RowContext.Provider value={handlers}>
                 <QueryList
                     query={{ ...pages, data: pages.rows }}
@@ -139,6 +153,7 @@ export function StudioDocumentsScreen({ startCreating }: { startCreating?: boole
                 onClose={() => creator.setOpen(false)}
                 onPick={creator.pick}
             />
+            <AddMenu visible={adding} onClose={() => setAdding(false)} onNewDocument={() => creator.setOpen(true)} add={add} />
             <RowActions row={menuFor} onClose={() => setMenuFor(null)} onOpen={handlers.open} />
         </Screen>
     );

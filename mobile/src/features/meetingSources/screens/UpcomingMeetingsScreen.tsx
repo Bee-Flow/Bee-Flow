@@ -14,7 +14,7 @@ import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { useTranslation, translate } from '@/core/i18n';
 import { useTheme } from '@/core/theme/ThemeProvider';
-import { EmptyState, LoadingState, Screen, ScreenHeader, Text } from '@/shared/ui';
+import { EmptyState, Icon, IconButton, LoadingState, Screen, ScreenHeader, Text } from '@/shared/ui';
 
 import { UpcomingBanners } from '../components/UpcomingBanners';
 import { UpcomingRow } from '../components/UpcomingRow';
@@ -46,14 +46,14 @@ function Empty({ upcoming }: { upcoming: Upcoming }) {
     const t = useTranslation();
     if (upcoming.loading) return <LoadingState label={t('meetings.upcoming_loading', 'Loading meetings…')} />;
     // A provider that failed has its own banner; "no meetings" would be a claim.
-    if (upcoming.talk.isError || upcoming.meet.isError) return null;
+    if (upcoming.talk.isError || upcoming.meet.isError || upcoming.teams.isError) return null;
     return (
         <EmptyState
             icon="Calendar"
             title={t('meetings.upcoming_empty_title', 'No upcoming meetings')}
             message={t(
-                'meetings.upcoming_empty_desc',
-                'Meetings in your calendar with a Nextcloud Talk conversation or a Google Meet link show up here.',
+                'meetings.upcoming_empty_desc_teams',
+                'Meetings in your calendar with a Nextcloud Talk conversation, a Google Meet link or a Microsoft Teams link show up here.',
             )}
         />
     );
@@ -70,6 +70,15 @@ export function UpcomingMeetingsScreen() {
             <ScreenHeader
                 title={t('mobile.recording.tools_upcoming', 'Upcoming meetings')}
                 subtitle={t('meetings.upcoming_intro', 'Your upcoming meetings — toggle which ones to auto-record.')}
+                actions={
+                    upcoming.teams.data?.connection.microsoftConnected ? (
+                        <IconButton
+                            icon={<Icon name="Users" size={20} />}
+                            accessibilityLabel={t('settings.teams_notes_title', 'Microsoft Teams in Meetings')}
+                            onPress={() => router.push('/upcoming-meetings/teams')}
+                        />
+                    ) : undefined
+                }
             />
             <FlatList<Row>
                 data={upcoming.rows}

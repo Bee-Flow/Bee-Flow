@@ -199,10 +199,19 @@ export const NOTICE_MEET_AUTORECORD: Notice = {
     en: 'Google Meet: switching a meeting you organise on also turns on Meet’s own auto-recording, and Meet announces a running recording to everyone in the call.',
 };
 
-const PRODUCES_NOTE = new Set(['will_record', 'recording_now', 'will_import', 'manual_record']);
+export const NOTICE_TEAMS_SHARE: Notice = {
+    i18nKey: 'meetings.upcoming_notice_teams_share',
+    en: 'Microsoft Teams: colleagues in your organisation who were invited can read the note afterwards. Bee Flow does not notify them.',
+};
+export const NOTICE_TEAMS_AUTORECORD: Notice = {
+    i18nKey: 'meetings.upcoming_notice_teams_autorecord',
+    en: 'Microsoft Teams: switching a meeting you organise on also turns on Teams’ own automatic recording, and Teams shows everyone in the call that it is being recorded.',
+};
+
+const PRODUCES_NOTE = new Set(['will_record', 'recording_now', 'will_import', 'manual_record', 'manual_record_teams']);
 
 export interface NoticeRow {
-    provider: 'talk' | 'gmeet';
+    provider: 'talk' | 'gmeet' | 'teams';
     status: string;
     organizerSelf?: boolean;
 }
@@ -216,6 +225,7 @@ export function attendeeNotices(input: {
     rows: readonly NoticeRow[];
     postSummaryBack: boolean | undefined;
     meetAutoRecordArmed: boolean;
+    teamsAutoRecordArmed?: boolean;
 }): Notice[] {
     const on = (provider: NoticeRow['provider']) => input.rows.some((r) => r.provider === provider && producesNote(r));
     const notices: Notice[] = [];
@@ -227,6 +237,12 @@ export function attendeeNotices(input: {
         notices.push(NOTICE_MEET_SHARE);
         const organises = input.rows.some((r) => r.provider === 'gmeet' && producesNote(r) && r.organizerSelf === true);
         if (input.meetAutoRecordArmed && organises) notices.push(NOTICE_MEET_AUTORECORD);
+    }
+    // Teams rows only produce a note for meetings the person organises, so the
+    // auto-record line needs no extra organiser check.
+    if (on('teams')) {
+        notices.push(NOTICE_TEAMS_SHARE);
+        if (input.teamsAutoRecordArmed === true) notices.push(NOTICE_TEAMS_AUTORECORD);
     }
     return notices;
 }
