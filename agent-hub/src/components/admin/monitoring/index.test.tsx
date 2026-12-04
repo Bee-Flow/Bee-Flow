@@ -31,7 +31,7 @@ describe('MonitoringPanel range switch', () => {
         });
 
         render(withAdvanced(<MonitoringPanel activeSection="overview" />));
-        await user.click(await screen.findByRole('button', { name: 'All' }));
+        await user.click(await screen.findByRole('radio', { name: 'All' }));
         expect(await screen.findByText('42')).toBeTruthy();
 
         // The 7-day read that was still on its way answers now.
