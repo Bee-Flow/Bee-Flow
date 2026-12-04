@@ -57,7 +57,7 @@ const INSPECT_VIEWS: Readonly<Record<OfficeFormat, string>> = Object.freeze({
     docx: WORD_INSPECT_VIEW,
     xlsx: EXCEL_INSPECT_VIEW,
     pptx: 'PowerPoint "slides" (shapes with ids and text, notes) and "layout": without slides/refs a summary (size, theme, backgrounds, roles per slide, where each role sits, warnings); with slides:"2-4" or refs:["s2/7"] one line per shape (ref, role, text, box x,y,w,h in % of the slide, font key, fill, picture); fields: text, box, format, notes.',
-    pdf: 'PDF "layout" (page size, text area, fonts and sizes, colours, picture boxes; no text): judge the look from it when you cannot see pages.',
+    pdf: 'PDF "layout" (page size, text area, fonts, sizes, colours, picture boxes; no text): judge the look from it if you cannot see pages.',
 });
 
 const VIEW_NAMES: Readonly<Record<OfficeFormat, string[]>> = Object.freeze({ docx: ['outline', 'styles'], xlsx: ['cells', 'styles', 'compare'], pptx: ['slides', 'layout'], pdf: ['layout'] });
@@ -108,14 +108,14 @@ const EDIT_BLOCKS: Readonly<Record<OfficeFormat, string>> = Object.freeze({
         + 'How: (1) office_inspect "overview", then "layout" with slides for the slides you change; with a selection from the person, skip inspecting. (2) Say in at most three short lines what you will change. '
         + '(3) ONE office_edit with every operation for all slides. (4) After a background or picture change read the contrast warnings: fix them with format_text color, or say what stays hard to read. '
         + '(5) A new picture IN the file: generate_image, then office_edit with its ref in the SAME turn; never stop at "the picture is not placed yet". Masters and layouts are not changed; a completely new look is a NEW file, made only on request.',
-    pdf: 'PDF pages: replace_pages {pages, source}, insert_pages, delete_pages, move_pages, rotate_pages (files list says how).',
+    pdf: 'PDF: replace_text {find, replace}, replace_pages, insert_pages, delete_pages, move_pages, rotate_pages (files list says how).',
 });
 
 const ACKNOWLEDGE: Readonly<Partial<Record<OfficeFormat, string>>> = Object.freeze({
     docx: '"untracked_edit" (Word with track changes on)', xlsx: '"protected_sheet" (Excel locked cells)',
 });
 
-/** Only for Word, Excel and PowerPoint: a PDF's text is changed by replacing its pages. */
+/** Only for Word, Excel and PowerPoint: a PDF changes a short run of text in place, anything more by replacing its pages. */
 const THEIR_FILE = 'Their own file is changed here, formatting included; only a refusal from this tool is a limit, and a refusal stores nothing. ';
 
 /** office_edit for the formats present. */
