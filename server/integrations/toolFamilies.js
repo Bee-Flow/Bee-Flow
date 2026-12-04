@@ -380,8 +380,8 @@ const INTEGRATION_TOOL_FAMILIES = [
     // configured — gated only by the umbrella 'n8n' integration toggle at
     // injection time (see core/integrations/integrationTools.js).
     { name: 'n8n', order: 300, isTool: isN8nTool, execute: (n, a, ctx) => executeN8nTool(n, a, ctx.orgId, ctx.attachments) },
-    // Routed by the admin-configured search provider (bing / node-search /
-    // agent-search service, with node-search fallback for CPU-only deploys).
+    // Routed by the admin-configured search provider (node-search / the
+    // agent-search service, with node-search in this process for CPU-only deploys).
     { name: 'agent_search', order: 310, isTool: isAgentSearchTool, execute: (n, a) => executeWebSearch(n, a) },
     // Plain GET through the SSRF-guarded fetch; the egress probe records the host.
     { name: 'read_url', order: 320, isTool: isReadUrlTool, execute: (n, a) => executeReadUrlTool(n, a) },

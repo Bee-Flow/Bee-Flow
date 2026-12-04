@@ -64,14 +64,6 @@ interface AgentSearchDefaults {
 export interface SearchSectionProps {
     searchProvider: string;
     setSearchProvider: SetString;
-    bingSearchKey: string;
-    setBingSearchKey: SetString;
-    hasBingSearchKey: boolean;
-    setHasBingSearchKey: SetBool;
-    bingSearchMarket: string;
-    setBingSearchMarket: SetString;
-    savingBingKey: boolean;
-    setSavingBingKey: SetBool;
     agentSearchUrl: string;
     hasAgentSearchUrl: boolean;
     serperApiKey: string;

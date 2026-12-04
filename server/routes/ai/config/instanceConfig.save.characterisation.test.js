@@ -88,8 +88,8 @@ const TEXT_SETTINGS = [
     'azureOpenaiEmbeddingEndpoint', 'azureOpenaiEmbeddingKey', 'azureOpenaiEmbeddingModel', 'serviceEmailDisplayName',
     'azureSpeechKey', 'azureSpeechRegion', 'transcriptionProvider', 'azureRerankerEndpoint', 'azureRerankerKey',
     'azureRerankerModel', 'rerankProviderId', 'rerankModel', 'stripeSecretKey', 'stripeWebhookSecret',
-    'stripePublishableKey', 'stripeTaxCountry', 'subscriptionNotifyEmail', 'searchProvider', 'kbProvider', 'bingSearchKey',
-    'bingSearchMarket', ...['linkedin', 'withings'].flatMap((app) => [`${app}ClientId`, `${app}ClientSecret`]),
+    'stripePublishableKey', 'stripeTaxCountry', 'subscriptionNotifyEmail', 'searchProvider', 'kbProvider',
+    ...['linkedin', 'withings'].flatMap((app) => [`${app}ClientId`, `${app}ClientSecret`]),
     'whisperxUrl', 'whisperxToken', 'scalewayApiKey', 'scalewayModel', 'scalewayUrl', 'pyannoteApiKey',
     'pyannoteTranscriptionModel', 'piiDetectionAction',
 ];
@@ -100,7 +100,7 @@ const FLAGS = [
 ];
 /** A value each text setting accepts, so the request reaches the save. */
 const VALID_TEXT = {
-    azureSpeechRegion: 'westeurope', transcriptionProvider: 'azure', searchProvider: 'bing', kbProvider: 'local',
+    azureSpeechRegion: 'westeurope', transcriptionProvider: 'azure', searchProvider: 'node-search', kbProvider: 'local',
     whisperxUrl: 'https://whisperx.example/api', scalewayUrl: 'http://scaleway.example', piiDetectionAction: 'warn',
     pyannoteTranscriptionModel: require('../../../core/voice/pyannoteModels').TRANSCRIPTION_MODELS[0],
 };

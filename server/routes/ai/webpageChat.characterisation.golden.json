@@ -2826,7 +2826,7 @@
    [
     "error",
     {
-     "error": "Chat error: secret store down (bing_search_key)"
+     "error": "Chat error: secret store down (serper_api_key)"
     }
    ]
   ],
@@ -2857,9 +2857,9 @@
      "source": "webpage_chat",
      "conversation_id": "wp-1",
      "termination_type": "error",
-     "error_code": "internal",
+     "error_code": "auth",
      "error_class": "Error",
-     "error_first_line": "secret store down (bing_search_key)",
+     "error_first_line": "secret store down (serper_api_key)",
      "stack_first_line": "at Object.getSecret (<server>/routes/ai/webpageChat.characterisation.test.js:103:64)"
     }
    ]

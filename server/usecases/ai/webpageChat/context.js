@@ -115,10 +115,10 @@ async function buildTurnContext({
     }
 
     // Web-search availability
-    const hasAgentSearchUrl = !!process.env.SEARCH_SERVICE_URL || !!(await configStore.getConfig('agent_search_url'));
-    const searchProvider = await configStore.getConfig('search_provider') || 'agent-search';
-    const hasBingSearchKey = !!(await configStore.getSecret('bing_search_key'));
-    const searchAvailable = searchProvider !== 'disabled' && ((searchProvider === 'bing' && hasBingSearchKey) || hasAgentSearchUrl);
+    // The one answer direct chat and agents read: node-search with a Serper key
+    // counts too, and the own search route without a key does not.
+    const { webSearchProviderStatus } = require('../../../integrations/webSearchAvailability');
+    const searchAvailable = (await webSearchProviderStatus({ configStore, env: process.env })).available;
 
     const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 

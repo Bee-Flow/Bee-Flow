@@ -126,12 +126,10 @@ const SETTING_STEPS = [
     sent('azureImageModels', (value) => ({ key: AZURE_IMAGE_MODELS_KEY, value: parseAzureImageModels(value) })),
     setting('agentSearchUrl', 'agent_search_url'),
     secret('serperApiKey', 'serper_api_key'), // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_api_key -- the name of a setting, not its value
-    oneOf('searchProvider', 'search_provider', ['agent-search', 'node-search', 'bing', 'disabled'], 'agent-search'),
+    oneOf('searchProvider', 'search_provider', ['agent-search', 'node-search', 'disabled'], 'agent-search'),
     maxToolRoundsChat,
     oneOf('kbProvider', 'kb_provider', ['local', 'remote'], null),
     toggle('cpuRerankerEnabled', 'cpu_reranker_enabled'),
-    secret('bingSearchKey', 'bing_search_key'),
-    setting('bingSearchMarket', 'bing_search_market'),
     secret('googleMapsApiKey', 'google_maps_api_key'), // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_api_key -- the name of a setting, not its value
     secret('linkedinClientId', 'linkedin_client_id'),
     secret('linkedinClientSecret', 'linkedin_client_secret'), // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret -- the name of a setting, not its value

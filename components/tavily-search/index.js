@@ -7,7 +7,7 @@
  * Expected input JSON (minimum):
  *   { "apiKey": "tvly-...", "query": "your search query" }
  *
- * Optional tuning fields:
+ * Optional tuning fields (camelCase, or the snake_case names of component.json):
  *   searchDepth: "basic" | "advanced" | "fast" | "ultra-fast"
  *   maxResults: number (0..20)
  *   chunksPerSource: number (1..3)   // only used when searchDepth === "advanced"
@@ -72,6 +72,17 @@ process.stdin.on("end", async () => {
       return fallback;
     };
 
+    // The first of these input names that holds a value: component.json names
+    // its inputs in snake_case (what the tool form and its defaults send), the
+    // older callers in camelCase.
+    const input = (...names) => {
+      for (const name of names) {
+        const v = inputs[name];
+        if (v !== undefined && v !== null && v !== "") return v;
+      }
+      return undefined;
+    };
+
     const pickOneOf = (val, allowed, fallback) => {
       if (typeof val !== "string") return fallback;
       const s = val.trim();
@@ -91,19 +102,19 @@ process.stdin.on("end", async () => {
 
     // ---- Defaults tuned for quality
     const searchDepth = pickOneOf(
-      inputs.searchDepth,
+      input("searchDepth", "search_depth"),
       ["basic", "advanced", "fast", "ultra-fast"],
       "advanced"
     );
 
-    const maxResults = clampInt(inputs.maxResults, 0, 20, 8);
+    const maxResults = clampInt(input("maxResults", "max_results"), 0, 20, 8);
 
     // Only valid when searchDepth === "advanced"
     const chunksPerSource =
-      searchDepth === "advanced" ? clampInt(inputs.chunksPerSource, 1, 3, 3) : undefined;
+      searchDepth === "advanced" ? clampInt(input("chunksPerSource", "chunks_per_source"), 1, 3, 3) : undefined;
 
-    const includeAnswer = normalizeIncludeAnswer(inputs.includeAnswer, false);
-    const includeRawContent = normalizeIncludeRawContent(inputs.includeRawContent, false);
+    const includeAnswer = normalizeIncludeAnswer(input("includeAnswer", "include_answer"), false);
+    const includeRawContent = normalizeIncludeRawContent(input("includeRawContent", "include_raw_content"), false);
 
     const payload = stripUndefined({
       query: inputs.query,
@@ -115,7 +126,7 @@ process.stdin.on("end", async () => {
 
       // Intent + freshness
       topic: pickOneOf(inputs.topic, ["general", "news", "finance"], "general"),
-      time_range: inputs.timeRange,
+      time_range: pickOneOf(input("timeRange", "time_range"), ["day", "week", "month", "year", "d", "w", "m", "y"], undefined),
       start_date: inputs.startDate,
       end_date: inputs.endDate,
 
@@ -152,9 +163,8 @@ process.stdin.on("end", async () => {
     const data = response.data || {};
 
     // ---- Post-filter results (big quality win)
-    const scoreThreshold = Number.isFinite(Number(inputs.scoreThreshold))
-      ? Number(inputs.scoreThreshold)
-      : 0.7;
+    const threshold = input("scoreThreshold", "score_threshold");
+    const scoreThreshold = Number.isFinite(Number(threshold)) ? Number(threshold) : 0.7;
 
     const keepTop = clampInt(inputs.keepTop, 1, 20, 5);
 

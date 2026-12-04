@@ -15,10 +15,10 @@ function defaultDeps() {
     return {
         captureCall: require('../core/http/captureCall').captureCall,
         logToolEgress: require('../core/integrations/integrationLogging').logToolEgress,
-        // The provider-aware entry (bing, node-search, the search service, and
-        // the node-search fallback), the same one the tool dispatcher runs for
+        // The provider-aware entry (node-search, the search service, and the
+        // node-search fallback), the same one the tool dispatcher runs for
         // direct chat: calling executeAgentSearchTool here hardwired the GPU
-        // service and failed on a CPU-only or Bing install.
+        // service and failed on a CPU-only install.
         executeAgentSearchTool: require('./agentSearchTools').executeWebSearch,
         executeReadUrlTool: require('./readUrlTools').executeReadUrlTool,
         now: Date.now,

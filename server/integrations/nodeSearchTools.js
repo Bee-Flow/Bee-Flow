@@ -235,10 +235,51 @@ async function enrich(query, hits, settings, targets, deps) {
     return results;
 }
 
+/** The Serper key: the admin's (AI Config), else SERPER_API_KEY. */
+async function serperKey() {
+    return (await configStore.getSecret('serper_api_key')) || process.env.SERPER_API_KEY || '';
+}
+
+/**
+ * @typedef {{ fetchPage?: typeof fetchPageText, search?: typeof serperSearch, now?: () => Date }} SearchDeps  test seams
+ * @typedef {{ query: string, maxResults: number, fetchTopN: number, budget: number, recency?: string | null, apiKey?: string }} WebSearchRequest
+ */
+
+/**
+ * The hits for a query, their pages read and their passages picked, ranked:
+ * the whole pipeline without the markdown answer. The search route
+ * (routes/search.js, the self-host default's search service) answers with it.
+ * Throws when Serper fails or no key is set.
+ * @param {WebSearchRequest} request @param {SearchDeps} [deps]
+ * @returns {Promise<{ results: SearchResult[], serp: import('./serperSearch').SerpResponse }>}
+ */
+async function searchWeb(request, deps = {}) {
+    const settings = {
+        searchMode: request.fetchTopN > 0 ? 'web' : 'web_fast', isWebFast: request.fetchTopN === 0,
+        maxResults: request.maxResults, fetchTopN: request.fetchTopN, detailLevel: 'detailed', budget: request.budget,
+        recency: request.recency && RECENCY_VALUES.includes(request.recency) ? request.recency : null,
+    };
+    return runPipeline(request.query, settings, { ...deps, apiKey: request.apiKey });
+}
+
+/**
+ * @param {string} query @param {ReturnType<typeof searchSettings>} settings @param {SearchDeps & { apiKey?: string }} deps
+ */
+async function runPipeline(query, settings, deps) {
+    const targets = await resolveInferenceTargetsWithSecrets();
+    // No hard failure without an embedding model: the shared dispatcher falls back
+    // to a CPU embedder, and without any score the hits keep Google's order.
+    const apiKey = deps.apiKey || await serperKey();
+    const serp = await (deps.search || serperSearch)({ query, num: settings.maxResults, recency: settings.recency }, { apiKey });
+    if (serp.hits.length === 0) return { results: [], serp };
+    const results = await enrich(query, serp.hits.map((h) => ({ ...h })), settings, targets, { fetchPage: deps.fetchPage || fetchPageText });
+    return { results, serp };
+}
+
 /**
  * @param {string} toolName
  * @param {Record<string, any>} args
- * @param {{ fetchPage?: typeof fetchPageText, search?: typeof serperSearch, now?: () => Date }} [deps]  test seams
+ * @param {SearchDeps} [deps]
  */
 async function executeNodeSearchTool(toolName, args, deps = {}) {
     if (toolName !== 'agent_search') {
@@ -253,31 +294,21 @@ async function executeNodeSearchTool(toolName, args, deps = {}) {
     if (cached) return cached;
     log.info(`[NodeSearch] query ${query.length} chars mode=${settings.searchMode} max=${settings.maxResults} fetch=${settings.fetchTopN} detail=${settings.detailLevel} recency=${settings.recency || '-'}`);
 
-    let targets;
+    let found;
     try {
-        targets = await resolveInferenceTargetsWithSecrets();
-    } catch (err) {
-        return { error: `Failed to resolve inference targets: ${/** @type {Error} */ (err).message}` };
-    }
-    // No hard failure without an embedding model: the shared dispatcher falls back
-    // to a CPU embedder, and without any score the hits keep Google's order.
-
-    let serp;
-    try {
-        const apiKey = await configStore.getSecret('serper_api_key');
-        serp = await (deps.search || serperSearch)({ query, num: settings.maxResults, recency: settings.recency }, { apiKey });
+        found = await runPipeline(query, settings, deps);
     } catch (err) {
         return `Search failed: ${/** @type {Error} */ (err).message}`;
     }
-    if (serp.hits.length === 0) return noResults(query, settings.searchMode);
-
-    const results = await enrich(query, serp.hits.map((h) => ({ ...h })), settings, targets, { fetchPage: deps.fetchPage || fetchPageText });
+    if (found.results.length === 0) return noResults(query, settings.searchMode);
     const today = (deps.now ? deps.now() : new Date()).toISOString().slice(0, 10);
-    return RESULT_CACHE.set(cacheKey, formatResults({ query, settings, results, serp, today }));
+    return RESULT_CACHE.set(cacheKey, formatResults({ query, settings, results: found.results, serp: found.serp, today }));
 }
 
 module.exports = {
     executeNodeSearchTool,
+    searchWeb,
+    serperKey,
     PAGE_FETCH_TIMEOUT_MS,
     PAGE_BYTE_CAP,
     _internals: { searchSettings, fuseWithSearchOrder, formatResults, passageScorer, applyRerank, cache: RESULT_CACHE },

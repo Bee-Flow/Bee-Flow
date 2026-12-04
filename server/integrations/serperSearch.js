@@ -9,13 +9,15 @@
  * hit, which tells the model how fresh it is.
  *
  *   serperSearch({ query, num, recency }, { apiKey }) → SerpResponse
- *     recency 'day' | 'week' | 'month' | 'year' limits the hits to that period.
+ *     recency 'day' | 'week' | 'month' | 'year' limits the hits to that period;
+ *     more than ten hits are fetched as a second page.
  *   normalizeResultUrl(url)   the address without tracking parameters and fragment
  * The same page is listed once (www or not, a trailing slash or not), and one
  * site gives at most MAX_PER_HOST hits.
  */
 
 const { fetchFixedEndpoint } = require('../utils/fixedEndpointFetch.mts');
+const { fallback } = require('../utils/bestEffort');
 
 const SERPER_URL = 'https://google.serper.dev/search';
 const SERPER_TIMEOUT_MS = 12000;
@@ -25,6 +27,8 @@ const RECENCY_VALUES = Object.freeze(Object.keys(RECENCY_TBS));
 const TRACKING_PARAMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid', 'mc_cid', 'mc_eid', 'ref', 'srsltid'];
 /** At most this many hits from one site, so one site cannot fill the whole answer. */
 const MAX_PER_HOST = 3;
+/** Hits per Serper request: one search credit (a larger `num` is billed as two). */
+const PAGE_SIZE = 10;
 
 /**
  * @typedef {{ title: string, url: string, snippet: string, date: string, position: number, host: string }} SerpHit
@@ -133,16 +137,21 @@ function knowledgeOf(raw) {
 }
 
 /**
- * @param {{ query: string, num: number, recency?: string | null }} q
- * @param {{ apiKey: string, fetchImpl?: SerpFetch }} opts
- * @returns {Promise<SerpResponse>}
+ * The error without its text for the log: Serper's answer can repeat the query.
+ * @param {unknown} e
  */
-async function serperSearch({ query, num, recency = null }, { apiKey, fetchImpl }) {
-    if (!apiKey) throw new Error('Serper API key not configured');
-    /** @type {Record<string, unknown>} */
-    const body = { q: query, num: Math.min(20, num + 4) };
-    if (recency && RECENCY_TBS[recency]) body.tbs = RECENCY_TBS[recency];
-    const doFetch = fetchImpl || ((/** @type {string} */ url, /** @type {Record<string, unknown>} */ init) => fetchFixedEndpoint(url, init));
+function withoutText(e) {
+    const err = /** @type {{ status?: number, name?: string }} */ (e || {});
+    return new Error(err.status ? `Serper HTTP ${err.status}` : (err.name || 'Error'));
+}
+
+/**
+ * One page of Google results.
+ * @param {Record<string, unknown>} body
+ * @param {{ apiKey: string, doFetch: SerpFetch }} opts
+ * @returns {Promise<Record<string, any>>}
+ */
+async function fetchPage(body, { apiKey, doFetch }) {
     const res = await doFetch(SERPER_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-API-KEY': apiKey },
@@ -151,16 +160,39 @@ async function serperSearch({ query, num, recency = null }, { apiKey, fetchImpl 
     });
     if (!res.ok) {
         const txt = await res.text();
-        throw new Error(`Serper ${res.status}: ${txt.slice(0, 300)}`);
+        throw Object.assign(new Error(`Serper ${res.status}: ${txt.slice(0, 300)}`), { status: res.status });
     }
-    const data = /** @type {Record<string, any>} */ (await res.json());
+    return /** @type {Record<string, any>} */ (await res.json());
+}
+
+/**
+ * Pages of PAGE_SIZE: Google stopped serving more than ten hits per request
+ * (September 2025) and Serper bills a larger `num` as two searches, so a
+ * request asks ten (the margin for the dedupe is free up to there) and a
+ * second page only when more than ten hits are wanted. The featured answers
+ * come from the first page; a second page that fails costs only its hits.
+ * @param {{ query: string, num: number, recency?: string | null }} q
+ * @param {{ apiKey: string, fetchImpl?: SerpFetch }} opts
+ * @returns {Promise<SerpResponse>}
+ */
+async function serperSearch({ query, num, recency = null }, { apiKey, fetchImpl }) {
+    if (!apiKey) throw new Error('Serper API key not configured');
+    /** @type {Record<string, unknown>} */
+    const body = { q: query, num: PAGE_SIZE };
+    if (recency && RECENCY_TBS[recency]) body.tbs = RECENCY_TBS[recency];
+    const doFetch = fetchImpl || ((/** @type {string} */ url, /** @type {Record<string, unknown>} */ init) => fetchFixedEndpoint(url, init));
+    const [data, second] = await Promise.all([
+        fetchPage(body, { apiKey, doFetch }),
+        num > PAGE_SIZE ? fetchPage({ ...body, page: 2 }, { apiKey, doFetch }).catch((e) => fallback('integrations/serperSearch:page2', withoutText(e), null)) : null,
+    ]);
+    const organic = [...(Array.isArray(data.organic) ? data.organic : []), ...(Array.isArray(second?.organic) ? second.organic : [])];
     const questions = (Array.isArray(data.peopleAlsoAsk) ? data.peopleAlsoAsk : []).map((q) => str(q?.question)).filter(Boolean).slice(0, 4);
-    return { hits: hitsOf(data, num), answer: answerBoxOf(data.answerBox), knowledge: knowledgeOf(data.knowledgeGraph), questions };
+    return { hits: hitsOf({ ...data, organic }, num), answer: answerBoxOf(data.answerBox), knowledge: knowledgeOf(data.knowledgeGraph), questions };
 }
 
 module.exports = {
     serperSearch,
     normalizeResultUrl,
     RECENCY_VALUES,
-    _internals: { hitsOf, answerBoxOf, knowledgeOf, hostOf, MAX_PER_HOST },
+    _internals: { hitsOf, answerBoxOf, knowledgeOf, hostOf, MAX_PER_HOST, PAGE_SIZE },
 };

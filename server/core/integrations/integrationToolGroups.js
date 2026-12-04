@@ -138,7 +138,7 @@ async function browserBackendAvailable(D) {
 }
 
 /**
- * Agent Search — self-hosted AI search, Bing, or cloud-only node-search.
+ * Agent Search — the search service, or node-search in this process.
  * Shared with the Automation Builder's chat (webSearchAvailability.js), so
  * both offer web search on exactly the same installations. It includes the
  * node-search fallback for an agent-search provider without its GPU URL.
@@ -159,8 +159,6 @@ async function addWebSearchTools({ isAppOn, addTools, T, D, hasBrowser = () => b
     } else if (isAppOn('agent-search') && searchProvider !== 'disabled') {
         if (searchProvider === 'agent-search') {
             log.warn('[IntegrationTools] agent_search NOT registered: provider=agent-search but SEARCH_SERVICE_URL is not set, no agent_search_url admin config, and no serper_api_key for node-search fallback. The model will not have web search. Set SEARCH_SERVICE_URL, or set serper_api_key + search_provider=node-search.');
-        } else if (searchProvider === 'bing') {
-            log.warn('[IntegrationTools] agent_search NOT registered: provider=bing but bing_search_key secret is not set. The model will not have web search.');
         } else if (searchProvider === 'node-search') {
             log.warn('[IntegrationTools] agent_search NOT registered: provider=node-search but serper_api_key secret is not set. The model will not have web search.');
         }

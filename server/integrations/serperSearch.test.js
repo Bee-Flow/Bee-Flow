@@ -48,14 +48,15 @@ test('the answer box and the knowledge panel', () => {
     assert.strictEqual(_internals.knowledgeOf({ title: 'Leeg' }), null);
 });
 
-test('serperSearch: asks a few extra hits for the dedupe, maps recency, returns the featured answers', async () => {
+test('serperSearch: one page of ten (margin for the dedupe), maps recency, returns the featured answers', async () => {
     const calls = [];
     const out = await serperSearch({ query: 'weer amsterdam', num: 5, recency: 'week' }, {
         apiKey: 'k',
         fetchImpl: fakeFetch({ organic: [{ title: 'Weer', link: 'https://weer.nl/' }], answerBox: { answer: '12°C' }, peopleAlsoAsk: [{ question: 'Gaat het regenen?' }] }, calls),
     });
     assert.strictEqual(calls[0].url, 'https://google.serper.dev/search');
-    assert.deepStrictEqual(calls[0].body, { q: 'weer amsterdam', num: 9, tbs: 'qdr:w' });
+    assert.deepStrictEqual(calls[0].body, { q: 'weer amsterdam', num: 10, tbs: 'qdr:w' });
+    assert.strictEqual(calls.length, 1, 'five hits are one search credit');
     assert.strictEqual(calls[0].init.headers['X-API-KEY'], 'k');
     assert.strictEqual(out.hits.length, 1);
     assert.strictEqual(out.answer.text, '12°C');
@@ -63,6 +64,28 @@ test('serperSearch: asks a few extra hits for the dedupe, maps recency, returns 
 
     await serperSearch({ query: 'x', num: 3, recency: 'decade' }, { apiKey: 'k', fetchImpl: fakeFetch({}, calls) });
     assert.strictEqual(calls[1].body.tbs, undefined, 'an unknown period is ignored');
+});
+
+test('serperSearch: more than ten hits fetch page two; the answers come from page one; a failing page two costs only its hits', async () => {
+    const page = (from, n) => Array.from({ length: n }, (_, i) => ({ title: `T${from + i}`, link: `https://s${from + i}.test/` }));
+    const calls = [];
+    const paged = async (url, init) => {
+        const body = JSON.parse(init.body);
+        calls.push(body);
+        const data = body.page === 2 ? { organic: page(10, 10), answerBox: { answer: 'not this one' } } : { organic: page(0, 10), answerBox: { answer: 'page one' } };
+        return { ok: true, status: 200, json: async () => data, text: async () => '' };
+    };
+    const out = await serperSearch({ query: 'q', num: 15, recency: 'day' }, { apiKey: 'k', fetchImpl: paged });
+    assert.deepStrictEqual(calls, [{ q: 'q', num: 10, tbs: 'qdr:d' }, { q: 'q', num: 10, tbs: 'qdr:d', page: 2 }]);
+    assert.strictEqual(out.hits.length, 15);
+    assert.strictEqual(out.hits[14].title, 'T14');
+    assert.strictEqual(out.answer.text, 'page one');
+
+    const secondFails = async (url, init) => (JSON.parse(init.body).page === 2
+        ? { ok: false, status: 500, text: async () => 'down' }
+        : { ok: true, status: 200, json: async () => ({ organic: page(0, 10) }), text: async () => '' });
+    const partial = await serperSearch({ query: 'q', num: 20 }, { apiKey: 'k', fetchImpl: secondFails });
+    assert.strictEqual(partial.hits.length, 10);
 });
 
 test('serperSearch: no key, or an error answer, throws', async () => {

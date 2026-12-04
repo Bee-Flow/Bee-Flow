@@ -1,12 +1,12 @@
 // The web search provider: which provider powers web search for agents, its
-// credentials (Serper, and Bing while a server still has it selected) and the
+// credentials (Serper) and the
 // Agent Search defaults. Shown on AI configuration > Search & retrieval
 // (ai-config/WebSearchProviderConfig, which reads the state itself) and, until
 // the integrations panel drops its Search section, there. The bindings are
 // threaded in as props.
 import type React from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { ALERT_INFO, ALERT_WARNING } from '@/components/shared/adminUi';
+import { ALERT_INFO } from '@/components/shared/adminUi';
 import { FIELD_INPUT, Field, FieldGrid, SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
 import Toggle from '@/components/shared/Toggle';
 import type { SearchSectionProps } from './adminPanel.types';
@@ -19,7 +19,6 @@ type TranslateFn = ReturnType<typeof useTranslation>['t'];
 
 function providerLabel(t: TranslateFn, value: string): string {
     if (value === 'disabled') return t('integ.search_disabled', 'Disabled');
-    if (value === 'bing') return t('integ.search_azure_bing_web_search', 'Azure Bing Web Search');
     if (value === 'node-search') return t('integ.search_cloud_only_serper_provider_apis', 'Cloud-only (Serper + provider APIs)');
     if (value === 'agent-search') return t('integ.search_self_hosted_agent_search_serper', 'Self-hosted (Agent Search + Serper)');
     return value;
@@ -70,46 +69,9 @@ function ProviderRow({ searchProvider, setSearchProvider, setMessage }: Pick<Sea
             <select id="search-provider" value={searchProvider} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => { void change(e.target.value); }} className={FIELD_INPUT}>
                 <option value="agent-search">{t('integ.search_self_hosted_agent_search_serper', 'Self-hosted (Agent Search + Serper)')}</option>
                 <option value="node-search">{t('integ.search_cloud_only_serper_provider_apis', 'Cloud-only (Serper + provider APIs)')}</option>
-                {/* Bing Web Search was retired by its vendor: offered only where it is still selected. */}
-                {searchProvider === 'bing' && <option value="bing">{t('ai_model_setup.search_bing_retired', 'Azure Bing Web Search (retired)')}</option>}
                 <option value="disabled">{t('integ.search_disabled', 'Disabled')}</option>
             </select>
         </SettingRow>
-    );
-}
-
-function BingRows(p: SearchSectionProps) {
-    const { t } = useTranslation();
-    const save = async () => {
-        p.setSavingBingKey(true);
-        try {
-            if (await postConfig({ bingSearchKey: p.bingSearchKey, bingSearchMarket: p.bingSearchMarket })) {
-                p.setHasBingSearchKey(!!p.bingSearchKey);
-                p.setBingSearchKey('');
-                p.setMessage({ type: 'success', text: p.bingSearchKey ? t('ai_model_setup.search_bing_saved', 'Bing Search settings saved') : t('ai_model_setup.search_bing_removed', 'Bing Search key removed') });
-            }
-        } catch (e) {
-            p.setMessage({ type: 'error', text: t('ai_model_setup.search_bing_failed', 'Failed to save Bing settings') });
-        }
-        p.setSavingBingKey(false);
-        setTimeout(() => p.setMessage(null), 3000);
-    };
-    return (
-        <>
-            <SettingRow
-                // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_api_key -- a translated field label or i18n key, not a credential
-                label={<span className="flex items-center gap-2">{t('integ.search_bing_search_api_key', 'Bing Search API Key')}{p.hasBingSearchKey && <StatusChip>{t('integ.search_configured', 'Configured')}</StatusChip>}</span>}
-                hint={<>{t('integ.search_get_your_key_from', 'Get your key from')} <a href="https://portal.azure.com/#create/microsoft.bingsearch" target="_blank" rel="noopener noreferrer" className={HINT_LINK}>{t('integ.search_azure_portal_bing_search_v7', 'Azure Portal → Bing Search v7')}</a>.</>}
-            >
-                <div className="flex gap-2">
-                    <input type="password" value={p.bingSearchKey} onChange={(e: React.ChangeEvent<HTMLInputElement>) => p.setBingSearchKey(e.target.value)} placeholder={p.hasBingSearchKey ? MASK : t('ai_model_setup.search_bing_placeholder', 'Bing Search subscription key')} className={FIELD_INPUT} />
-                    <SaveButton saving={p.savingBingKey} onClick={save}>{t('integ.search_save', 'Save')}</SaveButton>
-                </div>
-            </SettingRow>
-            <SettingRow htmlFor="bing-market" label={t('integ.search_market_optional', 'Market (optional)')} hint={t('integ.search_set_the_market_for_locale_aware', 'Set the market for locale-aware results (e.g. nl-NL for Dutch). Leave empty for auto-detection.')}>
-                <input id="bing-market" type="text" value={p.bingSearchMarket} onChange={(e: React.ChangeEvent<HTMLInputElement>) => p.setBingSearchMarket(e.target.value)} placeholder={t('integ.search_e_g_nl_nl_en_us_leave_empty_for_auto', 'e.g. nl-NL, en-US (leave empty for auto)')} className={FIELD_INPUT} />
-            </SettingRow>
-        </>
     );
 }
 
@@ -240,14 +202,6 @@ export default function SearchSection(props: SearchSectionProps) {
             >
                 <SettingsList>
                     <ProviderRow {...props} />
-                    {searchProvider === 'bing' && (
-                        <div className="px-4 py-3">
-                            <p className={`m-0 ${ALERT_WARNING}`}>
-                                {t('ai_model_setup.search_bing_retired_note', 'The Bing Search APIs were retired by Microsoft, so this provider no longer returns results. Switch to Self-hosted or Cloud-only.')}
-                            </p>
-                        </div>
-                    )}
-                    {searchProvider === 'bing' && <BingRows {...props} />}
                     {searchProvider === 'agent-search' && (
                         <SettingRow
                             label={<span className="flex items-center gap-2">{t('integ.search_agent_search_service_url', 'Agent Search Service URL')}{hasAgentSearchUrl && <StatusChip>{t('integ.search_configured', 'Configured')}</StatusChip>}</span>}

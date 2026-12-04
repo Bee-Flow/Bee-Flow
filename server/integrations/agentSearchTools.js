@@ -11,6 +11,8 @@ const configStore = require('../stores/configStore');
 const log = require('../telemetry/log');
 const { READ_URL_TOOLS } = require('./readUrlTools');
 const { WEB_SCREENSHOT_TOOLS } = require('./webScreenshotTools');
+const { RECENCY_VALUES } = require('./serperSearch');
+const { webSearchProviderStatus } = require('./webSearchAvailability');
 
 /** @typedef {{ type: string, function: { name: string, description: string, parameters: { type: string, properties: Record<string, object>, required?: string[] } } }} ToolDef */
 
@@ -121,6 +123,60 @@ function searchFailure(err, timeoutMs) {
  */
 
 /**
+ * @typedef {{ title?: string, url?: string, score?: number, markdown?: string,
+ *   metadata?: { published?: string | null, site?: string | null, kind?: string | null } }} ServiceResult
+ * @typedef {{ title?: string, text?: string, url?: string }} ServiceAnswer
+ * @typedef {{ results?: ServiceResult[], mode_used?: string, answer?: ServiceAnswer | null,
+ *   knowledge?: ServiceAnswer | null, related_questions?: string[] }} ServiceResponse
+ */
+
+/** @param {string} label @param {ServiceAnswer | null | undefined} a */
+function answerBlock(label, a) {
+    if (!a || !a.text) return '';
+    const from = a.url ? ` ([source](${a.url}))` : '';
+    return `**${label}${a.title ? `: ${a.title}` : ''}**${from}\n${a.text}`;
+}
+
+/**
+ * The service's answer as the markdown the model reads. Google's answer box,
+ * knowledge panel, the date and site per hit and related questions come from
+ * this server's own search route (routes/search.js); the hosted search service
+ * sends only the hits, and then the answer is just those.
+ * @param {{ query: string, modeUsed: string, results: ServiceResult[], maxTokens: number, data: ServiceResponse }} answer
+ */
+function serviceMarkdown({ query, modeUsed, results, maxTokens, data }) {
+    const featured = [answerBlock('Quick answer (Google)', data.answer), answerBlock('About', data.knowledge)].filter(Boolean);
+    const sections = results.map((r, i) => {
+        const title = r.title || 'Untitled';
+        const url = r.url || '';
+        const score = typeof r.score === 'number' ? Math.round(r.score * 100) : '';
+        const meta = [r.metadata?.site, r.metadata?.published, r.metadata?.kind === 'pdf' ? 'PDF' : ''].filter(Boolean).join(' · ');
+        const content = r.markdown ? r.markdown.substring(0, maxTokens) : '';
+        const header = url ? `### [${i + 1}. ${title}](${url})` : `### ${i + 1}. ${title}`;
+        return `${header}${score ? ` (relevance: ${score}%)` : ''}${meta ? `\n*${meta}*` : ''}\n\n${content}`;
+    });
+    const sourcesList = results.map((r, i) => {
+        const title = r.title || 'Untitled';
+        return r.url ? `[${i + 1}] [${title}](${r.url})` : `[${i + 1}] ${title}`;
+    }).join('\n');
+    const questions = Array.isArray(data.related_questions) ? data.related_questions.filter((q) => typeof q === 'string' && q) : [];
+    const related = questions.length ? `\n\n**People also ask:** ${questions.join(' · ')}` : '';
+    return `# Search Results for: "${query}"
+**Mode:** ${modeUsed} | **Results:** ${results.length}
+
+---
+
+${featured.length ? `${featured.join('\n\n')}\n\n---\n\n` : ''}${sections.join('\n\n---\n\n')}
+
+---
+
+## Sources
+${sourcesList}${related}
+
+> **IMPORTANT:** Only cite URLs listed above. Never invent URLs. Use inline citations like [Source Title](url).`;
+}
+
+/**
  * @param {string} toolName
  * @param {WebSearchArgs} args
  */
@@ -143,7 +199,7 @@ async function executeAgentSearchTool(toolName, args) {
         return { error: `Unknown Agent Search tool: ${toolName}` };
     }
 
-    const { query, mode, max_results, fetch_top_n, detail_level } = args;
+    const { query, mode, max_results, fetch_top_n, detail_level, recency } = args;
     if (!query) return { error: 'query is required' };
 
     // Load admin-configured defaults (resilient to transient DB failures)
@@ -179,8 +235,9 @@ async function executeAgentSearchTool(toolName, args) {
     log.info(`[AgentSearch] Config — includeCitations=${includeCitations}, maxTokens=${maxTokens}`);
 
     const apiUrl = searchUrl.replace(/\/$/, '');
-    // `recency` is not forwarded: the search service has no period filter, so it
-    // answers without one (the CPU search, nodeSearchTools.js, applies it).
+    // `recency` goes as a header, not in the body: the hosted search service
+    // forbids unknown body keys and has no period filter; this server's own
+    // search route (routes/search.js) reads the header.
     const payload = {
         query,
         mode: searchMode,
@@ -200,6 +257,7 @@ async function executeAgentSearchTool(toolName, args) {
         /** @type {Record<string, string>} */
         const headers = { 'Content-Type': 'application/json' };
         if (serperKey) headers['X-Serper-Key'] = serperKey;
+        if (recency && RECENCY_VALUES.includes(recency)) headers['X-Search-Recency'] = recency;
         const apiKey = process.env.SERVICES_API_KEY;
         if (apiKey) headers['X-API-Key'] = apiKey;
 
@@ -224,7 +282,7 @@ async function executeAgentSearchTool(toolName, args) {
             throw new Error(`Agent Search API error (${response.status}): ${text}`);
         }
 
-        const data = /** @type {{ results?: Array<{ title?: string, url?: string, score?: number, markdown?: string }>, mode_used?: string }} */ (await response.json());
+        const data = /** @type {ServiceResponse} */ (await response.json());
         const results = Array.isArray(data.results) ? data.results : [];
 
         log.info(`[AgentSearch] Found ${results.length} results (mode=${data.mode_used})`);
@@ -247,38 +305,7 @@ async function executeAgentSearchTool(toolName, args) {
             };
         }
 
-        // Format results as markdown for the LLM — much easier to read than JSON
-        const sections = results.map((r, i) => {
-            const title = r.title || 'Untitled';
-            const url = r.url || '';
-            const score = typeof r.score === 'number' ? Math.round(r.score * 100) : '';
-            const content = r.markdown ? r.markdown.substring(0, maxTokens) : '';
-            const header = url ? `### [${i + 1}. ${title}](${url})` : `### ${i + 1}. ${title}`;
-            return `${header}${score ? ` (relevance: ${score}%)` : ''}\n\n${content}`;
-        });
-
-        // Build sources list for citation
-        const sourcesList = results.map((r, i) => {
-            const title = r.title || 'Untitled';
-            const url = r.url || '';
-            return url ? `[${i + 1}] [${title}](${url})` : `[${i + 1}] ${title}`;
-        }).join('\n');
-
-        const markdown = `# Search Results for: "${query}"
-**Mode:** ${data.mode_used || searchMode} | **Results:** ${results.length}
-
----
-
-${sections.join('\n\n---\n\n')}
-
----
-
-## Sources
-${sourcesList}
-
-> **IMPORTANT:** Only cite URLs listed above. Never invent URLs. Use inline citations like [Source Title](url).`;
-
-        return markdown;
+        return serviceMarkdown({ query: String(query), modeUsed: data.mode_used || searchMode, results, maxTokens, data });
 
     } catch (err) {
         log.error(`[AgentSearch] ERROR: ${/** @type {Error} */ (err).message}`);
@@ -293,39 +320,33 @@ function isAgentSearchTool(toolName) {
 }
 
 /**
- * Provider-aware web-search execution. Routes `agent_search` to the configured
- * search provider — bing, node-search (in-process, "cloud-only"), or the
- * self-hosted agent-search service — with the same implicit node-search
- * fallback the tool dispatcher uses for CPU-only deploys. This is the single
- * source of truth for "run a web search the way the admin configured it"; both
- * core/toolDispatcher and server-side callers
- * should call THIS rather than executeAgentSearchTool directly, so they don't
- * hardwire the GPU-service path.
+ * Provider-aware web-search execution: the one entry for "run a web search the
+ * way the admin configured it" (core/toolDispatcher, the egress probe and
+ * server-side callers), so nobody hardwires the search-service path.
+ *
+ * In this process (integrations/nodeSearchTools.js) when the provider is
+ * node-search, when agent-search has no service URL but a Serper key, and when
+ * the service URL is this server's own search route with a Serper key (the
+ * self-host default): the full pipeline (pages read, passages, Google's answer
+ * box, recency) instead of a round trip to itself. Otherwise the search service.
  * @param {string} toolName
  * @param {WebSearchArgs} args
+ * @param {{ status?: typeof webSearchProviderStatus, inProcessSearch?: (toolName: string, args: WebSearchArgs) => Promise<string>, serviceSearch?: typeof executeAgentSearchTool }} [deps]  test seams
  */
-async function executeWebSearch(toolName, args) {
+async function executeWebSearch(toolName, args, deps = {}) {
+    let inProcess = false;
     try {
-        const searchProvider = await configStore.getConfig('search_provider');
-        if (searchProvider === 'bing') {
-            return await require('./bingSearchTools').executeBingSearchTool(toolName, args);
-        }
-        if (searchProvider === 'node-search') {
-            return await require('./nodeSearchTools').executeNodeSearchTool(toolName, args);
-        }
-        if (!searchProvider || searchProvider === 'agent-search') {
-            const hasAgentSearchUrl = !!process.env.SEARCH_SERVICE_URL || !!(await configStore.getConfig('agent_search_url'));
-            if (!hasAgentSearchUrl) {
-                const hasSerperKey = !!(await configStore.getSecret('serper_api_key'));
-                if (hasSerperKey) {
-                    return await require('./nodeSearchTools').executeNodeSearchTool(toolName, args);
-                }
-            }
-        }
+        inProcess = (await (deps.status || webSearchProviderStatus)()).inProcess;
     } catch (cfgErr) {
         log.warn(`[AgentSearch] provider routing failed, using service path: ${/** @type {Error} */ (cfgErr).message}`);
     }
-    return await executeAgentSearchTool(toolName, args);
+    if (inProcess) return await (deps.inProcessSearch || require('./nodeSearchTools').executeNodeSearchTool)(toolName, args);
+    return await (deps.serviceSearch || executeAgentSearchTool)(toolName, args);
+}
+
+/** Is a web search set up on this installation? (webSearchAvailability.js, for callers outside integrations/) */
+async function webSearchAvailable() {
+    return (await webSearchProviderStatus()).available;
 }
 
 // read_url rides on the web-search app: same gate (provider configured, app on),
@@ -350,6 +371,7 @@ module.exports = {
     WEB_SCREENSHOT_TOOLS,
     executeAgentSearchTool,
     executeWebSearch,
+    webSearchAvailable,
     isAgentSearchTool,
     searchTimeoutMs,
 };

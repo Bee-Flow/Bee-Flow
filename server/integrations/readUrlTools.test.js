@@ -94,8 +94,9 @@ test('find without hits says so and returns the head of the text', async () => {
 });
 
 /** A response whose body is these bytes, as the fetch layer returns it. */
+/** @returns {import('../core/webSearch/pageFetch').PageFetch} a fetch with only what the reader touches */
 function bytesResponse(bytes, type, url = 'https://example.org/doc') {
-    return async () => ({
+    return async () => /** @type {any} */ ({
         ok: true, status: 200, url,
         headers: { get: (h) => (h.toLowerCase() === 'content-type' ? type : null) },
         body: { getReader: () => { let sent = false; return { read: async () => (sent ? { done: true } : (sent = true, { done: false, value: bytes })), cancel: async () => {} }; } },
