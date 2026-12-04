@@ -23,7 +23,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const h = require('../testUtils/routeHarness');
 h.recordDb();
-const { driveWorld } = require('../core/documents/drives/driveFakes.testkit');
+const { driveWorld, fakeLibrary } = require('../core/documents/drives/driveFakes.testkit');
 const { makeDriveConnectionsRouter } = require('./driveConnections.mts');
 const { _resetThrottleForTests } = require('../core/documents/drives/driveThrottle.mts');
 
@@ -36,6 +36,7 @@ const XLSX = Buffer.concat([Buffer.from('PK\u0003\u0004'), Buffer.alloc(100, 2)]
 const PDF_OUT = Buffer.from('%PDF-1.7 the picture');
 
 let w;
+let lib;
 let rendered;
 let answer;
 let grids;
@@ -44,6 +45,7 @@ const api = h.serve('/api/drive-connections', makeDriveConnectionsRouter({
     requireAuth,
     drive: () => w.deps,
     homeOrgOf: async (req) => req.session.user.organizationId || null,
+    copies: () => ({ files: () => lib, homeOrgOf: async () => 'org_a', maxVersions: () => 50 }),
     preview: () => ({
         renderer: { renderOfficeToPdf: async (input) => { rendered.push(input); return answer; } },
         grid: async (input) => { grids.push(input); return { status: 'ready', grid: { sheet: input.sheet || 'Sheet1', from: input.rowsFrom, to: input.rowsTo, rows: [] } }; },
@@ -55,6 +57,7 @@ after(() => api.close());
 
 beforeEach(() => {
     w = driveWorld();
+    lib = fakeLibrary();
     _resetThrottleForTests();
     delete process.env.DRIVE_CONNECTIONS_ENABLED;
     delete process.env.DRIVE_OPEN_MAX_MB;
@@ -267,4 +270,19 @@ test('disconnecting the folder deletes its pictures; the kill switch path does t
     await preview(conn.id, { item: '/Offer.docx', part: 'pdf' });
     assert.equal((await api.call('DELETE', `/api/drive-connections/${conn.id}`, { user: ANN })).status, 200);
     assert.deepEqual(w.previewCalls.at(-1), ['purgeConnection', 'org_a', conn.id]);
+});
+
+test('Edit takes a file in as a working copy once; asking without create finds it, another person gets 404', async () => {
+    const conn = await connectClients();
+    const path = `/api/drive-connections/${conn.id}/working-copy`;
+    const none = await api.call('POST', path, { user: ANN, body: { item: '/Report.pdf' } });
+    assert.deepEqual([none.status, none.body.workingCopy], [200, null]);
+    const made = await api.call('POST', path, { user: ANN, body: { item: '/Report.pdf', create: true } });
+    assert.equal(made.status, 200, made.text);
+    assert.deepEqual({ version: made.body.workingCopy.version, access: made.body.workingCopy.access, inSync: made.body.workingCopy.inSync }, { version: 1, access: 'read', inSync: true });
+    const found = await api.call('POST', path, { user: ANN, body: { item: '/Report.pdf' } });
+    assert.equal(found.body.workingCopy.documentId, made.body.workingCopy.documentId);
+    assert.equal((await api.call('POST', path, { user: BEN, body: { item: '/Report.pdf', create: true } })).status, 404);
+    assert.equal((await api.call('POST', path, { user: ANN, body: { item: '/Report.pdf', create: 'yes' } })).status, 400);
+    assert.equal((await api.call('POST', path, { user: ANN, body: { item: '/Report.pdf', extra: 1 } })).status, 400);
 });

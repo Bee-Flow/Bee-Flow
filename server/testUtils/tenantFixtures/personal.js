@@ -32,8 +32,12 @@ const FIXTURES = [
         routes: [
             'GET /api/drive-connections/:id', 'PATCH /api/drive-connections/:id', 'DELETE /api/drive-connections/:id',
             'GET /api/drive-connections/:id/items', 'GET /api/drive-connections/:id/file', 'GET /api/drive-connections/:id/preview',
+            'POST /api/drive-connections/:id/working-copy',
         ],
-        bodies: { 'PATCH /api/drive-connections/:id': { label: 'A name that must not land here' } },
+        bodies: {
+            'PATCH /api/drive-connections/:id': { label: 'A name that must not land here' },
+            'POST /api/drive-connections/:id/working-copy': { item: '/matrix.pdf', create: true },
+        },
         queries: {
             'GET /api/drive-connections/:id/file': 'item=%2Fmatrix.pdf',
             'GET /api/drive-connections/:id/preview': 'item=%2Fmatrix.docx&part=pdf',

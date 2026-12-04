@@ -47,9 +47,9 @@ function editHint(t: TranslateFn, readOnly: boolean): string {
         : t('documents_overview.edit_hint_ask', 'Let Bee change something or ask a question about it.');
 }
 
-/** Where it came from, and the one "Edit": the regular chat with this file beside it, where Bee makes the changes. */
-function Toolbar({ line, name, title, onEdit, shared = null }: {
-    line: string; name: string; title: string; onEdit: () => void;
+/** Where it came from, and the one "Edit": the regular chat with this file beside it, where Bee makes the changes (none without `onEdit`). */
+export function Toolbar({ line, name, title, onEdit, shared = null }: {
+    line: string; name: string; title: string; onEdit: (() => void) | null;
     /** A document the reader shares: the line names its people and opens Share. */
     shared?: { item: LibraryItem; open: () => void } | null;
 }) {
@@ -59,9 +59,11 @@ function Toolbar({ line, name, title, onEdit, shared = null }: {
             {shared
                 ? <span className={cx('flex min-w-0 flex-1 text-[var(--ui-text-muted)]', TEXT_SM)}><SharedWith row={shared.item.row} label={line} onShare={shared.open} side="bottom" /></span>
                 : <span className={cx('min-w-0 flex-1 truncate text-[var(--ui-text-muted)]', TEXT_SM)} title={line}>{line}</span>}
-            <Button size="sm" variant="secondary" icon={Pencil} onClick={onEdit} title={title} aria-label={t('documents_overview.edit_named', 'Edit: {name}', { name })} data-testid="file-edit">
-                {t('documents_overview.edit', 'Edit')}
-            </Button>
+            {onEdit && (
+                <Button size="sm" variant="secondary" icon={Pencil} onClick={onEdit} title={title} aria-label={t('documents_overview.edit_named', 'Edit: {name}', { name })} data-testid="file-edit">
+                    {t('documents_overview.edit', 'Edit')}
+                </Button>
+            )}
         </div>
     );
 }

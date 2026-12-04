@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2095 operations. */
+/** 2096 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -3111,6 +3111,10 @@ export interface ApiOperations {
         rowsFrom?: number;
         rowsTo?: number;
         sheet?: string;
+    }>;
+    'POST /api/drive-connections/{id}/working-copy': Op<{ id: string | number }, UndeclaredQuery, {
+        create?: boolean;
+        item: string;
     }>;
     'GET /api/dsr/requests': Op<NoParams, {
         status?: 'pending' | 'in_progress' | 'fulfilled' | 'rejected';

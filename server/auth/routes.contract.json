@@ -5835,6 +5835,9 @@
     "POST /api/drive-connections": {
       "gate": "auth"
     },
+    "POST /api/drive-connections/:id/working-copy": {
+      "gate": "auth"
+    },
     "POST /api/dsr/requests": {
       "gate": "open",
       "reason": "DSR-inname: een betrokkene zonder account moet een verzoek kunnen indienen (GDPR Art. 12); per-IP publicSubmitLimiter in de router, admin-kant zit achter requirePermission."

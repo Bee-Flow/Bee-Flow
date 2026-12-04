@@ -1,7 +1,7 @@
 // Where a person may pick a folder from, from what the organisation offers them: their own drive (and, on OneDrive,
 // what is shared with them) when own folders are allowed, and every shared location they may see.
 
-import type { ConnectInput, DriveOverview, DriveProvider, VisibleLocation } from '@/api/queries/driveFolders';
+import type { ConnectInput, DriveAccess, DriveOverview, DriveProvider, VisibleLocation } from '@/api/queries/driveFolders';
 import type { PickedFolder } from './FolderPicker';
 
 export interface Place {
@@ -23,6 +23,12 @@ export function placesOf(overview: DriveOverview): Place[] {
         for (const location of offer.locations) places.push({ key: `${provider}:loc:${location.id}`, provider, kind: 'location', location });
     }
     return places;
+}
+
+/** The most a folder picked in this place may be: the shared location's access, else what own folders may be. */
+export function ceilingOf(overview: DriveOverview, place: Place): DriveAccess {
+    if (place.kind === 'location') return place.location?.access ?? 'read';
+    return overview.providers[place.provider]?.ownAccess ?? 'read';
 }
 
 /**
