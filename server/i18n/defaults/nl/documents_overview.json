@@ -140,7 +140,11 @@
     "documents_overview.read_only": "Alleen lezen",
     "documents_overview.adding_one": "Bestand toevoegen…",
     "documents_overview.search.heading_one": "1 resultaat voor ‘{query}’ in {place}, {period}",
-    "documents_overview.search.heading_short_one": "1 resultaat voor ‘{query}’"
+    "documents_overview.search.heading_short_one": "1 resultaat voor ‘{query}’",
+    "documents_overview.shared_with_read": "Gedeeld met {names}, om te lezen. Klik om dit te wijzigen.",
+    "documents_overview.shared_with_edit": "Gedeeld met {names}, om te bewerken. Klik om dit te wijzigen.",
+    "documents_overview.where.shared_with_one": "Gedeeld met {name}",
+    "documents_overview.where.shared_with_count": "Gedeeld met {count} collega's"
   },
   "sameAsEnglish": [
     "documents_overview.family.excel",
