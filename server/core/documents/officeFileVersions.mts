@@ -42,11 +42,16 @@ export const CONTENT_TYPES: Readonly<Record<string, string>> = Object.freeze({
     pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     pptm: 'application/vnd.ms-powerpoint.presentation.macroEnabled.12',
     pdf: 'application/pdf',
+    png: 'image/png',
+    jpeg: 'image/jpeg',
+    webp: 'image/webp',
+    gif: 'image/gif',
 });
 
 /** The card kind the chat draws an icon for. */
 const CARD_KIND: Readonly<Record<string, string>> = Object.freeze({
     docx: 'word', docm: 'word', xlsx: 'spreadsheet', xlsm: 'spreadsheet', pptx: 'presentation', pptm: 'presentation',
+    png: 'image', jpeg: 'image', webp: 'image', gif: 'image',
 });
 
 export function sha256(bytes: Buffer): string {

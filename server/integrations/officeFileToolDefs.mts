@@ -112,6 +112,12 @@ const EDIT_BLOCKS: Readonly<Record<OfficeFormat, string>> = Object.freeze({
     pdf: 'PDF: replace_text {find, replace}, replace_pages, insert_pages, delete_pages, move_pages, rotate_pages (files list says how).',
 });
 
+/** A picture of the chat (a kept upload, or one opened from Documents): local edits, no AI model. */
+const PICTURE_EDIT_BLOCK = 'Picture (next version, same name and format): crop {region:{left,top,width,height} in % of the picture, aspect_ratio?:"1:1"} keeps all of the region at full resolution; '
+    + 'grayscale; black_and_white {threshold?}; rotate {degrees: 90|180|270}; flip {direction: horizontal|vertical}; resize {width?|height? px, or percent}; adjust {brightness?, contrast?: -100..100}; '
+    + 'replace_color {from:"#rrggbb", to:"#rrggbb", tolerance?: 0-100 (30)} recolours one colour of a logo (look at it first). Text beside a logo goes with a crop. '
+    + 'Erasing or drawing things inside a picture is not possible here: say that in one sentence, no steps for other programs.';
+
 const ACKNOWLEDGE: Readonly<Partial<Record<OfficeFormat, string>>> = Object.freeze({
     docx: '"untracked_edit" (Word with track changes on)', xlsx: '"protected_sheet" (Excel locked cells)',
 });
@@ -119,8 +125,8 @@ const ACKNOWLEDGE: Readonly<Partial<Record<OfficeFormat, string>>> = Object.free
 /** Only for Word, Excel and PowerPoint: a PDF changes a short run of text in place, anything more by replacing its pages. */
 const THEIR_FILE = 'Their own file is changed here, formatting included; only a refusal from this tool is a limit, and a refusal stores nothing. ';
 
-/** office_edit for the formats present. */
-export function editTool(formats: readonly OfficeFormat[]) {
+/** office_edit for the formats present (and pictures, when the chat holds one). */
+export function editTool(formats: readonly OfficeFormat[], pictures = false) {
     const acks = ['"signature_removed" (a signed file loses its signature)', ...formats.map((f) => ACKNOWLEDGE[f]).filter((x): x is string => Boolean(x))];
     const ackValues = ['signature_removed', ...(formats.includes('docx') ? ['untracked_edit'] : []), ...(formats.includes('xlsx') ? ['protected_sheet'] : [])];
     return {
@@ -128,9 +134,9 @@ export function editTool(formats: readonly OfficeFormat[]) {
         function: {
             name: OFFICE_EDIT_TOOL_NAME,
             description: 'Change a file the person gave this chat, in the file itself: everything not named in an operation stays exactly as it was. '
-                + (formats.some((f) => f !== 'pdf') ? THEIR_FILE : '')
+                + (pictures || formats.some((f) => f !== 'pdf') ? THEIR_FILE : '')
                 + 'All operations apply together or none do. The result is a new version (one per request, however many calls), shown as a card under your reply; the original stays. A wrong operation is answered with its signature and an example: fix the call. '
-                + `Operations ("op"): ${formats.map((f) => EDIT_BLOCKS[f]).join(' ')} Only when the person asks to change properties or authors: set_properties, remove_personal_info. `
+                + `Operations ("op"): ${[...formats.map((f) => EDIT_BLOCKS[f]), ...(pictures ? [PICTURE_EDIT_BLOCK] : [])].join(' ')} Only when the person asks to change properties or authors: set_properties, remove_personal_info. `
                 + 'A question changes nothing. The card is the file: never write a link to it. Do the work, never hand it back to the person or ask again after a yes; what you cannot do, say in one sentence with what you can. '
                 + `A refusal that names acknowledge is a question for the person: repeat with it only after they agreed: ${acks.join(', ')}.`,
             parameters: {
@@ -148,9 +154,12 @@ export function editTool(formats: readonly OfficeFormat[]) {
     };
 }
 
-/** Both definitions, inspect first, for the formats in the conversation (all four when none is known). */
-export function officeToolDefinitions(formats: Iterable<unknown> = FORMAT_ORDER): [ReturnType<typeof inspectTool>, ReturnType<typeof editTool>] {
+/**
+ * Both definitions, inspect first, for the formats in the conversation (all four when none is known and the chat
+ * holds no picture either); `pictures` adds the picture operations.
+ */
+export function officeToolDefinitions(formats: Iterable<unknown> = FORMAT_ORDER, pictures = false): [ReturnType<typeof inspectTool>, ReturnType<typeof editTool>] {
     const present = orderedFormats(formats);
-    const list = present.length ? present : [...FORMAT_ORDER];
-    return [inspectTool(list), editTool(list)];
+    const list = present.length || pictures ? present : [...FORMAT_ORDER];
+    return [inspectTool(list), editTool(list, pictures)];
 }

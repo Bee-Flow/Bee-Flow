@@ -37,3 +37,14 @@ test('with every format: refs and fields say what they mean for PowerPoint, Exce
     }
     assert.deepEqual(props.view.enum, ['overview', 'outline', 'styles', 'cells', 'compare', 'slides', 'layout', 'metadata']);
 });
+
+test('a chat with only a picture: the picture operations, no Office or PDF guidance, within 3800 characters', () => {
+    const defs = officeToolDefinitions([], true);
+    const edit = defs.find((d) => d.function.name === 'office_edit').function.description;
+    for (const op of ['crop', 'grayscale', 'black_and_white', 'rotate', 'flip', 'resize', 'adjust', 'replace_color']) assert.ok(edit.includes(op), op);
+    assert.ok(!edit.includes('PowerPoint') && !edit.includes('PDF:'), edit);
+    assert.deepEqual(defs[0].function.parameters.properties.view.enum, ['overview', 'metadata']);
+    const size = defs.reduce((n, d) => n + JSON.stringify(d).length, 0);
+    assert.ok(size <= 3800, `${size} characters`);
+    assert.ok(!officeToolDefinitions(['pdf']).some((d) => d.function.description.includes('grayscale')), 'no picture operations without a picture');
+});
