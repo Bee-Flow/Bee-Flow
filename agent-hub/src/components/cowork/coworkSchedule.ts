@@ -12,7 +12,7 @@
  */
 
 import { midSentence, momentInSentence, momentWords } from './coworkFormat';
-import type { TranslateFn } from '../../hooks/useTranslation';
+import { interpolate, type TranslateFn } from '../../hooks/useTranslation';
 import type { CoworkItem, CoworkPayload, RepeatOption, WhenPreset, WhenPresetId } from '../../api/cowork.types';
 
 interface ResolveWhenOptions {
@@ -256,28 +256,35 @@ export function nextOccurrence(timeOfDay: unknown, daysOfWeek: unknown[] | null 
     return null;
 }
 
-/** "Today at 14:30" / "Tomorrow at 09:00" / "12 Sep at 09:00". */
-export function describeMoment(value: Date | string | number | null | undefined, { now = new Date() }: { now?: Date } = {}): string {
+/** `t` when there is one; otherwise the English fallback with its placeholders filled in. */
+function say(t: TranslateFn | null | undefined, key: string, fallback: string, params: Record<string, string>): string {
+    return typeof t === 'function' ? t(key, fallback, params) : interpolate(fallback, params);
+}
+
+/** "Today at 14:30" / "Tomorrow at 09:00" / "12 Sep at 09:00", in the reader's language when `t` is given. */
+export function describeMoment(value: Date | string | number | null | undefined, { now = new Date(), t = null }: { now?: Date; t?: TranslateFn | null } = {}): string {
     if (!value) return '—';
     const d = value instanceof Date ? value : new Date(value);
     if (Number.isNaN(d.getTime())) return '—';
     const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     const tomorrow = new Date(now);
     tomorrow.setDate(tomorrow.getDate() + 1);
-    if (d.toDateString() === now.toDateString()) return `Today at ${time}`;
-    if (d.toDateString() === tomorrow.toDateString()) return `Tomorrow at ${time}`;
-    return `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} at ${time}`;
+    if (d.toDateString() === now.toDateString()) return say(t, 'cowork.when.moment_today', 'Today at {time}', { time });
+    if (d.toDateString() === tomorrow.toDateString()) return say(t, 'cowork.when.moment_tomorrow', 'Tomorrow at {time}', { time });
+    const date = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    return say(t, 'cowork.when.moment_date', '{date} at {time}', { date, time });
 }
 
 /**
  * The one-line summary shown on the composer's When chip and in the confirm
  * toast: "Now", "Now, then every week", "Tomorrow at 09:00, every day".
  */
-export function describeSchedule({ presetId, runAt, repeatInterval }: { presetId: string; runAt?: Date | string | null; repeatInterval?: string | null }, { now = new Date() }: { now?: Date } = {}): string {
-    const repeat = repeatInterval ? `, ${repeatLabel(repeatInterval).toLowerCase()}` : '';
-    if (presetId === 'now') return `Now${repeat ? `, then ${(repeatLabel(repeatInterval) as string).toLowerCase()}` : ''}`;
-    if (!runAt) return 'Pick a moment';
-    return `${describeMoment(runAt, { now })}${repeat}`;
+export function describeSchedule({ presetId, runAt, repeatInterval }: { presetId: string; runAt?: Date | string | null; repeatInterval?: string | null }, { now = new Date(), t = null }: { now?: Date; t?: TranslateFn | null } = {}): string {
+    const repeat = repeatInterval ? (repeatLabel(repeatInterval, t) as string).toLowerCase() : '';
+    if (presetId === 'now') return repeat ? say(t, 'cowork.when.summary_now_then', 'Now, then {repeat}', { repeat }) : say(t, 'cowork.when.chip_now', 'Now', {});
+    if (!runAt) return say(t, 'cowork.when.chip_pick', 'Pick a moment', {});
+    const moment = describeMoment(runAt, { now, t });
+    return repeat ? say(t, 'cowork.when.summary_repeat', '{moment}, {repeat}', { moment, repeat }) : moment;
 }
 
 /**

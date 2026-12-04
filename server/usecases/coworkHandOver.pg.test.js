@@ -62,6 +62,34 @@ test('the colleague gets a new, paused item with the plan to approve; the old it
     assert.strictEqual(w.bells[0].link, `/app/cowork/${itemId}`);
 });
 
+test('a draft plan goes without what was captured from the old owner\'s data: no trigger sample, pinned output, test data or connection', async () => {
+    const s = await store.createSchedule({ userId: 'ann', title: 'Draft radar', prompt: 'Summarise supplier mail.', repeatInterval: 'daily', nextRunAt: new Date(Date.now() + 86_400_000).toISOString() });
+    const id = /** @type {{ id: string }} */ (s).id;
+    await store.attachPlanAutomation(id, 'auto-draft');
+    const draft = {
+        manualTriggerPayload: { from: 'supplier@example.com', subject: 'Invoice 42' },
+        testCases: [{ input: { body: 'Ann\'s mail' } }],
+        trigger: { id: 'trg', type: 'trigger', kind: 'manual' },
+        steps: [
+            { id: 'a', type: 'set', values: {}, pinnedOutput: { text: 'Ann\'s mail body' }, pinnedAt: '2026-12-01T00:00:00.000Z', pinnedSource: 'captured' },
+            { id: 'h', type: 'http_request', url: 'https://api.example.com', auth: { connectionId: 'ann-credential' } },
+        ],
+        edges: [{ from: 'trg', to: 'a' }, { from: 'a', to: 'h' }],
+    };
+    const w = deps();
+    w.deps.getAutomation = async () => ({ userId: 'ann', definition: draft });
+    const item = /** @type {any} */ (await store.getSchedule(id));
+    assert.strictEqual(item.planAutomationId, 'auto-draft');
+    await handOver({ item, toUserId: 'bob' }, w.deps);
+    const copied = w.automations[0].definition;
+    assert.strictEqual(copied.manualTriggerPayload, undefined);
+    assert.strictEqual(copied.testCases, undefined);
+    assert.strictEqual(copied.steps[0].pinnedOutput, undefined);
+    assert.strictEqual(copied.steps[1].auth, null);
+    assert.deepStrictEqual(copied.edges, draft.edges, 'the steps themselves go along');
+    assert.ok(draft.steps[0].pinnedOutput, 'the old owner\'s own draft is not touched');
+});
+
 test('only to an active colleague of the same organisation; a mail-started item stays', async () => {
     const item = await annsItem();
     const w = deps();

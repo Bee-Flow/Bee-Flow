@@ -268,12 +268,16 @@ function checkedRoles(roles: RoleInput[], colleagues: Set<string>): RoleInput[] 
     });
 }
 
-/** The roles kept under their name whose holder or stand-in is someone else now. */
+/**
+ * The roles whose holder or stand-in is someone else now. A role that was not there before counts too: a cowork keeps
+ * the role name it picked when the role is taken away, so a role put back under that name hands its questions to the
+ * new holder.
+ */
 function changedHolders(before: DeskRole[], after: RoleInput[]): Set<string> {
     const was = new Map(before.map((r) => [r.role, r]));
     return new Set(after.filter((r) => {
         const old = was.get(r.role);
-        return !!old && (old.holderId !== r.holderId || (old.standInId ?? null) !== (r.standInId ?? null));
+        return !old || old.holderId !== r.holderId || (old.standInId ?? null) !== (r.standInId ?? null);
     }).map((r) => r.role));
 }
 
