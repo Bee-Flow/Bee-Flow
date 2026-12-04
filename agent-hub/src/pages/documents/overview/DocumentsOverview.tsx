@@ -39,6 +39,8 @@ import type { OverviewFilters } from './useOverviewFilters';
 
 export interface DocumentsOverviewProps {
     f: OverviewFilters;
+    /** Counts what the person added themselves: each time the list takes its own order, even under the pointer. */
+    changed?: number;
     where: Where;
     folders: Folder[];
     me: string | null;
@@ -313,7 +315,7 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
     const textCopies = useMemo(() => textCopiesOf(library.rows), [library.rows]);
     const [held, setHeld] = useState(false);
     const items = useSteadyOrder(useMemo(() => merged(library.rows.filter((r) => !chat.folded.has(r.id) && !isTextCopy(r, textCopies)).map(libraryItem).filter((item) => inPeriod(item, f.period)), chat.items, f.sort),
-        [library.rows, chat.folded, textCopies, chat.items, f.period, f.sort]), held, JSON.stringify([scope, f.family, f.search, f.sort, f.period, library.refreshing]));
+        [library.rows, chat.folded, textCopies, chat.items, f.period, f.sort]), held, JSON.stringify([scope, f.family, f.search, f.sort, f.period, library.refreshing, props.changed ?? 0]));
     const libraryLine = useLibraryLine(props.me, library.people);
     const named = useMemo(() => new Set(library.rows.map((r) => r.id)), [library.rows]);
     const text = useTextMatches(f.search, !where.archived, named);

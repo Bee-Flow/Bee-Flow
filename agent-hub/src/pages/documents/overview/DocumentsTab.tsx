@@ -94,7 +94,7 @@ export default function DocumentsTab(props: DocumentsTabProps) {
             {files.question}
             <input ref={uploadRef} type="file" multiple accept={UPLOAD_ACCEPT} className="hidden" tabIndex={-1} onChange={onPicked}
                 aria-label={t('documents_overview.new.upload', 'Upload a file')} data-testid="overview-upload-input" />
-            <DocumentsOverview f={f} where={where} folders={p.folders.data || []} me={p.me.data?.id || null}
+            <DocumentsOverview f={f} changed={files.done} where={where} folders={p.folders.data || []} me={p.me.data?.id || null}
                 rowActs={rowActsOf(documents, props.onFile, props.onExport)}
                 rights={{ me: p.me.data?.id || null, orgAdmin: p.orgAdmin, spreadsheets: props.spreadsheets, archived: p.f.archived }}
                 places={{

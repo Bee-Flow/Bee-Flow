@@ -29,6 +29,8 @@ export function useAddFiles({ folderId, onAdded, sameName }: AddFilesOptions = {
     const qc = useQueryClient();
     const [adding, setAdding] = useState(0);
     const [asking, setAsking] = useState<Asking | null>(null);
+    // How many times files went in: the list puts what the person just added in its place, not where it was.
+    const [done, setDone] = useState(0);
     const ask = (name: string) => new Promise<SameNameAnswer>((resolve) => setAsking({ name, resolve }));
     const addOne = async (file: File): Promise<Outcome> => {
         const twin = sameName?.(file.name);
@@ -60,10 +62,13 @@ export function useAddFiles({ folderId, onAdded, sameName }: AddFilesOptions = {
         setAdding(0);
         const kept = outcomes.filter((o) => o !== 'none').length;
         const separate = outcomes.filter((o) => o === 'file').length;
-        if (kept) await qc.invalidateQueries({ queryKey: docKeys.all });
+        if (kept) {
+            await qc.invalidateQueries({ queryKey: docKeys.all });
+            setDone((n) => n + 1);
+        }
         if (separate) toast.success(separate === 1 ? t('documents_overview.added_one', 'The file is in Documents.') : t('documents_overview.added', '{count} files are in Documents.', { count: separate }));
         return kept;
     };
     const question: ReactNode = asking ? createElement(SameNameQuestion, { name: asking.name, onAnswer: asking.resolve }) : null;
-    return { add, adding, question };
+    return { add, adding, question, done };
 }

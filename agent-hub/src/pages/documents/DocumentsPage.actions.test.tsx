@@ -758,4 +758,21 @@ describe('a file added where one of its name is', () => {
         await waitFor(() => expect(api.addFile).toHaveBeenCalledTimes(1));
         expect(api.newVersion).toHaveBeenCalledTimes(1);
     });
+
+    it('a new version added with the pointer over the list stands where its date puts it, under one heading per period', async () => {
+        const lastWeek = new Date(Date.now() - 4 * 86_400_000).toISOString();
+        api.list.mockReturnValue({ documents: [row('a'), row('b', { updatedAt: lastWeek }), fileRow('f1', 'Jaarrekening.docx', { updatedAt: lastWeek })], total: 3, people: {} });
+        renderPage();
+        const u = userEvent.setup({ applyAccept: false });
+        const before = await screen.findByTestId('library-row-f1');
+        await u.hover(before);
+        api.list.mockReturnValue({ documents: [fileRow('f1', 'Jaarrekening.docx'), row('a'), row('b', { updatedAt: lastWeek })], total: 3, people: {} });
+        await u.upload(screen.getByTestId('overview-upload-input'), new File(['PK'], 'Jaarrekening.docx'));
+        await u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'New version' }));
+        // The dialog goes and the pointer is over the list again while the list answers.
+        await u.hover(screen.getByTestId('library-row-a'));
+        await screen.findByText('Version 4 of "Jaarrekening.docx" is in Documents.');
+        await waitFor(() => expect(screen.getAllByTestId(/^library-row-/)[0]).toHaveAttribute('data-testid', 'library-row-f1'));
+        expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent).filter((x) => x === 'Today')).toHaveLength(1);
+    });
 });
