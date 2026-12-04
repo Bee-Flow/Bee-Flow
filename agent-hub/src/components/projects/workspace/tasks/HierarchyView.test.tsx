@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectTask } from '@/api/queries/projectTasks';
@@ -98,6 +98,15 @@ describe('HierarchyView actions', () => {
         expect(onNewEpic).toHaveBeenCalledTimes(1);
         await user.click(screen.getByTestId('hierarchy-new-epic'));
         expect(onNewEpic).toHaveBeenCalledTimes(2);
+    });
+
+    it('opens the row menu at the pointer on a right-click, and not for a viewer', async () => {
+        const user = userEvent.setup();
+        const handlers = renderView();
+        fireEvent.contextMenu(screen.getByTestId('hierarchy-row-epic'), { clientX: 20, clientY: 30 });
+        await user.click(screen.getByRole('menuitem', { name: 'Open' }));
+        expect(handlers.onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 'epic' }));
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     });
 
     it('hides the row menu and New epic from a viewer', () => {

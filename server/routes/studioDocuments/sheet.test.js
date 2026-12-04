@@ -107,6 +107,17 @@ test('the owner reads the cells; a project viewer reads them read-only', async (
     assert.strictEqual(theirs.body.activeTab, 't1');
 });
 
+test('a tab with number formats sends them along, checked; another tab and an old sheet send none', async () => {
+    DOCS.s1.settings = { sheet: { tabs: [{ id: 't1', name: 'Budget', datatableId: 'dt1' }], formats: {
+        t1: [{ range: 'c2:c9', format: { type: 'percent', decimals: 2 } }, { range: 'not a range', format: { type: 'date' } }],
+        t9: [{ range: 'A1', format: { type: 'date' } }],
+    } } };
+    const res = await as('owner', 'GET', '/s1/sheet');
+    assert.deepStrictEqual(res.body.formats, [{ range: 'C2:C9', format: { type: 'percent', decimals: 2 } }]);
+    DOCS.s1.settings = baseSettings();
+    assert.strictEqual(Object.hasOwn((await as('owner', 'GET', '/s1/sheet')).body, 'formats'), false);
+});
+
 test('somebody without access, or a document that is no spreadsheet, is a 404', async () => {
     assert.strictEqual((await as('stranger', 'GET', '/s1/sheet')).status, 404);
     assert.strictEqual((await as('owner', 'GET', '/p1/sheet')).status, 404);
@@ -304,6 +315,15 @@ test('a copy carries the charts, with new ids, pinned to the copied tabs', async
     assert.strictEqual(res.body.document.versionId, 'v-copy-2', 'the answer is the copy as saved, not the first draft');
     assert.deepStrictEqual(res.body.document.settings.sheet.tabs.map((t) => t.name), ['Budget', 'Costs']);
     assert.strictEqual(res.body.document.settings.sheet.charts.length, 3);
+});
+
+test('a copy carries the number formats, under the copied tabs', async () => {
+    const percent = [{ range: 'C2:C9', format: { type: 'percent', decimals: 2 } }];
+    DOCS.s1.settings = { sheet: { tabs: [{ id: 't1', name: 'Budget', datatableId: 'dt1' }], formats: { t1: percent, gone: percent } } };
+    const res = { statusCode: 0, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } };
+    await router.duplicateSheet({ session: { user: { id: 'editor' } }, body: {} }, res, DOCS.s1);
+    const [[, settings]] = state.updates;
+    assert.deepStrictEqual(settings.sheet.formats, { [settings.sheet.tabs[0].id]: percent });
 });
 
 test('a one-tab copy without charts needs no second save', async () => {

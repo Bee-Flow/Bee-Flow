@@ -150,11 +150,11 @@ describe('MultiInspector — shared background knob', () => {
         return { onCommit, ...utils };
     }
 
-    it('offers every background value, panel and gradient included', () => {
+    it('offers every background value, the panel, gradient and band values included', () => {
         const { getByRole } = renderCards({ background: 'surface' }); // same value → not mixed
         const select = getByRole('combobox', { name: 'Background' });
         expect(Array.from((select as HTMLSelectElement).options).map((o) => o.value))
-            .toEqual(['none', 'surface', 'tint', 'panel', 'gradient']);
+            .toEqual(['none', 'surface', 'tint', 'panel', 'gradient', 'primary', 'contrast']);
         expect(select).toHaveValue('surface');
     });
 

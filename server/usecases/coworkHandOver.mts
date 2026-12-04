@@ -6,7 +6,9 @@
  *
  *   - only within one organisation, and only to an active colleague;
  *   - an item that starts on a new mail is tied to its owner's mailbox and is not handed over;
- *   - nothing runs as the new owner until they have looked at it: the item is paused and the plan unapproved.
+ *   - nothing runs as the new owner until they have looked at it: the item is paused and the plan unapproved;
+ *   - the plan goes as the export sanitiser leaves it (automation/portability.js buildExport, as for a template): no
+ *     saved connection, no pinned output and no test data or trigger sample captured from the old owner's own data.
  */
 
 import { createRequire } from 'node:module';
@@ -40,6 +42,14 @@ export interface HandOverDeps {
     getAutomation: (id: string) => Promise<{ userId?: string; definition?: unknown } | null>;
     createAutomation: (input: { userId: string; organizationId: string | null; title: string; definition: unknown; triggerType: string; coworkScheduleId: string }) => Promise<{ id: string }>;
     notify: (n: { userId: string; category: string; title: string; message: string; link: string }) => Promise<unknown>;
+    /** The definition without what belongs to its old owner (a saved connection, pinned output, captured test data). */
+    clean?: (definition: unknown) => unknown;
+}
+
+/** The export sanitiser's sweep of a definition (automation/portability.js buildExport). */
+function exportClean(definition: unknown): unknown {
+    const { buildExport } = nodeRequire('../automation/portability.js') as { buildExport: (a: unknown) => { envelope: { automation: { definition: unknown } } } };
+    return buildExport({ definition }).envelope.automation.definition;
 }
 
 const defaults = (): HandOverDeps => {
@@ -65,12 +75,18 @@ export async function colleaguesOf(item: Item, deps: HandOverDeps = defaults()):
 }
 
 /** The plan the new owner gets to approve: the approved one, else the old owner's own draft; null without a plan. */
-async function planToCopy(item: Item, deps: HandOverDeps): Promise<unknown> {
+async function planOf(item: Item, deps: HandOverDeps): Promise<unknown> {
     const approved = await deps.store.getApprovedPlan(item.id);
     if (approved) return approved.definition;
     if (!item.planAutomationId) return null;
     const draft = await deps.getAutomation(item.planAutomationId);
     return draft && draft.userId === item.userId ? draft.definition ?? null : null;
+}
+
+/** That plan without what was its old owner's own. */
+async function planToCopy(item: Item, deps: HandOverDeps): Promise<unknown> {
+    const definition = await planOf(item, deps);
+    return definition ? (deps.clean ?? exportClean)(definition) : null;
 }
 
 /** The colleague the item goes to: active, in the owner's organisation, not the owner. Refuses anyone else. */

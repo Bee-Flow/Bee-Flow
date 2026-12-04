@@ -1,6 +1,6 @@
 // The state the web search provider form (IntegrationsAdminPanel/SearchSection)
 // works on, read here instead of from the integrations panel, so Search &
-// retrieval can show it on its own: the stored provider, keys and Bing market
+// retrieval can show it on its own: the stored provider and keys
 // from GET /ai/config, the agent-search defaults from their own route. A save
 // message goes out as a toast.
 import { useState } from 'react';
@@ -15,8 +15,6 @@ import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 /** The keys of GET /ai/config the form reads. */
 interface SearchConfigRead {
     searchProvider?: string;
-    hasBingSearchKey?: boolean;
-    bingSearchMarket?: string;
     hasSerperKey?: boolean;
     agentSearchUrl?: string;
     hasAgentSearchUrl?: boolean;
@@ -36,8 +34,6 @@ const defaultsKey = ['admin-config', 'agent-search-defaults'] as const;
 function fromStored(config: SearchConfigRead | null | undefined) {
     return {
         searchProvider: config?.searchProvider || 'agent-search',
-        hasBingSearchKey: !!config?.hasBingSearchKey,
-        bingSearchMarket: config?.bingSearchMarket || '',
         hasSerperKey: !!config?.hasSerperKey,
     };
 }
@@ -58,9 +54,7 @@ export default function useWebSearchProvider(): SearchSectionProps & { loading: 
     useAdjustOnChange([config], () => setStored(fromStored(config)));
     useAdjustOnChange([defaultsQuery.data], () => setAgentSearchDefaults(prev => ({ ...prev, ...(defaultsQuery.data ?? {}) })));
 
-    const [bingSearchKey, setBingSearchKey] = useState('');
     const [serperApiKey, setSerperApiKey] = useState('');
-    const [savingBingKey, setSavingBingKey] = useState(false);
     const [savingSerperKey, setSavingSerperKey] = useState(false);
     const [savingSearchDefaults, setSavingSearchDefaults] = useState(false);
 
@@ -68,12 +62,6 @@ export default function useWebSearchProvider(): SearchSectionProps & { loading: 
         loading: aiConfig.isPending,
         searchProvider: stored.searchProvider,
         setSearchProvider: (value) => setStored(s => ({ ...s, searchProvider: value })),
-        bingSearchKey, setBingSearchKey,
-        hasBingSearchKey: stored.hasBingSearchKey,
-        setHasBingSearchKey: (value) => setStored(s => ({ ...s, hasBingSearchKey: value })),
-        bingSearchMarket: stored.bingSearchMarket,
-        setBingSearchMarket: (value) => setStored(s => ({ ...s, bingSearchMarket: value })),
-        savingBingKey, setSavingBingKey,
         agentSearchUrl: config?.agentSearchUrl || '',
         hasAgentSearchUrl: !!config?.hasAgentSearchUrl,
         serperApiKey, setSerperApiKey,

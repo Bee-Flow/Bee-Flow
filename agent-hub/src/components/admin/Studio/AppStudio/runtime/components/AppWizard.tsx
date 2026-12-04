@@ -43,7 +43,7 @@ function shownStep(defs: readonly StepDef[], count: number, active: number, edit
 
 function markerClass(state: 'done' | 'current' | 'todo'): string {
     if (state === 'current') return '[background:var(--app-primary)] [color:var(--app-primary-contrast)]';
-    if (state === 'done') return '[background:var(--app-primary-soft,var(--bg-tertiary))] [color:var(--app-primary)]';
+    if (state === 'done') return '[background:var(--app-primary-soft,var(--bg-tertiary))] [color:var(--app-primary-text,var(--app-primary))]';
     return '[background:var(--bg-tertiary)] [color:var(--text-muted)]';
 }
 

@@ -38,6 +38,7 @@ const { isN8nTool, executeN8nTool } = require('./n8nTools');
 const { isN8nWorkflowTool, executeN8nWorkflowTool, getN8nToolPermission } = require('./n8nWorkflowTools');
 const { isAgentSearchTool, executeWebSearch } = require('./agentSearchTools');
 const { isReadUrlTool, executeReadUrlTool } = require('./readUrlTools');
+const { isWebScreenshotTool, executeWebScreenshotTool } = require('./webScreenshotTools');
 const { isBrowseWebTool, executeBrowseWebTool } = require('./browserFetchTools');
 const { isRegexGeneratorTool, executeRegexGeneratorTool } = require('./regexGeneratorTools');
 const { executeWorkspaceTool } = require('./workspaceTools');
@@ -124,6 +125,25 @@ async function executeN8nWorkflow(toolName, toolArgs, context) {
     return await executeN8nWorkflowTool(toolName, toolArgs, orgId);
 }
 
+/**
+ * What a browser tool needs to put a picture in the chat: the live `image`
+ * event, the hook that keeps it with the answer, the one that shows it to a
+ * model that can see, and the owner to store it under.
+ * @param {ToolCtx} context
+ * @returns {import('./webScreenshotTools').DeliveryContext}
+ */
+function screenshotDelivery(context) {
+    return {
+        send: context.send || null,
+        onImageGenerated: context.onImageGenerated || null,
+        onViewImage: context.onViewImage || null,
+        userId: context.userId || null,
+        orgId: context.orgId || null,
+        conversationId: /** @type {string | null} */ (context.conversationId || context.convId || null),
+        incognito: context.incognito === true,
+    };
+}
+
 // ─── Interactive browser ───────────────────────────────────────
 // `send` streams browser_session_queued/start/frame/action/end events so
 // the chat UI shows a live preview while the interactive browser runs.
@@ -139,18 +159,35 @@ async function executeN8nWorkflow(toolName, toolArgs, context) {
  * @param {ToolCtx} context
  */
 async function executeBrowseWeb(toolName, toolArgs, context) {
-    const { send, userId, orgId } = context;
     const { outsideProbe } = require('../core/http/egressCapture');
-    const answer = await outsideProbe(() => executeBrowseWebTool(toolName, toolArgs, { send, userId, orgId }));
+    const answer = await outsideProbe(() => executeBrowseWebTool(toolName, toolArgs, screenshotDelivery(context)));
     recordBrowserPeers(toolArgs?.url, answer);
     return answer;
+}
+
+// ─── Web screenshot (web search) ───────────────────────────────
+// One page rendered in the shared browser and shown in the chat. Outside the
+// capture context for the same reason as browse_web: the socket this process
+// opens goes to the private browser container, so the page's host is recorded
+// as a peer instead (basis 'browser').
+/**
+ * @param {string} toolName
+ * @param {ToolArgs} toolArgs
+ * @param {ToolCtx} context
+ */
+async function executeWebScreenshot(toolName, toolArgs, context) {
+    const { outsideProbe } = require('../core/http/egressCapture');
+    const result = await outsideProbe(() => executeWebScreenshotTool(toolName, toolArgs, screenshotDelivery(context)));
+    const pageUrl = result && typeof result === 'object' && 'url' in result ? result.url : null;
+    recordBrowserPeers([toolArgs?.url, pageUrl], null);
+    return result;
 }
 
 /**
  * The hosts a browse_web call read, as egress peers of the current probe:
  * the start URL, and the "Pages read" list executeBrowseWebTool appends. Only
  * that list is parsed, never the answer above it (page text can say anything).
- * @param {unknown} startUrl
+ * @param {unknown} startUrl  one address, or several (web_screenshot: asked and landed on)
  * @param {unknown} answer
  */
 function recordBrowserPeers(startUrl, answer) {
@@ -158,16 +195,21 @@ function recordBrowserPeers(startUrl, answer) {
         const { recordPeer } = require('../core/http/egressCapture');
         /** @type {string[]} */
         const urls = [];
-        if (typeof startUrl === 'string' && startUrl.trim()) urls.push(startUrl.trim());
+        for (const u of Array.isArray(startUrl) ? startUrl : [startUrl]) {
+            if (typeof u === 'string' && u.trim()) urls.push(u.trim());
+        }
         const text = typeof answer === 'string' ? answer : '';
         const marker = text.lastIndexOf('**Pages read:**');
         if (marker !== -1) {
             for (const m of text.slice(marker).matchAll(/^- (https?:\/\/\S+)$/gm)) urls.push(m[1]);
         }
+        const seen = new Set();
         for (const u of urls) {
             /** @type {string | null} */
             let host = null;
             try { host = new URL(u).hostname; } catch (_) { continue; }
+            if (seen.has(host)) continue;
+            seen.add(host);
             recordPeer({ host, ip: null, basis: 'browser', method: 'GET', sentBody: false });
         }
     } catch (err) { fallback('integrations/toolFamilies:recordBrowserPeers', err); /* a missing peer must never fail the browse */ }
@@ -338,11 +380,13 @@ const INTEGRATION_TOOL_FAMILIES = [
     // configured — gated only by the umbrella 'n8n' integration toggle at
     // injection time (see core/integrations/integrationTools.js).
     { name: 'n8n', order: 300, isTool: isN8nTool, execute: (n, a, ctx) => executeN8nTool(n, a, ctx.orgId, ctx.attachments) },
-    // Routed by the admin-configured search provider (bing / node-search /
-    // agent-search service, with node-search fallback for CPU-only deploys).
+    // Routed by the admin-configured search provider (node-search / the
+    // agent-search service, with node-search in this process for CPU-only deploys).
     { name: 'agent_search', order: 310, isTool: isAgentSearchTool, execute: (n, a) => executeWebSearch(n, a) },
     // Plain GET through the SSRF-guarded fetch; the egress probe records the host.
     { name: 'read_url', order: 320, isTool: isReadUrlTool, execute: (n, a) => executeReadUrlTool(n, a) },
+    // A picture of one page, rendered in the shared browser; shown in the chat and to a vision model.
+    { name: 'web_screenshot', order: 325, isTool: isWebScreenshotTool, execute: executeWebScreenshot },
     { name: 'browse_web', order: 330, isTool: isBrowseWebTool, execute: executeBrowseWeb },
     { name: 'notebook', order: 420, isTool: n => NOTEBOOK_TOOLS.has(n), execute: executeNotebook },
     { name: 'memory', order: 430, isTool: n => require('./memoryTools').isMemoryTool(n), execute: executeMemory },

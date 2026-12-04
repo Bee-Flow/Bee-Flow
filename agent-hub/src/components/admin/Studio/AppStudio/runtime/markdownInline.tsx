@@ -72,7 +72,7 @@ function readLink(text: string, i: number, keyPrefix: string, opts?: InlineOptio
             href={href}
             target={href.toLowerCase().startsWith('mailto:') ? undefined : '_blank'}
             rel="noopener noreferrer"
-            className="underline underline-offset-2 [color:var(--app-primary)]"
+            className="underline underline-offset-2 [color:var(--app-primary-text,var(--app-primary))]"
         >
             {parse(label, key, opts)}
         </a>

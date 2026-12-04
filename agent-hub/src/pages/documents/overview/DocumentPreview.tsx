@@ -11,34 +11,15 @@ import { intlLocale } from '@/hooks/useLocaleFormat';
 import useTranslation from '@/hooks/useTranslation';
 import { cx, TEXT_SM } from '@/ui/cx';
 import { fetchPreviewHtml } from '../documentsApi';
-import { paperHtml, thumbKindOf } from '../library/thumbnailData';
-import { evaluateSheet, formatValue, parseCellRef, type CellResult } from '../spreadsheet/sheetEngine';
+import { paperHtml, thumbKindOf, withStyle } from '../library/thumbnailData';
+import { readerText } from '../spreadsheet/cellView';
+import { evaluateSheet, parseCellRef } from '../spreadsheet/sheetEngine';
 import type { LibraryItem } from './overviewItems';
 
 /** At least this much of an empty sheet shows, so it reads as a sheet. */
 const MIN_ROWS = 30;
 const MIN_COLUMNS = 8;
 const noop = () => undefined;
-
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-/**
- * What a cell shows the reader: a number (typed plainly or worked out) with their own decimal sign, a date written
- * as 2026-07-01 in their own order; text, and an amount kept as it was typed ("€ 1.134,70"), as it is.
- */
-function readerText(result: CellResult, locale: string): string {
-    const { value, display } = result;
-    if (result.error) return display;
-    if (typeof value === 'number' && Number.isFinite(value) && Math.abs(value) < 1e15 && display === formatValue(value)) {
-        return new Intl.NumberFormat(locale, { maximumFractionDigits: 10, useGrouping: false }).format(value);
-    }
-    const date = typeof value === 'string' ? ISO_DATE.exec(value) : null;
-    if (date && display === value) {
-        const at = Date.UTC(Number(date[1]), Number(date[2]) - 1, Number(date[3]));
-        if (!Number.isNaN(at)) return new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).format(at);
-    }
-    return display;
-}
 
 /** A spreadsheet as the grid of the file panel draws it: the cells' worked-out text on the open tab, in the reader's notation. */
 export function sheetGridOf(data: SheetData, locale: string): { meta: GridMeta; cells: Map<number, Map<number, GridCell>> } {
@@ -75,6 +56,17 @@ function SheetPreview({ id }: { id: string }) {
     return <SheetGrid meta={meta} cells={cells} selected={[]} flash={[]} selectable={false} onSelect={noop} onAsk={noop} onRows={noop} onSheet={noop} />;
 }
 
+/**
+ * The page narrows with the pane on screen: the composed page is an A4 sheet 210 mm wide, wider than the pane beside
+ * the list, and the frame cuts off what does not fit. Its lines wrap to the pane instead; the PDF keeps the A4 page.
+ */
+const FIT_PANE_CSS = '@media screen{body{width:auto!important;max-width:210mm;min-height:0!important}}';
+
+/** A text's or a designed document's page as the pane on the right shows it; a deck draws itself. */
+export function pageForPane(html: string, deck: boolean): string {
+    return deck ? html : withStyle(html, FIT_PANE_CSS);
+}
+
 function PagesPreview({ item, deck, page }: { item: LibraryItem; deck: boolean; page?: (html: string) => string }) {
     const { row } = item;
     const html = useQuery({
@@ -86,7 +78,7 @@ function PagesPreview({ item, deck, page }: { item: LibraryItem; deck: boolean; 
     if (html.isError) return <Said what="failed" />;
     if (html.data === undefined) return <Said what="loading" />;
     return (
-        <iframe title={item.name} srcDoc={page ? page(html.data) : html.data} sandbox={deck ? 'allow-scripts' : ''} data-testid="document-preview-frame"
+        <iframe title={item.name} srcDoc={pageForPane(page ? page(html.data) : html.data, deck)} sandbox={deck ? 'allow-scripts' : ''} data-testid="document-preview-frame"
             className="min-h-0 w-full flex-1 border-0 bg-[var(--bg-secondary)]" />
     );
 }

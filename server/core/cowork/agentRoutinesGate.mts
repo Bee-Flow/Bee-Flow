@@ -7,7 +7,9 @@
  * read again at the run, and the answer is one of three:
  *
  *   - allowed: the run goes on;
- *   - switched off: the run is closed as an error, and nothing runs;
+ *   - switched off: nothing runs, and the run fails with the code 'policy' (a RunCodeError the runner's catch hands to
+ *     ./failRun.mts), so a clock item moves on to its next moment and a one-off ends. Closing only the row left the item
+ *     due, and the tick claimed it again every minute;
  *   - no answer (the feature service did not respond): nobody's failure. The attempt is not spent: its claim is given
  *     back (stores/coworkClaims.mts releaseRun), so the next tick, a minute later, tries again. A schedule left on
  *     'running' would be skipped by the due query until the reaper closed its row as a failure. A run started by an
@@ -16,13 +18,14 @@
 
 import { createRequire } from 'node:module';
 
+import { RunCodeError } from './runCodes.mts';
+
 const nodeRequire = createRequire(import.meta.url);
 const log = nodeRequire('../../telemetry/log') as { info: (msg: string) => void; warn: (msg: string) => void };
 
 type HasFeature = (orgId: string, feature: string) => Promise<boolean>;
 
 export interface GateStore {
-    markError: (id: string, error: string, close?: { runId?: string | null }) => Promise<unknown>;
     releaseRun?: (scheduleId: string, runId: string | null) => Promise<unknown>;
 }
 
@@ -41,7 +44,7 @@ function defaultLookup(): HasFeature {
     return (nodeRequire('../entitlements/betaFeatures') as { orgHasBetaFeature: HasFeature }).orgHasBetaFeature;
 }
 
-/** False when the run must not go on (the reason is handled here, see the header). */
+/** False when the run must not go on and its claim was handled here; throws a RunCodeError when the feature is off (see the header). */
 export async function agentRoutinesAllowed(
     task: { id: string },
     agent: { organization_id?: string | null },
@@ -52,13 +55,12 @@ export async function agentRoutinesAllowed(
     try {
         const allowed = await (orgHasBetaFeature ?? defaultLookup())(agent.organization_id, FEATURE);
         if (allowed) return true;
-        await store.markError(task.id, 'agent_routines beta disabled for organisation', { runId });
-        log.info(`[AITaskRunner] skipped schedule ${task.id}: agent_routines disabled for org ${agent.organization_id}`);
-        return false;
     } catch (e) {
         if (!(e instanceof Error) || e.name !== 'FeatureServiceUnavailableError') throw e;
         log.warn(`[AITaskRunner] beta lookup degraded, deferring schedule ${task.id}: ${e.message}`);
         if (!eventRun) await store.releaseRun?.(task.id, runId);
         return false;
     }
+    log.info(`[AITaskRunner] skipped schedule ${task.id}: agent_routines disabled for org ${agent.organization_id}`);
+    throw new RunCodeError('policy', 'agent_routines beta disabled for organisation');
 }

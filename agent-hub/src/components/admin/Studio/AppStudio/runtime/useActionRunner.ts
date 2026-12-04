@@ -200,7 +200,16 @@ export default function useActionRunner(
         [appId, draft, tr, setEntry, setVar, applyEffects, jobs],
     );
 
-    const runAction = useCallback(async (actionId: ActionSlot, opts: RunOpts = {}) => { await runActionSlot(ctx, actionId, opts); }, [ctx]);
+    const runAction = useCallback(async (actionId: ActionSlot, opts: RunOpts = {}) => {
+        // The outcome callback is the caller's alone: it never travels with the run's options.
+        const { onSettled, ...runOpts } = opts;
+        let ok = false;
+        try {
+            ok = await runActionSlot(ctx, actionId, runOpts);
+        } finally {
+            onSettled?.(ok);
+        }
+    }, [ctx]);
 
     // Background jobs this viewer started earlier (another tab, before a reload) are picked
     // up again: the list comes from a query, the effect only attaches (no fetch in it).

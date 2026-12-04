@@ -3,15 +3,16 @@
 // switch, with the board's columns as a button beside it while the board is on
 // screen, and under advanced planning a View menu with the hierarchy.
 
-import { CalendarClock, CalendarRange, Flag, Kanban, List, ListTree, ListFilter, Settings2, UserX, X } from 'lucide-react';
+import { CalendarClock, Flag, ListTree, ListFilter, Settings2, UserX, X } from 'lucide-react';
 import React, { useRef, useState } from 'react';
 import { TASK_PRIORITIES, type TaskPriority } from '@/api/queries/projectTasks';
 import { useTranslation } from '@/hooks/useTranslation';
-import { SegmentedControl } from '@/ui/SegmentedControl';
+import { CountBadge } from '@/ui/CountBadge';
+import { ViewSwitch } from '@/ui/ViewSwitch';
 import type { useChatPeople } from '../chat/chatPeople';
 import { Avatar, GhostButton } from '../workspaceUi';
 import { activeFilterCount, NO_FILTERS, type TaskFilters } from './taskFilters';
-import { AnchoredMenu, CountBadge, MENU_PANEL_CLASS, MenuItem, MenuLabel, MenuSeparator, TOOLBAR_BUTTON_CLASS } from './tasksMenu';
+import { AnchoredMenu, MENU_PANEL_CLASS, MenuItem, MenuLabel, MenuSeparator, TOOLBAR_BUTTON_CLASS } from './tasksMenu';
 import { priorityLabel } from './taskText';
 import { SearchField } from '@/ui/fields';
 
@@ -65,7 +66,7 @@ function FilterMenu({ filters, set, people, me, labels }: {
         <span ref={anchorRef} className="inline-flex">
             <button type="button" className={TOOLBAR_BUTTON_CLASS} onClick={() => setOpen(v => !v)} aria-expanded={open} aria-haspopup="menu" data-testid="tasks-filter-button">
                 <ListFilter className="w-4 h-4" aria-hidden="true" />{t('project_tasks.filter_button', 'Filter')}
-                {count > 0 && <CountBadge count={count} />}
+                <CountBadge count={count} />
             </button>
             <AnchoredMenu open={open} onClose={() => setOpen(false)} anchorRef={anchorRef} role="menu" align="left" width={256} maxHeight={480}
                 className={MENU_PANEL_CLASS} aria-label={t('project_tasks.filters', 'Filter tasks')}>
@@ -178,13 +179,8 @@ export default function TasksToolbar({ view, onView, advanced, onConfigureBoard,
                         <Settings2 className="w-4 h-4" aria-hidden="true" />{t('project_work.tasks.board_columns', 'Board columns…')}
                     </button>
                 )}
-                <SegmentedControl value={view} onChange={onView} label={t('project_tasks.view', 'View')}
-                    options={[
-                        { id: 'board', label: t('project_tasks.view_board', 'Board'), icon: Kanban },
-                        { id: 'list', label: t('project_tasks.view_list', 'List'), icon: List },
-                        { id: 'planning', label: t('project_tasks.planning', 'Planning'), icon: CalendarRange },
-                        ...(advanced ? [{ id: 'hierarchy' as const, label: t('project_tasks.view_hierarchy', 'Hierarchy'), icon: ListTree }] : []),
-                    ]} />
+                <ViewSwitch<'hierarchy'> value={view} onChange={onView}
+                    extra={advanced ? [{ id: 'hierarchy', label: t('project_tasks.view_hierarchy', 'Hierarchy'), icon: ListTree }] : []} />
                 {trailing}
             </div>
         </div>

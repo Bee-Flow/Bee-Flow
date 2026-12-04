@@ -28,15 +28,7 @@ export const MENU_PANEL_CLASS = '!rounded-xl !bg-[var(--bg-card)] p-1';
 export const MENU_ITEM_CLASS = 'w-full flex items-center gap-2 h-8 px-2.5 rounded-lg text-left text-[13px] text-[var(--text-primary)] transition-colors '
     + 'hover:bg-[var(--item-hover-bg)] focus-visible:bg-[var(--item-hover-bg)] focus-visible:outline-none disabled:opacity-50 disabled:cursor-not-allowed';
 
-/** The accent count on a toolbar button (the number of active filters). */
-export function CountBadge({ count }: { count: number }) {
-    return (
-        <span className="min-w-4 h-4 px-1 rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] text-[10px] font-semibold leading-none grid place-items-center tabular-nums">
-            {count}
-        </span>
-    );
-}
-
+/** A section heading inside a menu. */
 export function MenuLabel({ children }: { children: React.ReactNode }) {
     return <div className="px-2.5 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--text-tertiary)]" role="presentation">{children}</div>;
 }

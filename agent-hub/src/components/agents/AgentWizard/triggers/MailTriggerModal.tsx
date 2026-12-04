@@ -86,7 +86,7 @@ export default function MailTriggerModal({ t, agent, onClose, onSaved }: MailTri
                         className="w-full bg-[var(--bg-secondary)] border border-[var(--border-default)] rounded-lg px-3 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)] resize-y"
                     />
                 </div>
-                {error && <div role="alert" className="text-xs text-red-500">{error}</div>}
+                {error && <div role="alert" className="text-xs text-[var(--error-ink)]">{error}</div>}
                 <div className="pt-2 flex justify-end gap-2">
                     <button type="button" onClick={onClose} className="px-4 py-2 rounded-full text-sm text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] transition">
                         {t('agent_schedules.cancel', 'Cancel')}

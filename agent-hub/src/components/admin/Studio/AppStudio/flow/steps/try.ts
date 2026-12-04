@@ -19,6 +19,7 @@ const entry: StepKindModule = {
         container: true,
     },
     newStep: () => ({ kind: 'try', steps: [], catch: [] }),
+    phrase: { texts: { try: 'tries steps and handles a failure' } },
 };
 
 export default entry;

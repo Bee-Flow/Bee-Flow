@@ -326,7 +326,7 @@ export const STUDIO_SECTIONS: StudioSectionDescriptor[] = [
         // one, so Approvals is a place under More (authedApp/morePlaces) and
         // its page keeps the Chat menu around it. The section stays fully
         // routable: the More entry, the notification bell and every e-mail
-        // deep link land on /app/studio/approvals, and the shell renders it
+        // deep link land on /app/approvals, and the shell renders it
         // from this descriptor.
         hiddenFromNav: true,
         // Its OWN licence key, not the Automations one: building an automation is

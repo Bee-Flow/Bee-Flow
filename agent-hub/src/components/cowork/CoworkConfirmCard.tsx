@@ -21,6 +21,7 @@ import { useMayHaveSteps } from './useMayHaveSteps';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import type { CoworkPayload, CoworkTriggerPayload } from '@/api/cowork.types';
 import type { ModelTierMap } from '@/api/queries/modelTiers';
+import { Summary } from '@/ui/Summary';
 
 /** The weekday's own name, in the reader's language: Monday … Sunday (noon of a week that starts on a Monday). */
 const weekdayName = (i: number, locale: string): string => new Date(2024, 0, 8 + i, 12).toLocaleDateString(locale, { weekday: 'long' });
@@ -148,7 +149,7 @@ function ReviewSummary({ view, steps, t }: Pick<RowsProps, 'view' | 'steps' | 't
 function ReviewFields(props: RowsProps) {
     return <>
         <details className="rounded-lg bg-[var(--bg-secondary)] px-3 py-2 text-[13px]">
-            <summary className="cursor-pointer font-medium">{props.t('cowork_home.confirm.instructions', 'View assignment instructions')}</summary>
+            <Summary className="font-medium">{props.t('cowork_home.confirm.instructions', 'View assignment instructions')}</Summary>
             <p className="mt-2 whitespace-pre-wrap break-words text-[var(--text-secondary)]">{props.view.payload.prompt}</p>
         </details>
         <ConfirmRows {...props} />
@@ -203,7 +204,7 @@ type DraftProps = CoworkConfirmCardProps & {
 /** The apps and the model of the assignment to be, folded away on the short card. */
 function CardOptions({ view, catalogue, onChoose, model, t }: Pick<DraftProps, 'view' | 'catalogue' | 'onChoose' | 'model' | 't'>) {
     return <details className="text-left" data-testid="cowork-confirm-options">
-        <summary className="w-fit cursor-pointer text-[13px] text-[var(--text-secondary)]">{t('cowork_home.confirm.apps_and_model', 'Apps and model')}</summary>
+        <Summary className="text-[13px] text-[var(--text-secondary)]">{t('cowork_home.confirm.apps_and_model', 'Apps and model')}</Summary>
         <div className="mt-2 grid gap-3">
             <UsesRow view={view} onChoose={onChoose} t={t} catalogue={catalogue} />
             {model && <CoworkModelPicker tiers={model.tiers} value={model.value} onChange={model.onChange} t={t} />}

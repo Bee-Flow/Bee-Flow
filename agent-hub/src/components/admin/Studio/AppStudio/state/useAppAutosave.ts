@@ -27,6 +27,9 @@ import type { AppDefinition } from '../inspector/appDefinition';
  *   - markSaved(definition, version) → adopt a server-confirmed state
  *                 (conflict "load latest", version restore, manual overwrite)
  *                 without triggering a save of it.
+ *   - rebase(version) → make `version` the base of the NEXT save without marking
+ *                 anything saved (conflict "overwrite": the draft stays dirty and
+ *                 goes out through flush(), so a late edit joins the same loop).
  *   - a beforeunload warning while dirty or saving.
  *
  * status: 'idle' | 'saving' | 'saved' | 'error' — 'saved' relaxes back to
@@ -207,6 +210,8 @@ export default function useAppAutosave({ appId, definition, version, enabled = t
         setSafe('idle');
     }, [setSafe]);
 
+    const rebase = useCallback((ver: SaveVersion) => { baseVersionRef.current = ver; }, []);
+
     // Flush any pending edit on unmount (fire-and-forget).
     const flushRef = useRef(flush);
     flushRef.current = flush;
@@ -229,5 +234,5 @@ export default function useAppAutosave({ appId, definition, version, enabled = t
         return () => window.removeEventListener('beforeunload', onBeforeUnload);
     }, []);
 
-    return { flush, status, error, markSaved };
+    return { flush, status, error, markSaved, rebase };
 }

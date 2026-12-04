@@ -1,7 +1,7 @@
 // Spend → Models: what each model cost, and (opening a row) who and what drove it.
 
 import { Fragment, useState } from 'react';
-import { tierLabel } from '@/components/licensing/tierMeta';
+import { tierDisplayName } from '@/components/licensing/tierMeta';
 import { useTranslation } from '@/hooks/useTranslation';
 import { fInt, fMoney } from '../adoption/format';
 import { fNum, shortModel } from '../format';
@@ -27,7 +27,7 @@ function TierCell({ model, tierForModel, modelTiers }: { model: ModelRow } & Pic
     const { t } = useTranslation();
     if (isUnknownModel(model.model)) return <span className={BADGE_WARN}>{t('usage.spend_unpriced', 'unpriced')}</span>;
     const tierKey = tierForModel?.(model.model) ?? null;
-    const tier = tierKey ? tierLabel(tierKey, modelTiers as Parameters<typeof tierLabel>[1]) : '';
+    const tier = tierKey ? tierDisplayName(t, tierKey, modelTiers as Parameters<typeof tierDisplayName>[2]) : '';
     return tier ? <span className={BADGE}>{tier}</span> : null;
 }
 

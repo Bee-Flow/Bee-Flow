@@ -57,7 +57,7 @@ const INSPECT_VIEWS: Readonly<Record<OfficeFormat, string>> = Object.freeze({
     docx: WORD_INSPECT_VIEW,
     xlsx: EXCEL_INSPECT_VIEW,
     pptx: 'PowerPoint "slides" (shapes with ids and text, notes) and "layout": without slides/refs a summary (size, theme, backgrounds, roles per slide, where each role sits, warnings); with slides:"2-4" or refs:["s2/7"] one line per shape (ref, role, text, box x,y,w,h in % of the slide, font key, fill, picture); fields: text, box, format, notes.',
-    pdf: 'PDF "layout" (page size, text area, fonts and sizes, colours, picture boxes; no text): judge the look from it when you cannot see pages.',
+    pdf: 'PDF "layout" (page size, text area, fonts, sizes, colours, picture boxes; no text): judge the look from it if you cannot see pages.',
 });
 
 const VIEW_NAMES: Readonly<Record<OfficeFormat, string[]>> = Object.freeze({ docx: ['outline', 'styles'], xlsx: ['cells', 'styles', 'compare'], pptx: ['slides', 'layout'], pdf: ['layout'] });
@@ -97,29 +97,36 @@ export function inspectTool(formats: readonly OfficeFormat[]) {
 const EDIT_BLOCKS: Readonly<Record<OfficeFormat, string>> = Object.freeze({
     docx: WORD_EDIT_BLOCK,
     xlsx: `${EXCEL_EDIT_BLOCK} ${EXCEL_ROUTE_RULE}`,
-    pptx: 'PowerPoint: positions and sizes, fonts, sizes, colours, bold, alignment, spacing, bullets, fills and lines, backgrounds, pictures, slide layouts, theme colours and fonts, and small added shapes or text boxes are all changed HERE. '
+    pptx: 'PowerPoint: boxes, fonts, colours, bold, alignment, spacing, bullets, fills, lines, backgrounds, pictures, layouts, theme, added shapes, text boxes and new slides are all changed HERE. '
         + 'Name shapes by ref ("s2/7" = slide 2, shape id 7, as view "layout" prints them): refs:["s2/7"], or many at once: slides:"2-8"|"all" + match:{role:"title"|"body"|"picture"|…}. Boxes are x,y,w,h in % of the slide. '
         + 'format_text {refs|slides+match, size?, color? (#hex, or accent1..6/tx1/bg1 to follow the theme), bold?, italic?, font?, align?: left|center|right, spaceBefore?, spaceAfter?, lineSpacing?, bullet?: none|char|number, paragraphs?:[n]}; '
         + 'set_geometry {refs|slides+match, x?, y?, w?, h?}; copy_geometry {from:"s2/3", refs|slides+match} (the same place on every slide); '
         + 'add_shape {slides, kind: rect|roundRect|ellipse|textbox|line, box:{x,y,w,h}, fill?, text?, textPerSlide?:{"2":"1956"}, size?, color?, bold?, align?}; '
-        + 'set_fill_line {refs|slides+match, fill?: colour|none, line?: {color, width}|none}; set_background {slides?, image | fill}; replace_picture {refs, image} (a picture the person selected or asked to swap); add_picture {slides, image, box}; '
+        + 'set_fill_line {refs|slides+match, fill?: colour|none, line?: {color, width}|none}; set_background {slides?, image | fill}; replace_picture {refs, image} (a selected picture or one to swap); add_picture {slides, image, box}; '
         + 'replace_text {find, replace, scope?}, set_shape_text {slide, shape, paragraphs}, set_notes {slide, text}. Also align, distribute, set_slide_layout, set_theme. '
+        + 'New slide: add_slide {after, slide (copied), title?, body?}. '
         + 'An image is an "asset:img_…" ref (from generate_image or crop_image) or the name of an attached picture. '
         + 'How: (1) office_inspect "overview", then "layout" with slides for the slides you change; with a selection from the person, skip inspecting. (2) Say in at most three short lines what you will change. '
         + '(3) ONE office_edit with every operation for all slides. (4) After a background or picture change read the contrast warnings: fix them with format_text color, or say what stays hard to read. '
         + '(5) A new picture IN the file: generate_image, then office_edit with its ref in the SAME turn; never stop at "the picture is not placed yet". Masters and layouts are not changed; a completely new look is a NEW file, made only on request.',
-    pdf: 'PDF pages: replace_pages {pages, source}, insert_pages, delete_pages, move_pages, rotate_pages (files list says how).',
+    pdf: 'PDF: replace_text {find, replace}, replace_pages, insert_pages, delete_pages, move_pages, rotate_pages (files list says how).',
 });
+
+/** A picture of the chat (a kept upload, or one opened from Documents): local edits, no AI model. */
+const PICTURE_EDIT_BLOCK = 'Picture (next version, same name and format): crop {region:{left,top,width,height} in % of the picture, aspect_ratio?:"1:1"} keeps all of the region at full resolution; '
+    + 'grayscale; black_and_white {threshold?}; rotate {degrees: 90|180|270}; flip {direction: horizontal|vertical}; resize {width?|height? px, or percent}; adjust {brightness?, contrast?: -100..100}; '
+    + 'replace_color {from:"#rrggbb", to:"#rrggbb", tolerance?: 0-100 (30)} recolours one colour of a logo (look at it first). Text beside a logo goes with a crop. '
+    + 'Erasing or drawing things inside a picture is not possible here: say that in one sentence, no steps for other programs.';
 
 const ACKNOWLEDGE: Readonly<Partial<Record<OfficeFormat, string>>> = Object.freeze({
     docx: '"untracked_edit" (Word with track changes on)', xlsx: '"protected_sheet" (Excel locked cells)',
 });
 
-/** Only for Word, Excel and PowerPoint: a PDF's text is changed by replacing its pages. */
+/** Only for Word, Excel and PowerPoint: a PDF changes a short run of text in place, anything more by replacing its pages. */
 const THEIR_FILE = 'Their own file is changed here, formatting included; only a refusal from this tool is a limit, and a refusal stores nothing. ';
 
-/** office_edit for the formats present. */
-export function editTool(formats: readonly OfficeFormat[]) {
+/** office_edit for the formats present (and pictures, when the chat holds one). */
+export function editTool(formats: readonly OfficeFormat[], pictures = false) {
     const acks = ['"signature_removed" (a signed file loses its signature)', ...formats.map((f) => ACKNOWLEDGE[f]).filter((x): x is string => Boolean(x))];
     const ackValues = ['signature_removed', ...(formats.includes('docx') ? ['untracked_edit'] : []), ...(formats.includes('xlsx') ? ['protected_sheet'] : [])];
     return {
@@ -127,9 +134,9 @@ export function editTool(formats: readonly OfficeFormat[]) {
         function: {
             name: OFFICE_EDIT_TOOL_NAME,
             description: 'Change a file the person gave this chat, in the file itself: everything not named in an operation stays exactly as it was. '
-                + (formats.some((f) => f !== 'pdf') ? THEIR_FILE : '')
+                + (pictures || formats.some((f) => f !== 'pdf') ? THEIR_FILE : '')
                 + 'All operations apply together or none do. The result is a new version (one per request, however many calls), shown as a card under your reply; the original stays. A wrong operation is answered with its signature and an example: fix the call. '
-                + `Operations ("op"): ${formats.map((f) => EDIT_BLOCKS[f]).join(' ')} Only when the person asks to change properties or authors: set_properties, remove_personal_info. `
+                + `Operations ("op"): ${[...formats.map((f) => EDIT_BLOCKS[f]), ...(pictures ? [PICTURE_EDIT_BLOCK] : [])].join(' ')} Only when the person asks to change properties or authors: set_properties, remove_personal_info. `
                 + 'A question changes nothing. The card is the file: never write a link to it. Do the work, never hand it back to the person or ask again after a yes; what you cannot do, say in one sentence with what you can. '
                 + `A refusal that names acknowledge is a question for the person: repeat with it only after they agreed: ${acks.join(', ')}.`,
             parameters: {
@@ -147,9 +154,12 @@ export function editTool(formats: readonly OfficeFormat[]) {
     };
 }
 
-/** Both definitions, inspect first, for the formats in the conversation (all four when none is known). */
-export function officeToolDefinitions(formats: Iterable<unknown> = FORMAT_ORDER): [ReturnType<typeof inspectTool>, ReturnType<typeof editTool>] {
+/**
+ * Both definitions, inspect first, for the formats in the conversation (all four when none is known and the chat
+ * holds no picture either); `pictures` adds the picture operations.
+ */
+export function officeToolDefinitions(formats: Iterable<unknown> = FORMAT_ORDER, pictures = false): [ReturnType<typeof inspectTool>, ReturnType<typeof editTool>] {
     const present = orderedFormats(formats);
-    const list = present.length ? present : [...FORMAT_ORDER];
-    return [inspectTool(list), editTool(list)];
+    const list = present.length || pictures ? present : [...FORMAT_ORDER];
+    return [inspectTool(list), editTool(list, pictures)];
 }

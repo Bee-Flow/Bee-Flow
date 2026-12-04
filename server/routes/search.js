@@ -10,7 +10,8 @@
  *   POST /embed
  *   POST /rerank
  *   POST /tools/kb-search
- *   POST /tools/search        (web modes via Serper.dev; kb modes via searchLocally)
+ *   POST /tools/search        (web modes: integrations/searchServiceWire.js over the
+ *                              nodeSearchTools.js pipeline; kb modes via searchLocally)
  *   POST /kb/ingest/json
  *
  * Wire format mirrors `search-service/app/routers/*` so a customer can
@@ -46,7 +47,6 @@
  * forwards would otherwise start failing a search that works today.
  */
 
-const { fetchFixedEndpoint } = require('../utils/fixedEndpointFetch.mts');
 const express = require('express');
 const crypto = require('node:crypto');
 const router = express.Router();
@@ -61,6 +61,7 @@ const { HttpError } = require('../core/http/errors');
 const { z, typeError } = require('../utils/zod');
 const { worded, choice } = require('../core/http/schemaParts');
 const { bestEffort } = require('../utils/bestEffort');
+const { searchServiceWeb } = require('../integrations/searchServiceWire');
 
 // ─── What a caller may send ─────────────────────────────────────
 
@@ -255,7 +256,10 @@ router.post('/tools/kb-search', validate({ body: KbSearchBody }), async (req, re
     res.json({ query, chunks: mapped, total: mapped.length });
 });
 
-// ─── Web search via Serper.dev ──────────────────────────────────
+// ─── Web search: the pipeline of integrations/nodeSearchTools.js ─
+// Google's hits through Serper, the top pages read and their passages picked,
+// reranked; Google's answer box, knowledge panel and related questions ride
+// along at the top level (extra keys a client of the Python service ignores).
 async function resolveSerperKey(req) {
     if (req.get('X-Serper-Key')) return req.get('X-Serper-Key');
     try {
@@ -265,30 +269,20 @@ async function resolveSerperKey(req) {
     return process.env.SERPER_API_KEY || null;
 }
 
-async function serperSearch(query, maxResults, serperKey) {
-    const resp = await fetchFixedEndpoint('https://google.serper.dev/search', {
-        method: 'POST',
-        headers: { 'X-API-KEY': serperKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ q: query, num: maxResults }),
-        signal: AbortSignal.timeout(15000),
-    });
-    if (!resp.ok) {
-        log.warn(`[Search] Serper answered HTTP ${resp.status}`); // the status only: the body can repeat the query
+/**
+ * The web modes through the pipeline, in the Python service's wire format
+ * (integrations/searchServiceWire.js).
+ * @param {Record<string, any>} body @param {import('express').Request} req @param {string} apiKey
+ */
+async function webSearch(body, req, apiKey) {
+    const { searchWeb } = require('../integrations/nodeSearchTools');
+    try {
+        return await searchServiceWeb(/** @type {import('../integrations/searchServiceWire').WireBody} */ (body), { recency: req.get('X-Search-Recency') || null, apiKey }, searchWeb);
+    } catch (err) {
+        // Not the message: Serper's answer can repeat the query.
+        log.warn(`[Search] web search failed (${/** @type {Error} */ (err)?.name || 'Error'})`);
         throw new HttpError(502, 'search_failed', 'The web search service did not answer. Try again later.');
     }
-    const data = /** @type {{ organic?: { title?: string, link?: string, snippet?: string }[] }} */ (await resp.json());
-    const organic = Array.isArray(data.organic) ? data.organic : [];
-    // Map to the shape `agentSearchTools.js` expects (title, url, score, markdown).
-    return organic.slice(0, maxResults).map((r, i) => ({
-        source_type: 'web',
-        title: r.title || 'Untitled',
-        url: r.link || '',
-        score: 1 - (i / Math.max(1, maxResults)),
-        markdown: r.snippet || '',
-        snippet: r.snippet || '',
-        citations: r.link ? [{ url: r.link, title: r.title || '' }] : [],
-        metadata: { cache_hit: false, fetched_at: new Date().toISOString() },
-    }));
 }
 
 // ─── /tools/search ──────────────────────────────────────────────
@@ -297,7 +291,6 @@ async function serperSearch(query, maxResults, serperKey) {
 router.post('/tools/search', validate({ body: SearchBody }), async (req, res) => {
     const body = req.body;
     const { query, mode } = body;
-    const maxResults = body.web?.max_results || 5;
 
     // KB mode → searchLocally
     if (mode === 'kb' || mode === 'auto') {
@@ -335,11 +328,8 @@ router.post('/tools/search', validate({ body: SearchBody }), async (req, res) =>
     if (!serperKey) {
         throw new HttpError(503, 'serper_not_configured', 'serper_api_key not configured (set via Admin → AI configuration → Search & retrieval or SERPER_API_KEY env)');
     }
-    const results = await serperSearch(query, maxResults, serperKey);
-    // NOTE: this is the "web_fast" wire shape — snippets only, no full-page
-    // fetch + readability extraction. Acceptable for the initial drop;
-    // the hosted Python service also degrades to this when fetching fails.
-    return res.json({ query, mode_used: mode === 'auto' ? 'web' : mode, results });
+    const found = await webSearch(body, req, serperKey);
+    return res.json({ query, mode_used: mode === 'auto' ? 'web' : mode, ...found });
 });
 
 // ─── /kb/ingest/json ────────────────────────────────────────────

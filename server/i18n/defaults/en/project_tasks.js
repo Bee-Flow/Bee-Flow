@@ -248,7 +248,7 @@ module.exports = {
     "project_tasks.link_task": "Link task",
     "project_tasks.linked_resources": "Linked resources",
     "project_tasks.links_here": "links here",
-    "project_tasks.load_label": "Load",
+    "project_tasks.load_label": "Workload",
     "project_tasks.max_links": "Maximum 25 links",
     "project_tasks.new_epic": "New epic",
     "project_tasks.new_menu": "Choose what to create",

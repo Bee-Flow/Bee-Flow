@@ -190,7 +190,7 @@ async function scenarioGoogleFull() {
 async function scenarioMicrosoftSimple() {
     reset({
         secrets: { ...ALL_SECRETS },
-        config: { simple_mode_user_u1: true, enabled_apps_user_u1: ['outlook', 'gamma'], search_provider: 'bing' },
+        config: { simple_mode_user_u1: true, enabled_apps_user_u1: ['outlook', 'gamma'], search_provider: 'disabled' },
         snapshot: snap(ALL_INTEGRATIONS),
         groups: [{ id: 'g1', disabled_integrations: ['nextcloud-deck'] }],
     });

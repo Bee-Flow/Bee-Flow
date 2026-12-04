@@ -32,6 +32,24 @@ const MEMORY_OFF_MESSAGE = 'Memory is turned off';
 
 const MEMORY_TYPES = ['person', 'preference', 'fact', 'project', 'workflow', 'instruction'];
 
+// A model regularly sends the type under one of these names. Refusing that
+// call costs a whole extra model round for an answer that was already clear.
+const TYPE_ARGUMENTS = /** @type {const} */ (['type', 'kind', 'memory_type', 'category']);
+
+/**
+ * The memory type of a memory_remember call: `type`, else the first other
+ * name that holds one.
+ * @param {Record<string, unknown>} args
+ * @returns {string | null}
+ */
+function memoryTypeOf(args) {
+    for (const name of TYPE_ARGUMENTS) {
+        const value = args[name];
+        if (typeof value === 'string' && MEMORY_TYPES.includes(value)) return value;
+    }
+    return null;
+}
+
 const MEMORY_TOOLS = [
     {
         type: 'function',
@@ -57,7 +75,7 @@ const MEMORY_TOOLS = [
             parameters: {
                 type: 'object',
                 properties: {
-                    type: { type: 'string', enum: MEMORY_TYPES, description: 'Kind of memory.' },
+                    type: { type: 'string', enum: MEMORY_TYPES, description: 'What the memory is. Always pass it under the name "type".' },
                     content: { type: 'string', description: 'One self-contained sentence, max 200 characters.' },
                     subject: { type: 'string', description: 'What/who it is about (a person name, a project, "email style"). Enables deduplication together with attribute.' },
                     attribute: { type: 'string', description: 'Which aspect (e.g. "signoff", "role", "tone").' },
@@ -140,7 +158,7 @@ function publicShape(m) {
 /**
  * @param {string} toolName
  * @param {{ query?: string, limit?: number | string, types?: unknown, type?: string, content?: string, importance?: number | string,
- *   subject?: string, attribute?: string, value?: unknown, evidence?: string }} [args]
+ *   subject?: string, attribute?: string, value?: unknown, evidence?: string, [other: string]: unknown }} [args]
  * @param {{ userId?: string, orgId?: string | null, agentId?: string | null, conversationId?: string | null,
  *   memoryReadEnabled?: boolean, memoryWriteEnabled?: boolean, session?: unknown }} [context]
  */
@@ -175,10 +193,10 @@ async function executeMemoryTool(toolName, args = {}, context = {}) {
 
     if (toolName === 'memory_remember') {
         if (!policy.write) return { stored: false, disabled: true, reason: policy.reason, message: `${MEMORY_OFF_MESSAGE}: nothing was saved.` };
-        const type = MEMORY_TYPES.includes(/** @type {string} */ (args.type)) ? /** @type {string} */ (args.type) : null;
+        const type = memoryTypeOf(args);
         const fullContent = String(args.content || '').trim();
         const content = fullContent.slice(0, 200);
-        if (!type) return { error: `type must be one of ${MEMORY_TYPES.join(', ')}` };
+        if (!type) return { error: `type must be one of ${MEMORY_TYPES.join(', ')}. Call memory_remember again with the argument "type".` };
         if (!content) return { error: 'content is required' };
         const askedImportance = Number.isFinite(Number(args.importance)) ? Number(args.importance) : 0.6;
         const importance = Math.max(0, Math.min(1, askedImportance));

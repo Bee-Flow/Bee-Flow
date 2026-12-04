@@ -165,7 +165,7 @@ export function ListRowBody({ t, icon, unread, size, title, stamp, badgeInMeta, 
         <>
             {icon ? (
                 <span
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-md shrink-0 [background:var(--app-primary-soft)] [color:var(--app-primary)] bfa-list__icon"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md shrink-0 [background:var(--app-primary-soft)] [color:var(--app-primary-text,var(--app-primary))] bfa-list__icon"
                 >
                     <AppIcon name={icon} className="w-3.5 h-3.5" />
                 </span>
@@ -194,7 +194,7 @@ export function ListRowBody({ t, icon, unread, size, title, stamp, badgeInMeta, 
                 <RowMeta badgeInMeta={badgeInMeta} meta={meta} badge={badge} badgeEl={badgeEl} />
                 <TagChips value={tags} max={3} className="mt-1" />
                 {detail != null && detail !== '' ? (
-                    <div className="mt-1 text-xs truncate [color:var(--app-primary)]!" data-app-list-detail="true">
+                    <div className="mt-1 text-xs truncate [color:var(--app-primary-text,var(--app-primary))]!" data-app-list-detail="true">
                         {displayValue(detail)}
                     </div>
                 ) : null}

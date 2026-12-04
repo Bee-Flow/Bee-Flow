@@ -6,6 +6,7 @@ import type { ReactElement } from 'react';
 import type { ComponentProps } from 'react';
 import { stub } from '@/test/mocks';
 import { withoutPartClasses } from '@/test/appPartClasses';
+import { roleTextColor } from '../styleResolver';
 
 function withRuntime(ui: ReactElement, overrides = {}) {
     const value = { ...DEFAULT_RUNTIME, scope: buildScope({ now: '2020-01-01T00:00:00.000Z' }), ...overrides };
@@ -35,14 +36,14 @@ describe('AppStat', () => {
         const chip = container.querySelector('[data-app-stat-delta]');
         expect(chip).toBeTruthy();
         expect(getByText('8%')).toBeTruthy();
-        expect(chip!.getAttribute('style')).toContain(ROLE_SUCCESS_RGB);
+        expect(chip!.getAttribute('style')).toContain(ROLE_SUCCESS_TEXT);
     });
 
     it('colours a positive delta as danger when positiveIsGood is false', () => {
         const node = statNode({ delta: { kind: 'static', value: 3 }, positiveIsGood: false });
         const { container } = withRuntime(<AppStat node={stub<ComponentProps<typeof AppStat>['node']>(node)} />);
         const chip = container.querySelector('[data-app-stat-delta]');
-        expect(chip!.getAttribute('style')).toContain(ROLE_DANGER_RGB);
+        expect(chip!.getAttribute('style')).toContain(ROLE_DANGER_TEXT);
     });
 
     it('renders a sparkline when trend resolves to a series', () => {
@@ -184,6 +185,6 @@ describe('AppStat — captionSegments', () => {
     });
 });
 
-// ROLE_COLORS.success / .danger (styleResolver.js) as jsdom serializes them.
-const ROLE_SUCCESS_RGB = 'rgb(16, 185, 129)';
-const ROLE_DANGER_RGB = 'rgb(239, 68, 68)';
+// The chip's words are TEXT: the role hue mixed into the theme's text colour, not the raw fill colour (~2.5:1 on a white card).
+const ROLE_SUCCESS_TEXT = roleTextColor('success');
+const ROLE_DANGER_TEXT = roleTextColor('danger');

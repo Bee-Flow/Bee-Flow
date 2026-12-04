@@ -89,7 +89,7 @@ describe('AppRunPage', () => {
         expect(screen.queryByRole('button', { name: /Try again/ })).not.toBeInTheDocument();
 
         await user.click(screen.getByRole('button', { name: 'Back to Bee Flow' }));
-        expect(window.location.pathname).toBe('/app/apps');
+        expect(window.location.pathname).toBe('/app/more');
         window.history.replaceState(null, '', '/');
     });
 
@@ -119,7 +119,7 @@ describe('AppRunPage', () => {
         renderWithClient(<AppRunPage appId="app-1" />);
         await screen.findByText('This app is not available to you');
         await user.click(screen.getByRole('button', { name: 'Back to Bee Flow' }));
-        expect(window.location.pathname).toBe('/app/apps');
+        expect(window.location.pathname).toBe('/app/more');
     });
 
     it('tells an org member outside the audience that the app is shared with specific groups', async () => {

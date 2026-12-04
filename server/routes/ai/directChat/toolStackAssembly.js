@@ -142,6 +142,14 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
         });
 
 
+        // ─── Built-in: the person's own work (tasks, meetings), read only ─
+        // Offered where the projects and meeting notes areas are open to them (projects/workTools.mts).
+        const { offeredWorkTools } = require('../../../projects/workTools.mts');
+        const orgId = req.session?.user?.organizationId || req.session?.user?.orgId || null;
+        for (const tool of await offeredWorkTools({ userId, orgId, session: req.session, req })) {
+            if (!directChatTools.find(t => t.function.name === tool.function.name)) directChatTools.push(tool);
+        }
+
         // ─── Built-in: workspace tools ────────────────────────────────
         // Only inject notebook tools if the feature is enabled AND the user
         // actually has the use_notebooks permission. Without the permission

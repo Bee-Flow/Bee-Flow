@@ -1,0 +1,66 @@
+// @typecheck
+/**
+ * executeWebSearch: where a web search runs. The self-host default points
+ * SEARCH_SERVICE_URL at this server's own /api/search; with a Serper key that
+ * search runs in this process (node-search, the full pipeline) instead of a
+ * round trip to itself. Another search service, or no key, keeps the HTTP path.
+ * The real routing decision (webSearchProviderStatus) over an in-memory config,
+ * the two searches recorded through executeWebSearch's seams.
+ *
+ * Run: cd server && node --test integrations/agentSearchTools.routing.test.js
+ */
+
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert');
+
+const { executeWebSearch } = require('./agentSearchTools');
+const { webSearchProviderStatus } = require('./webSearchAvailability');
+
+/**
+ * Run one search under this config and environment; which path ran.
+ * @param {{ config?: Record<string, string>, secrets?: Record<string, string>, env?: Record<string, string> }} setup
+ */
+async function routeOf({ config = {}, secrets = {}, env = {} }) {
+    /** @type {string[]} */
+    const ran = [];
+    const configStore = /** @type {any} */ ({
+        getConfig: async (/** @type {string} */ key) => config[key] ?? null,
+        getSecret: async (/** @type {string} */ key) => secrets[key] ?? null,
+    });
+    const answer = await executeWebSearch('agent_search', { query: 'q' }, {
+        status: () => webSearchProviderStatus({ configStore, env }),
+        inProcessSearch: async () => { ran.push('in-process'); return 'node answer'; },
+        serviceSearch: async () => { ran.push('service'); return 'service answer'; },
+    });
+    return { ran, answer };
+}
+
+const OWN_ROUTE = 'http://localhost:3001/api/search';
+
+test('the own search route with a Serper key runs in this process', async () => {
+    const out = await routeOf({ env: { SEARCH_SERVICE_URL: OWN_ROUTE }, secrets: { serper_api_key: 'k' } });
+    assert.deepStrictEqual(out, { ran: ['in-process'], answer: 'node answer' });
+});
+
+test('a separate search service keeps the HTTP path, key or not', async () => {
+    assert.deepStrictEqual((await routeOf({ env: { SEARCH_SERVICE_URL: 'https://search.example.test' }, secrets: { serper_api_key: 'k' } })).ran, ['service']);
+    assert.deepStrictEqual((await routeOf({ env: { SEARCH_SERVICE_URL: 'https://search.example.test' } })).ran, ['service']);
+});
+
+test('node-search runs in this process; a stored bing reads as the default', async () => {
+    assert.deepStrictEqual((await routeOf({ config: { search_provider: 'node-search' } })).ran, ['in-process']);
+    const bing = await routeOf({ config: { search_provider: 'bing' }, env: { SEARCH_SERVICE_URL: OWN_ROUTE, SERPER_API_KEY: 'k' } });
+    assert.deepStrictEqual(bing.ran, ['in-process']);
+});
+
+test('a routing failure falls back to the service path', async () => {
+    const ran = /** @type {string[]} */ ([]);
+    await executeWebSearch('agent_search', { query: 'q' }, {
+        status: async () => { throw new Error('config store down'); },
+        inProcessSearch: async () => { ran.push('in-process'); return ''; },
+        serviceSearch: async () => { ran.push('service'); return ''; },
+    });
+    assert.deepStrictEqual(ran, ['service']);
+});

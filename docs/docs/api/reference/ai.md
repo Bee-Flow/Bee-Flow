@@ -256,8 +256,6 @@ No request schema.
 | `subscriptionNotifyEmail` | string or null |  |  |
 | `searchProvider` | string or null |  |  |
 | `kbProvider` | string or null |  |  |
-| `bingSearchKey` | string or null |  |  |
-| `bingSearchMarket` | string or null |  |  |
 | `linkedinClientId` | string or null |  |  |
 | `linkedinClientSecret` | string or null |  |  |
 | `withingsClientId` | string or null |  |  |
@@ -273,8 +271,10 @@ No request schema.
 | `useAzureDocProcessing` | boolean or null |  |  |
 | `notebooksEnabled` | boolean or null |  |  |
 | `projectsEnabled` | boolean or null |  |  |
+| `askAiEnabled` | boolean or null |  |  |
+| `exportEnabled` | boolean or null |  |  |
 
-23 more fields: see the full schema in [openapi.json](pathname:///openapi.json).
+21 more fields: see the full schema in [openapi.json](pathname:///openapi.json).
 
 ### `GET /ai/config/ai-step-model`
 

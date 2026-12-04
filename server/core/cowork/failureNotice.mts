@@ -5,6 +5,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { localeOfPerson } from '../../i18n/bellWords.mts';
 import { planWordsOf, runWordsOf, sentenceIn, type WordedRun } from './runWords.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -19,11 +20,9 @@ export interface NoticeDeps {
     definitionOf?: (task: Task, runId: string) => Promise<unknown>;
 }
 
-/** The language a person reads Bee Flow in; English when it is not known. */
+/** The language a person reads Bee Flow in: their own, else the one the instance is set to. */
 export async function localeOfUser(userId: string): Promise<string> {
-    const users = nodeRequire('../../stores/userStore.js') as { getUser: (id: string) => Promise<{ preferredLocale?: string | null } | null> };
-    const user = await users.getUser(userId).catch(() => null);
-    return user?.preferredLocale || 'en';
+    return localeOfPerson(userId);
 }
 
 async function definitionOfRun(task: Task, runId: string): Promise<unknown> {

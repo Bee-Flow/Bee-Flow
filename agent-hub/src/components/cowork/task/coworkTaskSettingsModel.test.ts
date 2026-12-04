@@ -1,7 +1,7 @@
 // A task's Settings as data (./coworkTaskSettingsModel.ts): "Save and test" exactly when the steps must be made again,
 // what a save of each row sends (its own fields, nothing else), and which start goes through PUT /start.
 import { describe, expect, it } from 'vitest';
-import { canSave, changeOf, draftOf, mustRebuild, rowChanged, saveEffect, startChoiceOf } from './coworkTaskSettingsModel';
+import { canSave, changeOf, draftOf, mustRebuild, otherZone, rowChanged, saveEffect, startChoiceOf } from './coworkTaskSettingsModel';
 import type { CoworkItem } from '@/api/cowork.types';
 
 const ITEM: CoworkItem = {
@@ -75,5 +75,32 @@ describe('coworkTaskSettingsModel', () => {
         expect(canSave('when', { ...initial, kind: 'file', folder: '/Invoices' })).toBe(true);
         expect(canSave('when', { ...initial, repeat: 'weekly', days: [] })).toBe(false);
         expect(canSave('uses', { ...initial, mode: 'agent', agentId: '' })).toBe(false);
+    });
+
+    describe('a task on another time zone than the browser', () => {
+        // Tokyo has no summer time, and no test machine runs on it.
+        const TOKYO: CoworkItem = { ...ITEM, timezone: 'Asia/Tokyo', timeOfDay: null, nextRunAt: '2026-11-30T00:00:00.000Z' };
+
+        it('shows its date and time on its own clock, and names that zone', () => {
+            const draft = draftOf(TOKYO, null, 'ai', NOW);
+            expect(draft).toMatchObject({ zone: 'Asia/Tokyo', date: '2026-11-30', time: '09:00', days: ['mon'] });
+            expect(otherZone(draft)).toBe('Asia/Tokyo');
+        });
+
+        it('saves what was chosen on that clock, in that zone', () => {
+            const draft = draftOf(TOKYO, null, 'ai', NOW);
+            expect(changeOf('when', { ...draft, repeat: '', date: '2026-12-01', time: '09:00' }, NOW))
+                .toMatchObject({ timezone: 'Asia/Tokyo', timeOfDay: '09:00', nextRunAt: '2026-12-01T00:00:00.000Z' });
+            expect(changeOf('when', { ...draft, repeat: 'weekly', days: ['mon'], time: '09:00' }, NOW))
+                .toMatchObject({ timezone: 'Asia/Tokyo', nextRunAt: '2026-11-30T00:00:00.000Z' });
+            expect(changeOf('when', { ...draft, repeat: 'daily', time: '08:00' }, new Date('2026-11-24T00:00:00.000Z')))
+                .toMatchObject({ nextRunAt: '2026-11-24T23:00:00.000Z' });
+        });
+
+        it('an unknown zone falls back on the browser\'s, which is not named', () => {
+            const draft = draftOf({ ...TOKYO, timezone: 'Nowhere/Atlantis' }, null, 'ai', NOW);
+            expect(draft.zone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+            expect(otherZone(draft)).toBeNull();
+        });
     });
 });

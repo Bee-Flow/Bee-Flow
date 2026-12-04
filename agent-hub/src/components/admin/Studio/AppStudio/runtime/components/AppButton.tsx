@@ -6,6 +6,7 @@ import { useFormContext } from '../formContext';
 import { useRuntime } from '../RuntimeContext';
 import { textPartClasses } from '../styleKnobs/text';
 import type { NodeProps } from './appNode.types';
+import { PRIMARY_TEXT } from '../styleResolver.constants';
 
 /** App Studio runtime — 'button'. Spec: server/appStudio/componentSpecs.js. */
 
@@ -19,7 +20,7 @@ const VARIANT_STYLES: Record<string, CSSProperties> = {
         color: 'var(--text-primary)',
         border: '1px solid var(--border-default)',
     },
-    ghost: { background: 'transparent', color: 'var(--app-primary)' },
+    ghost: { background: 'transparent', color: PRIMARY_TEXT },
     /*
      * White on the raw --error token is under 4.5:1 for a 12-14px label in
      * several themes (#ef4444 → 3.99:1, #ff5252 in high-contrast → 3.55:1), and
@@ -38,14 +39,14 @@ const VARIANT_STYLES: Record<string, CSSProperties> = {
      */
     outline: {
         background: 'transparent',
-        color: 'var(--app-primary)',
+        color: PRIMARY_TEXT,
         border: '1px solid var(--app-primary)',
     },
-    soft: { background: 'var(--app-primary-soft)', color: 'var(--app-primary)' },
+    soft: { background: 'var(--app-primary-soft)', color: PRIMARY_TEXT },
     // Since 3. No box at all: the label reads as a link, so the button's padding goes too.
     link: {
         background: 'transparent',
-        color: 'var(--app-primary)',
+        color: PRIMARY_TEXT,
         textDecoration: 'underline',
         textUnderlineOffset: '3px',
         padding: 0,

@@ -1,8 +1,8 @@
 import { DndContext } from '@dnd-kit/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 
 // The palette (row 2) reads the component catalog; the views mount panels that
 // each run their own fetch. This suite is about the HEADER — its five
@@ -31,6 +31,7 @@ vi.mock('../rbac/RolesManager', () => ({
 }));
 
 import EditorHeader from './EditorHeader';
+import { getAdvancedMode, setAdvancedMode } from './advancedMode';
 import { AppEditorProvider } from '../state/AppEditorContext';
 import { stub } from '@/test/mocks';
 
@@ -67,15 +68,64 @@ function renderHeader({ app = {}, ...props } = {}) {
     return { app: merged, ...utils };
 }
 
-describe('EditorHeader — the five segments are one control', () => {
-    it('shows Edit · Preview · Data · Logic n · Roles, with the wired-logic count', () => {
+afterEach(() => setAdvancedMode(false));
+
+describe('EditorHeader — the segments are one control', () => {
+    it('shows Edit · Preview · Data · Roles without Advanced mode: no Logic segment, no counter', () => {
         renderHeader();
         expect(screen.getByRole('radio', { name: 'Edit' })).toHaveAttribute('aria-checked', 'true');
         expect(screen.getByRole('radio', { name: 'Preview' })).toBeInTheDocument();
         expect(screen.getByRole('radio', { name: 'Data' })).toBeInTheDocument();
         expect(screen.getByRole('radio', { name: 'Roles' })).toBeInTheDocument();
+        // The device switch is a radio group too, so count the view segments by name.
+        expect(['Edit', 'Preview', 'Data', 'Logic', 'Roles'].filter((n) => screen.queryByRole('radio', { name: new RegExp(`^${n}`) }))).toEqual(['Edit', 'Preview', 'Data', 'Roles']);
+        expect(screen.queryByRole('radio', { name: /Logic/ })).not.toBeInTheDocument();
+    });
+
+    it('shows Edit · Preview · Data · Logic n · Roles in Advanced mode, with the wired-logic count', () => {
+        setAdvancedMode(true);
+        renderHeader();
+        expect(['Edit', 'Preview', 'Data', 'Logic', 'Roles'].filter((n) => screen.queryByRole('radio', { name: new RegExp(`^${n}`) }))).toHaveLength(5);
         // The one wired onClick is the count the segment carries.
         expect(screen.getByRole('radio', { name: /^Logic\s*1$/ })).toBeInTheDocument();
+    });
+
+    it('the ⋯ menu switches Advanced mode with a checkbox item, and the Logic segment follows', async () => {
+        const user = userEvent.setup();
+        renderHeader();
+        await user.click(screen.getByRole('button', { name: 'More' }));
+        const item = screen.getByRole('menuitemcheckbox', { name: /Advanced mode/ });
+        expect(item).toHaveAttribute('aria-checked', 'false');
+        expect(screen.getByText('Show the step-by-step logic editors')).toBeInTheDocument();
+        await user.click(item);
+        expect(getAdvancedMode()).toBe(true);
+        expect(await screen.findByRole('radio', { name: /^Logic/ })).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'More' }));
+        expect(screen.getByRole('menuitemcheckbox', { name: /Advanced mode/ })).toHaveAttribute('aria-checked', 'true');
+        // With the Logic segment on screen, Run history is a tab of it and leaves the menu.
+        expect(screen.queryByRole('menuitem', { name: 'Run history' })).not.toBeInTheDocument();
+    });
+
+    it('goes back to Edit when Advanced mode is turned off while Logic is open', async () => {
+        const user = userEvent.setup();
+        setAdvancedMode(true);
+        const onViewChange = vi.fn();
+        renderHeader(stub<Parameters<typeof renderHeader>[0]>({ onViewChange }));
+        await user.click(screen.getByRole('radio', { name: /^Logic/ }));
+        expect(onViewChange).toHaveBeenLastCalledWith('logic');
+        await act(async () => setAdvancedMode(false));
+        expect(onViewChange).toHaveBeenLastCalledWith('edit');
+    });
+
+    it('Run history (Advanced off) opens the run log without the Logic tab, and its action link turns Advanced on', async () => {
+        const user = userEvent.setup();
+        const onViewChange = vi.fn();
+        renderHeader(stub<Parameters<typeof renderHeader>[0]>({ onViewChange }));
+        await user.click(screen.getByRole('button', { name: 'More' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Run history' }));
+        expect(onViewChange).toHaveBeenLastCalledWith('logic');
+        expect(screen.queryByRole('radiogroup', { name: 'Logic or runs' })).not.toBeInTheDocument();
+        expect(getAdvancedMode()).toBe(false);
     });
 
     it('row 2 (undo/redo · screens · components) exists in Edit and nowhere else', async () => {

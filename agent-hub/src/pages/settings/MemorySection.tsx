@@ -8,7 +8,7 @@ import Toggle from '../../components/shared/Toggle';
 import { toast } from '../../components/shared/Toast';
 import useConfirm from '../../components/shared/useConfirm';
 import { TranslateParams, useTranslation } from '../../hooks/useTranslation';
-import { formatRelativeTime } from '../../utils/dateFormatters';
+import useRelativeTime from '../../hooks/useRelativeTime';
 import { ApiError } from '../../api/mutate';
 import { apiRequest } from '@/api/typedRequest';
 
@@ -127,6 +127,7 @@ export default function MemorySection({
     memoryStats, statsStatus, onRetryStats, user, onUpdateUser, onOpenMemory, onImported,
 }: MemorySectionProps) {
     const { t } = useTranslation();
+    const relativeTime = useRelativeTime();
     const { confirm, confirmDialog } = useConfirm();
     const [showImport, setShowImport] = useState(false);
 
@@ -286,7 +287,7 @@ export default function MemorySection({
                             {status === 'ok' && memoryStats?.lastUpdatedAt && (
                                 <p className="text-[11px] text-[var(--text-tertiary)]">
                                     {t('settings.memory_last_updated', 'Last updated {when}', {
-                                        when: formatRelativeTime(memoryStats.lastUpdatedAt, { nowLabel: t('knowledge.memory_just_now', 'just now') }),
+                                        when: relativeTime(memoryStats.lastUpdatedAt),
                                     })}
                                 </p>
                             )}

@@ -1,10 +1,11 @@
-import { Fragment, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { Check, ChevronDown, MoreHorizontal, type LucideIcon } from 'lucide-react';
 import AnchoredMenu from '@/components/shared/AnchoredMenu';
 import { useTranslation } from '@/hooks/useTranslation';
 import { Button, type ButtonSize, type ButtonVariant } from './Button';
 import { IconButton } from './IconButton';
 import { cx, FOCUS_RING_INSET, TEXT_MD, TEXT_XS } from './cx';
+import { usePointerMenu } from './usePointerMenu';
 
 /**
  * Menu: the three-dot menu (or any icon trigger) with a short list of
@@ -25,6 +26,8 @@ export interface MenuItem {
     leading?: ReactNode;
     /** A quiet word at the end of the row ("3 versions"). */
     hint?: string;
+    /** A tooltip that says what the item does, when its name alone does not ("Template file"). */
+    title?: string;
     onSelect: () => void;
     danger?: boolean;
     disabled?: boolean;
@@ -41,9 +44,14 @@ interface MenuProps {
     icon?: LucideIcon;
     /** A labelled Button as the trigger instead of an icon; `label` is its text. */
     button?: { variant?: ButtonVariant; size?: ButtonSize };
+    /** The icon trigger's size, as the IconButtons beside it in a tool row. */
+    size?: 'md' | 'sm';
+    disabled?: boolean;
+    /** Which edge of the trigger the menu lines up with; 'right' by default (a menu at the end of a bar). */
+    align?: 'left' | 'right';
 }
 
-export function Menu({ items, label, icon, button }: MenuProps) {
+export function Menu({ items, label, icon, button, size, disabled, align = 'right' }: MenuProps) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const anchorRef = useRef<HTMLButtonElement | null>(null);
@@ -52,7 +60,7 @@ export function Menu({ items, label, icon, button }: MenuProps) {
     return (
         <>
             {button ? (
-                <Button ref={anchorRef} variant={button.variant} size={button.size} icon={icon} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((was) => !was)}>
+                <Button ref={anchorRef} variant={button.variant} size={button.size} icon={icon} disabled={disabled} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((was) => !was)}>
                     {name}
                     <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
                 </Button>
@@ -61,6 +69,8 @@ export function Menu({ items, label, icon, button }: MenuProps) {
                     ref={anchorRef}
                     icon={icon ?? MoreHorizontal}
                     label={name}
+                    size={size}
+                    disabled={disabled}
                     aria-haspopup="menu"
                     aria-expanded={open}
                     onClick={() => setOpen((was) => !was)}
@@ -70,14 +80,24 @@ export function Menu({ items, label, icon, button }: MenuProps) {
                 open={open}
                 onClose={() => setOpen(false)}
                 anchorRef={anchorRef}
-                align="right"
+                align={align}
                 minWidth={200}
                 role="menu"
                 aria-label={name}
-                className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-1 shadow-[var(--ui-shadow-float)]"
+                className={PANEL_CLASS}
             >
-                {items.map(({ id, label: text, icon: Icon, leading, hint, onSelect, danger, disabled, group, checked }, i) => (
-                    <Fragment key={id}>
+                <MenuRows items={items} onChoose={() => { anchorRef.current?.focus(); setOpen(false); }} />
+            </AnchoredMenu>
+        </>
+    );
+}
+
+/** The rows of a menu panel: shared by the three-dot menu and the right-click menu. */
+function MenuRows({ items, onChoose }: { items: readonly MenuItem[]; onChoose: () => void }) {
+    return (
+        <>
+            {items.map(({ id, label: text, icon: Icon, leading, hint, title, onSelect, danger, disabled, group, checked }, i) => (
+                <Fragment key={id}>
                     {group && group !== items[i - 1]?.group && (
                         <div role="presentation" className={cx('mt-1 border-t border-[var(--ui-border)] px-3 pb-1 pt-2 font-medium text-[var(--ui-text-muted)]', TEXT_XS)}>{group}</div>
                     )}
@@ -85,11 +105,12 @@ export function Menu({ items, label, icon, button }: MenuProps) {
                         type="button"
                         role={checked === undefined ? 'menuitem' : 'menuitemradio'}
                         aria-checked={checked}
+                        title={title}
                         aria-label={hint ? `${text}, ${hint}` : undefined}
                         disabled={disabled}
-                        // The trigger takes the focus before the action runs: a dialog the action opens
-                        // then remembers the trigger (not this item, gone once the menu closes) as its opener.
-                        onClick={() => { anchorRef.current?.focus(); setOpen(false); onSelect(); }}
+                        // The menu closes (and the trigger takes the focus) before the action runs: a dialog the action
+                        // opens then remembers the trigger (not this item, gone once the menu closes) as its opener.
+                        onClick={() => { onChoose(); onSelect(); }}
                         className={cx(
                             'flex h-[var(--ui-height-nav)] w-full items-center gap-2 rounded-[var(--ui-radius-md)] px-3 text-left',
                             'enabled:hover:bg-[var(--ui-bg-subtle)] focus-visible:bg-[var(--ui-bg-subtle)] disabled:opacity-50',
@@ -100,13 +121,33 @@ export function Menu({ items, label, icon, button }: MenuProps) {
                         )}
                     >
                         {leading ?? (Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />)}
-                        <span className="min-w-0 flex-1 truncate" title={text}>{text}</span>
+                        <span className="min-w-0 flex-1 truncate" title={title ?? text}>{text}</span>
                         {hint && <span className={cx('shrink-0 text-[var(--ui-text-muted)]', TEXT_XS)}>{hint}</span>}
                         {checked && <Check aria-hidden="true" className="size-4 shrink-0" />}
                     </button>
-                    </Fragment>
-                ))}
+                </Fragment>
+            ))}
+        </>
+    );
+}
+
+const PANEL_CLASS = 'rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-1 shadow-[var(--ui-shadow-float)]';
+
+/**
+ * The same menu as a row's three-dot button, opened where the pointer is: right-click (or the menu key) on a row.
+ * `onContextMenu` goes on the row; `menu` is rendered once beside it. A row without items keeps the browser's own
+ * menu. Pass the row's existing items: the two menus are one list.
+ */
+export function useRowContextMenu(items: readonly MenuItem[]): { onContextMenu: (e: ReactMouseEvent) => void; menu: ReactNode } {
+    const { t } = useTranslation();
+    const pointer = usePointerMenu(items.length > 0);
+    const menu = pointer.at && (
+        <>
+            {pointer.anchor}
+            <AnchoredMenu open onClose={pointer.close} anchorRef={pointer.anchorRef} align="left" minWidth={200} role="menu" aria-label={t('ui_kit.more', 'More')} className={PANEL_CLASS}>
+                <MenuRows items={items} onChoose={pointer.close} />
             </AnchoredMenu>
         </>
     );
+    return { onContextMenu: pointer.onContextMenu, menu };
 }

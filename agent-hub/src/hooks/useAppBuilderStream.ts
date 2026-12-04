@@ -10,7 +10,7 @@ import { finalizeStreaming, openTurn, useAbortOnUnmount, usePatchAssistant } fro
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { studioAppsApi } from '../components/admin/Studio/AppStudio/studioAppsApi';
 import type { AppBuilderSendOptions, BuilderToolDraft, AppBuilderStreamDeps, ReviewQuestion, UseAppBuilderStreamOptions } from './appBuilderStream/types';
-import { applyBuilderSnapshot, parseSendArgs, startBuilderAction } from './appBuilderStream/session';
+import { applyBuilderSnapshot, parseSendArgs, restoreUnbuiltPlan, startBuilderAction } from './appBuilderStream/session';
 import { runBuilderTurn } from '../api/turn';
 import type { RunTurnParams } from '../api/turn';
 import { logger } from '../utils/logger';
@@ -147,6 +147,13 @@ export default function useAppBuilderStream({
     // `send` stale (events fire long after the render that created them).
     const onDraftRef = useRef(onDraft);
     onDraftRef.current = onDraft;
+    // Whether the running action has landed a draft yet: an approval that
+    // fails before any did left the plan unbuilt, so its card comes back.
+    const draftLandedRef = useRef(false);
+    const onDraftSeenRef = useRef<UseAppBuilderStreamOptions['onDraft']>((...args) => {
+        draftLandedRef.current = true;
+        onDraftRef.current?.(...args);
+    });
     const onDoneRef = useRef(onDone);
     onDoneRef.current = onDone;
     const onErrorRef = useRef(onError);
@@ -206,7 +213,7 @@ export default function useAppBuilderStream({
         const deps: AppBuilderStreamDeps = {
             appId, abortRef, sessionIdRef, lastToolCallRef, phasesTotalRef,
             cb: {
-                onDraft: onDraftRef, onDone: onDoneRef, onError: onErrorRef,
+                onDraft: onDraftSeenRef, onDone: onDoneRef, onError: onErrorRef,
                 onDataModel: onDataModelRef, onPlan: onPlanRef, onPhase: onPhaseRef,
                 onCheckpoint: onCheckpointRef,
             },
@@ -240,7 +247,7 @@ export default function useAppBuilderStream({
         };
 
         startBuilderAction({
-            lastToolCallRef, phasesTotalRef, setRunning, setLastValidation, setPendingPlan, setReviewQuestions,
+            draftLandedRef, lastToolCallRef, phasesTotalRef, setRunning, setLastValidation, setPendingPlan, setReviewQuestions,
             setPhases, setCheckpoints, setContinuation, setTurn, setToolDraft, setMessages,
         }, parsed);
 
@@ -273,6 +280,7 @@ export default function useAppBuilderStream({
             turnOptions = { continueToken: cont.token, context: options.context, modelTier: options.modelTier };
         }
 
+        restoreUnbuiltPlan({ failed: sawError, draftLanded: draftLandedRef.current, parsed, setPendingPlan });
         setRunning(false);
         setContinuation(null);
         setToolDraft(null);

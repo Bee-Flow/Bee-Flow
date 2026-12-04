@@ -34,7 +34,7 @@ const DATA = require(path.join(__dirname, 'data', 'hardcoded-integrations-agents
  * install that already ran this migration. Pinning the data's hash here makes
  * every data change a change to this file; the test fails until it is updated.
  */
-const DATA_SHA256 = 'be62f1de2c9330a72dec7becbe31b83e230e80382d5eb7da420e9acd4b217ed5';
+const DATA_SHA256 = '96e039a31c60339e95fb3ce7f34101a6b3cd9a16a59942eed5692d0efdb60297';
 
 const NL_TRANSLATIONS = Object.freeze({ ...DATA.translations });
 

@@ -76,10 +76,6 @@ export default function IntegrationsAdminPanel({ activeSection: activeProp = 'de
         hasSerperKey, setHasSerperKey,
         savingSerperKey, setSavingSerperKey,
         searchProvider, setSearchProvider,
-        bingSearchKey, setBingSearchKey,
-        hasBingSearchKey, setHasBingSearchKey,
-        bingSearchMarket, setBingSearchMarket,
-        savingBingKey, setSavingBingKey,
         agentSearchDefaults, setAgentSearchDefaults,
         savingSearchDefaults, setSavingSearchDefaults,
         linkedinClientId, setLinkedinClientId,
@@ -236,14 +232,6 @@ export default function IntegrationsAdminPanel({ activeSection: activeProp = 'de
                 <SearchSection
                     searchProvider={searchProvider}
                     setSearchProvider={setSearchProvider}
-                    bingSearchKey={bingSearchKey}
-                    setBingSearchKey={setBingSearchKey}
-                    hasBingSearchKey={hasBingSearchKey}
-                    setHasBingSearchKey={setHasBingSearchKey}
-                    bingSearchMarket={bingSearchMarket}
-                    setBingSearchMarket={setBingSearchMarket}
-                    savingBingKey={savingBingKey}
-                    setSavingBingKey={setSavingBingKey}
                     agentSearchUrl={agentSearchUrl}
                     hasAgentSearchUrl={hasAgentSearchUrl}
                     serperApiKey={serperApiKey}

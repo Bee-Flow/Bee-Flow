@@ -38,6 +38,25 @@ const endsWithAny = (name: string, endings: readonly string[]) => endings.some((
 /** A PDF, Word, Excel or PowerPoint file: what the panel can show. */
 export const isPreviewableName = (name: unknown): name is string => typeof name === 'string' && endsWithAny(name, PREVIEW_ENDINGS);
 
+const PICTURE_ENDINGS = ['.png', '.jpg', '.jpeg', '.gif', '.webp'];
+
+/** A picture: the panel shows the picture itself, there are no pages to make of it. */
+export const isPictureName = (name: unknown): name is string => typeof name === 'string' && endsWithAny(name, PICTURE_ENDINGS);
+
+/**
+ * A version of a Documents file, by its storage key (`users/<owner>/library/<document>/v<version>-…`): the document and
+ * the version, or null. Its bytes come from the document's own route, never from the storage proxy.
+ */
+export function libraryVersionOfKey(key: string): { documentId: string; version: number } | null {
+    const parts = key.split('/');
+    if (parts.length !== 5 || parts[0] !== 'users' || parts[2] !== 'library' || !parts[3]) return null;
+    const last = parts[4] ?? '';
+    const dash = last.indexOf('-');
+    if (!last.startsWith('v') || dash < 2) return null;
+    const version = Number(last.slice(1, dash));
+    return Number.isSafeInteger(version) && version >= 1 ? { documentId: parts[3], version } : null;
+}
+
 /**
  * How the panel shows a file and what can be selected in it: a presentation's objects (pages and a
  * hit map), a Word file's text or a PDF's text and areas (pages with their text layer), a

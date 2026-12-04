@@ -1,4 +1,4 @@
-// "Edit" on a Bee Flow document (a text, a sheet, a presentation, a designed document): a new regular chat with the
+// "Edit" on a Bee Flow document (a text, a sheet, a presentation, a designed document): a regular chat with the
 // document beside it, where the person says what should change and Bee makes it. On a phone the chat has no room
 // beside it, so the document's own editor opens. A document of a project starts its chat in the project.
 import { editDocumentInChat } from '@/components/chat/documentHandoff';
@@ -9,5 +9,5 @@ export function editBeeFlowDocument(documentId: string, openEditor: () => void, 
         openEditor();
         return;
     }
-    editDocumentInChat(documentId, projectId);
+    void editDocumentInChat(documentId, projectId);
 }

@@ -114,21 +114,21 @@ describe('OverviewTab — the shared project composer', () => {
 describe('OverviewTab — the Add menu and the right column', () => {
     it('adds through one menu: the five things a tab makes, and inviting people', async () => {
         const { user, onOpenTab } = renderOverview('owner');
-        await user.click(screen.getByRole('button', { name: 'Add' }));
+        await user.click(screen.getByRole('button', { name: 'New' }));
         expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['New chat', 'Private chat with Bee', 'New task', 'New meeting', 'New document', 'Add a reference file', 'Invite people']);
         await user.click(screen.getByRole('menuitem', { name: 'Private chat with Bee' }));
         expect(onOpenTab).toHaveBeenCalledWith('chats', null, 'private');
-        await user.click(screen.getByRole('button', { name: 'Add' }));
+        await user.click(screen.getByRole('button', { name: 'New' }));
         await user.click(screen.getByRole('menuitem', { name: 'Add a reference file' }));
         expect(onOpenTab).toHaveBeenCalledWith('knowledge', null, 'upload');
-        await user.click(screen.getByRole('button', { name: 'Add' }));
+        await user.click(screen.getByRole('button', { name: 'New' }));
         await user.click(screen.getByRole('menuitem', { name: 'Invite people' }));
         expect(onOpenTab).toHaveBeenCalledWith('members');
     });
 
     it('offers a viewer no Add menu', () => {
         renderOverview('viewer');
-        expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'New' })).toBeNull();
     });
 
     it('says how Bee works here and what it reads, in one line each, and opens the Library', async () => {

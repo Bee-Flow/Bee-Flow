@@ -8,6 +8,13 @@ import type { BuildCueValue } from '../editor/BuildCueContext';
 import type { AppDefinition } from '../inspector/appDefinition';
 import { findNode } from '../state/definitionOps';
 
+/** What the editor tells the builder about the request "Change with AI" drafted: where it points. */
+export interface DraftContext {
+    nodeId?: string;
+    actionId?: string;
+    event?: string;
+}
+
 /**
  * The editor shell's handles for the chat pane (EditorChromeContext). Every
  * member is optional: the pane also mounts outside the shell (Playbooks).
@@ -19,6 +26,10 @@ export interface EditorChrome {
     undoTurn?: () => void;
     publishBuildCue?: (cue: BuildCueValue | null) => void;
     focusAiChat?: () => void;
+    /** "Change with AI": draft a request in the composer (the person sends it). */
+    askAi?: (text: string, context?: DraftContext) => void;
+    /** The last drafted request; `n` counts them, so the same text twice still lands. */
+    aiDraft?: { text: string; n: number; context?: DraftContext } | null;
 }
 
 /**

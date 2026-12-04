@@ -31,10 +31,10 @@ export interface TierMeta {
 export const TIER_META: Record<string, TierMeta> = {
     auto:          { Icon: Shuffle,   emoji: '🔀',    label: 'Auto',          desc: 'Optimal choice',                       color: 'var(--accent-primary)' },
     fast:          { Icon: Zap,       emoji: '⚡',    label: 'Fast',          desc: 'Quick answers',                        color: 'var(--accent-primary)' },
-    standard:      { Icon: Workflow,  emoji: '🐝',   iconSrc: beeFlowIcon, label: 'Flow',  desc: 'Multi-stage orchestration',            color: 'var(--accent-primary)', beta: true },
-    swarm:         { Icon: Users,     emoji: '🐝🐝', iconSrc: beeFlowIcon, label: 'Swarm', desc: 'Parallel agents, synthesised answer',  color: 'var(--accent-primary)', beta: true },
+    standard:      { Icon: Workflow,  emoji: '🐝',   iconSrc: beeFlowIcon, label: 'Flow',  desc: 'Works through a hard question in several steps',  color: 'var(--accent-primary)', beta: true },
+    swarm:         { Icon: Users,     emoji: '🐝🐝', iconSrc: beeFlowIcon, label: 'Swarm', desc: 'Several Bees research at once and combine their answers',color: 'var(--accent-primary)', beta: true },
     thinking:      { Icon: Brain,     emoji: '🧠',    label: 'Think',         desc: 'Complex problems',                     color: 'var(--accent-primary)' },
-    writer:        { Icon: PenLine,   emoji: '✍️',   label: 'Write',         desc: 'Long-form content',                    color: 'var(--accent-primary)' },
+    writer:        { Icon: PenLine,   emoji: '✍️',   label: 'Write',         desc: 'Long texts such as reports, letters and articles',color: 'var(--accent-primary)' },
     deep_thinking: { Icon: Lightbulb, emoji: '✨',   label: 'Deep Thinking', desc: 'Advanced reasoning',                   color: 'var(--accent-primary)' },
     pro:           { Icon: Lightbulb, emoji: '✨',   label: 'Deep Thinking', desc: 'Advanced reasoning',                   color: 'var(--accent-primary)' },
 };
@@ -103,6 +103,16 @@ export function tierLabel(tierKey: string | null | undefined, tiers: Record<stri
     if (TIER_META[tierKey]) return TIER_META[tierKey].label;
     if (tierKey.startsWith('custom:')) return customTierMeta(tierKey, tiers[tierKey]).label;
     return tierKey.charAt(0).toUpperCase() + tierKey.slice(1);
+}
+
+/** A tier's name in the language on screen: a built-in depth through its i18n key, a custom tier by its own name. */
+export function tierDisplayName(
+    t: (key: string, fallback: string) => string,
+    tierKey: string | null | undefined,
+    tiers: Record<string, ModelTierConfig> = {},
+) {
+    if (!tierKey) return '';
+    return TIER_META[tierKey] ? t(tierI18nKey(tierKey), tierLabel(tierKey)) : tierLabel(tierKey, tiers);
 }
 
 // The translation key for a built-in tier's one-line description.

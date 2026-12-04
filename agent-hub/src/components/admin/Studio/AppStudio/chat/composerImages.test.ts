@@ -11,6 +11,7 @@ vi.mock('@/utils/imageResize', () => ({
 import { readAsDataUrl, resizeImageForUpload } from '@/utils/imageResize';
 import {
     MAX_IMAGES_PER_TURN,
+    MAX_IMAGE_BYTES_PER_TURN,
     dataUrlBytes,
     imageFilesFrom,
     prepareComposerImages,
@@ -112,6 +113,27 @@ describe('prepareComposerImages', () => {
         );
         expect(images).toEqual([]);
         expect(errors[0]).toMatch(/at most 4 images/);
+    });
+
+    it('refuses an image that would take the turn above the total cap, and keeps the ones that fit', async () => {
+        const four = 4.5 * 1024 * 1024;
+        asMock(resizeImageForUpload)
+            .mockResolvedValueOnce({ dataUrl: dataUrlOfSize(four), mimeType: 'image/png' })
+            .mockResolvedValueOnce({ dataUrl: dataUrlOfSize(four), mimeType: 'image/png' })
+            .mockResolvedValueOnce({ dataUrl: dataUrlOfSize(four), mimeType: 'image/png' });
+        const { images, errors } = await prepareComposerImages([
+            file('a.png', 'image/png'), file('b.png', 'image/png'), file('c.png', 'image/png'),
+        ]);
+        expect(images.map((i) => i.name)).toEqual(['a.png', 'b.png']);
+        expect(errors).toHaveLength(1);
+        expect(errors[0]).toMatch(/c\.png.*12 MB together/);
+    });
+
+    it('counts the bytes of images already staged against the total cap', async () => {
+        asMock(resizeImageForUpload).mockResolvedValueOnce({ dataUrl: dataUrlOfSize(2 * 1024 * 1024), mimeType: 'image/png' });
+        const { images, errors } = await prepareComposerImages([file('a.png', 'image/png')], 2, null, MAX_IMAGE_BYTES_PER_TURN - 1024 * 1024);
+        expect(images).toEqual([]);
+        expect(errors[0]).toMatch(/12 MB together/);
     });
 
     it('one unreadable file never swallows the rest of the batch', async () => {

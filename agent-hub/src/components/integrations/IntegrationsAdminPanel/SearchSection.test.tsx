@@ -20,8 +20,6 @@ function renderSection(setMessage = vi.fn()) {
     render(
         <SearchSection
             searchProvider="node-search" setSearchProvider={noop}
-            bingSearchKey="" setBingSearchKey={noop} hasBingSearchKey={false} setHasBingSearchKey={noop}
-            bingSearchMarket="en-US" setBingSearchMarket={noop} savingBingKey={false} setSavingBingKey={noop}
             agentSearchUrl="" hasAgentSearchUrl={false}
             serperApiKey="" setSerperApiKey={noop} hasSerperKey={false} setHasSerperKey={noop}
             savingSerperKey={false} setSavingSerperKey={noop}

@@ -10,6 +10,7 @@ import { editDocumentInChat } from '@/components/chat/documentHandoff';
 let viewportIsMobile = false;
 beforeEach(() => {
     viewportIsMobile = false;
+    window.history.replaceState(null, '', '/');
     window.matchMedia = (query: string) => ({
         matches: /max-width:\s*767px/.test(query) ? viewportIsMobile : !viewportIsMobile,
         media: query,
@@ -30,6 +31,13 @@ beforeEach(() => {
  * without updating the other three's setters is the bug this file exists for:
  * two panels in one column, or a panel that cannot be closed.
  */
+
+/** Fire beeflow:open-document-side and say whether a listener claimed it (called preventDefault). */
+function claimed(detail: Record<string, unknown>): boolean {
+    let prevented = false;
+    act(() => { prevented = !window.dispatchEvent(new CustomEvent('beeflow:open-document-side', { detail, cancelable: true })); });
+    return prevented;
+}
 
 describe('useSidePanelState — the document panel joins the shared slot', () => {
     it('starts closed', () => {
@@ -91,27 +99,14 @@ describe('useSidePanelState — the document panel joins the shared slot', () =>
 
     it('claims beeflow:open-document-side so the link card knows not to navigate', () => {
         const { result } = renderHook(() => useSidePanelState());
-        let defaultPrevented;
-        act(() => {
-            const evt = new CustomEvent('beeflow:open-document-side', {
-                detail: { id: 'd9' },
-                cancelable: true,
-            });
-            // dispatchEvent returns false once a listener calls preventDefault.
-            defaultPrevented = !window.dispatchEvent(evt);
-        });
-        expect(defaultPrevented).toBe(true);
+        // dispatchEvent returns false once a listener calls preventDefault.
+        expect(claimed({ id: 'd9' })).toBe(true);
         expect(result.current.sidePanelDocumentId).toBe('d9');
     });
 
     it('does not claim an event with no id', () => {
         const { result } = renderHook(() => useSidePanelState());
-        let defaultPrevented;
-        act(() => {
-            const evt = new CustomEvent('beeflow:open-document-side', { detail: {}, cancelable: true });
-            defaultPrevented = !window.dispatchEvent(evt);
-        });
-        expect(defaultPrevented).toBe(false);
+        expect(claimed({})).toBe(false);
         expect(result.current.sidePanelDocumentId).toBeNull();
     });
 
@@ -121,15 +116,7 @@ describe('useSidePanelState — the document panel joins the shared slot', () =>
         // link — worse than the full-screen view the fallback reaches.
         viewportIsMobile = true;
         const { result } = renderHook(() => useSidePanelState());
-        let defaultPrevented;
-        act(() => {
-            const evt = new CustomEvent('beeflow:open-document-side', {
-                detail: { id: 'd9' },
-                cancelable: true,
-            });
-            defaultPrevented = !window.dispatchEvent(evt);
-        });
-        expect(defaultPrevented).toBe(false);
+        expect(claimed({ id: 'd9' })).toBe(false);
         expect(result.current.sidePanelDocumentId).toBeNull();
     });
 
@@ -183,20 +170,20 @@ describe('"Edit" on a document in Documents', () => {
 
     it('keeps the document beside the new chat when another chat was open behind Documents', () => {
         const { result } = hub('chat-A');
-        act(() => editDocumentInChat('doc-2'));
+        act(() => { void editDocumentInChat('doc-2'); });
         expect(result.current).toMatchObject({ chatId: null, documentId: 'doc-2' });
     });
 
     it('opens the document beside the new chat when no chat was open', () => {
         const { result } = hub(null);
-        act(() => editDocumentInChat('doc-3'));
+        act(() => { void editDocumentInChat('doc-3'); });
         expect(result.current).toMatchObject({ chatId: null, documentId: 'doc-3' });
     });
 
     it('replaces the document the open chat had beside it with the handed one', () => {
         const { result } = hub('chat-A');
         act(() => result.current.open('doc-1'));
-        act(() => editDocumentInChat('doc-4'));
+        act(() => { void editDocumentInChat('doc-4'); });
         expect(result.current.documentId).toBe('doc-4');
     });
 });

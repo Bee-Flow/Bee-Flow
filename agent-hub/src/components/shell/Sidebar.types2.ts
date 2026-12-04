@@ -54,7 +54,8 @@ export function useSidebarState(p: ResolvedSidebarProps) {
     const pinned = usePinnedPlaces({ t, projects: p.projects, favorites: p.favorites, agents: p.agents, showProjects });
     // More: what this person has behind it, what they keep in the menu, and which of it is on screen. Settings is
     // one page; the address says whether it is the Learning Center or Help.
-    const settingsTab = settingsTabFromPath(useLocation().pathname);
+    const { pathname } = useLocation();
+    const settingsTab = settingsTabFromPath(pathname);
     const { pins, toggle: togglePin } = useMorePins();
     const places = morePlaces(t, access.more);
     const kept = pinnedMore(places, pins);
@@ -67,7 +68,9 @@ export function useSidebarState(p: ResolvedSidebarProps) {
         workCounts,
         pinned,
         more,
+        pathname,
         showProjects,
+        showMeetings: access.more.meetings && !simpleMode,
         // The person's own Simple Mode (until it is removed) hides Projects
         // (and Meetings, under More). A phone is not Simple Mode: its drawer has exactly
         // the desktop places (proposal 4.8).

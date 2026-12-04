@@ -336,6 +336,9 @@ export interface ApiOperations {
         disabledMedia?: Record<string, unknown> | null;
         fileSelection?: {
             items: Array<string | {
+                quote: string;
+                ref: string;
+            } | {
                 page: number;
                 quote: string;
             } | {
@@ -474,8 +477,6 @@ export interface ApiOperations {
         azureRerankerModel?: string | null;
         azureSpeechKey?: string | null;
         azureSpeechRegion?: string | null;
-        bingSearchKey?: string | null;
-        bingSearchMarket?: string | null;
         claudeApiKey?: string | null;
         cpuRerankerEnabled?: boolean | null;
         directChatRegexGuardrails?: unknown;
@@ -3226,8 +3227,10 @@ export interface ApiOperations {
     }>;
     'GET /api/file-previews': Op<NoParams, {
         file: string;
+        page?: number;
         part: 'pdf' | 'map' | 'grid';
         priority?: 'interactive' | 'background';
+        quote?: string;
         refs?: string;
         rowsFrom?: number;
         rowsTo?: number;

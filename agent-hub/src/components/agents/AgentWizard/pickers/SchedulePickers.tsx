@@ -269,7 +269,7 @@ export function ScheduleModal({ t, agent, initialSchedule, onClose, onSaved }: S
                         />
                     </div>
 
-                    {error && <div className="text-xs text-red-500">{error}</div>}
+                    {error && <div className="text-xs text-[var(--error-ink)]">{error}</div>}
                 </div>
                 <ScheduleModalSection onClose={onClose} t={t} submit={submit} busy={busy} isEdit={isEdit} />
             </div>

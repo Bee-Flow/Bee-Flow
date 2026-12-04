@@ -10,7 +10,7 @@
 'use strict';
 
 const { chartType } = require('./deckChart');
-const { RE_ICON_TAG, stripInlineMarkdown, classifyImageRef } = require('./deckBase');
+const { RE_ICON_TAG, stripInlineMarkdown, bulletFrom, classifyImageRef } = require('./deckBase');
 
 const RE_BULLET = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/;
 const RE_H3 = /^###\s+(.*)$/;
@@ -24,7 +24,7 @@ const RE_COMMENT_OPEN = /^\s*<!--\s*(notes)\s*:\s*([\s\S]*)$/i;
 const RE_FENCE = /^\s*(`{3,}|~{3,})\s*([a-zA-Z0-9_-]*)\s*$/;
 
 /**
- * @typedef {{ text: string, level?: number }} Bullet
+ * @typedef {{ text: string, level?: number, runs?: Array<{ text: string, bold?: true }> }} Bullet
  * @typedef {NonNullable<ReturnType<typeof classifyImageRef>>} ImageRef
  * @typedef {{ title: string, bullets: Bullet[], body: string[], icon?: string | null, image?: ImageRef | null }} Column
  * @typedef {{ lines: string[], attribution: string | null }} Quote
@@ -215,7 +215,7 @@ function bulletLine(st, line) {
     const m = RE_BULLET.exec(line);
     if (!m) return false;
     const indent = m[1].replace(/\t/g, '  ').length;
-    st.target.bullets.push({ text: stripInlineMarkdown(m[2]), level: indent >= 2 ? 1 : 0 });
+    st.target.bullets.push(bulletFrom(m[2], indent >= 2 ? 1 : 0));
     return true;
 }
 

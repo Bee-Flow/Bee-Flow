@@ -363,7 +363,7 @@ describe('ProjectWorkspacePage — navigation', () => {
     it('carries the Add menu’s intent into the section it opens', async () => {
         serve();
         const { props, user } = renderPage();
-        await user.click(await screen.findByRole('button', { name: 'Add' }));
+        await user.click(await screen.findByRole('button', { name: 'New' }));
         await user.click(screen.getByRole('menuitem', { name: 'Add a reference file' }));
         expect(await screen.findByTestId('section-library')).toHaveTextContent('reference||upload');
         expect(props.onRouteChange).toHaveBeenLastCalledWith('knowledge', null);
@@ -414,7 +414,7 @@ describe('ProjectWorkspacePage — tab counts', () => {
         serve(makeProject({ role: 'viewer' }));
         renderPage({ user: { id: EDITOR_ID } });
         expect(await screen.findByTestId('project-viewer-banner')).toHaveTextContent('You can read everything in this project. Ask an owner if you need to edit.');
-        expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'New' })).toBeNull();
     });
 });
 

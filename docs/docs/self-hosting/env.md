@@ -233,6 +233,7 @@ Optional; empty means the default.
 | `OFFICE_EDIT_MAX_VERSIONS` | `20` | Changed versions of one Office file kept per conversation. `0` = unlimited. |
 | `PDF_EDIT_MAX_PAGES` | `5000` | Pages a PDF may have (before and after the change) for the AI to replace, insert, delete, move or rotate its pages in a chat. `0` = unlimited. |
 | `PDF_EDIT_MAX_COPIED_PAGES` | `500` | Pages one such edit copies into the PDF from other files (a rendered designed document or another PDF of the chat). `0` = unlimited. |
+| `PDF_TEXT_MAX_PAGES` | `200` | Pages the AI searches for a text it changes in place in a PDF (`replace_text`) when it names no page; a longer PDF needs the page named. `0` = unlimited. |
 | `OFFICE_EDIT_MAX_TARGETS` | `2000` | Objects one operation of an Office edit may change, counted after its target is expanded: shapes of a PowerPoint file ("all slides", "every title") and paragraphs of a Word file ("every heading", "all"). An Excel edit names its cells by range and is not counted. `0` = unlimited. |
 | `OFFICE_EDIT_MAX_IMAGES` | `10` | Different pictures one edit may put into an Office file. `0` = unlimited. |
 | `OFFICE_IMAGE_MAX_LONG_EDGE` | `2560` | Pixels on the long side of a picture put into an Office file; a larger picture is scaled down first. `0` = unlimited. |
@@ -426,6 +427,8 @@ tests and organisation-wide import do.
 | `SERVICES_API_KEY` | (none) | Shared secret for calls to the bundled sidecars (guard-service, classify-service). The guard-service and classify-service require it: they enforce it on every request except `/health` and refuse to start without one (`./selfhost.sh` generates it). Set `SERVICES_ALLOW_OPEN=1` on them only to run open on a trusted network. Note it has **no** `GUARD_` prefix on that side. |
 | `PII_SERVICE_URL` | (none — opt-in) | Guard-service base URL, e.g. `http://guard-service:8100`. Unset means PII detection is disabled entirely. |
 | `PII_SERVICE_API_KEY` | falls back to `SERVICES_API_KEY` | Sent as `X-API-Key` to the guard; must match the guard's own `SERVICES_API_KEY`. |
+| `PII_MEMORY_SCAN_CACHE_SECONDS` | `28800` (8 hours) | How long the server keeps the guard's answer for one remembered note (and for each fixed part of the memory block), so a chat turn only asks the guard about notes it has not seen. Kept per piece: a hash and the found positions, never the text or the value. Dropped earlier when the guard reports another engine. `0` = keep nothing. |
+| `PII_MEMORY_SCAN_CACHE_MAX` | `5000` | How many of those answers one server process keeps (least recently used goes first). `0` = no limit. |
 | `GUARD_SERVICE_URL` | (none — opt-in) | Sidecar health probe for `/api/guard/health`; returns `not-configured` when unset. |
 | `GUARD_MAX_BODY_BYTES` | `33554432` (32 MiB) | On the guard-service: the largest request body it reads, checked before the JSON is parsed (a `413` above it). Sized above `GUARD_PII_HARD_MAX_CHARS` with room for JSON escaping. `0` = no bound. |
 
@@ -480,6 +483,33 @@ that is not warmed loads on its first request, at the cost of one slow call.
 An install with Azure (or any provider) embeddings, a Cohere reranker or
 `cpu_reranker_enabled = false` in the admin never loads the matching CPU model
 at boot; an install that never transcribes never loads Whisper.
+
+## Web search and the shared browser
+
+Optional; empty means the default. Web search without a search service (the
+`node-search` provider, or a Serper key without `SEARCH_SERVICE_URL`) runs on the
+CPU inside the server: Google's hits through Serper, the top pages read as text
+(PDFs included), and per page the passages that match the query. `web_screenshot`
+(a picture of one page, part of Web Search) and `browse_web` (the browsing agent)
+use the shared headless browser (`BROWSER_WS_PATH` above), each with its own
+number of places, so a quick screenshot never waits behind a long browse.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `AGENT_SEARCH_TIMEOUT_MS` | `30000` | How long one request to the search service (`SEARCH_SERVICE_URL`) may take. `0` = no limit. |
+| `WEB_SEARCH_FETCH_TIMEOUT_MS` | `8000` | How long the CPU web search waits for the pages of one search together; a slower page is answered from its search snippet. |
+| `WEB_SEARCH_CACHE_TTL_MS` | `600000` | How long the CPU web search keeps the answer to a query, so the same search again costs no Serper credit. `0` = no cache. |
+| `BROWSER_SCREENSHOT_MAX_CONCURRENT` | `3` | Screenshots taken at the same time per server process; more wait in line for up to 30 seconds. |
+| `BROWSER_FETCH_MAX_CONCURRENT` | `4` | `browse_web` sessions at the same time per server process; more wait in line. |
+| `BROWSER_FETCH_MAX_QUEUE_WAIT_MS` | `45000` | How long a `browse_web` call waits for a place before it gives up. |
+| `BROWSER_AGENT_MAX_STEPS` | `12` | Steps (browser actions) of one `browse_web` call. |
+| `BROWSER_AGENT_MAX_STEPS_CEILING` | `20` | The most steps a caller (App Studio) may ask for. |
+| `BROWSER_AGENT_TIMEOUT_MS` | `120000` | Wall-clock limit of one `browse_web` call; it answers with what it read so far. |
+| `BROWSER_AGENT_STEP_TIMEOUT_MS` | `15000` | Time-out of one browser action (a click, reading text). |
+| `BROWSER_AGENT_NAV_TIMEOUT_MS` | `25000` | Time-out of opening a page. |
+| `BROWSER_AGENT_MAX_PDF_BYTES` | `26214400` | Largest PDF `browse_web` reads (25 MB). |
+| `BROWSER_AGENT_PDF_FETCH_TIMEOUT_MS` | `20000` | Time-out of downloading that PDF. |
+| `BROWSER_AGENT_MIN_FRAME_INTERVAL_MS` | `180` | Least time between two live preview frames sent to the chat. |
 
 ## Sanctions lists
 

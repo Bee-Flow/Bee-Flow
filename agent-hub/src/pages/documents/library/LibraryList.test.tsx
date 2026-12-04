@@ -51,6 +51,8 @@ it('offers a template file download on designed documents and templates, not on 
     render(<LibraryList {...props([free, doc])} onExport={onExport} />);
     expect(await menuOf('Notes')).not.toContain('Template file');
     await userEvent.click(screen.getByRole('button', { name: 'Actions for Own offer' }));
+    // The name alone does not say what it does: the tooltip does.
+    expect(screen.getByRole('menuitem', { name: 'Template file' })).toHaveAttribute('title', expect.stringContaining('.bftemplate'));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Template file' }));
     expect(onExport).toHaveBeenCalledWith(free);
 });

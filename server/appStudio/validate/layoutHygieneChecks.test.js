@@ -49,6 +49,19 @@ test('grid placement on a cell or section is warned, once per rule; styling a pa
     assert.ok(out.every((f) => f.severity === 'warning' && f.path === 'design.customCss'));
 });
 
+test('a decorative ::before / ::after placed inside its cell is not a cell placement', () => {
+    const css = [
+        '.u-band { position: relative; overflow: hidden }',
+        '.u-band::after { content: ""; position: absolute; right: -60px; top: -60px }',
+        '[data-node-id="cmp_a"]::before { content: ""; display: block; height: 4px }',
+        '.u-band { display: grid }',
+    ].join('\n');
+    const out = [];
+    checkLayoutHygiene(app([text('cmp_a')], { customCss: css }), (f) => out.push(f));
+    assert.deepEqual(out.map((f) => f.message.slice(0, 31)), ['The stylesheet rule ".u-band" s']);
+    assert.match(out[0].message, /sets display/);
+});
+
 test('an empty card or container is warned; an empty form or a filled card is not', () => {
     const def = app([
         { id: 'cmp_c1', type: 'card', props: {}, style: {}, children: [] },

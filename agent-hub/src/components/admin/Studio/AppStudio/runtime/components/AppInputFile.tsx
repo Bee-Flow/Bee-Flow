@@ -297,7 +297,7 @@ export default function AppInputFile({ node }: NodeProps<InputFileProps>) {
                                         />
                                     ) : null}
                                     {href ? (
-                                        <a href={href} target="_blank" rel="noopener noreferrer" className="truncate underline underline-offset-2 [color:var(--app-primary)]">
+                                        <a href={href} target="_blank" rel="noopener noreferrer" className="truncate underline underline-offset-2 [color:var(--app-primary-text,var(--app-primary))]">
                                             {display}
                                         </a>
                                     ) : (

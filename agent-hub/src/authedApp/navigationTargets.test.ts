@@ -10,6 +10,10 @@ describe('resolveNavigationTarget: one address per page name', () => {
         ['home', '/app'],
         ['agents', '/app'],
         ['settings/memory', '/app/settings/memory'],
+        ['learn', '/app/learn'],
+        ['learn/course-foundations', '/app/learn/course-foundations'],
+        ['settings/learning', '/app/learn'],
+        ['settings/learning/review', '/app/learn/review'],
         ['admin/compliance/frameworks?tab=calendar', '/app/admin/compliance/frameworks?tab=calendar'],
         ['org-settings/agents', '/app/org-settings/agents'],
         ['studio', '/app/studio/agents'],
@@ -24,7 +28,7 @@ describe('resolveNavigationTarget: one address per page name', () => {
         // Studio's Webpages section: where a page is made and changed (Apps only opens it).
         ['studio/webpages/w1', '/app/studio/webpages/w1'],
         ['studio:webpages:w1', '/app/studio/webpages/w1'],
-        ['toolbox', '/app/apps'],
+        ['toolbox', '/app/more'],
         ['agentDesigner', '/app/studio/agents'],
         ['agentDesigner:ag1', '/app/agent-designer/ag1'],
         ['agentWizard', '/app/agent-wizard'],
@@ -68,7 +72,7 @@ describe('resolveNavigationTarget: one address per page name', () => {
     it('on a phone, sends a desktop-only page home and lets the allow-list through', () => {
         expect(resolve('admin', { isMobile: true }).path).toBe('/app');
         expect(resolve('/app/studio/agents', { isMobile: true }).path).toBe('/app');
-        expect(resolve('studio/approvals/apr1', { isMobile: true }).path).toBe('/app/studio/approvals/apr1');
+        expect(resolve('studio/approvals/apr1', { isMobile: true }).path).toBe('/app/approvals/apr1');
         expect(resolve('/app/studio/approvals/apr1', { isMobile: true }).path).toBe('/app/studio/approvals/apr1');
         expect(resolve('cowork/cw1', { isMobile: true }).path).toBe('/app/cowork/cw1');
     });

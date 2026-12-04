@@ -15,6 +15,7 @@ import {
     type ConfirmChoices, type ConfirmView, type DayChoice,
 } from '../coworkConfirmModel';
 import { FIELD, LINK, MUTED, PANEL } from './assignmentUi';
+import { Summary } from '@/ui/Summary';
 
 export interface AssignmentReviewProps {
     view: ConfirmView;
@@ -183,7 +184,7 @@ export default function AssignmentReview(props: AssignmentReviewProps) {
                 <dd className={VALUE}>
                     <ReadsRow view={view} catalogue={props.catalogue} />
                     <details className="mt-2">
-                        <summary className={`${LINK} cursor-pointer`}>{t('assignments.review.change_apps', 'Change the apps')}</summary>
+                        <Summary className={LINK}>{t('assignments.review.change_apps', 'Change the apps')}</Summary>
                         <div className="mt-2"><UsesRow view={view} onChoose={onChoose} t={t} catalogue={props.catalogue} /></div>
                     </details>
                 </dd>

@@ -1,5 +1,5 @@
 import { AlertTriangle, ArrowRight, Lock, Search, X } from 'lucide-react';
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import { loadRecent, loadRecentItems, saveRecent, saveRecentItem, type RecentItem } from './searchRecents';
 import { matchPlaces, searchPlaces, startPlaces, type SearchPlace } from './searchPlaces';
 import { useAdminSearchPlaces } from './useAdminSearchPlaces';
@@ -237,9 +237,15 @@ function SearchOverlay<A extends { id: string }>(props: SearchOverlayProps<A>) {
     const search = useSearch(isOpen, trimmed, { project: place.project, toolbox: props.toolbox });
     // Escape or a pick gives the focus back to what opened the overlay (the Search field, or wherever Ctrl+K was pressed).
     useReturnFocus(isOpen);
+    // The field takes the focus in the same commit that shows it: a letter typed straight after Ctrl+K lands in it.
+    // A delayed focus (it used to be 30 ms) swallowed that first letter. The late call only catches a field that
+    // the opening animation or another handler took the focus from.
+    useLayoutEffect(() => {
+        if (isOpen) inputRef.current?.focus({ preventScroll: true });
+    }, [isOpen]);
     useEffect(() => {
         if (!isOpen) return undefined;
-        const id = setTimeout(() => inputRef.current?.focus(), 30);
+        const id = setTimeout(() => { if (document.activeElement !== inputRef.current) inputRef.current?.focus(); }, 30);
         return () => clearTimeout(id);
     }, [isOpen]);
 

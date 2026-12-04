@@ -1,14 +1,13 @@
 import { Flag } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { useHelpContact, useSetHelpContact } from '@/api/queries/helpContact';
-import { canOpenMeetings } from '@/authedApp/meetingsAccess';
-import { useOptionalSession } from '@/authedApp/SessionContext';
 import ReportProblemDialog from '@/components/feedback/ReportProblemDialog';
-import { useLicenseContext } from '@/components/licensing/LicenseContext';
+import useMeetingsOpen from '@/authedApp/useMeetingsOpen';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
 import { formatVersion, formatVersionWithDate } from '@/utils/appVersion';
 import HelpSupportSection from '../HelpSupportSection';
+import HelpGuide from './HelpGuide';
 
 interface HelpPageProps {
     /** No Bee Flow support inbox on a self-hosted install. */
@@ -46,14 +45,6 @@ function ContactEditor({ current }: { current: string | null }) {
             {save.isError && <p role="alert" className="text-sm text-[var(--error-ink)] m-0">{t('shell_nav.help_contact_save_failed', 'Could not save the contact. Please try again.')}</p>}
         </form>
     );
-}
-
-/** Whether this person has Meetings: its shortcut does nothing for anyone else. */
-function useMeetingsOpen(): boolean {
-    const user = useOptionalSession()?.user;
-    const { hasFeature } = useLicenseContext();
-    const permissions = user?.permissions ?? [];
-    return !!user && canOpenMeetings({ user, hasLicenseFeature: hasFeature, hasPermission: (p) => permissions.includes('all') || permissions.includes(p) });
 }
 
 function shortcuts(t: TranslateFn, meetings: boolean): Array<{ keys: string; label: string }> {
@@ -98,6 +89,8 @@ export default function HelpPage({ isSelfHosted, canEditContact }: HelpPageProps
                 )}
                 {canEditContact && !contact.isPending && <ContactEditor key={line ?? ''} current={line} />}
             </section>
+
+            <HelpGuide />
 
             {!isSelfHosted && <HelpSupportSection showLearningLink={false} />}
 

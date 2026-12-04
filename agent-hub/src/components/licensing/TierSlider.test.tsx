@@ -48,6 +48,15 @@ beforeEach(() => {
 });
 
 describe('TierSlider', () => {
+    it('closes the panel with Escape', async () => {
+        const user = userEvent.setup();
+        setup();
+        await openPanel(user);
+        expect(screen.getByRole('dialog')).toBeInTheDocument();
+        await user.keyboard('{Escape}');
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
     it('is a gauge only — the tier NAME belongs in the panel, not the composer', () => {
         setup();
         const trigger = screen.getByTestId('tier-slider-trigger');

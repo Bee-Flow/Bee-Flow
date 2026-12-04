@@ -8185,14 +8185,6 @@
       "count": 1
     }
   },
-  "services/browserAgentDriver.js": {
-    "complexity": {
-      "count": 3
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
   "services/certificateTemplate.js": {
     "max-lines-per-function": {
       "count": 1

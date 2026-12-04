@@ -116,11 +116,18 @@ function definitionWith(section, screen = {}) {
  * flexGrow is read as a LONGHAND: jsdom drops the `flex` shorthand entirely, so
  * asserting on `style.flex` here would silently pass on anything.
  */
+// The editor's wrapper between a cell and its component is `display: contents` (editor.css):
+// it draws no box, so height passes straight through it to the component, as in run mode.
+const BOXLESS = 'ase-node-body';
+
 function heightDefinite(el) {
     const cls = el.className || '';
+    if (cls.split(/\s+/).includes(BOXLESS)) return true;
     if (/\bh-full\b/.test(cls)) return true;
     if (/\bflex-1\b/.test(cls) || el.style?.flexGrow === '1') return true;
-    const parentCls = el.parentElement?.className || '';
+    let parent = el.parentElement;
+    if (parent?.classList.contains(BOXLESS)) parent = parent.parentElement;
+    const parentCls = parent?.className || '';
     return /\bapp-section-fill\b/.test(parentCls) || /\bapp-fill\b/.test(parentCls);
 }
 
@@ -210,8 +217,8 @@ describe('full-height screens', () => {
     });
 
     it('behaves identically in edit mode — preview == production', () => {
-        // EditorNodeWrapper inserts an extra div between the grid cell and the
-        // component that run mode does not have. While that div was
+        // EditorNodeWrapper inserts an extra element between the grid cell and the
+        // component that run mode does not have (now box-less). While that div was
         // height-opaque, a fill pane collapsed in the editor but worked in
         // preview — the editor lying about what you are building, in a codebase
         // whose stated premise is "preview == production".

@@ -58,7 +58,7 @@ export interface PptxEditContext {
 }
 
 /** What an operation answers: a summary (with the refs it touched) or a refusal. */
-export type OpResult = string | { summary: string; refs?: string[] } | { error: string };
+export type OpResult = string | { summary: string; refs?: string[]; paragraphs?: string[] } | { error: string };
 export type OpHandler = (ctx: PptxEditContext, op: Record<string, unknown>, i: number) => OpResult;
 
 export function newChanges(): EditChanges {

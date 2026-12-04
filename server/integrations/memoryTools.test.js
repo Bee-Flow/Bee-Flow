@@ -96,6 +96,29 @@ test('remember validates the type and writes through the pipeline as the calling
     assert.strictEqual(writeCalls.length, 1, 'nothing written for an invalid type');
 });
 
+test('remember takes the type under the names a model reaches for instead of `type`', async () => {
+    for (const name of ['kind', 'memory_type', 'category']) {
+        writeCalls = [];
+        const r = await executeMemoryTool('memory_remember', { [name]: 'preference', content: 'Meets the printer on Tuesday mornings' }, { userId: 'u1' });
+        assert.strictEqual(r.stored, true, `${name} is read as the type`);
+        assert.strictEqual(r.type, 'preference');
+        assert.strictEqual(writeCalls[0].candidate.type, 'preference');
+    }
+});
+
+test('remember: `type` wins over another name, and a value that is no type is still refused', async () => {
+    const both = await executeMemoryTool('memory_remember', { type: 'project', kind: 'fact', content: 'The roof project runs until 18 September' }, { userId: 'u1' });
+    assert.strictEqual(both.type, 'project');
+
+    const wrongType = await executeMemoryTool('memory_remember', { type: 'note', kind: 'person', content: 'Lars leads the roof project' }, { userId: 'u1' });
+    assert.strictEqual(wrongType.type, 'person', 'the other name is used when `type` holds no type');
+
+    writeCalls = [];
+    const none = await executeMemoryTool('memory_remember', { kind: 'secret', content: 'x' }, { userId: 'u1' });
+    assert.match(none.error, /type must be one of/);
+    assert.strictEqual(writeCalls.length, 0);
+});
+
 test('the content cap stays at 200 characters', async () => {
     await executeMemoryTool('memory_remember', { type: 'fact', content: 'x'.repeat(500) }, { userId: 'u1' });
     assert.strictEqual(writeCalls[0].candidate.content.length, 200);

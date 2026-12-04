@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import type { QueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -47,7 +48,8 @@ export function fieldsForTable(tables: AppTable[] | null | undefined, tableRef: 
     return t && Array.isArray(t.fields) ? t.fields : [];
 }
 
-export default function useAppTables(appId: string | null | undefined) {
+/** `client` pins the query client for a caller that may sit outside the provider (it passes a spare one, and an unset appId never fetches). */
+export default function useAppTables(appId: string | null | undefined, client?: QueryClient) {
     const { t } = useTranslation();
     const query = useQuery({
         queryKey: ['studio-app-tables', appId],
@@ -55,7 +57,7 @@ export default function useAppTables(appId: string | null | undefined) {
         enabled: !!appId,
         staleTime: 30_000,
         retry: false,
-    });
+    }, client);
 
     const tables = useMemo(() => (Array.isArray(query.data) ? query.data : []), [query.data]);
     const fieldsFor = useCallback((tableRef: string | null | undefined) => fieldsForTable(tables, tableRef), [tables]);

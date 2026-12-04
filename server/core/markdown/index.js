@@ -26,7 +26,39 @@ function domParser() {
  * @param {string} md
  */
 function markdownToHtml(md) {
-  try { return S.astToHtml(S.markdownToAst(md || '')); } catch (e) { return md || ''; }
+  try {
+    // A body the author wrote as HTML (an AI often does) is read as HTML: Markdown would show its tags as literal text.
+    if (STARTS_WITH_BLOCK_TAG.test(md || '')) return htmlBodyToHtml(md);
+    return S.astToHtml(S.markdownToAst(md || ''));
+  } catch (e) { return md || ''; }
+}
+
+/**
+ * HTML written as a page body -> the editor's HTML. Wrapper elements (div, section, ...) carry only styling the
+ * editor has no node for, and would swallow their children, so they are dropped and the content stays.
+ * @param {string} html
+ */
+function htmlBodyToHtml(html) {
+  const flat = html.replace(/<!--[\s\S]*?-->/g, '').replace(/<\/?(?:div|section|article|header|footer|main|html|body|span|font|center)(?:\s[^>]*)?>/gi, '\n');
+  return S.astToHtml(S.htmlToAst(flat, domParser()));
+}
+
+const STARTS_WITH_BLOCK_TAG = /^\s*<(?:div|section|article|header|main|h[1-6]|p|ul|ol|table|blockquote|html|body)[\s>]/i;
+const ESCAPED_BLOCK_START = /^\s*<p>&lt;(?:div|section|article|header|main|h[1-6]|p|ul|ol|table|blockquote|html|body)[\s&]/i;
+const ENTITIES = /** @type {Record<string, string>} */ ({ '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&#x27;': "'", '&amp;': '&' });
+
+/**
+ * A page body that was stored as the ESCAPED text of an HTML document (a body
+ * of HTML went through the Markdown reader, which showed the tags as literal
+ * text). Returns the HTML it was meant to be; any other body comes back as is.
+ * @param {string} html
+ */
+function repairEscapedHtml(html) {
+  if (typeof html !== 'string' || !ESCAPED_BLOCK_START.test(html)) return html;
+  const inner = html.replace(/<\/p>\s*<p>/gi, '\n').replace(/<br\s*\/?>/gi, '\n').replace(/^\s*<p>/i, '').replace(/<\/p>\s*$/i, '');
+  if (/<[a-z/]/i.test(inner)) return html; // real markup is mixed in: not a plain escaped body
+  const decoded = inner.replace(/&(?:lt|gt|quot|amp|#39|#x27);/g, (m) => ENTITIES[m]);
+  try { return htmlBodyToHtml(decoded); } catch (e) { return html; }
 }
 
 /**
@@ -65,6 +97,7 @@ function looksLikeHtml(s) { return HTML_LIKE.test(s || ''); }
 
 module.exports = {
   markdownToHtml,
+  repairEscapedHtml,
   htmlToMarkdown,
   tryHtmlToMarkdown,
   looksLikeHtml,

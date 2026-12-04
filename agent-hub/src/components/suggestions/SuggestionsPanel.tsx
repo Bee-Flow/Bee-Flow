@@ -19,6 +19,7 @@ import {
 } from '../../api/queries/suggestions';
 import { suggestionTitle } from './suggestionTitle';
 import { hunkWords, type Hunk } from '../../editor/suggest';
+import type { DiffWord } from '../../editor/diff/words';
 import { useTranslation } from '../../hooks/useTranslation';
 import { LoadingRow, Notice } from '../projects/workspace/workspaceUi';
 import { formatMessageTime } from '../projects/workspace/chat/messageGroups';
@@ -48,6 +49,22 @@ const BTN = 'inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-me
 const BTN_PRIMARY = `${BTN} bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]`;
 const BTN_PLAIN = `${BTN} bg-[var(--bg-tertiary)] text-[var(--text-primary)] hover:bg-[var(--item-hover-bg)]`;
 
+/** An unchanged run longer than this is shortened to what sits next to a change. */
+const KEEP_CHARS = 36;
+
+/**
+ * A suggestion that touches one cell of a long table would otherwise show the whole table. The unchanged text far
+ * from a change is cut to a few words at either side of it ("…"); lines stay lines.
+ */
+export function trimUnchanged(words: DiffWord[]): DiffWord[] {
+    return words.map((w, i) => {
+        if (w.op !== 'equal' || w.text.length <= KEEP_CHARS * 2 + 4) return w;
+        const head = i > 0 ? w.text.slice(0, KEEP_CHARS).trimEnd() : '';
+        const tail = i < words.length - 1 ? w.text.slice(-KEEP_CHARS).trimStart() : '';
+        return { ...w, text: `${head}${head ? ' ' : ''}…${tail ? ' ' : ''}${tail}`.replace(/^… ?$/, '…') };
+    });
+}
+
 /** The words that change in one suggestion, struck and added; the summary when the diff cannot be made. */
 function WordDiff({ s }: { s: Suggestion }) {
     const { t } = useTranslation();
@@ -55,9 +72,10 @@ function WordDiff({ s }: { s: Suggestion }) {
         try { return hunkWords({ anchor: s.anchor, before: s.before, after: s.after, summary: s.summary } as unknown as Hunk); } catch { return null; }
     }, [s]);
     if (!diff || !diff.words?.length) return null;
+    const words = trimUnchanged(diff.words);
     return (
-        <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-primary)] break-words" data-testid="suggestion-diff">
-            {diff.words.map((w, i) => {
+        <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-[var(--text-primary)] break-words" data-testid="suggestion-diff">
+            {words.map((w, i) => {
                 if (w.op === 'delete') return <del key={i} className={DEL} aria-label={t('suggestions.remove_label', 'Removed text')}>{w.text}</del>;
                 if (w.op === 'insert') return <ins key={i} className={`${INS} no-underline`} aria-label={t('suggestions.insert_label', 'New text')}>{w.text}</ins>;
                 return <span key={i}>{w.text}</span>;

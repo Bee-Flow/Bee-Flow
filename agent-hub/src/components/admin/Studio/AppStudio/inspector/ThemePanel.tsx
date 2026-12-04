@@ -10,7 +10,9 @@ import { APP_COLOR_PRESETS } from '../runtime/themeVars';
 import { updateTheme, updateMeta, updateScreen, updateNav, updateDesign, updateAiBrowsing } from '../state/definitionOps';
 import { updateAiWebSearch } from '../state/aiWebSearchOps';
 import DesignPresetGallery from './DesignPresetGallery';
+import AutomaticBehaviour from './AutomaticBehaviour';
 import ScreenTriggers from './ScreenTriggers';
+import { useAdvancedMode } from '../editor/advancedMode';
 import type { DesignPreset } from './DesignPresetGallery';
 import type { ScreenView, ScreenPatch, ThemeValues, OptionalColorFieldProps, ScreenSettingsProps, ThemePanelProps } from './ThemePanel.types';
 import { designFields, fontLabels, widthLabels, refreshLabels, navStyleLabels, options, themeFields } from './ThemePanel.helpers';
@@ -129,6 +131,7 @@ function ScreenSettings({ screen, onCommit: commitScreen, disabled }: ScreenSett
     );
 }
 export default function ThemePanel({ definition, onCommit, disabled = false, screenId = null }: ThemePanelProps) {
+    const [advanced] = useAdvancedMode();
     const { t } = useTranslation();
     const theme = (definition?.theme || {}) as ThemeValues;
     const nav = definition?.nav as { style?: string } | undefined;
@@ -187,7 +190,8 @@ export default function ThemePanel({ definition, onCommit, disabled = false, scr
     return (
         <div className="p-4 flex flex-col gap-4" data-testid="theme-panel">
             <ScreenSettings screen={screen} onCommit={commitScreen} disabled={disabled} />
-            <ScreenTriggers definition={definition} screenId={screenId} onCommit={onCommit} disabled={disabled} />
+            {advanced ? <ScreenTriggers definition={definition} screenId={screenId} onCommit={onCommit} disabled={disabled} /> : null}
+            <AutomaticBehaviour definition={definition} appId={appId} disabled={disabled} />
 
             <div>
                 <SectionTitle>{t('studio_apps_insp.theme.look', 'Look')}</SectionTitle>

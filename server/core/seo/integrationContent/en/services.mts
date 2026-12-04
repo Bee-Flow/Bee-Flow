@@ -56,7 +56,7 @@ export const SERVICES: Record<string, Prose> = {
             search: 'Search the web for current information, such as news, documentation or a fact to check.',
             read: 'Read the full text of one page by its address, or only the part about a given topic.',
         },
-        connect: ['An administrator picks the provider: a self-hosted search service, a cloud-only setup that runs on the Bee Flow server, Azure Bing Web Search, or none at all.'],
+        connect: ['An administrator picks the provider: a self-hosted search service, a cloud-only setup that runs on the Bee Flow server (Google results through Serper), or none at all.'],
         limits: ['Page reading is a plain fetch without a browser. For a page that needs JavaScript or a click, use Browse Web.'],
     },
     'browser-fetch': {

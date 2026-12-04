@@ -66,7 +66,7 @@ Available via the [Nextcloud connector](../connector/index.md). The 11 integrati
 
 | Integration | What it does |
 |-------------|--------------|
-| [Web search](web-search.md) | Bing or Tavily |
+| [Web search](web-search.md) | Serper (Google) or Tavily |
 | [Maps](maps.md) | Google Maps |
 
 ### AI modules (built-in, no external auth)

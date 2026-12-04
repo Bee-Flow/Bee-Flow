@@ -10,17 +10,20 @@ import { describe, expect, it } from 'vitest';
  * inspector again at laptop widths.
  *
  * The header is now the shared Studio chrome (Studio artboard 1b, plan P1):
- * kind tile · name · "Saved · v12" · five segments · "⚠ n to check" ·
+ * kind tile · name · "Saved · v12" · four segments (five in Advanced mode) · "⚠ n to check" ·
  * "View as ▾" · [● LIVE | Publish] · ⋯ — and it KEEPS its wrapping
  * @container instead of the artboard's fixed 48px, because it sits between
  * the chat pane and the inspector (recorded deviation). The fold stages
  * changed shape with it:
  *
  *   wide      every control with its words
- *   <@6xl     the five segment labels go SR-ONLY (icons remain, names
+ *   <@6xl     the segment labels go SR-ONLY (icons remain, names
  *             survive for screen readers) and "View as" drops its lead-in
  *   <@4xl     the View-as capsule folds away — the ⋯ menu, which is always
  *             mounted, carries "View as role…", ⌘K and version history
+ *   Preview   the device switch joins the row, so the labels fold at 1360px
+ *             and the View-as capsule at 1040px (a labelled row plus the switch
+ *             pushed the ⋯ button onto a row of its own at ~1260px)
  *   1440/1180 the publish pill folds its own two words — that logic lives in
  *             shared/StatusActionPill under the container name "edhead"
  *
@@ -63,7 +66,7 @@ describe('EditorHeader — the responsive fold stays wired', () => {
 
     it('the segments fold to icons below @6xl without losing their names', async () => {
         const src = await readHeader();
-        // sr-only, not hidden: the five segment names must survive the fold.
+        // sr-only, not hidden: the segment names (four, five in Advanced mode) must survive the fold.
         expect(src).toMatch(/@max-6xl\/edhead:sr-only/);
         expect(src).not.toMatch(/segmentLabel[\s\S]{0,120}@max-6xl\/edhead:hidden/);
     });
@@ -77,6 +80,15 @@ describe('EditorHeader — the responsive fold stays wired', () => {
         expect(src).toMatch(/view_as_menu/);
         expect(src).toMatch(/version_history/);
         expect(src).toMatch(/command_palette/);
+    });
+
+    it('the Preview folds the labels and the View-as capsule a stage earlier, for the device switch', async () => {
+        const controls = await readSource('header/HeaderControls.tsx');
+        expect(controls).toMatch(/previewing \? '@max-\[1360px\]\/edhead:sr-only'/);
+        const menus = await readSource('header/HeaderMenus.tsx');
+        expect(menus).toMatch(/previewing \? '@max-\[1040px\]\/edhead:hidden'/);
+        // The switch exists only in the Preview, which is what the early fold is for.
+        expect(await readSource('EditorHeader.tsx')).toMatch(/view === 'preview' \? <DeviceSwitch/);
     });
 
     it('the publish pill folds through StatusActionPill, which knows "edhead"', async () => {

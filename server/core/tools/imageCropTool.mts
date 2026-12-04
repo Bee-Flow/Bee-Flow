@@ -12,7 +12,7 @@ export const CROP_IMAGE_TOOL = {
     type: 'function',
     function: {
         name: CROP_IMAGE,
-        description: 'Crop an existing image locally and show the result in chat. Use this for crop, trim, square or reframe requests. If the composition matters and you have not seen the source, call view_image first, then choose the anchor or region based on what you see. Inspect the returned image before describing the result. Supply an aspect ratio or a percentage region. The original stays available. Use the filename when speaking to the user. Keep the ref in tool calls when reusing the result.',
+        description: 'Crop an image of this chat locally, at full resolution and in its own format, and show the result in chat. A picture saved in Documents is changed with office_edit instead (its next version there). Use this for crop, trim, square or reframe requests. If the composition matters and you have not seen the source, call view_image first, then choose a region that holds all of what to keep. Inspect the returned image before describing the result. Supply an aspect ratio or a percentage region. The original stays available. Use the filename when speaking to the user. Keep the ref in tool calls when reusing the result. A change no tool here makes: say so in one sentence, no steps for other programs.',
         parameters: {
             type: 'object',
             properties: {

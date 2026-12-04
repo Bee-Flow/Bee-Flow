@@ -4,7 +4,7 @@
  * The public names are re-exported by ../styleResolver.ts.
  */
 
-import { ROLE_COLORS, HEX_RE, ALIGN_VALUES, WEIGHT_VALUES, SIZE_FONT } from '../styleResolver.constants';
+import { ROLE_COLORS, HEX_RE, ALIGN_VALUES, WEIGHT_VALUES, SIZE_FONT, PRIMARY_TEXT } from '../styleResolver.constants';
 import { tokenColorVar } from '../designTokens';
 import type { InlineStyle, StyleKnobs } from '../styleResolver.types';
 
@@ -21,7 +21,8 @@ import type { InlineStyle, StyleKnobs } from '../styleResolver.types';
  */
 export const roleTextColor = (tone?: string | null): string => {
     const color = (tone == null ? undefined : ROLE_COLORS[tone]) || ROLE_COLORS.primary;
-    if (tone === 'neutral' || tone === 'primary') return color;
+    if (tone === 'primary') return PRIMARY_TEXT;
+    if (tone === 'neutral') return color;
     return `color-mix(in srgb, ${color} 55%, var(--text-primary))`;
 };
 
@@ -53,5 +54,6 @@ export function applyTextShape(s: StyleKnobs, style: InlineStyle): void {
 /** The color knob onto `style`; null (inherit) emits nothing. */
 export function applyTextColor(s: StyleKnobs, style: InlineStyle): void {
     const color = resolveColor(s.color);
-    if (color) style.color = color;
+    // The primary as text reads on a dark ground too (PRIMARY_TEXT); a fill keeps the real primary.
+    if (color) style.color = color === ROLE_COLORS.primary ? PRIMARY_TEXT : color;
 }

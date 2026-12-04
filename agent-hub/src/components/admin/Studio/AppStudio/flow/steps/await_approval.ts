@@ -18,6 +18,7 @@ const awaitApproval: StepKindModule = {
         server: true,
     },
     newStep: () => ({ kind: 'await_approval', prompt: { kind: 'static', value: '' }, resultVar: 'approval' }),
+    phrase: { texts: { await_approval: 'asks for approval and waits for the decision' } },
     fields: {
         timeoutHours: {
             label: [`${NS}.field_timeout`, 'Close the request after (hours)'],

@@ -16,6 +16,7 @@ const entry: StepKindModule = {
         blurbKey: 'studio_apps_ui_steps.catalog.set_form_field_blurb',
     },
     newStep: () => ({ kind: 'set_form_field', form: '', field: '', value: { kind: 'static', value: '' } }),
+    phrase: { texts: { set_form_field: 'fills in a field of a form' } },
 };
 
 export default entry;

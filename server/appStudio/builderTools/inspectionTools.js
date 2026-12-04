@@ -158,7 +158,7 @@ async function applyAppScreenshot(draftWrap, args) {
     const parts = [`Screenshot captured of ${label}${asRole ? ` as role "${asRole}"` : ''} at ${viewport} width (${shot.width}×${shot.height})${viewText ? `, ${viewText}` : ''}.`];
     if (shot.cropNote) parts.push(`Note: ${shot.cropNote}.`);
     if (draftWrap.modelSupportsVision) {
-        parts.push('The image follows — actually LOOK at it: rows whose spans wrapped past 12 columns, regions rendered empty because a binding returned no rows, charts with no bars, clipped or overlapping text, cramped spacing. Fix what is wrong before finalizing.');
+        parts.push('The image follows — actually LOOK at it: rows whose spans wrapped past 12 columns, regions rendered empty because a binding returned no rows, charts with no bars, clipped or overlapping text, cramped spacing. Fix what is wrong before finalizing; then judge it as a designer (one focal point, a visible type scale, depth where it matters, this app rather than a template).');
     } else {
         parts.push('NOTE: your current model cannot see images, so the screenshot was shown to the user in the chat instead. Act on the diagnostics below, or ask the user what they see.');
     }

@@ -146,7 +146,58 @@ export default function Picker({ rows, emit }: { rows: string[]; emit: (e: strin
         await until(() => doc.querySelectorAll('button').length === 2);
         (doc.querySelectorAll('button')[1] as HTMLButtonElement).click();
         await until(() => posted.some((m) => m.type === 'bf-react-event'));
-        expect(posted.find((m) => m.type === 'bf-react-event')).toEqual({ type: 'bf-react-event', event: 'pick', value: { name: 'Bob' } });
+        expect(posted.find((m) => m.type === 'bf-react-event')).toEqual({ type: 'bf-react-event', event: 'pick', value: { name: 'Bob' }, id: 1 });
+        dom.window.close();
+    });
+
+    it('sealed: await emit() settles with the parent\'s answer for its id; a block that ignores it runs as before', async () => {
+        const source = `
+import { useState } from 'react';
+export default function Saver({ emit }: { emit: (e: string, v?: unknown) => Promise<{ ok: boolean }> }) {
+  const [state, setState] = useState('idle');
+  const save = async () => { setState('saving'); const r = await emit('save', { n: 1 }); setState(r.ok ? 'saved' : 'failed'); };
+  return <div><button id="save" type="button" onClick={save}>save</button><button id="fire" type="button" onClick={() => emit('ping')}>ping</button><output>{state}</output></div>;
+}`;
+        const { dom, posted } = loadFrame(await compile(source), {}, 'public', 'sealed');
+        const doc = dom.window.document;
+        const send = (data: unknown) => dom.window.dispatchEvent(new dom.window.MessageEvent('message', { data, source: dom.window }));
+        send({ type: 'bf-react-props', props: {} });
+        await until(() => doc.getElementById('save') !== null);
+        const output = () => doc.querySelector('output')?.textContent;
+
+        (doc.getElementById('save') as HTMLButtonElement).click();
+        await until(() => output() === 'saving');
+        const event = posted.find((m) => m.type === 'bf-react-event') as Posted & { id: number };
+        expect(event).toEqual({ type: 'bf-react-event', event: 'save', value: { n: 1 }, id: 1 });
+
+        // Only the parent, and only the id it asked under, settles it.
+        dom.window.dispatchEvent(new dom.window.MessageEvent('message', { data: { type: 'bf-react-result', id: 1, ok: true }, source: null }));
+        send({ type: 'bf-react-result', id: 2, ok: true });
+        await new Promise((r) => setTimeout(r, 30));
+        expect(output()).toBe('saving');
+        send({ type: 'bf-react-result', id: event.id, ok: true });
+        await until(() => output() === 'saved');
+
+        (doc.getElementById('save') as HTMLButtonElement).click();
+        await until(() => posted.filter((m) => m.type === 'bf-react-event').length === 2);
+        send({ type: 'bf-react-result', id: 2, ok: false });
+        await until(() => output() === 'failed');
+
+        // Fire and forget, the way every block before this one used emit: nothing breaks.
+        (doc.getElementById('fire') as HTMLButtonElement).click();
+        await until(() => posted.filter((m) => m.type === 'bf-react-event').length === 3);
+        expect(posted.some((m) => m.type === 'bf-react-error')).toBe(false);
+        dom.window.close();
+    });
+
+    it('a website frame has no emit and takes no answers', async () => {
+        const { dom, posted } = loadFrame(await compile(COUNTER), { label: 'Clicks' });
+        const doc = dom.window.document;
+        await until(() => doc.querySelector('button') !== null);
+        dom.window.dispatchEvent(new dom.window.MessageEvent('message', { data: { type: 'bf-react-result', id: 1, ok: true }, source: dom.window }));
+        await new Promise((r) => setTimeout(r, 30));
+        expect(doc.querySelector('button')?.textContent).toBe('Clicks: 0');
+        expect(posted.some((m) => m.type === 'bf-react-error')).toBe(false);
         dom.window.close();
     });
 });

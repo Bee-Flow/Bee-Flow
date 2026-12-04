@@ -18,13 +18,19 @@
  * Messages (the parent accepts only those from its own frame):
  *   frame -> parent  { type: 'bf-react-resize', height }
  *                    { type: 'bf-react-error', message, stack? }
- *                    { type: 'bf-react-event', event, value }  sealed only: the component's emit()
+ *                    { type: 'bf-react-event', event, value, id }  sealed only: the component's emit()
  *   parent -> frame  { type: 'bf-react-props', props }  re-render, state kept
+ *                    { type: 'bf-react-result', id, ok }  sealed only: how an emit() ended
  *
  * Sealed (OPTS.sealed, App Studio's react_block): the document holds no props, so
  * nothing renders until the first `bf-react-props` arrives, and the component gets
  * one more prop, `emit(event, value)`, which posts a `bf-react-event`. The parent
  * decides what an event may do (only the block's declared events, size-capped).
+ * emit() returns a promise of `{ ok }` that the parent's `bf-react-result` for the
+ * same id settles: one boolean, never the action's data. It never rejects (a block
+ * that ignores it, as every block did before, sees no unhandled rejection) and
+ * settles `{ ok: false }` by itself after a time-out, or at once when too many are
+ * still open, so a block never waits for ever (./emitter.ts).
  * Before the component's code runs, ./seal.ts takes away WebRTC and nested frames.
  *
  * Errors: render errors land in an error boundary; window errors and unhandled
@@ -36,6 +42,7 @@ import * as ReactDOM from 'react-dom';
 import * as ReactDOMClient from 'react-dom/client';
 import * as JsxRuntime from 'react/jsx-runtime';
 import { ALLOWED_IMPORTS } from '@shared/cmsReact/compile.mjs';
+import { createEmitter } from './emitter';
 import { sealWindow } from './seal';
 
 type Mode = 'public' | 'editor';
@@ -49,7 +56,6 @@ declare global {
 }
 
 const MAX_MESSAGE = 2000;
-const MAX_EVENT_NAME = 40;
 const MAX_STACK = 8000;
 
 /** react/jsx-dev-runtime has no jsxDEV in a production build; the compiler never emits it, an author may import it. */
@@ -192,20 +198,10 @@ function asProps(value: unknown): Props {
     return value && typeof value === 'object' && !Array.isArray(value) ? (value as Props) : {};
 }
 
-/** A sealed component's `emit(event, value)`: one message to the parent, which decides what it does. */
-function emit(event: unknown, value?: unknown): void {
-    if (typeof event !== 'string' || !event || event.length > MAX_EVENT_NAME) return;
-    try {
-        post({ type: 'bf-react-event', event, value: value === undefined ? null : value });
-    } catch (err) {
-        // A value that cannot be cloned (a function, a DOM node) never leaves the frame.
-        reportError(err);
-    }
-}
-
 function mount(factory: Factory, initialProps: unknown, opts: MountOptions = {}): void {
     const mode: Mode = opts && opts.mode === 'editor' ? 'editor' : 'public';
     const sealed = Boolean(opts && opts.sealed);
+    const { emit, settle } = createEmitter(post, reportError);
     const withEmit = (value: unknown): Props => (sealed ? { ...asProps(value), emit } : asProps(value));
     // Before the component's code runs: what the frame's policy cannot cover (./seal.ts).
     if (sealed) sealWindow(window);
@@ -234,8 +230,13 @@ function mount(factory: Factory, initialProps: unknown, opts: MountOptions = {})
     };
     window.addEventListener('message', (e: MessageEvent) => {
         if (e.source !== window.parent) return;
-        const data = e.data as { type?: unknown; props?: unknown } | null;
-        if (!data || data.type !== 'bf-react-props') return;
+        const data = e.data as { type?: unknown; props?: unknown; id?: unknown; ok?: unknown } | null;
+        if (!data) return;
+        if (sealed && data.type === 'bf-react-result') {
+            settle(data);
+            return;
+        }
+        if (data.type !== 'bf-react-props') return;
         props = withEmit(data.props);
         ready = true;
         resetKey += 1;

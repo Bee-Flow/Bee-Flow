@@ -14,6 +14,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getSheet } from '@/api/sheetApi';
 import { chatSheetEditOf, sideOf, useCellFlash, type ChatSheetEdit } from './chatSheetEdit';
+import { formatLookup, type SheetFormatEntry } from '@/utils/sheetFormat';
 import { evaluateSheet } from './sheetEngine';
 import { missingRefTabs, usedRowsOf } from './sheetModel';
 import useServerCells, { overlay } from './useServerCells';
@@ -22,6 +23,8 @@ import useSheetSaveQueue from './useSheetSaveQueue';
 import useSheetTabOps from './useSheetTabOps';
 
 export { SAVE_DEBOUNCE_MS } from './useSheetSaveQueue';
+
+const NO_FORMATS: SheetFormatEntry[] = [];
 
 const sheetQueryKey = (id: string, tabId?: string) => ['studio-document-sheet', id, tabId ?? 'default'] as const;
 
@@ -64,6 +67,8 @@ export default function useSheet(id: string) {
         return evaluateSheet(cells, { workbook: { ...refTabs, [name]: cells }, activeSheet: name, locale });
     }, [cells, data, locale]);
     const usedRows = useMemo(() => usedRowsOf(cells, data?.rows ?? 0), [cells, data]);
+    // How this tab's numbers show (16,55%, € 1.234,50): per cell name, a later range winning.
+    const formatOf = useMemo(() => formatLookup(data?.formats ?? []), [data]);
 
     const historyRef = useRef<ReturnType<typeof useSheetHistory> | null>(null);
     // The AI changed this sheet while a cell edit was unsaved: read it again once that edit is saved.
@@ -130,7 +135,12 @@ export default function useSheet(id: string) {
             if (detail?.documentId !== idRef.current) return;
             if (!idle()) { staleRef.current = true; return; }
             const edit = chatSheetEditOf(detail.sheet);
-            if (edit && edit.tab === tabRef.current) { takeChatEditRef.current(edit); return; }
+            if (edit && edit.tab === tabRef.current) {
+                takeChatEditRef.current(edit);
+                // The same write set number formats: read the tab again for them.
+                if (detail.sheet?.formats === true) refreshRef.current().catch(() => undefined);
+                return;
+            }
             refreshRef.current().catch(() => undefined);
         };
         window.addEventListener('beeflow:document-updated', onUpdated);
@@ -181,7 +191,8 @@ export default function useSheet(id: string) {
         loadError: query.isError ? (query.error as Error) : null,
         reload: () => { query.refetch().catch(() => undefined); },
         readOnly, columns: data?.columns ?? 26,
-        cells, computed, usedRows, locale, flashed,
+        cells, computed, usedRows, locale, formatOf, flashed,
+        formats: data?.formats ?? NO_FORMATS, applyFormats: server.applyFormats, pushStep: history.pushStep,
         tabs: data?.tabs,
         activeTab: tab,
         status: queue.status, error: queue.error, savedAt: queue.savedAt,

@@ -56,7 +56,7 @@ export const SERVICES: Record<string, Prose> = {
             search: 'Op het web zoeken naar actuele informatie, zoals nieuws, documentatie of een feit om te controleren.',
             read: 'De volledige tekst van één pagina lezen op adres, of alleen het deel over een bepaald onderwerp.',
         },
-        connect: ['Een beheerder kiest de aanbieder: een eigen zoekdienst, een opzet die helemaal op de Bee Flow-server draait, Azure Bing Web Search, of helemaal geen.'],
+        connect: ['Een beheerder kiest de aanbieder: een eigen zoekdienst, een opzet die helemaal op de Bee Flow-server draait (Google-resultaten via Serper), of helemaal geen.'],
         limits: ['Een pagina lezen gebeurt zonder browser. Voor een pagina die JavaScript of een klik nodig heeft, gebruik je Browse Web.'],
     },
     'browser-fetch': {

@@ -23,12 +23,34 @@ function flat(text: string): string {
 }
 
 /**
+ * A markdown link `[label](target)` as its label: the address behind a link is no text a person
+ * searched for, and a raw path in the excerpt reads as a mistake. Plain scanning, no regular expression.
+ */
+function withoutLinkTargets(text: string): string {
+    let out = '';
+    let from = 0;
+    for (;;) {
+        const open = text.indexOf('](', from);
+        const close = open < 0 ? -1 : text.indexOf(')', open + 2);
+        const labelStart = open < 0 ? -1 : text.lastIndexOf('[', open);
+        const target = close < 0 ? '' : text.slice(open + 2, close);
+        if (open < 0 || close < 0 || labelStart < from || target.includes(' ') || target.includes('\n')) {
+            // Not a link we can read from here: keep the rest as it is.
+            if (open >= 0 && close >= 0 && labelStart >= from) { out += text.slice(from, open + 2); from = open + 2; continue; }
+            return out + text.slice(from);
+        }
+        out += text.slice(from, labelStart) + text.slice(labelStart + 1, open);
+        from = close + 1;
+    }
+}
+
+/**
  * The excerpt of `text` around the first occurrence of `query`, or null when
  * the text does not contain it (a title match has no excerpt of its own).
  */
 export function snippetAround(text: unknown, query: string): string | null {
     if (typeof text !== 'string' || !query) return null;
-    const plain = flat(text);
+    const plain = flat(withoutLinkTargets(text));
     const at = plain.toLowerCase().indexOf(query.toLowerCase());
     if (at < 0) return null;
     const start = Math.max(0, at - BEFORE);

@@ -5,6 +5,7 @@ module.exports = {
     name: 'app_edit_block',
     since: 3,
     description: 'Write the content of a custom_block: its HTML template, stylesheet, inputs and events. '
+        + 'A custom_block is free-form markup without state for a showpiece the catalogue would make generic; for interaction with state use a react_block. '
         + 'A block holds no script: the template is HTML from a closed list of elements with {{ formula }}, data-if and data-each in it, '
         + 'and a formula sees only the inputs you declare. Read the entry componentTypes custom_block with app_inspect_catalog first. '
         + 'Each key you pass replaces the stored one and null removes it; keys you leave out stay as they are. '

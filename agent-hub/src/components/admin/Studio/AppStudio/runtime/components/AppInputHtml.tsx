@@ -268,7 +268,7 @@ export default function AppInputHtml({ node }: NodeProps<InputHtmlProps>) {
                         <button
                             type="button"
                             onMouseDown={(e) => { e.preventDefault(); if (href) exec('createLink', href); setLinking(false); setHref(''); }}
-                            className="px-2 py-1 text-xs font-medium [color:var(--app-primary)]!"
+                            className="px-2 py-1 text-xs font-medium [color:var(--app-primary-text,var(--app-primary))]!"
                         >
                             {t('studio_apps_runtime.rich_text.add', 'Add')}
                         </button>

@@ -15,7 +15,7 @@
  *                                         routes/automation/approvals.js
  *   /app/studio/approvals/:id             automation/approvalHooks.js
  *   /app/settings/help_support?thread=    routes/support/threads.js
- *   /app/settings/learning                jobs/learningNudge.js
+ *   /app/settings/learning (-> /app/learn)    jobs/learningNudge.js
  *   /app/admin/security/users             auth/connectorJwt.js
  *   /app/admin/compliance/:section[/:id]  compliance/events.js, attention.js,
  *     (dsr also ?id=)                     deadlines.js, jobs/complianceDeadlineNotifier.js

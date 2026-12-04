@@ -17,6 +17,7 @@ import type { CoworkDraft } from './useCoworkComposer';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import type { CoworkPayload, CoworkTriggerPayload } from '@/api/cowork.types';
 import type { ModelTierMap } from '@/api/queries/modelTiers';
+import { Summary } from '@/ui/Summary';
 
 export interface CoworkReadbackProps {
     draft: CoworkDraft;
@@ -167,7 +168,7 @@ function Options({ draft, view, choices, steps, catalogue, model, onChoose, t }:
     return <div className="mt-3 grid gap-2">
         <CoworkConfirmAgent view={view} spec={draft.spec} chosen={choices.agentId} steps={steps} onChoose={onChoose} t={t} />
         <details data-testid="cowork-confirm-options">
-            <summary className="w-fit cursor-pointer text-[13px] text-[var(--text-secondary)]">{t('cowork_home.confirm.apps_and_model', 'Apps and model')}</summary>
+            <Summary className="text-[13px] text-[var(--text-secondary)]">{t('cowork_home.confirm.apps_and_model', 'Apps and model')}</Summary>
             <div className="mt-2 grid gap-3">
                 <UsesRow view={view} onChoose={onChoose} t={t} catalogue={catalogue} />
                 <CoworkModelPicker tiers={model.tiers} value={model.value} onChange={model.onChange} t={t} />

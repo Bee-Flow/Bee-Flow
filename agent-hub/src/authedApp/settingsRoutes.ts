@@ -250,6 +250,7 @@ export function isOrgLicensePath(pathname: string): boolean {
 export function settingsTabFromPath(pathname: string | null | undefined = window.location.pathname): string | null {
     const parts = String(pathname || '').replace(/^\/+|\/+$/g, '').split('/');
     // Expecting 'app', 'settings', …
+    if (parts[0] === 'app' && parts[1] === 'learn') return 'learning';
     if (parts[0] !== 'app' || parts[1] !== 'settings') return null;
     const seg = parts[2];
     if (!seg) return 'preferences';
@@ -283,6 +284,7 @@ export function settingsPathNamesSection(pathname: string | null | undefined = w
 
 /** The canonical address of a tab id — the inverse of settingsTabFromPath. */
 export function settingsPathForTab(tabId: string): string {
+    if (tabId === 'learning') return '/app/learn';
     if (SETTINGS_TOP_LEVEL_TAB_IDS.includes(tabId)) return `/app/settings/${tabId}`;
     const accountUrl = SETTINGS_ACCOUNT_ID_TO_URL[tabId];
     if (accountUrl) return `/app/settings/account/${accountUrl}`;

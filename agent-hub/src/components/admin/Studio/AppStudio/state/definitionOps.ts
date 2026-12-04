@@ -587,7 +587,7 @@ export function removeSection(def: AppDefinition, sectionId: string) {
  * cannot be forgotten here. The surfaces are written out below in the same order
  * as collectReferencedActions on the server.
  */
-const NODE_ACTION_LISTS = ['rowActions', 'itemActions', 'bulkActions', 'toolbarActions'];
+export const NODE_ACTION_LISTS = ['rowActions', 'itemActions', 'bulkActions', 'toolbarActions'];
 
 /**
  * The six action surfaces of one node, without this action — or `null` if nothing
@@ -620,23 +620,23 @@ function propsWithoutAction(props: Record<string, unknown> | null | undefined, a
     return dirty ? next : null;
 }
 
+/** One node without any reference to this action (the same object when none); a slot holds one id or, from schema 3, a list. */
+export function nodeWithoutAction(node: AppNode, actionId: string): AppNode {
+    const events = NODE_EVENTS.filter((ev) => slotActionIds(node[ev]).includes(actionId));
+    const props = propsWithoutAction(node.props, actionId);
+    if (!events.length && !props) return node;
+    const copy: AppNode = { ...node, ...(props ? { props } : {}) };
+    for (const ev of events) {
+        const rest = slotFromIds(slotActionIds(node[ev]).filter((id) => id !== actionId));
+        if (rest === undefined) delete copy[ev]; else copy[ev] = rest;
+    }
+    return copy;
+}
 export function removeAction(def: AppDefinition, actionId: string | null) {
     if (!def.actions || actionId === null || !(actionId in def.actions)) return def;
     const actions = { ...def.actions };
     delete actions[actionId];
-    const out = mapAllNodes({ ...def, actions }, (node: AppNode) => {
-        // A slot holds one id or (schema 3) a list: drop the id, keep the rest of a list.
-        const events = NODE_EVENTS.filter((ev) => slotActionIds(node[ev]).includes(actionId));
-        const props = propsWithoutAction(node.props, actionId);
-        if (!events.length && !props) return node;
-        const copy = { ...node };
-        for (const ev of events) {
-            const rest = slotFromIds(slotActionIds(node[ev]).filter((id) => id !== actionId));
-            if (rest === undefined) delete copy[ev]; else copy[ev] = rest;
-        }
-        if (props) copy.props = props;
-        return copy;
-    });
+    const out = mapAllNodes({ ...def, actions }, (node: AppNode) => nodeWithoutAction(node, actionId));
     return withoutTriggerAction(out, actionId) as typeof out;
 }
 

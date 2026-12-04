@@ -28,7 +28,7 @@ import type { AppBuilderDoneInfo } from '@/hooks/useAppBuilderStream';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import toast from '@/components/shared/Toast';
-import { planReveal as planRevealJs } from '../editor/revealQueue';
+import { planReveal as planRevealJs, queueBehind } from '../editor/revealQueue';
 import type { AppDefinition, AppMeta } from '../inspector/appDefinition';
 import type { AppEditorAction } from '../state/appEditorState';
 
@@ -106,6 +106,8 @@ export function useBuilderTurn({ appId, t, dispatch, definitionRef, chromeRef, o
     // What the canvas is dealing: the last plan and when it started, for the
     // camera and the banner (published as part of the build cue).
     const [reveal, setReveal] = useState<RevealCue | null>(null);
+    // The newest cue, readable between renders: the next draft queues behind it.
+    const revealRef = useRef<RevealCue | null>(null);
 
     const handleDraft = useCallback((rawDef: unknown, version: unknown, _appId: unknown, meta: DraftMeta | null) => {
         const def = rawDef as AppDefinition | null;
@@ -139,10 +141,19 @@ export function useBuilderTurn({ appId, t, dispatch, definitionRef, chromeRef, o
         // Which screen the canvas shows is decided there (useBuildFollow) from
         // the same cue — this pane never switches screens mid-build.
         const hintIds = (meta && meta.lastCall && Array.isArray(meta.lastCall.added)) ? meta.lastCall.added.map((a) => a && a.id).filter(Boolean) as string[] : [];
-        const plan = planReveal({ diff, definition: def, hintIds, reducedMotion: reducedMotionRef.current });
+        // A draft that lands while the previous one is still being dealt waits
+        // its turn instead of playing over the tail of it.
+        const now = Date.now();
+        const plan = queueBehind(
+            planReveal({ diff, definition: def, hintIds, reducedMotion: reducedMotionRef.current }),
+            revealRef.current,
+            now,
+        );
         if (plan.ids.length || plan.screens.length) {
             dispatch({ type: 'set_recent_ids', ids: [...plan.ids, ...plan.screens], delays: plan.animate ? plan.delays : null });
-            setReveal({ plan, at: Date.now() });
+            const cue = { plan, at: now };
+            revealRef.current = cue;
+            setReveal(cue);
         }
     }, [dispatch, appId, definitionRef]);
 

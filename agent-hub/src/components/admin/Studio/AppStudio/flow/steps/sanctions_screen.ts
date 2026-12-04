@@ -17,6 +17,7 @@ const entry: StepKindModule = {
         server: true,
     },
     newStep: () => ({ kind: 'sanctions_screen', resultVar: 'screening' }),
+    phrase: { texts: { sanctions_screen: 'checks a name against the sanctions lists' } },
     fields: {
         name: { hint: [`${NS}.hint_name`, 'The full name of the person or organisation.'] },
         birthDate: { label: [`${NS}.field_birth_date`, 'Birth date'], hint: [`${NS}.hint_birth_date`, 'Optional. Lowers the score of namesakes born in another year.'] },

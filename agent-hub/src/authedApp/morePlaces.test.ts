@@ -9,20 +9,20 @@ const ids = (access: MoreAccess) => morePlaces(t, access).map((p) => p.id);
 
 describe('what is behind More', () => {
     it('lists everything in a fixed order for someone who has everything', () => {
-        expect(ids(ALL)).toEqual(['meetings', 'apps', 'forms', 'webpages', 'approvals', 'learning']);
+        expect(ids(ALL)).toEqual(['apps', 'forms', 'webpages', 'approvals', 'learning']);
     });
 
     it('holds no Help: that is a section of Settings', () => {
         expect(ids(NONE)).toEqual([]);
     });
 
-    it.each(['meetings', 'apps', 'forms', 'webpages', 'approvals', 'learning'] as const)('leaves %s out for someone without it', (id) => {
+    it.each(['apps', 'forms', 'webpages', 'approvals', 'learning'] as const)('leaves %s out for someone without it', (id) => {
         expect(ids({ ...ALL, [id]: false })).not.toContain(id);
     });
 
-    it('leaves Meetings out in Simple Mode, and the pages for a computer out on a phone', () => {
-        expect(ids({ ...ALL, simpleMode: true })).not.toContain('meetings');
-        expect(ids({ ...ALL, isMobile: true })).toEqual(['meetings', 'apps', 'forms', 'approvals']);
+    it('holds no Meetings (a place of the menu itself), and leaves the pages for a computer out on a phone', () => {
+        expect(ids(ALL)).not.toContain('meetings');
+        expect(ids({ ...ALL, isMobile: true })).toEqual(['apps', 'forms', 'approvals']);
     });
 
     it('may all be kept in the menu', () => {
@@ -35,20 +35,20 @@ describe('what is behind More', () => {
     });
 
     it('draws what is kept in the order of More, and only what this person still has', () => {
-        expect(pinnedMore(morePlaces(t, ALL), ['learning', 'meetings']).map((p) => p.id)).toEqual(['meetings', 'learning']);
-        expect(pinnedMore(morePlaces(t, { ...ALL, meetings: false }), ['learning', 'meetings']).map((p) => p.id)).toEqual(['learning']);
+        expect(pinnedMore(morePlaces(t, ALL), ['learning', 'apps']).map((p) => p.id)).toEqual(['apps', 'learning']);
+        expect(pinnedMore(morePlaces(t, { ...ALL, apps: false }), ['learning', 'apps']).map((p) => p.id)).toEqual(['learning']);
     });
 });
 
 describe('which of it is on screen, and what is lit', () => {
     it.each<[string, ActivePlace]>([
-        ['toolbox', 'overview'], ['meetings', 'meetings'], ['apps', 'apps'], ['appRun', 'apps'],
+        ['toolbox', 'overview'], ['apps', 'apps'], ['appRun', 'apps'],
         ['forms', 'forms'], ['formView', 'forms'], ['webpages', 'webpages'],
     ])('%s is %s', (currentPage, id) => {
         expect(activeMore({ currentPage })).toBe(id);
     });
 
-    it.each(['agents', 'documents', 'cowork', 'projects', 'studio', 'notFound'])('%s is not behind More', (currentPage) => {
+    it.each(['agents', 'documents', 'cowork', 'projects', 'meetings', 'studio', 'notFound'])('%s is not behind More', (currentPage) => {
         expect(activeMore({ currentPage })).toBeNull();
     });
 
@@ -65,8 +65,8 @@ describe('which of it is on screen, and what is lit', () => {
     });
 
     it('lights the kept row, else More, Approvals included', () => {
-        const kept = pinnedMore(morePlaces(t, ALL), ['meetings', 'approvals']);
-        expect(moreLit('meetings', kept)).toEqual({ pinned: 'meetings', more: false });
+        const kept = pinnedMore(morePlaces(t, ALL), ['apps', 'approvals']);
+        expect(moreLit('apps', kept)).toEqual({ pinned: 'apps', more: false });
         expect(moreLit('forms', kept)).toEqual({ pinned: null, more: true });
         expect(moreLit('overview', kept)).toEqual({ pinned: null, more: true });
         expect(moreLit('approvals', kept)).toEqual({ pinned: 'approvals', more: false });

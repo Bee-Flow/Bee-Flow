@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { displayChatTitle } from '@/utils/chatTitle';
+import { isMyTasksPath } from '@/utils/projectRoutes';
 import { useLocation } from '../router/history';
 import { settingsTabFromPath } from './settingsRoutes';
 
@@ -64,13 +65,22 @@ export function pageTitle(input: PageTitleInput, t: TranslateFn): string | null 
     return part ? `${part} - ${PRODUCT}` : PRODUCT;
 }
 
+/** Tasks, or the open project by name; null on the projects list (the page's own name). */
+function projectsPart(input: PageTitleInput, t: TranslateFn): string | null {
+    if (isMyTasksPath(input.pathname)) return t('my_work.title', 'Tasks');
+    return input.projectName || null;
+}
+
 function pagePart(input: PageTitleInput, t: TranslateFn): string {
     const { currentPage } = input;
     // The Learning Center is a place of its own, though its address is under Settings.
     if (input.showSettings) return settingsTabFromPath(input.pathname ?? null) === 'learning' ? t('more_menu.learning', 'Learning Center') : PAGES.settings(t);
     if (input.showMarketplace) return t('page_shell.title.agents', 'Agents');
     if (currentPage === 'studio' && input.studioSection === 'approvals') return t('page_shell.title.approvals', 'Approvals');
-    if (currentPage === 'projects' && input.projectName) return input.projectName;
+    if (currentPage === 'projects') {
+        const name = projectsPart(input, t);
+        if (name) return name;
+    }
     const page = PAGES[currentPage];
     if (page) return page(t);
     // The chat surface: the open chat by its title, the home of a new chat as "New chat".

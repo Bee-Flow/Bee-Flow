@@ -5,7 +5,7 @@
     <div class="app-runtime app-screen-enter w-full" data-app-appearance="auto" data-app-screen="scr_v2main" data-app-screen-kind="page" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(15, 118, 110, 0.1); --app-accent: #0F766E; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(15, 118, 110, 0.1); --app-primary: #0F766E; --app-radius: 8px; --app-space: 1; color: var(--text-primary); font-size: 15px">
       <div class="flex flex-col w-full" style="margin: 0px auto; max-width: 960px">
         <section class="app-grid" data-section-id="sec_v2a" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr)); padding: calc(16px * var(--app-space, 1))">
-          <div class="app-node app-span-3 min-w-0" data-app-type="stat" data-node-id="cmp_v2stat" style="color: var(--app-primary); grid-column: span 3 / span 3; text-align: left">
+          <div class="app-node app-span-3 min-w-0" data-app-type="stat" data-node-id="cmp_v2stat" style="color: var(--app-primary-text, var(--app-primary)); grid-column: span 3 / span 3; text-align: left">
             <div class="app-stat flex gap-2.5 items-start">
               <span class="[background:var(--app-primary-soft)] [color:var(--app-primary)] h-8 inline-flex items-center justify-center mt-0.5 rounded-md shrink-0 w-8">
                 <svg class="h-4 lucide lucide-activity w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">

@@ -125,7 +125,7 @@ describe('the top-level tab segments are frozen', () => {
     it('round-trips every tab: id → path → id', () => {
         for (const id of SETTINGS_TOP_LEVEL_TAB_IDS) {
             const path = settingsPathForTab(id);
-            expect(path, MOVE_HINT).toBe(`/app/settings/${id}`);
+            expect(path, MOVE_HINT).toBe(id === 'learning' ? '/app/learn' : `/app/settings/${id}`);
             expect(settingsTabFromPath(path), `${path} must stay the address of '${id}'. ${MOVE_HINT}`).toBe(id);
         }
     });
@@ -178,6 +178,8 @@ describe('FROZEN_LEGACY: settings paths the server has minted', () => {
             ['/app/settings/organisation/license?checkout=cancelled', 'license', 'Stripe checkout return (BFSF-244)'],
             ['/app/settings/help_support?thread=t1', 'help_support', 'routes/support/threads.js'],
             ['/app/settings/learning', 'learning', 'jobs/learningNudge.js'],
+            ['/app/learn', 'learning', 'the Learning Center'],
+            ['/app/learn/course-foundations', 'learning', 'a course'],
         ];
         const wrong = frozen
             .map(([link, tab, writer]) => {

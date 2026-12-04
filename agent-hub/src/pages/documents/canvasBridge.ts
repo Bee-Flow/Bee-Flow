@@ -32,7 +32,8 @@ export type FrameKey = 'save' | 'find' | 'history' | 'comment' | 'escape' | 'hel
 export type FrameMessage =
     | { kind: 'ready' }
     | { kind: 'deckReady'; slideCount: number }
-    | { kind: 'dirty'; html: string; requestId?: string }
+    /** `untouched`: nobody typed in the frame yet, the body is the server's as the browser serialises it. */
+    | { kind: 'dirty'; html: string; requestId?: string; untouched?: true }
     | { kind: 'caret'; sectionId: string | null }
     | { kind: 'outline'; items: OutlineItem[] }
     | { kind: 'stats'; stats: FrameStats }
@@ -78,7 +79,7 @@ const PARSERS: Array<[string, Parser]> = [
     ['__beeflowDocReady', () => ({ kind: 'ready' })],
     ['__beeflowDeckReady', (d) => ({ kind: 'deckReady', slideCount: Math.max(0, Math.floor(num(d.slideCount))) })],
     ['__beeflowDocDirty', (d) => (typeof d.html === 'string'
-        ? { kind: 'dirty', html: d.html, ...(typeof d.requestId === 'string' ? { requestId: d.requestId } : {}) }
+        ? { kind: 'dirty', html: d.html, ...(typeof d.requestId === 'string' ? { requestId: d.requestId } : {}), ...(d.untouched === true ? { untouched: true as const } : {}) }
         : null)],
     ['__beeflowDocCaret', (d) => ({ kind: 'caret', sectionId: typeof d.sectionId === 'string' ? str(d.sectionId, 100) : null })],
     ['__beeflowDocOutline', parseOutline],

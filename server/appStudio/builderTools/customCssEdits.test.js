@@ -77,3 +77,46 @@ test('the tree names the stylesheet by size and the cssClass of a node; the meta
     const screens = await applyToolCall('app_get_draft', { section: 'screens' }, wrap);
     assert.equal(screens.customCss, undefined);
 });
+
+test('a stylesheet over the limit is refused with a hint, and the stored one stays (whole text or edits)', async () => {
+    const { LIMITS } = require('../componentSpecs/limits');
+    const wrap = draft();
+    const long = `.u-hero { color: red }\n${'.u-x { color: blue }\n'.repeat(Math.ceil(LIMITS.MAX_CUSTOM_CSS_LEN / 20))}`;
+    const whole = await applyToolCall('app_set_theme', { customCss: long }, wrap);
+    assert.match(whole.error, new RegExp(`limit is ${LIMITS.MAX_CUSTOM_CSS_LEN}\\. Nothing was changed: the stored stylesheet stays`));
+    assert.match(whole._fixHint, /customCssEdits/);
+    assert.equal(wrap.def.design.customCss, CSS);
+    const grown = await applyToolCall('app_set_theme', { customCssEdits: [{ find: '.u-quiet { opacity: 0.8 }', replace: 'x'.repeat(LIMITS.MAX_CUSTOM_CSS_LEN) }] }, wrap);
+    assert.match(grown.error, /Nothing was changed/);
+    assert.equal(wrap.def.design.customCss, CSS);
+    // At the limit it is still taken.
+    const fits = `.u-a{color:red}${' '.repeat(LIMITS.MAX_CUSTOM_CSS_LEN - 15)}`;
+    assert.equal(fits.length, LIMITS.MAX_CUSTOM_CSS_LEN);
+    const ok = await applyToolCall('app_set_theme', { customCss: fits }, wrap);
+    assert.equal(ok.error, undefined);
+    assert.equal(wrap.def.design.customCss, '.u-a{color:red}');
+});
+
+test('app_update_component sets and removes a node\'s cssClass; a bad name is refused', async () => {
+    const wrap = draft();
+    const set = await applyToolCall('app_update_component', { id: 'cmp_txt111', cssClass: 'band-2' }, wrap);
+    assert.equal(set.error, undefined);
+    assert.equal(set.component.cssClass, 'band-2');
+    assert.match(renderDraftState(wrap.def), /css=\.u-band-2/);
+    const bad = await applyToolCall('app_update_component', { id: 'cmp_txt111', cssClass: 'Hero Band' }, wrap);
+    assert.match(bad.error, /lower-case letter/);
+    assert.equal(wrap.def.screens[0].sections[0].children[0].cssClass, 'band-2');
+    await applyToolCall('app_update_component', { id: 'cmp_txt111', cssClass: null }, wrap);
+    assert.equal('cssClass' in wrap.def.screens[0].sections[0].children[0], false);
+});
+
+test('app_add_components takes cssClass on an entry, so the node is styled the moment it is added', async () => {
+    const wrap = draft();
+    const added = await applyToolCall('app_add_components', { parentId: 'sec_one111', components: [{ tempId: 'h', type: 'heading', props: { text: 'Hi' }, cssClass: 'hero' }] }, wrap);
+    assert.equal(added.error, undefined, JSON.stringify(added));
+    const node = wrap.def.screens[0].sections[0].children.find((n) => n.id === added.ids.h);
+    assert.equal(node.cssClass, 'hero');
+    const bad = await applyToolCall('app_add_components', { parentId: 'sec_one111', components: [{ type: 'heading', props: { text: 'x' }, cssClass: 'Hero Band' }] }, wrap);
+    assert.match(bad.error, /components\[0\]: cssClass must be a lower-case letter/);
+    assert.equal(wrap.def.screens[0].sections[0].children.some((n) => n.cssClass === 'Hero Band'), false);
+});

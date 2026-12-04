@@ -16,6 +16,7 @@ const entry: StepKindModule = {
         blurbKey: 'studio_apps_flow_control.catalog.return_blurb',
     },
     newStep: () => ({ kind: 'return' }),
+    phrase: { texts: { return: 'ends this action' } },
 };
 
 export default entry;

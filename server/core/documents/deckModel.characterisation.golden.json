@@ -643,7 +643,16 @@
        },
        {
         "text": "bold it code link",
-        "level": 0
+        "level": 0,
+        "runs": [
+         {
+          "text": "bold",
+          "bold": true
+         },
+         {
+          "text": " it code link"
+         }
+        ]
        }
       ],
       "columns": null,
@@ -662,7 +671,7 @@
     "warnings": []
    },
    "normalized": true,
-   "markdown": "## B\n- one\n  - sub\n  - tab sub\n- one space\n- star\n- plus\n- first\n- second\n- bold it code link\n"
+   "markdown": "## B\n- one\n  - sub\n  - tab sub\n- one space\n- star\n- plus\n- first\n- second\n- **bold** it code link\n"
   },
   "tight": {
    "deck": {

@@ -10,8 +10,8 @@ import { AdminMenuPortal, AdminMenuSlotProvider } from './sidebar/AdminMenuSlot'
 import { queryWrapper } from '../../test/queryWrapper';
 import LicenseContext from '@/components/licensing/LicenseContext';
 
-vi.mock('../../hooks/useTranslation', () => import('@/test/useTranslationMock'));
-vi.mock('./NotificationCenter', () => ({ default: () => <span data-testid="bell" /> }));
+// No module is replaced: the texts are the English defaults (no provider), and the real bell reads its
+// notifications through the fetch stubbed below.
 
 const PLATFORM_ADMIN = { id: 'u1', isAdmin: true, role: 'admin', permissions: ['all'] };
 /** Opens People (admin_security) and builds nothing. */
@@ -112,7 +112,7 @@ describe('the panel on an admin page', () => {
         expect(within(panel).getByTestId('sidebar-search')).toBeInTheDocument();
         expect(within(panel).queryByTestId('sidebar-new-chat')).toBeNull();
         expect(within(panel).getByTestId('sidebar-profile')).toBeInTheDocument();
-        expect(within(panel).getByTestId('bell')).toBeInTheDocument();
+        expect(within(panel).getByTestId('sidebar-notifications')).toBeInTheDocument();
     });
 
     it('shows a skeleton of rows until the dashboard puts its menu in the slot, then the menu alone', () => {

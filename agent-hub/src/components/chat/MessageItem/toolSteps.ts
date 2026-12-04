@@ -50,6 +50,7 @@ const shown = (e: ToolEntry): boolean => !HIDDEN_TOOLS.has(e.name) && (!isFillSt
 const PLAIN_STEPS: Record<string, [done: string, doneFallback: string, doing: string, doingFallback: string]> = {
     agent_search: ['chat_steps.did.search', 'Searched the internet', 'chat_steps.doing.search', 'Searching the internet'],
     read_url: ['chat_steps.did.read_url', 'Read a web page', 'chat_steps.doing.read_url', 'Reading a web page'],
+    web_screenshot: ['chat_steps.did.web_screenshot', 'Took a screenshot of a web page', 'chat_steps.doing.web_screenshot', 'Taking a screenshot of a web page'],
     browse_web: ['chat_steps.did.browse', 'Opened a website', 'chat_steps.doing.browse', 'Opening a website'],
     create_word_document: ['chat_steps.did.word', 'Made a Word document', 'chat_steps.doing.word', 'Making a Word document'],
     create_spreadsheet: ['chat_steps.did.excel', 'Made an Excel file', 'chat_steps.doing.excel', 'Making an Excel file'],

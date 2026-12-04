@@ -11,6 +11,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import Toggle from '@/components/shared/Toggle';
 import { errorMessage } from '@/utils/caughtError';
 import { ALERT, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD as SURFACE, FIELD_WIDE, ICON_BUTTON, LABEL, LINK_BUTTON, LINK_INLINE, SECTION_HEADING, TAG_PLAIN } from '../coworkUi';
+import { Summary } from '@/ui/Summary';
 
 export { META } from '../coworkUi';
 
@@ -104,7 +105,7 @@ export function PanelSection({ title, children, section }: { title: string; sect
     const focus = useContext(PanelFocusContext);
     if (group && focus && focus !== section) return null;
     if (group && !focus) return <details name={group} className="rounded-[var(--radius-md)] bg-[var(--bg-secondary)] px-3 py-2">
-        <summary className="cursor-pointer py-1 font-medium">{title}</summary><div className="mt-2">{children}</div>
+        <Summary className="py-1 font-medium">{title}</Summary><div className="mt-2">{children}</div>
     </details>;
     return (
         <section className="flex flex-col gap-2" aria-labelledby={headingId}>

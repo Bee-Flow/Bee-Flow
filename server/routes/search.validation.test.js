@@ -59,6 +59,17 @@ const MOCKS = {
         deleteChunksLocally: async (...args) => { touched.push({ what: 'deleteChunksLocally', args }); },
     },
     '../stores/configStore': { getSecret: async () => 'serper-key', getConfig: async () => null },
+    // The web pipeline, down to its one Serper call: the request it was asked
+    // goes through the fetch stub below, so it lands in `outbound` like before.
+    '../integrations/nodeSearchTools': {
+        searchWeb: async (request) => {
+            const res = await globalThis.fetch('https://google.serper.dev/search', { body: JSON.stringify(request) });
+            if (!res.ok) throw new Error(`Serper ${res.status}: ${await res.text()}`);
+            const data = await res.json();
+            const results = data.organic.map((o, i) => ({ title: o.title, url: o.link, snippet: o.snippet, date: '', position: i + 1, host: 'example.com', excerpt: 'the passage' }));
+            return { results, serp: { hits: results, answer: { title: 'A', text: 'the answer', url: '' }, knowledge: null, questions: ['why?'] } };
+        },
+    },
     '../telemetry/log': {
         info() {}, debug() {},
         warn: (...a) => logged.push({ level: 'warn', text: a.join(' ') }),
@@ -187,7 +198,22 @@ test('the web-search tool\'s exact payload still searches the web, extra Python 
     assert.strictEqual(res.statusCode, 200, JSON.stringify(res.body));
     assert.strictEqual(res.body.mode_used, 'web');
     assert.strictEqual(outbound.length, 1);
-    assert.strictEqual(outbound[0].body.num, 5);
+    assert.strictEqual(outbound[0].body.maxResults, 5);
+    assert.strictEqual(outbound[0].body.fetchTopN, 3, 'the pages are read now, not only the snippets');
+    assert.strictEqual(outbound[0].body.budget, 2000);
+    assert.strictEqual(res.body.results[0].markdown, 'the passage');
+    assert.strictEqual(res.body.answer.text, 'the answer', "Google's answer box rides along");
+    assert.deepStrictEqual(res.body.related_questions, ['why?']);
+});
+
+test('web_fast reads no pages; the period comes as the X-Search-Recency header, outside the Python body', async () => {
+    const res = await dispatch({
+        method: 'POST', url: '/tools/search', headers: { 'x-search-recency': 'week' },
+        body: { query: 'eu ai act news', mode: 'web_fast', web: { max_results: 10 } },
+    });
+    assert.strictEqual(res.statusCode, 200, JSON.stringify(res.body));
+    assert.strictEqual(outbound[0].body.fetchTopN, 0);
+    assert.strictEqual(outbound[0].body.recency, 'week');
 });
 
 test('no scope and no mode is still a web search, answered as one', async () => {

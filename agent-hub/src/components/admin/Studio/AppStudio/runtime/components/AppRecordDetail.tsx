@@ -61,7 +61,7 @@ function FieldValue({ value, format }: FieldValueProps) {
             return (
                 <a
                     href={String(value)} target="_blank" rel="noopener noreferrer"
-                    className="underline underline-offset-2 [color:var(--app-primary)]"
+                    className="underline underline-offset-2 [color:var(--app-primary-text,var(--app-primary))]"
                 >
                     {displayValue(value)}
                 </a>

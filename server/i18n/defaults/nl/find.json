@@ -33,7 +33,7 @@
     "find.filter.tasks": "Taken filteren",
     "find.filter.memories": "Herinneringen filteren",
     "find.filter.agents": "Agents filteren",
-    "find.filter.notebooks": "Notebooks filteren"
+    "find.filter.notebooks": "Notitieboeken filteren"
   },
   "sameAsEnglish": [
     "find.scope_count",

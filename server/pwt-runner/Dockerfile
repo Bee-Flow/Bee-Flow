@@ -2,7 +2,7 @@
 #
 # Each Studio test run executes inside a short-lived container built from this
 # image. The base ships Chromium + all OS deps baked in and matches the server's
-# pinned Playwright version (1.64.0), so we never download browsers at runtime.
+# pinned Playwright version (1.65.2), so we never download browsers at runtime.
 # The same image also backs the long-lived shared `bf-browser` singleton that
 # the server drives for PDF export, thumbnails, and SPA ingestion.
 #
@@ -21,7 +21,7 @@ FROM node:24.22.3-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b
 # IMPORTANT: this version MUST match the `playwright` version the server
 # installs (server/package.json). Playwright's connect() handshake rejects a
 # client/server minor-version mismatch (HTTP 428). Bump both together.
-FROM mcr.microsoft.com/playwright:v1.64.0-noble@sha256:06a9939e57531807f8d5fd76ce44b53165ffb7d7501d87ab10e285c20b1e971f
+FROM mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
 
 COPY --from=node /usr/local/bin/node /usr/bin/node
 

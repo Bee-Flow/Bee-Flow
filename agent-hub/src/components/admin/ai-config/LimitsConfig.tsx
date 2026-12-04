@@ -26,7 +26,6 @@ interface LimitsConfigData {
     searchProvider?: string | null;
     hasSerperKey?: boolean;
     hasAgentSearchUrl?: boolean;
-    hasBingSearchKey?: boolean;
 }
 
 type StatusRowProps = { label: string; value: React.ReactNode; onClick?: () => void };
@@ -45,7 +44,6 @@ const WARN = 'text-[var(--ui-warning)]';
 
 function searchLabel(t: TranslateFn, provider: string): string {
     if (provider === 'node-search') return t('admin_ai_config.limits_search_cloud', 'Cloud-only (Serper + provider APIs)');
-    if (provider === 'bing') return t('admin_ai_config.limits_search_bing', 'Azure Bing Web Search');
     if (provider === 'disabled') return t('admin_ai_config.disabled', 'Disabled');
     return t('admin_ai_config.limits_search_self', 'Self-hosted (Agent Search + Serper)');
 }
@@ -57,7 +55,6 @@ function SearchValue({ t, stored }: { t: TranslateFn; stored: LimitsConfigData }
             {searchLabel(t, provider)}
             {(provider === 'node-search' && !stored.hasSerperKey) && <span className={`ml-2 ${WARN}`}>{t('admin_ai_config.limits_needs_serper', '· needs Serper key')}</span>}
             {(provider === 'agent-search' && !stored.hasAgentSearchUrl) && <span className={`ml-2 ${WARN}`}>{t('admin_ai_config.limits_needs_search_url', '· needs SEARCH_SERVICE_URL')}</span>}
-            {(provider === 'bing' && !stored.hasBingSearchKey) && <span className={`ml-2 ${WARN}`}>{t('ai_model_setup.limits_needs_bing', '· needs a Bing key')}</span>}
         </>
     );
 }

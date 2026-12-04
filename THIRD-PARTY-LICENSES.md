@@ -651,8 +651,8 @@ For the legal scope of these notices, see [NOTICE.md](NOTICE.md).
 | `pizzip@3.3.0` | (MIT OR GPL-3.0) | https://github.com/open-xml-templating/pizzip |
 | `pkce-challenge@5.0.1` | MIT | https://github.com/crouchcd/pkce-challenge |
 | `platform@1.3.6` | MIT | https://github.com/bestiejs/platform.js |
-| `playwright-core@1.64.0` | Apache-2.0 | https://github.com/microsoft/playwright |
-| `playwright@1.64.0` | Apache-2.0 | https://github.com/microsoft/playwright |
+| `playwright-core@1.65.2` | Apache-2.0 | https://github.com/microsoft/playwright |
+| `playwright@1.65.2` | Apache-2.0 | https://github.com/microsoft/playwright |
 | `png-js@2.0.0` | MIT* | https://github.com/devongovett/png.js |
 | `pngjs@5.0.0` | MIT | https://github.com/lukeapage/pngjs |
 | `postgres-array@2.0.0` | MIT | https://github.com/bendrucker/postgres-array |

@@ -8,15 +8,15 @@
 // shown from its own bytes (LocalFilePanel) until the message is sent.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { putLibraryFileInChat, restoreLibraryFile } from '@/api/libraryFilesApi';
-import { filePreviewKeys, restoreFileVersion, useFileGridWindows, useFileHitMap, useFilePreview, useWordParagraphs } from '@/api/queries/filePreviews';
+import { libraryFileDownloadUrl, putLibraryFileInChat, restoreLibraryFile } from '@/api/libraryFilesApi';
+import { filePreviewKeys, restoreFileVersion, useFileGridWindows, useFileHitMap, useFilePreview, useQuoteParagraphs, useWordParagraphs } from '@/api/queries/filePreviews';
 import { useStoredSwitch } from '@/hooks/useStoredSwitch';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import { toast } from '@/components/shared/Toast';
 import type { OpenPdf } from '@/components/shared/pdf/usePdfDocument';
 import type { SideFileState, SideFileTarget } from '@/AgentHub/useSideFileState';
 import { resolveUrl } from '../MessageItem/messageItemHelpers';
-import { fileVersionsOf, panelModeOf, storageFileUrl, type FileVersion, type PanelMode } from './fileVersions';
+import { fileVersionsOf, isPictureName, libraryVersionOfKey, panelModeOf, storageFileUrl, type FileVersion, type PanelMode } from './fileVersions';
 import { setShownFile } from './sideFileEvents';
 import SideFileView, { Failed, NoPreview, Preparing, type PreviewView } from './SideFileView';
 import type { PagesPlace, PagesScroll } from './FilePages';
@@ -61,11 +61,14 @@ function previewOf(query: ReturnType<typeof useFilePreview>, shown: FileVersion 
 }
 
 /** The grid's state, from its first window: a workbook has no picture to wait for. */
-function gridPreviewOf(query: ReturnType<typeof useFileGridWindows>[number] | undefined): PreviewView {
+/** A grid has no picture; one shared "ready" view, so it reads the same on every render (the held picture compares it). */
+const GRID_READY: PreviewView = { status: 'ready', blob: new Blob() };
+
+export function gridPreviewOf(query: ReturnType<typeof useFileGridWindows>[number] | undefined): PreviewView {
     if (query?.isError) return { status: 'failed' };
     const data = query?.data;
     if (!data) return { status: 'loading' };
-    return data.kind === 'ready' ? { status: 'ready', blob: new Blob() } : { status: 'unavailable' };
+    return data.kind === 'ready' ? GRID_READY : { status: 'unavailable' };
 }
 
 /** Which versions the file has in this chat, and which one is on screen. */
@@ -221,9 +224,17 @@ function useAnnounceShown(name: string, shown: FileVersion | null) {
     useEffect(() => () => setShownFile(null), []);
 }
 
-/** A Word file's changed paragraphs with their text, so they are found on its pages and outlined. */
-function useFlashParagraphs(mode: PanelMode | null, latestKey: string | null, flash: readonly string[]) {
-    return useWordParagraphs(mode === 'words' ? latestKey : null, flash).data;
+const NO_ITEMS: readonly SelectedItem[] = [];
+
+/**
+ * A Word file's paragraphs found on its pages by their text: those a new version changed (`flash`, outlined for a
+ * moment), and those each selected quote lies in (every line of them marked). Only on the newest version (`latestKey`).
+ */
+function useWordPanelParagraphs(mode: PanelMode | null, latestKey: string | null, flash: readonly string[], selection: { name: string; items: readonly SelectedItem[] } | null, name: string) {
+    const words = mode === 'words' ? latestKey : null;
+    const flashParagraphs = useWordParagraphs(words, flash).data;
+    const quoteParagraphs = useQuoteParagraphs(words, selection?.name === name ? selection.items : NO_ITEMS);
+    return { flashParagraphs, quoteParagraphs };
 }
 
 export default function SideFilePanel(props: SideFilePanelProps) {
@@ -231,13 +242,25 @@ export default function SideFilePanel(props: SideFilePanelProps) {
     if (picture) return <PicturePanel state={props.state} name={props.state.file?.name ?? ''} versions={[1]} shown={null} src={picture} toolbar={props.toolbar} fullScreen={props.fullScreen} />;
     const local = props.state.file?.local;
     if (local) return <LocalFilePanel state={props.state} blob={local} fullScreen={props.fullScreen} openPdf={props.openPdf} />;
+    if (isPictureName(props.state.file?.name)) return <SentPicturePanel {...props} />;
     return <SentFilePanel {...props} />;
 }
 
-/** Where the shown version downloads from: a library file's own route, else the stored file. */
+/** A picture of the chat's files (a Documents picture put in with Edit, a version made of it): shown itself, at its version; there are no pages to make of it. */
+function SentPicturePanel({ state, messages, toolbar, fullScreen = false, library }: SideFilePanelProps) {
+    const line = useLibraryLine(messages, state.file?.name ?? '');
+    const { name, versions, shown, isLatest } = useShownVersion(state.file, line.messages);
+    const src = downloadUrlOf(shown ? shown.key : null, shown, library);
+    if (!state.file || !shown || !src) return null;
+    return <PicturePanel state={state} name={name} versions={versions.map((v) => v.version)} shown={isLatest ? null : shown.version} src={src} toolbar={toolbar} fullScreen={fullScreen} />;
+}
+
+/** Where the shown version downloads from: a library file's own route (Documents' panel, or a version of a Documents file in the chat), else the stored file. */
 function downloadUrlOf(fileKey: string | null, shown: FileVersion | null, library?: LibraryFileHooks): string | null {
     if (!fileKey || !shown) return null;
-    return library ? library.downloadUrl(shown.version) : resolveUrl(storageFileUrl(fileKey)) || null;
+    if (library) return library.downloadUrl(shown.version);
+    const kept = libraryVersionOfKey(fileKey);
+    return kept ? libraryFileDownloadUrl(kept.documentId, kept.version) : resolveUrl(storageFileUrl(fileKey)) || null;
 }
 
 /** Whether the shown version takes a selection: the newest, in the chat, where the file's kind allows it. */
@@ -257,7 +280,7 @@ function SentFilePanel({ state, messages: chatMessages, conversationId, onRestor
     const [sheet, setSheet] = useSheet(name);
     const file = useShownFile(name, mode, fileKey, shown, sheet);
     const flash = useChangeFlash(shown, state.file, file.visible);
-    const flashParagraphs = useFlashParagraphs(mode, isLatest ? fileKey : null, flash);
+    const { flashParagraphs, quoteParagraphs } = useWordPanelParagraphs(mode, isLatest ? fileKey : null, flash, state.selection, name);
     const queryClient = useQueryClient();
     const restore = useRestore(shown, { conversationId, library, libraryId: line.documentId, heldByChat: heldBy(chatMessages, name, shown) }, (message) => { onRestored?.(message); state.showVersion(null); });
     const scroll = useScrollMemory(name);
@@ -290,11 +313,11 @@ function SentFilePanel({ state, messages: chatMessages, conversationId, onRestor
         <SideFileView
             name={name} mode={mode ?? 'objects'} grid={grid} scroll={scroll} onPageCount={setPageCount}
             versions={versions.map((v) => v.version)} steps={versions} shown={shown ? shown.version : null} isLatest={isLatest} shownKey={fileKey}
-            preview={file.view} updating={file.updating} map={file.map} selectable={selectable} selected={selected} flash={shownFlash} flashParagraphs={flashParagraphs} onSelect={select}
+            preview={file.view} updating={file.updating} map={file.map} selectable={selectable} selected={selected} flash={shownFlash} flashParagraphs={flashParagraphs} quoteParagraphs={quoteParagraphs} onSelect={select}
             onStep={(v) => state.showVersion(latest && v === latest.version ? null : v)}
             onRestore={() => { void restore.restore(); }} restoring={restore.restoring} restoreFailed={restore.failed} restored={restore.count}
             onRetry={retry} onClose={focus.close} onBack={focus.back} headingRef={focus.headingRef} onAsk={ask} downloadUrl={downloadUrl} fullScreen={fullScreen} openPdf={openPdf}
-            hintSeen={hintSeen} onHintSeen={() => setHintSeen(true)} readOnly={readOnly} toolbar={toolbar} canRestore={!!library?.restore}
+            hintSeen={hintSeen} onHintSeen={() => setHintSeen(true)} emptyNote={!!state.file.fresh && versions.length <= 1} readOnly={readOnly} toolbar={toolbar} canRestore={!!library?.restore}
         />
         </LibraryLineContext.Provider>
     );

@@ -1,0 +1,14 @@
+{
+  "translations": {
+    "my_work.title": "Taken",
+    "my_work.strip.heading": "Mijn werk",
+    "my_work.strip.tasks": "Taken die deze week aan de beurt zijn",
+    "my_work.strip.meetings": "Vergaderingen de komende 7 dagen",
+    "my_work.strip.approvals": "Wacht op jouw besluit",
+    "my_work.strip.empty": "Hier zie je je taken die deze week aan de beurt zijn, je vergaderingen van de komende 7 dagen en goedkeuringen die op jou wachten.",
+    "my_work.strip.more": "en nog {count}",
+    "my_work.strip.all_approvals": "Alle goedkeuringen",
+    "my_work.strip.all_meetings": "Alle vergaderingen"
+  },
+  "sameAsEnglish": []
+}

@@ -8,13 +8,15 @@
 /**
  * The text a web-search guard checks for this tool, or null (not guarded).
  * @param {string} toolName
- * @param {{ query?: string, url?: string, find?: string, [key: string]: unknown }} toolArgs
+ * @param {{ query?: string, url?: string, find?: string, scroll_to?: string, [key: string]: unknown }} toolArgs
  */
 function searchGuardText(toolName, toolArgs) {
     return toolName === 'agent_search' ? toolArgs?.query
         // read_url is guarded like a search: the URL (+ find) leaves Bee Flow the same way a query does.
         : toolName === 'read_url' ? [toolArgs?.url, toolArgs?.find].filter(v => typeof v === 'string' && v).join(' ')
-            : null;
+            // web_screenshot opens the URL in the browser: its address (+ the text it scrolls to) leaves the same way.
+            : toolName === 'web_screenshot' ? [toolArgs?.url, toolArgs?.scroll_to].filter(v => typeof v === 'string' && v).join(' ')
+                : null;
 }
 
 /**

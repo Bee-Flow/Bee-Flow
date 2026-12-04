@@ -25,6 +25,10 @@ export interface AssignmentTestStepProps {
     /** The same assignment once more; null while there is none yet (then the start is tried again). */
     onAgain: (() => void) | null;
     onStop: () => void;
+    /** A Stop is on its way to the server. */
+    stopping?: boolean;
+    /** Why the last Stop did not stop the test; null when it did, or none was pressed. */
+    stopError?: string | null;
     onTurnOn: () => void;
     turningOn: boolean;
     turnOnError: string | null;
@@ -60,7 +64,9 @@ function verdictOf(state: TestPhase): Verdict {
     }
 }
 
-function Progress({ message, hint, onStop }: { message: string; hint: string | null; onStop: (() => void) | null }) {
+interface StopControl { onStop: () => void; stopping?: boolean; stopError?: string | null }
+
+function Progress({ message, hint, stop }: { message: string; hint: string | null; stop: StopControl | null }) {
     const { t } = useTranslation();
     return (
         <div className="flex flex-col gap-2">
@@ -69,7 +75,8 @@ function Progress({ message, hint, onStop }: { message: string; hint: string | n
                 {message}
             </p>
             {hint && <p className={MUTED}>{hint}</p>}
-            {onStop && <div><Button size="sm" variant="secondary" onClick={onStop}>{t('cowork_home_flow.stop', 'Stop')}</Button></div>}
+            {stop && <div><Button size="sm" variant="secondary" busy={stop.stopping} onClick={stop.onStop} data-testid="assignment-test-stop">{t('cowork_home_flow.stop', 'Stop')}</Button></div>}
+            {stop?.stopError && <Banner tone="danger" message={stop.stopError} />}
         </div>
     );
 }
@@ -239,7 +246,7 @@ function Outcome({ state, verdict, t, ...p }: AssignmentTestStepProps & { verdic
 }
 
 export default function AssignmentTestStep(props: AssignmentTestStepProps) {
-    const { state, steps, onStop, turnOnError } = props;
+    const { state, steps, onStop, stopping, stopError, turnOnError } = props;
     const { t } = useTranslation();
     const progress = progressWords(state, t);
     const verdict = verdictOf(state);
@@ -249,7 +256,7 @@ export default function AssignmentTestStep(props: AssignmentTestStepProps) {
         <section className={`${PANEL} flex flex-col gap-4 p-4 sm:p-6`} aria-labelledby="assignment-test-heading" data-testid="assignment-test" data-verdict={verdict ?? undefined}>
             <h2 id="assignment-test-heading" tabIndex={-1} className="m-0 text-[length:var(--ui-text-lg)] font-semibold outline-none"><Heading verdict={verdict} created={!('id' in state && state.id === null)} t={t} /></h2>
             {state.phase === 'idle' && <Intro {...props} t={t} />}
-            {progress && <Progress message={progress} onStop={stoppable ? onStop : null}
+            {progress && <Progress message={progress} stop={stoppable ? { onStop, stopping, stopError } : null}
                 hint={steps && stoppable ? t('cowork_home_flow.test.time', 'This usually takes 1 to 2 minutes. You can leave this page: it goes on, and you find it under Assignments.') : null} />}
             {state.phase === 'untestable' && <p className={MUTED}>{t('assignments.test.on_mail', 'This assignment starts when a new e-mail arrives, so it can only be tried on a real e-mail. Bee prepares a draft and does not send it.')}</p>}
             <Result state={state} verdict={verdict} t={t} />

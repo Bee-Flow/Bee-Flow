@@ -14,9 +14,8 @@
  *   INIT_AZURE_ENDPOINT       — Azure OpenAI endpoint URL
  *   INIT_AZURE_API_KEY        — Azure OpenAI API key
  *   INIT_AZURE_MODELS         — Azure OpenAI deployment models (comma-separated)
- *   INIT_BING_SEARCH_KEY      — Bing Search API key
- *   INIT_BING_SEARCH_MARKET   — Bing Search market (e.g. en-US, nl-NL)
- *   INIT_SEARCH_PROVIDER      — Search provider: 'bing' | 'agent-search' | ''
+ *   INIT_SEARCH_PROVIDER      — Search provider: 'agent-search' | 'node-search' | 'disabled' | ''
+ *                               ('bing' is ignored: Microsoft retired the Bing Search APIs on 2025-08-11)
  *   INIT_SERPER_API_KEY       — Serper.dev API key (for agent-search web search)
  *   INIT_AI_PROVIDER          — Generic AI provider: 'openai' | 'google' | 'mistral' | 'claude' | 'scaleway' | 'ionos' | 'eugpt'
  *   INIT_GENERIC_API_KEY      — API key for the generic AI provider above
@@ -67,9 +66,10 @@ async function runBootInit() {
     const azureEndpoint = process.env.INIT_AZURE_ENDPOINT;
     const azureApiKey = process.env.INIT_AZURE_API_KEY;
     const azureModels = process.env.INIT_AZURE_MODELS;
-    const bingSearchKey = process.env.INIT_BING_SEARCH_KEY;
-    const bingSearchMarket = process.env.INIT_BING_SEARCH_MARKET;
-    const searchProvider = process.env.INIT_SEARCH_PROVIDER;
+    const searchProvider = process.env.INIT_SEARCH_PROVIDER === 'bing' ? '' : process.env.INIT_SEARCH_PROVIDER;
+    if (process.env.INIT_SEARCH_PROVIDER === 'bing') {
+        log.warn('[boot-init] INIT_SEARCH_PROVIDER=bing ignored: Microsoft retired the Bing Search APIs on 2025-08-11. Set INIT_SERPER_API_KEY for web search.');
+    }
     const serperApiKey = process.env.INIT_SERPER_API_KEY;
     const aiProvider = process.env.INIT_AI_PROVIDER;
     const genericApiKey = process.env.INIT_GENERIC_API_KEY;
@@ -78,7 +78,7 @@ async function runBootInit() {
 
     // Skip if no INIT_ vars are set
     const hasAny = adminPassword || msClientId || msClientSecret || azureEndpoint || azureApiKey
-        || bingSearchKey || serperApiKey || aiProvider || genericApiKey || chatModelTiersRaw
+        || serperApiKey || aiProvider || genericApiKey || chatModelTiersRaw
         || searchProvider;
     if (!hasAny) return;
 
@@ -178,16 +178,7 @@ async function runBootInit() {
             }, 'Azure OpenAI');
         }
 
-        // ── 4. Bing Search ──────────────────────────────────────────
-        if (bingSearchKey) {
-            await retry(async () => {
-                await configStore.setSecret('bing_search_key', bingSearchKey);
-                if (bingSearchMarket) await configStore.setConfig('bing_search_market', bingSearchMarket);
-                log.info('[boot-init] ✅ Bing Search configured');
-            }, 'Bing Search');
-        }
-
-        // ── 5. Search provider + Serper ─────────────────────────────
+        // ── 4. Search provider + Serper ─────────────────────────────
         if (searchProvider) {
             await retry(async () => {
                 await configStore.setConfig('search_provider', searchProvider);
@@ -201,7 +192,7 @@ async function runBootInit() {
             }, 'Serper API Key');
         }
 
-        // ── 6. Generic AI provider key ──────────────────────────────
+        // ── 5. Generic AI provider key ──────────────────────────────
         // Maps aiProvider ('openai', 'google', 'mistral', 'claude', 'scaleway', 'ionos', 'eugpt')
         // to the configStore secret key used by the server.
         if (aiProvider && genericApiKey) {
@@ -228,7 +219,7 @@ async function runBootInit() {
             }
         }
 
-        // ── 7. Model tier configuration ─────────────────────────────
+        // ── 6. Model tier configuration ─────────────────────────────
         // Tiers are stored in configStore ('chat_model_tiers') as:
         // { fast: { modelId }, standard: { modelId }, thinking: { modelId }, writer: { modelId }, pro: { modelId } }
         if (chatModelTiersRaw) {
@@ -256,7 +247,7 @@ async function runBootInit() {
             }, 'Model Tiers');
         }
 
-        // ── 8. Office 365 integration flag ──────────────────────────
+        // ── 7. Office 365 integration flag ──────────────────────────
         if (officeAppsEnabled) {
             await retry(async () => {
                 await configStore.setConfig('office_apps_enabled', officeAppsEnabled === 'true' ? 'true' : '');

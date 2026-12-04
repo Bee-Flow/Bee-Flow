@@ -76,8 +76,8 @@ describe('the server\'s PDF results in the chat', () => {
         const counts = check.counts ?? {};
         const user = userEvent.setup();
         render(<PdfCheckLine check={check} />);
-        const warn = screen.getByTestId('pdf-check-warn');
-        expect(warn).toHaveTextContent(`Checked against Offerte.pdf: ${counts.changedLabels} labels renamed, ${counts.added} texts added`);
+        const warn = screen.getByTestId(counts.missing ? 'pdf-check-warn' : 'pdf-check-changes');
+        expect(warn).toHaveTextContent(`Offerte.pdf: ${counts.changedLabels} labels renamed, ${counts.added} texts added`);
         await user.click(screen.getByRole('button', { name: /labels renamed/ }));
         for (const label of check.changedLabels ?? []) expect(warn).toHaveTextContent(`Label renamed: ${label.text} → ${label.now}`);
         for (const added of check.added ?? []) expect(warn).toHaveTextContent(`Added: ${added.text}`);

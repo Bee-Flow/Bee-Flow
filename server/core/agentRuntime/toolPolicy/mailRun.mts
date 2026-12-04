@@ -33,7 +33,7 @@ type ToolsConfig = Record<string, unknown> | null | undefined;
 
 /** Reads that go to the open web with an address or a query the caller picks, or that mint a link anyone can open. */
 export const OUTSIDE_READS: ReadonlySet<string> = new Set([
-    'read_url', 'agent_search', 'web_search', 'browse_web', 'http_request',
+    'read_url', 'web_screenshot', 'agent_search', 'web_search', 'browse_web', 'http_request',
     'maps_search_places', 'maps_geocode', 'maps_directions',
     'nextcloud_direct_link', 'slides_export_pdf',
 ]);

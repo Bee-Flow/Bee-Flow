@@ -81,20 +81,35 @@ function propsWithoutAction(props: unknown, actionId: string): Props | null {
     return dirty ? next : null;
 }
 
+/** The action ids one event slot names: one id, or a list from schema 3. */
+function slotIds(slot: unknown): string[] {
+    if (typeof slot === 'string') return slot ? [slot] : [];
+    if (!Array.isArray(slot)) return [];
+    return slot.filter((id): id is string => typeof id === 'string' && id !== '');
+}
+
+/** One node without any reference to this action (the same object when none). */
+export function nodeWithoutAction(node: AppNode, actionId: string): AppNode {
+    const events = NODE_EVENTS.filter((ev) => slotIds(node[ev]).includes(actionId));
+    const props = propsWithoutAction(node.props, actionId);
+    if (!events.length && !props) return node;
+    const slots: Partial<Record<NodeEvent, string | string[]>> = {};
+    const copy: AppNode = { ...node, ...(props ? { props } : {}) };
+    for (const ev of events) {
+        const rest = slotIds(node[ev]).filter((id) => id !== actionId);
+        delete copy[ev];
+        if (rest.length) slots[ev] = rest.length === 1 ? rest[0] : rest;
+    }
+    // A slot that named several actions (schema 3) keeps the others.
+    return Object.assign(copy, slots);
+}
+
 /** Remove an action and strip every reference to it a node can carry. */
 export function removeAction<D extends AppDefinition>(def: D, actionId: string): D {
     if (!def.actions || !(actionId in def.actions)) return def;
     const actions = { ...def.actions };
     delete actions[actionId];
-    return mapAllNodes({ ...def, actions }, (node: AppNode) => {
-        const events = NODE_EVENTS.filter((ev) => node[ev] === actionId);
-        const props = propsWithoutAction(node.props, actionId);
-        if (!events.length && !props) return node;
-        const copy: AppNode = { ...node };
-        for (const ev of events) delete copy[ev];
-        if (props) copy.props = props;
-        return copy;
-    });
+    return mapAllNodes({ ...def, actions }, (node: AppNode) => nodeWithoutAction(node, actionId));
 }
 
 const isModalKind = (kind: unknown) => kind === 'open_modal' || kind === 'close_modal';

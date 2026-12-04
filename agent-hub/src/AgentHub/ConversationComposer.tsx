@@ -1,7 +1,7 @@
 // The composer under an open direct chat, with what the next message is about above it: a piece
 // of the webpage open beside the chat, or the objects selected in the file beside the chat
-// ("Slide 3 · Title", collapsing to "5 items on slides 2–4"). Both go with the next message only:
-// sending clears them. "Ask about this" in the file panel, or typing while something is
+// ("Slide 3 · Title", collapsing to "5 items on slides 2–4"), or text selected in a presentation open
+// beside the chat (deckSelection.ts). They go with the next message only: sending clears them. "Ask about this" in the file panel, or typing while something is
 // selected there, moves the cursor here (sideFileEvents.ts COMPOSER_FOCUS_EVENT).
 import { useEffect, useEffectEvent, type RefObject } from 'react';
 import InputArea from '../components/chat/InputArea';
@@ -9,6 +9,7 @@ import SelectionChips from '../components/chat/SelectionChips';
 import { selectionChips } from '../components/chat/sideFile/selectionChips';
 import { besideFilePlaceholder } from './sideFileTurn';
 import { COMPOSER_FOCUS_EVENT } from '../components/chat/sideFile/sideFileEvents';
+import { clearDeckSelection, deckSelectionLabel, useDeckSelection } from '../pages/documents/editor/deckSelection';
 import { useTranslation } from '../hooks/useTranslation';
 import type { InputAreaProps, ComposerHandle } from '../components/chat/InputArea/index.types';
 import type { ChatAttachment } from '../hooks/useChatEngine/historyAttachment';
@@ -34,6 +35,9 @@ export default function ConversationComposer({
     const fileChips = selectionChips(fileItems, t).map((chip) => ({
         id: chip.refs.join('\n'), label: chip.label, removeLabel: t('chat_file_viewer.chip_remove', 'Remove {label}', { label: chip.label }),
     }));
+    const deck = useDeckSelection();
+    const deckLabel = deck ? deckSelectionLabel(deck.selection, t) : '';
+    const deckChip = deck ? [{ id: 'deck', label: deckLabel, removeLabel: t('chat_file_viewer.chip_remove', 'Remove {label}', { label: deckLabel }) }] : [];
     const input = composerProps.input;
     const seed = useEffectEvent((typed: string) => composerRef.current?.seed(`${input ?? ''}${typed}`));
     useEffect(() => {
@@ -51,9 +55,10 @@ export default function ConversationComposer({
         <>
             <SelectionChips chips={webpageChip} onRemove={clearWebpageSelection} className="mx-4 mb-2" />
             <SelectionChips chips={fileChips} onRemove={(id) => sideFile?.removeRefs(id.split('\n'))} className="mx-4 mb-2" />
+            <SelectionChips chips={deckChip} onRemove={() => clearDeckSelection()} className="mx-4 mb-2" />
             <InputArea
                 {...composerProps}
-                placeholder={besideFilePlaceholder(t, sideFile, fileChips.length > 0, composerProps.placeholder)}
+                placeholder={besideFilePlaceholder(t, sideFile, fileChips.length > 0 || deckChip.length > 0, composerProps.placeholder)}
                 onSendMessage={(text: string, attachments: ChatAttachment[]) => {
                     onSend(text, attachments);
                     // A file shown beside the chat from the composer: from now on its sent copy.
@@ -61,6 +66,7 @@ export default function ConversationComposer({
                     // Single-shot: what was picked goes with this message; the next one starts fresh.
                     if (attachedWebpageSelection) clearWebpageSelection();
                     if (fileItems.length) sideFile?.clearSelection();
+                    if (deck) clearDeckSelection();
                 }}
             />
         </>

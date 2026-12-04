@@ -548,7 +548,9 @@ test('the advanced-sizing rule agrees with expandStyleKnobs for every component 
     }
     // Sections earn the height pair the same way, from the same rule.
     assert.ok(expandStyleKnobs(SECTION_STYLE_KNOBS).includes('heightMode'), 'sections earn the height pair');
-    assert.ok(text.includes(`Sections: style knobs ${SECTION_STYLE_KNOBS.join(', ')}`), 'and their line stays the base list too');
+    // The knobs a section may newly carry (keys/sectionStyle/) are extension items, not part of that line.
+    const lateSectionKnobs = Object.keys(require('../componentSpecs').KEY_MARKS.sectionStyle);
+    assert.ok(text.includes(`Sections: style knobs ${SECTION_STYLE_KNOBS.filter((k) => !lateSectionKnobs.includes(k)).join(', ')} (`), 'and their line stays the base list too');
 });
 
 test('the validation types in the catalog are the ones the tool surface declares', () => {
@@ -595,7 +597,9 @@ test('the validation types in the catalog are the ones the tool surface declares
 // 2026-11-25, typed array items in AI output schemas — 45_288 chars.
 // 2026-12-02, the app storage caps became env tunables with higher defaults (1,000,000 rows/table,
 // 2,000,000 rows/app) — 45_290 chars.
-const FULL_CATALOG_SHA256_BEFORE_REFACTOR = 'b5aa369894bd60accec5c4374ac38d704fa1546694a954f66f03745aaacca6cb';
+// 2026-12-04, the background line says what gradient really is and where a bolder band comes from
+// (primary/contrast, topic:design_css) — 45_657 chars.
+const FULL_CATALOG_SHA256_BEFORE_REFACTOR = 'f995dcfcf97437b6edcd1adb1e0be0bb8d5aff4b7906d996eb01302958d21835';
 
 test('renderCatalogText is byte-identical after the section refactor (stored digest)', () => {
     const text = renderCatalogText();

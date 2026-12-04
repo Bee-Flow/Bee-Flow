@@ -37,10 +37,10 @@ export const PAGE_ROUTES: Record<string, string> = {
     // open /f/<token> rather than a /app/forms/:id.
     forms: '/app/forms',
     // Apps (it was the Toolbox): the member place that holds the published
-    // apps, the forms and the webpages. /app/apps is its Start page; the
+    // apps, the forms and the webpages. /app/more is its Start page (the sidebar calls it More); the
     // Applications list is /app/apps/list, the forms /app/forms, the webpages
-    // /app/apps/webpages. /app/toolbox[/…] forwards (APP_ROUTES below).
-    toolbox: '/app/apps',
+    // /app/apps/webpages. /app/apps and /app/toolbox[/…] forward (APP_ROUTES below).
+    toolbox: '/app/more',
     // The member library keeps the normal sidebar and omits Studio management.
     documents: '/app/documents',
     reports: '/app/reports',
@@ -81,8 +81,8 @@ export const PAGE_ROUTES: Record<string, string> = {
 // 'cowork' is phone-friendly by design — delegating a task from your phone and
 // reading the result later is the case Cowork exists for. The page collapses
 // to the list, with a selected item taking the whole screen.
-// 'approvals' is the /app/studio/approvals slice only (see mobilePageKey and
-// MobileRouteGuard), and /app/approvals, which forwards to it: deciding an
+// 'approvals' is the /app/approvals slice of the Studio page only (see mobilePageKey and
+// MobileRouteGuard), and /app/studio/approvals, which forwards to it: deciding an
 // approval from the phone the notification landed on is the point of
 // assignable approvals.
 //
@@ -100,16 +100,14 @@ export const PAGE_ROUTES: Record<string, string> = {
 // top-level sidebar row therefore needs either a phone-shaped page and an
 // entry here, or the row hidden below 768px; without one of the two, tapping
 // it bounces to /app via MobileRouteGuard.
-// 'toolbox' is Apps' Start page: /app/apps, the address a phone opened the apps under before it was the Start page.
+// 'toolbox' is More's Start page: /app/more (/app/apps, the address a phone opened the apps under, forwards to it).
 export const MOBILE_ALLOWED_PAGES = new Set(['agents', 'projects', 'settings', 'appRun', 'apps', 'toolbox', 'forms', 'formView', 'cowork', 'approvals', 'documents', 'meetings', 'search']);
 export const isPageAllowedOnMobile = (page: string) => MOBILE_ALLOWED_PAGES.has(page);
 
 // ── The approvals slice of Studio (B2) ─────────────────────────────────
-// Goedkeuringen keeps its address. /app/studio/approvals[/<id>] is minted by
+// Goedkeuringen is at /app/approvals[/<id>]. /app/studio/approvals[/<id>] is still minted by
 // approvalNotify/approvalHooks/approvalLifecycle, carried by the Nextcloud Talk
-// cards and translated by the Expo app, so the redesign moved the CHROME (a
-// place under More, with the Chat menu around it, instead of a Studio tab) and
-// left the URL alone.
+// cards and translated by the Expo app, so it stays a working address that forwards.
 //
 // The slice is spoken in two shapes — a navigateToPage argument
 // ('studio/approvals/apr_1') and a real pathname ('/app/studio/approvals/apr_1')
@@ -118,14 +116,14 @@ export const isPageAllowedOnMobile = (page: string) => MOBILE_ALLOWED_PAGES.has(
 // slice of Studio a phone may open, which is the only thing standing between an
 // approval push and a bounce to /app (pageFromPath answers 'studio' here, never
 // 'approvals').
-const APPROVALS_SLICE = /^studio\/approvals(\/|$)/;
+const APPROVALS_SLICE = /^(?:studio\/)?approvals(\/|$)/;
 
-/** 'studio/approvals[/<id>]' — the slice as navigateToPage spells it. */
+/** 'approvals[/<id>]' (or the old 'studio/approvals[/<id>]') — the slice as navigateToPage spells it. */
 export function isApprovalsPageArg(page: unknown): boolean {
     return APPROVALS_SLICE.test(String(page || ''));
 }
 
-/** '/app/studio/approvals[/<id>]' — the same slice as the browser spells it. */
+/** '/app/approvals[/<id>]' (or the old '/app/studio/approvals[/<id>]') — the same slice as the browser spells it. */
 export function isApprovalsStudioPath(pathname: unknown): boolean {
     return isApprovalsPageArg(String(pathname || '').replace(/^\/app\//, ''));
 }
@@ -189,7 +187,7 @@ export function mobilePageKey(page: string | null | undefined): string {
 // editor each render their own refusal). `redirect` is the address a cold load
 // forwards to, with `replace`, so Back never returns to the forwarding one: the
 // legacy pages that moved into Studio, the desktop client's hand-over addresses
-// (desktop/src/main/deepLink.ts: /app/chat, /app/knowledge, /app/tasks) and
+// (desktop/src/main/deepLink.ts: /app/chat, /app/knowledge, /app/tasks/<id>) and
 // /app/billing, whose target depends on the account (`billing` is resolved by
 // navigateToPage).
 type RouteAccess = 'member' | 'admin' | 'orgAdmin' | 'manageAgents';
@@ -218,6 +216,10 @@ export const APP_ROUTES: readonly RouteDef[] = [
     { pattern: '/admin/*', page: 'admin', access: 'admin' },
     { pattern: '/app/org-settings/*', page: 'orgSettings', access: 'orgAdmin' },
     { pattern: '/org-settings/*', page: 'orgSettings', access: 'orgAdmin' },
+    // The Learning Center has an address of its own; the old one under Settings (notification and welcome-mail links) goes there.
+    { pattern: '/app/settings/learning', page: 'settings', redirect: '/app/learn' },
+    { pattern: '/app/settings/learning/:step/*', page: 'settings', redirect: '/app/learn/:step' },
+    { pattern: '/app/learn/*', page: 'settings' },
     { pattern: '/app/settings/*', page: 'settings' },
     // The stable billing entry point: the pricing page and every upgrade link
     // can use it without knowing whether the visitor has a personal or an
@@ -239,13 +241,13 @@ export const APP_ROUTES: readonly RouteDef[] = [
     // is /app/apps/webpages[/<id>] (and /app/webpages/<id>, below).
     // Studio's sections are not routes: /app/studio/<segment> is read by
     // components/admin/Studio/studioRoutes.ts from the Studio app registry.
+    { pattern: '/app/studio/approvals', page: 'studio', redirect: '/app/approvals' },
+    { pattern: '/app/studio/approvals/:approvalId/*', page: 'studio', redirect: '/app/approvals/:approvalId' },
     { pattern: '/app/studio/*', page: 'studio' },
-    // Approvals by its short name: there is no Approvals row in the sidebar
-    // any more, so this is the address people type and pass on. It forwards
-    // to the one every notification carries (/app/studio/approvals[/<id>]).
-    // Its page key is the phone allow-list's own, so a phone is let through.
-    { pattern: '/app/approvals', page: 'approvals', redirect: '/app/studio/approvals' },
-    { pattern: '/app/approvals/:approvalId/*', page: 'approvals', redirect: '/app/studio/approvals/:approvalId' },
+    // Approvals lives at /app/approvals[/<id>]: a place of the member side, not a Studio tab. The page is still
+    // Studio's Approvals section (so the Chat menu stays around it); the address every notification, mail and
+    // Talk card minted before (/app/studio/approvals[/<id>]) forwards here. Placed before the Studio rule.
+    { pattern: '/app/approvals/:approvalId?', page: 'studio' },
     // The old standalone automations page, under its three names. Kept for
     // good: a link in someone's mailbox does not expire when we ship.
     { pattern: '/app/automations/*', page: 'studio' },
@@ -261,13 +263,24 @@ export const APP_ROUTES: readonly RouteDef[] = [
     // Studio → Documents.
     { pattern: '/app/notebooks', page: 'notebooks', redirect: '/app/studio/documents' },
     { pattern: '/app/notebooks/:id/*', page: 'studio' },
+    // My tasks has its own place (Tasks): the old address under Projects forwards to it. The page is the projects
+    // page, which shows the list of tasks when the address says so (utils/projectRoutes).
+    { pattern: '/app/projects/my-tasks', page: 'projects', redirect: '/app/tasks' },
+    { pattern: '/app/projects/my-tasks/:view', page: 'projects', redirect: '/app/tasks/:view' },
+    { pattern: '/app/projects/my-tasks/:view/:taskId', page: 'projects', redirect: '/app/tasks/:view/:taskId' },
     { pattern: '/app/projects/*', page: 'projects' },
+    // Tasks: my tasks as a list, a board or a planning, and one task open in it. Any other /app/tasks/<id> is the
+    // desktop client's hand-over of a Cowork item (below).
+    { pattern: '/app/tasks', page: 'projects' },
+    { pattern: '/app/tasks/list/:taskId?', page: 'projects' },
+    { pattern: '/app/tasks/board/:taskId?', page: 'projects' },
+    { pattern: '/app/tasks/planning/:taskId?', page: 'projects' },
     // The address the webpage tools still mint (core/appPaths.webpagePath).
     { pattern: '/app/webpages', page: 'webpages', redirect: '/app/apps/webpages' },
     { pattern: '/app/webpages/:webpageId/*', page: 'webpages', redirect: '/app/apps/webpages/:webpageId' },
     // Apps was called the Toolbox: its old addresses (in bookmarks, mails and
     // chats) forward to the new ones.
-    { pattern: '/app/toolbox', page: 'toolbox', redirect: '/app/apps' },
+    { pattern: '/app/toolbox', page: 'toolbox', redirect: '/app/more' },
     { pattern: '/app/toolbox/apps', page: 'apps', redirect: '/app/apps/list' },
     { pattern: '/app/toolbox/forms', page: 'forms', redirect: '/app/forms' },
     { pattern: '/app/toolbox/webpages', page: 'webpages', redirect: '/app/apps/webpages' },
@@ -276,7 +289,9 @@ export const APP_ROUTES: readonly RouteDef[] = [
     // then the run view of one app (an id is a UUID, so it never meets the
     // words before it). The run view is the standalone end-user surface; the
     // rest keeps the sidebar.
-    { pattern: '/app/apps', page: 'toolbox' },
+    // More has its own name; the address the Start page used to have forwards to it.
+    { pattern: '/app/more', page: 'toolbox' },
+    { pattern: '/app/apps', page: 'toolbox', redirect: '/app/more' },
     { pattern: '/app/apps/list', page: 'apps' },
     { pattern: '/app/apps/webpages/:webpageId?', page: 'webpages' },
     { pattern: '/app/apps/:appId/*', page: 'appRun' },
@@ -299,7 +314,6 @@ export const APP_ROUTES: readonly RouteDef[] = [
     { pattern: '/app/knowledge/:id/*', page: 'studio', redirect: '/app/studio/knowledge/:id' },
     { pattern: '/app/chat', page: 'agents', redirect: '/app' },
     { pattern: '/app/chat/:id/*', page: 'agents', redirect: '/app/d/:id' },
-    { pattern: '/app/tasks', page: 'cowork', redirect: '/app/cowork' },
     { pattern: '/app/tasks/:id/*', page: 'cowork', redirect: '/app/cowork/:id' },
     // Chat addresses: an agent (short id, optional conversation) or a direct
     // conversation, under /app and in their bare legacy form.
@@ -322,8 +336,7 @@ export const APP_ROUTES: readonly RouteDef[] = [
     // What a website's own sign-in button may point at.
     { pattern: '/app/login/*', page: 'agents' },
     { pattern: '/app/signup/*', page: 'agents' },
-    // Addresses people guess for the Learning Center and Help.
-    { pattern: '/app/learn/*', page: 'settings', redirect: '/app/settings/learning' },
+    // Addresses people guess for Help.
     { pattern: '/app/help/*', page: 'settings', redirect: '/app/settings/help_support' },
     // Any other address in the app says so, with the way home (pages/NotFoundPage).
     { pattern: '/app/*', page: 'notFound' },

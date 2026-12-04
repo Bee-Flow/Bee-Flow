@@ -147,3 +147,24 @@ export function quoteOfLine(target: EventTarget | null, onPage: boolean): Select
     const box = boxWithin({ left, top, width: right - left, height: bottom - top }, at.el);
     return quoteItem(at.page, phraseText(runs), onPage, box ?? undefined);
 }
+
+/** How far from a line's middle a mouse click still takes it (px). */
+const CLICK_REACH_PX = 4;
+
+/**
+ * The line of a page's text layer at (x, y) on screen, as one phrase of text (a bullet drawn in several runs is one),
+ * when `keep` accepts the line's box (fractions of the page). Null: no line there.
+ */
+export function lineTextAt(page: Element | null, x: number, y: number, keep: (box: Box) => boolean, reach = CLICK_REACH_PX): string | null {
+    const span = lineNear(page, x, y, reach);
+    const at = pageElementOf(span);
+    if (!span || !at) return null;
+    const runs = phraseAround(span);
+    const left = Math.min(...runs.map((r) => r.rect.left));
+    const top = Math.min(...runs.map((r) => r.rect.top));
+    const right = Math.max(...runs.map((r) => r.rect.right));
+    const bottom = Math.max(...runs.map((r) => r.rect.bottom));
+    const box = boxWithin({ left, top, width: right - left, height: bottom - top }, at.el);
+    if (!box || !keep(box)) return null;
+    return cleanQuote(phraseText(runs)) || null;
+}

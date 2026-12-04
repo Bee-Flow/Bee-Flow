@@ -68,7 +68,7 @@
       <div class="flex flex-col w-full" style="margin: 0px auto; max-width: 960px">
         <section class="app-grid" data-section-id="sec_crmdetail" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr)); padding: calc(16px * var(--app-space, 1))">
           <div class="app-node app-span-4 min-w-0" data-app-type="button" data-node-id="cmp_crmback" style="grid-column: span 4 / span 4">
-            <button class="disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm transition-opacity" type="button" style="background: transparent; border-radius: var(--app-radius); color: var(--app-primary)">
+            <button class="disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm transition-opacity" type="button" style="background: transparent; border-radius: var(--app-radius); color: var(--app-primary-text, var(--app-primary))">
               <svg class="h-3.5 lucide lucide-arrow-left w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
               <span>
                 "Back to pipeline"

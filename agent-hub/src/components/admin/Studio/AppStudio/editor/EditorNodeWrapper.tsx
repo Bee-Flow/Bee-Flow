@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'react';
+import type { AnimationEvent, CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'react';
 import useAutomationTitlesJs from './automationTitles';
 import nodeLogicSummaryJs from './nodeLogicSummary';
 import { LogicMarks, LogicPill, MultiToolbar, NodeToolbar, ResizeGrips } from './nodeWrapper/NodeOverlays';
@@ -15,9 +15,9 @@ import { getKnobsForType } from '../inspector/styleKnobMeta';
 import { getComponentEntry } from '../runtime/componentRegistry';
 import { GRID_CONTAINER_TYPES } from '../runtime/styleResolver';
 import { useRuntime } from '../runtime/RuntimeContext';
-import { isFill } from '../runtime/styleResolver.helpers';
 import { useAppEditorState } from '../state/appEditorState';
 import { duplicateNode, removeNode } from '../state/definitionOps';
+import { duplicateNodes } from '../state/selectionOps';
 
 /**
  * App Studio editor — the NodeWrapper the canvas hands to AppRenderer.
@@ -127,12 +127,7 @@ function useNodeActions(node: AppNode, definition: AppDefinition | null, selecti
         dispatch({ type: 'clear_selection' });
     };
     const doBulkDuplicate = () => {
-        let def = definition;
-        const newIds: string[] = [];
-        for (const id of selectionIds) {
-            const res = duplicateNode(def, id);
-            if (res.nodeId) { def = res.def; newIds.push(res.nodeId); }
-        }
+        const { def, newIds } = duplicateNodes(definition, selectionIds);
         if (def !== definition && def) onCommit?.(def);
         if (newIds.length) dispatch({ type: 'select_many', ids: newIds });
     };
@@ -242,7 +237,12 @@ export default function EditorNodeWrapper({ node, className, style, children, on
         return !!f && Array.isArray(f.node.children) && f.node.children.length > 0;
     });
     const actions = useNodeActions(node, definition, selectionIds, onCommit, () => setConfirmDelete(false));
-    const clearPulse = () => dispatch({ type: 'clear_recent_id', nodeId: node.id });
+    // Only this cell's own pulse ends the reveal: animationend bubbles, and a child's animation
+    // (a nested cell's pulse, a spinner, a chart's entrance) finishing first must not cut it short.
+    const clearPulse = (e: AnimationEvent<HTMLDivElement>) => {
+        if (e.target !== e.currentTarget) return;
+        dispatch({ type: 'clear_recent_id', nodeId: node.id });
+    };
 
     return (
         <div
@@ -256,16 +256,11 @@ export default function EditorNodeWrapper({ node, className, style, children, on
                 ...style,
                 ...resize.previewStyle,
                 ...(recent ? { '--ase-reveal-delay': `${revealDelay}ms` } as CSSProperties : {}),
-                // Relax paint containment for any selected cell so its outline
-                // (and the anchor's toolbar/grips) can overflow the cell box —
-                // and for a cell showing a DROP EDGE, whose ::after is drawn at
-                // negative offsets. `paint` clipped it to the padding box, and
-                // .ase-cell has no padding, so the before/after lines were
-                // invisible on every unselected cell: which is to say on every
-                // real drop target, since the selected one is the one in flight.
-                // That is why dropping "only worked on containers" — the inside
-                // tint survived (it is inset), the two lines never showed.
-                contain: (inSelection || dropEdge) ? 'layout' : 'layout paint',
+                // No `contain` on a cell: paint containment clipped what the running
+                // app lets overflow (a card's shadow, a focus ring) and a selected
+                // child's toolbar and grips inside an unselected container, and
+                // layout containment made every cell a stacking context and a
+                // containing block that the run view does not have.
                 zIndex: selected ? 10 : (inSelection ? 5 : style?.zIndex),
                 opacity: isDragging ? 0.4 : style?.opacity,
             }}
@@ -298,19 +293,16 @@ export default function EditorNodeWrapper({ node, className, style, children, on
                 showHeight={showHandles && knobs.includes('height')} />
 
             {/*
-              * This div exists to host `inert` + pointerEvents for non-container
-              * nodes, so it cannot go away. But run mode (DefaultNodeWrapper)
-              * has no equivalent, and while it was height-opaque a fill child
-              * collapsed here and ONLY here — the editor showed something the
-              * running app would never do, in a codebase whose whole premise is
-              * "preview == production". Passing height through costs nothing:
-              * the cell above already has a definite height in both hosts (a
-              * stretched grid row, or a flex item with flex-grow).
+              * This element exists to host `inert` + pointer-events: none for
+              * non-container nodes, so it cannot go away. It is `display:
+              * contents` (.ase-node-body), so it draws no box: the component is
+              * laid out as a direct child of its cell, exactly as in the run
+              * view (DefaultNodeWrapper), and a fill child, a stat tile's
+              * `height: 100%` or a vertical divider's stretch behave the same.
               */}
             <div
-                className={`min-w-0${isFill(node) ? ' h-full min-h-0' : ''}`}
+                className={`ase-node-body${editMode && !isContainer ? ' [pointer-events:none]' : ''}`}
                 inert={editMode && !isContainer ? true : undefined}
-                style={editMode && !isContainer ? { pointerEvents: 'none' } : undefined}
             >
                 {children}
             </div>

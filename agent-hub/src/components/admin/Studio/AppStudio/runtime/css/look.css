@@ -116,10 +116,15 @@
  */
 .app-design--edge-none [data-app-callout],
 .app-design--edge-none [data-app-thread-side],
-.app-design--edge-none [data-app-stat],
 .app-design--edge-none [data-app-kanban-card] {
     border-left-width: 0 !important;
     border-right-width: 0 !important;
+}
+
+/* A stat tile of look 'accent' has a hairline all round plus the primary bar on the left (an inline
+   border-left): the bar goes back to the hairline, the tile keeps its frame. */
+.app-design--edge-none .app-stat--accent {
+    border-left: 1px solid var(--app-hairline, var(--border-default)) !important;
 }
 
 /* A message sheet keeps its hairline all round — losing that would leave the

@@ -5,7 +5,7 @@ import { ApiError } from '../../api/client';
 import { SHORTCUTS } from '../../editor/react/shortcuts';
 import { renderWithClient } from '../../test/render';
 import type { Suggestion } from '../../api/queries/suggestions';
-import SuggestionsPanel, { groupByBatch, type SuggestionsPanelProps } from './SuggestionsPanel';
+import SuggestionsPanel, { groupByBatch, trimUnchanged, type SuggestionsPanelProps } from './SuggestionsPanel';
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('../../api/client', async (orig) => ({ ...(await orig<typeof import('../../api/client')>()), apiClient: { get, post } }));
@@ -122,5 +122,19 @@ describe('SuggestionsPanel', () => {
         list = [];
         setup();
         expect(await screen.findByTestId('suggestions-empty')).toBeInTheDocument();
+    });
+});
+
+describe('trimUnchanged', () => {
+    it('keeps what sits next to a change and cuts the long unchanged text around it', () => {
+        const long = 'word '.repeat(40);
+        const out = trimUnchanged([
+            { op: 'equal', text: long }, { op: 'delete', text: '600' }, { op: 'insert', text: '700' }, { op: 'equal', text: long },
+        ]);
+        expect(out[0].text.startsWith('…')).toBe(true);
+        expect(out[0].text.length).toBeLessThan(60);
+        expect(out[3].text.endsWith('…')).toBe(true);
+        expect(out[1]).toEqual({ op: 'delete', text: '600' });
+        expect(trimUnchanged([{ op: 'equal', text: 'short' }])).toEqual([{ op: 'equal', text: 'short' }]);
     });
 });

@@ -94,7 +94,7 @@ describe('StyleSection — per-type knob gating', () => {
         // longer fit a segmented row) — mirror STYLE_KNOBS, first value first.
         const background = getByRole('combobox', { name: 'Background' });
         expect(Array.from(background.options).map((o) => o.value))
-            .toEqual(['none', 'surface', 'tint', 'panel', 'gradient']);
+            .toEqual(['none', 'surface', 'tint', 'panel', 'gradient', 'primary', 'contrast']);
         expect(background).toHaveValue('surface'); // the fixture card's stored value
         expect(queryByRole('radio', { name: 'Theme' })).toBeNull(); // no color knob
     });
@@ -126,11 +126,12 @@ describe('StyleSection — section variant', () => {
         const { container, getByRole } = render(
             <StyleSection definition={KITCHEN_SINK} sectionId="sec_dash01" onCommit={onCommit} />,
         );
-        // padding + gap sliders, background enum — and NO span slider.
-        expect(container.querySelectorAll('input[type="range"]')).toHaveLength(2);
+        // padding + gap sliders, then the box knobs a section lists (space above, below, border
+        // width), background enum — and NO span slider.
+        expect(container.querySelectorAll('input[type="range"]')).toHaveLength(5);
         const background = getByRole('combobox', { name: 'Background' });
         expect(Array.from(background.options).map((o) => o.value))
-            .toEqual(['none', 'surface', 'tint', 'panel', 'gradient']);
+            .toEqual(['none', 'surface', 'tint', 'panel', 'gradient', 'primary', 'contrast']);
 
         const padding = container.querySelectorAll('input[type="range"]')[0];
         fireEvent.change(padding, { target: { value: '6' } });

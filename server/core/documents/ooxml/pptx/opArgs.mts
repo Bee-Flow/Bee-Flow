@@ -57,6 +57,11 @@ export const SIGNATURES: Readonly<Record<string, { sig: string; example: string 
         example: '{"op":"add_picture","slides":"5","image":"asset:img_1a2b","box":{"x":55,"y":20,"w":40,"h":60}}',
     },
     set_slide_layout: { sig: 'set_slide_layout {slides, layout: name, resetPlaceholders?}', example: '{"op":"set_slide_layout","slides":"9","layout":"Title Only"}' },
+    add_slide: {
+        sig: 'add_slide {after (slide number, 0 = at the start), slide? (the slide whose layout and look the new one copies; default the slide at "after"), title?, body?: [point], shapes?: [{shape, paragraphs}]}',
+        example: '{"op":"add_slide","after":2,"slide":2,"title":"Nadelen","body":["Minder contact","Afleiding thuis","Lastiger inwerken"]}',
+    },
+    duplicate_slide: { sig: 'duplicate_slide {slide, after?, title?, body?, shapes?}', example: '{"op":"duplicate_slide","slide":4,"after":4}' },
     set_theme: {
         sig: 'set_theme {colors?: {accent1..accent6, dk1, lt1, dk2, lt2: #hex}, fonts?: {major?, minor?}}',
         example: '{"op":"set_theme","colors":{"accent1":"#0F766E"},"fonts":{"major":"Georgia"}}',

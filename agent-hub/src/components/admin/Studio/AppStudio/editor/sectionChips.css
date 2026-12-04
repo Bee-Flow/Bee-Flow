@@ -28,7 +28,11 @@
     line-height: 1;
     white-space: nowrap;
     cursor: pointer;
-    opacity: 0.55;
+    /* Not at rest: an always-visible chip covered the section's first component (a page
+       header's icon, a column title). It shows on the section's hover, when selected, on
+       keyboard focus (it stays in the tab order) and while something is dragged. */
+    opacity: 0;
+    pointer-events: none;
     transition: opacity 120ms ease;
 }
 .ase-section-chip > span {
@@ -42,8 +46,10 @@
 }
 section[data-section-id]:hover > .ase-section-chip,
 .ase-section-chip:focus-visible,
-.ase-section-chip[aria-pressed='true'] {
+.ase-section-chip[aria-pressed='true'],
+[data-ase-dragging] .ase-section-chip {
     opacity: 1;
+    pointer-events: auto;
 }
 .ase-section-chip[aria-pressed='true'] {
     border-color: var(--editor-accent);

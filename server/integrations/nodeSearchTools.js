@@ -1,396 +1,315 @@
-/** @typedef {import('../core/llm/webSearchInferenceResolver').InferenceEntry} InferenceEntry */
 // @typecheck
 /**
- * Node-Search Tools — Cloud-only agent web search
+ * Node-Search Tools: the web search that needs no GPU.
  *
- * Parallel implementation to agentSearchTools.js: runs the entire
- * Serper -> fetch -> embed -> rerank -> cleanup pipeline inside this
- * Node.js process using configured chat/embedding providers. No GPU
- * service required.
+ * Parallel implementation to agentSearchTools.js (the GPU search service): the
+ * whole pipeline runs inside this Node.js process on the CPU, with the
+ * configured chat/embedding providers where the admin chose them. Selected when
+ * the admin sets `search_provider = 'node-search'`, and the fallback of a
+ * CPU-only install that has a Serper key but no search service.
  *
- * Selected when admin sets `search_provider = 'node-search'`.
- * Result shape mirrors agentSearchTools so agents see no difference.
+ * Per query:
+ *   1. Google's hits through Serper (./serperSearch.js), with the answer box and
+ *      knowledge panel Google shows above them and the date it shows per hit;
+ *      `recency` narrows the hits to the last day, week, month or year.
+ *   2. The top pages fetched in parallel within one time budget
+ *      (core/webSearch/pageFetch.js): the main content as text with its headings,
+ *      lists and tables, in the page's own charset, its publication date, and a
+ *      PDF read as text.
+ *   3. Per page, the passages that answer the query (core/webSearch/passages.js):
+ *      BM25, fused with the semantic score of the admin's rerank method (the
+ *      embeddings by default, the CPU cross-encoder for `cpu`). The model reads
+ *      the part of the page that matters instead of its first screen.
+ *   4. The hits reranked on title, snippet and those passages (cosine, cpu,
+ *      provider or disabled, as configured), fused with Google's own order
+ *      (./nodeSearchRanking.js).
+ *   5. Optionally a cleanup model condenses each page's passages
+ *      (web_search_inference_config.cleanup).
+ * An answer is kept for a few minutes per query, so a repeated call costs no
+ * Serper credit and no fetches.
+ *
+ * Result shape mirrors agentSearchTools (markdown with numbered sources), so
+ * agents see no difference.
  */
 
 const configStore = require('../stores/configStore');
 const { resolveInferenceTargetsWithSecrets } = require('../core/llm/webSearchInferenceResolver');
 const { getAdapter } = require('../core/providers');
-// Shared Azure-aware embedding chain (provider → legacy Azure → CPU). Same
-// dispatcher KB ingestion uses, so cosine rerank works on an Azure-only setup
-// and never hard-fails (CPU fallback) when no embedding model is configured.
-const { dispatchEmbedTexts } = require('../core/embed/dispatch');
 const log = require('../telemetry/log');
-const { fallback, ignoreGone } = require('../utils/bestEffort');
-const { safeFetch } = require('../utils/ssrfGuard');
+const { fallback } = require('../utils/bestEffort');
+const { envInt } = require('../utils/envNumber.mts');
+const { createTtlCache } = require('../utils/ttlCache');
+const { fetchPageText, PAGE_FETCH_TIMEOUT_MS, PAGE_BYTE_CAP } = require('../core/webSearch/pageFetch');
+const { splitPassages, rankPassages, excerpt } = require('../core/webSearch/passages');
+const { serperSearch, RECENCY_VALUES } = require('./serperSearch');
+const { passageScorer, applyRerank, fuseWithSearchOrder, normalizeBaseUrl, cleanError } = require('./nodeSearchRanking');
 
-const SERPER_URL = 'https://google.serper.dev/search';
-const PAGE_FETCH_TIMEOUT_MS = 12000;
-const PAGE_BYTE_CAP = 1_500_000;
-const SERPER_TIMEOUT_MS = 12000;
-
-// ─── Provider HTTP helpers ───────────────────────────────────────
-
-function normalizeBaseUrl(url) {
-    return (url || '').replace(/\/+$/, '');
-}
-
-// Embeddings are produced by the shared dispatchEmbedTexts (imported above),
-// which resolves provider → legacy Azure → CPU. node-search no longer carries
-// its own bespoke embedding clients.
-
-// ─── Math ─────────────────────────────────────────────────────────
-
-function cosineSimilarity(a, b) {
-    if (!a || !b || a.length !== b.length) return 0;
-    let dot = 0, na = 0, nb = 0;
-    for (let i = 0; i < a.length; i++) {
-        dot += a[i] * b[i];
-        na += a[i] * a[i];
-        nb += b[i] * b[i];
-    }
-    if (na === 0 || nb === 0) return 0;
-    return dot / (Math.sqrt(na) * Math.sqrt(nb));
-}
-
-// ─── HTML cleaning (no external deps) ────────────────────────────
-
-const HTML_TAG_RE = /<\/?(?:script|style|noscript|iframe|svg|nav|header|footer|aside|form)\b[^>]*>[\s\S]*?<\/(?:script|style|noscript|iframe|svg|nav|header|footer|aside|form)>/gi;
-const ANY_TAG_RE = /<[^>]+>/g;
-/** @type {Record<string, string>} */
-const ENTITIES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' };
+/** How long the page fetches of one search may take together; a slower page falls back to its snippet. */
+const FETCH_BUDGET_MS = envInt('WEB_SEARCH_FETCH_TIMEOUT_MS', 8000, { min: 1000 });
+const RESULT_CACHE = createTtlCache({ ttlMs: envInt('WEB_SEARCH_CACHE_TTL_MS', 10 * 60 * 1000, { min: 0 }), max: 200 });
+const RECENCY_LABELS = { day: 'past 24 hours', week: 'past week', month: 'past month', year: 'past year' };
 
 /**
- * @param {string} html
+ * One search hit, enriched along the way.
+ * @typedef {import('./serperSearch').SerpHit & { content?: string, excerpt?: string, markdown?: string, score?: number,
+ *   published?: string, siteName?: string, kind?: string }} SearchResult
+ * @typedef {{ max_results?: string, fetch_top_n?: string, detail_level?: string, max_tokens_markdown?: string }} SearchModeDefaults
+ * @typedef {{ mode?: string, web?: SearchModeDefaults, web_fast?: SearchModeDefaults }} AgentSearchDefaults
+ * @typedef {import('../core/llm/webSearchInferenceResolver').InferenceEntry} InferenceEntry
+ * @typedef {import('../core/webSearch/passages').SemanticScore} SemanticScore
  */
-function stripHtml(html) {
-    return html
-        .replace(HTML_TAG_RE, ' ')
-        .replace(ANY_TAG_RE, ' ')
-        .replace(/&[a-z#0-9]+;/gi, m => ENTITIES[m] || ' ')
-        .replace(/[ \t]+/g, ' ')
-        .replace(/\n{3,}/g, '\n\n')
-        .trim();
-}
 
-// ─── Page fetch ───────────────────────────────────────────────────
+// ─── Pages and their passages ────────────────────────────────────
 
 /**
- * @param {string | URL} url
+ * Fetch the top pages in parallel, all within FETCH_BUDGET_MS.
+ * @param {SearchResult[]} results @param {number} topN
+ * @param {typeof fetchPageText} fetchPage
  */
-async function fetchPage(url) {
-    try {
-        // A result URL is third-party data: fetched through the guard, every
-        // redirect hop re-checked at connect time.
-        const res = await safeFetch(url, {
-            method: 'GET',
-            headers: {
-                'User-Agent': 'Mozilla/5.0 (compatible; BeeFlowSearchBot/1.0; +https://beeflow.nl)',
-                Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5',
-            },
-            redirect: 'follow',
-            signal: AbortSignal.timeout(PAGE_FETCH_TIMEOUT_MS),
-        });
-        if (!res.ok) return null;
-        const ct = (res.headers.get('content-type') || '').toLowerCase();
-        if (!ct.includes('html') && !ct.includes('text/plain')) return null;
-        const reader = res.body?.getReader();
-        if (!reader) return null;
-        const decoder = new TextDecoder();
-        let html = '';
-        let bytes = 0;
-        while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            bytes += value.byteLength;
-            html += decoder.decode(value, { stream: true });
-            if (bytes >= PAGE_BYTE_CAP) {
-                try { await reader.cancel(); } catch (_) { ignoreGone('integrations/nodeSearchTools:cancelReader', _); }
-                break;
-            }
-        }
-        html += decoder.decode();
-        return stripHtml(html);
-    } catch (err) {
-        log.warn(`[NodeSearch] fetch failed for ${url}: ${/** @type {Error} */ (err).message}`);
-        return null;
-    }
-}
-
-// ─── Serper SERP call ─────────────────────────────────────────────
-
-async function serperSearch({ query, num }) {
-    const key = await configStore.getSecret('serper_api_key');
-    if (!key) throw new Error('Serper API key not configured');
-    const res = await fetch(SERPER_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-API-KEY': key },
-        body: JSON.stringify({ q: query, num }),
-        signal: AbortSignal.timeout(SERPER_TIMEOUT_MS),
+async function fetchTopPages(results, topN, fetchPage) {
+    const toFetch = results.slice(0, topN);
+    const docs = await Promise.all(toFetch.map((r) => fetchPage(r.url, {
+        scope: 'main',
+        timeoutMs: Math.min(FETCH_BUDGET_MS, PAGE_FETCH_TIMEOUT_MS),
+        userAgent: 'Mozilla/5.0 (compatible; BeeFlowSearchBot/1.0; +https://beeflow.nl)',
+    }).catch((err) => { log.warn(`[NodeSearch] fetch failed: ${/** @type {Error} */ (err).message}`); return null; })));
+    toFetch.forEach((r, i) => {
+        const doc = docs[i];
+        if (!doc || !doc.ok || !doc.text) return;
+        r.content = doc.text;
+        r.kind = doc.kind;
+        if (doc.published) r.published = doc.published;
+        if (doc.siteName) r.siteName = doc.siteName;
     });
-    if (!res.ok) {
-        const txt = await res.text();
-        throw new Error(`Serper ${res.status}: ${txt.slice(0, 300)}`);
-    }
-    const data = /** @type {{ organic?: any[] }} */ (await res.json());
-    const organic = Array.isArray(data.organic) ? data.organic : [];
-    return organic.map(r => ({
-        title: r.title || 'Untitled',
-        url: r.link || '',
-        snippet: r.snippet || '',
+}
+
+/**
+ * Each fetched page's passages that answer the query, within `budget` characters.
+ * @param {string} query @param {SearchResult[]} results @param {number} budget @param {SemanticScore | null} score
+ */
+async function attachExcerpts(query, results, budget, score) {
+    await Promise.all(results.filter((r) => r.content).map(async (r) => {
+        const passages = splitPassages(r.content || '');
+        const ranked = await rankPassages(`${query}`, passages, { score }).catch((err) => {
+            fallback('integrations/nodeSearchTools:rankPassages', err);
+            return passages.map((p) => ({ index: p.index, score: 0 }));
+        });
+        r.excerpt = excerpt(passages, ranked, budget);
     }));
 }
 
-// ─── Rerank ───────────────────────────────────────────────────────
-
-async function rerankCosine(_targets, query, results) {
-    const texts = results.map(r => `${r.title}\n${r.snippet}\n${(r.content || '').slice(0, 1500)}`);
-    // Shared dispatcher: never throws — falls through provider → legacy Azure →
-    // CPU and returns empty vectors only if all paths fail.
-    // TWO calls, not one. Batching the query together with the documents makes
-    // it impossible to label them differently, and an asymmetric embedding model
-    // (EmbeddingGemma, e5) needs the query marked AS a query — otherwise it is
-    // embedded as if it were a stored passage and cosine ranking degrades with
-    // no error anywhere.
-    const [{ vectors: qv }, { vectors: dv }] = await Promise.all([
-        dispatchEmbedTexts([query], { kind: 'query' }),
-        dispatchEmbedTexts(texts, { kind: 'passage' }),
-    ]);
-    const queryVec = (qv || [])[0];
-    const docVecs = dv || [];
-    if (!queryVec || docVecs.length !== results.length) return results; // degrade: original order
-    return results
-        .map((r, i) => ({ ...r, score: cosineSimilarity(queryVec, docVecs[i]) }))
-        .sort((a, b) => (b.score || 0) - (a.score || 0));
-}
-
-async function rerankProviderLLM(rerankTarget, query, results) {
-    if (!rerankTarget.providerType || !rerankTarget.endpoint) return results;
-    const adapter = getAdapter(rerankTarget.providerType, rerankTarget.endpoint);
-    const baseUrl = normalizeBaseUrl(rerankTarget.endpoint);
-    const numbered = results.map((r, i) => `[${i}] ${r.title}\n${(r.snippet || '').slice(0, 400)}`).join('\n\n');
-    const messages = [
-        { role: 'system', content: 'You score search results for relevance. Return ONLY a JSON array of objects: [{"i": <index>, "score": <0-1>}]. No prose.' },
-        { role: 'user', content: `Query: ${query}\n\nResults:\n${numbered}\n\nReturn JSON only.` },
-    ];
-    try {
-        const out = await adapter.chat(rerankTarget.apiKey, baseUrl, rerankTarget.modelId, messages, {
-            temperature: 0,
-            maxTokens: 800,
-            // Deterministic scoring call: disable reasoning so GPT-5 doesn't spend
-            // the budget thinking.
-            reasoningEffort: 'none',
-            timeoutMs: 20000,
-            retries: { strategy: 'none' },
-        });
-        const text = (out.content || '').trim();
-        const match = text.match(/\[[\s\S]*\]/);
-        if (!match) return results;
-        const scores = JSON.parse(match[0]);
-        const map = new Map();
-        for (const s of scores) {
-            if (typeof s?.i === 'number' && typeof s?.score === 'number') map.set(s.i, s.score);
-        }
-        return results
-            .map((r, i) => ({ ...r, score: map.has(i) ? map.get(i) : 0 }))
-            .sort((a, b) => (b.score || 0) - (a.score || 0));
-    } catch (err) {
-        const msg = /** @type {Error} */ (err)?.message || String(err);
-        const cleanMsg = /\[object Request\]/.test(msg)
-            ? 'transient upstream fetch error (Mistral SDK retry surfaced as TypeError)'
-            : msg;
-        log.warn(`[NodeSearch] provider rerank failed (${cleanMsg}); returning original order`);
-        return results;
-    }
-}
-
-async function rerankCpuLocal(query, results) {
-    try {
-        const { rerankCpu } = require('../core/rerank/cpuCrossEncoder');
-        const docs = results.map(r => `${r.title}\n${r.snippet}\n${(r.content || '').slice(0, 1500)}`);
-        const scored = await rerankCpu(query, docs);
-        if (scored.length === 0) return results;
-        return scored.map(s => ({ ...results[s.index], score: s.relevance_score }));
-    } catch (err) {
-        log.warn(`[NodeSearch] CPU rerank failed (${/** @type {Error} */ (err).message}); returning original order`);
-        return results;
-    }
-}
-
-async function applyRerank(targets, query, results) {
-    const method = targets.rerank?.method || 'cosine';
-    if (method === 'disabled' || results.length <= 1) return results;
-    if (method === 'cpu') {
-        return rerankCpuLocal(query, results);
-    }
-    if (method === 'local') {
-        log.warn('[NodeSearch] rerank.method=local is not supported by node-search; falling back to cosine');
-        return rerankCosine(targets, query, results);
-    }
-    if (method === 'provider' && targets.rerank?.providerId && targets.rerank?.modelId) {
-        return rerankProviderLLM(targets.rerank, query, results);
-    }
-    return rerankCosine(targets, query, results);
-}
-
-// ─── Cleanup (HTML -> compact markdown via configured chat model) ─
+// ─── Cleanup (passages -> compact markdown via configured chat model) ─
 
 async function cleanupPage(cleanupTarget, query, page) {
     if (!cleanupTarget?.providerId || !cleanupTarget?.modelId || !cleanupTarget.endpoint) return null;
     const adapter = getAdapter(cleanupTarget.providerType, cleanupTarget.endpoint);
     const baseUrl = normalizeBaseUrl(cleanupTarget.endpoint);
-    const truncated = (page.content || '').slice(0, 12000);
+    const source = (page.excerpt || page.content || '').slice(0, 12000);
     const messages = [
-        { role: 'system', content: 'Convert raw scraped webpage text into a compact, agent-readable markdown summary that preserves facts relevant to the query. Drop nav, ads, and boilerplate. Keep numbers, names, dates, and direct quotes verbatim. No preamble.' },
-        { role: 'user', content: `Query: ${query}\n\nURL: ${page.url}\n\nRaw content:\n${truncated}` },
+        { role: 'system', content: 'Condense these passages of a web page into compact, agent-readable markdown that preserves the facts relevant to the query. Keep numbers, names, dates, and direct quotes verbatim. No preamble.' },
+        { role: 'user', content: `Query: ${query}\n\nURL: ${page.url}\n\nPassages:\n${source}` },
     ];
     try {
-        // Cleanup runs all pages in parallel and is best-effort — short timeout
-        // + no retries keeps a slow/failing page from holding back the others.
-        // The Mistral SDK's internal retry path was also the source of the
-        // confusing "Failed to parse URL from [object Request]" log noise.
+        // Best effort, all pages in parallel: a short timeout and no retries keep
+        // a slow page from holding back the others.
         const out = await adapter.chat(cleanupTarget.apiKey, baseUrl, cleanupTarget.modelId, messages, {
             temperature: 0.1,
             maxTokens: 700,
-            // Summarisation utility call: disable reasoning so GPT-5 doesn't burn
-            // the small output budget thinking.
             reasoningEffort: 'none',
             timeoutMs: 30000,
             retries: { strategy: 'none' },
         });
         return (out.content || '').trim() || null;
     } catch (err) {
-        const msg = /** @type {Error} */ (err)?.message || String(err);
-        // The Mistral SDK stringifies its inner cause as "[object Request]"
-        // when an upstream fetch fails with a TypeError. Surface a cleaner
-        // log line so this looks like the transient network issue it is.
-        const cleanMsg = /\[object Request\]/.test(msg)
-            ? 'transient upstream fetch error (Mistral SDK retry surfaced as TypeError)'
-            : msg;
-        log.warn(`[NodeSearch] cleanup failed for ${page.url}: ${cleanMsg}`);
+        log.warn(`[NodeSearch] cleanup failed for ${page.url}: ${cleanError(err)}`);
         return null;
     }
 }
 
-// ─── Public entry point ──────────────────────────────────────────
+// ─── Settings and output ─────────────────────────────────────────
 
-async function executeNodeSearchTool(toolName, args) {
-    if (toolName !== 'agent_search') {
-        return { error: `Unknown search tool: ${toolName}` };
-    }
-
-    const { query, mode, max_results, fetch_top_n, detail_level } = args || {};
-    if (!query) return { error: 'query is required' };
-
-    let defaults = {};
-    try { defaults = (await configStore.getConfig('agent_search_defaults')) || {}; } catch (_) { fallback('integrations/nodeSearchTools:executeNodeSearchTool', _); /* no stored search defaults, use the built-in ones */ }
-
+/**
+ * @param {Record<string, any>} args @param {AgentSearchDefaults} defaults
+ */
+function searchSettings(args, defaults) {
+    const { mode, max_results, fetch_top_n, detail_level, recency } = args;
     const searchMode = ['web', 'web_fast', 'kb', 'auto'].includes(mode) ? mode : (defaults.mode || 'web');
     if (searchMode === 'kb' || searchMode === 'auto') {
         // KB-only / KB-first paths require the GPU service. Fall back to plain web.
         log.warn(`[NodeSearch] mode=${searchMode} not supported by node-search; using 'web' instead`);
     }
     const isWebFast = searchMode === 'web_fast';
-    const modeDefaults = isWebFast ? (defaults.web_fast || {}) : (defaults.web || {});
+    const modeDefaults = (isWebFast ? defaults.web_fast : defaults.web) || {};
     const maxResults = Math.min(Math.max(parseInt(max_results) || parseInt(modeDefaults.max_results) || (isWebFast ? 10 : 5), 1), isWebFast ? 20 : 10);
     const fetchTopN = isWebFast ? 0 : Math.min(Math.max(parseInt(fetch_top_n) || parseInt(modeDefaults.fetch_top_n) || 3, 1), 5);
     const detailLevel = ['basic', 'detailed', 'highly_detailed'].includes(detail_level) ? detail_level : (modeDefaults.detail_level || 'detailed');
-    const maxTokens = parseInt(modeDefaults.max_tokens_markdown) || (isWebFast ? 1500 : 2000);
+    const maxChars = parseInt(modeDefaults.max_tokens_markdown) || (isWebFast ? 1500 : 2000);
+    const budget = detailLevel === 'basic' ? Math.min(700, maxChars) : detailLevel === 'highly_detailed' ? Math.max(maxChars * 2, 4500) : maxChars;
+    return {
+        searchMode, isWebFast, maxResults, fetchTopN, detailLevel, budget,
+        recency: RECENCY_VALUES.includes(recency) ? recency : null,
+    };
+}
 
-    log.info(`[NodeSearch] query ${String(query).length} chars mode=${searchMode} max=${maxResults} fetch=${fetchTopN} detail=${detailLevel}`);
+/** @param {SearchResult} r */
+function resultLine(r) {
+    const facts = [r.siteName || r.host, r.published ? `published ${r.published}` : r.date, r.kind === 'pdf' ? 'PDF' : ''].filter(Boolean);
+    const score = typeof r.score === 'number' ? ` (relevance: ${Math.round(Math.max(0, Math.min(1, r.score)) * 100)}%)` : '';
+    return `${facts.length ? `*${facts.join(' · ')}*` : ''}${score}`;
+}
 
-    /** @type {{ embed: InferenceEntry; rerank: InferenceEntry; cleanup: InferenceEntry; }} */
-    let targets;
-    try {
-        targets = await resolveInferenceTargetsWithSecrets();
-    } catch (err) {
-        return { error: `Failed to resolve inference targets: ${/** @type {Error} */ (err).message}` };
-    }
-    // Note: we do NOT hard-fail when no embedding model is configured. Cosine
-    // rerank uses the shared dispatcher (which falls back to a CPU embedder),
-    // and if even that yields nothing the results are simply returned unranked.
-    // Search must still return Serper results regardless of embed config.
-
-    let results;
-    try {
-        results = await serperSearch({ query, num: maxResults });
-    } catch (err) {
-        return `Search failed: ${/** @type {Error} */ (err).message}`;
-    }
-    if (results.length === 0) {
-        return {
-            error: `Search returned 0 results for "${query}".`,
-            noResults: true,
-            hint: 'Try a shorter or differently-worded query, or report that current information could not be retrieved. Do NOT fabricate sources.',
-            results_count: 0,
-            query,
-            mode_used: searchMode,
-        };
-    }
-
-    // Fetch top-N pages in parallel
-    if (fetchTopN > 0) {
-        const toFetch = results.slice(0, fetchTopN);
-        const pages = await Promise.all(toFetch.map(r => fetchPage(r.url)));
-        toFetch.forEach((r, i) => { if (pages[i]) r.content = pages[i]; });
-    }
-
-    // Rerank
-    try {
-        results = await applyRerank(targets, query, results);
-    } catch (err) {
-        log.warn(`[NodeSearch] rerank pipeline failed (${/** @type {Error} */ (err).message}); continuing with original order`);
-    }
-
-    // Cleanup top fetched pages (only those with content)
-    const cleanupTarget = targets.cleanup;
-    const cleanupEnabled = !!(cleanupTarget?.providerId && cleanupTarget?.modelId && cleanupTarget?.endpoint);
-    if (cleanupEnabled) {
-        const cleanupTargets = results.filter(r => r.content).slice(0, fetchTopN);
-        await Promise.all(cleanupTargets.map(async r => {
-            const cleaned = await cleanupPage(cleanupTarget, query, r);
-            if (cleaned) r.markdown = cleaned;
-        }));
-    }
-
-    // Truncate / format output (mirrors agentSearchTools shape)
+/**
+ * @param {{ query: string, settings: ReturnType<typeof searchSettings>, results: SearchResult[],
+ *   serp: import('./serperSearch').SerpResponse, today: string }} parts
+ */
+function formatResults({ query, settings, results, serp, today }) {
+    const head = [`**Mode:** ${settings.searchMode} (cloud)`, `**Results:** ${results.length}`, `**Searched:** ${today}`];
+    if (settings.recency) head.push(`**Period:** ${RECENCY_LABELS[settings.recency]}`);
+    const featured = [];
+    if (serp.answer) featured.push(`## Quick answer (Google)\n\n${serp.answer.text}${serp.answer.url ? `\n\nSource: [${serp.answer.title || serp.answer.url}](${serp.answer.url})` : ''}`);
+    if (serp.knowledge) featured.push(`## ${serp.knowledge.title || 'Knowledge panel'} (Google knowledge panel)\n\n${serp.knowledge.text}${serp.knowledge.url ? `\n\nSource: ${serp.knowledge.url}` : ''}`);
     const sections = results.map((r, i) => {
-        const score = typeof r.score === 'number' ? Math.round(r.score * 100) : '';
-        const body = (r.markdown || r.content || r.snippet || '').slice(0, maxTokens);
-        const header = r.url ? `### [${i + 1}. ${r.title}](${r.url})` : `### ${i + 1}. ${r.title}`;
-        return `${header}${score !== '' ? ` (relevance: ${score}%)` : ''}\n\n${body}`;
+        const body = (r.markdown || r.excerpt || r.content || r.snippet || '').slice(0, Math.round(settings.budget * 1.5));
+        const line = resultLine(r);
+        return `### [${i + 1}. ${r.title}](${r.url})\n${line ? `${line}\n` : ''}\n${body}`;
     });
+    const sourcesList = results.map((r, i) => `[${i + 1}] [${r.title}](${r.url})`).join('\n');
+    const related = serp.questions.length ? `\n\n**People also ask:** ${serp.questions.join(' · ')}` : '';
+    return `# Search Results for: "${query}"
+${head.join(' | ')}
 
-    const sourcesList = results.map((r, i) => (
-        r.url ? `[${i + 1}] [${r.title}](${r.url})` : `[${i + 1}] ${r.title}`
-    )).join('\n');
-
-    const markdown = `# Search Results for: "${query}"
-**Mode:** ${searchMode} (cloud) | **Results:** ${results.length}
-
----
+${featured.length ? `${featured.join('\n\n')}\n\n` : ''}---
 
 ${sections.join('\n\n---\n\n')}
 
 ---
 
 ## Sources
-${sourcesList}
+${sourcesList}${related}
 
-> **IMPORTANT:** Only cite URLs listed above. Never invent URLs. Use inline citations like [Source Title](url).`;
+> **IMPORTANT:** Only cite URLs listed above. Never invent URLs. Use inline citations like [Source Title](url). Mind the dates: a result without a recent date may be out of date.`;
+}
 
-    return markdown;
+function noResults(query, searchMode) {
+    return {
+        error: `Search returned 0 results for "${query}".`,
+        noResults: true,
+        hint: 'Try a shorter or differently-worded query, or report that current information could not be retrieved. Do NOT fabricate sources.',
+        results_count: 0,
+        query,
+        mode_used: searchMode,
+    };
+}
+
+// ─── Public entry point ──────────────────────────────────────────
+
+/** @returns {Promise<AgentSearchDefaults>} */
+async function storedDefaults() {
+    try {
+        return (await configStore.getConfig('agent_search_defaults')) || {};
+    } catch (err) {
+        fallback('integrations/nodeSearchTools:executeNodeSearchTool', err); // no stored search defaults, use the built-in ones
+        return {};
+    }
+}
+
+/**
+ * The pipeline after the hits are in: pages, passages, rerank, cleanup.
+ * @param {string} query @param {SearchResult[]} hits @param {ReturnType<typeof searchSettings>} settings
+ * @param {{ rerank: InferenceEntry, cleanup: InferenceEntry }} targets @param {{ fetchPage: typeof fetchPageText }} deps
+ */
+async function enrich(query, hits, settings, targets, deps) {
+    let results = hits;
+    if (settings.fetchTopN > 0) {
+        await fetchTopPages(results, settings.fetchTopN, deps.fetchPage);
+        await attachExcerpts(query, results, settings.budget, passageScorer(targets));
+    }
+    results = fuseWithSearchOrder(await applyRerank(targets, query, results));
+    const cleanupTarget = targets.cleanup;
+    if (cleanupTarget?.providerId && cleanupTarget?.modelId && cleanupTarget?.endpoint) {
+        await Promise.all(results.filter((r) => r.excerpt || r.content).slice(0, settings.fetchTopN).map(async (r) => {
+            const cleaned = await cleanupPage(cleanupTarget, query, r);
+            if (cleaned) r.markdown = cleaned;
+        }));
+    }
+    return results;
+}
+
+/** The Serper key: the admin's (AI Config), else SERPER_API_KEY. */
+async function serperKey() {
+    return (await configStore.getSecret('serper_api_key')) || process.env.SERPER_API_KEY || '';
+}
+
+/**
+ * @typedef {{ fetchPage?: typeof fetchPageText, search?: typeof serperSearch, now?: () => Date }} SearchDeps  test seams
+ * @typedef {{ query: string, maxResults: number, fetchTopN: number, budget: number, recency?: string | null, apiKey?: string }} WebSearchRequest
+ */
+
+/**
+ * The hits for a query, their pages read and their passages picked, ranked:
+ * the whole pipeline without the markdown answer. The search route
+ * (routes/search.js, the self-host default's search service) answers with it.
+ * Throws when Serper fails or no key is set.
+ * @param {WebSearchRequest} request @param {SearchDeps} [deps]
+ * @returns {Promise<{ results: SearchResult[], serp: import('./serperSearch').SerpResponse }>}
+ */
+async function searchWeb(request, deps = {}) {
+    const settings = {
+        searchMode: request.fetchTopN > 0 ? 'web' : 'web_fast', isWebFast: request.fetchTopN === 0,
+        maxResults: request.maxResults, fetchTopN: request.fetchTopN, detailLevel: 'detailed', budget: request.budget,
+        recency: request.recency && RECENCY_VALUES.includes(request.recency) ? request.recency : null,
+    };
+    return runPipeline(request.query, settings, { ...deps, apiKey: request.apiKey });
+}
+
+/**
+ * @param {string} query @param {ReturnType<typeof searchSettings>} settings @param {SearchDeps & { apiKey?: string }} deps
+ */
+async function runPipeline(query, settings, deps) {
+    const targets = await resolveInferenceTargetsWithSecrets();
+    // No hard failure without an embedding model: the shared dispatcher falls back
+    // to a CPU embedder, and without any score the hits keep Google's order.
+    const apiKey = deps.apiKey || await serperKey();
+    const serp = await (deps.search || serperSearch)({ query, num: settings.maxResults, recency: settings.recency }, { apiKey });
+    if (serp.hits.length === 0) return { results: [], serp };
+    const results = await enrich(query, serp.hits.map((h) => ({ ...h })), settings, targets, { fetchPage: deps.fetchPage || fetchPageText });
+    return { results, serp };
+}
+
+/**
+ * @param {string} toolName
+ * @param {Record<string, any>} args
+ * @param {SearchDeps} [deps]
+ */
+async function executeNodeSearchTool(toolName, args, deps = {}) {
+    if (toolName !== 'agent_search') {
+        return { error: `Unknown search tool: ${toolName}` };
+    }
+    const query = String(args?.query || '').trim();
+    if (!query) return { error: 'query is required' };
+
+    const settings = searchSettings(args || {}, await storedDefaults());
+    const cacheKey = JSON.stringify([query.toLowerCase(), settings.searchMode, settings.maxResults, settings.fetchTopN, settings.detailLevel, settings.recency]);
+    const cached = RESULT_CACHE.get(cacheKey);
+    if (cached) return cached;
+    log.info(`[NodeSearch] query ${query.length} chars mode=${settings.searchMode} max=${settings.maxResults} fetch=${settings.fetchTopN} detail=${settings.detailLevel} recency=${settings.recency || '-'}`);
+
+    let found;
+    try {
+        found = await runPipeline(query, settings, deps);
+    } catch (err) {
+        return `Search failed: ${/** @type {Error} */ (err).message}`;
+    }
+    if (found.results.length === 0) return noResults(query, settings.searchMode);
+    const today = (deps.now ? deps.now() : new Date()).toISOString().slice(0, 10);
+    return RESULT_CACHE.set(cacheKey, formatResults({ query, settings, results: found.results, serp: found.serp, today }));
 }
 
 module.exports = {
     executeNodeSearchTool,
-    stripHtml,
+    searchWeb,
+    serperKey,
     PAGE_FETCH_TIMEOUT_MS,
     PAGE_BYTE_CAP,
+    _internals: { searchSettings, fuseWithSearchOrder, formatResults, passageScorer, applyRerank, cache: RESULT_CACHE },
 };
-
-/**
- * One search hit, enriched along the way (page text, cleaned markdown, rerank score).
- * @typedef {{ title: string, url: string, snippet: string, content?: string, markdown?: string, score?: number }} SearchResult
- * @typedef {{ max_results?: string, fetch_top_n?: string, detail_level?: string, max_tokens_markdown?: string }} SearchModeDefaults
- * @typedef {{ mode?: string, web?: SearchModeDefaults, web_fast?: SearchModeDefaults }} AgentSearchDefaults
- */

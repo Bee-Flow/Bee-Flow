@@ -35,6 +35,9 @@ const CELL_ROLES = new Set(['cells', 'range', 'columns', 'rows', 'sheet']);
 /** Roles of things on a page of a Word file or a PDF (their chips count pages, not slides). */
 const PAGE_ROLES = new Set(['quote', 'area', 'paragraph']);
 
+/** A shape on a slide ("s2/7"), not cells, a Word paragraph or something on a page. */
+const isSlideObject = (item: SelectedItem): boolean => !CELL_ROLES.has(item.role) && !PAGE_ROLES.has(item.role) && item.role !== 'slide' && item.ref.startsWith('s');
+
 /** The first words of a quote, cut with "…" when there is more ("Payment within 30…"). */
 export function firstWords(text: string): string {
     const words = text.split(/\s+/).filter(Boolean);
@@ -82,6 +85,8 @@ function itemLabel(item: SelectedItem, t: T): string {
     }
     if (PAGE_ROLES.has(item.role)) return pageItemLabel(item, t);
     if (item.role === 'slide') return t('chat_file_viewer.chip_slide', 'Slide {slide}', { slide: item.slide });
+    // One paragraph of a text shape (the line clicked): its first words, not the whole box's kind.
+    if (item.quote) return t('chat_file_viewer.chip_object_quote', 'Slide {slide} · “{text}”', { slide: item.slide, text: firstWords(item.quote) });
     const [key, fallback] = ROLE_WORDS[item.role] ?? ['chat_file_viewer.role_object', 'Object'];
     return t('chat_file_viewer.chip_object', 'Slide {slide} · {what}', { slide: item.slide, what: t(key, fallback) });
 }
@@ -114,12 +119,14 @@ export function selectionChips(items: readonly SelectedItem[], t: T): Chip[] {
     return [{ refs: items.map((i) => i.ref), label: collapsedLabel(items, t) }];
 }
 
-type PayloadItem = string | { page: number; quote: string } | { page: number; area: Box };
+type PayloadItem = string | { ref: string; quote: string } | { page: number; quote: string } | { page: number; area: Box };
 
 /** What one item sends: its ref, or the text or rectangle it is (null: nothing the server can read). */
 function payloadItem(item: SelectedItem): PayloadItem | null {
     if (item.role === 'quote') return item.quote ? { page: item.slide, quote: item.quote } : null;
     if (item.role === 'area') return item.area ? { page: item.slide, area: item.area } : null;
+    // One paragraph of a slide's text shape: the shape and the text of the line clicked.
+    if (item.quote && isSlideObject(item)) return { ref: item.ref, quote: item.quote };
     return item.ref;
 }
 

@@ -17,7 +17,18 @@
  *       does not count: a prompt injection could make the model echo one, and
  *       a document the model never made would slip into scope,
  *   (c) its id, or a Bee Flow document link, appears in a USER message of this
- *       conversation (an explicit reference).
+ *       conversation (an explicit reference),
+ *   (d) a file of this conversation was built from it: the PDF's stored card
+ *       names the document it is a render of (`officeOf.built.documentId`,
+ *       added through `shareSourceDocuments`). The person brought that file
+ *       into the chat, and changing it means changing that document and
+ *       rendering it again (core/documents/pdfChangePath.mts), so asking them
+ *       to point at the document as well would be asking twice. Only stored
+ *       cards count: one is written by document_download (the document was in
+ *       scope then) or when the file is opened from Documents (the document
+ *       was read as this person, usecases/files/libraryFileChat.mts). It is
+ *       shared, not made by the chat: a page among them still gets
+ *       suggestions.
  * Anything else is refused by the tools, with an answer that does not say
  * whether the document exists.
  *
@@ -39,7 +50,7 @@ const CREATE_TOOLS = new Set(Object.keys(CREATE_TOOL_KINDS));
 const CREATED_RE = /"documentId"\s*:\s*"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/i;
 const UUID_ONLY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const NOT_SHARED = 'This document has not been shared with this chat. Ask the user to open it beside this chat (the button above the chat), or to paste its link.';
+const NOT_SHARED = 'This document has not been shared with this chat. Ask the user to open it beside this chat (the button above the chat), or to paste its link. A change made to it earlier in this chat that its tool result confirmed still stands: do not call it into question.';
 
 /**
  * @param {string} id
@@ -50,7 +61,8 @@ const SELECTION_KINDS = new Set(['cell', 'range', 'rows', 'columns']);
 
 /**
  * @typedef {{ id: string, name?: string, kind?: 'notebook', tab?: string, selection?: string,
- *   selectionKind?: 'cell' | 'range' | 'rows' | 'columns' }} SidePanelDocument
+ *   selectionKind?: 'cell' | 'range' | 'rows' | 'columns',
+ *   slideSelection?: import('./slideSelection.mts').SlideSelection }} SidePanelDocument
  */
 
 /**
@@ -60,13 +72,14 @@ const SELECTION_KINDS = new Set(['cell', 'range', 'rows', 'columns']);
  * in the panel (its id is a notebook's, not a document's); any other kind is
  * dropped. A spreadsheet's panel also says which tab is on screen (`tab`, an
  * id) and which cells are selected (`selection`, a range of the sheet, with
- * `selectionKind`); a value that is not one is dropped.
+ * `selectionKind`); a value that is not one is dropped. A presentation's panel
+ * may say which text is selected in it (`slideSelection`, ./slideSelection.mts).
  * @param {unknown} raw
  * @returns {SidePanelDocument | null}
  */
 function normaliseSidePanelDocument(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-    const sent = /** @type {{ id?: unknown, kind?: unknown, name?: unknown, tab?: unknown, selection?: unknown, selectionKind?: unknown }} */ (raw);
+    const sent = /** @type {{ id?: unknown, kind?: unknown, name?: unknown, tab?: unknown, selection?: unknown, selectionKind?: unknown, slideSelection?: unknown }} */ (raw);
     const id = sent.id;
     if (typeof id !== 'string') return null;
     const trimmed = id.trim();
@@ -78,7 +91,8 @@ function normaliseSidePanelDocument(raw) {
         const name = sent.name.replace(/[\r\n\t]+/g, ' ').trim().slice(0, MAX_NAME);
         if (name) out.name = name;
     }
-    return { ...out, ...sheetPlace(sent) };
+    const slideSelection = require('./slideSelection.mts').normaliseSlideSelection(sent.slideSelection);
+    return { ...out, ...sheetPlace(sent), ...(slideSelection ? { slideSelection } : {}) };
 }
 
 /**
@@ -244,4 +258,20 @@ function recordMadeDocument(scope, toolName, result, args) {
     return { document: made };
 }
 
-module.exports = { createDocumentScope, createdDocumentOf, recordMadeDocument, normaliseSidePanelDocument, NOT_SHARED };
+/**
+ * Rule (d): the documents the files of the conversation were built from join
+ * the turn's scope. `files` are the conversation's own files as the server
+ * collected them from its stored rows (core/documents/chatFiles.mts), never a
+ * list from the request.
+ * @param {{ add?(id: unknown): void } | null | undefined} scope
+ * @param {ReadonlyArray<{ built?: { documentId?: unknown } | null } | null | undefined> | null | undefined} files
+ */
+function shareSourceDocuments(scope, files) {
+    if (!scope || typeof scope.add !== 'function') return;
+    for (const file of Array.isArray(files) ? files : []) {
+        const id = file && file.built ? file.built.documentId : null;
+        if (typeof id === 'string') scope.add(id);
+    }
+}
+
+module.exports = { createDocumentScope, createdDocumentOf, recordMadeDocument, normaliseSidePanelDocument, shareSourceDocuments, NOT_SHARED };

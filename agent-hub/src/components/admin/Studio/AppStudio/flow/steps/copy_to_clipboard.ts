@@ -1,4 +1,5 @@
 import { ClipboardCopy } from 'lucide-react';
+import { plainText, withText } from '../phraseArgs';
 import type { StepKindModule } from '../stepKinds';
 
 /**
@@ -16,6 +17,10 @@ const entry: StepKindModule = {
         blurbKey: 'studio_apps_ui_steps.catalog.copy_to_clipboard_blurb',
     },
     newStep: () => ({ kind: 'copy_to_clipboard', text: { kind: 'static', value: '' } }),
+    phrase: {
+        texts: { copy_to_clipboard: 'copies text to the clipboard', copy_to_clipboard_text: 'copies “{text}” to the clipboard' },
+        pick: (step) => withText('copy_to_clipboard', 'copy_to_clipboard_text', 'text', plainText(step.text)),
+    },
 };
 
 export default entry;

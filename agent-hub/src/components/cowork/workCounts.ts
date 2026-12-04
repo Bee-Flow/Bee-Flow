@@ -36,7 +36,7 @@ export function waitingOf(cards: readonly NeedCardData[], approvalsPending: numb
 const NO_ITEMS: CoworkItem[] = [];
 
 /** The Approvals page (the list, and one approval under it): the address every approval notification carries. */
-export const APPROVALS_PATH = '/app/studio/approvals';
+export const APPROVALS_PATH = '/app/approvals';
 
 /**
  * The reads behind the counts: the assignments, their cards, the approvals that wait on this person.

@@ -44,14 +44,26 @@ function filesOnDemandFor(turn) {
 /**
  * Whether this conversation holds a Word, Excel or PowerPoint file or a PDF office_inspect / office_edit
  * can open: an earlier one whose original was kept, or one attached to this very message
- * (integrations/officeFileTools.mts). A picture alone does not offer them.
+ * (integrations/officeFileTools.mts), or a picture opened from Documents (its edits are its next version
+ * there). A picture uploaded to the chat alone does not offer them: crop_image works on it.
  * @param {{ chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], attachments?: Array<{ name?: unknown, type?: unknown }> | null }} turn
  * @param {string} userId
  */
 function hasOfficeFile(turn, userId) {
     const { officeFilesOf, isOfficeCandidateName } = require('../../../core/documents/officeFileRef.mts');
-    if (officeFilesOf(turn.chatFiles, userId).some((f) => f.kind !== 'image')) return true;
+    if (officeFilesOf(turn.chatFiles, userId).some((f) => f.kind !== 'image') || hasLibraryPicture(turn, userId)) return true;
     return (Array.isArray(turn.attachments) ? turn.attachments : []).some((a) => !!a && isOfficeCandidateName(a.name, a.type));
+}
+
+/**
+ * Whether the conversation holds a picture of the Documents library.
+ * @param {{ chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[] }} turn
+ * @param {string} userId
+ */
+function hasLibraryPicture(turn, userId) {
+    const { officeFilesOf } = require('../../../core/documents/officeFileRef.mts');
+    const { isLibraryFileKey } = require('../../../core/documents/libraryFileSource.mts');
+    return officeFilesOf(turn.chatFiles, userId).some((f) => f.kind === 'image' && isLibraryFileKey(f.storageKey));
 }
 
 /**
@@ -72,8 +84,9 @@ function officeFormats(turn, userId) {
  * the list of them in the volatile system block (core/documents/chatFiles.mts,
  * chatFilesPrompt.mts). Only on demand, and only when there is a file. A file
  * from Documents is there at its current version (`turn.libraryCurrent`,
- * core/documents/libraryChatFiles.mts).
- * @param {{ resolvedHistory: unknown, libraryCurrent?: ReadonlyMap<string, import('../../../core/documents/libraryChatFiles.mts').LibraryCurrent> | null, directChatTools: Array<{ function?: { name?: string } }>, chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], filesOnDemand?: boolean, incognito?: boolean, volatileMessage?: { content?: unknown } | null, adapter?: { supportsVision?: (modelId: string) => boolean } | null, modelId?: string, attachments?: Array<{ name?: unknown, type?: unknown }> | null }} turn
+ * core/documents/libraryChatFiles.mts). The document a PDF among them was built from joins the turn's
+ * document scope.
+ * @param {{ resolvedHistory: unknown, documentScope?: { add?(id: unknown): void } | null, libraryCurrent?: ReadonlyMap<string, import('../../../core/documents/libraryChatFiles.mts').LibraryCurrent> | null, directChatTools: Array<{ function?: { name?: string } }>, chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], filesOnDemand?: boolean, incognito?: boolean, volatileMessage?: { content?: unknown } | null, adapter?: { supportsVision?: (modelId: string) => boolean } | null, modelId?: string, attachments?: Array<{ name?: unknown, type?: unknown }> | null }} turn
  * @param {string} userId
  */
 function offerChatFiles(turn, userId) {
@@ -81,13 +94,15 @@ function offerChatFiles(turn, userId) {
     const { filesManifest } = require('../../../core/documents/chatFilesPrompt.mts');
     const { withCurrentLibraryVersions } = require('../../../core/documents/libraryChatFiles.mts');
     turn.chatFiles = withCurrentLibraryVersions(collectChatFiles(turn.resolvedHistory, userId), turn.libraryCurrent, userId);
+    // A PDF of the chat that is a render of a document: that document is shared with the turn (rule (d) of the scope).
+    require('../../../core/documents/aiDocumentScope').shareSourceDocuments(turn.documentScope, turn.chatFiles);
     if (!turn.filesOnDemand || !Array.isArray(turn.directChatTools)) return;
     const vision = !!(turn.adapter?.supportsVision && turn.modelId && turn.adapter.supportsVision(turn.modelId));
     const offered = new Set(turn.directChatTools.map(t => t?.function?.name));
     const tools = chatFileTools(turn.chatFiles);
     if (vision) tools.push(viewImageTool());
     if (hasOfficeFile(turn, userId)) {
-        tools.push(...require('../../../integrations/officeFileToolDefs.mts').officeToolDefinitions(officeFormats(turn, userId)));
+        tools.push(...require('../../../integrations/officeFileToolDefs.mts').officeToolDefinitions(officeFormats(turn, userId), hasLibraryPicture(turn, userId)));
         tools.push(require('../../../integrations/showFileTool.mts').showFileTool(), require('../../../integrations/undoFileChangeTool.mts').undoFileChangeTool());
     }
     tools.push(...require('../../../core/tools/viewFilePagesTool.mts').filePictureTools(turn.chatFiles, userId, { vision, attachments: turn.attachments }));

@@ -48,6 +48,13 @@ export interface RunOpts {
     item?: unknown;
     index?: number;
     value?: unknown;
+    /**
+     * Told once, when the run is over, whether it ran to the end (runActionSlot's answer): false
+     * when a step failed, the server refused one, a confirm was declined or the action does not
+     * exist. A caller that must report the outcome (a react_block's emit) reads it here, because
+     * runAction itself resolves to nothing. Never sent anywhere: runAction takes it off first.
+     */
+    onSettled?: (ok: boolean) => void;
 }
 
 /** What an event slot holds: one action id, or (schema 3) a list of them run in order. */
