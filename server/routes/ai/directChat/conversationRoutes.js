@@ -81,17 +81,6 @@ const WorkspaceBody = z.object({
 
 // ─── Conversation CRUD ───────────────────────────────────────────
 
-/**
- * The messages of a conversation as the person is shown them (usecases/ai/directChat/interruptedTurn.js shownMessages).
- * @param {import('express').Request} req @param {string} userId @param {unknown} messages
- */
-async function shownConversationMessages(req, userId, messages) {
-    const { shownMessages } = require('../../../usecases/ai/directChat/interruptedTurn');
-    const { personLocale } = require('../../../i18n/personLocale.mts');
-    const { translate } = require('../../../i18n/translate');
-    return shownMessages(messages, { locale: await personLocale(req, userId), translate });
-}
-
 router.get('/direct/conversations', requireAuth, async (req, res) => {
     const userId = req.session.user.id;
     const conversations = await agentStore.listDirectConversations(userId);
@@ -104,17 +93,14 @@ router.get('/direct/conversations/:id', requireAuth, async (req, res) => {
     if (!conv) return res.status(404).json({ error: 'Conversation not found' });
     // ── Attached knowledge bases: CHECKED AGAIN, ON EVERY READ ──────
     //
-    // Being stored is not a permission. A base can be unpublished, pulled
-    // out of a group, switched off for chat or deleted after it was
-    // attached — and on a shared thread the READER is not necessarily the
-    // owner who attached it. So the same check the turn runs
-    // (kbVisibility + usage_contexts) runs here, and the client is handed
-    // only what survives it.
+    // Being stored is not a permission. A base can be unpublished, pulled out of a group, switched off for chat or
+    // deleted after it was attached — and on a shared thread the READER is not necessarily the owner who attached it.
+    // So the same check the turn runs (kbVisibility + usage_contexts) runs here, and the client is handed only what
+    // survives it.
     //
-    // The raw column is stripped rather than shipped alongside: leaving
-    // both on the payload would put an unfiltered list one property away
-    // from the honest one, and something would eventually read the wrong
-    // one. `knowledgeBaseIds` is the whole answer.
+    // The raw column is stripped rather than shipped alongside: leaving both on the payload would put an unfiltered
+    // list one property away from the honest one, and something would eventually read the wrong one.
+    // `knowledgeBaseIds` is the whole answer.
     //
     // A project member reading a colleague's SHARED thread gets the
     // transcript and what they may do with it, not the owner's own state
@@ -131,7 +117,7 @@ router.get('/direct/conversations/:id', requireAuth, async (req, res) => {
     }
     payload.knowledgeBaseIds = await usableKbIdsForRequest(req, conv.knowledgeBaseIds);
     // An answer that lost its ending shows its calm line, never the note kept for the model.
-    payload.messages = await shownConversationMessages(req, userId, payload.messages);
+    payload.messages = await require('../../../usecases/ai/directChat/interruptedTurn').shownMessagesFor(req, userId, payload.messages);
     res.json(payload);
 });
 

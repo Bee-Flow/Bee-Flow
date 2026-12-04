@@ -165,6 +165,18 @@ async function shownMessages(messages, { locale, translate }) {
 }
 
 /**
+ * shownMessages for this request's person, in their language.
+ * @param {Parameters<typeof import('../../../i18n/personLocale.mts').personLocale>[0]} req
+ * @param {string} userId
+ * @param {unknown} messages
+ */
+async function shownMessagesFor(req, userId, messages) {
+    const { personLocale } = require('../../../i18n/personLocale.mts');
+    const { translate } = require('../../../i18n/translate');
+    return shownMessages(messages, { locale: await personLocale(req, userId), translate });
+}
+
+/**
  * End the live turn on the calm line: after what was already streamed, then `done`. False when the stream is gone.
  * @param {{ res: { writableEnded?: boolean }, send: (event: string, data: unknown) => void, fullContent?: string,
  *   convId?: string | null, incognito?: boolean }} turn
@@ -180,4 +192,4 @@ function endWithCalmLine(turn, line) {
     return true;
 }
 
-module.exports = { buildInterruptedTurnMessages, interruptedLine, endWithCalmLine, shownMessages };
+module.exports = { buildInterruptedTurnMessages, interruptedLine, endWithCalmLine, shownMessages, shownMessagesFor };

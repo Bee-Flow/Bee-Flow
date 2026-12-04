@@ -97,10 +97,11 @@ const UTC_NAMES = new Set(['utc', 'etc/utc', 'gmt', 'etc/gmt', 'universal', 'etc
  * country's zone from the browser (Europe/London). So UTC reads as the instance's zone, and a first draft written just
  * after midnight carries the person's date, not yesterday's.
  * @param {string | null | undefined} tz
- * @returns {string | null | undefined}
+ * @returns {string | undefined}
  */
 function browserZone(tz) {
-    return typeof tz === 'string' && UTC_NAMES.has(tz.trim().toLowerCase()) ? DEFAULT_TZ : tz;
+    if (typeof tz !== 'string') return undefined;
+    return UTC_NAMES.has(tz.trim().toLowerCase()) ? DEFAULT_TZ : tz;
 }
 
 /** The prompt line itself, so no surface spells the prefix differently. */
