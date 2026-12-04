@@ -1,4 +1,4 @@
-import { createPageBitmapCache, type PageBitmapCache } from './pageBitmapCache';
+import { createPageBitmapPool, type PageBitmapCache } from './pageBitmapCache';
 import { createRenderQueue, type RenderQueue } from './renderQueue';
 import type { PdfDocHandle } from './pdfTypes';
 
@@ -30,12 +30,14 @@ export interface PageRendering {
 }
 
 const perDocument = new WeakMap<PdfDocHandle, PageRendering>();
+/** Every open document draws into one pool, under one pixel budget. */
+const pool = createPageBitmapPool();
 
 /** The drawn pages and the render queue of a document (made on first use). */
 export function pageRenderingOf(doc: PdfDocHandle): PageRendering {
     let state = perDocument.get(doc);
     if (!state) {
-        state = { cache: createPageBitmapCache(), queue: createRenderQueue({ concurrency: RENDERS_AT_ONCE, settleMs: SETTLE_MS }), aspects: new Map() };
+        state = { cache: pool.scope(), queue: createRenderQueue({ concurrency: RENDERS_AT_ONCE, settleMs: SETTLE_MS }), aspects: new Map() };
         perDocument.set(doc, state);
     }
     return state;

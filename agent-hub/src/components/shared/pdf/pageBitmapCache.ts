@@ -23,9 +23,11 @@ export interface PageBitmapCache {
 }
 
 /**
- * Pixels one document keeps drawn: 48 megapixels, about 190 MB at 4 bytes a pixel. That holds some 35 A4 pages
- * in the panel beside the chat on a sharp screen (about 940 x 1330 device px each), or the whole of a typical
- * document; a wide viewer keeps fewer. Beyond it the page used longest ago is dropped and drawn again if it returns.
+ * Pixels kept drawn for all open documents together: 48 megapixels, about 190 MB at 4 bytes a pixel. That holds
+ * some 35 A4 pages in the panel beside the chat on a sharp screen (about 940 x 1330 device px each), or the whole
+ * of a typical document; a wide viewer keeps fewer. One budget for every document, so a chat with several PDFs
+ * open does not multiply it. Beyond it the page used longest ago, of any document, is dropped and drawn again if
+ * it returns.
  */
 const PAGE_CACHE_PIXELS = 48 * 1024 * 1024;
 
@@ -42,11 +44,22 @@ export function canvasBitmap(canvas: HTMLCanvasElement): PageBitmap {
     };
 }
 
-/** Least recently used page bitmaps, bounded by their total pixels. */
-export function createPageBitmapCache(maxPixels: number = PAGE_CACHE_PIXELS): PageBitmapCache {
+interface Entry { scope: number; key: PageBitmapKey; bitmap: PageBitmap }
+
+/** One pool of bitmaps under one pixel budget, shared by the caches of several documents (each is a scope). */
+export interface PageBitmapPool {
+    /** The cache of one document: its own pages, evicted together with every other document's by age. */
+    scope(): PageBitmapCache;
+    /** Pixels held now, over every scope. */
+    pixels(): number;
+}
+
+/** Least recently used page bitmaps of several documents, bounded by their total pixels. */
+export function createPageBitmapPool(maxPixels: number = PAGE_CACHE_PIXELS): PageBitmapPool {
     // A Map keeps insertion order: the first entry is the least recently used.
-    const entries = new Map<string, { key: PageBitmapKey; bitmap: PageBitmap }>();
+    const entries = new Map<string, Entry>();
     let total = 0;
+    let scopes = 0;
 
     const remove = (id: string) => {
         const entry = entries.get(id);
@@ -56,36 +69,51 @@ export function createPageBitmapCache(maxPixels: number = PAGE_CACHE_PIXELS): Pa
         entry.bitmap.close();
     };
 
-    return {
-        get(key) {
-            const id = keyOf(key);
-            const entry = entries.get(id);
-            if (!entry) return null;
-            entries.delete(id);
-            entries.set(id, entry);
-            return entry.bitmap;
-        },
-        closest(page, rotation) {
-            let best: PageBitmap | null = null;
-            for (const { key, bitmap } of entries.values()) {
-                if (key.page === page && key.rotation === rotation && (!best || bitmap.width > best.width)) best = bitmap;
-            }
-            return best;
-        },
-        put(key, bitmap) {
-            const id = keyOf(key);
-            remove(id);
-            entries.set(id, { key, bitmap });
-            total += pixelsOf(bitmap);
-            // The newest stays even when it alone is over the budget: it is the page on screen.
-            for (const oldest of entries.keys()) {
-                if (total <= maxPixels || oldest === id) break;
-                remove(oldest);
-            }
-        },
-        clear() {
-            for (const id of [...entries.keys()]) remove(id);
-        },
-        pixels: () => total,
+    const scope = (): PageBitmapCache => {
+        const own = (scopes += 1);
+        const idOf = (key: PageBitmapKey) => `${own}|${keyOf(key)}`;
+        return {
+            get(key) {
+                const id = idOf(key);
+                const entry = entries.get(id);
+                if (!entry) return null;
+                entries.delete(id);
+                entries.set(id, entry);
+                return entry.bitmap;
+            },
+            closest(page, rotation) {
+                let best: PageBitmap | null = null;
+                for (const { scope: s, key, bitmap } of entries.values()) {
+                    if (s === own && key.page === page && key.rotation === rotation && (!best || bitmap.width > best.width)) best = bitmap;
+                }
+                return best;
+            },
+            put(key, bitmap) {
+                const id = idOf(key);
+                remove(id);
+                entries.set(id, { scope: own, key, bitmap });
+                total += pixelsOf(bitmap);
+                // The newest stays even when it alone is over the budget: it is the page on screen.
+                for (const oldest of entries.keys()) {
+                    if (total <= maxPixels || oldest === id) break;
+                    remove(oldest);
+                }
+            },
+            clear() {
+                for (const [id, entry] of [...entries]) if (entry.scope === own) remove(id);
+            },
+            pixels() {
+                let sum = 0;
+                for (const entry of entries.values()) if (entry.scope === own) sum += pixelsOf(entry.bitmap);
+                return sum;
+            },
+        };
     };
+
+    return { scope, pixels: () => total };
+}
+
+/** Least recently used page bitmaps of one document, bounded by their total pixels (a pool of its own). */
+export function createPageBitmapCache(maxPixels: number = PAGE_CACHE_PIXELS): PageBitmapCache {
+    return createPageBitmapPool(maxPixels).scope();
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createPageBitmapCache, type PageBitmap } from './pageBitmapCache';
+import { createPageBitmapCache, createPageBitmapPool, type PageBitmap } from './pageBitmapCache';
 
 /** A bitmap of `w` x `h` pixels whose close() is watched. */
 function bitmap(w: number, h: number): PageBitmap & { close: ReturnType<typeof vi.fn<() => void>> } {
@@ -75,5 +75,24 @@ describe('pageBitmapCache', () => {
         cache.put(key(2, 900), bitmap(90, 120));
         expect(cache.closest(1, 0)).toBe(wide);
         expect(cache.closest(3, 0)).toBeNull();
+    });
+
+    it('documents in one pool share one budget: the page used longest ago goes, of whichever document; closing one keeps the other', () => {
+        const pool = createPageBitmapPool(250);
+        const a = pool.scope();
+        const b = pool.scope();
+        const a1 = bitmap(10, 10);
+        const b1 = bitmap(10, 10);
+        a.put(key(1), a1);
+        b.put(key(1), b1);
+        expect(pool.pixels()).toBe(200);
+        a.put(key(2), bitmap(10, 10));
+        expect(a1.close).toHaveBeenCalled();
+        expect(a.get(key(1))).toBeNull();
+        expect(b.get(key(1))).toBe(b1);
+        b.clear();
+        expect(b1.close).toHaveBeenCalled();
+        expect(pool.pixels()).toBe(100);
+        expect(a.pixels()).toBe(100);
     });
 });
