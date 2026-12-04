@@ -62,9 +62,11 @@ async function renderPanel({ nodeId = null, lock = false } = {}) {
  */
 // The Actions and Logic accordions belong to Advanced mode; the plain tab is a summary.
 afterEach(() => setAdvancedMode(false));
-function showBehaviour() {
+// The editors are a module of their own that loads when Advanced mode shows them, so wait for it.
+async function showBehaviour() {
     setAdvancedMode(true);
     fireEvent.click(screen.getByRole('radio', { name: 'Behaviour' }));
+    await screen.findByText('Logic');
 }
 function openDisclosures() {
     for (const button of screen.queryAllByRole('button', { expanded: false })) {
@@ -100,7 +102,7 @@ describe('InspectorPanel — selection modes', () => {
         expect(document.querySelector('input[type="range"]')).toBeTruthy();
         // Behaviour tab: Actions — the button's onClick is wired to act_fetch1
         // — and Logic.
-        showBehaviour();
+        await showBehaviour();
         expect(screen.getByText('Actions')).toBeInTheDocument();
         expect(screen.getByRole('combobox', { name: 'Action for onClick' })).toHaveValue('act_fetch1');
         expect(screen.getByText('Logic')).toBeInTheDocument();
@@ -131,7 +133,7 @@ describe('InspectorPanel — selection modes', () => {
 
     it('non-event types get no Actions section, and say why', async () => {
         await renderPanel({ nodeId: 'cmp_headg1' });
-        showBehaviour();
+        await showBehaviour();
         expect(screen.queryByText('Actions')).toBeNull();
         // An empty Behaviour tab reads as a loading failure. A type with no
         // events has none to have, and the panel says so.
@@ -227,7 +229,7 @@ describe('InspectorPanel — streamLock', () => {
         expect(screen.getByRole('combobox', { name: 'Button variant' })).toBeDisabled();
         // The lock has to reach the Behaviour tab too — a panel that disables
         // only what happens to be on screen is a lock with a hole in it.
-        showBehaviour();
+        await showBehaviour();
         expect(screen.getByRole('combobox', { name: 'Action for onClick' })).toBeDisabled();
         openDisclosures();
         expect(screen.getByRole('combobox', { name: 'Action kind' })).toBeDisabled();

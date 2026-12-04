@@ -110,9 +110,11 @@ async function renderPanel(nodeId: unknown) {
 /** "Behaviour" is not in the stub, so the tab keeps its English name here. */
 // The Actions and Logic accordions belong to Advanced mode; the plain tab is a summary.
 afterEach(() => setAdvancedMode(false));
-function showBehaviour() {
+// The editors are a module of their own that loads when Advanced mode shows them, so wait for it.
+async function showBehaviour() {
     setAdvancedMode(true);
     fireEvent.click(screen.getByRole('radio', { name: 'Behaviour' }));
+    await screen.findByText('Logica');
 }
 
 describe('InspectorPanel — the translated inspector chrome', () => {
@@ -129,7 +131,7 @@ describe('InspectorPanel — the translated inspector chrome', () => {
 
     it('names the Behaviour accordions in the active language', async () => {
         await renderPanel('cmp_refre1');
-        showBehaviour();
+        await showBehaviour();
 
         expect(screen.getByText('Acties')).toBeInTheDocument();
         expect(screen.getByText('Logica')).toBeInTheDocument();
@@ -178,7 +180,7 @@ describe('InspectorPanel — the translated destructive path', () => {
     it('labels the action-kind select, which has no visible name at all', async () => {
         const user = userEvent.setup();
         await renderPanel('cmp_refre1');
-        showBehaviour();
+        await showBehaviour();
         for (const button of screen.queryAllByRole('button', { expanded: false })) {
             if (/all options/i.test(button.textContent || '')) await user.click(button);
         }

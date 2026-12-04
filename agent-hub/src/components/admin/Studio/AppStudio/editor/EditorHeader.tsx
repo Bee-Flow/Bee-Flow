@@ -1,6 +1,7 @@
 import { ArrowLeft } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ComponentType, ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { lazy } from '@/utils/lazyWithReload';
 import { useAdvancedMode } from './advancedMode';
 import { useEditorChrome } from './EditorChromeContext';
 import AppIdentity from './header/AppIdentity';
@@ -18,8 +19,6 @@ import type { FlushResult } from './header/useFlushGuards';
 import { useHeaderView } from './header/useHeaderView';
 import VersionHistoryModal from './header/VersionHistoryModal';
 import CommandPalette from './CommandPalette';
-import LogicaTabJs from './LogicaTab';
-import LogicView from './LogicView';
 import { countWiredLogic } from './logicRows';
 import PublishModal from './PublishModal';
 import { toSaveNotices } from './saveNotices';
@@ -38,16 +37,8 @@ export { PANEL_VIEWS };
 
 // SaveStatusPill is TypeScript now; the alias keeps the compiled text.
 const SaveStatusChip = SaveStatusChipJs;
-// Typed views of .jsx siblings, whose `= null` / `= []` defaults would
-// otherwise type those props as null-only (or never[]).
-const LogicaTab = LogicaTabJs as unknown as ComponentType<{
-    app: unknown;
-    definition: unknown;
-    onCommit?: unknown;
-    onReveal: (target: { screenId?: string | null; nodeId?: string | null }) => void;
-    saveNotices?: unknown;
-    disabled?: boolean;
-}>;
+// The Logic view (the logic table and the run log) loads when it opens, not with the canvas.
+const LogicPane = lazy(() => import('./LogicPane'));
 
 /**
  * App Studio editor — the top bar (Studio artboard 1b, row 1), and the rows
@@ -288,13 +279,9 @@ export default function EditorHeader({
             view={view} app={app} definition={definition} screenId={screenId} streamLock={streamLock} dispatch={dispatch}
             dataOpen={dataOpen}
             renderLogic={() => logicView ?? (
-                <LogicView
-                    appId={app.id}
-                    actionIds={Object.keys(definition?.actions ?? {})}
-                    runsOnly={logicRunsOnly}
-                    onOpenLogic={openLogicFromRuns}
-                    logic={<LogicaTab app={app} definition={definition} onCommit={onCommit} saveNotices={saveNotices} disabled={streamLock} onReveal={reveal} />}
-                />
+                <Suspense fallback={null}>
+                    <LogicPane app={app} definition={definition} onCommit={onCommit} saveNotices={saveNotices} disabled={streamLock} onReveal={reveal} runsOnly={logicRunsOnly} onOpenLogic={openLogicFromRuns} />
+                </Suspense>
             )}
             onCommit={onCommit} canUndo={canUndo} canRedo={canRedo} onUndo={onUndo} onRedo={onRedo}
             onLeaveData={() => applyView('edit')}
