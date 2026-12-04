@@ -34,6 +34,10 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # model that is not baked, writes it.
 ENV HF_HOME=/cache/huggingface
 
+# onnxruntime runs with its usage telemetry off, at build time (the export
+# below) and at run time. app/cpu.py sets the same switch in the process.
+ENV ORT_DISABLE_TELEMETRY=1
+
 # Runtime user: uid 1000, no home directory. The baked graphs under /opt are
 # read-only to it; the cache is the only path it owns.
 # Created HERE, while /cache is still empty, so the RUNs that fill the cache

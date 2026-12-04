@@ -19,6 +19,7 @@ const log = require('../../telemetry/log');
 const { fallback, bestEffort } = require('../../utils/bestEffort');
 const { markUsed } = require('../llm/cpuPipelineUsage');
 const { envInt } = require('../../utils/envNumber.mts');
+const { loadTransformers } = require('../llm/transformersRuntime.mts');
 
 // Pinned permissive-licensed embedding model (MIT). Multilingual-e5
 // requires the "query: " / "passage: " prefix for best quality —
@@ -52,7 +53,7 @@ async function getPipeline() {
 
     _pipelinePromise = (async () => {
         try {
-            const { pipeline, env } = await import('@huggingface/transformers');
+            const { pipeline, env } = await loadTransformers();
             env.cacheDir = CPU_EMBED_CACHE_DIR;
             env.allowRemoteModels = true;
             env.allowLocalModels = true;

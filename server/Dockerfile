@@ -18,6 +18,9 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+# onnxruntime-node (the in-process CPU models) runs with its usage telemetry off;
+# core/llm/transformersRuntime.mts sets the same switch in the process.
+ENV ORT_DISABLE_TELEMETRY=1
 
 COPY package*.json ./
 
@@ -169,6 +172,9 @@ RUN if ! getent group "$DOCKER_GID" >/dev/null; then groupadd -g "$DOCKER_GID" d
     && usermod -aG "$(getent group "$DOCKER_GID" | cut -d: -f1)" node
 
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+# onnxruntime-node (the in-process CPU models) runs with its usage telemetry off;
+# core/llm/transformersRuntime.mts sets the same switch in the process.
+ENV ORT_DISABLE_TELEMETRY=1
 
 # The code and node_modules belong to root and are read-only for `node`: a
 # process that can rewrite its own source turns one file-write bug into code
