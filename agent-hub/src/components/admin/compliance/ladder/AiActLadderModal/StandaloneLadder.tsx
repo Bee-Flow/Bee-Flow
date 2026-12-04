@@ -4,14 +4,14 @@ import { outcome as computeOutcome, inputFromSignals, toAnswers, annexAnswerFrom
 import useAiActAssessment from '../useAiActAssessment';
 import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
 import Modal from '@/components/shared/Modal';
-import { TONES } from '@/components/shared/statusTone';
-import { PRIMARY_ACTION_STYLE } from '@/components/shared/StudioSectionHeader';
 import toast from '@/components/shared/Toast';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import { formatCalDate } from '../../shared/calendarMath';
 import type { LadderSignals } from '../useAiActAssessment';
 import type { Verdict, Translate, LadderModalViewProps, ChipRowProps, ContainsAiBannerProps, OutcomeBoxProps } from '../AiActLadderModal.types';
 import { ART5_CHIPS, ANNEX_QUESTIONS } from './AiActLadderModal.constants';
-import { tint, LadderModalViewStep2, Step } from './LadderModalViewStep2';
+import { LadderModalViewStep2, Step } from './LadderModalViewStep2';
 import { LadderModalViewStep } from './LadderModalViewStep';
 
 export function StandaloneLadder(props: LadderModalViewProps) {
@@ -170,7 +170,7 @@ export function LadderModalView({ open, onClose, kind = 'automation', target, da
         <Modal open={!!open} onClose={onClose} title={title} description={subtitle || undefined} footer={footer} size="xl" className="max-w-[760px]!">
             <div ref={rootRef} data-testid="ai-act-ladder" className="flex flex-col gap-4">
                 {data?.error && (
-                    <div data-testid="ladder-load-error" className="rounded-lg border px-3 py-2 text-xs" style={{ borderColor: TONES.error.raw, color: TONES.error.ink }}>
+                    <div data-testid="ladder-load-error" className={cx('rounded-[var(--ui-radius-md)] border border-[var(--ui-danger)] bg-[var(--ui-danger-soft)] px-3 py-2 text-[var(--error-ink)]', TEXT_SM)}>
                         {t('compliance.ladder_load_failed', 'The saved assessment could not be read — the signals below come from the definition itself.')}
                     </div>
                 )}
@@ -198,7 +198,7 @@ export function LadderModalView({ open, onClose, kind = 'automation', target, da
                 <OutcomeBox verdict={verdict} containsAi={containsAi} t={t} />
 
                 {saved?.attested_at && (
-                    <p data-testid="ladder-saved-stamp" className="text-[11px] text-[var(--text-tertiary)]">
+                    <p data-testid="ladder-saved-stamp" className={cx('text-[var(--ui-text-subtle)]', TEXT_SM)}>
                         {t('compliance.ladder_saved_stamp', 'Last declared {date}, valid until {expires}.', {
                             date: formatCalDate(saved.attested_at, { locale }),
                             expires: saved.expires_at ? formatCalDate(saved.expires_at, { locale }) : '—',
@@ -216,12 +216,11 @@ function LadderTitle({ kind, t }: { kind: LadderModalViewProps['kind']; t: Trans
         <span className="flex items-center gap-3">
             <span
                 data-testid="ladder-kind-tile"
-                className="inline-flex items-center justify-center w-8 h-8 rounded-lg shrink-0"
-                style={{ background: tint('var(--kind-compliance)'), color: 'var(--kind-compliance)' }}
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] [color:var(--kind-compliance)]"
             >
-                <Bot size={16} aria-hidden="true" />
+                <Bot className="size-[18px]" aria-hidden="true" />
             </span>
-            <span className="text-[15px] font-semibold text-[var(--text-primary)]">
+            <span className="text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">
                 {kind === 'agent'
                     ? t('compliance.ladder_title_agent', 'Does the AI Act apply to this agent?')
                     : t('compliance.ladder_title_automation', 'Does the AI Act apply to this automation?')}
@@ -243,31 +242,19 @@ function LadderFooter({ t, actionError, onClose, onRecord, canRecord }: LadderFo
     return (
         <div className="flex flex-col gap-2 w-full">
             {actionError && (
-                <div data-testid="ladder-action-error" className="text-xs" style={{ color: TONES.error.ink }}>
+                <div data-testid="ladder-action-error" className={cx('text-[var(--error-ink)]', TEXT_SM)}>
                     {t('compliance.ladder_action_failed', 'That did not save — {error}', { error: String(actionError.message || actionError) })}
                 </div>
             )}
             <div className="flex items-center justify-end gap-2">
-                <button
-                    type="button"
-                    onClick={onClose}
-                    className="px-3 py-1.5 rounded-lg text-sm border border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] transition"
-                >
+                <Button variant="secondary" onClick={onClose}>
                     {t('compliance.ladder_later', 'Later')}
-                </button>
-                <button
-                    type="button"
-                    data-testid="ladder-record"
-                    onClick={onRecord}
-                    disabled={!canRecord}
-                    style={PRIMARY_ACTION_STYLE}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed transition"
-                >
-                    <PenLine size={14} aria-hidden="true" />
+                </Button>
+                <Button variant="primary" icon={PenLine} data-testid="ladder-record" onClick={onRecord} disabled={!canRecord}>
                     {t('compliance.ladder_record', 'Record as self-declared')}
-                </button>
+                </Button>
             </div>
-            <p className="text-[11px] text-[var(--text-tertiary)] text-left">
+            <p className={cx('text-left text-[var(--ui-text-subtle)]', TEXT_SM)}>
                 {t('compliance.ladder_footer_note', 'Also reachable from Studio › Automations › Settings › Compliance and per agent. A declaration is stamped with who and when and expires after 12 months.')}
             </p>
         </div>
@@ -296,20 +283,11 @@ function ChipRow({ chips, denied, onToggle, t, testId }: ChipRowProps) {
                         data-chip={c.id}
                         aria-pressed={on}
                         onClick={() => onToggle(c.id)}
-                        className="inline-flex items-center gap-1.5 text-[12px] px-2.5 py-1 rounded-full border transition"
-                        style={on
-                            ? { borderColor: 'var(--accent-primary)', background: tint('var(--accent-primary)', 10), color: 'var(--text-primary)' }
-                            : { borderColor: 'var(--border-default)', color: 'var(--text-secondary)' }}
+                        className={cx('inline-flex h-8 items-center gap-1.5 rounded-full px-3 transition-colors', TEXT_SM, FOCUS_RING, on
+                            ? 'bg-[var(--ui-bg-selected)] font-medium text-[var(--ui-text)]'
+                            : 'border border-[var(--ui-border)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)]')}
                     >
-                        <span
-                            className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full border"
-                            style={on
-                                ? { borderColor: 'var(--accent-primary)', background: 'var(--accent-primary)', color: 'var(--accent-primary-fg)' }
-                                : { borderColor: 'var(--border-default)' }}
-                            aria-hidden="true"
-                        >
-                            {on && <Check size={9} strokeWidth={3} />}
-                        </span>
+                        {on && <Check className="size-4" aria-hidden="true" />}
                         {t(c.key, c.en)}
                     </button>
                 );
@@ -324,12 +302,12 @@ function ContainsAiBanner({ containsAi, aiSteps, signals, t }: ContainsAiBannerP
         <div
             data-testid="ladder-contains-ai"
             data-contains-ai={signals ? String(containsAi) : 'unknown'}
-            className="flex items-start gap-2.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-secondary)] px-3 py-2.5"
+            className="flex items-start gap-2.5 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2.5"
         >
-            <Sparkles size={16} aria-hidden="true" className="shrink-0 mt-0.5 [color:var(--type-ai)]" />
-            <div className="text-[13px] text-[var(--text-primary)] min-w-0">
+            <Sparkles aria-hidden="true" className="mt-0.5 size-4 shrink-0 [color:var(--type-ai)]" />
+            <div className={cx('min-w-0 text-[var(--ui-text)]', TEXT_MD)}>
                 <span className="font-semibold">{t('compliance.ladder_contains_ai', 'Contains AI:')}</span>{' '}
-                {!signals && <span className="text-[var(--text-tertiary)]">{t('compliance.ladder_signals_loading', 'reading the definition…')}</span>}
+                {!signals && <span className="text-[var(--ui-text-subtle)]">{t('compliance.ladder_signals_loading', 'reading the definition…')}</span>}
                 {signals && containsAi && (
                     <span>
                         {names.length === 1 && t('compliance.ladder_contains_ai_yes_one', 'yes — step "{name}" is an AI step.', { name: names[0] })}
@@ -340,7 +318,7 @@ function ContainsAiBanner({ containsAi, aiSteps, signals, t }: ContainsAiBannerP
                 {signals && !containsAi && (
                     <span>
                         {t('compliance.ladder_contains_ai_no', 'no — none of the steps calls a model.')}{' '}
-                        <span className="text-[var(--text-secondary)]">
+                        <span className="text-[var(--ui-text-muted)]">
                             {t('compliance.ladder_no_ai_note', 'Without AI only the GDPR applies: Art. 22 for decisions with legal effect, WOR Art. 27 for employee monitoring.')}
                         </span>
                     </span>
@@ -374,11 +352,11 @@ function OutcomeBox({ verdict, containsAi, t }: OutcomeBoxProps) {
         <div
             data-testid="ladder-outcome"
             data-outcome={pending ? 'pending' : verdict.outcomeCode}
-            className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-secondary)] px-3 py-2.5"
+            className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] p-4"
         >
-            <div className="text-[13px] font-semibold text-[var(--text-primary)]">{outcomeText(verdict, containsAi, t)}</div>
+            <div className={cx('font-semibold text-[var(--ui-text)]', TEXT_MD)}>{outcomeText(verdict, containsAi, t)}</div>
             {verdict.step2.failures.length > 0 && (
-                <div className="text-[11px] mt-1" style={{ color: TONES.error.ink }}>
+                <div className={cx('mt-1 text-[var(--error-ink)]', TEXT_SM)}>
                     {t('compliance.ladder_outcome_step2_open', 'Art. 50 still open: {items}.', {
                         items: verdict.step2.failures
                             .map((f: string): string => (f === 'disclosure' ? t('compliance.ladder_fail_disclosure', 'AI notice') : t('compliance.ladder_fail_marking', 'content marking')))
@@ -386,7 +364,7 @@ function OutcomeBox({ verdict, containsAi, t }: OutcomeBoxProps) {
                     })}
                 </div>
             )}
-            <div className="text-[11px] text-[var(--text-secondary)] mt-1">
+            <div className={cx('mt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t('compliance.ladder_outcome_note', 'Recorded with the model inventory and as a processing activity in the processing register; the "AI notice" and "marking" checks keep running automatically.')}
             </div>
         </div>

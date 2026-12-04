@@ -32,6 +32,7 @@ import { ProjectLiveProvider } from './components/projects/workspace/ProjectLive
 import useConfirm from './components/shared/useConfirm';
 import SearchOverlay from './components/shell/SearchOverlay';
 import Sidebar from './components/shell/Sidebar';
+import { AdminMenuSlotProvider } from './components/shell/sidebar/AdminMenuSlot';
 import { useTranslation } from './hooks/useTranslation';
 import { useWorkFocused } from './hooks/useWorkFocus';
 import { useViewport } from './hooks/useViewport';
@@ -76,7 +77,7 @@ const AgentHub = ({
     initialDocumentId = null,
     initialMeetingId = null,
     // Which published form /app/forms/:token is showing (page key 'formView').
-    formViewToken = null,
+    formViewToken = null, adminPath = null,
     // Projects is URL-driven now. `initialProjectRoute` is null when we are not
     // on a projects path, { projectId: null } for the list, and
     // { projectId, tab, sub } for one project (a tab, and optionally one item
@@ -546,7 +547,7 @@ const AgentHub = ({
     const renderSidePanels = (mode: 'agent' | 'direct') => <ChatSidePanels mode={mode} {...sidePanelProps} />;
     return (
         <Suspense fallback={<LazyFallback />}>
-        <ProjectLiveProvider projectId={showProjectsStore && activeProjectId ? activeProjectId : null} currentUserId={user?.id ?? null}>
+        <ProjectLiveProvider projectId={showProjectsStore && activeProjectId ? activeProjectId : null} currentUserId={user?.id ?? null}><AdminMenuSlotProvider afterSelect={() => { if (isMobile) setSidebarOpen(false); }}>
         <div className="flex h-full bg-[var(--bg-primary)] overflow-hidden">
             <SkipLink />
             <Sidebar
@@ -619,7 +620,7 @@ const AgentHub = ({
                         user, t, isMobile, onNavigate, hasPermission,
                         onLogout, onUpdateUser, onCloseSettings, studioRoute, onCloseStudio, modelTiers, setStudioFullscreen,
                         initialDesignerAgentId, onCloseAgentDesigner, onCloseAgentWizard,
-                        initialCoworkId, initialDocumentId, initialMeetingId, meetingsAllowed, formViewToken, canUseWebpagesSide,
+                        initialCoworkId, initialDocumentId, initialMeetingId, meetingsAllowed, formViewToken, adminPath, canUseWebpagesSide,
                         onCloseSkillsPanel, activeSkillIds, handleToggleSkill, agents, favorites, agentCategories,
                         handleToggleFavorite, handleSelectAgent, setShowMarketplace, handleUnpublishAgent,
                         activeProjectId, initialProjectRoute, projects, projectsQuery, projectsEnabled, goToProject, closeProjects,
@@ -670,7 +671,7 @@ const AgentHub = ({
             }
             {confirmDialog}
         </div >
-        </ProjectLiveProvider>
+        </AdminMenuSlotProvider></ProjectLiveProvider>
         </Suspense>
     );
 };

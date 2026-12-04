@@ -61,12 +61,11 @@ describe('the Compliance demo, section by section', () => {
             await user.click(screen.getByTestId(testId));
             await settle();
             visited.push(testId);
-            // The header's tabs are a SegmentedControl (radios), or a menu of
-            // radios once the header folds.
+            // The header's section tabs are the kit Tabs (role tab).
             const header = screen.getAllByTestId('compliance-header')[0];
-            const labels = within(header).queryAllByRole('radio').map(r => r.getAttribute('aria-label') || r.textContent || '');
+            const labels = within(header).queryAllByRole('tab').map(r => r.getAttribute('aria-label') || r.textContent || '');
             for (const label of labels.slice(1)) {
-                await user.click(within(screen.getAllByTestId('compliance-header')[0]).getAllByRole('radio').find(r => (r.getAttribute('aria-label') || r.textContent || '') === label) as HTMLElement);
+                await user.click(within(screen.getAllByTestId('compliance-header')[0]).getAllByRole('tab').find(r => (r.getAttribute('aria-label') || r.textContent || '') === label) as HTMLElement);
                 await settle();
                 visited.push(`${testId} › ${label}`);
             }

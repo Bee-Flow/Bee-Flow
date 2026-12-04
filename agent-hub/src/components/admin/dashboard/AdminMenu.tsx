@@ -1,8 +1,8 @@
 // The admin menu's content, in the menu dialect of the shell's sidebar
 // (sidebar/sidebarTokens: 34 px rows, 14 px labels, 18 px icons, sentence-case
 // group names, the chosen row a fill and nothing else). Navigation only: no
-// column box, no brand header, no way back; the host puts it in a column (for
-// now the dashboard's own, AdminInterimChrome) or in the sidebar's panel.
+// column box, no brand header, no way back; the sidebar's admin panel holds it
+// (the dashboard puts it there through a portal, shell/sidebar/AdminMenuSlot).
 //
 // A platform admin switches between the organisation's pages and the server's
 // with "Organisation | Server" at the top; the switch follows the page on
@@ -123,7 +123,7 @@ export default function AdminMenu({ sides, activePageId, overviewActive = false,
         <nav ref={navRef} aria-label={t('admin.dashboard_title', 'Admin Dashboard')} className="flex flex-col gap-1" data-testid="admin-menu" data-side={shown}>
             {switchable ? (
                 <SegmentedControl
-                    label={t('admin_shell.side_label', 'Pages of')}
+                    label={t('admin_shell.side_label', 'Admin pages for')}
                     value={shown}
                     onChange={setShown}
                     options={[

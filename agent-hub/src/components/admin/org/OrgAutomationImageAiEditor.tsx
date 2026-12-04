@@ -10,10 +10,12 @@ import { useState } from 'react';
 import { useOrgAutomationImageAi, useSaveOrgAutomationImageAi, type OrgImageAiSetting } from '@/api/queries/orgAutomationImageAi';
 import { useTranslation } from '@/hooks/useTranslation';
 import ConfirmDialog from '../../shared/ConfirmDialog';
-import Toggle from '../../shared/Toggle';
 import { SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
 import { ALERT_ERROR } from '@/components/shared/adminUi';
 import { errorStatus } from '@/utils/caughtError';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import OrgSwitchRow from './OrgSwitchRow';
 
 function Switch({ orgId, server }: { orgId: string; server: OrgImageAiSetting }) {
     const { t } = useTranslation();
@@ -37,20 +39,20 @@ function Switch({ orgId, server }: { orgId: string; server: OrgImageAiSetting })
     return (
         <div className="space-y-3">
             <SettingsList>
-                <Toggle flat checked={server.enabled} disabled={busy} onChange={onChange}
+                <OrgSwitchRow inList checked={server.enabled} disabled={busy} onChange={onChange}
                     label={t('automation_image_ai.toggle', 'Let automations show images to AI')}
                     description={t('automation_image_ai.toggle_desc', 'An AI step or a data extraction may show a picture (a receipt, a photo of a document) to a model that reads images. When this is off, the step gets the text read from the image instead.')} />
             </SettingsList>
-            <ul className="m-0 list-disc space-y-1 pl-5 text-xs text-[var(--text-secondary)]">
+            <ul className={cx('m-0 list-disc space-y-1 pl-5 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 <li>{t('automation_image_ai.rule_shield', 'When the Privacy Shield applies to an automation, its images are never sent: the shield cannot check pictures for personal data, so the step uses the text read from them.')}</li>
                 <li>{t('automation_image_ai.rule_model', 'Only models that read images get them; other models get the text.')}</li>
                 <li>{t('automation_image_ai.rule_dry_run', 'A test run never sends images.')}</li>
             </ul>
-            <div className="min-h-[1.25rem] flex items-center gap-2 text-sm">
-                {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--text-secondary)]" aria-hidden="true" />}
-                {status === 'saved' && <span role="status" className="text-[var(--text-secondary)]">{t('automation_image_ai.saved', 'Saved.')}</span>}
-                {status === 'failed' && <span role="alert" className="text-[var(--error-ink)]">{t('automation_image_ai.save_failed', 'Could not save this setting. Try again.')}</span>}
-                {status === 'forbidden' && <span role="alert" className="text-[var(--error-ink)]">{t('automation_image_ai.forbidden', 'Only an admin of this organisation can change this.')}</span>}
+            <div className={cx('flex min-h-5 items-center gap-2', TEXT_SM)}>
+                {busy && <Loader2 className="size-4 animate-spin text-[var(--ui-text-muted)]" aria-hidden="true" />}
+                {status === 'saved' && <span role="status" className="text-[var(--ui-text-muted)]">{t('automation_image_ai.saved', 'Saved.')}</span>}
+                {status === 'failed' && <span role="alert" className="text-[var(--ui-danger)]">{t('automation_image_ai.save_failed', 'Could not save this setting. Try again.')}</span>}
+                {status === 'forbidden' && <span role="alert" className="text-[var(--ui-danger)]">{t('automation_image_ai.forbidden', 'Only an admin of this organisation can change this.')}</span>}
             </div>
             <ConfirmDialog
                 open={confirmOn}
@@ -78,15 +80,15 @@ export default function OrgAutomationImageAiEditor({ orgId }: { orgId: string | 
                 description={t('automation_image_ai.intro', 'Whether automations may show pictures to an AI model, or only the text read from them.')}
             >
                 {query.isPending && (
-                    <div className="flex items-center gap-2 p-2 text-sm text-[var(--text-secondary)]" role="status">
-                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{t('automation_image_ai.loading', 'Loading…')}
+                    <div className={cx('flex items-center gap-2 py-2 text-[var(--ui-text-muted)]', TEXT_MD)} role="status">
+                        <Loader2 className="size-4 animate-spin" aria-hidden="true" />{t('automation_image_ai.loading', 'Loading…')}
                     </div>
                 )}
                 {query.isError && (
                     <div className={ALERT_ERROR} role="alert">
-                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
+                        <AlertTriangle className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                         <span className="flex-1">{t('automation_image_ai.load_failed', 'Could not load this setting.')}</span>
-                        <button type="button" onClick={() => query.refetch()} className="underline">{t('automation_image_ai.retry', 'Try again')}</button>
+                        <Button variant="secondary" size="sm" onClick={() => { void query.refetch(); }}>{t('automation_image_ai.retry', 'Try again')}</Button>
                     </div>
                 )}
                 {query.data && <Switch key={orgId} orgId={orgId} server={query.data} />}

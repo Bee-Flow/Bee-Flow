@@ -1,8 +1,9 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import { Check, ChevronRight, Loader2 } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { TONES } from '@/components/shared/statusTone';
-import { PRIMARY_ACTION_STYLE } from '@/components/shared/StudioSectionHeader';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { toneInkClass } from '../../shared/toneClasses';
 import SetupStepBody, {
     LEGAL_BASES, SETUP_STEPS, SETUP_STEP_COUNT,
     applyAutoDetect, canProceed, firstOpenStep, initialSetupData, setupBody, stepIsComplete,
@@ -98,31 +99,25 @@ export default function SetupCard({
 
     return (
         <section
-            className={`flex flex-col gap-3 rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-4 py-3.5 ${className} [box-shadow:var(--shadow-sm)]`}
+            className={cx('flex flex-col gap-4 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4', className)}
             data-testid={testId}
             data-step={active + 1}
             aria-label={t('compliance.setup_title', 'Setup — two minutes, four steps')}
         >
             <header className="flex flex-wrap items-start gap-3">
                 <div className="min-w-0 flex-1">
-                    <h2 className="m-0 text-[15px] font-semibold text-[var(--text-primary)]">
+                    <h3 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">
                         {t('compliance.setup_title', 'Setup — two minutes, four steps')}
-                    </h2>
-                    <p className="m-0 mt-1 text-xs text-[var(--text-secondary)]">
+                    </h3>
+                    <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {t('compliance.setup_lead', 'Pre-filled from your configuration — check it and adjust. The first scan runs straight after.')}
                     </p>
                 </div>
                 {!open ? (
-                    <button
-                        type="button"
-                        onClick={() => setOpen(true)}
-                        className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 text-[12px] font-semibold"
-                        style={PRIMARY_ACTION_STYLE}
-                        data-testid={`${testId}-cta`}
-                    >
+                    <Button variant="primary" onClick={() => setOpen(true)} data-testid={`${testId}-cta`}>
                         {t('compliance.setup_continue', 'Continue with step {n}', { n: active + 1 })}
-                        <ChevronRight size={13} aria-hidden />
-                    </button>
+                        <ChevronRight className="size-4" aria-hidden />
+                    </Button>
                 ) : null}
             </header>
 
@@ -141,17 +136,19 @@ export default function SetupCard({
                                 aria-current={isActive ? 'step' : undefined}
                                 data-testid={`${testId}-tile-${step.key}`}
                                 data-state={done ? 'done' : isActive ? 'active' : 'pending'}
-                                className={`flex w-full flex-col gap-1.5 rounded-[10px] px-3 py-2.5 text-left ${isActive
-                                    ? 'border-2 border-[var(--text-primary)]'
-                                    : 'border border-[var(--border-default)] hover:bg-[var(--bg-secondary)]'}`}
+                                className={cx(
+                                    'flex w-full flex-col gap-1.5 rounded-[var(--ui-radius-md)] border px-3 py-2.5 text-left transition-colors',
+                                    isActive ? 'border-[var(--ui-text)] bg-[var(--ui-bg-subtle)]' : 'border-[var(--ui-border)] hover:bg-[var(--ui-bg-hover)]',
+                                    FOCUS_RING,
+                                )}
                             >
                                 <span className="flex items-center gap-2">
                                     <StepDisc index={index} done={done} active={isActive} />
-                                    <span className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                                    <span className={cx('truncate font-medium text-[var(--ui-text)]', TEXT_MD)}>
                                         {t(step.titleKey)}
                                     </span>
                                 </span>
-                                <span className="text-[11px] leading-snug text-[var(--text-tertiary)]" data-testid={`${testId}-tile-value`}>
+                                <span className={cx('text-[var(--ui-text-muted)]', TEXT_XS)} data-testid={`${testId}-tile-value`}>
                                     {tileValue(index, data, detected, t)}
                                 </span>
                             </button>
@@ -161,34 +158,21 @@ export default function SetupCard({
             </ol>
 
             {open ? (
-                <div className="flex flex-col gap-3 border-t border-[var(--border-default)] pt-3" data-testid={`${testId}-body`}>
+                <div className="flex flex-col gap-4 border-t border-[var(--ui-border)] pt-4" data-testid={`${testId}-body`}>
                     <SetupStepBody step={active} data={data} onChange={update} orgUsers={orgUsers} />
                     <div className="flex flex-wrap items-center gap-2">
                         {active > 0 ? (
-                            <button
-                                type="button"
-                                onClick={() => setActive(active - 1)}
-                                className="inline-flex h-8 items-center rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] px-3 text-[12px] font-medium text-[var(--text-primary)]"
-                                data-testid={`${testId}-back`}
-                            >
+                            <Button variant="secondary" onClick={() => setActive(active - 1)} data-testid={`${testId}-back`}>
                                 {t('compliance.back', 'Back')}
-                            </button>
+                            </Button>
                         ) : null}
-                        <button
-                            type="button"
-                            onClick={advance}
-                            disabled={!ready || saving}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-[10px] px-3 text-[12px] font-semibold disabled:cursor-not-allowed disabled:opacity-60"
-                            style={PRIMARY_ACTION_STYLE}
-                            data-testid={`${testId}-next`}
-                        >
-                            {saving ? <Loader2 size={13} className="animate-spin" aria-hidden /> : null}
+                        <Button variant="primary" onClick={advance} disabled={!ready} busy={saving} data-testid={`${testId}-next`}>
                             {last
                                 ? t('compliance.setup_finish', 'Finish setup and run the first scan')
                                 : t('compliance.next', 'Next')}
-                        </button>
+                        </Button>
                         {!ready ? (
-                            <span className="text-[11px]" style={{ color: TONES.warning.ink }} data-testid={`${testId}-blocked`}>
+                            <span className={cx(TEXT_SM, toneInkClass('warning'))} data-testid={`${testId}-blocked`}>
                                 {active === 0
                                     ? t('compliance.setup_need_dpo', 'A name and an e-mail address are needed to continue.')
                                     : t('compliance.setup_need_legal', 'Pick at least one legal basis.')}
@@ -204,19 +188,17 @@ export default function SetupCard({
 function StepDisc({ index, done, active }: { index: number; done: boolean; active: boolean }) {
     if (done) {
         return (
-            <span
-                className="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full"
-                style={{ background: `color-mix(in srgb, ${TONES.success.raw} 16%, transparent)`, color: TONES.success.ink }}
-                aria-hidden
-            >
-                <Check size={12} />
+            <span className="inline-flex size-[22px] shrink-0 items-center justify-center rounded-full bg-[var(--ui-success-soft)] text-[var(--ui-success)]" aria-hidden>
+                <Check className="size-3" />
             </span>
         );
     }
     return (
         <span
-            className={`inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${active ? 'text-[var(--text-primary)]' : 'text-[var(--text-tertiary)]'}`}
-            style={{ border: `1px solid ${active ? 'var(--text-primary)' : 'var(--border-default)'}` }}
+            className={cx(
+                'inline-flex size-[22px] shrink-0 items-center justify-center rounded-full border font-medium tabular-nums', TEXT_XS,
+                active ? 'border-[var(--ui-text)] text-[var(--ui-text)]' : 'border-[var(--ui-border-strong)] text-[var(--ui-text-muted)]',
+            )}
             aria-hidden
         >
             {index + 1}

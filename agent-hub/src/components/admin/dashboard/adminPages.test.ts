@@ -87,6 +87,28 @@ describe('foldAdminPages: the organisation side', () => {
     });
 });
 
+describe('foldAdminPages: nothing lost, nothing invented', () => {
+    /** The rows the menu stands for: a row of its own, or each child of a hub row (the hub's page is its children). */
+    const leafRows = (sections: ReturnType<typeof menuFor>['sections']) => sections.flatMap(section => section.groups.flatMap(group => group.tabs
+        .flatMap(row => (row.children?.length ? row.children : [row]))));
+
+    it.each([
+        ['a platform admin with everything', () => menuFor(ADMIN_TABS, { ...EVERYTHING, isPlatformAdmin: true }, true)],
+        ['an organisation admin', () => menuFor(tabs(ORG_ADMIN_TABS), EVERYTHING)],
+    ])('for %s, every row is a tab of exactly one page, and every tab is a row', (_who, build) => {
+        const { sides, sections } = build();
+        const rows = leafRows(sections).map(row => row.id);
+        const pageTabs = menuPages(sides).flatMap(page => page.tabs.map(tab => tab.id));
+        expect(rows.length).toBeGreaterThan(10);
+        for (const id of rows) expect(pageTabs.filter(tab => tab === id), id).toHaveLength(1);
+        expect([...pageTabs].sort()).toEqual([...rows].sort());
+        // A hub's children stay together, on the hub's page.
+        for (const row of sections.flatMap(section => section.groups.flatMap(group => group.tabs)).filter(r => r.children?.length)) {
+            expect(new Set(row.children!.map(child => pageOfTab(sides, child.id)?.id)).size, row.id).toBe(1);
+        }
+    });
+});
+
 describe('foldAdminPages: the server side', () => {
     it('keeps its groups, with the hubs\' sections as tabs', () => {
         const { sides } = menuFor(ADMIN_TABS, { isPlatformAdmin: true }, true);

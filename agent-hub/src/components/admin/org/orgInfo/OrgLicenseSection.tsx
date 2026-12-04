@@ -1,4 +1,3 @@
-import { useId } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import ActiveSubscriptionView from './license/ActiveSubscriptionView';
 import { CancelSubscriptionDialog, ChangePlanDialog } from './license/LicenseDialogs';
@@ -25,8 +24,8 @@ interface OrgLicenseSectionProps<T extends OrgUsageData> {
 function SubscriptionSkeleton() {
     return (
         <div className="space-y-4 animate-pulse">
-            <div className="h-28 rounded-2xl bg-[var(--bg-tertiary)]" />
-            <div className="h-40 rounded-2xl bg-[var(--bg-tertiary)]" />
+            <div className="h-28 rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)]" />
+            <div className="h-40 rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)]" />
         </div>
     );
 }
@@ -50,8 +49,6 @@ const OrgLicenseSection = <T extends OrgUsageData>({
     const { changeTarget, changePreview, showCancelConfirm } = billing;
     const limits = sub?.effective_limits || {};
     const serverOverride = !!licenseCtx?.serverOverride;
-    // The two confirmations below are labelled by their headings.
-    const dialogIds = useId();
 
     const renderSubscription = () => {
         if (subLoading) return <SubscriptionSkeleton />;
@@ -90,7 +87,6 @@ const OrgLicenseSection = <T extends OrgUsageData>({
                 <ChangePlanDialog
                     target={changeTarget}
                     preview={changePreview}
-                    labelId={dialogIds + '-change'}
                     setChangeTarget={billing.setChangeTarget}
                     setChangePreview={billing.setChangePreview}
                     changeBusy={billing.changeBusy}
@@ -101,7 +97,6 @@ const OrgLicenseSection = <T extends OrgUsageData>({
             {/* ── Cancel-subscription confirmation modal (in-app, not window.confirm) ── */}
             {showCancelConfirm && (
                 <CancelSubscriptionDialog
-                    labelId={dialogIds + '-cancel'}
                     cancelBusy={billing.cancelBusy}
                     setShowCancelConfirm={billing.setShowCancelConfirm}
                     doCancelSubscription={billing.doCancelSubscription}

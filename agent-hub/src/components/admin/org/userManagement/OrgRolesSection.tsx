@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAdminOrgScope } from '@/api/adminOrgScope';
 import { orgRolesKey, useOrgRoles, type OrgRoleMapping } from '@/api/queries/orgAdminReads';
 import Spinner from '@/components/shared/Spinner';
+import { cx, TEXT_MD } from '@/ui/cx';
 import { useTranslation } from '@/hooks/useTranslation';
 import { canUserEditRoles, spliceRolePermissions } from '../orgUsers/roleEditing';
 import RolesSection from '../orgUsers/RolesSection';
@@ -24,7 +25,7 @@ export default function OrgRolesSection({ users, currentUser }: OrgRolesSectionP
     const [expandedRole, setExpandedRole] = useState<string | null>(null);
     if (loading) {
         return (
-            <div className="flex items-center justify-center gap-2 text-sm text-[var(--text-tertiary)]">
+            <div className={cx('flex items-center justify-center gap-2 text-[var(--ui-text-muted)]', TEXT_MD)}>
                 <Spinner size="sm" /> {t('admin_org.user_mgmt_loading', 'Loading data...')}
             </div>
         );

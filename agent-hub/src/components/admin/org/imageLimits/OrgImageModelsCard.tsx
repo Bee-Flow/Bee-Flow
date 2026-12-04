@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { useOrgImageGeneration, useSaveOrgImageModels } from '@/api/queries/orgImageGeneration';
 import { ALERT_ERROR } from '@/components/shared/adminUi';
 import { useTranslation } from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { Checkbox } from '@/ui/fields';
 
 /**
  * Which image models the organisation's members may use. The AI picks one of
@@ -31,30 +34,25 @@ export default function OrgImageModelsCard({ orgId }: { orgId: string }) {
     };
 
     return (
-        <fieldset className="space-y-2">
-            <legend className="text-sm font-medium text-[var(--text-primary)]">{t('image_gen.admin_models', 'Models members may use')}</legend>
-            <p className="text-[12px] text-[var(--text-muted)]">{t('image_gen.admin_models_hint', 'Untick a model to stop members using it, for example the most expensive one.')}</p>
-            <div className="space-y-1.5">
+        <fieldset className="m-0 min-w-0 space-y-2 border-0 p-0">
+            <legend className={cx('p-0 font-semibold text-[var(--ui-text)]', TEXT_MD)}>{t('image_gen.admin_models', 'Models members may use')}</legend>
+            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('image_gen.admin_models_hint', 'Untick a model to stop members using it, for example the most expensive one.')}</p>
+            <div className="space-y-2">
                 {models.map((m) => (
-                    <label key={m.key} className="flex items-center gap-2 text-sm text-[var(--text-primary)]">
-                        <input type="checkbox" checked={ticked.has(m.key)} onChange={() => toggle(m.key)} />
+                    <label key={m.key} className={cx('flex cursor-pointer items-center gap-2 text-[var(--ui-text)]', TEXT_MD)}>
+                        <Checkbox checked={ticked.has(m.key)} onChange={() => toggle(m.key)} />
                         <span>{m.label}</span>
                     </label>
                 ))}
             </div>
-            {ticked.size === 0 && <p className="text-xs text-[var(--error)]">{t('image_gen.admin_one_needed', 'Allow at least one model.')}</p>}
+            {ticked.size === 0 && <p className={cx('m-0 text-[var(--ui-danger)]', TEXT_SM)}>{t('image_gen.admin_one_needed', 'Allow at least one model.')}</p>}
             {save.isError && <p role="alert" className={ALERT_ERROR}>{t('image_gen.admin_save_failed', 'The models could not be saved.')}</p>}
             {dirty && (
-                <button
-                    type="button"
-                    onClick={submit}
-                    disabled={save.isPending || ticked.size === 0}
-                    className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] disabled:opacity-50"
-                >
-                    {save.isPending ? '...' : t('image_gen.admin_save_models', 'Save models')}
-                </button>
+                <Button variant="secondary" size="sm" onClick={submit} busy={save.isPending} disabled={ticked.size === 0}>
+                    {t('image_gen.admin_save_models', 'Save models')}
+                </Button>
             )}
-            {!dirty && save.isSuccess && <p className="text-xs text-[var(--text-muted)]">{t('image_gen.admin_saved', 'Saved')}</p>}
+            {!dirty && save.isSuccess && <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('image_gen.admin_saved', 'Saved')}</p>}
         </fieldset>
     );
 }

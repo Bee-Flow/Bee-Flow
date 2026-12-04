@@ -119,11 +119,12 @@ describe('the Organisation tab for a platform admin', () => {
         expect(await screen.findByRole('tab', { name: 'Encryption' })).toHaveAttribute('aria-selected', 'true');
     });
 
-    it('admin/organisation without a section opens the first visible section, the page named in the narrow top bar', async () => {
+    // Changed on purpose (shell integration): the narrow top bar is gone; the page header names the page.
+    it('admin/organisation without a section opens the first visible section, the page named in its header', async () => {
         renderOrgTab({ section: '', search: '?org=org-a' });
         expect(await screen.findByTestId('org-section-body-info')).toBeInTheDocument();
         expect(nav().getByRole('link', { name: 'Organisation' })).toHaveAttribute('aria-current', 'page');
-        expect(screen.getByRole('button', { name: 'Admin sections: Organisation' })).toBeInTheDocument();
+        expect(within(screen.getByTestId('admin-page-header')).getByRole('heading', { level: 1, name: 'Organisation' })).toBeInTheDocument();
     });
 });
 

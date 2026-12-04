@@ -9,6 +9,7 @@ import type { AccessCapability, AccessData } from './accessTypes';
 import { CapabilityGroup, CapabilityRow, CategorisedRows } from './AccessParts';
 import Spinner from '@/components/shared/Spinner';
 import { ALERT_ERROR, ALERT_INFO } from '@/components/shared/adminUi';
+import { cx, TEXT_SM } from '@/ui/cx';
 
 /**
  * CeilingReadOnly — the org-admin view of the ceiling. The ceiling (what the
@@ -49,7 +50,7 @@ export default function CeilingReadOnly({ orgId = null }: { orgId?: string | nul
     return (
         <section className="flex flex-col gap-5">
             <p className={ALERT_INFO}>
-                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                 <span>
                     {t('admin_org.ceiling_ro_intro', 'These are the capabilities your organisation has access to (set by your administrator, within your {ceiling}). To distribute them to members or groups, use', { ceiling: ceilingWord })} <strong>{t('admin_org.ceiling_grants', 'Grants')}</strong>.
                 </span>
@@ -59,14 +60,14 @@ export default function CeilingReadOnly({ orgId = null }: { orgId?: string | nul
                 const caps = byKind[section.kind] || [];
                 const SectionIcon = section.icon;
                 const row = (cap: AccessCapability) => (
-                    <CapabilityRow key={cap.id} cap={cap} icon={cap.kind === 'integration' ? getIntegrationIcon(cap.id) : <SectionIcon className="h-4 w-4" />} notSetUp={notSetUpOnServer(data, cap.id)} />
+                    <CapabilityRow key={cap.id} cap={cap} icon={cap.kind === 'integration' ? getIntegrationIcon(cap.id) : <SectionIcon className="size-4" />} notSetUp={notSetUpOnServer(data, cap.id)} />
                 );
                 const categorised = section.kind === 'integration' && caps.length > 0;
                 return (
                     <CapabilityGroup key={section.kind} section={section} count={caps.length} listed={!categorised}>
                         {categorised ? <CategorisedRows caps={caps} renderRow={row} /> : caps.length === 0 ? (
-                            <p className="m-0 flex items-center gap-1.5 px-4 py-2.5 text-xs text-[var(--text-tertiary)]">
-                                <Lock className="h-3 w-3" aria-hidden="true" /> {t('admin_org.ceiling_ro_none', 'Your organisation has no access in this category.')}
+                            <p className={cx('m-0 flex items-center gap-1.5 px-4 py-2.5 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                                <Lock className="size-3.5" aria-hidden="true" /> {t('admin_org.ceiling_ro_none', 'Your organisation has no access in this category.')}
                             </p>
                         ) : caps.map(row)}
                     </CapabilityGroup>

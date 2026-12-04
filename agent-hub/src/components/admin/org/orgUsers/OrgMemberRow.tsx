@@ -7,8 +7,11 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useDeploymentMode } from '@/hooks/useDeploymentMode';
 import { API_BASE } from '@/utils/helpers';
 import OrgRoleChip from '../people/OrgRoleChip';
-import { Button } from '@/components/shared/Button';
 import { CHIP_WARNING } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { IconButton } from '@/ui/IconButton';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { Select } from '@/ui/fields';
 import type { MemberUsage, OrgGroupRow, OrgMember } from '../useOrgDirectory';
 import type { OrgGroups } from '../useOrgGroups';
 import type { OrgMemberRoles } from '../useOrgMemberRoles';
@@ -32,17 +35,17 @@ interface OrgMemberRowProps {
 function MemberAvatar({ member: u }: { member: OrgMember }) {
     if (u.avatarType === 'emoji' && u.avatar) {
         return (
-            <div className="w-9 h-9 rounded-full bg-[var(--bg-tertiary)] flex items-center justify-center text-lg shrink-0">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--ui-bg-subtle)] text-lg">
                 {u.avatar}
             </div>
         );
     }
     if (((u.avatarType === 'image' || u.avatarType === 'url') && u.avatar)
         || (u.avatar && (u.avatar.startsWith('http') || u.avatar.startsWith('/')))) {
-        return <img src={u.avatar.startsWith('/') ? `${API_BASE}${u.avatar}` : u.avatar} alt="" className="w-9 h-9 rounded-full object-cover shrink-0" />;
+        return <img src={u.avatar.startsWith('/') ? `${API_BASE}${u.avatar}` : u.avatar} alt="" className="size-9 shrink-0 rounded-full object-cover" />;
     }
     return (
-        <div className="w-9 h-9 rounded-full bg-[var(--bg-tertiary)] flex items-center justify-center text-[var(--text-primary)] text-sm font-bold shrink-0" aria-hidden="true">
+        <div className={cx('flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--ui-bg-subtle)] font-semibold text-[var(--ui-text)]', TEXT_MD)} aria-hidden="true">
             {(u.displayName || u.username || '?')[0].toUpperCase()}
         </div>
     );
@@ -62,13 +65,13 @@ function MemberUsageCost({ usage }: { usage: MemberUsage | undefined }) {
     const params = { calls: usage.calls.toLocaleString(), cost: `€${cost.toFixed(4)}` };
     return (
         <div
-            className="hidden md:flex flex-col items-end shrink-0 text-right"
+            className="hidden shrink-0 flex-col items-end text-right md:flex"
             title={isSelfHosted
                 ? t('admin.org_usage_tooltip_month', '{calls} requests · {cost} this calendar month, the period of the AI budget', params)
                 : t('admin.org_usage_tooltip', params)}
         >
-            <span className="text-[11px] font-semibold text-[var(--text-primary)] leading-tight">{display}</span>
-            <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-wider leading-tight">
+            <span className={cx('font-semibold tabular-nums text-[var(--ui-text)]', TEXT_SM)}>{display}</span>
+            <span className={cx('text-[var(--ui-text-muted)]', TEXT_XS)}>
                 {isSelfHosted ? t('admin.org_usage_cost_month', 'cost · this month') : t('admin.org_usage_cost_30d')}
             </span>
         </div>
@@ -79,10 +82,10 @@ function PendingActions({ userId, memberRoles }: { userId: string; memberRoles: 
     const { t } = useTranslation();
     return (
         <div className="flex items-center gap-1">
-            <Button variant="success" size="sm" icon={Check} onClick={() => memberRoles.handleApproveUser(userId)} title={t('admin_org.users_approve_title', 'Approve user')}>
+            <Button variant="secondary" size="sm" icon={Check} onClick={() => memberRoles.handleApproveUser(userId)} title={t('admin_org.users_approve_title', 'Approve user')}>
                 {t('admin.org_approve', 'Approve')}
             </Button>
-            <Button variant="danger" size="sm" icon={X} onClick={() => memberRoles.handleRejectUser(userId)} title={t('admin_org.users_reject_title', 'Reject user')}>
+            <Button variant="ghost" size="sm" icon={X} onClick={() => memberRoles.handleRejectUser(userId)} title={t('admin_org.users_reject_title', 'Reject user')}>
                 {t('admin.org_reject', 'Reject')}
             </Button>
         </div>
@@ -96,29 +99,21 @@ function RoleDropdown({ member: u, memberRoles }: { member: OrgMember; memberRol
         <div className="relative">
             {editingUserRole === u.id ? (
                 <div className="flex items-center gap-1">
-                    <select
+                    <Select
                         defaultValue={u.orgRole || 'user'}
                         onChange={e => handleUserRoleChange(u.id, e.target.value)}
-                        className="text-xs px-2 py-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+                        aria-label={t('admin_org.users_role', 'Role')}
+                        className="h-[var(--ui-height-control-sm)]"
                     >
                         <option value="user">{t('admin_org.users_user', 'User')}</option>
                         {ORG_ROLES.map(r => (
                             <option key={r.id} value={r.id}>{orgRoleLabel(t, r.id)}</option>
                         ))}
-                    </select>
-                    <button onClick={() => setEditingUserRole(null)} className="p-1 rounded hover:bg-[var(--item-hover-bg)] text-[var(--text-muted)]" aria-label={t('common.cancel', 'Cancel')}>
-                        <X className="w-3.5 h-3.5" />
-                    </button>
+                    </Select>
+                    <IconButton size="sm" icon={X} onClick={() => setEditingUserRole(null)} label={t('common.cancel', 'Cancel')} />
                 </div>
             ) : (
-                <button
-                    onClick={() => setEditingUserRole(u.id)}
-                    className="text-xs px-2 py-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] transition-colors"
-                    title={t('admin_org.users_change_role', 'Change role')}
-                    aria-label={t('admin_org.users_change_role', 'Change role')}
-                >
-                    <Edit2 className="w-3.5 h-3.5" />
-                </button>
+                <IconButton size="sm" icon={Edit2} onClick={() => setEditingUserRole(u.id)} label={t('admin_org.users_change_role', 'Change role')} />
             )}
         </div>
     );
@@ -130,30 +125,30 @@ export default function OrgMemberRow({ member: u, orgGroups, usage, groupsState,
     const uGroups = Array.isArray(u.groups) ? u.groups : [];
     const userOrgGroups = orgGroups.filter(g => uGroups.includes(g.id));
     return (
-        <div className="px-5 py-3 flex items-center gap-4 hover:bg-[var(--item-hover-bg)] transition-colors">
+        <div className="flex items-center gap-4 px-5 py-3 transition-colors hover:bg-[var(--ui-bg-hover)]">
             <MemberAvatar member={u} />
             {/* Info */}
             <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-[var(--text-primary)] truncate">{u.displayName || u.username}</span>
+                <div className="flex min-w-0 items-center gap-2">
+                    <span className={cx('truncate font-medium text-[var(--ui-text)]', TEXT_MD)}>{u.displayName || u.username}</span>
                     {u.status === 'pending' ? (
                         <span className={CHIP_WARNING}>
-                            <Clock className="w-2.5 h-2.5" />
+                            <Clock className="size-3" aria-hidden="true" />
                             {t('admin_org.users_pending', 'Pending')}
                         </span>
                     ) : (
                         <OrgRoleChip role={u.orgRole || u.role} />
                     )}
                 </div>
-                <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                     {u.email && (
-                        <span className="text-[10px] text-[var(--text-muted)] flex items-center gap-1">
-                            <Mail className="w-2.5 h-2.5" />
-                            {u.email}
+                        <span className={cx('flex min-w-0 items-center gap-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                            <Mail className="size-3 shrink-0" aria-hidden="true" />
+                            <span className="truncate">{u.email}</span>
                         </span>
                     )}
                     {userOrgGroups.map(g => (
-                        <span key={g.id} className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-tertiary)] text-[var(--text-muted)]">
+                        <span key={g.id} className={cx('rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)] px-1.5 py-0.5 text-[var(--ui-text-muted)]', TEXT_XS)}>
                             {g.name}
                         </span>
                     ))}

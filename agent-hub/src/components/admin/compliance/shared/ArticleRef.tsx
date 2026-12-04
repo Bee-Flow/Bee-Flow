@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
+import { TEXT_XS } from '@/ui/cx';
 import type { FrameworkTag } from '../pages/framework/checkSort';
 
 /**
@@ -126,7 +127,7 @@ export default function ArticleRef({ refs, children, max = undefined, mono = fal
         <span
             data-testid={testId}
             title={more > 0 ? allText : undefined}
-            className={`text-[11px] text-[var(--text-secondary)] ${face} ${className}`.trim()}
+            className={`${TEXT_XS} text-[var(--text-secondary)] ${face} ${className}`.trim()}
         >
             {more > 0 ? (
                 <>

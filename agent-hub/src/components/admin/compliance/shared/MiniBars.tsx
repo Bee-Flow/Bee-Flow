@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import useNow from '@/hooks/useNow';
 import { bucketHistory, formatDelta, type HistoryRow } from './miniBarsMath';
 import { useTranslation } from '@/hooks/useTranslation';
+import { cx, TEXT_XS } from '@/ui/cx';
 import { TONES, toneOfScore, type Tone } from '@/components/shared/statusTone';
 
 /**
@@ -78,7 +79,7 @@ export default function MiniBars({
                     />
                 ))}
             </div>
-            <span className="text-[10px] text-[var(--text-tertiary)] whitespace-nowrap" data-testid={`${testId}-caption`}>
+            <span className={cx('whitespace-nowrap text-[var(--text-tertiary)]', TEXT_XS)} data-testid={`${testId}-caption`}>
                 {text}
             </span>
         </div>

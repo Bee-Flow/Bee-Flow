@@ -17,7 +17,7 @@ export default function RolesSection({ roles, onAddRole, onEditRole, onDeleteRol
             {/* The page (Roles & permissions) and its Roles tab name the section; the hint and the add action stay. */}
             <EntitySectionIntro
                 description={t('admin_org.roles_section_subtitle', 'Define role templates with permissions')}
-                action={<AddButton onClick={onAddRole} icon={<Tag className="h-3.5 w-3.5" aria-hidden="true" />}>{t('admin_org.roles_section_add', 'Add Role')}</AddButton>}
+                action={<AddButton onClick={onAddRole} icon={Tag}>{t('admin_org.roles_section_add', 'Add Role')}</AddButton>}
             />
             <EntityList>
                 {roles.map(role => (
@@ -28,8 +28,8 @@ export default function RolesSection({ roles, onAddRole, onEditRole, onDeleteRol
                         description={role.description}
                         chips={role.permissions}
                         actions={<>
-                            <RowAction label={`${t('common.edit', 'Edit')} ${role.name}`} onClick={() => onEditRole(role)}><Edit2 /></RowAction>
-                            {role.id !== 'admin' && role.id !== 'user' && <RowAction danger label={`${t('common.delete', 'Delete')} ${role.name}`} onClick={() => onDeleteRole(role.id)}><Trash2 /></RowAction>}
+                            <RowAction label={`${t('common.edit', 'Edit')} ${role.name}`} onClick={() => onEditRole(role)} icon={Edit2} />
+                            {role.id !== 'admin' && role.id !== 'user' && <RowAction label={`${t('common.delete', 'Delete')} ${role.name}`} onClick={() => onDeleteRole(role.id)} icon={Trash2} />}
                         </>}
                     />
                 ))}

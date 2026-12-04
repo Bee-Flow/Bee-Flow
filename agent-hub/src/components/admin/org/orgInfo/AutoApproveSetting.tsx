@@ -3,8 +3,8 @@ import type { Dispatch, SetStateAction } from 'react';
 import { apiRequest } from '@/api/typedRequest';
 import { ALERT_ERROR } from '@/components/shared/adminUi';
 import SaveStatus from '@/components/shared/SaveStatus';
-import Toggle from '@/components/shared/Toggle';
 import type { TranslateFn } from '@/hooks/useTranslation';
+import OrgSwitchRow from '../OrgSwitchRow';
 import type { OrgFormData } from './orgInfoFormRows';
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
@@ -49,7 +49,7 @@ export default function AutoApproveSetting({ t, orgData, setOrgData }: AutoAppro
 
     return (
         <div className="space-y-2">
-            <Toggle
+            <OrgSwitchRow
                 checked={orgData.autoApproveSSO}
                 onChange={(next) => { void save(next); }}
                 disabled={state === 'saving'}

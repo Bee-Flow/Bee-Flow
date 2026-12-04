@@ -70,7 +70,7 @@ describe('FrameworkScoreCard — the head and the verification line', () => {
         expect(line.textContent).toContain('2/3 automated');
         expect(line.textContent).toContain('1/2 self-attested');
         expect(line.querySelector('[style*="border"]')).toBeNull();
-        expect(line.className).toContain('text-[var(--text-tertiary)]');
+        expect(line.className).toContain('text-[var(--ui-text-muted)]');
         // What the short form means stays in the title and the screen-reader text.
         expect(screen.getByTestId('fw-score-card-verif-auto')).toHaveAttribute('title', 'automated: 2/3 passing');
         expect(screen.getByTestId('fw-score-card-verif-attested')).toHaveAttribute('title', 'self-attested: 1/2 passing');
@@ -104,7 +104,7 @@ describe('FrameworkScoreCard — background, footer and opening', () => {
         const next = screen.getByTestId('fw-score-card-next');
         expect(next.textContent).toContain('Marking');
         expect(next.textContent).not.toContain('In force');
-        expect(next.getAttribute('style')).toContain('var(--warning-ink)');
+        expect(next.className).toContain('text-[var(--warning-ink)]');
     });
 
     it('an in-force date without a law, and no footer without a milestone', () => {

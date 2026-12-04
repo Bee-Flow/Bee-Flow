@@ -4,7 +4,7 @@
 // too. Keep it in sync with the branch order there — adding a page above the
 // overlays without adding it here reintroduces BFSF-267 ("the sidebar item
 // does nothing").
-const PAGES_ABOVE_OVERLAYS = ['search', 'cowork', 'documents', 'meetings', 'apps', 'forms', 'formView', 'toolbox', 'webpages', 'notFound'];
+const PAGES_ABOVE_OVERLAYS = ['admin', 'search', 'cowork', 'documents', 'meetings', 'apps', 'forms', 'formView', 'toolbox', 'webpages', 'notFound'];
 
 type Close = (() => void) | null | undefined;
 

@@ -19,6 +19,8 @@ export interface AgentHubProps {
     /** The meeting /app/meetings/<id> opens. */
     initialMeetingId?: string | null;
     formViewToken?: string | null;
+    /** The admin dashboard's address under /app/admin (page key 'admin'). */
+    adminPath?: { seg1?: string; seg2?: string; seg3?: string } | null;
     showProjects?: boolean;
     showSkillsPanel?: boolean;
     user: HubUser | null;

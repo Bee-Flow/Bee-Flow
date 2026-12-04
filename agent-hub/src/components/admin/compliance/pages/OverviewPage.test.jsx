@@ -144,7 +144,7 @@ describe('OverviewPage — status tab', () => {
     it('prices every status colour through the tone tokens, never a hex', () => {
         renderPage();
         const gdpr = screen.getByTestId('fw-score-card-gdpr');
-        expect(screen.getByTestId('fw-score-card-gdpr-headline').getAttribute('style')).toContain('var(--warning-ink)');
+        expect(screen.getByTestId('fw-score-card-gdpr-headline').className).toContain('text-[var(--warning-ink)]');
         expect(gdpr.dataset.tone).toBe('warning');
         expect(screen.getByTestId('fw-score-card-iso27001').dataset.tone).toBe('success');
         expect(gdpr.outerHTML).not.toMatch(/#[0-9a-fA-F]{6}\b/);

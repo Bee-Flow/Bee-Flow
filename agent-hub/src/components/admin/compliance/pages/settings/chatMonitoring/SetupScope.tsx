@@ -11,7 +11,7 @@ import { HINT_CLASS, SECTION_CLASS, SECTION_TITLE_CLASS, type SetupSectionProps 
  * is visible before anything is switched on.
  */
 
-const TAG_CLASS = 'ml-1.5 inline-flex rounded-full border border-[var(--border-default)] px-1.5 text-[10px] font-medium text-[var(--text-tertiary)]';
+const TAG_CLASS = 'ml-1.5 inline-flex rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)] px-1.5 text-[length:var(--ui-text-xs)] leading-[var(--ui-leading-xs)] font-medium text-[var(--ui-text-muted)]';
 const isSurface = (id: string): id is Surface => (SURFACES as readonly string[]).includes(id);
 
 function SurfaceHint({ t, id, band }: { t: TranslateFn; id: string; band: string | null }) {
@@ -88,7 +88,7 @@ function LegalBasisChoice({ form, patch }: SetupSectionProps) {
         <fieldset className="m-0 p-0 border-0 flex flex-col gap-1.5" data-testid="cm-legal-basis">
             <legend className={SECTION_TITLE_CLASS}>{t('chat_monitoring.legal_basis_label', 'Legal basis')}</legend>
             {LEGAL_BASES.map((id) => (
-                <label key={id} className="flex items-center gap-2 text-xs cursor-pointer text-[var(--text-primary)]">
+                <label key={id} className="flex cursor-pointer items-center gap-2 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] text-[var(--ui-text)]">
                     <input
                         type="radio"
                         name="cm-legal-basis"
