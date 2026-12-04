@@ -39,6 +39,8 @@ export interface WrittenVersion {
     url: string;
     /** Set when the version is the library file's own: its document and the number the library gave it. */
     library?: { documentId: string; version: number };
+    /** A library file's name as it now reads in Documents (a new file is named by its first change): the chat shows that. */
+    name?: string;
     /** The person may only read the library file: this is a copy in their own chat. */
     copied?: boolean;
 }
@@ -55,7 +57,7 @@ export async function writeFileVersion(input: FileVersionInput, storage: OfficeS
             meta: { by: input.by, ...(input.conversationId ? { conversationId: input.conversationId } : {}), name: input.name, ...(input.from ? { from: input.from } : {}) },
         });
         if (out.status === 'written' || out.status === 'replaced' || out.status === 'unchanged') {
-            return { key: out.storageKey, url: libraryFileUrl(out.documentId, out.version), library: { documentId: out.documentId, version: out.version } };
+            return { key: out.storageKey, url: libraryFileUrl(out.documentId, out.version), library: { documentId: out.documentId, version: out.version }, ...(out.name ? { name: out.name } : {}) };
         }
     }
     const stored = await storeVersion({ userId: input.userId, name: input.name, bytes: input.bytes, format: input.format }, storage);

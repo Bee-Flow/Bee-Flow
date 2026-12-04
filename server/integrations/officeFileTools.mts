@@ -243,16 +243,26 @@ const seenOf = (after: unknown): string | undefined => (Array.isArray(after) && 
 
 type StoreJob = { file: ResolvedOfficeFile; target: { name: string; latest: number; line: string }; outcome: EditDone & { bytes: Buffer }; answer: ReturnType<typeof editAnswer>; note: string | undefined };
 
+/**
+ * Write the changed file: a library file the person may edit gets its next version in Documents itself
+ * (core/documents/fileVersionWriter.mts). A library file is called what Documents calls it (a new file takes its name
+ * from its first change), so the chat and Documents show one name.
+ */
+async function writeEdit(job: StoreJob, replaceVersion: number | null, ctx: OfficeToolContext & { userId: string }, deps: OfficeToolDeps) {
+    const { file, target, outcome } = job;
+    const stored = await writeFileVersion({
+        userId: ctx.userId, name: target.name, bytes: outcome.bytes, format: outcome.format, sourceKey: file.storageKey, conversationId: ctx.conversationId ?? null,
+        by: 'edit', replaceVersion, maxVersions: deps.limits.maxVersions,
+    }, deps.storage);
+    return { stored, name: stored.library && stored.name ? stored.name : target.name };
+}
+
 /** Store the changed file as this turn's version of its line, and answer with its card. */
 async function storeEdit(job: StoreJob, ctx: OfficeToolContext & { userId: string }, deps: OfficeToolDeps): Promise<Result> {
     const { file, target, outcome, answer, note } = job;
-    const { name, line } = target;
+    const { line } = target;
     const earlier = turnVersionOf(ctx.officeFiles, line);
-    // A library file the person may edit gets its next version in Documents itself (core/documents/fileVersionWriter.mts).
-    const stored = await writeFileVersion({
-        userId: ctx.userId, name, bytes: outcome.bytes, format: outcome.format, sourceKey: file.storageKey, conversationId: ctx.conversationId ?? null,
-        by: 'edit', replaceVersion: earlier?.library ? earlier.version : null, maxVersions: deps.limits.maxVersions,
-    }, deps.storage);
+    const { stored, name } = await writeEdit(job, earlier?.library ? earlier.version : null, ctx, deps);
     if (!stored.library) deps.warmPreview?.({ bytes: outcome.bytes, format: outcome.format, ownerPrefix: `users/${ctx.userId}/` });
     const turn = keepTurnVersion(ctx.officeFiles, { line, name, version: stored.library?.version ?? target.latest + 1, derivedFrom: { name: file.name, version: file.version }, changed: answer.changed, summary: answer.lastChange, url: stored.url, library: stored.library });
     const card = versionCard({ name, version: turn.version, derivedFrom: turn.derivedFrom, key: stored.key, url: stored.url, format: outcome.format, bytes: outcome.bytes, changed: turn.changed, summary: turnSummary(turn), line, library: stored.library });

@@ -87,7 +87,7 @@ function libraryCard(view: FileView): Record<string, unknown> {
 /** A new, empty file ("New" → Word): its first change names it (stores/document/libraryFileWrites.mts firstName). */
 function newFileNote(view: FileView): string {
     const fresh = view.canEdit && view.versions.length === 1 && view.versions[0]?.by === 'blank';
-    return fresh ? ' It is new and empty: in your first office_edit give it a short name that says what it holds, in the person\'s language, with saveAs.' : '';
+    return fresh ? ' It is new and empty: in your first office_edit give it a short name that says what it holds, in the person\'s language and with spaces as a person writes it ("Memo nieuwe vakantieregel"), with saveAs. Documents and this chat then call it that.' : '';
 }
 
 /** Put the file's card into a conversation; a new regular chat when none is named. */

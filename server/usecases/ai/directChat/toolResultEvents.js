@@ -87,11 +87,23 @@ function emitToolResultEvents(turn, toolResults, { streamed }) {
         if (toolResult.audioUrl) {
             generatedAudio.push({ url: toolResult.audioUrl, source: /** @type {string} */ (tr._toolName) }); // as the tool loop named it
         }
-        if (toolResult.file && typeof toolResult.file === 'object') {
+        // A card is a file a tool made (its kind or an address); `file: { name, version }` of a reading tool
+        // (office_inspect) only says which file it read and is no card.
+        if (isFileCard(toolResult.file)) {
             // The same file built again this turn takes the earlier card's place.
             require('../../../core/agentRuntime/generatedFiles.mts').recordGeneratedFile(generatedFiles, toolResult.file, send, turn.userId);
         }
     }
+}
+
+/**
+ * @param {unknown} file
+ * @returns {file is Record<string, unknown>}
+ */
+function isFileCard(file) {
+    if (!file || typeof file !== 'object') return false;
+    const f = /** @type {Record<string, unknown>} */ (file);
+    return typeof f.kind === 'string' || typeof f.url === 'string' || typeof f.webUrl === 'string';
 }
 
 module.exports = { emitToolResultEvents };

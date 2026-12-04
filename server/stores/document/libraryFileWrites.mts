@@ -13,14 +13,14 @@ import { randomUUID } from 'node:crypto';
 import {
     contentKeyOf, contextOf, encryptBytes, FILE_TYPE, newFileKey, resealVersions, resourceOfRow, sealFileFields, VERSION_TYPE, type Client, type CryptoContext,
 } from './libraryFileCrypto.mts';
-import { withFormatExtension } from './libraryFileFormats.mts';
+import { readableFileName, withFormatExtension } from './libraryFileFormats.mts';
 import { libraryFileKey, libraryFileUrl } from './libraryFileKeys.mts';
 import { putObject, removeObjects } from './libraryFileObjects.mts';
 import { mayEditFile, type FileReads } from './libraryFileReads.mts';
 import type { Actor, LibraryFileDeps, Row, VersionMeta } from './libraryFiles.mts';
 
 export type WriteOutcome =
-    | { status: 'written' | 'replaced' | 'unchanged'; documentId: string; version: number; storageKey: string; url: string; format: string }
+    | { status: 'written' | 'replaced' | 'unchanged'; documentId: string; version: number; storageKey: string; url: string; format: string; name: string }
     | { status: 'read_only' | 'not_found' };
 
 export interface VersionInput {
@@ -102,9 +102,13 @@ async function finishWrite(client: Client, open: Open, after: { versionId: strin
     if (open.context) await resealVersions(client, String(open.row.id), resourceOfRow(open.row), open.context);
 }
 
-function outcome(status: 'written' | 'replaced' | 'unchanged', open: Open, version: Row): WriteOutcome {
+/** What a write answers: the version, and the file's name as it now reads (a first change may have named it). */
+function outcome(status: 'written' | 'replaced' | 'unchanged', open: Open, version: Row, name?: string): WriteOutcome {
     const id = String(open.row.id);
-    return { status, documentId: id, version: Number(version.version), storageKey: String(version.storage_key), url: libraryFileUrl(id, Number(version.version)), format: String(version.format) };
+    return {
+        status, documentId: id, version: Number(version.version), storageKey: String(version.storage_key), url: libraryFileUrl(id, Number(version.version)),
+        format: String(version.format), name: name ?? String(open.file.title ?? ''),
+    };
 }
 
 /** May this write store its bytes again under the newest version (the same turn's change, by the same person)? */
@@ -128,10 +132,11 @@ async function insertVersion(job: Job, input: VersionInput, version: number): Pr
 
 /**
  * A new, empty file ("New" → Word, still held out of the list: libraryFileList holdBlank) is named by its first change:
- * the name the chat gave that version (office_edit saveAs), when it gave one. Its person had no chance to name it yet.
+ * the name the chat gave that version (office_edit saveAs), when it gave one, as a person writes it (no slug). Its
+ * person had no chance to name it yet.
  */
 function firstName(open: Open, input: VersionInput): { title?: string } {
-    const name = typeof input.meta.name === 'string' ? input.meta.name.trim() : '';
+    const name = typeof input.meta.name === 'string' ? readableFileName(input.meta.name) : '';
     if (!String(open.row.copy_of ?? '').startsWith('blank:') || !name) return {};
     const title = withFormatExtension(name.slice(0, 390), input.format);
     return title.toLowerCase() === String(open.file.title ?? '').toLowerCase() ? {} : { title };
@@ -152,8 +157,9 @@ async function writeVersion(ctx: Ctx, job: Job, input: VersionInput): Promise<Wr
     }
     const version = replacing ? latest : latest + 1;
     const stored = await insertVersion(job, input, version);
-    await finishWrite(client, open, { versionId: stored.id, version, format: input.format, ...firstName(open, input) });
-    return outcome(replacing ? 'replaced' : 'written', open, { version, storage_key: stored.objectKey, format: input.format });
+    const named = firstName(open, input);
+    await finishWrite(client, open, { versionId: stored.id, version, format: input.format, ...named });
+    return outcome(replacing ? 'replaced' : 'written', open, { version, storage_key: stored.objectKey, format: input.format }, named.title);
 }
 
 /** Run a write in one transaction; the bytes it wrote go when it fails, the bytes it replaced when it succeeds. */

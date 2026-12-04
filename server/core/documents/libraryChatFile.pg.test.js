@@ -110,3 +110,44 @@ test('a picture from Documents is looked at with view_image: opened for this tur
     const other = await family.execute('view_image', { name: 'Logo.png' }, { userId: 'eve', chatFiles: turn.chatFiles, onViewImage: () => assert.fail('nothing for another reader') });
     assert.ok(other.error);
 });
+
+test('a new file named by its first change keeps one name in the chat and in Documents, and reads back what was written', async () => {
+    kit.setTier('managed');
+    const { createOfficeTurnFiles } = require('./officeFileVersions.mts');
+    const doc = await kit.addFile({ title: 'Naamloos document.docx', versions: [kit.version(await minimalDocx(['Leeg']), 'docx', { by: 'blank' })] });
+    await kit.files.holdBlank(doc.id, 'ann', 'chat-1');
+    const rows = [];
+    await askAboutLibraryFile({ documentId: doc.id, userId: 'ann', conversationId: 'chat-1' }, {
+        files: kit.files, readMessages: async () => [], appendRow: async (_id, _user, row) => { rows.push(row); },
+        createConversation: async () => 'chat-1', conversationTitle: async () => null, mayAddToProject: async () => false,
+        storage: kit.storage, limits: { maxFileBytes: 0, maxVersions: 20 },
+    });
+    const turn = await turnOver(rows);
+    const t = { userId: 'ann', conversationId: 'chat-1', chatFiles: turn.chatFiles, officeFiles: createOfficeTurnFiles(() => []), cards: [] };
+    const out = await office.edit(t, { file: { name: 'Naamloos document.docx' }, saveAs: 'memo-nieuwe-vakantieregel', operations: [{ op: 'replace_text', find: 'Leeg', replace: 'Iedereen krijgt er een vakantiedag bij.' }] });
+    assert.equal(out.error, undefined, out.error);
+    const listed = (await kit.store.getDocument(doc.id, 'ann')).name;
+    assert.equal(listed, 'Memo nieuwe vakantieregel.docx', 'a readable name, with spaces, in Documents');
+    assert.equal(out.file.name, listed, 'the same name on the chat\'s card');
+
+    // Later in the same turn the file is read by its new name and by its old one: both give what was written.
+    for (const name of [listed, 'Naamloos document.docx']) {
+        const inspected = await office.inspect(t, { file: { name }, view: 'outline' });
+        assert.equal(inspected.error, undefined, `${name}: ${inspected.error}`);
+        assert.match(JSON.stringify(inspected), /vakantiedag/, name);
+        const family = BUILTIN_TOOL_FAMILIES.find((f) => f.name === 'chat_files');
+        const read = await family.execute('read_file', { name }, { userId: 'ann', chatFiles: t.chatFiles, officeFiles: t.officeFiles });
+        assert.equal(read.error, undefined, `${name}: ${read.error}`);
+        assert.match(read.text, /vakantiedag/, `read_file ${name}`);
+    }
+
+    // Without a name it is the one file of the chat, not two names to choose between.
+    const unnamed = await office.inspect(t, { view: 'outline' });
+    assert.equal(unnamed.error, undefined, unnamed.error);
+    assert.match(JSON.stringify(unnamed), /vakantiedag/);
+
+    // A later change keeps the name in both places, whatever name the model gives it.
+    const again = await office.edit(t, { file: { name: listed }, saveAs: 'Memo nieuwe vakantieregel 2027', operations: [{ op: 'replace_text', find: 'vakantiedag', replace: 'extra vakantiedag' }] });
+    assert.equal(again.error, undefined, again.error);
+    assert.equal(again.file.name, (await kit.store.getDocument(doc.id, 'ann')).name);
+});

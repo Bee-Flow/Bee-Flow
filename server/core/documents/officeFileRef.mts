@@ -16,7 +16,7 @@
  * line, so the person's upload stays version 1 of it, and `{ name: <new name>, version: 1 }` finds it.
  */
 import type { ChatFile } from './chatFiles.mts';
-import { isFileKeyOf } from './libraryFileSource.mts';
+import { isFileKeyOf, newestLibraryVersion } from './libraryFileSource.mts';
 
 export const OFFICE_INSPECT_TOOL_NAME = 'office_inspect';
 export const OFFICE_EDIT_TOOL_NAME = 'office_edit';
@@ -87,6 +87,8 @@ export function officeFilesOf(files: readonly ChatFile[], userId: string | null 
 function namesOf(files: readonly ResolvedOfficeFile[]): string[] {
     const seen = new Map<string, string>();
     for (const f of files) {
+        // A Documents file goes by the name of its newest version: an older name of it is not another file.
+        if (newestLibraryVersion(files, f).name.toLowerCase() !== f.name.toLowerCase()) continue;
         seen.delete(f.name.toLowerCase());
         seen.set(f.name.toLowerCase(), f.name);
     }
@@ -171,7 +173,8 @@ export function resolveOfficeFile(raw: unknown, files: readonly ResolvedOfficeFi
     const matching = byName(files, ref.name, preferred);
     if ('error' in matching) return matching;
     const latest = matching[matching.length - 1] as ResolvedOfficeFile;
-    if (ref.version === undefined) return { file: latest };
+    // A Documents file is one file: its old name finds its newest version too.
+    if (ref.version === undefined) return { file: newestLibraryVersion(files, latest) };
     // The name's own versions first, then the rest of its line (the upload a renamed copy came from).
     const line = files.filter((f) => inLine(f, lineOf(latest)));
     for (const pool of [matching, line]) {
