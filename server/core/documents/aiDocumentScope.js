@@ -50,7 +50,8 @@ const SELECTION_KINDS = new Set(['cell', 'range', 'rows', 'columns']);
 
 /**
  * @typedef {{ id: string, name?: string, kind?: 'notebook', tab?: string, selection?: string,
- *   selectionKind?: 'cell' | 'range' | 'rows' | 'columns' }} SidePanelDocument
+ *   selectionKind?: 'cell' | 'range' | 'rows' | 'columns',
+ *   slideSelection?: import('./slideSelection.mts').SlideSelection }} SidePanelDocument
  */
 
 /**
@@ -60,13 +61,14 @@ const SELECTION_KINDS = new Set(['cell', 'range', 'rows', 'columns']);
  * in the panel (its id is a notebook's, not a document's); any other kind is
  * dropped. A spreadsheet's panel also says which tab is on screen (`tab`, an
  * id) and which cells are selected (`selection`, a range of the sheet, with
- * `selectionKind`); a value that is not one is dropped.
+ * `selectionKind`); a value that is not one is dropped. A presentation's panel
+ * may say which text is selected in it (`slideSelection`, ./slideSelection.mts).
  * @param {unknown} raw
  * @returns {SidePanelDocument | null}
  */
 function normaliseSidePanelDocument(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-    const sent = /** @type {{ id?: unknown, kind?: unknown, name?: unknown, tab?: unknown, selection?: unknown, selectionKind?: unknown }} */ (raw);
+    const sent = /** @type {{ id?: unknown, kind?: unknown, name?: unknown, tab?: unknown, selection?: unknown, selectionKind?: unknown, slideSelection?: unknown }} */ (raw);
     const id = sent.id;
     if (typeof id !== 'string') return null;
     const trimmed = id.trim();
@@ -78,7 +80,8 @@ function normaliseSidePanelDocument(raw) {
         const name = sent.name.replace(/[\r\n\t]+/g, ' ').trim().slice(0, MAX_NAME);
         if (name) out.name = name;
     }
-    return { ...out, ...sheetPlace(sent) };
+    const slideSelection = require('./slideSelection.mts').normaliseSlideSelection(sent.slideSelection);
+    return { ...out, ...sheetPlace(sent), ...(slideSelection ? { slideSelection } : {}) };
 }
 
 /**
