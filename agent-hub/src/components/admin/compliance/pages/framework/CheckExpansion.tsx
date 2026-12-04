@@ -8,9 +8,10 @@ import FindingDecision from './FindingDecision';
 import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
 import { TableRow } from '@/components/shared/DataTable';
 import { TONES, toneOfCheckStatus } from '@/components/shared/statusTone';
-import { PRIMARY_ACTION_STYLE } from '@/components/shared/StudioSectionHeader';
 import { API } from '@/api/complianceApi';
 import type { DecideFinding } from './FindingDecision';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 /**
  * CheckExpansion — the open row under a check (artboard 1b), in two columns:
@@ -105,8 +106,8 @@ interface ColumnHeadProps {
 
 function ColumnHead({ Icon, children }: ColumnHeadProps) {
     return (
-        <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-[.08em] font-semibold text-[var(--text-tertiary)]">
-            <Icon size={12} aria-hidden="true" />
+        <div className={cx('flex items-center gap-1.5 font-medium text-[var(--ui-text-subtle)]', TEXT_SM)}>
+            <Icon size={14} aria-hidden="true" />
             <span>{children}</span>
         </div>
     );
@@ -191,29 +192,29 @@ export default function CheckExpansion({
 
     return (
         <TableRow accent={tone} expanded columns={[{ id: 'expansion', width: '1fr' }]} testId={testId} className="items-start">
-            <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] @max-[760px]/ctable:grid-cols-1 gap-5 pl-7 pr-1 py-1 text-[12px] text-[var(--text-secondary)] leading-relaxed">
+            <div className={`grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] @max-[760px]/ctable:grid-cols-1 gap-6 pl-7 pr-1 py-2 text-[var(--ui-text-muted)] ${TEXT_MD}`}>
                 <div className="flex flex-col gap-4 min-w-0">
                     {/* What we found: the finding sentence, whole */}
                     {found ? (
-                        <section className="flex flex-col gap-1.5 min-w-0" data-testid={`${testId}-found`}>
+                        <section className="flex flex-col gap-2 min-w-0" data-testid={`${testId}-found`}>
                             <ColumnHead Icon={ScanSearch}>{t('compliance.tbl_what_found', 'What we found')}</ColumnHead>
-                            <p className="m-0 text-[var(--text-primary)] whitespace-pre-line break-words">{found}</p>
+                            <p className="m-0 text-[var(--ui-text)] whitespace-pre-line break-words">{found}</p>
                         </section>
                     ) : null}
 
                     {/* Why it matters */}
-                    <section className="flex flex-col gap-1.5 min-w-0" data-testid={`${testId}-why`}>
+                    <section className="flex flex-col gap-2 min-w-0" data-testid={`${testId}-why`}>
                         <ColumnHead Icon={Info}>{t('compliance.why_matters', 'Why this matters')}</ColumnHead>
                         {description ? <p className="m-0">{description}</p> : <p className="m-0 text-[var(--text-tertiary)]">—</p>}
                         {weight !== null && sevLabel && (
-                            <p className="m-0 text-[11px] text-[var(--text-tertiary)]" data-testid={`${testId}-weight`}>
+                            <p className={cx('m-0 text-[var(--ui-text-subtle)]', TEXT_SM)} data-testid={`${testId}-weight`}>
                                 {t('compliance.tbl_weight_line', 'Severity {severity} · weight {weight}', { severity: sevLabel, weight })}
                             </p>
                         )}
                     </section>
 
                     {/* How to fix, then the decision */}
-                    <section className="flex flex-col gap-1.5 min-w-0" data-testid={`${testId}-fix`}>
+                    <section className="flex flex-col gap-2 min-w-0" data-testid={`${testId}-fix`}>
                         <ColumnHead Icon={Wrench}>{t('compliance.how_to_fix', 'How to fix')}</ColumnHead>
                         {steps.length > 0 ? (
                             <ol className="m-0 pl-4 flex flex-col gap-1 list-decimal">
@@ -225,20 +226,17 @@ export default function CheckExpansion({
                         {remLabel || canAutoFix ? (
                             <div className="flex flex-wrap items-center gap-2 pt-1">
                                 {remLabel && (
-                                    <button type="button" onClick={() => onOpenLink(rem, check)} data-testid={`${testId}-primary`}
-                                        className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[8px] text-[11px] font-semibold"
-                                        style={PRIMARY_ACTION_STYLE}>
-                                        {remLabel.text} {rem?.kind === 'section' ? <ArrowRight size={12} aria-hidden="true" /> : <ArrowUpRight size={12} aria-hidden="true" />}
-                                    </button>
+                                    <Button variant="primary" size="sm" onClick={() => onOpenLink(rem, check)} data-testid={`${testId}-primary`} className="gap-1.5">
+                                        {remLabel.text} {rem?.kind === 'section' ? <ArrowRight aria-hidden="true" className="size-4" /> : <ArrowUpRight aria-hidden="true" className="size-4" />}
+                                    </Button>
                                 )}
                                 {canAutoFix && (
-                                    <button type="button" ref={autoFixRef} onClick={() => setConfirmFix(true)} disabled={autoFixing || confirmFix} data-testid={`${testId}-autofix`}
-                                        aria-expanded={confirmFix}
-                                        className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[8px] text-[11px] font-semibold disabled:opacity-60 ${remLabel ? 'border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)]' : 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'}`}>
-                                        <Wrench size={12} aria-hidden="true" className={autoFixing ? 'animate-spin' : ''} />
+                                    <Button variant={remLabel ? 'secondary' : 'primary'} size="sm" ref={autoFixRef} onClick={() => setConfirmFix(true)} disabled={autoFixing || confirmFix} data-testid={`${testId}-autofix`}
+                                        aria-expanded={confirmFix} className="gap-1.5">
+                                        <Wrench aria-hidden="true" className={cx('size-4', autoFixing && 'animate-spin')} />
                                         {autoFixing ? t('compliance.auto_fixing', 'Applying fix...') : t('compliance.tbl_act_auto_fix', 'Auto-fix')}
                                         {!autoFixing && fixCount != null && <span className="opacity-70 tabular-nums" data-testid={`${testId}-autofix-count`}>· {fixCount}</span>}
-                                    </button>
+                                    </Button>
                                 )}
                             </div>
                         ) : null}
@@ -264,16 +262,15 @@ export default function CheckExpansion({
                 </div>
 
                 {/* History & evidence */}
-                <section className="flex flex-col gap-1.5 min-w-0" data-testid={`${testId}-history`} aria-busy={trailState === 'loading' || undefined}>
+                <section className="flex flex-col gap-2 min-w-0" data-testid={`${testId}-history`} aria-busy={trailState === 'loading' || undefined}>
                     <div className="flex items-center justify-between gap-2 min-w-0">
                         <ColumnHead Icon={History}>{t('compliance.tbl_history_evidence', 'History & evidence')}</ColumnHead>
                         {typeof onRerun === 'function' && (
-                            <button type="button" onClick={() => onRerun(check.check_id)} disabled={rerunning} data-testid={`${testId}-rerun`}
-                                data-busy={rerunning || undefined}
-                                className="inline-flex items-center gap-1 h-6 px-1.5 rounded-[6px] text-[11px] font-medium text-[var(--text-secondary)] whitespace-nowrap hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)] disabled:opacity-60 disabled:cursor-not-allowed">
-                                <RefreshCw size={11} aria-hidden="true" className={rerunning ? 'animate-spin' : ''} />
+                            <Button variant="ghost" size="sm" onClick={() => onRerun(check.check_id)} disabled={rerunning} data-testid={`${testId}-rerun`}
+                                data-busy={rerunning || undefined} className="gap-1.5 px-2 text-[var(--ui-text-muted)]">
+                                <RefreshCw aria-hidden="true" className={cx('size-4', rerunning && 'animate-spin')} />
                                 {rerunLabel}
-                            </button>
+                            </Button>
                         )}
                     </div>
                     {trailState === 'loading' && <p className="m-0 text-[var(--text-tertiary)]">{t('compliance.trail_loading', 'Loading audit trail...')}</p>}
@@ -284,14 +281,14 @@ export default function CheckExpansion({
                             {history.length === 0 ? (
                                 <p className="m-0 text-[var(--text-tertiary)]">{t('compliance.trail_empty', 'Nothing recorded yet.')}</p>
                             ) : (
-                                <ol className="m-0 p-0 list-none flex flex-col gap-1" data-testid={`${testId}-timeline`}>
+                                <ol className="m-0 p-0 list-none flex flex-col gap-1.5" data-testid={`${testId}-timeline`}>
                                     {history.map((h, i) => {
                                         const ht = toneOfCheckStatus(h.status);
                                         const [key, en] = STATUS_LABEL[h.status] || STATUS_LABEL.pending;
                                         return (
-                                            <li key={h.id ?? i} className="grid grid-cols-[8px_96px_1fr] items-center gap-2 text-[11px]" data-status={h.status}>
+                                            <li key={h.id ?? i} className={`grid grid-cols-[8px_96px_1fr] items-center gap-2 ${TEXT_SM}`} data-status={h.status}>
                                                 <span aria-hidden="true" className="inline-block w-2 h-2 rounded-full" style={{ background: TONES[ht].raw }} />
-                                                <span className="text-[var(--text-tertiary)] tabular-nums whitespace-nowrap">{formatWhen(h.run_at, locale)}</span>
+                                                <span className={cx('text-[var(--ui-text-subtle)] tabular-nums whitespace-nowrap', TEXT_XS)}>{formatWhen(h.run_at, locale)}</span>
                                                 <span className="truncate" title={h.details || undefined}>
                                                     <span className="font-medium" style={{ color: TONES[ht].ink }}>{t(key, en)}</span>
                                                     {h.run_type && <span className="text-[var(--text-tertiary)]"> · {h.run_type}</span>}
@@ -303,7 +300,7 @@ export default function CheckExpansion({
                                 </ol>
                             )}
                             {hash && (
-                                <div className="flex items-center gap-1.5 text-[11px] pt-1" data-testid={`${testId}-hash`}>
+                                <div className={cx('flex items-center gap-1.5 pt-1', TEXT_XS)} data-testid={`${testId}-hash`}>
                                     <Fingerprint size={12} aria-hidden="true" style={{ color: chainIntact === false ? TONES.error.ink : TONES.success.ink }} />
                                     <span style={MONO} className="text-[var(--text-secondary)]" title={latest?.hash || latest?.payload_hash || undefined}>{t('admin_shared.compliance_sha256', 'sha256')} {hash}</span>
                                     <span className="text-[var(--text-tertiary)]">
@@ -313,8 +310,8 @@ export default function CheckExpansion({
                             )}
                             {evidenceUrl && (
                                 <a href={evidenceUrl} target="_blank" rel="noopener noreferrer" data-testid={`${testId}-evidence-link`}
-                                    className="inline-flex items-center gap-1.5 self-start text-[11px] font-medium text-[var(--text-primary)] underline-offset-2 hover:underline">
-                                    <FileJson size={12} aria-hidden="true" /> {t('compliance.tbl_evidence_json', 'Evidence (JSON)')}
+                                    className={cx('inline-flex items-center gap-1.5 self-start font-medium text-[var(--ui-text)] underline-offset-2 hover:underline', TEXT_SM)}>
+                                    <FileJson size={14} aria-hidden="true" /> {t('compliance.tbl_evidence_json', 'Evidence (JSON)')}
                                 </a>
                             )}
                         </>

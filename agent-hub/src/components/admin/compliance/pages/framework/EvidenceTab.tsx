@@ -4,7 +4,8 @@ import { FileJson, Fingerprint } from 'lucide-react';
 import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
 import DataTable, { TableRow, TableCell, type TableColumn } from '@/components/shared/DataTable';
 import Pager from '@/components/shared/Pager';
-import EmptyState from '@/components/shared/EmptyState';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { EmptyState } from '@/ui/EmptyState';
 import { TONES } from '@/components/shared/statusTone';
 import { API, asArray, asObject } from '@/api/complianceApi';
 import { rowKeyOf, shortHash, subjectLabel, toMs, type CheckRecord } from './checkSort';
@@ -77,7 +78,7 @@ function formatWhen(value: string | number | Date | null | undefined, locale: st
 
 function evidenceColumns(t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams) => string): TableColumn[] {
     return [
-        { id: 'captured_at', width: '150px', label: t('compliance.tbl_ev_col_when', 'Captured') },
+        { id: 'captured_at', width: '160px', label: t('compliance.tbl_ev_col_when', 'Captured') },
         { id: 'check', width: '1fr', label: t('compliance.tbl_col_check', 'Check') },
         { id: 'subject', width: '140px', label: t('compliance.tbl_ev_col_subject', 'Subject'), foldBelow: 1180 },
         { id: 'hash', width: '150px', label: t('compliance.tbl_ev_col_hash', 'Hash') },
@@ -155,9 +156,9 @@ export default function EvidenceTab({
         return (
             <>
                 {title
-                    ? <span className="text-[12px] font-medium text-[var(--text-primary)] truncate" title={row.check_id}>{title}</span>
-                    : <span className="text-[10px] text-[var(--text-tertiary)] truncate" style={MONO}>{row.check_id}</span>}
-                {subject && <span className="text-[11px] text-[var(--text-secondary)] truncate" data-testid={`${testId}-subject-label`}>{subject}</span>}
+                    ? <span className={cx('font-medium text-[var(--ui-text)] truncate', TEXT_MD)} title={row.check_id}>{title}</span>
+                    : <span className={cx('text-[var(--ui-text-subtle)] truncate', TEXT_XS)} style={MONO} title={row.check_id}>{row.check_id}</span>}
+                {subject && <span className={cx('text-[var(--ui-text-muted)] truncate', TEXT_SM)} title={subject} data-testid={`${testId}-subject-label`}>{subject}</span>}
             </>
         );
     };
@@ -171,27 +172,27 @@ export default function EvidenceTab({
         const url = exportsEnabled && row.check_id ? dl(`${API}/evidence/${encodeURIComponent(row.check_id)}`) : null;
         return (
             <TableRow columns={columns} testId={`${testId}-row-${row.id ?? row.seq}`}>
-                <TableCell column={cells.captured_at} className="text-[11px] text-[var(--text-secondary)] tabular-nums whitespace-nowrap">{formatWhen(row.captured_at, locale)}</TableCell>
+                <TableCell column={cells.captured_at} className={cx('text-[var(--ui-text-muted)] tabular-nums whitespace-nowrap', TEXT_SM)}>{formatWhen(row.captured_at, locale)}</TableCell>
                 <TableCell column={cells.check} className="flex flex-col gap-0.5">
                     {checkCell(row)}
                 </TableCell>
-                <TableCell column={cells.subject} className="text-[11px] text-[var(--text-tertiary)] truncate">
+                <TableCell column={cells.subject} className={cx('text-[var(--ui-text-subtle)] truncate', TEXT_XS)}>
                     {row.subject_type ? `${row.subject_type}${row.subject_id ? ` · ${row.subject_id}` : ''}` : null}
                 </TableCell>
-                <TableCell column={cells.hash} className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+                <TableCell column={cells.hash} className={cx('flex items-center gap-1.5 text-[var(--ui-text-muted)]', TEXT_XS)}>
                     {hash && (
                         <>
-                            <Fingerprint size={11} aria-hidden="true" style={{ color: TONES.success.ink, flexShrink: 0 }} />
+                            <Fingerprint size={12} aria-hidden="true" style={{ color: TONES.success.ink, flexShrink: 0 }} />
                             <span style={MONO} title={row.hash || row.payload_hash}>{hash}</span>
                         </>
                     )}
                 </TableCell>
-                <TableCell column={cells.seq} className="text-[11px] text-[var(--text-tertiary)] tabular-nums">{Number.isFinite(Number(row.seq)) && row.seq !== null ? row.seq : null}</TableCell>
+                <TableCell column={cells.seq} className={cx('text-[var(--ui-text-subtle)] tabular-nums', TEXT_XS)}>{Number.isFinite(Number(row.seq)) && row.seq !== null ? row.seq : null}</TableCell>
                 <TableCell column={cells.actions} className="flex justify-end">
                     {url && (
                         <a href={url} target="_blank" rel="noopener noreferrer" aria-label={t('compliance.tbl_evidence_json', 'Evidence (JSON)')} title={t('compliance.tbl_evidence_json', 'Evidence (JSON)')}
-                            className="inline-flex items-center justify-center h-7 w-7 rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]">
-                            <FileJson size={13} aria-hidden="true" />
+                            className={cx('inline-flex items-center justify-center size-7 rounded-[var(--ui-radius-md)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-subtle)] hover:text-[var(--ui-text)]', FOCUS_RING)}>
+                            <FileJson size={16} aria-hidden="true" />
                         </a>
                     )}
                 </TableCell>
@@ -209,21 +210,21 @@ export default function EvidenceTab({
             <div className="w-full min-w-0 flex items-center gap-2" data-testid={`${testId}-card-${row.id ?? row.seq}`}>
                 <div className="flex-1 min-w-0 flex flex-col gap-0.5">
                     {checkCell(row)}
-                    <span className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] tabular-nums min-w-0">
+                    <span className={cx('flex items-center gap-1.5 text-[var(--ui-text-muted)] tabular-nums min-w-0', TEXT_XS)}>
                         <span className="whitespace-nowrap">{formatWhen(row.captured_at, locale)}</span>
                         {hash && (
                             <>
-                                <Fingerprint size={11} aria-hidden="true" style={{ color: TONES.success.ink, flexShrink: 0 }} />
+                                <Fingerprint size={12} aria-hidden="true" style={{ color: TONES.success.ink, flexShrink: 0 }} />
                                 <span className="truncate" style={MONO} title={row.hash || row.payload_hash}>{hash}</span>
                             </>
                         )}
-                        {seq !== null && <span className="text-[var(--text-tertiary)]">· {seq}</span>}
+                        {seq !== null && <span className="text-[var(--ui-text-subtle)]">· {seq}</span>}
                     </span>
                 </div>
                 {url && (
                     <a href={url} target="_blank" rel="noopener noreferrer" aria-label={t('compliance.tbl_evidence_json', 'Evidence (JSON)')} title={t('compliance.tbl_evidence_json', 'Evidence (JSON)')}
-                        className="inline-flex items-center justify-center h-11 w-11 flex-shrink-0 rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]">
-                        <FileJson size={15} aria-hidden="true" />
+                        className={cx('inline-flex items-center justify-center size-11 flex-shrink-0 rounded-[var(--ui-radius-md)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-subtle)] hover:text-[var(--ui-text)]', FOCUS_RING)}>
+                        <FileJson size={16} aria-hidden="true" />
                     </a>
                 )}
             </div>
@@ -232,9 +233,9 @@ export default function EvidenceTab({
 
     let empty: React.JSX.Element | null = null;
     if (state === 'failed') {
-        empty = <p className="m-0 text-[12px] text-[var(--text-tertiary)]" data-testid={`${testId}-failed`}>{t('compliance.tbl_evidence_unavailable', 'The evidence ledger could not be read.')}</p>;
+        empty = <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-failed`}>{t('compliance.tbl_evidence_unavailable', 'The evidence ledger could not be read.')}</p>;
     } else if (state === 'ready') {
-        empty = <EmptyState title={t('compliance.tbl_evidence_empty', 'No evidence recorded for this framework yet.')} description={t('compliance.trail_evidence_hint', 'Each run appends an immutable, SHA-256-hashed evidence record (GDPR Art. 5(2) accountability).')} />;
+        empty = <EmptyState icon={Fingerprint} title={t('compliance.tbl_evidence_empty', 'No evidence recorded for this framework yet.')} message={t('compliance.trail_evidence_hint', 'Each run appends an immutable, SHA-256-hashed evidence record (GDPR Art. 5(2) accountability).')} />;
     }
 
     return (

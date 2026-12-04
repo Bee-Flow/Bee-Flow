@@ -7,6 +7,12 @@ import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
 import { parseDay, daysUntil, SOON_DAYS } from '../../shared/calendarMath';
 import RegulatoryCalendar, { type CalendarItem } from '../../shared/RegulatoryCalendar';
 import TimelinePhases from '../../shared/TimelinePhases';
+import { cx, TEXT_SM } from '@/ui/cx';
+
+/** A section heading of the tab: 16 px semibold, under the page's own title. */
+const SECTION_HEADING = 'm-0 flex items-center gap-2 text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)]';
+/** A card of the tab: a border, no shadow. */
+const CARD = 'rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4';
 
 /** A milestone, from the calendar or from a catalogue entry (the labels come as keys or as text). */
 interface PhaseSource {
@@ -158,21 +164,21 @@ export default function TimelineTab({ regulation, calendar, frameworks, checks =
     const loading = unread && !record && !failed;
 
     return (
-        <div className="flex flex-col gap-4" data-testid={testId}>
-            <section className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] p-4 flex flex-col gap-3 shadow-[var(--shadow-sm)]">
-                <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-[.08em] font-semibold text-[var(--text-tertiary)]">
-                    <CalendarClock size={12} aria-hidden="true" />
+        <div className="flex flex-col gap-6" data-testid={testId}>
+            <section className={cx(CARD, 'flex flex-col gap-3')}>
+                <h2 className={SECTION_HEADING}>
+                    <CalendarClock size={16} aria-hidden="true" className="text-[var(--ui-text-subtle)]" />
                     <span>{t('compliance.tbl_timeline_phases', 'Phases')}</span>
-                </div>
-                {loading && <p className="m-0 text-[12px] text-[var(--text-tertiary)]" data-testid={`${testId}-loading`}>{t('common.loading', 'Loading…')}</p>}
-                {failed && <p className="m-0 text-[12px] text-[var(--text-tertiary)]" data-testid={`${testId}-failed`}>{t('compliance.tbl_calendar_unavailable', 'The regulatory calendar could not be read.')}</p>}
+                </h2>
+                {loading && <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-loading`}>{t('common.loading', 'Loading…')}</p>}
+                {failed && <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-failed`}>{t('compliance.tbl_calendar_unavailable', 'The regulatory calendar could not be read.')}</p>}
                 {!loading && !failed && phases.length === 0 && (
-                    <p className="m-0 text-[12px] text-[var(--text-tertiary)]" data-testid={`${testId}-empty`}>{t('compliance.tbl_timeline_none', 'This framework has no staged dates — it applies in full.')}</p>
+                    <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-empty`}>{t('compliance.tbl_timeline_none', 'This framework has no staged dates — it applies in full.')}</p>
                 )}
                 {phases.length > 0 && <TimelinePhases phases={phases} now={nowMs} testId={`${testId}-phases`} />}
             </section>
             {Array.isArray(milestones) && (
-                <section className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] p-4 shadow-[var(--shadow-sm)]">
+                <section className={CARD}>
                     <RegulatoryCalendar milestones={milestones} now={nowMs} variant="full" testId={`${testId}-calendar`} />
                 </section>
             )}
@@ -197,23 +203,23 @@ export function SourcesBlock({ record, testId = 'timeline-sources' }: SourcesBlo
     if (!sources.length) return null;
     const review = record?.legal_review || null;
     return (
-        <section className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] p-4 flex flex-col gap-2 shadow-[var(--shadow-sm)]" data-testid={testId}>
-            <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-[.08em] font-semibold text-[var(--text-tertiary)]">
-                <BookOpen size={12} aria-hidden="true" />
+        <section className={cx(CARD, 'flex flex-col gap-3')} data-testid={testId}>
+            <h2 className={SECTION_HEADING}>
+                <BookOpen size={16} aria-hidden="true" className="text-[var(--ui-text-subtle)]" />
                 <span>{t('compliance.tbl_timeline_sources', 'Sources')}</span>
-            </div>
+            </h2>
             <ul className="m-0 p-0 list-none flex flex-col gap-1">
                 {sources.map(src => (
-                    <li key={src.url} className="text-[12px]">
-                        <a href={src.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[var(--text-primary)] underline underline-offset-2 hover:text-[var(--accent-primary)]">
+                    <li key={src.url} className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)]">
+                        <a href={src.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[var(--ui-text)] underline underline-offset-2 hover:text-[var(--ui-accent-ink)]">
                             {src.label}
-                            <ExternalLink size={11} aria-hidden="true" />
+                            <ExternalLink size={14} aria-hidden="true" />
                         </a>
                     </li>
                 ))}
             </ul>
             {review?.verified_on && (
-                <p className={`m-0 text-[11px] ${review.stale ? 'text-[var(--warning-ink)]' : 'text-[var(--text-tertiary)]'}`} data-testid={`${testId}-checked`} data-stale={review.stale ? 'true' : 'false'}>
+                <p className={cx('m-0', TEXT_SM, review.stale ? 'text-[var(--warning-ink)]' : 'text-[var(--ui-text-muted)]')} data-testid={`${testId}-checked`} data-stale={review.stale ? 'true' : 'false'}>
                     {review.stale
                         ? t('compliance.tbl_timeline_review_due', 'Checked {date}. Due for review: more than {days} days ago, so treat these dates as unconfirmed until Bee Flow is updated.', { date: review.verified_on, days: review.stale_after_days })
                         : t('compliance.tbl_timeline_checked', 'Checked against these sources on {date}. Not legal advice.', { date: review.verified_on })}

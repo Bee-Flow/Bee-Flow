@@ -10,6 +10,9 @@ import { BellOff, CheckCheck, ChevronDown, RotateCcw, ShieldQuestion } from 'luc
 import { useId, useRef, useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import AnchoredMenuJs from '@/components/shared/AnchoredMenu';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING_INSET, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { FIELD, TextField } from '@/ui/fields';
 
 const AnchoredMenu = AnchoredMenuJs;
 
@@ -78,9 +81,6 @@ export function decisionErrorText(err: unknown, t: (key: string, fallback: strin
     return t('compliance.finding_state.failed', 'The decision could not be saved.');
 }
 
-const BTN = 'inline-flex items-center gap-1 h-7 px-2 rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-card)] text-[11px] font-medium text-[var(--text-primary)] whitespace-nowrap hover:bg-[var(--bg-secondary)] disabled:opacity-60 disabled:cursor-not-allowed';
-const PRIMARY = 'inline-flex items-center gap-1 h-7 px-2.5 rounded-[8px] text-[11px] font-semibold bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] disabled:opacity-60';
-
 function formatDay(value: string | null | undefined, locale: string): string {
     if (!value) return '';
     const d = new Date(value);
@@ -104,11 +104,11 @@ export function FindingStateChip({ state, testId }: { state: FindingStateView | 
     if (!state || state.active === false) return null;
     return (
         <span
-            className="inline-flex items-center gap-1 h-[18px] px-1.5 rounded-full border border-[var(--border-default)] text-[10px] font-medium text-[var(--text-secondary)] whitespace-nowrap"
+            className={cx('inline-flex items-center gap-1 h-5 px-2 rounded-full border border-[var(--ui-border)] font-medium text-[var(--ui-text-muted)] whitespace-nowrap', TEXT_XS)}
             data-testid={testId}
             data-state={state.state}
         >
-            <CheckCheck size={10} aria-hidden="true" />
+            <CheckCheck size={12} aria-hidden="true" />
             {label(state)}
         </span>
     );
@@ -119,19 +119,19 @@ function CurrentDecision({ current, testId }: { current: FindingStateView | null
     const label = useFindingStateLabel();
     if (!current) {
         return (
-            <p className="m-0 text-[11px] text-[var(--text-tertiary)]">
+            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t('compliance.finding_state.explain', 'Takes this finding off Needs attention while it stays exactly the same. It comes back when it changes.')}
             </p>
         );
     }
     return (
-        <div className="flex flex-col gap-0.5 text-[11px]" data-testid={`${testId}-current`}>
-            <span className="text-[var(--text-primary)] font-medium">{label(current)}</span>
+        <div className={cx('flex flex-col gap-0.5', TEXT_SM)} data-testid={`${testId}-current`}>
+            <span className={cx('text-[var(--ui-text)] font-medium', TEXT_MD)}>{label(current)}</span>
             {current.reason ? (
-                <span className="text-[var(--text-secondary)]">{t('compliance.finding_state.reason', 'Reason: {reason}', { reason: current.reason })}</span>
+                <span className="text-[var(--ui-text-muted)]">{t('compliance.finding_state.reason', 'Reason: {reason}', { reason: current.reason })}</span>
             ) : null}
             {current.active === false ? (
-                <span className="text-[var(--text-tertiary)]" data-testid={`${testId}-lapsed`}>
+                <span className="text-[var(--ui-text-subtle)]" data-testid={`${testId}-lapsed`}>
                     {t('compliance.finding_state.lapsed', 'Your decision no longer applies — the finding changed')}
                 </span>
             ) : null}
@@ -147,10 +147,10 @@ function ReviewDateField({ id, value, onChange, invalid, testId }: {
     const hintId = `${id}-hint`;
     return (
         <>
-            <label htmlFor={id} className="text-[11px] font-medium text-[var(--text-primary)]">
+            <label htmlFor={id} className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>
                 {t('compliance.finding_state.review_by', 'Review by (optional)')}
             </label>
-            <input
+            <TextField
                 id={id}
                 type="date"
                 value={value}
@@ -159,11 +159,11 @@ function ReviewDateField({ id, value, onChange, invalid, testId }: {
                 onChange={(e) => onChange(e.target.value)}
                 aria-invalid={invalid || undefined}
                 aria-describedby={invalid ? hintId : undefined}
-                className="h-7 w-44 rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-card)] px-2 text-[12px] text-[var(--text-primary)]"
+                className="w-48"
                 data-testid={`${testId}-until`}
             />
             {invalid ? (
-                <span id={hintId} className="text-[11px] text-[var(--text-secondary)]" role="alert" data-testid={`${testId}-until-invalid`}>
+                <span id={hintId} className={cx('text-[var(--ui-text-muted)]', TEXT_SM)} role="alert" data-testid={`${testId}-until-invalid`}>
                     {t('compliance.finding_state.review_by_range', 'Pick a day between tomorrow and a year from today.')}
                 </span>
             ) : null}
@@ -199,8 +199,8 @@ function AcceptRiskForm({ busy, onSave, onCancel, testId }: {
     };
 
     return (
-        <div className="flex flex-col gap-1.5" data-testid={`${testId}-accept-form`}>
-            <label htmlFor={reasonId} className="text-[11px] font-medium text-[var(--text-primary)]">
+        <div className="flex flex-col gap-2" data-testid={`${testId}-accept-form`}>
+            <label htmlFor={reasonId} className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>
                 {t('compliance.finding_state.reason_label', 'Why is this risk accepted?')}
             </label>
             <textarea
@@ -211,28 +211,28 @@ function AcceptRiskForm({ busy, onSave, onCancel, testId }: {
                 rows={2}
                 placeholder={t('compliance.finding_state.reason_placeholder', 'For example: legal hold until the case closes')}
                 aria-invalid={reasonShort || undefined}
-                className="w-full rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-card)] px-2 py-1 text-[12px] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]"
+                className={cx(FIELD, 'h-auto w-full py-2')}
                 data-testid={`${testId}-reason`}
             />
             {reasonShort ? (
-                <span className="text-[11px] text-[var(--text-secondary)]" role="alert">
+                <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)} role="alert">
                     {t('compliance.finding_state.reason_short', 'Write a reason of at least 3 characters.')}
                 </span>
             ) : null}
             <ReviewDateField id={untilId} value={until} onChange={(v) => { setUntil(v); setUntilInvalid(false); }} invalid={untilInvalid} testId={testId} />
             <div className="flex items-center gap-2">
-                <button type="button" className={PRIMARY} disabled={busy} onClick={save} data-testid={`${testId}-accept-save`}>
+                <Button variant="primary" size="sm" disabled={busy} onClick={save} data-testid={`${testId}-accept-save`}>
                     {busy ? t('compliance.finding_state.saving', 'Saving…') : t('compliance.finding_state.save', 'Accept risk')}
-                </button>
-                <button type="button" className={BTN} disabled={busy} onClick={onCancel}>
+                </Button>
+                <Button variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
                     {t('compliance.finding_state.cancel', 'Cancel')}
-                </button>
+                </Button>
             </div>
         </div>
     );
 }
 
-const MENU_ITEM = 'w-full flex items-center px-2.5 h-8 rounded-[6px] text-left text-[12px] text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] focus:outline-none focus-visible:bg-[var(--bg-secondary)]';
+const MENU_ITEM = cx('w-full flex items-center px-3 h-8 rounded-[var(--ui-radius-sm)] text-left text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)] focus-visible:bg-[var(--ui-bg-hover)]', TEXT_MD, FOCUS_RING_INSET);
 
 /** One "Snooze" button with a small menu: 7 days or 30 days. */
 function SnoozeMenu({ busy, onSnooze, testId }: {
@@ -246,10 +246,11 @@ function SnoozeMenu({ busy, onSnooze, testId }: {
     const pick = (days: 7 | 30) => { setOpen(false); onSnooze(days); };
     return (
         <>
-            <button
+            <Button
                 ref={anchorRef}
-                type="button"
-                className={BTN}
+                variant="secondary"
+                size="sm"
+                icon={BellOff}
                 disabled={busy}
                 aria-haspopup="menu"
                 aria-expanded={open}
@@ -257,9 +258,9 @@ function SnoozeMenu({ busy, onSnooze, testId }: {
                 onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); } }}
                 data-testid={`${testId}-snooze`}
             >
-                <BellOff size={11} aria-hidden="true" /> {t('compliance.finding_state.snooze', 'Snooze')}
-                <ChevronDown size={11} aria-hidden="true" />
-            </button>
+                {t('compliance.finding_state.snooze', 'Snooze')}
+                <ChevronDown aria-hidden="true" className="size-4 -ml-1" />
+            </Button>
             <AnchoredMenu
                 open={open}
                 onClose={() => setOpen(false)}
@@ -292,22 +293,22 @@ function DecisionButtons({ open, hasDecision, busy, onSend, onAccept, testId }: 
 }) {
     const { t } = useTranslation();
     return (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
             {open ? (
                 <>
-                    <button type="button" className={BTN} disabled={busy} onClick={() => onSend({ state: 'acknowledged' })} data-testid={`${testId}-ack`}>
-                        <CheckCheck size={11} aria-hidden="true" /> {t('compliance.finding_state.acknowledge', 'Acknowledge')}
-                    </button>
-                    <button type="button" className={BTN} disabled={busy} onClick={onAccept} data-testid={`${testId}-accept`}>
-                        <ShieldQuestion size={11} aria-hidden="true" /> {t('compliance.finding_state.accept_risk', 'Accept risk…')}
-                    </button>
+                    <Button variant="secondary" size="sm" icon={CheckCheck} disabled={busy} onClick={() => onSend({ state: 'acknowledged' })} data-testid={`${testId}-ack`}>
+                        {t('compliance.finding_state.acknowledge', 'Acknowledge')}
+                    </Button>
+                    <Button variant="secondary" size="sm" icon={ShieldQuestion} disabled={busy} onClick={onAccept} data-testid={`${testId}-accept`}>
+                        {t('compliance.finding_state.accept_risk', 'Accept risk…')}
+                    </Button>
                     <SnoozeMenu busy={busy} onSnooze={(days) => onSend({ state: 'snoozed', days })} testId={testId} />
                 </>
             ) : null}
             {hasDecision ? (
-                <button type="button" className={BTN} disabled={busy} onClick={() => onSend({ state: 'open' })} data-testid={`${testId}-reopen`}>
-                    <RotateCcw size={11} aria-hidden="true" /> {t('compliance.finding_state.reopen', 'Re-open')}
-                </button>
+                <Button variant="secondary" size="sm" icon={RotateCcw} disabled={busy} onClick={() => onSend({ state: 'open' })} data-testid={`${testId}-reopen`}>
+                    {t('compliance.finding_state.reopen', 'Re-open')}
+                </Button>
             ) : null}
         </div>
     );
@@ -341,9 +342,9 @@ export default function FindingDecision({ check, onDecide, testId = 'finding-dec
     };
 
     return (
-        <div className="flex flex-col gap-1.5 pt-2 mt-1 border-t border-[var(--border-default)]" data-testid={testId} role="group"
+        <div className="flex flex-col gap-2 pt-3 mt-1 border-t border-[var(--ui-border)]" data-testid={testId} role="group"
             aria-label={t('compliance.finding_state.group_aria', 'Decide about this finding')}>
-            <div className="text-[10px] uppercase tracking-[.08em] font-semibold text-[var(--text-tertiary)]">
+            <div className={cx('font-medium text-[var(--ui-text-subtle)]', TEXT_SM)}>
                 {t('compliance.finding_state.heading', 'Your decision')}
             </div>
             <CurrentDecision current={current} testId={testId} />
@@ -353,7 +354,7 @@ export default function FindingDecision({ check, onDecide, testId = 'finding-dec
                 <DecisionButtons open={open} hasDecision={!!current} busy={busy} onSend={(b) => { void send(b); }} onAccept={() => setAccepting(true)} testId={testId} />
             )}
             {failed ? (
-                <span className="text-[11px] text-[var(--text-secondary)]" role="alert" data-testid={`${testId}-failed`}>
+                <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)} role="alert" data-testid={`${testId}-failed`}>
                     {failed}
                 </span>
             ) : null}
