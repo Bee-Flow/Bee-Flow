@@ -55,7 +55,7 @@ export default function CloudCeilingEditor({ orgId, orgName }: CloudCeilingEdito
         <div className="flex flex-col gap-6">
             <SettingsGroup
                 title={t('admin_org.ceiling_cloud_title', 'Subscription plan')}
-                description={t('admin_platform.ceiling_plan_readonly_intro', 'The plan of {org} is its capability ceiling. Plans are assigned and changed under Subscriptions; distribute what the plan includes to members and groups under Grants.', { org })}
+                description={t('admin_platform.ceiling_plan_readonly_intro', 'The plan of {org} is its capability ceiling. Plans are assigned and changed under Subscriptions; distribute what the plan includes to members and groups under Who gets it.', { org })}
             >
                 <SettingsList>
                     <SettingRow icon={<Package className="size-4" />} label={t('admin_org.ceiling_plan', 'Plan')}>
