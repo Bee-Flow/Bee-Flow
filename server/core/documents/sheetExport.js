@@ -149,7 +149,35 @@ function excelCell(v, names, locale) {
 }
 
 /**
+ * A tab's number formats (`settings.sheet.formats[tabId]`, shared/expr/sheetFormat.mjs) as the
+ * writer's look (office/xlsxSheetLook.mts), or null when it has none: then the workbook is
+ * written exactly as before.
+ * @param {any} doc
+ * @param {string} tabId
+ * @param {number} rows  the rows the tab uses
+ */
+function formatLook(doc, tabId, rows) {
+    const { cleanTabFormats, parseFormatRange, formatLookup } = require('../../shared/expr/sheetFormat.mjs');
+    /** @type {import('../../shared/expr/sheetFormat.mjs').SheetFormatEntry[]} */
+    let entries = cleanTabFormats(doc.settings?.sheet?.formats?.[tabId]);
+    if (entries.some((e) => e.format === null)) {
+        // A cleared range inside a formatted one: repack the cells' own formats into ranges that do not overlap.
+        const at = formatLookup(entries);
+        const grid = Array.from({ length: rows }, (_, r) => Array.from({ length: MAX_COLS }, (_, c) => at(`${String.fromCharCode(65 + c)}${r + 1}`)));
+        entries = require('./sheetNumberFormats.mts').formatRangesOf(grid);
+    }
+    /** @type {import('./office/xlsxSheetLook.mts').FormatRange[]} */
+    const formats = [];
+    for (const e of entries) {
+        const range = parseFormatRange(e.range);
+        if (e.format && range) formats.push({ ...e.format, range });
+    }
+    return formats.length ? { header: false, formats, rules: [] } : null;
+}
+
+/**
  * @param {{ name?: string, userId: string, settings?: any }} doc  a spreadsheet document
+ * Number formats go along as cell formats (a date-formatted ISO date as a real date).
  * The tab's charts (`settings.sheet.charts`, those without a tab on the first
  * tab) go along as native Excel charts, with the computed values as cache.
  *
@@ -172,7 +200,11 @@ async function buildSheetWorkbook(doc, deps = {}) {
         for (const [k, v] of Object.entries(cells)) quoted[k] = excelCell(v, names, locale);
         const mine = charts.filter((c) => (c.tab ? c.tab === tabs[i].id : i === 0));
         const values = mine.length ? computedFor(raws, names, i, deps, locale) : undefined;
-        return { name: names[i], matrix: cellsToMatrix(quoted), charts: mine, values };
+        const matrix = cellsToMatrix(quoted);
+        const look = formatLook(doc, tabs[i].id, matrix.length);
+        if (!look) return { name: names[i], matrix, charts: mine, values };
+        const { withDateSerials } = require('./office/xlsxSheetLook.mts');
+        return { name: names[i], matrix: withDateSerials(matrix, look.formats), look, charts: mine, values };
     });
     const buffer = await buildXlsxWorkbook(sheets, { formulas: true });
     return { buffer, contentType: XLSX_MIME, filename: xlsxFileName(doc.name) };

@@ -24,7 +24,7 @@ storageStore.uploadFile = async () => undefined;
 require('../../studioDocuments/sheetGate').sheetsAllowedFor = async () => true;
 const DOC_ID = '11111111-2222-3333-4444-555555555555';
 require('../../../core/documents/sheetImport').importWorkbook = async () => ({
-    documentId: DOC_ID, name: 'Budget', tabs: [{ name: 'Data', rows: 3, cols: 2 }], truncated: [], skippedSheets: [], unsupportedFunctions: [],
+    documentId: DOC_ID, name: 'Budget', tabs: [{ name: 'Data', rows: 3, cols: 2 }], truncated: [], skippedSheets: [], unsupportedFunctions: [], emptySheets: [],
 });
 
 const F = require('../../../testUtils/ooxmlFixtures');

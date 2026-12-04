@@ -3,6 +3,7 @@
 
 import { API_BASE, authFetch } from '../utils/helpers';
 import { logger } from '../utils/logger';
+import { cleanTabFormats, type SheetFormatEntry } from '@/utils/sheetFormat';
 
 const BASE = `${API_BASE}/api/studio-documents`;
 
@@ -26,6 +27,8 @@ export interface SheetData {
     refTabs?: Record<string, Record<string, string>>;
     /** How the sheet reads typed numbers: 'nl' takes 1,5 and € 10, 'en' 1,234.5. The same for every reader. */
     locale: 'nl' | 'en';
+    /** How this tab's numbers show, per range (shared/expr/sheetFormat.mjs); empty for a sheet without formats. */
+    formats?: SheetFormatEntry[];
 }
 
 /** The server may take this many cells in one PATCH. */
@@ -68,6 +71,7 @@ export async function getSheet(id: string, tabId?: string): Promise<SheetData> {
         activeTab: typeof body.activeTab === 'string' ? body.activeTab : undefined,
         refTabs: body.refTabs && typeof body.refTabs === 'object' ? body.refTabs : undefined,
         locale: body.locale === 'nl' ? 'nl' : 'en',
+        formats: cleanTabFormats(body.formats),
     };
 }
 

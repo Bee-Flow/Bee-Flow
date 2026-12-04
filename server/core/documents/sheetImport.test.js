@@ -33,6 +33,7 @@ function fakes({ failWriteOn = null, failUpdate = false } = {}) {
             async createDocument(input) { const d = { id: 'doc1', versionId: 'v1', settings: {}, ...input }; s.docs.push(d); return d; },
             async updateDocument(id, ctx, upd) { if (failUpdate) throw new Error('nope'); s.updates.push([id, ctx, upd]); return { id }; },
         },
+        readerLocale: async () => 'nl',
     };
 }
 
@@ -113,4 +114,81 @@ test('a file that is not a workbook is refused before anything is made', async (
     await assert.rejects(makeSheetImport(f).importWorkbook({ userId: 'u1', buffer: Buffer.from('hello'), fileName: 'x.xlsx' }), /not a valid \.xlsx|could not be read/);
     await assert.rejects(makeSheetImport(f).importWorkbook({ userId: 'u1', buffer: Buffer.from('x'), fileName: 'x.pdf' }), /Only \.xlsx/);
     assert.strictEqual(f.s.tables.size, 0);
+});
+
+/**
+ * A workbook written by the spreadsheet library itself, cell formats (`z`) included; `chartSheet`
+ * adds a chart sheet (a tab that holds only a chart) after the worksheets.
+ * @param {{ name: string, rows: any[][], formats?: Record<string, string> }[]} sheets
+ * @param {{ chartSheet?: string }} [opts]
+ */
+async function workbookWithFormats(sheets, opts = {}) {
+    const XLSX = require('@e965/xlsx');
+    const wb = XLSX.utils.book_new();
+    for (const sh of sheets) {
+        const ws = XLSX.utils.aoa_to_sheet(sh.rows);
+        for (const [ref, z] of Object.entries(sh.formats || {})) ws[ref].z = z;
+        XLSX.utils.book_append_sheet(wb, ws, sh.name);
+    }
+    const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    if (!opts.chartSheet) return buffer;
+    const JSZip = require('jszip');
+    const zip = await JSZip.loadAsync(buffer);
+    const edit = async (/** @type {string} */ part, /** @type {string} */ close, /** @type {string} */ add) => zip.file(part, (await zip.file(part).async('string')).replace(close, add + close));
+    await edit('xl/workbook.xml', '</sheets>', `<sheet name="${opts.chartSheet}" sheetId="99" r:id="rId99"/>`);
+    await edit('xl/_rels/workbook.xml.rels', '</Relationships>', '<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chartsheet" Target="chartsheets/sheet1.xml"/>');
+    await edit('[Content_Types].xml', '</Types>', '<Override PartName="/xl/chartsheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.chartsheet+xml"/>');
+    zip.file('xl/chartsheets/sheet1.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><chartsheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"/></sheetViews></chartsheet>');
+    return zip.generateAsync({ type: 'nodebuffer' });
+}
+
+test('number formats go along: a margin as a percentage, euros with red negatives, dates', async () => {
+    const f = fakes();
+    const buffer = await workbookWithFormats([{
+        name: 'Margins',
+        rows: [['Item', 'Revenue', 'Margin', 'Since', 'Code'], ['A', 1450, 0.1655172414, 45000, 7], ['B', -12.5, 0.2, 45001, 8]],
+        formats: { B2: '"€"\\ #,##0.00;[Red]"€"\\ \\-#,##0.00', B3: '"€"\\ #,##0.00;[Red]"€"\\ \\-#,##0.00', C2: '0.00%', C3: '0.00%', D2: 'dd-mm-yyyy', D3: 'dd-mm-yyyy', E2: '0.0E+00' },
+    }]);
+    const out = await makeSheetImport(f).importWorkbook({ userId: 'u1', buffer, fileName: 'margins.xlsx' });
+    assert.deepStrictEqual(out.emptySheets, []);
+    // The values stay what they are; only how they show is stored.
+    const cells = f.s.tables.get('t1').cells;
+    assert.strictEqual(cells.C2, '0.1655172414');
+    assert.strictEqual(cells.D2, '2023-03-15');
+    const sheet = f.s.updates[0][2].settings.sheet;
+    const tabId = sheet.tabs[0].id;
+    assert.deepStrictEqual(sheet.formats[tabId], [
+        { range: 'B2:B3', format: { type: 'currency', currency: 'EUR', decimals: 2, negativeRed: true } },
+        { range: 'C2:C3', format: { type: 'percent', decimals: 2 } },
+        { range: 'D2:D3', format: { type: 'date' } },
+    ]);
+    // The sheet reads numbers in its creator's language.
+    assert.strictEqual(f.s.docs[0].sheetLocale, 'nl');
+});
+
+test('a workbook without number formats stores none', async () => {
+    const f = fakes();
+    const buffer = await workbookWithFormats([{ name: 'Sheet1', rows: [['a', 1]] }]);
+    await makeSheetImport(f).importWorkbook({ userId: 'u1', buffer, fileName: 'plain.xlsx' });
+    assert.strictEqual(f.s.updates.length, 0);
+});
+
+test('a chart sheet and a worksheet without cells become no empty tab, and are named', async () => {
+    const f = fakes();
+    const buffer = await workbookWithFormats([
+        { name: 'Data', rows: [['Month', 'Sales'], ['Jan', 10]] },
+        { name: 'Blank', rows: [] },
+    ], { chartSheet: 'Chart1' });
+    const out = await makeSheetImport(f).importWorkbook({ userId: 'u1', buffer, fileName: 'charts.xlsx' });
+    assert.deepStrictEqual(out.tabs.map((t) => t.name), ['Data']);
+    assert.deepStrictEqual(out.emptySheets, ['Blank', 'Chart1']);
+    assert.strictEqual(f.s.tables.size, 1);
+});
+
+test('a workbook with only empty sheets still opens, with its first tab', async () => {
+    const f = fakes();
+    const buffer = await workbookWithFormats([{ name: 'Empty', rows: [] }], { chartSheet: 'Chart1' });
+    const out = await makeSheetImport(f).importWorkbook({ userId: 'u1', buffer, fileName: 'empty.xlsx' });
+    assert.deepStrictEqual(out.tabs.map((t) => t.name), ['Empty']);
+    assert.deepStrictEqual(out.emptySheets, ['Chart1']);
 });

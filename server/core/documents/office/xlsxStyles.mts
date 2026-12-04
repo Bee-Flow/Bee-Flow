@@ -16,7 +16,8 @@
 export type NumberFormatType = 'currency' | 'percent' | 'integer' | 'decimal' | 'date';
 export const NUMBER_FORMAT_TYPES: readonly NumberFormatType[] = ['currency', 'percent', 'integer', 'decimal', 'date'];
 
-export interface NumberFormatSpec { type: NumberFormatType; currency?: string; decimals?: number }
+/** `grouping: false` drops the thousands separator, `negativeRed` shows a negative number in red (a spreadsheet document's formats, shared/expr/sheetFormat.mjs). */
+export interface NumberFormatSpec { type: NumberFormatType; currency?: string; decimals?: number; grouping?: boolean; negativeRed?: boolean }
 
 /** A number format: a built-in id, or a custom code that gets an id of its own (164 and up). */
 interface NumFmt { id?: number; code?: string }
@@ -36,8 +37,26 @@ export function currencyCode(raw: unknown): string | null {
 const clampDecimals = (n: unknown, fallback: number): number => (typeof n === 'number' && Number.isInteger(n) ? Math.min(6, Math.max(0, n)) : fallback);
 const fraction = (decimals: number): string => (decimals > 0 ? `.${'0'.repeat(decimals)}` : '');
 
+/** The positive section of a spec's code, for the variants no built-in id covers. */
+function positiveCode(spec: NumberFormatSpec): string {
+    const whole = spec.grouping === false ? '0' : '#,##0';
+    switch (spec.type) {
+        case 'integer': return whole;
+        case 'percent': return `0${fraction(clampDecimals(spec.decimals, 0))}%`;
+        case 'decimal': return `${whole}${fraction(clampDecimals(spec.decimals, 2))}`;
+        default: {
+            const code = currencyCode(spec.currency) || 'EUR';
+            return `"${CURRENCY_SYMBOLS[code] || code} "${whole}${fraction(clampDecimals(spec.decimals, 2))}`;
+        }
+    }
+}
+
 /** The number format of a spec. Currency symbols stand before the amount, separated by a space. */
 export function numFmtOf(spec: NumberFormatSpec): NumFmt {
+    if (spec.type !== 'date' && (spec.grouping === false || spec.negativeRed === true)) {
+        const positive = positiveCode(spec);
+        return { code: spec.negativeRed === true ? `${positive};[Red]-${positive}` : positive };
+    }
     switch (spec.type) {
         case 'date': return { id: 14 };
         case 'integer': return { id: 3 };
