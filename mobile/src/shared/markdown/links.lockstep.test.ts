@@ -47,7 +47,7 @@ const BOUNCED = [
  * Settings sections the web routes to an allowed page ('settings') but whose
  * settings screen hides them on a phone, showing Preferences instead.
  */
-const HIDDEN = ['/app/settings/learning', '/app/settings/learning?course=c1'];
+const HIDDEN = ['/app/learn', '/app/learn/c1', '/app/settings/learning', '/app/settings/learning?course=c1'];
 
 /** The web's `/app/*` catch-all: it answers `notFound` ("This page does not exist"), not the page the address names. */
 const CATCH_ALL = ['/app/some/future/screen', '/app/a', '/app/settingsx', '/app/workbench'];
@@ -81,7 +81,9 @@ describeIfWeb('the web pages a phone is shown', () => {
         const list = /export const SETTINGS_DESKTOP_ONLY_TABS = \[([^\]]*)\]/.exec(source)?.[1] ?? '';
         const tabs = [...list.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
         expect(tabs.length).toBeGreaterThan(0);
-        expect([...PHONE_WEB_HIDDEN].sort()).toEqual(tabs.map((tab) => `/app/settings/${tab}`).sort());
+        // The Learning Center moved to /app/learn; its old address under Settings still redirects there.
+        const at = (tab: string) => (tab === 'learning' ? ['/app/learn', '/app/settings/learning'] : [`/app/settings/${tab}`]);
+        expect([...PHONE_WEB_HIDDEN].sort()).toEqual(tabs.flatMap(at).sort());
     });
 
     it.each(CATCH_ALL.map((p) => [p]))('%s lands in the web’s catch-all, which is not the page', (p) => {

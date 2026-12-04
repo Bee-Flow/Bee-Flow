@@ -194,6 +194,10 @@ export const APP_ROUTES: readonly RouteDef[] = [
     { pattern: '/admin/*', page: 'admin', access: 'admin' },
     { pattern: '/app/org-settings/*', page: 'orgSettings', access: 'orgAdmin' },
     { pattern: '/org-settings/*', page: 'orgSettings', access: 'orgAdmin' },
+    // The Learning Center has an address of its own; the old one under Settings (notification and welcome-mail links) goes there.
+    { pattern: '/app/settings/learning', page: 'settings', redirect: '/app/learn' },
+    { pattern: '/app/settings/learning/:step/*', page: 'settings', redirect: '/app/learn/:step' },
+    { pattern: '/app/learn/*', page: 'settings' },
     { pattern: '/app/settings/*', page: 'settings' },
     // The stable billing entry point: the pricing page and every upgrade link
     // can use it without knowing whether the visitor has a personal or an
@@ -300,8 +304,7 @@ export const APP_ROUTES: readonly RouteDef[] = [
     // What a website's own sign-in button may point at.
     { pattern: '/app/login/*', page: 'agents' },
     { pattern: '/app/signup/*', page: 'agents' },
-    // Addresses people guess for the Learning Center and Help.
-    { pattern: '/app/learn/*', page: 'settings', redirect: '/app/settings/learning' },
+    // Addresses people guess for Help.
     { pattern: '/app/help/*', page: 'settings', redirect: '/app/settings/help_support' },
     // Any other address in the app says so, with the way home (pages/NotFoundPage).
     { pattern: '/app/*', page: 'notFound' },

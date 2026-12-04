@@ -74,7 +74,7 @@ const DEFS: readonly Def[] = [
         has: (a) => a.approvals,
     },
     {
-        id: 'learning', group: 'learn', Icon: GraduationCap, page: 'settings/learning', href: '/app/settings/learning',
+        id: 'learning', group: 'learn', Icon: GraduationCap, page: 'learn', href: '/app/learn',
         label: ['more_menu.learning', 'Learning Center'], line: ['more_menu.learning_line', 'Short lessons, at your own pace.'],
         has: (a) => a.learning && !a.isMobile,
     },

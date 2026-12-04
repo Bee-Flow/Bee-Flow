@@ -50,7 +50,7 @@ function jsonResponse(body: unknown) {
 
 beforeEach(() => {
     window.localStorage.clear();
-    window.history.replaceState(null, '', '/app/settings/learning');
+    window.history.replaceState(null, '', '/app/learn');
     (authFetch as Mock).mockReset();
     (authFetch as Mock).mockImplementation(async (url) => {
         if (String(url).includes('/ai/user-settings')) {
@@ -120,10 +120,10 @@ describe('LearningCenterSection — redesigned shell', () => {
         expect(screen.queryByTestId('lesson-steps')).toBeNull();
         await user.click(screen.getAllByLabelText('Lesson details')[0]);
         expect(screen.getByTestId('lesson-steps')).toBeTruthy();
-        expect(window.location.pathname).toMatch(/^\/app\/settings\/learning\/course-/);
+        expect(window.location.pathname).toMatch(/^\/app\/learn\/course-/);
         await user.click(screen.getAllByRole('button', { name: 'Learning Center' })[0]);
         expect(await screen.findByTestId('curriculum-map')).toBeTruthy();
-        expect(window.location.pathname).toBe('/app/settings/learning');
+        expect(window.location.pathname).toBe('/app/learn');
     });
 
     it('the curriculum map opens as category tiles: one path expanded, the rest behind their tile (BFSF-473)', async () => {
@@ -154,7 +154,7 @@ describe('LearningCenterSection — redesigned shell', () => {
         await screen.findByTestId('learning-hero');
         await user.click(screen.getByRole('tab', { name: 'Achievements' }));
         expect(await screen.findByTestId('achievements-view')).toBeTruthy();
-        expect(window.location.pathname).toBe('/app/settings/learning/achievements');
+        expect(window.location.pathname).toBe('/app/learn/achievements');
         // Every badge is a row here — one per course the learner can see.
         expect(screen.getAllByTestId('badge-row').length).toBeGreaterThanOrEqual(9);
         expect(screen.getAllByTestId('certificate-row').length).toBe(3);
@@ -163,7 +163,7 @@ describe('LearningCenterSection — redesigned shell', () => {
     });
 
     it('opens the part the address names, so a link and a reload land there', async () => {
-        window.history.replaceState(null, '', '/app/settings/learning/achievements');
+        window.history.replaceState(null, '', '/app/learn/achievements');
         render(withQueryClient(<LearningCenterSection user={USER} />));
         expect(await screen.findByTestId('achievements-view')).toBeTruthy();
     });

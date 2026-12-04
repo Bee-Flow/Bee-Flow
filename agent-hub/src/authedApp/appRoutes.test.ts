@@ -296,7 +296,12 @@ describe('FROZEN_LEGACY: paths the server has minted into mailboxes and tickets'
     });
 
     it('forwards the addresses people guess for the Learning Center, Help and tasks', () => {
-        expect(matchAppRoute('/app/learn').redirect).toBe('/app/settings/learning');
+        // The Learning Center lives at /app/learn; the old address under Settings, with or without a course, forwards there.
+        expect(matchAppRoute('/app/learn')).toMatchObject({ page: 'settings', redirect: null });
+        expect(matchAppRoute('/app/learn/course-foundations')).toMatchObject({ page: 'settings', redirect: null });
+        expect(matchAppRoute('/app/settings/learning').redirect).toBe('/app/learn');
+        expect(matchAppRoute('/app/settings/learning/review').redirect).toBe('/app/learn/review');
+        expect(matchAppRoute('/app/settings/learning/course-foundations/lesson-2').redirect).toBe('/app/learn/course-foundations');
         // The Word templates moved into Documents → Templates; the old address and anything under it still land there.
         expect(matchAppRoute('/app/templates')).toMatchObject({ page: 'templates', redirect: '/app/documents?tab=templates' });
         expect(matchAppRoute('/app/templates/t1').redirect).toBe('/app/documents?tab=templates');

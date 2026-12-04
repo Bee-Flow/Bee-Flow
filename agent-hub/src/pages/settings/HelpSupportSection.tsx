@@ -97,7 +97,7 @@ export default function HelpSupportSection({ showLearningLink = true, onOpenLear
 
     const openLearning = () => {
         if (onOpenLearning) { onOpenLearning(); return; }
-        window.history.pushState({}, '', '/app/settings/learning');
+        window.history.pushState({}, '', '/app/learn');
         window.dispatchEvent(new PopStateEvent('popstate'));
     };
 

@@ -138,7 +138,7 @@ describe('Sidebar — one shell: New chat, Search, the places', () => {
         expect(lit).toEqual(['nav-meetings']);
     });
 
-    it.each([['/app/settings/learning', true], ['/app/settings/help_support', false], ['/app/settings/memory', false]])('on %s lights More or the account, never both', (path, more) => {
+    it.each([['/app/learn', true], ['/app/settings/help_support', false], ['/app/settings/memory', false]])('on %s lights More or the account, never both', (path, more) => {
         window.history.replaceState(null, '', path);
         renderSidebar({ showSettings: true, currentPage: 'settings' });
         expect(screen.getByTestId('nav-more').getAttribute('aria-current')).toBe(more ? 'page' : null);
@@ -264,7 +264,7 @@ describe('Sidebar — the shut menu', () => {
         expect(rail.getByTestId('nav-meetings')).toBeTruthy();
         await userEvent.click(rail.getByTestId('nav-more'));
         await userEvent.click(screen.getByTestId('more-learning'));
-        expect(onNavigate).toHaveBeenCalledWith('settings/learning');
+        expect(onNavigate).toHaveBeenCalledWith('learn');
     });
 
     it('in Studio shows no places: the switch is the way out', () => {
@@ -308,9 +308,9 @@ describe('Sidebar — More', () => {
         const more = await openMore();
         expect(screen.getByTestId('nav-more')).toHaveAttribute('aria-expanded', 'true');
         expect(lines()).toEqual(['more-learning', 'more-settings', 'more-all']);
-        expect(more.getByTestId('more-learning')).toHaveAttribute('href', '/app/settings/learning');
+        expect(more.getByTestId('more-learning')).toHaveAttribute('href', '/app/learn');
         await userEvent.click(more.getByTestId('more-learning'));
-        expect(onNavigate).toHaveBeenCalledWith('settings/learning');
+        expect(onNavigate).toHaveBeenCalledWith('learn');
         expect(screen.queryByTestId('more-panel')).toBeNull();
     });
 
@@ -388,7 +388,7 @@ describe('Sidebar — More', () => {
         const rows = [...screen.getByTestId('main-navigation').querySelectorAll('[data-testid^="nav-"]')].map(el => el.getAttribute('data-testid'));
         expect(rows).toEqual([...PLACES, 'learning', 'more'].map(k => `nav-${k}`));
         view.unmount();
-        window.history.replaceState(null, '', '/app/settings/learning');
+        window.history.replaceState(null, '', '/app/learn');
         renderSidebar({ showSettings: true, currentPage: 'settings' });
         expect(screen.getByTestId('nav-learning')).toHaveAttribute('aria-current', 'page');
         expect(screen.getByTestId('nav-more')).not.toHaveAttribute('aria-current');

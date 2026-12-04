@@ -139,7 +139,7 @@ function barepath(path: string): string {
  * shows Preferences after a sign-in — the address itself and anything under
  * it. Pinned to the web by links.lockstep.test.ts.
  */
-export const PHONE_WEB_HIDDEN: readonly string[] = ['/app/settings/learning'];
+export const PHONE_WEB_HIDDEN: readonly string[] = ['/app/learn', '/app/settings/learning'];
 
 /** Does the web draw the page this `/app/...` address names on a phone? */
 export function servedOnPhoneWeb(path: string): boolean {

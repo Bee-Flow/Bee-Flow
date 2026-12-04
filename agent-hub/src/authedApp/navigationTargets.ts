@@ -136,6 +136,11 @@ const RESOLVERS: readonly Resolver[] = [
         const id = withId(page, 'aiTasks');
         return studioTarget(id ? `studio/automations/${id}` : 'studio/automations', replace);
     },
+    // The Learning Center ('learn[/<course>]'; 'settings/learning[/<course>]' is its old name) is a page of Settings at /app/learn.
+    (page, replace) => {
+        const rest = isPage(page, 'learn') ? page.slice('learn'.length) : isPage(page, 'settings/learning') ? page.slice('settings/learning'.length) : null;
+        return rest === null ? null : target(`/app/learn${rest}`, { page: 'settings' }, replace);
+    },
     (page, replace) => (isPage(page, 'settings') ? target(`/app/settings${page.slice('settings'.length)}`, { page: 'settings' }, replace) : null),
     // Admin sub-paths ('admin/ai-config', 'admin/security/sso') keep their
     // query: the Compliance Center hands over its header tab in it.
