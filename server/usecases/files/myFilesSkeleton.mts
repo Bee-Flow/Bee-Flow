@@ -13,7 +13,14 @@
  */
 import { isOwnKey } from '../../core/documents/chatFiles.mts';
 
-export interface SkeletonAttachment { name: string; type?: string; url?: string; storageKey?: string }
+export interface SkeletonAttachment {
+    name: string;
+    type?: string;
+    url?: string;
+    storageKey?: string;
+    /** The person's own Documents file with these bytes (usecases/files/attachmentLibraryTwin.mts): the overview folds the upload under it. */
+    library?: { documentId: string };
+}
 export interface SkeletonOfficeOf {
     name: string;
     version: number;
@@ -87,7 +94,11 @@ function attachmentOf(raw: unknown, userId: string): SkeletonAttachment | null {
     const a = recordOf(raw);
     const name = textOf(a?.name);
     if (!a || !name) return null;
-    return { name, ...some('type', textOf(a.type)), ...some('url', ownUrlText(a.url, userId)), ...some('storageKey', ownKeyText(a.storageKey, userId)) };
+    const documentId = textOf(recordOf(a.library)?.documentId);
+    return {
+        name, ...some('type', textOf(a.type)), ...some('url', ownUrlText(a.url, userId)), ...some('storageKey', ownKeyText(a.storageKey, userId)),
+        ...(documentId ? { library: { documentId } } : {}),
+    };
 }
 
 function derivedFromOf(raw: unknown): { derivedFrom?: { name: string; version: number } } {

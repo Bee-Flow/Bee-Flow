@@ -2,8 +2,9 @@
  * Reading library files (./libraryFiles.mts): one file with its versions, the bytes of a version, a version by its
  * storage key (the chat's file tools and the preview route ask that way). Every read goes through the document's
  * own read rule (documentStore.getDocument): its owner, the people it is shared with, the members of its project.
+ * `sameFileOf` finds the person's own file that holds given bytes (a chat upload of a file already in Documents).
  */
-import { decryptBytes, encryptBytes, isEncrypted } from './libraryFileCrypto.mts';
+import { contentKeyOf, decryptBytes, encryptBytes, isEncrypted } from './libraryFileCrypto.mts';
 import { contentTypeOf, familyOfFormat } from './libraryFileFormats.mts';
 import { libraryFileUrl, parseLibraryFileKey } from './libraryFileKeys.mts';
 import { getObject } from './libraryFileObjects.mts';
@@ -42,6 +43,9 @@ function previewSealOf(file: Row, version: Row): PreviewSeal | undefined {
     return { cacheId, sealing: { seal: (pdf) => encryptBytes(pdf, fileKey, bound), open: (stored) => decryptBytes(stored, fileKey, bound) } };
 }
 
+/** How many of the person's files of the same format and size `sameFileOf` compares. */
+const SAME_FILE_CANDIDATES = 10;
+
 const userOf = (actor: Actor): string => (typeof actor === 'string' ? actor : actor.userId);
 const asObject = <T,>(value: unknown): T | null => {
     if (!value) return null;
@@ -62,6 +66,30 @@ export function versionView(row: Row, documentId: string): FileVersionView {
 /** Whether `userId` may make a new version of this document: its owner, an editor it is shared with, a project editor. */
 export function mayEditFile(doc: DocView, userId: string): boolean {
     return doc.userId === userId || doc.sharingRole === 'editor' || doc.projectRole === 'editor' || doc.projectRole === 'owner';
+}
+
+/**
+ * The person's own library file (not archived) one of whose versions has exactly these bytes, newest first, or null.
+ * Candidates by the version's format and size, which are kept in clear; the bytes are compared by the version's content
+ * key, the keyed HMAC under the file's own key, so nothing new about the bytes is stored.
+ */
+async function sameFileIn(
+    deps: LibraryFileDeps,
+    rowsOf: (documentId: string) => Promise<{ file: Row | null; versions: Row[] }>,
+    { userId, bytes, format }: { userId: string; bytes: Buffer; format: string },
+): Promise<string | null> {
+    await deps.initDB();
+    const candidates = await deps.rawGetAll(`SELECT d.id FROM studio_documents d
+        WHERE d.user_id = $1 AND d.doc_type = 'file' AND d.archived IS NOT TRUE
+          AND EXISTS (SELECT 1 FROM studio_document_file_versions v WHERE v.document_id = d.id AND v.format = $2 AND v.size = $3)
+        ORDER BY d.updated_at DESC LIMIT ${SAME_FILE_CANDIDATES}`, [userId, format, bytes.length]);
+    for (const candidate of candidates) {
+        const { file, versions } = await rowsOf(String(candidate.id));
+        if (!file) continue;
+        const key = contentKeyOf(bytes, typeof file.file_key === 'string' && file.file_key ? file.file_key : null);
+        if (versions.some((v) => v.content_key === key)) return String(candidate.id);
+    }
+    return null;
 }
 
 export function makeFileReads(deps: LibraryFileDeps) {
@@ -149,7 +177,7 @@ export function makeFileReads(deps: LibraryFileDeps) {
         };
     }
 
-    return { getFile, getFileDocument, withFileFacts, fileFactsOf, readVersion, readByKey, fileRowsOf: rowsOf, fileBytesOf: bytesOf };
+    return { getFile, getFileDocument, withFileFacts, fileFactsOf, readVersion, readByKey, sameFileOf: (userId: string, bytes: Buffer, format: string) => sameFileIn(deps, rowsOf, { userId, bytes, format }), fileRowsOf: rowsOf, fileBytesOf: bytesOf };
 }
 
 export type FileReads = ReturnType<typeof makeFileReads>;
