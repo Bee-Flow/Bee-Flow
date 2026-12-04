@@ -45,7 +45,7 @@ const UNKNOWN_REACH: ReadonlySet<string> = new Set(['replace_text']);
 /** Excel operations that take a `sheet`. */
 const SHEET_OPS: ReadonlySet<string> = new Set([
     'set_cells', 'format_range', 'set_column_width', 'set_row_height', 'autofit_columns', 'freeze_panes',
-    'add_conditional_format', 'insert_picture', 'append_rows', 'append_column', 'insert_rows',
+    'add_conditional_format', 'insert_picture', 'append_rows', 'append_column', 'insert_rows', 'delete_rows',
 ]);
 /** Selection items that are text quotes or dragged areas: no place an edit can be checked against. */
 const UNCHECKED_ROLES: ReadonlySet<string> = new Set(['quote', 'area']);

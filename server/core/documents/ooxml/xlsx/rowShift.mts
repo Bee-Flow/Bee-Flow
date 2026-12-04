@@ -69,18 +69,21 @@ export function shiftedSqref(sqref: string, ins: Pick<RowInsert, 'at' | 'by'>, o
     return changed ? out.join(' ') : null;
 }
 
-function cellBody(a: CellAddress, row: number): string {
+export function cellBody(a: CellAddress, row: number): string {
     return `${a.absCol ? '$' : ''}${columnLetters(a.col)}${a.absRow ? '$' : ''}${row}`;
 }
 
-function rowBody(abs: boolean, row: number): string {
+export function rowBody(abs: boolean, row: number): string {
     return `${abs ? '$' : ''}${row}`;
 }
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
-/** True when the token's reference points into the changed sheet; refuses a 3D reference over it. */
-function onSheet(t: FormulaToken, sheet: string | null, ins: RowInsert): boolean {
+/**
+ * True when the token's reference points into the changed sheet; refuses a 3D reference over it. `doing`: the change,
+ * for the refusal ("inserted", "deleted").
+ */
+export function onSheet(t: FormulaToken, sheet: string | null, ins: Pick<RowInsert, 'sheet' | 'order'>, doing = 'inserted'): boolean {
     const prefix = t.prefix;
     if (!prefix) return sheet !== null && same(sheet, ins.sheet);
     if (prefix.external) return false;
@@ -89,14 +92,14 @@ function onSheet(t: FormulaToken, sheet: string | null, ins: RowInsert): boolean
     const [a, b] = [index(prefix.sheets[0] as string), index(prefix.sheets[1] as string)];
     const target = index(ins.sheet);
     if (a >= 0 && b >= 0 && target >= Math.min(a, b) && target <= Math.max(a, b)) {
-        throw new XlsxRefusal(`A formula reads "${prefix.sheets.join(':')}" across several sheets including "${ins.sheet}"; rows cannot be inserted there safely.`);
+        throw new XlsxRefusal(`A formula reads "${prefix.sheets.join(':')}" across several sheets including "${ins.sheet}"; rows cannot be ${doing} there safely.`);
     }
     return false;
 }
 
-interface Rewrite { start: number; end: number; text: string }
+export interface Rewrite { start: number; end: number; text: string }
 
-function prefixOf(formula: string, t: FormulaToken): string {
+export function prefixOf(formula: string, t: FormulaToken): string {
     return t.prefix ? formula.slice(t.prefix.start, t.prefix.end) : '';
 }
 
@@ -135,7 +138,7 @@ function singleRewrite(formula: string, t: FormulaToken, ins: RowInsert): Rewrit
 }
 
 /** The second cell of a range written "A1:B2" starting at token k, or null. */
-function pairEnd(tokens: readonly FormulaToken[], k: number): FormulaToken | null {
+export function pairEnd(tokens: readonly FormulaToken[], k: number): FormulaToken | null {
     const [a, colon, b] = [tokens[k], tokens[k + 1], tokens[k + 2]];
     if (colon?.text !== ':' || b?.kind !== 'ref' || b.prefix) return null;
     return a?.area?.kind === 'cell' && b.area?.kind === 'cell' ? b : null;
@@ -152,6 +155,11 @@ export function insertRowsInFormula(formula: string, ins: RowInsert, sheet: stri
         if (onSheet(t, sheet, ins)) rewrites.push(...(b ? pairRewrites(formula, t, b, ins) : singleRewrite(formula, t, ins)));
         if (b) k += 2;
     }
+    return withRewrites(formula, rewrites);
+}
+
+/** The formula with the rewrites (in order, not overlapping) applied; null when there are none. */
+export function withRewrites(formula: string, rewrites: readonly Rewrite[]): string | null {
     if (!rewrites.length) return null;
     let out = '';
     let at = 0;

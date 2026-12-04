@@ -12,7 +12,7 @@
  * Refused: a row without a number (rows after it could not be told apart), a what-if data
  * table, and an array formula the new rows would cut through (Excel refuses that too).
  */
-import { cellName, parseCell, parseRange, rangeName } from './cellRef.mts';
+import { cellName, parseCell, parseRange, rangeName, type CellRange } from './cellRef.mts';
 import type { XlsxDraft } from './draft.mts';
 import { XlsxRefusal } from './editContext.mts';
 import { shiftedRange, shiftedRow, shiftedSqref, type RowInsert } from './rowShift.mts';
@@ -117,7 +117,7 @@ class SheetShiftWalker {
 }
 
 /** A visitor step whose refusal is kept for after the walk (the walker reports anything thrown inside it as damaged XML). */
-function keeping(state: { refusal: XlsxRefusal | null }, step: (el: XmlElement) => void): (el: XmlElement) => void {
+export function keeping(state: { refusal: XlsxRefusal | null }, step: (el: XmlElement) => void): (el: XmlElement) => void {
     return (el) => {
         if (state.refusal) return;
         try {
@@ -137,52 +137,65 @@ export function worksheetShiftSplices(source: string, ins: Insert, partName?: st
     return walker.splices;
 }
 
-/** Each table's ref moved or grown; its autoFilter covers the rows above the totals row, its sort the data rows. */
+/** The table's new ref written; its autoFilter covers the rows above the totals row, its sort the data rows. */
+export function setTableRef(draft: XlsxDraft, t: TableInfo, ref: CellRange): void {
+    const doc = draft.xml(t.part);
+    const splices: Splice[] = [setAttribute(doc.source, doc.root, 'ref', rangeName(ref))];
+    const filter = firstChild(doc.root, 'autoFilter');
+    if (filter) splices.push(setAttribute(doc.source, filter, 'ref', rangeName({ ...ref, bottom: ref.bottom - t.totalsRows })));
+    const sort = firstChild(filter ?? doc.root, 'sortState') ?? firstChild(doc.root, 'sortState');
+    const sortRange = sort ? parseRange(attributeValue(sort, 'ref') ?? '') : null;
+    if (sort && sortRange) {
+        const rows = { top: ref.top + (t.headerRows > 0 ? 1 : 0), bottom: ref.bottom - t.totalsRows };
+        splices.push(setAttribute(doc.source, sort, 'ref', rangeName({ ...sortRange, ...rows })));
+    }
+    draft.splice(t.part, splices);
+}
+
+/** Each table's ref moved or grown. */
 export function shiftTables(draft: XlsxDraft, tables: readonly TableInfo[], ins: Insert): number {
     let changed = 0;
     for (const t of tables) {
         const ref = shiftedRange(t.ref, ins, { extend: ins.extend && t.totalsRows === 0 });
         if (!ref) continue;
-        const doc = draft.xml(t.part);
-        const splices: Splice[] = [setAttribute(doc.source, doc.root, 'ref', rangeName(ref))];
-        const filter = firstChild(doc.root, 'autoFilter');
-        if (filter) splices.push(setAttribute(doc.source, filter, 'ref', rangeName({ ...ref, bottom: ref.bottom - t.totalsRows })));
-        const sort = firstChild(filter ?? doc.root, 'sortState') ?? firstChild(doc.root, 'sortState');
-        const sortRange = sort ? parseRange(attributeValue(sort, 'ref') ?? '') : null;
-        if (sort && sortRange) {
-            const rows = { top: ref.top + (t.headerRows > 0 ? 1 : 0), bottom: ref.bottom - t.totalsRows };
-            splices.push(setAttribute(doc.source, sort, 'ref', rangeName({ ...sortRange, ...rows })));
-        }
-        draft.splice(t.part, splices);
+        setTableRef(draft, t, ref);
         changed += 1;
     }
     return changed;
 }
 
-/** The splice of one anchor corner's 0-based <row>, moved by `by` when its row is at or below the new rows. */
-function cornerSplice(corner: XmlElement | undefined, ins: Insert, force: number | null): { splice: Splice | null; moved: number } {
+/** How far a row (1-based) moves. */
+export type RowDelta = (row: number) => number;
+
+/** The splice of one anchor corner's 0-based <row>, moved by `delta` (or `force`). */
+function cornerSplice(corner: XmlElement | undefined, delta: RowDelta, force: number | null): { splice: Splice | null; moved: number } {
     const rowEl = corner ? firstChild(corner, 'row') : undefined;
     if (!rowEl || rowEl.selfClosing) return { splice: null, moved: 0 };
     const index = Number(textContent(rowEl));
     if (!Number.isInteger(index)) return { splice: null, moved: 0 };
-    const moved = force ?? (shiftedRow(index + 1, ins) - (index + 1));
-    return { splice: moved ? replaceSpan(rowEl.inner, String(index + moved)) : null, moved };
+    const moved = force ?? delta(index + 1);
+    return { splice: moved ? replaceSpan(rowEl.inner, String(Math.max(0, index + moved))) : null, moved };
 }
 
-function anchorSplices(anchor: XmlElement, ins: Insert): Splice[] {
+function anchorSplices(anchor: XmlElement, delta: RowDelta): Splice[] {
     const editAs = attributeValue(anchor, 'editAs');
     if (anchor.local === 'absoluteAnchor' || editAs === 'absolute') return [];
-    const from = cornerSplice(firstChild(anchor, 'from'), ins, null);
-    const to = anchor.local === 'twoCellAnchor' ? cornerSplice(firstChild(anchor, 'to'), ins, editAs === 'oneCell' ? from.moved : null) : { splice: null };
+    const from = cornerSplice(firstChild(anchor, 'from'), delta, null);
+    const to = anchor.local === 'twoCellAnchor' ? cornerSplice(firstChild(anchor, 'to'), delta, editAs === 'oneCell' ? from.moved : null) : { splice: null };
     return [from.splice, to.splice].filter((s): s is Splice => s !== null);
 }
 
-/** The anchors of the pictures, shapes and charts on the sheet moved with the rows they sit on. */
-export function shiftDrawings(draft: XlsxDraft, sheetPart: string, ins: Insert): void {
+/** The anchors of the pictures, shapes and charts on the sheet moved with the rows they sit on (`delta` per 1-based row). */
+export function moveDrawings(draft: XlsxDraft, sheetPart: string, delta: RowDelta): void {
     for (const rel of draft.relationships(sheetPart)) {
         if (rel.external || !rel.partName || !relTypeIs(rel.type, 'drawing') || !draft.hasPart(rel.partName)) continue;
         const doc = draft.xml(rel.partName);
-        const splices = childElements(doc.root).flatMap((anchor) => anchorSplices(anchor, ins));
+        const splices = childElements(doc.root).flatMap((anchor) => anchorSplices(anchor, delta));
         if (splices.length) draft.splice(rel.partName, splices);
     }
+}
+
+/** The anchors moved down with the rows they sit on. */
+export function shiftDrawings(draft: XlsxDraft, sheetPart: string, ins: Insert): void {
+    moveDrawings(draft, sheetPart, (row) => shiftedRow(row, ins) - row);
 }
