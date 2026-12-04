@@ -62,3 +62,17 @@ test('the rate limit answers before the list is read', async () => {
     }
     assert.equal(calls.length, 0);
 });
+
+test('a chat nobody named is called "new chat" in the person\'s language, never the store\'s English placeholder', async () => {
+    const dutch = makeMeFilesRouter({
+        requireAuth: (_req, _res, next) => next(),
+        rateLimit: (_req, _res, next) => next(),
+        list: async () => ({ conversations: [{ id: 'c1', title: 'New Chat', messages: [] }, { id: 'c2', title: 'Brief netter', messages: [] }], window: 100, more: false, before: null }),
+        untitled: async () => 'Nieuw gesprek',
+    });
+    const nl = serve('/api/me/files', dutch, { user: ANN, session: {} });
+    try {
+        const res = await nl.call('GET', '/api/me/files');
+        assert.deepEqual(res.body.conversations.map((c) => c.title), ['Nieuw gesprek', 'Brief netter']);
+    } finally { nl.close(); }
+});
