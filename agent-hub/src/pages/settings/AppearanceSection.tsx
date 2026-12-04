@@ -9,8 +9,8 @@ import { themeMovedMessage } from '../../components/appearance/themeMovedMessage
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import { Banner } from '@/ui/Banner';
 import IconPackChoice from './IconPackChoice';
-import PaletteChoice from './PaletteChoice';
-import { prefersDarkScheme } from '@/components/theme/applyTheme';
+import PaletteChoice from '@/components/appearance/PaletteChoice';
+import { previewModeOf } from '@/components/theme/applyTheme';
 
 /**
  * AppearanceSection: a member's own look. Light, Dark and System, a colour
@@ -91,7 +91,7 @@ export default function AppearanceSection() {
                 </p>
             </section>
 
-            <PaletteChoice value={theme.palette} mode={previewMode(theme.preset)} disabled={busy}
+            <PaletteChoice value={theme.palette} mode={previewModeOf(theme.preset)} disabled={busy}
                 unavailable={paletteUnavailable(t, mode, theme.highContrast === true)}
                 onChange={(palette) => { void apply({ palette }); }} />
 
@@ -129,12 +129,6 @@ function LockedAppearance({ preset }: { preset: string }) {
             <IconPackChoice />
         </div>
     );
-}
-
-/** The mode the colour previews are drawn in: the one on screen. */
-function previewMode(preset: string): 'light' | 'dark' {
-    if (preset === 'dark') return 'dark';
-    return preset === 'system' && prefersDarkScheme() ? 'dark' : 'light';
 }
 
 /** Why a colour theme does not show right now, or null when it does. */
