@@ -26,6 +26,13 @@ const baseProps = (over: Record<string, unknown> = {}) => ({
 afterEach(cleanup);
 
 describe('NotebookSources', () => {
+    it('never cuts a source button\'s label off: one per row where two whole labels do not fit', () => {
+        render(<NotebookSources {...baseProps()} />);
+        const group = screen.getByTestId('notebook-add-source');
+        expect(group.className).toContain('grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))]');
+        expect(within(group).getByRole('button', { name: 'Upload file' }).innerHTML).not.toContain('truncate');
+    });
+
     it('shows the ingestion stage while processing, the word count when ready and the server message on failure', () => {
         render(<NotebookSources {...baseProps()} />);
         expect(screen.getByText('Indexing…')).toBeTruthy(); // stage: embedding

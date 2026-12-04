@@ -10,7 +10,8 @@ import type { ProjectTask } from '@/api/queries/projectTasks';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { useChatPeople } from '../chat/chatPeople';
 import { GhostButton } from '../workspaceUi';
-import { dayNumber, moveDates, taskRange, timelineRelations, TIMELINE_ROW, type DateMove } from './taskPlanning';
+import { dayNumber, fitTimeline, moveDates, taskRange, timelineRelations, TIMELINE_ROW, type DateMove } from './taskPlanning';
+import useContainerWidth from '@/components/shared/useContainerWidth';
 import { GROUP_LABEL, REVEAL, StatusDot, TIMELINE_LABEL, useTaskTooltip } from './planningParts';
 import TimelineRow from './TimelineRow';
 import type { Dates, Timeline } from './TimelineControls';
@@ -170,9 +171,12 @@ function useTimelineRowHeights(tasks: ProjectTask[], showLinks: boolean) {
     return { rows, heights: measurement?.tasks === tasks ? measurement.heights : undefined };
 }
 
-export default function TaskTimeline({ tasks, timeline, canEdit, busy, people, onOpen, onDates, onDependency, canEditTask, badge }: Props) {
+export default function TaskTimeline({ tasks, timeline: base, canEdit, busy, people, onOpen, onDates, onDependency, canEditTask, badge }: Props) {
     const mayEdit = (task: ProjectTask) => canEdit && (canEditTask ? canEditTask(task) : true);
     const { t } = useTranslation();
+    const [measure, width] = useContainerWidth();
+    const fit = fitTimeline(width, base.count, base.dayWidth);
+    const timeline = useMemo(() => ({ ...base, dayWidth: fit.dayWidth }), [base, fit.dayWidth]);
     const { today, first, count, dayWidth, days, format, hideDone, showLoad, showLinks, connectFrom, setConnectFrom } = timeline;
     const [preview, setPreview] = useState<{ id: string; dates: Dates } | null>(null);
     const dragging = useRef<{ task: ProjectTask; mode: DateMove } | null>(null);
@@ -192,7 +196,7 @@ export default function TaskTimeline({ tasks, timeline, canEdit, busy, people, o
     };
     const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 5 } }), useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }), useSensor(KeyboardSensor, { coordinateGetter: keyboard }));
     return (
-        <div className="@container space-y-4">
+        <div ref={measure} className="@container space-y-4">
             {connectFrom && (
                 <div role="status" className="flex items-center gap-2 min-h-8 px-3 py-1 rounded-lg bg-[var(--bg-secondary)] text-[12.5px] text-[var(--text-primary)]">
                     <span className="flex-1 min-w-0 wrap-anywhere">{t('project_tasks.connect_from', 'Choose a task that depends on {title}', { title: connectFrom.title })}</span>
@@ -217,7 +221,8 @@ export default function TaskTimeline({ tasks, timeline, canEdit, busy, people, o
                     would otherwise paint over the rounded corners. */}
                 <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] overflow-hidden has-[>[role=region]:focus-visible]:ring-2 has-[>[role=region]:focus-visible]:ring-[var(--accent-primary)]">
                     <div className="overflow-auto max-h-[70vh] custom-scrollbar outline-none [&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar-corner]:bg-transparent" tabIndex={0} role="region" aria-label={t('project_tasks.gantt_chart', 'Gantt chart')}>
-                        <div className="min-w-max [--timeline-label-width:clamp(10rem,55cqw,23rem)]">
+                        {/* The label column is fitTimeline's: 30 % of the timeline's width, 160 to 368 px. */}
+                        <div className="min-w-max [--timeline-label-width:clamp(10rem,30cqw,23rem)]">
                             <TimelineHeader timeline={timeline} planned={scheduled.length} overdue={overdue} />
                             <div className="relative">
                                 <DayLayer timeline={timeline} />

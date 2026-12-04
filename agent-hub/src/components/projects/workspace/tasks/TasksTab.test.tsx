@@ -428,3 +428,12 @@ describe('TasksTab: other ways in and out', () => {
         await waitFor(() => expect(client.delete).toHaveBeenCalledWith('/api/projects/p1/tasks/2'));
     });
 });
+
+describe('TasksTab: layout', () => {
+    it('keeps its toolbar and board in the page column of the other tabs, not the whole width', async () => {
+        renderTab();
+        expect(await screen.findByTestId('board-task-1')).toBeInTheDocument();
+        expect(screen.getByTestId('tasks-toolbar-row').className).toContain('max-w-[var(--ui-page-width,none)]');
+        expect(screen.getByTestId('tasks-body').className).toContain('max-w-[var(--ui-page-width,none)]');
+    });
+});
