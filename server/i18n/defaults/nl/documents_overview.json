@@ -42,7 +42,7 @@
     "documents_overview.kind.text": "Tekst in Bee Flow",
     "documents_overview.list_label": "Documenten",
     "documents_overview.load_more": "Meer laden",
-    "documents_overview.menu.convert_file": "Maak er tekst van om zelf te typen",
+    "documents_overview.menu.convert_copy": "Kopie maken om zelf in te typen (het bestand blijft zoals het is)",
     "documents_overview.menu.download_excel": "Downloaden als Excel",
     "documents_overview.menu.download_failed": "Het bestand kon niet worden gemaakt. Probeer het opnieuw.",
     "documents_overview.menu.download_pdf": "Downloaden als PDF",

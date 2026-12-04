@@ -59,7 +59,7 @@ export function withFileItems(items: MenuItem[], row: LibraryRow, files: FileAct
     const own: MenuItem[] = [
         { id: 'edit', label: t('documents_overview.edit', 'Edit'), icon: Pencil, onSelect: () => files.askBee(row) },
         { id: 'download', label: t('chat_file_viewer.download', 'Download'), icon: Download, onSelect: () => files.download(row) },
-        ...(CONVERTIBLE.has(format) ? [{ id: 'convert', label: t('documents_overview.menu.convert_file', 'Make it a text to type in'), icon: FileText, onSelect: () => files.convert(row) }] : []),
+        ...(CONVERTIBLE.has(format) ? [{ id: 'convert', label: t('documents_overview.menu.convert_copy', 'Make a copy to type in (the file stays as it is)'), icon: FileText, onSelect: () => files.convert(row) }] : []),
     ];
     const open = kept.findIndex((i) => i.id === 'open');
     return [...kept.slice(0, open + 1), ...own, ...kept.slice(open + 1)];

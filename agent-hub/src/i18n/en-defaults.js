@@ -42940,7 +42940,7 @@ const EN_DEFAULTS = {
     "documents_overview.kind.text": "Bee Flow text",
     "documents_overview.list_label": "Documents",
     "documents_overview.load_more": "Load more",
-    "documents_overview.menu.convert_file": "Make it a text to type in",
+    "documents_overview.menu.convert_copy": "Make a copy to type in (the file stays as it is)",
     "documents_overview.menu.download_excel": "Download as Excel",
     "documents_overview.menu.download_failed": "The file could not be made. Try again.",
     "documents_overview.menu.download_pdf": "Download as PDF",

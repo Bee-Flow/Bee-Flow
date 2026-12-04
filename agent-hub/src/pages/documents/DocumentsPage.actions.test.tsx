@@ -403,7 +403,7 @@ describe('real files in Documents', () => {
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-f1');
-        expect(await rowActions(u, 'Logo.png')).not.toContain('Make it a text to type in');
+        expect(await rowActions(u, 'Logo.png')).not.toContain('Make a copy to type in (the file stays as it is)');
         await rowAction(u, 'Logo.png', 'Edit');
         await waitFor(() => expect(window.location.pathname).toBe('/app/d/c8'));
         expect(api.fileAct).toHaveBeenCalledWith('chat', 'p1', expect.anything());
@@ -412,7 +412,7 @@ describe('real files in Documents', () => {
         await rowAction(u, 'Jaarrekening.docx', 'Edit');
         await waitFor(() => expect(window.location.pathname).toBe('/app/d/c9'));
         expect(takeFileOpen('c9')).toEqual({ conversationId: 'c9', name: 'Jaarrekening.docx', version: null });
-        await rowAction(u, 'Jaarrekening.docx', 'Make it a text to type in');
+        await rowAction(u, 'Jaarrekening.docx', 'Make a copy to type in (the file stays as it is)');
         await waitFor(() => expect(opened).toHaveBeenLastCalledWith('text-1'));
     });
 
