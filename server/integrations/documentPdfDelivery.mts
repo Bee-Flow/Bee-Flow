@@ -36,6 +36,7 @@
  * An incognito chat stores nothing: the PDF goes to the browser with its bytes and becomes no version of the chat.
  */
 import { isOwnKey, latestFiles, type ChatFile } from '../core/documents/chatFiles.mts';
+import { isLibraryFileKey } from '../core/documents/libraryFileSource.mts';
 import { latestVersionOf, officeFilesOf } from '../core/documents/officeFileRef.mts';
 import { filesOfTurn, rememberVersion } from '../core/documents/officeFileVersions.mts';
 import { regressionOf, type Regression } from '../core/documents/pdfQuality.mts';
@@ -44,6 +45,7 @@ import { steered } from '../core/tools/toolOutcome.mts';
 import { incognitoFileMessage, sendIncognitoFile } from '../core/conversation/incognitoFile.mts';
 import { defaultPdfDeliveryDeps } from './pdfDeliveryDeps.mts';
 import { cardOf, modelFactsOf, renderAndCheck, type Made } from './pdfDeliveryMade.mts';
+import { deliverToLibrary, libraryTargetOf } from './pdfDeliveryLibrary.mts';
 import { deliveredMessage, keptMessage, limitMessage } from './pdfDeliveryText.mts';
 import { basedOnOf, PDF_MIME, type BasedOn, type PdfDeliveryCtx, type PdfDeliveryDeps, type PdfDeliveryStorage, type PdfDocument } from './pdfDeliveryTypes.mts';
 
@@ -120,14 +122,15 @@ function unchanged(f: ChatFile, doc: PdfDocument, ctx: PdfDeliveryCtx, storage: 
     const name = `"${f.name}" (version ${f.version ?? 1})`;
     return {
         success: true, unchanged: true, pdf: { name: f.name, version: f.version ?? 1 }, ...(f.facts ? { facts: f.facts } : {}),
-        ...(madeNow ? {} : { file: cardAgain(f, doc, storage) }),
+        // A Documents file already has its card in the chat (and no storage address of its own).
+        ...(madeNow || isLibraryFileKey(f.storageKey) ? {} : { file: cardAgain(f, doc, storage) }),
         message: `unchanged: nothing in the document changed since ${name} was made; no new PDF made\nnext: point to its card; answer questions about it from its facts`,
     };
 }
 
-/** The file of the chat the document holds, when it names none; null when none is clear. */
-async function recognisedSource(doc: PdfDocument, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps): Promise<BasedOn | null> {
-    if (basedOnOf(doc.settings)) return null;
+/** The file of the chat the document holds, when it names none and is no Documents PDF's own; null when none is clear. */
+async function recognisedSource(doc: PdfDocument, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps, target: ChatFile | null): Promise<BasedOn | null> {
+    if (target || basedOnOf(doc.settings)) return null;
     return deps.recognise(deps.documentText(doc), ctx).catch(() => null);
 }
 
@@ -202,8 +205,16 @@ async function keepDelivered(before: ChatFile, made: Made, regression: Regressio
 /** How many things the check against the original and the layout check ask to put right. */
 const problemsOf = (made: Made): number => made.warnings.length + (made.check && !made.check.ok ? 1 : 0);
 
+/** The PDF as the next version of the Documents file it was made into (./pdfDeliveryLibrary.mts). Never throws. */
+function libraryDelivery(made: Made, turn: Turn, target: ChatFile, builtVersion: string | undefined): Promise<Result> {
+    const { doc, ctx, deps, left, language } = turn;
+    return deliverToLibrary(made, { doc, ctx, deps, target, left, language, ...(builtVersion ? { builtVersion } : {}), problems: problemsOf(made) })
+        .catch((err: unknown) => ({ error: err instanceof Error ? err.message : 'The PDF could not be stored as the next version of its file.' }));
+}
+
 /** Store the PDF as the next version of its name, its card in the turn, and the result the model reads. */
-async function deliver(made: Made, turn: Turn, more: { args: { fileName?: unknown }; builtVersion?: string; recognised: boolean; regression: Regression | null }): Promise<Result> {
+async function deliver(made: Made, turn: Turn, more: { args: { fileName?: unknown }; builtVersion?: string; recognised: boolean; regression: Regression | null; target: ChatFile | null }): Promise<Result> {
+    if (more.target) return libraryDelivery(made, turn, more.target, more.builtVersion);
     const { doc, ctx, deps, left, language } = turn;
     const name = nameOf(doc, made.basedOn, more.args, language, deps);
     if (ctx.incognito === true) return deliverIncognito(made, doc, ctx, name);
@@ -245,7 +256,9 @@ function deliverIncognito(made: Made, doc: PdfDocument, ctx: PdfDeliveryCtx, nam
 export async function deliverDocumentPdf(given: PdfDocument, args: { fileName?: unknown }, ctx: PdfDeliveryCtx, deps: PdfDeliveryDeps = defaultPdfDeliveryDeps()): Promise<Result> {
     if (given.docType === 'spreadsheet') return { error: 'A spreadsheet downloads as xlsx or csv, not as a PDF.' };
     if (ctx.incognito !== true && !deps.storage.isAvailable()) return { error: 'File storage is not available on this server, so the PDF cannot be kept. Ask an administrator to configure storage.' };
-    const source = await recognisedSource(given, ctx, deps);
+    // A Documents PDF of the chat made from this document: the delivery is its next version (./pdfDeliveryLibrary.mts).
+    const target = libraryTargetOf(ctx, given.id);
+    const source = await recognisedSource(given, ctx, deps, target);
     if (source && isPdfName(source.name)) return samePdfRefusal(source, given.id);
     const { doc, recognised, builtVersion, before } = await startOf(given, source, ctx, deps);
     if (before) return unchanged(before, doc, ctx, deps.storage);
@@ -258,5 +271,5 @@ export async function deliverDocumentPdf(given: PdfDocument, args: { fileName?: 
     const delivered = deliveredOf(ctx, doc.id);
     const regression = delivered?.quality ? regressionOf(delivered.quality, made.quality) : null;
     if (delivered && regression?.worse) return keepDelivered(delivered, made, regression, turn);
-    return deliver(made, turn, { args, builtVersion, recognised, regression });
+    return deliver(made, turn, { args, builtVersion, recognised, regression, target });
 }

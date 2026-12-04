@@ -336,6 +336,9 @@ export interface ApiOperations {
         disabledMedia?: Record<string, unknown> | null;
         fileSelection?: {
             items: Array<string | {
+                quote: string;
+                ref: string;
+            } | {
                 page: number;
                 quote: string;
             } | {

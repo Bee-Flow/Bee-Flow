@@ -41,7 +41,7 @@ const asks = (/** @type {string} */ text) => ASKING.filter((w) => text.toLowerCa
 test('replay: the files list, the selection block and office_edit state the way to change a PDF and ask for no confirmation', async () => {
     const { kit, files } = await pdfChat();
     const list = filesManifest(files);
-    assert.ok(list.includes(`To change "${MADE}" (its look, text, pictures, where things stand): it was made from document doc-1 in this chat; document_read it, document_edit, then document_download "pdf": that is its next version. Do it when asked, without asking for confirmation first.`), list);
+    assert.ok(list.includes(`To change "${MADE}" (its look, text, pictures, where things stand): it was made from document doc-1; document_read it, document_edit, then document_download "pdf": that is its next version (not office_edit, not a new document). Do it when asked, without asking for confirmation first.`), list);
     assert.ok(list.includes('To change a number, date, name or line of "Offerte-groepenkast.pdf": office_edit replace_text {find, replace} first, find exactly as the page shows it (page, or all:true, when it is there more than once): it changes that text in place as the next version, logos, fonts and layout untouched.'), list);
     assert.ok(list.includes('When replace_text is refused, or to change more of some pages (what they say, how they look): make only those pages as a designed document (create_document useHouseStyle:false, document_write), then office_edit replace_pages {pages:[n], source:{documentId}}: the next version of "Offerte-groepenkast.pdf", its other pages untouched, no separate PDF (no document_download of that document). Those pages look as they did (their logos via extract_file_images, colours, fonts, layout); only what was asked changes.'), list);
     assert.ok(list.includes('A new look for all of it: create_document {basedOn: "Offerte-groepenkast.pdf"}, then document_download "pdf".'), list);
@@ -50,7 +50,7 @@ test('replay: the files list, the selection block and office_edit state the way 
     const deps = { readBytes: async () => Buffer.alloc(0), describe: async () => { throw new Error('no'); }, describeCells: async () => { throw new Error('no'); }, describeQuotes: async () => { throw new Error('no'); }, scan: async (/** @type {string} */ text) => ({ text }) };
     const selected = await resolveFileSelection({ name: MADE, version: 1, items: [{ page: 1, area: [0.05, 0.03, 0.9, 0.12] }] }, { chatFiles: files, userId: kit.userId }, deps);
     assert.ok(selected?.block.includes('page:1/area:1 x 0.05 y 0.03 w 0.90 h 0.12'), selected?.block);
-    assert.ok(selected?.block.includes(`it was made from document doc-1 in this chat; document_read it, document_edit, then document_download "pdf"`), selected?.block);
+    assert.ok(selected?.block.includes(`it was made from document doc-1; document_read it, document_edit, then document_download "pdf"`), selected?.block);
     assert.deepEqual(asks(String(selected?.block)), []);
 
     const edit = JSON.stringify(officeToolDefinitions(['pdf']));

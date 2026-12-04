@@ -77,7 +77,7 @@ export default function ChatActivity({ msg, sessionSkills = [], t: tProp = null 
     const english = !resolvedLocale || resolvedLocale.toLowerCase().startsWith('en');
     const described = entries.map((entry, i) => describeChatTool(entry, { t, sessionSkills, result: results[i], streaming, english }));
     // A refused call the assistant then did successfully is not a failure: it reads as done, after a second try.
-    const recovered = recoveredSteps(entries.map(e => e.name), described.map(r => r.status), entries.map(stepFileOf));
+    const recovered = recoveredSteps(entries.map(e => e.name), described.map(r => r.status), entries.map((e, i) => stepFileOf(e, results[i])));
     // While the turn runs, a failed step is not yet a failure: the assistant may still try another way. It stays
     // folded and quiet; only what the finished turn left failed opens and is counted.
     const rows = described.map((r, i): Row => {
@@ -119,6 +119,8 @@ function ActivityList({ rows, entries, results, streaming, failed, t }: Activity
     const [chosen, setChosen] = useState<{ open: boolean; streaming: boolean } | null>(null);
     const open = chosen && chosen.streaming === streaming ? chosen.open : streaming;
     const count = rows.length === 1 ? t('chat_steps.count_one', '1 step') : t('chat_steps.count_other', '{count} steps', { count: rows.length });
+    const firstFailed = rows.find(r => r.status === 'failed');
+    const firstReason = firstFailed ? firstFailed.error || firstFailed.title : '';
     const header = (
         <>
             {streaming
@@ -131,6 +133,10 @@ function ActivityList({ rows, entries, results, streaming, failed, t }: Activity
                     <TriangleAlert size={12} />
                     {t('chat.act.failed_count', '{n} failed', { n: failed })}
                 </span>
+            )}
+            {/* Folded, the count alone said nothing: the first failed step's reason in plain words beside it. */}
+            {failed > 0 && !open && firstReason && (
+                <span className="min-w-0 truncate text-[var(--ui-text-subtle)]" data-testid="chat-activity-failed-reason" title={firstReason}>{firstReason}</span>
             )}
         </>
     );

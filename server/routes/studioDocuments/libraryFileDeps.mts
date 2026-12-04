@@ -49,6 +49,12 @@ export function makeLibraryChatDeps(req: Request, files: LibraryChatDeps['files'
             return shownChatTitle(conv.title, await personLocale(req, userId));
         },
         mayAddToProject,
+        documentFingerprint: async (documentId, userId) => {
+            const doc = await (nodeRequire('../../stores/documentStore.js') as { getDocument(id: string, userId: string): Promise<Record<string, unknown> | null> }).getDocument(documentId, userId).catch(() => null);
+            if (!doc) return null;
+            const { documentFingerprint } = nodeRequire('../../core/documents/chatFileVersion.mts') as typeof import('../../core/documents/chatFileVersion.mts');
+            return documentFingerprint(doc as Parameters<typeof documentFingerprint>[0]).catch(() => null);
+        },
         storage: nodeRequire('../../stores/storageStore.js') as OfficeStorage,
         limits: { maxFileBytes: limits.maxFileBytes, maxVersions: limits.maxVersions },
     };

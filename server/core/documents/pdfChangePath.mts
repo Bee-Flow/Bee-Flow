@@ -1,6 +1,7 @@
 /**
- * How a PDF of the conversation is changed beyond its properties, stated as the way to do it. A PDF this chat made
- * from a designed document is changed in that document and rendered again, which is its next version. Another PDF:
+ * How a PDF of the conversation is changed beyond its properties, stated as the way to do it. A PDF made from a
+ * designed document (by this chat, or by the chat it was saved to Documents from) is changed in that document and
+ * rendered again, which is its next version. Another PDF:
  * a number, date, name or line first with office_edit replace_text, in place (core/documents/pdfText.mts); when that
  * is refused, or for more, some of its pages are made again as a designed document and office_edit replace_pages puts
  * them in, as the PDF's next version with its other pages untouched (core/documents/pdfPages.mts); a new look for all
@@ -17,7 +18,8 @@ const WHEN = 'Do it when asked, without asking for confirmation first.';
 /** The sentence for one PDF; `documentId` when this chat made it from that designed document. */
 export function pdfChangePath(name: string, documentId?: string | null): string {
     const what = `To change "${name}" (its look, text, pictures, where things stand)`;
-    if (documentId) return `${what}: it was made from document ${documentId} in this chat; document_read it, document_edit, then document_download "pdf": that is its next version. ${WHEN}`;
+    // Its text is drawn glyph by glyph, so replace_text cannot change it, and a rebuild would be a second PDF.
+    if (documentId) return `${what}: it was made from document ${documentId}; document_read it, document_edit, then document_download "pdf": that is its next version (not office_edit, not a new document). ${WHEN}`;
     const text = `To change a number, date, name or line of "${name}": office_edit replace_text {find, replace} first, find exactly as the page shows it (page, or all:true, when it is there more than once): `
         + 'it changes that text in place as the next version, logos, fonts and layout untouched.';
     const pages = `${text} When replace_text is refused, or to change more of some pages (what they say, how they look): make only those pages as a designed document (create_document useHouseStyle:false, document_write), `

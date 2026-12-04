@@ -4,6 +4,8 @@
  * The client sends `fileSelection: { name, version, items, pageCount? }`. An item is
  *   - a ref: "s2/7" a shape and "s4/bg" a whole slide (PowerPoint), "Sheet1!B2:D9" cells (Excel),
  *     "p:<id>" a paragraph (Word, kept by a resent message);
+ *   - { ref, quote }: one paragraph of a slide's text shape, the line the person clicked (PowerPoint): the block
+ *     says that paragraph alone is meant, and its chip keeps the first words;
  *   - { page, quote }: text selected on a page of a Word file or a PDF;
  *   - { page, area: [x, y, w, h] }: a rectangle dragged on a PDF page, fractions of the page.
  * The server
@@ -38,7 +40,7 @@ export type { DescribedSelection };
 
 const nodeRequire = createRequire(import.meta.url);
 
-export type FileSelectionItem = string | { page: number; quote: string } | { page: number; area: [number, number, number, number] };
+export type FileSelectionItem = string | { ref: string; quote: string } | { page: number; quote: string } | { page: number; area: [number, number, number, number] };
 
 export interface FileSelectionInput {
     name: string;
@@ -82,8 +84,40 @@ const KIND_OF: Readonly<Record<string, Kind>> = Object.freeze({
 
 const INSTRUCTION = '\n\n## Selected in the file panel\n"This", "it" and a wish naming no place mean these items; change only these unless the person names something else (then say so). Act, then say in one line what you did.\n';
 
-const refsOf = (items: readonly FileSelectionItem[]) => items.filter((i): i is string => typeof i === 'string');
-const quotesOf = (items: readonly FileSelectionItem[]) => items.filter((i): i is { page: number; quote: string } => typeof i === 'object' && 'quote' in i);
+type ShapeQuote = { ref: string; quote: string };
+const shapeQuotesOf = (items: readonly FileSelectionItem[]) => items.filter((i): i is ShapeQuote => typeof i === 'object' && 'ref' in i && typeof i.ref === 'string' && typeof i.quote === 'string' && i.quote.trim().length > 0);
+const refsOf = (items: readonly FileSelectionItem[]) => [...items.filter((i): i is string => typeof i === 'string'), ...shapeQuotesOf(items).map((q) => q.ref)];
+const quotesOf = (items: readonly FileSelectionItem[]) => items.filter((i): i is { page: number; quote: string } => typeof i === 'object' && 'page' in i && 'quote' in i);
+
+const BLANKS = new Set([' ', '\t', '\n', '\r', '\u00a0']);
+
+/** Text from the request as one line: runs of whitespace as one space, trimmed (plain string work, no pattern). */
+function oneLine(text: string): string {
+    let out = '';
+    let gap = false;
+    for (const c of text) {
+        if (BLANKS.has(c)) { gap = out.length > 0; continue; }
+        if (gap) out += ' ';
+        gap = false;
+        out += c;
+    }
+    return out;
+}
+
+/** Characters of a clicked paragraph the block quotes. */
+const PARAGRAPH_CHARS = 300;
+
+/**
+ * One paragraph of a text shape picked (the line the person clicked): that paragraph alone is "this". Without it the
+ * model read the whole shape as selected and rewrote its first paragraph.
+ */
+function paragraphLines(described: DescribedSelection, quotes: readonly ShapeQuote[]): DescribedSelection {
+    const lines = quotes.filter((q) => described.known.includes(q.ref)).map((q) => {
+        const text = oneLine(q.quote).slice(0, PARAGRAPH_CHARS).split('"').join("'");
+        return `In ${q.ref} the person picked the paragraph that holds "${text}" (the line they clicked). "This" is that paragraph only: change it alone (office_edit replace_text {find: its text as the file has it, replace}); every other paragraph of ${q.ref} stays word for word.`;
+    });
+    return lines.length ? { ...described, text: [described.text, ...lines].join('\n') } : described;
+}
 
 function fileOf(input: FileSelectionInput, files: readonly ResolvedOfficeFile[]): ResolvedOfficeFile | null {
     const found = resolveOfficeFile({ name: input.name }, files);
@@ -93,8 +127,8 @@ function fileOf(input: FileSelectionInput, files: readonly ResolvedOfficeFile[])
 async function describeFor(kind: Kind, input: FileSelectionInput, read: () => Promise<Buffer>, file: string, deps: FileSelectionDeps): Promise<DescribedSelection | null> {
     if (kind === 'pdf') return pdfSelection(input.items as PdfItem[], file);
     if (kind === 'slides') {
-        const refs = refsOf(input.items);
-        return refs.length ? deps.describe(await read(), refs, file) : null;
+        const refs = [...new Set(refsOf(input.items))];
+        return refs.length ? paragraphLines(await deps.describe(await read(), refs, file), shapeQuotesOf(input.items)) : null;
     }
     if (kind === 'cells') {
         const refs = refsOf(input.items);
@@ -150,6 +184,7 @@ function quotesByRef(kind: Kind, items: readonly FileSelectionItem[]): Array<[st
  * paragraph by the selected text it was found from (its chip named those words when it was sent).
  */
 function labelledQuotes(kind: Kind, input: FileSelectionInput, described: DescribedSelection): Array<[string, string]> {
+    if (kind === 'slides') return shapeQuotesOf(input.items).filter((q) => described.known.includes(q.ref)).map((q): [string, string] => [q.ref, q.quote]);
     const loose = quotesByRef(kind, input.items).filter(([ref]) => described.roles[ref] === 'quote' && described.known.includes(ref));
     const quotes = kind === 'words' ? quotesOf(input.items) : [];
     const found = Object.entries(described.quoteOf ?? {}).flatMap(([ref, i]): Array<[string, string]> => {

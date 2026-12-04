@@ -107,7 +107,7 @@ async function suggestBody({ doc, userId, ctx, currentHtml, proposedHtml, baseTo
     });
     const n = suggestions.length;
     return {
-        suggested: n, batchId, documentId: doc.id, url: documentUrl(doc.id), name: doc.name,
+        suggested: n, applied: false, batchId, documentId: doc.id, url: documentUrl(doc.id), name: doc.name,
         ...(summary ? { note: String(summary).slice(0, 500) } : {}),
         message: `Proposed ${n} change${n === 1 ? '' : 's'} to "${doc.name}"; they wait for the user to accept them in the document. Do not claim they are applied: tell the user in your reply that the change waits for them to accept it in the document.`,
     };
@@ -208,7 +208,7 @@ async function createDocument(args, ctx, userId) {
 async function downloadDocument(args, ctx, userId) {
     const doc = await documentStore.getDocument(String(args.documentId || ''), userId);
     return doc ? require('./sheetDownloadTool').downloadDocumentFile(doc, args, {
-        userId, orgId: ctx.orgId || null, chatFiles: ctx.chatFiles, officeFiles: ctx.officeFiles, renders: ctx.documentRenders,
+        userId, orgId: ctx.orgId || null, conversationId: ctx.conversationId || null, chatFiles: ctx.chatFiles, officeFiles: ctx.officeFiles, renders: ctx.documentRenders,
         incognito: ctx.incognito === true, send: ctx.send,
     }) : { error: 'Document not found.' };
 }

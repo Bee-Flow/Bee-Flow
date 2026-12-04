@@ -550,6 +550,7 @@ test('a page edited live is never written: the model\'s body becomes suggestions
     const out = await executeDocumentTool('document_write', { documentId: 'pg1', bodyHtml: '<p>b</p>', expectedVersionId: read.versionId, summary: 'Tighten' }, ctx);
     assert.ok(!out.error, out.error);
     assert.strictEqual(out.suggested, 1);
+    assert.strictEqual(out.applied, false, 'the result says in so many words that nothing is in the page yet');
     assert.strictEqual(out.batchId, 'b1');
     assert.strictEqual(out.documentId, 'pg1');
     assert.match(out.message, /Proposed 1 change to "Minutes".*Do not claim they are applied/);

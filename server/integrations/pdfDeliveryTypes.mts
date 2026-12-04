@@ -3,6 +3,7 @@
  * turn's context, the storage and the injectable dependencies.
  */
 import type { ChatFile } from '../core/documents/chatFiles.mts';
+import type { FileVersionInput, WrittenVersion } from '../core/documents/fileVersionWriter.mts';
 import type { OfficeTurnFiles } from '../core/documents/officeFileVersions.mts';
 import type { PdfPage } from '../core/documents/pdfPage.mts';
 import type { PdfFacts, ProbePage, RawLayout } from '../core/documents/render/layoutLint.mts';
@@ -26,6 +27,8 @@ export interface PdfDocument {
 
 export interface PdfDeliveryCtx {
     userId: string;
+    /** The conversation: a version written into a Documents file says which chat made it. */
+    conversationId?: string | null;
     orgId?: string | null;
     chatFiles?: ChatFile[] | null;
     officeFiles?: OfficeTurnFiles | null;
@@ -66,7 +69,9 @@ export interface PdfDeliveryDeps {
     fingerprint(doc: PdfDocument): Promise<string>;
     fileName(raw: unknown, fallback: string): string;
     storage: PdfDeliveryStorage;
-    limits(): { maxRenders: number; maxFactChars: number };
+    limits(): { maxRenders: number; maxFactChars: number; maxVersions?: number };
+    /** Write a PDF as the next version of a Documents file of the chat (core/documents/fileVersionWriter.mts). */
+    writeVersion?(input: FileVersionInput): Promise<WrittenVersion>;
     stamp(): string;
 }
 
