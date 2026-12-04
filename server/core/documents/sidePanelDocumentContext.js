@@ -76,8 +76,13 @@ async function buildDirectNote(rawPanel, userId, deps) {
     const sheetHint = doc.docType === 'spreadsheet' ? sheetNote(doc, panel) : '';
     // A presentation: the text selected in it, so "this" is that text and no other slide (./slideSelection.mts).
     const slideHint = doc.docType === 'presentation' ? require('./slideSelection.mts').slideSelectionNote(doc.bodyHtml || '', panel.slideSelection) : '';
-    return `\n\n[DOCUMENT OPEN] The user has "${oneLine(doc.name)}" (documentId: ${doc.id}, type: ${doc.docType || 'document'}) open next to the chat. Read it with document_read when the request is about it.${sheetHint}${slideHint}`;
+    // A text page takes the AI's changes as suggestions (./suggestions/policy.js): the answer must not say they are in.
+    const suggestHint = doc.docType === 'page' ? SUGGEST_NOTE : '';
+    return `\n\n[DOCUMENT OPEN] The user has "${oneLine(doc.name)}" (documentId: ${doc.id}, type: ${doc.docType || 'document'}) open next to the chat. Read it with document_read when the request is about it.${sheetHint}${slideHint}${suggestHint}`;
 }
+
+const SUGGEST_NOTE = ' A change to this page usually comes back as suggestions (its result says applied: false): then nothing in the page has changed yet, '
+    + 'so your reply says the change is proposed and waits for the user to accept it in the page, never that it is now in it.';
 
 const KIND_TEXT = { cell: 'one cell', range: 'a block of cells', rows: 'whole rows', columns: 'whole columns' };
 

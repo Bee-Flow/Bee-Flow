@@ -107,7 +107,7 @@ async function suggestBody({ doc, userId, ctx, currentHtml, proposedHtml, baseTo
     });
     const n = suggestions.length;
     return {
-        suggested: n, batchId, documentId: doc.id, url: documentUrl(doc.id), name: doc.name,
+        suggested: n, applied: false, batchId, documentId: doc.id, url: documentUrl(doc.id), name: doc.name,
         ...(summary ? { note: String(summary).slice(0, 500) } : {}),
         message: `Proposed ${n} change${n === 1 ? '' : 's'} to "${doc.name}"; they wait for the user to accept them in the document. Do not claim they are applied: tell the user in your reply that the change waits for them to accept it in the document.`,
     };

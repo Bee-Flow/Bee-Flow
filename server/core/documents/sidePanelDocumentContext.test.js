@@ -17,6 +17,14 @@ test('direct note names the open document; nothing without a panel or when unrea
     assert.strictEqual(await buildDirectNote({ id: 'zz' }, 'u1', deps(DOC)), '');
 });
 
+test('a text page beside the chat: the note says a change comes back as a suggestion and the reply says it waits for Accept', async () => {
+    const page = { id: 'p1', name: 'Notulen teamoverleg', docType: 'page', bodyHtml: '<p>x</p>' };
+    const note = await buildDirectNote({ id: 'p1' }, 'u1', deps(page));
+    assert.match(note, /comes back as suggestions \(its result says applied: false\)/);
+    assert.match(note, /the change is proposed and waits for the user to accept it in the page, never that it is now in it/);
+    assert.doesNotMatch(await buildDirectNote({ id: 'd1' }, 'u1', deps(DOC)), /suggestions/, 'a designed document is written directly');
+});
+
 test('a failing lookup injects nothing', async () => {
     const boom = { documentStore: { getDocument: async () => { throw new Error('db'); } } };
     assert.strictEqual(await buildDirectNote({ id: 'd1' }, 'u1', boom), '');
