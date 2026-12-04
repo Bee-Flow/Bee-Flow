@@ -97,13 +97,14 @@ export function inspectTool(formats: readonly OfficeFormat[]) {
 const EDIT_BLOCKS: Readonly<Record<OfficeFormat, string>> = Object.freeze({
     docx: WORD_EDIT_BLOCK,
     xlsx: `${EXCEL_EDIT_BLOCK} ${EXCEL_ROUTE_RULE}`,
-    pptx: 'PowerPoint: positions and sizes, fonts, sizes, colours, bold, alignment, spacing, bullets, fills and lines, backgrounds, pictures, slide layouts, theme colours and fonts, and small added shapes or text boxes are all changed HERE. '
+    pptx: 'PowerPoint: boxes, fonts, colours, bold, alignment, spacing, bullets, fills, lines, backgrounds, pictures, layouts, theme, added shapes, text boxes and new slides are all changed HERE. '
         + 'Name shapes by ref ("s2/7" = slide 2, shape id 7, as view "layout" prints them): refs:["s2/7"], or many at once: slides:"2-8"|"all" + match:{role:"title"|"body"|"picture"|…}. Boxes are x,y,w,h in % of the slide. '
         + 'format_text {refs|slides+match, size?, color? (#hex, or accent1..6/tx1/bg1 to follow the theme), bold?, italic?, font?, align?: left|center|right, spaceBefore?, spaceAfter?, lineSpacing?, bullet?: none|char|number, paragraphs?:[n]}; '
         + 'set_geometry {refs|slides+match, x?, y?, w?, h?}; copy_geometry {from:"s2/3", refs|slides+match} (the same place on every slide); '
         + 'add_shape {slides, kind: rect|roundRect|ellipse|textbox|line, box:{x,y,w,h}, fill?, text?, textPerSlide?:{"2":"1956"}, size?, color?, bold?, align?}; '
-        + 'set_fill_line {refs|slides+match, fill?: colour|none, line?: {color, width}|none}; set_background {slides?, image | fill}; replace_picture {refs, image} (a picture the person selected or asked to swap); add_picture {slides, image, box}; '
+        + 'set_fill_line {refs|slides+match, fill?: colour|none, line?: {color, width}|none}; set_background {slides?, image | fill}; replace_picture {refs, image} (a selected picture or one to swap); add_picture {slides, image, box}; '
         + 'replace_text {find, replace, scope?}, set_shape_text {slide, shape, paragraphs}, set_notes {slide, text}. Also align, distribute, set_slide_layout, set_theme. '
+        + 'New slide: add_slide {after, slide (copied), title?, body?}. '
         + 'An image is an "asset:img_…" ref (from generate_image or crop_image) or the name of an attached picture. '
         + 'How: (1) office_inspect "overview", then "layout" with slides for the slides you change; with a selection from the person, skip inspecting. (2) Say in at most three short lines what you will change. '
         + '(3) ONE office_edit with every operation for all slides. (4) After a background or picture change read the contrast warnings: fix them with format_text color, or say what stays hard to read. '

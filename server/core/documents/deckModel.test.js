@@ -65,13 +65,13 @@ test('markdown: the h1 is the cover, the first paragraph the subtitle, the rest 
     assert.match(d.slides[0].body, /intro-slide/);
 });
 
-test('markdown: every h2 is one slide, bullets keep one level of nesting, inline markdown is stripped', () => {
+test('markdown: every h2 is one slide, bullets keep one level of nesting, inline markdown is stripped (bold kept as runs)', () => {
     const d = normalizeDeck(MD);
     const omzet = d.slides[1];
     assert.strictEqual(omzet.title, 'Omzet');
     assert.strictEqual(omzet.layout, 'bullets');
     assert.deepStrictEqual(omzet.bullets, [
-        { text: 'Omzet steeg 12%', level: 0 },
+        { text: 'Omzet steeg 12%', level: 0, runs: [{ text: 'Omzet steeg ' }, { text: '12%', bold: true }] },
         { text: 'vooral in DE', level: 1 },
         { text: 'Marge stabiel', level: 0 },
     ]);
