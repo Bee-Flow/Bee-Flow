@@ -34,7 +34,10 @@ import type { XYRow } from '../ui.types';
 import type { SiteSettings, PageIndexRow, PreviewBlock, HeatmapPayload, HeatmapSectionProps, StaleNoticeProps, BlockRankingProps, ReachMilestonesProps, RecordingOffProps } from './HeatmapSection.types';
 import { PageRail } from './PageRail';
 import { StageBody } from './StageBody';
-import { ALERT_WARNING, PRIMARY_BTN } from '@/components/mcpLibrary/ui';
+import { ALERT_WARNING } from '@/components/mcpLibrary/ui';
+import { HINT, META, ROW_LABEL, ROW_VALUE } from '../text';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
 export default function HeatmapSection({ scope, site, settings, onOpenSettings }: HeatmapSectionProps) {
     const { t } = useTranslation();
@@ -129,7 +132,7 @@ export default function HeatmapSection({ scope, site, settings, onOpenSettings }
     const indexRow = pages.find(p => p.urlPath === urlPath);
 
     return (
-        <div className="flex flex-col gap-3.5">
+        <div className="flex flex-col gap-4">
             <PageRail
                 index={index} pages={pages} urlPath={urlPath} onSelectPath={setSelectedPath}
                 mode={mode} onSelectMode={setMode}
@@ -143,7 +146,7 @@ export default function HeatmapSection({ scope, site, settings, onOpenSettings }
             {stale && <StaleNotice liveH={liveH} recordedH={recordedH} />}
 
             {urlPath && (
-                <div className="grid grid-cols-[minmax(0,1fr)_320px] gap-3.5 [align-items:start]">
+                <div className="grid grid-cols-[minmax(0,1fr)_320px] items-start gap-4">
                     <Card title={mode === 'scroll'
                         ? t('cms_site.analytics.heatmap.title_scroll', 'How far down — {path}', { path: urlPath })
                         : t('cms_site.analytics.heatmap.title_click', 'Where visitors click — {path}', { path: urlPath })}>
@@ -170,7 +173,7 @@ function StaleNotice({ liveH, recordedH }: StaleNoticeProps) {
     const { t } = useTranslation();
     return (
         <div className={ALERT_WARNING}>
-            <AlertTriangle className="w-[14px] h-[14px] shrink-0 mt-[1px]" />
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <span>
                 {rich(t('cms_site.analytics.heatmap.stale', 'This page is {live} tall today, but these clicks were recorded on a {recorded} page. It has been edited since — positions below the first screen may not line up with what visitors actually saw.'), {
                     live: <strong>{fmt(Math.round(liveH))}px</strong>,
@@ -186,7 +189,7 @@ function BlockRanking({ attribution, views, highlightId, onHighlight, ready }: B
     const { rows, total } = attribution;
     return (
         <Card title={t('cms_site.analytics.heatmap.ranking', 'Where the clicks go')} icon={Flame} action={
-            total ? <span className="text-[11px] text-[var(--text-tertiary)]">{t('cms_site.analytics.heatmap.clicks_count', '{n} clicks', { n: fmt(total) })}</span> : null
+            total ? <span className={META}>{t('cms_site.analytics.heatmap.clicks_count', '{n} clicks', { n: fmt(total) })}</span> : null
         }>
             {!ready ? <Skeleton height={200} />
                 : rows.length === 0 ? <Empty text={t('cms_site.analytics.heatmap.no_attribution', 'No clicks to attribute yet.')} />
@@ -201,16 +204,16 @@ function BlockRanking({ attribution, views, highlightId, onHighlight, ready }: B
                                     onMouseEnter={() => onHighlight?.(isChrome ? null : r.id)}
                                     onMouseLeave={() => onHighlight?.(null)}
                                     type="button"
-                                    className={`block w-full cursor-default rounded-lg border px-2.5 py-2 text-left ${on ? 'border-[var(--border-default)] bg-[var(--bg-tertiary)]' : 'border-transparent'}`}
+                                    className={cx('block w-full cursor-default rounded-[var(--ui-radius-md)] border px-3 py-2 text-left', FOCUS_RING, on ? 'border-[var(--ui-border)] bg-[var(--ui-bg-subtle)]' : 'border-transparent')}
                                 >
-                                    <div className="flex justify-between gap-2 mb-1">
-                                        <span className={`text-xs font-semibold overflow-hidden text-ellipsis whitespace-nowrap ${isChrome ? 'text-[var(--text-tertiary)]' : 'text-[var(--text-primary)]'}`}>{blockLabel(r.type, t)}</span>
-                                        <span className="text-xs font-semibold tabular-nums text-[var(--text-primary)] shrink-0">
+                                    <div className="mb-1 flex justify-between gap-2">
+                                        <span className={cx('truncate font-medium', TEXT_MD, isChrome ? 'text-[var(--ui-text-muted)]' : 'text-[var(--ui-text)]')}>{blockLabel(r.type, t)}</span>
+                                        <span className={ROW_VALUE}>
                                             {Math.round(r.share)}%
                                         </span>
                                     </div>
                                     <ShareBar value={r.share} of={100} />
-                                    <div className="text-[11px] text-[var(--text-tertiary)] mt-1">
+                                    <div className={cx(META, 'mt-1')}>
                                         {r.per100 != null && views > 0
                                             ? t('cms_site.analytics.heatmap.clicks_per100', '{n} clicks · {per} per 100 views', { n: fmt(r.clicks), per: r.per100.toFixed(1) })
                                             : t('cms_site.analytics.heatmap.clicks_count', '{n} clicks', { n: fmt(r.clicks) })}
@@ -238,18 +241,18 @@ function ReachMilestones({ reach, blocks, pageHeight }: ReachMilestonesProps) {
     }));
     return (
         <Card title={t('cms_site.analytics.heatmap.reach_title', 'How far visitors get')} icon={MoveVertical} action={
-            <span className="text-[11px] text-[var(--text-tertiary)]">{t('cms_site.analytics.heatmap.sessions_count', '{n} sessions', { n: fmt(reach.totalSessions) })}</span>
+            <span className={META}>{t('cms_site.analytics.heatmap.sessions_count', '{n} sessions', { n: fmt(reach.totalSessions) })}</span>
         }>
             <div className="flex flex-col gap-3">
                 {marks.map(m => (
                     <div key={m.depth}>
-                        <div className="flex justify-between gap-2 mb-1">
-                            <span className="text-xs text-[var(--text-primary)]">
+                        <div className="mb-1 flex justify-between gap-2">
+                            <span className={ROW_LABEL}>
                                 {m.block
                                     ? t('cms_site.analytics.heatmap.depth_block', '{depth}% down · {block}', { depth: m.depth, block: blockLabel(m.block.type, t) })
                                     : t('cms_site.analytics.heatmap.depth', '{depth}% down', { depth: m.depth })}
                             </span>
-                            <span className="text-xs font-semibold tabular-nums text-[var(--text-primary)]">
+                            <span className={ROW_VALUE}>
                                 {m.reach == null ? '—' : `${Math.round(m.reach)}%`}
                             </span>
                         </div>
@@ -257,7 +260,7 @@ function ReachMilestones({ reach, blocks, pageHeight }: ReachMilestonesProps) {
                     </div>
                 ))}
             </div>
-            <p className="text-[11px] text-[var(--text-tertiary)] mt-3 mx-0 mb-0">
+            <p className={HINT}>
                 {t('cms_site.analytics.heatmap.reach_note', 'Share of recorded sessions that scrolled at least this far.')}
             </p>
         </Card>
@@ -268,23 +271,23 @@ function RecordingOff({ site, settings, onOpenSettings }: RecordingOffProps) {
     const { t } = useTranslation();
     return (
         <Card title={t('cms_site.analytics.heatmap.off_title', 'Heatmaps')} icon={Flame}>
-            <div className="flex flex-col gap-3 items-start">
-                <p className="text-[13px] text-[var(--text-secondary)] m-0">
+            <div className="flex flex-col items-start gap-3">
+                <p className={cx('m-0 text-[var(--ui-text)]', TEXT_MD)}>
                     {site?.name
                         ? t('cms_site.analytics.heatmap.off_named', 'Heatmaps need session recording, which is off for “{name}”.', { name: site.name })
                         : t('cms_site.analytics.heatmap.off_site', 'Heatmaps need session recording, which is off for this site.')}
                 </p>
-                <div className="flex gap-2 items-start text-xs text-[var(--text-tertiary)]">
-                    <ShieldAlert className="w-[14px] h-[14px] mt-[1px] shrink-0 text-[var(--warning-ink)]" />
+                <div className={cx('flex items-start gap-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                    <ShieldAlert className="mt-px size-4 shrink-0 text-[var(--ui-warning)]" aria-hidden="true" />
                     <span>
                         {t('cms_site.analytics.heatmap.off_body', 'Recording captures clicks, scrolling and page structure from real visitors, so it only ever runs for people who accepted your cookie banner — in every consent mode. Form inputs are masked.')}
                     </span>
                 </div>
-                <button type="button" onClick={onOpenSettings} className={PRIMARY_BTN}>
+                <Button variant="primary" onClick={onOpenSettings}>
                     {t('cms_site.analytics.heatmap.turn_on', 'Turn on session recording')}
-                </button>
+                </Button>
                 {settings?.consentMode && (
-                    <p className="text-[11px] text-[var(--text-tertiary)] m-0">
+                    <p className={HINT}>
                         {t('cms_site.analytics.heatmap.banner_needed', 'Your cookie banner must be enabled on the site for recording to ever start.')}
                     </p>
                 )}

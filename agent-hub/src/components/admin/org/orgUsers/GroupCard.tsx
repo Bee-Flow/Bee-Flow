@@ -5,6 +5,8 @@ import { ORG_ROLES } from '@/config/orgRoles';
 import OrgRoleChip from '../people/OrgRoleChip';
 import { CHIP } from '@/components/shared/adminUi';
 import { useTranslation } from '@/hooks/useTranslation';
+import { IconButton } from '@/ui/IconButton';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import type { CustomTierMeta, OrgGroupRow, OrgMember } from '../useOrgDirectory';
 import type { OrgGroups } from '../useOrgGroups';
 
@@ -19,13 +21,13 @@ function GroupSummary({ group }: { group: OrgGroupRow }) {
     const { t } = useTranslation();
     const role = group.orgRole ? ORG_ROLES.find(r => r.id === group.orgRole) : null;
     return (
-        <p className="text-xs text-[var(--text-muted)] mt-0.5">
+        <p className={cx('m-0 mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>
             {group.description || t('admin_org.users_no_description', 'No description')}
             {role && (
                 <span className="ml-2"><OrgRoleChip role={role.id} /></span>
             )}
             {group.source === 'azure' && group.lastSyncedAt && (
-                <span className="ml-2 text-[10px] text-[var(--text-tertiary)]">{t('admin_org.users_last_synced', 'Last synced: {date}', { date: new Date(group.lastSyncedAt).toLocaleString() })}</span>
+                <span className={cx('ml-2 text-[var(--ui-text-subtle)]', TEXT_XS)}>{t('admin_org.users_last_synced', 'Last synced: {date}', { date: new Date(group.lastSyncedAt).toLocaleString() })}</span>
             )}
         </p>
     );
@@ -36,35 +38,31 @@ function GroupActions({ group, isSystem, groupsState }: { group: OrgGroupRow; is
     const { setExpandedGroup, setEditingGroup, setEditGroupDesc, handleDeleteGroup, getGroupCount } = groupsState;
     const count = getGroupCount(group.id);
     return (
-        <div className="flex items-center gap-2 shrink-0">
-            <span className="text-xs text-[var(--text-muted)] flex items-center gap-1">
-                <Users className="w-3 h-3" />
+        <div className="flex shrink-0 items-center gap-1">
+            <span className={cx('mr-1 flex items-center gap-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                <Users className="size-3.5" aria-hidden="true" />
                 {count === 1 ? t('admin_org.users_member_one', '{count} member', { count }) : t('admin_org.users_member_other', '{count} members', { count })}
             </span>
             {!isSystem && (
                 <>
-                    <button
+                    <IconButton
+                        size="sm"
+                        icon={Edit2}
                         onClick={(e) => { e.stopPropagation(); setExpandedGroup(group.id); setEditingGroup(group.id); setEditGroupDesc(group.description || ''); }}
-                        className="p-1.5 rounded-lg hover:bg-[var(--item-hover-bg)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
-                        title={t('admin_org.users_edit_group', 'Edit group settings')}
-                        aria-label={t('admin_org.users_edit_group', 'Edit group settings')}
-                    >
-                        <Edit2 className="w-3.5 h-3.5" />
-                    </button>
+                        label={t('admin_org.users_edit_group', 'Edit group settings')}
+                    />
                     {group.source !== 'azure' && (
-                        <button
+                        <IconButton
+                            size="sm"
+                            icon={Trash2}
                             onClick={(e) => { e.stopPropagation(); handleDeleteGroup(group.id); }}
-                            className="p-1.5 rounded-lg hover:bg-[color-mix(in_srgb,var(--error)_10%,transparent)] text-[var(--text-muted)] hover:text-[var(--error-ink)] transition-colors"
-                            title={t('admin_org.users_delete_group', 'Delete group')}
-                            aria-label={t('admin_org.users_delete_group', 'Delete group')}
-                        >
-                            <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                            label={t('admin_org.users_delete_group', 'Delete group')}
+                        />
                     )}
                 </>
             )}
             {group.source === 'azure' && (
-                <span className="text-[10px] text-[var(--text-muted)] italic" title={t('admin_org.users_azure_managed_title', 'Managed by Azure AD · sync to update or remove')}>
+                <span className={cx('italic text-[var(--ui-text-muted)]', TEXT_XS)} title={t('admin_org.users_azure_managed_title', 'Managed by Azure AD · sync to update or remove')}>
                     {t('admin_org.users_managed', 'Managed')}
                 </span>
             )}
@@ -79,12 +77,12 @@ export default function GroupCard({ group, orgUsers, customTiersMeta, groupsStat
     const isSystem = group.id === 'admins' || group.id === 'users';
     const expanded = expandedGroup === group.id;
     return (
-        <div className={`rounded-xl border bg-[var(--bg-card)] transition-colors ${expanded ? 'border-[var(--border-default)]' : 'border-[var(--border-subtle)]'}`}>
-            <div className="flex items-start justify-between gap-3 p-4 cursor-pointer" onClick={() => setExpandedGroup(expanded ? null : group.id)}>
-                <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                        {expanded ? <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)]" /> : <ChevronRight className="w-3.5 h-3.5 text-[var(--text-muted)]" />}
-                        <span className="text-sm font-semibold text-[var(--text-primary)]">{group.name}</span>
+        <div data-testid="org-group-card" className={cx('rounded-[var(--ui-radius-lg)] border bg-[var(--ui-bg-surface)] transition-colors', expanded ? 'border-[var(--ui-border-strong)]' : 'border-[var(--ui-border)]')}>
+            <div className="flex cursor-pointer items-start justify-between gap-3 p-4" onClick={() => setExpandedGroup(expanded ? null : group.id)}>
+                <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 items-center gap-2">
+                        {expanded ? <ChevronDown className="size-4 shrink-0 text-[var(--ui-text-subtle)]" aria-hidden="true" /> : <ChevronRight className="size-4 shrink-0 text-[var(--ui-text-subtle)]" aria-hidden="true" />}
+                        <span className={cx('truncate font-semibold text-[var(--ui-text)]', TEXT_MD)}>{group.name}</span>
                         {isSystem && (
                             <span className={CHIP}>{t('admin_org.users_system', 'System')}</span>
                         )}
@@ -98,7 +96,7 @@ export default function GroupCard({ group, orgUsers, customTiersMeta, groupsStat
             </div>
             {/* Expanded member list */}
             {expanded && (
-                <div className="border-t border-[var(--border-subtle)] px-4 py-3 space-y-4">
+                <div className="space-y-4 border-t border-[var(--ui-border)] px-4 py-4">
                     <GroupSettings group={group} customTiersMeta={customTiersMeta} groupsState={groupsState} />
                     <GroupMemberAdd group={group} orgUsers={orgUsers} groupsState={groupsState} />
                     <GroupMembersList group={group} groupsState={groupsState} />

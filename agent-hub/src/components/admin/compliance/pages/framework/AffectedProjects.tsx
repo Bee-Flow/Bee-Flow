@@ -5,6 +5,8 @@
 import { ArrowUpRight } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import { complianceActionPath } from '../../data/actions';
+import { cx, TEXT_MD } from '@/ui/cx';
+import { IconButton } from '@/ui/IconButton';
 
 interface Offender { project_id?: string; link?: string | null }
 
@@ -41,25 +43,23 @@ export default function AffectedProjects({ check, onOpen, testId = 'affected-pro
     if (!list.length) return null;
     const shown = list.slice(0, MAX_LISTED);
     return (
-        <ul className="m-0 p-0 list-none flex flex-col gap-0.5 text-[11px]" data-testid={testId}>
+        <ul className={cx('m-0 p-0 list-none flex flex-col gap-0.5', TEXT_MD)} data-testid={testId}>
             {shown.map((p) => (
                 <li key={p.id} className="flex items-center gap-1.5 min-w-0">
-                    <span className="truncate text-[var(--text-primary)]">{p.name}</span>
+                    <span className="truncate text-[var(--ui-text)]" title={p.name}>{p.name}</span>
                     {p.path && onOpen ? (
-                        <button
-                            type="button"
+                        <IconButton
+                            icon={ArrowUpRight}
+                            size="sm"
                             onClick={() => onOpen(p.path as string)}
-                            className="inline-flex items-center gap-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline"
-                            aria-label={`${t('compliance.tbl_open_subject', 'Open the affected item')}: ${p.name}`}
+                            label={`${t('compliance.tbl_open_subject', 'Open the affected item')}: ${p.name}`}
                             data-testid={`${testId}-open-${p.id}`}
-                        >
-                            <ArrowUpRight size={11} aria-hidden="true" />
-                        </button>
+                        />
                     ) : null}
                 </li>
             ))}
             {list.length > shown.length ? (
-                <li className="text-[var(--text-tertiary)]">+{list.length - shown.length}</li>
+                <li className="text-[var(--ui-text-subtle)]">+{list.length - shown.length}</li>
             ) : null}
         </ul>
     );

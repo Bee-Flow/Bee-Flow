@@ -155,7 +155,7 @@ describe('SupportInboxPanel: list', () => {
         renderWithClient(<SupportInboxPanel />);
         await screen.findByText('Printer on fire');
         const before = calls().filter((c) => c.startsWith('GET /api/support/threads?')).length;
-        await user.click(screen.getByTitle('Refresh'));
+        await user.click(screen.getByRole('button', { name: 'Refresh' }));
         await waitFor(() => expect(calls().filter((c) => c.startsWith('GET /api/support/threads?')).length).toBe(before + 1));
     });
 
@@ -172,7 +172,7 @@ describe('SupportInboxPanel: list', () => {
         expect(screen.getByTestId('ai-config')).toHaveAttribute('data-section', 'agent');
         expect(onNavigate).toHaveBeenLastCalledWith('admin/support/settings/agent');
         expect(screen.queryByText('Printer on fire')).toBeNull();
-        expect(screen.queryByTitle('Refresh')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
         await user.click(screen.getByRole('radio', { name: /Insights/ }));
         expect(screen.getByTestId('insights')).toBeInTheDocument();
         expect(onNavigate).toHaveBeenLastCalledWith('admin/support/insights');

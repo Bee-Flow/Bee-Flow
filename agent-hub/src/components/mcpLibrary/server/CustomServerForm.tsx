@@ -1,12 +1,15 @@
-import { CheckCircle2, Loader2, PlugZap, Plus, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, PlugZap, Plus, TriangleAlert } from 'lucide-react';
 import { useId, useState } from 'react';
-import SegmentedControl from '../../shared/SegmentedControl';
 import { useTestServerMcp } from '@/api/queries/serverMcp';
 import type { ServerMcpInstall } from '@/api/queries/serverMcp';
 import { CATEGORIES } from '@/config/mcpCatalog';
 import { useTranslation } from '@/hooks/useTranslation';
 import { errorText, toolCount } from '../libraryText';
-import { ALERT_ERROR, HINT, INPUT, LABEL, PRIMARY_BTN, SECONDARY_BTN } from '../ui';
+import { ALERT_ERROR, HINT, LABEL } from '../ui';
+import { Button } from '@/ui/Button';
+import { SegmentedControl } from '@/ui/SegmentedControl';
+import { Select, TextField } from '@/ui/fields';
+import { cx, TEXT_SM } from '@/ui/cx';
 
 interface CustomServerFormProps {
     busy: boolean;
@@ -44,63 +47,61 @@ export default function CustomServerForm({ busy, onInstall }: CustomServerFormPr
     return (
         <div className="flex flex-col gap-3">
             <SegmentedControl
-                size="sm"
                 value={transport}
                 onChange={v => { setTransport(v); test.reset(); }}
-                ariaLabel={t('mcp_library.server.transport', 'Where it runs')}
+                label={t('mcp_library.server.transport', 'Where it runs')}
+                className="self-start"
                 options={[
-                    { value: 'stdio', label: t('mcp_library.server.transport_stdio', 'On this server (command)') },
-                    { value: 'http', label: t('mcp_library.server.transport_http', 'Remote (https address)') },
+                    { id: 'stdio', label: t('mcp_library.server.transport_stdio', 'On this server (command)') },
+                    { id: 'http', label: t('mcp_library.server.transport_http', 'Remote (https address)') },
                 ]}
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                     <label htmlFor={ids.name} className={LABEL}>{t('mcp_library.wizard.name', 'Name')}</label>
-                    <input id={ids.name} className={INPUT} value={name} onChange={e => setName(e.target.value)} />
+                    <TextField id={ids.name} className="w-full" value={name} onChange={e => setName(e.target.value)} />
                 </div>
                 <div>
                     <label htmlFor={ids.cat} className={LABEL}>{t('mcp_library.server.category', 'Category')}</label>
-                    <select id={ids.cat} className={INPUT} value={category} onChange={e => setCategory(e.target.value)}>
+                    <Select id={ids.cat} wrapperClassName="w-full" value={category} onChange={e => setCategory(e.target.value)}>
                         {CATEGORIES.filter((c: { id: string }) => c.id !== 'all').map((c: { id: string; label: string }) => (
                             <option key={c.id} value={c.id}>{c.label}</option>
                         ))}
-                    </select>
+                    </Select>
                 </div>
             </div>
             {transport === 'stdio' ? (
                 <div className="grid grid-cols-1 sm:grid-cols-[10rem_1fr] gap-3">
                     <div>
                         <label htmlFor={ids.cmd} className={LABEL}>{t('mcp_library.server.command', 'Command')}</label>
-                        <input id={ids.cmd} className={`${INPUT} font-mono`} value={command} onChange={e => { setCommand(e.target.value); test.reset(); }} placeholder={t('mcp_library.server.command_example', 'npx')} spellCheck={false} />
+                        <TextField id={ids.cmd} className="w-full font-mono" value={command} onChange={e => { setCommand(e.target.value); test.reset(); }} placeholder={t('mcp_library.server.command_example', 'npx')} spellCheck={false} />
                     </div>
                     <div>
                         <label htmlFor={ids.args} className={LABEL}>{t('mcp_library.server.args', 'Arguments')}</label>
-                        <input id={ids.args} className={`${INPUT} font-mono`} value={args} onChange={e => { setArgs(e.target.value); test.reset(); }} placeholder={t('mcp_library.server.args_example', '-y @vendor/mcp-server@1.2.3')} spellCheck={false} />
+                        <TextField id={ids.args} className="w-full font-mono" value={args} onChange={e => { setArgs(e.target.value); test.reset(); }} placeholder={t('mcp_library.server.args_example', '-y @vendor/mcp-server@1.2.3')} spellCheck={false} />
                     </div>
                     <p className={`${HINT} sm:col-span-2`}>{t('mcp_library.server.pin_hint', 'Pin an exact version (@1.2.3). An unpinned package runs whatever was published last, every time it starts.')}</p>
                 </div>
             ) : (
                 <div>
                     <label htmlFor={ids.url} className={LABEL}>{t('mcp_library.wizard.url', 'Server address')}</label>
-                    <input id={ids.url} className={`${INPUT} font-mono`} value={url} onChange={e => { setUrl(e.target.value); test.reset(); }} placeholder={t('mcp_library.wizard.url_example', 'https://mcp.example.com/mcp')} spellCheck={false} />
+                    <TextField id={ids.url} className="w-full font-mono" value={url} onChange={e => { setUrl(e.target.value); test.reset(); }} placeholder={t('mcp_library.wizard.url_example', 'https://mcp.example.com/mcp')} spellCheck={false} />
                 </div>
             )}
             <div>
                 <label htmlFor={ids.creds} className={LABEL}>{t('mcp_library.server.member_key_names', 'Keys each member provides (optional)')}</label>
-                <input id={ids.creds} className={`${INPUT} font-mono`} value={creds} onChange={e => setCreds(e.target.value)} placeholder={t('mcp_library.server.member_key_example', 'GITHUB_TOKEN, API_KEY')} spellCheck={false} />
+                <TextField id={ids.creds} className="w-full font-mono" value={creds} onChange={e => setCreds(e.target.value)} placeholder={t('mcp_library.server.member_key_example', 'GITHUB_TOKEN, API_KEY')} spellCheck={false} />
                 <p className={HINT}>{t('mcp_library.server.member_key_hint', 'Comma-separated environment variable names. Members fill them in under Settings → Connections.')}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-                <button type="button" className={SECONDARY_BTN} onClick={runTest} disabled={!target || test.isPending}>
-                    {test.isPending ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <PlugZap size={13} aria-hidden="true" />}
+                <Button variant="secondary" icon={PlugZap} busy={test.isPending} onClick={runTest} disabled={!target}>
                     {t('mcp_library.server.test', 'Test')}
-                </button>
-                <button type="button" className={PRIMARY_BTN} onClick={install} disabled={!target || !name.trim() || busy}>
-                    {busy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Plus size={13} aria-hidden="true" />}
+                </Button>
+                <Button variant="primary" icon={Plus} busy={busy} onClick={install} disabled={!target || !name.trim()}>
                     {t('mcp_library.server.install_one', 'Install')}
-                </button>
+                </Button>
                 {test.data?.success && (
-                    <span role="status" className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--success-ink)]">
+                    <span role="status" className={cx('inline-flex items-center gap-1.5 font-medium text-[var(--success-ink)]', TEXT_SM)}>
                         <CheckCircle2 size={14} aria-hidden="true" />{t('mcp_library.wizard.connected', 'Connected · {tools}', { tools: toolCount(t, test.data.tools.length) })}
                     </span>
                 )}

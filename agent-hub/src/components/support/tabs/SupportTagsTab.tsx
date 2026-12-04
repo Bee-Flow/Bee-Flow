@@ -5,8 +5,10 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { errorMessage } from '@/utils/caughtError';
 import { ApiError, RefusedError, errorBody } from '@/api/mutate';
 import SectionHeader from '@/components/shared/SectionHeader';
-import { FIELD_INPUT } from '@/components/shared/SettingsList';
-import { ALERT_ERROR, CHIP, PRIMARY_BTN } from '@/components/mcpLibrary/ui';
+import { ALERT_ERROR, CHIP } from '@/components/mcpLibrary/ui';
+import { Button } from '@/ui/Button';
+import { TextField } from '@/ui/fields';
+import { FOCUS_RING, TEXT_SM, cx } from '@/ui/cx';
 import { apiRequest } from '@/api/typedRequest';
 
 interface SupportTag {
@@ -64,23 +66,23 @@ export default function SupportTagsTab() {
             {error && <div className={ALERT_ERROR}>{error}</div>}
 
             <div className="flex items-center gap-2">
-                <input value={name} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setName(e.target.value)} onKeyDown={(e: React.KeyboardEvent) => e.key === 'Enter' && create()} placeholder={t('support.support_tags_new_tag_name', 'New tag name')}
-                    className={`${FIELD_INPUT} flex-1`} />
+                <TextField value={name} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setName(e.target.value)} onKeyDown={(e: React.KeyboardEvent) => e.key === 'Enter' && create()} placeholder={t('support.support_tags_new_tag_name', 'New tag name')}
+                    className="flex-1" />
                 {/* The tag's own colour: data the admin picks. */}
-                <input type="color" value={color} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setColor(e.target.value)} aria-label={t('support.tabs_tag_colour', 'Tag colour')} className="h-8 w-9 shrink-0 cursor-pointer rounded-md border border-[var(--border-default)] bg-transparent p-0.5" />
-                <button type="button" onClick={create} disabled={busy || !name.trim()} className={PRIMARY_BTN}>
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" /> {t('support.support_tags_add', 'Add')}
-                </button>
+                <input type="color" value={color} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setColor(e.target.value)} aria-label={t('support.tabs_tag_colour', 'Tag colour')} className={cx('h-[var(--ui-height-control)] w-10 shrink-0 cursor-pointer rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] p-1', FOCUS_RING)} />
+                <Button variant="primary" icon={Plus} onClick={create} disabled={busy || !name.trim()}>
+                    {t('support.support_tags_add', 'Add')}
+                </Button>
             </div>
 
             <div className="flex flex-wrap gap-2">
-                {tags.length === 0 && <p className="m-0 text-xs text-[var(--text-tertiary)]">{t('support.support_tags_no_tags_yet', 'No tags yet.')}</p>}
+                {tags.length === 0 && <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('support.support_tags_no_tags_yet', 'No tags yet.')}</p>}
                 {tags.map((tag: SupportTag) => (
-                    <span key={tag.id} className={`${CHIP} gap-1.5 py-1 text-xs`}>
+                    <span key={tag.id} className={`${CHIP} gap-1.5 py-1`}>
                         <span className="h-2.5 w-2.5 rounded-full" style={{ background: tag.color || '#64748b' }} />
                         #{tag.name}
-                        {tag.organization_id == null && <span className="text-[var(--text-tertiary)]">{t('support.support_tags_system', '(system)')}</span>}
-                        <button type="button" onClick={() => remove(tag.id)} className="rounded text-[var(--text-tertiary)] hover:text-[var(--error-ink)]" aria-label={t('support.tabs_delete', 'Delete')}><Trash2 className="h-3 w-3" aria-hidden="true" /></button>
+                        {tag.organization_id == null && <span className="text-[var(--ui-text-subtle)]">{t('support.support_tags_system', '(system)')}</span>}
+                        <button type="button" onClick={() => remove(tag.id)} className={cx('grid size-4 place-items-center rounded-[var(--ui-radius-sm)] text-[var(--ui-text-subtle)] hover:text-[var(--ui-danger)]', FOCUS_RING)} aria-label={t('support.tabs_delete', 'Delete')}><Trash2 className="size-3.5" aria-hidden="true" /></button>
                     </span>
                 ))}
             </div>

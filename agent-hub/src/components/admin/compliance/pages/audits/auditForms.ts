@@ -1,11 +1,12 @@
-import type { AriaAttributes, ButtonHTMLAttributes, ChangeEvent, CSSProperties, InputHTMLAttributes, ReactNode, Ref, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
+import type { AriaAttributes, ButtonHTMLAttributes, ChangeEvent, InputHTMLAttributes, ReactNode, Ref, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { cloneElement, createElement as h, isValidElement, useId } from 'react';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { SideDrawerMode } from '@/components/shared/SideDrawer';
-import { PRIMARY_ACTION_STYLE } from '@/components/shared/StudioSectionHeader';
 import type { Tone } from '@/components/shared/statusTone';
-import { TONES } from '@/components/shared/statusTone';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { Checkbox, Select as KitSelect, TextField } from '@/ui/fields';
 import type { DateLike } from '../../shared/formatDates';
 import { formatDay, formatDayTime } from '../../shared/formatDates';
 import type { OrgUser } from '../accessAuditLabels';
@@ -14,7 +15,7 @@ import type { OrgUser } from '../accessAuditLabels';
  * auditForms — the vocabulary and the form atoms the four ISMS-process tabs
  * (audits · reviews · nonconformities · objectives) share, and that the other
  * register pages of the redesign borrow (policies, training, connectors,
- * ROPA, DPIA, settings all draw the same 12px inputs).
+ * ROPA, DPIA, settings all draw the same kit inputs).
  *
  * Status tables are `{ tone, key, en }`: the tone is a statusTone pair
  * (border = raw, text = ink — never a fill), the key/en pair is the existing
@@ -131,8 +132,22 @@ function userOptionLabel(u?: OrgUser | null): string {
 
 /* ───────────────────────── form atoms ───────────────────────── */
 
-export const INPUT_CLASS = 'w-full rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--text-secondary)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]';
-export const LABEL_CLASS = 'text-[10px] uppercase tracking-[.08em] font-semibold text-[var(--text-tertiary)]';
+/**
+ * The box of a hand-built control (a textarea, a checklist, an input a page
+ * writes itself): the kit's field recipe (ui/fields FIELD) without its fixed
+ * height, so a textarea grows with its rows and an input stays 36 high.
+ */
+export const INPUT_CLASS = cx(
+    'w-full min-w-0 min-h-[var(--ui-height-control)] rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] px-3 py-1.5 text-[var(--ui-text)]',
+    'placeholder:text-[var(--ui-text-subtle)] transition-colors duration-[var(--ui-motion-fast)] hover:border-[var(--ui-text-subtle)] disabled:cursor-not-allowed disabled:opacity-50',
+    TEXT_MD, FOCUS_RING,
+);
+/** The label of a form control: 14 px, medium, sentence case. */
+export const LABEL_CLASS = cx('font-medium text-[var(--ui-text)]', TEXT_MD);
+/** The quiet name of a read-only fact or a group: 13 px, muted. */
+const QUIET_LABEL = cx('text-[var(--ui-text-muted)]', TEXT_SM);
+/** Helper text under a control. */
+const HINT_CLASS = cx('text-[var(--ui-text-muted)]', TEXT_SM);
 
 export interface FieldProps {
     label?: ReactNode;
@@ -144,17 +159,17 @@ export interface FieldProps {
 
 /**
  * A labelled control. `hint` is helper text UNDER the control (not part of
- * the uppercase label), tied to it with aria-describedby so a screen reader
- * reads it after the label instead of inside it.
+ * the label), tied to it with aria-describedby so a screen reader reads it
+ * after the label instead of inside it.
  */
 export function Field({ label, hint, children, className = '', testId }: FieldProps) {
     const hintId = useId();
     const control = hint && isValidElement<AriaAttributes>(children) ? cloneElement(children, { 'aria-describedby': hintId }) : children;
-    return h('div', { className: `flex flex-col gap-1 min-w-0 ${className}`, 'data-testid': testId },
-        h('label', { className: 'flex flex-col gap-1 min-w-0' },
+    return h('div', { className: `flex flex-col gap-1.5 min-w-0 ${className}`, 'data-testid': testId },
+        h('label', { className: 'flex flex-col gap-1.5 min-w-0' },
             h('span', { className: LABEL_CLASS }, label),
             control),
-        hint ? h('span', { id: hintId, className: 'text-[11px] leading-snug text-[var(--text-tertiary)]', 'data-testid': testId ? `${testId}-hint` : undefined }, hint) : null);
+        hint ? h('span', { id: hintId, className: HINT_CLASS, 'data-testid': testId ? `${testId}-hint` : undefined }, hint) : null);
 }
 
 /** A control that reports its value as a string; the rest passes through to the element. */
@@ -172,19 +187,20 @@ export type SelectProps = ValueControl<SelectHTMLAttributes<HTMLSelectElement>> 
 };
 
 export function TextInput({ value, onChange, className = '', ...rest }: TextInputProps) {
-    return h('input', { className: `${INPUT_CLASS} ${className}`, value: value ?? '', onChange: (e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value), ...rest });
+    return h(TextField, { className: cx('w-full', className), value: value ?? '', onChange: (e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value), ...rest });
 }
 
 export function TextArea({ value, onChange, rows = 2, className = '', ...rest }: TextAreaProps) {
-    return h('textarea', { className: `${INPUT_CLASS} resize-y ${className}`, rows, value: value ?? '', onChange: (e: ChangeEvent<HTMLTextAreaElement>) => onChange(e.target.value), ...rest });
+    return h('textarea', { className: cx(INPUT_CLASS, 'resize-y', className), rows, value: value ?? '', onChange: (e: ChangeEvent<HTMLTextAreaElement>) => onChange(e.target.value), ...rest });
 }
 
 export function DateInput({ value, onChange, className = '', ...rest }: TextInputProps) {
-    return h('input', { type: 'date', className: `${INPUT_CLASS} ${className}`, value: value ?? '', onChange: (e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value), ...rest });
+    return h(TextField, { type: 'date', className: cx('w-full', className), value: value ?? '', onChange: (e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value), ...rest });
 }
 
+/** The kit's select (its chevron and shape), as wide as its field; `className` goes to the select itself. */
 export function Select({ value, onChange, options, className = '', ...rest }: SelectProps) {
-    return h('select', { className: `${INPUT_CLASS} ${className}`, value: value ?? '', onChange: (e: ChangeEvent<HTMLSelectElement>) => onChange(e.target.value), ...rest },
+    return h(KitSelect, { wrapperClassName: 'w-full', className, value: value ?? '', onChange: (e: ChangeEvent<HTMLSelectElement>) => onChange(e.target.value), ...rest },
         options.map((o: SelectOption) => h('option', { key: String(o.value), value: o.value }, o.label)));
 }
 
@@ -213,10 +229,10 @@ export interface UserChecklistProps {
 export function UserChecklist({ value = [], onChange, orgUsers, testId }: UserChecklistProps) {
     const list = Array.isArray(orgUsers) ? orgUsers : [];
     const toggle = (id: UserId) => onChange(value.includes(id) ? value.filter((x: UserId) => x !== id) : [...value, id]);
-    return h('div', { className: `${INPUT_CLASS} max-h-[140px] overflow-y-auto flex flex-col gap-1`, 'data-testid': testId },
-        list.length === 0 ? h('span', { className: 'text-[var(--text-tertiary)]' }, '—') : null,
-        list.map((u: OrgUser) => h('label', { key: u.id, className: 'flex items-center gap-2 text-xs cursor-pointer text-[var(--text-primary)]' },
-            h('input', { type: 'checkbox', checked: value.includes(u.id), onChange: () => toggle(u.id) }),
+    return h('div', { className: cx(INPUT_CLASS, 'max-h-[160px] overflow-y-auto flex flex-col gap-1.5 py-2'), 'data-testid': testId },
+        list.length === 0 ? h('span', { className: 'text-[var(--ui-text-subtle)]' }, '—') : null,
+        list.map((u: OrgUser) => h('label', { key: u.id, className: cx('flex items-center gap-2 cursor-pointer text-[var(--ui-text)]', TEXT_MD) },
+            h(Checkbox, { checked: value.includes(u.id), onChange: () => toggle(u.id) }),
             h('span', { className: 'truncate' }, u.displayName || u.email || u.id))));
 }
 
@@ -231,14 +247,12 @@ export interface ToggleProps {
 
 /** A checkbox row with the label beside it (settings toggles, SCC confirmations). */
 export function Toggle({ checked, onChange, label, hint, testId, disabled }: ToggleProps) {
-    return h('label', { className: 'flex items-start gap-2 text-xs cursor-pointer text-[var(--text-primary)]', 'data-testid': testId },
-        h('input', { type: 'checkbox', className: 'mt-0.5', checked: !!checked, disabled, onChange: (e: ChangeEvent<HTMLInputElement>) => onChange(e.target.checked) }),
+    return h('label', { className: cx('flex items-start gap-2.5 cursor-pointer text-[var(--ui-text)]', TEXT_MD), 'data-testid': testId },
+        h(Checkbox, { className: 'mt-0.5', checked: !!checked, disabled, onChange: (e: ChangeEvent<HTMLInputElement>) => onChange(e.target.checked) }),
         h('span', { className: 'flex flex-col gap-0.5 min-w-0' },
             h('span', null, label),
-            hint ? h('span', { className: 'text-[11px] text-[var(--text-tertiary)]' }, hint) : null));
+            hint ? h('span', { className: HINT_CLASS }, hint) : null));
 }
-
-const BUTTON_BASE = 'inline-flex items-center gap-1.5 h-8 px-3 rounded-[10px] text-[12px] font-medium whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed';
 
 type ActionVariant = 'primary' | 'ghost' | Tone;
 
@@ -251,21 +265,16 @@ export type ActionButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'c
 };
 
 /**
- * ActionButton — `variant`:
- *   'primary'  the theme's filled recipe (PRIMARY_ACTION_STYLE), one per surface
- *   'ghost'    hairline + primary text (the default)
- *   a tone     hairline in TONES[tone].raw with ink text — a state transition
- *              ("Start audit" warning, "Close" success, "Raise as NC" error)
+ * ActionButton — the kit's Button (ui/Button) under the register pages' old
+ * name. `variant`:
+ *   'primary'  the dark fill, one per surface
+ *   'ghost'    the outline (the default)
+ *   a tone     a state transition ("Start audit", "Close", "Raise as NC"):
+ *              the outline too: the kit has no coloured button, the word says
+ *              what it does and a destructive step confirms in a dialog
  */
-export function ActionButton({ variant = 'ghost', icon: Icon, children, className = '', size, ...rest }: ActionButtonProps) {
-    const sizeClass = size === 'sm' ? 'h-7 px-2.5 text-[11px]' : '';
-    let style: CSSProperties;
-    if (variant === 'primary') style = PRIMARY_ACTION_STYLE;
-    else if (TONES[variant]) style = { border: `1px solid ${TONES[variant].raw}`, color: TONES[variant].ink, background: 'transparent' };
-    else style = { border: '1px solid var(--border-default)', color: 'var(--text-primary)', background: 'var(--bg-card)' };
-    return h('button', { type: 'button', className: `${BUTTON_BASE} ${sizeClass} ${className}`, style, ...rest },
-        Icon ? h(Icon, { size: 13, 'aria-hidden': 'true' }) : null,
-        children);
+export function ActionButton({ variant = 'ghost', icon, children, className = '', size, ...rest }: ActionButtonProps) {
+    return h(Button, { variant: variant === 'primary' ? 'primary' : 'secondary', size, icon, className, ...rest }, children);
 }
 
 export interface FactProps {
@@ -276,9 +285,9 @@ export interface FactProps {
 
 /** The quiet "label / value" line the drawers use for a read-only fact. */
 export function Fact({ label, children, testId }: FactProps) {
-    return h('div', { className: 'flex items-baseline gap-2 text-xs', 'data-testid': testId },
-        h('span', { className: `${LABEL_CLASS} shrink-0 min-w-[96px]` }, label),
-        h('span', { className: 'text-[var(--text-secondary)] min-w-0 [overflow-wrap:anywhere]' }, children ?? '—'));
+    return h('div', { className: cx('flex items-baseline gap-3', TEXT_MD), 'data-testid': testId },
+        h('span', { className: cx(QUIET_LABEL, 'shrink-0 min-w-[112px]') }, label),
+        h('span', { className: 'text-[var(--ui-text)] min-w-0 [overflow-wrap:anywhere]' }, children ?? '—'));
 }
 
 export interface TextBlockProps {
@@ -288,20 +297,20 @@ export interface TextBlockProps {
 
 /** A failed read is its own state, never an empty list. */
 export function ReadFailed({ children, testId }: TextBlockProps) {
-    return h('div', { className: 'rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-3.5 py-3 text-xs text-[var(--text-tertiary)]', 'data-testid': testId }, children);
+    return h('div', { className: cx('rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] px-4 py-3 text-[var(--ui-text-muted)]', TEXT_MD), 'data-testid': testId }, children);
 }
 
 /** The one-line register intro under the header. */
 export function Intro({ children, testId }: TextBlockProps) {
-    return h('p', { className: 'm-0 text-xs text-[var(--text-secondary)] min-w-0 flex-1', 'data-testid': testId }, children);
+    return h('p', { className: cx('m-0 text-[var(--ui-text-muted)] min-w-0 flex-1', TEXT_MD), 'data-testid': testId }, children);
 }
 
 /**
- * The one page frame of the Compliance Center: 14px padding, 20/16px once the
- * page is 1100px wide, 14px between blocks, 12px text. Every page uses it, so
- * no two pages sit at different distances from the rail.
+ * The one page frame of the Compliance Center: 16px padding, 24/16px once the
+ * page is 1100px wide, 16px between blocks, 14px interface text. Every page
+ * uses it, so no two pages sit at different distances from the rail.
  */
-export const PAGE_FRAME = 'p-3.5 @[1100px]/cpage:px-5 @[1100px]/cpage:py-4 flex flex-col gap-3.5 text-xs';
+export const PAGE_FRAME = 'p-4 @[1100px]/cpage:px-6 @[1100px]/cpage:py-4 flex flex-col gap-4 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)]';
 
 export interface RegisterLayoutProps {
     toolbar?: ReactNode;
@@ -330,8 +339,8 @@ export function RegisterLayout({ toolbar, children, drawer, isMobile = false, dr
     const beside = mode === 'inline';
     return h('div', { className: `relative h-full min-h-0 ${PAGE_FRAME}`, 'data-testid': testId, 'data-drawer-mode': drawer ? mode : undefined },
         toolbar ? h('div', { className: 'flex flex-wrap items-center gap-2' }, toolbar) : null,
-        h('div', { ref: frameRef, className: 'flex-1 min-h-0 flex gap-3 items-start' },
-            h('div', { className: 'flex-1 min-w-0 min-h-0 overflow-y-auto flex flex-col gap-3' }, children),
+        h('div', { ref: frameRef, className: 'flex-1 min-h-0 flex gap-4 items-start' },
+            h('div', { className: 'flex-1 min-w-0 min-h-0 overflow-y-auto flex flex-col gap-4' }, children),
             beside ? drawer : null),
         beside ? null : drawer);
 }

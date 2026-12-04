@@ -207,7 +207,7 @@ describe('OrgUsersPanel — which member rows carry controls', () => {
         await screen.findByText('Jan de Vries');
         // Eva reaches orgA through a group alone: the server listed her, so her row keeps its controls.
         for (const name of ['Jan de Vries', 'Eva Bakker']) {
-            expect(within(rowOf(name)).getByTitle('Change role')).toBeInTheDocument();
+            expect(within(rowOf(name)).getByRole('button', { name: 'Change role' })).toBeInTheDocument();
             expect(within(rowOf(name)).getByTitle('Assign groups')).toBeInTheDocument();
         }
         expect(within(rowOf('Piet Jansen')).getByText('Approve')).toBeInTheDocument();
@@ -218,7 +218,7 @@ describe('OrgUsersPanel — which member rows carry controls', () => {
     it('does not read the viewer\'s organisation pointer: a viewer without one keeps the controls', async () => {
         render(withQueryClient(<OrgUsersPanel user={{ id: 'u_jan', groups: [] }} />));
         await screen.findByText('Jan de Vries');
-        expect(within(rowOf('Jan de Vries')).getByTitle('Change role')).toBeInTheDocument();
+        expect(within(rowOf('Jan de Vries')).getByRole('button', { name: 'Change role' })).toBeInTheDocument();
         expect(within(rowOf('Piet Jansen')).getByText('Approve')).toBeInTheDocument();
     });
 
@@ -226,7 +226,7 @@ describe('OrgUsersPanel — which member rows carry controls', () => {
         render(withQueryClient(<OrgUsersPanel user={{ id: 'u_root', role: 'admin', groups: [] }} />));
         await screen.findByText('Jan de Vries');
         for (const name of ['Eva Bakker', 'Rita Root']) {
-            expect(within(rowOf(name)).getByTitle('Change role')).toBeInTheDocument();
+            expect(within(rowOf(name)).getByRole('button', { name: 'Change role' })).toBeInTheDocument();
         }
     });
 });

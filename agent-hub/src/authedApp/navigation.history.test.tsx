@@ -95,6 +95,27 @@ describe('the history edges', () => {
         await expectShows({ testId: 'admin-access-denied-whole' });
     });
 
+    it('Back and Forward move between admin pages and the chat, the sidebar staying put', async () => {
+        const app = await bootAt('/app/admin/ai-config', { testId: 'admin-tab-ai-config' });
+        const shell = screen.getByTestId('sidebar-shell');
+        app.navigate('admin/modules');
+        await expectShows({ testId: 'admin-tab-modules' });
+        await userEvent.click(screen.getByTestId('workspace-switch-chats'));
+        await expectAt('/app');
+        await expectShows(HOME);
+        await back();
+        await expectAt('/app/admin/modules');
+        await expectShows({ testId: 'admin-tab-modules' });
+        await back();
+        await expectAt('/app/admin/ai-config');
+        await expectShows({ testId: 'admin-tab-ai-config' });
+        // One hub all along: the sidebar was never mounted again.
+        expect(screen.getByTestId('sidebar-shell')).toBe(shell);
+        await forward();
+        await expectAt('/app/admin/modules');
+        await expectShows({ testId: 'admin-tab-modules' });
+    });
+
     it('on a phone, navigating to a desktop-only page stays home', async () => {
         onAPhone();
         const app = await bootAt('/app/cowork', { testId: 'cowork-page' });

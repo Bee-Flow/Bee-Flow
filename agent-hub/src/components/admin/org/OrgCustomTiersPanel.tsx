@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { TranslateParams, useTranslation } from '@/hooks/useTranslation';
 import useConfirm from '../../shared/useConfirm';
 import { RefusedError, errorBody } from '@/api/mutate';
@@ -6,15 +6,20 @@ import { useAdminOrgScope } from '@/api/adminOrgScope';
 import OrgGlobalTiersList from './OrgGlobalTiersList';
 import OrgServerTiersList from './OrgServerTiersList';
 import SaveStatus from '@/components/shared/SaveStatus';
-import { Plus } from 'lucide-react';
+import { ChevronDown, ChevronUp, Layers, Plus, X } from 'lucide-react';
 import { apiRequest } from '@/api/typedRequest';
 import { useCustomTiersRead, type AvailableModel, type OrgTier } from './useCustomTiersRead';
-import { Button } from '@/components/shared/Button';
 import SaveFooter from '@/components/shared/SaveFooter';
 import { ALERT_ERROR, ALERT_SUCCESS, ALERT_WARNING, CHIP } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { EmptyState } from '@/ui/EmptyState';
+import { Select, TextField } from '@/ui/fields';
+import { FilterChip } from '@/ui/FilterChip';
+import { IconButton } from '@/ui/IconButton';
 
-/** A field of the tier cards: the theme's field look, a little smaller. */
-const FIELD = 'w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]';
+/** A field label on a tier card: 13 px, medium, above its control. */
+const TIER_LABEL = cx('mb-1 block font-medium text-[var(--ui-text)]', TEXT_SM);
 const ALERT_OF: Record<PanelMessage['type'], string> = { success: ALERT_SUCCESS, warning: ALERT_WARNING, error: ALERT_ERROR };
 
 interface PanelMessage {
@@ -156,7 +161,7 @@ const OrgCustomTiersPanel = () => {
         }
     };
 
-    if (loading) return <div className="text-sm p-4 text-[var(--text-muted)]">{t('admin_org.custom_tiers_loading', 'Loading custom tiers...')}</div>;
+    if (loading) return <div className={cx('py-4 text-[var(--ui-text-muted)]', TEXT_MD)}>{t('admin_org.custom_tiers_loading', 'Loading custom tiers...')}</div>;
 
     const dirty = JSON.stringify(orgTiers) !== JSON.stringify(baseline);
     // Save appears once there is something to save (or a save to retry): never a disabled
@@ -176,31 +181,31 @@ const OrgCustomTiersPanel = () => {
     ) : null;
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-8">
             <OrgServerTiersList models={availableModels} />
-            <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] overflow-hidden">
-                <div className="px-5 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-secondary)] flex items-center justify-between gap-4">
+            <section className="space-y-4">
+                <div className="flex items-start justify-between gap-4">
                     <div>
-                        <h3 className="text-sm font-semibold text-[var(--text-primary)]">{t('admin_polish.tiers_org_title', 'Organisation custom tiers')}</h3>
-                        <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                        <h3 className="m-0 font-semibold text-[var(--ui-text)] text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)]">{t('admin_polish.tiers_org_title', 'Organisation custom tiers')}</h3>
+                        <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
                             {t('admin_org.custom_tiers_subtitle', 'Create tiers scoped to this organisation. They appear alongside global tiers for your members.')}
                         </p>
                     </div>
-                    <Button variant="primary" size="sm" onClick={addTier}>
-                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    {/* Secondary: the save under the list is the page's one primary action. */}
+                    <Button variant="secondary" size="sm" icon={Plus} onClick={addTier}>
                         {t('admin_polish.tiers_add', 'Add tier')}
                     </Button>
                 </div>
 
                 {message && message.type !== 'success' && (
-                    <div className={`mx-5 mt-4 ${ALERT_OF[message.type]}`} role={message.type === 'error' ? 'alert' : 'status'}>
+                    <div className={ALERT_OF[message.type]} role={message.type === 'error' ? 'alert' : 'status'}>
                         {message.text}
                     </div>
                 )}
 
                 <OrgCustomTiersPanelSection orgTiers={orgTiers} t={t} expandedId={expandedId} availableModels={availableModels} patch={patch} rename={rename} setExpandedId={setExpandedId} remove={remove} toggleTaskType={toggleTaskType} footer={footer} globalTiers={globalTiers} />
                 {confirmDialog}
-            </div>
+            </section>
         </div>
     );
 };
@@ -208,136 +213,134 @@ const OrgCustomTiersPanel = () => {
 export default OrgCustomTiersPanel;
 
 function OrgCustomTiersPanelSection({ orgTiers, t, expandedId, availableModels, patch, rename, setExpandedId, remove, toggleTaskType, footer, globalTiers }: { orgTiers: OrgTier[]; t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; expandedId: string | null; availableModels: AvailableModel[]; patch: (id: string, patchObj: Partial<OrgTier>) => void; rename: (currentId: string, newLabel: string) => void; setExpandedId: React.Dispatch<React.SetStateAction<string | null>>; remove: (id: string) => Promise<void>; toggleTaskType: (id: string, key: string) => void; footer: React.ReactNode; globalTiers: OrgTier[]; }) {
-    return <div className="p-5 space-y-4">
+    // One id stem per list: a card's fields get `${ids}-<position>-<field>`, so each label names its control.
+    const ids = useId();
+    return <div className="space-y-4">
         {orgTiers.length === 0 ? (
-            <div className="p-4 rounded-lg border border-dashed text-center text-xs border-[var(--border-default)] text-[var(--text-muted)]">
-                {t('admin_polish.tiers_none', 'This organisation has no custom tiers yet. Add one to give your members a tier with a model you choose.')}
-            </div>
+            <EmptyState icon={Layers} message={t('admin_polish.tiers_none', 'This organisation has no custom tiers yet. Add one to give your members a tier with a model you choose.')} />
         ) : (
             orgTiers.map((tier, position) => {
                 const isExpanded = expandedId === tier.id;
                 const taskTypes = new Set(tier.allowedTaskTypes || []);
                 const modelOption = availableModels.find(m => m.id === tier.modelId);
                 const euOption = availableModels.find(m => m.id === tier.euModelId);
+                const fieldId = (name: string) => `${ids}-${position}-${name}`;
                 return (
                     // Keyed by position: the id follows the name, and a key that changed on
                     // every keystroke remounted the card and took the focus out of the name field.
-                    <div key={position} className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] overflow-hidden">
+                    <div key={position} className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)]">
                         <div className="p-4">
-                            <div className="flex items-center gap-3 mb-3">
-                                <input
+                            <div className="mb-3 flex items-center gap-3">
+                                <TextField
                                     type="text"
                                     value={tier.icon || ''}
                                     onChange={e => patch(tier.id, { icon: e.target.value.slice(0, 4) })}
                                     maxLength={4}
                                     aria-label={t('admin_people.custom_tiers_icon', 'Icon')}
-                                    className={`w-12 text-center text-xl px-1 py-1 ${FIELD}`} />
-                                <div className="flex-1 min-w-0">
-                                    <input
+                                    className="w-12 px-1 text-center" />
+                                <div className="min-w-0 flex-1">
+                                    <TextField
                                         type="text"
                                         value={tier.label || ''}
                                         onChange={e => rename(tier.id, e.target.value)}
                                         placeholder={t('admin_org.custom_tiers_name_ph', 'Tier name')}
-                                        className={`text-sm font-semibold px-2 py-1 ${FIELD}`} />
-                                    <p className="text-[10px] mt-0.5 font-mono text-[var(--text-muted)]">{tier.id}</p>
+                                        aria-label={t('admin_org.custom_tiers_name_ph', 'Tier name')}
+                                        className="w-full font-semibold" />
+                                    <p className={cx('m-0 mt-1 truncate font-mono text-[var(--ui-text-subtle)]', TEXT_XS)} title={tier.id}>{tier.id}</p>
                                 </div>
                                 <span className={CHIP}>{t('admin_org.custom_tiers_org', 'org')}</span>
-                                <button
+                                <IconButton
+                                    icon={isExpanded ? ChevronUp : ChevronDown}
+                                    size="sm"
                                     onClick={() => setExpandedId(isExpanded ? null : tier.id)}
                                     aria-expanded={isExpanded}
-                                    aria-label={t('admin_people.custom_tiers_more', 'More settings')}
-                                    className="text-xs px-2 py-1 rounded-lg hover:bg-[var(--item-hover-bg)] text-[var(--text-muted)]"
-                                >
-                                    {isExpanded ? '▲' : '▼'}
-                                </button>
-                                <button
-                                    onClick={() => remove(tier.id)}
-                                    className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--error-ink)] hover:bg-[color-mix(in_srgb,var(--error)_10%,transparent)]"
-                                    title={t('admin_org.custom_tiers_delete', 'Delete')}
-                                    aria-label={t('admin_org.custom_tiers_delete', 'Delete')}
-                                >✕</button>
+                                    label={t('admin_people.custom_tiers_more', 'More settings')}
+                                />
+                                <IconButton
+                                    icon={X}
+                                    size="sm"
+                                    onClick={() => { void remove(tier.id); }}
+                                    label={t('admin_org.custom_tiers_delete', 'Delete')}
+                                />
                             </div>
 
-                            <input
+                            <TextField
                                 type="text"
                                 value={tier.description || ''}
                                 onChange={e => patch(tier.id, { description: e.target.value })}
                                 placeholder={t('admin_org.custom_tiers_desc_ph', 'Short description (shown in tier picker)')}
-                                className={`text-xs px-3 py-2 mb-3 ${FIELD}`} />
+                                aria-label={t('admin_org.custom_tiers_desc_ph', 'Short description (shown in tier picker)')}
+                                className="mb-3 w-full" />
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                                 <div>
-                                    <label className="text-[10px] uppercase tracking-wider font-semibold text-[var(--text-muted)]">{t('admin_org.custom_tiers_model', 'Model')}</label>
-                                    <select
+                                    <label htmlFor={fieldId('model')} className={TIER_LABEL}>{t('admin_org.custom_tiers_model', 'Model')}</label>
+                                    <Select
+                                        id={fieldId('model')}
                                         value={tier.modelId || ''}
                                         onChange={e => patch(tier.id, { modelId: e.target.value })}
-                                        className={`px-3 py-2 mt-1 text-sm ${FIELD}`}
+                                        wrapperClassName="w-full"
                                     >
                                         <option value="">{t('admin_org.custom_tiers_not_configured', 'Not configured')}</option>
                                         {availableModels.map(m => (
                                             <option key={m.id} value={m.id}>{m.name || m.id} ({m.providerName})</option>
                                         ))}
-                                    </select>
+                                    </Select>
                                 </div>
                                 <div>
-                                    <label className="text-[10px] uppercase tracking-wider font-semibold text-[var(--text-muted)]">{t('admin_org.custom_tiers_eu_override', 'EU override (optional)')}</label>
-                                    <select
+                                    <label htmlFor={fieldId('eu')} className={TIER_LABEL}>{t('admin_org.custom_tiers_eu_override', 'EU override (optional)')}</label>
+                                    <Select
+                                        id={fieldId('eu')}
                                         value={tier.euModelId || ''}
                                         onChange={e => patch(tier.id, { euModelId: e.target.value })}
-                                        className={`px-3 py-2 mt-1 text-sm ${FIELD}`}
+                                        wrapperClassName="w-full"
                                     >
                                         <option value="">{t('admin_org.custom_tiers_same_as_main', 'Same as main model')}</option>
                                         {availableModels.map(m => (
                                             <option key={m.id} value={m.id}>{m.name || m.id} ({m.providerName})</option>
                                         ))}
-                                    </select>
+                                    </Select>
                                 </div>
                             </div>
 
                             <div className="mt-3">
-                                <div className="text-[10px] font-semibold uppercase tracking-wider mb-1.5 text-[var(--text-muted)]">
+                                <div id={fieldId('tasks')} className={TIER_LABEL}>
                                     {t('admin_org.custom_tiers_available_for', 'Available for')}
                                 </div>
-                                <div className="flex flex-wrap gap-1.5">
-                                    {TASK_TYPES.map(tt => {
-                                        const active = taskTypes.has(tt.key);
-                                        return (
-                                            <button
-                                                key={tt.key}
-                                                type="button"
-                                                onClick={() => toggleTaskType(tier.id, tt.key)}
-                                                aria-pressed={active}
-                                                className={`px-2.5 py-1 rounded-full border text-xs font-medium transition-colors ${active
-                                                    ? 'bg-[var(--item-active-bg)] border-[var(--text-primary)] text-[var(--text-primary)]'
-                                                    : 'bg-[var(--bg-primary)] border-[var(--border-subtle)] text-[var(--text-muted)] hover:border-[var(--border-default)]'}`}
-                                            >
-                                                {active ? '✓ ' : ''}{t(tt.labelKey, tt.label)}
-                                            </button>
-                                        );
-                                    })}
+                                <div role="group" aria-labelledby={fieldId('tasks')} className="flex flex-wrap gap-1.5">
+                                    {TASK_TYPES.map(tt => (
+                                        <FilterChip
+                                            key={tt.key}
+                                            label={t(tt.labelKey, tt.label)}
+                                            selected={taskTypes.has(tt.key)}
+                                            onChange={() => toggleTaskType(tier.id, tt.key)}
+                                        />
+                                    ))}
                                 </div>
                             </div>
                         </div>
 
                         {isExpanded && (
-                            <div className="px-4 pb-4 pt-1 border-t border-[var(--border-subtle)] grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div className="grid grid-cols-1 gap-3 border-t border-[var(--ui-border)] p-4 md:grid-cols-2">
                                 <div>
-                                    <label className="block text-xs font-medium mb-1 text-[var(--text-primary)]">{t('admin_org.custom_tiers_max_tokens', 'Max Tokens')}</label>
-                                    <input
+                                    <label htmlFor={fieldId('max-tokens')} className={TIER_LABEL}>{t('admin_org.custom_tiers_max_tokens', 'Max Tokens')}</label>
+                                    <TextField
+                                        id={fieldId('max-tokens')}
                                         type="number"
                                         value={tier.maxTokens ?? 16384}
                                         onChange={e => patch(tier.id, { maxTokens: parseInt(e.target.value) || 16384 })}
                                         min={256} max={131072} step={256}
-                                        className={`px-3 py-2 text-sm ${FIELD}`} />
+                                        className="w-full tabular-nums" />
                                 </div>
                                 <div>
-                                    <label className="block text-xs font-medium mb-1 text-[var(--text-primary)]">{t('admin_org.custom_tiers_temperature', 'Temperature')}</label>
-                                    <input
+                                    <label htmlFor={fieldId('temperature')} className={TIER_LABEL}>{t('admin_org.custom_tiers_temperature', 'Temperature')}</label>
+                                    <TextField
+                                        id={fieldId('temperature')}
                                         type="number"
                                         value={tier.temperature ?? 0.7}
                                         onChange={e => patch(tier.id, { temperature: parseFloat(e.target.value) || 0.7 })}
                                         min={0} max={2} step={0.1}
-                                        className={`px-3 py-2 text-sm ${FIELD}`} />
+                                        className="w-full tabular-nums" />
                                 </div>
                             </div>
                         )}

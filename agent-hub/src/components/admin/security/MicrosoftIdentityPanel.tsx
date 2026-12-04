@@ -7,9 +7,11 @@ import { useAdminUserOptionsQuery, type AdminUserOption } from '@/api/queries/ad
 import type { AuthFetchOptions } from '@/utils/helpers.types';
 import { useTranslation } from '@/hooks/useTranslation';
 import { errorMessage } from '@/utils/caughtError';
-import { Button } from '@/components/shared/Button';
-import { ALERT_ERROR, HINT, INPUT } from '@/components/shared/adminUi';
-import { CARD, LABEL } from './sso/SsoFormParts';
+import { ALERT_ERROR, HINT } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { Checkbox, Select, TextField } from '@/ui/fields';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { CARD, LABEL, SECTION_HEADING } from './sso/SsoFormParts';
 
 /** A pending Microsoft identity link request. */
 interface LinkRequest {
@@ -35,8 +37,9 @@ interface MicrosoftIdentityPanelProps {
 
 const MICROSOFT_IDENTITY_KEY = ['admin', 'microsoftIdentity'] as const;
 const NO_REQUESTS: LinkRequest[] = [];
-const MONO_INPUT = `${INPUT} font-mono`;
-const H4 = 'text-sm font-semibold text-[var(--text-primary)]';
+const MONO_INPUT = 'w-full font-mono';
+/** A part of the panel (requests, binding, disconnect): 14 px semibold under the panel's 16 px heading. */
+const H4 = cx('font-semibold text-[var(--ui-text)]', TEXT_MD);
 
 /** Picks a local account from the server's accounts; a typed id when the list cannot be read. */
 function AccountField({ id, label, fallbackLabel, users, value, onChange }: {
@@ -46,15 +49,15 @@ function AccountField({ id, label, fallbackLabel, users, value, onChange }: {
     if (users.length === 0) {
         return <>
             <label htmlFor={id} className={LABEL}>{fallbackLabel}</label>
-            <input id={id} className={MONO_INPUT} value={value} onChange={e => onChange(e.target.value)} />
+            <TextField id={id} className={MONO_INPUT} value={value} onChange={e => onChange(e.target.value)} />
         </>;
     }
     return <>
         <label htmlFor={id} className={LABEL}>{label}</label>
-        <select id={id} className={INPUT} value={value} onChange={e => onChange(e.target.value)}>
+        <Select id={id} wrapperClassName="w-full" value={value} onChange={e => onChange(e.target.value)}>
             <option value="">{t('admin_people.ms_pick_account_placeholder', 'Choose an account…')}</option>
             {users.map(u => <option key={u.id} value={u.id}>{u.email && u.email !== u.name ? `${u.name} (${u.email})` : u.name}</option>)}
-        </select>
+        </Select>
     </>;
 }
 
@@ -65,15 +68,15 @@ function OrganisationField({ organizations, value, onChange }: { organizations: 
     if (organizations.length === 0 || (value !== '' && !organizations.some(o => o.id === value))) {
         return <>
             <label htmlFor="ms-sync-org" className={LABEL}>{t('azure.sync_target_organization', 'Directory sync organization ID')}</label>
-            <input id="ms-sync-org" className={MONO_INPUT} value={value} onChange={e => onChange(e.target.value)} />
+            <TextField id="ms-sync-org" className={MONO_INPUT} value={value} onChange={e => onChange(e.target.value)} />
         </>;
     }
     return <>
         <label htmlFor="ms-sync-org" className={LABEL}>{t('admin_people.ms_sync_organisation', 'Organisation to sync into')}</label>
-        <select id="ms-sync-org" className={INPUT} value={value} onChange={e => onChange(e.target.value)}>
+        <Select id="ms-sync-org" wrapperClassName="w-full" value={value} onChange={e => onChange(e.target.value)}>
             <option value="">{t('admin_people.ms_pick_organisation_placeholder', 'Choose an organisation…')}</option>
             {organizations.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
-        </select>
+        </Select>
     </>;
 }
 
@@ -134,16 +137,17 @@ export default function MicrosoftIdentityPanel({ ssoTenantId = null }: Microsoft
     const { requests, binding, setBinding, tenantFromSso, error, busy, act } = useMicrosoftIdentity(ssoTenantId);
     return <section className={`${CARD} space-y-6`}>
         <div>
-            <h3 className="text-sm font-semibold text-[var(--text-primary)]">{t('azure.identity_admin_title', 'Microsoft identities and directory sync')}</h3>
-            <p className="mt-1 text-sm text-[var(--text-muted)]">{t('azure.identity_admin_help', 'Verify the person and their tenant before linking an identity. An email match alone is insufficient.')}</p>
+            <h3 className={SECTION_HEADING}>{t('azure.identity_admin_title', 'Microsoft identities and directory sync')}</h3>
+            {/* A risk note, not a hint: kept at interface size. */}
+            <p className={cx('mt-1 text-[var(--ui-text-muted)]', TEXT_MD)}>{t('azure.identity_admin_help', 'Verify the person and their tenant before linking an identity. An email match alone is insufficient.')}</p>
         </div>
         {error && <p role="alert" className={ALERT_ERROR}>{error}</p>}
 
         <div className="space-y-3">
             <h4 className={H4}>{t('azure.identity_requests_title', 'Pending identity links')}</h4>
-            {requests.length === 0 && <p className="text-sm text-[var(--text-muted)]">{t('azure.identity_requests_empty', 'No pending link requests.')}</p>}
-            {requests.map(row => <div key={row.id} className="p-4 rounded-lg border border-[var(--border-default)] bg-[var(--bg-secondary)] space-y-3">
-                <p className="text-sm font-mono text-[var(--text-secondary)] break-all">{row.email} · {row.tenant_id} · {row.object_id}</p>
+            {requests.length === 0 && <p className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{t('azure.identity_requests_empty', 'No pending link requests.')}</p>}
+            {requests.map(row => <div key={row.id} className="space-y-3 rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] p-4">
+                <p className={cx('break-all font-mono text-[var(--ui-text-muted)]', TEXT_SM)}>{row.email} · {row.tenant_id} · {row.object_id}</p>
                 <div className="flex flex-col sm:flex-row sm:items-end gap-3">
                     <div className="flex-1">
                         <AccountField
@@ -155,7 +159,7 @@ export default function MicrosoftIdentityPanel({ ssoTenantId = null }: Microsoft
                             onChange={v => setUsers({ ...users, [row.id]: v })}
                         />
                     </div>
-                    <Button variant="primary" disabled={busy || !users[row.id]?.trim()} onClick={() => act(apiUrl('PUT /auth/microsoft/users/{userId}/identity', { params: { userId: users[row.id].trim() } }), 'PUT', { requestId: row.id })}>
+                    <Button variant="secondary" disabled={busy || !users[row.id]?.trim()} onClick={() => act(apiUrl('PUT /auth/microsoft/users/{userId}/identity', { params: { userId: users[row.id].trim() } }), 'PUT', { requestId: row.id })}>
                         {t('azure.identity_confirm', 'Confirm identity link')}
                     </Button>
                 </div>
@@ -170,7 +174,7 @@ export default function MicrosoftIdentityPanel({ ssoTenantId = null }: Microsoft
                 </div>
                 <div>
                     <label htmlFor="ms-sync-tenant" className={LABEL}>{t('azure.sync_target_tenant', 'Directory sync tenant GUID')}</label>
-                    <input id="ms-sync-tenant" className={MONO_INPUT} value={binding.syncTenantId} onChange={e => setBinding({ ...binding, syncTenantId: e.target.value })} />
+                    <TextField id="ms-sync-tenant" className={MONO_INPUT} value={binding.syncTenantId} onChange={e => setBinding({ ...binding, syncTenantId: e.target.value })} />
                     {tenantFromSso && <p className={HINT}>{t('admin_people.ms_tenant_from_sso', 'Filled in from the Microsoft sign-in settings. The sync must use the same tenant.')}</p>}
                 </div>
             </div>
@@ -199,8 +203,8 @@ function MicrosoftUnlink({ accounts, onUnlink, busy }: { accounts: readonly Admi
                 onChange={v => { setUserId(v); setConfirm(false); }}
             />
         </div>
-        <label className="flex items-start gap-2 text-sm text-[var(--text-secondary)]">
-            <input type="checkbox" className="mt-1 accent-[var(--accent-primary)]" checked={confirm} onChange={e => setConfirm(e.target.checked)} />
+        <label className={cx('flex items-start gap-2 text-[var(--ui-text)]', TEXT_MD)}>
+            <Checkbox className="mt-0.5" checked={confirm} onChange={e => setConfirm(e.target.checked)} />
             <span>{t('azure.identity_disconnect_confirm', 'I confirm this account must stop accepting its current Microsoft identity.')}</span>
         </label>
         <Button variant="danger" disabled={busy || !userId.trim() || !confirm} onClick={() => onUnlink(userId.trim())}>

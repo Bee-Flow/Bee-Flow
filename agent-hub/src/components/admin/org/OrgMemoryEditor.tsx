@@ -16,18 +16,19 @@ import {
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { useLocaleFormat } from '@/hooks/useLocaleFormat';
 import { nOf } from '@/utils/plural';
-import Button from '@/components/shared/Button';
 import FormField from '@/components/shared/FormField';
 import Modal from '@/components/shared/Modal';
 import SaveFooter from '@/components/shared/SaveFooter';
 import Section from '@/components/shared/Section';
 import { SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
 import { toast } from '@/components/shared/Toast';
-import Toggle from '@/components/shared/Toggle';
 import useConfirm from '@/components/shared/useConfirm';
-import { INPUT } from '@/components/shared/adminUi';
 import { errorStatus } from '@/utils/caughtError';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { TextField } from '@/ui/fields';
 import OrgEditorLoad from './OrgEditorLoad';
+import OrgSwitchRow from './OrgSwitchRow';
 
 const CONFIRM_WORD = 'DELETE';
 
@@ -80,12 +81,12 @@ function ClearDialog({ orgId, open, onClose }: { orgId: string; open: boolean; o
             )}
         >
             <FormField label={t('admin.org_memory.clear_type', 'Type {word} to confirm', { word: CONFIRM_WORD })} htmlFor="org-memory-clear-input">
-                <input
+                <TextField
                     id="org-memory-clear-input"
                     value={typed}
                     onChange={(e) => setTyped(e.target.value)}
                     autoComplete="off"
-                    className={INPUT}
+                    className="w-full"
                 />
             </FormField>
         </Modal>
@@ -99,7 +100,7 @@ function StatsSection({ stats }: { stats: OrgMemoryState['stats'] }) {
             title={t('admin.org_memory.stats_title', 'What is stored')}
             description={t('admin.org_memory.stats_desc', 'Counts only. What a memory says stays private to the person it belongs to.')}
         >
-            <p className="m-0 text-sm text-[var(--text-primary)]" data-testid="org-memory-stats">
+            <p className={cx('m-0 text-[var(--ui-text)]', TEXT_MD)} data-testid="org-memory-stats">
                 {t('admin.org_memory.stats', 'Active memories: {memories}. People with memories: {users}.', {
                     memories: stats.activeMemories, users: stats.users,
                 })}
@@ -112,12 +113,13 @@ function StatsSection({ stats }: { stats: OrgMemoryState['stats'] }) {
 function DangerZone({ onClear }: { onClear: () => void }) {
     const { t } = useTranslation();
     return (
-        <section className="rounded-lg border border-[color-mix(in_srgb,var(--error)_40%,transparent)] bg-[var(--bg-primary)] p-4">
-            <h3 className="m-0 text-sm font-semibold text-[var(--text-primary)]">{t('admin.org_memory.danger_title', 'Danger zone')}</h3>
-            <p className="m-0 mt-0.5 mb-3 text-xs text-[var(--text-secondary)]">
+        <section className="rounded-[var(--ui-radius-lg)] border border-[color-mix(in_srgb,var(--ui-danger)_40%,transparent)] p-4">
+            <h3 className="m-0 font-semibold text-[var(--ui-text)] text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)]">{t('admin.org_memory.danger_title', 'Danger zone')}</h3>
+            <p className={cx('m-0 mt-1 mb-3 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t('admin.org_memory.danger_desc', 'Removes every memory of every member. Use it when the organisation wants a clean start.')}
             </p>
-            <Button variant="danger" onClick={onClear} data-testid="org-memory-clear">
+            {/* Not the destructive step itself: the typed-word dialog holds the danger button. */}
+            <Button variant="secondary" onClick={onClear} data-testid="org-memory-clear">
                 {t('admin.org_memory.clear_button', 'Delete all memories in this organisation')}
             </Button>
         </section>
@@ -142,16 +144,16 @@ function SettingsFields({ draft, set, max, busy, t }: { draft: Draft; set: (patc
     return (
         <>
             <SettingsList>
-                <Toggle
-                    flat
+                <OrgSwitchRow
+                    inList
                     checked={draft.enabled}
                     onChange={(enabled) => set({ enabled })}
                     label={t('admin.org_memory.enabled', 'Memory enabled for this organisation')}
                     description={t('admin.org_memory.enabled_desc', 'When off, nobody in the organisation has anything remembered or read in chats. Existing memories are kept until someone deletes them.')}
                     disabled={busy}
                 />
-                <Toggle
-                    flat
+                <OrgSwitchRow
+                    inList
                     checked={draft.sensitive}
                     onChange={(sensitive) => set({ sensitive })}
                     label={t('admin.org_memory.sensitive', 'Allow members to opt in to sensitive topics')}
@@ -165,7 +167,7 @@ function SettingsFields({ draft, set, max, busy, t }: { draft: Draft; set: (patc
                 hint={t('admin.org_memory.max_hint', 'Between {min} and {max}. When someone reaches it, the least useful memories are retired first.', range)}
                 error={max === null ? t('admin.org_memory.max_invalid', 'Enter a whole number between {min} and {max}.', range) : undefined}
             >
-                <input
+                <TextField
                     id="org-memory-max"
                     type="number"
                     inputMode="numeric"
@@ -175,7 +177,7 @@ function SettingsFields({ draft, set, max, busy, t }: { draft: Draft; set: (patc
                     onChange={(e) => set({ maxRaw: e.target.value })}
                     disabled={busy}
                     aria-invalid={max === null}
-                    className={`${INPUT} max-w-[8rem]`}
+                    className="w-32 tabular-nums"
                 />
             </FormField>
         </>
@@ -231,7 +233,7 @@ function Form({ orgId, server }: { orgId: string; server: OrgMemoryState }) {
             >
                 <SettingsFields draft={draft} set={set} max={max} busy={save.isPending} t={t} />
                 {runsOn && (
-                    <p className="m-0 text-xs text-[var(--text-secondary)]" data-testid="org-memory-runs-on">
+                    <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="org-memory-runs-on">
                         {t('admin_org_ai.memory_runs_on', 'Memories are picked out of chats by {model}, which the server administrator chooses.', { model: runsOn })}
                     </p>
                 )}

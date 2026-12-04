@@ -1,6 +1,8 @@
 import React, { useId, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { countdown, daysUntil, formatCalDate, resolveNow, splitByToday } from './calendarMath';
 
 /**
@@ -22,7 +24,7 @@ import { countdown, daysUntil, formatCalDate, resolveNow, splitByToday } from '.
  *   today divider  two 2px lines in the kind colour around "today · 14 sep
  *                  2026" (full variant only; the compact card's header
  *                  already says which day it is)
- *   upcoming rows  bold tabular date, 500 title, an 11px meta line: detail ·
+ *   upcoming rows  bold tabular date, 500 title, a 12px meta line: detail ·
  *                  "affects 3 automations" · "in 79 days" — the countdown in
  *                  warning ink when it is 90 days or nearer, in months beyond.
  *                  The compact card keeps the meta to one line (full text in
@@ -107,19 +109,20 @@ export default function RegulatoryCalendar({
     return (
         <div className={`flex flex-col ${className}`} data-testid={testId} data-variant={variant}>
             {!compact && earlier > 0 && (
-                <button
-                    type="button"
+                <Button
+                    variant="ghost"
+                    size="sm"
                     onClick={() => setShowEarlier(v => !v)}
                     aria-expanded={showEarlier}
                     aria-controls={earlierId}
                     data-testid="cal-earlier-toggle"
-                    className="-mx-1 mb-1 inline-flex items-center gap-1 self-start rounded px-1 py-0.5 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-transparent border-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                    className="-mx-2 mb-1 self-start"
                 >
                     {showEarlier
                         ? t('compliance.ovw_show_fewer', 'Show fewer')
                         : t('compliance.cal_show_earlier', 'Show {n} earlier dates', { n: earlier })}
-                    <ChevronDown size={12} aria-hidden="true" className={`transition-transform ${showEarlier ? 'rotate-180' : ''}`} />
-                </button>
+                    <ChevronDown aria-hidden="true" className={cx('size-3.5 transition-transform', showEarlier && 'rotate-180')} />
+                </Button>
             )}
             {!compact && showEarlier && earlier > 0 && (
                 <div id={earlierId} className="flex flex-col">
@@ -136,7 +139,7 @@ export default function RegulatoryCalendar({
                 <div className="flex items-center gap-2 py-2" data-testid="cal-today" role="separator"
                     aria-label={t('compliance.cal_today', 'today · {date}', { date: formatCalDate(nowMs, { locale, now: nowMs, year: 'always' }) })}>
                     <span className="flex-1 h-[2px] bg-[var(--kind-compliance)]" aria-hidden="true" />
-                    <span className="text-[10px] font-semibold uppercase tracking-[.06em] whitespace-nowrap text-[var(--kind-compliance)]">
+                    <span className={cx('whitespace-nowrap font-semibold text-[var(--kind-compliance)]', TEXT_XS)}>
                         {t('compliance.cal_today', 'today · {date}', { date: formatCalDate(nowMs, { locale, now: nowMs, year: 'always' }) })}
                     </span>
                     <span className="flex-1 h-[2px] bg-[var(--kind-compliance)]" aria-hidden="true" />
@@ -158,20 +161,15 @@ export default function RegulatoryCalendar({
             )}
 
             {compact && hidden > 0 && onOpenCalendar && (
-                <button
-                    type="button"
-                    onClick={onOpenCalendar}
-                    data-testid="cal-more"
-                    className="mt-auto inline-flex items-center gap-1 self-end pt-2 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-transparent border-0 p-0 cursor-pointer"
-                >
+                <Button variant="ghost" size="sm" onClick={onOpenCalendar} data-testid="cal-more" className="-mr-2 mt-auto self-end">
                     {t('compliance.cal_more', '{n} more dates', { n: hidden })}
-                    <ChevronRight size={12} aria-hidden="true" />
-                </button>
+                    <ChevronRight className="size-3.5" aria-hidden="true" />
+                </Button>
             )}
 
             {!compact && uncertain.length > 0 && (
                 <div
-                    className="mt-2 px-[10px] py-2 rounded-lg bg-[var(--bg-secondary)] text-[11px] leading-[15px] text-[var(--text-secondary)]"
+                    className={cx('mt-2 rounded-[var(--ui-radius-md)] bg-[var(--bg-secondary)] px-3 py-2 text-[var(--text-secondary)]', TEXT_SM)}
                     data-testid="cal-uncertain"
                 >
                     <b className="font-semibold">{t('compliance.cal_uncertain_title', 'Still uncertain')}:</b>{' '}
@@ -243,10 +241,10 @@ function PastRow({ m, recent, t, cols, rowClass, nowMs, fmtDate, labelOf, detail
                     : labelOf(m)}
                 {detail ? <> · {detail}</> : null}
                 {m.relevant === false
-                    ? <> · <span className="text-[11px]">{t('compliance.cal_not_relevant', 'not relevant')}</span></>
+                    ? <> · <span className={TEXT_XS}>{t('compliance.cal_not_relevant', 'not relevant')}</span></>
                     : null}
                 {recent
-                    ? <> · <span className="text-[11px] text-[var(--text-tertiary)]">{t('compliance.cal_days_ago', '{days} days ago', { days })}</span></>
+                    ? <> · <span className={cx('text-[var(--text-tertiary)]', TEXT_XS)}>{t('compliance.cal_days_ago', '{days} days ago', { days })}</span></>
                     : null}
             </span>
         </div>
@@ -285,12 +283,12 @@ function UpcomingRow({ m, t, cols, rowClass, compact, date, days, label, detail 
                 <div className="font-medium text-[var(--text-primary)]">{label}</div>
                 {compact ? (
                     // One line: the meta truncates (full text in the title), the countdown never does.
-                    <div className="flex min-w-0 text-[11px] text-[var(--text-tertiary)]" data-testid="cal-meta">
+                    <div className={cx('flex min-w-0 text-[var(--text-tertiary)]', TEXT_XS)} data-testid="cal-meta">
                         {meta.length ? <span className="line-clamp-1 min-w-0" title={meta.join(' · ')}>{meta.join(' · ')}</span> : null}
                         {countdownNode ? <span className="shrink-0 whitespace-nowrap">{meta.length ? '\u00a0· ' : null}{countdownNode}</span> : null}
                     </div>
                 ) : (
-                    <div className="text-[11px] text-[var(--text-tertiary)]" data-testid="cal-meta">
+                    <div className={cx('text-[var(--text-tertiary)]', TEXT_XS)} data-testid="cal-meta">
                         {meta.map((part, i) => <React.Fragment key={i}>{i > 0 ? ' · ' : null}{part}</React.Fragment>)}
                         {countdownNode ? <>{meta.length ? ' · ' : null}{countdownNode}</> : null}
                     </div>

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { AlertTriangle, ChevronRight } from 'lucide-react';
 import DataTable, { TABLE_FOLDED_ONLY, TableCell, TableRow } from '@/components/shared/DataTable';
 import { useTranslation } from '@/hooks/useTranslation';
+import { FOCUS_RING } from '@/ui/cx';
 import { Badge, type BadgeTone } from '../ui/Badge';
 import { useSortedRows, type SortableColumnDef } from '../ui/useSortedRows';
 
@@ -23,7 +24,7 @@ const STATUS_TONE: Record<string, BadgeTone> = { active: 'success', trialing: 'i
 /** From 80 % of a limit a warning, from 90 % an error. */
 function LimitWarning({ pct }: { pct: number | null }) {
     if (pct == null || pct < 80) return null;
-    return <AlertTriangle className={`ml-1 inline h-3.5 w-3.5 align-middle ${pct >= 90 ? 'text-[var(--error-ink)]' : 'text-[var(--warning-ink)]'}`} />;
+    return <AlertTriangle className={`ml-1 inline size-3.5 align-middle ${pct >= 90 ? 'text-[var(--ui-danger)]' : 'text-[var(--ui-warning)]'}`} />;
 }
 
 const pctOf = (used: number | undefined, limit: number | null | undefined) => (limit ? Math.round((used || 0) / limit * 100) : null);
@@ -59,15 +60,15 @@ export function SubscriptionsTable({ subs, onOpen, empty }: SubscriptionsTablePr
             empty={empty}
             cardsBelow={640}
             renderCard={(sub) => (
-                <button type="button" onClick={() => onOpen(sub)} className="flex w-full min-w-0 items-center gap-3 text-left">
+                <button type="button" onClick={() => onOpen(sub)} className={`flex w-full min-w-0 items-center gap-3 rounded-[var(--ui-radius-md)] text-left ${FOCUS_RING}`}>
                     <div className="min-w-0 flex-1">
-                        <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">{sub.org_name}</div>
-                        <div className="mt-0.5 text-[11px] tabular-nums text-[var(--text-tertiary)]">
+                        <div className="truncate text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-semibold text-[var(--ui-text)]">{sub.org_name}</div>
+                        <div className="mt-0.5 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] tabular-nums text-[var(--ui-text-muted)]">
                             {sub.plan_name || t('admin_subscriptions.orgs_custom', 'Custom')} · {(sub.current_usage?.messages || 0).toLocaleString()} · €{(sub.current_usage?.cost || 0).toFixed(2)}
                         </div>
                     </div>
                     <Badge tone={STATUS_TONE[sub.status] || 'neutral'} size="sm">{statusLabel(sub.status)}</Badge>
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-tertiary)]" aria-hidden="true" />
+                    <ChevronRight className="size-4 shrink-0 text-[var(--ui-text-muted)]" aria-hidden="true" />
                 </button>
             )}
             renderRow={(sub) => {
@@ -77,21 +78,21 @@ export function SubscriptionsTable({ subs, onOpen, empty }: SubscriptionsTablePr
                 return (
                     <TableRow columns={columns} onClick={() => onOpen(sub)}>
                         <TableCell column={org}>
-                            <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">{sub.org_name}</div>
+                            <div className="truncate text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-semibold text-[var(--ui-text)]">{sub.org_name}</div>
                             {/* The plan column folds first on a narrow card; the plan moves under the name. */}
-                            <div className={`${TABLE_FOLDED_ONLY[900]} truncate text-[11px] text-[var(--text-tertiary)]`}>{planName}</div>
+                            <div className={`${TABLE_FOLDED_ONLY[900]} truncate text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]`}>{planName}</div>
                         </TableCell>
-                        <TableCell column={plan} className="truncate text-[var(--text-secondary)]">{planName}</TableCell>
+                        <TableCell column={plan} className="truncate text-[var(--ui-text-muted)]">{planName}</TableCell>
                         <TableCell column={status}><Badge tone={STATUS_TONE[sub.status] || 'neutral'} size="sm">{statusLabel(sub.status)}</Badge></TableCell>
-                        <TableCell column={messages} className="tabular-nums text-[var(--text-secondary)]">
+                        <TableCell column={messages} className="tabular-nums text-[var(--ui-text-muted)]">
                             {(sub.current_usage?.messages || 0).toLocaleString()}{msgLimit ? ` / ${msgLimit.toLocaleString()}` : ''}
                             <LimitWarning pct={pctOf(sub.current_usage?.messages, msgLimit)} />
                         </TableCell>
-                        <TableCell column={cost} className="tabular-nums text-[var(--text-secondary)]">
+                        <TableCell column={cost} className="tabular-nums text-[var(--ui-text-muted)]">
                             €{(sub.current_usage?.cost || 0).toFixed(4)}{costLimit ? ` / €${costLimit.toFixed(2)}` : ''}
                             <LimitWarning pct={pctOf(sub.current_usage?.cost, costLimit)} />
                         </TableCell>
-                        <TableCell column={open} className="text-[var(--text-tertiary)]"><ChevronRight className="h-3.5 w-3.5" aria-hidden="true" /></TableCell>
+                        <TableCell column={open} className="text-[var(--ui-text-muted)]"><ChevronRight className="size-4" aria-hidden="true" /></TableCell>
                     </TableRow>
                 );
             }}

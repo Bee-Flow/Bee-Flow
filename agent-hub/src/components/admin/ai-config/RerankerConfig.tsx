@@ -5,9 +5,10 @@ import { useState } from 'react';
 import type { ProviderPaneProps } from './providers/types';
 import DeleteConfirmButtons from './ProviderCards/shared/DeleteConfirmButtons';
 import SecretInput from './ProviderCards/shared/SecretInput';
-import { Button } from '@/components/shared/Button';
+import { Button } from '@/ui/Button';
+import { Select, TextField } from '@/ui/fields';
 import { CHIP, CHIP_SUCCESS } from '@/components/shared/adminUi';
-import { FIELD_INPUT, SettingBlock } from '@/components/shared/SettingsList';
+import { SettingBlock } from '@/components/shared/SettingsList';
 import useProviderConfig from '@/hooks/useProviderConfig';
 import { useTranslation } from '@/hooks/useTranslation';
 import { errorMessage } from '@/utils/caughtError';
@@ -103,17 +104,17 @@ const RerankerConfig = ({ onMessage }: ProviderPaneProps) => {
             )}
             hint={<>
                 {t('admin_ai_config.rerank_deploy_from', 'Deploy from')}{' '}
-                <a href="https://ai.azure.com" target="_blank" rel="noopener noreferrer" className="underline hover:text-[var(--text-primary)]">Azure AI Foundry</a>{' '}
+                <a href="https://ai.azure.com" target="_blank" rel="noopener noreferrer" className="underline hover:text-[var(--ui-text)]">Azure AI Foundry</a>{' '}
                 {t('admin_ai_config.rerank_deploy_path', '→ Model catalog → Cohere-rerank')}
             </>}
         >
-            <input
+            <TextField
                 type="text"
                 value={endpoint}
                 onChange={e => setEndpoint(e.target.value)}
                 placeholder={hasEndpoint ? MASK : 'https://your-resource.services.ai.azure.com'}
                 aria-label={t('ai_model_setup.rerank_azure_endpoint', 'Endpoint')}
-                className={FIELD_INPUT}
+                className="w-full"
             />
             <div className="flex flex-col gap-2 sm:flex-row">
                 <SecretInput
@@ -121,31 +122,31 @@ const RerankerConfig = ({ onMessage }: ProviderPaneProps) => {
                     onChange={setApiKey}
                     placeholder={hasKey ? MASK : t('admin_ai_config.azure_key_placeholder', 'Azure API Key')}
                 />
-                <select
+                <Select
                     value={model}
                     onChange={e => setModel(e.target.value)}
-                    className={`${FIELD_INPUT} sm:w-64`}
+                    wrapperClassName="w-full sm:w-64"
                     title={t('admin_ai_config.rerank_model_title', 'Reranker model deployment name')}
                     aria-label={t('admin_ai_config.rerank_model_title', 'Reranker model deployment name')}
                 >
                     <option value="Cohere-rerank-v4.0-fast">Cohere-rerank-v4.0-fast</option>
                     <option value="Cohere-rerank-v4.0-pro">Cohere-rerank-v4.0-pro</option>
-                </select>
+                </Select>
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2">
                 {hasEndpoint && (
-                    <DeleteConfirmButtons onConfirm={handleDeleteEndpoint} label={t('admin_ai_config.delete_endpoint', 'Endpoint')} title={t('admin_ai_config.remove_endpoint', 'Remove endpoint')} size="xs" />
+                    <DeleteConfirmButtons onConfirm={handleDeleteEndpoint} label={t('admin_ai_config.delete_endpoint', 'Endpoint')} title={t('admin_ai_config.remove_endpoint', 'Remove endpoint')} />
                 )}
                 {hasKey && (
                     /* nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_api_key -- a translated field label or i18n key, not a credential */
-                    <DeleteConfirmButtons onConfirm={handleDeleteKey} label={t('admin_ai_config.delete_key', 'Key')} title={t('admin_ai_config.remove_api_key', 'Remove API key')} size="xs" />
+                    <DeleteConfirmButtons onConfirm={handleDeleteKey} label={t('admin_ai_config.delete_key', 'Key')} title={t('admin_ai_config.remove_api_key', 'Remove API key')} />
                 )}
                 {isConfigured && (
                     <Button variant="secondary" size="sm" onClick={() => { void handleTest(); }} busy={testing}>
                         {t('admin_ai_config.rerank_test', 'Test')}
                     </Button>
                 )}
-                <Button size="sm" onClick={() => { void handleSave(); }} busy={saving} disabled={!hasChanges(endpoint, apiKey, model, savedModel)}>
+                <Button variant="primary" size="sm" onClick={() => { void handleSave(); }} busy={saving} disabled={!hasChanges(endpoint, apiKey, model, savedModel)}>
                     {t('admin_ai_config.save', 'Save')}
                 </Button>
             </div>

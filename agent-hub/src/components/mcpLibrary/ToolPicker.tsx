@@ -1,9 +1,13 @@
-import { Eye, PencilLine, Search, ShieldAlert, X } from 'lucide-react';
+import { Eye, PencilLine, ShieldAlert, X } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import type { McpTool } from '../../api/queries/mcpLibrary';
 import { useTranslation } from '../../hooks/useTranslation';
 import { nOf } from '../admin/Studio/KnowledgeStudio/plural';
-import { CHIP, CHIP_ERROR, CHIP_INFO, QUIET_BTN } from './ui';
+import { CHIP, CHIP_ERROR, CHIP_INFO } from './ui';
+import { Button } from '@/ui/Button';
+import { Checkbox, SearchField } from '@/ui/fields';
+import { IconButton } from '@/ui/IconButton';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
 interface ToolPickerProps {
     tools: McpTool[];
@@ -42,62 +46,54 @@ export default function ToolPicker({ tools, selected, onChange, disabled = false
     return (
         <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[12px] text-[var(--text-secondary)] tabular-nums">
+                <span className={cx('tabular-nums text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t('mcp_library.tools.selected', '{selected} of {total} switched on', { selected: chosen.size, total: tools.length })}
                 </span>
                 <span className="flex-1" />
-                <button type="button" className={QUIET_BTN} disabled={disabled} onClick={() => onChange(tools.map(tl => tl.name))}>
+                <Button variant="ghost" size="sm" disabled={disabled} onClick={() => onChange(tools.map(tl => tl.name))}>
                     {t('mcp_library.tools.all', 'All')}
-                </button>
+                </Button>
                 {readOnlyNames.length > 0 && (
-                    <button type="button" className={QUIET_BTN} disabled={disabled} onClick={() => onChange(readOnlyNames)}>
-                        <Eye size={13} aria-hidden="true" />
+                    <Button variant="ghost" size="sm" icon={Eye} disabled={disabled} onClick={() => onChange(readOnlyNames)}>
                         {t('mcp_library.tools.read_only_only', 'Only read-only')}
-                    </button>
+                    </Button>
                 )}
-                <button type="button" className={QUIET_BTN} disabled={disabled} onClick={() => onChange([])}>
+                <Button variant="ghost" size="sm" disabled={disabled} onClick={() => onChange([])}>
                     {t('mcp_library.tools.none', 'None')}
-                </button>
+                </Button>
             </div>
 
             {tools.length > 8 && (
-                <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] text-[12px] text-[var(--text-tertiary)] focus-within:border-[var(--accent-primary)]">
-                    <Search size={13} aria-hidden="true" />
-                    <input
-                        type="search"
+                <div className="flex items-center gap-1">
+                    <SearchField
                         value={query}
-                        onChange={e => setQuery(e.target.value)}
+                        onChange={setQuery}
+                        label={t('mcp_library.tools.search_label', 'Search tools')}
                         placeholder={t('mcp_library.tools.search', 'Search tools…')}
-                        aria-label={t('mcp_library.tools.search_label', 'Search tools')}
                         aria-controls={listId}
-                        className="flex-1 min-w-0 bg-transparent outline-none text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]"
+                        wrapperClassName="flex-1"
                     />
-                    {query && (
-                        <button type="button" onClick={() => setQuery('')} aria-label={t('mcp_library.tools.clear_search', 'Clear the search')} className="text-[var(--text-tertiary)] hover:text-[var(--text-primary)]">
-                            <X size={12} />
-                        </button>
-                    )}
-                </label>
+                    {query && <IconButton icon={X} label={t('mcp_library.tools.clear_search', 'Clear the search')} onClick={() => setQuery('')} />}
+                </div>
             )}
 
-            <ul id={listId} className="m-0 p-0 list-none flex flex-col rounded-[10px] border border-[var(--border-default)] divide-y divide-[var(--border-subtle)] max-h-[22rem] overflow-y-auto custom-scrollbar">
+            <ul id={listId} className="custom-scrollbar m-0 flex max-h-[22rem] list-none flex-col divide-y divide-[var(--ui-border)] overflow-y-auto rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] p-0">
                 {shown.map((tl, i) => {
                     const on = chosen.has(tl.name);
                     return (
                         <li key={tl.name}>
-                            <label className={`flex items-start gap-3 px-3 py-2.5 transition ${disabled ? 'cursor-not-allowed opacity-70' : 'cursor-pointer hover:bg-[var(--bg-secondary)]'}`}>
-                                <input
-                                    type="checkbox"
+                            <label className={cx('flex items-start gap-3 px-3 py-2.5 transition-colors', disabled ? 'cursor-not-allowed opacity-70' : 'cursor-pointer hover:bg-[var(--ui-bg-hover)]')}>
+                                <Checkbox
                                     aria-label={tl.name}
                                     aria-describedby={tl.description ? `${listId}-d${i}` : undefined}
-                                    className="mt-0.5 h-4 w-4 flex-shrink-0 accent-[var(--accent-primary)]"
+                                    className="mt-0.5"
                                     checked={on}
                                     disabled={disabled}
                                     onChange={() => toggle(tl.name)}
                                 />
                                 <span className="flex-1 min-w-0">
                                     <span className="flex flex-wrap items-center gap-1.5">
-                                        <code className="text-[12px] font-semibold text-[var(--text-primary)] break-all">{tl.name}</code>
+                                        <code className={cx('break-all font-semibold text-[var(--ui-text)]', TEXT_SM)}>{tl.name}</code>
                                         {fresh.has(tl.name) && <span className={CHIP_INFO}>{t('mcp_library.tools.new', 'New')}</span>}
                                         {tl.destructive === true ? (
                                             <span className={CHIP_ERROR}><ShieldAlert size={11} aria-hidden="true" />{t('mcp_library.tools.destructive', 'Can delete data')}</span>
@@ -108,7 +104,7 @@ export default function ToolPicker({ tools, selected, onChange, disabled = false
                                         ) : null}
                                     </span>
                                     {tl.description && (
-                                        <span id={`${listId}-d${i}`} className="block mt-0.5 text-[11.5px] leading-snug text-[var(--text-tertiary)] line-clamp-2">{tl.description}</span>
+                                        <span id={`${listId}-d${i}`} className={cx('mt-0.5 line-clamp-2 block text-[var(--ui-text-muted)]', TEXT_SM)}>{tl.description}</span>
                                     )}
                                 </span>
                             </label>
@@ -116,16 +112,16 @@ export default function ToolPicker({ tools, selected, onChange, disabled = false
                     );
                 })}
                 {shown.length === 0 && (
-                    <li className="px-3 py-3 text-[12px] text-[var(--text-secondary)]">
-                        {t('mcp_library.tools.no_match', 'No tool matches.')}{' '}
-                        <button type="button" className="underline text-[var(--text-primary)]" onClick={() => setQuery('')}>
+                    <li className={cx('flex flex-wrap items-center gap-2 px-3 py-3 text-[var(--ui-text-muted)]', TEXT_MD)}>
+                        {t('mcp_library.tools.no_match', 'No tool matches.')}
+                        <Button variant="ghost" size="sm" onClick={() => setQuery('')}>
                             {t('mcp_library.tools.clear_search', 'Clear the search')}
-                        </button>
+                        </Button>
                     </li>
                 )}
             </ul>
             {tools.some(tl => tl.readOnly === null) && (
-                <p className="m-0 text-[11px] leading-snug text-[var(--text-tertiary)]">
+                <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {nOf(t, 'mcp_library.tools.unlabelled', tools.filter(tl => tl.readOnly === null).length,
                         '{count} tool does not say whether it changes data. Leave it off if you are unsure.',
                         '{count} tools do not say whether they change data. Leave them off if you are unsure.')}

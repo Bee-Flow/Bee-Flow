@@ -8,6 +8,7 @@ import { DrawerId } from '@/components/shared/SideDrawer';
 import type { Tone } from '@/components/shared/statusTone';
 import { TONES, toneOfSeverity } from '@/components/shared/statusTone';
 import RegisterStatePill from '../../shared/RegisterStatePill';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import type { Member, RiskRow } from './riskDraft';
 
 /** A register row as GET /iso/risks lists it (stores/riskStore.js `iso_risks`; ids are SERIAL). */
@@ -94,12 +95,12 @@ export function ScorePill({ risk, testId }: { risk: RiskRecord; testId?: string 
     return (
         <span className="inline-flex items-center gap-1.5" data-testid={testId} data-severity={severity}>
             <span
-                className="inline-flex items-center justify-center min-w-[26px] px-1.5 py-[1px] rounded-md text-[11px] font-bold tabular-nums"
+                className={cx('inline-flex items-center justify-center min-w-[26px] px-1.5 py-[1px] rounded-[var(--ui-radius-sm)] font-semibold tabular-nums', TEXT_XS)}
                 style={{ border: `1px solid ${TONES[tone].raw}`, color: TONES[tone].ink }}
             >
                 {score}
             </span>
-            <span className="text-[10px] text-[var(--text-tertiary)] whitespace-nowrap">
+            <span className={cx('text-[var(--ui-text-subtle)] whitespace-nowrap', TEXT_XS)}>
                 {t('compliance.risk_score_formula', 'L{likelihood} × I{impact}', { likelihood: risk.likelihood, impact: risk.impact })}
             </span>
         </span>
@@ -124,7 +125,7 @@ function ActionCount({ count, testId = undefined }: { count: number; testId?: st
     const { t } = useTranslation();
     if (!(count > 0)) return null;
     return (
-        <span className="text-[11px] text-[var(--text-tertiary)] tabular-nums whitespace-nowrap" data-testid={testId}>
+        <span className={cx('text-[var(--ui-text-subtle)] tabular-nums whitespace-nowrap', TEXT_XS)} data-testid={testId}>
             {count === 1 ? t('compliance.risk_actions_n_one', '· 1 action') : t('compliance.risk_actions_n', '· {n} actions', { n: count })}
         </span>
     );
@@ -134,8 +135,8 @@ function ActionCount({ count, testId = undefined }: { count: number; testId?: st
 function OverdueFlag({ testId }: { testId?: string }) {
     const { t } = useTranslation();
     return (
-        <span className="inline-flex items-center gap-1 font-semibold whitespace-nowrap text-[var(--warning-ink)]" data-testid={testId}>
-            <TriangleAlert size={10} aria-hidden="true" /> {t('compliance.risk_overdue_pill', 'review overdue')}
+        <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-[var(--warning-ink)]" data-testid={testId}>
+            <TriangleAlert className="size-3" aria-hidden="true" /> {t('compliance.risk_overdue_pill', 'review overdue')}
         </span>
     );
 }
@@ -180,8 +181,8 @@ export default function RisksTable({ rows, treatmentsByRisk, orgUsers, selectedI
             >
                 <TableCell column={ctx.columns[0]} className="whitespace-nowrap"><DrawerId>{riskRef(r)}</DrawerId></TableCell>
                 <TableCell column={ctx.columns[1]} className="min-w-0">
-                    <div className="truncate font-medium text-[var(--text-primary)]" title={r.title}>{r.title}</div>
-                    <div className="truncate text-[11px] text-[var(--text-secondary)]" data-testid={`${testId}-meta-${r.id}`}>
+                    <div className="truncate font-medium text-[var(--ui-text)]" title={r.title}>{r.title}</div>
+                    <div className={cx('truncate text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-meta-${r.id}`}>
                         {/* Separators only between parts on screen: the owner shows only while its column is folded. */}
                         {overdue && <OverdueFlag testId={`${testId}-overdue-${r.id}`} />}
                         {owner && <span className={TABLE_FOLDED_ONLY[900]}>{overdue ? ' · ' : ''}{owner}</span>}
@@ -194,7 +195,7 @@ export default function RisksTable({ rows, treatmentsByRisk, orgUsers, selectedI
                     <RiskStatusPill status={r.status} testId={`${testId}-status-${r.id}`} />
                     <ActionCount count={count} testId={`${testId}-actions-${r.id}`} />
                 </TableCell>
-                <TableCell column={ctx.columns[4]} className="truncate text-[11px]">{owner || '—'}</TableCell>
+                <TableCell column={ctx.columns[4]} className={cx('truncate', TEXT_SM)}>{owner || '—'}</TableCell>
             </TableRow>
         );
     };
@@ -204,10 +205,10 @@ export default function RisksTable({ rows, treatmentsByRisk, orgUsers, selectedI
         const owner = ownerName(orgUsers, r.owner_user_id);
         const count = treatmentsByRisk?.get?.(r.id)?.length ?? 0;
         return (
-            <button type="button" onClick={() => onSelect?.(r)} className="w-full text-left flex flex-col gap-1" data-testid={`${testId}-card-${r.id}`}>
+            <button type="button" onClick={() => onSelect?.(r)} className={cx('w-full text-left flex flex-col gap-1 rounded-[var(--ui-radius-md)]', FOCUS_RING)} data-testid={`${testId}-card-${r.id}`}>
                 <div className="flex items-center justify-between gap-2"><DrawerId>{riskRef(r)}</DrawerId><ScorePill risk={r} /></div>
-                <div className="text-xs font-medium text-[var(--text-primary)] truncate">{r.title}</div>
-                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-[var(--text-secondary)]">
+                <div className={cx('font-medium text-[var(--ui-text)] truncate', TEXT_MD)} title={r.title}>{r.title}</div>
+                <div className={cx('flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[var(--ui-text-muted)]', TEXT_XS)}>
                     <RiskStatusPill status={r.status} className="self-start" />
                     <ActionCount count={count} />
                     {overdue && <OverdueFlag testId={`${testId}-card-overdue-${r.id}`} />}

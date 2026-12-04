@@ -4,10 +4,11 @@ import type { ComponentType } from 'react';
 import { usePlanForm } from './usePlanForm';
 import type { PlanForm, PlanRecord, PlanSectionProps } from './usePlanForm';
 import { useTranslation } from '@/hooks/useTranslation';
-import { Button } from '@/components/shared/Button';
+import { Button } from '@/ui/Button';
+import { IconButton } from '@/ui/IconButton';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import type { LucideIcon } from 'lucide-react';
 import { Dot } from '../ui/Badge';
-import IconButton from '@/components/shared/IconButton';
 import { BasicsSection }     from './sections/BasicsSection';
 import { FeaturesSection }   from './sections/FeaturesSection';
 import { PricingSection }    from './sections/PricingSection';
@@ -81,25 +82,25 @@ export function PlanEditor({ plan, onSave, onDelete, onBack, saving, isNew: isNe
     const prev  = () => goTo(activeIdx - 1);
 
     return (
-        <div className="absolute inset-0 flex flex-col bg-[var(--bg-primary)]">
+        <div className="absolute inset-0 flex flex-col bg-[var(--ui-bg-surface)]">
             {/* Top bar */}
-            <header className="shrink-0 flex items-center gap-3 px-6 py-3 border-b border-[var(--border-default)] bg-[var(--bg-secondary)]">
-                <IconButton size="sm" onClick={onBack} ariaLabel={t('admin_subscriptions.plan_editor_back', 'Back to plans')}><ArrowLeft /></IconButton>
+            <header className="flex shrink-0 items-center gap-3 border-b border-[var(--ui-border)] px-6 py-3">
+                <IconButton icon={ArrowLeft} size="sm" onClick={onBack} label={t('admin_subscriptions.plan_editor_back', 'Back to plans')} />
                 <div className="min-w-0">
-                    <div className="text-[11px] uppercase tracking-wider text-[var(--text-tertiary)] font-semibold">
+                    <div className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {isNew ? t('admin_subscriptions.plan_editor_new_title', 'New subscription plan') : t('admin_subscriptions.plan_editor_edit_title', 'Edit subscription plan')}
-                        <span className="ml-2 normal-case font-medium text-[var(--text-tertiary)]">
+                        <span className="ml-2">
                             {t('admin_subscriptions.plan_editor_step', '· Step {n} of {total} · {label}', { n: activeIdx + 1, total: SECTIONS.length, label: sectionLabels[active.id] })}
                         </span>
                     </div>
-                    <h1 className="text-[16px] font-bold text-[var(--text-primary)] truncate">{title || t('admin_subscriptions.plan_editor_untitled', 'Untitled plan')}</h1>
+                    <h2 className="truncate text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{title || t('admin_subscriptions.plan_editor_untitled', 'Untitled plan')}</h2>
                 </div>
             </header>
 
             {/* Body */}
-            <div className="flex-1 flex min-h-0">
+            <div className="flex min-h-0 flex-1">
                 {/* Left section nav */}
-                <nav className="hidden md:flex w-[210px] shrink-0 flex-col gap-0.5 px-3 py-4 border-r border-[var(--border-default)] bg-[var(--bg-secondary)]/40">
+                <nav className="hidden w-[220px] shrink-0 flex-col gap-0.5 border-r border-[var(--ui-border)] px-3 py-4 md:flex">
                     {SECTIONS.map((s, idx) => {
                         const isActive = activeIdx === idx;
                         const ok       = validStates[s.id];
@@ -107,19 +108,25 @@ export function PlanEditor({ plan, onSave, onDelete, onBack, saving, isNew: isNe
                         return (
                             <button
                                 key={s.id}
+                                type="button"
                                 onClick={() => goTo(idx)}
-                                className={`relative flex items-center gap-2.5 pl-3 pr-2 py-2 rounded-lg text-left text-[12.5px] font-semibold transition-colors ${
+                                className={cx(
+                                    'relative flex h-9 items-center gap-3 rounded-[var(--ui-radius-md)] pl-2 pr-2 text-left transition-colors',
                                     isActive
-                                        ? 'bg-[var(--bg-tertiary)] text-[var(--text-primary)]'
-                                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]/50 hover:text-[var(--text-primary)]'
-                                }`}
+                                        ? 'bg-[var(--ui-bg-selected)] font-medium text-[var(--ui-text)]'
+                                        : 'text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)]',
+                                    TEXT_MD,
+                                    FOCUS_RING,
+                                )}
                             >
-                                <span className={`shrink-0 w-5 h-5 inline-flex items-center justify-center rounded-md text-[10px] font-bold ${
-                                    isActive ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]' : 'bg-[var(--bg-tertiary)] text-[var(--text-tertiary)]'
-                                }`}>
+                                <span className={cx(
+                                    'inline-flex size-5 shrink-0 items-center justify-center rounded-[var(--ui-radius-sm)] font-semibold tabular-nums',
+                                    isActive ? 'bg-[var(--ui-primary)] text-[var(--ui-on-primary)]' : 'bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]',
+                                    TEXT_XS,
+                                )}>
                                     {idx + 1}
                                 </span>
-                                <Icon className={`w-4 h-4 ${isActive ? 'text-[var(--text-primary)]' : 'text-[var(--text-tertiary)]'}`} />
+                                <Icon className={cx('size-4 shrink-0', isActive ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-subtle)]')} strokeWidth={1.75} />
                                 <span className="flex-1">{sectionLabels[s.id]}</span>
                                 <Dot tone={ok ? 'success' : 'neutral'} />
                             </button>
@@ -129,17 +136,17 @@ export function PlanEditor({ plan, onSave, onDelete, onBack, saving, isNew: isNe
 
                 {/* Right content — one section at a time */}
                 <div className="flex-1 overflow-y-auto">
-                    <div key={active.id} className="max-w-2xl mx-auto px-6 py-8 pb-32">
+                    <div key={active.id} className="mx-auto max-w-2xl px-6 py-8 pb-32">
                         <ActiveSec form={form} update={update} />
                     </div>
                 </div>
             </div>
 
             {/* Sticky save bar */}
-            <footer className="shrink-0 border-t border-[var(--border-default)] bg-[var(--bg-secondary)] px-6 py-3 flex items-center justify-between gap-3">
+            <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-[var(--ui-border)] px-6 py-3">
                 <div>
                     {!isNew && (
-                        <Button variant="danger" icon={Trash2} onClick={onDelete} size="sm">
+                        <Button variant="secondary" icon={Trash2} onClick={onDelete} size="sm">
                             {t('admin_subscriptions.plan_editor_delete', 'Delete plan')}
                         </Button>
                     )}
@@ -162,11 +169,11 @@ export function PlanEditor({ plan, onSave, onDelete, onBack, saving, isNew: isNe
                     ) : (
                         <Button
                             variant="primary"
-                            iconRight={<ArrowRight className="w-4 h-4" />}
                             onClick={next}
                             disabled={!canAdvance}
                         >
                             {t('admin_subscriptions.plan_editor_next', 'Next')}
+                            <ArrowRight aria-hidden="true" className="size-4" />
                         </Button>
                     )}
                 </div>

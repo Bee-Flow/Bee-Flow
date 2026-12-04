@@ -1,8 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { Search, ShieldAlert, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { ShieldAlert, X } from 'lucide-react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import Modal from '../../shared/Modal';
-import Tabs from '../../shared/Tabs';
 import toast from '../../shared/Toast';
 import useConfirm from '../../shared/useConfirm';
 import { searchMcpRegistry, serverMcpKeys, useInstallServerMcp } from '@/api/queries/serverMcp';
@@ -11,16 +10,22 @@ import { CATEGORIES, MCP_REGISTRY } from '@/config/mcpCatalog';
 import { useTranslation } from '@/hooks/useTranslation';
 import { bestLogoUrl } from '@/utils/mcpLogos';
 import { errorText } from '../libraryText';
-import { ALERT_ERROR, ALERT_WARNING, FILTER_CHIP_OFF, FILTER_CHIP_ON, SECONDARY_BTN } from '../ui';
+import { ALERT_ERROR, ALERT_WARNING } from '../ui';
+import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
 import CandidateRow from './CandidateRow';
 import CustomServerForm from './CustomServerForm';
+import { Button } from '@/ui/Button';
+import { FilterChip } from '@/ui/FilterChip';
+import { IconButton } from '@/ui/IconButton';
+import { SearchField } from '@/ui/fields';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
 // Same derivation as the server (routes/ai/config/integrations.js: name → id),
 // so a card can be matched against what is installed before it has an id.
 const slugify = (name: string) => String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 
 type Source = 'library' | 'registry' | 'custom';
-const LIST = 'm-0 p-0 list-none rounded-[10px] border border-[var(--border-default)] divide-y divide-[var(--border-subtle)]';
+const LIST = 'm-0 list-none divide-y divide-[var(--ui-border)] rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] p-0';
 
 /** Install a server for every organisation: from the curated library, the open MCP registry, or by hand. */
 export default function ServerInstallModal({ installed, onClose }: { installed: ServerMcpServer[]; onClose: () => void }) {
@@ -32,6 +37,7 @@ export default function ServerInstallModal({ installed, onClose }: { installed: 
     const [debounced, setDebounced] = useState('');
     const [category, setCategory] = useState('all');
     const [busyKey, setBusyKey] = useState<string | null>(null);
+    const idPrefix = useId();
     const installedIds = useMemo(() => new Set(installed.map(s => s.id)), [installed]);
 
     useEffect(() => {
@@ -103,39 +109,37 @@ export default function ServerInstallModal({ installed, onClose }: { installed: 
             description={t('mcp_library.server.install_desc', 'Organisations decide in their own library who uses it.')}>
             <div className="flex flex-col gap-3">
                 <div className={ALERT_WARNING}>
-                    <ShieldAlert size={14} className="mt-0.5 flex-shrink-0" aria-hidden="true" />
+                    <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                     <span>{t('mcp_library.server.local_warning', 'A server that runs on this server is a program Bee Flow downloads and starts here. It gets no secrets beyond its own keys, but it does get network access. Prefer remote servers, and pinned versions of software you trust.')}</span>
                 </div>
                 <Tabs
                     value={source}
                     onChange={setSource}
-                    size="sm"
-                    ariaLabel={t('mcp_library.server.source', 'Source')}
+                    idPrefix={idPrefix}
+                    label={t('mcp_library.server.source', 'Source')}
                     items={[
                         { id: 'library', label: t('mcp_library.server.source_library', 'Library') },
                         { id: 'registry', label: t('mcp_library.server.source_registry', 'MCP registry') },
                         { id: 'custom', label: t('mcp_library.server.source_custom', 'Custom') },
                     ]}
                 />
+                <div role="tabpanel" id={tabPanelId(idPrefix, source)} aria-labelledby={tabId(idPrefix, source)} className="flex flex-col gap-3">
                 {source !== 'custom' && (
-                    <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] text-[12px] text-[var(--text-tertiary)] focus-within:border-[var(--accent-primary)]">
-                        <Search size={13} aria-hidden="true" />
-                        <input type="search" value={search} onChange={e => setSearch(e.target.value)}
+                    <div className="flex items-center gap-1">
+                        <SearchField value={search} onChange={setSearch}
                             placeholder={source === 'registry' ? t('mcp_library.server.search_registry', 'Search the open MCP registry…') : t('mcp_library.search', 'Search servers…')}
-                            aria-label={t('mcp_library.search_label', 'Search servers')}
-                            className="flex-1 min-w-0 bg-transparent outline-none text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]" />
-                        {search && <button type="button" onClick={() => setSearch('')} aria-label={t('mcp_library.tools.clear_search', 'Clear the search')} className="text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"><X size={12} /></button>}
-                    </label>
+                            label={t('mcp_library.search_label', 'Search servers')}
+                            wrapperClassName="flex-1" />
+                        {search && <IconButton icon={X} label={t('mcp_library.tools.clear_search', 'Clear the search')} onClick={() => setSearch('')} />}
+                    </div>
                 )}
                 {install.isError && <div role="alert" className={ALERT_ERROR}>{errorText(t, install.error)}</div>}
 
                 {source === 'library' && (
                     <>
-                        <div role="group" aria-label={t('mcp_library.categories', 'Categories')} className="flex flex-wrap gap-1.5">
+                        <div role="group" aria-label={t('mcp_library.categories', 'Categories')} className="flex flex-wrap gap-1">
                             {CATEGORIES.map((c: { id: string; label: string }) => (
-                                <button key={c.id} type="button" aria-pressed={category === c.id} className={category === c.id ? FILTER_CHIP_ON : FILTER_CHIP_OFF} onClick={() => setCategory(c.id)}>
-                                    {c.id === 'all' ? t('mcp_library.category.all', 'All') : c.label}
-                                </button>
+                                <FilterChip key={c.id} label={c.id === 'all' ? t('mcp_library.category.all', 'All') : c.label} selected={category === c.id} onChange={() => setCategory(c.id)} />
                             ))}
                         </div>
                         <ul className={LIST}>
@@ -144,13 +148,13 @@ export default function ServerInstallModal({ installed, onClose }: { installed: 
                                     disabled={!!busyKey} onInstall={(cand, url) => doInstall(cand, url, true)} />
                             ))}
                         </ul>
-                        {library.length === 0 && <p className="m-0 text-[12px] text-[var(--text-secondary)]">{t('mcp_library.no_match', 'No server matches.')}</p>}
+                        {library.length === 0 && <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>{t('mcp_library.no_match', 'No server matches.')}</p>}
                     </>
                 )}
 
                 {source === 'registry' && (
                     <>
-                        <p className="m-0 text-[11.5px] text-[var(--text-tertiary)]">{t('mcp_library.server.registry_hint', 'Live from registry.modelcontextprotocol.io, active and latest versions only. These are not reviewed by Bee Flow.')}</p>
+                        <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('mcp_library.server.registry_hint', 'Live from registry.modelcontextprotocol.io, active and latest versions only. These are not reviewed by Bee Flow.')}</p>
                         {registry.isError && <div role="alert" className={ALERT_ERROR}>{errorText(t, registry.error)}</div>}
                         {registryRows.length > 0 && (
                             <ul className={LIST}>
@@ -160,15 +164,16 @@ export default function ServerInstallModal({ installed, onClose }: { installed: 
                                 ))}
                             </ul>
                         )}
-                        {registry.isFetching && <p role="status" className="m-0 text-[12px] text-[var(--text-tertiary)]">{t('mcp_library.server.searching', 'Searching…')}</p>}
-                        {registry.isSuccess && registryRows.length === 0 && !registry.isFetching && <p className="m-0 text-[12px] text-[var(--text-secondary)]">{t('mcp_library.no_match', 'No server matches.')}</p>}
+                        {registry.isFetching && <p role="status" className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('mcp_library.server.searching', 'Searching…')}</p>}
+                        {registry.isSuccess && registryRows.length === 0 && !registry.isFetching && <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>{t('mcp_library.no_match', 'No server matches.')}</p>}
                         {registry.hasNextPage && !registry.isFetching && (
-                            <div><button type="button" className={SECONDARY_BTN} onClick={() => registry.fetchNextPage()}>{t('mcp_library.server.load_more', 'Load more')}</button></div>
+                            <div><Button variant="secondary" onClick={() => registry.fetchNextPage()}>{t('mcp_library.server.load_more', 'Load more')}</Button></div>
                         )}
                     </>
                 )}
 
                 {source === 'custom' && <CustomServerForm busy={install.isPending} onInstall={(input) => doInstall({ ...input }, undefined, false)} />}
+                </div>
             </div>
             {confirmDialog}
         </Modal>

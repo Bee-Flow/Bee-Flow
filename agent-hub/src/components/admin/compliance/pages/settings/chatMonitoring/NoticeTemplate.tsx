@@ -53,12 +53,12 @@ export default function NoticeTemplate(props: NoticeTemplateProps) {
     return (
         <div className="flex flex-col gap-1.5" data-testid="cm-template">
             <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[var(--text-primary)]">{t('chat_monitoring.notice_template_title', 'Notice text you can copy')}</span>
+                <span className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-semibold text-[var(--ui-text)]">{t('chat_monitoring.notice_template_title', 'Notice text you can copy')}</span>
                 <ActionButton size="sm" icon={copied ? Check : Copy} onClick={() => { void copy(text); }} data-testid="cm-template-copy">
                     {copied ? t('chat_monitoring.copied', 'Copied') : t('chat_monitoring.copy', 'Copy')}
                 </ActionButton>
             </div>
-            <pre className="m-0 max-h-[220px] overflow-y-auto whitespace-pre-wrap rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-tertiary)] p-3 font-sans text-[11px] leading-relaxed text-[var(--text-secondary)]" data-testid="cm-template-text">
+            <pre className="m-0 max-h-[220px] overflow-y-auto whitespace-pre-wrap rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] p-3 font-sans text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]" data-testid="cm-template-text">
                 {text}
             </pre>
         </div>

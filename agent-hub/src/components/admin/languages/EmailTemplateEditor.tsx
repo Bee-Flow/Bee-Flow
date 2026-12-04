@@ -1,5 +1,5 @@
-import { AlertCircle, Check, Loader2, RotateCcw, Send } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { AlertCircle, Check, RotateCcw, Send } from 'lucide-react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import useDebouncedValue from '@/hooks/useDebouncedValue';
 import AiTranslateControl, { AiTranslateResult } from './AiTranslateControl';
@@ -10,8 +10,10 @@ import { LANGUAGES_API, getLanguages, sendLanguagesJson } from '@/api/languages'
 import { errorMessage } from '@/utils/caughtError';
 import { logger } from '@/utils/logger';
 import SaveStatus from '@/components/shared/SaveStatus';
-import Button from '@/components/shared/Button';
-import { FILTER_CHIP_OFF, FILTER_CHIP_ON, SECONDARY_BTN } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { FIELD, TextField } from '@/ui/fields';
+import { SegmentedControl } from '@/ui/SegmentedControl';
 
 // Structured-field editor for the verification + welcome emails, per locale.
 // Fields are plain text rendered into the branded shell; a live preview shows
@@ -32,7 +34,8 @@ interface EmailTemplatesData {
     stats?: { missing?: number };
 }
 
-const FIELD = 'border-[var(--border-default)] bg-[var(--bg-primary)] text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]';
+/** A quiet label over a block: sentence case, 12 px. */
+const GROUP_LABEL = cx('font-medium text-[var(--ui-text-subtle)]', TEXT_XS);
 
 const getFieldMeta = (t: TranslateFn): Record<string, { label: string; type: 'input' | 'textarea' }> => ({
     subject: { label: t('admin_languages.field_subject', 'Subject'), type: 'input' },
@@ -129,6 +132,7 @@ function TestEmailSender({ locale, selected, result, setResult }: {
     const { t } = useTranslation();
     const [testRecipient, setTestRecipient] = useState('');
     const [testing, setTesting] = useState(false);
+    const inputId = useId();
 
     const handleTest = async () => {
         if (!testRecipient.trim()) return;
@@ -145,29 +149,24 @@ function TestEmailSender({ locale, selected, result, setResult }: {
     };
 
     return (
-        <div className="border-t pt-3 border-[var(--border-default)]">
-            <label className="text-xs font-medium block mb-1.5 text-[var(--text-secondary)]">{t('admin_languages.send_test_email', 'Send a test email')}</label>
+        <div className="flex flex-col gap-2 border-t border-[var(--ui-border)] pt-4">
+            <label htmlFor={inputId} className={cx('font-medium text-[var(--ui-text)]', TEXT_SM)}>{t('admin_languages.send_test_email', 'Send a test email')}</label>
             <div className="flex items-center gap-2">
-                <input
+                <TextField
+                    id={inputId}
                     type="email"
                     value={testRecipient}
                     onChange={e => setTestRecipient(e.target.value)}
                     placeholder="you@example.com"
-                    className={`flex-1 px-3 py-1.5 rounded-lg border text-sm ${FIELD}`}
+                    className="flex-1"
                 />
-                <button
-                    type="button"
-                    onClick={handleTest}
-                    disabled={testing || !testRecipient.trim()}
-                    className={SECONDARY_BTN}
-                >
-                    {testing ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Send className="w-3.5 h-3.5" aria-hidden="true" />}
+                <Button variant="secondary" icon={Send} busy={testing} disabled={!testRecipient.trim()} onClick={handleTest}>
                     {t('admin_languages.send_test', 'Send test')}
-                </button>
+                </Button>
             </div>
             {result && (
-                <div className={`mt-2 text-xs flex items-center gap-1.5 ${result.error ? 'text-[var(--error-ink)]' : 'text-[var(--success-ink)]'}`} role={result.error ? 'alert' : 'status'}>
-                    {result.error ? (<><AlertCircle className="w-3.5 h-3.5" /> {result.error}</>) : (<><Check className="w-3.5 h-3.5" /> {t('admin_languages.test_sent', 'Test email sent')}</>)}
+                <div className={cx('flex items-center gap-1.5', result.error ? 'text-[var(--ui-danger)]' : 'text-[var(--ui-success)]', TEXT_SM)} role={result.error ? 'alert' : 'status'}>
+                    {result.error ? (<><AlertCircle className="size-4" aria-hidden="true" /> {result.error}</>) : (<><Check className="size-4" aria-hidden="true" /> {t('admin_languages.test_sent', 'Test email sent')}</>)}
                 </div>
             )}
         </div>
@@ -178,30 +177,33 @@ function TestEmailSender({ locale, selected, result, setResult }: {
 function TemplateField({ fieldKey, value, placeholder, onChange }: { fieldKey: string; value: string; placeholder: string; onChange: (v: string) => void }) {
     const { t } = useTranslation();
     const meta = getFieldMeta(t)[fieldKey] || { label: fieldKey, type: 'input' };
+    const id = useId();
     return (
-        <div className="mb-3">
-            <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-medium text-[var(--text-secondary)]">{meta.label}</label>
+        <div className="flex flex-col gap-1">
+            <div className="flex min-h-7 items-center justify-between gap-2">
+                <label htmlFor={id} className={cx('font-medium text-[var(--ui-text)]', TEXT_SM)}>{meta.label}</label>
                 {value && (
-                    <button onClick={() => onChange('')} className="text-[10px] flex items-center gap-1 opacity-60 hover:opacity-100 text-[var(--text-muted)]" title={t('admin_languages.reset_title', 'Reset to default')}>
-                        <RotateCcw className="w-3 h-3" /> {t('admin_languages.reset', 'Reset')}
-                    </button>
+                    <Button variant="ghost" size="sm" icon={RotateCcw} onClick={() => onChange('')} title={t('admin_languages.reset_title', 'Reset to default')}>
+                        {t('admin_languages.reset', 'Reset')}
+                    </Button>
                 )}
             </div>
             {meta.type === 'textarea' ? (
                 <textarea
+                    id={id}
                     value={value}
                     onChange={e => onChange(e.target.value)}
                     placeholder={placeholder}
                     rows={5}
-                    className={`w-full px-3 py-2 rounded-lg border text-sm resize-y ${FIELD}`}
+                    className={cx(FIELD, 'h-auto w-full resize-y py-2')}
                 />
             ) : (
-                <input
+                <TextField
+                    id={id}
                     value={value}
                     onChange={e => onChange(e.target.value)}
                     placeholder={placeholder}
-                    className={`w-full px-3 py-2 rounded-lg border text-sm ${FIELD}`}
+                    className="w-full"
                 />
             )}
         </div>
@@ -211,9 +213,10 @@ function TemplateField({ fieldKey, value, placeholder, onChange }: { fieldKey: s
 function EmailPreview({ html }: { html: string }) {
     const { t } = useTranslation();
     return (
-        <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-            <div className="text-[10px] font-semibold uppercase tracking-wider mb-1.5 px-1 text-[var(--text-muted)]">{t('admin_languages.live_preview', 'Live preview')}</div>
-            <div className="flex-1 rounded-xl border overflow-hidden [border-color:var(--border-default)] [background:#f5f5f5]">
+        <div className="flex min-w-0 flex-1 flex-col gap-1 overflow-hidden">
+            <div className={GROUP_LABEL}>{t('admin_languages.live_preview', 'Live preview')}</div>
+            {/* The email's own canvas colour, not the theme: the preview shows what a recipient sees. */}
+            <div className="flex-1 overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] [background:#f5f5f5]">
                 <iframe
                     title={t('admin_languages.email_preview', 'Email preview')}
                     srcDoc={html}
@@ -245,7 +248,7 @@ export default function EmailTemplateEditor({ locale }: { locale: string }) {
         onReload: fetchData,
     });
 
-    if (!data) return <div className="flex items-center justify-center h-full text-[var(--text-muted)]">{t('common.loading', 'Loading...')}</div>;
+    if (!data) return <div className={cx('flex h-full items-center justify-center text-[var(--ui-text-muted)]', TEXT_MD)}>{t('common.loading', 'Loading...')}</div>;
 
     const defaults = data.defaults?.[selected] || {};
     const labels = data.labels || {};
@@ -253,23 +256,17 @@ export default function EmailTemplateEditor({ locale }: { locale: string }) {
     const setField = (key: string, val: string) => setFields(prev => ({ ...prev, [key]: val }));
 
     return (
-        <div className="h-full flex flex-col overflow-hidden p-4">
-            {/* Top bar: template selector + AI translate */}
-            <div className="flex items-center gap-2 mb-3 shrink-0 flex-wrap">
-                {(data.templateIds || []).map(id => (
-                    <button
-                        key={id}
-                        type="button"
-                        onClick={() => setSelected(id)}
-                        aria-pressed={selected === id}
-                        className={selected === id ? FILTER_CHIP_ON : FILTER_CHIP_OFF}
-                    >
-                        {labels[id] || id}
-                    </button>
-                ))}
+        <div className="flex h-full flex-col gap-3 overflow-hidden pt-4">
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <SegmentedControl
+                    options={(data.templateIds || []).map(id => ({ id, label: labels[id] || id }))}
+                    value={selected}
+                    onChange={setSelected}
+                    label={t('admin_languages.tab_emails', 'Email Templates')}
+                />
                 {locale !== 'en' && (
                     <AiTranslateControl
-                        className="ml-auto flex items-center gap-1.5"
+                        className="ml-auto flex items-center gap-2"
                         tier={ai.tier}
                         onTierChange={ai.setTier}
                         onTranslate={ai.run}
@@ -281,15 +278,13 @@ export default function EmailTemplateEditor({ locale }: { locale: string }) {
             </div>
             <AiTranslateResult result={ai.result} />
 
-            <div className="flex-1 flex gap-4 overflow-hidden min-h-0">
-                {/* Left: fields form */}
-                <div className="flex-1 flex flex-col overflow-y-auto pr-1 min-w-0 [scrollbar-width:thin]">
-                    {/* Variable hint chips */}
+            <div className="flex min-h-0 flex-1 gap-6 overflow-hidden">
+                <div className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto pr-1 [scrollbar-width:thin]">
                     {variables.length > 0 && (
-                        <div className="flex items-center gap-1.5 flex-wrap mb-3">
-                            <span className="text-[11px] text-[var(--text-muted)]">{t('platform_panels.email_variables', 'Variables:')}</span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            <span className={cx('text-[var(--ui-text-muted)]', TEXT_XS)}>{t('platform_panels.email_variables', 'Variables:')}</span>
                             {variables.map(v => (
-                                <code key={v} className="text-[11px] px-1.5 py-0.5 rounded bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">{`{{${v}}}`}</code>
+                                <code key={v} className={cx('rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)] px-1.5 py-0.5 text-[var(--ui-text-muted)]', TEXT_XS)}>{`{{${v}}}`}</code>
                             ))}
                         </div>
                     )}
@@ -297,9 +292,8 @@ export default function EmailTemplateEditor({ locale }: { locale: string }) {
                         <TemplateField key={key} fieldKey={key} value={fields[key] ?? ''} placeholder={defaults[key] || ''} onChange={(v) => setField(key, v)} />
                     ))}
 
-                    {/* Save + send test */}
-                    <div className="flex items-center gap-2 mt-1 mb-3 flex-wrap">
-                        <Button size="sm" onClick={handleSave} busy={saveState === 'saving'}>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button variant="primary" onClick={handleSave} busy={saveState === 'saving'}>
                             {t('admin_languages.save', 'Save')}
                         </Button>
                         <SaveStatus saveState={saveState} lastSavedAt={savedAt} onRetry={handleSave} />

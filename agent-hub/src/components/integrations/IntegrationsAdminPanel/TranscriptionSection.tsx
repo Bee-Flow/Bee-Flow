@@ -6,7 +6,7 @@ import { useState, type ReactNode } from 'react';
 import AppEmoji from '../../icons/AppEmoji';
 import { saveTranscriptionConfig } from '@/api/transcriptionConfigApi';
 import { useTranslation } from '@/hooks/useTranslation';
-import { CHIP, CHIP_SUCCESS, CHIP_WARNING, PRIMARY_BTN } from '@/components/mcpLibrary/ui';
+import { CHIP, CHIP_SUCCESS, CHIP_WARNING } from '@/components/mcpLibrary/ui';
 import { DetailLayout, DetailListGroup, DetailListNav, DetailListRow } from '@/components/shared/DetailList';
 import AzureSpeechCard from './AzureSpeechCard';
 import PyannoteCard from './PyannoteCard';
@@ -16,6 +16,8 @@ import VoxtralCard from './VoxtralCard';
 import WhisperxCard from './WhisperxCard';
 import type { TranscriptionSectionProps } from './adminPanel.types';
 import { transcriptionEngines, type TranscriptionEngine } from './transcriptionEngines';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_SM } from '@/ui/cx';
 
 /** The configuration of one engine; Azure Whisper uses the Azure Speech credentials. */
 function EngineConfig({ id, props }: { id: string; props: TranscriptionSectionProps }) {
@@ -43,16 +45,16 @@ function EngineDetail({ engine, active, saving, onActivate, children }: EngineDe
     return (
         <section aria-label={engine.name} className="flex flex-col gap-6">
             <header className="flex flex-wrap items-start gap-3">
-                <div aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-tertiary)] text-xl">
+                <div aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] text-xl">
                     <AppEmoji id={engine.catalogId} default={engine.emoji} />
                 </div>
                 <div className="min-w-[12rem] flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="m-0 text-base font-semibold text-[var(--text-primary)]">{engine.name}</h3>
+                        <h3 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{engine.name}</h3>
                         <span className={CHIP}>{engine.badge}</span>
                         {active && <span className={CHIP_SUCCESS}>{t('integ.transcription_active', 'Active')}</span>}
                     </div>
-                    <p className="m-0 mt-1 text-xs text-[var(--text-secondary)]">{engine.desc}</p>
+                    <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>{engine.desc}</p>
                     <p className="m-0 mt-2">
                         <span className={engine.ready ? CHIP_SUCCESS : CHIP_WARNING}>
                             {engine.ready ? '✓ Configured' : `⚠ Needs: ${engine.requires}`}
@@ -60,9 +62,9 @@ function EngineDetail({ engine, active, saving, onActivate, children }: EngineDe
                     </p>
                 </div>
                 {!active && (
-                    <button type="button" onClick={onActivate} disabled={saving} className={PRIMARY_BTN}>
+                    <Button variant="primary" onClick={onActivate} disabled={saving}>
                         {t('integ.transcription_use_engine', 'Use this provider')}
-                    </button>
+                    </Button>
                 )}
             </header>
             {children}

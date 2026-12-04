@@ -19,7 +19,7 @@
  * Where the drawer goes follows the width the register has (useDrawerMode):
  * beside the table, floating over it, or a dialog on a phone.
  */
-import { ArrowUpRight, Plus, RefreshCw, Search, Timer } from 'lucide-react';
+import { ArrowUpRight, Plus, RefreshCw, Timer } from 'lucide-react';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
@@ -28,6 +28,8 @@ import FilterPills from '@/components/shared/FilterPills';
 import { toast } from '@/components/shared/Toast';
 import { API_DSR, asArray, downloadUrl, fetchJson, json } from '@/api/complianceApi';
 import useDrawerMode from '../shared/useDrawerMode';
+import { SearchField } from '@/ui/fields';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import { PAGE_FRAME, RegisterLayout } from './audits/auditForms';
 import { FILTERS, countByFilter, matchesFilter, matchesQuery, sortByDeadline } from './dsr/dsrArticles';
 import DsrCaptureModal from './dsr/DsrCaptureModal';
@@ -344,21 +346,11 @@ const DsrPage = forwardRef<DsrPageHandle, DsrPageProps>(function DsrPage({
         <>
             <FilterPills value={filter} onChange={setFilter} options={pills} ariaLabel={t('compliance.dsr_filter_aria', 'Filter requests')} testId="dsr-filter" />
             <a href={publicUrl} target="_blank" rel="noopener noreferrer"
-                className="ml-auto max-md:ml-0 whitespace-nowrap inline-flex items-center gap-1 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                className={cx('ml-auto max-md:ml-0 whitespace-nowrap inline-flex items-center gap-1 rounded-[var(--ui-radius-sm)] font-medium text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]', TEXT_MD, FOCUS_RING)}
                 data-testid="dsr-public-form-link">
-                {t('compliance.dsr_public_form_link', 'Public form')}<ArrowUpRight size={12} aria-hidden="true" />
+                {t('compliance.dsr_public_form_link', 'Public form')}<ArrowUpRight className="size-4" aria-hidden="true" />
             </a>
-            <label className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-tertiary)] w-[220px] max-md:w-full">
-                <Search size={13} aria-hidden="true" className="shrink-0" />
-                <input
-                    value={query}
-                    onChange={e => setQuery(e.target.value)}
-                    placeholder={searchLabel}
-                    className="min-w-0 flex-1 bg-transparent outline-none text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]"
-                    data-testid="dsr-search"
-                    aria-label={searchLabel}
-                />
-            </label>
+            <SearchField value={query} onChange={setQuery} label={searchLabel} wrapperClassName="w-[220px] max-md:w-full" data-testid="dsr-search" />
         </>
     );
 
@@ -374,7 +366,7 @@ const DsrPage = forwardRef<DsrPageHandle, DsrPageProps>(function DsrPage({
                     isMobile={isMobile}
                 />
                 {loaded && visible.length === 0 && !!src.requests?.length && (
-                    <div className="text-[11px] text-[var(--text-tertiary)] px-1" data-testid="dsr-filter-empty">
+                    <div className={cx('text-[var(--ui-text-muted)] px-1', TEXT_SM)} data-testid="dsr-filter-empty">
                         {t('compliance.dsr_filter_empty', 'No requests match this filter.')}
                     </div>
                 )}

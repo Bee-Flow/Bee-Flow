@@ -4,6 +4,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { errorMessage } from '@/utils/caughtError';
 import SectionHeader from '@/components/shared/SectionHeader';
 import { ALERT_ERROR, CARD, EYEBROW } from '@/components/mcpLibrary/ui';
+import { TEXT_MD, TEXT_XS, cx } from '@/ui/cx';
 
 interface StatProps {
     label: string;
@@ -22,8 +23,8 @@ function Stat({ label, value, sub }: StatProps) {
     return (
         <div className={CARD}>
             <div className={EYEBROW}>{label}</div>
-            <div className="text-2xl font-semibold tabular-nums text-[var(--text-primary)]">{value}</div>
-            {sub && <div className="-mt-2 text-xs text-[var(--text-tertiary)]">{sub}</div>}
+            <div className="text-2xl font-semibold tabular-nums text-[var(--ui-text)]">{value}</div>
+            {sub && <div className={cx('-mt-2 text-[var(--ui-text-subtle)]', TEXT_XS)}>{sub}</div>}
         </div>
     );
 }
@@ -35,7 +36,7 @@ export default function SupportInsightsTab() {
     const error = insights.isError ? errorMessage(insights.error) : null;
 
     if (error) return <div className="p-6"><div className={ALERT_ERROR}>{error}</div></div>;
-    if (!data) return <div className="p-6 text-sm text-[var(--text-tertiary)]">{t('support.support_insights_loading_insights', 'Loading insights…')}</div>;
+    if (!data) return <div className={cx('p-6 text-[var(--ui-text-muted)]', TEXT_MD)}>{t('support.support_insights_loading_insights', 'Loading insights…')}</div>;
 
     const { csat, handling } = data;
     return (

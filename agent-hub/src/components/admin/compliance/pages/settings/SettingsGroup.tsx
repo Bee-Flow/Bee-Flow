@@ -4,10 +4,12 @@ import BreachRecipients from './BreachRecipients';
 import { RELEVANCE_OPTIONS } from './settingsFields.helpers';
 import { SPAN_CLASS, groupProgress, isVisible, sectionsOf, spanOf } from './settingsLayout';
 import { useTranslation } from '@/hooks/useTranslation';
-import { FilterPill } from '@/components/shared/FilterPills';
+import { cx, FOCUS_RING_INSET, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { IconButton } from '@/ui/IconButton';
+import ChoiceChip from '../../shared/ChoiceChip';
 import { formatDay } from '../../shared/formatDates';
 import {
-    Field, TextInput, DateInput, Select, UserSelect, Toggle, ActionButton, INPUT_CLASS, LABEL_CLASS,
+    Field, TextInput, DateInput, Select, UserSelect, Toggle, ActionButton, LABEL_CLASS,
 } from '../audits/auditForms';
 import type { SettingsFieldDef, Contact } from './settingsFields.types';
 import type { Translate, SettingsChange, RelevanceSetter, FieldProps, SettingsGroupProps, GroupSectionProps, MemberFillProps, GroupFieldProps, RemoveButtonProps, ListEntry, StringListProps, ContactRow, ContactListProps, RelevanceFieldProps } from './SettingsGroup.types';
@@ -26,7 +28,7 @@ export default function SettingsGroup({
 
     return (
         <section
-            className="shrink-0 rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] overflow-hidden shadow-[var(--shadow-sm)]"
+            className="shrink-0 overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]"
             data-testid={`settings-group-${group.id}`}
             data-inactive={inactive ? 'true' : 'false'}
         >
@@ -34,25 +36,25 @@ export default function SettingsGroup({
                 type="button"
                 onClick={toggle}
                 aria-expanded={isOpen}
-                className="w-full flex items-start gap-2 px-3.5 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)]"
+                className={cx('flex w-full items-start gap-2 rounded-[var(--ui-radius-lg)] px-4 py-3 text-left transition-colors hover:bg-[var(--ui-bg-hover)]', FOCUS_RING_INSET)}
                 data-testid={`settings-group-${group.id}-toggle`}
             >
-                <span className="flex-1 min-w-0 flex flex-col gap-0.5">
-                    <span className="flex items-baseline gap-x-2 flex-wrap">
-                        <span className="text-sm font-bold text-[var(--text-primary)]">{t(group.titleKey, group.titleEn)}</span>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="flex flex-wrap items-baseline gap-x-2">
+                        <span className="text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t(group.titleKey, group.titleEn)}</span>
                         {progress.total > 0 && (
-                            <span className="text-[11px] tabular-nums text-[var(--text-tertiary)]" data-testid={`settings-group-${group.id}-progress`}>
+                            <span className={cx('tabular-nums text-[var(--ui-text-subtle)]', TEXT_XS)} data-testid={`settings-group-${group.id}-progress`}>
                                 {t('compliance.set_group_progress', '{n} of {total} answered', { n: progress.answered, total: progress.total })}
                             </span>
                         )}
                     </span>
-                    <span className="text-xs text-[var(--text-secondary)]">{t(group.descKey, group.descEn)}</span>
+                    <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{t(group.descKey, group.descEn)}</span>
                 </span>
-                <ChevronDown size={14} aria-hidden="true" className={`mt-1 shrink-0 text-[var(--text-tertiary)] transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                <ChevronDown aria-hidden="true" className={cx('mt-1 size-4 shrink-0 text-[var(--ui-text-subtle)] transition-transform', isOpen && 'rotate-180')} />
             </button>
 
             {isOpen && (
-                <div className="@container px-3.5 pb-3.5 flex flex-col gap-3" data-testid={`settings-group-${group.id}-body`}>
+                <div className="@container flex flex-col gap-4 px-4 pb-4" data-testid={`settings-group-${group.id}-body`}>
                     {sectionsOf(group).map((section, i) => (
                         <GroupSection
                             key={section.id || `s${i}`}
@@ -75,12 +77,12 @@ function GroupSection({ section, first, footer, fieldProps }: GroupSectionProps)
     const cells = (section.fields as SettingsFieldDef[]).filter(f => !fillers.includes(f) && isVisible(f, form));
     return (
         <div
-            className={`flex flex-col gap-3 ${titled && !first ? 'pt-3 border-t border-[var(--border-default)]' : ''}`}
+            className={cx('flex flex-col gap-3', titled && !first && 'border-t border-[var(--ui-border)] pt-4')}
             data-testid={section.id ? `settings-section-${section.id}` : undefined}
         >
             {(titled || fillers.length > 0) && (
                 <div className="flex items-center gap-2 flex-wrap min-h-7">
-                    {titled && <h3 className="m-0 text-xs font-bold text-[var(--text-primary)]">{t(section.titleKey ?? undefined, section.titleEn ?? undefined)}</h3>}
+                    {titled && <h3 className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD)}>{t(section.titleKey ?? undefined, section.titleEn ?? undefined)}</h3>}
                     {fillers.map(f => <MemberFill key={f.name} field={f} {...fieldProps} />)}
                 </div>
             )}
@@ -178,12 +180,11 @@ function GroupField({ field, form, saved, onChange, orgUsers, relevanceOf, onRel
                             const list = Array.isArray(value) ? value : [];
                             const active = list.includes(o.value);
                             return (
-                                <FilterPill
+                                <ChoiceChip
                                     key={o.value}
                                     label={t(o.key, o.en)}
-                                    active={active}
-                                    checked={active}
-                                    onClick={() => set(active ? list.filter(x => x !== o.value) : [...list, o.value])}
+                                    selected={active}
+                                    onToggle={() => set(active ? list.filter(x => x !== o.value) : [...list, o.value])}
                                     testId={`${testId}-${o.value}`}
                                 />
                             );
@@ -213,11 +214,11 @@ function GroupField({ field, form, saved, onChange, orgUsers, relevanceOf, onRel
                             {t(field.actionKey, field.actionEn)}
                         </ActionButton>
                         <span
-                            className={`text-[11px] inline-flex items-center gap-1 ${unsaved ? 'text-[var(--warning-ink)]' : 'text-[var(--text-tertiary)]'}`}
+                            className={cx('inline-flex items-center gap-1', TEXT_XS, unsaved ? 'text-[var(--warning-ink)]' : 'text-[var(--ui-text-muted)]')}
                             data-testid={`${testId}-state`}
                             data-unsaved={unsaved || undefined}
                         >
-                            {value ? <CheckCircle2 size={12} aria-hidden="true" /> : null}
+                            {value ? <CheckCircle2 className="size-3.5" aria-hidden="true" /> : null}
                             {!value && t(field.unsetKey, field.unsetEn)}
                             {!!value && (unsaved ? t(field.unsavedKey, field.unsavedEn, { date }) : t(field.setKey, field.setEn, { date }))}
                         </span>
@@ -248,16 +249,7 @@ function GroupField({ field, form, saved, onChange, orgUsers, relevanceOf, onRel
 
 function RemoveButton({ onClick, label, testId }: RemoveButtonProps) {
     return (
-        <button
-            type="button"
-            onClick={onClick}
-            aria-label={label}
-            title={label}
-            className="h-7 w-7 shrink-0 inline-flex items-center justify-center rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--error-ink)]"
-            data-testid={testId}
-        >
-            <X size={12} aria-hidden="true" />
-        </button>
+        <IconButton icon={X} label={label} onClick={onClick} data-testid={testId} />
     );
 }
 
@@ -278,15 +270,14 @@ function StringList({ label, hint, value, onChange, placeholder, testId, t }: St
                 {list.map((x, i) => (
                     <div key={i} className="flex items-center gap-1.5">
                         {typeof x === 'string' ? (
-                            <input
+                            <TextInput
                                 value={x}
-                                onChange={e => onChange(list.map((y, idx) => (idx === i ? e.target.value : y)))}
+                                onChange={v => onChange(list.map((y, idx) => (idx === i ? v : y)))}
                                 aria-label={`${label} ${i + 1}`}
-                                className={INPUT_CLASS}
                                 data-testid={`${testId}-item-${i}`}
                             />
                         ) : (
-                            <span className="flex-1 min-w-0 truncate rounded-[8px] bg-[var(--bg-tertiary)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]" data-testid={`${testId}-item-${i}`}>{textOf(x)}</span>
+                            <span className={cx('min-w-0 flex-1 truncate rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2 text-[var(--ui-text)]', TEXT_MD)} data-testid={`${testId}-item-${i}`}>{textOf(x)}</span>
                         )}
                         <RemoveButton
                             onClick={() => onChange(list.filter((_, idx) => idx !== i))}
@@ -296,13 +287,12 @@ function StringList({ label, hint, value, onChange, placeholder, testId, t }: St
                     </div>
                 ))}
                 <div className="flex items-center gap-1.5">
-                    <input
+                    <TextInput
                         value={draft}
-                        onChange={e => setDraft(e.target.value)}
+                        onChange={setDraft}
                         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(); } }}
                         placeholder={placeholder}
                         aria-label={label}
-                        className={INPUT_CLASS}
                         data-testid={`${testId}-input`}
                     />
                     <ActionButton icon={Plus} size="sm" onClick={add} data-testid={`${testId}-add`}>
@@ -322,12 +312,12 @@ function ContactList({ label, hint, value, onChange, testId, t }: ContactListPro
             <div className="flex flex-col gap-1.5" data-testid={testId}>
                 {list.map((c, i) => (
                     <div key={i} className="flex items-center gap-1.5">
-                        <input value={c.name || ''} onChange={e => patch(i, { name: e.target.value })} placeholder={t('compliance.set_contact_name', 'Name')}
-                            aria-label={t('compliance.set_contact_name', 'Name')} className={INPUT_CLASS} data-testid={`${testId}-name-${i}`} />
-                        <input value={c.email || ''} onChange={e => patch(i, { email: e.target.value })} placeholder={t('compliance.set_contact_email', 'E-mail')}
-                            aria-label={t('compliance.set_contact_email', 'E-mail')} className={INPUT_CLASS} data-testid={`${testId}-email-${i}`} />
-                        <input value={c.entity || ''} onChange={e => patch(i, { entity: e.target.value })} placeholder={t('compliance.set_contact_entity', 'Financial entity')}
-                            aria-label={t('compliance.set_contact_entity', 'Financial entity')} className={INPUT_CLASS} data-testid={`${testId}-entity-${i}`} />
+                        <TextInput value={c.name || ''} onChange={v => patch(i, { name: v })} placeholder={t('compliance.set_contact_name', 'Name')}
+                            aria-label={t('compliance.set_contact_name', 'Name')} data-testid={`${testId}-name-${i}`} />
+                        <TextInput value={c.email || ''} onChange={v => patch(i, { email: v })} placeholder={t('compliance.set_contact_email', 'E-mail')}
+                            aria-label={t('compliance.set_contact_email', 'E-mail')} data-testid={`${testId}-email-${i}`} />
+                        <TextInput value={c.entity || ''} onChange={v => patch(i, { entity: v })} placeholder={t('compliance.set_contact_entity', 'Financial entity')}
+                            aria-label={t('compliance.set_contact_entity', 'Financial entity')} data-testid={`${testId}-entity-${i}`} />
                         <RemoveButton
                             onClick={() => onChange(list.filter((_, idx) => idx !== i))}
                             label={t('common.remove', 'Remove')}

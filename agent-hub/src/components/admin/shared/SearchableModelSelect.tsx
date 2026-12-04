@@ -16,13 +16,22 @@
 //       hiddenIds={hiddenModelIds}                    // optional: ids to hide
 //       onToggleHidden={(modelId) => ...}             // optional: show hide/unhide UI
 //   />
+//
+// Drawn with the member kit: the trigger is the FIELD shape of ui/fields, the
+// picker a dialog surface (the dialog radius, a 1 px border), the search the
+// kit's filled search box, the chips ui/FilterChip's look (adminUi
+// FILTER_CHIP_*), the chosen model a fill.
 
 import React, { useState, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
+import { ChevronDown, Search, X } from 'lucide-react';
 import { getModelMeta, getModelFamily } from '@/api/modelMeta';
 import Modal from '../../shared/Modal';
 import { FilterChips, ModelRow, type SelectableModel } from './SearchableModelSelectParts';
 import { useTranslation } from '@/hooks/useTranslation';
+import { IconButton } from '@/ui/IconButton';
+import { FIELD } from '@/ui/fields';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 
 interface ModelSelection {
@@ -119,43 +128,35 @@ const SearchableModelSelect = ({
                 labelledBy={titleId}
                 initialFocus={inputRef}
             >
-                <div
-                    className="w-full rounded-2xl border shadow-2xl flex flex-col"
-                    style={{ background: 'var(--bg-primary)', borderColor: 'var(--border-default)', maxHeight: '80vh' }}
-                >
+                <div className="flex max-h-[80vh] w-full flex-col rounded-[var(--ui-radius-xl)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] text-[var(--ui-text)] shadow-[var(--ui-shadow-float)]">
                     {/* Header */}
-                    <div className="flex items-center justify-between px-5 pt-5 pb-3">
+                    <div className="flex items-start justify-between gap-2 px-5 pt-5 pb-3">
                         <div>
-                            <h3 id={titleId} className="text-lg font-semibold text-[var(--text-primary)]">{title ?? t('admin_shared.model_select_title', 'Select Model')}</h3>
-                            <p className="text-xs mt-0.5 text-[var(--text-muted)]">
+                            <h3 id={titleId} className="text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{title ?? t('admin_shared.model_select_title', 'Select Model')}</h3>
+                            <p className={cx('mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>
                                 {search
                                     ? (totalResults === 1 ? t('admin_shared.model_select_count_match_one', '{count} model matching "{search}"', { count: totalResults, search }) : t('admin_shared.model_select_count_match_many', '{count} models matching "{search}"', { count: totalResults, search }))
                                     : (totalResults === 1 ? t('admin_shared.model_select_count_one', '{count} model available', { count: totalResults }) : t('admin_shared.model_select_count_many', '{count} models available', { count: totalResults }))}
                             </p>
                         </div>
-                        <button
-                            type="button"
-                            onClick={() => setOpen(false)}
-                            className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/10 transition-colors text-[var(--text-muted)]"
-                        >
-                            ✕
-                        </button>
+                        <IconButton icon={X} label={t('common.close', 'Close')} onClick={() => setOpen(false)} className="-mr-2 -mt-1" />
                     </div>
 
                     {/* Search input */}
                     <div className="px-5 pb-3">
                         <div className="relative">
-                            <svg className="absolute left-3 top-3 w-5 h-5 text-[var(--text-muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                            </svg>
+                            <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--ui-text-subtle)]" />
                             <input
                                 ref={inputRef}
                                 type="text"
                                 value={search}
                                 onChange={e => setSearch(e.target.value)}
                                 placeholder={t('admin_shared.model_select_search_ph', 'Search by name, ID, or category...')}
-                                className="w-full pl-10 pr-4 py-2.5 rounded-xl border outline-none text-sm"
-                                style={{ background: 'var(--bg-secondary)', borderColor: 'var(--border-default)', color: 'var(--text-primary)' }}
+                                className={cx(
+                                    'h-[var(--ui-height-control)] w-full min-w-0 rounded-[var(--ui-radius-md)] border border-transparent bg-[var(--ui-bg-subtle)] pl-9 pr-3 text-[var(--ui-text)]',
+                                    'placeholder:text-[var(--ui-text-subtle)] transition-colors focus:border-[var(--ui-border-strong)] focus:bg-[var(--ui-bg-surface)]',
+                                    TEXT_MD, FOCUS_RING,
+                                )}
                             />
                         </div>
                     </div>
@@ -173,7 +174,7 @@ const SearchableModelSelect = ({
                         <button
                             type="button"
                             onClick={() => { onChange({ providerId: '', modelId: '' }); setOpen(false); }}
-                            className="w-full text-left px-4 py-2.5 rounded-lg text-sm hover:bg-white/5 transition-colors mb-1 text-[var(--text-muted)]"
+                            className={cx('mb-1 min-h-[var(--ui-height-row)] w-full rounded-[var(--ui-radius-md)] px-4 py-2 text-left text-[var(--ui-text-muted)] transition-colors hover:bg-[var(--ui-bg-hover)]', TEXT_MD, FOCUS_RING)}
                         >
                             {clearLabel ?? `— ${t('admin_shared.model_select_not_configured', 'Not configured')} —`}
                         </button>
@@ -181,10 +182,7 @@ const SearchableModelSelect = ({
                         {Object.entries(filteredGroups).map(([provName, models]) => (
                             <div key={provName} className="mb-2">
                                 {/* Provider header */}
-                                <div
-                                    className="sticky top-0 z-10 px-4 py-2 text-xs font-semibold uppercase tracking-wider rounded-lg mb-1"
-                                    style={{ background: 'var(--bg-secondary)', color: 'var(--accent-primary)' }}
-                                >
+                                <div className={cx('sticky top-0 z-10 mb-1 bg-[var(--ui-bg-surface)] px-4 py-2 font-medium text-[var(--ui-text-subtle)]', TEXT_XS)}>
                                     {provName} ({models.length})
                                 </div>
                                 <div className="grid gap-0.5">
@@ -202,9 +200,9 @@ const SearchableModelSelect = ({
                         ))}
 
                         {totalResults === 0 && (
-                            <div className="px-4 py-12 text-center text-[var(--text-muted)]">
-                                <p className="text-lg mb-1">{t('admin_shared.model_select_no_models', 'No models found')}</p>
-                                <p className="text-sm">{providerNames.length === 0 ? t('admin_shared.model_select_no_provider', 'Configure a provider in the Providers tab first.') : t('admin_shared.model_select_try_other', 'Try a different search term')}</p>
+                            <div className="px-4 py-12 text-center text-[var(--ui-text-muted)]">
+                                <p className="mb-1 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('admin_shared.model_select_no_models', 'No models found')}</p>
+                                <p className={TEXT_MD}>{providerNames.length === 0 ? t('admin_shared.model_select_no_provider', 'Configure a provider in the Providers tab first.') : t('admin_shared.model_select_try_other', 'Try a different search term')}</p>
                             </div>
                         )}
                     </div>
@@ -220,11 +218,9 @@ function SearchableModelSelectSection({ setOpen, setSearch, setActiveProvider, s
     return <button
         type="button"
         onClick={() => { setOpen(true); setSearch(''); setActiveProvider(null); setActiveFamily(null); } }
-        className={`w-full px-3 py-2.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] outline-none text-sm text-left flex items-center justify-between transition-colors hover:border-[var(--text-secondary)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${selectedId ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}
+        className={cx(FIELD, 'flex w-full items-center justify-between gap-2 text-left', !selectedId && 'text-[var(--ui-text-subtle)]')}
     >
         <span className="truncate">{label}</span>
-        <svg className="w-4 h-4 shrink-0 text-[var(--text-muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-        </svg>
+        <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-[var(--ui-text-subtle)]" />
     </button>;
 }

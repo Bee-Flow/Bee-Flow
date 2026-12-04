@@ -1,8 +1,12 @@
-import { PenLine, Trash2 } from 'lucide-react';
+import { ListChecks, PenLine, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
 import DataTable, { TableRow, TableCell } from '@/components/shared/DataTable';
-import EmptyState from '@/components/shared/EmptyState';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { EmptyState } from '@/ui/EmptyState';
+import { Select } from '@/ui/fields';
+import { IconButton } from '@/ui/IconButton';
 import { REGULATION_LABEL, formatRef, regulationLabel } from '../../shared/ArticleRef';
 import SeverityTag from '../../shared/SeverityTag';
 import StatusPill from '../../shared/StatusPill';
@@ -127,10 +131,11 @@ function MappedSelect({ row, groups, builtinChecks, busy, onMap, className, test
     const mapped = row.mapped_check_id || '';
     const known = groups.some(g => g.checks.some(c => c.id === mapped));
     return (
-        <select
+        <Select
             value={mapped}
             onChange={(e) => onMap?.(row, e.target.value || null)}
             disabled={busy || builtinChecks === null}
+            wrapperClassName="w-full"
             className={className}
             aria-label={t('compliance.custom_col_mapped', 'Satisfied by')}
             data-testid={testId}
@@ -142,7 +147,7 @@ function MappedSelect({ row, groups, builtinChecks, busy, onMap, className, test
                 </optgroup>
             ))}
             {mapped && !known && <option value={mapped} title={mapped}>{mapped}</option>}
-        </select>
+        </Select>
     );
 }
 
@@ -173,51 +178,49 @@ function DeleteControl({ row, busy, onDelete, compact, testId, t }: DeleteContro
     const question = t('compliance.custom_delete_confirm', 'Delete this item?');
     if (!asking) {
         return (
-            <button
+            <IconButton
                 ref={triggerRef}
-                type="button"
-                className={compact
-                    ? 'p-1 rounded-md text-[var(--text-tertiary)] disabled:opacity-60'
-                    : 'inline-grid place-items-center h-11 w-11 rounded-md text-[var(--text-tertiary)] disabled:opacity-60'}
+                icon={Trash2}
+                size={compact ? 'sm' : 'md'}
                 onClick={() => setAsking(true)}
                 disabled={busy}
-                aria-label={t('common.delete', 'Delete')}
+                label={t('common.delete', 'Delete')}
                 data-testid={`${testId}-delete`}
-            >
-                <Trash2 size={compact ? 12 : 14} aria-hidden="true" />
-            </button>
+            />
         );
     }
-    const button = compact ? 'px-2 py-0.5' : 'min-h-[44px] px-2.5';
+    const button = compact ? '' : 'min-h-[44px]';
     return (
         <span
             role="group"
             aria-label={question}
             className={compact
-                ? 'absolute right-0 top-1/2 -translate-y-1/2 z-10 flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-2 py-1 shadow-[var(--shadow-sm)]'
+                ? 'absolute right-0 top-1/2 -translate-y-1/2 z-10 flex items-center gap-2 whitespace-nowrap rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-2 py-1 shadow-[var(--ui-shadow-float)]'
                 : 'flex items-center gap-2 flex-wrap'}
             onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setAsking(false); } }}
             data-testid={`${testId}-delete-confirm`}
         >
-            <span className="text-[11px] font-medium text-[var(--text-primary)]">{question}</span>
-            <button
+            <span className={cx('font-medium text-[var(--ui-text)]', TEXT_SM)}>{question}</span>
+            <Button
                 ref={confirmRef}
-                type="button"
-                className={`${button} rounded-md border border-[var(--error)] bg-[var(--error)]/10 text-[11px] font-semibold text-[var(--error-ink)] disabled:opacity-60`}
+                variant="danger"
+                size="sm"
+                className={button}
                 onClick={() => { setAsking(false); onDelete(row); }}
                 disabled={busy}
                 data-testid={`${testId}-delete-yes`}
             >
                 {t('common.delete', 'Delete')}
-            </button>
-            <button
-                type="button"
-                className={`${button} rounded-md border border-[var(--border-default)] text-[11px] font-medium`}
+            </Button>
+            <Button
+                variant="ghost"
+                size="sm"
+                className={button}
                 onClick={() => setAsking(false)}
                 data-testid={`${testId}-delete-cancel`}
             >
                 {t('common.cancel', 'Cancel')}
-            </button>
+            </Button>
         </span>
     );
 }
@@ -265,7 +268,7 @@ export default function CustomChecksTable({
         // An action, not a detail: it never folds away.
         { id: 'mapped', width: '180px', label: t('compliance.custom_col_mapped', 'Satisfied by') },
         { id: 'status', width: '140px', label: t('compliance.custom_col_status', 'Result') },
-        { id: 'action', width: '110px', label: '' },
+        { id: 'action', width: '132px', label: '' },
     ];
 
     return (
@@ -279,22 +282,23 @@ export default function CustomChecksTable({
             testId={testId}
             empty={(
                 <EmptyState
+                    icon={ListChecks}
                     title={t('compliance.custom_checks_empty_title', 'No items yet')}
-                    description={t('compliance.custom_checks_empty_desc', 'Paste the questionnaire, or add items one by one. Each item is attested by a person — with evidence where the item asks for it.')}
+                    message={t('compliance.custom_checks_empty_desc', 'Paste the questionnaire, or add items one by one. Each item is attested by a person — with evidence where the item asks for it.')}
                 />
             )}
             renderCard={(row) => {
                 const pill = statusPill(row.result?.status || 'pending');
                 return (
-                    <div className="w-full min-w-0 flex flex-col gap-1.5" data-testid={`${testId}-card`}>
+                    <div className="w-full min-w-0 flex flex-col gap-2" data-testid={`${testId}-card`}>
                         <span className="flex items-center gap-2 min-w-0">
-                            <span className="font-mono text-[11px] text-[var(--text-secondary)] truncate" data-testid={`${testId}-ref`}>{row.ref}</span>
+                            <span className={cx('font-mono text-[var(--ui-text-muted)] truncate', TEXT_XS)} data-testid={`${testId}-ref`}>{row.ref}</span>
                             <StatusPill tone={pill.tone} testId={`${testId}-status`} title={row.result?.details || undefined}>
                                 {t(pill.key, pill.fallback)}
                             </StatusPill>
                         </span>
-                        <span className="text-xs font-medium truncate" data-testid={`${testId}-title`}>{row.title}</span>
-                        {row.description && <span className="text-[11px] text-[var(--text-secondary)] truncate">{row.description}</span>}
+                        <span className={cx('font-medium text-[var(--ui-text)] truncate', TEXT_MD)} title={row.title} data-testid={`${testId}-title`}>{row.title}</span>
+                        {row.description && <span className={cx('text-[var(--ui-text-muted)] truncate', TEXT_SM)} title={row.description}>{row.description}</span>}
                         <span className="flex items-center gap-1.5">
                             <SeverityTag severity={row.severity} testId={`${testId}-severity`} />
                             {row.evidence_required && (
@@ -307,22 +311,22 @@ export default function CustomChecksTable({
                             builtinChecks={builtinChecks}
                             busy={busyId === row.id}
                             onMap={onMap}
-                            className="w-full min-h-[44px] rounded-md border border-[var(--border-default)] bg-[var(--bg-card)] px-2 text-[11px] text-[var(--text-primary)] disabled:opacity-60"
+                            className="min-h-[44px]"
                             testId={`${testId}-mapped`}
                             t={t}
                         />
                         <span className="flex items-center gap-2">
-                            <button
-                                type="button"
-                                className="inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-md border border-[var(--border-default)] text-[11px] font-medium disabled:opacity-60"
+                            <Button
+                                variant="secondary"
+                                icon={PenLine}
+                                className="min-h-[44px]"
                                 onClick={() => onAttest?.(row)}
                                 disabled={!!row.mapped_check_id || busyId === row.id}
                                 title={row.mapped_check_id ? t('compliance.custom_attest_mapped_hint', 'This item follows a built-in check — it is not attested by hand.') : undefined}
                                 data-testid={`${testId}-attest`}
                             >
-                                <PenLine size={11} aria-hidden="true" />
                                 {t('compliance.custom_attest', 'Attest')}
-                            </button>
+                            </Button>
                             {onDelete && <DeleteControl row={row} busy={busyId === row.id} onDelete={onDelete} testId={testId} t={t} />}
                         </span>
                     </div>
@@ -333,12 +337,12 @@ export default function CustomChecksTable({
                 return (
                     <TableRow key={row.id} columns={ctx.columns} accent={pill.tone === 'neutral' ? null : pill.tone} testId={`${testId}-row`}>
                         <TableCell column={ctx.columns[0]} className="min-w-0">
-                            <span className="font-mono text-[11px] text-[var(--text-secondary)] truncate block" data-testid={`${testId}-ref`}>{row.ref}</span>
+                            <span className={cx('font-mono text-[var(--ui-text-muted)] truncate block', TEXT_XS)} title={row.ref} data-testid={`${testId}-ref`}>{row.ref}</span>
                         </TableCell>
                         <TableCell column={ctx.columns[1]} className="min-w-0">
                             <div className="flex flex-col gap-0.5 min-w-0">
-                                <span className="font-medium truncate" data-testid={`${testId}-title`}>{row.title}</span>
-                                {row.description && <span className="text-[11px] text-[var(--text-secondary)] truncate">{row.description}</span>}
+                                <span className="font-medium text-[var(--ui-text)] truncate" title={row.title} data-testid={`${testId}-title`}>{row.title}</span>
+                                {row.description && <span className={cx('text-[var(--ui-text-muted)] truncate', TEXT_SM)} title={row.description}>{row.description}</span>}
                             </div>
                         </TableCell>
                         <TableCell column={ctx.columns[2]} className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
@@ -354,7 +358,7 @@ export default function CustomChecksTable({
                                 builtinChecks={builtinChecks}
                                 busy={busyId === row.id}
                                 onMap={onMap}
-                                className="w-full rounded-md border border-[var(--border-default)] bg-[var(--bg-card)] px-1.5 py-0.5 text-[11px] text-[var(--text-primary)] disabled:opacity-60"
+                                className=""
                                 testId={`${testId}-mapped`}
                                 t={t}
                             />
@@ -365,17 +369,17 @@ export default function CustomChecksTable({
                             </StatusPill>
                         </TableCell>
                         <TableCell column={ctx.columns[5]} align="right" className="relative flex items-center gap-1 justify-end">
-                            <button
-                                type="button"
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--border-default)] text-[11px] font-medium disabled:opacity-60"
+                            <Button
+                                variant="secondary"
+                                size="sm"
+                                icon={PenLine}
                                 onClick={() => onAttest?.(row)}
                                 disabled={!!row.mapped_check_id || busyId === row.id}
                                 title={row.mapped_check_id ? t('compliance.custom_attest_mapped_hint', 'This item follows a built-in check — it is not attested by hand.') : undefined}
                                 data-testid={`${testId}-attest`}
                             >
-                                <PenLine size={11} aria-hidden="true" />
                                 {t('compliance.custom_attest', 'Attest')}
-                            </button>
+                            </Button>
                             {onDelete && <DeleteControl row={row} busy={busyId === row.id} onDelete={onDelete} compact testId={testId} t={t} />}
                         </TableCell>
                     </TableRow>

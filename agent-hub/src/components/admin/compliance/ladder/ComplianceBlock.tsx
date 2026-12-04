@@ -18,6 +18,8 @@
  */
 import { ClipboardCheck, PenLine, Sparkles } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import AiActLadderModal from './AiActLadderModal';
 import type { LadderSignals } from './useAiActAssessment';
 import useAiActAssessment from './useAiActAssessment';
@@ -78,36 +80,30 @@ export default function ComplianceBlock({ kind = 'automation', target, now, clas
         <section data-testid="compliance-block" data-kind={kind} className={`flex flex-col gap-2 ${className}`}>
             <div className="flex items-center justify-between gap-3 flex-wrap">
                 <div className="flex items-center gap-2 min-w-0">
-                    <ClipboardCheck size={15} aria-hidden="true" className="[color:var(--kind-compliance)]" />
-                    <h3 className="text-[13px] font-semibold text-[var(--text-primary)]">
+                    <ClipboardCheck aria-hidden="true" className="size-4 [color:var(--kind-compliance)]" />
+                    <h3 className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD)}>
                         {t('compliance.ladder_block_title', 'Compliance')}
                     </h3>
                     <OutcomeChip chip={chip} assessment={assessment} locale={locale} t={t} />
                 </div>
-                <button
-                    type="button"
-                    data-testid="compliance-block-assess"
-                    onClick={() => setOpen(true)}
-                    className="inline-flex items-center gap-1.5 text-[12px] font-medium px-2.5 py-1 rounded-md border border-[var(--border-default)] text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] transition"
-                >
-                    <PenLine size={12} aria-hidden="true" />
+                <Button variant="secondary" size="sm" icon={PenLine} data-testid="compliance-block-assess" onClick={() => setOpen(true)}>
                     {t('compliance.ladder_assess', 'Assess…')}
-                </button>
+                </Button>
             </div>
 
             {error && (
-                <p data-testid="compliance-block-error" className="text-[11px] text-[var(--error-ink)]">
+                <p data-testid="compliance-block-error" className={cx('text-[var(--error-ink)]', TEXT_SM)}>
                     {t('compliance.ladder_block_read_failed', 'The saved assessment could not be read.')}
                 </p>
             )}
 
             {line && (
-                <p data-testid="compliance-block-signals" data-source={signals?.source || 'server'} className="flex items-start gap-1.5 text-[12px] text-[var(--text-secondary)]">
-                    <Sparkles size={12} aria-hidden="true" className="shrink-0 mt-0.5 [color:var(--type-ai)]" />
+                <p data-testid="compliance-block-signals" data-source={signals?.source || 'server'} className={cx('flex items-start gap-1.5 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                    <Sparkles aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 [color:var(--type-ai)]" />
                     <span>
                         {line}
                         {signals?.source === 'client' && !loading && (
-                            <span className="text-[var(--text-tertiary)]">
+                            <span className="text-[var(--ui-text-subtle)]">
                                 {' '}· {t('compliance.ladder_signals_client', 'read from the definition')}
                             </span>
                         )}
@@ -115,7 +111,7 @@ export default function ComplianceBlock({ kind = 'automation', target, now, clas
                 </p>
             )}
 
-            <p className="text-[11px] text-[var(--text-tertiary)]">
+            <p className={cx('text-[var(--ui-text-subtle)]', TEXT_SM)}>
                 {t('compliance.ladder_block_hint', 'Three questions — Art. 5, Art. 50, Annex III — decide whether the AI Act applies here. A declaration is stamped and expires after 12 months.')}
             </p>
 

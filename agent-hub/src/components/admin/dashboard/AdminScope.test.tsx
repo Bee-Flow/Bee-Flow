@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import AdminScopeBar from './AdminScopeBar';
+import AdminScope from './AdminScope';
 import { scopeBarView, type ScopeBarInput } from './scopeBarView';
 import type { AdminOrgChoice } from './useAdminOrg';
 
@@ -14,42 +14,47 @@ function choiceOf(over: Partial<AdminOrgChoice> = {}): AdminOrgChoice {
     };
 }
 
-const bar = () => screen.getByTestId('admin-scope-bar');
+const bar = () => screen.getByTestId('admin-scope');
 
-/** Render the bar for one section kind and viewer, as the dashboard does. */
+/** Render the scope for one section kind and viewer, as the dashboard does. */
 function renderBar(input: Partial<ScopeBarInput>, choice = choiceOf()) {
     const view = scopeBarView({ scope: 'mixed', isPlatformAdmin: choice.isPlatformAdmin, fixed: null, homeOrgName: choice.homeOrganization?.name ?? null, ...input });
-    return render(<AdminScopeBar view={view} choice={choice} />);
+    return render(<AdminScope view={view} choice={choice} />);
 }
 
-describe('scope bar: whole-server sections', () => {
-    it.each([true, false])('says "Whole server" and what a change does there (platform admin: %s)', (isPlatformAdmin) => {
+describe('scope: whole-server sections', () => {
+    it.each([true, false])('says "Whole server" on the warning tone, and in its tooltip what a change does there (platform admin: %s)', (isPlatformAdmin) => {
         renderBar({ scope: 'instance', isPlatformAdmin }, choiceOf({ isPlatformAdmin }));
         expect(bar()).toHaveAttribute('data-kind', 'server');
         expect(bar()).toHaveTextContent('Whole server');
+        expect(bar()).toHaveAttribute('title', 'Changes here apply to every organisation on this server');
         expect(bar()).toHaveTextContent('Changes here apply to every organisation on this server');
+        expect(bar().className).toContain('--ui-warning-soft');
         expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     });
 });
 
-describe('scope bar: personal sections', () => {
-    it.each([true, false])('says it is only for the viewer (platform admin: %s)', (isPlatformAdmin) => {
+describe('scope: personal sections', () => {
+    it.each([true, false])('says it is only for the viewer, as a quiet chip (platform admin: %s)', (isPlatformAdmin) => {
         renderBar({ scope: 'user', isPlatformAdmin }, choiceOf({ isPlatformAdmin }));
         expect(bar()).toHaveAttribute('data-kind', 'personal');
-        expect(bar()).toHaveTextContent('Personal: only for you');
+        expect(bar()).toHaveTextContent('Only for you');
+        expect(bar().className).toContain('--ui-bg-subtle');
     });
 });
 
-describe('scope bar: organisation sections', () => {
-    it('gives a platform admin the picker, "All organisations" first, then every organisation by name', () => {
+describe('scope: organisation sections', () => {
+    it('gives a platform admin the compact picker, "All organisations" first, then every organisation by name', () => {
         renderBar({ scope: 'org' });
         const picker = screen.getByRole('combobox', { name: 'Organisation' });
+        expect(picker).toHaveAttribute('data-testid', 'admin-org-picker');
+        expect(bar()).toHaveAttribute('data-kind', 'picker');
         expect([...picker.querySelectorAll('option')].map(o => o.textContent)).toEqual(['All organisations', 'Org A', 'Org B']);
         expect(picker).toHaveValue('');
         expect(bar()).toHaveTextContent('Showing every organisation on this server');
     });
 
-    it('names the chosen organisation in the sentence under the picker', () => {
+    it('names the chosen organisation for a screen reader', () => {
         renderBar({ scope: 'mixed' }, choiceOf({ orgId: 'org-b', orgName: 'Org B' }));
         expect(screen.getByRole('combobox', { name: 'Organisation' })).toHaveValue('org-b');
         expect(bar()).toHaveTextContent('Showing Org B only');
@@ -78,16 +83,16 @@ describe('scope bar: organisation sections', () => {
     });
 });
 
-describe('scope bar: sections that do not follow the picker', () => {
+describe('scope: sections that do not follow the picker', () => {
     it('Compliance: the own organisation by name, and for a platform admin why there is no picker', () => {
         const { unmount } = renderBar({ scope: 'org', fixed: 'home' });
         expect(bar()).toHaveTextContent('Organisation: Org A');
-        expect(bar()).toHaveTextContent('Compliance shows your own organisation');
+        expect(bar()).toHaveAttribute('title', 'Compliance shows your own organisation');
         expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
         unmount();
         renderBar({ scope: 'org', fixed: 'home', isPlatformAdmin: false }, choiceOf({ isPlatformAdmin: false }));
         expect(bar()).toHaveTextContent('Organisation: Org A');
-        expect(bar()).not.toHaveTextContent('Compliance shows your own organisation');
+        expect(bar()).not.toHaveAttribute('title');
     });
 
     it('a list of every organisation says so instead of offering a choice', () => {
@@ -98,28 +103,24 @@ describe('scope bar: sections that do not follow the picker', () => {
     });
 });
 
-describe('scope bar: one organisation and every organisation look different', () => {
-    const look = () => ({ reach: bar().getAttribute('data-reach'), icon: bar().querySelector('svg')?.getAttribute('data-icon') });
+describe('scope: what each case covers', () => {
+    const look = () => ({ reach: bar().getAttribute('data-reach'), icon: bar().querySelector('svg[data-icon]')?.getAttribute('data-icon') ?? null });
 
     it.each([
-        ['the picker on all organisations', { scope: 'mixed' as const }, choiceOf(), 'all-orgs'],
-        ['the picker on one organisation', { scope: 'mixed' as const }, choiceOf({ orgId: 'org-b', orgName: 'Org B' }), 'one-org'],
         ['a list of every organisation', { scope: 'mixed' as const, fixed: 'all' as const }, choiceOf(), 'all-orgs'],
         ["an organisation admin's organisation", { scope: 'mixed' as const, isPlatformAdmin: false }, choiceOf({ isPlatformAdmin: false }), 'one-org'],
         ['the whole server', { scope: 'instance' as const }, choiceOf(), 'server'],
         ['the own account', { scope: 'user' as const }, choiceOf(), 'personal'],
-    ])('%s: its own icon and surface', (_name, input, choice, reach) => {
+    ])('%s: its own icon', (_name, input, choice, reach) => {
         renderBar(input, choice);
         expect(look()).toEqual({ reach, icon: reach });
     });
 
-    it('switching the picker from all organisations to one changes the icon and the surface', () => {
+    it('the picker says whether it covers every organisation or one', () => {
         const view = scopeBarView({ scope: 'mixed', isPlatformAdmin: true, fixed: null, homeOrgName: null });
-        const { rerender } = render(<AdminScopeBar view={view} choice={choiceOf()} />);
-        const before = bar().className;
-        expect(look().icon).toBe('all-orgs');
-        rerender(<AdminScopeBar view={view} choice={choiceOf({ orgId: 'org-b', orgName: 'Org B' })} />);
-        expect(look().icon).toBe('one-org');
-        expect(bar().className).not.toBe(before);
+        const { rerender } = render(<AdminScope view={view} choice={choiceOf()} />);
+        expect(bar()).toHaveAttribute('data-reach', 'all-orgs');
+        rerender(<AdminScope view={view} choice={choiceOf({ orgId: 'org-b', orgName: 'Org B' })} />);
+        expect(bar()).toHaveAttribute('data-reach', 'one-org');
     });
 });

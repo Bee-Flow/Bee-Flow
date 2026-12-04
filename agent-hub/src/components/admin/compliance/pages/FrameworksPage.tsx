@@ -6,6 +6,7 @@ import { PAGE_FRAME } from './audits/auditForms';
 import FrameworkCandidateCard, { OwnFrameworkCard } from './frameworks/FrameworkCandidateCard';
 import type { CandidateFramework } from './frameworks/FrameworkCandidateCard';
 import { logger } from '@/utils/logger';
+import { cx, TEXT_SM } from '@/ui/cx';
 
 /**
  * FrameworksPage — "frameworks as a growing set + regulatory calendar"
@@ -48,7 +49,10 @@ export function frameworkGroups(frameworks: FrameworkListEntry[] | null | undefi
     return { enabled: list.filter(f => f.enabled === true), available: list.filter(f => f.enabled !== true) };
 }
 
-const GRID = 'grid gap-2.5 grid-cols-1 @[860px]/cpage:grid-cols-2';
+const GRID = 'grid gap-3 grid-cols-1 @[860px]/cpage:grid-cols-2';
+
+/** A section heading inside the page: 16 px semibold (the page title is the header's). */
+const HEADING = 'm-0 text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)]';
 
 interface GroupHeadingProps {
     id: string;
@@ -58,9 +62,9 @@ interface GroupHeadingProps {
 
 function GroupHeading({ id, label, hint }: GroupHeadingProps) {
     return (
-        <div className="flex items-center gap-2 flex-wrap">
-            <h2 id={id} className="m-0 text-[10px] tracking-[.08em] uppercase font-semibold text-[var(--text-tertiary)]">{label}</h2>
-            {hint ? <span className="text-[11px] text-[var(--text-tertiary)]">{hint}</span> : null}
+        <div className="flex flex-col gap-0.5">
+            <h2 id={id} className={HEADING}>{label}</h2>
+            {hint ? <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{hint}</span> : null}
         </div>
     );
 }
@@ -138,22 +142,24 @@ export default function FrameworksPage(props: FrameworksPageProps) {
 
     const calendarCard = (
         <section
-            className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-default)] flex flex-col min-h-0 overflow-hidden shadow-[var(--shadow-sm)]"
+            className="rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-surface)] border border-[var(--ui-border)] flex flex-col min-h-0 overflow-hidden self-start"
             data-testid="fw-calendar-card"
             aria-label={t('compliance.fw_calendar_title', 'Regulatory calendar')}
         >
-            <div className="flex items-center gap-2 px-3.5 py-3 border-b border-[var(--border-default)]">
-                <CalendarClock size={15} className="text-[var(--text-secondary)]" aria-hidden="true" />
-                <span className="font-semibold text-xs">{t('compliance.fw_calendar_title', 'Regulatory calendar')}</span>
-                <span className="ml-auto text-[11px] text-[var(--text-tertiary)]">{t('compliance.fw_calendar_hint', 'only frameworks that affect you')}</span>
+            <div className="flex flex-col gap-0.5 px-4 py-3 border-b border-[var(--ui-border)]">
+                <h2 className={cx(HEADING, 'flex items-center gap-2')}>
+                    <CalendarClock size={16} className="text-[var(--ui-text-muted)]" aria-hidden="true" />
+                    {t('compliance.fw_calendar_title', 'Regulatory calendar')}
+                </h2>
+                <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{t('compliance.fw_calendar_hint', 'only frameworks that affect you')}</span>
             </div>
-            <div className="px-3.5 pt-1.5 pb-2.5 min-h-0 overflow-y-auto text-xs">
+            <div className="px-4 pt-2 pb-3 min-h-0 overflow-y-auto">
                 {cal.failed && milestones === null ? (
-                    <div className="py-2 text-[11px] text-[var(--text-tertiary)]" data-testid="fw-calendar-failed">
+                    <div className={cx('py-2 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="fw-calendar-failed">
                         {t('compliance.fw_calendar_failed', 'The regulatory calendar could not be read.')}
                     </div>
                 ) : milestones === null ? (
-                    <div className="py-2 text-[11px] text-[var(--text-tertiary)] animate-pulse" data-testid="fw-calendar-loading">
+                    <div className={cx('py-2 text-[var(--ui-text-muted)] animate-pulse', TEXT_SM)} data-testid="fw-calendar-loading">
                         {t('common.loading', 'Loading...')}
                     </div>
                 ) : (
@@ -166,26 +172,26 @@ export default function FrameworksPage(props: FrameworksPageProps) {
     let body: React.JSX.Element;
     if (fw.failed && groups === null) {
         body = (
-            <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-3.5 py-3 text-xs text-[var(--text-tertiary)]" data-testid="fw-failed">
+            <div className="rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] px-4 py-3 text-[var(--ui-text-muted)]" data-testid="fw-failed">
                 {t('compliance.fw_read_failed', 'The framework list could not be read.')}
             </div>
         );
     } else if (groups === null) {
         body = (
             <div className={GRID} data-testid="fw-loading" aria-busy="true">
-                {[0, 1, 2, 3].map(i => <div key={i} className="h-[132px] rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] animate-pulse" />)}
+                {[0, 1, 2, 3].map(i => <div key={i} className="h-[148px] rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] animate-pulse" />)}
             </div>
         );
     } else {
         body = (
             <>
                 {groups.enabled.length > 0 && (
-                    <section className="flex flex-col gap-2.5" aria-labelledby="fw-group-enabled" data-testid="fw-group-enabled">
+                    <section className="flex flex-col gap-3" aria-labelledby="fw-group-enabled" data-testid="fw-group-enabled">
                         <GroupHeading id="fw-group-enabled" label={t('compliance.fw_group_enabled', 'Enabled')} />
                         <div className={GRID} data-testid="fw-grid-enabled">{groups.enabled.map(card)}</div>
                     </section>
                 )}
-                <section className="flex flex-col gap-2.5" aria-labelledby="fw-group-available" data-testid="fw-group-available">
+                <section className="flex flex-col gap-3" aria-labelledby="fw-group-available" data-testid="fw-group-available">
                     <GroupHeading
                         id="fw-group-available"
                         label={t('compliance.fw_group_available', 'Available')}
@@ -202,8 +208,8 @@ export default function FrameworksPage(props: FrameworksPageProps) {
 
     return (
         <div className={`h-full min-h-0 overflow-y-auto ${PAGE_FRAME}`} data-testid="frameworks-page">
-            <div className={`grid gap-4 ${isMobile ? 'grid-cols-1' : 'grid-cols-1 @[1100px]/cpage:grid-cols-[1fr_380px]'}`}>
-                <div className="flex flex-col gap-3.5 min-w-0">{body}</div>
+            <div className={`grid gap-6 ${isMobile ? 'grid-cols-1' : 'grid-cols-1 @[1100px]/cpage:grid-cols-[1fr_380px]'}`}>
+                <div className="flex flex-col gap-8 min-w-0">{body}</div>
                 {calendarCard}
             </div>
         </div>

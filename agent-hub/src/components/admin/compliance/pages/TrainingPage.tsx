@@ -1,4 +1,4 @@
-import { GraduationCap, Plus, CheckCircle2 } from 'lucide-react';
+import { GraduationCap, Plus, CheckCircle2, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { fmtDate, Field, TextInput, DateInput, Select, UserSelect, ActionButton, Intro, ReadFailed, RegisterLayout } from './audits/auditForms';
 import useHeaderPrimary from './audits/useHeaderPrimary';
@@ -6,7 +6,7 @@ import { attestationDueAt, needsAttestation, QUIET_UNTIL_MS } from './trainingAt
 import { TranslateParams, useTranslation } from '@/hooks/useTranslation';
 import DataTable, { TableRow, TableCell } from '@/components/shared/DataTable';
 import DeadlineClock from '@/components/shared/DeadlineClock';
-import EmptyState from '@/components/shared/EmptyState';
+import { EmptyState } from '@/ui/EmptyState';
 import SideDrawer, { DrawerSection } from '@/components/shared/SideDrawer';
 import maskEmail from '../shared/maskEmail';
 import StatusPill from '../shared/StatusPill';
@@ -109,7 +109,7 @@ export default function TrainingPage({ data = {}, isMobile = false, setHeaderAct
             width={380}
             ariaLabel={addLabel}
             testId="obligation-drawer"
-            header={<span className="text-sm font-bold text-[var(--text-primary)]">{addLabel}</span>}
+            header={<span className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-semibold text-[var(--ui-text)]">{addLabel}</span>}
             footer={(
                 <div className="flex items-center gap-2">
                     <ActionButton variant="primary" disabled={!draft.title.trim() || !draft.due_at} onClick={submitCreate} data-testid="obligation-create-submit">
@@ -163,8 +163,8 @@ export default function TrainingPage({ data = {}, isMobile = false, setHeaderAct
             testId="attest-drawer"
             header={(
                 <div className="flex flex-col gap-0.5 min-w-0">
-                    <span className="text-sm font-bold text-[var(--text-primary)] truncate">{attestPerson.displayName || maskEmail(attestPerson.email)}</span>
-                    <span className="text-[11px] text-[var(--text-tertiary)] truncate">{maskEmail(attestPerson.email)}</span>
+                    <span className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-semibold text-[var(--ui-text)] truncate">{attestPerson.displayName || maskEmail(attestPerson.email)}</span>
+                    <span className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-subtle)] truncate">{maskEmail(attestPerson.email)}</span>
                 </div>
             )}
             footer={(
@@ -182,7 +182,7 @@ export default function TrainingPage({ data = {}, isMobile = false, setHeaderAct
                 <TextInput value={note} autoFocus onChange={setNote} placeholder={t('compliance.training_attest_note_ph', 'Security awareness, 12 Sep, external trainer')} data-testid="attest-note" />
             </DrawerSection>
             {attestPerson.attested_at && (
-                <div className="text-[11px] text-[var(--text-tertiary)]" data-testid="attest-previous">
+                <div className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-subtle)]" data-testid="attest-previous">
                     {t('compliance.training_attested_at', 'Training attested {date}', { date: fmtDate(attestPerson.attested_at, resolvedLocale) })}
                     {attestPerson.attested_note ? ` · ${attestPerson.attested_note}` : ''}
                 </div>
@@ -216,11 +216,11 @@ export default function TrainingPage({ data = {}, isMobile = false, setHeaderAct
 }
 
 function TrainingPageSection({ t, personnelFailed, personColumns, personRows, personnelLoading, isMobile, openAttest, state, creating, attestFor, resolvedLocale }: { t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; personnelFailed: boolean; personColumns: ({ label: string; id: "member"; width: "1fr"; } | { label: string; id: "acks"; width: "120px"; } | { label: string; id: "learning"; width: "120px"; foldBelow: 1180; } | { label: string; id: "attested"; width: "170px"; } | { label: string; id: "action"; width: "150px"; })[]; personRows: Person[]; personnelLoading: boolean; isMobile: boolean; openAttest: (userId: string) => void; state: TrainingState; creating: boolean; attestFor: string | null; resolvedLocale: string; }) {
-    return <section className="flex flex-col gap-2" data-testid="training-personnel">
-        <h3 className="m-0 text-xs font-bold text-[var(--text-primary)] flex items-center gap-1.5">
-            <GraduationCap size={13} aria-hidden="true" />
+    return <section className="flex flex-col gap-3" data-testid="training-personnel">
+        <h2 className="m-0 font-semibold text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] text-[var(--ui-text)] flex items-center gap-1.5">
+            <GraduationCap className="size-4" aria-hidden="true" />
             {t('compliance.training_personnel_title', 'People')}
-        </h3>
+        </h2>
         {personnelFailed ? (
             <ReadFailed testId="training-personnel-failed">
                 {t('compliance.training_personnel_failed', 'The personnel list could not be read.')}
@@ -234,7 +234,7 @@ function TrainingPageSection({ t, personnelFailed, personColumns, personRows, pe
                 isMobile={isMobile}
                 ariaLabel={t('compliance.training_personnel_title', 'People')}
                 testId="training-personnel-table"
-                empty={<EmptyState title={t('compliance.training_no_personnel', 'No members in this organisation yet')} />}
+                empty={<EmptyState icon={Users} message={t('compliance.training_no_personnel', 'No members in this organisation yet')} />}
                 renderCard={(p) => {
                     // Counts the server did not state render nothing (never "0 / 0").
                     const known = p.policy_acks != null && p.policy_total != null;
@@ -244,10 +244,10 @@ function TrainingPageSection({ t, personnelFailed, personColumns, personRows, pe
                     const dueAt = attestationDueAt(p);
                     return (
                         <div className="w-full min-w-0 flex items-center gap-2" data-testid={`training-person-card-${p.user_id}`}>
-                            <button type="button" onClick={() => openAttest(p.user_id)} className="flex-1 min-w-0 text-left min-h-[44px] flex flex-col justify-center gap-1" data-testid={`training-person-open-card-${p.user_id}`}>
-                                <span className="text-xs font-semibold text-[var(--text-primary)] truncate">{p.displayName || maskEmail(p.email)}</span>
-                                <span className="text-[11px] text-[var(--text-tertiary)] truncate">{maskEmail(p.email)}</span>
-                                <span className="flex items-center gap-2 min-w-0 text-[11px]">
+                            <button type="button" onClick={() => openAttest(p.user_id)} className="flex-1 min-w-0 text-left min-h-[44px] flex flex-col justify-center gap-1 rounded-[var(--ui-radius-md)] focus-visible:outline-[length:var(--ui-focus-width)] focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ui-focus)]" data-testid={`training-person-open-card-${p.user_id}`}>
+                                <span className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-medium text-[var(--ui-text)] truncate">{p.displayName || maskEmail(p.email)}</span>
+                                <span className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-subtle)] truncate">{maskEmail(p.email)}</span>
+                                <span className="flex items-center gap-2 min-w-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)]">
                                     {known && (
                                         <StatusPill tone={full ? 'success' : (total != null && total > 0 ? 'warning' : 'neutral')} testId={`training-acks-card-${p.user_id}`}>
                                             {`${acked} / ${total}`}
@@ -255,7 +255,7 @@ function TrainingPageSection({ t, personnelFailed, personColumns, personRows, pe
                                     )}
                                     {dueAt
                                         ? <DeadlineClock dueAt={dueAt} startedAt={p.attested_at} variant="inline" quietUntilMs={QUIET_UNTIL_MS} className="[&[data-quiet]]:font-normal" testId={`training-clock-card-${p.user_id}`} />
-                                        : <span className="text-[var(--text-tertiary)] truncate" data-testid={`training-never-card-${p.user_id}`}>{t('compliance.training_never_attested', 'Never attested')}</span>}
+                                        : <span className="text-[var(--ui-text-subtle)] truncate" data-testid={`training-never-card-${p.user_id}`}>{t('compliance.training_never_attested', 'Never attested')}</span>}
                                 </span>
                             </button>
                             {needsAttestation(p) && (
@@ -281,8 +281,8 @@ function TrainingPageSection({ t, personnelFailed, personColumns, personRows, pe
                             onClick={() => openAttest(p.user_id)} testId={`training-person-${p.user_id}`}>
                             <TableCell column={ctx.columns[0]}>
                                 <span className="flex flex-col min-w-0">
-                                    <span className="font-semibold text-[var(--text-primary)] truncate">{p.displayName || maskEmail(p.email)}</span>
-                                    <span className="text-[11px] text-[var(--text-tertiary)] truncate" data-testid={`training-email-${p.user_id}`}>{maskEmail(p.email)}</span>
+                                    <span className="font-medium text-[var(--ui-text)] truncate">{p.displayName || maskEmail(p.email)}</span>
+                                    <span className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-subtle)] truncate" data-testid={`training-email-${p.user_id}`}>{maskEmail(p.email)}</span>
                                 </span>
                             </TableCell>
                             <TableCell column={ctx.columns[1]}>
@@ -290,17 +290,17 @@ function TrainingPageSection({ t, personnelFailed, personColumns, personRows, pe
                                     <StatusPill tone={full ? 'success' : (total != null && total > 0 ? 'warning' : 'neutral')} testId={`training-acks-${p.user_id}`}>
                                         {`${acked} / ${total}`}
                                     </StatusPill>
-                                ) : <span className="text-[var(--text-tertiary)]">—</span>}
+                                ) : <span className="text-[var(--ui-text-subtle)]">—</span>}
                             </TableCell>
                             <TableCell column={ctx.columns[2]}>
                                 {p.learning_done != null
-                                    ? <span className="text-[var(--text-secondary)] tabular-nums" data-testid={`training-learning-${p.user_id}`}>{p.learning_done}</span>
-                                    : <span className="text-[var(--text-tertiary)]">—</span>}
+                                    ? <span className="text-[var(--ui-text-muted)] tabular-nums" data-testid={`training-learning-${p.user_id}`}>{p.learning_done}</span>
+                                    : <span className="text-[var(--ui-text-subtle)]">—</span>}
                             </TableCell>
                             <TableCell column={ctx.columns[3]}>
                                 {dueAt
                                     ? <span title={fmtDate(dueAt, resolvedLocale)}><DeadlineClock dueAt={dueAt} startedAt={p.attested_at} variant="inline" quietUntilMs={QUIET_UNTIL_MS} className="[&[data-quiet]]:font-normal" testId={`training-clock-${p.user_id}`} /></span>
-                                    : <span className="text-[var(--text-tertiary)]" data-testid={`training-never-${p.user_id}`}>{t('compliance.training_never_attested', 'Never attested')}</span>}
+                                    : <span className="text-[var(--ui-text-subtle)]" data-testid={`training-never-${p.user_id}`}>{t('compliance.training_never_attested', 'Never attested')}</span>}
                             </TableCell>
                             <TableCell column={ctx.columns[4]}>
                                 {needsAttestation(p) && (

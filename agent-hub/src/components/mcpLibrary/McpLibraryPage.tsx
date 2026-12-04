@@ -1,6 +1,5 @@
-import { CloudOff, Lock, Plug, Search, ShieldCheck, X } from 'lucide-react';
-import { useState } from 'react';
-import Tabs from '../shared/Tabs';
+import { CloudOff, Lock, Plug, ShieldCheck, X } from 'lucide-react';
+import { useId, useState } from 'react';
 import { useMcpLibraryQuery } from '../../api/queries/mcpLibrary';
 import type { CatalogEntry, InstalledServer, McpLibrary, ServerWideServer } from '../../api/queries/mcpLibrary';
 import { useTranslation } from '../../hooks/useTranslation';
@@ -11,9 +10,16 @@ import ServerDrawer from './ServerDrawer';
 import ServerWideDrawer from './ServerWideDrawer';
 import ServerMcpPanel from './server/ServerMcpPanel';
 import { useShellProps } from '@/authedApp/useShellProps';
-import { DASHED, FILTER_CHIP_OFF, FILTER_CHIP_ON, SECONDARY_BTN, SECTION_TITLE } from './ui';
+import { DASHED, SECTION_TITLE } from './ui';
+import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
+import { Button } from '@/ui/Button';
+import { EmptyState } from '@/ui/EmptyState';
+import { IconButton } from '@/ui/IconButton';
+import { SearchField } from '@/ui/fields';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { FilterChip } from '@/ui/FilterChip';
 
-const GRID = 'grid grid-cols-1 @[34rem]/mcplib:grid-cols-2 @[60rem]/mcplib:grid-cols-3 gap-2.5';
+const GRID = 'grid grid-cols-1 @[34rem]/mcplib:grid-cols-2 @[60rem]/mcplib:grid-cols-3 gap-3';
 
 type Wizard = { entry: CatalogEntry | null } | null;
 type Open = { kind: 'org'; id: string } | { kind: 'server'; id: string } | null;
@@ -48,6 +54,7 @@ export default function McpLibraryPage({ isServerAdmin: sessionServerAdmin = fal
     const [tabState, setTab] = useState<'org' | 'server'>('org');
     const tab = view ?? tabState;
     const { onNavigate } = useShellProps({});
+    const idPrefix = useId();
     // From the session as well as from the library: a server administrator
     // without an organisation of their own gets no library (the org routes
     // answer 400) but must still reach the policy and the server-wide servers.
@@ -55,15 +62,15 @@ export default function McpLibraryPage({ isServerAdmin: sessionServerAdmin = fal
     const isServerAdmin = sessionServerAdmin || !!query.data?.isServerAdmin;
 
     return (
-        <div className="@container/mcplib flex flex-col gap-5">
+        <div className="@container/mcplib flex flex-col gap-6">
             {/* In the admin dashboard (a `view`) the page frame draws the title from the rail label. */}
             {!view && <header className="flex items-start gap-3">
-                <span className="w-10 h-10 rounded-[10px] grid place-items-center flex-shrink-0 bg-[color-mix(in_srgb,var(--accent-primary)_14%,transparent)] text-[var(--accent-primary)]">
-                    <Plug size={18} aria-hidden="true" />
+                <span className="grid size-10 shrink-0 place-items-center rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]">
+                    <Plug className="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
                 </span>
                 <div className="flex-1 min-w-0">
-                    <h2 className="m-0 text-[18px] font-semibold text-[var(--text-primary)]">{t('mcp_library.title', 'MCP library')}</h2>
-                    <p className="m-0 mt-1 text-[12.5px] leading-relaxed text-[var(--text-tertiary)]">
+                    <h2 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('mcp_library.title', 'MCP library')}</h2>
+                    <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_MD)}>
                         {t('mcp_library.intro', 'Give your agents new tools by connecting MCP servers. Servers run at their vendor, keys stay encrypted in Bee Flow, and you decide who uses what.')}
                     </p>
                 </div>
@@ -73,8 +80,8 @@ export default function McpLibraryPage({ isServerAdmin: sessionServerAdmin = fal
                 <Tabs
                     value={tab}
                     onChange={setTab}
-                    size="sm"
-                    ariaLabel={t('mcp_library.title', 'MCP library')}
+                    idPrefix={idPrefix}
+                    label={t('mcp_library.title', 'MCP library')}
                     items={[
                         { id: 'org', label: t('mcp_library.tab.org', 'Organisation') },
                         { id: 'server', label: t('mcp_library.tab.server', 'Server-wide') },
@@ -82,7 +89,13 @@ export default function McpLibraryPage({ isServerAdmin: sessionServerAdmin = fal
                 />
             )}
 
-            {tab === 'server' && (isServerAdmin || view === 'server')
+            {isServerAdmin && !view ? (
+                <div role="tabpanel" id={tabPanelId(idPrefix, tab)} aria-labelledby={tabId(idPrefix, tab)} className="flex flex-col gap-6">
+                    {tab === 'server'
+                        ? <ServerMcpPanel />
+                        : <OrgLibrary query={query} onOpenPolicy={policyOpener(isServerAdmin, view, setTab, onNavigate)} />}
+                </div>
+            ) : tab === 'server' && view === 'server'
                 ? <ServerMcpPanel />
                 : <OrgLibrary query={query} onOpenPolicy={policyOpener(isServerAdmin, view, setTab, onNavigate)} />}
         </div>
@@ -107,7 +120,7 @@ function OrgLibrary({ query, onOpenPolicy }: { query: ReturnType<typeof useMcpLi
         return (
             <div role="status" className={GRID}>
                 {[0, 1, 2].map(i => (
-                    <div key={i} className="h-[7.5rem] rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] animate-pulse" />
+                    <div key={i} className="h-[7.5rem] rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] motion-safe:animate-pulse" />
                 ))}
                 <span className="sr-only">{t('mcp_library.loading', 'Loading the MCP library…')}</span>
             </div>
@@ -117,18 +130,18 @@ function OrgLibrary({ query, onOpenPolicy }: { query: ReturnType<typeof useMcpLi
         const locked = query.error?.code === 'feature_locked';
         return (
             <div role="alert" className={DASHED}>
-                {locked ? <Lock size={15} className="mt-0.5 flex-shrink-0 text-[var(--text-tertiary)]" aria-hidden="true" /> : <CloudOff size={15} className="mt-0.5 flex-shrink-0 text-[var(--text-tertiary)]" aria-hidden="true" />}
+                {locked ? <Lock className="mt-0.5 size-4 shrink-0 text-[var(--ui-text-muted)]" aria-hidden="true" /> : <CloudOff className="mt-0.5 size-4 shrink-0 text-[var(--ui-text-muted)]" aria-hidden="true" />}
                 <div className="min-w-0">
-                    <div className="text-[12.5px] font-medium text-[var(--text-primary)]">
+                    <div className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>
                         {locked ? t('mcp_library.locked_title', 'The MCP library is not part of your plan') : t('mcp_library.load_failed', 'The MCP library could not be loaded')}
                     </div>
-                    <p className="m-0 mt-0.5 text-[12px] leading-snug text-[var(--text-tertiary)]">
+                    <p className={cx('m-0 mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {locked ? t('mcp_library.locked_desc', 'Ask your administrator about the Enterprise plan.') : errorText(t, query.error)}
                     </p>
                     {!locked && (
-                        <button type="button" className={`${SECONDARY_BTN} mt-2`} onClick={() => query.refetch()} disabled={query.isFetching}>
+                        <Button variant="secondary" size="sm" className="mt-2" onClick={() => query.refetch()} disabled={query.isFetching}>
                             {t('mcp_library.retry', 'Try again')}
-                        </button>
+                        </Button>
                     )}
                 </div>
             </div>
@@ -157,48 +170,40 @@ function OrgLibrary({ query, onOpenPolicy }: { query: ReturnType<typeof useMcpLi
 
     return (
         <>
-            <div className="flex flex-wrap items-start gap-3 px-3.5 py-3 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-secondary)]">
-                <ShieldCheck size={16} className="mt-0.5 flex-shrink-0 text-[var(--success)]" aria-hidden="true" />
+            <div className="flex flex-wrap items-start gap-3 rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] px-4 py-3">
+                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[var(--ui-success)]" aria-hidden="true" />
                 <div className="flex-1 min-w-[12rem]">
-                    <div className="text-[12.5px] font-medium text-[var(--text-primary)]">
+                    <div className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>
                         {t('mcp_library.policy.line', 'Server policy: {policy}', { policy: policyLabel(t, policy.remote) })}
                     </div>
-                    <p className="m-0 mt-0.5 text-[12px] leading-snug text-[var(--text-tertiary)]">{policyDescription(t, policy.remote)}</p>
+                    <p className={cx('m-0 mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>{policyDescription(t, policy.remote)}</p>
                 </div>
                 {onOpenPolicy && (
-                    <button type="button" className={SECONDARY_BTN} onClick={onOpenPolicy}>{t('mcp_library.policy.change', 'Change policy')}</button>
+                    <Button variant="secondary" size="sm" onClick={onOpenPolicy}>{t('mcp_library.policy.change', 'Change policy')}</Button>
                 )}
             </div>
 
-            <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg @[56rem]/mcplib:w-96 border border-[var(--border-default)] bg-[var(--bg-card)] text-[12px] text-[var(--text-tertiary)] focus-within:border-[var(--accent-primary)]">
-                <Search size={13} aria-hidden="true" />
-                <input
-                    type="search"
+            <div className="flex items-center gap-1 @[56rem]/mcplib:w-96">
+                <SearchField
                     value={search}
-                    onChange={e => setSearch(e.target.value)}
+                    onChange={setSearch}
+                    label={t('mcp_library.search_label', 'Search servers')}
                     placeholder={t('mcp_library.search', 'Search servers…')}
-                    aria-label={t('mcp_library.search_label', 'Search servers')}
-                    className="flex-1 min-w-0 bg-transparent outline-none text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]"
+                    wrapperClassName="flex-1"
                 />
-                {search && (
-                    <button type="button" onClick={() => setSearch('')} aria-label={t('mcp_library.tools.clear_search', 'Clear the search')} className="text-[var(--text-tertiary)] hover:text-[var(--text-primary)]">
-                        <X size={12} />
-                    </button>
-                )}
-            </label>
+                {search && <IconButton icon={X} label={t('mcp_library.tools.clear_search', 'Clear the search')} onClick={() => setSearch('')} />}
+            </div>
 
-            <section className="flex flex-col gap-2.5" aria-labelledby="mcplib-in-use">
+            <section className="flex flex-col gap-3" aria-labelledby="mcplib-in-use">
                 <h3 id="mcplib-in-use" className={SECTION_TITLE}>
                     <span>{t('mcp_library.section.in_use', 'In your organisation')}</span>
                 </h3>
                 {nothingInUse ? (
-                    <div className={DASHED}>
-                        <Plug size={15} className="mt-0.5 flex-shrink-0 text-[var(--text-tertiary)]" aria-hidden="true" />
-                        <div className="min-w-0">
-                            <div className="text-[12.5px] font-medium text-[var(--text-primary)]">{t('mcp_library.empty_title', 'No MCP servers yet')}</div>
-                            <p className="m-0 mt-0.5 text-[12px] leading-snug text-[var(--text-tertiary)]">{t('mcp_library.empty_desc', 'Add one below. It takes a minute: pick a server, paste a key if it needs one, choose its tools.')}</p>
-                        </div>
-                    </div>
+                    <EmptyState
+                        icon={Plug}
+                        title={t('mcp_library.empty_title', 'No MCP servers yet')}
+                        message={t('mcp_library.empty_desc', 'Add one below. It takes a minute: pick a server, paste a key if it needs one, choose its tools.')}
+                    />
                 ) : (installed.length + serverWideInUse.length === 0 ? (
                     <NoMatch onClear={() => setSearch('')} />
                 ) : (
@@ -214,10 +219,10 @@ function OrgLibrary({ query, onOpenPolicy }: { query: ReturnType<typeof useMcpLi
             </section>
 
             {serverWideIdle.length > 0 && (
-                <section className="flex flex-col gap-2.5" aria-labelledby="mcplib-server-wide">
+                <section className="flex flex-col gap-3" aria-labelledby="mcplib-server-wide">
                     <h3 id="mcplib-server-wide" className={SECTION_TITLE}>
                         <span>{t('mcp_library.section.server_wide', 'From your server administrator')}</span>
-                        <span className="text-[11px] font-normal text-[var(--text-tertiary)]">{t('mcp_library.section.server_wide_hint', 'Switch them on for your organisation')}</span>
+                        <span className={cx('font-normal text-[var(--ui-text-muted)]', TEXT_SM)}>{t('mcp_library.section.server_wide_hint', 'Switch them on for your organisation')}</span>
                     </h3>
                     <div className={GRID}>
                         {serverWideIdle.map(s => (
@@ -227,19 +232,15 @@ function OrgLibrary({ query, onOpenPolicy }: { query: ReturnType<typeof useMcpLi
                 </section>
             )}
 
-            <section className="flex flex-col gap-2.5" aria-labelledby="mcplib-add">
+            <section className="flex flex-col gap-3" aria-labelledby="mcplib-add">
                 <h3 id="mcplib-add" className={SECTION_TITLE}>
                     <span>{t('mcp_library.section.add', 'Add a server')}</span>
                 </h3>
                 {categories.length > 1 && (
-                    <div role="group" aria-label={t('mcp_library.categories', 'Categories')} className="flex flex-wrap gap-1.5">
-                        <button type="button" aria-pressed={category === 'all'} className={category === 'all' ? FILTER_CHIP_ON : FILTER_CHIP_OFF} onClick={() => setCategory('all')}>
-                            {t('mcp_library.category.all', 'All')}
-                        </button>
+                    <div role="group" aria-label={t('mcp_library.categories', 'Categories')} className="flex flex-wrap gap-1">
+                        <FilterChip label={t('mcp_library.category.all', 'All')} selected={category === 'all'} onChange={() => setCategory('all')} />
                         {categories.map(c => (
-                            <button key={c} type="button" aria-pressed={category === c} className={category === c ? FILTER_CHIP_ON : FILTER_CHIP_OFF} onClick={() => setCategory(c)}>
-                                {categoryLabel(t, c)}
-                            </button>
+                            <FilterChip key={c} label={categoryLabel(t, c)} selected={category === c} onChange={() => setCategory(c)} />
                         ))}
                     </div>
                 )}
@@ -254,7 +255,7 @@ function OrgLibrary({ query, onOpenPolicy }: { query: ReturnType<typeof useMcpLi
                     </div>
                 )}
                 {!policy.allowsCustomUrls && policy.remote !== 'off' && (
-                    <p className="m-0 text-[11.5px] leading-snug text-[var(--text-tertiary)]">
+                    <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {t('mcp_library.custom.not_allowed', 'Need a server that is not listed? Your server administrator can allow other addresses.')}
                     </p>
                 )}
@@ -287,11 +288,11 @@ function OrgLibrary({ query, onOpenPolicy }: { query: ReturnType<typeof useMcpLi
 function NoMatch({ onClear }: { onClear: () => void }) {
     const { t } = useTranslation();
     return (
-        <p className="m-0 text-[12px] text-[var(--text-secondary)]">
-            {t('mcp_library.no_match', 'No server matches.')}{' '}
-            <button type="button" className="underline text-[var(--text-primary)]" onClick={onClear}>
+        <p className={cx('m-0 flex flex-wrap items-center gap-2 text-[var(--ui-text-muted)]', TEXT_MD)}>
+            {t('mcp_library.no_match', 'No server matches.')}
+            <Button variant="ghost" size="sm" onClick={onClear}>
                 {t('mcp_library.clear_filters', 'Clear the filters')}
-            </button>
+            </Button>
         </p>
     );
 }

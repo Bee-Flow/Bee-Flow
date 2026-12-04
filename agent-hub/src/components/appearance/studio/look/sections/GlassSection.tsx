@@ -1,6 +1,7 @@
 import FormField from '@/components/shared/FormField';
-import SegmentedControl from '@/components/shared/SegmentedControl';
 import { SECTION_IDS } from '../useLookForm';
+import LookSectionHeader from './LookSectionHeader';
+import { SegmentedControl } from '@/ui/SegmentedControl';
 import type { LookForm, LookSectionProps } from '../useLookForm';
 import { useTranslation } from '@/hooks/useTranslation';
 
@@ -17,32 +18,26 @@ export default function GlassSection({ form, setForm, saving }: LookSectionProps
             aria-labelledby={`${SECTION_IDS.glass}-heading`}
             className="space-y-5"
         >
-            <header>
-                <h3
-                    id={`${SECTION_IDS.glass}-heading`}
-                    className="text-base font-semibold mb-1 text-[var(--text-primary)]"
-                >
-                    {t('appearance.glass_glass', 'Glass')}
-                </h3>
-                <p className="text-xs text-[var(--text-muted)]">
-                    {t('appearance.glass_tune_how_the_translucent_surfaces_feel', 'Tune how the translucent surfaces feel — strength, warmth, and the iOS lens refraction.')}
-                </p>
-            </header>
+            <LookSectionHeader
+                id={`${SECTION_IDS.glass}-heading`}
+                title={t('appearance.glass_glass', 'Glass')}
+                description={t('appearance.glass_tune_how_the_translucent_surfaces_feel', 'Tune how the translucent surfaces feel — strength, warmth, and the iOS lens refraction.')}
+            />
 
             <FormField
                 label="Intensity"
                 hint="Scales blur + saturation + brightness across every glass surface."
             >
                 <SegmentedControl
-                    value={form.glassIntensity}
-                    onChange={(v: number) => setForm((f: LookForm | null) => ({ ...(f as LookForm), glassIntensity: v }))}
+                    value={String(form.glassIntensity)}
+                    onChange={(v: string) => setForm((f: LookForm | null) => ({ ...(f as LookForm), glassIntensity: Number(v) }))}
                     options={[
-                        { value: 0, label: 'Subtle' },
-                        { value: 1, label: 'Medium' },
-                        { value: 2, label: 'Strong' },
+                        { id: '0', label: 'Subtle' },
+                        { id: '1', label: 'Medium' },
+                        { id: '2', label: 'Strong' },
                     ]}
                     disabled={saving}
-                    ariaLabel="Glass intensity"
+                    label="Glass intensity"
                 />
             </FormField>
 
@@ -54,12 +49,12 @@ export default function GlassSection({ form, setForm, saving }: LookSectionProps
                     value={form.glassTint}
                     onChange={(v: string) => setForm((f: LookForm | null) => ({ ...(f as LookForm), glassTint: v }))}
                     options={[
-                        { value: 'warm',    label: 'Warm' },
-                        { value: 'neutral', label: 'Neutral' },
-                        { value: 'cool',    label: 'Cool' },
+                        { id: 'warm',    label: 'Warm' },
+                        { id: 'neutral', label: 'Neutral' },
+                        { id: 'cool',    label: 'Cool' },
                     ]}
                     disabled={saving}
-                    ariaLabel="Glass tint"
+                    label="Glass tint"
                 />
             </FormField>
 
@@ -71,11 +66,11 @@ export default function GlassSection({ form, setForm, saving }: LookSectionProps
                     value={form.glassLens}
                     onChange={(v: string) => setForm((f: LookForm | null) => ({ ...(f as LookForm), glassLens: v }))}
                     options={[
-                        { value: 'on',  label: 'On' },
-                        { value: 'off', label: 'Off' },
+                        { id: 'on',  label: 'On' },
+                        { id: 'off', label: 'Off' },
                     ]}
                     disabled={saving}
-                    ariaLabel="Glass lensing"
+                    label="Glass lensing"
                 />
             </FormField>
         </section>

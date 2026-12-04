@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
 import { logger } from '../../utils/logger';
+import { Button } from '@/ui/Button';
+import { TEXT_XS, cx } from '@/ui/cx';
 import { sanitizeEmailHtml } from './emailHtmlSanitize';
 import { ALLOW_REMOTE_CSP, BLOCK_REMOTE_CSP, cspMeta, hasRemoteContent } from './emailRemoteContent';
 import { collapseQuotedHistory, isQuoteToggle, type QuoteController } from './emailQuoteCollapse';
@@ -210,11 +212,11 @@ export default function EmailHtmlBody({ html, inlineImages, remoteImages = 'load
     if (!remoteHeld) return frame;
     return (
         <div>
-            <div className="flex flex-wrap items-center gap-2 px-2 py-1 text-xs text-[var(--text-muted)]" data-testid="email-remote-held">
+            <div className={cx('flex flex-wrap items-center gap-2 bg-[var(--ui-bg-subtle)] px-3 py-1.5 text-[var(--ui-text-muted)]', TEXT_XS)} data-testid="email-remote-held">
                 <span>{t('support.email_remote_blocked', 'Pictures from the web are not loaded, so the sender cannot see that you opened this message.')}</span>
-                <button type="button" className="underline text-[var(--text-secondary)]" onClick={() => setShowRemote(true)}>
+                <Button variant="ghost" size="sm" onClick={() => setShowRemote(true)}>
                     {t('support.email_remote_show', 'Show images')}
-                </button>
+                </Button>
             </div>
             {frame}
         </div>

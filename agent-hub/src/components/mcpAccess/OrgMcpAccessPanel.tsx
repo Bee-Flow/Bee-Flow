@@ -7,12 +7,16 @@ import { useTranslation } from '../../hooks/useTranslation';
 import ChoiceCards from '../shared/ChoiceCards';
 import SaveFooter from '../shared/SaveFooter';
 import { SettingsGroup } from '../shared/SettingsList';
-import Toggle from '../shared/Toggle';
-import { ALERT_ERROR, ALERT_WARNING, HINT, INPUT, LABEL, QUIET_BTN, SECONDARY_BTN } from '../shared/adminUi';
+import { ALERT_WARNING, HINT, LABEL } from '../shared/adminUi';
 import McpConnectBlock from './McpConnectBlock';
+import SwitchRow from '../mcpLibrary/SwitchRow';
 import { MCP_SERVERS, invalidEntries, ipInList, parseList } from './mcpAccessLib';
 import { TOKEN_PLACEHOLDER, mcpOrigin } from './mcpConnect';
 import { orgRoleLabel } from '../admin/org/people/orgRoleLabel';
+import { Banner } from '@/ui/Banner';
+import { Button } from '@/ui/Button';
+import { Checkbox, FIELD, SearchField } from '@/ui/fields';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
 /**
  * The servers the connection snippet lists: the ones the viewer can use. The
@@ -53,8 +57,8 @@ function RolePicker({ value, onChange }: { value: string[]; onChange: (next: str
             <legend className={LABEL}>{t('mcp_access.org.roles', 'Roles')}</legend>
             <div className="flex flex-wrap gap-2">
                 {ORG_ROLES.map(r => (
-                    <label key={r.id} className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-primary)] cursor-pointer">
-                        <input type="checkbox" className="accent-[var(--accent-primary)]" checked={value.includes(r.id)} onChange={() => onChange(toggled(value, r.id))} />
+                    <label key={r.id} className={cx('inline-flex cursor-pointer items-center gap-2 text-[var(--ui-text)]', TEXT_MD)}>
+                        <Checkbox checked={value.includes(r.id)} onChange={() => onChange(toggled(value, r.id))} />
                         {orgRoleLabel(t, r.id)}
                     </label>
                 ))}
@@ -75,20 +79,18 @@ function MemberPicker({ value, onChange }: { value: string[]; onChange: (next: s
     return (
         <fieldset className="m-0 p-0 border-0 flex flex-col gap-2">
             <legend className={LABEL}>{t('mcp_access.org.members', 'Members')}</legend>
-            <input className={INPUT} type="search" value={search} onChange={e => setSearch(e.target.value)}
-                aria-label={t('mcp_access.org.members_search', 'Search members')}
-                placeholder={t('mcp_access.org.members_search', 'Search members')} />
+            <SearchField value={search} onChange={setSearch} label={t('mcp_access.org.members_search', 'Search members')} />
             {members.isPending && <p className={`${HINT} mt-0`} role="status">{t('mcp_access.org.members_loading', 'Loading members…')}</p>}
-            {members.isError && <div role="alert" className={ALERT_ERROR}>{members.error.message}</div>}
+            {members.isError && <Banner tone="danger" message={members.error.message} />}
             {members.isSuccess && shown.length === 0 && <p className={`${HINT} mt-0`}>{t('mcp_access.org.members_none', 'No members found.')}</p>}
             {shown.length > 0 && (
-                <ul className="m-0 p-0 list-none max-h-56 overflow-y-auto rounded-lg border border-[var(--border-default)] divide-y divide-[var(--border-subtle)]">
+                <ul className="m-0 max-h-56 list-none divide-y divide-[var(--ui-border)] overflow-y-auto rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] p-0">
                     {shown.map(m => (
                         <li key={m.id}>
-                            <label className="flex items-center gap-2 px-3 py-1.5 text-[12px] text-[var(--text-primary)] cursor-pointer">
-                                <input type="checkbox" className="accent-[var(--accent-primary)]" checked={value.includes(m.id)} onChange={() => onChange(toggled(value, m.id))} />
+                            <label className={cx('flex cursor-pointer items-center gap-2 px-3 py-2 text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)]', TEXT_MD)}>
+                                <Checkbox checked={value.includes(m.id)} onChange={() => onChange(toggled(value, m.id))} />
                                 <span className="truncate">{m.label}</span>
-                                {m.email && m.email !== m.label && <span className="truncate text-[var(--text-tertiary)]">{m.email}</span>}
+                                {m.email && m.email !== m.label && <span className="truncate text-[var(--ui-text-muted)]">{m.email}</span>}
                             </label>
                         </li>
                     ))}
@@ -115,24 +117,24 @@ function NetworksField({ text, enabled, callerIp, onChange }: NetworksProps) {
     return (
         <div>
             <label className={LABEL} htmlFor="mcp-access-ips">{t('mcp_access.org.ips', 'Allowed networks')}</label>
-            <textarea id="mcp-access-ips" className={`${INPUT} font-mono`} rows={4} spellCheck={false} value={text}
+            <textarea id="mcp-access-ips" className={cx(FIELD, 'h-auto w-full py-2 font-mono')} rows={4} spellCheck={false} value={text}
                 placeholder={t('mcp_access.create.ips_placeholder', '203.0.113.0/24')}
                 onChange={e => onChange(e.target.value)} />
             <p className={HINT}>{t('mcp_access.org.ips_desc', 'Only these addresses and ranges (CIDR) can use MCP. One per line. Leave empty to allow any address.')}</p>
-            {badIps.length > 0 && <p className="m-0 mt-1 text-[11.5px] text-[var(--error-ink)]">{t('mcp_access.ips_invalid', 'Not a valid address or range: {list}', { list: badIps.join(', ') })}</p>}
+            {badIps.length > 0 && <p className={cx('m-0 mt-1 text-[var(--ui-danger)]', TEXT_SM)}>{t('mcp_access.ips_invalid', 'Not a valid address or range: {list}', { list: badIps.join(', ') })}</p>}
             {callerIp && (
                 <p className={`${HINT} flex flex-wrap items-center gap-2`}>
                     {t('mcp_access.org.caller', 'Your current address is {ip}.', { ip: callerIp })}
                     {!callerIn && (
-                        <button type="button" className={QUIET_BTN} onClick={() => onChange([...ips, callerIp].join('\n'))}>
+                        <Button variant="ghost" size="sm" onClick={() => onChange([...ips, callerIp].join('\n'))}>
                             {t('mcp_access.org.add_mine', 'Add my address')}
-                        </button>
+                        </Button>
                     )}
                 </p>
             )}
             {lockout && (
                 <div role="alert" className={`${ALERT_WARNING} mt-2`}>
-                    <AlertTriangle size={14} className="mt-px shrink-0" aria-hidden="true" />
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                     <span>{t('mcp_access.org.lockout', 'Your current address ({ip}) is not in this list. If you save, you would lock yourself out of MCP from this network. The web app is not affected.', { ip: callerIp })}</span>
                 </div>
             )}
@@ -162,7 +164,7 @@ function UsersField({ form, onPatch }: { form: Draft; onPatch: (p: Partial<Draft
             />
             {form.mode === 'roles' && <RolePicker value={form.roles} onChange={roles => onPatch({ roles })} />}
             {form.mode === 'users' && <MemberPicker value={form.userIds} onChange={userIds => onPatch({ userIds })} />}
-            {nobody && <p className="m-0 text-[11.5px] text-[var(--warning-ink)]">{t('mcp_access.org.nobody', 'Nobody is selected, so nobody could use MCP.')}</p>}
+            {nobody && <p className={cx('m-0 text-[var(--warning-ink)]', TEXT_SM)}>{t('mcp_access.org.nobody', 'Nobody is selected, so nobody could use MCP.')}</p>}
         </fieldset>
     );
 }
@@ -207,7 +209,7 @@ function PolicyForm({ base, callerIp, lastSavedAt, onSaved }: PolicyFormProps) {
 
     return (
         <>
-            <Toggle
+            <SwitchRow
                 label={t('mcp_access.org.enabled', 'Allow MCP access')}
                 description={t('mcp_access.org.enabled_desc', 'When off, every MCP token in this organisation is refused.')}
                 checked={form.enabled}
@@ -215,13 +217,13 @@ function PolicyForm({ base, callerIp, lastSavedAt, onSaved }: PolicyFormProps) {
             />
             <NetworksField text={form.ipText} enabled={form.enabled} callerIp={callerIp} onChange={ipText => patch({ ipText })} />
             <UsersField form={form} onPatch={patch} />
-            <Toggle
+            <SwitchRow
                 label={t('mcp_access.org.reject_legacy', 'Refuse legacy tokens')}
                 description={t('mcp_access.org.reject_legacy_desc', 'Legacy tokens cannot be limited to servers or tools. Turn this on once everyone has moved to named tokens.')}
                 checked={form.rejectLegacyTokens}
                 onChange={rejectLegacyTokens => patch({ rejectLegacyTokens })}
             />
-            {save.isError && <div role="alert" className={ALERT_ERROR}>{save.error.message}</div>}
+            {save.isError && <Banner tone="danger" message={save.error.message} />}
             <SaveFooter
                 onSave={submit}
                 onCancel={edited === null ? undefined : () => setEdited(null)}
@@ -252,21 +254,22 @@ export default function OrgMcpAccessPanel() {
 
     // The page header is the admin dashboard frame's; the intro says what the rules are for.
     return (
-        <section aria-label={t('mcp_access.org.title', 'MCP Access')} className="flex flex-col gap-5">
-            <p className="m-0 text-xs text-[var(--text-secondary)]">
+        <section aria-label={t('mcp_access.org.title', 'MCP Access')} className="flex flex-col gap-6">
+            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>
                 {t('mcp_access.org.intro', 'Control how external MCP clients (desktop assistants, code editors, command-line agents) reach this organisation. These rules apply to MCP only, not to the web app.')}
             </p>
             {query.isPending && (
-                <div role="status" className="flex items-center gap-2 text-[12px] text-[var(--text-tertiary)]">
-                    <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                <div role="status" className={cx('flex items-center gap-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
                     {t('mcp_access.org.loading', 'Loading the MCP access policy…')}
                 </div>
             )}
             {query.isError && (
-                <div role="alert" className={ALERT_ERROR}>
-                    <span className="flex-1">{query.error.message}</span>
-                    <button type="button" className={SECONDARY_BTN} onClick={() => query.refetch()}>{t('mcp_access.tokens.retry', 'Try again')}</button>
-                </div>
+                <Banner
+                    tone="danger"
+                    message={query.error.message}
+                    action={<Button variant="secondary" size="sm" onClick={() => query.refetch()}>{t('mcp_access.tokens.retry', 'Try again')}</Button>}
+                />
             )}
             {base && <PolicyForm key={JSON.stringify(base)} base={base} callerIp={query.data?.callerIp ?? null} lastSavedAt={lastSavedAt} onSaved={setLastSavedAt} />}
             {base && (

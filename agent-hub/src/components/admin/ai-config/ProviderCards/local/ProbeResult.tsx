@@ -7,6 +7,7 @@
 import type { ProbeData } from '@/api/runtimeTypes';
 import { CHIP, CHIP_INFO } from '@/components/shared/adminUi';
 import { useTranslation } from '@/hooks/useTranslation';
+import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 const MAX_SHOWN = 12;
 
@@ -20,7 +21,7 @@ const ProbeResult = ({ result }: ProbeResultProps) => {
 
     if (!result.ok) {
         return (
-            <p className="mt-2 text-xs text-[var(--error-ink)]">
+            <p className={cx('mt-2 text-[var(--ui-danger)]', TEXT_SM)}>
                 ✕ {result.error || t('admin_ai_config.probe_unreachable', 'Could not reach that address')}
             </p>
         );
@@ -29,7 +30,7 @@ const ProbeResult = ({ result }: ProbeResultProps) => {
     const extra = result.models.length - MAX_SHOWN;
     return (
         <div className="mt-2">
-            <p className="text-xs text-[var(--success-ink)]">
+            <p className={cx('text-[var(--ui-success)]', TEXT_SM)}>
                 {t('admin_ai_config.probe_reachable', '✓ Reachable')}{result.version ? ` (v${result.version})` : ''}: {result.modelCount === 1 ? t('admin_ai_config.model_count_one', '1 model') : t('admin_ai_config.model_count_other', '{count} models', { count: result.modelCount })}
                 {result.error ? `. ${result.error}` : ''}
             </p>
@@ -41,7 +42,7 @@ const ProbeResult = ({ result }: ProbeResultProps) => {
                         </span>
                     ))}
                     {extra > 0 && (
-                        <span className="px-1.5 py-0.5 text-[10px] text-[var(--text-tertiary)]">
+                        <span className={cx('px-1.5 py-0.5 text-[var(--ui-text-muted)]', TEXT_XS)}>
                             {t('admin_ai_config.probe_more', '+{extra} more', { extra })}
                         </span>
                     )}

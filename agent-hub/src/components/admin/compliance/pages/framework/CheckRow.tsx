@@ -16,6 +16,9 @@ import ArticleRef, { formatArticleRef, formatRef } from '../../shared/ArticleRef
 import type { DateLike } from '../../shared/formatDates';
 import SeverityTag from '../../shared/SeverityTag';
 import VerificationChip from '../../shared/VerificationChip';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { IconButton } from '@/ui/IconButton';
 
 /**
  * CheckRow — one check in the framework table (artboard 1b).
@@ -61,8 +64,6 @@ export interface RowCheck extends CheckRecord {
 
 type Translate = (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams) => string;
 
-const SECONDARY_BTN = 'inline-flex items-center gap-1 h-7 px-2 rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-card)] text-[11px] font-medium text-[var(--text-primary)] whitespace-nowrap hover:bg-[var(--bg-secondary)] disabled:opacity-60 disabled:cursor-not-allowed';
-const ICON_BTN = 'inline-flex items-center justify-center h-7 w-7 rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] disabled:opacity-60 disabled:cursor-not-allowed';
 
 /** The label + glyph of the remediation button for a resolved link (null → no button). */
 export function remediationLabel(rem: Remediation, t: Translate): { text: string; Icon: typeof ArrowUpRight };
@@ -118,7 +119,7 @@ function checkTitle(check: RowCheck, t: Translate) {
  * table card narrower than the table's `cardsBelow` (a 1024 window, a table
  * beside an open drawer). The glyph, the whole title (it wraps rather than
  * losing words), the finding on one line, and the columns that survive folded
- * into one 11px meta line led by the subject (subject · article ·
+ * into one 12px meta line led by the subject (subject · article ·
  * verification · last run), with the chevron on the right.
  *
  * It is the whole tappable row, ≥44px, and it opens the SAME `CheckExpansion`
@@ -163,28 +164,28 @@ export function CheckCard({
             aria-expanded={expanded}
             data-testid={testId}
             data-status={status || undefined}
-            className={`w-full text-left min-h-[44px] flex items-center gap-2.5 ${na ? 'text-[var(--text-tertiary)]' : 'text-[var(--text-primary)]'}`}
+            className={`w-full text-left min-h-[44px] flex items-center gap-3 ${na ? 'text-[var(--ui-text-subtle)]' : 'text-[var(--ui-text)]'}`}
         >
             {createElement(Glyph as ComponentType<Record<string, unknown>>, { size: 16, "aria-hidden": "true", style: { color: TONES[tone].ink, flexShrink: 0 }, "data-testid": testId ? `${testId}-glyph` : undefined })}
             <span className="flex-1 min-w-0 flex flex-col gap-0.5">
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-                    <span className="text-[12px] font-medium break-words min-w-0" data-testid={testId ? `${testId}-title` : undefined}>{title}</span>
+                    <span className={cx('font-medium break-words min-w-0', TEXT_MD)} data-testid={testId ? `${testId}-title` : undefined}>{title}</span>
                     {open && <SeverityTag severity={check.severity} tone="neutral" testId={testId ? `${testId}-severity` : undefined} />}
                     {open && <FindingStateChip state={check.finding_state} testId={testId ? `${testId}-state` : undefined} />}
                 </span>
                 {check.details && (
-                    <span className={`block text-[11px] truncate ${na ? 'text-[var(--text-tertiary)]' : 'text-[var(--text-secondary)]'}`} title={check.details} data-testid={testId ? `${testId}-details` : undefined}>
+                    <span className={cx('block truncate', TEXT_SM, na ? 'text-[var(--ui-text-subtle)]' : 'text-[var(--ui-text-muted)]')} title={check.details} data-testid={testId ? `${testId}-details` : undefined}>
                         {check.details}
                     </span>
                 )}
-                <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0 text-[11px] text-[var(--text-tertiary)]">
-                    {subject && <span className="min-w-0 max-w-full truncate text-[var(--text-secondary)] font-medium" data-testid={testId ? `${testId}-subject` : undefined}>{subject}</span>}
+                <span className={cx('flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0 text-[var(--ui-text-subtle)]', TEXT_XS)}>
+                    {subject && <span className="min-w-0 max-w-full truncate text-[var(--ui-text-muted)] font-medium" data-testid={testId ? `${testId}-subject` : undefined}>{subject}</span>}
                     <ArticleRef testId={testId ? `${testId}-article` : undefined}>{article ? formatRef(article) : null}</ArticleRef>
                     <VerificationChip verification={check.verification} compact testId={testId ? `${testId}-verification` : undefined} />
                     {runAt && <span className="tabular-nums whitespace-nowrap" data-testid={testId ? `${testId}-last-run` : undefined}>{runAt}</span>}
                 </span>
             </span>
-            <Chevron size={16} aria-hidden="true" className="flex-shrink-0 text-[var(--text-tertiary)]" />
+            <Chevron size={16} aria-hidden="true" className="flex-shrink-0 text-[var(--ui-text-subtle)]" />
         </button>
     );
 }
@@ -254,7 +255,7 @@ export default function CheckRow({
     }, [focus]);
 
     const Chevron = expanded ? ChevronUp : ChevronDown;
-    const textTone = na ? 'text-[var(--text-tertiary)]' : 'text-[var(--text-primary)]';
+    const textTone = na ? 'text-[var(--ui-text-subtle)]' : 'text-[var(--ui-text)]';
 
     return (
         <TableRow
@@ -275,26 +276,26 @@ export default function CheckRow({
             <TableCell column={cells.check} className="flex flex-col gap-0.5">
                 {/* Wraps: a long title keeps its line and the severity word drops under it. */}
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-                    <span className={`text-[12px] font-medium truncate min-w-0 ${textTone}`} title={title} data-testid={testId ? `${testId}-title` : undefined}>{title}</span>
+                    <span className={cx('font-medium truncate min-w-0', TEXT_MD, textTone)} title={title} data-testid={testId ? `${testId}-title` : undefined}>{title}</span>
                     {open && <SeverityTag severity={check.severity} tone="neutral" testId={testId ? `${testId}-severity` : 'severity-tag'} />}
                     {open && <FindingStateChip state={check.finding_state} testId={testId ? `${testId}-state` : 'check-state'} />}
                 </div>
                 {subject && (
-                    <div className="text-[11px] font-medium text-[var(--text-secondary)] truncate" title={subject} data-testid={testId ? `${testId}-subject` : 'check-subject'}>{subject}</div>
+                    <div className={cx('font-medium text-[var(--ui-text-muted)] truncate', TEXT_SM)} title={subject} data-testid={testId ? `${testId}-subject` : 'check-subject'}>{subject}</div>
                 )}
                 {others.length > 0 && (
-                    <div className="text-[10px] text-[var(--text-tertiary)] flex items-center gap-1 min-w-0" data-testid={testId ? `${testId}-also` : 'check-also-counts'}>
+                    <div className={cx('text-[var(--ui-text-subtle)] flex items-center gap-1 min-w-0', TEXT_XS)} data-testid={testId ? `${testId}-also` : 'check-also-counts'}>
                         {/* One line that ends in an ellipsis: a check that counts for six
                             frameworks used to wrap the label and run the refs over the
                             Article column. The full list is the tooltip. */}
                         <span className="shrink-0 whitespace-nowrap">· {t('compliance.tbl_also_counts', 'also counts for')}</span>
                         <span className="block min-w-0 truncate" title={alsoText}>
-                            <ArticleRef refs={others} className="!text-[10px] !text-[var(--text-tertiary)]" testId={testId ? `${testId}-also-ref` : 'check-also-ref'} />
+                            <ArticleRef refs={others} className="!text-[length:var(--ui-text-xs)] !text-[var(--ui-text-subtle)]" testId={testId ? `${testId}-also-ref` : 'check-also-ref'} />
                         </span>
                     </div>
                 )}
                 {check.details && (
-                    <div className={`text-[11px] truncate ${na ? 'text-[var(--text-tertiary)]' : 'text-[var(--text-secondary)]'}`} title={check.details} data-testid={testId ? `${testId}-details` : undefined}>{check.details}</div>
+                    <div className={cx('truncate', TEXT_SM, na ? 'text-[var(--ui-text-subtle)]' : 'text-[var(--ui-text-muted)]')} title={check.details} data-testid={testId ? `${testId}-details` : undefined}>{check.details}</div>
                 )}
             </TableCell>
             <TableCell column={cells.article}>
@@ -303,27 +304,25 @@ export default function CheckRow({
             <TableCell column={cells.verification} className="flex items-center">
                 <VerificationChip verification={check.verification} compact testId={testId ? `${testId}-verification` : 'verification-chip'} />
             </TableCell>
-            <TableCell column={cells.last_run} className="text-[11px] text-[var(--text-tertiary)] tabular-nums" testId={testId ? `${testId}-last-run` : undefined}>
+            <TableCell column={cells.last_run} className={cx('text-[var(--ui-text-subtle)] tabular-nums', TEXT_XS)} testId={testId ? `${testId}-last-run` : undefined}>
                 {runAt}
             </TableCell>
             <TableCell column={cells.actions} className="flex items-center justify-end gap-1 min-w-0 overflow-hidden" align="right">
                 {canOpenSubject && (
-                    <button type="button" className={ICON_BTN} onClick={stop(() => onOpenLink(subjectRem, check))}
-                        aria-label={t('compliance.tbl_open_subject', 'Open the affected item')} title={t('compliance.tbl_open_subject', 'Open the affected item')}
-                        data-testid={testId ? `${testId}-open-subject` : 'check-open-subject'}>
-                        <ArrowUpRight size={13} aria-hidden="true" />
-                    </button>
+                    <IconButton icon={ArrowUpRight} size="sm" onClick={stop(() => onOpenLink(subjectRem, check))}
+                        label={t('compliance.tbl_open_subject', 'Open the affected item')}
+                        data-testid={testId ? `${testId}-open-subject` : 'check-open-subject'} />
                 )}
                 {action && (
-                    <button type="button" className={SECONDARY_BTN} onClick={stop(() => onOpenLink(rem, check))}
+                    <Button variant="secondary" size="sm" className="gap-1 px-2.5" onClick={stop(() => onOpenLink(rem, check))}
                         title={action.destination} data-testid={testId ? `${testId}-fix` : 'check-fix'}>
                         {action.short}
                         {/* The word on the button is short; the accessible name says where it goes. */}
                         {action.named && <>{' '}<span className="sr-only">{`— ${action.destination}`}</span></>}
-                        <action.Icon size={11} aria-hidden="true" />
-                    </button>
+                        <action.Icon aria-hidden="true" className="size-4" />
+                    </Button>
                 )}
-                <span className={ICON_BTN} aria-hidden="true"><Chevron size={14} /></span>
+                <span className="inline-flex size-7 shrink-0 items-center justify-center text-[var(--ui-text-muted)]" aria-hidden="true"><Chevron size={16} /></span>
             </TableCell>
         </TableRow>
     );

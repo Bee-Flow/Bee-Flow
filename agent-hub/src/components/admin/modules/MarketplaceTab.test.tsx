@@ -72,7 +72,7 @@ describe('MarketplaceTab', () => {
 
         // Connect CTA opens the confirm dialog (its Cancel button is unique to it).
         await user.click(screen.getByText('modules.connect_cta'));
-        expect(screen.getByText('modules.cancel')).toBeInTheDocument();
+        expect(screen.getByText('modules.cancel', { selector: 'button' })).toBeInTheDocument();
     });
 
     it('surfaces a hub_unavailable (502) as a red banner', async () => {

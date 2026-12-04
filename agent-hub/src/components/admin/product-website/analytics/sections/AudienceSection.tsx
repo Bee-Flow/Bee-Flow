@@ -17,7 +17,11 @@ import { Globe, Monitor, Languages, MapPin } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { pivot, screenBuckets, screenLabel, type BreakdownRow, type PivotOut } from '../model';
-import { Empty, BreakdownTable, fmt, pillClass } from '../ui';
+import { Empty, BreakdownTable, fmt } from '../ui';
+import { META } from '../text';
+import { FilterChip } from '@/ui/FilterChip';
+import { ALERT_WARNING } from '@/components/mcpLibrary/ui';
+import { cx, FOCUS_RING, TEXT_MD } from '@/ui/cx';
 import { Card, ErrorNote, Skeleton } from '../AsyncCard';
 import { ShareBar, maxOf } from '../BarList';
 import { useAnalyticsQuery } from '../useAnalyticsQuery';
@@ -78,12 +82,12 @@ export default function AudienceSection({ scope, onDrill }: AudienceSectionProps
     const screens = useMemo(() => screenBuckets(sessionRows), [sessionRows]);
 
     return (
-        <div className="flex flex-col gap-3.5">
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-3">
+        <div className="flex flex-col gap-4">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-4">
                 <Card title={t('cms_site.analytics.audience.where', 'Where they are')} icon={Globe} action={
-                    <div className="flex gap-1">
+                    <div className="flex flex-wrap gap-1">
                         {GEO_LEVELS.map(l => (
-                            <button key={l.dim} onClick={() => setLevel(l.dim)} aria-pressed={level === l.dim} className={pillClass(level === l.dim)}>{t(l?.labelKey, l?.label)}</button>
+                            <FilterChip key={l.dim} label={t(l?.labelKey, l?.label)} selected={level === l.dim} onChange={() => setLevel(l.dim)} />
                         ))}
                     </div>
                 }>
@@ -97,7 +101,7 @@ export default function AudienceSection({ scope, onDrill }: AudienceSectionProps
                 </Card>
 
                 <Card title={t('cms_site.analytics.audience.screens', 'Screen widths to design for')} icon={Monitor} action={
-                    screens.total ? <span className="text-[10px] text-[var(--text-tertiary)]">
+                    screens.total ? <span className={META}>
                         {t('cms_site.analytics.audience.sessions_count', '{n} sessions', { n: fmt(screens.total) })}
                     </span> : null
                 }>
@@ -105,14 +109,14 @@ export default function AudienceSection({ scope, onDrill }: AudienceSectionProps
                         : sessions.error ? <ErrorNote message={sessions.error} onRetry={sessions.reload} compact />
                         : screens.rows.length === 0 ? <Empty text={t('cms_site.analytics.audience.no_sessions', 'No session data in this period.')} />
                         : (
-                            <div className="flex flex-col gap-[9px]">
+                            <div className="flex flex-col gap-2">
                                 {screens.rows.map(r => (
                                     <div key={r.label}>
-                                        <div className="flex justify-between gap-2.5 mb-[3px]">
-                                            <span className="text-xs text-[var(--text-primary)]">{screenLabel(r.label, t)}</span>
-                                            <span className="text-xs font-semibold tabular-nums text-[var(--text-primary)]">
+                                        <div className="mb-1 flex justify-between gap-3">
+                                            <span className={cx('text-[var(--ui-text)]', TEXT_MD)}>{screenLabel(r.label, t)}</span>
+                                            <span className={cx('shrink-0 font-medium tabular-nums text-[var(--ui-text)]', TEXT_MD)}>
                                                 {Math.round(r.share)}%
-                                                <span className="text-[var(--text-tertiary)] font-medium"> · {fmt(r.count)}</span>
+                                                <span className="font-normal text-[var(--ui-text-muted)]"> · {fmt(r.count)}</span>
                                             </span>
                                         </div>
                                         <ShareBar value={r.share} of={100} />
@@ -124,7 +128,7 @@ export default function AudienceSection({ scope, onDrill }: AudienceSectionProps
             </div>
 
             <Card title={t('cms_site.analytics.audience.stack', 'Browser and operating system')} icon={Monitor} action={
-                <span className="text-[10px] text-[var(--text-tertiary)]">{t('cms_site.analytics.audience.stack_hint', 'the combination, not two lists')}</span>
+                <span className={META}>{t('cms_site.analytics.audience.stack_hint', 'the combination, not two lists')}</span>
             }>
                 {stack.loading ? <Skeleton height={200} />
                     : stack.error ? <ErrorNote message={stack.error} onRetry={stack.reload} compact />
@@ -132,7 +136,7 @@ export default function AudienceSection({ scope, onDrill }: AudienceSectionProps
                     : <StackTable rows={stackRows} onDrill={onDrill} />}
             </Card>
 
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-3">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-4">
                 <Card title={t('cms_site.analytics.audience.devices', 'Devices')} icon={Monitor}>
                     {devices.loading ? <Skeleton height={150} />
                         : devices.error ? <ErrorNote message={devices.error} onRetry={devices.reload} compact />
@@ -140,7 +144,7 @@ export default function AudienceSection({ scope, onDrill }: AudienceSectionProps
                             emptyText={t('cms_site.analytics.audience.no_devices', 'No device data.')} onDrill={(v) => onDrill('device', v)} />}
                 </Card>
                 <Card title={t('cms_site.analytics.audience.languages', 'Languages')} icon={Languages} action={
-                    <span className="text-[10px] text-[var(--text-tertiary)]">{t('cms_site.analytics.audience.languages_hint', 'browser preference')}</span>
+                    <span className={META}>{t('cms_site.analytics.audience.languages_hint', 'browser preference')}</span>
                 }>
                     {languages.loading ? <Skeleton height={150} />
                         : languages.error ? <ErrorNote message={languages.error} onRetry={languages.reload} compact />
@@ -166,19 +170,19 @@ function StackTable({ rows, onDrill }: StackTableProps) {
         <div className="flex flex-col gap-2">
             {rows.slice(0, 12).map((r, i) => (
                 <div key={`${i}-${r.browser}-${r.os}`}>
-                    <div className="flex justify-between gap-2.5 mb-[3px]">
-                        <span className="text-xs flex gap-1.5 items-baseline">
-                            <button onClick={() => r.browser && onDrill('browser', r.browser)}
+                    <div className="mb-1 flex justify-between gap-3">
+                        <span className={cx('flex min-w-0 flex-wrap items-baseline gap-1.5', TEXT_MD)}>
+                            <button type="button" onClick={() => r.browser && onDrill('browser', r.browser)}
                                 title={r.browser ? t('cms_site.analytics.common.filter_by', 'Filter by {value}', { value: r.browser }) : undefined}
                                 className={chipButton(!!r.browser)}>{r.browser || t('cms_site.analytics.audience.unknown_browser', 'Unknown browser')}</button>
-                            <span className="text-[var(--text-tertiary)]">{t('cms_site.analytics.audience.on', 'on')}</span>
-                            <button onClick={() => r.os && onDrill('os', r.os)}
+                            <span className="text-[var(--ui-text-muted)]">{t('cms_site.analytics.audience.on', 'on')}</span>
+                            <button type="button" onClick={() => r.os && onDrill('os', r.os)}
                                 title={r.os ? t('cms_site.analytics.common.filter_by', 'Filter by {value}', { value: r.os }) : undefined}
                                 className={chipButton(!!r.os)}>{r.os || t('cms_site.analytics.audience.unknown_os', 'Unknown OS')}</button>
                         </span>
                         <span className="flex gap-3 shrink-0 items-baseline">
-                            <span className="text-[11px] text-[var(--text-tertiary)]">{t('cms_site.analytics.audience.views_count', '{n} views', { n: fmt(r.views) })}</span>
-                            <span className="text-xs font-semibold tabular-nums text-[var(--text-primary)]">{fmt(r.visitors)}</span>
+                            <span className={META}>{t('cms_site.analytics.audience.views_count', '{n} views', { n: fmt(r.views) })}</span>
+                            <span className={cx('font-medium tabular-nums text-[var(--ui-text)]', TEXT_MD)}>{fmt(r.visitors)}</span>
                         </span>
                     </div>
                     <ShareBar value={r.visitors || r.views} of={peak} />
@@ -189,7 +193,7 @@ function StackTable({ rows, onDrill }: StackTableProps) {
 }
 
 /** A drillable browser/OS name: dotted underline when it filters. */
-const chipButton = (clickable: boolean) => `bg-transparent p-0 text-xs text-[var(--text-primary)] underline-offset-[3px] ${clickable ? 'cursor-pointer underline decoration-dotted' : 'cursor-default no-underline'}`;
+const chipButton = (clickable: boolean) => cx('rounded-[var(--ui-radius-sm)] bg-transparent p-0 text-[var(--ui-text)] underline-offset-[3px]', TEXT_MD, FOCUS_RING, clickable ? 'cursor-pointer underline decoration-dotted' : 'cursor-default no-underline');
 
 /**
  * Capability-missing, not error and not empty.
@@ -211,8 +215,8 @@ const chipButton = (clickable: boolean) => `bg-transparent p-0 text-xs text-[var
 function GeoUnavailable() {
     const { t } = useTranslation();
     return (
-        <div className="flex gap-[9px] items-start py-3 px-3.5 rounded-lg border border-[color-mix(in_srgb,var(--warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] text-xs text-[var(--warning-ink)]">
-            <MapPin className="w-[14px] h-[14px] mt-[1px] shrink-0" />
+        <div className={cx(ALERT_WARNING, 'px-4 py-3')}>
+            <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <span>
                 <strong>{t('cms_site.analytics.audience.geo_title', 'Visits recorded, but no location data.')}</strong>{' '}
                 {t('cms_site.analytics.audience.geo_body', "Usually the visitor's IP address is not reaching the analytics service — behind a load balancer it is the balancer's own address that arrives, which resolves to nowhere. Everything else on this page is unaffected.")}

@@ -4,6 +4,8 @@ import { useOrgDefaultLanguage } from '@/api/queries/orgAdminReads';
 import { apiRequest } from '@/api/typedRequest';
 import { useTranslation } from '@/hooks/useTranslation';
 import SaveStatus from '@/components/shared/SaveStatus';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { Select } from '@/ui/fields';
 
 /** The read the Organisation info page shares (useOrgDefaultLanguage). */
 const DEFAULT_LANGUAGE_KEY = ['orgAdmin', 'defaultLanguage'] as const;
@@ -53,22 +55,22 @@ export default function NewUserLanguage({ locales }: { locales: readonly LocaleO
     if (loading || locales.length <= 1) return null;
 
     return (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 border-b border-[var(--border-subtle)]" data-testid="new-user-language">
-            <label htmlFor={selectId} className="text-[13px] font-medium text-[var(--text-primary)]">
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--ui-border)] pb-4" data-testid="new-user-language">
+            <label htmlFor={selectId} className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>
                 {t('platform_panels.new_user_language', 'New users start in')}
             </label>
-            <select
+            <Select
                 id={selectId}
                 aria-describedby={`${selectId}-hint`}
                 value={current}
                 onChange={e => { void save(e.target.value); }}
                 disabled={saveState === 'saving'}
-                className="min-w-[180px] px-2.5 py-1.5 rounded-lg border text-[13px] outline-none bg-[var(--bg-primary)] border-[var(--border-default)] text-[var(--text-primary)] focus:border-[var(--accent-primary)] disabled:opacity-60"
+                wrapperClassName="min-w-[180px]"
             >
                 {locales.map(l => <option key={l.code} value={l.code}>{l.name}</option>)}
-            </select>
+            </Select>
             <SaveStatus saveState={saveState} lastSavedAt={savedAt} />
-            <p id={`${selectId}-hint`} className="basis-full m-0 text-[11.5px] text-[var(--text-tertiary)]">
+            <p id={`${selectId}-hint`} className={cx('m-0 basis-full text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t('platform_panels.new_user_language_hint', 'The language a new account starts in, for everyone on this server. People can change their own language afterwards.')}
             </p>
         </div>

@@ -1,4 +1,4 @@
-import { ShieldCheck, Key, AlertCircle, Loader2, X } from 'lucide-react';
+import { ShieldCheck, Key, AlertCircle, X } from 'lucide-react';
 import { useState, useCallback } from 'react';
 import { useLicenseContext } from './LicenseContext';
 import { ServerLicenseFacts, ServerLicenseToken, ServerLicenseWarning } from './ServerLicenseParts';
@@ -8,7 +8,9 @@ import useConfirm from '../shared/useConfirm';
 import { messageOf } from '../../utils/caughtError';
 import { errorBody, RefusedError } from '../../api/mutate';
 import { SettingRow, SettingsList } from '../shared/SettingsList';
-import { ALERT_ERROR, ALERT_INFO, CHIP, DANGER_BTN, PRIMARY_BTN, SECONDARY_BTN } from '../shared/adminUi';
+import { ALERT_ERROR, ALERT_INFO, CHIP } from '../shared/adminUi';
+import { Button } from '@/ui/Button';
+import { IconButton } from '@/ui/IconButton';
 import { apiRequest } from '@/api/typedRequest';
 import { licenceTierLabel, serverLicenseView, type LicenseStatus } from './serverLicenseStatus';
 
@@ -130,8 +132,8 @@ export default function ServerLicensePanel() {
         return (
             <div className="flex flex-col gap-4" aria-busy="true">
                 <SettingsList className="animate-pulse">
-                    <div className="px-4 py-3"><div className="h-4 w-48 rounded bg-[var(--bg-tertiary)]" /></div>
-                    <div className="px-4 py-3"><div className="h-4 w-64 rounded bg-[var(--bg-tertiary)]" /></div>
+                    <div className="px-4 py-3"><div className="h-4 w-48 rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)]" /></div>
+                    <div className="px-4 py-3"><div className="h-4 w-64 rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)]" /></div>
                 </SettingsList>
             </div>
         );
@@ -139,27 +141,25 @@ export default function ServerLicensePanel() {
 
     const actions = isServerScope ? (
         <div className="flex flex-wrap items-center gap-2 @[40rem]/srow:justify-end">
-            <button type="button" onClick={() => setShowInput((v: boolean) => !v)} className={SECONDARY_BTN} disabled={!!busy}>
-                <Key className="h-3.5 w-3.5" aria-hidden="true" />
+            <Button variant="secondary" size="sm" icon={Key} onClick={() => setShowInput((v: boolean) => !v)} disabled={!!busy}>
                 {t('admin.server_license.replace', 'Replace licence')}
-            </button>
-            <button type="button" onClick={handleDeactivate} className={DANGER_BTN} disabled={!!busy}>
+            </Button>
+            <Button variant="secondary" size="sm" onClick={handleDeactivate} disabled={!!busy} busy={busy === 'deactivate'}>
                 {busy === 'deactivate'
-                    ? (<><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />{t('admin.server_license.deactivating', 'Deactivating…')}</>)
-                    : (t('admin.server_license.deactivate', 'Deactivate'))}
-            </button>
+                    ? t('admin.server_license.deactivating', 'Deactivating…')
+                    : t('admin.server_license.deactivate', 'Deactivate')}
+            </Button>
         </div>
     ) : (
         <div className="flex @[40rem]/srow:justify-end">
-            <button type="button" onClick={() => setShowInput(true)} className={PRIMARY_BTN} disabled={!!busy}>
-                <Key className="h-3.5 w-3.5" aria-hidden="true" />
+            <Button variant={showInput ? 'secondary' : 'primary'} size="sm" icon={Key} onClick={() => setShowInput(true)} disabled={!!busy}>
                 {t('admin.server_license.activate', 'Apply server-wide licence')}
-            </button>
+            </Button>
         </div>
     );
 
     return (
-        <div className="flex flex-col gap-4" data-testid="server-licence-panel">
+        <div className="flex flex-col gap-6" data-testid="server-licence-panel">
 
             <SettingsList>
                 <SettingRow
@@ -196,7 +196,7 @@ export default function ServerLicensePanel() {
                 <div className={ALERT_ERROR} role="alert">
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                     <div className="flex-1">{actionError}</div>
-                    <button type="button" onClick={() => setActionError(null)} className="opacity-70 hover:opacity-100" aria-label={t('common.close', 'Close')}><X className="h-3.5 w-3.5" /></button>
+                    <IconButton icon={X} size="sm" onClick={() => setActionError(null)} label={t('common.close', 'Close')} className="-my-1" />
                 </div>
             )}
 

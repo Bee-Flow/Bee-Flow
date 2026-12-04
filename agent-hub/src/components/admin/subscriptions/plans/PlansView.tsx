@@ -8,8 +8,9 @@ import { TrialOffersPanel } from './TrialOffersPanel';
 import type { PlanForm, PlanRecord } from './usePlanForm';
 import { useTranslation } from '@/hooks/useTranslation';
 import { messageOf } from '@/utils/caughtError';
-import { Button } from '@/components/shared/Button';
-import EmptyState from '@/components/shared/EmptyState';
+import { Button } from '@/ui/Button';
+import { EmptyState } from '@/ui/EmptyState';
+import { Select } from '@/ui/fields';
 import { toast } from '@/components/shared/Toast';
 import { useResource, apiJson } from '../hooks/useApi';
 import { ConfirmModal } from '../ui/Modal';
@@ -160,7 +161,7 @@ export function PlansView() {
                         <Button variant="secondary" icon={LayoutTemplate} onClick={() => setGalleryOpen(true)}>
                             {t('admin.sub_from_template', 'From template')}
                         </Button>
-                        <Button icon={Plus} onClick={() => { setSeedPlan(null); setEditing('new'); }}>
+                        <Button variant="primary" icon={Plus} onClick={() => { setSeedPlan(null); setEditing('new'); }}>
                             {t('admin.sub_new_plan', 'New plan')}
                         </Button>
                     </div>
@@ -173,13 +174,13 @@ export function PlansView() {
                 <div className="flex justify-center py-12"><Spinner label={t('admin_subscriptions.plans_loading', 'Loading plans…')} /></div>
             ) : plans.length === 0 ? (
                 <EmptyState
-                    icon={<Package className="w-6 h-6" />}
+                    icon={Package}
                     title={t('admin_subscriptions.plans_empty_title', 'No plans yet')}
-                    description={t('admin_subscriptions.plans_empty_desc', 'Subscription plans bundle a price, a set of limits, and a list of features. Create one to start gating access for organizations and consumers.')}
+                    message={t('admin_subscriptions.plans_empty_desc', 'Subscription plans bundle a price, a set of limits, and a list of features. Create one to start gating access for organizations and consumers.')}
                     action={
                         <div className="flex items-center gap-2 justify-center">
                             <Button variant="secondary" icon={LayoutTemplate} onClick={() => setGalleryOpen(true)}>{t('admin_subscriptions.plans_from_template', 'From template')}</Button>
-                            <Button icon={Plus} onClick={() => { setSeedPlan(null); setEditing('new'); }}>{t('admin_subscriptions.plans_create_first', 'Create your first plan')}</Button>
+                            <Button variant="primary" icon={Plus} onClick={() => { setSeedPlan(null); setEditing('new'); }}>{t('admin_subscriptions.plans_create_first', 'Create your first plan')}</Button>
                         </div>
                     }
                 />
@@ -197,20 +198,19 @@ export function PlansView() {
                         />
                         <div className="flex items-center gap-2">
                             <SearchInput value={query} onChange={setQuery} placeholder={t('admin_subscriptions.plans_search', 'Search plans…')} className="w-56" />
-                            <select
+                            <Select
                                 value={sort}
                                 onChange={e => setSort(e.target.value)}
-                                className="px-3 py-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-tertiary)] text-[12px] text-[var(--text-secondary)] outline-none"
                             >
                                 <option value="sort_order">{t('admin_subscriptions.plans_sort_order', 'Sort: order')}</option>
                                 <option value="name">{t('admin_subscriptions.plans_sort_name', 'Sort: name')}</option>
                                 <option value="price">{t('admin_subscriptions.plans_sort_price', 'Sort: price')}</option>
-                            </select>
+                            </Select>
                         </div>
                     </div>
 
                     {visible.length === 0 ? (
-                        <EmptyState title={t('admin_subscriptions.plans_no_match', 'No plans match')} description={t('admin_subscriptions.plans_no_match_desc', 'Adjust the filter or search query.')} icon={<Package className="w-6 h-6" />} />
+                        <EmptyState title={t('admin_subscriptions.plans_no_match', 'No plans match')} message={t('admin_subscriptions.plans_no_match_desc', 'Adjust the filter or search query.')} icon={Package} />
                     ) : (
                         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                             {visible.map(plan => (

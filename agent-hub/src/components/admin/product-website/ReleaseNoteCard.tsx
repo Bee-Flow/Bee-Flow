@@ -4,7 +4,11 @@
 
 import { Check, Eye, EyeOff, Trash2 } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { CARD, CHIP, CHIP_SUCCESS, CHIP_WARNING, INPUT, PRIMARY_BTN, QUIET_BTN, SECONDARY_BTN } from '@/components/mcpLibrary/ui';
+import { CARD, CHIP, CHIP_SUCCESS, CHIP_WARNING } from '@/components/mcpLibrary/ui';
+import { Button } from '@/ui/Button';
+import { IconButton } from '@/ui/IconButton';
+import { FIELD, TextField } from '@/ui/fields';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 interface ReleaseNoteItem {
     kind?: string;
@@ -51,13 +55,13 @@ function KindList({ entry }: { entry: ReleaseNoteEntry }) {
                 if (!items.length) return null;
                 return (
                     <div key={kind}>
-                        <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--text-tertiary)]">
+                        <div className={cx('mb-1 font-medium text-[var(--ui-text-subtle)]', TEXT_SM)}>
                             {t(KIND_LABELS[kind].key, KIND_LABELS[kind].en)}
                         </div>
-                        <ul className="m-0 flex list-disc flex-col gap-1 pl-4 text-xs text-[var(--text-secondary)]">
+                        <ul className={cx('m-0 flex list-disc flex-col gap-1 pl-4 text-[var(--ui-text-muted)]', TEXT_MD)}>
                             {items.map((it, i) => (
                                 <li key={i}>
-                                    <strong className="text-[var(--text-primary)]">{it.title}</strong>
+                                    <strong className="font-medium text-[var(--ui-text)]">{it.title}</strong>
                                     {it.title && it.body ? ' — ' : null}{it.body}
                                 </li>
                             ))}
@@ -75,45 +79,42 @@ export default function ReleaseNoteCard({ entry, busy, onAct, onEdit, onSave }: 
     const rolling = !entry.version;
     return (
         <article className={CARD} data-testid={`release-note-${entry.id}`}>
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
-                    <span className={`${CHIP} font-semibold text-[var(--text-primary)]`}>{entry.version || t('admin.release_unreleased', 'Unreleased')}</span>
+                    <span className={`${CHIP} font-medium text-[var(--ui-text)]`}>{entry.version || t('admin.release_unreleased', 'Unreleased')}</span>
                     <span className={published ? CHIP_SUCCESS : CHIP_WARNING}>
                         {published ? t('cms_blog.status.live', 'Published') : t('cms_blog.status.draft', 'Draft')}
                     </span>
-                    {entry.services ? <span className="text-[11px] text-[var(--text-tertiary)]">{entry.services}</span> : null}
+                    {entry.services ? <span className={cx('text-[var(--ui-text-muted)]', TEXT_XS)}>{entry.services}</span> : null}
                 </div>
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-1">
                     {published ? (
-                        <button type="button" disabled={busy} onClick={() => onAct(entry.id, '/unpublish')} className={SECONDARY_BTN}>
-                            <EyeOff className="h-3.5 w-3.5" aria-hidden="true" /> {t('cms_site.site.releasenotes.unpublish', 'Unpublish')}
-                        </button>
+                        <Button variant="secondary" size="sm" icon={EyeOff} disabled={busy} onClick={() => onAct(entry.id, '/unpublish')}>
+                            {t('cms_site.site.releasenotes.unpublish', 'Unpublish')}
+                        </Button>
                     ) : (
-                        <button type="button" disabled={busy} onClick={() => onAct(entry.id, '/publish')} className={PRIMARY_BTN}>
-                            <Check className="h-3.5 w-3.5" aria-hidden="true" /> {t('cms_site.site.releasenotes.publish', 'Publish')}
-                        </button>
+                        <Button variant="secondary" size="sm" icon={Check} disabled={busy} onClick={() => onAct(entry.id, '/publish')}>
+                            {t('cms_site.site.releasenotes.publish', 'Publish')}
+                        </Button>
                     )}
-                    <button
-                        type="button"
+                    <IconButton
+                        icon={Trash2}
+                        size="sm"
                         disabled={busy}
                         onClick={() => onAct(entry.id, '', 'DELETE')}
-                        className={QUIET_BTN}
                         title={t('cms_site.site.releasenotes.discard', 'Discard')}
-                        aria-label={t('cms_site.site.releasenotes.discard', 'Discard')}
-                    >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
+                        label={t('cms_site.site.releasenotes.discard', 'Discard')}
+                    />
                 </div>
             </div>
 
             {rolling && !published ? (
-                <p className="m-0 text-[11.5px] leading-snug text-[var(--text-tertiary)]">
+                <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t('cms_site.site.releasenotes.rolling_draft', 'This is the rolling draft — the next build will regenerate it, replacing any edits. Publish it to freeze the copy.')}
                 </p>
             ) : null}
 
-            <input
-                className={INPUT}
+            <TextField
                 value={entry.title || ''}
                 aria-label={t('cms_site.site.releasenotes.headline', 'Headline')}
                 placeholder={t('cms_site.site.releasenotes.headline', 'Headline')}
@@ -121,7 +122,7 @@ export default function ReleaseNoteCard({ entry, busy, onAct, onEdit, onSave }: 
                 onBlur={e => onSave(entry.id, { title: e.target.value })}
             />
             <textarea
-                className={INPUT}
+                className={cx(FIELD, 'h-auto py-2')}
                 rows={2}
                 value={entry.lead || ''}
                 aria-label={t('cms_site.site.releasenotes.lead', 'One or two sentences for a customer')}
@@ -133,8 +134,8 @@ export default function ReleaseNoteCard({ entry, busy, onAct, onEdit, onSave }: 
             <KindList entry={entry} />
 
             {published && entry.publishedAt ? (
-                <div className="flex items-center gap-1 text-[11px] text-[var(--text-tertiary)]">
-                    <Eye className="h-3 w-3" aria-hidden="true" /> {t('cms_site.site.releasenotes.live_since', 'Live since {date}', { date: new Date(entry.publishedAt).toLocaleDateString() })}
+                <div className={cx('flex items-center gap-1.5 text-[var(--ui-text-muted)]', TEXT_XS)}>
+                    <Eye className="size-3.5" aria-hidden="true" /> {t('cms_site.site.releasenotes.live_since', 'Live since {date}', { date: new Date(entry.publishedAt).toLocaleDateString() })}
                 </div>
             ) : null}
         </article>

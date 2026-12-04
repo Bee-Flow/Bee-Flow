@@ -7,6 +7,7 @@ import { getModelDisplayName } from '@/api/modelMeta';
 import SearchableModelSelect from '../../shared/SearchableModelSelect';
 import { SettingRow } from '@/components/shared/SettingsList';
 import { useTranslation } from '@/hooks/useTranslation';
+import { Tag } from '@/ui/Tag';
 
 interface CustomTierEuRowProps extends ModelPickerSource {
     tier: CustomTier;
@@ -28,7 +29,7 @@ export default function CustomTierEuRow({
             label={(
                 <>
                     {tier.label}{' '}
-                    <span className="rounded-full bg-[var(--bg-tertiary)] px-2 py-0.5 align-middle text-[10px] font-normal text-[var(--text-secondary)]">{t('admin_ai_config.tier_eu_custom_badge', 'custom')}</span>
+                    <Tag className="align-middle font-normal" label={t('admin_ai_config.tier_eu_custom_badge', 'custom')} />
                 </>
             )}
             hint={tier.description || t('admin_ai_config.tier_eu_custom_tier', 'Custom tier')}

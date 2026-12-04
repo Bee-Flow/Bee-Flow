@@ -63,7 +63,7 @@ describe('IncidentsPage — the incidents register', () => {
         const closed = screen.getByTestId('inc-table-clock-3');
         expect(closed).toHaveAttribute('data-state', 'not_filed');
         expect(closed).toHaveTextContent('closed · not notified');
-        expect(closed.className).toContain('text-[var(--text-tertiary)]');
+        expect(closed.className).toContain('text-[var(--ui-text-subtle)]');
         expect(screen.getByTestId('inc-table-row-3')).not.toHaveTextContent(/overdue/);
     });
 

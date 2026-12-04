@@ -3,10 +3,11 @@ import type React from 'react';
 import { saveTranscriptionConfig } from '@/api/transcriptionConfigApi';
 import { useTranslation } from '@/hooks/useTranslation';
 import { CHIP } from '@/components/mcpLibrary/ui';
-import { FIELD_INPUT, Field, SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
-import Toggle from '@/components/shared/Toggle';
+import { Field, SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
 import type { TranscriptionSectionProps } from './adminPanel.types';
 import { Capabilities, SaveButton } from './ui';
+import { Select, Switch, TextField } from '@/ui/fields';
+import { cx, TEXT_SM } from '@/ui/cx';
 
 /** pyannoteAI (key, speech-to-text model, voiceprint speaker identification). */
 export default function PyannoteCard({ pyannoteApiKey, setPyannoteApiKey, hasPyannoteKey, setHasPyannoteKey, savingPyannote, setSavingPyannote, pyannoteTranscriptionModel, saveTranscriptionModel, savingPyannoteModel, voiceprintMatchingEnabled, saveVoiceprintSettings, savingVoiceprint, pyannoteIdentifyThreshold, setMessage }: Pick<TranscriptionSectionProps, 'pyannoteApiKey' | 'setPyannoteApiKey' | 'hasPyannoteKey' | 'setHasPyannoteKey' | 'savingPyannote' | 'setSavingPyannote' | 'pyannoteTranscriptionModel' | 'saveTranscriptionModel' | 'savingPyannoteModel' | 'voiceprintMatchingEnabled' | 'saveVoiceprintSettings' | 'savingVoiceprint' | 'pyannoteIdentifyThreshold' | 'setMessage'>) {
@@ -54,7 +55,7 @@ export default function PyannoteCard({ pyannoteApiKey, setPyannoteApiKey, hasPya
             <SettingsList>
                 <div className="flex flex-col gap-3 px-4 py-3">
                     <Field htmlFor="pyannote-key" label={t('integ.transcription_create_a_key_at_dashboard_pyannote_ai', 'Create a key at dashboard.pyannote.ai → API keys')}>
-                        <input id="pyannote-key" type="password" value={pyannoteApiKey} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPyannoteApiKey(e.target.value)} placeholder={hasPyannoteKey ? '••••••••••••••••' : 'Paste your pyannoteAI API key'} autoComplete="new-password" className={FIELD_INPUT} />
+                        <TextField id="pyannote-key" type="password" value={pyannoteApiKey} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPyannoteApiKey(e.target.value)} placeholder={hasPyannoteKey ? '••••••••••••••••' : 'Paste your pyannoteAI API key'} autoComplete="new-password" className="w-full" />
                     </Field>
                     <div>
                         <SaveButton saving={savingPyannote} disabled={!pyannoteApiKey.trim()} onClick={saveKey}>
@@ -72,11 +73,11 @@ export default function PyannoteCard({ pyannoteApiKey, setPyannoteApiKey, hasPya
                         <strong> {t('integ.transcription_whisper_large_v3_turbo', 'Whisper large-v3-turbo')}</strong> {t('integ.transcription_is_a_little_weaker_but_covers_99_so_it', 'is a little weaker but covers 99, so it is the only option for Japanese, Chinese, Korean, Arabic and Turkish. Automatic picks the best one per meeting language.')}
                     </>}
                 >
-                    <select id="pyannote-model" value={pyannoteTranscriptionModel} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => saveTranscriptionModel(e.target.value)} disabled={savingPyannoteModel} className={FIELD_INPUT}>
+                    <Select id="pyannote-model" value={pyannoteTranscriptionModel} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => saveTranscriptionModel(e.target.value)} disabled={savingPyannoteModel} wrapperClassName="w-full">
                         <option value="">{t('integ.transcription_automatic_best_model_per_meeting', 'Automatic — best model per meeting language (recommended)')}</option>
                         <option value="parakeet-tdt-0.6b-v3">{t('integ.transcription_always_parakeet_v3_most_accurate', 'Always Parakeet v3 — most accurate, European languages only')}</option>
                         <option value="faster-whisper-large-v3-turbo">{t('integ.transcription_always_whisper_large_v3_turbo_widest', 'Always Whisper large-v3-turbo — widest language coverage')}</option>
-                    </select>
+                    </Select>
                 </SettingRow>
                 <SettingRow inline
                     label={t('integ.transcription_recognise_speakers_by_voice', 'Recognise speakers by voice')}
@@ -85,27 +86,27 @@ export default function PyannoteCard({ pyannoteApiKey, setPyannoteApiKey, hasPya
                     </>}
                     expanded={voiceprintMatchingEnabled ? (
                         <div className="flex items-center gap-3">
-                            <label htmlFor="pyannote-threshold" className="flex-1 text-xs text-[var(--text-secondary)]">
+                            <label htmlFor="pyannote-threshold" className={cx('flex-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
                                 {t('integ.transcription_match_confidence_threshold_how_sure', 'Match confidence threshold — how sure pyannoteAI must be before a voice counts as a match. Higher means fewer names, but never the wrong one. Default 50.')}
                             </label>
-                            <input
+                            <TextField
                                 id="pyannote-threshold"
                                 type="number" min={0} max={100}
                                 value={thresholdDraft}
                                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => setThresholdDraft(e.target.value)}
                                 onBlur={commitThreshold}
                                 disabled={savingVoiceprint}
-                                className={`${FIELD_INPUT} w-20!`}
+                                className="w-20"
                             />
                         </div>
                     ) : undefined}
                 >
                     <div className="flex justify-end">
-                        <Toggle
+                        <Switch
                             checked={voiceprintMatchingEnabled}
                             onChange={() => saveVoiceprintSettings({ voiceprintMatchingEnabled: !voiceprintMatchingEnabled })}
                             disabled={savingVoiceprint}
-                            ariaLabel={t('integ.transcription_recognise_speakers_by_voice', 'Recognise speakers by voice')}
+                            label={t('integ.transcription_recognise_speakers_by_voice', 'Recognise speakers by voice')}
                         />
                     </div>
                 </SettingRow>

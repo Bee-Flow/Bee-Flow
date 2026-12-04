@@ -11,7 +11,13 @@
 import { Filter, GitBranch, Repeat, Target, Plus, X } from 'lucide-react';
 import React, { useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { Empty, fmt, paletteAt, pillClass } from '../ui';
+import { Empty, fmt, paletteAt } from '../ui';
+import { HINT, META } from '../text';
+import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
+import { Button } from '@/ui/Button';
+import { IconButton } from '@/ui/IconButton';
+import { Select } from '@/ui/fields';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { Card, ErrorNote, Skeleton } from '../AsyncCard';
 import { tint } from '../BarList';
 import { useAnalyticsQuery } from '../useAnalyticsQuery';
@@ -26,26 +32,26 @@ const TABS = [
     { id: 'goals', labelKey: 'cms_site.analytics.behavior.tab_goals', label: 'Goals', icon: Target },
 ];
 
+const TAB_PREFIX = 'analytics-behavior';
+
 export default function BehaviorSection({ scope, onDrill }: BehaviorSectionProps) {
     const { t } = useTranslation();
     const [tab, setTab] = useState('funnel');
     return (
-        <div className="flex flex-col gap-3.5">
-            <div className="flex gap-1.5 flex-wrap">
-                {TABS.map(tb => {
-                    const Icon = tb.icon;
-                    const active = tb.id === tab;
-                    return (
-                        <button key={tb.id} onClick={() => setTab(tb.id)} aria-pressed={active} className={pillClass(active)}>
-                            <Icon className="w-[13px] h-[13px]" /> {t(tb.labelKey, tb.label)}
-                        </button>
-                    );
-                })}
+        <div className="flex flex-col gap-4">
+            <Tabs
+                items={TABS.map(tb => ({ id: tb.id, label: t(tb.labelKey, tb.label) }))}
+                value={tab}
+                onChange={setTab}
+                label={t('cms_site.analytics.nav.behavior', 'Behavior')}
+                idPrefix={TAB_PREFIX}
+            />
+            <div role="tabpanel" id={tabPanelId(TAB_PREFIX, tab)} aria-labelledby={tabId(TAB_PREFIX, tab)} className="flex flex-col gap-4">
+                {tab === 'funnel' && <FunnelPanel scope={scope} />}
+                {tab === 'journey' && <JourneyPanel scope={scope} onDrill={onDrill} />}
+                {tab === 'retention' && <RetentionPanel scope={scope} />}
+                {tab === 'goals' && <GoalsPanel scope={scope} />}
             </div>
-            {tab === 'funnel' && <FunnelPanel scope={scope} />}
-            {tab === 'journey' && <JourneyPanel scope={scope} onDrill={onDrill} />}
-            {tab === 'retention' && <RetentionPanel scope={scope} />}
-            {tab === 'goals' && <GoalsPanel scope={scope} />}
         </div>
     );
 }
@@ -86,34 +92,32 @@ function FunnelPanel({ scope }: FunnelPanelProps) {
     };
 
     return (
-        <div className="flex flex-col gap-3.5">
+        <div className="flex flex-col gap-4">
             <Card title={t('cms_site.analytics.behavior.funnel_build', 'Build a funnel')} icon={Filter} action={
                 isDefault ? (
-                    <span className="text-[10px] text-[var(--text-tertiary)]">
+                    <span className={META}>
                         {t('cms_site.analytics.behavior.funnel_suggested', 'suggested — edit the steps to make it yours')}
                     </span>
                 ) : null
             }>
-                <div className="flex flex-col gap-2.5">
+                <div className="flex flex-col gap-2">
                     {effectiveSteps.map((s, i) => (
-                        <div key={i} className="flex items-center gap-2 py-[7px] px-2.5 rounded-lg bg-[var(--bg-tertiary)]">
-                            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--bg-card)] text-[11px] font-semibold text-[var(--text-primary)] ring-2" style={{ '--tw-ring-color': paletteAt(i) } as React.CSSProperties}>{i + 1}</span>
-                            <span className="text-xs text-[var(--text-tertiary)]">{s.type}</span>
-                            <span className="text-xs text-[var(--text-primary)] flex-1">{s.value}</span>
-                            <button onClick={() => setStepsFrom(list => list.filter((_, j) => j !== i))}
-                                aria-label={t('cms_site.analytics.behavior.remove_step', 'Remove step {n}', { n: i + 1 })}
-                                className="bg-transparent border-0 text-[var(--text-tertiary)] cursor-pointer">
-                                <X className="w-[13px] h-[13px]" />
-                            </button>
+                        <div key={i} className="flex items-center gap-2 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] py-1 pl-3 pr-1">
+                            <span className={cx('inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-[var(--ui-bg-surface)] font-semibold text-[var(--ui-text)] ring-2', TEXT_XS)} style={{ '--tw-ring-color': paletteAt(i) } as React.CSSProperties}>{i + 1}</span>
+                            <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{s.type}</span>
+                            <span className={cx('min-w-0 flex-1 break-words text-[var(--ui-text)]', TEXT_MD)}>{s.value}</span>
+                            <IconButton icon={X} size="sm" onClick={() => setStepsFrom(list => list.filter((_, j) => j !== i))}
+                                label={t('cms_site.analytics.behavior.remove_step', 'Remove step {n}', { n: i + 1 })} />
                         </div>
                     ))}
 
-                    <div className="flex items-center gap-2">
-                        <Plus className="h-3.5 w-3.5 text-[var(--text-tertiary)]" aria-hidden="true" />
-                        <select
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Plus className="size-4 text-[var(--ui-text-subtle)]" aria-hidden="true" />
+                        <Select
                             value=""
                             onChange={(e) => { addStep(e.target.value); e.target.value = ''; }}
-                            className="bg-[var(--bg-primary)] text-[var(--text-primary)] border border-[var(--border-default)] rounded-lg py-[7px] px-2.5 text-xs min-w-[260px]"
+                            aria-label={t('cms_site.analytics.behavior.add_step', 'Add a step…')}
+                            wrapperClassName="w-[260px] max-w-full"
                         >
                             <option value="">{t('cms_site.analytics.behavior.add_step', 'Add a step…')}</option>
                             {pageOptions.length > 0 && (
@@ -126,13 +130,13 @@ function FunnelPanel({ scope }: FunnelPanelProps) {
                                     {eventOptions.map((o, i) => <option key={`e${i}`} value={`event:${o.value}`}>{o.value}</option>)}
                                 </optgroup>
                             )}
-                        </select>
+                        </Select>
                         {effectiveSteps.length > 0 && (
-                            <button onClick={() => setSteps([])} className="bg-transparent border border-[var(--border-default)] rounded-lg py-1.5 px-2.5 text-xs text-[var(--text-tertiary)] cursor-pointer">{t('cms_site.analytics.behavior.clear', 'Clear')}</button>
+                            <Button variant="ghost" onClick={() => setSteps([])}>{t('cms_site.analytics.behavior.clear', 'Clear')}</Button>
                         )}
                     </div>
                     {!ready && (
-                        <p className="text-[11px] text-[var(--text-tertiary)] m-0">
+                        <p className={HINT}>
                             {pageOptions.length < 2
                                 ? t('cms_site.analytics.behavior.funnel_need_pages', 'Once visitors have seen at least two different pages, a funnel can be built here.')
                                 : t('cms_site.analytics.behavior.funnel_need_steps', 'Pick at least two steps to see conversion and drop-off.')}
@@ -144,8 +148,8 @@ function FunnelPanel({ scope }: FunnelPanelProps) {
             {ready && (
                 <Card title={t('cms_site.analytics.behavior.conversion', 'Conversion')} action={
                     conversion != null ? (
-                        <span className="text-xs text-[var(--text-tertiary)]">
-                            <strong className="text-[15px] font-semibold tabular-nums text-[var(--text-primary)]">{conversion.toFixed(1)}%</strong>
+                        <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
+                            <strong className="text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] tabular-nums text-[var(--ui-text)]">{conversion.toFixed(1)}%</strong>
                             {' '}{t('cms_site.analytics.behavior.made_it', 'made it all the way through')}
                         </span>
                     ) : null
@@ -161,19 +165,19 @@ function FunnelPanel({ scope }: FunnelPanelProps) {
                                     const drop = prev ? prev - r.visitors : 0;
                                     return (
                                         <div key={i}>
-                                            <div className="flex justify-between gap-2.5 mb-1">
-                                                <span className="text-xs text-[var(--text-primary)]">
+                                            <div className="mb-1 flex justify-between gap-3">
+                                                <span className={cx('min-w-0 break-words text-[var(--ui-text)]', TEXT_MD)}>
                                                     {i + 1}. {r.label || effectiveSteps[i]?.value}
                                                 </span>
-                                                <span className="text-xs font-semibold tabular-nums text-[var(--text-primary)]">
-                                                    {fmt(r.visitors)} <span className="text-[var(--text-tertiary)] font-medium">({pct}%)</span>
+                                                <span className={cx('shrink-0 font-medium tabular-nums text-[var(--ui-text)]', TEXT_MD)}>
+                                                    {fmt(r.visitors)} <span className="font-normal text-[var(--ui-text-muted)]">({pct}%)</span>
                                                 </span>
                                             </div>
-                                            <div className="h-[10px] rounded bg-[var(--bg-tertiary)] overflow-hidden">
+                                            <div className="h-[10px] overflow-hidden rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)]">
                                                 <div className="h-full" style={{ width: `${pct}%`, background: paletteAt(i) }} />
                                             </div>
                                             {prev != null && drop > 0 && (
-                                                <div className="text-[11px] text-[var(--error-ink)] mt-[3px]">
+                                                <div className={cx('mt-1 text-[var(--ui-danger)]', TEXT_XS)}>
                                                     −{t('cms_site.analytics.behavior.dropped', '{n} dropped off here', { n: fmt(drop) })}
                                                 </div>
                                             )}
@@ -200,29 +204,30 @@ function JourneyPanel({ scope, onDrill }: JourneyPanelProps) {
 
     return (
         <Card title={t('cms_site.analytics.behavior.journeys', 'Common journeys')} icon={GitBranch} action={
-            <select value={depth} onChange={(e) => setDepth(Number(e.target.value))} className="bg-[var(--bg-primary)] text-[var(--text-primary)] border border-[var(--border-default)] rounded-md py-1 px-2 text-[11px]">
+            <Select value={depth} onChange={(e) => setDepth(Number(e.target.value))} aria-label={t('cms_site.analytics.behavior.journeys', 'Common journeys')} wrapperClassName="w-32">
                 {[3, 4, 5, 6, 7].map(n => <option key={n} value={n}>{t('cms_site.analytics.behavior.steps_count', '{n} steps', { n })}</option>)}
-            </select>
+            </Select>
         }>
             {loading ? <Skeleton height={220} />
                 : error ? <ErrorNote message={error} onRetry={reload} compact />
                 : journeys.length === 0 ? <Empty text={t('cms_site.analytics.behavior.journeys_empty', 'Not enough multi-page sessions in this period to build journeys.')} />
                 : (
-                    <div className="flex flex-col gap-2.5">
+                    <div className="flex flex-col gap-2">
                         {journeys.slice(0, 15).map((j, i) => (
-                            <div key={i} className="py-2 px-2.5 rounded-lg bg-[var(--bg-tertiary)]">
-                                <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                            <div key={i} className="rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2">
+                                <div className="mb-1 flex flex-wrap items-center gap-1.5">
                                     {j.path.map((step, k) => (
                                         <React.Fragment key={k}>
-                                            {k > 0 && <span className="text-[var(--text-tertiary)] text-[11px]">→</span>}
+                                            {k > 0 && <span aria-hidden="true" className={cx('text-[var(--ui-text-subtle)]', TEXT_SM)}>→</span>}
                                             <button
                                                 onClick={() => step && onDrill('path', step)}
-                                                className="bg-transparent border-0 p-0 cursor-pointer text-xs text-[var(--text-primary)]"
+                                                type="button"
+                                                className={cx('cursor-pointer rounded-[var(--ui-radius-sm)] bg-transparent p-0 text-left text-[var(--ui-text)] hover:underline', TEXT_MD, FOCUS_RING)}
                                             >{step || t('cms_site.analytics.behavior.exit', '(exit)')}</button>
                                         </React.Fragment>
                                     ))}
                                 </div>
-                                <span className="text-[11px] font-semibold tabular-nums text-[var(--text-primary)]">{t('cms_site.analytics.behavior.sessions_count', '{n} sessions', { n: fmt(j.count) })}</span>
+                                <span className={cx('font-medium tabular-nums text-[var(--ui-text-muted)]', TEXT_XS)}>{t('cms_site.analytics.behavior.sessions_count', '{n} sessions', { n: fmt(j.count) })}</span>
                             </div>
                         ))}
                     </div>
@@ -248,29 +253,29 @@ function RetentionPanel({ scope }: RetentionPanelProps) {
     return (
         <Card title={t('cms_site.analytics.behavior.retention', 'Retention')} icon={Repeat}>
             <div className="overflow-x-auto">
-                <table className="[border-collapse:separate] [border-spacing:2px] text-[11px]">
+                <table className={cx('[border-collapse:separate] [border-spacing:2px]', TEXT_MD)}>
                     <thead>
                         <tr>
-                            <th className="text-left text-[var(--text-tertiary)] font-semibold py-0.5 px-1.5">{t('cms_site.analytics.behavior.cohort', 'Cohort')}</th>
-                            <th className="text-right text-[var(--text-tertiary)] font-semibold py-0.5 px-1.5">{t('cms_site.analytics.behavior.visitors', 'Visitors')}</th>
+                            <th className={cx('px-2 py-1 text-left font-medium text-[var(--ui-text-muted)]', TEXT_XS)}>{t('cms_site.analytics.behavior.cohort', 'Cohort')}</th>
+                            <th className={cx('px-2 py-1 text-right font-medium text-[var(--ui-text-muted)]', TEXT_XS)}>{t('cms_site.analytics.behavior.visitors', 'Visitors')}</th>
                             {Array.from({ length: maxDay + 1 }, (_, d) => (
-                                <th key={d} className="text-[var(--text-tertiary)] font-semibold py-0.5 px-1.5 min-w-[38px]">D{d}</th>
+                                <th key={d} className={cx('min-w-[48px] px-2 py-1 font-medium text-[var(--ui-text-muted)]', TEXT_XS)}>D{d}</th>
                             ))}
                         </tr>
                     </thead>
                     <tbody>
                         {cohorts.slice(0, 14).map(c => (
                             <tr key={c.cohort}>
-                                <td className="text-[var(--text-primary)] py-0.5 px-1.5 whitespace-nowrap">
+                                <td className="whitespace-nowrap px-2 py-1 text-[var(--ui-text)]">
                                     {String(c.cohort).slice(0, 10)}
                                 </td>
-                                <td className="text-[var(--text-tertiary)] py-0.5 px-1.5 text-right">{fmt(c.visitors)}</td>
+                                <td className="px-2 py-1 text-right tabular-nums text-[var(--ui-text-muted)]">{fmt(c.visitors)}</td>
                                 {Array.from({ length: maxDay + 1 }, (_, d) => {
                                     const pct = c.days.get(d);
                                     const heat = pct == null ? 0 : Math.max(0, Math.min(1, pct / 100));
                                     return (
                                         <td key={d} title={pct == null ? '' : `${Math.round(pct)}%`}
-                                            className={`rounded px-1.5 py-1 text-center font-semibold tabular-nums ${pct == null ? 'text-[var(--text-tertiary)]' : heat > 0.45 ? 'text-white' : 'text-[var(--text-primary)]'}`}
+                                            className={`rounded-[var(--ui-radius-sm)] px-2 py-1 text-center font-medium tabular-nums ${pct == null ? 'text-[var(--ui-text-subtle)]' : heat > 0.45 ? 'text-white' : 'text-[var(--ui-text)]'}`}
                                             style={pct == null ? undefined : { background: tint('var(--chart-1)', Math.round(12 + heat * 75)) }}>
                                             {pct == null ? '·' : `${Math.round(pct)}%`}
                                         </td>
@@ -317,7 +322,9 @@ function GoalsPanel({ scope }: GoalsPanelProps) {
     return (
         <Card title={t('cms_site.analytics.behavior.goal_title', 'Goal conversion')} icon={Target}>
             <div className="flex flex-col gap-3">
-                <select
+                <Select
+                    aria-label={t('cms_site.analytics.behavior.goal_title', 'Goal conversion')}
+                    wrapperClassName="w-[340px] max-w-full"
                     value={goal ? `${goal.type}:${goal.value}` : ''}
                     onChange={(e) => {
                         const v = e.target.value;
@@ -325,30 +332,29 @@ function GoalsPanel({ scope }: GoalsPanelProps) {
                         const [type, ...rest] = v.split(':');
                         setGoal({ type, value: rest.join(':') });
                     }}
-                    className="bg-[var(--bg-primary)] text-[var(--text-primary)] border border-[var(--border-default)] rounded-lg py-[7px] px-2.5 text-xs max-w-[340px]"
                 >
                     <option value="">{t('cms_site.analytics.behavior.goal_choose', 'Choose a page or event as the goal…')}</option>
                     {options.map((o, i) => (
                         <option key={i} value={`${o.type}:${o.value}`}>{o.type}: {o.value}</option>
                     ))}
-                </select>
+                </Select>
 
                 {!goal ? <Empty text={t('cms_site.analytics.behavior.goal_pick', 'Pick a goal to see how many visitors reached it.')} />
                     : result.loading ? <Skeleton height={80} />
                     : result.error ? <ErrorNote message={result.error} onRetry={result.reload} compact />
                     : (
                         <div>
-                            <div className="flex items-baseline gap-2.5 flex-wrap">
-                                <span className="text-[28px] font-semibold leading-tight tabular-nums text-[var(--text-primary)]">
+                            <div className="flex flex-wrap items-baseline gap-2">
+                                <span className="text-[length:var(--ui-text-2xl)] font-semibold leading-[var(--ui-leading-2xl)] tabular-nums text-[var(--ui-text)]">
                                     {reached == null ? '—' : fmt(reached)}
                                 </span>
                                 {rate != null && (
-                                    <span className="text-sm font-semibold text-[var(--text-secondary)]">
+                                    <span className={cx('font-medium text-[var(--ui-text-muted)]', TEXT_MD)}>
                                         {t('cms_site.analytics.behavior.goal_rate', '{rate}% of {total}', { rate: rate.toFixed(1), total: fmt(audience ?? 0) })}
                                     </span>
                                 )}
                             </div>
-                            <div className="text-xs text-[var(--text-tertiary)]">
+                            <div className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                                 {goal.type === 'event'
                                     ? t('cms_site.analytics.behavior.goal_reached_event', 'visitors reached the event “{value}”', { value: goal.value })
                                     : t('cms_site.analytics.behavior.goal_reached_page', 'visitors reached the page “{value}”', { value: goal.value })}

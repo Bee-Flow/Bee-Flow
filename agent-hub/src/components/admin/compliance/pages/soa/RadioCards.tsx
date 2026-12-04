@@ -1,5 +1,6 @@
 import React from 'react';
 import { Circle, CircleDot } from 'lucide-react';
+import { cx, FOCUS_RING, TEXT_MD } from '@/ui/cx';
 
 interface RadioOption {
     value: string;
@@ -58,16 +59,16 @@ export default function RadioCards({ value, onChange, options = [], columns = 2,
                         data-testid={`${testId}-${opt.value}`}
                         data-selected={selected ? 'true' : 'false'}
                         onClick={() => { if (!opt.disabled && !selected) onChange?.(opt.value); }}
-                        className={
-                            'flex items-center gap-2 px-2.5 py-2 rounded-[10px] text-left text-xs font-medium ' +
-                            'bg-[var(--bg-card)] transition-colors ' +
-                            (selected
-                                ? 'border-2 border-[var(--text-primary)] text-[var(--text-primary)]'
-                                : 'border border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--item-hover-bg)]') +
-                            (opt.disabled ? ' opacity-50 cursor-not-allowed' : ' cursor-pointer')
-                        }
+                        className={cx(
+                            'flex items-center gap-2 min-h-[var(--ui-height-control)] px-3 py-2 rounded-[var(--ui-radius-md)] text-left font-medium bg-[var(--ui-bg-surface)] transition-colors',
+                            TEXT_MD, FOCUS_RING,
+                            selected
+                                ? 'border-2 border-[var(--ui-text)] text-[var(--ui-text)]'
+                                : 'border border-[var(--ui-border-strong)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-hover)]',
+                            opt.disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer',
+                        )}
                     >
-                        <Glyph size={13} aria-hidden="true" className="shrink-0" />
+                        <Glyph aria-hidden="true" className="size-4 shrink-0" />
                         <span className="truncate">{opt.label}</span>
                     </button>
                 );

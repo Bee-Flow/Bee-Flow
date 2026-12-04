@@ -8,7 +8,7 @@ import { TIERS } from './chatModelTiers/constants';
 import { readOrNull } from '@/api/queries/refusableRead';
 import { apiRequest, apiUrl } from '@/api/typedRequest';
 import { ApiError } from '@/api/mutate';
-import { Button } from '@/components/shared/Button';
+import { Button } from '@/ui/Button';
 import { CHIP, CHIP_WARNING } from '@/components/shared/adminUi';
 import { SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
 import toast from '@/components/shared/Toast';
@@ -99,7 +99,7 @@ export default function DirectChatToolsMatrix() {
                             label={label}
                             hint={pins > 0 ? t('ai_model_setup.dc_tools_pinned', '{n} pinned tool parameters', { n: pins }) : undefined}
                         >
-                            <div className="flex flex-wrap justify-end gap-1">
+                            <div className="flex flex-wrap justify-end gap-1.5">
                                 {ids === undefined
                                     ? <span className={CHIP}>{t('ai_model_setup.dc_tools_default_chip', 'Default tools')}</span>
                                     : ids.length === 0

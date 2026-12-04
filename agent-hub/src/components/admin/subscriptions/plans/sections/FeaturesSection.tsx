@@ -105,14 +105,14 @@ export function FeaturesSection({ form, update }: PlanSectionProps) {
     return (
         <div className="space-y-8">
             <div>
-                <h3 className="text-[15px] font-bold text-[var(--text-primary)] mb-1">{t('admin_subscriptions.features_title', 'Features & integrations')}</h3>
-                <p className="text-[12px] text-[var(--text-tertiary)]">{t('admin_subscriptions.features_desc', "Controls what's enabled for organizations on this plan.")}</p>
+                <h3 className="text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)] mb-1">{t('admin_subscriptions.features_title', 'Features & integrations')}</h3>
+                <p className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{t('admin_subscriptions.features_desc', "Controls what's enabled for organizations on this plan.")}</p>
             </div>
 
             <div>
-                <h4 className="text-[13px] font-semibold text-[var(--text-primary)] mb-2.5">
+                <h4 className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-semibold text-[var(--ui-text)] mb-3">
                     {t('admin_subscriptions.features_core', 'Core features')}
-                    <span className="ml-2 font-normal text-[11px] text-[var(--text-tertiary)]">{t('admin_subscriptions.features_core_hint', 'base licensed capabilities; beta features below carry their own license grant. All selected = unrestricted')}</span>
+                    <span className="ml-2 font-normal text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{t('admin_subscriptions.features_core_hint', 'base licensed capabilities; beta features below carry their own license grant. All selected = unrestricted')}</span>
                 </h4>
                 <FeatureChipGrid
                     selected={form.allowed_features}
@@ -121,8 +121,8 @@ export function FeaturesSection({ form, update }: PlanSectionProps) {
             </div>
 
             <div>
-                <h4 className="flex items-center gap-2 text-[13px] font-semibold text-[var(--text-primary)] mb-2.5">
-                    <Puzzle className="w-4 h-4 text-[var(--info-ink)]" />
+                <h4 className="flex items-center gap-2 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-semibold text-[var(--ui-text)] mb-3">
+                    <Puzzle className="size-4 text-[var(--ui-text-muted)]" aria-hidden="true" />
                     {t('admin_subscriptions.features_integrations', 'Included integrations')}
                 </h4>
                 <Banner tone="info" className="mb-3">
@@ -140,8 +140,8 @@ export function FeaturesSection({ form, update }: PlanSectionProps) {
             </div>
 
             <div>
-                <h4 className="flex items-center gap-2 text-[13px] font-semibold text-[var(--text-primary)] mb-2.5">
-                    <FlaskConical className="w-4 h-4 text-[var(--success-ink)]" />
+                <h4 className="flex items-center gap-2 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-semibold text-[var(--ui-text)] mb-3">
+                    <FlaskConical className="size-4 text-[var(--ui-text-muted)]" aria-hidden="true" />
                     {t('admin_subscriptions.features_beta', 'Included beta features')}
                 </h4>
                 <Banner tone="info" className="mb-3">

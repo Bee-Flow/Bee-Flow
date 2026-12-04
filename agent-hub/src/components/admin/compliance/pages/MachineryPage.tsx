@@ -4,7 +4,10 @@ import { useComplianceRead } from '@/api/queries/complianceReads';
 import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
 import DataTable, { TableRow, TableCell } from '@/components/shared/DataTable';
 import DeadlineClock from '@/components/shared/DeadlineClock';
-import EmptyState from '@/components/shared/EmptyState';
+import { EmptyState } from '@/ui/EmptyState';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { PAGE_FRAME, ReadFailed } from './audits/auditForms';
 import { API, asObject, fetchJson, json } from '@/api/complianceApi';
 import useResource from '../data/useResource';
 import ArticleRef from '../shared/ArticleRef';
@@ -215,37 +218,37 @@ export default function MachineryPage(props: MachineryPageProps) {
         { id: 'confidence', width: '110px', label: t('compliance.mach_col_confidence', 'Confidence') },
         { id: 'assessment', width: '170px', label: t('compliance.mach_col_assessment', 'Declaration') },
         { id: 'valid', width: '140px', label: t('compliance.mach_col_valid', 'Valid'), foldBelow: 900 },
-        { id: 'action', width: '104px', label: '' },
+        { id: 'action', width: '124px', label: '' },
     ];
 
     if (readFailed) {
         return (
             <div
-                className="h-full min-h-0 overflow-y-auto p-3.5 @[1100px]/cpage:px-7 @[1100px]/cpage:py-[18px]"
+                className={cx('h-full min-h-0 overflow-y-auto', PAGE_FRAME)}
                 data-testid={notProvisioned ? 'machinery-page-unavailable' : 'machinery-page-failed'}
             >
-                <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-3.5 py-3 text-xs text-[var(--text-tertiary)] leading-4">
+                <ReadFailed>
                     {notProvisioned
                         ? t('compliance.mach_not_provisioned', 'The industrial-integration detector is not installed on this deployment, so nothing was scanned. That is not the same as "no machines found".')
                         : t('compliance.mach_read_failed', 'The machine-integration scan could not be read.')}
-                </div>
+                </ReadFailed>
             </div>
         );
     }
 
     return (
-        <div className="relative h-full min-h-0 overflow-y-auto p-3.5 @[1100px]/cpage:px-7 @[1100px]/cpage:py-[18px] flex flex-col gap-3.5 text-xs" data-testid="machinery-page">
+        <div className={cx('relative h-full min-h-0 overflow-y-auto', PAGE_FRAME)} data-testid="machinery-page">
             <section
-                className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-default)] px-3.5 py-3 flex items-start gap-2.5 [box-shadow:var(--shadow-sm)]"
+                className="rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] px-4 py-3 flex items-start gap-3"
                 data-testid="mach-intro"
             >
-                <Factory size={15} className="text-[var(--text-secondary)] shrink-0 mt-px" aria-hidden="true" />
+                <Factory className="size-4 text-[var(--ui-text-muted)] shrink-0 mt-0.5" aria-hidden="true" />
                 <div className="min-w-0 flex flex-col gap-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-semibold">{t('compliance.mach_title', 'Machinery Regulation — safety components')}</span>
+                        <h2 className="m-0 font-semibold text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('compliance.mach_title', 'Machinery Regulation — safety components')}</h2>
                         <ArticleRef refs={[{ regulation: 'MACHINERY', ref: '18' }]} testId="mach-article" />
                     </div>
-                    <p className="text-[var(--text-secondary)] leading-4">
+                    <p className="m-0 text-[var(--ui-text-muted)]">
                         {t('compliance.mach_intro', 'Software that steers or monitors a safety function can be a safety component from 20 January 2027 — when it is placed on the market on its own (Art. 3(3)); built into a machine, it is assessed with the machine. The scan finds integrations that speak to machines; only you can say whether such an integration touches a safety function — declare it here, with evidence.')}
                     </p>
                 </div>
@@ -287,8 +290,9 @@ function MachineryPageDataTable({ columns, rows, isMobile, t, openSubject, openI
         testId="mach-table"
         empty={(
             <EmptyState
+                icon={Factory}
                 title={t('compliance.mach_empty_title', 'No machine integrations found')}
-                description={t('compliance.mach_empty_desc', 'The scan found no OPC-UA, Modbus, MQTT, S7 or comparable signal in your integrations, automations or connections.')} />
+                message={t('compliance.mach_empty_desc', 'The scan found no OPC-UA, Modbus, MQTT, S7 or comparable signal in your integrations, automations or connections.')} />
         )}
         renderCard={(row) => {
             const pill = assessmentPill(row.assessment);
@@ -296,12 +300,12 @@ function MachineryPageDataTable({ columns, rows, isMobile, t, openSubject, openI
             return (
                 <div className="w-full min-w-0 flex items-center gap-2" data-testid="mach-card" data-subject={row.subject_id}>
                     <div className="flex-1 min-w-0 flex flex-col gap-1">
-                        <span className="text-xs font-medium truncate" data-testid="mach-label">{row.label}</span>
-                        <span className="text-[10px] uppercase tracking-[.06em] text-[var(--text-tertiary)]" data-testid="mach-source">
+                        <span className={cx('font-medium truncate', TEXT_MD)} data-testid="mach-label">{row.label}</span>
+                        <span className={cx('text-[var(--ui-text-subtle)]', TEXT_XS)} data-testid="mach-source">
                             {t(`compliance.mach_source_${row.source}`, row.source)}
-                            <span className="normal-case tracking-normal"> · {t(`compliance.mach_confidence_${row.confidence}`, row.confidence)}</span>
+                            <span> · {t(`compliance.mach_confidence_${row.confidence}`, row.confidence)}</span>
                         </span>
-                        {signals && <span className="text-[11px] text-[var(--text-secondary)] truncate" data-testid="mach-signals" title={signals}>{signals}</span>}
+                        {signals && <span className={cx('text-[var(--ui-text-muted)] truncate', TEXT_SM)} data-testid="mach-signals" title={signals}>{signals}</span>}
                         <span className="flex items-center gap-2 min-w-0">
                             <StatusPill tone={pill.tone} testId="mach-assessment">
                                 {pill.key ? t(pill.key, pill.fallback) : pill.fallback}
@@ -312,15 +316,15 @@ function MachineryPageDataTable({ columns, rows, isMobile, t, openSubject, openI
                             )}
                         </span>
                     </div>
-                    <button
-                        type="button"
-                        className="inline-flex flex-shrink-0 items-center gap-1 min-h-[44px] px-2.5 rounded-md border border-[var(--border-default)] text-[11px] font-medium"
+                    <Button
+                        variant="secondary"
+                        icon={PenLine}
+                        className="min-h-[44px]"
                         onClick={() => openSubject(row.subject_id)}
                         data-testid="mach-attest"
                     >
-                        <PenLine size={11} aria-hidden="true" />
                         {row.assessment ? t('compliance.mach_reassess', 'Re-declare') : t('compliance.mach_assess', 'Declare')}
-                    </button>
+                    </Button>
                 </div>
             );
         } }
@@ -338,18 +342,18 @@ function MachineryPageDataTable({ columns, rows, isMobile, t, openSubject, openI
                     <TableCell column={ctx.columns[0]} className="min-w-0">
                         <div className="flex flex-col gap-0.5 min-w-0">
                             <span className="font-medium truncate" data-testid="mach-label" data-subject={row.subject_id}>{row.label}</span>
-                            <span className="text-[10px] uppercase tracking-[.06em] text-[var(--text-tertiary)]" data-testid="mach-source">
+                            <span className={cx('text-[var(--ui-text-subtle)]', TEXT_XS)} data-testid="mach-source">
                                 {t(`compliance.mach_source_${row.source}`, row.source)}
                             </span>
                         </div>
                     </TableCell>
-                    <TableCell column={ctx.columns[1]} className="min-w-0 text-[11px] text-[var(--text-secondary)]">
+                    <TableCell column={ctx.columns[1]} className={cx('min-w-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {signals
                             ? <span className="truncate block" data-testid="mach-signals" title={signals}>{signals}</span>
-                            : <span className="text-[var(--text-tertiary)]">—</span>}
+                            : <span className="text-[var(--ui-text-subtle)]">—</span>}
                     </TableCell>
                     <TableCell column={ctx.columns[2]}>
-                        <span className="text-[11px] text-[var(--text-secondary)]" data-testid="mach-confidence" data-confidence={row.confidence}>
+                        <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="mach-confidence" data-confidence={row.confidence}>
                             {t(`compliance.mach_confidence_${row.confidence}`, row.confidence)}
                         </span>
                     </TableCell>
@@ -362,18 +366,18 @@ function MachineryPageDataTable({ columns, rows, isMobile, t, openSubject, openI
                     <TableCell column={ctx.columns[4]}>
                         {row.assessment?.expires_at
                             ? <DeadlineClock dueAt={row.assessment.expires_at} startedAt={row.assessment.attested_at} variant="row" testId="mach-clock" />
-                            : <span className="text-[11px] text-[var(--text-tertiary)]">—</span>}
+                            : <span className={cx('text-[var(--ui-text-subtle)]', TEXT_SM)}>—</span>}
                     </TableCell>
                     <TableCell column={ctx.columns[5]} align="right">
-                        <button
-                            type="button"
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--border-default)] text-[11px] font-medium"
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            icon={PenLine}
                             onClick={() => openSubject(row.subject_id)}
                             data-testid="mach-attest"
                         >
-                            <PenLine size={11} aria-hidden="true" />
                             {row.assessment ? t('compliance.mach_reassess', 'Re-declare') : t('compliance.mach_assess', 'Declare')}
-                        </button>
+                        </Button>
                     </TableCell>
                 </TableRow>
             );

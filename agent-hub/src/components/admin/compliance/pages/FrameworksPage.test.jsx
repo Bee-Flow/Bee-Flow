@@ -135,7 +135,7 @@ describe('FrameworksPage — all tab', () => {
         expect(chip('pld').textContent).toMatch(/from 9 Dec 2026 · in 86 days/);
         expect(chip('machinery').dataset.tone).toBe('neutral');
         expect(chip('machinery').textContent).toMatch(/^from 20 Jan 2027$/);
-        expect(chip('machinery').style.border).toContain('var(--border-default)');
+        expect(chip('machinery').className).toContain('border-[var(--ui-border)]');
     });
 
     it('enable flow: primary button when recently in force, secondary otherwise; click → enable(id), bump(), core.refresh()', async () => {
@@ -145,7 +145,7 @@ describe('FrameworksPage — all tab', () => {
         const craEnable = screen.getByTestId('fw-card-cra').querySelector('[data-testid="fw-enable"]');
         const pldEnable = screen.getByTestId('fw-card-pld').querySelector('[data-testid="fw-enable"]');
         expect(craEnable.dataset.primary).toBe('true');
-        expect(craEnable.style.background).toBe('var(--button-primary-bg)');
+        expect(craEnable.className).toContain('bg-[var(--ui-primary)]');
         expect(pldEnable.dataset.primary).toBe('false');
         expect(screen.getByTestId('fw-card-cra').querySelector('[data-testid="fw-meta"]').textContent).toBe('3 checks · 1 register · 2 calendar dates');
 

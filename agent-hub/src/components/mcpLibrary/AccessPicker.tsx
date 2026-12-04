@@ -4,6 +4,8 @@ import type { ChoiceCardOption } from '../shared/ChoiceCards';
 import type { AccessMode } from '../../api/queries/mcpLibrary';
 import { useTranslation } from '../../hooks/useTranslation';
 import { DASHED } from './ui';
+import { Checkbox } from '@/ui/fields';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
 export interface AccessValue {
     mode: AccessMode;
@@ -66,28 +68,23 @@ export default function AccessPicker({ value, onChange, groups, allowNobody = fa
             />
             {value.mode === 'groups' && groups.length > 0 && (
                 <fieldset className="m-0 p-0 border-0">
-                    <legend className="mb-1.5 text-[12px] font-medium text-[var(--text-secondary)]">
+                    <legend className={cx('mb-2 font-medium text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {t('mcp_library.access.pick_groups', 'Groups')}
                     </legend>
-                    <div className="flex flex-wrap gap-1.5">
-                        {groups.map(g => {
-                            const on = value.groupIds.includes(g.id);
-                            return (
-                                <label
-                                    key={g.id}
-                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[12px] transition ${on
-                                        ? 'border-[var(--accent-primary)] bg-[color-mix(in_srgb,var(--accent-primary)_10%,transparent)] text-[var(--text-primary)]'
-                                        : 'border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]'} ${disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
-                                >
-                                    <input type="checkbox" className="sr-only" checked={on} disabled={disabled} onChange={() => toggleGroup(g.id)} />
-                                    {g.name}
-                                </label>
-                            );
-                        })}
+                    <div className="flex flex-wrap gap-x-4 gap-y-2">
+                        {groups.map(g => (
+                            <label
+                                key={g.id}
+                                className={cx('inline-flex items-center gap-2 text-[var(--ui-text)]', TEXT_MD, disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer')}
+                            >
+                                <Checkbox checked={value.groupIds.includes(g.id)} disabled={disabled} onChange={() => toggleGroup(g.id)} />
+                                {g.name}
+                            </label>
+                        ))}
                     </div>
                     {value.groupIds.length === 0 && (
                         <div className={`${DASHED} mt-2`}>
-                            <p className="m-0 text-[12px] text-[var(--text-tertiary)]">
+                            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                                 {t('mcp_library.access.pick_one', 'Pick at least one group.')}
                             </p>
                         </div>

@@ -6,6 +6,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { Badge } from '../ui/Badge';
 import { Banner } from '../ui/Banner';
 import { Modal } from '../ui/Modal';
+import { FOCUS_RING } from '@/ui/cx';
 import SegmentedControl from '@/components/shared/SegmentedControl';
 
 const AUDIENCE_FILTERS = [
@@ -54,7 +55,7 @@ export function PlanTemplateGallery({ open, onClose, onPick }: PlanTemplateGalle
                         { value: 'consumer',     label: t('admin_subscriptions.plans_gallery_consumer', 'Consumer'), icon: <Users className="h-3.5 w-3.5" aria-hidden="true" />, badge: counts.consumer },
                     ]}
                 />
-                <span className="text-[11px] text-[var(--text-tertiary)]">
+                <span className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">
                     {t('admin_subscriptions.plans_gallery_sync_note', 'Saving syncs to Stripe automatically for paid plans.')}
                 </span>
             </div>
@@ -87,7 +88,7 @@ function TemplateCard({ template, onPick }: TemplateCardProps) {
         <button
             type="button"
             onClick={onPick}
-            className="text-left rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] hover:border-[var(--text-tertiary)] hover:shadow-md transition-colors p-4 flex flex-col"
+            className={`flex flex-col rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4 text-left transition-colors hover:border-[var(--ui-border-strong)] ${FOCUS_RING}`}
         >
             <div className="flex items-start justify-between gap-2 mb-2">
                 <div className="flex flex-wrap gap-1.5">
@@ -102,34 +103,34 @@ function TemplateCard({ template, onPick }: TemplateCardProps) {
                 </div>
             </div>
 
-            <h4 className="text-[14px] font-bold text-[var(--text-primary)] leading-tight">{display.title}</h4>
-            <p className="mt-1 text-[11.5px] text-[var(--text-tertiary)] line-clamp-2 leading-relaxed">{display.subtitle}</p>
+            <h4 className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-semibold text-[var(--ui-text)]">{display.title}</h4>
+            <p className="mt-1 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)] line-clamp-2">{display.subtitle}</p>
 
             <div className="mt-3 mb-3">
-                <span className={`text-[18px] font-extrabold ${isMetered ? 'text-[var(--success-ink)]' : 'text-[var(--text-primary)]'}`}>
+                <span className="text-[length:var(--ui-text-xl)] leading-[var(--ui-leading-xl)] font-semibold text-[var(--ui-text)]">
                     {display.priceLabel}
                 </span>
             </div>
 
             <ul className="space-y-1 mb-4">
                 {display.highlights?.map(h => (
-                    <li key={h} className="flex items-start gap-1.5 text-[11.5px] text-[var(--text-secondary)]">
-                        <Check className="w-3 h-3 mt-0.5 shrink-0 text-[var(--success-ink)]" />
+                    <li key={h} className="flex items-start gap-1.5 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">
+                        <Check className="mt-0.5 size-3.5 shrink-0 text-[var(--ui-success)]" aria-hidden="true" />
                         <span>{h}</span>
                     </li>
                 ))}
             </ul>
 
             {display.operatorNote && (
-                <p className="mb-4 rounded-lg border border-dashed border-[var(--border-default)] px-2.5 py-1.5 text-[11px] text-[var(--text-tertiary)] leading-relaxed">
-                    <span className="font-semibold text-[var(--text-secondary)]">
+                <p className="mb-4 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">
+                    <span className="font-medium text-[var(--ui-text)]">
                         {t('plan_templates.operator_note_label', 'Operator note, not shown to customers:')}
                     </span>{' '}
                     {display.operatorNote}
                 </p>
             )}
 
-            <span className="mt-auto inline-flex items-center justify-center px-3 py-1.5 rounded-lg text-[12px] font-semibold bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:opacity-90 transition-colors">
+            <span className="mt-auto inline-flex h-[var(--ui-height-control-sm)] items-center justify-center rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] px-3 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] font-medium text-[var(--ui-text)]">
                 {t('admin_subscriptions.plans_gallery_use', 'Use this template')}
             </span>
         </button>

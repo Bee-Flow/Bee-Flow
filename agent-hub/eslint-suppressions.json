@@ -3805,11 +3805,6 @@
       "count": 1
     }
   },
-  "src/components/admin/modules/ModuleCard.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/components/admin/modules/ModuleDetailDrawer.tsx": {
     "complexity": {
       "count": 1
@@ -3819,9 +3814,6 @@
     }
   },
   "src/components/admin/modules/SideloadDialog.tsx": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -4023,14 +4015,6 @@
   },
   "src/components/admin/org/userManagement/RoleModal.tsx": {
     "jsx-a11y/label-has-associated-control": {
-      "count": 1
-    }
-  },
-  "src/components/admin/org/userManagement/UserModal.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -4787,9 +4771,6 @@
   "src/components/admin/subscriptions/audit/AuditView.tsx": {
     "complexity": {
       "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/components/admin/subscriptions/grants/GrantWizard.tsx": {
@@ -4816,9 +4797,6 @@
     }
   },
   "src/components/admin/subscriptions/orgs/OrgsView.tsx": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -4905,11 +4883,6 @@
       "count": 1
     }
   },
-  "src/components/agents/AgentDesigner/AgentListSidebar.tsx": {
-    "jsx-a11y/click-events-have-key-events": {
-      "count": 1
-    }
-  },
   "src/components/agents/AgentDesigner/hooks/useAgentApi.ts": {
     "complexity": {
       "count": 1
@@ -4953,14 +4926,6 @@
       "count": 1
     }
   },
-  "src/components/agents/AgentDesigner/sections/ToolsSection.tsx": {
-    "jsx-a11y/click-events-have-key-events": {
-      "count": 2
-    },
-    "jsx-a11y/no-static-element-interactions": {
-      "count": 2
-    }
-  },
   "src/components/agents/AgentDesigner/sections/sectionProps.ts": {
     "no-restricted-imports": {
       "count": 1
@@ -4975,16 +4940,10 @@
     }
   },
   "src/components/agents/AgentEditorUI.tsx": {
-    "bee-flow/no-unused-imports": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
     "jsx-a11y/no-autofocus": {
-      "count": 1
-    },
-    "max-lines": {
       "count": 1
     },
     "max-lines-per-function": {
@@ -5009,15 +4968,6 @@
     }
   },
   "src/components/agents/AgentSkillsTab.tsx": {
-    "jsx-a11y/click-events-have-key-events": {
-      "count": 2
-    },
-    "jsx-a11y/no-noninteractive-element-interactions": {
-      "count": 1
-    },
-    "jsx-a11y/no-static-element-interactions": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -5346,16 +5296,7 @@
     }
   },
   "src/components/agents/VersionHistory.tsx": {
-    "bee-flow/no-unused-imports": {
-      "count": 1
-    },
     "complexity": {
-      "count": 1
-    },
-    "jsx-a11y/click-events-have-key-events": {
-      "count": 1
-    },
-    "jsx-a11y/no-static-element-interactions": {
       "count": 1
     },
     "max-lines-per-function": {
@@ -7632,16 +7573,6 @@
       "count": 1
     }
   },
-  "src/components/integrations/health/OrgEventTimeline.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/components/integrations/health/OrgHealthDrawer.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/components/integrations/nextcloud/NcBindingApprovalModal.tsx": {
     "max-lines-per-function": {
       "count": 1
@@ -7865,9 +7796,6 @@
     }
   },
   "src/components/mcpLibrary/server/CustomServerForm.tsx": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -8639,14 +8567,6 @@
   },
   "src/components/support/SupportDrawer.tsx": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/components/support/SupportThreadList.tsx": {
-    "jsx-a11y/click-events-have-key-events": {
-      "count": 1
-    },
-    "jsx-a11y/no-static-element-interactions": {
       "count": 1
     }
   },

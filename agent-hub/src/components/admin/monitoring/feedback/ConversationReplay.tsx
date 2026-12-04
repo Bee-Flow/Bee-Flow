@@ -3,6 +3,7 @@ import type { SnapshotMessage } from './feedbackModel';
 import { useTranslation } from '@/hooks/useTranslation';
 import { RelativeTime } from '../shared';
 import { MarkdownRenderer } from '../sharedTyped';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 /** One message of the shared conversation; empty system/tool messages render nothing. */
 function SnapshotBubble({ msg }: { msg: SnapshotMessage }) {
@@ -19,16 +20,16 @@ function SnapshotBubble({ msg }: { msg: SnapshotMessage }) {
 
     return (
         <div className={`flex ${isUserMsg ? 'justify-end' : 'justify-start'}`}>
-            <div className={`max-w-[85%] rounded-xl border px-3 py-2 ${isUserMsg
-                ? 'border-[var(--border-default)] bg-[var(--bg-tertiary)]'
-                : 'border-[var(--border-default)] bg-[var(--bg-card)]'}`}
+            <div className={cx('max-w-[85%] rounded-[var(--ui-radius-lg)] px-3 py-2', isUserMsg
+                ? 'bg-[var(--ui-bg-hover)]'
+                : 'border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]')}
             >
-                <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold text-[var(--text-tertiary)]">
-                    {isUserMsg ? <User className="h-2.5 w-2.5" aria-hidden="true" /> : <Bot className="h-2.5 w-2.5" aria-hidden="true" />}
+                <div className={cx('mb-1 flex items-center gap-1.5 font-medium text-[var(--ui-text-muted)]', TEXT_XS)}>
+                    {isUserMsg ? <User className="size-3" aria-hidden="true" /> : <Bot className="size-3" aria-hidden="true" />}
                     <span>{isUserMsg ? 'User' : 'AI'}</span>
                     {msg.timestamp && <span className="ml-auto pl-2 font-normal"><RelativeTime value={msg.timestamp} /></span>}
                 </div>
-                <div className="prose prose-sm max-w-none break-words text-[13px] leading-relaxed text-[var(--text-primary)] dark:prose-invert">
+                <div className={cx('prose prose-sm max-w-none break-words text-[var(--ui-text)] dark:prose-invert', TEXT_MD)}>
                     {isUserMsg
                         ? <span className="whitespace-pre-wrap">{truncated}</span>
                         : <MarkdownRenderer content={truncated} />
@@ -44,11 +45,11 @@ export function ConversationReplay({ snapshot }: { snapshot: SnapshotMessage[] }
     const { t } = useTranslation();
     return (
         <div>
-            <div className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.04em] text-[var(--text-tertiary)]">
-                <MessageSquare className="h-3 w-3" aria-hidden="true" />
+            <div className={cx('mb-2 flex items-center gap-1.5 font-medium text-[var(--ui-text-subtle)]', TEXT_SM)}>
+                <MessageSquare className="size-4" strokeWidth={1.75} aria-hidden="true" />
                 {t('admin_monitoring.feedback_conversation', 'Conversation ({n} messages)', { n: snapshot.length })}
             </div>
-            <div className="flex max-h-[400px] flex-col gap-1.5 overflow-y-auto p-0.5">
+            <div className="flex max-h-[400px] flex-col gap-2 overflow-y-auto p-0.5">
                 {snapshot.map((msg, mi) => <SnapshotBubble key={mi} msg={msg} />)}
             </div>
         </div>
@@ -59,10 +60,10 @@ export function ConversationReplay({ snapshot }: { snapshot: SnapshotMessage[] }
 export function NoConversation() {
     const { t } = useTranslation();
     return (
-        <div className="rounded-lg border border-dashed border-[var(--border-default)] bg-[var(--bg-card)] p-4 text-center">
-            <MessageSquare className="mx-auto mb-1.5 h-5 w-5 text-[var(--text-tertiary)]" aria-hidden="true" />
-            <div className="text-xs text-[var(--text-secondary)]">{t('admin_monitoring.feedback_no_convo', 'No conversation shared')}</div>
-            <div className="mt-0.5 text-[10px] text-[var(--text-tertiary)]">
+        <div className="rounded-[var(--ui-radius-lg)] border border-dashed border-[var(--ui-border)] p-4 text-center">
+            <MessageSquare className="mx-auto mb-2 size-5 text-[var(--ui-text-subtle)]" strokeWidth={1.75} aria-hidden="true" />
+            <div className={cx('text-[var(--ui-text)]', TEXT_MD)}>{t('admin_monitoring.feedback_no_convo', 'No conversation shared')}</div>
+            <div className={cx('mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t('admin_monitoring.feedback_no_convo_hint', 'User did not include conversation context with this feedback')}
             </div>
         </div>

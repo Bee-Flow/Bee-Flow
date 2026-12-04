@@ -3,7 +3,11 @@ import { useMemo, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { messageOf } from '@/utils/caughtError';
-import EmptyState from '@/components/shared/EmptyState';
+import { EmptyState } from '@/ui/EmptyState';
+import { Button } from '@/ui/Button';
+import { FilterChip } from '@/ui/FilterChip';
+import { FOCUS_RING } from '@/ui/cx';
+import { Banner } from '../ui/Banner';
 import { useResource, apiJson } from '../hooks/useApi';
 import { Dot } from '../ui/Badge';
 import type { BadgeTone } from '../ui/Badge';
@@ -11,7 +15,6 @@ import { Card } from '../ui/Card';
 import { SearchInput } from '../ui/SearchInput';
 import ViewHeader from '../ui/ViewHeader';
 import Spinner from '@/components/shared/Spinner';
-import FilterPills from '@/components/shared/FilterPills';
 
 /** One row of `GET /api/subscriptions/audit`. */
 interface AuditLog {
@@ -74,52 +77,46 @@ function LogRow({ log, unresolvedFailureIds, onRetryDone }: LogRowProps) {
     };
 
     return (
-        <Card className="!p-3.5" hover>
+        <Card className="!p-3" hover>
             <button
                 type="button"
-                className="w-full flex items-start gap-3 text-left"
+                className={`flex w-full items-start gap-3 rounded-[var(--ui-radius-md)] text-left ${FOCUS_RING}`}
                 onClick={() => hasDetails && setOpen(o => !o)}
             >
-                <Dot tone={ACTION_TONE[log.action] || 'neutral'} className="mt-1.5" />
+                <Dot tone={ACTION_TONE[log.action] || 'neutral'} className="mt-2" />
                 <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                        <span className="text-[12px] font-bold uppercase tracking-wide text-[var(--text-primary)]">
+                        <span className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-medium text-[var(--ui-text)]">
                             {(log.action || '').replace(/_/g, ' ')}
                         </span>
-                        <span className="text-[11px] font-mono text-[var(--text-tertiary)]">
+                        <span className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] font-mono text-[var(--ui-text-muted)]">
                             {log.target_type}:{(log.target_id || '').slice(0, 12)}
                         </span>
                     </div>
-                    <div className="mt-0.5 text-[11.5px] text-[var(--text-tertiary)]">
+                    <div className="mt-0.5 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">
                         {t('admin_subscriptions.audit_by', 'by {name}', { name: log.changed_by || t('admin_subscriptions.audit_system', 'system') })}{' • '}
                         {new Date(log.created_at).toLocaleString()}
                     </div>
                     {!open && summary && (
-                        <div className="mt-1 text-[11px] text-[var(--text-tertiary)] truncate max-w-full">{summary}</div>
+                        <div className="mt-1 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)] truncate max-w-full">{summary}</div>
                     )}
                     {retryError && (
-                        <div className="mt-1 text-[11px] text-[var(--error-ink)]">{t('admin_subscriptions.audit_retry_failed', 'Retry failed: {error}', { error: retryError })}</div>
+                        <div className="mt-1 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-danger)]">{t('admin_subscriptions.audit_retry_failed', 'Retry failed: {error}', { error: retryError })}</div>
                     )}
                 </div>
                 {showRetry && (
-                    <button
-                        type="button"
-                        onClick={handleRetry}
-                        disabled={retrying}
-                        className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold border border-[color-mix(in_srgb,var(--error)_40%,transparent)] bg-[color-mix(in_srgb,var(--error)_10%,transparent)] text-[var(--error-ink)] hover:bg-[color-mix(in_srgb,var(--error)_18%,transparent)] disabled:opacity-50"
-                    >
-                        <RefreshCw className={`w-3.5 h-3.5 ${retrying ? 'animate-spin' : ''}`} />
+                    <Button variant="secondary" size="sm" icon={RefreshCw} onClick={handleRetry} busy={retrying}>
                         {retrying ? t('admin_subscriptions.audit_retrying', 'Retrying…') : t('admin_subscriptions.audit_retry', 'Retry')}
-                    </button>
+                    </Button>
                 )}
                 {hasDetails && (
-                    open ? <ChevronDown className="w-4 h-4 text-[var(--text-tertiary)] shrink-0 mt-1" />
-                         : <ChevronRight className="w-4 h-4 text-[var(--text-tertiary)] shrink-0 mt-1" />
+                    open ? <ChevronDown className="mt-0.5 size-4 shrink-0 text-[var(--ui-text-muted)]" aria-hidden="true" />
+                         : <ChevronRight className="mt-0.5 size-4 shrink-0 text-[var(--ui-text-muted)]" aria-hidden="true" />
                 )}
             </button>
 
             {open && hasDetails && (
-                <pre className="mt-3 p-2.5 rounded-lg bg-[var(--bg-tertiary)] text-[11px] text-[var(--text-secondary)] overflow-x-auto">
+                <pre className="mt-3 p-3 font-mono rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)] overflow-x-auto">
 {JSON.stringify(log.new_values, null, 2)}
                 </pre>
             )}
@@ -170,37 +167,31 @@ export function AuditView() {
             />
 
             {unresolvedFailureIds.size > 0 && (
-                <Card className="!p-3.5 mb-4 border-[color-mix(in_srgb,var(--error)_40%,transparent)] bg-[color-mix(in_srgb,var(--error)_6%,transparent)]">
-                    <div className="flex items-start gap-3">
-                        <AlertTriangle className="w-5 h-5 text-[var(--error-ink)] shrink-0 mt-0.5" />
-                        <div className="flex-1 min-w-0">
-                            <div className="text-[13px] font-semibold text-[var(--text-primary)]">
-                                {unresolvedFailureIds.size === 1
-                                    ? t('admin_subscriptions.audit_failures_one', '{count} unresolved license-issuance failure', { count: unresolvedFailureIds.size })
-                                    : t('admin_subscriptions.audit_failures_many', '{count} unresolved license-issuance failures', { count: unresolvedFailureIds.size })}
-                            </div>
-                            <div className="mt-0.5 text-[11.5px] text-[var(--text-tertiary)]">
-                                {t('admin_subscriptions.audit_failures_hint', 'Customers paid but didn\'t receive a license JWT. Use the Retry button on a failure row to re-attempt issuance.')}
-                            </div>
-                        </div>
-                    </div>
-                </Card>
+                <Banner
+                    tone="danger"
+                    icon={AlertTriangle}
+                    className="mb-4"
+                    title={unresolvedFailureIds.size === 1
+                        ? t('admin_subscriptions.audit_failures_one', '{count} unresolved license-issuance failure', { count: unresolvedFailureIds.size })
+                        : t('admin_subscriptions.audit_failures_many', '{count} unresolved license-issuance failures', { count: unresolvedFailureIds.size })}
+                >
+                    {t('admin_subscriptions.audit_failures_hint', 'Customers paid but didn\'t receive a license JWT. Use the Retry button on a failure row to re-attempt issuance.')}
+                </Banner>
             )}
 
-            <FilterPills
-                value={entity ?? undefined}
-                onChange={v => setEntity(v === entity ? null : v)}
-                options={ENTITY_TYPES}
-                className="mb-5"
-            />
+            <div role="group" aria-label={t('admin_subscriptions.audit_title', 'Subscription audit log')} className="mb-5 flex flex-wrap gap-1">
+                {ENTITY_TYPES.map(o => (
+                    <FilterChip key={o.value} label={o.label} selected={entity === o.value} onChange={on => setEntity(on ? o.value : null)} />
+                ))}
+            </div>
 
             {loading ? (
                 <div className="flex justify-center py-12"><Spinner label={t('admin_subscriptions.audit_loading', 'Loading audit log…')} /></div>
             ) : visible.length === 0 ? (
                 <EmptyState
-                    icon={<ScrollText className="w-6 h-6" />}
+                    icon={ScrollText}
                     title={t('admin_subscriptions.audit_empty', 'No audit log entries')}
-                    description={query || entity ? t('admin_subscriptions.audit_empty_filtered', 'No entries match the current filter.') : t('admin_subscriptions.audit_empty_desc', 'Changes to plans and subscriptions will appear here.')}
+                    message={query || entity ? t('admin_subscriptions.audit_empty_filtered', 'No entries match the current filter.') : t('admin_subscriptions.audit_empty_desc', 'Changes to plans and subscriptions will appear here.')}
                 />
             ) : (
                 <div className="flex flex-col gap-2">

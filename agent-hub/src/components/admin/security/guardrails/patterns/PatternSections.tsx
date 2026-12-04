@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react';
+import { AlertTriangle, Plus, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { useConfigChatModels } from '@/api/queries/configModels';
 import type { PatternLibraryProps } from './patternTypes';
@@ -7,6 +7,15 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { TIER_META, configuredTierKeys } from '@/components/licensing/tierMeta';
 import { generateRegexWithAi } from '../api/guardrailsApi';
 import { errorMessage } from '@/utils/caughtError';
+import { ALERT_WARNING } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { Select, TextField } from '@/ui/fields';
+import { cx, TEXT_SM } from '@/ui/cx';
+
+/** A section of the library page: a bordered card. */
+const SECTION = 'rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4';
+/** Its heading: 16 px semibold. */
+const SECTION_HEADING = 'm-0 mb-1 flex items-center gap-2 text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)]';
 
 type StarterSet = (typeof STARTER_SETS)[number];
 
@@ -17,38 +26,25 @@ type StarterSet = (typeof STARTER_SETS)[number];
 export function StarterSets({ onApply }: { onApply: (set: StarterSet) => void }) {
     const { t } = useTranslation();
     return (
-        <section
-            className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] p-4"
-            aria-labelledby="gr-starter-heading"
-        >
-            <h3
-                id="gr-starter-heading"
-                className="text-xs font-semibold uppercase tracking-wider text-[var(--text-tertiary)] mb-1"
-            >
+        <section className={SECTION} aria-labelledby="gr-starter-heading">
+            <h3 id="gr-starter-heading" className={SECTION_HEADING}>
                 {t('admin.gr_starter_title', 'Start from a template')}
             </h3>
-            <p className="text-xs text-[var(--text-secondary)] mb-3 leading-relaxed">
+            <p className={cx('m-0 mb-3 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t('admin.gr_starter_desc', 'Ready-made collections per country and theme. They are added to your library for review — nothing is applied to an organisation until you bind the collection.')}
             </p>
             <div className="flex flex-wrap gap-2">
                 {STARTER_SETS.map(set => (
-                    <button
-                        key={set.id}
-                        type="button"
-                        onClick={() => onApply(set)}
-                        title={set.description}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border border-[var(--border-default)] bg-[var(--bg-primary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent-primary)]/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
-                    >
-                        <Plus size={13} aria-hidden="true" />
+                    <Button key={set.id} variant="secondary" size="sm" icon={Plus} onClick={() => onApply(set)} title={set.description}>
                         {set.name}
-                    </button>
+                    </Button>
                 ))}
             </div>
             {/* Worth saying plainly: this layer is not the PII detector.
                 It is flat redaction that keeps working when the guard
                 service is down — the state that produces "Privacy
                 protection is temporarily unavailable". */}
-            <p className="mt-3 text-[11px] text-[var(--text-tertiary)] leading-relaxed">
+            <p className={cx('m-0 mt-3 text-[var(--ui-text-subtle)]', TEXT_SM)}>
                 {t('admin.gr_starter_note', 'These patterns are matched in the app itself, so they keep working when the PII Guard service is unavailable. They have no checksums — the guard handles that.')}
             </p>
         </section>
@@ -113,53 +109,51 @@ export function AiGenerate({ setRules, setCollections, onSaved }: AiGenerateProp
     };
 
     return (
-        <section className="p-4 rounded-lg border border-[var(--border-default)] bg-[var(--bg-secondary)]">
-            <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-1">
-                ✨ {t('admin.gr_ai_title', 'Generate with AI')}
+        <section className={SECTION}>
+            <h3 className={SECTION_HEADING}>
+                <Sparkles className="size-4 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+                {t('admin.gr_ai_title', 'Generate with AI')}
             </h3>
-            <p className="text-xs text-[var(--text-secondary)] mb-3">
+            <p className={cx('m-0 mb-3 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t('admin.gr_ai_desc', 'Describe what you want to detect and the AI will create rules and collections for you.')}
             </p>
             <div className="flex flex-wrap gap-2">
-                <input
+                <TextField
                     value={aiPrompt}
                     onChange={e => setAiPrompt(e.target.value)}
                     onKeyDown={e => e.key === 'Enter' && handleGenerateWithAI()}
                     placeholder={t('admin.gr_ai_placeholder', 'e.g. Dutch IBAN and passport numbers, EU credit cards…')}
                     aria-label={t('admin.gr_ai_placeholder', 'e.g. Dutch IBAN and passport numbers, EU credit cards…')}
                     disabled={aiGenerating}
-                    className="flex-1 min-w-[240px] px-3 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-primary)] text-[var(--text-primary)] text-[13px] disabled:opacity-50"
+                    className="min-w-[240px] flex-1"
                 />
                 <label className="sr-only" htmlFor="gr-ai-tier">{t('admin.gr_ai_tier', 'Model tier')}</label>
-                <select
+                <Select
                     id="gr-ai-tier"
                     value={aiModelTier}
                     onChange={e => setAiModelTier(e.target.value)}
                     disabled={aiGenerating || tierKeys.length === 0}
-                    className="px-3 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-primary)] text-[var(--text-primary)] text-[13px] disabled:opacity-50"
                 >
                     {tierKeys.map(key => (
                         <option key={key} value={key}>{(TIER_META as Record<string, { label?: string } | undefined>)[key]?.label || key}</option>
                     ))}
-                </select>
-                <button
-                    onClick={handleGenerateWithAI}
-                    disabled={aiGenerating || !aiPrompt.trim()}
-                    className="px-3 py-1.5 rounded-lg text-[12px] font-semibold text-[var(--accent-primary-fg)] disabled:opacity-50 bg-[var(--accent-primary)] hover:opacity-90 transition-opacity whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
-                >
+                </Select>
+                {/* Secondary: the page's one primary action is "Save all". */}
+                <Button variant="secondary" icon={Sparkles} onClick={handleGenerateWithAI} disabled={aiGenerating || !aiPrompt.trim()}>
                     {aiGenerating ? t('admin.gr_ai_generating', 'Generating…') : t('admin.gr_ai_generate', 'Generate')}
-                </button>
+                </Button>
             </div>
             {aiMessage && (
-                <p className={`mt-2 text-xs ${aiMessage.type === 'success' ? 'text-[var(--success-ink)]' : 'text-[var(--error-ink)]'}`} role="status">
+                <p className={cx('m-0 mt-2', TEXT_SM, aiMessage.type === 'success' ? 'text-[var(--ui-success)]' : 'text-[var(--ui-danger)]')} role="status">
                     {aiMessage.text}
                 </p>
             )}
             {/* The endpoint persists inside its tool loop and returns the WHOLE
                 library, which replaces anything unsaved here. Say so until the
                 review-then-adopt flow lands in phase 2. */}
-            <p className="mt-2 text-[11px] text-[var(--text-tertiary)] leading-relaxed">
-                {t('admin.gr_ai_replaces_warning', 'Generating saves immediately and replaces the full rule library — any unsaved edits above are lost.')}
+            <p className={cx(ALERT_WARNING, 'm-0 mt-3')}>
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                <span>{t('admin.gr_ai_replaces_warning', 'Generating saves immediately and replaces the full rule library — any unsaved edits above are lost.')}</span>
             </p>
         </section>
     );

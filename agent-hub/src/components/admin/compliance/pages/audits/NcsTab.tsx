@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { Plus, ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { Plus, ArrowRight, CheckCircle2, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import {
     NC_STATUS, NC_SEVERITY, NC_SOURCE, labelOf, toneOf, userName, fmtDate, dateInputValue, isOverdue,
@@ -15,11 +15,12 @@ import { useTranslation } from '@/hooks/useTranslation';
 import type { DataTableContext } from '@/components/shared/DataTable';
 import DataTable, { TableRow, TableCell, TABLE_FOLDED_ONLY } from '@/components/shared/DataTable';
 import DeadlineClock from '@/components/shared/DeadlineClock';
-import EmptyState from '@/components/shared/EmptyState';
+import { EmptyState } from '@/ui/EmptyState';
 import SideDrawer, { DrawerSection, DrawerFooter } from '@/components/shared/SideDrawer';
 import RegisterStatePill from '../../shared/RegisterStatePill';
 import StatusPill from '../../shared/StatusPill';
 import useDrawerMode from '../../shared/useDrawerMode';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 /** One nonconformity as GET /iso/audit lists it (`ncs`). */
 export interface Nonconformity {
@@ -163,7 +164,7 @@ export default function NcsTab({ audit, orgUsers, isMobile = false, focusId = nu
     if (creating) {
         drawer = (
             <SideDrawer open onClose={() => setCreating(false)} mode={drawerMode} ariaLabel={recordLabel} testId="nc-create-drawer"
-                header={<div className="text-[13px] font-semibold text-[var(--text-primary)]">{recordLabel}</div>}
+                header={<div className={cx('font-semibold text-[var(--ui-text)]', TEXT_MD)}>{recordLabel}</div>}
                 footer={(
                     <div className="flex gap-2">
                         <ActionButton variant="primary" disabled={busy || !draft.title.trim()} onClick={submit} data-testid="nc-create-submit">{t('compliance.nc_create', 'Record')}</ActionButton>
@@ -207,7 +208,7 @@ export default function NcsTab({ audit, orgUsers, isMobile = false, focusId = nu
             <SideDrawer open onClose={() => setSelectedId(null)} mode={drawerMode} ariaLabel={nc.title} testId="nc-drawer"
                 header={(
                     <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">{nc.title}</span>
+                        <span className={cx('font-semibold text-[var(--ui-text)] truncate', TEXT_MD)}>{nc.title}</span>
                         <RegisterStatePill state={nc.status} testId="nc-drawer-state">{labelOf(t, NC_STATUS, nc.status)}</RegisterStatePill>
                     </div>
                 )}
@@ -216,18 +217,18 @@ export default function NcsTab({ audit, orgUsers, isMobile = false, focusId = nu
                         <DrawerFooter primary={stepButton} testId="nc-footer">
                             <ActionButton disabled={busy || !edit} onClick={() => saveEdit(nc.id)} data-testid="nc-save">{t('compliance.nc_save', 'Save')}</ActionButton>
                         </DrawerFooter>
-                        {blocked && <div id={hintId} className="text-[11px] text-[var(--text-tertiary)]" data-testid="nc-needs-ca">{t('compliance.nc_needs_ca', 'Describe the corrective action first')}</div>}
-                        {nc.status === 'effectiveness_review' && <div className="text-[11px] text-[var(--text-tertiary)]">{t('compliance.nc_confirm_hint', 'Closing records you, by name, as the person who confirmed the corrective action actually worked.')}</div>}
+                        {blocked && <div id={hintId} className={cx('text-[var(--ui-text-subtle)]', TEXT_SM)} data-testid="nc-needs-ca">{t('compliance.nc_needs_ca', 'Describe the corrective action first')}</div>}
+                        {nc.status === 'effectiveness_review' && <div className={cx('text-[var(--ui-text-subtle)]', TEXT_SM)}>{t('compliance.nc_confirm_hint', 'Closing records you, by name, as the person who confirmed the corrective action actually worked.')}</div>}
                     </>
                 ) : null}>
                 <DrawerSection label={t('compliance.nc_f_desc', 'Description')}>
-                    <div className="text-xs text-[var(--text-secondary)] whitespace-pre-wrap">{nc.description || '—'}</div>
+                    <div className={cx('text-[var(--ui-text-muted)] whitespace-pre-wrap', TEXT_MD)}>{nc.description || '—'}</div>
                     <div className="flex flex-wrap items-center gap-1.5">
                         <StatusPill tone={toneOf(NC_SEVERITY, nc.severity)}>{labelOf(t, NC_SEVERITY, nc.severity)}</StatusPill>
                         <StatusPill>{labelOf(t, NC_SOURCE, nc.source)}</StatusPill>
                     </div>
                     {nc.effectiveness_confirmed_at && (
-                        <div className="inline-flex items-center gap-1.5 text-xs text-[var(--success-ink)]" data-testid="nc-effectiveness">
+                        <div className={cx('inline-flex items-center gap-1.5 text-[var(--success-ink)]', TEXT_MD)} data-testid="nc-effectiveness">
                             <ShieldCheck size={13} aria-hidden="true" />
                             {t('compliance.nc_effectiveness_by', 'Effectiveness confirmed by')} {userName(orgUsers, nc.effectiveness_confirmed_by) || nc.effectiveness_confirmed_by} · {fmtDate(nc.effectiveness_confirmed_at, resolvedLocale)}
                         </div>
@@ -251,7 +252,7 @@ export default function NcsTab({ audit, orgUsers, isMobile = false, focusId = nu
                 )}
                 {closed && nc.corrective_action && (
                     <DrawerSection label={t('compliance.nc_f_corrective', 'Corrective action')}>
-                        <div className="text-xs text-[var(--text-secondary)] whitespace-pre-wrap">{nc.corrective_action}</div>
+                        <div className={cx('text-[var(--ui-text-muted)] whitespace-pre-wrap', TEXT_MD)}>{nc.corrective_action}</div>
                     </DrawerSection>
                 )}
             </SideDrawer>
@@ -282,7 +283,7 @@ function NcsTabDataTable({ columns, list, loading, isMobile, t, toggle, creating
         rowKey={(n) => n.id}
         ariaLabel={t('compliance.nc_tab', 'Nonconformities')}
         testId="ncs-table"
-        empty={<EmptyState title={t('compliance.nc_empty_title', 'No nonconformities recorded')} description={t('compliance.nc_empty', 'No nonconformities recorded. That is only good news if you are genuinely finding none — audits and incidents should feed this register.')} />}
+        empty={<EmptyState icon={ShieldAlert} title={t('compliance.nc_empty_title', 'No nonconformities recorded')} message={t('compliance.nc_empty', 'No nonconformities recorded. That is only good news if you are genuinely finding none — audits and incidents should feed this register.')} />}
         renderCard={(nc: Nonconformity) => {
             const closed = nc.status === 'closed';
             return (
@@ -290,16 +291,16 @@ function NcsTabDataTable({ columns, list, loading, isMobile, t, toggle, creating
                     type="button"
                     onClick={() => toggle(nc)}
                     aria-selected={(!creating && String(selectedId) === String(nc.id)) || undefined}
-                    className="w-full text-left min-h-[44px] flex flex-col justify-center gap-1 min-w-0"
+                    className={cx('w-full text-left min-h-[44px] flex flex-col justify-center gap-1 min-w-0 rounded-[var(--ui-radius-md)]', FOCUS_RING)}
                     data-testid={`nc-card-${nc.id}`}
                 >
-                    <span className="text-xs font-semibold text-[var(--text-primary)] truncate">{nc.title}</span>
-                    <span className="flex items-center gap-2 min-w-0 text-[11px]">
+                    <span className={cx('font-medium text-[var(--ui-text)] truncate', TEXT_MD)} title={nc.title}>{nc.title}</span>
+                    <span className={cx('flex items-center gap-2 min-w-0', TEXT_XS)}>
                         <RegisterStatePill state={nc.status} testId={`nc-card-state-${nc.id}`}>{labelOf(t, NC_STATUS, nc.status)}</RegisterStatePill>
                         <StatusPill tone={toneOf(NC_SEVERITY, nc.severity)}>{labelOf(t, NC_SEVERITY, nc.severity)}</StatusPill>
                         <span className="truncate text-[var(--text-secondary)]">{labelOf(t, NC_SOURCE, nc.source)}</span>
                     </span>
-                    <span className="flex items-center gap-2 min-w-0 text-[11px] text-[var(--text-secondary)]">
+                    <span className={cx('flex items-center gap-2 min-w-0 text-[var(--ui-text-muted)]', TEXT_XS)}>
                         {nc.due_at
                             ? <DeadlineClock variant="inline" dueAt={nc.due_at} doneAt={closed ? (nc.closed_at || nc.due_at) : undefined} testId={`nc-clock-card-${nc.id}`} />
                             : <span className="text-[var(--text-tertiary)]">—</span>}
@@ -315,8 +316,8 @@ function NcsTabDataTable({ columns, list, loading, isMobile, t, toggle, creating
                 <TableRow key={nc.id} columns={ctx.columns} accent={overdue ? 'error' : toneOf(NC_STATUS, nc.status)} selected={!creating && String(selectedId) === String(nc.id)}
                     onClick={() => toggle(nc)} testId={`nc-row-${nc.id}`}>
                     <TableCell column={ctx.columns[0]} className="min-w-0">
-                        <div className="font-semibold text-[var(--text-primary)] truncate">{nc.title}</div>
-                        <div className="text-[11px] text-[var(--text-tertiary)] truncate">
+                        <div className="font-medium text-[var(--ui-text)] truncate" title={nc.title}>{nc.title}</div>
+                        <div className={cx('text-[var(--ui-text-subtle)] truncate', TEXT_SM)}>
                             {/* The severity's word while its own column is folded. */}
                             <span className={TABLE_FOLDED_ONLY[900]} data-testid={`nc-folded-severity-${nc.id}`}>{labelOf(t, NC_SEVERITY, nc.severity)}{nc.description ? ' · ' : ''}</span>
                             {nc.description}

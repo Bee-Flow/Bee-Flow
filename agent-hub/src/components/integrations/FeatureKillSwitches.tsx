@@ -8,8 +8,9 @@ import { ApiError } from '../../api/mutate';
 import { useToastOnMessage } from '@/components/admin/ai-config/ui/useToastOnMessage';
 import { SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
 import Spinner from '@/components/shared/Spinner';
-import Toggle from '@/components/shared/Toggle';
 import { apiRequest } from '@/api/typedRequest';
+import { Switch } from '@/ui/fields';
+import { cx, TEXT_MD } from '@/ui/cx';
 
 interface FlagDef {
     key: string;
@@ -95,9 +96,9 @@ export default function FeatureKillSwitches({ bare = false }: { bare?: boolean }
             {FLAGS.map(({ key, labelKey, label: fallback, descKey, desc, icon: Icon }) => {
                 const label = t(labelKey, fallback);
                 return (
-                    <SettingRow inline key={key} icon={<Icon className="h-4 w-4" />} label={label} hint={t(descKey, desc)}>
+                    <SettingRow inline key={key} icon={<Icon className="size-4" strokeWidth={1.75} />} label={label} hint={t(descKey, desc)}>
                         <div className="flex justify-end">
-                            <Toggle checked={flags[key]} onChange={() => toggle(key, label)} disabled={!!saving[key]} ariaLabel={label} />
+                            <Switch checked={flags[key]} onChange={() => toggle(key, label)} disabled={!!saving[key]} label={label} />
                         </div>
                     </SettingRow>
                 );
@@ -109,7 +110,7 @@ export default function FeatureKillSwitches({ bare = false }: { bare?: boolean }
     if (bare) {
         return (
             <div className="flex flex-col gap-3" data-testid="feature-switches">
-                <p className="m-0 text-[13px] text-[var(--text-secondary)]">{note}</p>
+                <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>{note}</p>
                 {list}
             </div>
         );

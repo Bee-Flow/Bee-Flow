@@ -80,7 +80,7 @@ export default function TeamsAdminPanel({ user, orgId: orgIdProp, showSetup = tr
                         <SettingRow
                             label={t('teams_setup.source.label')}
                             hint={t('teams_setup.source.hint')}
-                            expanded={cfg.source === 'transcript' ? <p className="m-0 text-xs text-[var(--text-secondary)]" data-testid="teams-source-transcript-note">{t('teams_setup.source.transcript_note')}</p> : undefined}
+                            expanded={cfg.source === 'transcript' ? <p className="m-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]" data-testid="teams-source-transcript-note">{t('teams_setup.source.transcript_note')}</p> : undefined}
                         >
                             <InheritSelect
                                 ariaLabel={t('teams_setup.source.label')}

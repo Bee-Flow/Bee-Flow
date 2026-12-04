@@ -6,14 +6,14 @@
 import { Wrench } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import useTranslation from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
 interface AffectedItem { id?: string; name?: string }
 
 export interface AutoFixCheck {
     evidence?: { missing_disclosure?: AffectedItem[] } | null;
 }
-
-const SECONDARY_BTN = 'inline-flex items-center gap-1 h-7 px-2 rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-card)] text-[11px] font-medium text-[var(--text-primary)] whitespace-nowrap hover:bg-[var(--bg-secondary)] disabled:opacity-60 disabled:cursor-not-allowed';
 
 export default function AutoFixConfirm({ check, busy = false, onConfirm, onCancel, testId }: {
     check: AutoFixCheck;
@@ -31,38 +31,39 @@ export default function AutoFixConfirm({ check, busy = false, onConfirm, onCance
     useEffect(() => { applyRef.current?.focus(); }, []);
     return (
         <div
-            className="flex flex-col gap-2 p-2.5 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)]"
+            className="flex flex-col gap-2 p-3 rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]"
             role="group"
             aria-label={title}
             data-testid={testId}
         >
-            <div className="text-[12px] font-semibold text-[var(--text-primary)]">{title}</div>
-            <div className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+            <div className={cx('font-semibold text-[var(--ui-text)]', TEXT_MD)}>{title}</div>
+            <div className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t('compliance.auto_fix_confirm_desc', 'This applies the automated remediation for this check to every affected item below. The change is recorded in the evidence log and you can adjust the result afterwards.')}
             </div>
             {affected.length > 0 ? (
                 <div>
-                    <div className="text-[10px] uppercase tracking-[.08em] font-semibold text-[var(--text-tertiary)]">{t('compliance.auto_fix_affected', 'Affected agents')}</div>
-                    <ul className="m-0 pl-4 text-[11px] text-[var(--text-secondary)] list-disc">
+                    <div className={cx('font-medium text-[var(--ui-text-subtle)]', TEXT_SM)}>{t('compliance.auto_fix_affected', 'Affected agents')}</div>
+                    <ul className={cx('m-0 pl-4 text-[var(--ui-text-muted)] list-disc', TEXT_SM)}>
                         {affected.map((a, i) => <li key={a.id || a.name || i}>{a.name || a.id}</li>)}
                     </ul>
                 </div>
             ) : null}
             <div className="flex items-center gap-2">
-                <button
+                <Button
                     ref={applyRef}
-                    type="button"
+                    variant="primary"
+                    size="sm"
                     onClick={onConfirm}
                     disabled={busy}
                     data-testid={testId ? `${testId}-apply` : undefined}
-                    className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[8px] text-[11px] font-semibold bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] disabled:opacity-60"
+                    className="gap-1.5"
                 >
-                    <Wrench size={12} aria-hidden="true" className={busy ? 'animate-spin' : ''} />
+                    <Wrench aria-hidden="true" className={cx('size-4', busy && 'animate-spin')} />
                     {busy ? t('compliance.auto_fixing', 'Applying fix...') : t('compliance.auto_fix_apply', 'Apply fix')}
-                </button>
-                <button type="button" onClick={onCancel} disabled={busy} className={SECONDARY_BTN} data-testid={testId ? `${testId}-cancel` : undefined}>
+                </Button>
+                <Button variant="ghost" size="sm" onClick={onCancel} disabled={busy} data-testid={testId ? `${testId}-cancel` : undefined}>
                     {t('compliance.auto_fix_cancel', 'Cancel')}
-                </button>
+                </Button>
             </div>
         </div>
     );

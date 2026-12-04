@@ -6,18 +6,20 @@ import type { NcSyncConfig, NcSyncUser } from '@/api/queries/integrationsAdmin';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { ApiError, RefusedError, errorBody } from '@/api/mutate';
 import { type ApiBody, apiRequest } from '@/api/typedRequest';
-import { Button } from '@/components/shared/Button';
 import ChoiceCards from '@/components/shared/ChoiceCards';
 import SaveStatus from '@/components/shared/SaveStatus';
 import { SettingBlock, SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
-import { ALERT_ERROR, ALERT_SUCCESS, ALERT_WARNING, CHIP, CHIP_SUCCESS, CHIP_WARNING, DOT_LIVE, DOT_OFF, DOT_WARN } from '@/components/shared/adminUi';
+import { ALERT_WARNING, CHIP, CHIP_SUCCESS, CHIP_WARNING, DOT_LIVE, DOT_OFF, DOT_WARN } from '@/components/shared/adminUi';
+import { Banner } from '@/ui/Banner';
+import { Button } from '@/ui/Button';
+import { Checkbox, Select } from '@/ui/fields';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { NC_SYNC_MODES, isNcSyncMode, relativeSince, syncModeDescription, syncModeLabel, type NcSyncMode } from './ncSyncText';
 import { useAutosaveStatus } from './useAutosaveStatus';
 
 // Theme tokens only, so every card, pill and control stays readable in every theme.
-const STAT_CARD = 'rounded-lg px-3 py-2.5 bg-[var(--bg-secondary)] border border-[var(--border-subtle)]';
-const STAT_LABEL = 'text-[10px] font-semibold uppercase tracking-wider mb-0.5 text-[var(--text-muted)]';
-const CHECKBOX = 'h-3.5 w-3.5 accent-[var(--accent-primary)]';
+const STAT_CARD = 'rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] px-3 py-2.5';
+const STAT_LABEL = cx('mb-0.5 text-[var(--ui-text-muted)]', TEXT_XS);
 
 /** "Selected groups" with no group to mirror: not stored until a group is chosen. */
 const needsGroup = (c: NcSyncConfig) => c.mode === 'selective_groups' && !(c.syncGroups && c.syncGroups.length);
@@ -105,8 +107,8 @@ const NextcloudSyncPanel = ({ user, orgId: orgIdProp }: NextcloudSyncPanelProps)
     const [syncing, setSyncing] = useState(false);
     const [result, setResult] = useState<SyncResult | null>(null);
 
-    if (loading) return <div role="status"><Loader2 className="animate-spin text-[var(--text-muted)]" aria-label={t('common.loading', 'Loading...')} /></div>;
-    if (!config) return <div className="text-sm text-[var(--text-muted)]">{t('integ.nextcloud_sync_nextcloud_sync_is_only_available_for', 'Nextcloud sync is only available for organisations bound to a Nextcloud instance.')}</div>;
+    if (loading) return <div role="status"><Loader2 className="animate-spin text-[var(--ui-text-muted)]" aria-label={t('common.loading', 'Loading...')} /></div>;
+    if (!config) return <div className={cx('text-[var(--ui-text-muted)]', TEXT_MD)}>{t('integ.nextcloud_sync_nextcloud_sync_is_only_available_for', 'Nextcloud sync is only available for organisations bound to a Nextcloud instance.')}</div>;
 
     /**
      * Every change is saved at once with the whole configuration, except
@@ -148,14 +150,13 @@ const NextcloudSyncPanel = ({ user, orgId: orgIdProp }: NextcloudSyncPanelProps)
                     variant="primary" size="sm" icon={syncing ? undefined : RefreshCw} busy={syncing} disabled={manual || waitingForGroup} onClick={handleSyncNow}
                     title={manual ? t('admin_connections.nc_sync_manual_hint', 'The sync mode is Manual only. Pick another mode to sync.') : t('admin_connections.nc_sync_now_hint', 'Compare with Nextcloud and sync now')}
                 >
-                    {syncing && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
                     {t('integ.nextcloud_sync_sync_now', 'Sync now')}
                 </Button>
             </div>
-            {autosave.state === 'error' && autosave.error && <div role="alert" className={ALERT_ERROR}>{autosave.error}</div>}
+            {autosave.state === 'error' && autosave.error && <Banner tone="danger" message={autosave.error} />}
             {result && (result.ok
-                ? <div role="status" className={ALERT_SUCCESS}>{t('admin_connections.nc_sync_done', 'Sync done: {created} created, {deactivated} deactivated.', { created: result.created, deactivated: result.deactivated })}</div>
-                : <div role="alert" className={ALERT_ERROR}>{result.text}</div>)}
+                ? <Banner tone="success" message={t('admin_connections.nc_sync_done', 'Sync done: {created} created, {deactivated} deactivated.', { created: result.created, deactivated: result.deactivated })} />
+                : <Banner tone="danger" message={result.text} />)}
 
             <SyncStats t={t} config={config} mode={mode} users={users} locale={resolvedLocale} />
 
@@ -172,15 +173,15 @@ const NextcloudSyncPanel = ({ user, orgId: orgIdProp }: NextcloudSyncPanelProps)
             <SettingsGroup title={t('admin_connections.nc_accounts_title', 'New accounts')}>
                 <SettingsList>
                     <SettingRow label={t('integ.nextcloud_sync_new_user_default_status', 'New user default status')} htmlFor="nc-sync-default-status">
-                        <select
+                        <Select
                             id="nc-sync-default-status"
                             value={config.newUserDefaultStatus}
                             onChange={e => change({ newUserDefaultStatus: e.target.value })}
-                            className="w-full rounded-md border px-2 py-1.5 text-[13px] outline-none bg-[var(--bg-primary)] border-[var(--border-default)] text-[var(--text-primary)] focus:border-[var(--accent-primary)]"
+                            wrapperClassName="w-full"
                         >
                             <option value="active">{t('integ.nextcloud_sync_active_immediately_recommended', 'Active immediately (recommended)')}</option>
                             <option value="pending">{t('integ.nextcloud_sync_pending_admin_must_approve', 'Pending — admin must approve')}</option>
-                        </select>
+                        </Select>
                     </SettingRow>
                     {mode === 'selective_groups' && (
                         <SettingBlock label={t('integ.nextcloud_sync_groups_to_mirror', 'Groups to mirror')} hint={t('admin_connections.nc_groups_to_mirror_hint', 'Only members of these Nextcloud groups get an account.')}>
@@ -198,11 +199,11 @@ const NextcloudSyncPanel = ({ user, orgId: orgIdProp }: NextcloudSyncPanelProps)
                 </SettingsList>
             </SettingsGroup>
 
-            <SettingsGroup title={<span className="inline-flex items-center gap-2"><Users className="w-4 h-4" aria-hidden="true" />{t('integ.nextcloud_sync_synced_users_count', 'Synced users ({count})', { count: users.length })}</span>}>
-                <ul className="max-h-48 overflow-y-auto divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] text-sm text-[var(--text-primary)]">
+            <SettingsGroup title={<span className="inline-flex items-center gap-2"><Users className="size-4" aria-hidden="true" />{t('integ.nextcloud_sync_synced_users_count', 'Synced users ({count})', { count: users.length })}</span>}>
+                <ul className={cx('m-0 max-h-48 list-none divide-y divide-[var(--ui-border)] overflow-y-auto rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] p-0 text-[var(--ui-text)]', TEXT_MD)}>
                     {users.map(u => (
-                        <li key={u.id} className="px-3 py-1.5 flex items-center justify-between gap-2">
-                            <span className="min-w-0 truncate">{u.displayName} <span className="text-[var(--text-muted)]">({u.email})</span></span>
+                        <li key={u.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                            <span className="min-w-0 truncate">{u.displayName} <span className="text-[var(--ui-text-muted)]">({u.email})</span></span>
                             <span className={statusChip(u.status)}>{userStatusLabel(t, u.status)}</span>
                         </li>
                     ))}
@@ -225,12 +226,12 @@ function userStatusLabel(t: TranslateFn, status: string): string {
 
 function GroupChecklist({ groups, checked, onToggle }: { groups: readonly string[]; checked: readonly string[] | undefined; onToggle: (group: string) => void }) {
     const { t } = useTranslation();
-    if (groups.length === 0) return <p className="m-0 text-xs text-[var(--text-muted)]">{t('admin_connections.nc_no_groups', 'No Nextcloud groups yet. Run a sync first.')}</p>;
+    if (groups.length === 0) return <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('admin_connections.nc_no_groups', 'No Nextcloud groups yet. Run a sync first.')}</p>;
     return (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 max-h-40 overflow-y-auto">
+        <div className="grid max-h-40 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
             {groups.map(g => (
-                <label key={g} className="flex items-center gap-2 text-sm text-[var(--text-primary)] cursor-pointer">
-                    <input type="checkbox" className={CHECKBOX} checked={!!checked?.includes(g)} onChange={() => onToggle(g)} />
+                <label key={g} className={cx('flex cursor-pointer items-center gap-2 text-[var(--ui-text)]', TEXT_MD)}>
+                    <Checkbox checked={!!checked?.includes(g)} onChange={() => onToggle(g)} />
                     {g}
                 </label>
             ))}
@@ -247,21 +248,21 @@ function SyncStats({ t, config, mode, users, locale }: { t: TranslateFn; config:
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div className={STAT_CARD}>
                 <div className={STAT_LABEL}>{t('integ.nextcloud_sync_instance', 'Instance')}</div>
-                <div className="text-[12px] font-medium truncate text-[var(--text-primary)]" title={config.ncBaseUrl}>
+                <div className={cx('truncate font-medium text-[var(--ui-text)]', TEXT_MD)} title={config.ncBaseUrl}>
                     {config.ncBaseUrl ? config.ncBaseUrl.replace(/^https?:\/\//, '') : '—'}
                 </div>
             </div>
             <div className={STAT_CARD}>
                 <div className={STAT_LABEL}>{t('integ.nextcloud_sync_sync_mode', 'Sync mode')}</div>
-                <div className="text-[12px] font-medium text-[var(--text-primary)]">{syncModeLabel(t, mode)}</div>
+                <div className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>{syncModeLabel(t, mode)}</div>
             </div>
             <div className={STAT_CARD}>
                 <div className={STAT_LABEL}>{t('integ.nextcloud_sync_active_users', 'Active users')}</div>
-                <div className="text-[12px] font-medium text-[var(--text-primary)]">{activeUsers} <span className="text-[var(--text-muted)] font-normal">/ {users.length}</span></div>
+                <div className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>{activeUsers} <span className="font-normal text-[var(--ui-text-muted)]">/ {users.length}</span></div>
             </div>
             <div className={STAT_CARD}>
                 <div className={STAT_LABEL}>{t('integ.nextcloud_sync_last_sync', 'Last sync')}</div>
-                <div className="text-[12px] font-medium flex items-center gap-1.5 text-[var(--text-primary)]">
+                <div className={cx('flex items-center gap-1.5 font-medium text-[var(--ui-text)]', TEXT_MD)}>
                     <span className={isFresh ? DOT_LIVE : config.lastSyncAt ? DOT_WARN : DOT_OFF} aria-hidden="true" />
                     {relativeSince(config.lastSyncAt, locale, now) ?? t('admin_connections.nc_never', 'Never')}
                 </div>

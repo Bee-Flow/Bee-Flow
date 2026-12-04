@@ -1,9 +1,11 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import Modal from '@/components/shared/Modal';
-import { Button } from '@/components/shared/Button';
-import { INPUT } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { Checkbox, TextField } from '@/ui/fields';
 import type { AdminPermission, RoleFormData } from './types';
+import { FIELD_LABEL, LabelledField } from './UserModalParts';
 
 const PERMISSION_GROUPS = [
     { key: 'pages', labelKey: 'admin_org.role_modal_group_pages', label: '📄 Pages' },
@@ -24,6 +26,7 @@ export interface RoleModalProps {
     t: TranslateFn;
 }
 
+/** A large form with a scrolling permission list: stays the shared Modal (the kit's Dialog is for one short decision). */
 export default function RoleModal({ open, onClose, showEditRole, roleData, setRoleData, permissions, onSubmitAdd, onSubmitUpdate, t }: RoleModalProps) {
     return (
         <Modal
@@ -43,25 +46,25 @@ export default function RoleModal({ open, onClose, showEditRole, roleData, setRo
             }
         >
             <div className="space-y-4">
-                {!showEditRole && <div><label className="block text-sm font-medium mb-1 text-[var(--text-primary)]">{t('admin_org.role_modal_name', 'Role Name')}</label><input type="text" value={roleData.name} onChange={e => setRoleData(p => ({ ...p, name: e.target.value }))} className={INPUT} placeholder={t('admin_org.role_modal_name_ph', 'Editor')} /></div>}
-                <div><label className="block text-sm font-medium mb-1 text-[var(--text-primary)]">{t('admin_org.role_modal_description', 'Description')}</label><input type="text" value={roleData.description} onChange={e => setRoleData(p => ({ ...p, description: e.target.value }))} className={INPUT} placeholder={t('admin_org.role_modal_desc_ph', 'Can edit content')} /></div>
-                <div><label className="block text-sm font-medium mb-2 text-[var(--text-primary)]">{t('admin_org.role_modal_permissions', 'Permissions')}</label>
-                    <div className="space-y-3 max-h-60 overflow-auto p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)]">
+                {!showEditRole && <LabelledField label={t('admin_org.role_modal_name', 'Role Name')}>{id => <TextField id={id} type="text" value={roleData.name} onChange={e => setRoleData(p => ({ ...p, name: e.target.value }))} className="w-full" placeholder={t('admin_org.role_modal_name_ph', 'Editor')} />}</LabelledField>}
+                <LabelledField label={t('admin_org.role_modal_description', 'Description')}>{id => <TextField id={id} type="text" value={roleData.description} onChange={e => setRoleData(p => ({ ...p, description: e.target.value }))} className="w-full" placeholder={t('admin_org.role_modal_desc_ph', 'Can edit content')} />}</LabelledField>
+                <div><span className={cx(FIELD_LABEL, 'mb-2')}>{t('admin_org.role_modal_permissions', 'Permissions')}</span>
+                    <div className="max-h-60 space-y-3 overflow-auto rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-3">
                         {/* Group permissions by their group field */}
                         {PERMISSION_GROUPS.map(group => {
                             const groupPerms = permissions.filter(p => p.group === group.key);
                             if (groupPerms.length === 0) return null;
                             return (
                                 <div key={group.key}>
-                                    <div className="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--text-tertiary)]">{t(group.labelKey, group.label)}</div>
+                                    <div className={cx('mb-1.5 px-1 font-medium text-[var(--ui-text-subtle)]', TEXT_XS)}>{t(group.labelKey, group.label)}</div>
                                     <div className="space-y-0.5">
                                         {groupPerms.map(p => (
-                                            <label key={p.id} className="flex items-center gap-2.5 cursor-pointer px-2 py-1.5 rounded-lg hover:bg-[var(--item-hover-bg)] transition-colors">
-                                                <input type="checkbox" checked={roleData.permissions.includes(p.id)} onChange={e => setRoleData(prev => ({ ...prev, permissions: e.target.checked ? [...prev.permissions, p.id] : prev.permissions.filter(x => x !== p.id) }))} className="accent-[var(--accent-primary)] w-4 h-4" />
-                                                <div className="flex-1 min-w-0">
-                                                    <span className="text-sm font-medium block text-[var(--text-primary)]">{p.name}</span>
-                                                    <span className="text-xs text-[var(--text-muted)]">{p.description}</span>
-                                                </div>
+                                            <label key={p.id} className="flex cursor-pointer items-center gap-2.5 rounded-[var(--ui-radius-sm)] px-2 py-1.5 transition-colors hover:bg-[var(--ui-bg-hover)]">
+                                                <Checkbox checked={roleData.permissions.includes(p.id)} onChange={e => setRoleData(prev => ({ ...prev, permissions: e.target.checked ? [...prev.permissions, p.id] : prev.permissions.filter(x => x !== p.id) }))} />
+                                                <span className="min-w-0 flex-1">
+                                                    <span className={cx('block font-medium text-[var(--ui-text)]', TEXT_MD)}>{p.name}</span>
+                                                    <span className={cx('block text-[var(--ui-text-muted)]', TEXT_SM)}>{p.description}</span>
+                                                </span>
                                             </label>
                                         ))}
                                     </div>

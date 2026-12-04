@@ -59,7 +59,7 @@ const AgentDesigner = lazy(() => import('./components/agents/AgentDesigner/index
 import { queryClient } from './api/queryClient';
 // The route table and URL parsers, the derived route, the full-screen gates
 // and the two hook groups (auth bootstrap, navigateToPage) live in ./authedApp/*.
-import { PAGE_ROUTES } from './authedApp/appRoutes';
+import { PAGE_ROUTES, adminOpensFullScreen } from './authedApp/appRoutes';
 import { parseAgentUrl, parseDirectChatUrl } from './authedApp/urlParsers';
 import { MobileRouteGuard, SubscriptionGate } from './authedApp/guards';
 import { projectHistoryMode } from './authedApp/projectNavigation';
@@ -456,7 +456,9 @@ function App() {
     const renderContent = () => {
         // The forwarding address renders nothing; its target is on its way.
         if (route.redirect) return null;
-        if (page === 'admin') {
+        // The admin dashboard renders inside the hub (AgentHub, its main column); only the
+        // product website builder is a full-screen route of its own, with its own top bar.
+        if (page === 'admin' && adminOpensFullScreen(adminPath)) {
             return routed('admin', <AdminDashboard user={user} onBack={() => navigateToPage('agents')} adminPath={adminPath} onNavigate={navigateToPage} />);
         }
         if (page === 'orgSettings') {
@@ -493,6 +495,7 @@ function App() {
             showAgentWizard={page === 'agentWizard'} onCloseAgentWizard={closeTo('/app/agent-wizard')}
             showStudio={page === 'studio'} studioRoute={studioRoute} onCloseStudio={closeTo('/app/studio')}
             initialCoworkId={coworkId} initialDocumentId={documentId} initialMeetingId={meetingId} formViewToken={formViewToken}
+            adminPath={page === 'admin' ? adminPath : null}
             showProjects={page === 'projects'} initialProjectRoute={projectRoute} onProjectRouteChange={(projectId: string | null, tab?: string | null, sub?: string | null) => whenMayNavigate(() => {
                 // The workspace clears its dirty flag before its own confirmed moves,
                 // so this guard refuses only moves started outside the workspace

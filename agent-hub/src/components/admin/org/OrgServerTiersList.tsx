@@ -10,6 +10,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { shortModelName } from '@/utils/modelNames';
 import { SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
 import type { AvailableModel } from './useCustomTiersRead';
+import { cx, TEXT_MD } from '@/ui/cx';
 
 /** The tiers the chat picker offers everyone, in its order; `pro` is named as Deep Thinking (tier.js). */
 const SERVER_TIERS: readonly { key: string; nameKey: string; icon: string }[] = [
@@ -63,7 +64,7 @@ export default function OrgServerTiersList({ models }: { models: readonly Availa
                 <SettingsList>
                     {rows.map((row) => (
                         <SettingRow key={row.key} inline icon={row.icon} label={t(row.nameKey, row.key)}>
-                            <span className="text-xs text-[var(--text-secondary)]">
+                            <span className={cx('text-[var(--ui-text-muted)]', TEXT_MD)}>
                                 {row.euName
                                     ? t('admin_polish.tiers_server_model_eu', '{model} · in EU mode: {eu}', { model: row.modelName, eu: row.euName })
                                     : row.modelName}

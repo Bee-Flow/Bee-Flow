@@ -9,7 +9,11 @@ import VersionHistory from './VersionHistory';
 import { useMarketplaceModuleDetail, useModuleVersions } from '@/api/queries/modules';
 import { useTranslation } from '@/hooks/useTranslation';
 import Modal from '../../shared/Modal';
-import { ALERT_ERROR, ALERT_WARNING, PRIMARY_BTN } from '@/components/shared/adminUi';
+import { ALERT_ERROR, ALERT_WARNING } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { IconButton } from '@/ui/IconButton';
+import { Tag } from '@/ui/Tag';
 import type { MarketplaceModuleDetail, ModuleHealthRow } from '@/api/queries/modules.types';
 
 /** What the drawer calls on the shared useModuleActions hook (moduleActions.js). */
@@ -99,84 +103,61 @@ export default function ModuleDetailDrawer({ module, health = null, actions, onC
             data-testid="module-detail-drawer"
             label={module.name || module.id}
         >
-            <div
-                className="h-full border-l overflow-y-auto flex flex-col bg-[var(--bg-secondary)] border-[var(--border-default)]"
-            >
+            <div className="flex h-full flex-col overflow-y-auto border-l border-[var(--ui-border)] bg-[var(--ui-bg-surface)] text-[var(--ui-text)]">
                 {/* Header */}
-                <div className="px-5 py-4 border-b border-[var(--border-subtle)]">
+                <div className="flex flex-col gap-3 border-b border-[var(--ui-border)] px-5 py-4">
                     <div className="flex items-start gap-3">
                         <ModuleIcon icon={module.icon} />
                         <div className="min-w-0 flex-1">
-                            <h3 className="text-base font-semibold truncate text-[var(--text-primary)]">{module.name}</h3>
-                            <div className="flex items-center gap-2 mt-1 flex-wrap text-xs text-[var(--text-muted)]">
+                            <h2 className="m-0 truncate text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)]">{module.name}</h2>
+                            <div className={cx('mt-1 flex flex-wrap items-center gap-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
                                 {vendor && <span>{t('modules.details_by', { vendor })}</span>}
                                 {module.latestVersion && <span>v{module.latestVersion}</span>}
                                 {installCount != null && <span>{t('modules.install_count', { count: installCount })}</span>}
-                                <span className="px-1.5 py-0.5 rounded bg-[var(--bg-tertiary)]">
-                                    {priceLabel(t, detail?.pricing ?? module.pricing)}
-                                </span>
-                                {sideloaded && (
-                                    <span className="px-1.5 py-0.5 rounded bg-[var(--bg-tertiary)]">
-                                        {t('modules.badge_sideloaded')}
-                                    </span>
-                                )}
+                                <Tag label={priceLabel(t, detail?.pricing ?? module.pricing)} />
+                                {sideloaded && <Tag label={t('modules.badge_sideloaded')} />}
                             </div>
                         </div>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1">
                             {module.installed && onOpenLogs && (
-                                <button
-                                    onClick={() => onOpenLogs(module)}
-                                    className="p-1.5 rounded-lg hover:bg-[var(--bg-tertiary)]"
-                                    title={t('modules.details_logs')}
-                                    aria-label={t('modules.details_logs')}
-                                    data-testid="drawer-logs"
-                                >
-                                    <ScrollText className="w-4 h-4 text-[var(--text-muted)]" />
-                                </button>
+                                <IconButton icon={ScrollText} size="sm" label={t('modules.details_logs')} onClick={() => onOpenLogs(module)} data-testid="drawer-logs" />
                             )}
-                            <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-[var(--bg-tertiary)]" data-testid="drawer-close">
-                                <X className="w-4 h-4 text-[var(--text-muted)]" />
-                            </button>
+                            <IconButton icon={X} size="sm" label={t('modules.close')} onClick={onClose} data-testid="drawer-close" />
                         </div>
                     </div>
 
-                    {(quarantined || pendingRestart) && (
-                        <div className="mt-3 space-y-1.5">
-                            {quarantined && (
-                                <div className={`${ALERT_ERROR} items-center`}>
-                                    <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
-                                    {health?.lastActivationError || t('modules.badge_quarantined')}
-                                </div>
-                            )}
-                            {pendingRestart && (
-                                <div className={`${ALERT_WARNING} items-center`}>
-                                    <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" /> {t('modules.badge_restart_required')}
-                                </div>
-                            )}
+                    {quarantined && (
+                        <div className={`${ALERT_ERROR} items-center`}>
+                            <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+                            {health?.lastActivationError || t('modules.badge_quarantined')}
+                        </div>
+                    )}
+                    {pendingRestart && (
+                        <div className={`${ALERT_WARNING} items-center`}>
+                            <AlertTriangle className="size-4 shrink-0" aria-hidden="true" /> {t('modules.badge_restart_required')}
                         </div>
                     )}
 
                     {primary && (
-                        <button
-                            onClick={primary.run}
-                            disabled={busy}
-                            className={`${PRIMARY_BTN} mt-3`}
-                            data-testid="drawer-primary-action"
-                        >
-                            {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <primary.Icon className="w-3.5 h-3.5" />}
+                        <Button variant="primary" icon={primary.Icon} busy={busy} onClick={primary.run} className="self-start" data-testid="drawer-primary-action">
                             {primary.label}
-                        </button>
+                        </Button>
                     )}
                 </div>
 
-                {/* Tabs */}
-                <div className="px-5 pt-3 flex gap-1.5 border-b border-[var(--border-subtle)]">
+                {/* Tabs: the kit's look (a fill on the chosen one); toggle buttons, so their test ids and pressed state stay */}
+                <div className="flex gap-1 border-b border-[var(--ui-border)] px-5 py-2">
                     {TAB_IDS.map((id: string) => (
                         <button
                             key={id}
+                            type="button"
                             onClick={() => setTab(id)}
                             aria-pressed={tab === id}
-                            className={`px-3 py-1.5 rounded-t-lg text-xs font-medium transition-all ${tab === id ? 'bg-[var(--bg-tertiary)] text-[var(--text-primary)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'}`}
+                            className={cx(
+                                'inline-flex h-8 items-center rounded-[var(--ui-radius-md)] px-2.5 transition-colors',
+                                tab === id ? 'bg-[var(--ui-bg-selected)] font-medium text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)]',
+                                TEXT_MD, FOCUS_RING,
+                            )}
                             data-testid={`drawer-tab-${id}`}
                         >
                             {t(TAB_KEY[id])}
@@ -185,20 +166,20 @@ export default function ModuleDetailDrawer({ module, health = null, actions, onC
                 </div>
 
                 {/* Body */}
-                <div className="px-5 py-4 flex-1">
+                <div className="flex-1 px-5 py-4">
                     {detailQuery.isLoading ? (
                         <div className="flex items-center justify-center py-16">
-                            <Loader2 className="w-5 h-5 animate-spin text-[var(--text-muted)]" />
+                            <Loader2 className="size-5 animate-spin text-[var(--ui-text-muted)]" aria-hidden="true" />
                         </div>
                     ) : tab === 'overview' ? (
                         <div className="space-y-4">
                             <MediaGallery moduleId={module.id} media={detail?.media} />
                             {readme ? (
-                                <Suspense fallback={<Loader2 className="w-4 h-4 animate-spin text-[var(--text-muted)]" />}>
+                                <Suspense fallback={<Loader2 className="size-4 animate-spin text-[var(--ui-text-muted)]" aria-hidden="true" />}>
                                     <MarkdownRenderer content={readme} className="text-sm" />
                                 </Suspense>
                             ) : (
-                                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                                <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>
                                     {module.description || t('modules.details_no_readme')}
                                 </p>
                             )}
@@ -227,7 +208,7 @@ export default function ModuleDetailDrawer({ module, health = null, actions, onC
                                 granted={detail?.grantedPermissions}
                             />
                             {detail?.grantedPermissions?.acceptedAt && (
-                                <p className="text-[10px] text-[var(--text-muted)]">
+                                <p className={cx('m-0 text-[var(--ui-text-subtle)]', TEXT_XS)}>
                                     {t('modules.permissions.accepted_at', {
                                         by: detail.grantedPermissions.acceptedBy || '—',
                                         at: new Date(detail.grantedPermissions.acceptedAt).toLocaleString(),

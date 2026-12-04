@@ -9,6 +9,7 @@ import { DrawerId } from '@/components/shared/SideDrawer';
 import type { Tone } from '@/components/shared/statusTone';
 import { useDateFormat } from '../../shared/formatDates';
 import RegisterStatePill from '../../shared/RegisterStatePill';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import SeverityTag from '../../shared/SeverityTag';
 
 /** The lifecycle words of stores/incidentStore.js (VALID_STATUSES), as incidentClocks.STATUS_LABEL names them. */
@@ -108,8 +109,8 @@ export function IncidentClock({ incident, variant = 'row', testId }: { incident:
     if (isClosedUnfiled(incident)) {
         const text = t('compliance.inc_closed_not_notified', 'closed · not notified');
         return variant === 'block'
-            ? <div className="rounded-lg bg-[var(--bg-secondary)] px-3 py-2.5 text-[12px] text-[var(--text-tertiary)]" data-testid={testId} data-state="not_filed">{text}</div>
-            : <span className="text-[11px] text-[var(--text-tertiary)]" data-testid={testId} data-state="not_filed">{text}</span>;
+            ? <div className={cx('rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] px-4 py-3 text-[var(--ui-text-muted)]', TEXT_MD)} data-testid={testId} data-state="not_filed">{text}</div>
+            : <span className={cx('text-[var(--ui-text-subtle)]', TEXT_XS)} data-testid={testId} data-state="not_filed">{text}</span>;
     }
     const done = lastDone(incident);
     if (done) {
@@ -128,7 +129,7 @@ function NextStep({ incident, testId }: { incident: IncidentRecord; testId?: str
     else if (next) text = t(next.labelKey, next.fallback);
     else if (total > 0) text = t('compliance.inc_all_filed', 'All filed');
     return (
-        <span className="block min-w-0 truncate text-[11px] text-[var(--text-secondary)]" title={text} data-testid={testId}>
+        <span className={cx('block min-w-0 truncate text-[var(--ui-text-muted)]', TEXT_SM)} title={text} data-testid={testId}>
             {text}
             {total > 0 && <span className="sr-only"> · {t('compliance.inc_filed_count', '{n} of {total} filed', { n: filed, total })}</span>}
         </span>
@@ -173,27 +174,27 @@ export default function IncidentsTable({ rows, selectedId, onSelect, loading = f
             <TableCell column={ctx.columns[1]} className="min-w-0">
                 <div className="flex items-center gap-2 min-w-0">
                     <DrawerId>{incidentRef(inc)}</DrawerId>
-                    <span className="truncate font-medium text-[var(--text-primary)]">{inc.title}</span>
+                    <span className="truncate font-medium text-[var(--ui-text)]" title={inc.title}>{inc.title}</span>
                     {openSeverity(inc) && <SeverityTag severity={inc.severity} vocabulary="incident" tone="neutral" testId={`${testId}-severity-${inc.id}`} />}
                 </div>
-                <div className={`${TABLE_FOLDED_ONLY[900]} text-[11px] text-[var(--text-tertiary)]`}>{occurredOf(inc)}</div>
+                <div className={cx(TABLE_FOLDED_ONLY[900], 'text-[var(--ui-text-subtle)]', TEXT_SM)}>{occurredOf(inc)}</div>
                 {isVulnerability(inc) && Array.isArray(inc.cve_ids) && inc.cve_ids.length > 0 && (
-                    <div className="truncate font-mono text-[10px] text-[var(--text-tertiary)]">
+                    <div className={cx('truncate font-mono text-[var(--ui-text-subtle)]', TEXT_XS)}>
                         {inc.cve_ids.join(' · ')}
-                        {inc.exploited_in_wild && <span className="ml-1.5 font-sans font-semibold text-[var(--error-ink)]">{t('compliance.vuln_exploited', 'exploited')}</span>}
+                        {inc.exploited_in_wild && <span className="ml-1.5 font-sans font-medium text-[var(--error-ink)]">{t('compliance.vuln_exploited', 'exploited')}</span>}
                     </div>
                 )}
             </TableCell>
-            <TableCell column={ctx.columns[2]} className="text-[11px] text-[var(--text-secondary)] tabular-nums">{occurredOf(inc)}</TableCell>
+            <TableCell column={ctx.columns[2]} className={cx('text-[var(--ui-text-muted)] tabular-nums', TEXT_SM)}>{occurredOf(inc)}</TableCell>
             <TableCell column={ctx.columns[3]}><NextStep incident={inc} testId={`${testId}-next-${inc.id}`} /></TableCell>
             <TableCell column={ctx.columns[4]}><IncidentStatusPill status={inc.status} testId={`${testId}-status-${inc.id}`} /></TableCell>
         </TableRow>
     );
 
     const renderCard = (inc: IncidentRecord): ReactNode => (
-        <button type="button" onClick={() => onSelect?.(inc)} className="w-full text-left px-3.5 py-2.5 grid grid-cols-[1fr_104px] gap-2 border-b border-[var(--border-default)]" data-testid={`${testId}-card-${inc.id}`}>
+        <button type="button" onClick={() => onSelect?.(inc)} className={cx('w-full text-left px-4 py-3 grid grid-cols-[1fr_104px] gap-2 border-b border-[var(--ui-border)] hover:bg-[var(--ui-bg-hover)]', FOCUS_RING)} data-testid={`${testId}-card-${inc.id}`}>
             <div className="min-w-0 flex flex-col gap-1">
-                <div className="flex items-center gap-2 min-w-0"><DrawerId>{incidentRef(inc)}</DrawerId><span className="truncate text-xs font-medium text-[var(--text-primary)]">{inc.title}</span></div>
+                <div className="flex items-center gap-2 min-w-0"><DrawerId>{incidentRef(inc)}</DrawerId><span className={cx('truncate font-medium text-[var(--ui-text)]', TEXT_MD)} title={inc.title}>{inc.title}</span></div>
                 <div className="flex items-center gap-2 min-w-0">
                     <IncidentStatusPill status={inc.status} />
                     <NextStep incident={inc} />

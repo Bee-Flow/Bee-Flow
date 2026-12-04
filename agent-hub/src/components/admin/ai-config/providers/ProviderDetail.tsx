@@ -12,6 +12,7 @@ import type { AiConfigBag, ProviderPaneProps } from './types';
 import type { ModelRow } from './useAiProviderModels';
 import VertexForm from './VertexForm';
 import { useTranslation } from '@/hooks/useTranslation';
+import { cx, TEXT_SM } from '@/ui/cx';
 
 interface ProviderDetailProps extends ProviderPaneProps {
     entry: ProviderEntry;
@@ -34,12 +35,12 @@ function ProviderBody({ entry, onMessage }: { entry: ProviderEntry } & ProviderP
                 // One Scaleway secret key opens every Scaleway API, so this is the same key the
                 // Whisper transcription uses (Platform services > Transcription).
                 // Say so out loud, so an admin does not go looking for a second key.
-                <p className="mt-3 text-xs text-[var(--text-tertiary)]">
+                <p className={cx('mt-3 text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t('ai_model_setup.scaleway_hint', 'Serverless open-weight models (Qwen, Mistral, Gemma, GLM, DeepSeek, gpt-oss) served from EU data centres and billed per token. The same secret key is used for Scaleway Whisper transcription under Platform services > Transcription.')}
                 </p>
             )}
             {entry.id === 'ionos' && (
-                <p className="mt-3 text-xs text-[var(--text-tertiary)]">
+                <p className={cx('mt-3 text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t('ai_model_setup.ionos_hint', 'Open-weight models hosted by IONOS in Germany (AI Model Hub): chat, embeddings and reranking, billed per token. Reranking is set up separately under Search & retrieval.')}
                 </p>
             )}
@@ -52,7 +53,7 @@ export default function ProviderDetail({ entry, config, allModels, loadingModels
     const texts = providerTexts(t, entry.id);
     const models = allModels.filter(m => m.providerName === entry.name);
     return (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-6">
             <PaneHeader
                 icon={entry.icon}
                 iconClass={entry.iconClass}

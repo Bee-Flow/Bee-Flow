@@ -1,19 +1,21 @@
 import type { ReactNode } from 'react';
 import SectionHeader from '@/components/shared/SectionHeader';
 import { FIELD_INPUT, Field, SettingBlock, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
-import { RANGE_INPUT, SECONDARY_BTN } from '@/components/shared/adminUi';
-import Toggle from '@/components/shared/Toggle';
+import { RANGE_INPUT } from '@/components/shared/adminUi';
 import useCopyToClipboard from '@/hooks/useCopyToClipboard';
 import { useTranslation } from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { SegmentedControl } from '@/ui/SegmentedControl';
+import { Select } from '@/ui/fields';
+import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
 import type { DesignerSectionProps } from './sectionProps';
 import { widgetSnippet, type WidgetOptions } from './embedSnippet';
+import { SwitchSetting } from './SwitchSetting';
 
-const MONO_INPUT = `${FIELD_INPUT} font-mono text-xs`;
+const MONO_INPUT = `${FIELD_INPUT} font-mono`;
 // The widget's own default bubble colours (what the snippet uses when left empty): data, not theme.
 const WIDGET_VISITOR_BUBBLE = '#6366f1';
 const WIDGET_ASSISTANT_BUBBLE = '#374151';
-const SEGMENT_ON = 'flex-1 rounded-md border border-[var(--text-primary)] bg-[var(--item-active-bg)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors';
-const SEGMENT_OFF = 'flex-1 rounded-md border border-[var(--border-default)] px-3 py-1.5 text-xs text-[var(--text-secondary)] transition-colors hover:bg-[var(--item-hover-bg)]';
 const FONTS: [string, string][] = [
   ['System Default', 'agent_studio.behavior_system_default'], ['Inter', 'agent_studio.behavior_inter'],
   ['Roboto', 'agent_studio.behavior_roboto'], ['Open Sans', 'agent_studio.behavior_open_sans'],
@@ -28,9 +30,9 @@ function CopyField({ id, value, onCopy, multiline }: { id: string; value: string
   return (
     <div className="flex items-start gap-2">
       {multiline
-        ? <textarea id={id} readOnly rows={3} value={value} className={`${MONO_INPUT} flex-1 resize-none text-[var(--text-secondary)]`} />
-        : <input id={id} readOnly value={value} className={`${MONO_INPUT} flex-1 text-[var(--text-secondary)]`} />}
-      <button type="button" onClick={onCopy} className={SECONDARY_BTN}>{t('agent_studio.behavior_copy', 'Copy')}</button>
+        ? <textarea id={id} readOnly rows={3} value={value} className={`${MONO_INPUT} flex-1 resize-none text-[var(--ui-text-muted)]`} />
+        : <input id={id} readOnly value={value} className={`${MONO_INPUT} flex-1 text-[var(--ui-text-muted)]`} />}
+      <Button variant="secondary" onClick={onCopy}>{t('agent_studio.behavior_copy', 'Copy')}</Button>
     </div>
   );
 }
@@ -40,7 +42,7 @@ function ColorField({ id, label, value, fallback, onChange, placeholder }: { id:
   return (
     <Field label={label} htmlFor={id}>
       <div className="flex items-center gap-2">
-        <input type="color" aria-label={label} value={value || fallback} onChange={(e) => onChange(e.target.value)} className="h-8 w-8 shrink-0 cursor-pointer rounded-md border border-[var(--border-default)] bg-transparent p-0" />
+        <input type="color" aria-label={label} value={value || fallback} onChange={(e) => onChange(e.target.value)} className={cx('size-9 shrink-0 cursor-pointer rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-transparent p-0', FOCUS_RING)} />
         <input id={id} type="text" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={MONO_INPUT} />
       </div>
     </Field>
@@ -63,13 +65,15 @@ function BubbleLookFields(p: DesignerSectionProps) {
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <ColorField id="embed-bubble-color" label={t('agent_studio.behavior_bubble_color', 'Bubble Color')} value={p.bubbleColor} onChange={p.setBubbleColor} />
       <Field label={t('agent_studio.behavior_position', 'Position')}>
-        <div className="flex gap-1">
-          {['left', 'right'].map(pos => (
-            <button key={pos} type="button" aria-pressed={p.bubblePosition === pos} onClick={() => p.setBubblePosition(pos)} className={p.bubblePosition === pos ? SEGMENT_ON : SEGMENT_OFF}>
-              {pos === 'left' ? t('agent_studio.behavior_position_left', '◀ Left') : t('agent_studio.behavior_position_right', 'Right ▶')}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label={t('agent_studio.behavior_position', 'Position')}
+          value={p.bubblePosition}
+          onChange={p.setBubblePosition}
+          options={[
+            { id: 'left', label: t('agent_studio.behavior_position_left', '◀ Left') },
+            { id: 'right', label: t('agent_studio.behavior_position_right', 'Right ▶') },
+          ]}
+        />
       </Field>
       <RangeField id="embed-bubble-size" label={t('agent_studio.behavior_bubble_size_bubble_sizepx', 'Bubble Size: {bubble_size}px', { bubble_size: p.bubbleSize })} value={p.bubbleSize} onChange={p.setBubbleSize} min={40} max={80} />
       <Field label={t('agent_studio.behavior_icon', 'Icon')}>
@@ -80,7 +84,11 @@ function BubbleLookFields(p: DesignerSectionProps) {
               type="button"
               aria-pressed={p.bubbleIcon === icon}
               onClick={() => p.setBubbleIcon(icon)}
-              className={`flex h-8 w-8 items-center justify-center rounded-md text-base transition-colors ${p.bubbleIcon === icon ? 'bg-[var(--item-active-bg)] ring-2 ring-[var(--text-primary)]' : 'bg-[var(--bg-secondary)] hover:bg-[var(--bg-tertiary)]'}`}
+              className={cx(
+                'flex size-9 items-center justify-center rounded-[var(--ui-radius-md)] border text-base transition-colors',
+                p.bubbleIcon === icon ? 'border-[var(--ui-text)] bg-[var(--ui-bg-selected)]' : 'border-transparent bg-[var(--ui-bg-subtle)] hover:bg-[var(--ui-bg-hover)]',
+                FOCUS_RING,
+              )}
             >
               {icon}
             </button>
@@ -99,9 +107,9 @@ function ChatLookFields(p: DesignerSectionProps) {
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <Field label={t('agent_studio.behavior_font_family', 'Font Family')} htmlFor="embed-font">
-        <select id="embed-font" value={p.chatFont} onChange={(e) => p.setChatFont(e.target.value)} className={`${FIELD_INPUT} cursor-pointer text-xs`}>
+        <Select id="embed-font" value={p.chatFont} onChange={(e) => p.setChatFont(e.target.value)} wrapperClassName="w-full">
           {FONTS.map(([value, key]) => <option key={value} value={value}>{t(key, value)}</option>)}
-        </select>
+        </Select>
       </Field>
       <RangeField id="embed-font-size" label={t('agent_studio.behavior_font_size_chat_font_sizepx', 'Font Size: {chat_font_size}px', { chat_font_size: p.chatFontSize })} value={p.chatFontSize} onChange={p.setChatFontSize} min={12} max={20} />
       <RangeField id="embed-line-height" label={t('agent_studio.behavior_line_height', 'Line Height: {value}', { value: p.chatLineHeight })} value={p.chatLineHeight} onChange={p.setChatLineHeight} min={1.2} max={2.0} step={0.1} />
@@ -116,7 +124,7 @@ function ChatLookFields(p: DesignerSectionProps) {
             value={p.warningText}
             onChange={(e) => p.setWarningText(e.target.value)}
             placeholder={t('agent_studio.behavior_ai_can_make_mistakes_please_verify', 'AI can make mistakes. Please verify important information.')}
-            className={`${FIELD_INPUT} text-xs`}
+            className={FIELD_INPUT}
           />
         </Field>
       </div>
@@ -161,7 +169,7 @@ function EmbedSettings(p: DesignerSectionProps & { agentId: string }) {
         <SettingsList>
           <div className="px-4 py-3"><BubbleLookFields {...p} /></div>
           <div className="px-4 py-3"><ChatLookFields {...p} /></div>
-          <div className="flex items-center gap-3 bg-[var(--bg-secondary)] px-4 py-3">
+          <div className="flex items-center gap-3 bg-[var(--ui-bg-subtle)] px-4 py-3">
             {/* The bubble in the owner's own colour: data, so an inline style. */}
             <div
               className="flex shrink-0 items-center justify-center rounded-full"
@@ -169,7 +177,7 @@ function EmbedSettings(p: DesignerSectionProps & { agentId: string }) {
             >
               {p.bubbleIcon}
             </div>
-            <p className="m-0 text-xs text-[var(--text-tertiary)]">
+            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
               {t('agent_studio.behavior_preview_bubble_sizepx_bubble_position', 'Preview · {bubble_size}px · {bubble_position} · {window_width}×{window_height} window', { bubble_size: p.bubbleSize, bubble_position: p.bubblePosition, window_width: p.windowWidth, window_height: p.windowHeight })}
             </p>
           </div>
@@ -193,18 +201,17 @@ export const ShareSection = (props: DesignerSectionProps) => {
         description={t('agent_designer.share_intro', 'Put this agent on a website: a public chat page, an iframe or a chat bubble. It works once the agent is published.')}
       />
       <SettingsList>
-        <Toggle
-          flat
+        <SwitchSetting
           checked={embedEnabled}
           onChange={setEmbedEnabled}
           disabled={!!isReadonly}
           label={t('agent_studio.behavior_web_embed', 'Web Embed')}
-          description={t('agent_studio.behavior_web_embed_hint', 'Public standalone chat page for embedding')}
+          hint={t('agent_studio.behavior_web_embed_hint', 'Public standalone chat page for embedding')}
         />
       </SettingsList>
       {embedEnabled && selectedAgent && <EmbedSettings {...props} agentId={selectedAgent.id} />}
       {embedEnabled && !selectedAgent && (
-        <p className="m-0 text-xs text-[var(--text-tertiary)]">{t('agent_designer.share_save_first', 'Save the agent first to get its embed code.')}</p>
+        <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('agent_designer.share_save_first', 'Save the agent first to get its embed code.')}</p>
       )}
     </div>
   );

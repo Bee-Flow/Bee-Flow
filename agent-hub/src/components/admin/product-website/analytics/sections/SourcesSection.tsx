@@ -25,7 +25,13 @@ import { useAnalyticsQuery } from '../useAnalyticsQuery';
 import type { AnalyticsScope } from '../../analyticsApi';
 import type { DrillHandler, XYRow } from '../ui.types';
 import { logger } from '@/utils/logger';
-import { PRIMARY_BTN } from '@/components/mcpLibrary/ui';
+import { HINT, META, GROUP_LABEL } from '../text';
+import { Button } from '@/ui/Button';
+import { TextField } from '@/ui/fields';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+
+/** A ranked row that filters the dashboard: the whole row is the button. */
+const DRILL_ROW = cx('block w-full cursor-pointer rounded-[var(--ui-radius-sm)] bg-transparent p-0 text-left hover:bg-[var(--ui-bg-hover)]', FOCUS_RING);
 import { CHART_SERIES } from '@/components/shared/charts/chartChrome';
 
 /** One UTM dimension's rows: the value under `x`, its count under `y` (or `count`). */
@@ -71,14 +77,14 @@ export default function SourcesSection({ scope, onDrill }: SourcesSectionProps) 
     }, [rows, quality.payload]);
 
     if (referrers.loading && stats.loading) {
-        return <div className="flex flex-col gap-3.5"><Skeleton height={140} /><Skeleton height={260} /></div>;
+        return <div className="flex flex-col gap-4"><Skeleton height={140} /><Skeleton height={260} /></div>;
     }
     if (referrers.error) return <ErrorNote message={referrers.error} onRetry={referrers.reload} />;
 
     const peak = maxOf(enriched.map(r => r.views));
 
     return (
-        <div className="flex flex-col gap-3.5">
+        <div className="flex flex-col gap-4">
             <Card title={t('cms_site.analytics.sources.channel_mix', 'Channel mix')} icon={Share2}>
                 {channels.length === 0 ? (
                     <Empty text={t('cms_site.analytics.sources.no_visits', 'No visits in this period.')} />
@@ -90,7 +96,7 @@ export default function SourcesSection({ scope, onDrill }: SourcesSectionProps) 
                             }))}
                             legend height={12}
                         />
-                        <p className="text-xs text-[var(--text-secondary)] mt-3 mx-0 mb-0">
+                        <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>
                             {channels[0].share >= 80
                                 ? <>{rich(t('cms_site.analytics.sources.almost_all', 'Almost everything is {channel} traffic ({pct}%). Tag the links you share to see more here.'), {
                                     channel: <strong>{channelLabel(channels[0].label, t).toLowerCase()}</strong>,
@@ -110,29 +116,29 @@ export default function SourcesSection({ scope, onDrill }: SourcesSectionProps) 
             </Card>
 
             <Card title={t('cms_site.analytics.sources.referring', 'Referring sites')} icon={Share2} action={
-                enriched.length ? <span className="text-[10px] text-[var(--text-tertiary)]">{t('cms_site.analytics.sources.click_filter', 'click to filter')}</span> : null
+                enriched.length ? <span className={META}>{t('cms_site.analytics.sources.click_filter', 'click to filter')}</span> : null
             }>
                 {enriched.length === 0 ? (
                     <Empty text={t('cms_site.analytics.sources.no_referrers', 'Nobody arrived from another site in this period — all traffic was direct or untracked.')} />
                 ) : (
-                    <div className="flex flex-col gap-[9px]">
+                    <div className="flex flex-col gap-2">
                         {enriched.slice(0, 15).map((r, i) => (
-                            <button key={`${i}-${r.referrer}`} onClick={() => onDrill('referrer', r.referrer)}
-                                className="block w-[100%] text-left p-0 bg-transparent border-0 cursor-pointer">
-                                <div className="flex justify-between gap-2.5 mb-[3px]">
-                                    <span className="text-xs text-[var(--text-primary)] overflow-hidden text-ellipsis whitespace-nowrap">{r.host}</span>
+                            <button type="button" key={`${i}-${r.referrer}`} onClick={() => onDrill('referrer', r.referrer)}
+                                className={DRILL_ROW}>
+                                <div className="mb-1 flex justify-between gap-3">
+                                    <span className={cx('truncate text-[var(--ui-text)]', TEXT_MD)}>{r.host}</span>
                                     <span className="flex gap-3 shrink-0 items-baseline">
                                         {r.bounceRate != null && (
-                                            <span className={`text-[11px] ${rateClass(r.bounceRate)}`}>
+                                            <span className={cx(TEXT_XS, rateClass(r.bounceRate))}>
                                                 {t('cms_site.analytics.sources.bounce_pct', '{pct}% bounce', { pct: Math.round(r.bounceRate) })}
                                             </span>
                                         )}
                                         {r.avgTime != null && (
-                                            <span className="text-[11px] text-[var(--text-tertiary)]">
+                                            <span className={META}>
                                                 {fmtDurationSec(r.avgTime)}
                                             </span>
                                         )}
-                                        <span className="text-xs font-semibold tabular-nums text-[var(--text-primary)]">{fmt(r.views)}</span>
+                                        <span className={cx('font-medium tabular-nums text-[var(--ui-text)]', TEXT_MD)}>{fmt(r.views)}</span>
                                     </span>
                                 </div>
                                 <ShareBar value={r.views} of={peak} />
@@ -148,7 +154,7 @@ export default function SourcesSection({ scope, onDrill }: SourcesSectionProps) 
 }
 
 const CHANNEL_COLORS: Record<string, string> = {
-    Direct: 'var(--text-tertiary)',
+    Direct: 'var(--ui-text-subtle)',
     Search: SERIES.primary,
     Referral: SERIES.secondary,
     Social: CHART_SERIES[6],
@@ -185,10 +191,10 @@ function CampaignCard({ utm, onDrill }: { utm: { payload: UtmPayload | null; loa
     if (!present.length) {
         return (
             <Card title={t('cms_site.analytics.sources.campaigns', 'Campaigns')} icon={Link2}>
-                <p className="text-[13px] text-[var(--text-secondary)] mt-0 mx-0 mb-1">
+                <p className={cx('m-0 text-[var(--ui-text)]', TEXT_MD)}>
                     {t('cms_site.analytics.sources.no_tagged', 'No tagged links were visited in this period.')}
                 </p>
-                <p className="text-xs text-[var(--text-tertiary)] mt-0 mx-0 mb-3.5">
+                <p className={cx(HINT, 'mb-2')}>
                     {rich(t('cms_site.analytics.sources.no_tagged_hint', 'Campaign data only appears when you share a link carrying {code}. Build one here and every visit through it shows up in this card.'), { code: <code>?utm_source=…</code> })}
                 </p>
                 <UtmBuilder />
@@ -203,19 +209,19 @@ function CampaignCard({ utm, onDrill }: { utm: { payload: UtmPayload | null; loa
                     const peak = maxOf(f.rows.map(r => Number(r.y ?? r.count) || 0));
                     return (
                         <div key={f.key}>
-                            <div className="text-[11px] font-semibold text-[var(--text-tertiary)] mb-[7px]">
+                            <div className={cx(GROUP_LABEL, 'mb-2')}>
                                 {t(f.labelKey, f.label)}
                             </div>
-                            <div className="flex flex-col gap-[7px]">
+                            <div className="flex flex-col gap-2">
                                 {f.rows.slice(0, 6).map((r: UtmRow, i: number) => {
                                     const label = r.x ?? r.name ?? r.value;
                                     const value = Number(r.y ?? r.count) || 0;
                                     return (
-                                        <button key={`${i}-${label}`} onClick={() => label && onDrill(f.dim, label)}
-                                            className="block w-[100%] text-left p-0 bg-transparent border-0 cursor-pointer">
-                                            <div className="flex justify-between gap-2 mb-0.5">
-                                                <span className="text-xs text-[var(--text-primary)] overflow-hidden text-ellipsis whitespace-nowrap">{label}</span>
-                                                <span className="text-xs font-semibold tabular-nums text-[var(--text-primary)]">{fmt(value)}</span>
+                                        <button type="button" key={`${i}-${label}`} onClick={() => label && onDrill(f.dim, label)}
+                                            className={DRILL_ROW}>
+                                            <div className="mb-1 flex justify-between gap-2">
+                                                <span className={cx('truncate text-[var(--ui-text)]', TEXT_MD)}>{label}</span>
+                                                <span className={cx('font-medium tabular-nums text-[var(--ui-text)]', TEXT_MD)}>{fmt(value)}</span>
                                             </div>
                                             <ShareBar value={value} of={peak} />
                                         </button>
@@ -226,7 +232,7 @@ function CampaignCard({ utm, onDrill }: { utm: { payload: UtmPayload | null; loa
                     );
                 })}
             </div>
-            <div className="mt-4.5 pt-3.5 border-t border-[var(--border-default)]">
+            <div className="mt-2 border-t border-[var(--ui-border)] pt-4">
                 <UtmBuilder />
             </div>
         </Card>
@@ -263,7 +269,7 @@ function UtmBuilder() {
 
     return (
         <div>
-            <div className="text-[11px] font-semibold text-[var(--text-tertiary)] mb-2">
+            <div className={cx(GROUP_LABEL, 'mb-2')}>
                 {t('cms_site.analytics.sources.build_link', 'Build a tagged link')}
             </div>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2">
@@ -273,12 +279,11 @@ function UtmBuilder() {
                 <Field value={campaign} onChange={setCampaign} placeholder={t('cms_site.analytics.sources.ph_campaign', 'launch-july')} label={t('cms_site.analytics.sources.utm_campaign', 'Campaign')} />
             </div>
             {built && (
-                <div className="flex gap-2 mt-2.5 items-center">
-                    <input readOnly value={built} onFocus={(e) => e.target.select()} className="flex-1 font-mono text-[11px] bg-[var(--bg-primary)] text-[var(--text-primary)] border border-[var(--border-default)] rounded-lg py-[7px] px-2.5" />
-                    <button type="button" onClick={copy} className={PRIMARY_BTN}>
-                        {copied ? <Check className="w-[12px] h-[12px]" /> : <Copy className="w-[12px] h-[12px]" />}
+                <div className="mt-3 flex items-center gap-2">
+                    <TextField readOnly value={built} onFocus={(e) => e.target.select()} className="min-w-0 flex-1 font-mono" />
+                    <Button variant="primary" icon={copied ? Check : Copy} onClick={copy}>
                         {copied ? t('cms_site.analytics.sources.copied', 'Copied') : t('cms_site.analytics.sources.copy', 'Copy')}
-                    </button>
+                    </Button>
                 </div>
             )}
         </div>
@@ -294,9 +299,9 @@ interface FieldProps {
 
 function Field({ value, onChange, placeholder, label }: FieldProps) {
     return (
-        <label className="flex flex-col gap-[3px]">
-            <span className="text-[10px] text-[var(--text-tertiary)]">{label}</span>
-            <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="bg-[var(--bg-primary)] text-[var(--text-primary)] border border-[var(--border-default)] rounded-lg py-1.5 px-[9px] text-xs w-[100%]" />
+        <label className="flex min-w-0 flex-col gap-1">
+            <span className={cx('font-medium text-[var(--ui-text-muted)]', TEXT_SM)}>{label}</span>
+            <TextField value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
         </label>
     );
 }

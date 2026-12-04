@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Sprout, AlertTriangle, Users } from 'lucide-react';
+import { Sprout, AlertTriangle, Users, FileText } from 'lucide-react';
 import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
 import DataTable, { TableRow, TableCell, TABLE_FOLDED_ONLY } from '@/components/shared/DataTable';
 import DeadlineClock from '@/components/shared/DeadlineClock';
-import EmptyState from '@/components/shared/EmptyState';
+import { EmptyState } from '@/ui/EmptyState';
 import useDrawerMode from '../shared/useDrawerMode';
 import { userName, fmtDate, ActionButton, Intro, ReadFailed, RegisterLayout } from './audits/auditForms';
 import PolicyDrawer, { POLICY_DRAWER_WIDTH, PolicyStatusPill, type PolicyDoc } from './policies/PolicyDrawer';
@@ -56,8 +56,8 @@ interface AckCountProps {
 function AckCount({ doc, memberTotal, testId }: AckCountProps) {
     if (doc.status !== 'published' || typeof doc.ack_count !== 'number') return null;
     return (
-        <span className="inline-flex items-center gap-1 text-[var(--text-secondary)] tabular-nums whitespace-nowrap" data-testid={testId}>
-            <Users size={11} aria-hidden="true" />
+        <span className="inline-flex items-center gap-1 text-[var(--ui-text-muted)] tabular-nums whitespace-nowrap" data-testid={testId}>
+            <Users className="size-3.5" aria-hidden="true" />
             {memberTotal === null ? doc.ack_count : `${doc.ack_count} / ${memberTotal}`}
         </span>
     );
@@ -76,7 +76,7 @@ function rowExceptions({ doc, locale, t }: RowExceptionsArgs) {
     if (!doc.edited) {
         parts.push(
             <span key="untouched" className="inline-flex items-center gap-1 text-[var(--warning-ink)]" data-testid={`policies-untouched-${doc.slug}`}>
-                <AlertTriangle size={10} aria-hidden="true" />
+                <AlertTriangle className="size-3" aria-hidden="true" />
                 {t('compliance.policies_not_customised', 'template not customised')}
             </span>,
         );
@@ -84,7 +84,7 @@ function rowExceptions({ doc, locale, t }: RowExceptionsArgs) {
     if (overdue) {
         parts.push(
             <span key="overdue" className="inline-flex items-center gap-1 text-[var(--error-ink)]" data-testid={`policies-overdue-${doc.slug}`}>
-                {!parts.length && <AlertTriangle size={10} aria-hidden="true" />}
+                {!parts.length && <AlertTriangle className="size-3" aria-hidden="true" />}
                 {t('compliance.pol_review_overdue', 'review overdue {date}', { date: fmtDate(doc.review_due_at, locale) })}
             </span>,
         );
@@ -183,8 +183,9 @@ export default function PoliciesPage({ data = {}, isMobile = false, focusId = nu
                     testId="policies-table"
                     empty={(
                         <EmptyState
+                            icon={FileText}
                             title={t('compliance.policies_empty_title', 'No policy documents yet')}
-                            description={t('compliance.policies_empty', 'Seed the ISMS templates and adjust them to how you actually work — clause 7.5 expects documented information.')}
+                            message={t('compliance.policies_empty', 'Seed the ISMS templates and adjust them to how you actually work — clause 7.5 expects documented information.')}
                         />
                     )}
                     renderRow={(d, ctx) => {
@@ -202,9 +203,9 @@ export default function PoliciesPage({ data = {}, isMobile = false, focusId = nu
                             >
                                 <TableCell column={ctx.columns[0]}>
                                     <span className="flex flex-col min-w-0">
-                                        <span className="font-semibold text-[var(--text-primary)] truncate" title={d.title}>{d.title}</span>
+                                        <span className="font-medium text-[var(--ui-text)] truncate" title={d.title}>{d.title}</span>
                                         {/* Only exceptions; the folded Owner / Review due join them below 900px. */}
-                                        <span className={`text-[11px] text-[var(--text-tertiary)] truncate ${exceptions ? '' : TABLE_FOLDED_ONLY[900]}`.trim()} data-testid={`policies-meta-${d.slug}`}>
+                                        <span className={`text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-subtle)] truncate ${exceptions ? '' : TABLE_FOLDED_ONLY[900]}`.trim()} data-testid={`policies-meta-${d.slug}`}>
                                             {exceptions}
                                             <span className={TABLE_FOLDED_ONLY[900]} data-testid={`policies-folded-${d.slug}`}>
                                                 {exceptions ? ' · ' : ''}
@@ -217,18 +218,18 @@ export default function PoliciesPage({ data = {}, isMobile = false, focusId = nu
                                 <TableCell column={ctx.columns[1]}>
                                     {/* An acknowledgement count the server did not state is not zero acknowledgements. */}
                                     <AckCount doc={d} memberTotal={memberTotal} testId={`policies-acks-${d.slug}`} />
-                                    {!(published && typeof d.ack_count === 'number') && <span className="text-[var(--text-tertiary)]">—</span>}
+                                    {!(published && typeof d.ack_count === 'number') && <span className="text-[var(--ui-text-subtle)]">—</span>}
                                 </TableCell>
                                 <TableCell column={ctx.columns[2]}>
                                     <PolicyStatusPill status={d.status} version={d.current_version} testId={`policies-status-${d.slug}`} />
                                 </TableCell>
                                 <TableCell column={ctx.columns[3]}>
-                                    <span className="block truncate text-[var(--text-secondary)]" data-testid={`policies-owner-${d.slug}`}>{owner || '—'}</span>
+                                    <span className="block truncate text-[var(--ui-text-muted)]" data-testid={`policies-owner-${d.slug}`}>{owner || '—'}</span>
                                 </TableCell>
                                 <TableCell column={ctx.columns[4]}>
                                     {d.review_due_at
                                         ? <DeadlineClock dueAt={d.review_due_at} variant="inline" testId={`policies-clock-${d.slug}`} />
-                                        : <span className="text-[var(--text-tertiary)]">—</span>}
+                                        : <span className="text-[var(--ui-text-subtle)]">—</span>}
                                 </TableCell>
                             </TableRow>
                         );
@@ -240,16 +241,16 @@ export default function PoliciesPage({ data = {}, isMobile = false, focusId = nu
                             <button
                                 type="button"
                                 onClick={() => toggle(d.slug)}
-                                className="w-full min-w-0 text-left flex flex-col gap-1"
+                                className="w-full min-w-0 text-left flex flex-col gap-1 rounded-[var(--ui-radius-md)] focus-visible:outline-[length:var(--ui-focus-width)] focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ui-focus)]"
                                 data-testid={`policies-card-${d.slug}`}
                             >
-                                <span className="text-xs font-semibold text-[var(--text-primary)] truncate">{d.title}</span>
-                                <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-[var(--text-tertiary)]">
+                                <span className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-medium text-[var(--ui-text)] truncate" title={d.title}>{d.title}</span>
+                                <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-subtle)]">
                                     <PolicyStatusPill status={d.status} version={d.current_version} className="self-start" />
                                     <AckCount doc={d} memberTotal={memberTotal} />
                                     <span className="truncate">{owner || t('compliance.risk_owner_none', 'No owner')}</span>
                                 </span>
-                                {exceptions && <span className="text-[11px]">{exceptions}</span>}
+                                {exceptions && <span className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)]">{exceptions}</span>}
                             </button>
                         );
                     }}

@@ -8,7 +8,7 @@
  * entry points. Part two (navigation.history.test.tsx) is the navigation call
  * and Back/Forward.
  */
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { COLD, HISTORY_FLOOR, HOME, MEMBER, QUICK, WAIT, back, bootAt, expectAt, expectShows, onAPhone } from './navigationHarness';
@@ -98,6 +98,10 @@ describe('the edges', () => {
         it('on an admin dashboard address sees the access-denied page, at the same address', async () => {
             await bootAt('/app/admin/ai-config', { testId: 'admin-access-denied-whole' }, member);
             await expectAt('/app/admin/ai-config');
+            // In the hub's main column, beside the Chat menu (no admin menu, no Admin half).
+            expect(within(screen.getByRole('main')).getByTestId('admin-access-denied-whole')).toBeInTheDocument();
+            expect(screen.getByTestId('sidebar')).toBeInTheDocument();
+            expect(screen.queryByTestId('admin-rail')).toBeNull();
         });
         it('on organisation settings sees its access-denied text', async () => {
             await bootAt('/app/org-settings', { text: "You don't have permission to access organisation settings." }, member);
@@ -114,10 +118,32 @@ describe('the edges', () => {
         await expectAt('/app/studio/agents');
     });
 
+    describe('the admin dashboard, a workspace of the one shell', () => {
+        it('renders in the hub\'s main column, its menu in the sidebar\'s panel with the Admin half lit', async () => {
+            await bootAt('/app/admin/ai-config', { testId: 'admin-tab-ai-config' });
+            expect(within(screen.getByRole('main')).getByTestId('admin-tab-ai-config')).toBeInTheDocument();
+            const panel = within(screen.getByTestId('admin-rail'));
+            expect(panel.getByRole('navigation', { name: 'Admin Dashboard' })).toBeInTheDocument();
+            expect(panel.getByTestId('workspace-switch-admin')).toHaveAttribute('aria-current', 'page');
+            expect(document.title).toBe('AI configuration - Admin dashboard - Bee Flow');
+        });
+        it('keeps the product website builder a full-screen route outside the hub (refused full screen without its licence)', async () => {
+            await bootAt('/app/admin/product-website', { testId: 'admin-access-denied-section' });
+            await expectAt('/app/admin/product-website');
+            expect(screen.queryByTestId('sidebar-shell')).toBeNull();
+            expect(screen.getByRole('button', { name: 'Go Back' })).toBeInTheDocument();
+        });
+    });
+
     describe('on a phone (the mobile allow-list)', () => {
         it('a desktop-only address bounces to /app', async () => {
             onAPhone();
             await bootAt('/app/studio/agents');
+            await expectAt('/app');
+        });
+        it('an admin dashboard address bounces to /app too', async () => {
+            onAPhone();
+            await bootAt('/app/admin/ai-config');
             await expectAt('/app');
         });
         it('the approvals slice of Studio stays open', async () => {

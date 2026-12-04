@@ -2,8 +2,11 @@ import { AlertTriangle, CheckCircle2, Link2, MessageSquare, Send, ShieldAlert } 
 import { SetStateAction, Dispatch, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from '../../hooks/useTranslation';
-import { FIELD_INPUT, SAVE_BUTTON, SettingBlock, SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
-import { ALERT_ERROR, ALERT_SUCCESS, ALERT_WARNING, SECONDARY_BTN } from '@/components/mcpLibrary/ui';
+import { SettingBlock, SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
+import { ALERT_ERROR, ALERT_SUCCESS, ALERT_WARNING } from '@/components/mcpLibrary/ui';
+import { Button } from '@/ui/Button';
+import { Checkbox, Select, TextField } from '@/ui/fields';
+import { TEXT_MD, TEXT_SM, cx } from '@/ui/cx';
 import { errorMessage } from '../../utils/caughtError';
 import { RefusedError, errorBody } from '../../api/mutate';
 import { type YouTrackConnection, type ChatNotifications, type ChatPatch, PROVIDERS, eventLabelsFor, webhookPlaceholder } from './SupportConnectionsConfig.helpers';
@@ -31,7 +34,7 @@ function Banner({ tone, children }: { tone: 'ok' | 'warn' | 'bad'; children?: Re
     const { cls, Icon } = BANNER[tone] || BANNER.warn;
     return (
         <div className={cls}>
-            <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <span>{children}</span>
         </div>
     );
@@ -186,19 +189,18 @@ export default function SupportConnectionsConfig() {
                 <YouTrackSection yt={yt} ytError={ytError} ytUrl={ytUrl} setYtUrl={setYtUrl} ytToken={ytToken} setYtToken={setYtToken} ytProject={ytProject} setYtProject={setYtProject} saveYt={saveYt} ytSaving={ytSaving} />
 
                 <SettingsGroup
-                    title={<span className="inline-flex items-center gap-2"><ShieldAlert className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />{t('support.support_connections_config_what_leaves_bee_flow', 'What leaves Bee Flow')}</span>}
+                    title={<span className="inline-flex items-center gap-2"><ShieldAlert className="size-4 text-[var(--ui-text-muted)]" aria-hidden="true" />{t('support.support_connections_config_what_leaves_bee_flow', 'What leaves Bee Flow')}</span>}
                     description={t('support.support_connections_config_youtrack_and_chat_receive_a_ticket', 'YouTrack and chat receive a ticket reference and a link only staff can open. The customer\'s name, email address and organisation never leave, and an issue description that contains them is refused. Email is the exception — there the customer\'s address is how the reply reaches them.')}
                 >
                     <SettingsList>
-                        <label className="flex cursor-pointer items-start gap-3 px-4 py-3 text-xs">
-                            <input
-                                type="checkbox"
-                                className="mt-0.5 accent-[var(--accent-primary)]"
+                        <label className={cx('flex cursor-pointer items-start gap-3 px-4 py-3', TEXT_SM)}>
+                            <Checkbox
+                                className="mt-0.5"
                                 checked={includeSubject}
                                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setIncludeSubject(e.target.checked); saveYt({ subject: e.target.checked }); }}
                             />
-                            <span className="text-[var(--text-secondary)]">
-                                <strong className="text-[var(--text-primary)]">{t('support.support_connections_config_also_send_the_ticket_subject', 'Also send the ticket subject.')}</strong> {t('support.support_connections_config_off_by_default_a_subject_line_often', 'Off by default — a subject line often carries a name (“Re: invoice for J. de Vries”). When on, the subject is still checked for personal data before it is sent.')}
+                            <span className="text-[var(--ui-text-muted)]">
+                                <strong className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>{t('support.support_connections_config_also_send_the_ticket_subject', 'Also send the ticket subject.')}</strong> {t('support.support_connections_config_off_by_default_a_subject_line_often', 'Off by default — a subject line often carries a name (“Re: invoice for J. de Vries”). When on, the subject is still checked for personal data before it is sent.')}
                             </span>
                         </label>
                     </SettingsList>
@@ -227,7 +229,7 @@ function YouTrackSection({ yt, ytError, ytUrl, setYtUrl, ytToken, setYtToken, yt
     const { t } = useTranslation();
     return (
         <SettingsGroup
-            title={<span className="inline-flex items-center gap-2"><Link2 className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />{t('support.support_connections_config_youtrack', 'YouTrack')}</span>}
+            title={<span className="inline-flex items-center gap-2"><Link2 className="size-4 text-[var(--ui-text-muted)]" aria-hidden="true" />{t('support.support_connections_config_youtrack', 'YouTrack')}</span>}
             description={t('support.support_connections_config_one_connection_the_whole_support_team', 'One connection the whole support team shares, so a linked issue shows its status to whoever opens the ticket next.')}
         >
             {yt?.configured && yt?.ok && (
@@ -247,44 +249,44 @@ function YouTrackSection({ yt, ytError, ytUrl, setYtUrl, ytToken, setYtToken, yt
                     label={t('support.connections_server_url', 'Server URL')}
                     hint={yt?.host ? t('support.connections_server_url_current', 'Currently {host}. Leave blank to keep it.', { host: yt.host }) : t('support.connections_server_url_example', 'For example https://youtrack.example.com')}
                 >
-                    <input
+                    <TextField
                         id="support-yt-url"
                         value={ytUrl}
                         onChange={(e: React.ChangeEvent<HTMLInputElement>) => setYtUrl(e.target.value)}
                         placeholder={yt?.host ? `https://${yt.host}` : 'https://youtrack.example.com'}
-                        className={FIELD_INPUT} />
+                        className="w-full" />
                 </SettingRow>
                 <SettingRow
                     htmlFor="support-yt-token"
                     label={t('support.connections_token', 'Permanent token')}
                     hint={t('support.connections_token_hint', 'Stored encrypted and never shown again. Leave blank to keep the current one. Use a dedicated service account, not a personal token.')}
                 >
-                    <input
+                    <TextField
                         id="support-yt-token"
                         type="password"
                         value={ytToken}
                         onChange={(e: React.ChangeEvent<HTMLInputElement>) => setYtToken(e.target.value)}
                         placeholder={yt?.configured ? t('support.connections_unchanged', '••••••••  (unchanged)') : 'perm:...'}
-                        className={FIELD_INPUT} />
+                        className="w-full" />
                 </SettingRow>
                 <SettingRow
                     htmlFor="support-yt-project"
                     label={t('support.connections_default_project', 'Default project')}
                     hint={t('support.connections_default_project_hint', 'Where new issues are filed, and what search is scoped to.')}
                 >
-                    <select id="support-yt-project" value={ytProject} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setYtProject(e.target.value)} className={FIELD_INPUT}>
+                    <Select id="support-yt-project" value={ytProject} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setYtProject(e.target.value)} wrapperClassName="w-full">
                         <option value="">{t('support.support_connections_config_choose_a_project', 'Choose a project…')}</option>
                         {(yt?.projects || []).map((p: { id: string; shortName: string; name: string; }) => (
                             <option key={p.id} value={p.shortName}>{p.name} ({p.shortName})</option>
                         ))}
-                    </select>
+                    </Select>
                 </SettingRow>
             </SettingsList>
 
             <div>
-                <button type="button" onClick={saveYt} disabled={ytSaving} className={SAVE_BUTTON}>
+                <Button variant="primary" onClick={saveYt} disabled={ytSaving}>
                     {ytSaving ? t('support.connections_saving', 'Saving…') : t('support.connections_save_connection', 'Save connection')}
-                </button>
+                </Button>
             </div>
         </SettingsGroup>
     );
@@ -307,7 +309,7 @@ function ChatSection({ chat, chatError, testResult, saveChat, hook, setHook, tog
     const eventLabels = eventLabelsFor(t);
     return (
         <SettingsGroup
-            title={<span className="inline-flex items-center gap-2"><MessageSquare className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />{t('support.support_connections_config_tell_the_team_in_chat', 'Tell the team in chat')}</span>}
+            title={<span className="inline-flex items-center gap-2"><MessageSquare className="size-4 text-[var(--ui-text-muted)]" aria-hidden="true" />{t('support.support_connections_config_tell_the_team_in_chat', 'Tell the team in chat')}</span>}
             description={t('support.support_connections_config_a_short_card_in_your_team_space_when', 'A short card in your team space when something needs attention, with a link into this inbox. At most one message per ticket every ten minutes, so a long email thread doesn\'t flood the channel.')}
         >
             {chat?.configured && (
@@ -321,28 +323,28 @@ function ChatSection({ chat, chatError, testResult, saveChat, hook, setHook, tog
 
             <SettingsList>
                 <SettingRow htmlFor="support-chat-provider" label={t('support.connections_where_to_send', 'Where to send it')}>
-                    <select id="support-chat-provider" value={chat?.provider || 'google_chat'} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => saveChat({ provider: e.target.value })} className={FIELD_INPUT}>
+                    <Select id="support-chat-provider" value={chat?.provider || 'google_chat'} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => saveChat({ provider: e.target.value })} wrapperClassName="w-full">
                         {PROVIDERS.map((p: { id: string; label: string; }) => <option key={p.id} value={p.id}>{p.id === 'generic' ? t('support.connections_provider_generic', 'Plain JSON webhook') : p.label}</option>)}
-                    </select>
+                    </Select>
                 </SettingRow>
                 <SettingRow
                     htmlFor="support-chat-webhook"
                     label={t('support.connections_webhook_url', 'Webhook URL')}
                     hint={t('support.connections_webhook_hint', 'Treated as a credential — it is stored encrypted and never shown again. Leave blank to keep the current one.')}
                 >
-                    <input
+                    <TextField
                         id="support-chat-webhook"
                         type="password"
                         value={hook}
                         onChange={(e: React.ChangeEvent<HTMLInputElement>) => setHook(e.target.value)}
                         placeholder={chat?.configured ? t('support.connections_unchanged', '••••••••  (unchanged)') : webhookPlaceholder(chat?.provider)}
-                        className={FIELD_INPUT} />
+                        className="w-full" />
                 </SettingRow>
                 <SettingBlock label={t('support.support_connections_config_send_a_message_when', 'Send a message when')}>
-                    <div className="flex flex-col gap-1.5">
+                    <div className="flex flex-col gap-2">
                         {(chat?.availableEvents || []).map((id: string) => (
-                            <label key={id} className="flex cursor-pointer items-center gap-2 text-xs text-[var(--text-secondary)]">
-                                <input type="checkbox" className="accent-[var(--accent-primary)]" checked={chat?.events?.includes(id) || false} onChange={() => toggleEvent(id)} />
+                            <label key={id} className={cx('flex cursor-pointer items-center gap-2 text-[var(--ui-text)]', TEXT_MD)}>
+                                <Checkbox checked={chat?.events?.includes(id) || false} onChange={() => toggleEvent(id)} />
                                 {eventLabels[id] || id}
                             </label>
                         ))}
@@ -351,12 +353,12 @@ function ChatSection({ chat, chatError, testResult, saveChat, hook, setHook, tog
             </SettingsList>
 
             <div className="flex items-center gap-2">
-                <button type="button" onClick={() => saveChat({ enabled: !chat?.enabled })} disabled={chatSaving || (!chat?.configured && !hook.trim())} className={SAVE_BUTTON}>
+                <Button variant="secondary" onClick={() => saveChat({ enabled: !chat?.enabled })} disabled={chatSaving || (!chat?.configured && !hook.trim())}>
                     {chatSaving ? t('support.connections_saving', 'Saving…') : chat?.enabled ? t('support.connections_turn_off', 'Turn notifications off') : t('support.connections_turn_on', 'Turn notifications on')}
-                </button>
-                <button type="button" onClick={test} disabled={!chat?.configured} className={SECONDARY_BTN}>
-                    <Send className="h-3.5 w-3.5" aria-hidden="true" /> {t('support.support_connections_config_send_a_test', 'Send a test')}
-                </button>
+                </Button>
+                <Button variant="ghost" icon={Send} onClick={test} disabled={!chat?.configured}>
+                    {t('support.support_connections_config_send_a_test', 'Send a test')}
+                </Button>
             </div>
         </SettingsGroup>
     );

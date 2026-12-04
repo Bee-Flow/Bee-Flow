@@ -6,7 +6,9 @@ import { useTranslation } from '@/hooks/useTranslation';
 import type { DataTableContext, RowLike, TableColumn } from '@/components/shared/DataTable';
 import DataTable, { TableRow, TableCell } from '@/components/shared/DataTable';
 import DeadlineClock from '@/components/shared/DeadlineClock';
-import EmptyState from '@/components/shared/EmptyState';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { EmptyState } from '@/ui/EmptyState';
 import SegmentedControl from '@/components/shared/SegmentedControl';
 import { useAiActAssessments } from '../../data/aggregates';
 import type { DateLike } from '../../shared/formatDates';
@@ -101,9 +103,9 @@ function TargetLabel({ row, testId }: TargetLabelProps) {
     const trashed = targetStateOf(row) === 'trashed';
     return (
         <>
-            <Icon size={13} className="text-[var(--text-secondary)] shrink-0" aria-hidden="true" />
-            <span className="truncate font-medium" data-testid={`${testId}-title`}>{targetTitle(row, t)}</span>
-            <span className="text-[10px] uppercase tracking-[.06em] text-[var(--text-tertiary)] shrink-0">{t(`compliance.fw_pa_kind_${row.target_kind}`, row.target_kind)}</span>
+            <Icon size={16} strokeWidth={1.75} className="text-[var(--ui-text-muted)] shrink-0" aria-hidden="true" />
+            <span className="truncate font-medium" title={targetTitle(row, t)} data-testid={`${testId}-title`}>{targetTitle(row, t)}</span>
+            <span className={cx('text-[var(--ui-text-subtle)] shrink-0', TEXT_XS)}>{t(`compliance.fw_pa_kind_${row.target_kind}`, row.target_kind)}</span>
             {trashed && (
                 <StatusPill tone="neutral" testId={`${testId}-trashed`}>{t('compliance.fw_pa_state_trashed', 'In trash')}</StatusPill>
             )}
@@ -135,13 +137,13 @@ export default function PerAutomationTab({ onOpenLadder, isMobile = false, testI
         { id: 'outcome', width: '150px', label: t('compliance.fw_pa_col_outcome', 'Outcome') },
         { id: 'attested', width: '120px', label: t('compliance.fw_pa_col_attested', 'Attested'), foldBelow: 900 },
         { id: 'expiry', width: '150px', label: t('compliance.fw_pa_col_expiry', 'Valid') },
-        { id: 'action', width: '96px', label: '' },
+        { id: 'action', width: '112px', label: '' },
     ];
 
     if (failed) {
         return (
             <div data-testid={`${testId}-failed`}>
-                <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-3.5 py-3 text-xs text-[var(--text-tertiary)]">
+                <div className={cx('rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] px-4 py-3 text-[var(--ui-text-muted)]', TEXT_MD)}>
                     {t('compliance.fw_pa_read_failed', 'The AI Act assessments could not be read.')}
                 </div>
             </div>
@@ -152,7 +154,7 @@ export default function PerAutomationTab({ onOpenLadder, isMobile = false, testI
         // The framework page around it owns the frame (padding, scroll).
         <div className="min-w-0" data-testid={testId}>
             {(removed.length > 0 || view === 'removed') && (
-                <div className="mb-3 flex" data-testid={`${testId}-view`}>
+                <div className="mb-4 flex" data-testid={`${testId}-view`}>
                     <SegmentedControl<RegisterView>
                         size="sm"
                         value={view}
@@ -175,8 +177,9 @@ export default function PerAutomationTab({ onOpenLadder, isMobile = false, testI
                 testId={`${testId}-table`}
                 empty={(
                     <EmptyState
+                        icon={Bot}
                         title={t('compliance.fw_pa_empty_title', 'No assessments yet')}
-                        description={t('compliance.fw_pa_empty_desc', 'Run the AI Act ladder on an agent or automation — the outcome lands here with its expiry.')}
+                        message={t('compliance.fw_pa_empty_desc', 'Run the AI Act ladder on an agent or automation — the outcome lands here with its expiry.')}
                     />
                 )}
                 renderCard={(r: AiActAssessment) => {
@@ -186,26 +189,26 @@ export default function PerAutomationTab({ onOpenLadder, isMobile = false, testI
                     return (
                         <div className="w-full min-w-0 flex items-center gap-2" data-testid={`${testId}-card`}>
                             <div className="flex-1 min-w-0 flex flex-col gap-1">
-                                <span className="flex items-center gap-2 min-w-0 text-xs">
+                                <span className={cx('flex items-center gap-2 min-w-0', TEXT_MD)}>
                                     <TargetLabel row={r} testId={testId} />
                                 </span>
-                                <span className="flex items-center gap-2 min-w-0 text-[11px]">
+                                <span className={cx('flex items-center gap-2 min-w-0', TEXT_XS)}>
                                     <StatusPill tone={pill.tone} testId={`${testId}-outcome`}>{pill.key ? t(pill.key, pill.fallback) : pill.fallback}</StatusPill>
                                     {r.expires_at
                                         ? <DeadlineClock dueAt={r.expires_at} startedAt={r.attested_at} variant="inline" testId={`${testId}-clock`} />
-                                        : <span className="text-[var(--text-tertiary)] truncate">{t('compliance.fw_pa_evergreen', 'does not expire')}</span>}
+                                        : <span className="text-[var(--ui-text-subtle)] truncate">{t('compliance.fw_pa_evergreen', 'does not expire')}</span>}
                                 </span>
-                                <span className="text-[11px] text-[var(--text-secondary)]">{formatDay(r.attested_at)}</span>
+                                <span className={cx('text-[var(--ui-text-muted)] tabular-nums', TEXT_XS)}>{formatDay(r.attested_at)}</span>
                             </div>
                             {isLive && (
-                                <button
-                                    type="button"
-                                    className="shrink-0 min-h-[44px] px-2.5 rounded-md border border-[var(--border-default)] text-[11px] font-medium"
+                                <Button
+                                    variant="secondary"
+                                    className="min-h-[44px]"
                                     onClick={() => onOpenLadder?.(r.target_kind, r.target_id, r.title)}
                                     data-testid={`${testId}-open`}
                                 >
                                     {expired ? t('compliance.fw_pa_reassess', 'Reassess') : t('compliance.fw_pa_open', 'Open')}
-                                </button>
+                                </Button>
                             )}
                         </div>
                     );
@@ -222,22 +225,22 @@ export default function PerAutomationTab({ onOpenLadder, isMobile = false, testI
                             <TableCell column={ctx.columns[1]}>
                                 <StatusPill tone={pill.tone} testId={`${testId}-outcome`}>{pill.key ? t(pill.key, pill.fallback) : pill.fallback}</StatusPill>
                             </TableCell>
-                            <TableCell column={ctx.columns[2]} className="text-[11px] text-[var(--text-secondary)]">{formatDay(r.attested_at)}</TableCell>
+                            <TableCell column={ctx.columns[2]} className={cx('text-[var(--ui-text-muted)] tabular-nums', TEXT_SM)}>{formatDay(r.attested_at)}</TableCell>
                             <TableCell column={ctx.columns[3]}>
                                 {r.expires_at
                                     ? <DeadlineClock dueAt={r.expires_at} startedAt={r.attested_at} variant="row" testId={`${testId}-clock`} />
-                                    : <span className="text-[11px] text-[var(--text-tertiary)]">{t('compliance.fw_pa_evergreen', 'does not expire')}</span>}
+                                    : <span className={cx('text-[var(--ui-text-subtle)]', TEXT_SM)}>{t('compliance.fw_pa_evergreen', 'does not expire')}</span>}
                             </TableCell>
                             <TableCell column={ctx.columns[4]} align="right">
                                 {isLive && (
-                                    <button
-                                        type="button"
-                                        className="px-2 py-0.5 rounded-md border border-[var(--border-default)] text-[11px] font-medium"
+                                    <Button
+                                        variant="secondary"
+                                        size="sm"
                                         onClick={() => onOpenLadder?.(r.target_kind, r.target_id, r.title)}
                                         data-testid={`${testId}-open`}
                                     >
                                         {expired ? t('compliance.fw_pa_reassess', 'Reassess') : t('compliance.fw_pa_open', 'Open')}
-                                    </button>
+                                    </Button>
                                 )}
                             </TableCell>
                         </TableRow>

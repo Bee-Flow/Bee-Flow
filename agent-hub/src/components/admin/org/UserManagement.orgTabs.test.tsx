@@ -108,7 +108,7 @@ describe('organisation-only tabs of the Users screen', () => {
         await user.type(await screen.findByPlaceholderText('colleague@example.com'), 'anna@example.com');
         await user.click(screen.getByRole('button', { name: /send/i }));
         await waitFor(() => expect(writes).toContainEqual(expect.objectContaining({ method: 'POST', path: '/auth/invitations' })));
-        await user.click(screen.getByTitle('Revoke invitation'));
+        await user.click(screen.getByRole('button', { name: 'Revoke invitation' }));
         await waitFor(() => expect(writes).toContainEqual(expect.objectContaining({ method: 'DELETE', path: '/auth/invitations/i1' })));
     });
 

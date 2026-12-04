@@ -13,7 +13,7 @@
  */
 import {
     BarChart3, Activity, FileText, Share2, Users, Zap, Gauge,
-    Filter, X, RefreshCw, Settings, Flame, GitBranch, Video,
+    Filter, X, RefreshCw, Settings, Flame, GitBranch, Video, Globe,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { decodeFilters, encodeFilters, filterLabel, withFilter, withoutFilter, type AnalyticsFilters } from './filters';
@@ -37,8 +37,11 @@ import { useShellProps } from '@/authedApp/useShellProps';
 import SectionHeader from '@/components/shared/SectionHeader';
 import SectionNav from '@/components/shared/SectionNav';
 import StudioShell from '@/components/shared/StudioShell';
-import IconButton from '@/components/shared/IconButton';
-import Spinner from '@/components/shared/Spinner';
+import { IconButton } from '@/ui/IconButton';
+import { Select } from '@/ui/fields';
+import { Skeleton } from '@/ui/Skeleton';
+import { EmptyState } from '@/ui/EmptyState';
+import { cx, FOCUS_RING } from '@/ui/cx';
 import { FILTER_CHIP_ON } from '@/components/mcpLibrary/ui';
 import RangeControl, { defaultRange, type UsageRange } from '@/components/shared/RangeControl';
 
@@ -195,8 +198,8 @@ export default function AnalyticsPanel({ activeSection: activeSectionProp, onNav
 
     if (loading) {
         return (
-            <div className="flex h-full items-center justify-center text-[var(--text-tertiary)]">
-                <Spinner />
+            <div className="p-6 md:p-8">
+                <Skeleton count={4} />
             </div>
         );
     }
@@ -223,25 +226,21 @@ export default function AnalyticsPanel({ activeSection: activeSectionProp, onNav
     const title = t('cms_site.analytics.panel.title', 'Website Analytics');
 
     const actions = (
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-2">
             {trackedSites.length > 1 && (
-                <select
+                <Select
                     value={siteId}
                     onChange={(e) => setSiteId(e.target.value)}
                     aria-label={t('cms_site.analytics.panel.site', 'Site')}
-                    className="h-8 rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] px-2.5 text-xs font-medium text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+                    wrapperClassName="w-56 max-w-full"
                 >
                     {trackedSites.map(s => (
                         <option key={s.id} value={s.id}>{s.name}{s.live ? ` (${t('cms_site.analytics.panel.live_suffix', 'live')})` : ''}</option>
                     ))}
-                </select>
+                </Select>
             )}
-            <IconButton onClick={() => setReloadToken(n => n + 1)} ariaLabel={t('cms_site.analytics.panel.refresh', 'Refresh')}>
-                <RefreshCw aria-hidden="true" />
-            </IconButton>
-            <IconButton onClick={() => setView('settings')} ariaLabel={t('cms_site.analytics.panel.settings', 'Analytics settings')}>
-                <Settings aria-hidden="true" />
-            </IconButton>
+            <IconButton icon={RefreshCw} onClick={() => setReloadToken(n => n + 1)} label={t('cms_site.analytics.panel.refresh', 'Refresh')} />
+            <IconButton icon={Settings} onClick={() => setView('settings')} label={t('cms_site.analytics.panel.settings', 'Analytics settings')} />
         </div>
     );
 
@@ -258,38 +257,40 @@ export default function AnalyticsPanel({ activeSection: activeSectionProp, onNav
         <StudioShell responsive sidebarTitle={title} sidebar={sidebar}>
             <div className="relative h-full">
                 <div className="absolute inset-0 overflow-y-auto">
-                    <div className={`flex flex-col gap-4 p-6 md:p-8 ${sectionWidthClass(activeSection.wide)}`}>
+                    <div className={`flex flex-col gap-6 p-6 md:p-8 ${sectionWidthClass(activeSection.wide)}`}>
+                        {/* The frame draws the page's title and description; here the
+                            open section's name (h2) and the page's actions. */}
                         <SectionHeader
-                            title={provisioned ? t(activeSection.labelKey, activeSection.label) : title}
-                            description={t('cms_site.analytics.panel.subtitle', 'Self-hosted, privacy-first usage tracking for your published site')}
+                            title={provisioned ? t(activeSection.labelKey, activeSection.label) : undefined}
                             status={actions}
                         />
 
                         {error && <ErrorNote message={error} onRetry={loadShell} />}
 
                         {!provisioned ? (
-                            <p className="m-0 mt-10 text-center text-[13px] text-[var(--text-tertiary)]">
-                                {t('cms_site.analytics.panel.no_site', 'No tracked site yet. Publish a CMS site (with analytics enabled) to start collecting visitor data.')}
-                            </p>
+                            <EmptyState
+                                icon={Globe}
+                                message={t('cms_site.analytics.panel.no_site', 'No tracked site yet. Publish a CMS site (with analytics enabled) to start collecting visitor data.')}
+                            />
                         ) : (
                             <>
                                 {/* Range + filters. Hidden entirely for a section that
                                     honours neither — a control that changes nothing is
                                     worse than no control. */}
                                 {showControls && (
-                                    <div className="flex flex-wrap items-center gap-2.5">
+                                    <div className="flex flex-wrap items-center gap-2">
                                         {!activeSection.rangeless && <RangeControl range={range} onChange={setRange} />}
                                         {!activeSection.filterless && Object.entries(filters).map(([k, v]) => (
-                                            <span key={k} className={FILTER_CHIP_ON}>
-                                                <Filter className="h-3 w-3" aria-hidden="true" />
+                                            <span key={k} className={cx(FILTER_CHIP_ON, 'h-8')}>
+                                                <Filter className="size-4" aria-hidden="true" />
                                                 {filterLabel(k, t)}: {v}
                                                 <button
                                                     type="button"
                                                     onClick={() => clearFilter(k)}
                                                     aria-label={t('cms_site.analytics.panel.clear_filter', 'Clear {filter} filter', { filter: filterLabel(k, t) })}
-                                                    className="inline-flex rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                                                    className={cx('-mr-1 inline-flex rounded-full p-0.5 text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)]', FOCUS_RING)}
                                                 >
-                                                    <X className="h-3 w-3" aria-hidden="true" />
+                                                    <X className="size-4" aria-hidden="true" />
                                                 </button>
                                             </span>
                                         ))}

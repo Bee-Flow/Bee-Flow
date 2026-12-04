@@ -11,6 +11,7 @@ import RegisterStatePill from '../../shared/RegisterStatePill';
 import StatusPill from '../../shared/StatusPill';
 import type { OrgUser } from '../accessAuditLabels';
 import type { RowLike } from '@/components/shared/DataTable';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 // The rows and forms of AuditsTab (internal audits, clause 9.2): the shapes it
 // works on, a finding list, the add-finding and plan-audit forms, and the narrow-layout card.
@@ -64,20 +65,20 @@ export function AuditFindingsList({ t, rows, busy, onRaiseNc }: AuditFindingsLis
     return (
         <>
             {rows.length === 0 ? (
-                <div className="text-xs text-[var(--text-tertiary)]">{t('compliance.audit_no_findings', 'No findings recorded for this audit.')}</div>
+                <div className={cx('text-[var(--ui-text-muted)]', TEXT_MD)}>{t('compliance.audit_no_findings', 'No findings recorded for this audit.')}</div>
             ) : rows.map(f => (
-                <div key={f.id} className="flex flex-col gap-1 py-1.5 border-b border-[var(--border-default)] last:border-b-0" data-testid={`audit-finding-${f.id}`}>
+                <div key={f.id} className="flex flex-col gap-1.5 py-2 border-b border-[var(--ui-border)] last:border-b-0" data-testid={`audit-finding-${f.id}`}>
                     <div className="flex flex-wrap items-center gap-1.5">
                         <StatusPill tone={toneOf(FINDING_SEVERITY, f.severity)}>{labelOf(t, FINDING_SEVERITY, f.severity)}</StatusPill>
-                        {f.control_ref && <span className="font-mono text-[11px] text-[var(--text-secondary)]">{f.control_ref}</span>}
-                        {f.clause && <span className="font-mono text-[11px] text-[var(--text-secondary)]">{t('compliance.audit_f_clause', 'Clause')} {f.clause}</span>}
+                        {f.control_ref && <span className={cx('font-mono text-[var(--ui-text-muted)]', TEXT_XS)}>{f.control_ref}</span>}
+                        {f.clause && <span className={cx('font-mono text-[var(--ui-text-muted)]', TEXT_XS)}>{t('compliance.audit_f_clause', 'Clause')} {f.clause}</span>}
                     </div>
-                    <div className="text-xs text-[var(--text-secondary)]">
+                    <div className={cx('text-[var(--ui-text)]', TEXT_MD)}>
                         {f.description}
-                        {f.evidence_ref && <span className="text-[11px] text-[var(--text-tertiary)]"> · {f.evidence_ref}</span>}
+                        {f.evidence_ref && <span className={cx('text-[var(--ui-text-subtle)]', TEXT_SM)}> · {f.evidence_ref}</span>}
                     </div>
                     {f.nonconformity_id ? (
-                        <span className="text-[11px] text-[var(--text-tertiary)]">{t('compliance.audit_nc_raised', 'Raised as NC')} #{f.nonconformity_id}</span>
+                        <span className={cx('text-[var(--ui-text-subtle)]', TEXT_SM)}>{t('compliance.audit_nc_raised', 'Raised as NC')} #{f.nonconformity_id}</span>
                     ) : (f.severity !== 'observation' && (
                         <ActionButton size="sm" variant="error" icon={ArrowRight} disabled={busy} onClick={() => onRaiseNc(f)} className="self-start" data-testid={`audit-raise-nc-${f.id}`}>
                             {t('compliance.audit_raise_nc', 'Raise as nonconformity')}
@@ -101,7 +102,7 @@ interface AddFindingSectionProps {
 export function AddFindingSection({ t, fd, busy, onChange, onSubmit }: AddFindingSectionProps) {
     return (
         <DrawerSection label={t('compliance.audit_add_finding', 'Add finding')}>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-3">
                 <Field label={t('compliance.audit_f_severity', 'Severity')}>
                     <Select value={fd.severity} onChange={v => onChange({ severity: v })} data-testid="audit-finding-severity"
                         options={Object.keys(FINDING_SEVERITY).map(k => ({ value: k, label: labelOf(t, FINDING_SEVERITY, k) }))} />
@@ -175,11 +176,11 @@ export function AuditCard({ t, a, findingCount, isSelected, orgUsers, locale, on
                 type="button"
                 onClick={onToggle}
                 aria-selected={isSelected || undefined}
-                className="flex-1 min-w-0 text-left min-h-[44px] flex flex-col justify-center gap-1"
+                className={cx('flex-1 min-w-0 text-left min-h-[44px] flex flex-col justify-center gap-1 rounded-[var(--ui-radius-md)]', FOCUS_RING)}
             >
-                <span className="text-xs font-semibold text-[var(--text-primary)] truncate">{a.title}</span>
-                {a.scope_note && <span className="text-[11px] text-[var(--text-tertiary)] truncate">{a.scope_note}</span>}
-                <span className="flex items-center gap-2 min-w-0 text-[11px] text-[var(--text-secondary)]">
+                <span className={cx('font-medium text-[var(--ui-text)] truncate', TEXT_MD)} title={a.title}>{a.title}</span>
+                {a.scope_note && <span className={cx('text-[var(--ui-text-muted)] truncate', TEXT_SM)} title={a.scope_note}>{a.scope_note}</span>}
+                <span className={cx('flex items-center gap-2 min-w-0 text-[var(--ui-text-muted)]', TEXT_XS)}>
                     <RegisterStatePill state={a.status} testId={`audit-card-state-${a.id}`}>{labelOf(t, AUDIT_STATUS, a.status)}</RegisterStatePill>
                     <span className="truncate">{userName(orgUsers, a.auditor_user_id) || '—'}</span>
                     <span className="tabular-nums whitespace-nowrap">{fmtDate(a.planned_at, locale)}</span>

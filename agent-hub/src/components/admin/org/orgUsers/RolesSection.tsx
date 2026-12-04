@@ -6,6 +6,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import RolePermissionEditor from '../RolePermissionEditor';
 import { CHIP } from '@/components/shared/adminUi';
 import { nOf } from '@/utils/plural';
+import { cx, FOCUS_RING_INSET, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import type { OrgMember, OrgRolePermissions } from '../useOrgDirectory';
 import { orgRoleLabel } from '../people/orgRoleLabel';
 
@@ -35,25 +36,28 @@ function RoleRow({ role, assignedCount, isExpanded, onToggle, orgRolePerms, edit
     const rolePermissions: Array<{ id: string; label: string }> = permissionsForRole(role.id, orgRolePerms).map((p) => translatePermission(t, p));
     return (
         <div className="group">
+            {/* A clickable row: stays a button (it carries the role's whole summary). */}
             <button
+                type="button"
                 onClick={onToggle}
-                className="w-full px-5 py-4 flex items-start gap-4 text-left hover:bg-[var(--item-hover-bg)] transition-colors"
+                aria-expanded={isExpanded}
+                className={cx('flex w-full items-start gap-4 px-5 py-4 text-left transition-colors hover:bg-[var(--ui-bg-hover)]', FOCUS_RING_INSET)}
             >
-                <div className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0 bg-[var(--bg-tertiary)]">
-                    <Shield className="w-5 h-5 text-[var(--text-primary)]" aria-hidden="true" />
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)]">
+                    <Shield className="size-5 text-[var(--ui-text)]" strokeWidth={1.75} aria-hidden="true" />
                 </div>
-                <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-[var(--text-primary)]">{orgRoleLabel(t, role.id)}</span>
+                <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className={cx('font-semibold text-[var(--ui-text)]', TEXT_MD)}>{orgRoleLabel(t, role.id)}</span>
                         <span className={CHIP}>{role.id}</span>
                         {assignedCount > 0 && (
-                            <span className="text-[10px] text-[var(--text-muted)] flex items-center gap-1">
-                                <Users className="w-2.5 h-2.5" />
+                            <span className={cx('flex items-center gap-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                                <Users className="size-3" aria-hidden="true" />
                                 {nOf(t, 'admin_people.role_assigned', assignedCount, '{count} person', '{count} people')}
                             </span>
                         )}
                     </div>
-                    <p className="text-xs text-[var(--text-muted)] mt-1 leading-relaxed">{role.description}</p>
+                    <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>{role.description}</p>
 
                     {/* Permission badges - always visible, as neutral theme
                         chips (the same for every role). */}
@@ -67,8 +71,8 @@ function RoleRow({ role, assignedCount, isExpanded, onToggle, orgRolePerms, edit
                 </div>
                 <div className="shrink-0 mt-1">
                     {isExpanded
-                        ? <ChevronDown className="w-4 h-4 text-[var(--text-muted)]" />
-                        : <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
+                        ? <ChevronDown className="size-4 text-[var(--ui-text-subtle)]" aria-hidden="true" />
+                        : <ChevronRight className="size-4 text-[var(--ui-text-subtle)]" aria-hidden="true" />
                     }
                 </div>
             </button>
@@ -94,14 +98,14 @@ export default function RolesSection({ users, expandedRole, setExpandedRole, ...
     const getUsersWithRole = (roleId: string) => users.filter(u => u.orgRole === roleId && !u.isSystem).length;
     return (
         <div className="space-y-3">
-            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] overflow-hidden">
-                <div className="px-5 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-secondary)]">
-                    <h3 className="text-sm font-semibold text-[var(--text-primary)]">{t('admin.org_roles_title', 'Organisation Roles')}</h3>
-                    <p className="text-xs text-[var(--text-muted)] mt-0.5">
+            <div className="overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]">
+                <div className="border-b border-[var(--ui-border)] px-5 py-4">
+                    <h3 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('admin.org_roles_title', 'Organisation Roles')}</h3>
+                    <p className={cx('m-0 mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {t('admin.org_roles_desc', 'These roles define what members can do within your organisation. Assign roles in the Users tab.')}
                     </p>
                 </div>
-                <div className="divide-y divide-[var(--border-subtle)]">
+                <div className="divide-y divide-[var(--ui-border)]">
                     {ORG_ROLES.map(role => {
                         const isExpanded = expandedRole === role.id;
                         return (

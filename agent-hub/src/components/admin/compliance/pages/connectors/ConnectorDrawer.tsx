@@ -8,6 +8,7 @@ import SideDrawer, { DrawerSection, DrawerFooter } from '@/components/shared/Sid
 import ArticleRef from '../../shared/ArticleRef';
 import StatusPill from '../../shared/StatusPill';
 import { Select, Toggle, ActionButton, INPUT_CLASS, Fact, fmtStamp } from '../audits/auditForms';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
 /**
  * ConnectorDrawer — the editor for one ISO evidence connector.
@@ -142,7 +143,7 @@ export default function ConnectorDrawer({
             header={(
                 <div className="flex flex-col gap-1 min-w-0">
                     <span className="flex items-center gap-2 min-w-0 flex-wrap">
-                        <span className="text-sm font-bold text-[var(--text-primary)] min-w-0 [overflow-wrap:anywhere]" title={connector.id} data-testid="connector-drawer-title">{title}</span>
+                        <span className={cx('font-semibold text-[var(--ui-text)] min-w-0 [overflow-wrap:anywhere]', TEXT_MD)} title={connector.id} data-testid="connector-drawer-title">{title}</span>
                         <StatusPill tone={toneOfConnector(cfg)} testId="connector-drawer-status">{statusLabel(t, cfg)}</StatusPill>
                     </span>
                     {Array.isArray(connector.covered_controls) && connector.covered_controls.length > 0 && (
@@ -166,7 +167,7 @@ export default function ConnectorDrawer({
                 </DrawerFooter>
             )}
         >
-            <p className="m-0 text-xs text-[var(--text-secondary)]" data-testid="connector-drawer-desc">
+            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)} data-testid="connector-drawer-desc">
                 {t(connector.descKey, connector.descKey)}
             </p>
 
@@ -191,8 +192,8 @@ export default function ConnectorDrawer({
                     label={t('compliance.conn_connection', 'Connection')}
                     hint={t('compliance.conn_connection_hint', 'Create a "{provider}" connection in Settings → Connections first — the secret stays in the encrypted vault.', { provider: connector.credential.provider })}
                 >
-                    <div className="flex items-center gap-1.5">
-                        <KeyRound size={12} aria-hidden="true" className="text-[var(--text-tertiary)]" />
+                    <div className="flex items-center gap-2">
+                        <KeyRound size={16} aria-hidden="true" className="shrink-0 text-[var(--ui-text-subtle)]" />
                         <Select
                             value={draft.connection_id}
                             onChange={(v) => setDraft(d => ({ ...d, connection_id: v } as ConnectorDraft))}
@@ -218,11 +219,11 @@ export default function ConnectorDrawer({
                     aria-label={t('compliance.conn_settings', 'Settings (JSON)')}
                     aria-invalid={settingsError || undefined}
                     onChange={e => setDraft(d => ({ ...d, settingsText: e.target.value } as ConnectorDraft))}
-                    className={`${INPUT_CLASS} font-mono text-[11.5px] resize-y aria-invalid:border-[var(--error)]`}
+                    className={cx(INPUT_CLASS, 'font-mono resize-y aria-invalid:border-[var(--error)]')}
                     data-testid="connector-drawer-settings"
                 />
                 {settingsError && (
-                    <span className="text-[11px] text-[var(--error-ink)]" data-testid="connector-drawer-settings-invalid">
+                    <span className={cx('text-[var(--error-ink)]', TEXT_SM)} data-testid="connector-drawer-settings-invalid">
                         {t('compliance.conn_settings_invalid', 'That is not valid JSON — nothing was saved.')}
                     </span>
                 )}

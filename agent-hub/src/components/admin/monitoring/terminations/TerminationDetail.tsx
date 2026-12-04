@@ -2,6 +2,7 @@ import { FileWarning } from 'lucide-react';
 import { ALERT_WARNING } from '@/components/mcpLibrary/ui';
 import { LARGE_ATTACHMENT_BYTES_THRESHOLD, LARGE_INPUT_TOKEN_THRESHOLD, isLargeInput } from '@/utils/terminationsModel';
 import { useTranslation } from '@/hooks/useTranslation';
+import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { fmt } from '../shared';
 import { fmtBytes } from '../TerminationsPage.helpers';
 import type { DetailRowProps, TerminationRow } from '../TerminationsPage.types';
@@ -9,8 +10,8 @@ import type { DetailRowProps, TerminationRow } from '../TerminationsPage.types';
 function DetailRow({ label, value, mono }: DetailRowProps) {
     return (
         <div className="flex items-baseline gap-3">
-            <span className="min-w-[110px] text-[10px] font-semibold uppercase tracking-[0.04em] text-[var(--text-tertiary)]">{label}</span>
-            <span className={`flex-1 break-all ${mono ? 'font-mono' : ''} ${value ? 'text-[var(--text-primary)]' : 'text-[var(--text-tertiary)]'}`}>
+            <span className={cx('min-w-[120px] font-medium text-[var(--ui-text-subtle)]', TEXT_XS)}>{label}</span>
+            <span className={cx('flex-1 break-all', mono && 'font-mono', value ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-subtle)]')}>
                 {value || '—'}
             </span>
         </div>
@@ -21,8 +22,8 @@ function DetailRow({ label, value, mono }: DetailRowProps) {
 function LargeInputHint({ r }: { r: TerminationRow }) {
     const { t } = useTranslation();
     return (
-        <div className={`${ALERT_WARNING} mt-1.5`}>
-            <FileWarning className="mt-px h-3 w-3 shrink-0" aria-hidden="true" />
+        <div className={cx(ALERT_WARNING, 'mt-2')}>
+            <FileWarning className="mt-px size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
             <span>
                 <strong>{t('admin_monitoring.term_likely_large', 'Likely caused by large input.')}</strong>{' '}
                 {r.attachment_bytes >= LARGE_ATTACHMENT_BYTES_THRESHOLD
@@ -45,7 +46,7 @@ export function TerminationDetail({ r }: { r: TerminationRow }) {
     const tokens = t('admin_monitoring.term_tokens_detail', 'prompt {prompt} · completion {completion} · total {total}', { prompt: fmt(r.prompt_tokens), completion: fmt(r.completion_tokens), total: fmt(r.total_tokens) })
         + (total > 0 ? ' ' + t('admin_monitoring.term_tokens_ratio', '(prompt {ratio}%)', { ratio }) : '');
     return (
-        <div role="row" className="flex flex-col gap-1.5 border-b border-[var(--border-default)] bg-[var(--bg-secondary)] px-4 py-3 text-xs">
+        <div role="row" className={cx('flex flex-col gap-2 border-b border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] px-4 py-3', TEXT_SM)}>
             <DetailRow label="Source" value={r.source} />
             <DetailRow label={t('admin_monitoring.term_d_conversation', 'Conversation')} value={r.conversation_id} mono />
             <DetailRow label={t('admin_monitoring.term_d_user', 'User')} value={r.person?.name ?? r.user_id} mono={!r.person} />
@@ -61,7 +62,7 @@ export function TerminationDetail({ r }: { r: TerminationRow }) {
                 value={r.attachment_count > 0 ? t('admin_monitoring.term_files_detail', '{n} files · {size}', { n: r.attachment_count, size: fmtBytes(r.attachment_bytes || 0) }) : null}
             />
             {isLargeInput(r) && <LargeInputHint r={r} />}
-            <div className="mt-1 text-[10px] italic text-[var(--text-tertiary)]">
+            <div className={cx('mt-1 text-[var(--ui-text-muted)]', TEXT_XS)}>
                 {t('admin_monitoring.term_privacy_note', 'Privacy: messages are not logged. Only sanitised metadata is visible here.')}
             </div>
         </div>

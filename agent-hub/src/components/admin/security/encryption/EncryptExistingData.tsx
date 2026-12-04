@@ -10,7 +10,8 @@ import { useState } from 'react';
 import { useBackfillJobQuery, useStartBackfill, type BackfillSurfaceStats } from '@/api/queries/encryptionBackfill';
 import { useTranslation } from '@/hooks/useTranslation';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
-import { Button } from '@/components/shared/Button';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import { toast } from '@/components/shared/Toast';
 import { messageOf } from '@/utils/caughtError';
 
@@ -30,7 +31,7 @@ function SurfaceLine({ surface, label, st, dryRun }: { surface: string; label: s
     const encrypted = dryRun ? t('admin.encryption.backfill_would_encrypt', 'would encrypt') : t('admin.encryption.backfill_encrypted', 'encrypted');
     return (
         <li data-testid={`backfill-surface-${surface}`}>
-            <span className="font-medium text-[var(--text-primary)]">{label}</span>
+            <span className="font-medium text-[var(--ui-text)]">{label}</span>
             {': '}
             {legacy ? `${moved} ${st.migrated ?? 0}, ${removed} ${st.encrypted}` : `${encrypted} ${st.encrypted}`}
             {', '}{t('admin.encryption.backfill_skipped', 'already done')} {st.skipped}
@@ -76,42 +77,43 @@ export default function EncryptExistingData({ orgId, dirty }: Props) {
 
     return (
         <section
-            className="space-y-3 rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] p-4"
+            className="space-y-3 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4"
             aria-label={t('admin.encryption.backfill_title', 'Encrypt existing data')}
         >
-            <h3 className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
-                <DatabaseZap className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />
+            <h2 className="flex items-center gap-2 text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)]">
+                <DatabaseZap className="size-4 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
                 {t('admin.encryption.backfill_title', 'Encrypt existing data')}
-            </h3>
-            <p className="text-sm text-[var(--text-secondary)]">
+            </h2>
+            <p className={cx('text-[var(--ui-text-muted)]', TEXT_MD)}>
                 {t(
                     'admin.encryption.backfill_intro',
                     'New messages are already encrypted. This also encrypts what was stored before. Existing messages stay readable either way. It can take a while, so keep a database backup, and note that searching message text in SQL will not work on encrypted rows.',
                 )}
             </p>
-            <p className="text-sm text-[var(--text-secondary)]">
+            <p className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t(
                     'admin.encryption.backfill_legacy_note',
                     'Old plaintext copies of conversations are removed once they have been encrypted.',
                 )}
             </p>
             {dirty && (
-                <p className="text-sm text-[var(--warning-ink)]">
+                <p className={cx('font-medium text-[var(--ui-warning)]', TEXT_MD)}>
                     {t('admin.encryption.backfill_save_first', 'Save your encryption level first.')}
                 </p>
             )}
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap gap-2">
                 <Button variant="secondary" onClick={() => run(true)} disabled={disabled}>
                     {t('admin.encryption.backfill_preview', 'Preview')}
                 </Button>
-                <Button variant="primary" onClick={() => setConfirmOpen(true)} disabled={disabled}>
+                {/* Secondary: the page's one primary is the tier's Save, and this opens a confirmation. */}
+                <Button variant="secondary" icon={DatabaseZap} onClick={() => setConfirmOpen(true)} disabled={disabled}>
                     {t('admin.encryption.backfill_run', 'Encrypt existing data')}
                 </Button>
             </div>
 
             {job && job.status !== 'idle' && (
-                <div className="space-y-2 text-sm text-[var(--text-secondary)]" role="status" aria-live="polite">
-                    <p className="font-medium text-[var(--text-primary)]">
+                <div className={cx('space-y-2 text-[var(--ui-text-muted)]', TEXT_SM)} role="status" aria-live="polite">
+                    <p className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>
                         {job.status === 'running' && (job.dryRun
                             ? t('admin.encryption.backfill_running_preview', 'Preview is running…')
                             : t('admin.encryption.backfill_running', 'Encrypting existing data…'))}
@@ -121,7 +123,7 @@ export default function EncryptExistingData({ orgId, dirty }: Props) {
                         {job.status === 'error' && (job.error || t('admin.encryption.backfill_error', 'The run failed.'))}
                     </p>
                     {entries.length > 0 && (
-                        <ul className="space-y-1">
+                        <ul className="list-none space-y-1 p-0">
                             {entries.map(([surface, st]) => (
                                 <SurfaceLine key={surface} surface={surface} label={labelFor(surface)} st={st} dryRun={!!job.dryRun} />
                             ))}

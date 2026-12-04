@@ -2,7 +2,10 @@ import React from 'react';
 import type { ProviderPaneProps } from './types';
 import DeleteConfirmButtons from '../ProviderCards/shared/DeleteConfirmButtons';
 import SecretInput from '../ProviderCards/shared/SecretInput';
-import { PRIMARY_BTN, INPUT, HINT } from '@/components/shared/adminUi';
+import { HINT } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { TextField } from '@/ui/fields';
+import { cx, TEXT_SM } from '@/ui/cx';
 import Section from '@/components/shared/Section';
 import { useAzureForm } from './useAzureForm';
 import AzureImageDeployments from './AzureImageDeployments';
@@ -12,15 +15,15 @@ const AzureForm = ({ onMessage }: ProviderPaneProps) => {
 
     return (
         <Section title={t('admin_ai_config.azure_section', 'Connection')}>
-          <div className="space-y-3">
+          <div className="space-y-4">
             {/* Endpoint URL */}
             <div>
-                <input
+                <TextField
                     type="text"
                     value={endpoint}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEndpoint(e.target.value)}
                     placeholder={hasEndpoint ? '••••••••••••••••' : 'https://your-resource.openai.azure.com'}
-                    className={INPUT}
+                    className="w-full"
                 />
             </div>
 
@@ -35,12 +38,12 @@ const AzureForm = ({ onMessage }: ProviderPaneProps) => {
 
             {/* Models input */}
             <div>
-                <input
+                <TextField
                     type="text"
                     value={models}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setModels(e.target.value)}
                     placeholder={t('admin_ai_config.azure_models_placeholder', 'Deployment names, e.g. gpt-5.6-terra, prod-chat=gpt-6-astra, gpt-4.1')}
-                    className={INPUT}
+                    className="w-full"
                     title={t('admin_ai_config.azure_models_title', 'Comma-separated list of your Azure deployment names')}
                 />
                 <p className={HINT}>
@@ -52,28 +55,27 @@ const AzureForm = ({ onMessage }: ProviderPaneProps) => {
             <AzureImageDeployments rows={imageRows} onChange={setImageRows} />
 
             {/* Help + Save */}
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex gap-2 flex-wrap">
-                    <p className="text-xs self-center text-[var(--text-muted)]">
-                        {t('admin_ai_config.get_from', 'Get from')} <a href="https://portal.azure.com" target="_blank" rel="noopener noreferrer" className="underline hover:text-[var(--accent-primary)]">portal.azure.com</a>
+                    <p className={cx('self-center text-[var(--ui-text-muted)]', TEXT_SM)}>
+                        {t('admin_ai_config.get_from', 'Get from')} <a href="https://portal.azure.com" target="_blank" rel="noopener noreferrer" className="underline hover:text-[var(--ui-text)]">portal.azure.com</a>
                     </p>
                 </div>
                 <div className="flex gap-2 items-center">
                     {hasEndpoint && (
-                        <DeleteConfirmButtons onConfirm={handleDeleteEndpoint} label={t('admin_ai_config.delete_endpoint', 'Endpoint')} title={t('admin_ai_config.remove_endpoint', 'Remove endpoint')} size="xs" />
+                        <DeleteConfirmButtons onConfirm={handleDeleteEndpoint} label={t('admin_ai_config.delete_endpoint', 'Endpoint')} title={t('admin_ai_config.remove_endpoint', 'Remove endpoint')} />
                     )}
                     {hasKey && (
                         /* nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_api_key -- a translated field label or i18n key, not a credential */
-                        <DeleteConfirmButtons onConfirm={handleDeleteKey} label={t('admin_ai_config.delete_key', 'Key')} title={t('admin_ai_config.remove_api_key', 'Remove API key')} size="xs" />
+                        <DeleteConfirmButtons onConfirm={handleDeleteKey} label={t('admin_ai_config.delete_key', 'Key')} title={t('admin_ai_config.remove_api_key', 'Remove API key')} />
                     )}
-                    <button
-                        type="button"
+                    <Button
+                        variant="primary"
                         onClick={handleSave}
                         disabled={saving || (!endpoint.trim() && !apiKey.trim() && models === savedModels && !imagesChanged)}
-                        className={PRIMARY_BTN}
                     >
                         {saving ? t('admin_ai_config.saving_ellipsis', 'Saving…') : t('admin_ai_config.save', 'Save')}
-                    </button>
+                    </Button>
                 </div>
             </div>
           </div>

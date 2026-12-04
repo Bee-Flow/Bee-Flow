@@ -3,11 +3,14 @@ import React from 'react';
 import type { Tone } from './statusTone';
 import { TONES } from './statusTone';
 import useContainerWidth from './useContainerWidth';
+import { FOCUS_RING_INSET, TEXT_MD, TEXT_XS } from '@/ui/cx';
 
 /**
  * DataTable — the ONE table pattern of the Compliance Center (artboards 1b
- * checks, 1c requests, 1d SoA; also incidents, risks, access log): a rounded
- * card, a 10px uppercase header row, grid rows whose columns come from ONE
+ * checks, 1c requests, 1d SoA; also incidents, risks, access log), in the
+ * member kit's dialect: a bordered surface on the card radius without a
+ * shadow, a quiet 12 px sentence-case header row, 14 px rows at least one list
+ * row (44 px) high, grid rows whose columns come from ONE
  * `columns[]` so header and rows can never drift apart, a status stripe as
  * an inset box-shadow (it does not eat a pixel of the first column), an
  * optional footer (a Pager) and a card list for phones.
@@ -38,8 +41,8 @@ import useContainerWidth from './useContainerWidth';
  * several — a row plus its expansion). `TableRow` carries the recipe every
  * register shares: `accent` paints the 3px stripe in the STATUS tone
  * (never the severity — design rule 5), `selected` is the drawer's row
- * (bg-secondary + the area's teal stripe, 1c/1d), `expanded` is 1b's open
- * row (bg-secondary, stripe stays the status'). A row with `onClick` is a
+ * (the subtle fill + the area's teal stripe, 1c/1d), `expanded` is 1b's open
+ * row (the subtle fill, stripe stays the status'). A row with `onClick` is a
  * keyboard-operable row (Enter/Space), mirroring FindingRow.
  *
  * Phones: the host passes `isMobile` (useViewport) and `renderCard(row)`;
@@ -123,7 +126,7 @@ export interface DataTableProps<Row> {
     empty?: ReactNode;
     footer?: ReactNode;
     containerName?: string;
-    /** No card of its own (border, radius, shadow): for a table that sits inside a card already. */
+    /** No card of its own (border, radius, surface): for a table that sits inside a card already. */
     flush?: boolean;
     className?: string;
     ariaLabel?: string;
@@ -216,7 +219,7 @@ export function TableHeader({ columns = [], className = '', testId = undefined }
         <div
             role="row"
             data-testid={testId}
-            className={`grid ${TABLE_GRID} gap-3 px-3.5 py-2 border-b border-[var(--border-default)] text-[10px] uppercase tracking-[.08em] font-semibold text-[var(--text-tertiary)] ${className}`.trim()}
+            className={`grid ${TABLE_GRID} gap-3 px-4 py-2 border-b border-[var(--ui-border)] ${TEXT_XS} font-medium text-[var(--ui-text-subtle)] ${className}`.trim()}
             style={gridVars(columns)}
         >
             {columns.map((c: TableColumn) => (
@@ -235,12 +238,12 @@ export function TableHeader({ columns = [], className = '', testId = undefined }
 }
 
 /**
- * A clickable row's hover and keyboard focus. The focus mark is an inset
- * OUTLINE, not a ring: the status stripe is an inline box-shadow, and an
- * inline box-shadow overrides a Tailwind ring, so a ring never showed on a
- * striped row.
+ * A clickable row's hover and keyboard focus. The focus mark is the kit's
+ * inset OUTLINE ring, not a box-shadow ring: the status stripe is an inline
+ * box-shadow, and an inline box-shadow overrides a Tailwind ring, so a ring
+ * never showed on a striped row.
  */
-const ROW_FOCUS = 'cursor-pointer hover:bg-[var(--bg-secondary)] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)]';
+const ROW_FOCUS = `cursor-pointer hover:bg-[var(--ui-bg-subtle)] transition-colors ${FOCUS_RING_INSET}`;
 
 export function TableRow({
     accent = null,
@@ -284,9 +287,9 @@ export function TableRow({
             data-selected={selected || undefined}
             data-expanded={expanded || undefined}
             className={[
-                'grid gap-3 items-center px-3.5 py-2 border-b border-[var(--border-default)] text-xs',
+                `grid gap-3 items-center min-h-[var(--ui-height-row)] px-4 py-2 border-b border-[var(--ui-border)] text-[var(--ui-text)] ${TEXT_MD}`,
                 tracked ? TABLE_GRID : '',
-                tinted ? 'bg-[var(--bg-secondary)]' : '',
+                tinted ? 'bg-[var(--ui-bg-subtle)]' : '',
                 clickable ? ROW_FOCUS : '',
                 className,
             ].join(' ').replace(/\s+/g, ' ').trim()}
@@ -308,11 +311,11 @@ function SkeletonRows({ columns, count }: { columns: TableColumn[]; count: numbe
             role="row"
             aria-hidden="true"
             data-testid="table-skeleton-row"
-            className={`grid ${TABLE_GRID} gap-3 items-center px-3.5 py-2.5 border-b border-[var(--border-default)] animate-pulse`}
+            className={`grid ${TABLE_GRID} gap-3 items-center min-h-[var(--ui-height-row)] px-4 py-2 border-b border-[var(--ui-border)] motion-safe:animate-pulse`}
             style={gridVars(columns)}
         >
             {columns.map((c: TableColumn) => (
-                <span key={c.id} className={`block h-2.5 rounded bg-[var(--bg-tertiary)] ${foldClass(c)}`.trim()} style={{ width: c.width === '1fr' ? '60%' : '80%' }} />
+                <span key={c.id} className={`block h-3 rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)] ${foldClass(c)}`.trim()} style={{ width: c.width === '1fr' ? '60%' : '80%' }} />
             ))}
         </div>
     ));
@@ -355,12 +358,12 @@ export default function DataTable<Row extends RowLike = RowLike>({
             ? <div role="list" aria-busy="true" className="flex flex-col"><SkeletonRows columns={columns.slice(0, 1)} count={Math.min(skeletonRows, 4)} /></div>
             : <SkeletonRows columns={columns} count={skeletonRows} />;
     } else if (list.length === 0) {
-        body = empty ? <div className="px-3.5 py-6" data-testid={testId ? `${testId}-empty` : undefined}>{empty}</div> : null;
+        body = empty ? <div className="px-4 py-6" data-testid={testId ? `${testId}-empty` : undefined}>{empty}</div> : null;
     } else if (cards) {
         body = (
             <div role="list" className="flex flex-col">
                 {list.map((row: Row, i: number) => (
-                    <div key={rowKey(row, i)} role="listitem" className="min-h-[44px] flex items-center px-3.5 py-2.5 border-b border-[var(--border-default)] last:border-b-0">
+                    <div key={rowKey(row, i)} role="listitem" className="min-h-[var(--ui-height-row)] flex items-center px-4 py-2.5 border-b border-[var(--ui-border)] last:border-b-0">
                         {renderCard(row, { ...ctx, index: i })}
                     </div>
                 ))}
@@ -380,8 +383,7 @@ export default function DataTable<Row extends RowLike = RowLike>({
             aria-busy={loading || undefined}
             data-testid={testId}
             data-view={cards ? 'cards' : 'table'}
-            className={`${containerClass} overflow-hidden ${flush ? '' : 'rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)]'} ${className}`.trim()}
-            style={flush ? undefined : { boxShadow: 'var(--shadow-sm)' }}
+            className={`${containerClass} overflow-hidden ${flush ? '' : 'rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]'} ${className}`.trim()}
         >
             {!cards && <TableHeader columns={columns} testId={testId ? `${testId}-header` : undefined} />}
             {body}

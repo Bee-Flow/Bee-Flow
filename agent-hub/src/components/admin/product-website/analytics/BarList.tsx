@@ -1,6 +1,7 @@
 import { useTranslation } from '@/hooks/useTranslation';
 import { CHART_SERIES } from '@/components/shared/charts/chartChrome';
 import { Empty, fmt } from '../../monitoring/shared/SvgAreaChart';
+import { cx, FOCUS_RING, TEXT_MD } from '@/ui/cx';
 import type { BarListProps, ShareBarProps } from './ui.types';
 
 /**
@@ -34,7 +35,7 @@ export function ShareBar({ value, of, color = ACCENT, height = 5, width, label }
     return (
         <span
             title={label || `${pct.toFixed(1)}%`}
-            className="inline-block shrink-0 overflow-hidden rounded-full bg-[var(--bg-tertiary)] align-middle"
+            className="inline-block shrink-0 overflow-hidden rounded-full bg-[var(--ui-bg-subtle)] align-middle"
             style={{ width: width || '100%', height }}
         >
             <span className="block h-full rounded-full" style={{ width: `${pct}%`, background: color }} />
@@ -70,11 +71,11 @@ export function BarList({
                         key={`${i}-${label}`}
                         onClick={clickable ? () => onDrill(label) : undefined}
                         title={clickable ? t('cms_site.analytics.common.filter_by', 'Filter by {value}', { value: label }) : label}
-                        className={`block w-full rounded-md bg-transparent p-0 text-left ${clickable ? 'cursor-pointer hover:bg-[var(--bg-secondary)]' : 'cursor-default'}`}
+                        className={cx('block w-full rounded-[var(--ui-radius-sm)] bg-transparent p-0 text-left', FOCUS_RING, clickable ? 'cursor-pointer hover:bg-[var(--ui-bg-hover)]' : 'cursor-default')}
                     >
                         <div className="mb-1 flex justify-between gap-2.5">
-                            <span className={`truncate text-xs ${isBlank ? 'italic text-[var(--text-tertiary)]' : 'text-[var(--text-primary)]'}`}>{label}</span>
-                            <span className="shrink-0 text-xs font-semibold tabular-nums text-[var(--text-primary)]">{formatValue(r.y || 0)}</span>
+                            <span className={cx('truncate', TEXT_MD, isBlank ? 'italic text-[var(--ui-text-subtle)]' : 'text-[var(--ui-text)]')}>{label}</span>
+                            <span className={cx('shrink-0 font-medium tabular-nums text-[var(--ui-text)]', TEXT_MD)}>{formatValue(r.y || 0)}</span>
                         </div>
                         <ShareBar value={r.y || 0} of={peak} color={color} />
                     </button>

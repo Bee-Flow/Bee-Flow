@@ -7,6 +7,8 @@ import type { DraftPayload } from '../useLookForm';
 import { logger } from '@/utils/logger';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { ALERT_ERROR } from '@/components/mcpLibrary/ui';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD } from '@/ui/cx';
 
 type PreviewStatus = 'loading' | 'ready' | 'timeout' | 'session-expired';
 
@@ -107,7 +109,7 @@ export default function LookPreviewIframe({ surface, draftPayload, onReload }: P
     };
 
     return (
-        <div className="relative w-full h-full bg-[var(--bg-secondary)]">
+        <div className="relative h-full w-full bg-[var(--ui-bg-subtle)]">
             <iframe
                 key={`${surface.id}:${reloadKey}`}
                 ref={iframeRef}
@@ -119,8 +121,8 @@ export default function LookPreviewIframe({ surface, draftPayload, onReload }: P
 
             {status === 'loading' && (
                 <Overlay>
-                    <Loader2 className="w-6 h-6 animate-spin text-[var(--text-tertiary)]" />
-                    <p className="text-sm mt-3 text-[var(--text-tertiary)]">
+                    <Loader2 className="size-6 animate-spin text-[var(--ui-text-muted)]" aria-hidden="true" />
+                    <p className={cx('m-0 mt-3 text-[var(--ui-text-muted)]', TEXT_MD)}>
                         {t('appearance.look_preview_iframe_loading_value_preview', 'Loading {value} preview…', { value: surface.label.toLowerCase() })}
                     </p>
                 </Overlay>
@@ -128,8 +130,8 @@ export default function LookPreviewIframe({ surface, draftPayload, onReload }: P
 
             {status === 'timeout' && (
                 <Overlay>
-                    <AlertTriangle className="w-7 h-7 text-[var(--warning)]" />
-                    <p className="text-sm mt-3 max-w-xs text-center text-[var(--text-primary)]">
+                    <AlertTriangle className="size-6 text-[var(--ui-warning)]" aria-hidden="true" />
+                    <p className={cx('m-0 mt-3 max-w-xs text-center text-[var(--ui-text)]', TEXT_MD)}>
                         {t('appearance.look_preview_iframe_preview_took_longer_than_8_seconds_to', 'Preview took longer than 8 seconds to load.')}
                     </p>
                     <RetryButton onClick={retry} />
@@ -138,8 +140,8 @@ export default function LookPreviewIframe({ surface, draftPayload, onReload }: P
 
             {status === 'session-expired' && (
                 <Overlay>
-                    <LogIn className="w-7 h-7 text-[var(--text-tertiary)]" />
-                    <p className="text-sm mt-3 max-w-xs text-center text-[var(--text-primary)]">
+                    <LogIn className="size-6 text-[var(--ui-text-muted)]" aria-hidden="true" />
+                    <p className={cx('m-0 mt-3 max-w-xs text-center text-[var(--ui-text)]', TEXT_MD)}>
                         {t('appearance.look_preview_iframe_sign_in_expired_inside_the_preview', 'Sign-in expired inside the preview. Sign back in and reload.')}
                     </p>
                     <RetryButton onClick={retry} />
@@ -150,7 +152,7 @@ export default function LookPreviewIframe({ surface, draftPayload, onReload }: P
                 <div
                     className={`absolute left-2 right-2 top-2 ${ALERT_ERROR}`}
                 >
-                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
                     <span>{errorMsg}</span>
                 </div>
             )}
@@ -161,7 +163,7 @@ export default function LookPreviewIframe({ surface, draftPayload, onReload }: P
 function Overlay({ children }: { children: React.ReactNode }) {
     return (
         <div
-            className="absolute inset-0 flex flex-col items-center justify-center bg-[var(--bg-primary)]"
+            className="absolute inset-0 flex flex-col items-center justify-center bg-[var(--ui-bg-surface)]"
         >
             {children}
         </div>
@@ -171,12 +173,8 @@ function Overlay({ children }: { children: React.ReactNode }) {
 function RetryButton({ onClick }: { onClick: () => void }) {
     const { t } = useTranslation();
     return (
-        <button
-            type="button"
-            onClick={onClick}
-            className="mt-4 px-4 py-2 rounded-lg text-sm font-medium border inline-flex items-center gap-2 border-[var(--border-default)] text-[var(--text-primary)] bg-[var(--bg-card)]"
-        >
-            <RotateCw className="w-4 h-4" /> {t('appearance.look_preview_iframe_reload_preview', 'Reload preview')}
-        </button>
+        <Button icon={RotateCw} onClick={onClick} className="mt-4">
+            {t('appearance.look_preview_iframe_reload_preview', 'Reload preview')}
+        </Button>
     );
 }

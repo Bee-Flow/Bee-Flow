@@ -1,8 +1,9 @@
 import { ChevronDown, Save } from 'lucide-react';
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
-import { PRIMARY_ACTION_STYLE } from '@/components/shared/StudioSectionHeader';
 import useConfirm from '@/components/shared/useConfirm';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING_INSET, TEXT_SM } from '@/ui/cx';
 import StatusPill from '../shared/StatusPill';
 import { PAGE_FRAME } from './audits/auditForms';
 import ChatMonitoringCard from './settings/chatMonitoring/ChatMonitoringCard';
@@ -201,9 +202,9 @@ export default function SettingsPage({ data = {}, isMobile = false, setLeaveGuar
 
     const generalFooters = {
         public: (
-            <div className="rounded-[10px] bg-[var(--bg-tertiary)] px-2.5 py-2 text-[11px] leading-relaxed text-[var(--text-tertiary)]" data-testid="settings-dsr-hint">
+            <div className={cx('rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2.5 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="settings-dsr-hint">
                 {t('compliance.public_dsr_hint', 'Data subjects can submit privacy requests without an account — link this page from your privacy notice:')}{' '}
-                <code className="text-[11px] text-[var(--text-primary)] [overflow-wrap:anywhere]">{publicDsrUrl}</code>
+                <code className="text-[var(--ui-text)] [overflow-wrap:anywhere]">{publicDsrUrl}</code>
             </div>
         ),
     };
@@ -218,7 +219,7 @@ export default function SettingsPage({ data = {}, isMobile = false, setLeaveGuar
         <div className="h-full min-h-0 overflow-y-auto flex flex-col" data-testid="settings-page">
             <div className={`${column} ${PAGE_FRAME}`}>
                 {!ready && (
-                    <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-3.5 py-3 text-xs text-[var(--text-tertiary)]" data-testid="settings-loading">
+                    <div className={cx('rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] p-4 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="settings-loading">
                         {t('compliance.set_loading', 'Reading your compliance settings…')}
                     </div>
                 )}
@@ -241,19 +242,17 @@ export default function SettingsPage({ data = {}, isMobile = false, setLeaveGuar
                 )}
             </div>
 
-            <div className="sticky bottom-0 z-10 mt-auto border-t border-[var(--border-default)] bg-[var(--bg-secondary)]">
-                <div className={`${column} px-3.5 @[1100px]/cpage:px-5 py-2.5 flex items-center gap-2`}>
-                    <button
-                        type="button"
+            <div className="sticky bottom-0 z-10 mt-auto border-t border-[var(--ui-border)] bg-[var(--ui-bg-surface)]">
+                <div className={`${column} flex items-center gap-2 px-4 py-3 @[1100px]/cpage:px-6`}>
+                    <Button
+                        variant="primary"
+                        icon={Save}
                         onClick={save}
                         disabled={!ready || saving || !dirty}
-                        style={PRIMARY_ACTION_STYLE}
-                        className="h-8 px-3 rounded-[10px] text-[12px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                         data-testid="settings-save"
                     >
-                        <Save size={13} aria-hidden="true" />
                         {saving ? t('compliance.saving', 'Saving…') : t('compliance.save', 'Save')}
-                    </button>
+                    </Button>
                     {dirty && !saving && (
                         <StatusPill tone="warning" testId="settings-dirty">{t('compliance.set_unsaved', 'Unsaved changes')}</StatusPill>
                     )}
@@ -279,30 +278,30 @@ interface FrameworksOffProps {
 function FrameworksOff({ groups, open, onToggle, t, children }: FrameworksOffProps) {
     const panelId = useId();
     return (
-        <section className="shrink-0 rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] shadow-[var(--shadow-sm)]" data-testid="settings-frameworks-off">
+        <section className="shrink-0 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]" data-testid="settings-frameworks-off">
             <button
                 type="button"
                 onClick={() => onToggle(!open)}
                 aria-expanded={open}
                 aria-controls={open ? panelId : undefined}
-                className="w-full flex items-start gap-2 px-3.5 py-3 text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)]"
+                className={cx('flex w-full items-start gap-2 rounded-[var(--ui-radius-lg)] px-4 py-3 text-left transition-colors hover:bg-[var(--ui-bg-hover)]', FOCUS_RING_INSET)}
                 data-testid="settings-frameworks-off-toggle"
             >
-                <span className="flex-1 min-w-0 flex flex-col gap-0.5">
-                    <span className="text-sm font-bold text-[var(--text-primary)]">
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">
                         {t('compliance.set_frameworks_off', 'Frameworks that are off ({n})', { n: groups.length })}
                     </span>
-                    <span className="text-xs text-[var(--text-secondary)]" data-testid="settings-frameworks-off-names">
+                    <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="settings-frameworks-off-names">
                         {groups.map(g => t(g.titleKey, g.titleEn)).join(' · ')}
                     </span>
-                    <span className="text-[11px] text-[var(--text-tertiary)]">
+                    <span className={cx('text-[var(--ui-text-subtle)]', TEXT_SM)}>
                         {t('compliance.set_frameworks_off_note', 'The answers are kept and start counting when you turn the framework on.')}
                     </span>
                 </span>
-                <ChevronDown size={14} aria-hidden="true" className={`mt-1 shrink-0 text-[var(--text-tertiary)] transition-transform ${open ? 'rotate-180' : ''}`} />
+                <ChevronDown aria-hidden="true" className={cx('mt-1 size-4 shrink-0 text-[var(--ui-text-subtle)] transition-transform', open && 'rotate-180')} />
             </button>
             {open && (
-                <div id={panelId} className="px-3.5 pb-3.5 flex flex-col gap-3" data-testid="settings-frameworks-off-body">
+                <div id={panelId} className="flex flex-col gap-4 px-4 pb-4" data-testid="settings-frameworks-off-body">
                     {children}
                 </div>
             )}

@@ -64,7 +64,7 @@ describe('PortabilityPage', () => {
         renderWithClient(<PortabilityPage {...props()} />);
         await waitFor(() => expect(screen.getAllByTestId('pf-gap').length).toBe(2));
         const gap = screen.getAllByTestId('pf-gap')[0];
-        expect(gap.style.color).toBe('var(--error-ink)');
+        expect(gap.className).toContain('text-[var(--error-ink)]');
         expect(gap.textContent).toContain('No export route');
         const rows = screen.getAllByTestId('pf-row');
         // agents is the fourth row: accent stripe in the error tone
@@ -78,8 +78,8 @@ describe('PortabilityPage', () => {
         await waitFor(() => expect(screen.getAllByTestId('pf-row').length).toBe(5));
         const flags = screen.getAllByTestId('pf-mounted');
         expect(flags.map(f => f.dataset.mounted)).toEqual(['true', 'true', 'false', 'none', 'none']);
-        expect(flags[2].style.color).toBe('var(--error-ink)');
-        expect(flags[0].style.color).toBe('var(--success-ink)');
+        expect(flags[2].className).toContain('text-[var(--error-ink)]');
+        expect(flags[0].className).toContain('text-[var(--success-ink)]');
         expect(screen.getAllByTestId('pf-row')[2].style.boxShadow).toContain('var(--error)');
     });
 

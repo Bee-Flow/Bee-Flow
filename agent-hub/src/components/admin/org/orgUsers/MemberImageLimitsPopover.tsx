@@ -6,6 +6,7 @@ import { hasImageLimits } from '@/utils/imageLimits';
 import ImageLimitsEditor from '../imageLimits/ImageLimitsEditor';
 import type { OrgMember } from '../useOrgDirectory';
 import type { OrgMemberRoles } from '../useOrgMemberRoles';
+import { cx, FOCUS_RING } from '@/ui/cx';
 
 /**
  * A member's own image limits behind one icon on their row (four inputs do
@@ -21,18 +22,23 @@ export default function MemberImageLimitsPopover({ member: u, memberRoles }: { m
     const hasOwn = hasImageLimits(u.imageLimits);
     return (
         <div ref={ref} className="relative">
+            {/* Hand-built: it carries aria-expanded and a tone for "has own limits", which IconButton does not. */}
             <button
                 type="button"
                 onClick={() => setOpen(o => !o)}
                 title={label}
                 aria-label={label}
                 aria-expanded={open}
-                className={`p-1 rounded-lg hover:bg-[var(--item-hover-bg)] transition-colors ${hasOwn ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'}`}
+                className={cx(
+                    'inline-flex size-[var(--ui-height-control-sm)] items-center justify-center rounded-[var(--ui-radius-md)] transition-colors hover:bg-[var(--ui-bg-subtle)]',
+                    hasOwn ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]',
+                    FOCUS_RING,
+                )}
             >
-                <ImageIcon className="w-3.5 h-3.5" />
+                <ImageIcon className="size-4" strokeWidth={1.75} aria-hidden="true" />
             </button>
             {open && (
-                <div className="absolute right-0 top-full mt-1 w-80 max-w-[calc(100vw-2rem)] p-3 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] shadow-xl z-50">
+                <div className="absolute right-0 top-full z-50 mt-1 w-80 max-w-[calc(100vw-2rem)] rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-3 shadow-[var(--ui-shadow-float)]">
                     <ImageLimitsEditor
                         value={u.imageLimits}
                         label={label}

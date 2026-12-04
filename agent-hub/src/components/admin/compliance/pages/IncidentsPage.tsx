@@ -1,12 +1,13 @@
-import { Plus, Search } from 'lucide-react';
+import { Bug, Plus, Siren } from 'lucide-react';
 import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
-import EmptyState from '@/components/shared/EmptyState';
 import FilterPills from '@/components/shared/FilterPills';
-import { PRIMARY_ACTION_STYLE } from '@/components/shared/StudioSectionHeader';
+import { Button } from '@/ui/Button';
+import { EmptyState } from '@/ui/EmptyState';
+import { SearchField } from '@/ui/fields';
 import { API, fetchJson, jsonInit } from '@/api/complianceApi';
 import useDrawerMode from '../shared/useDrawerMode';
-import { PAGE_FRAME } from './audits/auditForms';
+import { PAGE_FRAME, ReadFailed } from './audits/auditForms';
 import { kindsOfSection, matchesSection, nextClock } from './incidents/incidentClocks';
 import type { Section } from '../sections';
 import IncidentCreateModal from './incidents/IncidentCreateModal';
@@ -194,27 +195,22 @@ export default function IncidentsPage(props: IncidentsPageProps) {
         <div className={`relative h-full min-h-0 ${PAGE_FRAME}`} data-testid={vuln ? 'vuln-page' : 'inc-page'} data-kind={kind} data-drawer-mode={drawer ? drawerMode : undefined}>
             <div className="flex flex-wrap items-center gap-2">
                 <FilterPills value={filter} onChange={setFilter} options={pillOptions} ariaLabel={t('compliance.inc_col_status', 'Status')} testId="inc-filter" />
-                <label className="ml-auto inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] text-xs text-[var(--text-secondary)] min-w-[160px]">
-                    <Search size={12} aria-hidden="true" />
-                    <input value={query} onChange={e => setQuery(e.target.value)}
-                        placeholder={vuln ? t('compliance.vuln_search', 'Search CVE or title…') : t('compliance.inc_search', 'Search incident…')}
-                        aria-label={vuln ? t('compliance.vuln_search', 'Search CVE or title…') : t('compliance.inc_search', 'Search incident…')}
-                        className="bg-transparent outline-none flex-1 min-w-0 text-[var(--text-primary)]" data-testid="inc-search" />
-                </label>
+                <SearchField value={query} onChange={setQuery}
+                    label={vuln ? t('compliance.vuln_search', 'Search CVE or title…') : t('compliance.inc_search', 'Search incident…')}
+                    wrapperClassName="ml-auto w-[220px]" data-testid="inc-search" />
                 {ownPrimary && (
-                    <button type="button" onClick={() => setShowCreate(true)} style={PRIMARY_ACTION_STYLE}
-                        className="h-8 px-3 rounded-[10px] text-[12px] font-semibold inline-flex items-center gap-1.5" data-testid="inc-record">
-                        <Plus size={13} aria-hidden="true" /> {vuln ? t('compliance.vuln_record', 'Record vulnerability') : t('compliance.inc_record', 'Record incident')}
-                    </button>
+                    <Button variant="primary" icon={Plus} onClick={() => setShowCreate(true)} data-testid="inc-record">
+                        {vuln ? t('compliance.vuln_record', 'Record vulnerability') : t('compliance.inc_record', 'Record incident')}
+                    </Button>
                 )}
             </div>
 
-            <div ref={frameRef} className="flex-1 min-h-0 flex gap-3 items-start">
+            <div ref={frameRef} className="flex-1 min-h-0 flex gap-4 items-start">
                 <div className="flex-1 min-w-0 min-h-0 overflow-y-auto">
                     {failed ? (
-                        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-3.5 py-3 text-xs text-[var(--text-tertiary)]" data-testid="inc-failed">
+                        <ReadFailed testId="inc-failed">
                             {t('compliance.inc_read_failed', 'The incident register could not be read.')}
-                        </div>
+                        </ReadFailed>
                     ) : (
                         <IncidentsTable
                             rows={visible}
@@ -224,8 +220,9 @@ export default function IncidentsPage(props: IncidentsPageProps) {
                             isMobile={isMobile}
                             empty={(
                                 <EmptyState
+                                    icon={vuln ? Bug : Siren}
                                     title={vuln ? t('compliance.vuln_empty_title', 'No vulnerabilities recorded') : t('compliance.inc_empty_title', 'No incidents recorded')}
-                                    description={vuln
+                                    message={vuln
                                         ? t('compliance.vuln_empty', 'Record an actively exploited vulnerability here the moment you learn of it — the CRA early warning is due within 24 hours.')
                                         : t('compliance.inc_empty', 'No incidents recorded. If a breach is ever suspected, record it here immediately — the assessment itself is part of your accountability record.')}
                                 />

@@ -35,7 +35,7 @@ export interface ChatMonitoringSetupProps {
 function MissingList({ codes, testId }: { codes: string[]; testId: string }) {
     const { t } = useTranslation();
     return (
-        <div role="status" className="flex flex-col gap-1 rounded-[10px] border border-[var(--warning)] px-3 py-2 text-[11px] text-[var(--text-secondary)]" data-testid={testId}>
+        <div role="status" className="flex flex-col gap-1 rounded-[var(--ui-radius-md)] bg-[var(--ui-warning-soft)] px-3 py-2.5 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text)]" data-testid={testId}>
             <p className="m-0 font-semibold text-[var(--warning-ink)]">{t('chat_monitoring.err_preconditions', 'This cannot be saved yet. Missing:')}</p>
             <ul className="m-0 pl-4 list-disc">
                 {codes.map((code) => <li key={code} data-code={code}>{missingLabel(t, code)}</li>)}
@@ -70,12 +70,12 @@ function SubmitRow({ preview, refusal, forbidden, switchOn, disabled, saving, on
             {refusal?.kind === 'missing' && <MissingList codes={refusal.codes} testId="cm-error-missing" />}
             {refusal?.kind !== 'missing' && preview.length > 0 && <MissingList codes={preview} testId="cm-missing" />}
             {(forbidden || refusal?.kind === 'forbidden') && (
-                <p role="alert" className="m-0 text-[11px] text-[var(--error-ink)]" data-testid="cm-error-forbidden">
+                <p role="alert" className="m-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--error-ink)]" data-testid="cm-error-forbidden">
                     {t('chat_monitoring.err_forbidden', 'Only an organisation admin can switch this on or count more. You can switch it off or count less.')}
                 </p>
             )}
             {refusal?.kind === 'generic' && (
-                <p role="alert" className="m-0 text-[11px] text-[var(--error-ink)]" data-testid="cm-error-generic">{t('chat_monitoring.err_generic', 'Could not save. Try again.')}</p>
+                <p role="alert" className="m-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--error-ink)]" data-testid="cm-error-generic">{t('chat_monitoring.err_generic', 'Could not save. Try again.')}</p>
             )}
             <div className="flex items-center gap-2">
                 <ActionButton variant="primary" onClick={onSubmit} disabled={disabled} data-testid="cm-submit">

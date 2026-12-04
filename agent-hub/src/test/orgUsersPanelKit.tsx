@@ -147,7 +147,7 @@ const closest = (text: string, selector: string): HTMLElement => {
 /** The member row for a person, by displayed name. */
 export const row = (name: string) => closest(name, 'div.px-5');
 /** The group card on the Groups tab, by group name. */
-export const groupCard = (name: string) => closest(name, 'div.rounded-xl');
+export const groupCard = (name: string) => closest(name, '[data-testid="org-group-card"]');
 /** The button a text sits in (a tab, a role row). */
 export const buttonOf = (text: string) => closest(text, 'button');
 

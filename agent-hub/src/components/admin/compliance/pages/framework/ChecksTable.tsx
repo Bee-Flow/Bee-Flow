@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import { ListChecks } from 'lucide-react';
 import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
 import DataTable, { type RowLike } from '@/components/shared/DataTable';
 import FilterPills from '@/components/shared/FilterPills';
-import SegmentedControl from '@/components/shared/SegmentedControl';
-import EmptyState from '@/components/shared/EmptyState';
+import { cx, TEXT_SM } from '@/ui/cx';
+import { EmptyState } from '@/ui/EmptyState';
+import { SearchField } from '@/ui/fields';
+import { SegmentedControl } from '@/ui/SegmentedControl';
 import CheckRow, { CheckCard } from './CheckRow';
 import CheckExpansion from './CheckExpansion';
 
@@ -54,12 +56,12 @@ export function checkColumns(t: (key: string | undefined, fallbackOrParams?: str
     return [
         { id: 'glyph', width: '18px', label: '' },
         { id: 'check', width: '1fr', label: t('compliance.tbl_col_check', 'Check') },
-        { id: 'article', width: '84px', label: t('compliance.tbl_col_article', 'Article') },
+        { id: 'article', width: '96px', label: t('compliance.tbl_col_article', 'Article') },
         { id: 'verification', width: '150px', label: t('compliance.tbl_col_verification', 'Verification') },
-        { id: 'last_run', width: '84px', label: t('compliance.tbl_col_last_run', 'Last run'), foldBelow: 900 },
+        { id: 'last_run', width: '96px', label: t('compliance.tbl_col_last_run', 'Last run'), foldBelow: 900 },
         // One compact action ("Fix ->", or the project arrow + "Fix") plus the
         // chevron; Auto-fix and Re-run live in the expansion.
-        { id: 'actions', width: '112px', label: '', align: 'right' },
+        { id: 'actions', width: '132px', label: '', align: 'right' },
     ];
 }
 
@@ -81,25 +83,20 @@ function ChecksToolbar({ pill, onPill, counts, sort, onSort, query, onQuery, tes
         return { value, label: t(key, en), count: counts ? counts[value] : undefined, tone: PILL_TONE[value as keyof typeof PILL_TONE] };
     });
     const sortOptions = [
-        { value: 'by_status', label: t('compliance.tbl_sort_status', 'By status') },
-        { value: 'by_article', label: t('compliance.tbl_sort_article', 'By article') },
+        { id: 'by_status', label: t('compliance.tbl_sort_status', 'By status') },
+        { id: 'by_article', label: t('compliance.tbl_sort_article', 'By article') },
     ];
     return (
         <div className="flex items-center gap-3 flex-wrap" data-testid={testId}>
             <FilterPills value={pill} onChange={onPill} options={pillOptions} ariaLabel={t('compliance.tbl_filter_aria', 'Filter checks by status')} testId={`${testId}-pill`} />
-            <SegmentedControl size="sm" value={sort} onChange={onSort} options={sortOptions} ariaLabel={t('compliance.tbl_sort_aria', 'Sort checks')} />
-            <label className="ml-auto relative flex items-center w-[200px] max-w-full">
-                <Search size={12} aria-hidden="true" className="absolute left-2 text-[var(--text-tertiary)]" />
-                <input
-                    type="search"
-                    value={query}
-                    onChange={(e) => onQuery(e.target.value)}
-                    placeholder={t('compliance.tbl_search_checks', 'Search checks…')}
-                    aria-label={t('compliance.tbl_search_checks', 'Search checks…')}
-                    data-testid={`${testId}-search`}
-                    className="w-full h-8 pl-7 pr-2 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]"
-                />
-            </label>
+            <SegmentedControl value={sort} onChange={onSort} options={sortOptions} label={t('compliance.tbl_sort_aria', 'Sort checks')} />
+            <SearchField
+                value={query}
+                onChange={onQuery}
+                label={t('compliance.tbl_search_checks', 'Search checks…')}
+                data-testid={`${testId}-search`}
+                wrapperClassName="ml-auto w-[200px] max-w-full"
+            />
         </div>
     );
 }
@@ -254,15 +251,15 @@ export default function ChecksTable({
 
     let empty: React.JSX.Element | null = null;
     if (failed) {
-        empty = <p className="m-0 text-[12px] text-[var(--text-tertiary)]" data-testid={`${testId}-failed`}>{t('compliance.tbl_checks_unavailable', 'The checks could not be read.')}</p>;
+        empty = <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-failed`}>{t('compliance.tbl_checks_unavailable', 'The checks could not be read.')}</p>;
     } else if (list.length === 0) {
-        empty = <EmptyState title={t('compliance.no_checks_yet', 'No checks have run yet. Click "Run checks now".')} />;
+        empty = <EmptyState icon={ListChecks} message={t('compliance.no_checks_yet', 'No checks have run yet. Click "Run checks now".')} />;
     } else {
-        empty = <p className="m-0 text-[12px] text-[var(--text-tertiary)]" data-testid={`${testId}-no-match`}>{t('compliance.tbl_no_match', 'No checks match this filter.')}</p>;
+        empty = <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-no-match`}>{t('compliance.tbl_no_match', 'No checks match this filter.')}</p>;
     }
 
     return (
-        <div className="flex flex-col gap-3" data-testid={testId}>
+        <div className="flex flex-col gap-4" data-testid={testId}>
             <ChecksToolbar pill={pill} onPill={setPill} counts={loading && list.length === 0 ? null : counts} sort={sort} onSort={setSort} query={query} onQuery={setQuery} testId={`${testId}-toolbar`} />
             <DataTable
                 columns={columns}

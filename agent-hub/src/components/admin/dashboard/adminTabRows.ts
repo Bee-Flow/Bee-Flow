@@ -1,11 +1,12 @@
-// The sections of the dashboard's tabs that are rows of the rail themselves
+// The sections of the dashboard's tabs that are rows of the menu themselves
 // (AdminTab.railRows; the Organisation tab's own come from organisation/
-// orgSections): a hub's sections are rail rows or child rows, never a second
-// navigation column inside the pane. Pure data, read by adminTabs.
+// orgSections): a hub's sections are menu rows or the tabs of its page (child
+// rows), never a second navigation column or tab strip inside the pane. Pure
+// data, read by adminTabs.
 
 import {
-    AlertTriangle, BarChart3, BookLock, Bot, Clock, Coins, Database, Globe, KeyRound, Mail, Mic,
-    Package, Palette, Settings, Shield, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, ThumbsUp, ToggleLeft, Users,
+    AlertTriangle, BarChart3, BookLock, Bot, Clock, Coins, Crown, Database, Globe, Key, KeyRound, Mail, Mic,
+    Package, Palette, Send, Settings, Shield, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, Tag, ThumbsUp, ToggleLeft, UserCog, Users,
 } from 'lucide-react';
 import { ADVANCED_PAGES_FEATURE, isPageAllowedFor } from '@/components/admin/monitoring/monitoring.constants';
 import { SUBSCRIPTIONS_SECTIONS } from '@/components/admin/subscriptions/subscriptionsSections';
@@ -16,7 +17,7 @@ type ChildDef = Pick<AdminRailRowDef, 'section' | 'labelKey' | 'labelFallback' |
 /** Where a hub's own row sits: its children sit there too. */
 type Parent = Pick<AdminRailRowDef, 'group' | 'block'>;
 
-/** Child rows: indented under their tab's row while it is open, in the group and block of that row. */
+/** Child rows: the tabs of their tab's page, in the group and block of that tab. */
 function children(parent: Parent, defs: readonly ChildDef[]): AdminRailRowDef[] {
     return defs.map(def => ({ ...def, group: parent.group, block: parent.block, kind: 'child' }));
 }
@@ -129,3 +130,31 @@ export const SUBSCRIPTIONS_RAIL_ROWS: readonly AdminRailRowDef[] = children(
     { group: 'operations', block: 'instance' },
     SUBSCRIPTIONS_SECTIONS.map(({ id, icon, labelKey, label }) => ({ section: id, labelKey, labelFallback: label, icon })),
 );
+
+/**
+ * People: the tabs of the users screen that are the organisation's own
+ * (UserManagement renders the one the address names, with no strip of its own).
+ * Users is the tab's own address; Invitations is for whoever manages the
+ * organisation's users, as the screen itself offers it.
+ */
+export const PEOPLE_RAIL_ROWS: readonly AdminRailRowDef[] = children({ group: 'organisation', block: 'org' }, [
+    { section: '', labelKey: 'admin.users_tab_users', labelFallback: 'Users', icon: Users },
+    { section: 'invitations', labelKey: 'admin_org.users_tab_invitations', labelFallback: 'Invitations', icon: Send, gate: (c) => c.isPlatformAdmin || !!c.canManageUsers },
+    { section: 'groups', labelKey: 'admin.users_tab_groups', labelFallback: 'Groups', icon: Shield },
+    { section: 'org-roles', labelKey: 'admin_org.users_tab_org_roles', labelFallback: 'Organisation roles', icon: UserCog },
+]);
+
+/** Roles & permissions (the whole server): the server's roles, and the permission catalogue. */
+export const ROLES_RAIL_ROWS: readonly AdminRailRowDef[] = children({ group: 'identity', block: 'instance' }, [
+    { section: '', labelKey: 'admin_org.users_tab_server_roles', labelFallback: 'Server roles', icon: Tag },
+    { section: 'permissions', labelKey: 'admin.users_tab_permissions', labelFallback: 'Permissions', icon: Key },
+]);
+
+/**
+ * Access: who gets what (the tab's own address, admin/access/grants too), and
+ * what the organisation may use, which only a platform admin changes.
+ */
+export const ACCESS_RAIL_ROWS: readonly AdminRailRowDef[] = children({ group: 'security', block: 'org' }, [
+    { section: '', labelKey: 'admin_access.tab_grants', labelFallback: 'Who gets it', icon: ShieldCheck },
+    { section: 'ceiling', labelKey: 'admin_access.tab_available', labelFallback: 'What the organisation may use', icon: Crown, gate: platformAdminOnly },
+]);

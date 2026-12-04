@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ShareSection } from './ShareSection';
@@ -39,8 +39,10 @@ describe('ShareSection', () => {
         expect(url).toHaveValue(`${window.location.origin}/chat/agent-1`);
         await user.click(screen.getAllByRole('button', { name: 'Copy' })[0]);
         expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/chat/agent-1`);
-        expect(screen.getByRole('button', { name: 'Right ▶' })).toHaveAttribute('aria-pressed', 'true');
-        await user.click(screen.getByRole('button', { name: '◀ Left' }));
+        // The position is the kit's SegmentedControl: a radio group named "Position".
+        const position = screen.getByRole('radiogroup', { name: 'Position' });
+        expect(within(position).getByRole('radio', { name: 'Right ▶' })).toHaveAttribute('aria-checked', 'true');
+        await user.click(within(position).getByRole('radio', { name: '◀ Left' }));
         expect(p.setBubblePosition).toHaveBeenCalledWith('left');
         expect((screen.getByRole('textbox', { name: 'Generated Code' }) as HTMLTextAreaElement).value).toContain('<!-- Bee Flow Chat Widget -->');
     });

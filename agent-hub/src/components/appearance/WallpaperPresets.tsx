@@ -1,4 +1,5 @@
 import { Check } from 'lucide-react';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
 /**
  * Six curated wallpaper presets shown as a grid of click-cards.
@@ -85,7 +86,7 @@ const PRESETS: WallpaperPreset[] = [
 
 export default function WallpaperPresets({ value, onChange, disabled = false }: Props) {
     return (
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {PRESETS.map((p: WallpaperPreset) => {
                 const active = value === p.id;
                 return (
@@ -94,29 +95,26 @@ export default function WallpaperPresets({ value, onChange, disabled = false }: 
                         type="button"
                         disabled={disabled}
                         onClick={() => onChange(p.id)}
-                        className="text-left p-2 rounded-xl border transition-all"
-                        style={{
-                            borderColor: active ? 'var(--accent-primary)' : 'var(--border-default)',
-                            background: active ? 'var(--bg-card-hover)' : 'var(--bg-card)',
-                            boxShadow: active ? 'var(--shadow-md)' : 'none',
-                            opacity: disabled ? 0.6 : 1,
-                            cursor: disabled ? 'wait' : 'pointer',
-                        }}
+                        className={cx(
+                            'rounded-[var(--ui-radius-lg)] border p-2 text-left transition-colors disabled:cursor-wait disabled:opacity-60',
+                            active ? 'border-[var(--ui-text)] bg-[var(--ui-bg-subtle)]' : 'border-[var(--ui-border)] bg-[var(--ui-bg-surface)] hover:border-[var(--ui-border-strong)]',
+                            FOCUS_RING,
+                        )}
                     >
+                        {/* The preview is the preset's own gradient stack (data), whatever the current theme. */}
                         <div
-                            className="h-16 rounded-lg overflow-hidden border"
+                            className="h-16 overflow-hidden rounded-[var(--ui-radius-md)] border border-[var(--ui-border)]"
                             style={{
-                                borderColor: 'var(--border-subtle)',
                                 backgroundImage: p.bg,
                                 backgroundSize: '140% 140%, 130% 130%, 150% 150%, 120% 120%, 100% 100%',
                                 backgroundPosition: '0% 0%, 100% 0%, 0% 100%, 100% 100%, 0 0',
                             }}
                         />
-                        <div className="flex items-center gap-2 mt-2">
-                            <span className="text-sm font-medium text-[var(--text-primary)]">{p.label}</span>
-                            {active && <Check className="w-3.5 h-3.5 ml-auto text-[var(--accent-primary)]" />}
+                        <div className="mt-2 flex items-center gap-2">
+                            <span className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>{p.label}</span>
+                            {active && <Check className="ml-auto size-4 text-[var(--ui-text)]" aria-hidden="true" />}
                         </div>
-                        <p className="text-[11px] text-[var(--text-muted)]">{p.hint}</p>
+                        <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{p.hint}</p>
                     </button>
                 );
             })}

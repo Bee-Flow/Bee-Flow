@@ -1,8 +1,10 @@
 import React from 'react';
 import Disclosure from '@/components/shared/Disclosure';
 import FormField from '@/components/shared/FormField';
-import SegmentedControl from '@/components/shared/SegmentedControl';
 import Slider from '@/components/shared/Slider';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { Checkbox } from '@/ui/fields';
+import { SegmentedControl } from '@/ui/SegmentedControl';
 import { SECTION_IDS } from '../useLookForm';
 import type { LookForm, LookSectionProps } from '../useLookForm';
 import type { GlassTier } from '@/components/appearance/ThemeContext.types';
@@ -51,12 +53,12 @@ export default function AdvancedGlassDisclosure({ form, setForm, saving }: LookS
                             value={form.glassAnimation}
                             onChange={(v: string) => setForm((f: LookForm | null) => ({ ...(f as LookForm), glassAnimation: v }))}
                             options={[
-                                { value: 'off',    label: 'Off' },
-                                { value: 'subtle', label: 'Subtle' },
-                                { value: 'lively', label: 'Lively' },
+                                { id: 'off',    label: 'Off' },
+                                { id: 'subtle', label: 'Subtle' },
+                                { id: 'lively', label: 'Lively' },
                             ]}
                             disabled={saving}
-                            ariaLabel="Glass animation"
+                            label="Glass animation"
                         />
                     </FormField>
 
@@ -68,12 +70,12 @@ export default function AdvancedGlassDisclosure({ form, setForm, saving }: LookS
                             value={form.glassGrain}
                             onChange={(v: string) => setForm((f: LookForm | null) => ({ ...(f as LookForm), glassGrain: v }))}
                             options={[
-                                { value: 'off',     label: 'Off' },
-                                { value: 'subtle',  label: 'Subtle' },
-                                { value: 'frosted', label: 'Frosted' },
+                                { id: 'off',     label: 'Off' },
+                                { id: 'subtle',  label: 'Subtle' },
+                                { id: 'frosted', label: 'Frosted' },
                             ]}
                             disabled={saving}
-                            ariaLabel="Glass grain"
+                            label="Glass grain"
                         />
                     </FormField>
 
@@ -85,25 +87,25 @@ export default function AdvancedGlassDisclosure({ form, setForm, saving }: LookS
                             value={form.glassBorder}
                             onChange={(v: string) => setForm((f: LookForm | null) => ({ ...(f as LookForm), glassBorder: v }))}
                             options={[
-                                { value: 'none',       label: 'None' },
-                                { value: 'subtle',     label: 'Subtle' },
-                                { value: 'bright',     label: 'Bright' },
-                                { value: 'iridescent', label: 'Iridescent' },
+                                { id: 'none',       label: 'None' },
+                                { id: 'subtle',     label: 'Subtle' },
+                                { id: 'bright',     label: 'Bright' },
+                                { id: 'iridescent', label: 'Iridescent' },
                             ]}
                             disabled={saving}
-                            ariaLabel="Glass border"
+                            label="Glass border"
                         />
                     </FormField>
 
                     <div
-                        className="rounded-xl border p-4 space-y-4 [border-color:var(--border-subtle)] [background:var(--bg-tertiary)]"
+                        className="space-y-4 rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] p-4"
                         data-surface="default"
                     >
                         <div>
-                            <h4 className="text-sm font-medium text-[var(--text-primary)]">
+                            <h3 className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD)}>
                                 {t('appearance.advanced_glass_disclosure_per_tier_overrides', 'Per-tier overrides')}
-                            </h4>
-                            <p className="text-[11px] mt-0.5 text-[var(--text-muted)]">
+                            </h3>
+                            <p className={cx('m-0 mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>
                                 {t('appearance.advanced_glass_disclosure_override_the_intensity_derived_blur', 'Override the intensity-derived blur / saturate / brightness for each tier individually. Leave a tier off to keep the default.')}
                             </p>
                         </div>
@@ -135,15 +137,13 @@ function TierEditor({ tierKey, value, onChange, disabled }: TierEditorProps) {
     const v = value || TIER_DEFAULTS[tierKey];
     return (
         <div>
-            <label className="flex items-center gap-2 mb-2 cursor-pointer">
-                <input
-                    type="checkbox"
+            <label className="mb-2 flex cursor-pointer items-center gap-2">
+                <Checkbox
                     checked={enabled}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange(e.target.checked ? TIER_DEFAULTS[tierKey] : null)}
-                    className="[accent-color:var(--accent-primary)]"
                     disabled={disabled}
                 />
-                <span className="text-sm font-medium text-[var(--text-primary)]">
+                <span className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>
                     {TIER_LABELS[tierKey]}
                 </span>
             </label>

@@ -1,13 +1,17 @@
-import { AlertTriangle, ChevronRight, RefreshCw, Search } from 'lucide-react';
-import React, { useState, useCallback, useMemo } from 'react';
+import { ChevronRight, RefreshCw } from 'lucide-react';
+import { useState, useCallback, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { STATUS_META, STATUS_IDS, statusRank, orgIsBlocked } from './healthMeta';
 import type { FleetOrg } from './healthMeta';
 import OrgHealthDrawer from './OrgHealthDrawer';
 import { useTranslation } from '@/hooks/useTranslation';
-import { ALERT_ERROR, DANGER_BTN, EYEBROW, FILTER_CHIP_OFF, FILTER_CHIP_ON } from '@/components/mcpLibrary/ui';
+import { FILTER_CHIP_OFF, FILTER_CHIP_ON } from '@/components/mcpLibrary/ui';
 import Spinner from '@/components/shared/Spinner';
 import { apiRequest } from '@/api/typedRequest';
+import { Banner } from '@/ui/Banner';
+import { Button } from '@/ui/Button';
+import { SearchField } from '@/ui/fields';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 /**
  * ConnectorHealthPanel — super-admin fleet overview of every Nextcloud-connected
@@ -29,14 +33,14 @@ export function HealthChip({ health }: HealthChipProps) {
     const meta = STATUS_META[health];
     if (!meta) {
         return (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium text-[var(--text-tertiary)] border-[var(--border-default)] bg-[var(--bg-secondary)]">
+            <span className={cx('inline-flex items-center gap-1 rounded-full border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] px-2 py-0.5 font-medium text-[var(--ui-text-muted)]', TEXT_XS)}>
                 {String(health || '—')}
             </span>
         );
     }
     const Icon = meta.Icon;
     return (
-        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium whitespace-nowrap ${meta.chip}`}>
+        <span className={cx('inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 font-medium', TEXT_XS, meta.chip)}>
             <Icon size={12} aria-hidden="true" />
             {t(meta.labelKey, meta.fallback)}
         </span>
@@ -53,9 +57,9 @@ const TONE_TEXT = { rose: 'text-[var(--error-ink)]', amber: 'text-[var(--warning
 
 function Stat({ label, value, tone }: StatProps) {
     return (
-        <div className="min-w-[120px] flex-1 rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] px-4 py-3">
-            <div className={`text-2xl font-semibold ${tone ? TONE_TEXT[tone] : 'text-[var(--text-primary)]'}`}>{value}</div>
-            <div className={`mt-0.5 ${EYEBROW}`}>{label}</div>
+        <div className="min-w-[120px] flex-1 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] px-4 py-3">
+            <div className={cx('text-2xl font-semibold', tone ? TONE_TEXT[tone] : 'text-[var(--ui-text)]')}>{value}</div>
+            <div className={cx('mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>{label}</div>
         </div>
     );
 }
@@ -142,7 +146,7 @@ export default function ConnectorHealthPanel({ initialOrgId = '', onNavigate }: 
 
     if (loading && orgs.length === 0 && !loadFailed) {
         return (
-            <div className="flex items-center gap-2 p-4 text-sm text-[var(--text-tertiary)]">
+            <div className={cx('flex items-center gap-2 p-4 text-[var(--ui-text-muted)]', TEXT_MD)}>
                 <Spinner size="sm" />
                 {t('admin.ch_loading', 'Loading connector health…')}
             </div>
@@ -152,20 +156,22 @@ export default function ConnectorHealthPanel({ initialOrgId = '', onNavigate }: 
     return (
         <div>
             {/* The page (Nextcloud instances) and its Connector health tab name the panel, at the page's width; the hint stays. */}
-            <p className="m-0 mb-4 text-xs text-[var(--text-secondary)]">
+            <p className={cx('m-0 mb-4 text-[var(--ui-text-muted)]', TEXT_MD)}>
                 {t('admin.ch_desc', 'Per-organisation status of Nextcloud-connected workspaces: why users can or cannot reach AI chat.')}
             </p>
 
             {loadFailed && (
-                <div className={`mb-4 items-center justify-between ${ALERT_ERROR}`}>
-                    <div className="flex items-center gap-2">
-                        <AlertTriangle size={16} className="shrink-0" aria-hidden="true" />
-                        {t('admin.ch_load_failed', 'Failed to load connector health')}
-                    </div>
-                    <button type="button" onClick={load} className={DANGER_BTN}>
-                        <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-                        {t('admin.ch_retry', 'Retry')}
-                    </button>
+                <div className="mb-4">
+                    <Banner
+                        tone="danger"
+                        message={t('admin.ch_load_failed', 'Failed to load connector health')}
+                        action={(
+                            <Button variant="secondary" size="sm" onClick={load}>
+                                <RefreshCw className={cx('size-4', loading && 'animate-spin')} aria-hidden="true" />
+                                {t('admin.ch_retry', 'Retry')}
+                            </Button>
+                        )}
+                    />
                 </div>
             )}
 
@@ -181,11 +187,8 @@ export default function ConnectorHealthPanel({ initialOrgId = '', onNavigate }: 
 
                     {/* Blocked banner */}
                     {blockedCount > 0 && (
-                        <div className={`mb-4 ${ALERT_ERROR}`}>
-                            <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
-                            <div>
-                                {t('admin.ch_blocked_banner', '{count} organisation(s) cannot send AI messages right now').replace('{count}', String(blockedCount))}
-                            </div>
+                        <div className="mb-4">
+                            <Banner tone="danger" message={t('admin.ch_blocked_banner', '{count} organisation(s) cannot send AI messages right now').replace('{count}', String(blockedCount))} />
                         </div>
                     )}
 
@@ -212,30 +215,26 @@ export default function ConnectorHealthPanel({ initialOrgId = '', onNavigate }: 
                                 {t(STATUS_META[id].labelKey, STATUS_META[id].fallback)}
                             </button>
                         ))}
-                        <div className="relative ml-auto">
-                            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]" />
-                            <input
-                                type="text"
-                                value={query}
-                                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setQuery(e.target.value)}
-                                placeholder={t('admin.ch_search_placeholder', 'Search by name or URL…')}
-                                className="pl-8 pr-3 py-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
-                            />
-                        </div>
+                        <SearchField
+                            value={query}
+                            onChange={setQuery}
+                            label={t('admin.ch_search_placeholder', 'Search by name or URL…')}
+                            wrapperClassName="ml-auto"
+                        />
                     </div>
 
                     {/* Fleet table */}
                     {visible.length === 0 ? (
-                        <div className="rounded-lg border border-dashed border-[var(--border-default)] p-6 text-center text-sm text-[var(--text-tertiary)]">
+                        <div className={cx('rounded-[var(--ui-radius-lg)] border border-dashed border-[var(--ui-border-strong)] p-6 text-center text-[var(--ui-text-muted)]', TEXT_MD)}>
                             {orgs.length === 0
                                 ? t('admin.ch_empty', 'No Nextcloud-connected organisations yet.')
                                 : t('admin.ch_no_match', 'No organisations match the current filters.')}
                         </div>
                     ) : (
-                        <div className="overflow-x-auto rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)]">
-                            <table className="w-full text-sm">
+                        <div className="overflow-x-auto rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)]">
+                            <table className={cx('w-full', TEXT_MD)}>
                                 <thead>
-                                    <tr className="bg-[var(--bg-secondary)] text-left text-xs text-[var(--text-tertiary)]">
+                                    <tr className={cx('bg-[var(--ui-bg-subtle)] text-left text-[var(--ui-text-muted)]', TEXT_XS)}>
                                         <th className="font-medium px-4 py-2">{t('admin.ch_col_org', 'Organisation')}</th>
                                         <th className="font-medium px-4 py-2">{t('admin.ch_col_status', 'Status')}</th>
                                         <th className="font-medium px-4 py-2">{t('admin.ch_col_problem', 'Top problem')}</th>
@@ -254,37 +253,37 @@ export default function ConnectorHealthPanel({ initialOrgId = '', onNavigate }: 
                                             <tr
                                                 key={org.id}
                                                 onClick={() => openOrg(org)}
-                                                className="cursor-pointer border-t border-[var(--border-default)] hover:bg-[var(--bg-secondary)]"
+                                                className="cursor-pointer border-t border-[var(--ui-border)] hover:bg-[var(--ui-bg-hover)]"
                                             >
                                                 <td className="px-4 py-2.5">
-                                                    <div className="font-medium text-[var(--text-primary)]">{org.name}</div>
-                                                    {org.ncBaseUrl && <div className="text-xs text-[var(--text-tertiary)]">{org.ncBaseUrl}</div>}
+                                                    <div className="font-medium text-[var(--ui-text)]">{org.name}</div>
+                                                    {org.ncBaseUrl && <div className={cx('text-[var(--ui-text-muted)]', TEXT_XS)}>{org.ncBaseUrl}</div>}
                                                 </td>
                                                 <td className="px-4 py-2.5"><HealthChip health={org.health} /></td>
                                                 <td className="px-4 py-2.5 max-w-[260px]">
                                                     {topProblem ? (
-                                                        <span className="block truncate text-[var(--text-secondary)]" title={topProblem.message as string}>
+                                                        <span className="block truncate text-[var(--ui-text-muted)]" title={topProblem.message as string}>
                                                             {topProblem.message}
                                                         </span>
                                                     ) : (
-                                                        <span className="text-[var(--text-tertiary)]">—</span>
+                                                        <span className="text-[var(--ui-text-muted)]">—</span>
                                                     )}
                                                 </td>
-                                                <td className="px-4 py-2.5 text-[var(--text-secondary)]" title={t('admin.ch_messages_total', 'Total: {count}').replace('{count}', String(org.messagesTotal ?? 0))}>
+                                                <td className="px-4 py-2.5 text-[var(--ui-text-muted)]" title={t('admin.ch_messages_total', 'Total: {count}').replace('{count}', String(org.messagesTotal ?? 0))}>
                                                     {org.messages30d ?? 0}
                                                 </td>
-                                                <td className="px-4 py-2.5 text-[var(--text-secondary)] whitespace-nowrap">
+                                                <td className="whitespace-nowrap px-4 py-2.5 text-[var(--ui-text-muted)]">
                                                     {org.users?.active ?? 0}/{org.users?.total ?? 0}
                                                     {pending > 0 && (
-                                                        <span className="ml-1.5 text-[11px] font-medium text-[var(--warning-ink)]">
+                                                        <span className={cx('ml-1.5 font-medium text-[var(--warning-ink)]', TEXT_XS)}>
                                                             +{pending} {t('admin.ch_pending_short', 'pending')}
                                                         </span>
                                                     )}
                                                 </td>
-                                                <td className="px-4 py-2.5 text-[var(--text-tertiary)] whitespace-nowrap">
+                                                <td className="whitespace-nowrap px-4 py-2.5 text-[var(--ui-text-muted)]">
                                                     {lastActivity ? new Date(lastActivity).toLocaleString() : '—'}
                                                 </td>
-                                                <td className="px-2 py-2.5 text-[var(--text-tertiary)]"><ChevronRight size={16} /></td>
+                                                <td className="px-2 py-2.5 text-[var(--ui-text-muted)]"><ChevronRight size={16} aria-hidden="true" /></td>
                                             </tr>
                                         );
                                     })}

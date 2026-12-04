@@ -1,12 +1,13 @@
 import { AlertTriangle, DatabaseZap, Timer, Trash2 } from 'lucide-react';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { nOf } from '@/utils/plural';
-import Button from '@/components/shared/Button';
 import Section from '@/components/shared/Section';
 import { SettingBlock, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
 import Slider from '@/components/shared/Slider';
-import Toggle from '@/components/shared/Toggle';
 import { ALERT_WARNING } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD } from '@/ui/cx';
+import OrgSwitchRow from './OrgSwitchRow';
 
 // The pieces of OrgIntegrationCacheEditor: the two ChoiceCards, what may be kept
 // and the reuse window, what is stored now with its clear button.
@@ -50,8 +51,8 @@ export function cacheModeOptions(t: TranslateFn) {
 export function KillSwitchNotice({ t }: { t: TranslateFn }) {
     return (
         <div role="status" className={ALERT_WARNING}>
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="text-sm">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <span>
                 {t(
                     'admin.integration_cache.kill_switch',
                     'This is switched off for the whole server by its operator, so nothing is stored whatever you choose here.',
@@ -78,24 +79,24 @@ interface ScopeRowsProps {
 function ScopeRows({ t, saving, scopes, setScope }: ScopeRowsProps) {
     return (
         <>
-            <Toggle
-                flat
+            <OrgSwitchRow
+                inList
                 checked={scopes.integration}
                 disabled={saving}
                 onChange={(on) => setScope({ integration: on })}
                 label={t('admin.integration_cache.scope_integration', 'Answers from connected apps')}
                 description={t('admin.integration_cache.scope_integration_desc', 'Look-ups an automation makes through an app action — a calendar, a mailbox, a ticket system.')}
             />
-            <Toggle
-                flat
+            <OrgSwitchRow
+                inList
                 checked={scopes.http}
                 disabled={saving}
                 onChange={(on) => setScope({ http: on })}
                 label={t('admin.integration_cache.scope_http', 'Answers from web service calls')}
                 description={t('admin.integration_cache.scope_http_desc', 'Replies to a "Call a web service" step, which can point at any address the automation author chooses. Only ever GET and HEAD, and never when that step is allowed to reach private addresses.')}
             />
-            <Toggle
-                flat
+            <OrgSwitchRow
+                inList
                 checked={scopes.ai}
                 disabled={saving}
                 onChange={(on) => setScope({ ai: on })}
@@ -162,7 +163,7 @@ export function StoredAnswers({ t, storedEntries, storedBytes, expiredEntries, c
     const size = BYTES(storedBytes);
     return (
         <Section>
-            <p className="m-0 text-sm text-[var(--text-secondary)]" data-testid="integration-cache-stored">
+            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)} data-testid="integration-cache-stored">
                 {nOf(t, 'admin_org_ai.cache_held', storedEntries, 'Stored right now: 1 answer, {size}.', 'Stored right now: {count} answers, {size}.', { size })}
                 {expiredEntries > 0 && ` ${nOf(
                     t,
