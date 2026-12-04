@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { withQueryClient } from '@/test/queryWrapper';
+import { toast } from '@/components/shared/Toast';
 import DocumentSharingDialog from './DocumentSharingDialog';
 
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
@@ -127,4 +128,26 @@ it('says a notebook is read, not edited, by its recipients; a document says they
     unmount();
     render(withQueryClient(<DocumentSharingDialog row={{ id: 'd1', userId: 'alice', name: 'Plan', docType: 'page' }} onClose={vi.fn()} />));
     expect(await screen.findByText(/also edit its content/)).toBeInTheDocument();
+});
+
+it('an office without groups opens the list on its people, and saving says who has it now', async () => {
+    const original = request.getMockImplementation()!;
+    request.mockImplementation((path, body, method) => path.endsWith('/principals') ? Promise.resolve({ users: [{ id: 'bob', name: 'Beheerder Testkantoor' }], groups: [] }) : original(path, body, method));
+    const said = vi.spyOn(toast, 'success');
+    const user = userEvent.setup();
+    render(withQueryClient(<DocumentSharingDialog row={{ id: 'd1', userId: 'alice', name: 'Memo', docType: 'page' }} onClose={vi.fn()} />));
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Who has access' }), 'restricted');
+    expect(screen.getByRole('tab', { name: 'Users (1)' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(screen.getByRole('checkbox', { name: 'Beheerder Testkantoor' }));
+    expect(screen.getByRole('button', { name: 'Remove Beheerder Testkantoor' }).className).toContain('max-w-full');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(said).toHaveBeenCalledWith('Memo is shared with Beheerder Testkantoor.'));
+});
+
+it('opens on who it is shared with already', async () => {
+    request.mockImplementation(async (path) => path.endsWith('/principals') ? { users: [{ id: 'bob', name: 'Bob' }], groups: [{ id: 'finance', name: 'Finance' }] }
+        : { sharing: { audience: 'restricted', sharedUserIds: ['bob'], sharedGroups: [], organizationId: 'org1' } });
+    render(withQueryClient(<DocumentSharingDialog row={{ id: 'd1', userId: 'alice', name: 'Plan', docType: 'page' }} onClose={vi.fn()} />));
+    expect(await screen.findByRole('checkbox', { name: /^Bob/ })).toBeChecked();
+    expect(screen.getByRole('tab', { name: 'Selected (1)' })).toHaveAttribute('aria-selected', 'true');
 });

@@ -22,6 +22,7 @@ import { libraryTimeline, useLibraryFile, versionNumbers } from './libraryFile';
 import { libraryFileDownloadUrl } from '@/api/libraryFilesApi';
 import { BOX_SLOT, CELL, COLUMNS, MENU_SLOT, QUIET, UnderName } from './rowParts';
 import ChatRow, { chatRowWords, type ChatRowActs } from './ChatRow';
+import SharedWith, { sharedByReader } from './SharedWith';
 
 export interface RowContext {
     me: string | null;
@@ -211,13 +212,24 @@ function LibraryRowView({ item, same, ctx }: { item: LibraryItem; same: Overview
             trailing={(
                 <>
                     <span className={COLUMNS}>
-                        <span className={CELL}>{ctx.whereOf ? ctx.whereOf(item) : where(item.row)}</span>
+                        <WhereCell item={item} ctx={ctx} text={ctx.whereOf ? ctx.whereOf(item) : where(item.row)} />
                         <span className={CELL}>{words.when}</span>
                     </span>
                     {ctx.trailingOf?.(item)}
                     <RowMenu item={item} ctx={ctx} />
                 </>
             )} />
+    );
+}
+
+/** The Where column: a document the reader shares names its people on hover and opens Share on a click. */
+function WhereCell({ item, ctx, text }: { item: LibraryItem; ctx: RowContext; text: string }) {
+    const share = ctx.acts.share;
+    if (!share || !sharedByReader(item.row, ctx.me)) return <span className={CELL}>{text}</span>;
+    return (
+        <span className={cx('flex min-w-0 text-[var(--ui-text-muted)]', TEXT_XS)}>
+            <SharedWith row={item.row} label={text} onShare={() => share(item.row)} className="max-w-[144px]" />
+        </span>
     );
 }
 

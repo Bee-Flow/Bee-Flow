@@ -132,7 +132,9 @@
     "documents_overview.where.office": "Gedeeld met kantoor",
     "documents_overview.where.private": "Privé",
     "documents_overview.where.project": "In een project",
-    "documents_overview.where.shared_with_me": "Gedeeld met mij"
+    "documents_overview.where.shared_with_me": "Gedeeld met mij",
+    "documents_overview.shared_with_office": "Gedeeld met het hele kantoor. Klik om dit te wijzigen.",
+    "documents_overview.shared_with_names": "Gedeeld met {names}. Klik om dit te wijzigen."
   },
   "sameAsEnglish": [
     "documents_overview.family.excel",

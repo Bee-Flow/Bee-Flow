@@ -8,7 +8,8 @@ import { cx, TEXT_SM } from '@/ui/cx';
 import { Button } from '@/ui/Button';
 import type { Folder, LibraryRow, People } from '../documentQueries';
 import { FAMILIES } from './families';
-import FileViewer from './FileViewer';
+import FileViewer, { type FileViewerProps } from './FileViewer';
+import { sharedByReader } from './SharedWith';
 import { useFileViewer, type FileViewer as Viewer, type Viewed } from './useFileViewer';
 import { useLibraryFileActs } from './useLibraryFileActs';
 import { askBeeAboutChatPicture, askBeeAboutLibraryFile } from './askBee';
@@ -191,6 +192,11 @@ export function useLibraryLine(me: string | null, people: People) {
     return (item: LibraryItem) => [origin(item.row), where(item.row)].filter(Boolean).join(' · ');
 }
 
+/** Share from the panel's line: for a document the reader shares. */
+function shareOfReader(me: string | null, share: ((row: LibraryRow) => void) | undefined): FileViewerProps['shareOf'] {
+    return share ? (item) => (sharedByReader(item.row, me) ? () => share(item.row) : null) : undefined;
+}
+
 /** "Edit" from the panel: a file (from a chat too) in a new chat the server makes with the file beside it; a picture from a chat in its chat. */
 function askFromViewer(viewed: Viewed, version: number | null, fail: (e: unknown) => void): void {
     if (viewed.kind === 'document') return;
@@ -260,8 +266,10 @@ function placesPropsOf(props: DocumentsOverviewProps, locations: Locations, cate
  * The list with a file open beside it: on a wide screen a column of names and the panel; else the panel over all.
  * Escape closes the panel and the focus goes back to its row; over the whole screen Tab stays inside it (usePanelKeys).
  */
-export function WithViewer({ viewer, wide, libraryLine, onEdit, openById, children }: {
+export function WithViewer({ viewer, wide, libraryLine, shareOf, onEdit, openById, children }: {
     viewer: Viewer; wide: boolean; libraryLine: (item: LibraryItem) => string; onEdit: (item: LibraryItem) => void;
+    /** Share from the panel's line, for a document the reader shares. */
+    shareOf?: FileViewerProps['shareOf'];
     /** Open a row of the list by its id (the file named in the address: a link, Back, Forward); false when it is not there. */
     openById: (id: string) => boolean;
     children: ReactNode;
@@ -273,7 +281,7 @@ export function WithViewer({ viewer, wide, libraryLine, onEdit, openById, childr
     useViewerAddress(viewer, openById);
     const viewed = viewer.viewed;
     if (!viewed) return <>{children}</>;
-    const panel = <FileViewer viewer={viewer} viewed={viewed} libraryLine={libraryLine} fullScreen={!wide} onEdit={onEdit}
+    const panel = <FileViewer viewer={viewer} viewed={viewed} libraryLine={libraryLine} shareOf={shareOf} fullScreen={!wide} onEdit={onEdit}
         onAskBee={(v, version) => askFromViewer(v, version, (e) => toast.error(libraryFileErrorText(t, e)))} />;
     if (!wide) return <>{children}<div ref={frame} data-testid="file-viewer-frame">{panel}</div></>;
     return (
@@ -324,7 +332,7 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
                     <ListColumn props={props} library={library} chat={chat} heading={heading} bare={bare}>
                         {/* While the pointer is over the rows, an answer that reorders them waits (useSteadyOrder). */}
                         <div className="min-w-0" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}>
-                            <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine} onEdit={props.onOpen}
+                            <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine} shareOf={shareOfReader(props.me, props.rowActs.share)} onEdit={props.onOpen}
                                 openById={(id) => openOnScreen(id, sections, { files, preview: viewer.openDocument, onOpen: props.onOpen, chat: chat.acts })}>{list}<ListEnd library={library} chat={chat} f={f} /></WithViewer>
                         </div>
                     </ListColumn>

@@ -136,6 +136,8 @@ module.exports = {
     "documents_overview.view_grid": "Grid",
     "documents_overview.view_list": "List",
     "documents_overview.where.colleagues": "Shared with colleagues",
+    "documents_overview.shared_with_office": "Shared with the whole office. Click to change.",
+    "documents_overview.shared_with_names": "Shared with {names}. Click to change.",
     "documents_overview.where.office": "Shared with the office",
     "documents_overview.where.private": "Private",
     "documents_overview.where.project": "In a project",
