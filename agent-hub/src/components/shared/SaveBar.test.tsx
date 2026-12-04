@@ -24,7 +24,7 @@ describe('SaveBar', () => {
 
         rerender(<SaveBar dirty={false} onSave={onSave} message={{ type: 'error', text: 'Could not save' }} />);
         expect(screen.getByRole('status')).toHaveTextContent('Could not save');
-        expect(screen.getByRole('status').className).toContain('text-[var(--error-ink)]');
+        expect(screen.getByRole('status').className).toContain('text-[var(--ui-danger)]');
         expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
     });
 

@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 /**
  * ChoiceCards — a radio group rendered as description cards.
@@ -44,11 +45,11 @@ export interface ChoiceCardOption<TValue extends string> {
 }
 
 /**
- * `tint` (the default) fills the chosen card with the theme's selected-row
- * tint (`--item-active-bg`) and outlines it in ink. `radio` draws a ring dot
- * and an ink outline on a clear card instead. Neither uses a status colour:
- * green means "OK" or "stays inside" elsewhere and must not double as
- * "selected".
+ * Both looks are ui/Card's: the card radius, a 1 px border, no shadow, and the
+ * chosen card outlined in ink (`--ui-text`). `tint` (the default) also lays
+ * the subtle fill under the chosen card, since it has no dot; `radio` draws a
+ * ring dot on a clear card instead. Neither uses a status colour: green means
+ * "OK" or "stays inside" elsewhere and must not double as "selected".
  */
 type ChoiceCardsAppearance = 'tint' | 'radio';
 
@@ -75,59 +76,52 @@ const GRID: Record<number, string> = {
 
 // `flex-1`, not `h-full`: the card fills its cell, and a locked notice under
 // it gets its own space instead of being painted over.
-const FOCUS = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]';
-const RADIO_BASE = `w-full flex-1 text-left rounded-[10px] flex flex-col gap-1.5 bg-transparent transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${FOCUS}`;
-// The chosen card's 2px outline would push its text 1px inwards; the padding
-// gives that pixel back so both cards' text lines up.
+// The border is 1 px on both states, so the text never shifts when the choice moves.
+const RADIO_BASE = `w-full flex-1 text-left rounded-[var(--ui-radius-lg)] border px-4 py-3 flex flex-col gap-1.5 bg-[var(--ui-bg-surface)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`;
 const RADIO_CARD = {
-    on: `${RADIO_BASE} border-2 border-[var(--text-primary)] px-[13px] py-[11px]`,
-    off: `${RADIO_BASE} border border-[var(--border-default)] px-3.5 py-3 enabled:hover:border-[var(--text-tertiary)]`,
+    on: `${RADIO_BASE} border-[var(--ui-text)]`,
+    off: `${RADIO_BASE} border-[var(--ui-border)] enabled:hover:border-[var(--ui-border-strong)]`,
 };
 const RADIO_DOT = {
-    on: 'w-3.5 h-3.5 rounded-full box-border shrink-0 border-4 border-[var(--text-primary)]',
-    off: 'w-3.5 h-3.5 rounded-full box-border shrink-0 border-[1.5px] border-[var(--border-default)]',
+    on: 'size-4 rounded-full box-border shrink-0 border-[5px] border-[var(--ui-text)]',
+    off: 'size-4 rounded-full box-border shrink-0 border-[1.5px] border-[var(--ui-border-strong)]',
 };
+const BADGE = `font-medium px-2 py-px rounded-full border border-[var(--ui-border)] text-[var(--ui-text-muted)] ${TEXT_XS}`;
 
 function RadioFace<TValue extends string>({ opt, selected }: { opt: ChoiceCardOption<TValue>; selected: boolean }) {
     return (
         <>
-            <span className="flex items-center gap-2 text-[13px] font-semibold text-[var(--text-primary)]">
+            <span className={`flex items-center gap-2 font-medium text-[var(--ui-text)] ${TEXT_MD}`}>
                 <span aria-hidden="true" className={selected ? RADIO_DOT.on : RADIO_DOT.off} />
-                {opt.Icon && <opt.Icon className="w-4 h-4 shrink-0" aria-hidden="true" />}
+                {opt.Icon && <opt.Icon className="size-4 shrink-0" aria-hidden="true" />}
                 <span>{opt.label}</span>
-                {opt.badge && (
-                    <span className="text-[10px] font-semibold px-1.5 py-px rounded-full border border-[var(--border-default)] text-[var(--text-secondary)]">
-                        {opt.badge}
-                    </span>
-                )}
+                {opt.badge && <span className={BADGE}>{opt.badge}</span>}
             </span>
             {opt.description && (
-                <span className="block text-xs leading-[17px] font-normal text-[var(--text-secondary)]">{opt.description}</span>
+                <span className={`block font-normal text-[var(--ui-text-muted)] ${TEXT_SM}`}>{opt.description}</span>
             )}
         </>
     );
 }
 
-// The default look: the selected-row tint of the theme with an ink outline
-// (the same 1.5px on both, so the text never shifts when the choice moves).
-const TINT_BASE = `w-full h-full text-left px-3 py-2.5 rounded-lg transition-colors disabled:opacity-60 disabled:cursor-not-allowed border-[1.5px] ${FOCUS}`;
+// The default look: an ink outline over the subtle fill when chosen (1 px on
+// both states, so the text never shifts when the choice moves).
+const TINT_BASE = `w-full h-full text-left px-4 py-3 rounded-[var(--ui-radius-lg)] border transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`;
 const TINT_CARD = {
-    on: `${TINT_BASE} bg-[var(--item-active-bg)] border-[var(--text-primary)]`,
-    off: `${TINT_BASE} bg-[var(--bg-primary)] border-[var(--border-default)] enabled:hover:bg-[var(--item-hover-bg)]`,
+    on: `${TINT_BASE} bg-[var(--ui-bg-subtle)] border-[var(--ui-text)]`,
+    off: `${TINT_BASE} bg-[var(--ui-bg-surface)] border-[var(--ui-border)] enabled:hover:border-[var(--ui-border-strong)]`,
 };
 
 function TintFace<TValue extends string>({ opt }: { opt: ChoiceCardOption<TValue> }) {
     return (
         <>
-            <span className="text-[13px] font-medium flex items-center gap-1.5 text-[var(--text-primary)]">
-                {opt.Icon && <opt.Icon className="w-4 h-4 shrink-0" aria-hidden="true" />}
+            <span className={`font-medium flex items-center gap-2 text-[var(--ui-text)] ${TEXT_MD}`}>
+                {opt.Icon && <opt.Icon className="size-4 shrink-0" aria-hidden="true" />}
                 <span>{opt.label}</span>
-                {opt.badge && (
-                    <span className="text-[10px] font-semibold px-1.5 py-px rounded-full border border-[var(--border-default)] text-[var(--text-secondary)]">{opt.badge}</span>
-                )}
+                {opt.badge && <span className={BADGE}>{opt.badge}</span>}
             </span>
             {opt.description && (
-                <span className="text-xs mt-0.5 leading-relaxed block text-[var(--text-secondary)]">{opt.description}</span>
+                <span className={`mt-0.5 block text-[var(--ui-text-muted)] ${TEXT_SM}`}>{opt.description}</span>
             )}
         </>
     );
@@ -175,7 +169,7 @@ export default function ChoiceCards<TValue extends string>({
         <div
             role="radiogroup"
             aria-label={ariaLabel}
-            className={`grid ${radio ? 'gap-2.5' : 'gap-2'} ${GRID[columns]} ${className}`}
+            className={`grid gap-3 ${GRID[columns]} ${className}`}
         >
             {options.map((opt, idx) => {
                 const selected = opt.value === value;
@@ -199,7 +193,7 @@ export default function ChoiceCards<TValue extends string>({
                             {radio ? <RadioFace opt={opt} selected={selected} /> : <TintFace opt={opt} />}
                         </button>
                         {off && opt.lockedNotice && (
-                            <p className="text-[11px] mt-1 leading-relaxed text-[var(--text-tertiary)]">
+                            <p className={`mt-1 text-[var(--ui-text-subtle)] ${TEXT_XS}`}>
                                 {opt.lockedNotice}
                             </p>
                         )}

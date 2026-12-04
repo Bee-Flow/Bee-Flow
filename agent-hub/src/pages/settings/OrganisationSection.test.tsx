@@ -214,7 +214,7 @@ describe('OrganisationSection — the org save bar', () => {
     it('appears with a warning-coloured "Unsaved changes" marker and an enabled Save button', () => {
         mountInfo();
         emit({ hasChanges: true, saving: false, message: null, handleSave: vi.fn() });
-        expect(screen.getByText('Unsaved changes')).toHaveClass('text-[var(--warning-ink)]');
+        expect(screen.getByText('Unsaved changes')).toHaveClass('text-[var(--ui-warning)]');
         expect(theSaveButton()).toBeEnabled();
         expect(theSaveButton()).toHaveTextContent('Save changes');
     });
@@ -258,7 +258,7 @@ describe('OrganisationSection — the org save bar', () => {
         emit({ hasChanges: false, saving: false, message: { type: 'success', text: 'Saved' }, handleSave: null });
         const msg = screen.getByText(/Saved/);
         expect(msg).toHaveTextContent('✓ Saved');
-        expect(msg).toHaveClass('text-[var(--success-ink)]');
+        expect(msg).toHaveClass('text-[var(--ui-success)]');
     });
 
     it('shows an error message with a warning sign in the error ink of the theme', () => {
@@ -266,7 +266,7 @@ describe('OrganisationSection — the org save bar', () => {
         emit({ hasChanges: false, saving: false, message: { type: 'error', text: 'Nope' }, handleSave: null });
         const msg = screen.getByText(/Nope/);
         expect(msg).toHaveTextContent('⚠ Nope');
-        expect(msg).toHaveClass('text-[var(--error-ink)]');
+        expect(msg).toHaveClass('text-[var(--ui-danger)]');
     });
 
     it('hides the "Unsaved changes" marker while a message is showing, even with changes pending (wart)', () => {

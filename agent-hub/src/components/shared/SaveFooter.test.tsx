@@ -9,7 +9,7 @@ describe('SaveFooter', () => {
         const onCancel = vi.fn();
         render(<SaveFooter onSave={onSave} onCancel={onCancel} />);
         const save = screen.getByRole('button', { name: 'Save' });
-        expect(save.className).toContain('bg-[var(--button-primary-bg)]');
+        expect(save.className).toContain('bg-[var(--ui-primary)]');
         await userEvent.click(save);
         await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
         expect(onSave).toHaveBeenCalledTimes(1);
