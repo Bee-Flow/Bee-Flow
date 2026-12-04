@@ -36,4 +36,15 @@ describe('chatItemsOf', () => {
         ])]);
         expect(items.filter((i) => i.source === 'chat').map((i) => i.name)).toEqual(['Brief.docx']);
     });
+
+    it('leaves out an upload that is a library file of the person (the same bytes): Documents lists it as that file', () => {
+        const items = chatItemsOf([conversation([
+            { id: 'u1', role: 'user', content: 'logo erop', timestamp: '2026-12-03T10:00:00', attachments: [
+                { name: 'logo.png', type: 'image/png', url: '/api/storage/file/users/u1/uploads/l.png', storageKey: 'users/u1/uploads/l.png', library: { documentId: 'doc-logo' } },
+                { name: 'Offerte.pdf', type: 'application/pdf', url: '/api/storage/file/users/u1/uploads/o.pdf', storageKey: 'users/u1/uploads/o.pdf', library: { documentId: 'doc-offer' } },
+                { name: 'foto.png', type: 'image/png', url: '/api/storage/file/users/u1/uploads/f.png', storageKey: 'users/u1/uploads/f.png' },
+            ] },
+        ] as ChatFilesConversation['messages'])]);
+        expect(items.map((i) => i.name)).toEqual(['foto.png']);
+    });
 });
