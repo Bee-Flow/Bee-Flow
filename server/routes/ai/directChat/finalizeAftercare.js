@@ -223,13 +223,15 @@ async function scheduleTitle({ conv, savedMessages, moderationViolation, convId,
 /**
  * Memory extraction (background, non-blocking). ONE extractor
  * (agents/memory/extractor.js), ONE call per turn. The project id is gated on
- * the PROJECT's own extractMemories setting. The user message is
- * un-tokenised first so memories stay meaningful in a DIFFERENT conversation
- * (the token map is per-conversation); real PII may then appear in
- * `user_memories`, local storage, not external AI traffic. The gate was
+ * the PROJECT's own extractMemories setting. The extractor's model reads the
+ * user message as the chat model got it, tokens included. The extractor puts
+ * the values back in what it stores (`restore`), so a memory stays meaningful
+ * in a DIFFERENT conversation (the token map is per-conversation): the values
+ * are in `user_memories`, local storage, and in no model call. The gate was
  * resolved once in promptAssembly; a moderation violation is applied on top.
+ * `deps` (tests): the extractor and the conversation's token map.
  */
-async function extractTurnMemories({ req, userId, convId, messages, tokenizedMessage, moderationViolation, memoryPolicy, userOrgForTiers, extractMemoriesEnabled, validProjectId }) {
+async function extractTurnMemories({ req, userId, convId, messages, tokenizedMessage, moderationViolation, memoryPolicy, userOrgForTiers, extractMemoriesEnabled, validProjectId }, deps = {}) {
     const writePolicy = memoryPolicy || await resolveMemoryPolicy({
         userId, orgId: userOrgForTiers || null,
         perChatReadEnabled: req.body?.memoryReadEnabled,
@@ -240,20 +242,18 @@ async function extractTurnMemories({ req, userId, convId, messages, tokenizedMes
         return;
     }
     try {
-        const memoryExtractor = require('../../../agents/memory/extractor');
+        const memoryExtractor = deps.memoryExtractor || require('../../../agents/memory/extractor');
         let extractionMessages = messages;
+        /** @type {((text: string) => string) | null} */
+        let restore = null;
         if (typeof tokenizedMessage === 'string' && tokenizedMessage) {
-            let userTextForMemory = tokenizedMessage;
+            extractionMessages = [{ role: 'user', content: tokenizedMessage }];
             try {
-                const { restoreTokens } = require('../../../core/privacy/piiDetection');
-                const convMap = require('../../../core/dlp/dlpRunner').getConversationTokenMap(convId);
-                if (convMap && Object.keys(convMap).length > 0) {
-                    userTextForMemory = restoreTokens(tokenizedMessage, convMap);
-                }
-            } catch (err) { fallback('routes/ai/directChat/finalizeAftercare:extractTurnMemories', err); /* fall back to the tokenised text */ }
-            extractionMessages = [{ role: 'user', content: userTextForMemory }];
+                const convMap = (deps.getConversationTokenMap || require('../../../core/dlp/dlpRunner').getConversationTokenMap)(convId);
+                if (convMap && Object.keys(convMap).length > 0) restore = (text) => restoreTokens(text, convMap);
+            } catch (err) { fallback('routes/ai/directChat/finalizeAftercare:extractTurnMemories', err); /* nothing to put back */ }
         }
-        memoryExtractor.extractFromConversation(userId, null, extractionMessages, convId, extractMemoriesEnabled ? validProjectId : null, userOrgForTiers || null)
+        memoryExtractor.extractFromConversation(userId, null, extractionMessages, convId, extractMemoriesEnabled ? validProjectId : null, userOrgForTiers || null, { restore })
             .then(extracted => {
                 if (extracted.length > 0) {
                     log.info(`[DirectChat] Extracted ${extracted.length} memories`);
