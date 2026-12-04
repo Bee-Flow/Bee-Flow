@@ -12,8 +12,8 @@ const { shownChatTitle } = require('./shownChatTitle.mts');
 test('the placeholder in the person\'s language; a real title as it is', async () => {
     const nl = await import('../../i18n/defaults/nl/chat_titles.json', { with: { type: 'json' } });
     const getStrings = async () => nl.default.translations;
-    assert.equal(await shownChatTitle('New Chat', 'nl', { getStrings }), 'Nieuw gesprek');
-    assert.equal(await shownChatTitle('', 'nl', { getStrings }), 'Nieuw gesprek');
-    assert.equal(await shownChatTitle('New Chat', 'en', { getStrings: async () => ({}) }), 'New chat');
+    assert.equal(await shownChatTitle('New Chat', 'nl', { getStrings }), 'Chat zonder titel');
+    assert.equal(await shownChatTitle('', 'nl', { getStrings }), 'Chat zonder titel');
+    assert.equal(await shownChatTitle('New Chat', 'en', { getStrings: async () => ({}) }), 'Untitled chat');
     assert.equal(await shownChatTitle('Brief netter', 'nl', { getStrings }), 'Brief netter');
 });

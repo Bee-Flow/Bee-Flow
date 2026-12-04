@@ -68,11 +68,11 @@ test('a chat nobody named is called "new chat" in the person\'s language, never 
         requireAuth: (_req, _res, next) => next(),
         rateLimit: (_req, _res, next) => next(),
         list: async () => ({ conversations: [{ id: 'c1', title: 'New Chat', messages: [] }, { id: 'c2', title: 'Brief netter', messages: [] }], window: 100, more: false, before: null }),
-        untitled: async () => 'Nieuw gesprek',
+        untitled: async () => 'Chat zonder titel',
     });
     const nl = serve('/api/me/files', dutch, { user: ANN, session: {} });
     try {
         const res = await nl.call('GET', '/api/me/files');
-        assert.deepEqual(res.body.conversations.map((c) => c.title), ['Nieuw gesprek', 'Brief netter']);
+        assert.deepEqual(res.body.conversations.map((c) => c.title), ['Chat zonder titel', 'Brief netter']);
     } finally { nl.close(); }
 });

@@ -4,5 +4,5 @@
 // is GENERATED from these files: after an edit, run `node scripts/gen-i18n-defaults.mjs`.
 // A chat's title as a person reads it outside the chat list (core/conversation/shownChatTitle.mts).
 module.exports = {
-    "chat_titles.new_chat": "New chat",
+    "chat_titles.new_chat": "Untitled chat",
 };

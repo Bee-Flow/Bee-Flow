@@ -6,5 +6,5 @@
  */
 
 export default {
-    "chat_titles.new_chat": "New chat",
+    "chat_titles.new_chat": "Untitled chat",
 };
