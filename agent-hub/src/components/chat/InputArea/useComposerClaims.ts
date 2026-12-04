@@ -23,7 +23,7 @@ import { useDeploymentMode } from '@/hooks/useDeploymentMode';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import useShieldStatus from '@/hooks/useShieldStatus';
 import type { ModelTierMap } from '@/api/queries/modelTiers';
-import { tierLabel } from '../../licensing/tierMeta';
+import { tierDisplayName } from '../../licensing/tierMeta';
 import { footerNotice, resolveTierClaim, shieldLine } from '../composerClaims';
 import { attachedNames } from '../knowledgeBaseClaim';
 import type { KbClaim } from '../knowledgeBaseClaim';
@@ -76,8 +76,8 @@ export default function useComposerClaims({
         tierClaim.autoTierKey
             // Auto has no model before the turn and no depth of its own; once
             // an answer is back it can honestly report what the router picked.
-            ? t('chat.composer.tier_auto_chose', 'Auto · {tier}', { tier: tierLabel(tierClaim.autoTierKey, modelTiers || {}) })
-            : tierLabel(tierClaim.tierKey, modelTiers || {})
+            ? t('chat.composer.tier_auto_chose', 'Auto · {tier}', { tier: tierDisplayName(t, tierClaim.autoTierKey, modelTiers || {}) })
+            : tierDisplayName(t, tierClaim.tierKey, modelTiers || {})
     );
 
     // C3 — the knowledge bases. One attached base is named outright, because

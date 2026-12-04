@@ -65,7 +65,7 @@ function TabContent({ tab, props }: { tab: ToolboxTab; props: ToolboxSlotProps }
     return <Place tab={tab}>{tab === 'apps' ? <AppsDirectory {...props} /> : <FormsHomePage />}</Place>;
 }
 
-/** /app/apps: More as a page, fed by the menu's own list. Everyone has at least Help, so it never refuses. */
+/** /app/more: More as a page, fed by the menu's own list. Everyone has at least Help, so it never refuses. */
 function ToolboxLanding({ user, hasPermission, onNavigate, t }: ToolboxSlotProps) {
     const { isMobile } = useViewport();
     const { access } = useMoreAccess({ user, hasPermission, isMobile, currentPage: 'toolbox' });
@@ -80,7 +80,7 @@ function ToolboxLanding({ user, hasPermission, onNavigate, t }: ToolboxSlotProps
 
 /**
  * More and the directories behind it in the hub's inline slot (the sidebar
- * stays, like Cowork): the overview (/app/apps), the published apps
+ * stays, like Cowork): the overview (/app/more), the published apps
  * (/app/apps/list), the forms (/app/forms) and the webpages
  * (/app/apps/webpages). An app tile links on to the standalone run view at
  * /app/apps/:id; a form opens in this tab at /app/forms/:token.

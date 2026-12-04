@@ -96,14 +96,14 @@ describe('SecuritySection with security keys', () => {
 
     it('asks a key-only account for a recovery code or a key, not an authenticator code', async () => {
         await mount(KEY_ONLY);
-        await userEvent.click(screen.getByRole('button', { name: 'Disable' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Turn off two-step verification' }));
         expect(screen.getByText('Enter a recovery code, or confirm with your security key')).toBeInTheDocument();
         expect(screen.getByPlaceholderText('a1b2-c3d4')).toBeInTheDocument();
     });
 
     it('turns 2FA off with a key tap as proof', async () => {
         await mount(KEY_ONLY);
-        await userEvent.click(screen.getByRole('button', { name: 'Disable' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Turn off two-step verification' }));
         await userEvent.click(screen.getByRole('button', { name: 'Confirm with security key' }));
         await waitFor(() => expect(bodyOf('/auth/mfa/disable')).toBeTruthy());
         expect(bodyOf('/auth/mfa/disable')).toEqual({ securityKey: { id: 'k', rawId: 'k', type: 'public-key', response: {} } });
@@ -124,7 +124,7 @@ describe('SecuritySection with security keys', () => {
 
     it('warns that disabling removes the registered keys', async () => {
         await mount(WITH_APP_AND_KEY);
-        await userEvent.click(screen.getByRole('button', { name: 'Disable' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Turn off two-step verification' }));
         expect(screen.getByText('Turning two-factor authentication off also removes your security keys.')).toBeInTheDocument();
     });
 });

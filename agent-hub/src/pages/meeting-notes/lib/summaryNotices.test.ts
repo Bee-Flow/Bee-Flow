@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { noticeText, splitSummaryNotices } from './summaryNotices';
+import { noticeText, splitSummaryNotices, withoutRepeatedTitle } from './summaryNotices';
 
 const t = (_k: string | undefined, fallback?: unknown, params?: Record<string, unknown> | null) =>
     String(fallback).replace(/\{(\w+)\}/g, (_m, k: string) => String(params?.[k] ?? ''));
@@ -23,5 +23,16 @@ describe('summary notices', () => {
 
     it('a summary without notices is left alone', () => {
         expect(splitSummaryNotices('Just a summary')).toEqual({ notices: [], body: 'Just a summary' });
+    });
+});
+
+describe('withoutRepeatedTitle', () => {
+    it('drops a first line that only repeats the section title', () => {
+        expect(withoutRepeatedTitle('## Samenvatting\nDe klant wil het.')).toBe('De klant wil het.');
+        expect(withoutRepeatedTitle('# **Summary**\n\nText')).toBe('Text');
+    });
+    it('keeps any other first line', () => {
+        expect(withoutRepeatedTitle('## Besluiten\nEen')).toBe('## Besluiten\nEen');
+        expect(withoutRepeatedTitle('De klant wil het.')).toBe('De klant wil het.');
     });
 });

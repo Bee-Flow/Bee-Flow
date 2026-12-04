@@ -60,7 +60,9 @@ function studioTarget(page: string, replace: boolean): NavigationTarget {
     const parts = pagePath.replace(/^studio[/:]?/, '').split(/[/:]/).filter(Boolean);
     const section = sectionFromRaw(parts[0] || 'agents');
     const rest = parts.slice(1).join('/');
-    const path = `/app/studio/${segmentForSection(section)}${rest ? `/${rest}` : ''}${search}`;
+    const segment = segmentForSection(section);
+    // Approvals is a place of its own (/app/approvals), rendered by Studio's section of that name.
+    const path = `${segment === 'approvals' ? '/app' : '/app/studio'}/${segment}${rest ? `/${rest}` : ''}${search}`;
     // `beeflowRunOpen` lets the runs panel prefer history.back() when closing
     // a run IT pushed, so Back stays symmetric.
     return target(path, { page: 'studio', beeflowRunOpen: parseStudioQuery(search).runId || null }, replace);
@@ -111,6 +113,8 @@ const RESOLVERS: readonly Resolver[] = [
         const route = projectRouteFromPage(page);
         return target(projectRoutePath(route.projectId, route.tab, route.sub), { page: 'projects', projectId: route.projectId }, replace);
     },
+    // Tasks: 'tasks', or 'tasks/<view>[/<task>]'. It is the projects page, which shows my tasks at this address.
+    (page, replace) => (page === 'tasks' || page.startsWith('tasks/') ? target(`/app/${page}`, { page: 'projects', projectId: null }, replace) : null),
     (page) => (page === '/' || page === 'home' ? target('/app', {}) : null),
     meetingsTarget,
     webpagesTarget,
@@ -133,6 +137,11 @@ const RESOLVERS: readonly Resolver[] = [
         if (page !== 'aiTasks' && !page.startsWith('aiTasks:')) return null;
         const id = withId(page, 'aiTasks');
         return studioTarget(id ? `studio/automations/${id}` : 'studio/automations', replace);
+    },
+    // The Learning Center ('learn[/<course>]'; 'settings/learning[/<course>]' is its old name) is a page of Settings at /app/learn.
+    (page, replace) => {
+        const rest = isPage(page, 'learn') ? page.slice('learn'.length) : isPage(page, 'settings/learning') ? page.slice('settings/learning'.length) : null;
+        return rest === null ? null : target(`/app/learn${rest}`, { page: 'settings' }, replace);
     },
     (page, replace) => (isPage(page, 'settings') ? target(`/app/settings${page.slice('settings'.length)}`, { page: 'settings' }, replace) : null),
     // Admin sub-paths ('admin/ai-config', 'admin/security/sso') keep their

@@ -1,6 +1,7 @@
 import { type ComponentProps, type LazyExoticComponent, Suspense } from 'react';
 import { useProjectsQuery, type Project } from '../api/queries/projects';
 import type ProjectsHomePage from '../components/projects/ProjectsHome';
+import type TasksHomePage from '../components/projects/TasksHome';
 import type { AppUserLike, OpenThreadTarget, StartChat } from '../components/projects/workspace/types';
 import type WorkspacePage from '../components/projects/workspace/ProjectWorkspacePage';
 import { MY_TASKS_TAB } from '../utils/projectRoutes';
@@ -11,6 +12,8 @@ import { lazy, preloadableLazy, type PreloadableComponent } from '../utils/lazyW
 // only restore the prop types the untyped reload-safe `lazy` drops.
 /** The projects list; preloaded with the other places (hubLazySlots.preloadPlacePages). */
 export const ProjectsHome = preloadableLazy(() => import('../components/projects/ProjectsHome')) as PreloadableComponent<ComponentProps<typeof ProjectsHomePage>>;
+/** Tasks: my tasks across my projects, at /app/tasks. */
+const TasksHome = lazy(() => import('../components/projects/TasksHome')) as LazyExoticComponent<typeof TasksHomePage>;
 const ProjectWorkspacePage = lazy(
     () => import('../components/projects/workspace/ProjectWorkspacePage'),
 ) as LazyExoticComponent<typeof WorkspacePage>;
@@ -61,7 +64,7 @@ export default function ProjectsView({
 }: ProjectsViewProps) {
     const projectId = route.projectId;
     // Archived projects are not in the hub's list; the list page reads them for its "Archived" pill.
-    const archived = useProjectsQuery('workspace', { enabled: projectId === null || projectId === '', includeArchived: true });
+    const archived = useProjectsQuery('workspace', { enabled: (projectId === null && route.tab !== MY_TASKS_TAB) || projectId === '', includeArchived: true });
     const workspace = projectId !== null ? (
         <ProjectWorkspacePage
             projectId={projectId}
@@ -87,7 +90,18 @@ export default function ProjectsView({
         />
     ) : null;
     // New project is a dialog over the list (`projectId === ''`), not a page of its own.
-    const list = projectId === null || projectId === '' ? (
+    const onTasks = projectId === null && route.tab === MY_TASKS_TAB;
+    const tasks = onTasks ? (
+        <TasksHome
+            projects={projects}
+            user={user}
+            onSelectProject={(p) => onGoToProject(p.id)}
+            onOpenProjectTab={(p, tab, sub) => onGoToProject(p.id, tab, sub)}
+            place={route.sub ?? ''}
+            onPlace={(sub) => onGoToProject(null, MY_TASKS_TAB, sub || null)}
+        />
+    ) : null;
+    const list = !onTasks && (projectId === null || projectId === '') ? (
         <ProjectsHome
             projects={projects}
             archivedProjects={archived.data}
@@ -97,13 +111,11 @@ export default function ProjectsView({
             onSelectProject={(p) => onGoToProject(p.id)}
             onCreateProject={() => onGoToProject('')}
             onClose={onClose}
-            onOpenProjectTab={(p, tab, sub) => onGoToProject(p.id, tab, sub)}
-            myTasks={projectId === null && route.tab === MY_TASKS_TAB ? route.sub ?? '' : null}
-            onMyTasks={(sub) => onGoToProject(null, sub === null ? null : MY_TASKS_TAB, sub || null)}
         />
     ) : null;
     return (
         <Suspense fallback={<PageFallback />}>
+            {tasks}
             {list}
             {workspace}
         </Suspense>

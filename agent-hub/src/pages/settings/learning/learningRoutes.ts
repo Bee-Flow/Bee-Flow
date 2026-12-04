@@ -1,8 +1,8 @@
-// The addresses inside the Learning Center: /app/settings/learning is the overview, and review, achievements and
+// The addresses inside the Learning Center: /app/learn is the overview, and review, achievements and
 // each course have one below it, so Back goes one step back and a course can be linked.
 import type { LearningNavTarget } from './learning.types';
 
-const ROOT = '/app/settings/learning';
+const ROOT = '/app/learn';
 const VIEWS = ['review', 'achievements'] as const;
 
 /** What an address shows: the overview for anything that is not a step of its own. */

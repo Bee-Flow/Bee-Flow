@@ -311,7 +311,7 @@ const AgentMarketplace = ({ agents = [], favorites = [], categories = [], onTogg
                             <div data-testid="marketplace-no-agents">
                                 <EmptyState
                                     icon={Bot}
-                                    message={t('agents_page.empty_message', 'An agent is a ready-made helper for one kind of work. It answers in your organisation\'s own words, using the knowledge and tools it was given.')}
+                                    message={t('agents_page.empty_message', 'There are no agents here yet.')}
                                     example={onEditAgent ? undefined : t('agents_page.empty_example', 'Your organisation has not shared any agents with you yet.')}
                                     action={onEditAgent ? <Button variant="primary" icon={Plus} onClick={() => onEditAgent()}>{t('agent_studio.new_agent', 'New agent')}</Button> : undefined}
                                     note={onEditAgent ? undefined : t('agents_page.empty_note', 'Ask your administrator to share an agent with you, or to let you build your own. Until then, Bee in the chat can already help with most things.')}

@@ -57,12 +57,18 @@ describe('which sidebar place is selected', () => {
     });
     it('a page opened after the Agents page selects that page, not Agents', () => {
         expect(selectedPlace({ currentPage: 'documents', showMarketplace: true })).toBe('documents');
-        // Meetings is behind More: no place is lit, and Agents, open underneath, is not either.
-        expect(selectedPlace({ currentPage: 'meetings', showMarketplace: true })).toBeNull();
+        // Meetings is a place of its own, drawn above the Agents page, which is not lit underneath.
+        expect(selectedPlace({ currentPage: 'meetings', showMarketplace: true })).toBe('meetings');
         expect(selectedPlace({ currentPage: 'agents', showMarketplace: true })).toBe('agents');
     });
     it('Agents opened from Projects selects Agents: the projects stay underneath it, and it is what is on screen', () => {
         expect(selectedPlace({ currentPage: 'projects', showMarketplace: true })).toBe('agents');
         expect(selectedPlace({ currentPage: 'projects', showMarketplace: false })).toBe('projects');
+    });
+    it('my tasks are their own place, though they are the projects page: the address tells them apart', () => {
+        expect(selectedPlace({ currentPage: 'projects', pathname: '/app/tasks' })).toBe('tasks');
+        expect(selectedPlace({ currentPage: 'projects', pathname: '/app/tasks/board/t1' })).toBe('tasks');
+        expect(selectedPlace({ currentPage: 'projects', pathname: '/app/projects' })).toBe('projects');
+        expect(selectedPlace({ currentPage: 'projects', pathname: '/app/tasks', showMarketplace: true })).toBe('agents');
     });
 });

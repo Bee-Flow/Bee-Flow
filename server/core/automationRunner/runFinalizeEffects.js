@@ -97,6 +97,12 @@ async function notifyApprovalNeeded(deps, { automation, run, runErrorObj, approv
     await deps.notifyRunEvent(automation, 'onApproval', {
         title: `🛂 Approval needed: ${automation.title}`,
         message: `${runErrorObj.prompt || 'Approval requested'} — open it to approve or reject.`,
+        words: {
+            title: { id: 'automation_notice.approval_title', vars: { title: automation.title } },
+            message: runErrorObj.prompt
+                ? { id: 'automation_notice.approval_message', vars: { prompt: runErrorObj.prompt } }
+                : { id: 'automation_notice.approval_message_default' },
+        },
         link,
         runId: run.id,
         code: 'automation.notify.approval_needed',
@@ -203,6 +209,11 @@ async function notifyStarter(deps, end) {
             category: failed ? 'heads_up' : 'ai_task',
             title: failed ? `"${automation.title}" did not finish` : `"${automation.title}" is done`,
             message: failed ? (userSafeError || 'The automation stopped before it was done.') : 'The automation you asked for has finished.',
+            words: {
+                title: { id: failed ? 'automation_notice.did_not_finish' : 'automation_notice.is_done', vars: { title: automation.title } },
+                // A reason the run gave stays as it is: it is not ours to translate.
+                ...(failed && userSafeError ? {} : { message: { id: failed ? 'automation_notice.stopped_early' : 'automation_notice.has_finished' } }),
+            },
         });
     } catch (err) { bestEffort('core/automationRunner/runFinalizeEffects:notifyStarter', err); }
 }

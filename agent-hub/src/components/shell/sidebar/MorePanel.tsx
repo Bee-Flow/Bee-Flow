@@ -1,6 +1,6 @@
 // More: the one row of the menu that holds everything that is not used every day. A click opens a panel beside it
 // with the places this person has, each with a line that says what it is for and a button that keeps it in the menu.
-import { ChevronRight, LayoutGrid, Pin, PinOff } from 'lucide-react';
+import { ChevronRight, LayoutGrid, Pin, PinOff, Settings } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -181,6 +181,11 @@ function Panel({ anchor, close, byKeyboard, ...p }: MoreMenuProps & { anchor: Re
                 ))}
             </div>
             <div className="border-t border-[var(--ui-border)] p-1.5">
+                <NavLink href={PAGE_ROUTES.settings} onNavigate={() => open('settings')} data-testid="more-settings"
+                    className={`flex h-8 items-center gap-2.5 rounded-[var(--ui-radius-md)] px-2.5 text-[length:var(--ui-text-md)] text-[var(--ui-text)] [text-decoration:none]! focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)] ${ROW_IDLE}`}>
+                    <Settings className="size-[18px] shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+                    {t('sidebar.settings', 'Settings')}
+                </NavLink>
                 <NavLink href={PAGE_ROUTES.toolbox} onNavigate={() => open('toolbox')} aria-current={active === 'overview' ? 'page' : undefined} data-testid="more-all"
                     className={`flex h-8 items-center rounded-[var(--ui-radius-md)] px-2.5 text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)] [text-decoration:none]! hover:text-[var(--ui-text)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)] ${ROW_IDLE}`}>
                     {t('more_menu.all', 'Show everything')}

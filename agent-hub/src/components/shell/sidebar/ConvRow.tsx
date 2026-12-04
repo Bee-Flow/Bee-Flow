@@ -1,5 +1,6 @@
 import { Check, FolderOpen, MoreHorizontal, Pencil, Pin, PinOff, Tag, Trash2, Users, X } from 'lucide-react';
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import CreateLabelInline from './CreateLabelInline';
 import DeleteConversationDialog from './DeleteConversationDialog';
 import EditLabelInline from './EditLabelInline';
@@ -9,6 +10,7 @@ import { CONV_ROW, ROW_ACTIVE, ROW_IDLE } from './sidebarTokens';
 import type { Project } from '@/api/queries/projects';
 import { isImeEnter } from '@/components/projects/workspace/chat/ime';
 import { focusOpenedChat } from '@/AgentHub/keepComposerFocus';
+import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { useLocaleFormat } from '@/hooks/useLocaleFormat';
 import useOutsideDismiss from '@/hooks/useOutsideDismiss';
 import { displayChatTitle } from '@/utils/chatTitle';
@@ -83,6 +85,9 @@ const ConvRow = ({
     agentBadge,
 }: ConvRowProps) => {
     const [showMenu, setShowMenu] = useState<boolean>(false);
+    // Right-click opens this same menu where the pointer is (a portal, so no ancestor moves or clips it).
+    const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+    useAdjustOnChange([showMenu], () => { if (!showMenu) setMenuAt(null); });
     const fmt = useLocaleFormat();
     const [isRenaming, setIsRenaming] = useState<boolean>(false);
     const [renameValue, setRenameValue] = useState<string>(conv.title || '');
@@ -102,6 +107,15 @@ const ConvRow = ({
             inputRef.current.select();
         }
     }, [isRenaming]);
+
+    // The menu under the button, or (right-click) in a portal at the pointer, kept inside the window.
+    const inPlace = (node: React.ReactElement) => (menuAt ? createPortal(node, document.body) : node);
+    const pointerMenuRef = (el: HTMLDivElement | null) => {
+        menuRef.current = el;
+        if (!el || !menuAt) return;
+        el.style.left = `${Math.max(8, Math.min(menuAt.x, window.innerWidth - el.offsetWidth - 8))}px`;
+        el.style.top = `${Math.max(8, Math.min(menuAt.y, window.innerHeight - el.offsetHeight - 8))}px`;
+    };
 
     const handleRename = () => {
         const trimmed = renameValue.trim();
@@ -138,7 +152,8 @@ const ConvRow = ({
 
     return (
         <div
-            onClick={() => selectConv(conv)}
+            // A click inside the pointer menu (a portal) bubbles here through React: it must not open the chat.
+            onClick={() => { if (!menuAt) selectConv(conv); }}
             // Reachable and openable from the keyboard, like every other row of the menu.
             role="link"
             tabIndex={0}
@@ -148,6 +163,7 @@ const ConvRow = ({
                 if (e.key === 'Enter' && e.target === e.currentTarget) { selectConv(conv); focusOpenedChat(); }
             }}
             className={`group ${CONV_ROW} ${active ? ROW_ACTIVE : ROW_IDLE}`}
+            onContextMenu={(e: React.MouseEvent<HTMLDivElement>) => { e.preventDefault(); setMenuAt({ x: e.clientX, y: e.clientY }); setShowMenu(true); }}
             // The full title (the row cuts it off), and when it last changed.
             title={conv.updated_at ? `${displayChatTitle(conv.title, t)} · ${fmt.dateTime(conv.updated_at)}` : displayChatTitle(conv.title, t)}
             data-testid={`conv-row-${conv.id}`}
@@ -192,7 +208,7 @@ const ConvRow = ({
                 );
             })()}
             {/* Three-dot menu */}
-            <div className="relative" ref={menuRef}>
+            <div className="relative" ref={menuAt ? undefined : menuRef}>
                 <button
                     onClick={(e: React.MouseEvent<HTMLButtonElement>) => { e.stopPropagation(); setShowMenu((v: boolean) => !v); }}
                     // Out of the way until the row is hovered or the button has the focus: hidden by
@@ -205,9 +221,10 @@ const ConvRow = ({
                 >
                     <MoreHorizontal className="w-4 h-4" />
                 </button>
-                {showMenu && (
+                {showMenu && inPlace(
                     <div
-                        className="absolute right-0 top-full mt-1 w-56 rounded-[var(--ui-radius-lg)] border overflow-hidden z-50 bg-[var(--ui-bg-surface)] border-[var(--ui-border)] shadow-[var(--ui-shadow-float)] [animation:sidebarMenuIn_var(--ui-motion-fast)_var(--ui-ease)]"
+                        ref={menuAt ? pointerMenuRef : undefined}
+                        className={`${menuAt ? 'fixed z-[2000]' : 'absolute right-0 top-full mt-1 z-50'} w-56 rounded-[var(--ui-radius-lg)] border overflow-hidden bg-[var(--ui-bg-surface)] border-[var(--ui-border)] shadow-[var(--ui-shadow-float)] [animation:sidebarMenuIn_var(--ui-motion-fast)_var(--ui-ease)]`}
                     >
                         <div className="p-1">
                             {/* Pin / Unpin */}

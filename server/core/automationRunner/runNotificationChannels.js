@@ -54,7 +54,7 @@ async function sendRunEmail(dep, automation, { subject, message, userId = null }
  * `nc` is a lazy { get() } over the owner's Nextcloud identity, so a
  * message to people without a Nextcloud account never resolves it.
  */
-async function deliverBell(dep, { userId, event, urgency, title, message, link, short, url, nc }) {
+async function deliverBell(dep, { userId, event, urgency, title, message, link, short, url, nc, words = null }) {
     const user = await Promise.resolve(dep('getUser')(userId)).catch((e) => fallback('core/automationRunner/runNotificationChannels:deliverBell', e, null));
     const ncUid = user?.nc_uid || user?.ncUid || null;
     if (ncUid) {
@@ -68,19 +68,19 @@ async function deliverBell(dep, { userId, event, urgency, title, message, link, 
         }
     }
     await dep('createBell')({
-        userId, category: urgencyToCategory(urgency, event), title, message, link,
+        userId, category: urgencyToCategory(urgency, event), title, message, link, ...(words ? { words } : {}),
     });
     return { ok: true, via: 'inapp' };
 }
 
 /** One personal channel (bell or e-mail) for one recipient: `{ ok, via }`, never throws. */
 async function deliverChannel(dep, channel, recipient, m) {
-    const { automation, event, ev, title, message, link, short, url, nc } = m;
+    const { automation, event, ev, title, message, link, short, url, nc, words } = m;
     let ok = false;
     let via = channel;
     try {
         if (channel === 'bell') {
-            const r = await deliverBell(dep, { userId: recipient, event, urgency: ev.urgency, title, message, link, short: short.text, url, nc });
+            const r = await deliverBell(dep, { userId: recipient, event, urgency: ev.urgency, title, message, link, short: short.text, url, nc, words });
             ok = r.ok; via = r.via;
         } else if (channel === 'email') {
             const r = await sendRunEmail(dep, automation, {

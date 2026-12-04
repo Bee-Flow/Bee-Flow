@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { ArrowUpDown, Check, Search, Sparkles } from 'lucide-react';
+import { ArrowUpDown, Check, Sparkles } from 'lucide-react';
 import { Button } from '@/ui/Button';
 import { Menu } from '@/ui/Menu';
-import { SegmentedControl } from '@/ui/SegmentedControl';
-import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { FilterChip } from '@/ui/FilterChip';
+import { FilterTabs } from '@/ui/FilterTabs';
+import { SearchField } from '@/ui/fields';
+import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
 import useTranslation from '@/hooks/useTranslation';
 
 /**
@@ -45,23 +47,10 @@ export default function PastToolbar({ query, onQueryChange, owner, onOwnerChange
     };
     return (
         <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label={t('meetings_page.toolbar', 'Find a meeting')}>
-            <label className="relative flex min-w-[220px] flex-1 items-center">
-                <span className="sr-only">{t('meetings_page.filter_label', 'Filter meetings')}</span>
-                <Search className="pointer-events-none absolute left-3 size-4 text-[var(--ui-text-subtle)]" aria-hidden="true" />
-                <input
-                    type="search"
-                    value={query}
-                    onChange={(e) => onQueryChange(e.target.value)}
-                    placeholder={t('meetings_page.filter_placeholder', 'Filter by title, tag or what was said…')}
-                    className={cx(
-                        'h-[var(--ui-height-control)] w-full rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] pl-9 pr-3 text-[var(--ui-text)] placeholder:text-[var(--ui-text-subtle)]',
-                        'transition-colors focus:bg-[var(--ui-bg-surface)] hover:border-[var(--ui-border-strong)]',
-                        FOCUS_RING, TEXT_MD,
-                    )}
-                />
-            </label>
+            <SearchField value={query} onChange={onQueryChange} label={t('meetings_page.filter_label', 'Filter meetings')}
+                placeholder={t('meetings_page.filter_placeholder', 'Filter by title, tag or what was said…')} wrapperClassName="min-w-[220px] flex-1" />
             {showOwner && (
-                <SegmentedControl<OwnerFilter>
+                <FilterTabs<OwnerFilter>
                     label={t('meetings_page.home_filter', 'Whose meetings')}
                     value={owner}
                     onChange={onOwnerChange}
@@ -109,34 +98,19 @@ export function TagChips({ tags, tag, onTagChange }: { tags: readonly TagCount[]
             {shown.map((x) => {
                 const on = tag === x.tag;
                 return (
-                    <button
-                        key={x.tag}
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() => onTagChange(on ? null : x.tag)}
-                        className={cx(
-                            'inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 font-medium transition-colors',
-                            on
-                                ? 'border-[var(--ui-text)] bg-[var(--ui-bg-selected)] text-[var(--ui-text)]'
-                                : 'border-[var(--ui-border)] bg-[var(--ui-bg-surface)] text-[var(--ui-text-muted)] hover:border-[var(--ui-border-strong)] hover:text-[var(--ui-text)]',
-                            FOCUS_RING, TEXT_SM,
-                        )}
-                    >
-                        <span className="text-[var(--ui-text-subtle)]" aria-hidden="true">#</span>
-                        {x.tag}
-                        {x.count > 0 && <span className={cx('tabular-nums text-[var(--ui-text-subtle)]', TEXT_XS)}>{x.count}</span>}
-                    </button>
+                    <FilterChip key={x.tag} selected={on} onChange={() => onTagChange(on ? null : x.tag)} count={x.count}
+                        icon={<span className="text-[var(--ui-text-subtle)]" aria-hidden="true">#</span>} label={x.tag} />
                 );
             })}
             {hidden > 0 && (
                 <button type="button" onClick={() => setExpanded(true)} data-testid="meetings-more-tags"
-                    className={cx('h-7 rounded-full px-2.5 text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-subtle)] hover:text-[var(--ui-text)]', FOCUS_RING, TEXT_SM)}>
+                    className={cx('h-8 rounded-full px-3 text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-subtle)] hover:text-[var(--ui-text)]', FOCUS_RING, TEXT_SM)}>
                     {t('meetings_v2.more_tags', '+{count} more', { count: hidden })}
                 </button>
             )}
             {expanded && listed.length > VISIBLE_TAGS && (
                 <button type="button" onClick={() => setExpanded(false)}
-                    className={cx('h-7 rounded-full px-2.5 text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-subtle)] hover:text-[var(--ui-text)]', FOCUS_RING, TEXT_SM)}>
+                    className={cx('h-8 rounded-full px-3 text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-subtle)] hover:text-[var(--ui-text)]', FOCUS_RING, TEXT_SM)}>
                     {t('meetings_v2.fewer_tags', 'Fewer')}
                 </button>
             )}

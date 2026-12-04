@@ -20,7 +20,7 @@ describe('MoreOverview', () => {
     it('is headed More and lists what this person has, with their account under it', () => {
         renderOverview();
         expect(screen.getByRole('heading', { level: 1, name: 'More' })).toBeTruthy();
-        expect(tiles()).toEqual(['meetings', 'forms', 'learning', 'settings']);
+        expect(tiles()).toEqual(['forms', 'learning', 'settings']);
         expect(screen.getByTestId('more-tile-forms')).toHaveTextContent('Forms to fill in');
         // Nothing opened yet: no empty "Recently used".
         expect(screen.queryByTestId('more-recent')).toBeNull();
@@ -38,15 +38,17 @@ describe('MoreOverview', () => {
     it('opens a place', async () => {
         const onNavigate = vi.fn();
         renderOverview({ onNavigate });
-        await userEvent.click(screen.getByTestId('more-tile-meetings'));
-        expect(onNavigate).toHaveBeenCalledWith('meetings');
+        await userEvent.click(screen.getByTestId('more-tile-forms'));
+        expect(onNavigate).toHaveBeenCalledWith('forms');
     });
 
     it('keeps a place in the menu; there is no Help here (it is in Settings)', async () => {
         const onTogglePin = vi.fn();
         renderOverview({ onTogglePin });
-        await userEvent.click(screen.getByRole('button', { name: 'Keep Meetings in the menu' }));
-        expect(onTogglePin).toHaveBeenCalledWith('meetings');
+        await userEvent.click(screen.getByRole('button', { name: 'Keep Forms in the menu' }));
+        expect(onTogglePin).toHaveBeenCalledWith('forms');
+        // Meetings has its own row in the menu, so it is no place under More.
+        expect(screen.queryByTestId('more-tile-meetings')).toBeNull();
         expect(screen.queryByTestId('more-tile-help')).toBeNull();
     });
 

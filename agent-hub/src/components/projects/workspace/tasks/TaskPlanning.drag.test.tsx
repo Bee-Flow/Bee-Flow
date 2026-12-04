@@ -21,8 +21,9 @@ describe('timeline dragging across the visible period', () => {
             startDate: first, dueDate: addDays(first, 5), createdBy: 'u1', completedAt: null,
             createdAt: '', updatedAt: '',
         };
+        // Wide enough for two weeks at the full 58 px a day (a narrower timeline fits its days to its width).
         vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
-            x: 300, y: 100, left: 300, top: 100, right: 648, bottom: 140, width: 348, height: 40,
+            x: 300, y: 100, left: 300, top: 100, right: 1700, bottom: 140, width: 1400, height: 40,
             toJSON: () => ({}),
         });
         const onDates = vi.fn();

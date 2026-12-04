@@ -273,12 +273,11 @@ describe('Sidebar — Studio for a member, by the sections their role opens', ()
         user: { id: 'm', orgRole: 'member', permissions: perms, canUseFeature: ALL_ON },
         hasPermission: holds(perms),
     });
-    it('use_meeting_notes (Meeting Notes on for them): Meetings under More, and no Studio', async () => {
+    it('use_meeting_notes (Meeting Notes on for them): Meetings as a place of the menu, and no Studio', async () => {
         renderSidebar({ ...member(['page_chat', 'use_meeting_notes']), currentPage: 'meetings' });
         expect(studioLine()).toBeNull();
-        expect(screen.getByTestId('nav-more')).toHaveAttribute('aria-current', 'page');
-        await openMore();
-        expect(screen.getByTestId('more-meetings')).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByTestId('nav-meetings')).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByTestId('nav-more')).not.toHaveAttribute('aria-current');
         expect(screen.queryByTestId('workspace-switch')).toBeNull();
     });
 
@@ -540,7 +539,7 @@ describe('Sidebar — forms under More', () => {
         expect(screen.queryByTestId('more-apps')).toBeNull();
     });
 
-    it('lists Meetings, Applications, Forms in that order, then Learning Center (Help is in the account menu)', async () => {
+    it('lists Applications, Forms in that order, then Learning Center and Settings (Help is in the account menu)', async () => {
         serve({ forms: [{ id: 'f1', title: 'Leave request', live: true }] });
         studioAppsApi.listAccessible.mockResolvedValue({ apps: [{ id: 'a1', name: 'Quote intake', isPublished: true }] });
         renderSidebar();
@@ -548,7 +547,7 @@ describe('Sidebar — forms under More', () => {
         await waitFor(() => expect(storeMock.data['sidebar_has_apps']).toBe('1'));
         await openMore();
         const rows = [...screen.getByTestId('more-panel').querySelectorAll('a')].map((el) => el.getAttribute('data-testid'));
-        expect(rows).toEqual(['more-meetings', 'more-apps', 'more-forms', 'more-learning', 'more-all']);
+        expect(rows).toEqual(['more-apps', 'more-forms', 'more-learning', 'more-settings', 'more-all']);
     });
 
     it('is marked on the forms pages', async () => {

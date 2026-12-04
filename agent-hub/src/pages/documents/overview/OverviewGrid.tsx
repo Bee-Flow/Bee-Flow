@@ -9,7 +9,7 @@ import { FileKindMark, MiddleName } from '@/components/files/fileParts';
 import { rowTarget, useRowKeys } from '@/components/files/rowKeys';
 import { fileWhen } from '@/components/chat/sources/fileRowParts';
 import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
-import { Menu, type MenuItem } from '@/ui/Menu';
+import { Menu, useRowContextMenu, type MenuItem } from '@/ui/Menu';
 import { Pencil, SquareArrowOutUpRight } from 'lucide-react';
 import DocThumbnail from '../library/DocThumbnail';
 import { kindOfFamily } from './families';
@@ -86,8 +86,9 @@ function Card({ item, same, ctx, small }: { item: OverviewItem; same: OverviewIt
         else ctx.onOpen(item);
     };
     const items = cardMenu(item, ctx, menus, open, t);
+    const pointerMenu = useRowContextMenu(items);
     return (
-        <li className="group relative flex min-w-0 flex-col gap-2" data-testid={item.source === 'library' && ctx.testIdOf ? ctx.testIdOf(item) : 'overview-card'}>
+        <li onContextMenu={pointerMenu.onContextMenu} className="group relative flex min-w-0 flex-col gap-2" data-testid={item.source === 'library' && ctx.testIdOf ? ctx.testIdOf(item) : 'overview-card'}>
             <span className="relative block overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)]">
                 <Picture item={item} />
             </span>
@@ -107,6 +108,7 @@ function Card({ item, same, ctx, small }: { item: OverviewItem; same: OverviewIt
                     </span>
                 )}
             </span>
+            {pointerMenu.menu}
         </li>
     );
 }

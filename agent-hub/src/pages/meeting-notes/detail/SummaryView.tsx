@@ -3,7 +3,7 @@ import { AlertTriangle, Info, Sparkles, ChevronDown, Loader2, Pencil, Plus, Star
 import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
 import useTranslation from '@/hooks/useTranslation';
 import { buildSummaryStamp, SUMMARY_STAMP } from '../lib/summaryStamp';
-import { noticeText, splitSummaryNotices } from '../lib/summaryNotices';
+import { noticeText, splitSummaryNotices, withoutRepeatedTitle } from '../lib/summaryNotices';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { MeetingNote } from './meetingDetailTypes';
 import type { BuiltinTemplate, CustomTemplate, SummaryTemplates } from './summaryTemplates.types';
@@ -81,7 +81,8 @@ export default function SummaryView({
     meeting = null,
 }: SummaryViewProps) {
     const { t } = useTranslation();
-    const { notices, body } = splitSummaryNotices(summary);
+    const { notices, body: fullBody } = splitSummaryNotices(summary);
+    const body = withoutRepeatedTitle(fullBody, t('meeting_notes.summary', 'Summary'));
     const [menuOpen, setMenuOpen] = useState<boolean>(false);
     const menuRef = useRef<HTMLDivElement>(null);
 

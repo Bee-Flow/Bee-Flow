@@ -6,6 +6,7 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 import CoworkOrb from '../CoworkOrb';
 import { plainStepTitle } from '../coworkOverviewModel';
 import { inRunOrder } from './coworkTaskModel';
+import { Summary } from '@/ui/Summary';
 
 interface Props { state: PlanTryState | null; runOrder?: string[]; action?: ReactNode; t: TranslateFn }
 
@@ -36,7 +37,7 @@ export default function CoworkTestProgress({ state, runOrder, action, t }: Props
             {action}
         </div>
         <CoworkOrb work={{ action: 'testing', apps: [current?.app], stepType: current?.type, flow: steps, focus: current ? steps.indexOf(current) : undefined }} activity={summary} tone={current?.kind === 'ai' ? 'thinking' : 'executing'} />
-        {steps.length > 0 && <details className="mt-2 w-full text-left"><summary className="mx-auto w-fit cursor-pointer text-[13px] text-[var(--text-secondary)]">{t('cowork_task.flow.details', 'Details')}</summary>
+        {steps.length > 0 && <details className="mt-2 w-full text-left"><Summary className="mx-auto text-[13px] text-[var(--text-secondary)]">{t('cowork_task.flow.details', 'Details')}</Summary>
         <ol className="m-0 mt-2 list-none p-0">
             {steps.map(step => {
                 const active = step.status === 'running';

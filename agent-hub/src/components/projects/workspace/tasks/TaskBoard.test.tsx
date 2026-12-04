@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { DragEndEvent } from '@dnd-kit/core';
@@ -38,6 +38,22 @@ describe('board drop destinations', () => {
 });
 
 describe('board cards and lanes', () => {
+    it('opens the same actions menu on a right-click of the card, and leaves a reader the browser menu', async () => {
+        const user = userEvent.setup();
+        const task = make('a');
+        const onOpen = vi.fn();
+        const view = render(<TaskBoard tasks={[task]} columns={COLUMNS} canEdit people={people} onOpen={onOpen} onMove={vi.fn()} onDelete={vi.fn()} />);
+        fireEvent.contextMenu(screen.getByTestId('board-task-a'), { clientX: 30, clientY: 40 });
+        const menu = screen.getByRole('menu', { name: 'Task actions' });
+        expect(within(menu).getByRole('menuitem', { name: 'In progress' })).toBeInTheDocument();
+        await user.click(within(menu).getByRole('menuitem', { name: 'Open' }));
+        expect(onOpen).toHaveBeenCalledWith(task);
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        view.unmount();
+        render(<TaskBoard tasks={[task]} columns={COLUMNS} canEdit={false} people={people} onOpen={onOpen} onMove={vi.fn()} />);
+        expect(fireEvent.contextMenu(screen.getByTestId('board-task-a'))).toBe(true);
+    });
+
     it('moves, opens and deletes a card from its actions menu', async () => {
         const user = userEvent.setup();
         const task = make('a');
@@ -127,7 +143,7 @@ describe('board lane controls', () => {
         expect(onConfigure).toHaveBeenLastCalledWith(undefined);
     });
 
-    it('adds a task with Enter, keeps Shift+Enter as a new line, and cancels with Escape', async () => {
+    it('adds a task with Enter and closes, keeps Shift+Enter as a new line, and cancels with Escape', async () => {
         const user = userEvent.setup();
         const onCreate = vi.fn().mockResolvedValue(undefined);
         render(<TaskBoard tasks={[]} columns={COLUMNS} canEdit people={people} onOpen={vi.fn()} onMove={vi.fn()} onCreate={onCreate} />);
@@ -137,8 +153,10 @@ describe('board lane controls', () => {
         expect(onCreate).not.toHaveBeenCalled();
         await user.type(box, '{Enter}');
         expect(onCreate).toHaveBeenCalledWith('doing', 'Write\nmore');
-        expect(box).toHaveValue('');
-        await user.type(box, '{Escape}');
+        // Added: the composer closes, as the list's does; no empty box is left behind.
+        await waitFor(() => expect(within(screen.getByTestId('board-column-doing')).queryByRole('textbox')).not.toBeInTheDocument());
+        await user.click(screen.getByRole('button', { name: 'Add task to In progress' }));
+        await user.type(within(screen.getByTestId('board-column-doing')).getByRole('textbox', { name: 'What needs to be done?' }), '{Escape}');
         expect(within(screen.getByTestId('board-column-doing')).queryByRole('textbox')).not.toBeInTheDocument();
         await user.click(within(screen.getByTestId('board-column-todo')).getByRole('button', { name: 'Add task' }));
         expect(within(screen.getByTestId('board-column-todo')).getByRole('textbox', { name: 'What needs to be done?' })).toHaveFocus();

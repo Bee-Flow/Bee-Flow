@@ -6,6 +6,7 @@ import { CalendarDays } from 'lucide-react';
 import type { ProjectTask } from '@/api/queries/projectTasks';
 import useTranslation from '@/hooks/useTranslation';
 import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { TaskCheckbox } from '@/ui/TaskCheckbox';
 import { formatDue, isOverdue } from '../workspace/tasks/taskText';
 import { useTickTask } from './useTickTask';
 
@@ -18,14 +19,8 @@ export default function TaskCheckRow({ projectId, task, onOpen, readOnly = false
     const overdue = isOverdue(task.dueDate, task.status);
     return (
         <li className="flex items-start gap-2 py-1" data-testid={`my-task-${task.id}`}>
-            <input
-                type="checkbox"
-                checked={done}
-                disabled={readOnly || busy}
-                onChange={tick}
-                aria-label={t('project_frame.tasks.complete', 'Mark "{title}" as done', { title: task.title })}
-                className={cx('mt-0.5 size-4 shrink-0 accent-[var(--ui-primary)]', FOCUS_RING)}
-            />
+            <TaskCheckbox checked={done} disabled={readOnly || busy} onChange={tick}
+                label={t('project_frame.tasks.complete', 'Mark "{title}" as done', { title: task.title })} className={TEXT_SM} />
             <button type="button" onClick={onOpen} className={cx('min-w-0 flex-1 rounded text-left', FOCUS_RING)}>
                 <span className={cx('block wrap-anywhere text-[var(--ui-text)]', TEXT_SM, done && 'line-through text-[var(--ui-text-muted)]')}>{task.title}</span>
                 {task.dueDate && (

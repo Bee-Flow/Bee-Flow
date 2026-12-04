@@ -139,7 +139,8 @@ export default function NotebookSources({
             {/* Add a source */}
             {!readOnly && (
                 <div className="shrink-0 px-3 pt-2.5 pb-2">
-                    <div className="grid grid-cols-2 gap-1.5" role="group" aria-label={t('notebooks.add_source_group', 'Add a source')}>
+                    {/* Two per row where the rail is wide enough for whole labels, otherwise one: a label is never cut off ("Upload f…"). */}
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-1.5" role="group" aria-label={t('notebooks.add_source_group', 'Add a source')} data-testid="notebook-add-source">
                         {options.map(({ key, label, desc, Icon }) => {
                             const active = activePanel === key;
                             return (
@@ -158,8 +159,8 @@ export default function NotebookSources({
                                     <span className="shrink-0 w-6 h-6 rounded-lg flex items-center justify-center bg-[var(--bg-tertiary)]" aria-hidden="true">
                                         <Icon className="w-3.5 h-3.5" />
                                     </span>
-                                    {/* The rail is narrow: the label alone, its description as the tooltip. */}
-                                    <span className="min-w-0 text-xs font-semibold truncate">{label}</span>
+                                    {/* The label alone, whole; its description as the tooltip. */}
+                                    <span className="min-w-0 text-xs font-semibold [overflow-wrap:anywhere]">{label}</span>
                                 </button>
                             );
                         })}

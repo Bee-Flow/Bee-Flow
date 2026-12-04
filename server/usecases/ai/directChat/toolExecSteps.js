@@ -18,6 +18,7 @@ const { isBuilderTool, executeBuilderTool } = require('../../../integrations/web
 const { isDocumentTool, executeDocumentTool } = require('../../../integrations/documentBuilderTools');
 const { isDbTool, executeDbTool } = require('../../../integrations/webpageDbTools');
 const { executeProposeWebpagePlan } = require('../../../integrations/webpagePlanTool');
+const { isWorkTool, executeWorkTool } = require('../../../projects/workTools.mts');
 const { untokeniseToolArgs } = require('../../../core/dlp/applyTokenMapToOutbound');
 const { isNotebookWriteTool } = require('./notebookWriteGate');
 const guardrailEventStore = require('../../../stores/guardrailEventStore');
@@ -294,6 +295,7 @@ function runTool(toolName, toolArgs, ctx, tierOverrides, streamed) {
     if (isDocumentTool(toolName)) return runDocumentTool(toolName, toolArgs, ctx).then(ran);
     if (isBuilderTool(toolName)) return runWebpageBuilderTool(toolName, toolArgs, ctx).then(ran);
     if (isDbTool(toolName)) return runWebpageDbTool(toolName, toolArgs, ctx).then(ran);
+    if (isWorkTool(toolName)) return executeWorkTool(toolName, toolArgs, { userId: ctx.userId, req: ctx.req }).then(ran);
     return dispatchUnderProbe(toolName, toolArgs, ctx, tierOverrides, streamed);
 }
 

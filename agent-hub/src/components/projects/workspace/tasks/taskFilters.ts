@@ -25,6 +25,15 @@ export function activeFilterCount(f: TaskFilters): number {
     return Number(f.who !== 'all') + Number(f.priority !== 'all') + Number(!!f.label) + Number(f.overdueOnly);
 }
 
+/**
+ * A task of mine, as My tasks and "My open tasks" count it: given to me, or made by me and given to nobody (a task
+ * written down in a project with colleagues starts unassigned, and must not vanish from its maker's list).
+ */
+export function isMyTask(task: Pick<ProjectTask, 'assigneeIds' | 'createdBy'>, me: string | null | undefined): boolean {
+    if (!me) return false;
+    return task.assigneeIds.includes(me) || (task.assigneeIds.length === 0 && task.createdBy === me);
+}
+
 function heldBy(task: ProjectTask, who: TaskWho, me: string | null): boolean {
     if (who === 'all') return true;
     if (who === 'me') return !!me && task.assigneeIds.includes(me);

@@ -1,10 +1,10 @@
 // The places behind "More": what is not used every day, or belongs to learning. Help is a section of Settings. One list, so the menu, the
-// overview page (/app/apps) and the search always name the same places for the same person.
-import { AppWindow, ClipboardList, Globe, GraduationCap, Mic, ShieldCheck, type LucideIcon } from 'lucide-react';
+// overview page (/app/more) and the search always name the same places for the same person.
+import { AppWindow, ClipboardList, Globe, GraduationCap, ShieldCheck, type LucideIcon } from 'lucide-react';
 
 type Translate = (key: string, fallback?: string) => string;
 
-export type MoreId = 'meetings' | 'apps' | 'forms' | 'webpages' | 'approvals' | 'learning';
+export type MoreId = 'apps' | 'forms' | 'webpages' | 'approvals' | 'learning';
 /** The ones that may be kept in the menu: all of them. */
 export type PinnableId = MoreId;
 /** What is on screen of More: one of its places, or its own page. */
@@ -13,6 +13,7 @@ export type MoreGroup = 'work' | 'learn';
 
 /** What of More this person has: the rights, and for what colleagues publish also that there is something to open. */
 export interface MoreAccess {
+    /** Meetings is a place of the menu itself (sidebar/sidebarNav buildPlaces), not of More; the right is read here once. */
     meetings: boolean;
     apps: boolean;
     forms: boolean;
@@ -53,11 +54,6 @@ interface Def {
 
 const DEFS: readonly Def[] = [
     {
-        id: 'meetings', group: 'work', Icon: Mic, page: 'meetings', href: '/app/meetings',
-        label: ['shell.places.meetings', 'Meetings'], line: ['toolbox.start.meetings_line', 'Record a meeting and get its notes.'],
-        has: (a) => a.meetings && !a.simpleMode,
-    },
-    {
         id: 'apps', group: 'work', Icon: AppWindow, page: 'apps', href: '/app/apps/list',
         label: ['toolbox.tab.apps', 'Applications'], line: ['toolbox.start.apps_line', 'Small tools built for your organisation.'],
         has: (a) => a.apps,
@@ -73,18 +69,18 @@ const DEFS: readonly Def[] = [
         has: (a) => a.webpages && !a.isMobile,
     },
     {
-        id: 'approvals', group: 'work', Icon: ShieldCheck, page: 'studio/approvals', href: '/app/studio/approvals',
+        id: 'approvals', group: 'work', Icon: ShieldCheck, page: 'studio/approvals', href: '/app/approvals',
         label: ['sidebar.approvals', 'Approvals'], line: ['more_menu.approvals_line', 'What you decided and what waits for you.'],
         has: (a) => a.approvals,
     },
     {
-        id: 'learning', group: 'learn', Icon: GraduationCap, page: 'settings/learning', href: '/app/settings/learning',
+        id: 'learning', group: 'learn', Icon: GraduationCap, page: 'learn', href: '/app/learn',
         label: ['more_menu.learning', 'Learning Center'], line: ['more_menu.learning_line', 'Short lessons, at your own pace.'],
         has: (a) => a.learning && !a.isMobile,
     },
 ];
 
-export const PINNABLE_IDS: readonly PinnableId[] = ['meetings', 'apps', 'forms', 'webpages', 'approvals', 'learning'];
+export const PINNABLE_IDS: readonly PinnableId[] = ['apps', 'forms', 'webpages', 'approvals', 'learning'];
 
 const pinnable = (id: MoreId): id is PinnableId => PINNABLE_IDS.some((known) => known === id);
 
@@ -117,7 +113,7 @@ export interface MoreScreen {
 }
 
 const PAGE_PLACE: Readonly<Record<string, ActivePlace>> = {
-    toolbox: 'overview', meetings: 'meetings', apps: 'apps', appRun: 'apps', forms: 'forms', formView: 'forms', webpages: 'webpages',
+    toolbox: 'overview', apps: 'apps', appRun: 'apps', forms: 'forms', formView: 'forms', webpages: 'webpages',
 };
 const SETTINGS_PLACE: Readonly<Record<string, ActivePlace>> = { learning: 'learning' };
 

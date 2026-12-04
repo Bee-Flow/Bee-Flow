@@ -138,6 +138,19 @@ export function rangePlacement(start: string, end: string, first: string, count:
 
 /** Minimum timeline row height in pixels. */
 export const TIMELINE_ROW = 40;
+
+/**
+ * The timeline fitted to the room it has: the label column takes about a third (160 to 368 px) and the days share
+ * the rest, never wider than the zoom's own width and never under its floor, so on a 1366 laptop the last day is not
+ * cut off. Without a measured width (tests, the first frame) the zoom's own widths stand.
+ */
+export function fitTimeline(width: number | null, count: number, preferred: number): { dayWidth: number; label: number } {
+    if (!width) return { dayWidth: preferred, label: 368 };
+    // The same as the label column's CSS width, clamp(10rem, 30cqw, 23rem).
+    const label = Math.max(160, Math.min(368, Math.round(width * 0.3)));
+    const floor = preferred > 40 ? 36 : 24;
+    return { dayWidth: Math.max(floor, Math.min(preferred, Math.floor((width - label - 2) / count))), label };
+}
 // Connectors travel in the 3px gutters just inside a row's edges, clear of the bars.
 const GUTTER = 3;
 

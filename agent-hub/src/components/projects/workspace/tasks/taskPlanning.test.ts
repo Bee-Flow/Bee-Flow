@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { ProjectTask } from '@/api/queries/projectTasks';
-import { addDays, dependencyEdges, buildWorkTree, monday, moveDates, rangePlacement, rollup, storyPoints, taskRange, timelineRelations, TIMELINE_ROW, withPlanningMeta, workItemType } from './taskPlanning';
+import { addDays, dependencyEdges, buildWorkTree, fitTimeline, monday, moveDates, rangePlacement, rollup, storyPoints, taskRange, timelineRelations, TIMELINE_ROW, withPlanningMeta, workItemType } from './taskPlanning';
 
 describe('Gantt calendar math', () => {
     it('keeps calendar days across DST, leap days and year boundaries', () => {
@@ -219,5 +219,18 @@ describe('withPlanningMeta — sprint labels of a task from before the fields', 
         const inSprint = withPlanningMeta(legacy, { sprint: 'Sprint 4', sprintStart: '2026-11-02', sprintEnd: '2026-11-13' });
         expect(withPlanningMeta(inSprint, { sprint: 'Sprint 5' })).toEqual([...legacy, 'bf:sprint:Sprint 5', 'bf:sprint-start:2026-11-02', 'bf:sprint-end:2026-11-13']);
         expect(withPlanningMeta(inSprint, { sprint: null })).toEqual(legacy);
+    });
+});
+
+describe('fitTimeline', () => {
+    it('fits two weeks beside the label column on a 1366 laptop, so no day is cut off', () => {
+        const { dayWidth, label } = fitTimeline(1040, 14, 58);
+        expect(label + 14 * dayWidth).toBeLessThanOrEqual(1040);
+        expect(dayWidth).toBeGreaterThanOrEqual(36);
+    });
+
+    it('keeps the zoom\'s own day width where there is room, and when nothing was measured', () => {
+        expect(fitTimeline(1800, 14, 58).dayWidth).toBe(58);
+        expect(fitTimeline(null, 42, 32)).toEqual({ dayWidth: 32, label: 368 });
     });
 });
