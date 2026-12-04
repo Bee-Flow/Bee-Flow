@@ -32,6 +32,7 @@ import { ServerWideMark, serverWideLast } from '@/components/admin/dashboard/ser
 import { useAdminOrgIdParam } from '@/components/admin/dashboard/useAdminOrg';
 import { useAdminScopeOverride } from '@/components/admin/dashboard/useAdminScopeOverride';
 import { useShellProps } from '@/authedApp/useShellProps';
+import { cx, TEXT_MD } from '@/ui/cx';
 
 interface UserManagementProps {
     activeSection?: string;
@@ -127,7 +128,7 @@ const UserManagement = ({ activeSection: activeSectionProp = '', onNavigate: onN
             {/* Content */}
             <div className="flex-1 overflow-auto p-6 md:px-8">
                 {loading ? (
-                    <div className="flex h-full items-center justify-center gap-2 text-sm text-[var(--text-tertiary)]">
+                    <div className={cx('flex h-full items-center justify-center gap-2 text-[var(--ui-text-muted)]', TEXT_MD)}>
                         <Spinner size="sm" /> {t('admin_org.user_mgmt_loading', 'Loading data...')}
                     </div>
                 ) : (

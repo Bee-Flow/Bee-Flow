@@ -5,11 +5,14 @@ import { PLATFORM_ADMIN_ROLE } from '../userManagement/PlatformAdminField';
 import type { AdminUser } from '../userManagement/types';
 import { CHIP, CHIP_WARNING } from '@/components/shared/adminUi';
 import OrgRoleChip from './OrgRoleChip';
+import { Button } from '@/ui/Button';
+import { IconButton } from '@/ui/IconButton';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 export type PeopleUser = AdminUser;
 
 /** The platform-admin chip: the neutral chip in ink, so it stands apart from the organisation role. */
-const PLATFORM_CHIP = 'inline-flex items-center gap-1 px-2 py-[3px] rounded-full border border-[var(--text-primary)] text-[11px] font-medium text-[var(--text-primary)] whitespace-nowrap';
+const PLATFORM_CHIP = cx('inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[var(--ui-text)] px-2 py-0.5 font-medium text-[var(--ui-text)]', TEXT_XS);
 
 export interface PeopleRowProps {
     user: PeopleUser;
@@ -50,24 +53,26 @@ function PendingButtons({ user, onApprove, onReject }: { user: PeopleUser; onApp
     return (
         <>
             {onApprove && (
-                <button
+                <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={Check}
                     onClick={() => onApprove(user)}
                     aria-label={`${t('admin_org.users_approve_title', 'Approve user')}: ${name}`}
-                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-[var(--success-ink)] hover:bg-[color-mix(in_srgb,var(--success)_12%,transparent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                 >
-                    <Check className="w-3.5 h-3.5" aria-hidden="true" />
                     {t('admin.org_approve', 'Approve')}
-                </button>
+                </Button>
             )}
             {onReject && (
-                <button
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={X}
                     onClick={() => onReject(user)}
                     aria-label={`${t('admin_org.users_reject_title', 'Reject user')}: ${name}`}
-                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-[var(--error-ink)] hover:bg-[color-mix(in_srgb,var(--error)_10%,transparent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                 >
-                    <X className="w-3.5 h-3.5" aria-hidden="true" />
                     {t('admin.org_reject', 'Reject')}
-                </button>
+                </Button>
             )}
         </>
     );
@@ -99,11 +104,11 @@ export default function PeopleRow({ user, orgChips = [], onEdit, onResetMfa, onD
 
     return (
         <div
-            className="px-5 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 hover:bg-[var(--item-hover-bg)] transition-colors"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-2.5 transition-colors hover:bg-[var(--ui-bg-hover)]"
             data-testid="people-row"
         >
             <div
-                className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold flex-shrink-0 bg-[var(--bg-tertiary)] text-[var(--text-primary)]"
+                className={cx('flex size-7 shrink-0 items-center justify-center rounded-full bg-[var(--ui-bg-subtle)] font-semibold text-[var(--ui-text)]', TEXT_XS)}
                 aria-hidden="true"
             >
                 {initial}
@@ -111,7 +116,7 @@ export default function PeopleRow({ user, orgChips = [], onEdit, onResetMfa, onD
 
             <div className="min-w-[12rem] flex-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="text-sm font-medium text-[var(--text-primary)] truncate">
+                    <span className={cx('truncate font-medium text-[var(--ui-text)]', TEXT_MD)}>
                         {user.displayName || user.username}
                     </span>
                     {/* The organisation role (its organisation is the section
@@ -131,7 +136,7 @@ export default function PeopleRow({ user, orgChips = [], onEdit, onResetMfa, onD
                         </span>
                     ))}
                 </div>
-                <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+                <div className={cx('flex min-w-0 items-center gap-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
                     <span className="truncate">@{user.username || user.id}</span>
                     {user.email && <span className="truncate">· {user.email}</span>}
                 </div>
@@ -141,27 +146,24 @@ export default function PeopleRow({ user, orgChips = [], onEdit, onResetMfa, onD
                 // Wraps under the name when the row is narrow, so Approve and Reject never crowd the name.
                 <div className="ml-auto flex flex-wrap items-center justify-end gap-1" data-testid="people-row-actions">
                     {isPending && <PendingButtons user={user} onApprove={onApprove} onReject={onReject} />}
-                    <button
+                    <IconButton
+                        size="sm"
+                        icon={Edit2}
                         onClick={() => onEdit?.(user)}
-                        aria-label={t('admin.sec_people_edit', 'Edit {name}', { name: user.displayName || user.username })}
-                        className="p-1.5 rounded text-[var(--text-tertiary)] hover:bg-[var(--item-hover-bg)] hover:text-[var(--text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-                    >
-                        <Edit2 className="w-4 h-4" />
-                    </button>
-                    <button
+                        label={t('admin.sec_people_edit', 'Edit {name}', { name: user.displayName || user.username })}
+                    />
+                    <IconButton
+                        size="sm"
+                        icon={Shield}
                         onClick={() => onResetMfa?.(user)}
-                        aria-label={t('admin.sec_people_reset_mfa', 'Reset 2FA for {name}', { name: user.displayName || user.username })}
-                        className="p-1.5 rounded text-[var(--text-tertiary)] hover:bg-[var(--item-hover-bg)] hover:text-[var(--text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-                    >
-                        <Shield className="w-4 h-4" />
-                    </button>
-                    <button
+                        label={t('admin.sec_people_reset_mfa', 'Reset 2FA for {name}', { name: user.displayName || user.username })}
+                    />
+                    <IconButton
+                        size="sm"
+                        icon={Trash2}
                         onClick={() => onDelete?.(user)}
-                        aria-label={t('admin.sec_people_delete', 'Delete {name}', { name: user.displayName || user.username })}
-                        className="p-1.5 rounded text-[var(--text-tertiary)] hover:bg-[color-mix(in_srgb,var(--error)_10%,transparent)] hover:text-[var(--error-ink)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-                    >
-                        <Trash2 className="w-4 h-4" />
-                    </button>
+                        label={t('admin.sec_people_delete', 'Delete {name}', { name: user.displayName || user.username })}
+                    />
                 </div>
             )}
         </div>

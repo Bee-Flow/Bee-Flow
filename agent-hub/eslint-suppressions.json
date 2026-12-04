@@ -4026,14 +4026,6 @@
       "count": 1
     }
   },
-  "src/components/admin/org/userManagement/UserModal.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/components/admin/org/userManagement/useOrgActions.ts": {
     "max-lines-per-function": {
       "count": 1
