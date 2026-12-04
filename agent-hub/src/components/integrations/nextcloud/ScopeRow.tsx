@@ -1,7 +1,10 @@
 import { useState } from 'react';
-import { ChevronRight, ChevronDown, Search, Loader2, Folder, FolderOpen } from 'lucide-react';
+import { ChevronRight, ChevronDown, Loader2, Folder, FolderOpen } from 'lucide-react';
 import { useNcScopeResourcesQuery } from '@/api/queries/integrationsAdmin';
-import SegmentedControl from '../../shared/SegmentedControl';
+import { Button } from '@/ui/Button';
+import { Checkbox, SearchField } from '@/ui/fields';
+import { SegmentedControl } from '@/ui/SegmentedControl';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import type { TFn, ScopeResource, ScopeEntry, FolderNodeProps, FolderTreePickerProps, ResourcePickerProps, ScopeRowProps } from './NcScopeSection.types';
 
 export const MODE_ALL = 'all';
@@ -9,8 +12,6 @@ export const MODE_ALL = 'all';
 export const MODE_SELECTED = 'selected';
 
 export const MODE_OFF = 'off';
-
-const PANEL_ANIM = 'modelTierPanelIn 140ms cubic-bezier(0.22, 1, 0.36, 1) both';
 
 function scopeWords(t: TFn, entry: ScopeEntry) {
     if (!entry || entry.mode === MODE_ALL) return t('nc_scope.everything', 'Everything');
@@ -47,36 +48,36 @@ const FolderNode = ({ path, label, depth, selected, onToggle, t }: FolderNodePro
                     onClick={expand}
                     aria-expanded={expanded}
                     aria-label={expanded ? t('nc_scope.collapse', 'Collapse') : t('nc_scope.expand', 'Expand')}
-                    className="p-0.5 rounded flex-shrink-0 text-[var(--text-tertiary)]"
+                    className={cx('shrink-0 rounded p-0.5 text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-hover)]', FOCUS_RING)}
                 >
-                    {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                    {expanded ? <ChevronDown className="size-4" aria-hidden="true" /> : <ChevronRight className="size-4" aria-hidden="true" />}
                 </button>
                 <label className="flex items-center gap-2 min-w-0 cursor-pointer flex-1">
                     <input
                         type="checkbox"
-                        className="w-4 h-4 accent-[var(--accent-primary)] flex-shrink-0"
+                        className="size-4 shrink-0 accent-[var(--ui-primary)]"
                         checked={checked}
                         ref={el => { if (el) el.indeterminate = !checked && covered; }}
                         onChange={() => onToggle(path)}
                     />
                     {expanded
-                        ? <FolderOpen size={14} className="flex-shrink-0 text-[var(--text-tertiary)]" />
-                        : <Folder size={14} className="flex-shrink-0 text-[var(--text-tertiary)]" />}
-                    <span className="text-[13px] truncate text-[var(--text-primary)]">{label}</span>
+                        ? <FolderOpen className="size-4 shrink-0 text-[var(--ui-text-muted)]" aria-hidden="true" />
+                        : <Folder className="size-4 shrink-0 text-[var(--ui-text-muted)]" aria-hidden="true" />}
+                    <span className={cx('truncate text-[var(--ui-text)]', TEXT_MD)}>{label}</span>
                 </label>
             </div>
             {expanded && (
                 <div>
                     {loading && (
-                        <p className="text-[11px] italic py-1" style={{ paddingLeft: `${(depth + 1) * 20}px`, color: 'var(--text-tertiary)' }}>
+                        <p className={cx('py-1 text-[var(--ui-text-muted)]', TEXT_SM)} style={{ paddingLeft: `${(depth + 1) * 20}px` }}>
                             {t('nc_scope.loading', 'Loading…')}
                         </p>
                     )}
                     {error && (
-                        <p className="text-[11px] italic py-1" style={{ paddingLeft: `${(depth + 1) * 20}px`, color: 'var(--text-tertiary)' }}>{error}</p>
+                        <p className={cx('py-1 text-[var(--ui-text-muted)]', TEXT_SM)} style={{ paddingLeft: `${(depth + 1) * 20}px` }}>{error}</p>
                     )}
                     {children && children.length === 0 && !loading && (
-                        <p className="text-[11px] italic py-1" style={{ paddingLeft: `${(depth + 1) * 20}px`, color: 'var(--text-tertiary)' }}>
+                        <p className={cx('py-1 text-[var(--ui-text-muted)]', TEXT_SM)} style={{ paddingLeft: `${(depth + 1) * 20}px` }}>
                             {t('nc_scope.no_subfolders', 'No subfolders')}
                         </p>
                     )}
@@ -90,7 +91,7 @@ const FolderNode = ({ path, label, depth, selected, onToggle, t }: FolderNodePro
 };
 
 const FolderTreePicker = ({ selected, onToggle, t }: FolderTreePickerProps) => (
-    <div className="max-h-72 overflow-auto rounded-lg p-1.5 [border:1px_solid_var(--border-subtle)] [background:var(--bg-primary)]" data-testid="nc-scope-folder-tree">
+    <div className="max-h-72 overflow-auto rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-1.5" data-testid="nc-scope-folder-tree">
         <FolderNode path="/" label={t('nc_scope.all_files_root', 'All files')} depth={0} selected={selected} onToggle={onToggle} t={t} />
     </div>
 );
@@ -101,11 +102,11 @@ const ResourcePicker = ({ integrationId, resourceLabel, selected, onToggle, t }:
     const error: string | null = resourcesQuery.isError ? (resourcesQuery.error.message || t('nc_scope.list_error', 'Could not list resources')) : null;
     const [query, setQuery] = useState('');
 
-    if (error) return <p className="text-[11px] text-[var(--text-muted)]">{error}</p>;
+    if (error) return <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{error}</p>;
     if (resources === null) {
         return (
-            <p className="flex items-center gap-2 text-[11px] text-[var(--text-tertiary)]">
-                <Loader2 size={12} className="animate-spin" /> {t('nc_scope.loading', 'Loading…')}
+            <p className={cx('m-0 flex items-center gap-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" /> {t('nc_scope.loading', 'Loading…')}
             </p>
         );
     }
@@ -119,20 +120,16 @@ const ResourcePicker = ({ integrationId, resourceLabel, selected, onToggle, t }:
     return (
         <div data-testid={`nc-scope-picker-${integrationId}`}>
             {resources.length > 8 && (
-                <div className="flex items-center gap-2 px-3 py-1.5 mb-2 rounded-lg [background:var(--bg-primary)] [border:1px_solid_var(--border-subtle)]">
-                    <Search size={13} className="text-[var(--text-tertiary)]" />
-                    <input
-                        value={query}
-                        onChange={e => setQuery(e.target.value)}
-                        placeholder={t('nc_scope.search', 'Search…')}
-                        aria-label={t('nc_scope.search', 'Search…')}
-                        className="flex-1 bg-transparent outline-none text-[13px] [color:var(--text-primary)]!"
-                    />
-                </div>
+                <SearchField
+                    value={query}
+                    onChange={setQuery}
+                    label={t('nc_scope.search', 'Search…')}
+                    wrapperClassName="mb-2 w-full"
+                />
             )}
-            <div className="max-h-72 overflow-auto space-y-0.5">
+            <div className="flex max-h-72 flex-col gap-0.5 overflow-auto">
                 {visible.length === 0 && (
-                    <p className="text-[11px] italic py-1 text-[var(--text-tertiary)]">
+                    <p className={cx('m-0 py-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {t('nc_scope.no_matches', 'Nothing found')}
                     </p>
                 )}
@@ -141,30 +138,25 @@ const ResourcePicker = ({ integrationId, resourceLabel, selected, onToggle, t }:
                     return (
                         <label
                             key={r.id}
-                            className={`flex items-center gap-2.5 px-2 py-1.5 rounded-lg cursor-pointer ${checked ? '[background:color-mix(in_srgb,_var(--accent-primary)_8%,_transparent)]' : '[background:transparent]'}`}
+                            className={cx('flex cursor-pointer items-center gap-3 rounded-[var(--ui-radius-md)] px-2 py-1.5', checked ? 'bg-[var(--ui-bg-selected)]' : 'hover:bg-[var(--ui-bg-hover)]')}
                             data-testid={`nc-scope-resource-${r.id}`}
                         >
-                            <input
-                                type="checkbox"
-                                className="w-4 h-4 accent-[var(--accent-primary)] flex-shrink-0"
-                                checked={checked}
-                                onChange={() => onToggle(r.id)}
-                            />
+                            <Checkbox checked={checked} onChange={() => onToggle(r.id)} />
                             {r.color && <span className="w-3 h-3 rounded-full flex-shrink-0" style={{ background: r.color }} aria-hidden="true" />}
-                            <span className="text-[13px] truncate text-[var(--text-primary)]">{r.label}</span>
+                            <span className={cx('truncate text-[var(--ui-text)]', TEXT_MD)}>{r.label}</span>
                         </label>
                     );
                 })}
                 {orphaned.map(id => (
-                    <label key={id} className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg cursor-pointer" data-testid={`nc-scope-resource-${id}`}>
-                        <input type="checkbox" className="w-4 h-4 accent-[var(--accent-primary)] flex-shrink-0" checked onChange={() => onToggle(id)} />
-                        <span className="text-[13px] italic truncate text-[var(--text-muted)]">
+                    <label key={id} className="flex cursor-pointer items-center gap-3 rounded-[var(--ui-radius-md)] px-2 py-1.5 hover:bg-[var(--ui-bg-hover)]" data-testid={`nc-scope-resource-${id}`}>
+                        <Checkbox checked onChange={() => onToggle(id)} />
+                        <span className={cx('truncate text-[var(--ui-text-muted)]', TEXT_MD)}>
                             {id} · {t('nc_scope.orphaned', 'no longer found')}
                         </span>
                     </label>
                 ))}
             </div>
-            <p className="text-[11px] mt-2 text-[var(--text-tertiary)]">
+            <p className={cx('m-0 mt-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {selected.length === 0
                     ? t('nc_scope.none_hint', 'Nothing selected yet — Bee Flow can reach none of your {items} until you tick some.')
                         .replace('{items}', resourceLabel)
@@ -193,50 +185,44 @@ export const ScopeRow = ({ id, entry, last, onModeChange, onSelectionSave, t }: 
     };
 
     return (
-        <div className={`${last ? '[border-bottom:none]' : '[border-bottom:1px_solid_var(--border-subtle)]'}`}>
+        <div className={last ? undefined : 'border-b border-[var(--ui-border)]'}>
             <button
                 type="button"
-                className="w-full flex items-center gap-3 px-4 py-2.5 text-left transition-colors [background:var(--bg-secondary)]"
-                onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg-tertiary)'; }}
-                onMouseLeave={e => { e.currentTarget.style.background = 'var(--bg-secondary)'; }}
+                className={cx('flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-[var(--ui-bg-hover)]', FOCUS_RING)}
                 onClick={() => setOpen(v => !v)}
                 aria-expanded={open}
                 data-testid={`nc-scope-row-${id}`}
             >
-                <span className="flex-1 min-w-0 text-[13px] font-medium truncate text-[var(--text-primary)]">
+                <span className={cx('min-w-0 flex-1 truncate font-medium text-[var(--ui-text)]', TEXT_MD)}>
                     {entry.name}
                 </span>
                 {narrowed && (
                     <span
-                        className="w-1.5 h-1.5 rounded-full flex-shrink-0 bg-[var(--warning)]"
+                        className="size-1.5 shrink-0 rounded-full bg-[var(--warning)]"
                         aria-hidden="true"
                         data-testid={`nc-scope-dot-${id}`}
                     />
                 )}
-                <span className="text-[13px] flex-shrink-0 text-[var(--text-secondary)]" data-testid={`nc-scope-words-${id}`}>
+                <span className={cx('shrink-0 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`nc-scope-words-${id}`}>
                     {scopeWords(t, entry)}
                 </span>
                 <ChevronRight
-                    size={13}
-                    className={`transition-transform flex-shrink-0 [color:var(--text-muted)] ${open ? '[transform:rotate(90deg)]' : '[transform:none]'}`}
+                    aria-hidden="true"
+                    className={cx('size-4 shrink-0 text-[var(--ui-text-muted)] transition-transform', open && 'rotate-90')}
                 />
             </button>
 
             {open && (
-                <div
-                    className="px-4 pb-3 pt-2 space-y-3"
-                    style={{ background: 'var(--bg-secondary)', borderTop: '1px solid var(--border-subtle)', animation: PANEL_ANIM }}
-                >
+                <div className="flex flex-col gap-3 border-t border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] px-4 pb-3 pt-2">
                     <SegmentedControl
-                        size="sm"
-                        fullWidth
-                        ariaLabel={t('nc_scope.mode_for', 'Access mode for {name}').replace('{name}', entry.name)}
+                        className="self-start"
+                        label={t('nc_scope.mode_for', 'Access mode for {name}').replace('{name}', entry.name)}
                         value={entry.mode}
                         onChange={(mode) => onModeChange(id, mode)}
                         options={[
-                            { value: MODE_ALL, label: t('nc_scope.mode_all', 'Everything') },
-                            ...(entry.scopable ? [{ value: MODE_SELECTED, label: t('nc_scope.mode_selected', 'Only selected') }] : []),
-                            { value: MODE_OFF, label: t('nc_scope.mode_off', 'Off') },
+                            { id: MODE_ALL, label: t('nc_scope.mode_all', 'Everything') },
+                            ...(entry.scopable ? [{ id: MODE_SELECTED, label: t('nc_scope.mode_selected', 'Only selected') }] : []),
+                            { id: MODE_OFF, label: t('nc_scope.mode_off', 'Off') },
                         ]}
                     />
                     {entry.mode === MODE_SELECTED && (
@@ -244,25 +230,25 @@ export const ScopeRow = ({ id, entry, last, onModeChange, onSelectionSave, t }: 
                             {id === 'nextcloud'
                                 ? <FolderTreePicker selected={draft} onToggle={toggleDraft} t={t} />
                                 : <ResourcePicker integrationId={id} resourceLabel={entry.resource?.label || ''} selected={draft} onToggle={toggleDraft} t={t} />}
-                            <div className="flex items-center justify-between pt-1 [border-top:1px_solid_var(--border-subtle)]">
-                                <button
-                                    type="button"
+                            <div className="flex items-center justify-between border-t border-[var(--ui-border)] pt-2">
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
                                     disabled={draft.length === 0}
                                     onClick={() => setDraft([])}
-                                    className="text-[12px] disabled:opacity-40 text-[var(--text-muted)]"
                                     data-testid={`nc-scope-clear-${id}`}
                                 >
                                     {t('nc_scope.clear', 'Clear')}
-                                </button>
-                                <button
-                                    type="button"
+                                </Button>
+                                <Button
+                                    variant="primary"
+                                    size="sm"
                                     disabled={!dirty}
                                     onClick={() => onSelectionSave(id, draft)}
-                                    className="px-4 py-1.5 rounded-lg text-[13px] font-medium disabled:opacity-40 [background:var(--accent-primary)] [color:var(--accent-primary-fg,#fff)]!"
                                     data-testid={`nc-scope-done-${id}`}
                                 >
                                     {t('nc_scope.done', 'Done')}
-                                </button>
+                                </Button>
                             </div>
                         </>
                     )}

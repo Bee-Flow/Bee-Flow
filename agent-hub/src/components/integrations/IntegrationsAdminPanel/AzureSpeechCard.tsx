@@ -2,9 +2,10 @@ import type React from 'react';
 import { saveTranscriptionConfig } from '@/api/transcriptionConfigApi';
 import { useTranslation } from '@/hooks/useTranslation';
 import { CHIP } from '@/components/mcpLibrary/ui';
-import { FIELD_INPUT, Field, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
+import { Field, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
 import type { TranscriptionSectionProps } from './adminPanel.types';
 import { Capabilities, HINT_LINK, Hint, SaveButton } from './ui';
+import { TextField } from '@/ui/fields';
 
 /** Azure AI Speech (region and key); also what Azure Whisper uses. */
 export default function AzureSpeechCard({ hasAzureSpeechKey, setHasAzureSpeechKey, azureSpeechKey, setAzureSpeechKey, azureSpeechRegion, setAzureSpeechRegion, savingAzureSpeech, setSavingAzureSpeech, setMessage }: Pick<TranscriptionSectionProps, 'hasAzureSpeechKey' | 'setHasAzureSpeechKey' | 'azureSpeechKey' | 'setAzureSpeechKey' | 'azureSpeechRegion' | 'setAzureSpeechRegion' | 'savingAzureSpeech' | 'setSavingAzureSpeech' | 'setMessage'>) {
@@ -41,25 +42,25 @@ export default function AzureSpeechCard({ hasAzureSpeechKey, setHasAzureSpeechKe
                 <div className="flex flex-col gap-3 px-4 py-3">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <Field htmlFor="azure-speech-region" label={<>{t('integ.transcription_region_e_g', 'Region (e.g.')} <code>westeurope</code>, <code>eastus</code>)</>}>
-                            <input
+                            <TextField
                                 id="azure-speech-region"
                                 type="text"
                                 value={azureSpeechRegion}
                                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => setAzureSpeechRegion(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
                                 placeholder={t('integ.transcription_westeurope', 'westeurope')}
-                                className={FIELD_INPUT}
+                                className="w-full"
                             />
                         </Field>
                         {/* nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_api_key -- a translated field label or i18n key, not a credential */}
                         <Field htmlFor="azure-speech-key" label={t('integ.transcription_api_key_key_1', 'API Key (Key 1)')}>
-                            <input
+                            <TextField
                                 id="azure-speech-key"
                                 type="password"
                                 value={azureSpeechKey}
                                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => setAzureSpeechKey(e.target.value)}
                                 placeholder={hasAzureSpeechKey ? '••••••••••••••••' : 'Paste your subscription key'}
                                 autoComplete="new-password"
-                                className={FIELD_INPUT}
+                                className="w-full"
                             />
                         </Field>
                     </div>

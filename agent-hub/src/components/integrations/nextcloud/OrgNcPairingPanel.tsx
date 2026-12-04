@@ -7,6 +7,10 @@ import { messageOf } from '@/utils/caughtError';
 import { logger } from '@/utils/logger';
 import { ApiError, RefusedError, errorBody } from '@/api/mutate';
 import { apiRequest } from '@/api/typedRequest';
+import { Banner } from '@/ui/Banner';
+import { Button } from '@/ui/Button';
+import { IconButton } from '@/ui/IconButton';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 interface PairingCode {
     id: string;
@@ -40,7 +44,7 @@ interface PairingCode {
  * Codes are one-shot and disappear from this list as soon as redeemed.
  */
 const PAIRING_CODES_KEY = ['orgAdmin', 'ncPairingCodes'] as const;
-const COMMAND_BLOCK = 'px-3 py-2 rounded-lg overflow-x-auto text-[11px] bg-[var(--bg-tertiary)] text-[var(--text-primary)]';
+const COMMAND_BLOCK = cx('m-0 overflow-x-auto rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2 text-[var(--ui-text)]', TEXT_XS);
 const NO_CODES: PairingCode[] = [];
 
 async function readPairingCodes(): Promise<PairingCode[]> {
@@ -150,90 +154,71 @@ const OrgNcPairingPanel = () => {
     };
 
     return (
-        <div className="rounded-xl p-5 mb-4 [background:var(--bg-secondary)] [border:1px_solid_var(--border-subtle)]">
-            <div className="flex items-start gap-3 mb-4">
-                <div className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 bg-[color-mix(in_srgb,var(--warning)_12%,transparent)]">
-                    <ServerCog className="w-5 h-5 text-[var(--warning-ink)]" />
+        <div className="mb-4 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] p-5">
+            <div className="mb-4 flex items-start gap-3">
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)]">
+                    <ServerCog className="size-5 text-[var(--ui-text-muted)]" aria-hidden="true" />
                 </div>
-                <div className="flex-1 min-w-0">
-                    <h3 className="text-[14px] font-semibold mb-1 text-[var(--text-primary)]">
+                <div className="min-w-0 flex-1">
+                    <h3 className="m-0 mb-1 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">
                         {t('integ.org_nc_pairing_pair_a_new_nextcloud', 'Pair a new Nextcloud')}
                     </h3>
-                    <p className="text-[12px] leading-snug text-[var(--text-muted)]">
+                    <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>
                         {t('nc_pairing.intro', 'Generate a one-shot code, then enter it on the setup page of the Bee Flow connector on the new Nextcloud. The code binds that Nextcloud to this same Bee Flow organisation instead of creating a new one.')}
                     </p>
                 </div>
             </div>
 
             {error && (
-                <div className="mb-3 px-3 py-2 rounded-lg text-[12px] bg-[color-mix(in_srgb,var(--error)_10%,transparent)] text-[var(--error-ink)]" role="alert">
-                    {error}
+                <div className="mb-3">
+                    <Banner tone="danger" message={error} />
                 </div>
             )}
 
             <div className="flex items-center gap-2 mb-3">
-                <button
-                    onClick={generate}
-                    disabled={generating}
-                    className="px-3.5 py-2 rounded-lg text-[13px] font-medium disabled:opacity-40 bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]"
-                >
+                <Button variant="primary" onClick={generate} disabled={generating}>
                     {generating ? t('nc_pairing.generating', 'Generating…') : t('nc_pairing.generate', 'Generate pairing code')}
-                </button>
-                <button
-                    onClick={reload}
-                    disabled={loading}
-                    className="px-2.5 py-2 rounded-lg text-[12px] flex items-center gap-1.5 disabled:opacity-40 bg-[var(--bg-tertiary)] text-[var(--text-secondary)]"
-                    title={t('integ.org_nc_pairing_refresh', 'Refresh')}
-                    aria-label={t('integ.org_nc_pairing_refresh', 'Refresh')}
-                >
-                    <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-                </button>
+                </Button>
+                <IconButton icon={RefreshCw} label={t('integ.org_nc_pairing_refresh', 'Refresh')} onClick={reload} disabled={loading} />
             </div>
 
             {codes.length === 0 ? (
-                <p className="text-[12px] text-[var(--text-tertiary)]">
+                <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t('integ.org_nc_pairing_no_active_pairing_codes_generated', 'No active pairing codes. Generated codes live for 15 minutes and disappear after use.')}
                 </p>
             ) : (
-                <ul className="space-y-2">
+                <ul className="m-0 flex list-none flex-col gap-2 p-0">
                     {codes.map((c: PairingCode) => {
                         const shown = c.code || generated[c.id] || null;
                         return (
-                        <li key={c.id} className="flex items-center gap-3 px-3 py-2.5 rounded-lg [background:var(--bg-primary)] [border:1px_solid_var(--border-subtle)]">
-                            <code className="text-[15px] font-mono font-semibold tracking-wider text-[var(--text-primary)]">
+                        <li key={c.id} className="flex items-center gap-3 rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] px-3 py-2">
+                            <code className="font-mono text-[length:var(--ui-text-lg)] font-semibold tracking-wider text-[var(--ui-text)]">
                                 {shown || '••••-••••'}
                             </code>
-                            <span className="text-[11px] flex-1 text-[var(--text-tertiary)]">
+                            <span className={cx('flex-1 text-[var(--ui-text-muted)]', TEXT_XS)}>
                                 {countdownText(c.expiresAt)}
                                 {!shown && ` · ${t('integ.org_nc_pairing_shown_once', 'Shown once, right after it is generated')}`}
                             </span>
-                            {shown && <button
-                                onClick={() => copy(c.id, shown)}
-                                className={`p-1.5 rounded-md transition-colors hover:bg-[var(--bg-tertiary)] ${justCopiedId === c.id ? '[color:#10b981]' : '[color:var(--text-muted)]'}`}
-                                title={justCopiedId === c.id ? t('nc_pairing.copied', 'Copied!') : t('nc_pairing.copy', 'Copy')}
-                                aria-label={t('nc_pairing.copy', 'Copy')}
-                            >
-                                {justCopiedId === c.id ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                            </button>}
-                            <button
-                                onClick={() => revoke(c.id)}
-                                className="p-1.5 rounded-md transition-colors hover:bg-[var(--bg-tertiary)] text-[var(--text-muted)]"
-                                title={t('integ.org_nc_pairing_revoke', 'Revoke')}
-                                aria-label={t('integ.org_nc_pairing_revoke', 'Revoke')}
-                            >
-                                <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {shown && (
+                                <IconButton
+                                    size="sm"
+                                    icon={justCopiedId === c.id ? Check : Copy}
+                                    label={t('nc_pairing.copy', 'Copy')}
+                                    onClick={() => copy(c.id, shown)}
+                                />
+                            )}
+                            <IconButton size="sm" icon={Trash2} label={t('integ.org_nc_pairing_revoke', 'Revoke')} onClick={() => revoke(c.id)} />
                         </li>
                         );
                     })}
                 </ul>
             )}
 
-            <details className="mt-4 text-[12px]">
-                <summary className="cursor-pointer font-medium text-[var(--text-secondary)]">
+            <details className={cx('mt-4', TEXT_SM)}>
+                <summary className={cx('cursor-pointer rounded font-medium text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]', FOCUS_RING)}>
                     {t('integ.org_nc_pairing_how_to_use_this_code_on_the_new', 'How to use this code on the new Nextcloud')}
                 </summary>
-                <div className="mt-2 pl-3 space-y-1.5 text-[var(--text-muted)]">
+                <div className="mt-2 flex flex-col gap-2 pl-3 text-[var(--ui-text-muted)]">
                     <p>{t('nc_pairing.howto_setup_page', "As a Nextcloud administrator, open Bee Flow from the Nextcloud top bar, or open the connector's setup page:")}</p>
                     <pre className={COMMAND_BLOCK}>{SETUP_PAGE_ADDRESSES}</pre>
                     <p>{t('nc_pairing.howto_enter_code', 'Enter the code under Bind to existing organisation and press Apply pairing code. On a self-hosted server you can also enter it in the Pairing code field when you choose the server. Nothing has to be installed again.')}</p>

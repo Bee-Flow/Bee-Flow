@@ -1,5 +1,6 @@
 import { useTranslation } from '@/hooks/useTranslation';
 import { SettingsGroup } from '@/components/shared/SettingsList';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 const STEPS = [
     { step: '1', title: 'Upload audio', desc: 'In Meeting Notes, attach an audio file (MP3, WAV, M4A, WEBM, OGG, FLAC) to a message and say "Transcribe this".' },
@@ -13,13 +14,13 @@ export default function TranscriptionHowItWorks() {
     const { t } = useTranslation();
     return (
         <SettingsGroup title={t('integ.transcription_how_transcription_works', 'How Transcription Works')}>
-            <ol className="m-0 flex list-none flex-col gap-3 rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] p-4">
+            <ol className="m-0 flex list-none flex-col gap-3 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] p-4">
                 {STEPS.map(item => (
                     <li key={item.step} className="flex gap-3">
-                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--bg-tertiary)] text-[11px] font-semibold text-[var(--text-secondary)]">{item.step}</span>
+                        <span className={cx('flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--ui-bg-subtle)] font-semibold text-[var(--ui-text-muted)]', TEXT_XS)}>{item.step}</span>
                         <div>
-                            <p className="m-0 text-[13px] font-medium text-[var(--text-primary)]">{item.title}</p>
-                            <p className="m-0 text-xs text-[var(--text-tertiary)]">{item.desc}</p>
+                            <p className={cx('m-0 font-medium text-[var(--ui-text)]', TEXT_MD)}>{item.title}</p>
+                            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{item.desc}</p>
                         </div>
                     </li>
                 ))}

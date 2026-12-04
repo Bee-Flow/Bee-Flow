@@ -1,6 +1,8 @@
 import { RefreshCw, Clock } from 'lucide-react';
 import beeFlowLogo from '@/assets/bee-flow-logo.svg';
 import { useTranslation } from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD } from '@/ui/cx';
 
 interface NcOnboardingPendingProps {
     orgName?: string | null;
@@ -18,25 +20,22 @@ interface NcOnboardingPendingProps {
 const NcOnboardingPending = ({ orgName, onRefresh }: NcOnboardingPendingProps) => {
     const { t } = useTranslation();
     return (
-        <div className="h-screen flex items-center justify-center p-4 [background:linear-gradient(160deg,var(--bg-primary)_0%,var(--bg-secondary)_50%,var(--bg-tertiary)_100%)]">
+        <div className="flex h-screen items-center justify-center bg-[var(--ui-bg-app)] p-4">
             <div className="w-full max-w-md">
-                <div className="backdrop-blur-xl rounded-3xl p-8 shadow-2xl border text-center bg-[var(--bg-secondary)] border-[var(--border-subtle)]">
-                    <div className="w-20 h-20 mx-auto mb-5 rounded-full overflow-hidden shadow-xl ring-4 ring-[var(--border-subtle)]">
-                        <img src={beeFlowLogo} alt={t('integ.nc_onboarding_pending_bee_flow', 'Bee Flow')} className="w-full h-full object-cover" />
+                <div className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-8 text-center">
+                    <div className="mx-auto mb-5 size-20 overflow-hidden rounded-full">
+                        <img src={beeFlowLogo} alt={t('integ.nc_onboarding_pending_bee_flow', 'Bee Flow')} className="h-full w-full object-cover" />
                     </div>
-                    <div className="flex items-center justify-center gap-2 mb-2">
-                        <Clock className="w-5 h-5 text-amber-500" />
-                        <h2 className="text-xl font-semibold text-[var(--text-primary)]">{t('integ.nc_onboarding_pending_setup_in_progress', 'Setup in progress')}</h2>
+                    <div className="mb-2 flex items-center justify-center gap-2">
+                        <Clock className="size-5 text-[var(--warning-ink)]" aria-hidden="true" />
+                        <h2 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('integ.nc_onboarding_pending_setup_in_progress', 'Setup in progress')}</h2>
                     </div>
-                    <p className="text-sm mb-6 text-[var(--text-secondary)]">
+                    <p className={cx('m-0 mb-6 text-[var(--ui-text-muted)]', TEXT_MD)}>
                         {t('integ.nc_onboarding_pending_your_administrator_is_finalising_the', 'Your administrator is finalising the Bee Flow configuration')}{orgName ? ` for ${orgName}` : ''}{t('integ.nc_onboarding_pending_this_usually_takes_a_couple_of_minutes', '. This usually takes a couple of minutes — your account will be ready as soon as they\'re done.')}
                     </p>
-                    <button
-                        onClick={onRefresh}
-                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors [background:var(--accent-primary)] [color:white]!"
-                    >
-                        <RefreshCw className="w-4 h-4" /> {t('integ.nc_onboarding_pending_refresh', 'Refresh')}
-                    </button>
+                    <Button variant="primary" icon={RefreshCw} onClick={onRefresh}>
+                        {t('integ.nc_onboarding_pending_refresh', 'Refresh')}
+                    </Button>
                 </div>
             </div>
         </div>

@@ -10,6 +10,7 @@ import { apiRequest } from '@/api/typedRequest';
 import { SettingsGroup } from '@/components/shared/SettingsList';
 import LoadingState from '@/components/shared/LoadingState';
 import { ALERT_ERROR, ALERT_INFO } from '@/components/shared/adminUi';
+import { cx, TEXT_SM } from '@/ui/cx';
 
 interface GroupSyncPanelProps {
     user?: { organizationId?: string } | null;
@@ -55,7 +56,7 @@ export default function GroupSyncPanel({ user, orgId: orgIdProp }: GroupSyncPane
                 <p className={ALERT_INFO}>{t('azure.no_org_message')}</p>
             ) : (
                 <>
-                    <p className="m-0 flex items-start gap-2 text-xs text-[var(--text-tertiary)]">
+                    <p className={cx('m-0 flex items-start gap-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
                         <Info size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
                         {t('azure.group_sync_platform_managed', 'The directory connection itself is managed by the platform administrator.')}
                     </p>

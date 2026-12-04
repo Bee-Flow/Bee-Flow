@@ -6,16 +6,18 @@
 // binding) carries a "Not set up on this server" chip. The dashboard's page
 // frame draws the header (the rail label), so the section opens with what the
 // defaults do.
-import { ArrowRight, Info } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useShellProps } from '@/authedApp/useShellProps';
 import { useAdminOrgChoice } from '@/components/admin/dashboard/useAdminOrg';
 import { useOrgIntegrationAvailability } from '@/api/queries/orgIntegrationAvailability';
 import { availabilityReasonText } from '@/utils/integrationAvailability';
-import { ALERT_INFO, CHIP, QUIET_BTN } from '@/components/shared/adminUi';
-import { Button } from '@/components/shared/Button';
 import { SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
-import Toggle from '@/components/shared/Toggle';
+import { Banner } from '@/ui/Banner';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD } from '@/ui/cx';
+import { Switch } from '@/ui/fields';
+import { Tag } from '@/ui/Tag';
 import type { GlobalDefaultsSectionProps } from './adminPanel.types';
 
 /** Where an organisation's integrations are chosen: Access > Ceiling. */
@@ -45,12 +47,12 @@ export default function GlobalDefaultsSection({
     return (
         <div className="flex flex-col gap-6" data-testid="platform-defaults">
             <div className="flex flex-wrap items-start justify-between gap-3">
-                <p className="m-0 max-w-2xl text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                <p className={cx('m-0 max-w-2xl text-[var(--ui-text-muted)]', TEXT_MD)}>
                     {t('admin_platform.defaults_intro', 'Organisations created on this server start with a copy of these. An organisation without a list of its own follows them live, existing ones included.')}
                 </p>
-                <div className="flex shrink-0 items-center gap-1">
-                    <button type="button" onClick={enableAllDefaults} className={QUIET_BTN}>{t('admin_platform.defaults_enable_all', 'Turn all on')}</button>
-                    <button type="button" onClick={disableAllDefaults} className={QUIET_BTN}>{t('admin_platform.defaults_disable_all', 'Turn all off')}</button>
+                <div className="flex shrink-0 items-center gap-2">
+                    <Button variant="secondary" size="sm" onClick={enableAllDefaults}>{t('admin_platform.defaults_enable_all', 'Turn all on')}</Button>
+                    <Button variant="secondary" size="sm" onClick={disableAllDefaults}>{t('admin_platform.defaults_disable_all', 'Turn all off')}</Button>
                 </div>
             </div>
 
@@ -65,13 +67,13 @@ export default function GlobalDefaultsSection({
                                 label={(
                                     <span className="flex flex-wrap items-center gap-2">
                                         {integ.label}
-                                        {notSetUp(integ.id) ? <span className={CHIP} data-testid={`not-set-up-${integ.id}`}>{notSetUpText}</span> : null}
+                                        {notSetUp(integ.id) ? <span className="inline-flex" data-testid={`not-set-up-${integ.id}`}><Tag label={notSetUpText} /></span> : null}
                                     </span>
                                 )}
                                 hint={integ.description}
                             >
                                 <div className="flex justify-end">
-                                    <Toggle checked={isDefaultEnabled(integ.id)} onChange={() => toggleDefault(integ.id)} ariaLabel={integ.label} />
+                                    <Switch checked={isDefaultEnabled(integ.id)} onChange={() => toggleDefault(integ.id)} label={integ.label} />
                                 </div>
                             </SettingRow>
                         ))}
@@ -79,19 +81,15 @@ export default function GlobalDefaultsSection({
                 </SettingsGroup>
             ))}
 
-            <div className={ALERT_INFO}>
-                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
-                    <p className="m-0">
-                        {t('admin_platform.defaults_access_note', 'Who may use each integration (per organisation, per group or for all members) is chosen under Access. These defaults only decide what a new organisation starts with.')}
-                    </p>
-                    {onNavigate ? (
-                        <Button variant="ghost" size="sm" iconRight={<ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />} onClick={() => onNavigate(ACCESS_PATH)}>
-                            {t('admin_platform.open_access', 'Open Access')}
-                        </Button>
-                    ) : null}
-                </div>
-            </div>
+            <Banner
+                message={t('admin_platform.defaults_access_note', 'Who may use each integration (per organisation, per group or for all members) is chosen under Access. These defaults only decide what a new organisation starts with.')}
+                action={onNavigate ? (
+                    <Button variant="ghost" size="sm" onClick={() => onNavigate(ACCESS_PATH)}>
+                        {t('admin_platform.open_access', 'Open Access')}
+                        <ArrowRight className="size-4" aria-hidden="true" />
+                    </Button>
+                ) : undefined}
+            />
         </div>
     );
 }

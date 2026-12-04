@@ -7,13 +7,13 @@
 import type React from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { FIELD_INPUT, SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
-import Toggle from '@/components/shared/Toggle';
+import { SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
 import type { ServicesSectionProps, SetMessage } from './adminPanel.types';
 import GoogleMapsRow from './GoogleMapsRow';
 import { HINT_LINK, Hint, SaveButton, StatusChip } from './ui';
 import { ApiError } from '@/api/mutate';
 import { apiRequest } from '@/api/typedRequest';
+import { Switch, TextField } from '@/ui/fields';
 
 const MASK = '••••••••••••••••';
 
@@ -70,8 +70,8 @@ function OAuthAppGroup({ logo, title, description, configured, clientId, setClie
         >
             <SettingsList>
                 <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row">
-                    <input type="text" value={clientId} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setClientId(e.target.value)} placeholder={configured ? MASK : t('admin_platform.client_id_ph', 'Client ID')} aria-label={t('admin_platform.client_id_ph', 'Client ID')} className={FIELD_INPUT} />
-                    <input type="password" value={clientSecret} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setClientSecret(e.target.value)} placeholder={configured ? MASK : secretLabel} aria-label={secretLabel} className={FIELD_INPUT} />
+                    <TextField type="text" value={clientId} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setClientId(e.target.value)} placeholder={configured ? MASK : t('admin_platform.client_id_ph', 'Client ID')} aria-label={t('admin_platform.client_id_ph', 'Client ID')} className="w-full" />
+                    <TextField type="password" value={clientSecret} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setClientSecret(e.target.value)} placeholder={configured ? MASK : secretLabel} aria-label={secretLabel} className="w-full" />
                     <SaveButton saving={saving} disabled={!clientId.trim() || !clientSecret.trim()} onClick={onSave}>{t('integ.services_save', 'Save')}</SaveButton>
                 </div>
             </SettingsList>
@@ -164,8 +164,8 @@ function AzureDocIntelligenceRow(p: ConnectedAppsProps) {
             hint={<>{t('integ.services_create_a_resource_at', 'Create a resource at')} <a href="https://portal.azure.com/#create/Microsoft.CognitiveServicesFormRecognizer" target="_blank" rel="noopener noreferrer" className={HINT_LINK}>{t('integ.services_azure_portal_ai_document_intelligence', 'Azure Portal → AI Document Intelligence')}</a>.</>}
             expanded={(
                 <div className="flex flex-col gap-2 sm:flex-row">
-                    <input type="text" value={p.azureDocEndpoint} onChange={(e: React.ChangeEvent<HTMLInputElement>) => p.setAzureDocEndpoint(e.target.value)} placeholder={p.hasAzureDocEndpoint ? MASK : 'https://your-resource.cognitiveservices.azure.com'} aria-label={t('admin_platform.endpoint_label', 'Endpoint')} className={FIELD_INPUT} />
-                    <input type="password" value={p.azureDocKey} onChange={(e: React.ChangeEvent<HTMLInputElement>) => p.setAzureDocKey(e.target.value)} placeholder={p.hasAzureDocKey ? MASK : keyLabel} aria-label={keyLabel} className={FIELD_INPUT} />
+                    <TextField type="text" value={p.azureDocEndpoint} onChange={(e: React.ChangeEvent<HTMLInputElement>) => p.setAzureDocEndpoint(e.target.value)} placeholder={p.hasAzureDocEndpoint ? MASK : 'https://your-resource.cognitiveservices.azure.com'} aria-label={t('admin_platform.endpoint_label', 'Endpoint')} className="w-full" />
+                    <TextField type="password" value={p.azureDocKey} onChange={(e: React.ChangeEvent<HTMLInputElement>) => p.setAzureDocKey(e.target.value)} placeholder={p.hasAzureDocKey ? MASK : keyLabel} aria-label={keyLabel} className="w-full" />
                     <SaveButton saving={p.savingAzureDoc} disabled={empty} onClick={save}>{t('integ.services_save', 'Save')}</SaveButton>
                 </div>
             )}
@@ -197,7 +197,7 @@ function AzureGroup(p: ConnectedAppsProps) {
                     hint={t('integ.services_all_file_uploads_will_use_azure', 'All file uploads will use Azure Document Intelligence + Azure OpenAI embeddings.')}
                 >
                     <div className="flex justify-end">
-                        <Toggle checked={p.useAzureDocProcessing} onChange={toggle} disabled={p.savingAzureToggle} ariaLabel={t('integ.services_use_azure_for_knowledge_bases', 'Use Azure for Knowledge Bases')} />
+                        <Switch checked={p.useAzureDocProcessing} onChange={toggle} disabled={p.savingAzureToggle} label={t('integ.services_use_azure_for_knowledge_bases', 'Use Azure for Knowledge Bases')} />
                     </div>
                 </SettingRow>
                 <AzureDocIntelligenceRow {...p} />

@@ -1,10 +1,9 @@
 import { Settings, Check } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { Button } from '@/components/shared/Button';
-import Toggle from '@/components/shared/Toggle';
-import { INPUT } from '@/components/shared/adminUi';
-
-const inputClass = INPUT;
+import { Button } from '@/ui/Button';
+import { TextField } from '@/ui/fields';
+import { cx, TEXT_SM } from '@/ui/cx';
+import SwitchRow from '@/components/mcpLibrary/SwitchRow';
 
 interface GitHubConfigFormProps {
     configured: boolean | undefined;
@@ -26,47 +25,47 @@ interface GitHubConfigFormProps {
 export function GitHubConfigForm({ configured, showConfig, configuring, repoOwner, setRepoOwner, repoName, setRepoName, branch, setBranch, autoSync, setAutoSync, onConfigure, onCancel }: GitHubConfigFormProps) {
     const { t } = useTranslation();
     return (
-        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5 space-y-4">
-            <h3 className="m-0 text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
-                <Settings className="w-4 h-4 text-[var(--text-muted)]" aria-hidden="true" />
+        <div className="flex flex-col gap-4 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] p-5">
+            <h3 className="m-0 flex items-center gap-2 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">
+                <Settings className="size-4 text-[var(--ui-text-muted)]" aria-hidden="true" />
                 {t('integ.git_hub_sync_repository_configuration', 'Repository Configuration')}
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                    <label className="block text-xs font-medium mb-1.5 text-[var(--text-secondary)]">{t('integ.git_hub_sync_repository_owner', 'Repository Owner')}</label>
-                    <input
+                    <label className={cx('mb-1.5 block font-medium text-[var(--ui-text)]', TEXT_SM)}>{t('integ.git_hub_sync_repository_owner', 'Repository Owner')}</label>
+                    <TextField
                         type="text"
                         value={repoOwner}
                         onChange={e => setRepoOwner(e.target.value)}
                         placeholder={t('integ.git_hub_sync_your_username', 'your-username')}
-                        className={inputClass}
+                        className="w-full"
                     />
                 </div>
                 <div>
-                    <label className="block text-xs font-medium mb-1.5 text-[var(--text-secondary)]">{t('integ.git_hub_sync_repository_name', 'Repository Name')}</label>
-                    <input
+                    <label className={cx('mb-1.5 block font-medium text-[var(--ui-text)]', TEXT_SM)}>{t('integ.git_hub_sync_repository_name', 'Repository Name')}</label>
+                    <TextField
                         type="text"
                         value={repoName}
                         onChange={e => setRepoName(e.target.value)}
                         placeholder={t('integ.git_hub_sync_beeflow_agents', 'beeflow-agents')}
-                        className={inputClass}
+                        className="w-full"
                     />
                 </div>
             </div>
 
             <div>
-                <label className="block text-xs font-medium mb-1.5 text-[var(--text-secondary)]">{t('integ.git_hub_sync_branch', 'Branch')}</label>
-                <input
+                <label className={cx('mb-1.5 block font-medium text-[var(--ui-text)]', TEXT_SM)}>{t('integ.git_hub_sync_branch', 'Branch')}</label>
+                <TextField
                     type="text"
                     value={branch}
                     onChange={e => setBranch(e.target.value)}
                     placeholder={t('integ.git_hub_sync_main', 'main')}
-                    className={inputClass}
+                    className="w-full"
                 />
             </div>
 
-            <Toggle
+            <SwitchRow
                 checked={autoSync}
                 onChange={setAutoSync}
                 label={t('integ.git_hub_sync_auto_sync', 'Auto-sync')}

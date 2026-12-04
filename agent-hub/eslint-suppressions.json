@@ -7632,16 +7632,6 @@
       "count": 1
     }
   },
-  "src/components/integrations/health/OrgEventTimeline.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/components/integrations/health/OrgHealthDrawer.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/components/integrations/nextcloud/NcBindingApprovalModal.tsx": {
     "max-lines-per-function": {
       "count": 1
@@ -7865,9 +7855,6 @@
     }
   },
   "src/components/mcpLibrary/server/CustomServerForm.tsx": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }

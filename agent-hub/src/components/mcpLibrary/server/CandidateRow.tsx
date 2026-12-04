@@ -1,10 +1,13 @@
-import { BadgeCheck, Check, ExternalLink, Globe, KeyRound, Loader2, Plus, Server } from 'lucide-react';
+import { BadgeCheck, Check, ExternalLink, Globe, KeyRound, Plus, Server } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { ServerMcpCandidate } from '@/api/queries/serverMcp';
 import { useTranslation } from '@/hooks/useTranslation';
 import { nOf } from '../../admin/Studio/KnowledgeStudio/plural';
 import ServerLogo from '../ServerLogo';
-import { CHIP, CHIP_SUCCESS, INPUT, PRIMARY_BTN, QUIET_BTN, SECONDARY_BTN } from '../ui';
+import { CHIP, CHIP_SUCCESS, LABEL } from '../ui';
+import { Button } from '@/ui/Button';
+import { TextField } from '@/ui/fields';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 interface CandidateRowProps {
     candidate: ServerMcpCandidate;
@@ -34,11 +37,11 @@ export default function CandidateRow({ candidate, installed, busy, disabled, onI
                 <ServerLogo server={{ id: candidate.id, name: candidate.name, repository: candidate.repository, homepage: candidate.homepage, icon: candidate.icon }} />
                 <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                        <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">{candidate.name}</span>
-                        {candidate.verified && <BadgeCheck size={13} className="flex-shrink-0 text-[var(--success)]" aria-label={t('mcp_library.official', 'Official')} />}
+                        <span className={cx('truncate font-semibold text-[var(--ui-text)]', TEXT_MD)}>{candidate.name}</span>
+                        {candidate.verified && <BadgeCheck size={14} className="shrink-0 text-[var(--ui-success)]" aria-label={t('mcp_library.official', 'Official')} />}
                     </div>
-                    {candidate.description && <p className="m-0 mt-0.5 text-[12px] leading-snug text-[var(--text-secondary)] line-clamp-2">{candidate.description}</p>}
-                    <code className="mt-1 block text-[11px] text-[var(--text-tertiary)] break-all">{runs}</code>
+                    {candidate.description && <p className={cx('m-0 mt-0.5 line-clamp-2 text-[var(--ui-text-muted)]', TEXT_SM)}>{candidate.description}</p>}
+                    <code className={cx('mt-1 block break-all text-[var(--ui-text-muted)]', TEXT_XS)}>{runs}</code>
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                         <span className={CHIP}>
                             {local
@@ -54,27 +57,26 @@ export default function CandidateRow({ candidate, installed, busy, disabled, onI
                     {installed ? (
                         <span className={CHIP_SUCCESS}><Check size={11} aria-hidden="true" />{t('mcp_library.server.installed_badge', 'Installed')}</span>
                     ) : candidate.viewOnly ? (
-                        <a href={candidate.homepage || candidate.repository || '#'} target="_blank" rel="noopener noreferrer" className={QUIET_BTN}>
-                            {t('mcp_library.server.view_source', 'Source')}<ExternalLink size={11} aria-hidden="true" />
+                        <a href={candidate.homepage || candidate.repository || '#'} target="_blank" rel="noopener noreferrer" className={cx('inline-flex h-[var(--ui-height-control-sm)] items-center gap-1 rounded-[var(--ui-radius-md)] px-3 font-medium text-[var(--ui-text)] hover:bg-[var(--ui-bg-subtle)]', TEXT_SM, FOCUS_RING)}>
+                            {t('mcp_library.server.view_source', 'Source')}<ExternalLink size={12} aria-hidden="true" />
                         </a>
                     ) : (
-                        <button type="button" className={PRIMARY_BTN} disabled={busy || disabled}
+                        <Button variant="secondary" size="sm" icon={Plus} busy={busy} disabled={disabled}
                             onClick={() => (candidate.configurable_url ? setAsking(true) : onInstall(candidate))}>
-                            {busy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Plus size={13} aria-hidden="true" />}
                             {t('mcp_library.server.install_one', 'Install')}
-                        </button>
+                        </Button>
                     )}
                 </div>
             </div>
             {asking && (
                 <div className="flex flex-col gap-2 pl-11">
-                    <label htmlFor={urlId} className="text-[12px] font-medium text-[var(--text-secondary)]">{t('mcp_library.server.instance_url', 'Your instance\'s MCP address')}</label>
-                    <input id={urlId} className={`${INPUT} font-mono`} value={url} onChange={e => setUrl(e.target.value)} spellCheck={false} />
+                    <label htmlFor={urlId} className={LABEL}>{t('mcp_library.server.instance_url', 'Your instance\'s MCP address')}</label>
+                    <TextField id={urlId} className="w-full font-mono" value={url} onChange={e => setUrl(e.target.value)} spellCheck={false} />
                     <div className="flex gap-2">
-                        <button type="button" className={PRIMARY_BTN} disabled={!url.trim() || busy} onClick={() => onInstall(candidate, url.trim())}>
+                        <Button variant="primary" size="sm" disabled={!url.trim() || busy} onClick={() => onInstall(candidate, url.trim())}>
                             {t('mcp_library.server.install_one', 'Install')}
-                        </button>
-                        <button type="button" className={SECONDARY_BTN} onClick={() => setAsking(false)}>{t('mcp_library.drawer.cancel', 'Cancel')}</button>
+                        </Button>
+                        <Button variant="secondary" size="sm" onClick={() => setAsking(false)}>{t('mcp_library.drawer.cancel', 'Cancel')}</Button>
                     </div>
                 </div>
             )}

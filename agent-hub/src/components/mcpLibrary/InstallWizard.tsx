@@ -1,4 +1,4 @@
-import { CheckCircle2, Loader2, Package } from 'lucide-react';
+import { CheckCircle2, Package } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import Modal from '../shared/Modal';
 import { useInstallMcpServer, useProbeMcpServer } from '../../api/queries/mcpLibrary';
@@ -11,7 +11,12 @@ import type { ConnectDraft } from './InstallSteps';
 import { nOf } from '../admin/Studio/KnowledgeStudio/plural';
 import { accessSummary, errorText } from './libraryText';
 import ToolPicker from './ToolPicker';
-import { ALERT_ERROR, EYEBROW, PRIMARY_BTN, SECONDARY_BTN } from './ui';
+import { ALERT_ERROR } from './ui';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+
+/** A heading of one part of a wizard step. */
+const STEP_HEADING = cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD);
 
 interface InstallWizardProps {
     /** A library entry, or null for "connect another server" by address. */
@@ -102,30 +107,29 @@ export default function InstallWizard({ entry, groups, onClose, onOpenInstalled 
 
     const footer = step === 4 ? (
         <>
-            <button type="button" className={SECONDARY_BTN} onClick={onClose}>{t('mcp_library.wizard.close', 'Close')}</button>
+            <Button variant="secondary" onClick={onClose}>{t('mcp_library.wizard.close', 'Close')}</Button>
             {installed && onOpenInstalled && (
-                <button type="button" className={PRIMARY_BTN} onClick={() => onOpenInstalled(installed)}>{t('mcp_library.wizard.open_server', 'Open server')}</button>
+                <Button variant="primary" onClick={() => onOpenInstalled(installed)}>{t('mcp_library.wizard.open_server', 'Open server')}</Button>
             )}
         </>
     ) : (
         <>
-            <span className="mr-auto text-[11px] text-[var(--text-tertiary)]">
+            <span className={cx('mr-auto text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t('mcp_library.wizard.nothing_saved', 'Nothing is saved until you install.')}
             </span>
             {step > 1 && (
-                <button type="button" className={SECONDARY_BTN} onClick={() => setStep((step - 1) as Step)} disabled={busy}>
+                <Button variant="secondary" onClick={() => setStep((step - 1) as Step)} disabled={busy}>
                     {t('mcp_library.wizard.back', 'Back')}
-                </button>
+                </Button>
             )}
             {step < 3 ? (
-                <button type="button" className={PRIMARY_BTN} onClick={() => setStep((step + 1) as Step)} disabled={!canNext}>
+                <Button variant="primary" onClick={() => setStep((step + 1) as Step)} disabled={!canNext}>
                     {t('mcp_library.wizard.next', 'Next')}
-                </button>
+                </Button>
             ) : (
-                <button type="button" className={PRIMARY_BTN} onClick={install} disabled={!canNext || busy}>
-                    {busy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Package size={13} aria-hidden="true" />}
+                <Button variant="primary" icon={Package} busy={busy} onClick={install} disabled={!canNext}>
                     {busy ? t('mcp_library.wizard.installing', 'Installing…') : t('mcp_library.wizard.install', 'Install')}
-                </button>
+                </Button>
             )}
         </>
     );
@@ -155,7 +159,7 @@ export default function InstallWizard({ entry, groups, onClose, onOpenInstalled 
             )}
             {step === 2 && checked && (
                 <div className="flex flex-col gap-3">
-                    <p className="m-0 text-[12.5px] leading-snug text-[var(--text-secondary)]">
+                    <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>
                         {t('mcp_library.wizard.tools_intro', 'Switch on only what your agents need. You can change this at any time.')}
                     </p>
                     <ToolPicker tools={checked} selected={selected} onChange={setSelected} />
@@ -164,11 +168,11 @@ export default function InstallWizard({ entry, groups, onClose, onOpenInstalled 
             {step === 3 && (
                 <div className="flex flex-col gap-5">
                     <section className="flex flex-col gap-2">
-                        <h3 className={EYEBROW}>{t('mcp_library.access.label', 'Who can use it')}</h3>
+                        <h3 className={STEP_HEADING}>{t('mcp_library.access.label', 'Who can use it')}</h3>
                         <AccessPicker value={access} onChange={setAccess} groups={groups} disabled={busy} />
                     </section>
                     <section className="flex flex-col gap-2">
-                        <h3 className={EYEBROW}>{t('mcp_library.wizard.review', 'Review')}</h3>
+                        <h3 className={STEP_HEADING}>{t('mcp_library.wizard.review', 'Review')}</h3>
                         <ReviewSummary
                             name={name}
                             host={host}
@@ -188,11 +192,11 @@ export default function InstallWizard({ entry, groups, onClose, onOpenInstalled 
             )}
             {step === 4 && installed && (
                 <div className="flex flex-col items-center text-center gap-2 py-6">
-                    <CheckCircle2 size={36} className="text-[var(--success)]" aria-hidden="true" />
-                    <p className="m-0 text-[15px] font-semibold text-[var(--text-primary)]">
+                    <CheckCircle2 size={36} strokeWidth={1.75} className="text-[var(--ui-success)]" aria-hidden="true" />
+                    <p className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">
                         {t('mcp_library.wizard.done_title', '{name} is ready', { name: installed.name })}
                     </p>
-                    <p className="m-0 max-w-md text-[12.5px] leading-snug text-[var(--text-secondary)]">
+                    <p className={cx('m-0 max-w-md text-[var(--ui-text-muted)]', TEXT_MD)}>
                         {installed.credentialMode === 'personal'
                             ? nOf(t, 'mcp_library.wizard.done_personal', installed.enabledToolCount,
                                 '{count} tool is available to the people you chose, as soon as they add their own key under Settings → Connections.',

@@ -6,8 +6,9 @@
 import { Mail, Send } from 'lucide-react';
 import type React from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { DANGER_BTN, SECONDARY_BTN } from '@/components/mcpLibrary/ui';
-import { FIELD_INPUT, SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
+import { SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
+import { Button } from '@/ui/Button';
+import { TextField } from '@/ui/fields';
 import type { EmailSectionProps } from './adminPanel.types';
 import { Hint, SaveButton, StatusChip } from './ui';
 import { apiFetch } from '@/api/typedRequest';
@@ -38,13 +39,13 @@ function TestSend({ testEmailRecipient, setTestEmailRecipient, testingServiceEma
     };
     return (
         <div className="flex gap-2">
-            <input
+            <TextField
                 type="email"
                 value={testEmailRecipient}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => setTestEmailRecipient(e.target.value)}
                 placeholder="recipient@example.com"
                 aria-label={t('integ.email_send_test_email', 'Send Test Email')}
-                className={FIELD_INPUT}
+                className="w-full"
                 onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
                     if (e.key === 'Enter' && testEmailRecipient.trim()) {
                         e.preventDefault();
@@ -52,7 +53,7 @@ function TestSend({ testEmailRecipient, setTestEmailRecipient, testingServiceEma
                     }
                 }}
             />
-            <SaveButton id="btn-send-test-email" saving={testingServiceEmail} disabled={!testEmailRecipient.trim()} onClick={send} icon={<Send className="h-3.5 w-3.5" aria-hidden="true" />}>
+            <SaveButton id="btn-send-test-email" saving={testingServiceEmail} disabled={!testEmailRecipient.trim()} onClick={send} icon={<Send className="size-4" aria-hidden="true" />}>
                 {t('integ.email_send', 'Send')}
             </SaveButton>
         </div>
@@ -77,25 +78,24 @@ export default function EmailSection(props: EmailSectionProps) {
                         <>
                             <SettingRow icon={<Mail className="h-4 w-4" />} label={serviceEmailAddress || 'Google account'}>
                                 <div className="flex justify-end gap-2">
-                                    <button type="button" onClick={() => setShowTestEmail(!showTestEmail)} className={SECONDARY_BTN}>
-                                        <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                                    <Button variant="secondary" icon={Send} onClick={() => setShowTestEmail(!showTestEmail)}>
                                         {t('integ.email_send_test_email', 'Send Test Email')}
-                                    </button>
-                                    <button type="button" onClick={disconnectServiceEmail} disabled={savingServiceEmail} className={DANGER_BTN}>
+                                    </Button>
+                                    <Button variant="ghost" onClick={disconnectServiceEmail} disabled={savingServiceEmail}>
                                         {t('integ.email_disconnect', 'Disconnect')}
-                                    </button>
+                                    </Button>
                                 </div>
                             </SettingRow>
                             {showTestEmail && <div className="px-4 py-3"><TestSend {...props} /></div>}
                             <SettingRow htmlFor="service-email-display-name" label={t('integ.email_display_name_e_g_beeflow', 'Display Name (e.g. Bee Flow)')}>
                                 <div className="flex gap-2">
-                                    <input
+                                    <TextField
                                         id="service-email-display-name"
                                         type="text"
                                         value={serviceEmailDisplayName}
                                         onChange={(e: React.ChangeEvent<HTMLInputElement>) => setServiceEmailDisplayName(e.target.value)}
                                         placeholder={t('integ.email_display_name_e_g_beeflow', 'Display Name (e.g. Bee Flow)')}
-                                        className={FIELD_INPUT}
+                                        className="w-full"
                                     />
                                     <SaveButton saving={savingServiceEmail} onClick={saveServiceEmailDisplayName}>{t('integ.email_save', 'Save')}</SaveButton>
                                 </div>
@@ -104,7 +104,7 @@ export default function EmailSection(props: EmailSectionProps) {
                     ) : (
                         <SettingRow icon={<Mail className="h-4 w-4" />} label={t('integ.email_connect_google_account', 'Connect Google account')}>
                             <div className="flex justify-end">
-                                <SaveButton saving={connectingServiceEmail} onClick={startServiceEmailConnect} icon={<Mail className="h-3.5 w-3.5" aria-hidden="true" />}>
+                                <SaveButton saving={connectingServiceEmail} onClick={startServiceEmailConnect} icon={<Mail className="size-4" aria-hidden="true" />}>
                                     {t('integ.email_connect_google_account', 'Connect Google account')}
                                 </SaveButton>
                             </div>
@@ -115,7 +115,7 @@ export default function EmailSection(props: EmailSectionProps) {
                     {t('integ.email_connects_a_google_account_via', 'Connects a Google account via')} <strong>{t('integ.email_oauth', 'OAuth')}</strong> {t('integ.email_and_sends_through_the', 'and sends through the')} <strong>{t('integ.email_gmail_api_over_https', 'Gmail API over HTTPS')}</strong> {t('integ.email_no_smtp_no_app_password_and_unaffected', '— no SMTP, no App Password, and unaffected by cloud SMTP-port blocks. The connected account is the sender; approve the “Send email on your behalf” permission when prompted.')}
                 </Hint>
                 <Hint>
-                    {t('integ.email_the_layout_text_of_the_account', 'The layout & text of the account')} <strong>{t('integ.email_verification', 'verification')}</strong> {t('integ.email_and', 'and')} <strong>{t('integ.email_welcome', 'welcome')}</strong> {t('integ.email_emails_are_configured_per_language', 'emails are configured per language under')} <span className="text-[var(--text-secondary)]">{t('integ.email_admin_languages_email_templates', 'Admin → Languages → Email Templates')}</span>.
+                    {t('integ.email_the_layout_text_of_the_account', 'The layout & text of the account')} <strong>{t('integ.email_verification', 'verification')}</strong> {t('integ.email_and', 'and')} <strong>{t('integ.email_welcome', 'welcome')}</strong> {t('integ.email_emails_are_configured_per_language', 'emails are configured per language under')} <span className="text-[var(--ui-text-muted)]">{t('integ.email_admin_languages_email_templates', 'Admin → Languages → Email Templates')}</span>.
                 </Hint>
             </SettingsGroup>
         </div>

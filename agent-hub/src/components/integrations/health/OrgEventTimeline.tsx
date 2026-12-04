@@ -5,6 +5,9 @@ import { sevMeta, labelFor, summarize, SEVERITY_IDS, SEVERITY_META } from './hea
 import { useTranslation } from '@/hooks/useTranslation';
 import { integrationsAdminKeys, useOrgEventTimelineQuery } from '@/api/queries/integrationsAdmin';
 import type { HealthEvent } from './healthMeta';
+import { Button } from '@/ui/Button';
+import { Select } from '@/ui/fields';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 interface OrgEventTimelineProps {
     orgId: string;
@@ -37,35 +40,31 @@ export default function OrgEventTimeline({ orgId }: OrgEventTimelineProps) {
     };
 
     return (
-        <div className="space-y-3">
+        <div className="flex flex-col gap-3">
             <div className="flex items-end gap-2">
                 <label className="flex flex-col gap-1">
-                    <span className="text-[10px] uppercase tracking-wider text-[var(--text-tertiary)]">
+                    <span className={cx('font-medium text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {t('admin.ch_severity', 'Severity')}
                     </span>
-                    <select
+                    <Select
                         value={severity}
                         onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setSeverity(e.target.value)}
-                        className="text-sm rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] px-2 py-1.5"
                     >
                         <option value="">{t('admin.ch_sev_all', 'All severities')}</option>
                         {SEVERITY_IDS.map((s: string) => (
                             <option key={s} value={s}>{t(SEVERITY_META[s].labelKey, SEVERITY_META[s].fallback)}</option>
                         ))}
-                    </select>
+                    </Select>
                 </label>
-                <button
-                    onClick={() => fetchPage(null)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg border border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]"
-                >
-                    <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+                <Button variant="secondary" onClick={() => fetchPage(null)}>
+                    <RefreshCw className={cx('size-4', loading && 'animate-spin')} aria-hidden="true" />
                     {t('admin.ch_refresh', 'Refresh')}
-                </button>
+                </Button>
             </div>
 
-            <div className="rounded-xl border border-[var(--border-subtle)] divide-y divide-[var(--border-subtle)]">
+            <div className="divide-y divide-[var(--ui-border)] rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)]">
                 {events.length === 0 && !loading && (
-                    <div className="p-6 text-center text-sm text-[var(--text-tertiary)]">
+                    <div className={cx('p-6 text-center text-[var(--ui-text-muted)]', TEXT_MD)}>
                         {t('admin.ch_no_events', 'No events recorded yet.')}
                     </div>
                 )}
@@ -80,13 +79,13 @@ export default function OrgEventTimeline({ orgId }: OrgEventTimelineProps) {
                             </span>
                             <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-sm text-[var(--text-primary)]">{labelFor(ev.code)}</span>
-                                    <span className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border ${sm.chip}`}>
+                                    <span className={cx('text-[var(--ui-text)]', TEXT_MD)}>{labelFor(ev.code)}</span>
+                                    <span className={cx('rounded border px-1.5 py-0.5', TEXT_XS, sm.chip)}>
                                         {t(sm.labelKey, sm.fallback)}
                                     </span>
-                                    {summary && <span className="text-xs text-[var(--text-tertiary)] truncate">· {summary}</span>}
+                                    {summary && <span className={cx('truncate text-[var(--ui-text-muted)]', TEXT_XS)}>· {summary}</span>}
                                 </div>
-                                <div className="text-[11px] text-[var(--text-tertiary)] mt-0.5">
+                                <div className={cx('mt-0.5 text-[var(--ui-text-muted)]', TEXT_XS)}>
                                     {ev.createdAt ? new Date(ev.createdAt).toLocaleString() : ''}
                                     {ev.actorKind ? ` · ${ev.actorKind}` : ''}
                                 </div>
@@ -98,13 +97,9 @@ export default function OrgEventTimeline({ orgId }: OrgEventTimelineProps) {
 
             {nextCursor && (
                 <div className="flex justify-center">
-                    <button
-                        onClick={() => fetchPage(nextCursor)}
-                        disabled={loading}
-                        className="text-xs px-3 py-1.5 rounded-lg border border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] disabled:opacity-50"
-                    >
+                    <Button variant="secondary" size="sm" onClick={() => fetchPage(nextCursor)} disabled={loading}>
                         {loading ? t('admin.ch_loading_short', 'Loading…') : t('admin.ch_load_more', 'Load more')}
-                    </button>
+                    </Button>
                 </div>
             )}
         </div>

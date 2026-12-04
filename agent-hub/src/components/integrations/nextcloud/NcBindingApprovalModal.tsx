@@ -1,8 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, AlertTriangle, Copy, Check, X } from 'lucide-react';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
-import { Button } from '@/components/shared/Button';
-import { ALERT_ERROR, ALERT_WARNING, QUIET_BTN } from '@/components/shared/adminUi';
+import { ALERT_WARNING } from '@/components/shared/adminUi';
+import { Banner } from '@/ui/Banner';
+import { Button } from '@/ui/Button';
+import { Checkbox } from '@/ui/fields';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { errorMessage } from '@/utils/caughtError';
 import { logger } from '@/utils/logger';
 import { errorBody, RefusedError } from '@/api/mutate';
@@ -102,16 +105,16 @@ const NcBindingApprovalModal = ({ pending, organizationName, onResolved }: NcBin
     };
 
     return (
-        <div className="h-screen flex items-center justify-center p-4 [background:linear-gradient(160deg,var(--bg-primary)_0%,var(--bg-secondary)_50%,var(--bg-tertiary)_100%)]">
+        <div className="flex h-screen items-center justify-center bg-[var(--ui-bg-app)] p-4">
             <div className="w-full max-w-lg">
-                <div className="rounded-2xl p-8 shadow-2xl border bg-[var(--bg-card)] border-[var(--border-default)]">
-                    <div className="flex items-center gap-3 mb-4">
-                        <div className="w-12 h-12 rounded-xl flex items-center justify-center bg-[color-mix(in_srgb,var(--warning)_14%,transparent)]">
-                            <ShieldCheck className="w-6 h-6 text-[var(--warning-ink)]" aria-hidden="true" />
+                <div className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-8">
+                    <div className="mb-4 flex items-center gap-3">
+                        <div className="flex size-12 items-center justify-center rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)]">
+                            <ShieldCheck className="size-6 text-[var(--warning-ink)]" aria-hidden="true" />
                         </div>
                         <div>
-                            <h2 className="text-lg font-semibold text-[var(--text-primary)]">{t('integ.nc_binding_approval_modal_confirm_nextcloud_connection', 'Confirm Nextcloud connection')}</h2>
-                            <p className="text-xs text-[var(--text-secondary)]">
+                            <h2 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('integ.nc_binding_approval_modal_confirm_nextcloud_connection', 'Confirm Nextcloud connection')}</h2>
+                            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                                 {t('integ.nc_binding_approval_modal_a_nextcloud_is_requesting_to_connect', 'A Nextcloud is requesting to connect to')} {orgName}.
                             </p>
                         </div>
@@ -124,59 +127,53 @@ const NcBindingApprovalModal = ({ pending, organizationName, onResolved }: NcBin
                         </div>
                     </div>
 
-                    <dl className="space-y-3 mb-4 text-sm">
+                    <dl className={cx('m-0 mb-4 flex flex-col gap-3', TEXT_MD)}>
                         <div>
-                            <dt className="text-xs uppercase tracking-wide text-[var(--text-secondary)]">{t('integ.nc_binding_approval_modal_nextcloud_url', 'Nextcloud URL')}</dt>
-                            <dd className="font-mono text-sm break-all text-[var(--text-primary)]">{pending.ncBaseUrl}</dd>
+                            <dt className={cx('font-medium text-[var(--ui-text-muted)]', TEXT_SM)}>{t('integ.nc_binding_approval_modal_nextcloud_url', 'Nextcloud URL')}</dt>
+                            <dd className="m-0 break-all font-mono text-[var(--ui-text)]">{pending.ncBaseUrl}</dd>
                         </div>
                         <div>
-                            <dt className="text-xs uppercase tracking-wide text-[var(--text-secondary)]">{t('integ.nc_binding_approval_modal_instance_id', 'Instance ID')}</dt>
-                            <dd className="flex items-center gap-2 font-mono text-sm text-[var(--text-primary)]">
+                            <dt className={cx('font-medium text-[var(--ui-text-muted)]', TEXT_SM)}>{t('integ.nc_binding_approval_modal_instance_id', 'Instance ID')}</dt>
+                            <dd className="m-0 flex items-center gap-2 font-mono text-[var(--ui-text)]">
                                 <span title={pending.ncInstanceId}>{maskInstanceId(pending.ncInstanceId)}</span>
-                                <button
-                                    type="button"
-                                    onClick={copyInstanceId}
-                                    className={QUIET_BTN}
-                                >
-                                    {copied ? <Check className="w-3 h-3" aria-hidden="true" /> : <Copy className="w-3 h-3" aria-hidden="true" />}
+                                <Button variant="ghost" size="sm" icon={copied ? Check : Copy} onClick={copyInstanceId} className="font-sans">
                                     {copied ? t('admin_connections.copied', 'Copied') : t('admin_connections.copy', 'Copy')}
-                                </button>
+                                </Button>
                             </dd>
-                            <p className="text-[11px] mt-1 text-[var(--text-secondary)]">
+                            <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_XS)}>
                                 {t('integ.nc_binding_approval_modal_verify_this_matches', 'Verify this matches')} <code>occ config:system:get instanceid</code> {t('integ.nc_binding_approval_modal_on_your_nextcloud', 'on your Nextcloud.')}
                             </p>
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div>
-                                <dt className="text-xs uppercase tracking-wide text-[var(--text-secondary)]">{t('integ.nc_binding_approval_modal_nc_admin', 'NC admin')}</dt>
-                                <dd className="text-sm text-[var(--text-primary)]">{pending.ncAdminUid}</dd>
-                                <dd className="text-xs text-[var(--text-secondary)]">{pending.ncAdminEmail}</dd>
+                                <dt className={cx('font-medium text-[var(--ui-text-muted)]', TEXT_SM)}>{t('integ.nc_binding_approval_modal_nc_admin', 'NC admin')}</dt>
+                                <dd className="m-0 text-[var(--ui-text)]">{pending.ncAdminUid}</dd>
+                                <dd className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_XS)}>{pending.ncAdminEmail}</dd>
                             </div>
                             <div>
-                                <dt className="text-xs uppercase tracking-wide text-[var(--text-secondary)]">{t('integ.nc_binding_approval_modal_nc_version', 'NC version')}</dt>
-                                <dd className="text-sm text-[var(--text-primary)]">{pending.ncVersion || t('admin_connections.nc_version_unknown', 'Unknown')}</dd>
+                                <dt className={cx('font-medium text-[var(--ui-text-muted)]', TEXT_SM)}>{t('integ.nc_binding_approval_modal_nc_version', 'NC version')}</dt>
+                                <dd className="m-0 text-[var(--ui-text)]">{pending.ncVersion || t('admin_connections.nc_version_unknown', 'Unknown')}</dd>
                                 {expiresIn && (
-                                    <dd className="text-xs text-[var(--text-secondary)]">{expiresIn}</dd>
+                                    <dd className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_XS)}>{expiresIn}</dd>
                                 )}
                             </div>
                         </div>
                     </dl>
 
-                    <label className="flex items-start gap-2 mb-4 cursor-pointer">
-                        <input
-                            type="checkbox"
+                    <label className="mb-4 flex cursor-pointer items-start gap-2">
+                        <Checkbox
                             checked={confirmed}
                             onChange={(e: React.ChangeEvent<HTMLInputElement>) => setConfirmed(e.target.checked)}
-                            className="mt-0.5 h-3.5 w-3.5 accent-[var(--accent-primary)]"
+                            className="mt-0.5"
                         />
-                        <span className="text-sm text-[var(--text-primary)]">
+                        <span className={cx('text-[var(--ui-text)]', TEXT_MD)}>
                             {t('integ.nc_binding_approval_modal_i_recognise_this_nextcloud_and_want_to', 'I recognise this Nextcloud and want to connect it to')} {orgName}.
                         </span>
                     </label>
 
                     {error && (
-                        <div role="alert" className={`${ALERT_ERROR} mb-3`}>
-                            {error}
+                        <div className="mb-3">
+                            <Banner tone="danger" message={error} />
                         </div>
                     )}
 
