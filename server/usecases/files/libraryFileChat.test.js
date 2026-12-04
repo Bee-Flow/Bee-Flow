@@ -47,3 +47,30 @@ test('a refusal that is not the race is the caller\'s answer', async () => {
     const d = deps([null, null]);
     await assert.rejects(saveChatFileToLibrary({ conversationId: 'c1', name: 'Offer.docx', userId: 'ann' }, d), (e) => e.errorClass === 'already_in_documents');
 });
+
+/** "Ask Bee" on a library file: the row the model reads back on every later turn of that chat. */
+async function askedRow(view) {
+    const rows = [];
+    const { askAboutLibraryFile } = require('./libraryFileChat.mts');
+    await askAboutLibraryFile({ documentId: view.document.id, userId: 'ann' }, {
+        ...deps([]),
+        files: { ...deps([]).files, getFile: async () => view, keepBlank: async () => undefined },
+        readMessages: async () => [],
+        appendRow: async (_id, _user, row) => { rows.push(row); },
+    });
+    return rows[0];
+}
+
+test('the row about a library file names no place in English: the model copied "in Documents" into a Dutch answer', async () => {
+    const version = (by) => ({ version: 1, by, storageKey: 'k', url: 'u', format: 'docx', size: 8 });
+    const views = [
+        { document: { id: 'd1', name: 'Brief' }, versions: [version('upload')], canEdit: true },
+        { document: { id: 'd2', name: 'Brief' }, versions: [version('upload')], canEdit: false },
+        { document: { id: 'd3', name: 'Naamloos document' }, versions: [version('blank')], canEdit: true },
+    ];
+    for (const view of views) {
+        const row = await askedRow(view);
+        assert.match(row.content, /"Brief\.docx"|"Naamloos document\.docx"/, 'the row still names the file');
+        assert.doesNotMatch(row.content, /Documents/, row.content);
+    }
+});

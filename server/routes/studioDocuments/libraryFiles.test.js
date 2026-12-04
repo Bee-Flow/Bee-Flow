@@ -215,7 +215,7 @@ test('Ask Bee puts the file\'s card into a new chat, for a reader too, a picture
     assert.equal(officeOf.name, 'Plan.docx', 'the chat names it with its extension');
     assert.deepEqual(officeOf.library, { documentId: id }, 'the chat reads its versions from Documents');
     assert.match(officeOf.storageKey, new RegExp(`^users/ann/library/${id}/v1-`));
-    assert.match(appended.at(-1).row.content, /next version in Documents/);
+    assert.match(appended.at(-1).row.content, /each change becomes its next version/);
     assert.equal(createdChats.at(-1).title, 'Plan.docx', 'the new chat is called after its file until it is named');
     const png = await upload(Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), 'image/png', 'logo.png');
     const picture = await call('POST', `/${png.body.document.id}/file/chat`, { body: {} });

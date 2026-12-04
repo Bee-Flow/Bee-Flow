@@ -80,3 +80,7 @@ test('an uploaded workbook opens in the file panel; the analysis copy never open
 test('the tone is informal, as the app speaks: "je", never "u"', () => {
     assert.ok(DEFAULT_SYSTEM_PROMPT.includes('Address the person informally, as the app does: in Dutch "je" and "jij", never "u".'));
 });
+
+test('the prompt names no place of the app in English: the model copies the name into an answer in another language', () => {
+    assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /Documents button|to Documents|in (Studio → )?Documents\b/);
+});

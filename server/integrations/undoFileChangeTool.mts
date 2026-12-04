@@ -12,7 +12,7 @@ import { lineOf, newestOfLine, officeFilesOf, resolveOfficeFile } from '../core/
 import { filesOfTurn, type OfficeTurnFiles } from '../core/documents/officeFileVersions.mts';
 import { showCard, type ShowFileStorage } from './showFileTool.mts';
 import { dropTurnVersion, type TurnVersion } from './officeTurnVersion.mts';
-import { dropLibraryVersion } from '../core/documents/fileVersionWriter.mts';
+import { dropLibraryVersion, stayedVersionNote } from '../core/documents/fileVersionWriter.mts';
 
 export const UNDO_FILE_CHANGE_TOOL_NAME = 'undo_file_change';
 
@@ -74,5 +74,5 @@ export async function executeUndoFileChangeAsync(raw: unknown, ctx: UndoContext,
     } catch {
         // Reported below: the version stays in Documents.
     }
-    return { ...result, note: `Version ${dropped.library.version} stays in Documents: somebody changed the file there since, or it could not be taken out. Say so in one line.` };
+    return { ...result, note: stayedVersionNote(dropped.library.version) };
 }
