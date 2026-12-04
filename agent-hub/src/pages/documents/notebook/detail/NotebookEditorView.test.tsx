@@ -396,7 +396,7 @@ describe('beside the main chat (panel)', () => {
 
         await runAIAction('rewrite', 'Old text');
         expect(h.sent).toHaveLength(1);
-        expect(h.sent[0].text).toBe('Rewrite the selected text. Use notebook_doc_replace to apply the change in place.');
+        expect(h.sent[0].text).toBe('Rewrite');
         expect(h.sent[0].payload.notebookSelection).toEqual({ text: 'Old text', from: 1, to: 9, action: 'rewrite' });
         expect(h.editorProps?.generatingLabel).toBe('Rewriting…');
 
@@ -411,10 +411,7 @@ describe('beside the main chat (panel)', () => {
         renderPanel(detail());
 
         await runAIAction('ask', 'The quarterly figures', 'Who wrote this?');
-        expect(h.sent[0].text).toBe(
-            '**Selected text:**\n> The quarterly figures\n\nChange the selected text as asked: Who wrote this?. '
-            + 'Use notebook_doc_replace to apply the change in place. If the question cannot be answered by changing the text, answer briefly instead.',
-        );
+        expect(h.sent[0].text).toBe('Who wrote this?');
         expect(h.sent[0].payload.notebookSelection).toMatchObject({ action: 'ask' });
         expect(h.editorProps?.generatingLabel).toBe('Working on your question…');
 
@@ -443,6 +440,7 @@ describe('beside the main chat (panel)', () => {
     it('a run that failed says so in the notice and lifts the veil', async () => {
         renderPanel(detail());
         await runAIAction('shorten', 'Some long text');
+        expect(h.sent[0].text).toBe('Shorten');
         expect(h.editorProps?.generatingLabel).toBe('Shortening…');
         await act(() => { h.finishTurn?.([{ id: 'a1', role: 'assistant', content: 'The model is not available.', isError: true }]); });
         expect(h.editorProps?.generatingLabel).toBeUndefined();

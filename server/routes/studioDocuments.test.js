@@ -13,7 +13,10 @@ const deck = { id:'deck', userId:'owner', versionId:'v1', kind:'document', docTy
 // A template keeps no sample values; its download asks for placeholders instead.
 const offer = { id:'offer', userId:'owner', versionId:'v1', kind:'template', docType:'designed', name:'Offer', bodyHtml:'<p>{{customer}}</p>', css:'',
     settings:{ contract:{ parameters:[{ key:'customer', label:'Customer name', type:'text', required:true }] } } };
-const byId = { [doc.id]: doc, [deck.id]: deck, [offer.id]: offer };
+// A page whose body was stored as the escaped text of an HTML document.
+const escapedPage = { id:'escaped', userId:'owner', versionId:'v1', kind:'document', docType:'page', name:'Summary', css:'',
+    bodyHtml:'<p>&lt;div style=&quot;font-family: Arial&quot;&gt;&lt;h2&gt;Title&lt;/h2&gt;&lt;ul&gt;&lt;li&gt;one&lt;/li&gt;&lt;/ul&gt;&lt;/div&gt;</p>' };
+const byId = { [doc.id]: doc, [deck.id]: deck, [offer.id]: offer, [escapedPage.id]: escapedPage };
 let renderCalls = [];
 let rendererUnavailable = false;
 let requestedVersion;
@@ -66,6 +69,10 @@ test('preview explains applicable and excluded sections for two customers',async
     assert.equal(b.body.valid,true);assert.doesNotMatch(b.body.html,/Remote access|Cloud services/);
     assert.equal(b.body.sections.find(s=>s.id==='cloud').state,'excluded');
     assert.ok(b.body.sections.find(s=>s.id==='cloud').reason);
+});
+test('a page stored as escaped HTML text is served as the HTML it was meant to be',async()=>{
+    const r=await dispatch('GET','/escaped');
+    assert.equal(r.body.document.bodyHtml,'<h2>Title</h2><ul><li><p>one</p></li></ul>');
 });
 test('final PDFs preserve validation and rendering error statuses',async()=>{
     doc.settings.sampleValues=base;
