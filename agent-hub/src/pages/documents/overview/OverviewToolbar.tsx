@@ -4,7 +4,7 @@
 // (`headingsSort`), the sort is a menu only where there are none (the grid). Where the places column does not fit (a
 // tablet, a phone) the place is one menu in the row, and the period sits in the sort menu.
 import { useEffect, useRef, type RefObject } from 'react';
-import { ArrowDownWideNarrow, CalendarDays, LayoutGrid, List } from 'lucide-react';
+import { ArrowDownWideNarrow, CalendarDays, Grid3x3, LayoutGrid, List } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import { FileKindMark } from '@/components/files/fileParts';
 import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
@@ -14,7 +14,7 @@ import { SegmentedControl } from '@/ui/SegmentedControl';
 import { FAMILIES, kindOfFamily, type Family } from './families';
 import { PERIODS } from './rowGroups';
 import { familyLabel, periodLabel, placeLabel, sortLabel } from './overviewWords';
-import type { OverviewFilters, OverviewSort } from './useOverviewFilters';
+import type { OverviewFilters, OverviewLayout, OverviewSort } from './useOverviewFilters';
 
 const SORTS: readonly OverviewSort[] = ['updated', 'oldest', 'name', 'created'];
 
@@ -43,6 +43,8 @@ function periodItems(f: Pick<OverviewFilters, 'period' | 'setPeriod'>, t: Return
 type ToolbarFilters = Pick<OverviewFilters, 'query' | 'sort' | 'layout' | 'setLayout'> & Partial<Pick<OverviewFilters, 'period' | 'setPeriod'>> & {
     setQuery: (query: string) => void;
     setSort: (sort: OverviewSort) => void;
+    /** The views offered (all three where none are named). */
+    layouts?: readonly OverviewLayout[];
 };
 
 /**
@@ -73,7 +75,7 @@ export function OverviewToolbar({ f, places, sorts = SORTS, headingsSort = false
             {!(headingsSort && f.layout === 'list') && <span className="hidden shrink-0 lg:inline-flex" data-testid="overview-sort-menu"><Menu items={sortItems()} icon={ArrowDownWideNarrow} label={sortLabel(f.sort, t)} button={{ variant: 'ghost', size: 'sm' }} /></span>}
             <span className="hidden shrink-0 sm:inline-flex">
                 <SegmentedControl iconOnly label={t('documents_overview.view', 'Show as')} value={f.layout} onChange={f.setLayout}
-                    options={[{ id: 'list', label: t('documents_overview.view_list', 'List'), icon: List }, { id: 'grid', label: t('documents_overview.view_grid', 'Grid'), icon: LayoutGrid }]} />
+                    options={[{ id: 'list' as const, label: t('documents_overview.view_list', 'List'), icon: List }, { id: 'grid' as const, label: t('documents_overview.view_grid', 'Grid'), icon: LayoutGrid }, { id: 'tiles' as const, label: t('documents_overview.view_tiles', 'Small grid'), icon: Grid3x3 }].filter((o) => !f.layouts || f.layouts.includes(o.id))} />
             </span>
         </div>
     );

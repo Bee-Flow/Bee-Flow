@@ -74,11 +74,12 @@ function cardMenu(item: OverviewItem, ctx: RowContext, menus: { menu: ReturnType
     ];
 }
 
-function Card({ item, same, ctx }: { item: OverviewItem; same: OverviewItem[]; ctx: RowContext }) {
+function Card({ item, same, ctx, small }: { item: OverviewItem; same: OverviewItem[]; ctx: RowContext; small: boolean }) {
     const { t, locale } = useTranslation();
     const kindLabel = useKindLabel();
     const menus = { menu: useRowMenu(), fileMenu: useFileMenu() };
-    const kind = kindOf(item, kindLabel);
+    // A small card says only when it changed: what it is shows in its picture and glyph.
+    const kind = small ? null : kindOf(item, kindLabel);
     const open = () => {
         if (item.source === 'chat' || item.source === 'picture') ctx.chat?.onOpenFile(item, null);
         else if (item.source === 'library') openLibraryItem(item, ctx);
@@ -95,7 +96,7 @@ function Card({ item, same, ctx }: { item: OverviewItem; same: OverviewItem[]; c
                 <span className="flex min-w-0 flex-1 flex-col">
                     <button type="button" {...rowTarget} title={item.name} onClick={open} className={cx(STRETCH, TEXT_SM)}><MiddleName name={item.name} /></button>
                     <span className={cx('flex min-w-0 gap-2 text-[var(--ui-text-muted)]', TEXT_XS)}>
-                        <span className="min-w-0 truncate">{[kind, fileWhen(item.updatedAt ?? undefined, t, locale)].filter(Boolean).join(' · ')}</span>
+                        <span className="min-w-0 truncate">{[kind, item.source === 'library' && item.row.projectId ? ctx.whereOf?.(item) : null, fileWhen(item.updatedAt ?? undefined, t, locale)].filter(Boolean).join(' · ')}</span>
                         <SameName count={same.length} />
                     </span>
                 </span>
@@ -110,14 +111,17 @@ function Card({ item, same, ctx }: { item: OverviewItem; same: OverviewItem[]; c
     );
 }
 
-export default function OverviewGrid({ sections, ctx }: { sections: ListSection[]; ctx: RowContext }) {
+/** The grid, or the small grid: smaller pictures, more of them in a row. */
+export default function OverviewGrid({ sections, ctx, small = false }: { sections: ListSection[]; ctx: RowContext; small?: boolean }) {
     const { t } = useTranslation();
     const rootRef = useRef<HTMLUListElement>(null);
     useRowKeys(rootRef, sections.length > 0);
     return (
-        <ul ref={rootRef} aria-label={t('documents_overview.list_label', 'Documents')} data-testid="overview-grid"
-            className="m-0 grid list-none grid-cols-1 gap-x-5 gap-y-6 p-0 min-[480px]:grid-cols-2 xl:grid-cols-3">
-            {sections.flatMap((s) => s.items).map(({ row, same }) => <Card key={row.id} item={row} same={same} ctx={ctx} />)}
+        <ul ref={rootRef} aria-label={t('documents_overview.list_label', 'Documents')} data-testid="overview-grid" data-size={small ? 'small' : 'large'}
+            className={cx('m-0 grid list-none p-0', small
+                ? 'grid-cols-2 gap-x-3 gap-y-4 min-[480px]:grid-cols-3 md:grid-cols-4 xl:grid-cols-6'
+                : 'grid-cols-1 gap-x-5 gap-y-6 min-[480px]:grid-cols-2 xl:grid-cols-3')}>
+            {sections.flatMap((s) => s.items).map(({ row, same }) => <Card key={row.id} item={row} same={same} ctx={ctx} small={small} />)}
         </ul>
     );
 }

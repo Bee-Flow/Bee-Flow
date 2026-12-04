@@ -5,7 +5,6 @@
 // "Move to a folder", "Rename" and "Share" first keep a file in the library, quietly (keepChatFile.ts), then do what
 // they do on that library file: "Edit" starts a new regular chat with it beside it. A picture's "Edit" goes to its chat.
 import { useCallback, useMemo } from 'react';
-import { rowDownloadUrl } from '@/components/chat/sources/fileRowParts';
 import type { LibraryRow } from '../documentQueries';
 import { askBeeAboutChatPicture, askBeeAboutLibraryFile } from './askBee';
 import { keepChatFile } from './keepChatFile';
@@ -95,11 +94,7 @@ export function useChatOverview(where: Where, f: OverviewFilters, libraryRows: r
     const save = useSaveChatFile();
     const open = useCallback((item: FileItem, version: number | null) => {
         if (item.source === 'picture' || item.family === 'image') { viewer.openPicture(item, version); return; }
-        if (!item.file.previewable) {
-            const href = rowDownloadUrl(item.file);
-            if (href) window.open(href, '_blank', 'noopener');
-            return;
-        }
+        // Every file opens on the right; one without a preview says so there, with its Download.
         viewer.openChat(item, version);
     }, [viewer]);
     const openName = useCallback((from: ChatItem, name: string) => {

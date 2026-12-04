@@ -43,6 +43,8 @@ export interface PageHeaderProps {
     titleHint?: string;
     /** Renames the item where its title stands; without it the title is plain text. */
     onRename?: (name: string) => void;
+    /** Makes the title a way back to the place's start (its whole list); `titleHint` says so. */
+    onTitleClick?: () => void;
     /** At most one primary Button. */
     primary?: React.ReactNode;
     /** At most two secondary Buttons/IconButtons. */
@@ -52,7 +54,7 @@ export interface PageHeaderProps {
     className?: string;
 }
 
-function PageTitle({ title, nested, hint, onRename }: { title: string; nested: boolean; hint?: string; onRename?: (name: string) => void }) {
+function PageTitle({ title, nested, hint, onRename, onClick }: { title: string; nested: boolean; hint?: string; onRename?: (name: string) => void; onClick?: () => void }) {
     return (
         <h1
             className={cx(
@@ -63,14 +65,16 @@ function PageTitle({ title, nested, hint, onRename }: { title: string; nested: b
                     : 'text-[length:var(--ui-text-xl)] leading-[var(--ui-leading-xl)] tracking-[-0.01em] md:text-[length:var(--ui-text-2xl)] md:leading-[var(--ui-leading-2xl)]',
             )}
             aria-current={nested ? 'page' : undefined}
-            title={onRename ? undefined : hint ?? title}
+            title={onRename || onClick ? undefined : hint ?? title}
         >
-            {onRename ? <EditableTitle title={title} onRename={onRename} /> : title}
+            {onRename ? <EditableTitle title={title} onRename={onRename} />
+                : onClick ? <button type="button" onClick={onClick} title={hint} className={cx('max-w-full truncate rounded-[var(--ui-radius-sm)] text-left hover:text-[var(--ui-text-muted)]', FOCUS_RING)}>{title}</button>
+                    : title}
         </h1>
     );
 }
 
-export function PageHeader({ title, crumbs = [], home, titleAction, titleHint, onRename, primary, secondary, more, className }: PageHeaderProps) {
+export function PageHeader({ title, crumbs = [], home, titleAction, titleHint, onRename, onTitleClick, primary, secondary, more, className }: PageHeaderProps) {
     const { t } = useTranslation();
     const openMenu = usePhoneMenu();
     const openSearch = useShellSearch();
@@ -106,7 +110,7 @@ export function PageHeader({ title, crumbs = [], home, titleAction, titleHint, o
                             </li>
                         ))}
                         <li className="flex min-w-0 items-center gap-0.5">
-                            <PageTitle title={title} nested={crumbs.length > 0} hint={titleHint} onRename={onRename} />
+                            <PageTitle title={title} nested={crumbs.length > 0} hint={titleHint} onRename={onRename} onClick={onTitleClick} />
                             {titleAction ? <span className="hidden shrink-0 md:inline-flex">{titleAction}</span> : null}
                         </li>
                     </ol>

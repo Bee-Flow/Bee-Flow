@@ -66,6 +66,11 @@ describe('chatFileList', () => {
         expect(chatFileList(messages).rows[0].versions).toHaveLength(3);
     });
 
+    it('a file made before cards named their version still opens in the viewer: one version, previewable', () => {
+        const messages = [answer('a1', { files: [{ name: 'Oud.pptx', kind: 'pptx', url: '/api/storage/file/users/me/documents/o.pptx' }] })];
+        expect(rowNamed(chatFileList(messages).rows, 'Oud.pptx')).toMatchObject({ previewable: true, versions: [expect.objectContaining({ version: 1 })] });
+    });
+
     it('keeps the read state of an upload and a file without versions', () => {
         const messages = [user('u1', [{ name: 'notes.txt', type: 'text/plain', read: { state: 'unreadable' } }])];
         const [row] = chatFileList(messages).rows;

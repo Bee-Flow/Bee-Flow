@@ -5,6 +5,7 @@ import { withQueryClient } from '@/test/queryWrapper';
 import { connection, item, overview, refusal, stubDriveApi } from '@/test/driveFoldersKit';
 import { jsonResponse } from '@/test/recordingFetch';
 import { libraryServer } from './library/libraryTestKit';
+import scopedStorage from '@/utils/scopedStorage';
 
 /**
  * "Locations" in the places column of the Documents tab: the person's connected OneDrive and Nextcloud folders
@@ -178,5 +179,23 @@ describe('Documents: a file of a connected folder opens on the right', () => {
         });
         await openOffer();
         await waitFor(() => expect(screen.getByTestId('file-viewer-toolbar')).toHaveTextContent('OneDrive · Offertes 2026 · Changes are saved to OneDrive'));
+    });
+});
+
+describe('Documents: list, grid or small grid', () => {
+    it('offers a small grid beside the list and the grid: more pictures in a row, the choice kept on this device', async () => {
+        stubDriveApi({});
+        scopedStorage.setCurrentUser('me');
+        const { unmount } = render(withQueryClient(<DocumentsPage />));
+        await screen.findByTestId('library-row-notes');
+        const view = screen.getByRole('radiogroup', { name: 'Show as' });
+        expect(within(view).getAllByRole('radio').map((r) => r.getAttribute('aria-label') ?? r.textContent)).toEqual(['List', 'Grid', 'Small grid']);
+        await userEvent.click(within(view).getByRole('radio', { name: 'Small grid' }));
+        expect(await screen.findByTestId('overview-grid')).toHaveAttribute('data-size', 'small');
+        expect(within(screen.getByTestId('overview-grid')).getByTitle('Notulen overleg')).toBeInTheDocument();
+        unmount();
+        render(withQueryClient(<DocumentsPage />));
+        expect(await screen.findByTestId('overview-grid')).toHaveAttribute('data-size', 'small');
+        scopedStorage.setCurrentUser(null);
     });
 });

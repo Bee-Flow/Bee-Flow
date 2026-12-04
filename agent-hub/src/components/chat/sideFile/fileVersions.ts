@@ -68,7 +68,7 @@ export const storageFileUrl = (key: string): string => `${STORAGE_FILE}${key.spl
 
 interface AttachmentLike { name?: unknown; storageKey?: unknown; url?: unknown }
 interface OfficeOfLike { name?: unknown; version?: unknown; storageKey?: unknown; changed?: unknown; line?: unknown; derivedFrom?: { name?: unknown; version?: unknown } | null }
-interface CardLike { url?: unknown; source?: unknown; officeOf?: OfficeOfLike | null }
+interface CardLike { url?: unknown; name?: unknown; source?: unknown; officeOf?: OfficeOfLike | null }
 interface MessageLike { role?: unknown; attachments?: unknown; files?: unknown }
 
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -98,9 +98,17 @@ const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 interface CardFile { card: CardLike; version: FileVersion }
 
 /** The uploads and the version cards of these messages, in order. */
-function filesOf(messages: readonly unknown[]): { uploads: FileVersion[]; cards: CardFile[] } {
+/** A stored file's card from before cards named their version: version 1 of its name. */
+function plainCardVersion(card: CardLike | null | undefined): FileVersion | null {
+    if (!card || card.officeOf || isShowFileCard(card) || typeof card.name !== 'string' || !card.name) return null;
+    const key = storageKeyOfUrl(card.url);
+    return key ? { name: card.name, version: 1, key, changed: [] } : null;
+}
+
+function filesOf(messages: readonly unknown[]): { uploads: FileVersion[]; cards: CardFile[]; plain: FileVersion[] } {
     const uploads: FileVersion[] = [];
     const cards: CardFile[] = [];
+    const plain: FileVersion[] = [];
     for (const raw of messages) {
         const msg = raw as MessageLike | null;
         if (!msg) continue;
@@ -111,9 +119,11 @@ function filesOf(messages: readonly unknown[]): { uploads: FileVersion[]; cards:
         for (const c of list(msg.files) as CardLike[]) {
             const version = cardVersion(c);
             if (version) cards.push({ card: c, version });
+            const older = plainCardVersion(c);
+            if (older) plain.push(older);
         }
     }
-    return { uploads, cards };
+    return { uploads, cards, plain };
 }
 
 /** The name of the line `name` belongs to: the `line` its newest card names, else the name itself. */
@@ -153,7 +163,7 @@ function sourceOf(uploads: readonly FileVersion[], cards: readonly CardFile[], m
  * for a rebuilt file the file it was made from as version 0 (`origin: 'source'`).
  */
 export function fileVersionsOf(messages: readonly unknown[], name: string): FileVersion[] {
-    const { uploads, cards } = filesOf(messages);
+    const { uploads, cards, plain } = filesOf(messages);
     const line = lineOf(cards, name);
     const byVersion = new Map<number, FileVersion>();
     for (const u of uploads) if (sameName(u.name, line)) byVersion.set(1, u);
@@ -161,6 +171,9 @@ export function fileVersionsOf(messages: readonly unknown[], name: string): File
     for (const { version } of members) byVersion.set(version.version, version);
     const source = sourceOf(uploads, cards, members, line);
     if (source) byVersion.set(SOURCE_VERSION, source);
+    // A file only older cards show (made before cards named their version) still opens: its newest card is version 1.
+    const older = byVersion.size ? undefined : plain.filter((v) => sameName(v.name, line)).at(-1);
+    if (older) byVersion.set(1, older);
     return [...byVersion.values()].sort((a, b) => a.version - b.version);
 }
 

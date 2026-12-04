@@ -394,13 +394,14 @@ describe('DocumentsPage: what each row offers', () => {
         expect((await rowActions(u, 'Doc n')).some((i) => i.startsWith('Download'))).toBe(false);
     });
 
-    it('says where a row lives in plain words', async () => {
-        lists({ documents: [row('s', { visibility: 'team', audience: 'restricted' }), row('o', { audience: 'organisation' }), row('p', { visibility: 'private' }), row('j', { projectId: 'p1' })], total: 4, people: {} });
+    it('says where a row lives in plain words, a project by its name in the list and on its card', async () => {
+        client.get.mockImplementation(async (path: string) => (path === '/api/projects' ? [{ id: 'p1', name: 'Klantportaal' }] : { user: { id: 'me', displayName: 'Me' } }));
+        lists({ documents: [row('s', { visibility: 'team', audience: 'restricted' }), row('o', { audience: 'organisation' }), row('p', { visibility: 'private' }), row('j', { projectId: 'p1' }), row('k', { projectId: 'p-gone' })], total: 5, people: {} });
         renderPage();
-        expect(await screen.findByTestId('library-row-s')).toHaveTextContent('Shared with colleagues');
-        expect(screen.getByTestId('library-row-o')).toHaveTextContent('Shared with the office');
-        expect(screen.getByTestId('library-row-p')).toHaveTextContent('Private');
-        expect(screen.getByTestId('library-row-j')).toHaveTextContent('In a project');
+        expect(await screen.findByText('In Klantportaal')).toBeInTheDocument();
+        for (const [id, text] of Object.entries({ s: 'Shared with colleagues', o: 'Shared with the office', p: 'Private', j: 'In Klantportaal', k: 'In a project' })) expect(screen.getByTestId(`library-row-${id}`)).toHaveTextContent(text);
+        await userEvent.setup().click(screen.getByRole('radio', { name: 'Grid' }));
+        expect((await screen.findAllByTestId('overview-card')).find((c) => c.textContent?.includes('Doc j'))).toHaveTextContent('In Klantportaal');
     });
 });
 
@@ -758,8 +759,9 @@ describe('the Documents overview', () => {
             await u.click(fold);
             const same = within(head).getByTestId('same-name-rows');
             expect(same).toHaveTextContent('Offerte 2027');
+            // A folded row opens as a row of its own does: on the right, not in its editor.
             await u.click(within(same).getByRole('button', { name: /Offerte 2027/ }));
-            expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor old');
+            expect(await screen.findByRole('button', { name: 'Edit: Offerte 2027' })).toBeInTheDocument();
         });
 
         it('shows each old kind on the right, and opens it in its own editor from its menu', async () => {

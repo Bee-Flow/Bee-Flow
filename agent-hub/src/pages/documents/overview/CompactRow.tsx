@@ -16,7 +16,7 @@ import type { ChatItem, PictureItem } from './chatItems';
 import { kindOfFamily } from './families';
 import type { LibraryItem, OverviewItem, TextItem } from './overviewItems';
 import { menuItemsOf, openLibraryItem, SameNameList, useWordsOf, type RowContext } from './OverviewRow';
-import { alsoAsLabel, useKindLabel } from './overviewWords';
+import { alsoAsLabel, useKindLabel, useProjectWhere } from './overviewWords';
 import { MENU_SLOT } from './rowParts';
 
 const STRETCH = cx(
@@ -84,7 +84,8 @@ function LibraryLine({ item, same, ctx }: { item: LibraryItem; same: OverviewIte
 
 function ChatLine({ item, same, ctx, acts }: { item: ChatItem | PictureItem; same: OverviewItem[]; ctx: RowContext; acts: NonNullable<RowContext['chat']> }) {
     const { t, locale } = useTranslation();
-    const words = chatRowWords(item, t, locale);
+    const inProject = useProjectWhere();
+    const words = chatRowWords(item, t, locale, inProject);
     const versions = useVersionsWord();
     const menu = useChatRowMenu(item, acts);
     const testId = item.source === 'chat' ? `chat-row-${item.file.id}` : `picture-row-${item.id}`;
