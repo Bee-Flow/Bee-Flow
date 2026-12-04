@@ -153,3 +153,29 @@ test('replay: after an undo and a picture on every slide (v3), the selected titl
     const now = /** @type {any} */ (await kit.inspect(third, { view: 'layout', refs: ['s1/2'], fields: ['text'] }));
     assert.ok(now.text.includes('"AI-geschiedenis"'), now.text);
 });
+
+test('replay: a text box selected, "kan je hiernaast een plaatje zetten" → a new picture on that slide goes through; on another slide, or a change of another shape there, stays refused', async () => {
+    const sharp = require('sharp');
+    const { prepareOfficeImage } = require('./officeFileImages.mts');
+    const { officeFormatLimits } = require('../core/documents/ooxml/limits.mts');
+    const jpeg = await sharp({ create: { width: 320, height: 180, channels: 3, background: '#0B1220' } }).jpeg().toBuffer();
+    const { kit, turn } = await deck(['s2/2'], 'Kan je hiernaast een plaatje zetten');
+    kit.deps.images = { resolve: async () => ({ bytes: jpeg, filename: 'idee.webp', mimeType: 'image/jpeg' }), prepare: prepareOfficeImage, limits: officeFormatLimits };
+    const beside = /** @type {any} */ (await kit.edit(turn, { file: DECK, operations: [{ op: 'add_picture', slides: '2', image: 'asset:img_idee01', box: { x: 80, y: 30, w: 15, h: 15 } }] }));
+    assert.equal(beside.error, undefined, beside.error);
+    const elsewhere = /** @type {any} */ (await kit.edit(turn, { file: DECK, operations: [{ op: 'add_picture', slides: '3', image: 'asset:img_idee01', box: { x: 80, y: 30, w: 15, h: 15 } }] }));
+    assert.match(elsewhere.error, /^The person selected s2\/2 in Geschiedenis-van-AI\.pptx\. Outside it: #1 add_picture s3\//);
+    const neighbour = /** @type {any} */ (await kit.edit(turn, { file: DECK, operations: [{ op: 'format_text', refs: ['s2/6'], italic: true }] }));
+    assert.match(neighbour.error, /Outside it: #1 format_text s2\/6\./);
+});
+
+test('replay: the body text box selected, "maak de titel van deze dia ook korter" → the title of that slide is in reach; another slide\'s title is not', async () => {
+    const { kit, turn } = await deck(['s2/6'], 'Maak de titel van deze dia ook korter');
+    const title = /** @type {any} */ (await kit.edit(turn, { file: DECK, operations: [{ op: 'format_text', refs: ['s2/2'], bold: true }] }));
+    assert.equal(title.error, undefined, title.error);
+    const other = /** @type {any} */ (await kit.edit(turn, { file: DECK, operations: [{ op: 'format_text', refs: ['s3/2'], bold: true }] }));
+    assert.match(other.error, /Outside it: #1 format_text s3\/2\./);
+    const plain = await deck(['s2/6'], 'Maak de titel ook korter');
+    const refused = /** @type {any} */ (await plain.kit.edit(plain.turn, { file: DECK, operations: [{ op: 'format_text', refs: ['s2/2'], bold: true }] }));
+    assert.match(refused.error, /Outside it: #1 format_text s2\/2\./, 'without "this slide" the selected box stays the scope');
+});

@@ -40056,6 +40056,7 @@ const EN_DEFAULTS = {
     "chat_file_viewer.opened_from_documents_read": "{name} (version {version}) from Documents is in this chat. You may only read it there: a change is kept as a copy in this chat.",
     "chat_file_viewer.loading": "Preparing the preview…",
     "chat_file_viewer.still_loading": "Still preparing…",
+    "chat_file_viewer.updating": "Updating…",
     "chat_file_viewer.no_preview": "No preview for this file here. You can still ask the AI to change it.",
     "chat_file_viewer.failed": "The preview could not be made.",
     "chat_file_viewer.try_again": "Try again",

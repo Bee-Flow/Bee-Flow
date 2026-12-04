@@ -18,6 +18,7 @@
     "chat_file_viewer.opened_from_documents_read": "{name} (versie {version}) uit Documenten staat in deze chat. Je mag het daar alleen lezen: een wijziging blijft een kopie in deze chat.",
     "chat_file_viewer.loading": "Voorbeeld wordt gemaakt…",
     "chat_file_viewer.still_loading": "Nog even geduld…",
+    "chat_file_viewer.updating": "Bijwerken…",
     "chat_file_viewer.no_preview": "Hier is geen voorbeeld van dit bestand. Je kunt de AI wel vragen het aan te passen.",
     "chat_file_viewer.failed": "Het voorbeeld kon niet worden gemaakt.",
     "chat_file_viewer.try_again": "Opnieuw proberen",

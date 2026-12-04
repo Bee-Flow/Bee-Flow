@@ -8,6 +8,9 @@
  *       "the whole sheet", …) or names a place outside the selection: a slide ("dia 3", "slide 3") none of whose
  *       objects is selected, a cell or range ("B2", "A1:D9") or a column ("kolom C", "column C") that does not
  *       overlap the selected cells. Plain word scans, no expressions over the text.
+ *   saysThisSlide(message)
+ *       true when the message speaks of the slide of the selection itself ("deze dia", "this slide"): a selected
+ *       shape then holds the rest of its slide too.
  */
 import { columnIndex, MAX_ROW, parseRange, rangesOverlap, type CellRange } from '../core/documents/ooxml/xlsx/cellRef.mts';
 import { parseSheetRef } from '../core/documents/ooxml/xlsx/sheetRef.mts';
@@ -21,6 +24,8 @@ const WHOLE_PHRASES: readonly string[] = [
     'alle pagina', 'alle cel', 'elke dia', 'iedere dia', 'elk blad', 'ieder blad', 'elke kolom', 'elke pagina',
     'all slide', 'all sheet', 'all column', 'all row', 'all page', 'all cell', 'every slide', 'every sheet', 'every column', 'every page',
 ];
+/** Phrases for the slide the selection is on. */
+const THIS_SLIDE_PHRASES: readonly string[] = ['deze dia', 'deze slide', 'dezelfde dia', 'this slide', 'same slide'];
 const SLIDE_WORDS: ReadonlySet<string> = new Set(['dia', 'slide', 'dias', "dia's", 'slides']);
 const COLUMN_WORDS: ReadonlySet<string> = new Set(['kolom', 'column', 'kolommen', 'columns']);
 
@@ -43,6 +48,12 @@ function saysWholeFile(words: readonly string[]): boolean {
     if (words.some((w) => WHOLE_WORDS.has(w))) return true;
     const text = ` ${words.join(' ')}`;
     return WHOLE_PHRASES.some((p) => text.includes(` ${p}`));
+}
+
+/** Whether the message speaks of the slide of the selection ("maak de titel van deze dia ook korter"). */
+export function saysThisSlide(message: unknown): boolean {
+    const text = ` ${wordsOf(typeof message === 'string' ? message : '').join(' ')} `;
+    return THIS_SLIDE_PHRASES.some((p) => text.includes(` ${p} `));
 }
 
 /** The numbers in "3", "2-4". */

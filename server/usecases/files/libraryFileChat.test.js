@@ -74,3 +74,13 @@ test('the row about a library file names no place in English: the model copied "
         assert.doesNotMatch(row.content, /Documents/, row.content);
     }
 });
+
+test('Edit in Documents on a deck the chat built before cards named their version: the deck is found and kept, not "file not found"', async () => {
+    const d = deps([null]);
+    const made = [];
+    d.readMessages = async () => [{ id: 'm1', role: 'assistant', files: [{ kind: 'presentation', name: 'Kwartaal.pptx', url: '/api/storage/file/users/ann/documents/1764_Kwartaal.pptx' }] }];
+    d.files.addFile = async (input) => { made.push(input); return { id: 'doc-9', name: input.title }; };
+    const saved = await saveChatFileToLibrary({ conversationId: 'c1', name: 'Kwartaal.pptx', userId: 'ann' }, d);
+    assert.deepEqual([saved.document.id, saved.alreadyInDocuments], ['doc-9', false]);
+    assert.equal(made[0].versions.length, 1);
+});
