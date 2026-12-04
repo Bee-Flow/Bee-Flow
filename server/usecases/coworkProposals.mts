@@ -337,7 +337,6 @@ async function openOne(item: Item, proposalId: string, deps: ProposalDeps): Prom
     if (p.status !== 'open') throw closedProposal();
     return p;
 }
-
 const closedProposal = (): Error => new HttpError(409, 'cowork_proposal_closed', 'This proposal was already decided.');
 
 /** Approve the proposal the caller looked at (`fingerprint`): its plan becomes the approved one, through every check. */
@@ -350,13 +349,10 @@ export async function approveProposal({ item, proposalId, fingerprint }: { item:
         throw new HttpError(409, 'cowork_proposal_stale', 'The plan changed since this was proposed, so the proposal no longer fits it.');
     }
     const brief = instructionsWith(item, p);
-    // Decided first, and only while it is open: of an approve and a dismiss at the same time, one wins and the other
-    // hears 409. A plan that cannot be approved after all gives the proposal back.
+    // Decided first, only while open (a dismiss at the same time hears 409); a plan that cannot be approved gives it back.
     if (!await deps.store.decideProposal(item.id, p.id, 'approved')) throw closedProposal();
-    const state = await deps.approveDefinition({ item, definition: p.definition as Definition, ...brief }).catch(async (e: unknown) => {
-        await deps.store.reopenProposal(item.id, p.id);
-        throw e;
-    });
+    const state = await deps.approveDefinition({ item, definition: p.definition as Definition, ...brief })
+        .catch(async (e: unknown) => { await deps.store.reopenProposal(item.id, p.id); throw e; });
     const now = state?.approved ? { approved: { version: state.approved.version, fingerprint: state.approved.fingerprint } } : {};
     return { ...await proposalsOf(item, deps), ...now, ...(brief.brief ? { briefChanged: true } : {}) };
 }
