@@ -77,8 +77,8 @@ test('an uploaded workbook opens in the file panel; the analysis copy never open
     assert.ok(sentence.length < 450, `the sentence is ${sentence.length} characters`);
 });
 
-test('the tone is informal, as the app speaks: "je", never "u"', () => {
-    assert.ok(DEFAULT_SYSTEM_PROMPT.includes('Address the person informally, as the app does: in Dutch "je" and "jij", never "u".'));
+test('the prompt itself sets no form of address: the reply rule follows the person\'s "u" (core/llm/promptStyle.js)', () => {
+    assert.doesNotMatch(DEFAULT_SYSTEM_PROMPT, /never "u"/);
 });
 
 test('the prompt names no place of the app in English: the model copies the name into an answer in another language', () => {

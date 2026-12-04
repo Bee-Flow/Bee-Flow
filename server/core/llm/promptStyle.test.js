@@ -55,3 +55,10 @@ test('an answer states the result, never a slip the model made and put right wit
     assert.match(s, /not how you got there/);
     assert.match(s, /put right/);
 });
+
+test('Dutch is informal by default and follows the person\'s "u": a person who writes "u" is answered with "u"', () => {
+    const { buildResponseLanguageRule } = require('./promptStyle');
+    const s = buildResponseLanguageRule();
+    assert.match(s, /"je"/);
+    assert.match(s, /writes "u"/);
+});

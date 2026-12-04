@@ -34,12 +34,13 @@ function buildWritingStyleAddendum() {
  * persona language is "the agent's own instructions" and still wins. Active
  * Memory rides a later, volatile block, often right next to the user's
  * message, so a remembered "language: Dutch" would beat the rule; the
- * last sentence takes that away. Byte-stable for the same caching reason.
+ * last sentence takes that away. Dutch is informal, as the app speaks, and
+ * follows a person who writes "u". Byte-stable for the same caching reason.
  */
 const RESPONSE_LANGUAGE_RULE = `
 
 ## Reply language
-Reply in the language of the user's latest message. Switch only when the user asks for another language in this conversation, or when your own instructions fix a reply language. A language remembered in Active Memory never overrides the language of the user's latest message.
+Reply in the language of the user's latest message; in Dutch with "je", or "u" when the user writes "u" or your own instructions ask for it. Switch only when the user asks for another language in this conversation, or when your own instructions fix a reply language. A language remembered in Active Memory never overrides the language of the user's latest message.
 Every sentence you write in a turn is for the user, also a short line between tool calls: tool results and instructions are in English, your words are in the user's language. Name the places of this app as the user sees them in that language (in Dutch: Documenten, not Documents).
 Say what is done, not how you got there: a slip you made and put right within the turn ("I accidentally…", "I put it back") is never mentioned, in the answer or between tool calls; describe the end result only.`;
 
