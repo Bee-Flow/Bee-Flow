@@ -1,5 +1,5 @@
 import { Check, X } from 'lucide-react';
-import GroupAllowedTiers from './GroupAllowedTiers';
+import GroupAllowedTiers, { SETTING_LABEL } from './GroupAllowedTiers';
 import BudgetEditor from './BudgetEditor';
 import ImageLimitsEditor from '../imageLimits/ImageLimitsEditor';
 import { ORG_ROLES } from '@/config/orgRoles';
@@ -8,6 +8,9 @@ import { useDeploymentMode } from '@/hooks/useDeploymentMode';
 import type { CustomTierMeta, OrgGroupRow } from '../useOrgDirectory';
 import type { OrgGroups } from '../useOrgGroups';
 import { orgRoleLabel } from '../people/orgRoleLabel';
+import { IconButton } from '@/ui/IconButton';
+import { cx, TEXT_SM } from '@/ui/cx';
+import { Select, TextField } from '@/ui/fields';
 
 interface GroupSettingsProps {
     group: OrgGroupRow;
@@ -20,29 +23,25 @@ function DescriptionEditor({ group, groupsState }: Omit<GroupSettingsProps, 'cus
     const { editingGroup, setEditingGroup, editGroupDesc, setEditGroupDesc, handleUpdateGroupDesc } = groupsState;
     return (
         <div className="flex items-start gap-2">
-            <label className="text-xs text-[var(--text-secondary)] w-24 pt-1.5 shrink-0">{t('admin_org.users_description', 'Description')}</label>
+            <label className={cx(SETTING_LABEL, 'pt-1.5')}>{t('admin_org.users_description', 'Description')}</label>
             {editingGroup === group.id ? (
-                <div className="flex items-center gap-2 flex-1">
-                    <input
+                <div className="flex flex-1 items-center gap-1">
+                    <TextField
                         type="text"
                         value={editGroupDesc}
                         onChange={e => setEditGroupDesc(e.target.value)}
-                        className="flex-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] text-[var(--text-primary)] text-xs outline-none focus:border-[var(--accent-primary)]"
+                        className="h-[var(--ui-height-control-sm)] flex-1 px-2"
                         placeholder={t('admin_org.users_add_desc_ph', 'Add a description...')}
                         onKeyDown={e => e.key === 'Enter' && handleUpdateGroupDesc(group.id)}
                         autoFocus
                     />
-                    <button onClick={() => handleUpdateGroupDesc(group.id)} className="p-1 rounded text-[var(--success-ink)] hover:bg-[color-mix(in_srgb,var(--success)_12%,transparent)]" aria-label={t('common.save', 'Save')}>
-                        <Check className="w-3.5 h-3.5" />
-                    </button>
-                    <button onClick={() => setEditingGroup(null)} className="p-1 rounded text-[var(--text-muted)] hover:bg-[var(--item-hover-bg)]" aria-label={t('common.cancel', 'Cancel')}>
-                        <X className="w-3.5 h-3.5" />
-                    </button>
+                    <IconButton size="sm" icon={Check} onClick={() => handleUpdateGroupDesc(group.id)} label={t('common.save', 'Save')} />
+                    <IconButton size="sm" icon={X} onClick={() => setEditingGroup(null)} label={t('common.cancel', 'Cancel')} />
                 </div>
             ) : (
-                <p className="text-xs text-[var(--text-muted)] pt-1.5 flex-1 cursor-pointer hover:text-[var(--text-primary)] transition-colors"
+                <p className={cx('m-0 flex-1 cursor-pointer pt-1.5 text-[var(--ui-text-muted)] transition-colors hover:text-[var(--ui-text)]', TEXT_SM)}
                     onClick={(e) => { e.stopPropagation(); setEditingGroup(group.id); setEditGroupDesc(group.description || ''); }}>
-                    {group.description || <span className="italic text-[var(--text-tertiary)]">{t('admin_org.users_click_add_desc', 'Click to add description...')}</span>}
+                    {group.description || <span className="italic text-[var(--ui-text-subtle)]">{t('admin_org.users_click_add_desc', 'Click to add description...')}</span>}
                 </p>
             )}
         </div>
@@ -53,19 +52,20 @@ export function GroupRoleSelect({ group, onChange }: { group: OrgGroupRow; onCha
     const { t } = useTranslation();
     return (
         <div className="flex items-center gap-2">
-            <label className="text-xs text-[var(--text-secondary)] w-24 shrink-0">{t('admin_org.users_group_role', 'Group Role')}</label>
-            <select
+            <label className={SETTING_LABEL}>{t('admin_org.users_group_role', 'Group Role')}</label>
+            <Select
                 value={group.orgRole || ''}
                 onChange={e => onChange(group.id, e.target.value)}
-                className="flex-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] text-[var(--text-primary)] text-xs outline-none focus:border-[var(--accent-primary)] cursor-pointer"
+                aria-label={t('admin_org.users_group_role', 'Group Role')}
+                wrapperClassName="flex-1"
             >
                 <option value="">{t('admin_org.users_user_default', 'User (default)')}</option>
                 {ORG_ROLES.map(r => (
                     <option key={r.id} value={r.id}>{orgRoleLabel(t, r.id)}</option>
                 ))}
-            </select>
+            </Select>
             {group.orgRole && (
-                <span className="text-[10px] text-[var(--text-muted)]">
+                <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t('admin_org.users_inherit_role', 'All members inherit this role')}
                 </span>
             )}
@@ -79,7 +79,7 @@ export default function GroupSettings({ group, customTiersMeta, groupsState }: G
     const { isSelfHosted } = useDeploymentMode();
     return (
         <div className="space-y-3">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <p className={cx('m-0 font-medium text-[var(--ui-text-subtle)]', TEXT_SM)}>
                 {t('admin.org_group_settings', 'Group Settings')}
             </p>
             <DescriptionEditor group={group} groupsState={groupsState} />

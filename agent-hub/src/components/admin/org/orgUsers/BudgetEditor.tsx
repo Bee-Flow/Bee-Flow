@@ -3,6 +3,9 @@ import { Check, X } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { toast } from '@/components/shared/Toast';
 import { costLimitToInput, parseCostLimitInput } from '../userManagement/costLimitInput';
+import { IconButton } from '@/ui/IconButton';
+import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { TextField } from '@/ui/fields';
 
 interface BudgetEditorProps {
     /** The stored amount in euro; null/undefined = no limit. */
@@ -44,11 +47,11 @@ export default function BudgetEditor({ value, label, hint, suffix = '', showLabe
 
     return (
         <div className="flex items-start gap-2">
-            {showLabel && <span className="text-xs text-[var(--text-secondary)] w-24 pt-1.5 shrink-0">{label}</span>}
-            <div className="flex-1 min-w-0">
+            {showLabel && <span className={cx('w-28 shrink-0 pt-1.5 text-[var(--ui-text-muted)]', TEXT_SM)}>{label}</span>}
+            <div className="min-w-0 flex-1">
                 {editing ? (
-                    <div className="flex items-center gap-1.5">
-                        <input
+                    <div className="flex items-center gap-1">
+                        <TextField
                             type="number"
                             inputMode="decimal"
                             min="0"
@@ -61,28 +64,28 @@ export default function BudgetEditor({ value, label, hint, suffix = '', showLabe
                             }}
                             aria-label={label}
                             placeholder={noLimit}
-                            className="w-28 px-2.5 py-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] text-[var(--text-primary)] text-xs outline-none focus:border-[var(--accent-primary)]"
+                            className="h-[var(--ui-height-control-sm)] w-28 px-2"
                             autoFocus
                         />
-                        <button type="button" onClick={() => void save()} disabled={saving} aria-label={t('admin_org.budget_save', 'Save budget')} className="p-1 rounded text-[var(--success-ink)] hover:bg-[color-mix(in_srgb,var(--success)_12%,transparent)]">
-                            <Check className="w-3.5 h-3.5" />
-                        </button>
-                        <button type="button" onClick={() => setEditing(false)} aria-label={t('admin_org.budget_cancel', 'Cancel')} className="p-1 rounded text-[var(--text-muted)] hover:bg-[var(--item-hover-bg)]">
-                            <X className="w-3.5 h-3.5" />
-                        </button>
+                        <IconButton size="sm" icon={Check} onClick={() => void save()} disabled={saving} label={t('admin_org.budget_save', 'Save budget')} />
+                        <IconButton size="sm" icon={X} onClick={() => setEditing(false)} label={t('admin_org.budget_cancel', 'Cancel')} />
                     </div>
                 ) : (
+                    // A click-to-edit value: stays a text button, with the dialect's focus ring.
                     <button
                         type="button"
                         onClick={ev => { ev.stopPropagation(); start(); }}
                         title={label}
                         aria-label={`${label}: ${amount === null ? noLimit : `€${amount.toFixed(2)}${suffix}`}`}
-                        className={`text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer text-left ${showLabel ? 'pt-1.5' : ''}`}
+                        className={cx(
+                            'cursor-pointer rounded-[var(--ui-radius-sm)] text-left text-[var(--ui-text-muted)] transition-colors hover:text-[var(--ui-text)]',
+                            TEXT_SM, FOCUS_RING, showLabel && 'pt-1.5',
+                        )}
                     >
-                        {amount === null ? <span className="italic text-[var(--text-tertiary)]">{noLimit}</span> : `€${amount.toFixed(2)}${suffix}`}
+                        {amount === null ? <span className="italic text-[var(--ui-text-subtle)]">{noLimit}</span> : `€${amount.toFixed(2)}${suffix}`}
                     </button>
                 )}
-                {hint && <p className="text-[10px] mt-1 text-[var(--text-muted)]">{hint}</p>}
+                {hint && <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_XS)}>{hint}</p>}
             </div>
         </div>
     );
