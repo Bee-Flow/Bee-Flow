@@ -13,6 +13,7 @@ import { IconButton } from '@/ui/IconButton';
 import { Tag } from '@/ui/Tag';
 import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { ROW_ACTIONS, ROW_TARGET } from './rowTarget';
+import { asUtcInstant } from './versionDate';
 
 const NO_VERSIONS: AgentVersionRow[] = [];
 
@@ -86,7 +87,7 @@ export default function VersionHistory({ agentId, onRestore }: VersionHistoryPro
     };
 
     // The DB stores timestamps without a TZ suffix; assume UTC by appending 'Z'.
-    const formatDate = (dateStr: string | number | Date | null) => formatRelativeTime(dateStr ? `${dateStr}Z` : dateStr);
+    const formatDate = (dateStr: string | number | Date | null) => formatRelativeTime(asUtcInstant(dateStr));
 
     const renderSnapshotPreview = (snapshot: VersionPreview | null, versionId: string) => {
         if (!snapshot) return null;
