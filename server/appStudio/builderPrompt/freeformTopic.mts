@@ -19,8 +19,12 @@ export const FREEFORM_DETAIL_SCREEN = '<detail screen id>';
 /** The orders table the example reads: field key → type. */
 export const FREEFORM_FIELDS: Readonly<Record<string, string>> = Object.freeze({ customer: 'text', total: 'number', due: 'date', status: 'select' });
 
+/** Stand-ins for the action ids app_set_action returns (it makes the ids; a build reads them from its result). */
+export const FREEFORM_ACTION_IDS: Readonly<Record<string, string>> = Object.freeze({ markDone: '<markDone action id>', openOrder: '<openOrder action id>' });
+
+/** The two actions, in the order of the app_set_action batch: markDone first, openOrder second. */
 export const FREEFORM_ACTIONS: Readonly<Record<string, Record<string, unknown>>> = Object.freeze({
-    act_markdone: {
+    markDone: {
         kind: 'sequence',
         steps: [
             { kind: 'update_record', tableId: FREEFORM_TABLE, recordId: { kind: 'formula', expr: 'value.id' }, values: { status: { kind: 'static', value: 'done' } } },
@@ -28,7 +32,7 @@ export const FREEFORM_ACTIONS: Readonly<Record<string, Record<string, unknown>>>
             { kind: 'toast', message: 'Order marked as done', tone: 'success' },
         ],
     },
-    act_opendetail: { kind: 'navigate', screenId: FREEFORM_DETAIL_SCREEN, params: { id: { kind: 'formula', expr: 'value.id' } } },
+    openOrder: { kind: 'navigate', screenId: FREEFORM_DETAIL_SCREEN, params: { id: { kind: 'formula', expr: 'value.id' } } },
 });
 
 export const FREEFORM_INPUTS: Readonly<Record<string, Record<string, unknown>>> = Object.freeze({
@@ -47,7 +51,7 @@ export const FREEFORM_INPUTS: Readonly<Record<string, Record<string, unknown>>> 
     userName: { kind: 'formula', expr: 'currentUser.name' },
 });
 
-export const FREEFORM_EVENTS: Readonly<Record<string, string>> = Object.freeze({ markDone: 'act_markdone', openOrder: 'act_opendetail' });
+export const FREEFORM_EVENTS: Readonly<Record<string, string>> = FREEFORM_ACTION_IDS;
 
 export const FREEFORM_SOURCE = `import { useState } from 'react';
 
@@ -142,11 +146,11 @@ export function renderFreeformTopic(): string {
         'LOOK: the frame cannot see the app\'s CSS; use the --bf-* variables (they follow light and dark): --bf-primary, --bf-primary-contrast, --bf-primary-soft, --bf-accent, --bf-surface, --bf-background, --bf-text, --bf-text-muted, --bf-border, --bf-danger, --bf-shadow, --bf-shadow-lg, --bf-radius, --bf-font, --bf-font-heading. The stylesheet takes @media, @supports and @container, no @keyframes or @font-face, url() only data:image.',
         'PENDING: emit returns a promise that settles with { ok } once the wired action has finished; await it to show "Saving…" and an error when ok is false.',
         'THE CALLS, in order:',
-        `1. app_set_action for each action (an update_record of value.id, a navigate with the id as a param): ${lit(FREEFORM_ACTIONS)}`,
+        `1. app_set_action {actions:[{action:<markDone>},{action:<openOrder>}]}, one batch; read the two new ids from its result. markDone: ${lit(FREEFORM_ACTIONS.markDone)}. openOrder: ${lit(FREEFORM_ACTIONS.openOrder)}.`,
         '2. app_add_section {screenId, style:{padding:0}}, then app_add_components {parentId:<that section>, components:[{type:"react_block", style:{span:12}}]} (a screen with maxWidth "full" takes it edge to edge).',
         `3. app_edit_react_block {nodeId, source, css, inputs, events} with inputs ${lit(FREEFORM_INPUTS)} and events ${lit(FREEFORM_EVENTS)}; save again (sourceEdits) until the answer says compiled: true.`,
         '4. app_screenshot of the screen, and of the node alone {nodeId}, once with appearance "light" and once "dark"; fix what reads badly and shoot again.',
-        `"${FREEFORM_TABLE}" and "${FREEFORM_DETAIL_SCREEN}" stand for the real ids from your tool results. The orders table has customer (text), total (number), due (date) and status (select: open, done).`,
+        `"${FREEFORM_TABLE}", "${FREEFORM_DETAIL_SCREEN}", "${FREEFORM_ACTION_IDS.markDone}" and "${FREEFORM_ACTION_IDS.openOrder}" stand for the real ids from your tool results. The orders table has customer (text), total (number), due (date) and status (select: open, done).`,
         'SOURCE:',
         FREEFORM_SOURCE,
         'CSS:',

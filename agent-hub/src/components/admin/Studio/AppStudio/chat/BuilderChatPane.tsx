@@ -4,6 +4,7 @@ import AppAssistantWelcome from './AppAssistantWelcome';
 import type { WelcomePickKind } from './AppAssistantWelcome';
 import { planModeFor, useAppWorkModePrefs } from './appWorkModes';
 import BuilderComposer from './BuilderComposer';
+import { draftContextFor } from './useComposerDraft';
 import type { EditorChrome } from './builderPaneModel';
 import BuilderTranscript from './BuilderTranscript';
 import { useBuildCue } from './useBuildCue';
@@ -228,7 +229,7 @@ export default function BuilderChatPane({ appId, initialPrompt = '', autoSend = 
                 initialPrompt={initialPrompt}
                 busy={busy}
                 composerRef={composerRef}
-                onSend={(text, attached) => startTurn(text, undefined, attached.length ? { images: attached } : undefined)}
+                onSend={(text, attached) => startTurn(text, draftContextFor(chrome?.aiDraft, text), attached.length ? { images: attached } : undefined)}
                 onStop={onStop}
                 modelTiers={modelTiers}
                 tier={tierForSend}
@@ -238,6 +239,7 @@ export default function BuilderChatPane({ appId, initialPrompt = '', autoSend = 
                 onWorkModeChange={forcedTier ? null : setWorkMode}
                 alwaysPlanLarge={alwaysPlanLarge}
                 onAlwaysPlanLargeChange={setAlwaysPlanLarge}
+                draft={chrome?.aiDraft}
             />
         </div>
     );

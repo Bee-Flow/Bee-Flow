@@ -25,6 +25,11 @@ function post(data: unknown, source: MessageEventSource | null) {
     });
 }
 
+/** The answers posted into a frame (its load also posts the props). */
+function answersOf(spy: { mock: { calls: unknown[][] } }) {
+    return spy.mock.calls.filter(([m]) => (m as { type?: string }).type === 'bf-react-result');
+}
+
 describe('ReactFrame', () => {
     it('is sandboxed without same-origin, marked for screenshots, lazy, titled and starts at minHeight', () => {
         const { frame } = setup();
@@ -90,6 +95,57 @@ describe('ReactFrame', () => {
         rerender(<ReactFrame {...BASE} props={{ title: 'Later' }} compiled="module.exports.default = function () { return 1; };" theme=":root{--bf-primary:#000;}" />);
         expect(frame.getAttribute('srcdoc')).not.toBe(second);
         expect(frame.getAttribute('srcdoc')).toContain('--bf-primary:#000;');
+    });
+
+    it('sealed: answers an event that carries an id with one boolean, to its own frame only', async () => {
+        const answers: Array<() => Promise<boolean>> = [async () => true, async () => false, async () => { throw new Error('x'); }];
+        const onFrameEvent = vi.fn(() => (answers.shift() as () => Promise<boolean>)());
+        const { frame } = setup({ policy: 'sealed', onFrameEvent });
+        const spy = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+        const fromFrame = async (data: unknown, source: MessageEventSource | null = frame.contentWindow) => {
+            await act(async () => { window.dispatchEvent(new MessageEvent('message', { data, source })); });
+        };
+        await fromFrame({ type: 'bf-react-event', event: 'save', value: 1, id: 1 });
+        await fromFrame({ type: 'bf-react-event', event: 'save', value: 1, id: 2 });
+        await fromFrame({ type: 'bf-react-event', event: 'save', value: 1, id: 3 });
+        expect(answersOf(spy)).toEqual([
+            [{ type: 'bf-react-result', id: 1, ok: true }, '*'],
+            [{ type: 'bf-react-result', id: 2, ok: false }, '*'],
+            [{ type: 'bf-react-result', id: 3, ok: false }, '*'],
+        ]);
+
+        spy.mockClear();
+        onFrameEvent.mockImplementation(() => Promise.resolve(true));
+        await fromFrame({ type: 'bf-react-event', event: 'save', value: 1 }); // no id: nobody waits
+        await fromFrame({ type: 'bf-react-event', event: 'save', value: 1, id: -4 });
+        await fromFrame({ type: 'bf-react-event', event: 'save', value: 1, id: 5 }, window);
+        expect(answersOf(spy)).toEqual([]);
+        expect(onFrameEvent).toHaveBeenCalledTimes(5);
+    });
+
+    it('sealed: an answer for a document that was rebuilt or taken down is dropped', async () => {
+        let release: (ok: boolean) => void = () => undefined;
+        const onFrameEvent = vi.fn(() => new Promise<boolean>((resolve) => { release = resolve; }));
+        const { frame, rerender, unmount } = setup({ policy: 'sealed', onFrameEvent });
+        const spy = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+        await act(async () => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'bf-react-event', event: 'save', id: 1 }, source: frame.contentWindow })); });
+        rerender(<ReactFrame {...BASE} policy="sealed" onFrameEvent={onFrameEvent} compiled="module.exports.default = function () { return 2; };" />);
+        await act(async () => { release(true); });
+        expect(answersOf(spy)).toEqual([]);
+
+        await act(async () => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'bf-react-event', event: 'save', id: 1 }, source: frame.contentWindow })); });
+        unmount();
+        await act(async () => { release(true); });
+        expect(answersOf(spy)).toEqual([]);
+    });
+
+    it('a website frame hands no event to anyone and answers none', async () => {
+        const onFrameEvent = vi.fn(() => Promise.resolve(true));
+        const { frame } = setup({ onFrameEvent });
+        const spy = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+        await act(async () => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'bf-react-event', event: 'save', id: 1 }, source: frame.contentWindow })); });
+        expect(onFrameEvent).not.toHaveBeenCalled();
+        expect(answersOf(spy)).toEqual([]);
     });
 
     it('holds its space without a document while the runtime loads', () => {

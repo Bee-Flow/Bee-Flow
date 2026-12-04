@@ -41,7 +41,7 @@ export interface FrameFontFace {
 
 const GENERIC = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui', 'ui-serif', 'ui-sans-serif', 'ui-monospace', 'ui-rounded', 'emoji', 'math', 'fangsong', 'inherit', 'initial', 'unset']);
 const FAMILY_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 _-';
-const RANGE_CHARS = 'uU+0123456789abcdefABCDEF?-, ';
+const HEX_CHARS = '0123456789abcdefABCDEF';
 const WEIGHT_CHARS = '0123456789 ';
 const ASSET_FAMILY_PREFIX = 'app-font-';
 
@@ -49,6 +49,20 @@ function keep(text: string, chars: string): string {
     let out = '';
     for (const ch of text) if (chars.includes(ch)) out += ch;
     return out;
+}
+
+/** A unicode-range with only well-formed `U+hex`, `U+hex-hex` and `U+hex?` entries; '' when none is. */
+function cleanRange(range: string): string {
+    const kept: string[] = [];
+    for (const raw of range.split(',')) {
+        const part = raw.trim();
+        if (!part.toUpperCase().startsWith('U+')) continue;
+        const ends = part.slice(2).split('-');
+        const wellFormed = ends.length <= 2 && ends.every((end) => end.length >= 1 && end.length <= 6
+            && [...end].every((ch) => HEX_CHARS.includes(ch) || (ch === '?' && ends.length === 1)));
+        if (wellFormed) kept.push(`U+${ends.join('-').toUpperCase()}`);
+    }
+    return kept.join(',');
 }
 
 /** The family names of a font-family list, unquoted, without the generic keywords. */
@@ -231,7 +245,7 @@ function faceRule(face: FrameFontFace, data: FontData): string {
     const family = keep(face.family, FAMILY_CHARS).trim();
     const weight = keep(face.weight, WEIGHT_CHARS).trim() || (face.weight === 'bold' ? '700' : '');
     const style = face.style === 'italic' || face.style === 'oblique' ? face.style : 'normal';
-    const range = keep(face.range, RANGE_CHARS).trim();
+    const range = cleanRange(face.range);
     return `@font-face{font-family:"${family}";src:url(data:${data.mime};base64,${data.base64});`
         + `${weight ? `font-weight:${weight};` : ''}font-style:${style};font-display:swap;${range ? `unicode-range:${range};` : ''}}`;
 }

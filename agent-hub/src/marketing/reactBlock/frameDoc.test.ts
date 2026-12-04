@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { REACT_THEME_VARS } from '@shared/cmsReact/compile.mjs';
-import { buildReactFrameDoc, buildSealedOuterDoc, frameLang, readSiteTheme, scriptJson, SEALED_FRAME_CSP, SEALED_FRAME_SANDBOX, SEALED_OUTER_CSP, themeCss, THEME_VARS } from './frameDoc';
+import { buildReactFrameDoc, buildSealedOuterDoc, frameLang, readSiteTheme, scriptJson, SEALED_FRAME_CSP, SEALED_FRAME_SANDBOX, SEALED_HELPER_CSS, SEALED_OUTER_CSP, themeCss, THEME_VARS } from './frameDoc';
 
 const RUNTIME = '(function(){window.__bfReactMount=function(){};})();';
 
@@ -125,5 +125,34 @@ describe('buildReactFrameDoc, sealed (App Studio react_block)', () => {
         expect(outer).toContain(`srcdoc="&lt;!DOCTYPE html&gt;&lt;html&gt;&lt;head&gt;&lt;meta http-equiv=&quot;Content-Security-Policy&quot;`);
         expect(outer.match(/<script>/g)).toHaveLength(1);
         expect(outer).toContain("(window,document.getElementById('bf-inner'));</script>");
+    });
+
+    it('gives a sealed frame the helper classes, weightless, before the block\'s own stylesheet; a website frame none', () => {
+        const sealed = doc({ policy: 'sealed', css: '.mine{color:red}' });
+        expect(sealed).toContain(SEALED_HELPER_CSS);
+        expect(sealed.indexOf(SEALED_HELPER_CSS)).toBeLessThan(sealed.indexOf('.mine{color:red}'));
+        expect(doc({ css: '.mine{color:red}' })).not.toContain('.bf-btn');
+        for (const name of ['bf-btn', 'bf-btn--primary', 'bf-btn--ghost', 'bf-input', 'bf-card', 'bf-pill', 'bf-muted', 'bf-sr']) expect(SEALED_HELPER_CSS).toContain(`.${name}`);
+        expect(SEALED_HELPER_CSS).toContain(':focus-visible');
+        expect(SEALED_HELPER_CSS).toContain(':disabled');
+        expect(SEALED_HELPER_CSS).toContain('@media (prefers-reduced-motion:reduce)');
+    });
+
+    it('builds the helper classes from --bf-* variables only, inside :where(), asking for no address', () => {
+        expect(SEALED_HELPER_CSS.length).toBeLessThan(2400);
+        expect(SEALED_HELPER_CSS.toLowerCase()).not.toMatch(/url\(|@import|@font-face|expression\(|<\//);
+        const vars = SEALED_HELPER_CSS.match(/var\(--[a-z-]+/g) || [];
+        expect(vars.length).toBeGreaterThan(0);
+        expect(vars.every((v) => v.startsWith('var(--bf-'))).toBe(true);
+        // Every rule's selector is weightless: it starts with :where( (inside @media too).
+        const selectors = SEALED_HELPER_CSS.replace(/@media[^{]*\{/g, '').split('}').map((r) => r.split('{')[0].trim()).filter(Boolean);
+        expect(selectors.every((sel) => sel.startsWith(':where('))).toBe(true);
+    });
+
+    it('keeps the sealed policy unchanged with the helper classes in: fonts and images still data: only', () => {
+        const html = doc({ policy: 'sealed' });
+        expect(html.startsWith(`<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="${SEALED_FRAME_CSP}">`)).toBe(true);
+        expect(SEALED_FRAME_CSP).toContain("font-src data:;");
+        expect(SEALED_FRAME_CSP).toContain("img-src data:;");
     });
 });

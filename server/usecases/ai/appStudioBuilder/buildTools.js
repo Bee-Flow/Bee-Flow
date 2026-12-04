@@ -23,6 +23,7 @@ const { frameAppData } = require('../../../appStudio/builderPrompt/appDataFrame.
 const { APP_IMAGE_TOOL, runAppImageTool } = require('./imageTool');
 const { APP_CROP_IMAGE, APP_VIEW_IMAGE } = require('./imageCropTool.mts');
 const log = require('../../../telemetry/log');
+const { stopForGoneClient } = require('./clientGone');
 
 /**
  * @typedef {import('./turnClosing').BuilderTurn} BuilderTurn
@@ -318,20 +319,7 @@ async function runToolCall(turn, tc, ctx, ls) {
 }
 
 /**
- * Whether the client that asked for this turn has stopped it or gone away.
- * @param {BuilderTurn} turn
- * @param {BuildCtx} ctx
- */
-function clientIsGone(turn, ctx) {
-    return turn.clientGone || !!ctx.res?.writableEnded || !!ctx.clientAbort?.signal.aborted;
-}
-
-/**
- * Run the round's tool calls in order; returns whether the draft mutated. Stops at a broken save,
- * and when the client is gone: after Stop the client adopts the version it has, so a call
- * persisted after that makes its next edit hit a version conflict. A call left unrun still gets
- * its tool message, so the round's messages stay a valid tool_use / tool_result pairing (the
- * turn's persisted history holds prose only, so nothing half-recorded survives the turn).
+ * Run the round's tool calls in order; returns whether the draft mutated. Stops at a broken save or a gone client.
  * @param {BuilderTurn} turn
  * @param {RoundToolCall[]} toolCalls
  * @param {BuildCtx} ctx
@@ -340,13 +328,7 @@ function clientIsGone(turn, ctx) {
 async function runRoundTools(turn, toolCalls, ctx, ls) {
     let mutatedThisIter = false;
     for (const [i, tc] of toolCalls.entries()) {
-        if (clientIsGone(turn, ctx)) {
-            turn.clientGone = true;
-            for (const skipped of toolCalls.slice(i)) {
-                ctx.messages.push({ role: 'tool', tool_call_id: skipped.id, content: 'Not run: the user stopped the build.' });
-            }
-            break;
-        }
+        if (stopForGoneClient(turn, ctx, toolCalls.slice(i))) break;
         if (await runToolCall(turn, tc, ctx, ls)) mutatedThisIter = true;
         if (turn.persistBroken) break;
     }

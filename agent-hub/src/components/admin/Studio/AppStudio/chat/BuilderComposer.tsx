@@ -19,6 +19,8 @@ import { isWorkModeShortcut, nextWorkMode } from '@/components/automation/Builde
 import { ComposerShell } from '@/components/shared/ComposerBox';
 import toast from '@/components/shared/Toast';
 import { APP_MODE_KEY_PREFIX, APP_WORK_MODES } from './appWorkModes';
+import useComposerDraft from './useComposerDraft';
+import type { ComposerDraft } from './useComposerDraft';
 
 interface BuilderComposerProps {
     initialPrompt: string;
@@ -41,6 +43,8 @@ interface BuilderComposerProps {
     onWorkModeChange: ((mode: string) => void) | null;
     alwaysPlanLarge: boolean;
     onAlwaysPlanLargeChange: (value: boolean) => void;
+    /** A request "Change with AI" drafted for the box (never sent by itself). */
+    draft?: ComposerDraft | null;
 }
 
 /** Screenshots staged until send, and the three ways they arrive. */
@@ -170,13 +174,14 @@ function useRefocusAfterTurn(busy: boolean, composerRef: RefObject<HTMLTextAreaE
 
 export default function BuilderComposer({
     initialPrompt, busy, composerRef, onSend, onStop, modelTiers, tier, onTierChange, forcedTier,
-    workMode, onWorkModeChange, alwaysPlanLarge, onAlwaysPlanLargeChange,
+    workMode, onWorkModeChange, alwaysPlanLarge, onAlwaysPlanLargeChange, draft = null,
 }: BuilderComposerProps) {
     const { t } = useTranslation();
     // initialPrompt (e.g. a "Remix with AI" prefill) seeds the composer once so
     // the user can tweak and send, rather than firing a turn unprompted.
     const [input, setInput] = useState(initialPrompt || '');
     const { images, setImages, onPaste, onPickFiles, removeImage } = useStagedImages(busy);
+    useComposerDraft(draft, input, setInput, composerRef);
 
     const handleSend = useCallback(async () => {
         const text = input.trim();

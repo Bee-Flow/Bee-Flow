@@ -1,6 +1,7 @@
 import { ArrowLeft } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
+import { useAdvancedMode } from './advancedMode';
 import { useEditorChrome } from './EditorChromeContext';
 import AppIdentity from './header/AppIdentity';
 import ConflictDialog from './header/ConflictDialog';
@@ -166,7 +167,16 @@ export default function EditorHeader({
     // rowActions gave 0 — the segment dropped the number (the signal "nothing
     // to see here") above a table with four rows.
     const logicCount = useMemo(() => countWiredLogic(definition), [definition]);
-    const { view, dataOpen, pendingView, setPendingView, setRolesDirty, applyView, selectView, leaveRolesAnyway } = useHeaderView(mode, dispatch, onViewChange);
+    const { view, dataOpen, logicRunsOnly, pendingView, setPendingView, setRolesDirty, applyView, selectView, leaveRolesAnyway } = useHeaderView(mode, dispatch, onViewChange);
+
+    // Advanced mode: the Logic segment exists only while it is on, so turning it off
+    // while Logic is open goes back to the canvas. The run log alone (Run history) stays.
+    const [advanced, setAdvanced] = useAdvancedMode();
+    useEffect(() => {
+        if (!advanced && view === 'logic' && !logicRunsOnly) applyView('edit');
+    }, [advanced, view, logicRunsOnly, applyView]);
+    const openRuns = useCallback(() => selectView('logic', { tab: 'runs' }), [selectView]);
+    const openLogicFromRuns = useCallback(() => { setAdvanced(true); applyView('logic'); }, [setAdvanced, applyView]);
 
     // ---- what the last save reported ---------------------------------------
     // Each entry keeps the node it points at so "Show me" can jump there; a
@@ -192,7 +202,7 @@ export default function EditorHeader({
     const [versionsOpen, setVersionsOpen] = useState(false);
     const openVersions = useCallback(() => setVersionsOpen(true), []);
 
-    const commandActions = useCommandActions({ t, mode, definition, roles, isManaged, dispatch, selectView, setPreviewRole, openVersions, focusAiRef, openPublishRef });
+    const commandActions = useCommandActions({ t, mode, definition, roles, isManaged, dispatch, selectView, setPreviewRole, openVersions, focusAiRef, openPublishRef, advanced, setAdvanced });
     const closeCommand = useCallback(() => onCommandOpenChange?.(false), [onCommandOpenChange]);
 
     const previewRoleName = previewRole ? (roles.find((r) => r.id === previewRole)?.name || previewRole) : null;
@@ -217,7 +227,7 @@ export default function EditorHeader({
 
             <SaveStatusChip status={saveStatus} version={version} />
 
-            <ViewSegments view={view} onSelect={selectView} isManaged={isManaged} streamLock={streamLock} editing={mode === 'edit'} logicCount={logicCount} />
+            <ViewSegments view={view} onSelect={selectView} isManaged={isManaged} streamLock={streamLock} editing={mode === 'edit'} logicCount={logicCount} advanced={advanced} />
 
             {view === 'preview' ? <DeviceSwitch /> : null}
 
@@ -227,7 +237,7 @@ export default function EditorHeader({
 
             <PublishPill publishState={publishState} pillStatus={pillStatus} isManaged={isManaged} disabled={streamLock || preparingPublish} onPublish={openPublish} />
 
-            <MoreMenu streamLock={streamLock} onOpenCommand={() => onCommandOpenChange?.(true)} onOpenVersions={openVersions} />
+            <MoreMenu streamLock={streamLock} onOpenCommand={() => onCommandOpenChange?.(true)} onOpenVersions={openVersions} advanced={advanced} onAdvancedChange={setAdvanced} onOpenRuns={openRuns} />
 
             {/* ---- Publish modal ---- */}
             {/* Mounted only while open: PublishModal runs react-query
@@ -281,6 +291,8 @@ export default function EditorHeader({
                 <LogicView
                     appId={app.id}
                     actionIds={Object.keys(definition?.actions ?? {})}
+                    runsOnly={logicRunsOnly}
+                    onOpenLogic={openLogicFromRuns}
                     logic={<LogicaTab app={app} definition={definition} onCommit={onCommit} saveNotices={saveNotices} disabled={streamLock} onReveal={reveal} />}
                 />
             )}

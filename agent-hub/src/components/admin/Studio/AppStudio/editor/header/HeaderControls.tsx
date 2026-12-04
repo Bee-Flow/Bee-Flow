@@ -20,6 +20,8 @@ interface ViewSegmentsProps {
     /** Edit stays reachable while the AI streams only if it is already open. */
     editing: boolean;
     logicCount: number;
+    /** The Logic segment (and its counter) only exists in Advanced mode. */
+    advanced: boolean;
 }
 
 // The Preview adds the device switch to the row, so its labels fold a stage
@@ -29,8 +31,8 @@ const segmentLabel = (text: string, previewing: boolean) => (
     <span className={previewing ? '@max-[1360px]/edhead:sr-only' : '@max-6xl/edhead:sr-only'}>{text}</span>
 );
 
-/** The five segments — centered. Below @6xl the words go sr-only, so the names survive. */
-export function ViewSegments({ view, onSelect, isManaged, streamLock, editing, logicCount }: ViewSegmentsProps) {
+/** The five segments (four without Advanced mode) — centered. Below @6xl the words go sr-only, so the names survive. */
+export function ViewSegments({ view, onSelect, isManaged, streamLock, editing, logicCount, advanced }: ViewSegmentsProps) {
     const { t } = useTranslation();
     const previewing = view === 'preview';
     return (
@@ -44,7 +46,7 @@ export function ViewSegments({ view, onSelect, isManaged, streamLock, editing, l
                     { value: 'edit', label: segmentLabel(t('app_studio.header.view_edit', 'Edit'), previewing), icon: <Pencil className="h-3 w-3" aria-hidden="true" />, disabled: isManaged || (streamLock && !editing) },
                     { value: 'preview', label: segmentLabel(t('app_studio.header.view_preview', 'Preview'), previewing), icon: <Eye className="h-3 w-3" aria-hidden="true" /> },
                     { value: 'data', label: segmentLabel(t('app_studio.header.view_data', 'Data'), previewing), icon: <Database className="h-3 w-3" aria-hidden="true" />, disabled: streamLock },
-                    { value: 'logic', label: segmentLabel(t('app_studio.header.view_logic', 'Logic'), previewing), icon: <Workflow className="h-3 w-3" aria-hidden="true" />, badge: logicCount || null, disabled: streamLock },
+                    ...(advanced ? [{ value: 'logic' as const, label: segmentLabel(t('app_studio.header.view_logic', 'Logic'), previewing), icon: <Workflow className="h-3 w-3" aria-hidden="true" />, badge: logicCount || null, disabled: streamLock }] : []),
                     { value: 'roles', label: segmentLabel(t('app_studio.header.view_roles', 'Roles'), previewing), icon: <Shield className="h-3 w-3" aria-hidden="true" />, disabled: streamLock },
                 ]}
             />

@@ -5,6 +5,8 @@ import type { ActionStep } from '../flow/stepCatalog';
 import { stepPhrase } from '../flow/stepPhrases';
 import type { PhraseContext } from '../flow/phraseArgs';
 import type { AppAction, AppDefinition } from './appDefinition';
+import { pickClauses } from './effectClauses';
+import type { Item } from './effectClauses';
 import { slotIds } from './eventSlots';
 
 /**
@@ -18,9 +20,6 @@ import { slotIds } from './eventSlots';
 
 const NS = 'studio_apps_effects';
 
-/** A sentence names this many steps; the rest is counted, not described. */
-export const MAX_CLAUSES = 4;
-
 export type EffectState = 'empty' | 'single' | 'flow' | 'missing';
 
 export interface EffectDescription {
@@ -33,9 +32,6 @@ export interface EffectOptions {
     titleFor?: PhraseContext['titleFor'];
     tableName?: PhraseContext['tableName'];
 }
-
-/** One thing an action does: a step, or null for an id that points at no action. */
-type Item = ActionStep | null;
 
 /**
  * What a bare action does after it succeeded: the message and the screen of its `onSuccess`. They
@@ -81,6 +77,12 @@ function joinList(parts: string[], t: TranslateFn): string {
     return t(`${NS}.join_many`, '{head} and {last}', { head, last: parts[parts.length - 1] });
 }
 
+/** "a, b, c, and 6 more steps": a tail never rides on the "and" of a list that already has one. */
+function joinWithTail(parts: string[], tail: string, t: TranslateFn): string {
+    const head = parts.slice(1).reduce((list, next) => t(`${NS}.join_head`, '{list}, {next}', { list, next }), parts[0]);
+    return t(`${NS}.join_tail`, '{head}, and {tail}', { head, tail });
+}
+
 function moreSteps(count: number, t: TranslateFn): string {
     return count === 1
         ? t(`${NS}.more_step_one`, '1 more step')
@@ -116,13 +118,13 @@ export function describeEffect(
     if (items.length === 0) return { text: t(`${NS}.nothing_yet`, 'Nothing happens yet'), state: 'empty' };
 
     const ctx: PhraseContext = { t, definition, titleFor: opts.titleFor, tableName: opts.tableName };
-    const clauses = items.slice(0, MAX_CLAUSES).map((item) => (
+    const { shown, rest } = pickClauses(items);
+    const clauses = shown.map((item) => (
         item ? stepPhrase(item, ctx) : t(`${NS}.missing_clause`, 'points at an action that no longer exists')
     ));
-    const rest = items.slice(MAX_CLAUSES).reduce((n: number, item) => n + (item ? countSteps([item]) : 1), 0);
-    if (rest > 0) clauses.push(moreSteps(rest, t));
-
-    const text = t(`${NS}.sentence`, '{text}.', { text: sentenceCase(joinList(clauses, t)) });
+    const more = rest.reduce((n: number, item) => n + (item ? countSteps([item]) : 1), 0);
+    const body = more > 0 ? joinWithTail(clauses, moreSteps(more, t), t) : joinList(clauses, t);
+    const text = t(`${NS}.sentence`, '{text}.', { text: sentenceCase(body) });
     return { text, state: items.length === 1 ? 'single' : 'flow' };
 }
 
@@ -163,6 +165,8 @@ export interface ChangePromptTarget {
     nodeId: string;
     /** The slot name ("onClick"). */
     event: string;
+    /** The event as a phrase already, for a place with no slot name (the events of a custom design). */
+    eventPhrase?: string;
 }
 
 /**
@@ -175,7 +179,7 @@ export function buildChangePrompt(
     target: ChangePromptTarget,
     current: { sentence: string; actionId: string } | null,
 ): string {
-    const base = { type: target.type, label: target.label, nodeId: target.nodeId, event: eventPhrase(t, target.event) };
+    const base = { type: target.type, label: target.label, nodeId: target.nodeId, event: target.eventPhrase ?? eventPhrase(t, target.event) };
     if (!current) {
         return t(`${NS}.prompt_unwired`, 'On the {type} “{label}” (id {nodeId}), set what happens {event}. I want it to ', base);
     }

@@ -22,9 +22,13 @@ const { entrySig, shellSig } = require('./batchIdentity');
 // built, not the entry — so `computed`, `onClick` or a typo'd `visibleIf`
 // would vanish with the call still reporting success. Diffed below, in the
 // canonicalizer's own wording.
-// cssClass (schema 3) rides last: the class design.customCss styles as .u-<name>, set when the node is added.
-const COMPONENT_ENTRY_KEYS = ['type', 'props', 'style', 'children', 'tempId', ...NODE_AUTHORABLE_FIELDS, 'cssClass'];
-const COMPONENT_ENTRY_KEY_SET = new Set(COMPONENT_ENTRY_KEYS);
+const COMPONENT_ENTRY_KEYS = ['type', 'props', 'style', 'children', 'tempId', ...NODE_AUTHORABLE_FIELDS];
+// Schema-3 keys an entry takes without a schema parameter of its own (the tool schemas are pinned;
+// the catalogue and the prompt tell the builder to send them): cssClass, the class design.customCss
+// styles as .u-<name>, so the node is styled the moment it is added.
+const ENTRY_EXTENSION_KEYS = ['cssClass'];
+const ACCEPTED_ENTRY_KEYS = [...COMPONENT_ENTRY_KEYS, ...ENTRY_EXTENSION_KEYS];
+const COMPONENT_ENTRY_KEY_SET = new Set(ACCEPTED_ENTRY_KEYS);
 
 /**
  * "Did you mean" for a KEY. pickClosestId falls back to the first candidate
@@ -97,7 +101,7 @@ function buildComponentNode(entry, at, taken, tempSeen, idMap, added, hints = []
     // + computed/validations) — a bad shape rejects THIS entry, same rule as
     // an unknown type (the caller decides what that costs: the batch for the
     // legacy callers, the one entry under the partial apply).
-    for (const field of [...NODE_AUTHORABLE_FIELDS, 'cssClass']) {
+    for (const field of [...NODE_AUTHORABLE_FIELDS, ...ENTRY_EXTENSION_KEYS]) {
         if (entry[field] === undefined || entry[field] === null) continue;
         const norm = normalizeNodeField(field, entry[field]);
         if (norm.error) throw new Error(`${at}: ${norm.error}`);
@@ -108,11 +112,11 @@ function buildComponentNode(entry, at, taken, tempSeen, idMap, added, hints = []
     const unknownKeys = Object.keys(entry).filter((k) => !COMPONENT_ENTRY_KEY_SET.has(k));
     if (unknownKeys.length) {
         const named = unknownKeys.map((k) => {
-            const near = nearestKey(k, COMPONENT_ENTRY_KEYS);
+            const near = nearestKey(k, ACCEPTED_ENTRY_KEYS);
             return near ? `${k} (did you mean "${near}"?)` : k;
         });
         const events = unknownKeys.filter((k) => EVENT_NAMES.includes(k));
-        hints.push(`${at}: Dropped unknown entry keys: ${named.join(', ')}. Legal keys: ${COMPONENT_ENTRY_KEYS.join(', ')}.${events.length ? ` Events (${events.join(', ')}) are wired with app_bind_action, not set on the entry.` : ''}`);
+        hints.push(`${at}: Dropped unknown entry keys: ${named.join(', ')}. Legal keys: ${ACCEPTED_ENTRY_KEYS.join(', ')}.${events.length ? ` Events (${events.join(', ')}) are wired with app_bind_action, not set on the entry.` : ''}`);
     }
     if (entry.tempId) idMap[entry.tempId] = node.id;
     added.push({ ...(entry.tempId ? { tempId: entry.tempId } : {}), id: node.id, type });

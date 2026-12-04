@@ -11,7 +11,9 @@ import { updateNodeProps } from '../../state/definitionOps';
 import { BLOCK_CSS_MAX, sanitizeBlockCssClient } from '../../runtime/components/customBlock/blockCss';
 import { blockEntries, buildBlockFrame, type BlockFinding, type BlockValue } from '../../runtime/components/customBlock/blockPipeline';
 import { FRAME_VARIABLES } from '../../runtime/components/customBlock/blockTheme';
+import { useAdvancedMode } from '../../editor/advancedMode';
 import BindingField from './BindingField';
+import BlockSummary from './BlockSummary';
 import { INPUT_CLS } from './kit';
 import type { AppDefinition, AppNode, PanelProps } from '../appDefinition';
 
@@ -268,6 +270,7 @@ function EventList({ node, definition, onCommit, block, patch, disabled, t }: { 
 
 export default function CustomBlockInspector({ node, definition, onCommit, disabled = false }: PanelProps<BlockProps>) {
     const { t, locale } = useTranslation();
+    const [advanced] = useAdvancedMode();
     const stored = node.props?.block;
     const block = useMemo<BlockValue>(() => (stored && typeof stored === 'object' ? stored : {}), [stored]);
     const patch: BlockPatch = (change, base = definition) => {
@@ -278,13 +281,19 @@ export default function CustomBlockInspector({ node, definition, onCommit, disab
     const frame = useMemo(() => buildBlockFrame({ block, scope: staticScope(block.inputs), events: [], theme: {}, dark: false, lang: locale }), [block, locale]);
     return (
         <div className="flex flex-col gap-4" data-custom-block-panel="true">
-            <p className="text-xs text-[var(--text-secondary)]">
-                {t('studio_apps_block.intro', 'Your own HTML and CSS, for what no component can draw. A block holds no script and loads nothing: it shows the inputs you list, and its buttons run the actions you wire.')}
-            </p>
-            <TextTabs block={block} patch={patch} disabled={disabled} findings={frame.findings} t={t} />
-            {frame.empty ? null : <Preview doc={frame.doc} problems={frame.problems} t={t} />}
-            <InputList node={node} definition={definition} block={block} patch={patch} disabled={disabled} t={t} />
-            <EventList node={node} definition={definition} onCommit={onCommit} block={block} patch={patch} disabled={disabled} t={t} />
+            <BlockSummary node={node} definition={definition} block={block} disabled={disabled} />
+            <details open={advanced} className="flex flex-col gap-4" data-testid="block-advanced">
+                <summary className="cursor-pointer text-xs font-medium text-[var(--text-secondary)]">{t('studio_apps_effects.block_advanced', 'Advanced')}</summary>
+                <div className="mt-2 flex flex-col gap-4">
+                    <p className="text-xs text-[var(--text-secondary)]">
+                        {t('studio_apps_block.intro', 'Your own HTML and CSS, for what no component can draw. A block holds no script and loads nothing: it shows the inputs you list, and its buttons run the actions you wire.')}
+                    </p>
+                    <TextTabs block={block} patch={patch} disabled={disabled} findings={frame.findings} t={t} />
+                    {frame.empty ? null : <Preview doc={frame.doc} problems={frame.problems} t={t} />}
+                    <InputList node={node} definition={definition} block={block} patch={patch} disabled={disabled} t={t} />
+                    <EventList node={node} definition={definition} onCommit={onCommit} block={block} patch={patch} disabled={disabled} t={t} />
+                </div>
+            </details>
         </div>
     );
 }

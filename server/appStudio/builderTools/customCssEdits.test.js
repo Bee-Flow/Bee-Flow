@@ -109,3 +109,14 @@ test('app_update_component sets and removes a node\'s cssClass; a bad name is re
     await applyToolCall('app_update_component', { id: 'cmp_txt111', cssClass: null }, wrap);
     assert.equal('cssClass' in wrap.def.screens[0].sections[0].children[0], false);
 });
+
+test('app_add_components takes cssClass on an entry, so the node is styled the moment it is added', async () => {
+    const wrap = draft();
+    const added = await applyToolCall('app_add_components', { parentId: 'sec_one111', components: [{ tempId: 'h', type: 'heading', props: { text: 'Hi' }, cssClass: 'hero' }] }, wrap);
+    assert.equal(added.error, undefined, JSON.stringify(added));
+    const node = wrap.def.screens[0].sections[0].children.find((n) => n.id === added.ids.h);
+    assert.equal(node.cssClass, 'hero');
+    const bad = await applyToolCall('app_add_components', { parentId: 'sec_one111', components: [{ type: 'heading', props: { text: 'x' }, cssClass: 'Hero Band' }] }, wrap);
+    assert.match(bad.error, /components\[0\]: cssClass must be a lower-case letter/);
+    assert.equal(wrap.def.screens[0].sections[0].children.some((n) => n.cssClass === 'Hero Band'), false);
+});

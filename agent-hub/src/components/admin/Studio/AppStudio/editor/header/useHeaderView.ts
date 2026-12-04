@@ -5,7 +5,7 @@ import type { HeaderView, PanelView } from './headerModel';
 import type { AppEditorAction, EditorMode } from '../../state/appEditorState';
 
 export interface ViewOpts {
-    /** The Data view's subtab to open (⌘K "Open Variables" lands on Variables). */
+    /** The Data view's subtab to open (⌘K "Open Variables" lands on Variables); for Logic, 'runs' opens the run log alone. */
     tab?: string;
 }
 
@@ -18,6 +18,8 @@ export interface RolesDirty {
 export interface HeaderViewState {
     view: HeaderView;
     dataOpen: { tab: string; n: number };
+    /** The Logic view shows the run log alone: the way to "Run history" while Advanced mode is off. */
+    logicRunsOnly: boolean;
     pendingView: { next: HeaderView; opts: ViewOpts } | null;
     setPendingView: Dispatch<SetStateAction<{ next: HeaderView; opts: ViewOpts } | null>>;
     setRolesDirty: Dispatch<SetStateAction<RolesDirty>>;
@@ -41,6 +43,7 @@ export function useHeaderView(
 ): HeaderViewState {
     const [rolesDirty, setRolesDirty] = useState<RolesDirty>({ roles: false, rules: false });
     const [panelView, setPanelView] = useState<PanelView | null>(null);
+    const [logicRunsOnly, setLogicRunsOnly] = useState(false);
     const view: HeaderView = panelView ?? mode;
     // Data view remembers which subtab to open (⌘K "Open Variables" lands on
     // the Variables subtab); `n` re-keys the view so a repeat request applies.
@@ -67,6 +70,7 @@ export function useHeaderView(
             return;
         }
         if (!PANEL_VIEWS.includes(next)) return;
+        setLogicRunsOnly(next === 'logic' && opts.tab === 'runs');
         if (next === 'data') setDataOpen((prev) => ({ tab: opts.tab || 'tables', n: prev.n + 1 }));
         setPanelView(next);
     }, [dispatch]);
@@ -78,11 +82,15 @@ export function useHeaderView(
         rolesDirtyRef.current = rolesDirty;
     });
     const viewRef = useRef(view);
+    const logicRunsRef = useRef(logicRunsOnly);
+    useLayoutEffect(() => {
+        logicRunsRef.current = logicRunsOnly;
+    });
     useLayoutEffect(() => {
         viewRef.current = view;
     });
     const selectView = useCallback((next: HeaderView, opts: ViewOpts = {}) => {
-        if (next === viewRef.current && !opts.tab) return;
+        if (next === viewRef.current && !opts.tab && !(next === 'logic' && logicRunsRef.current)) return;
         const dirty = rolesDirtyRef.current;
         if (viewRef.current === 'roles' && next !== 'roles' && (dirty.roles || dirty.rules)) {
             setPendingView({ next, opts });
@@ -98,5 +106,5 @@ export function useHeaderView(
         if (target) applyView(target.next, target.opts);
     };
 
-    return { view, dataOpen, pendingView, setPendingView, setRolesDirty, applyView, selectView, leaveRolesAnyway };
+    return { view, dataOpen, logicRunsOnly, pendingView, setPendingView, setRolesDirty, applyView, selectView, leaveRolesAnyway };
 }
