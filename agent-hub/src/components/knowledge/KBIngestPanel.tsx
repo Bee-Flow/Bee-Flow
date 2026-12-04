@@ -143,7 +143,7 @@ export default function KBIngestPanel({
                     <div className="space-y-2 max-h-48 overflow-y-auto pr-1 custom-scrollbar">
                         {n8nWorkflows.length === 0 ? (
                             <div className="text-xs p-3 text-center rounded border border-dashed border-[var(--border-subtle)] text-[var(--text-muted)]">
-                                {t('knowledge.kbingest_no_n8n_workflows_enabled_for_kb', 'No n8n workflows enabled for KB ingestion. Enable them in your Organisation settings.')}
+                                {t('knowledge.kbingest_no_n8n_workflows_enabled_for_kb', 'No n8n workflows enabled for KB ingestion. Enable them in Admin → Integrations → Integration status.')}
                             </div>
                         ) : (
                             (n8nWorkflows as N8nWorkflow[]).map((wf: N8nWorkflow) => (

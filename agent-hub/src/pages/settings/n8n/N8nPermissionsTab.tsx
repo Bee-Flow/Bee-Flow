@@ -239,7 +239,7 @@ export default function N8nPermissionsTab({ loading, summary, onReload, onMutate
                 <span>
                     {t('settings.n8n.perm_intro', 'Running n8n workflows from chat works for every member automatically once n8n is configured. The panel below controls')} <b>{t('settings.n8n.perm_modify', 'modify')}</b> {t('settings.n8n.perm_intro_after', 'access — who can let the AI create, edit, delete, or execute workflows. Alternative: use the full group editor in')}{' '}
                     <a href={usersHref} className="underline font-medium inline-flex items-center gap-0.5 text-[var(--accent-primary)]">
-                        {t('settings.n8n.users_groups', 'Users & Groups')} <ExternalLink className="w-3 h-3" />
+                        {t('settings.n8n.users_groups', 'Admin → People → Groups')} <ExternalLink className="w-3 h-3" />
                     </a>.
                 </span>
             </div>

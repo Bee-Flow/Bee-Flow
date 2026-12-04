@@ -36,7 +36,7 @@ export default function AccessPicker({ value, onChange, groups, allowNobody = fa
             label: t('mcp_library.access.groups', 'Specific groups'),
             description: groups.length
                 ? t('mcp_library.access.groups_desc', 'Only members of the groups you pick.')
-                : t('mcp_library.access.groups_none', 'Your organisation has no groups yet. Create them under Users & groups.'),
+                : t('mcp_library.access.groups_none', 'Your organisation has no groups yet. Create them in Admin → People → Groups.'),
             Icon: Users,
             disabled: groups.length === 0,
         },

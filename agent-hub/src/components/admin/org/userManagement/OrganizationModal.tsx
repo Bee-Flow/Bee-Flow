@@ -51,7 +51,7 @@ function LegacyIntegrations({ orgId, list, onReset, onClose, t }: LegacyIntegrat
         <div data-testid="org-modal-integrations">
             <span className={FIELD_LABEL}>{t('admin_org.org_modal_integrations', 'Enabled Integrations')}</span>
             <p className={cx(FIELD_HINT, 'mb-2 mt-0')}>
-                {t('admin_platform.org_modal_integrations_hint', 'Which integrations this organisation may use is chosen under Access › Ceiling. An older list kept on the organisation can still narrow that choice.')}
+                {t('admin_platform.org_modal_integrations_hint', 'Which integrations this organisation may use is chosen under Admin → Access → What the organisation may use. An older list kept on the organisation can still narrow that choice.')}
             </p>
             <div className={`${ALERT_INFO} flex-col`}>
                 {limited ? (
@@ -77,7 +77,7 @@ function LegacyIntegrations({ orgId, list, onReset, onClose, t }: LegacyIntegrat
                     ) : null}
                     {onNavigate ? (
                         <Button variant="ghost" size="sm" onClick={openAccess}>
-                            {t('admin_platform.org_modal_integrations_manage', 'Choose in Access › Ceiling')}
+                            {t('admin_platform.org_modal_integrations_manage', 'Choose in Admin → Access')}
                             <ArrowRight className="size-4" aria-hidden="true" />
                         </Button>
                     ) : null}

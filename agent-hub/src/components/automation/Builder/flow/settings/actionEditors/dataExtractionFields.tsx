@@ -91,7 +91,7 @@ function DataExtractionFields({ draft, set, groups = [], onFocusField, previewSa
                     in the tooltip for whoever goes to set it. */}
                 <p
                     className={`${hintTextClass()} mt-2`}
-                    title={t('automations.data_extraction_fields.admin_ai_config_data_extraction_model', 'Admin → AI config → Data extraction model (config key: data_extraction_model)')}
+                    title={t('automations.data_extraction_fields.admin_ai_config_data_extraction_model', 'Admin → AI configuration → Models → Data extraction model (config key: data_extraction_model)')}
                     data-testid="extraction-model-note"
                 >
                     {modelNote}

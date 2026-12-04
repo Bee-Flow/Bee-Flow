@@ -38,7 +38,7 @@ export function SupportEmailFailureBanner({ messages }: { messages: SupportMessa
             <div className="min-w-0">
                 <div className={cx('font-medium', TEXT_MD)}>{t('support.support_inbox_outbound_email_failed_for_one_of_the', 'Outbound email failed for one of the messages in this thread.')}</div>
                 <div className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{err}</div>
-                <div className={cx('mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('support.support_inbox_check_admin_integrations_email_and', 'Check Admin dashboard → Whole server → Platform services → Email and confirm SMTP credentials are valid.')}</div>
+                <div className={cx('mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('support.support_inbox_check_admin_integrations_email_and', 'Check Admin → Platform services → Email and confirm SMTP credentials are valid.')}</div>
             </div>
         </div>
     );

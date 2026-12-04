@@ -40,7 +40,7 @@ function LockedWebGuardRow({ upgradeUrl, t }: { upgradeUrl?: string; t: Translat
 function EuDescription({ t }: { t: TranslateFn }) {
     return (
         <>
-            {t('shield_checks.eu_desc_lead', 'Chats only go to AI models hosted in the EU (set up under AI Config → Chat Models). Covers')}{' '}
+            {t('shield_checks.eu_desc_lead', 'Chats only go to AI models hosted in the EU (set up under Admin → AI configuration → Models). Covers')}{' '}
             <strong className="font-semibold text-[var(--ui-text)]">{t('shield_checks.eu_desc_bold', 'models only')}</strong>{' '}
             {t('shield_checks.eu_desc_tail', '— connected apps such as Gmail follow the tool columns.')}
         </>

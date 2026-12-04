@@ -24,7 +24,7 @@ function reasonText(t: TranslateFn, reason: string | undefined): string {
         case 'nc_scope_denied':
             return t('datatables.nc_reason_scope_off', 'Bee Flow may not read this account’s Nextcloud tables yet. Switch Tables on under Settings → Connections → Nextcloud.');
         case 'nextcloud_integration_off':
-            return t('datatables.nc_reason_integration_off', 'Nextcloud Tables is switched off for this organisation. An administrator can switch it on under Organisation → Nextcloud.');
+            return t('datatables.nc_reason_integration_off', 'Nextcloud Tables is switched off for this organisation. An administrator can switch it on under Admin → Nextcloud.');
         case 'not_nc_org':
             return t('datatables.err_not_nc_org', 'This organisation is not connected to Nextcloud.');
         default:

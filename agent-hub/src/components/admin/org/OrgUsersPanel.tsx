@@ -196,7 +196,7 @@ const OrgUsersPanel = ({ user, initialSection: _initialSection, basePath = LEGAC
             <Tabs
                 value={activeSection}
                 onChange={setActiveSection}
-                ariaLabel={t('settings.users_groups', 'Users & Groups')}
+                ariaLabel={t('settings.users_groups', 'People')}
                 items={sections}
             />
 

@@ -28,7 +28,7 @@ export function useAzureScreen() {
             title: t('sso_licence.microsoft_locked_title', 'Microsoft sign-in is not part of this licence'),
             message: t(
                 'sso_licence.microsoft_locked_message',
-                'Single sign-on with Microsoft needs the SSO feature of an Enterprise licence. Without it the sign-in app cannot be set up here or under Security > SSO.',
+                'Single sign-on with Microsoft needs the SSO feature of an Enterprise licence. Without it the sign-in app cannot be set up here or under Admin → Sign-in & SSO.',
             ),
         },
         /**

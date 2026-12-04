@@ -90,7 +90,7 @@ export default function SignupToggles({ settings, update, env }: SignupTogglesPr
                 {settings.emailVerificationEnabled && !env.serviceEmailConfigured && (
                     <div className="mb-3">
                         <Banner tone="warning" icon={AlertTriangle}>
-                            {t('admin_subscriptions.access_email_unconfigured', 'Service Email is not configured, so verification can\'t be enforced: new accounts are created active until you set up a sender under Integrations → Email.')}
+                            {t('admin_subscriptions.access_email_unconfigured', 'Service Email is not configured, so verification can\'t be enforced: new accounts are created active until you set up a sender under Admin → Platform services → Email.')}
                         </Banner>
                     </div>
                 )}

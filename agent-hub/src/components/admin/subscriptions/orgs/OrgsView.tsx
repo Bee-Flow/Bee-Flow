@@ -204,7 +204,7 @@ export function OrgsView() {
                         <EmptyState
                             icon={Building2}
                             title={t('admin_subscriptions.orgs_none_title', 'No organizations yet')}
-                            message={t('admin_subscriptions.orgs_none_desc', 'Create organizations in Security → Users first, then come back here to assign subscriptions.')}
+                            message={t('admin_subscriptions.orgs_none_desc', 'Create organisations in Admin → Organisations first, then come back here to assign subscriptions.')}
                         />
                     )}
                 </>

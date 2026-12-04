@@ -50,7 +50,7 @@ export default function AudienceChoice({ canChoose, orgScopeWithheld, target, se
                             the string to grant and does not have to
                             guess it back out of the copy. */}
                         <span title={ORG_SCOPE_PERMISSION} className="underline decoration-dotted">
-                            {t('datatables.scope_org_not_permitted', 'Making one for the whole organisation needs a permission this account does not have — an administrator grants it under Organisation → Roles.')}
+                            {t('datatables.scope_org_not_permitted', 'Making one for the whole organisation needs a permission this account does not have — an administrator grants it under Admin → People → Organisation roles.')}
                         </span>
                     </>
                 )}

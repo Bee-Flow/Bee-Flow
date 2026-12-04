@@ -138,7 +138,7 @@ function CostBreakdown({ byModel, costPerModel, totalCost, onOpenModelPrices }: 
         >
             {donutItems.length === 0 ? (
                 <Empty text={onOpenModelPrices
-                    ? t('admin_monitoring.overview_no_cost_data', 'No cost data: configure model pricing in AI Config')
+                    ? t('admin_monitoring.overview_no_cost_data', 'No cost data: configure model pricing in Admin → AI configuration')
                     : t('admin_monitoring.overview_no_cost_data_ask', 'No cost data yet: ask your platform administrator to set the model prices.')} />
             ) : (
                 <div className="flex flex-col gap-3">

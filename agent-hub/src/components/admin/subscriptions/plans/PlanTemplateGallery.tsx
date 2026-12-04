@@ -61,7 +61,7 @@ export function PlanTemplateGallery({ open, onClose, onPick }: PlanTemplateGalle
             </div>
 
             <Banner tone="info" icon={Info} className="mb-4">
-                {t('admin_subscriptions.plans_gallery_banner', "Subscriptions are for Bee Flow Cloud customers. Self-hosted installs use Community / Pro / Enterprise license keys instead (managed in Settings → License & Usage on the customer's server). Org tiers (Team / Business / Enterprise) bill per active seat; the org-wide message cap scales with seat count. White-label branding is a self-hosted Full-tier license-key feature and is never included on cloud plans.")}
+                {t('admin_subscriptions.plans_gallery_banner', "Subscriptions are for Bee Flow Cloud customers. Self-hosted installs use Community / Pro / Enterprise license keys instead (managed in Admin → Licence & features on the customer's server). Org tiers (Team / Business / Enterprise) bill per active seat; the org-wide message cap scales with seat count. White-label branding is a self-hosted Full-tier license-key feature and is never included on cloud plans.")}
             </Banner>
 
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">

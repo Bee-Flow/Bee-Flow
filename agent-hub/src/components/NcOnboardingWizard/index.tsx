@@ -307,7 +307,7 @@ const NcOnboardingWizard = ({ user, orgName, onComplete, deploymentMode = 'cloud
                                 <p className={FACT}><span className="font-semibold">{t('nc_onboarding.nc_onboarding_wizard_privacy_shield', 'Privacy Shield:')}</span> {shieldEnabled ? `${shieldAction} • ${shieldCategories.length} categories` : 'disabled'}</p>
                             </div>
                             <p className="m-0 text-xs text-[var(--text-secondary)]">
-                                {t('nc_onboarding.nc_onboarding_wizard_your_subscription_is_managed', 'Your subscription is managed separately under')} <span className="font-semibold">{t('nc_onboarding.nc_onboarding_wizard_settings_organisation_license_usage', 'Admin dashboard → Workspace → Licence & usage')}</span>.
+                                {t('nc_onboarding.nc_onboarding_wizard_your_subscription_is_managed', 'Your subscription is managed separately under')} <span className="font-semibold">{t('nc_onboarding.nc_onboarding_wizard_settings_organisation_license_usage', 'Admin → Organisation → Licence & usage')}</span>.
                             </p>
                             {error && <div role="alert" className={ALERT_ERROR}>{error}</div>}
                         </div>

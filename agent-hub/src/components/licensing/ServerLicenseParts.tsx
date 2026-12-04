@@ -97,7 +97,7 @@ export function ServerLicenseWarning() {
                 </div>
                 <ul className="m-0 list-disc space-y-0.5 pl-4">
                     <li>{t('admin.server_license.warn_override', 'Every organisation on this install will resolve to the server-wide tier.')}</li>
-                    <li>{t('admin.server_license.warn_per_org_hidden', 'Per-organisation activation is disabled in Org Settings while a server-wide licence is active.')}</li>
+                    <li>{t('admin.server_license.warn_per_org_hidden', 'Per-organisation activation is disabled under Admin → Organisation → Licence & usage while a server-wide licence is active.')}</li>
                     <li>{t('admin.server_license.warn_rollback', 'Per-organisation licences are preserved — deactivating restores them.')}</li>
                     <li>{t('admin.server_license.warn_tier_min', 'Community-tier licences are rejected: Community is the default floor already.')}</li>
                 </ul>

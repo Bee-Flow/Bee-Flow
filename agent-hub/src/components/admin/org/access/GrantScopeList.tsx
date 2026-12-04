@@ -73,7 +73,7 @@ export default function GrantScopeList({ everyoneId, scope, onSelect, groups, fi
             ) : null}
             {groups.length === 0 ? (
                 <p className={cx('m-0 px-3 py-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
-                    {t('admin_org.access_matrix_no_groups_a', 'No groups yet. Create groups under')} <strong>{t('admin_org.access_matrix_users_groups', 'Users & Groups')}</strong> {t('admin_org.access_matrix_no_groups_b', 'to grant capabilities per team.')}
+                    {t('admin_org.access_matrix_no_groups_a', 'No groups yet. Create groups under')} <strong>{t('admin_org.access_matrix_users_groups', 'Admin → People → Groups')}</strong> {t('admin_org.access_matrix_no_groups_b', 'to grant capabilities per team.')}
                 </p>
             ) : (
                 <div className="flex flex-col gap-0.5 md:max-h-[460px] md:overflow-y-auto">

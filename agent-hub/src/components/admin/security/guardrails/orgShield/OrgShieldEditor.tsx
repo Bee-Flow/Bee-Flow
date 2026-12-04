@@ -211,7 +211,7 @@ const OrgShieldEditor = ({ orgId = null, allowOrgPicker = false, readOnly = fals
                 <div className="m-6">
                     <EmptyState
                         icon={Building2}
-                        message={t('admin.shield_no_orgs', 'No organisations found. Create one under Whole server > Organisations first.')}
+                        message={t('admin.shield_no_orgs', 'No organisations found. Create one under Admin → Organisations first.')}
                     />
                 </div>
             ) : loadError ? (
