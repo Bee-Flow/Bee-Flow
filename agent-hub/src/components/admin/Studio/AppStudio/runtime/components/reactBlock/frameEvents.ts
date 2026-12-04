@@ -7,7 +7,12 @@
  * `__proto__` and friends never match), its value is plain JSON of at most
  * EVENT_VALUE_MAX_BYTES, and the block has not raised more than EVENT_RATE_MAX events in the
  * last EVENT_RATE_WINDOW_MS. Anything else is dropped without a word.
+ *
+ * What goes back to the frame is one boolean per event (the block's `await emit(…)`):
+ * runWiredEvent says whether the action ran to the end, and at most EVENTS_IN_FLIGHT_MAX
+ * events of a block wait for theirs at once; one more is answered false without running.
  */
+import type { RunOpts } from '../../actionRunner/core';
 
 /** The largest value an event may carry, as UTF-8 JSON. */
 export const EVENT_VALUE_MAX_BYTES = 16 * 1024;
@@ -58,4 +63,39 @@ export function createEventGate(now: () => number = Date.now): () => boolean {
         recent.push(t);
         return true;
     };
+}
+
+/** At most this many events of one block run at once; the frame caps its own waiting emits too. */
+export const EVENTS_IN_FLIGHT_MAX = 16;
+
+/** Runs `job` unless EVENTS_IN_FLIGHT_MAX jobs are still running; false without running it then. */
+export function createInFlightCap(max: number = EVENTS_IN_FLIGHT_MAX): (job: () => Promise<boolean>) => Promise<boolean> {
+    let running = 0;
+    return async (job) => {
+        if (running >= max) return false;
+        running += 1;
+        try {
+            return await job();
+        } finally {
+            running -= 1;
+        }
+    };
+}
+
+type RunAction = (actionId: string, opts?: RunOpts) => void | Promise<void>;
+
+/**
+ * Run a wired event's action and say whether it ran to the end: the runner's own answer
+ * (RunOpts.onSettled: false for a failed or refused step, a declined confirm, a missing action),
+ * false when runAction throws. A runner that does not report (a stub) counts as done when it
+ * returns without throwing. Only this boolean leaves; the action's result stays in the host.
+ */
+export async function runWiredEvent(runAction: RunAction, actionId: string, opts: Omit<RunOpts, 'onSettled'>): Promise<boolean> {
+    const outcome: { ok: boolean | null } = { ok: null };
+    try {
+        await runAction(actionId, { ...opts, onSettled: (ok) => { outcome.ok = ok; } });
+    } catch {
+        return false;
+    }
+    return outcome.ok ?? true;
 }

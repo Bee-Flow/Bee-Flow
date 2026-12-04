@@ -4,12 +4,14 @@ import { themeVariables } from '@shared/blockTemplate/index.mjs';
 import useTranslation from '@/hooks/useTranslation';
 import ReactFrame from '@/marketing/reactBlock/ReactFrame';
 import { useReactRuntime } from '@/marketing/reactBlock/loadRuntime';
+import { useAssetTransport } from '../../assets/assetTransport';
 import { useRuntime, type RuntimeValue } from '../../RuntimeContext';
 import type { NodeProps } from '../appNode.types';
 import { isBoxed, useBlockScope, useBlockTheme, wiredEvents } from '../customBlock/blockHost';
 import { sanitizeBlockCssClient } from '../customBlock/blockCss';
 import { themeVariablesOf, type BlockTheme } from '../customBlock/blockTheme';
-import { acceptFrameEvent, createEventGate } from './frameEvents';
+import { acceptFrameEvent, createEventGate, createInFlightCap, runWiredEvent } from './frameEvents';
+import { useFrameFontCss } from './frameFonts';
 
 /**
  * App Studio runtime: 'react_block'. Spec: server/appStudio/componentSpecs/types/react_block.js.
@@ -26,7 +28,11 @@ import { acceptFrameEvent, createEventGate } from './frameEvents';
  *     own session like every binding, by postMessage into this element's own frame;
  *   - what comes out is an event: only one the block wired, from this frame's window, plain
  *     JSON within a size cap, rate-limited (./frameEvents.ts), and only outside the editor. It
- *     runs through the app's own runAction, where the server authorises every step.
+ *     runs through the app's own runAction, where the server authorises every step;
+ *   - what goes back for an event is one boolean, whether its action ran to the end (the
+ *     block's `await emit(…)`), never the action's data; false for an event that was not run;
+ *   - the app's fonts reach the frame as data: rules the host builds (./frameFonts.ts).
+ * The contract a block is written against is ./frameContract.ts.
  */
 
 interface ReactBlockValue {
@@ -52,10 +58,37 @@ interface Live {
 
 const NOTICE = 'flex min-h-24 w-full items-center justify-center gap-2 border border-dashed border-[var(--border-default)] px-3 py-4 text-center text-sm text-[var(--text-muted)] rounded-[var(--app-radius,8px)] bfa-react_block__notice';
 
-/** The `:root{…}` rule the frame gets: the app's look as `--bf-*`, plus the names the frame's base stylesheet reads. */
-function appFrameTheme(theme: BlockTheme): string {
+/**
+ * The `:root{…}` rule the frame gets: the app's look as `--bf-*`, plus the names the frame's base
+ * stylesheet reads, then the app fonts' @font-face rules (data: only, ./frameFonts.ts).
+ */
+function appFrameTheme(theme: BlockTheme, fontCss: string): string {
     const scheme = theme.appearance === 'dark' ? 'dark' : 'light';
-    return `:root{color-scheme:${scheme};${themeVariables(themeVariablesOf(theme))}--bf-font-body:var(--bf-font);--bf-text-secondary:var(--bf-text-muted);}`;
+    return `:root{color-scheme:${scheme};${themeVariables(themeVariablesOf(theme))}--bf-font-body:var(--bf-font);--bf-text-secondary:var(--bf-text-muted);}${fontCss}`;
+}
+
+/**
+ * The handler of the frame's events: the latest wiring and runner, the rate gate and the cap on
+ * events still running. Resolves to the event's answer for the frame: true only when the wired
+ * action ran to the end; false in the editor, for an event that is not wired or too large, and
+ * for one over the rate or in-flight cap.
+ */
+function useFrameEvents(wired: Record<string, string>, editing: boolean, runtime: RuntimeValue) {
+    const live = useRef<Live>({ wired, editing, runAction: runtime.runAction, item: runtime.scope.item, index: runtime.scope.index });
+    useLayoutEffect(() => {
+        live.current = { wired, editing, runAction: runtime.runAction, item: runtime.scope.item, index: runtime.scope.index };
+    });
+    const gate = useRef(createEventGate());
+    const inFlight = useRef(createInFlightCap());
+    return useCallback(async (data: Record<string, unknown>): Promise<boolean> => {
+        const now = live.current;
+        // The editor hands the frame's events to nobody: a click there selects the block.
+        if (now.editing) return false;
+        const accepted = acceptFrameEvent(data, now.wired);
+        if (!accepted || !gate.current()) return false;
+        const index = typeof now.index === 'number' ? now.index : undefined;
+        return inFlight.current(() => runWiredEvent(now.runAction, accepted.actionId, { value: accepted.value, item: now.item, index }));
+    }, []);
 }
 
 function Notice({ status, text, detail }: { status: string; text: string; detail?: string }) {
@@ -83,20 +116,9 @@ export default function AppReactBlock({ node }: NodeProps<ReactBlockProps>) {
     const wired = useMemo(() => wiredEvents(block.events), [block.events]);
     const css = useMemo(() => sanitizeBlockCssClient(block.css).css, [block.css]);
     const frameRuntime = useReactRuntime();
+    const fontCss = useFrameFontCss(useMemo(() => [theme.font, theme.fontHeading], [theme.font, theme.fontHeading]), useAssetTransport());
 
-    const live = useRef<Live>({ wired, editing, runAction: runtime.runAction, item: runtime.scope.item, index: runtime.scope.index });
-    useLayoutEffect(() => {
-        live.current = { wired, editing, runAction: runtime.runAction, item: runtime.scope.item, index: runtime.scope.index };
-    });
-    const gate = useRef(createEventGate());
-    const onFrameEvent = useCallback((data: Record<string, unknown>) => {
-        const now = live.current;
-        // The editor hands the frame's events to nobody: a click there selects the block.
-        if (now.editing) return;
-        const accepted = acceptFrameEvent(data, now.wired);
-        if (!accepted || !gate.current()) return;
-        void now.runAction(accepted.actionId, { value: accepted.value, item: now.item, index: typeof now.index === 'number' ? now.index : undefined });
-    }, []);
+    const onFrameEvent = useFrameEvents(wired, editing, runtime);
 
     const boxed = isBoxed(node);
     const source = typeof block.source === 'string' ? block.source : '';
@@ -113,7 +135,7 @@ export default function AppReactBlock({ node }: NodeProps<ReactBlockProps>) {
                 runtime={frameRuntime}
                 compiled={compiled}
                 css={css}
-                theme={appFrameTheme(theme)}
+                theme={appFrameTheme(theme, fontCss)}
                 props={scope.values}
                 mode={editing ? 'editor' : 'public'}
                 minHeight={24}

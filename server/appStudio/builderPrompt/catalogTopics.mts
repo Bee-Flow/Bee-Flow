@@ -14,6 +14,7 @@
 import { createRequire } from 'node:module';
 import { TOPIC_PREFIX } from './catalogDiet.mts';
 import { DOCUMENTS_TOPIC, MAIL_APPS_TOPIC } from './promptTopics.mts';
+import { renderFreeformTopic } from './freeformTopic.mts';
 import { LAYOUT_ARCHETYPES, renderDesignCssTopic, renderDesignExampleTopic, renderLayoutTopic, renderLayoutsTopic } from './designTopics.mts';
 
 type Sections = Record<string, string> & { _stepsLead: string[]; _stepNotes: string[] };
@@ -39,6 +40,7 @@ const TOPICS: Readonly<Record<string, { holds: string; render: () => string }>> 
     layouts: { holds: 'six screen shapes as worked skeletons: dashboard, list-detail, form wizard, landing, kanban board, report', render: renderLayoutsTopic },
     ...Object.fromEntries(LAYOUT_ARCHETYPES.map((a) => [`layout_${a.name}`, { holds: `the ${a.title.toLowerCase()} skeleton alone`, render: () => renderLayoutTopic(a) }])),
     design_example: { holds: 'one worked design: an ask, its direction, the calls that carry it out', render: renderDesignExampleTopic },
+    freeform: { holds: 'free-form surfaces: a worked react_block band (inputs, emit to actions, pending state, the calls in order)', render: renderFreeformTopic },
     design_css: { holds: 'a worked app stylesheet: gradient text, a gradient band, glass, a custom hover, dark variants, what the sanitiser keeps', render: renderDesignCssTopic },
 });
 

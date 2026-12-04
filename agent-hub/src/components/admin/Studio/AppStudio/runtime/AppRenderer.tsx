@@ -158,7 +158,7 @@ function HiddenBadge() {
     const { t } = useTranslation();
     return (
         <span
-            className="inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide mb-1 text-[var(--text-secondary)]"
+            className="inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-[var(--text-secondary)]"
             data-app-hidden-badge="true"
         >
             <EyeOff className="w-3 h-3" aria-hidden="true" />
@@ -171,12 +171,28 @@ function FormulaErrorBadge({ message }: FormulaErrorBadgeProps) {
     const { t } = useTranslation();
     return (
         <span
-            className="inline-flex items-center gap-1 text-[10px] font-medium mb-1 text-amber-600 dark:text-amber-400"
+            className="inline-flex items-center gap-1 text-[10px] font-medium text-amber-600 dark:text-amber-400"
             data-app-formula-error="true"
             title={message || t('studio_apps_runtime.renderer.formula_not_evaluated', 'This formula could not be evaluated.')}
         >
             <TriangleAlert className="w-3 h-3" aria-hidden="true" />
             {t('studio_apps_runtime.renderer.formula_error', 'Formula error')}
+        </span>
+    );
+}
+
+/**
+ * The edit canvas's notes on a cell (hidden, formula error), laid OVER the cell's top-left
+ * corner rather than in its flow: in the flow they added a line of height that the running
+ * app does not have. The editor's cell is positioned, so this sits inside it. Nothing when
+ * there is nothing to say.
+ */
+function EditBadges({ hidden, formulaError }: { hidden: boolean; formulaError: string | null }) {
+    if (!hidden && !formulaError) return null;
+    return (
+        <span className="absolute left-1 top-1 z-[3] inline-flex items-center gap-1.5 rounded px-1 py-0.5 [background:var(--bg-card)] shadow-sm" data-app-edit-badges="true">
+            {hidden ? <HiddenBadge /> : null}
+            {formulaError ? <FormulaErrorBadge message={formulaError} /> : null}
         </span>
     );
 }
@@ -306,8 +322,7 @@ function RenderNode({ node, scope, NodeWrapper, mode }: RenderNodeProps) {
         <NodeWrapper node={node} className={withAuthorClass(className, node)} style={cellStyle} {...(interactive ? { interactive } : null)}>
             {node.style?.backgroundImage ? <BackgroundImageLayer image={node.style.backgroundImage} fit={node.style.backgroundFit} overlay={node.style.backgroundOverlay} /> : null}
             <NodeErrorBoundary type={node.type} signature={nodeSignature(node)} scope={nodeScope} mode={mode}>
-                {hidden ? <HiddenBadge /> : null}
-                {mode === 'edit' && formulaError ? <FormulaErrorBadge message={formulaError} /> : null}
+                <EditBadges hidden={hidden} formulaError={mode === 'edit' ? formulaError : null} />
                 {enabled.disabled ? <DisabledWrap>{content}</DisabledWrap> : content}
             </NodeErrorBoundary>
         </NodeWrapper>

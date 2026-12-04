@@ -1,10 +1,9 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useEditorChrome } from './EditorChromeContext';
 import { useScreenValues } from './ScreenValuesContext';
 import AppDataScope from '../runtime/AppDataScope';
 import { BrowserRunProvider, useBrowserRunStore } from '../runtime/BrowserRunContext';
 import { mergeFormValues } from '../runtime/formValues';
-import { buildScope } from '../runtime/RuntimeContext';
 import useActionRunner from '../runtime/useActionRunner';
 import useConfirmDialog from '../runtime/useConfirmDialog';
 import { useAppEditor } from '../state/AppEditorContext';
@@ -12,7 +11,7 @@ import './editor.css';
 import type { DataState } from '../runtime/DataContext';
 import type { CanvasBodyProps, CanvasProps } from './Canvas.types';
 import { CanvasBody } from './CanvasBody';
-import { editCanvasVars } from './editCanvasVars';
+import { useCanvasScope } from './editCanvasVars';
 import BackgroundRunTray from '../runtime/BackgroundRunTray';
 
 /**
@@ -106,30 +105,11 @@ export default function Canvas({ app, onCommit, editActionState = EMPTY_ACTION_S
         beforeServerStep: chrome?.flush || null,
     });
 
-    // EDIT mode's variables: the declared defaults with the derived ones worked
-    // out (editCanvasVars), never the preview session's state, so a formula reads
-    // the value the app opens with instead of nothing.
-    const variables = definition?.variables;
-    const editVars = useMemo(
-        () => editCanvasVars(variables, previewUser, screenId),
-        [variables, previewUser, screenId],
-    );
-
-    // The live scope dynamic binding filters resolve against (buildScope's
-    // shape, never a fork; no dataState — the fetch layer must not depend on
-    // its own results). In EDIT mode the renderer's scope carries editVars and
-    // no forms/params (preview-only state), so the fetch scope matches it:
-    // formula filters resolve identically on both sides and sampled data
-    // ignores stale preview state.
-    const scope = useMemo(() => (mode === 'edit'
-        ? buildScope({ currentUser: previewUser, vars: editVars, screen: { id: screenId, params: {} } })
-        : buildScope({
-            currentUser: previewUser,
-            vars,
-            forms,
-            screen: { id: screenId, params: screenParams },
-        })
-    ), [mode, previewUser, editVars, vars, forms, screenId, screenParams]);
+    // The scope dynamic binding filters resolve against, and the edit canvas's
+    // variables (useCanvasScope: one source, so both sides read the same values).
+    const { scope, editVars } = useCanvasScope({
+        mode, variables: definition?.variables, previewUser, screenId, vars, forms, screenParams,
+    });
 
     return (
         <BrowserRunProvider value={browseStore}>

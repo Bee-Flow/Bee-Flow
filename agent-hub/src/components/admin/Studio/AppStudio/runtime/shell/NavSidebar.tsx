@@ -58,10 +58,12 @@ interface NavSidebarProps {
     collapsedDefault?: boolean;
 }
 
-const NO_ITEMS: ShellItem[] = [];
-
-export default function NavSidebar({ definition, model, screenId, onNavigate, viewer, appId = null, onExit = null, railed = false, items = NO_ITEMS, collapsedDefault }: NavSidebarProps) {
-    const { t } = useTranslation();
+/**
+ * Whether the sidebar is folded to icons, and the toggle. The viewer's choice is kept per app
+ * (no appId, no persistence); a rail is always folded; a host's `collapsedDefault` replaces the
+ * kept choice entirely (see NavSidebarProps).
+ */
+function useSidebarCollapse(appId: string | null, railed: boolean, collapsedDefault: boolean | undefined) {
     const hostDecides = typeof collapsedDefault === 'boolean';
     const storageKey = (appId && !railed && !hostDecides) ? `appStudio.nav.collapsed.${appId}` : null;
     const [userCollapsed, setCollapsed] = useState(() => (hostDecides ? collapsedDefault : readCollapsed(storageKey)));
@@ -72,15 +74,6 @@ export default function NavSidebar({ definition, model, screenId, onNavigate, vi
         setFollowedDefault(collapsedDefault);
         setCollapsed(collapsedDefault);
     }
-    const collapsed = railed || userCollapsed;
-    const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
-
-    // Flat focus order (== visual order) for the roving tabindex.
-    const flat = model.flat;
-    const activeIndex = Math.max(0, flat.findIndex((s) => s.id === screenId));
-    const [focusIndex, setFocusIndex] = useState<number | null>(null);
-    const rovingIndex = focusIndex ?? activeIndex;
-
     const toggleCollapsed = () => {
         setCollapsed((prev) => {
             const next = !prev;
@@ -93,6 +86,21 @@ export default function NavSidebar({ definition, model, screenId, onNavigate, vi
             return next;
         });
     };
+    return { collapsed: railed || userCollapsed, toggleCollapsed };
+}
+
+const NO_ITEMS: ShellItem[] = [];
+
+export default function NavSidebar({ definition, model, screenId, onNavigate, viewer, appId = null, onExit = null, railed = false, items = NO_ITEMS, collapsedDefault }: NavSidebarProps) {
+    const { t } = useTranslation();
+    const { collapsed, toggleCollapsed } = useSidebarCollapse(appId, railed, collapsedDefault);
+    const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+    // Flat focus order (== visual order) for the roving tabindex.
+    const flat = model.flat;
+    const activeIndex = Math.max(0, flat.findIndex((s) => s.id === screenId));
+    const [focusIndex, setFocusIndex] = useState<number | null>(null);
+    const rovingIndex = focusIndex ?? activeIndex;
 
     const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
         if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;

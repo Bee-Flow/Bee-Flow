@@ -240,6 +240,7 @@ export default function EditorNodeWrapper({ node, className, style, children, on
     // Only this cell's own pulse ends the reveal: animationend bubbles, and a child's animation
     // (a nested cell's pulse, a spinner, a chart's entrance) finishing first must not cut it short.
     const clearPulse = (e: AnimationEvent<HTMLDivElement>) => {
+        if (e.target !== e.currentTarget) return;
         dispatch({ type: 'clear_recent_id', nodeId: node.id });
     };
 

@@ -16,6 +16,12 @@ import type { ReactNode } from 'react';
 import type { AppSection as AppSectionModel } from '../inspector/appDefinition';
 import type { SectionModel } from './sectionModel';
 
+/** The picture of a section (style knob group "backdrop"), or nothing without one. */
+function SectionBackdrop({ style }: { style?: unknown }) {
+    const s = style as { backgroundImage?: unknown; backgroundFit?: unknown; backgroundOverlay?: unknown } | undefined;
+    return s?.backgroundImage ? <BackgroundImageLayer image={s.backgroundImage} fit={s.backgroundFit} overlay={s.backgroundOverlay} /> : null;
+}
+
 /**
  * One section of a screen: the `.app-grid` its nodes are placed in.
  *
@@ -55,12 +61,11 @@ export default function AppSection({ section, theme = null, children }: { sectio
         + (folded ? ' app-section--collapsed' : '')
         + (hidden ? ' app-section--hidden-edit' : '')
         + scoped.className;
-    const backdrop = section.style as { backgroundImage?: unknown; backgroundFit?: unknown; backgroundOverlay?: unknown } | undefined;
     const sectionStyle = scoped.className || Object.keys(scoped.style).length ? { ...scoped.style, ...style } : style;
 
     return (
         <section data-section-id={section.id} className={classes} style={sectionStyle} data-app-appearance={scoped.appearance}>
-            {backdrop?.backgroundImage ? <BackgroundImageLayer image={backdrop.backgroundImage} fit={backdrop.backgroundFit} overlay={backdrop.backgroundOverlay} /> : null}
+            <SectionBackdrop style={section.style} />
             {title ? (
                 <header className="app-section-header">
                     {/* The disclosure pattern: the heading holds the button, never the reverse. */}
