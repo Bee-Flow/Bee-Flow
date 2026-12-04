@@ -19,8 +19,10 @@
  * common ones (core/documents/sheetNumberFormats.mts), into
  * `settings.sheet.formats` (shared/expr/sheetFormat.mjs); any other shows
  * its value unformatted. A chart sheet, or a worksheet without a single cell
- * (one that only holds a chart), is skipped and reported: it would be an
- * empty tab, and its chart stays in the original file. The sheet reads typed
+ * (one that only holds a chart), is no tab of its own: a simple bar, line or pie
+ * chart on it becomes a chart on the tab whose cells it reads, beside the data
+ * (./sheetImportCharts.mts); any other chart stays in the original file, and
+ * both are reported. The sheet reads typed
  * numbers in its creator's language, like a sheet made in Bee Flow.
  * Formulas are kept even
  * when the sheet engine cannot compute them (functions outside
@@ -210,6 +212,33 @@ function importedFormats(parts) {
 }
 
 /**
+ * The charts of the sheets without cells, moved onto the imported tabs whose cells they read (./sheetImportCharts.mts).
+ * Only a package format (.xlsx, .xlsm) holds them in a form that is read here; a chart that cannot be read is no reason
+ * to refuse the import, it stays in the original file.
+ * @param {Buffer} buffer
+ * @param {string} format
+ * @param {string[]} names  the sheets without cells
+ * @param {import('./sheetImportCharts.mts').PlacedTab[]} placed
+ * @returns {Promise<import('./sheetImportCharts.mts').PlacedCharts>}
+ */
+async function movedCharts(buffer, format, names, placed) {
+    const none = { charts: [], converted: [], notConverted: [] };
+    if (!names.length || (format !== 'xlsx' && format !== 'xlsm')) return none;
+    const { readSheetCharts, placeImportedCharts } = require('./sheetImportCharts.mts');
+    const { chartProblem, sizeInPx } = require('./sheetChartFields');
+    const crypto = require('crypto');
+    try {
+        const found = await readSheetCharts(buffer, names);
+        return placeImportedCharts(found, placed, {
+            newId: () => `chart-${crypto.randomBytes(5).toString('hex')}`, size: () => sizeInPx({}), problem: chartProblem,
+        });
+    } catch (e) {
+        log.warn(`[sheetImport] the charts of the chart sheets could not be read: ${/** @type {Error} */ (e)?.message}`);
+        return none;
+    }
+}
+
+/**
  * @param {{ cells?: any, documents?: any, readerLocale?: (userId: string) => Promise<string> }} [deps]
  */
 function makeSheetImport(deps = {}) {
@@ -224,6 +253,7 @@ function makeSheetImport(deps = {}) {
      *   tabs: { name: string, rows: number, cols: number }[],
      *   truncated: { tab: string, droppedRows: number, droppedCols: number }[],
      *   unsupportedFunctions: string[], skippedSheets: string[], emptySheets: string[],
+     *   convertedCharts: { sheet: string, tab: string }[], chartsNotConverted: { sheet: string, reason: string }[],
      * }>}
      */
     async function importWorkbook({ userId, buffer, fileName, mimeType }) {
@@ -255,6 +285,8 @@ function makeSheetImport(deps = {}) {
         const unsupported = new Set();
         /** @type {{ tabId: string, formats: (SheetFormat|null)[][] | undefined }[]} */
         const formatParts = [];
+        /** @type {import('./sheetImportCharts.mts').PlacedTab[]} */
+        const placed = [];
         let budget = MAX_TOTAL_CELLS;
         let created = false;
         try {
@@ -294,6 +326,7 @@ function makeSheetImport(deps = {}) {
                 const tabId = newTabId();
                 tabs.push({ id: tabId, name: tabName, datatableId: table.id });
                 formatParts.push({ tabId, formats: sheet.formats });
+                placed.push({ source: sheet.name, tabId, tabName, rows, cols });
                 summary.push({ name: tabName, rows, cols });
                 if (droppedRows || sheet.droppedCols) {
                     truncated.push({ tab: tabName, droppedRows, droppedCols: sheet.droppedCols });
@@ -311,13 +344,14 @@ function makeSheetImport(deps = {}) {
             const skipped = [...skippedSheets];
             const formats = importedFormats(formatParts);
             const formatted = Object.keys(formats).length > 0;
-            if (tabs.length > 1 || tabs[0].name !== 'Sheet1' || truncated.length || formatted) {
+            const moved = await movedCharts(buffer, format, emptySheets, placed);
+            if (tabs.length > 1 || tabs[0].name !== 'Sheet1' || truncated.length || formatted || moved.charts.length) {
                 // The document starts with the first table as one tab; the
                 // rest (and the real tab names, what was cut and the number formats) go in with a settings save.
                 try {
                     const settings = settingsWithTabs(doc.settings || {}, tabs);
                     await documents().updateDocument(doc.id, { userId }, {
-                        settings: { ...settings, sheet: { ...settings.sheet, ...(truncated.length ? { importCut } : {}), ...(formatted ? { formats } : {}) } },
+                        settings: { ...settings, sheet: { ...settings.sheet, ...(truncated.length ? { importCut } : {}), ...(formatted ? { formats } : {}), ...(moved.charts.length ? { charts: moved.charts } : {}) } },
                         ...(doc.versionId ? { expectedVersionId: doc.versionId } : {}),
                     }, { tabsChangedByServer: true });  // every tab's table was made by this import
                 } catch (e) {
@@ -329,11 +363,15 @@ function makeSheetImport(deps = {}) {
                     tableIds.length = 1;
                     skipped.push(...summary.slice(1).map((t) => t.name));
                     finalSummary = summary.slice(0, 1);
+                    moved.notConverted.push(...moved.converted.map((c) => ({ sheet: c.sheet, reason: 'the tabs could not be saved' })));
+                    moved.converted = [];
                 }
             }
+            const convertedNames = new Set(moved.converted.map((c) => c.sheet));
             return {
                 documentId: doc.id, name, tabs: finalSummary, truncated,
-                unsupportedFunctions: [...unsupported].sort(), skippedSheets: skipped, emptySheets,
+                unsupportedFunctions: [...unsupported].sort(), skippedSheets: skipped, emptySheets: emptySheets.filter((n) => !convertedNames.has(n)),
+                convertedCharts: moved.converted, chartsNotConverted: moved.notConverted,
             };
         } catch (e) {
             if (created) throw e;

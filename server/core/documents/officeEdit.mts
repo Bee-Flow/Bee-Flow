@@ -36,7 +36,17 @@ import type { ResolvedOfficeFile } from './officeFileRef.mts';
 export const META_OPERATIONS: ReadonlySet<string> = new Set(['set_properties', 'remove_personal_info']);
 
 export type Operation = Record<string, unknown> & { op: string };
-export interface Applied { i: number; op: string; summary: string; refs?: string[] }
+export interface Applied {
+    i: number;
+    op: string;
+    summary: string;
+    refs?: string[];
+    /**
+     * PowerPoint text operations: the paragraphs whose text they change, "s2/7!p3" (paragraph 3 of s2/7). Read by the
+     * selection guard only (integrations/officeEditGuards.mts), never shown to the model.
+     */
+    paragraphs?: string[];
+}
 export interface EditError { i?: number; message: string }
 /** A finding about the changed file (PowerPoint: a new overlap, off-slide shape, likely overflow, low contrast). */
 export interface EditIssue { ref: string; kind: string; detail: string }

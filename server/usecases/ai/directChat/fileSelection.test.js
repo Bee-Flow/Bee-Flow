@@ -108,5 +108,6 @@ test('one bullet clicked in a text shape: the block names that paragraph alone, 
     assert.match(out.block, /In s1\/3 the person picked the paragraph that holds "Later met buizen" \(the line they clicked\)\. "This" is that paragraph only/);
     assert.match(out.block, /every other paragraph of s1\/3 stays word for word/);
     assert.deepEqual([out.stored.items, out.stored.roles, out.stored.labels], [['s1/3'], { 's1/3': 'body' }, { 's1/3': 'Later met buizen' }]);
+    assert.deepEqual(out.stored.paragraphs, { 's1/3': [2] }, 'the turn keeps which paragraph it is (its number, not its text), so office_edit holds an edit to it');
     assert.ok(d.calls.scanned.some(([text]) => text.includes('Later met buizen')), 'the paragraph goes through the Privacy Shield scan with the block');
 });

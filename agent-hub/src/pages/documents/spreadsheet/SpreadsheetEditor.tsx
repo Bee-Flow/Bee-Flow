@@ -26,6 +26,9 @@ import { useSheetPlace } from './sheetPlace';
 import useGridState from './useGridState';
 import useSheet from './useSheet';
 import useSheetActions from './useSheetActions';
+import useSheetFormats from './useSheetFormats';
+import SheetNumberFormatMenu from './SheetNumberFormatMenu';
+import { NUMBER_FORMAT_CHOICES, choiceOf, formatRangeOf, type NumberFormatChoice } from './sheetNumberFormats';
 import { editInChatAction, withSave } from '../editor/editInChat';
 import { logger } from '@/utils/logger';
 
@@ -56,6 +59,11 @@ export default function SpreadsheetEditor({ initial, variant, currentUser, onBac
     });
     const gridRef = useRef<HTMLElement | null>(null);
     const charts = useSheetCharts(initial);
+    const formats = useSheetFormats(initial.id, sheet);
+    const chooseFormat = (choice: NumberFormatChoice) => {
+        void formats.setFormat(formatRangeOf(grid.range, grid.kind), NUMBER_FORMAT_CHOICES.find((c) => c.id === choice)?.format ?? null);
+        gridRef.current?.focus();
+    };
     const [chartCreatorOpen, setChartCreatorOpen] = useState(false);
     const [formulaBarVisible, setFormulaBarVisible] = useState(storedFormulaBar);
     const showFormulaBar = (open: boolean) => {
@@ -87,9 +95,10 @@ export default function SpreadsheetEditor({ initial, variant, currentUser, onBac
                 downloading={page.downloading} onDownload={(format) => { page.download(format).catch(() => undefined); }}
                 onOpenInStudio={isPanel && onOpenInStudio ? () => { page.openIn(() => onOpenInStudio(initial.id)).catch(() => undefined); } : undefined} />
             <SheetTools sheet={sheet} grid={grid} ready={ready} formulaBar={formulaBarVisible} onFormulaBar={toggleFormulaBar}
-                chartOpen={chartCreatorOpen} onChart={() => setChartCreatorOpen((o) => !o)} onUsed={() => gridRef.current?.focus()} empty={ready && Object.keys(sheet.cells).length === 0} />
+                chartOpen={chartCreatorOpen} onChart={() => setChartCreatorOpen((o) => !o)} onUsed={() => gridRef.current?.focus()} empty={ready && Object.keys(sheet.cells).length === 0}
+                formatMenu={<SheetNumberFormatMenu chosen={choiceOf(sheet.formatOf(grid.activeName))} locale={sheet.locale} disabled={!ready} onChoose={chooseFormat} />} />
             <SheetEditorNotices
-                sheet={sheet} notice={page.notice} chartError={chartCreatorOpen ? null : charts.error}
+                sheet={sheet} notice={page.notice} chartError={chartCreatorOpen ? null : charts.error} formatError={formats.error}
                 limit={grid.limit} onDismissLimit={grid.clearLimit} unsaved={page.unsaved}
             />
             {/* mounted per opening, so the form starts from the current selection */}

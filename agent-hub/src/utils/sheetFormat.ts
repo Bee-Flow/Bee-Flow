@@ -18,6 +18,7 @@ interface FormatApi {
     cleanTabFormats: (raw: unknown) => SheetFormatEntry[];
     formatLookup: (entries: SheetFormatEntry[]) => (name: string) => SheetFormat | null;
     formatCellValue: (value: unknown, format: SheetFormat | null | undefined, locale: 'nl' | 'en') => { text: string; negative: boolean } | null;
+    withRangeFormat: (entries: SheetFormatEntry[], rangeText: string, format: SheetFormat | null) => SheetFormatEntry[] | null;
 }
 const api: FormatApi = shared;
 
@@ -27,3 +28,5 @@ export const cleanTabFormats = (raw: unknown): SheetFormatEntry[] => api.cleanTa
 export const formatLookup = (entries: SheetFormatEntry[]): ((name: string) => SheetFormat | null) => api.formatLookup(entries);
 /** A computed value as its format shows it, or null when the format does not apply (text, no format). */
 export const formatCellValue = (value: unknown, format: SheetFormat | null | undefined, locale: 'nl' | 'en') => api.formatCellValue(value, format, locale);
+/** The list with `format` set on a range ("C2:D40"; null clears it): what it covers entirely goes, the new entry comes last. Null for a range that is not one. */
+export const withRangeFormat = (entries: SheetFormatEntry[], rangeText: string, format: SheetFormat | null): SheetFormatEntry[] | null => api.withRangeFormat(entries, rangeText, format);

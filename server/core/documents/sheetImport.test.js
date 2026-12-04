@@ -192,3 +192,67 @@ test('a workbook with only empty sheets still opens, with its first tab', async 
     assert.deepStrictEqual(out.tabs.map((t) => t.name), ['Empty']);
     assert.deepStrictEqual(out.emptySheets, ['Chart1']);
 });
+
+/**
+ * A real chart sheet as Excel writes one: the chartsheet part links a drawing, the drawing a chart part.
+ * @param {string} plot  the c:plotArea body (chart group with its series)
+ * @param {string} [title]
+ */
+async function workbookWithChartSheet(plot, title = '') {
+    const JSZip = require('jszip');
+    const zip = await JSZip.loadAsync(await workbookWithFormats([{ name: 'Data', rows: [['Month', 'Sales', 'Costs'], ['Jan', 10, 4], ['Feb', 12, 5], ['Mar', 9, 6]] }], { chartSheet: 'Chart1' }));
+    const rel = (id, type, target) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${target}"/>`;
+    const rels = (...items) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${items.join('')}</Relationships>`;
+    zip.file('xl/chartsheets/sheet1.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><chartsheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0"/></sheetViews><drawing r:id="rId1"/></chartsheet>');
+    zip.file('xl/chartsheets/_rels/sheet1.xml.rels', rels(rel('rId1', 'drawing', '../drawings/drawing1.xml')));
+    zip.file('xl/drawings/drawing1.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="8666585" cy="6293304"/><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Chart 1"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>');
+    zip.file('xl/drawings/_rels/drawing1.xml.rels', rels(rel('rId1', 'chart', '../charts/chart1.xml')));
+    const heading = title ? `<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>${title}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>` : '';
+    zip.file('xl/charts/chart1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart>${heading}<c:plotArea><c:layout/>${plot}</c:plotArea></c:chart></c:chartSpace>`);
+    const types = await zip.file('[Content_Types].xml').async('string');
+    zip.file('[Content_Types].xml', types.replace('</Types>', '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/><Override PartName="/xl/charts/chart1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>'));
+    return zip.generateAsync({ type: 'nodebuffer' });
+}
+
+/** One series of a chart group: values (and labels) by reference. */
+const ser = (i, val, cat) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>${cat ? `<c:cat><c:strRef><c:f>${cat}</c:f></c:strRef></c:cat>` : ''}<c:val><c:numRef><c:f>${val}</c:f></c:numRef></c:val></c:ser>`;
+
+test('a column chart on its own chart sheet becomes a native chart beside its data on the data tab', async () => {
+    const f = fakes();
+    const plot = `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>${ser(0, 'Data!$B$2:$B$4', 'Data!$A$2:$A$4')}${ser(1, 'Data!$C$2:$C$4', 'Data!$A$2:$A$4')}<c:axId val="1"/><c:axId val="2"/></c:barChart>`;
+    const out = await makeSheetImport(f).importWorkbook({ userId: 'u1', buffer: await workbookWithChartSheet(plot, 'Sales per month'), fileName: 'sales.xlsx' });
+    assert.deepStrictEqual(out.tabs.map((t) => t.name), ['Data']);
+    assert.deepStrictEqual(out.emptySheets, [], 'the chart sheet is not lost: its chart moved');
+    assert.deepStrictEqual(out.convertedCharts, [{ sheet: 'Chart1', tab: 'Data' }]);
+    const sheet = f.s.updates[0][2].settings.sheet;
+    assert.strictEqual(sheet.charts.length, 1);
+    const { id, width, height, ...chart } = sheet.charts[0];
+    assert.match(id, /^chart-[0-9a-f]{10}$/);
+    assert.ok(width > 0 && height > 0);
+    assert.deepStrictEqual(chart, { type: 'bar', dataRange: 'B2:C4', categoriesRange: 'A2:A4', anchor: 'E2', title: 'Sales per month', tab: sheet.tabs[0].id });
+});
+
+test('a line or pie chart sheet is converted too; a pie reads its first series', async () => {
+    const f = fakes();
+    const pie = `<c:pieChart><c:varyColors val="1"/>${ser(0, "'Data'!$C$2:$C$4", "'Data'!$A$2:$A$4")}</c:pieChart>`;
+    await makeSheetImport(f).importWorkbook({ userId: 'u1', buffer: await workbookWithChartSheet(pie), fileName: 'pie.xlsx' });
+    const chart = f.s.updates[0][2].settings.sheet.charts[0];
+    assert.deepStrictEqual([chart.type, chart.dataRange, chart.categoriesRange, chart.title], ['pie', 'C2:C4', 'A2:A4', 'Chart1']);
+    const g = fakes();
+    await makeSheetImport(g).importWorkbook({ userId: 'u1', buffer: await workbookWithChartSheet(`<c:lineChart><c:grouping val="standard"/>${ser(0, 'Data!$B$2:$B$4')}</c:lineChart>`), fileName: 'line.xlsx' });
+    const line = g.s.updates[0][2].settings.sheet.charts[0];
+    assert.deepStrictEqual([line.type, line.dataRange, line.categoriesRange], ['line', 'B2:B4', undefined]);
+});
+
+test('a chart sheet that is not a simple chart stays out and says why', async () => {
+    const f = fakes();
+    const scatter = `<c:scatterChart><c:scatterStyle val="lineMarker"/>${ser(0, 'Data!$B$2:$B$4')}</c:scatterChart>`;
+    const out = await makeSheetImport(f).importWorkbook({ userId: 'u1', buffer: await workbookWithChartSheet(scatter), fileName: 'x.xlsx' });
+    assert.deepStrictEqual(out.emptySheets, ['Chart1']);
+    assert.deepStrictEqual(out.convertedCharts, []);
+    assert.strictEqual(out.chartsNotConverted.length, 1);
+    assert.strictEqual(out.chartsNotConverted[0].sheet, 'Chart1');
+    assert.match(out.chartsNotConverted[0].reason, /scatter/);
+    const apart = await makeSheetImport(fakes()).importWorkbook({ userId: 'u1', buffer: await workbookWithChartSheet(`<c:barChart><c:barDir val="col"/>${ser(0, 'Data!$B$2:$B$4')}${ser(1, 'Data!$B$3:$B$4')}</c:barChart>`), fileName: 'y.xlsx' });
+    assert.match(apart.chartsNotConverted[0].reason, /rows/);
+});

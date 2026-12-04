@@ -293,10 +293,12 @@ test('T16: the file reads back in another spreadsheet library with its formats, 
     assert.strictEqual(cf.rules[0].style.fill.bgColor.argb, 'FFFFC7CE');
 });
 
-test('T16: kept in Documents, the workbook imports with its formulas and dates; the chart-only sheet is reported, not an empty tab', async () => {
+test('T16: kept in Documents, the workbook imports with its formulas and dates; the chart-only sheet is no empty tab, its chart moves onto the data tab', async () => {
     const { makeSheetImport } = require('../core/documents/sheetImport');
     const built = await buildSpreadsheetFile(TIMESHEET);
     const tables = new Map();
+    /** @type {any[]} */
+    const updates = [];
     let n = 0;
     const out = await makeSheetImport({
         cells: {
@@ -306,11 +308,14 @@ test('T16: kept in Documents, the workbook imports with its formulas and dates; 
         },
         documents: {
             async createDocument(input) { return { id: 'doc1', versionId: 'v1', settings: {}, ...input }; },
-            async updateDocument(id) { return { id }; },
+            async updateDocument(id, ctx, upd) { updates.push(upd); return { id }; },
         },
     }).importWorkbook({ userId: 'u1', buffer: built.buffer, fileName: built.filename });
     assert.deepStrictEqual(out.tabs.map((t) => t.name), ['Uren']);
-    assert.deepStrictEqual(out.emptySheets, ['Grafiek']);
+    assert.deepStrictEqual(out.emptySheets, []);
+    assert.deepStrictEqual(out.convertedCharts, [{ sheet: 'Grafiek', tab: 'Uren' }]);
+    const [chart] = updates[0].settings.sheet.charts;
+    assert.deepStrictEqual([chart.type, chart.dataRange, chart.categoriesRange, chart.title], ['bar', 'H2:H6', 'A2:A6', 'Omzet per medewerker']);
     const cells = tables.get('t1').cells;
     assert.strictEqual(cells.F2, '=SUM(B2:E2)');
     assert.strictEqual(cells.G2, '45');
