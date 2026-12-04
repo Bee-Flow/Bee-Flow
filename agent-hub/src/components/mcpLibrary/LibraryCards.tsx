@@ -5,13 +5,15 @@ import type { CatalogEntry, InstalledServer, ServerWideServer } from '../../api/
 import { useTranslation } from '../../hooks/useTranslation';
 import { accessSummary, categoryLabel, toolCount } from './libraryText';
 import ServerLogo from './ServerLogo';
-import { CARD, CARD_BUTTON, CHIP, CHIP_SUCCESS, CHIP_WARNING, DOT_LIVE, DOT_OFF, DOT_WARN, PRIMARY_BTN, SECONDARY_BTN } from './ui';
+import { CARD, CARD_BUTTON, CHIP, CHIP_SUCCESS, CHIP_WARNING, DOT_LIVE, DOT_OFF, DOT_WARN } from './ui';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 function StatusWord({ tone, children }: { tone: 'live' | 'off' | 'warn'; children: ReactNode }) {
     const dot = tone === 'live' ? DOT_LIVE : tone === 'warn' ? DOT_WARN : DOT_OFF;
-    const ink = tone === 'live' ? 'text-[var(--success-ink)]' : tone === 'warn' ? 'text-[var(--warning-ink)]' : 'text-[var(--text-secondary)]';
+    const ink = tone === 'live' ? 'text-[var(--success-ink)]' : tone === 'warn' ? 'text-[var(--warning-ink)]' : 'text-[var(--ui-text-muted)]';
     return (
-        <span className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${ink}`}>
+        <span className={cx('inline-flex shrink-0 items-center gap-1.5 font-medium', TEXT_XS, ink)}>
             <span className={dot} aria-hidden="true" />
             {children}
         </span>
@@ -34,10 +36,10 @@ export function InstalledCard({ server, catalog, onOpen }: { server: InstalledSe
                 <ServerLogo server={{ id: server.catalogId, name: server.name, repository: catalog?.repository, homepage: catalog?.homepage }} />
                 <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                        <span className="text-[13px] font-semibold leading-snug text-[var(--text-primary)] truncate">{server.name}</span>
-                        {server.official && <BadgeCheck size={13} className="flex-shrink-0 text-[var(--success)]" aria-label={t('mcp_library.official', 'Official')} />}
+                        <span className={cx('truncate font-semibold text-[var(--ui-text)]', TEXT_MD)}>{server.name}</span>
+                        {server.official && <BadgeCheck size={14} className="shrink-0 text-[var(--ui-success)]" aria-label={t('mcp_library.official', 'Official')} />}
                     </div>
-                    <div className="mt-0.5 text-[11.5px] text-[var(--text-tertiary)] truncate">{server.host}</div>
+                    <div className={cx('mt-0.5 truncate text-[var(--ui-text-muted)]', TEXT_SM)}>{server.host}</div>
                 </div>
                 <InstalledStatus server={server} />
             </div>
@@ -59,8 +61,8 @@ export function ServerWideCard({ server, onOpen }: { server: ServerWideServer; o
             <div className="flex items-start gap-3 w-full">
                 <ServerLogo server={{ id: server.id, name: server.name, icon: server.icon }} />
                 <div className="min-w-0 flex-1">
-                    <div className="text-[13px] font-semibold leading-snug text-[var(--text-primary)] truncate">{server.name}</div>
-                    <div className="mt-0.5 text-[11.5px] leading-snug text-[var(--text-tertiary)] line-clamp-2">{server.description}</div>
+                    <div className={cx('truncate font-semibold text-[var(--ui-text)]', TEXT_MD)}>{server.name}</div>
+                    <div className={cx('mt-0.5 line-clamp-2 text-[var(--ui-text-muted)]', TEXT_SM)}>{server.description}</div>
                 </div>
                 {!server.available
                     ? <StatusWord tone="off">{t('mcp_library.status.not_in_plan', 'Not in plan')}</StatusWord>
@@ -90,11 +92,11 @@ export function CatalogCard({ entry, onAdd, lockedReason }: { entry: CatalogEntr
             <div className="flex items-start gap-3">
                 <ServerLogo server={{ id: entry.id, name: entry.name, repository: entry.repository, homepage: entry.homepage }} />
                 <div className="min-w-0 flex-1">
-                    <h4 id={titleId} className="m-0 flex items-center gap-1.5 text-[13px] font-semibold leading-snug text-[var(--text-primary)]">
+                    <h4 id={titleId} className={cx('m-0 flex items-center gap-1.5 font-semibold text-[var(--ui-text)]', TEXT_MD)}>
                         <span className="truncate">{entry.name}</span>
-                        {!entry.selfHosted && <BadgeCheck size={13} className="flex-shrink-0 text-[var(--success)]" aria-label={t('mcp_library.official', 'Official')} />}
+                        {!entry.selfHosted && <BadgeCheck size={14} className="shrink-0 text-[var(--ui-success)]" aria-label={t('mcp_library.official', 'Official')} />}
                     </h4>
-                    <p className="m-0 mt-0.5 text-[12px] leading-snug text-[var(--text-secondary)] line-clamp-2">{entry.description}</p>
+                    <p className={cx('m-0 mt-0.5 line-clamp-2 text-[var(--ui-text-muted)]', TEXT_SM)}>{entry.description}</p>
                 </div>
             </div>
             <div className="mt-auto flex items-end gap-3">
@@ -106,15 +108,14 @@ export function CatalogCard({ entry, onAdd, lockedReason }: { entry: CatalogEntr
                     {entry.selfHosted && <span className={CHIP_WARNING}>{t('mcp_library.card.self_hosted', 'Your own instance')}</span>}
                 </div>
                 {lockedReason ? (
-                    <span className="flex-shrink-0 inline-flex items-center gap-1 text-[11px] text-[var(--text-tertiary)]" title={lockedReason}>
+                    <span className={cx('inline-flex shrink-0 items-center gap-1 text-[var(--ui-text-muted)]', TEXT_XS)} title={lockedReason}>
                         <Lock size={12} aria-hidden="true" />
                         {t('mcp_library.card.locked', 'Not allowed')}
                     </span>
                 ) : (
-                    <button type="button" aria-describedby={titleId} className={installed ? SECONDARY_BTN : PRIMARY_BTN} onClick={onAdd}>
-                        <Plus size={13} aria-hidden="true" />
+                    <Button variant={installed ? 'ghost' : 'secondary'} size="sm" icon={Plus} aria-describedby={titleId} onClick={onAdd}>
                         {installed ? t('mcp_library.card.add_again', 'Add again') : t('mcp_library.card.add', 'Add')}
-                    </button>
+                    </Button>
                 )}
             </div>
         </div>
@@ -127,13 +128,13 @@ export function CustomServerCard({ onAdd }: { onAdd: () => void }) {
         <button
             type="button"
             onClick={onAdd}
-            className="flex flex-col items-start gap-2 p-3.5 rounded-[10px] border border-dashed border-[var(--border-default)] text-left transition hover:bg-[var(--bg-secondary)] hover:border-[var(--text-tertiary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
+            className={cx('flex flex-col items-start gap-2 rounded-[var(--ui-radius-lg)] border border-dashed border-[var(--ui-border-strong)] p-4 text-left transition-colors hover:bg-[var(--ui-bg-hover)]', FOCUS_RING)}
         >
-            <span className="w-8 h-8 rounded-lg grid place-items-center bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">
-                <Plus size={16} aria-hidden="true" />
+            <span className="grid size-8 place-items-center rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]">
+                <Plus className="size-4" aria-hidden="true" />
             </span>
-            <span className="text-[13px] font-semibold text-[var(--text-primary)]">{t('mcp_library.custom.title', 'Connect another server')}</span>
-            <span className="text-[12px] leading-snug text-[var(--text-tertiary)]">{t('mcp_library.custom.desc', 'Any remote MCP server your server administrator allows, by its https address.')}</span>
+            <span className={cx('font-semibold text-[var(--ui-text)]', TEXT_MD)}>{t('mcp_library.custom.title', 'Connect another server')}</span>
+            <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{t('mcp_library.custom.desc', 'Any remote MCP server your server administrator allows, by its https address.')}</span>
         </button>
     );
 }

@@ -1,4 +1,4 @@
-import { Ban, BadgeCheck, Globe, ListChecks, Loader2, ShieldCheck } from 'lucide-react';
+import { Ban, BadgeCheck, Globe, ListChecks, ShieldCheck } from 'lucide-react';
 import { useId, useState } from 'react';
 import ChoiceCards from '../../shared/ChoiceCards';
 import toast from '../../shared/Toast';
@@ -6,7 +6,10 @@ import { useMcpPolicyQuery, useSaveMcpPolicy } from '@/api/queries/mcpLibrary';
 import type { RemoteMode } from '@/api/queries/mcpLibrary';
 import { useTranslation } from '@/hooks/useTranslation';
 import { errorText, policyDescription, policyLabel } from '../libraryText';
-import { ALERT_ERROR, CARD, DASHED, EYEBROW, HINT, INPUT, PRIMARY_BTN, SECONDARY_BTN } from '../ui';
+import { ALERT_ERROR, CARD, DASHED, HINT, LABEL } from '../ui';
+import { Button } from '@/ui/Button';
+import { FIELD } from '@/ui/fields';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 const parseHosts = (text: string) => text.split(/[\s,]+/).map(h => h.trim()).filter(Boolean);
 
@@ -24,13 +27,13 @@ export default function PolicyCard() {
     const [hostsText, setHostsText] = useState<string | null>(null);
 
     if (query.isLoading) {
-        return <div className={`${CARD} h-40 animate-pulse`} role="status"><span className="sr-only">{t('mcp_library.loading', 'Loading the MCP library…')}</span></div>;
+        return <div className="h-40 rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] motion-safe:animate-pulse" role="status"><span className="sr-only">{t('mcp_library.loading', 'Loading the MCP library…')}</span></div>;
     }
     if (query.isError || !query.data) {
         return (
             <div role="alert" className={DASHED}>
-                <p className="m-0 text-[12px] text-[var(--text-secondary)]">{errorText(t, query.error)}</p>
-                <button type="button" className={SECONDARY_BTN} onClick={() => query.refetch()}>{t('mcp_library.retry', 'Try again')}</button>
+                <p className={cx('m-0 flex-1 text-[var(--ui-text)]', TEXT_MD)}>{errorText(t, query.error)}</p>
+                <Button variant="secondary" size="sm" onClick={() => query.refetch()}>{t('mcp_library.retry', 'Try again')}</Button>
             </div>
         );
     }
@@ -49,12 +52,12 @@ export default function PolicyCard() {
     return (
         <section className={CARD} aria-labelledby={`${hostsId}-title`}>
             <div className="flex items-start gap-3">
-                <span className="w-8 h-8 rounded-lg grid place-items-center flex-shrink-0 bg-[color-mix(in_srgb,var(--success)_14%,transparent)] text-[var(--success-ink)]">
-                    <ShieldCheck size={15} aria-hidden="true" />
+                <span className="grid size-8 shrink-0 place-items-center rounded-[var(--ui-radius-md)] bg-[var(--ui-success-soft)] text-[var(--ui-success)]">
+                    <ShieldCheck className="size-4" aria-hidden="true" />
                 </span>
                 <div className="min-w-0">
-                    <h3 id={`${hostsId}-title`} className="m-0 text-[13px] font-semibold text-[var(--text-primary)]">{t('mcp_library.policy.title', 'What organisation admins may install')}</h3>
-                    <p className="m-0 mt-0.5 text-[12px] leading-snug text-[var(--text-tertiary)]">
+                    <h3 id={`${hostsId}-title`} className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('mcp_library.policy.title', 'What organisation admins may install')}</h3>
+                    <p className={cx('m-0 mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {t('mcp_library.policy.intro', 'Organisation libraries only ever connect to remote servers over https; they never run code on this server and can never reach a private network. This decides which remote servers.')}
                     </p>
                 </div>
@@ -78,11 +81,11 @@ export default function PolicyCard() {
 
             {current === 'allowlist' && (
                 <div>
-                    <label htmlFor={hostsId} className="block text-[12px] font-medium text-[var(--text-secondary)] mb-1">{t('mcp_library.policy.hosts', 'Allowed hosts')}</label>
+                    <label htmlFor={hostsId} className={LABEL}>{t('mcp_library.policy.hosts', 'Allowed hosts')}</label>
                     <textarea
                         id={hostsId}
                         rows={4}
-                        className={`${INPUT} font-mono resize-y`}
+                        className={cx(FIELD, 'h-auto w-full resize-y py-2 font-mono')}
                         value={hosts}
                         onChange={e => setHostsText(e.target.value)}
                         placeholder={t('mcp_library.policy.hosts_example', 'mcp.example.com\n*.internal-tools.example.com')}
@@ -93,20 +96,19 @@ export default function PolicyCard() {
             )}
 
             <div>
-                <h4 className={EYEBROW}>{t('mcp_library.policy.official_hosts', 'Official endpoints')}</h4>
-                <p className="m-0 mt-1 text-[11.5px] leading-relaxed font-mono text-[var(--text-tertiary)] break-words">{query.data.officialHosts.join(' · ')}</p>
+                <h4 className={cx('m-0 font-medium text-[var(--ui-text-muted)]', TEXT_SM)}>{t('mcp_library.policy.official_hosts', 'Official endpoints')}</h4>
+                <p className={cx('m-0 mt-1 break-words font-mono text-[var(--ui-text-muted)]', TEXT_XS)}>{query.data.officialHosts.join(' · ')}</p>
             </div>
 
             {save.isError && <div role="alert" className={ALERT_ERROR}>{errorText(t, save.error)}</div>}
             {dirty && (
                 <div className="flex gap-2">
-                    <button type="button" className={PRIMARY_BTN} onClick={submit} disabled={save.isPending}>
-                        {save.isPending && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}
+                    <Button variant="primary" busy={save.isPending} onClick={submit}>
                         {t('mcp_library.policy.save', 'Save policy')}
-                    </button>
-                    <button type="button" className={SECONDARY_BTN} onClick={() => { setMode(null); setHostsText(null); }} disabled={save.isPending}>
+                    </Button>
+                    <Button variant="secondary" onClick={() => { setMode(null); setHostsText(null); }} disabled={save.isPending}>
                         {t('mcp_library.drawer.cancel', 'Cancel')}
-                    </button>
+                    </Button>
                 </div>
             )}
         </section>
