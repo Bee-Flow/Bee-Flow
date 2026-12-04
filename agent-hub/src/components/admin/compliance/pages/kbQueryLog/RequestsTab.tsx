@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Download, Eye, Trash2 } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
-import ConfirmDialog from '@/components/shared/ConfirmDialog';
+import { Dialog } from '@/ui/Dialog';
 import { toast } from '@/components/shared/Toast';
 import { useKbQuerySubjectQuery } from '@/api/queries/complianceReads';
 import { useKbQuerySubjectActions, type KqlRefusal } from '../../data/useKbQuerySubjectActions';
@@ -25,10 +25,10 @@ function ContentList({ content }: { content: KqlContent }) {
     const { t, resolvedLocale } = useTranslation();
     return (
                 <div className="flex flex-col gap-2" data-testid="kql-content">
-                    <span className="text-[11px] text-[var(--text-tertiary)]">{t('compliance.kql_content_count', '{n} entries', { n: content.total })}</span>
+                    <span className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-subtle)]">{t('compliance.kql_content_count', '{n} entries', { n: content.total })}</span>
                     {content.rows.map((r) => (
-                        <article key={r.id} className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] p-3 flex flex-col gap-1.5" data-testid={`kql-content-${r.id}`}>
-                            <span className="text-[11px] text-[var(--text-tertiary)] tabular-nums">
+                        <article key={r.id} className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4 flex flex-col gap-2" data-testid={`kql-content-${r.id}`}>
+                            <span className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-subtle)] tabular-nums">
                                 {fmtStamp(r.createdAt, resolvedLocale)} · {r.kbName || '—'} · {labelOf(t, KQL_CHANNEL, r.channel)} · {labelOf(t, KQL_OUTCOME, r.outcome)}
                             </span>
                             <Fact label={t('compliance.kql_asked', 'Asked')}><span className="whitespace-pre-wrap">{r.query || '—'}</span></Fact>
@@ -45,13 +45,13 @@ function SubjectCard({ userId, orgUsers, onPick }: { userId: string; orgUsers: O
     const { t } = useTranslation();
     const subject = useKbQuerySubjectQuery(userId || null);
     return (
-        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] p-3 flex flex-wrap items-end gap-3">
+        <div className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4 flex flex-wrap items-end gap-3">
             <Field label={t('compliance.kql_col_person', 'Person')} className="w-[240px]">
                 <UserSelect value={userId} orgUsers={orgUsers} noneLabel={t('compliance.kql_pick_person', 'Choose a person')} onChange={onPick} data-testid="kql-subject-user" />
             </Field>
             {userId && subject.data && (
-                <div className="text-xs text-[var(--text-secondary)]" data-testid="kql-subject-counts">
-                    <b className="tabular-nums text-[var(--text-primary)]">{subject.data.total}</b> {t('compliance.kql_subject_total', 'logged searches')}
+                <div className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] text-[var(--ui-text-muted)]" data-testid="kql-subject-counts">
+                    <b className="tabular-nums font-semibold text-[var(--ui-text)]">{subject.data.total}</b> {t('compliance.kql_subject_total', 'logged searches')}
                     {subject.data.byKb.map((b) => <div key={b.kbId} className="tabular-nums">{b.kbName || b.kbId}: {b.count}</div>)}
                 </div>
             )}
@@ -113,8 +113,8 @@ export default function RequestsTab({ orgUsers = null, dsrRequests = null, expor
             </Intro>
             <SubjectCard userId={userId} orgUsers={orgUsers} onPick={pick(setUserId)} />
 
-            <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] p-3 flex flex-col gap-3" data-testid="kql-content-card">
-                <p className="m-0 text-[var(--text-secondary)]" data-testid="kql-logged-notice">
+            <div className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4 flex flex-col gap-3" data-testid="kql-content-card">
+                <p className="m-0 text-[var(--ui-text-muted)]" data-testid="kql-logged-notice">
                     {t('compliance.kql_viewing_logged', 'Reading, exporting or erasing the text is itself recorded in the access log, with the request number.')}
                 </p>
                 <Field label={t('compliance.kql_dsr_label', 'Open data-subject request')} className="max-w-[420px]">
@@ -142,15 +142,13 @@ export default function RequestsTab({ orgUsers = null, dsrRequests = null, expor
 
             {content.data && <ContentList content={content.data} />}
 
-            <ConfirmDialog
+            <Dialog
                 open={confirming}
-                destructive
                 title={t('compliance.kql_erase_title', 'Erase these entries?')}
                 description={t('compliance.kql_erase_body', 'All logged searches of this person, with what they asked and were answered, are erased for good. This cannot be undone. The erasure and your reason are recorded in the access log.')}
-                confirmLabel={t('compliance.kql_erase_confirm', 'Erase for good')}
+                primary={{ label: t('compliance.kql_erase_confirm', 'Erase for good'), tone: 'danger', busy: erase.isPending, onClick: () => { void doErase(); } }}
                 cancelLabel={t('compliance.kql_erase_cancel', 'Cancel')}
-                onConfirm={doErase}
-                onCancel={() => setConfirming(false)}
+                onClose={() => setConfirming(false)}
             />
         </div>
     );

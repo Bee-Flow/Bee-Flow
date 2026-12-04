@@ -33,7 +33,7 @@ function attestationFacts(t: TranslateFn, k: KqlKbRow, locale: string): string[]
 
 export default function KbAttestation({ t, k, locale }: { t: TranslateFn; k: KqlKbRow; locale: string }) {
     return (
-        <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[11px] text-[var(--text-secondary)]" data-testid={`kql-attestation-${k.id}`}>
+        <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]" data-testid={`kql-attestation-${k.id}`}>
             {attestationFacts(t, k, locale).map((f) => <li key={f}>{f}</li>)}
         </ul>
     );
