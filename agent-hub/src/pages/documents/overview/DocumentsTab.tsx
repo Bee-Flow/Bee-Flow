@@ -88,7 +88,7 @@ export default function DocumentsTab(props: DocumentsTabProps) {
             dropText={t('documents_overview.drop_keep', 'Drop files to keep them in Documents')}>
             {files.adding > 0 && (
                 <p role="status" className={cx('m-0 px-2 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="overview-adding">
-                    {t('documents_overview.adding', 'Adding {count} files…', { count: files.adding })}
+                    {files.adding === 1 ? t('documents_overview.adding_one', 'Adding the file…') : t('documents_overview.adding', 'Adding {count} files…', { count: files.adding })}
                 </p>
             )}
             {files.question}

@@ -149,4 +149,7 @@ export default {
     "documents_overview.edit_hint_ask": "Let Bee change something or ask a question about it.",
     "documents_overview.edit_hint_read": "Let Bee change something or ask a question about it. You may only read this file: a change becomes your own copy.",
     "documents_overview.read_only": "Read only",
+    "documents_overview.adding_one": "Adding the file…",
+    "documents_overview.search.heading_one": "1 result for ‘{query}’ in {place}, {period}",
+    "documents_overview.search.heading_short_one": "1 result for ‘{query}’",
 };

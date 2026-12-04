@@ -89,7 +89,8 @@ const NavRow = ({
             >
                 <Icon className={`size-[18px] shrink-0 ${active ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]'}`} strokeWidth={1.75} />
                 <span className={`min-w-0 flex-1 truncate text-[length:var(--ui-text-md)] text-[var(--ui-text)] ${active ? 'font-medium' : ''}`}>{label}</span>
-                {kbd && <kbd className="ml-auto inline-flex items-center px-1.5 py-0.5 rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)] border border-[var(--ui-border)] font-sans text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-muted)]">{kbd}</kbd>}
+                {/* A keyboard shortcut means nothing on a touch screen. */}
+                {kbd && !isMobile && <kbd className="ml-auto inline-flex pointer-coarse:hidden items-center px-1.5 py-0.5 rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)] border border-[var(--ui-border)] font-sans text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-muted)]">{kbd}</kbd>}
                 {typeof badge === 'number' && badge > 0 && (
                     <span aria-hidden="true" className="ml-auto min-w-[20px] text-center text-[length:var(--ui-text-xs)] font-semibold px-1.5 py-0.5 rounded-full tabular-nums bg-[var(--ui-accent-soft)] text-[var(--ui-accent-ink)]">
                         {badge}

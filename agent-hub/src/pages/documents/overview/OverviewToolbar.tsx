@@ -105,6 +105,8 @@ export function TypeChips({ f, families = FAMILIES }: { f: Pick<OverviewFilters,
                     </button>
                 );
             })}
+            {/* Room under the fade at the end, so the last chip (and its focus ring) never sits under it. */}
+            <span aria-hidden="true" className="w-6 shrink-0" />
         </div>
     );
 }

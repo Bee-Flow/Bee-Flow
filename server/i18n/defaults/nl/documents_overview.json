@@ -138,7 +138,10 @@
     "documents_overview.edit_named": "Bewerken: {name}",
     "documents_overview.edit_hint_ask": "Laat Bee iets aanpassen of stel er een vraag over.",
     "documents_overview.edit_hint_read": "Laat Bee iets aanpassen of stel er een vraag over. Je mag dit bestand alleen lezen: een wijziging wordt je eigen kopie.",
-    "documents_overview.read_only": "Alleen lezen"
+    "documents_overview.read_only": "Alleen lezen",
+    "documents_overview.adding_one": "Bestand toevoegen…",
+    "documents_overview.search.heading_one": "1 resultaat voor ‘{query}’ in {place}, {period}",
+    "documents_overview.search.heading_short_one": "1 resultaat voor ‘{query}’"
   },
   "sameAsEnglish": [
     "documents_overview.family.excel",

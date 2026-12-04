@@ -61,13 +61,20 @@ export interface DocumentsOverviewProps {
 type Translate = ReturnType<typeof useTranslation>['t'];
 
 /** "4 results for ‘q’"; the place and the period only when they narrow it ("… in customers, this week"). */
-function searchHeading(count: number, f: OverviewFilters, where: Where, folders: Folder[], t: Translate): string {
+export function searchHeading(count: number, f: OverviewFilters, where: Where, folders: Folder[], t: Translate): string {
     const narrowed = where.archived || where.folderId !== undefined || where.place !== 'all' || f.period !== 'any';
-    if (!narrowed) return t('documents_overview.search.heading_short', '{count} results for ‘{query}’', { count, query: f.search });
+    if (!narrowed) {
+        return count === 1
+            ? t('documents_overview.search.heading_short_one', '1 result for ‘{query}’', { query: f.search })
+            : t('documents_overview.search.heading_short', '{count} results for ‘{query}’', { count, query: f.search });
+    }
     const place = where.archived ? t('documents_overview.archive', 'Archive')
         : where.folderId ? folders.find((x) => x.id === where.folderId)?.name ?? ''
             : placeLabel(where.place, t);
-    return t('documents_overview.search.heading', '{count} results for ‘{query}’ in {place}, {period}', { count, query: f.search, place: place.toLowerCase(), period: periodLabel(f.period, t).toLowerCase() });
+    const vars = { count, query: f.search, place: place.toLowerCase(), period: periodLabel(f.period, t).toLowerCase() };
+    return count === 1
+        ? t('documents_overview.search.heading_one', '1 result for ‘{query}’ in {place}, {period}', vars)
+        : t('documents_overview.search.heading', '{count} results for ‘{query}’ in {place}, {period}', vars);
 }
 
 /** The search's heading over what it found; nothing found says so once, in the empty state (null). */
