@@ -14,7 +14,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getSheet } from '@/api/sheetApi';
 import { chatSheetEditOf, sideOf, useCellFlash, type ChatSheetEdit } from './chatSheetEdit';
-import { formatLookup } from '@/utils/sheetFormat';
+import { formatLookup, type SheetFormatEntry } from '@/utils/sheetFormat';
 import { evaluateSheet } from './sheetEngine';
 import { missingRefTabs, usedRowsOf } from './sheetModel';
 import useServerCells, { overlay } from './useServerCells';
@@ -23,6 +23,8 @@ import useSheetSaveQueue from './useSheetSaveQueue';
 import useSheetTabOps from './useSheetTabOps';
 
 export { SAVE_DEBOUNCE_MS } from './useSheetSaveQueue';
+
+const NO_FORMATS: SheetFormatEntry[] = [];
 
 const sheetQueryKey = (id: string, tabId?: string) => ['studio-document-sheet', id, tabId ?? 'default'] as const;
 
@@ -190,6 +192,7 @@ export default function useSheet(id: string) {
         reload: () => { query.refetch().catch(() => undefined); },
         readOnly, columns: data?.columns ?? 26,
         cells, computed, usedRows, locale, formatOf, flashed,
+        formats: data?.formats ?? NO_FORMATS, applyFormats: server.applyFormats, pushStep: history.pushStep,
         tabs: data?.tabs,
         activeTab: tab,
         status: queue.status, error: queue.error, savedAt: queue.savedAt,
