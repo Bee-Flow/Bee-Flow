@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import StatGrid from '@/components/shared/dashboard/StatGrid';
-import FilterPills from '@/components/shared/FilterPills';
 import Pager from '@/components/shared/Pager';
 import { PAGE_SIZE, filterFeedback } from './feedback/feedbackModel';
 import type { FeedbackFilter, FeedbackItem, FeedbackSummary } from './feedback/feedbackModel';
@@ -8,6 +7,7 @@ import FeedbackRow from './feedback/FeedbackRow';
 import { Empty, MetricTile } from './sharedTyped';
 import { SearchField } from './shared/FilterControls';
 import { useTranslation } from '@/hooks/useTranslation';
+import { FilterChip } from '@/ui/FilterChip';
 
 interface FeedbackPageProps {
     feedback: FeedbackItem[];
@@ -51,7 +51,9 @@ function FeedbackFilterBar({ filter, onFilter, search, onSearch }: FilterBarProp
     ];
     return (
         <div className="flex flex-wrap items-center gap-2">
-            <FilterPills value={filter} onChange={onFilter} options={options} ariaLabel={t('admin_monitoring.shared_filters', 'Filters')} />
+            <div role="group" aria-label={t('admin_monitoring.shared_filters', 'Filters')} className="flex flex-wrap items-center gap-1">
+                {options.map(o => <FilterChip key={o.value} label={o.label} selected={filter === o.value} onChange={() => onFilter(o.value)} />)}
+            </div>
             <SearchField value={search} onChange={onSearch} placeholder={t('admin_monitoring.feedback_search', 'Search feedback...')} className="w-full sm:ml-auto sm:w-56" />
         </div>
     );
@@ -85,7 +87,7 @@ export function FeedbackPage({ feedback, summary }: FeedbackPageProps) {
                     ? t('admin_polish.feedback_none_yet', 'No feedback in this period. People give it with the thumbs up or down under an answer.')
                     : t('admin_monitoring.feedback_empty', 'No feedback entries')} />
             ) : (
-                <section aria-label={t('admin.mon_feedback')} className="overflow-hidden rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] shadow-[var(--shadow-sm)]">
+                <section aria-label={t('admin.mon_feedback')} className="overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]">
                     {paged.map((item, i) => (
                         <FeedbackRow
                             key={item.id || i}

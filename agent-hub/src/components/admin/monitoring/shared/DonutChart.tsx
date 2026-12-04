@@ -1,5 +1,6 @@
 import type { DonutChartProps } from '../shared.types';
 import { MODEL_COLORS, SeriesDot } from './ModelRow';
+import { cx, TEXT_SM } from '@/ui/cx';
 
 export function DonutChart({ items, size = 160, centerLabel, centerValue }: DonutChartProps) {
     const total = items.reduce((s, i) => s + (i.value || 0), 0) || 1;
@@ -28,21 +29,21 @@ export function DonutChart({ items, size = 160, centerLabel, centerValue }: Donu
                 ))}
                 {centerLabel && (
                     <>
-                        <text x="50" y="46" textAnchor="middle" fill="var(--text-tertiary)" fontSize="6" fontWeight="600" className="uppercase tracking-[0.05em]">
+                        <text x="50" y="46" textAnchor="middle" fill="var(--ui-text-muted)" fontSize="7" fontWeight="500">
                             {centerLabel}
                         </text>
-                        <text x="50" y="58" textAnchor="middle" fill="var(--text-primary)" fontSize="12" fontWeight="700">
+                        <text x="50" y="58" textAnchor="middle" fill="var(--ui-text)" fontSize="12" fontWeight="600">
                             {centerValue}
                         </text>
                     </>
                 )}
             </svg>
-            <ul className="flex min-w-0 flex-col gap-1.5">
+            <ul className="m-0 flex min-w-0 list-none flex-col gap-2 p-0">
                 {arcs.map((arc, i) => (
-                    <li key={i} className="flex items-center gap-1.5 text-[11px]">
+                    <li key={i} className={cx('flex items-center gap-2', TEXT_SM)}>
                         <SeriesDot color={arc.color} square />
-                        <span className="max-w-[140px] truncate text-[var(--text-secondary)]">{arc.label}</span>
-                        <span className="ml-auto pl-2 font-semibold tabular-nums text-[var(--text-tertiary)]">{(arc.pct * 100).toFixed(0)}%</span>
+                        <span className="max-w-[160px] truncate text-[var(--ui-text)]">{arc.label}</span>
+                        <span className="ml-auto pl-2 font-medium tabular-nums text-[var(--ui-text-muted)]">{(arc.pct * 100).toFixed(0)}%</span>
                     </li>
                 ))}
             </ul>

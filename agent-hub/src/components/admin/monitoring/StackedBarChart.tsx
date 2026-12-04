@@ -3,6 +3,7 @@ import { TYPE_ORDER } from '@/utils/terminationsModel';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { TimelineRow, Bucket } from './TerminationsPage.types';
 import { TYPE_META } from './TerminationsPage.helpers';
+import { cx, TEXT_XS } from '@/ui/cx';
 
 /** Terminations per period, stacked by type; the heights are the data, the colours the type's series slot. */
 export function StackedBarChart({ data }: { data: TimelineRow[] }) {
@@ -18,7 +19,7 @@ export function StackedBarChart({ data }: { data: TimelineRow[] }) {
     const periods = Object.values(buckets).sort((a, b) => a.period.localeCompare(b.period));
     const maxTotal = Math.max(...periods.map(p => TYPE_ORDER.reduce((s, ty) => s + Number(p[ty] || 0), 0)), 1);
     return (
-        <div className="flex h-[140px] items-end gap-1 py-2">
+        <div className="flex h-[148px] items-end gap-1 py-2">
             {periods.map(p => {
                 const total = TYPE_ORDER.reduce((s, ty) => s + Number(p[ty] || 0), 0);
                 return (
@@ -36,7 +37,7 @@ export function StackedBarChart({ data }: { data: TimelineRow[] }) {
                                 })}
                             </div>
                         </div>
-                        <span className="whitespace-nowrap text-[9px] text-[var(--text-tertiary)]">{p.period.slice(5)}</span>
+                        <span className={cx('whitespace-nowrap text-[var(--ui-text-muted)]', TEXT_XS)}>{p.period.slice(5)}</span>
                     </div>
                 );
             })}

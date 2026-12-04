@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import DataTable, { TableCell, TableRow, type TableColumn } from '@/components/shared/DataTable';
 import { useTranslation } from '@/hooks/useTranslation';
+import { cx, FOCUS_RING, TEXT_MD } from '@/ui/cx';
 import type { SortableColumn, SortableTableProps } from '../shared.types';
 import { Empty } from './SvgAreaChart';
 
@@ -19,9 +20,9 @@ function compareBy(key: string, dir: SortDir) {
 export function SortHeader({ label, active, dir, onSort }: { label: ReactNode; active: boolean; dir: SortDir; onSort: () => void }) {
     const Arrow = dir === 'desc' ? ArrowDown : ArrowUp;
     return (
-        <button type="button" onClick={onSort} className="inline-flex items-center gap-1 uppercase hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]">
+        <button type="button" onClick={onSort} className={cx('inline-flex items-center gap-1 rounded-[var(--ui-radius-sm)] hover:text-[var(--ui-text)]', FOCUS_RING)}>
             {label}
-            {active && <Arrow className="h-2.5 w-2.5" aria-hidden="true" />}
+            {active && <Arrow className="size-3" aria-hidden="true" />}
         </button>
     );
 }
@@ -73,7 +74,7 @@ export function SortableTable<Row extends object>({ columns, data, onRowClick, e
                     {columns.map((col, j) => (
                         <TableCell key={col.key} column={tableColumns[j]} className="truncate">
                             {col.render ? col.render(row, ctx.index) : (
-                                <span className="text-xs text-[var(--text-primary)]">
+                                <span className={cx('text-[var(--ui-text)]', TEXT_MD)}>
                                     {(row as Record<string, ReactNode>)[col.key] ?? '—'}
                                 </span>
                             )}
