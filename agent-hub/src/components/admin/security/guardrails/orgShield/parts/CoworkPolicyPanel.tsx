@@ -7,6 +7,14 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import ToggleCard from './ToggleCard';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { Select, TextField } from '@/ui/fields';
+
+const BLOCK = 'px-4 py-3 flex flex-col gap-1.5 border-t border-[var(--ui-border)]';
+const LABEL = cx('font-medium text-[var(--ui-text)]', TEXT_MD);
+const HINT = cx('text-[var(--ui-text-muted)]', TEXT_SM);
+const ERROR = cx('text-[var(--error-ink)]', TEXT_SM);
 import { apiJson, apiUrl } from '@/api/typedRequest';
 import type { TranslateFn } from '../tabs/checks/checksTypes';
 
@@ -40,16 +48,16 @@ function BudgetField({ current, disabled, onSave, t }: { current: number | null;
     const shown = text ?? (current === null ? '' : String(current));
     const parsed = budgetOf(shown);
     return (
-        <div className="px-4 py-3 flex flex-col gap-1.5 border-t [border-color:var(--border-subtle)]">
-            <label htmlFor="cowork-policy-budget" className="text-[13px] font-medium text-[var(--text-primary)]">{t('cowork_policy.budget', 'Monthly AI budget for all coworks')}</label>
-            <span className="text-[12px] text-[var(--text-secondary)]">{t('cowork_policy.budget_hint', 'In euros, counted from the 1st of the month over every cowork of the organisation. At the budget, coworks stop running until the next month; you are told once. Empty: no limit.')}</span>
+        <div className={BLOCK}>
+            <label htmlFor="cowork-policy-budget" className={LABEL}>{t('cowork_policy.budget', 'Monthly AI budget for all coworks')}</label>
+            <span className={HINT}>{t('cowork_policy.budget_hint', 'In euros, counted from the 1st of the month over every cowork of the organisation. At the budget, coworks stop running until the next month; you are told once. Empty: no limit.')}</span>
             <div className="flex gap-2">
-                <input id="cowork-policy-budget" inputMode="decimal" className="w-32 rounded-lg border px-2 py-1.5 text-[13px] bg-[var(--bg-primary)] [border-color:var(--border-default)]" value={shown} disabled={disabled} onChange={(e) => setText(e.target.value)} />
-                <button type="button" className="px-3 py-1.5 rounded-lg border text-[12px] font-medium [border-color:var(--border-default)] disabled:opacity-50" disabled={disabled || text === null || parsed === undefined} onClick={() => { if (parsed !== undefined) onSave(parsed, () => setText(null)); }}>
+                <TextField id="cowork-policy-budget" inputMode="decimal" className="w-32" value={shown} disabled={disabled} onChange={(e) => setText(e.target.value)} />
+                <Button disabled={disabled || text === null || parsed === undefined} onClick={() => { if (parsed !== undefined) onSave(parsed, () => setText(null)); }}>
                     {t('cowork_policy.save_budget', 'Save budget')}
-                </button>
+                </Button>
             </div>
-            {parsed === undefined && <span role="alert" className="text-[12px] text-[var(--error-ink)]">{t('cowork_policy.budget_invalid', 'Fill in an amount above 0, or leave it empty.')}</span>}
+            {parsed === undefined && <span role="alert" className={ERROR}>{t('cowork_policy.budget_invalid', 'Fill in an amount above 0, or leave it empty.')}</span>}
         </div>
     );
 }
@@ -72,7 +80,7 @@ export default function CoworkPolicyPanel({ orgId, readOnly = false, t }: { orgI
     const appsText = apps ?? (current.unattendedApps ?? []).join(', ');
     const disabled = readOnly || save.isPending;
     return (
-        <section className="rounded-[10px] border [border-color:var(--border-subtle)] flex flex-col" data-testid="cowork-policy">
+        <section className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] flex flex-col" data-testid="cowork-policy">
             <ToggleCard
                 title={t('cowork_policy.read_only', 'Make every cowork read-only')}
                 description={t('cowork_policy.read_only_desc', 'Nothing runs, and nothing is created or changed, until you switch this off. Saved at once.')}
@@ -80,23 +88,23 @@ export default function CoworkPolicyPanel({ orgId, readOnly = false, t }: { orgI
                 onChange={(next) => save.mutate({ readOnly: next })}
                 disabled={disabled}
             />
-            <div className="px-4 py-3 flex flex-col gap-1.5 border-t [border-color:var(--border-subtle)]">
-                <label htmlFor="cowork-policy-ceiling" className="text-[13px] font-medium text-[var(--text-primary)]">{t('cowork_policy.ceiling', 'How independent a cowork may be')}</label>
-                <select id="cowork-policy-ceiling" className="w-full max-w-md rounded-lg border px-2 py-1.5 text-[13px] bg-[var(--bg-primary)] [border-color:var(--border-default)]" value={current.ceiling} disabled={disabled} onChange={(e) => save.mutate({ ceiling: e.target.value as Level })}>
+            <div className={BLOCK}>
+                <label htmlFor="cowork-policy-ceiling" className={LABEL}>{t('cowork_policy.ceiling', 'How independent a cowork may be')}</label>
+                <Select id="cowork-policy-ceiling" wrapperClassName="w-full max-w-md" value={current.ceiling} disabled={disabled} onChange={(e) => save.mutate({ ceiling: e.target.value as Level })}>
                     {LEVELS.map(([level, key, en]) => <option key={level} value={level}>{t(key, en)}</option>)}
-                </select>
+                </Select>
             </div>
-            <div className="px-4 py-3 flex flex-col gap-1.5 border-t [border-color:var(--border-subtle)]">
-                <label htmlFor="cowork-policy-apps" className="text-[13px] font-medium text-[var(--text-primary)]">{t('cowork_policy.apps', 'Apps a plan may use while nobody watches')}</label>
-                <span className="text-[12px] text-[var(--text-secondary)]">{t('cowork_policy.apps_hint', 'App ids, separated by commas, such as outlook, datatables. Empty: every app.')}</span>
+            <div className={BLOCK}>
+                <label htmlFor="cowork-policy-apps" className={LABEL}>{t('cowork_policy.apps', 'Apps a plan may use while nobody watches')}</label>
+                <span className={HINT}>{t('cowork_policy.apps_hint', 'App ids, separated by commas, such as outlook, datatables. Empty: every app.')}</span>
                 <div className="flex gap-2">
-                    <input id="cowork-policy-apps" className="flex-1 max-w-md rounded-lg border px-2 py-1.5 text-[13px] bg-[var(--bg-primary)] [border-color:var(--border-default)]" value={appsText} disabled={disabled} onChange={(e) => setApps(e.target.value)} />
-                    <button type="button" className="px-3 py-1.5 rounded-lg border text-[12px] font-medium [border-color:var(--border-default)] disabled:opacity-50" disabled={disabled || apps === null} onClick={() => save.mutate({ unattendedApps: appsOf(appsText) }, { onSuccess: () => setApps(null) })}>
+                    <TextField id="cowork-policy-apps" className="flex-1 max-w-md" value={appsText} disabled={disabled} onChange={(e) => setApps(e.target.value)} />
+                    <Button disabled={disabled || apps === null} onClick={() => save.mutate({ unattendedApps: appsOf(appsText) }, { onSuccess: () => setApps(null) })}>
                         {t('cowork_policy.save_apps', 'Save')}
-                    </button>
+                    </Button>
                 </div>
             </div>
-            <div className="border-t [border-color:var(--border-subtle)]">
+            <div className="border-t border-[var(--ui-border)]">
                 <ToggleCard
                     title={t('cowork_policy.habits', 'Let people switch on "notice what I repeat"')}
                     description={t('cowork_policy.habits_desc', 'Each person decides for themselves, and it is off until they switch it on. It keeps which apps a chat used and on which weekday, never what was asked. Switching this off stops it for everyone.')}
@@ -105,7 +113,7 @@ export default function CoworkPolicyPanel({ orgId, readOnly = false, t }: { orgI
                     disabled={disabled}
                 />
             </div>
-            <div className="border-t [border-color:var(--border-subtle)]">
+            <div className="border-t border-[var(--ui-border)]">
                 <ToggleCard
                     title={t('cowork_resolver.policy.auto_fix', 'Let Cowork fix a broken reference by itself')}
                     description={t('cowork_resolver.policy.auto_fix_desc', 'When a step reads a list that is not there, Cowork may point it at the right one: only that reference changes, with exactly the same permissions, after a replay of the run proves it. The owner sees it and can undo it in one click. Saved at once.')}
@@ -115,11 +123,11 @@ export default function CoworkPolicyPanel({ orgId, readOnly = false, t }: { orgI
                 />
             </div>
             <BudgetField current={current.monthlyBudget ?? null} disabled={disabled} t={t} onSave={(budget, done) => save.mutate({ monthlyBudget: budget }, { onSuccess: done })} />
-            <div className="px-4 py-3 border-t [border-color:var(--border-subtle)] flex items-center justify-between gap-3">
-                <span className="text-[12px] text-[var(--text-secondary)]">{t('cowork_policy.audit_hint', 'Every change to a cowork in this organisation: who, what and when; never what the work says.')}</span>
-                <a className="text-[12px] font-medium text-[var(--accent)]" href={apiUrl('GET /api/cowork/policy/{orgId}/audit', { params: { orgId } })} download>{t('cowork_policy.audit', 'Download the trail (CSV)')}</a>
+            <div className="px-4 py-3 border-t border-[var(--ui-border)] flex items-center justify-between gap-3">
+                <span className={HINT}>{t('cowork_policy.audit_hint', 'Every change to a cowork in this organisation: who, what and when; never what the work says.')}</span>
+                <a className={cx('shrink-0 rounded-[var(--ui-radius-sm)] font-medium text-[var(--ui-accent-ink)] underline-offset-2 hover:underline', TEXT_SM, FOCUS_RING)} href={apiUrl('GET /api/cowork/policy/{orgId}/audit', { params: { orgId } })} download>{t('cowork_policy.audit', 'Download the trail (CSV)')}</a>
             </div>
-            {save.error && <p role="alert" className="px-4 pb-3 text-[12px] text-[var(--error-ink)]">{t('cowork_policy.failed', 'That did not save. Try again.')}</p>}
+            {save.error && <p role="alert" className={cx('m-0 px-4 pb-3', ERROR)}>{t('cowork_policy.failed', 'That did not save. Try again.')}</p>}
         </section>
     );
 }
