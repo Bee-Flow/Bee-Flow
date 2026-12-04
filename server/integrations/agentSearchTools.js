@@ -10,6 +10,7 @@
 const configStore = require('../stores/configStore');
 const log = require('../telemetry/log');
 const { READ_URL_TOOLS } = require('./readUrlTools');
+const { WEB_SCREENSHOT_TOOLS } = require('./webScreenshotTools');
 
 /** @typedef {{ type: string, function: { name: string, description: string, parameters: { type: string, properties: Record<string, object>, required?: string[] } } }} ToolDef */
 
@@ -24,10 +25,10 @@ const AGENT_SEARCH_TOOLS = [
             name: 'agent_search',
             description: `Search the web for current information via Google. Use this for up-to-date facts, news, weather, prices, technical docs, or to verify claims.
 
-WHEN NOT TO USE: if the user already gave you a specific URL, read that page with the read_url tool (use its find parameter for a specific article or paragraph) instead of searching. Use browse_web only for interactive or JS-rendered pages, logins and PDFs. agent_search is for DISCOVERING pages when you don't have a URL.
+WHEN NOT TO USE: if the user already gave you a specific URL, read that page (or PDF) with the read_url tool (use its find parameter for a specific article or paragraph) instead of searching. Use browse_web only for interactive or JS-rendered pages and logins. agent_search is for DISCOVERING pages when you don't have a URL.
 
 MODE SELECTION — pick the right mode for the task:
-• "web" (DEFAULT) — fetches full pages + reranking, ~2s. Best answer quality. Use for most queries.
+• "web" (DEFAULT) — reads the top pages and returns the passages that match your query, reranked, ~2-4s. Best answer quality. Use for most queries.
 • "web_fast" — snippet-only, ~1s. Use ONLY for trivial one-fact lookups: a single date, price, or yes/no answer.
 (For questions about the agent's own uploaded documents / knowledge base, use the dedicated knowledge-search tool when available — NOT this web tool.)
 
@@ -43,11 +44,12 @@ QUERY TIPS:
 • Bad: "what is the current weather forecast temperature in Amsterdam Netherlands today March 2026"
 • Search in the user's language for local topics (Dutch for Dutch weather, etc.)
 • If results are poor, retry with different keywords — don't repeat the same query
+• For news, prices, events or anything that changes, set recency ("day", "week", "month" or "year") so old pages are left out
 
 CITATION RULES:
 • ALWAYS cite sources from the search results — NEVER invent URLs
 • Use inline citations naturally: "It's 15°C in Amsterdam ([Weeronline](https://weeronline.nl/...))."
-• Use the "cite_as" field from each result as the citation link
+• Use the link of the result a fact came from as its citation; mention the date when it matters (results show the publication date where known)
 • End with a "**Sources**" section listing all used sources as numbered markdown links`,
             parameters: {
                 type: 'object',
@@ -73,6 +75,11 @@ CITATION RULES:
                         type: 'string',
                         enum: ['basic', 'detailed', 'highly_detailed'],
                         description: 'Content detail level (web & web_fast). "basic": compact 3-5 bullet summary for quick facts. "detailed" (default): key points + sections for standard queries. "highly_detailed": preserves maximum content for deep research, articles, or technical documentation.'
+                    },
+                    recency: {
+                        type: 'string',
+                        enum: ['day', 'week', 'month', 'year'],
+                        description: 'Optional: only results from the past day, week, month or year. Use it for news, prices, events and other things that change.'
                     }
                 },
                 required: ['query']
@@ -110,7 +117,7 @@ function searchFailure(err, timeoutMs) {
 
 /**
  * The agent_search arguments as the model sends them.
- * @typedef {{ query?: string, mode?: string, max_results?: string, fetch_top_n?: string, detail_level?: string }} WebSearchArgs
+ * @typedef {{ query?: string, mode?: string, max_results?: string, fetch_top_n?: string, detail_level?: string, recency?: string }} WebSearchArgs
  */
 
 /**
@@ -172,6 +179,8 @@ async function executeAgentSearchTool(toolName, args) {
     log.info(`[AgentSearch] Config — includeCitations=${includeCitations}, maxTokens=${maxTokens}`);
 
     const apiUrl = searchUrl.replace(/\/$/, '');
+    // `recency` is not forwarded: the search service has no period filter, so it
+    // answers without one (the CPU search, nodeSearchTools.js, applies it).
     const payload = {
         query,
         mode: searchMode,
@@ -324,8 +333,21 @@ async function executeWebSearch(toolName, args) {
 // can never be reachable where web search is not.
 AGENT_SEARCH_TOOLS.push(...READ_URL_TOOLS);
 
+/**
+ * Every tool of the Web Search app: the text tools above plus web_screenshot.
+ * The app registry (automation/toolRegistry.js) reads THIS list, so an agent's
+ * grant on Web Search covers the screenshot and an agent without that grant
+ * never gets it. The chats that offer only the text tools (notebook, webpage
+ * builder, App Studio, the automation builder) keep AGENT_SEARCH_TOOLS; the
+ * screenshot is offered where a browser backend exists
+ * (core/integrations/integrationToolGroups.js addWebSearchTools).
+ */
+const AGENT_SEARCH_APP_TOOLS = [...AGENT_SEARCH_TOOLS, ...WEB_SCREENSHOT_TOOLS];
+
 module.exports = {
     AGENT_SEARCH_TOOLS,
+    AGENT_SEARCH_APP_TOOLS,
+    WEB_SCREENSHOT_TOOLS,
     executeAgentSearchTool,
     executeWebSearch,
     isAgentSearchTool,

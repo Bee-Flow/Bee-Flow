@@ -250,3 +250,40 @@ test('concurrency: exceeding the queue wait time returns a capacity message inst
     delete process.env.BROWSER_FETCH_MAX_CONCURRENT;
     delete process.env.BROWSER_FETCH_MAX_QUEUE_WAIT_MS;
 });
+
+// ── Screenshots the agent kept ──────────────────────────────────────────────
+
+const PNG_1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+const kept = (over = {}) => ({ bytes: PNG_1x1, mimeType: 'image/png', width: 1, height: 1, clipped: false, url: 'https://shop.example/prijzen', caption: '', fullPage: false, ...over });
+
+test('screenshots: kept pictures are shown in the chat and named in the answer', async () => {
+    runImpl = async () => ({
+        status: 'ok', answer: 'The pricing page lists three plans with monthly prices.', visitedUrls: ['https://shop.example/prijzen'], steps: 3,
+        screenshots: [kept({ caption: 'Prijzen' }), kept({ caption: 'Prijzen' })],
+    });
+    const { send, calls } = makeSendRecorder();
+    const r = await executeBrowseWebTool('browse_web', { task: 'screenshot prijzen', url: 'https://shop.example/prijzen' }, { send });
+    const images = calls.filter(c => c.type === 'image');
+    assert.strictEqual(images.length, 2, 'each kept picture is sent to the chat');
+    assert.strictEqual(images[0].data.filename, 'prijzen.png');
+    assert.strictEqual(images[1].data.filename, 'prijzen-2.png', 'a second picture with the same caption gets its own name');
+    assert.strictEqual(images[0].data.data, PNG_1x1.toString('base64'));
+    assert.ok(r.includes('**Screenshots shown in the chat:**'), r);
+    assert.ok(r.includes('- prijzen.png: Prijzen (https://shop.example/prijzen)'), r);
+    assert.ok(r.indexOf('**Pages read:**') < r.indexOf('**Screenshots shown'), 'the page list comes first, so the egress walk still finds it');
+});
+
+test('screenshots: a picture still reaches the chat when the agent read no text', async () => {
+    runImpl = async () => ({ status: 'empty', answer: '', visitedUrls: ['https://shop.example/'], steps: 2, screenshots: [kept()] });
+    const { send, calls } = makeSendRecorder();
+    const r = await executeBrowseWebTool('browse_web', { task: 'screenshot', url: 'https://shop.example/' }, { send });
+    assert.strictEqual(calls.filter(c => c.type === 'image').length, 1);
+    assert.ok(!r.includes('almost no readable content'), r);
+    assert.ok(r.includes('screenshot-shop-example.png'), r);
+});
+
+test('screenshots: without a chat to show them in, nothing is delivered and the answer says nothing about them', async () => {
+    runImpl = async () => ({ status: 'ok', answer: 'A long enough answer from the browse without a chat.', visitedUrls: [], steps: 1, screenshots: [kept()] });
+    const r = await executeBrowseWebTool('browse_web', { task: 't', url: 'https://shop.example/' });
+    assert.ok(!r.includes('Screenshots shown'), r);
+});

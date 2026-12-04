@@ -93,10 +93,45 @@ test('find without hits says so and returns the head of the text', async () => {
     assert.strictEqual(out.matches, undefined);
 });
 
-test('non-HTML content (PDF) gets a clear message pointing to browse_web', async () => {
-    const out = await run({ url: 'https://example.org/a.pdf' }, page('', { type: 'application/pdf' }));
-    assert.match(out.error, /application\/pdf/);
-    assert.match(out.error, /browse_web/);
+/** A response whose body is these bytes, as the fetch layer returns it. */
+function bytesResponse(bytes, type, url = 'https://example.org/doc') {
+    return async () => ({
+        ok: true, status: 200, url,
+        headers: { get: (h) => (h.toLowerCase() === 'content-type' ? type : null) },
+        body: { getReader: () => { let sent = false; return { read: async () => (sent ? { done: true } : (sent = true, { done: false, value: bytes })), cancel: async () => {} }; } },
+    });
+}
+
+test('a PDF is read as text', async () => {
+    let handed = null;
+    const pdf = new TextEncoder().encode('%PDF-1.7 fake body');
+    const out = JSON.parse(await executeReadUrlTool('read_url', { url: 'https://example.org/docs/Standaard%204410.pdf' }, {
+        fetchImpl: bytesResponse(pdf, 'application/pdf', 'https://example.org/docs/Standaard%204410.pdf'),
+        readPdfText: async (bytes) => { handed = bytes; return 'Hoofdstuk 1\n\n\n\nDe standaard eist een dossier binnen 60 dagen.'; },
+    }));
+    assert.strictEqual(out.kind, 'pdf');
+    assert.strictEqual(out.title, 'Standaard 4410.pdf');
+    assert.match(out.text, /binnen 60 dagen/);
+    assert.doesNotMatch(out.text, /\n{3}/);
+    assert.strictEqual(handed.subarray(0, 5).toString('latin1'), '%PDF-');
+});
+
+test('a body that is not what it claims, or a type that is not text, gets a clear message', async () => {
+    assert.match((await run({ url: 'https://example.org/a.pdf' }, page('', { type: 'application/pdf' }))).error, /did not return one/);
+    assert.match((await run({ url: 'https://example.org/a.png' }, page('', { type: 'image/png' }))).error, /image\/png/);
+});
+
+test('the page keeps its tables, lists and date, in the charset it declares', async () => {
+    const html = '<html><head><meta charset="iso-8859-1"><title>Tarieven</title><meta property="article:published_time" content="2026-11-02T08:00:00Z"></head>'
+        + '<body><nav>menu</nav><h2>Tarieven 2026</h2><table><tr><th>Dienst</th><th>Prijs</th></tr><tr><td>Caf\xe9</td><td>\x80 12</td></tr></table>'
+        + '<ul><li>Eerste</li><li>Tweede</li></ul></body></html>';
+    const out = await run({ url: 'https://example.org/t' }, bytesResponse(Buffer.from(html, 'latin1'), 'text/html'));
+    assert.strictEqual(out.title, 'Tarieven');
+    assert.strictEqual(out.published, '2026-11-02');
+    assert.match(out.text, /## Tarieven 2026/);
+    assert.match(out.text, /\| Dienst \| Prijs \|\n\| --- \| --- \|\n\| Café \| € 12 \|/);
+    assert.match(out.text, /- Eerste\n- Tweede/);
+    assert.doesNotMatch(out.text, /menu/);
 });
 
 test('HTTP errors and network failures come back as errors, not throws', async () => {

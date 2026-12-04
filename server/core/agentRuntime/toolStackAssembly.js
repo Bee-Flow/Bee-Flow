@@ -33,8 +33,8 @@ const { applyToolCeiling, noteOfferedTools, coworkRunOf } = require('../cowork/r
 const { addReviewTool } = require('../cowork/reviewTool.mts');
 const { addOutcomeTool } = require('../cowork/outcomeTool.mts');
 
-/** What the composer's Search the internet switch off takes out of a turn: the search, reading a page, the browser. */
-const INTERNET_TOOLS = new Set(['agent_search', 'read_url', 'browse_web']);
+/** What the composer's Search the internet switch off takes out of a turn: the search, reading or photographing a page, the browser. */
+const INTERNET_TOOLS = new Set(['agent_search', 'read_url', 'web_screenshot', 'browse_web']);
 
 /**
  * @template {{ function?: { name?: string } }} T
