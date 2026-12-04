@@ -9,7 +9,6 @@ export interface TrendChipProps { delta?: number | null; display?: React.ReactNo
 
 export interface CardProps {
     children?: React.ReactNode;
-    style?: React.CSSProperties;
     title?: React.ReactNode;
     icon?: LucideIcon;
     right?: React.ReactNode;

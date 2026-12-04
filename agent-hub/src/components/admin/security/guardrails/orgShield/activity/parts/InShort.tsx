@@ -14,6 +14,7 @@ import { OUTCOME_ORDER, type Outcome } from '../outcomes';
 import type { Totals } from '../shieldTotals';
 import { OUTCOME_FILL } from '../../shieldPalette';
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
 import { SegmentBar } from './miniCharts';
 import { needsOutline, outcomeDot } from './outcomeDot';
 import { Eyebrow } from './Panel';
@@ -32,7 +33,7 @@ interface Props {
 export function InShort({ totals, selected, onToggle, fmt, t }: Props) {
     const shown = OUTCOME_ORDER.filter(o => ALWAYS.includes(o) || totals.outcomes[o] > 0);
     return (
-        <div className="flex flex-col gap-2.5 px-[18px] py-3.5">
+        <div className="flex flex-col gap-3 p-4">
             <Eyebrow>{t('shield_activity.in_short', 'In short')}</Eyebrow>
             <div className="flex flex-col gap-2">
                 <div className="overflow-hidden rounded">
@@ -50,15 +51,16 @@ export function InShort({ totals, selected, onToggle, fmt, t }: Props) {
                             type="button"
                             aria-pressed={selected === o}
                             onClick={() => onToggle(o)}
-                            className={`inline-flex items-center gap-[7px] rounded-full border px-2.5 py-1 text-xs text-[var(--text-primary)] transition-opacity ${
-                                selected === o
-                                    ? 'border-[var(--text-primary)] bg-[var(--bg-secondary)]'
-                                    : 'border-[var(--border-default)] bg-[var(--bg-card)] hover:bg-[var(--bg-secondary)]'
-                            } ${selected && selected !== o ? 'opacity-55' : ''}`}
+                            className={cx(
+                                'inline-flex h-8 items-center gap-2 rounded-full px-3 text-[var(--ui-text)] transition-[opacity,background-color]',
+                                selected === o ? 'bg-[var(--ui-bg-selected)] font-medium' : 'bg-[var(--ui-bg-subtle)] hover:bg-[var(--ui-bg-hover)]',
+                                selected && selected !== o && 'opacity-55',
+                                TEXT_SM, FOCUS_RING,
+                            )}
                         >
                             <span aria-hidden="true" className={outcomeDot(o)} />
                             {wordFor(OUTCOME_WORDS, o, t)}
-                            <b className="tabular-nums">{fmt(totals.outcomes[o])}</b>
+                            <span className="font-semibold tabular-nums">{fmt(totals.outcomes[o])}</span>
                         </button>
                     ))}
                 </div>

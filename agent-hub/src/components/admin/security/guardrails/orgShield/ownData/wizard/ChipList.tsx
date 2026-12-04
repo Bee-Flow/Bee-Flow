@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import React, { useId } from 'react';
 
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
 import AddRow from '../../parts/AddRow';
 import { helpClass, labelClass } from './fieldStyles';
 
@@ -44,7 +45,7 @@ function ChipList({
                     {values.map(v => (
                         <li
                             key={v}
-                            className={`inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full text-xs border border-[var(--border-default)] bg-[var(--bg-tertiary)] text-[var(--text-primary)] ${mono ? 'font-mono' : ''}`}
+                            className={cx('inline-flex h-7 items-center gap-1 pl-2.5 pr-1 rounded-full bg-[var(--ui-bg-subtle)] text-[var(--ui-text)]', TEXT_SM, mono && 'font-mono')}
                         >
                             {v}
                             <button
@@ -52,9 +53,9 @@ function ChipList({
                                 disabled={disabled}
                                 onClick={() => onChange(values.filter(x => x !== v))}
                                 aria-label={t('shield_data.chip_remove', 'Remove {value}', { value: v })}
-                                className="p-0.5 rounded-full hover:bg-[var(--bg-card-hover)] text-[var(--text-tertiary)]"
+                                className={cx('grid size-5 place-items-center rounded-full text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)]', FOCUS_RING)}
                             >
-                                <X className="w-3 h-3" aria-hidden="true" />
+                                <X className="size-3.5" aria-hidden="true" />
                             </button>
                         </li>
                     ))}

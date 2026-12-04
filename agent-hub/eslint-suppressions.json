@@ -10395,9 +10395,6 @@
     }
   },
   "src/pages/settings/usage/kit.tsx": {
-    "complexity": {
-      "count": 1
-    },
     "jsx-a11y/click-events-have-key-events": {
       "count": 2
     },

@@ -6,6 +6,8 @@ import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import Modal from '@/components/shared/Modal';
 import type { GuardStatus } from './DetectionStatusPill';
 
@@ -40,18 +42,9 @@ type NoteTone = 'info' | 'warning' | 'error';
 
 // Literal classes per tone: Tailwind only generates what it sees spelled out.
 const NOTE_TONE: Record<NoteTone, { box: string; icon: string }> = {
-    info: {
-        box: 'bg-[color-mix(in_srgb,var(--info)_8%,transparent)] border-[color-mix(in_srgb,var(--info)_30%,transparent)]',
-        icon: 'text-[var(--info-ink)]',
-    },
-    warning: {
-        box: 'bg-[color-mix(in_srgb,var(--warning)_8%,transparent)] border-[color-mix(in_srgb,var(--warning)_30%,transparent)]',
-        icon: 'text-[var(--warning-ink)]',
-    },
-    error: {
-        box: 'bg-[color-mix(in_srgb,var(--error)_8%,transparent)] border-[color-mix(in_srgb,var(--error)_30%,transparent)]',
-        icon: 'text-[var(--error-ink)]',
-    },
+    info: { box: 'bg-[var(--ui-info-soft)] border-transparent', icon: 'text-[var(--ui-info)]' },
+    warning: { box: 'bg-[var(--ui-warning-soft)] border-transparent', icon: 'text-[var(--ui-warning)]' },
+    error: { box: 'bg-[var(--ui-danger-soft)] border-[var(--ui-danger)]', icon: 'text-[var(--ui-danger)]' },
 };
 
 function Stage({ n, Icon, title, body, onGoTo, goToLabel }: {
@@ -66,25 +59,21 @@ function Stage({ n, Icon, title, body, onGoTo, goToLabel }: {
         <div className="flex gap-3">
             <span
                 aria-hidden="true"
-                className="w-7 h-7 rounded-lg grid place-items-center shrink-0 mt-0.5 bg-[color-mix(in_srgb,var(--text-primary)_8%,transparent)] text-[var(--text-secondary)]"
+                className="size-7 rounded-[var(--ui-radius-md)] grid place-items-center shrink-0 mt-0.5 border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]"
             >
-                <Icon className="w-[15px] h-[15px]" />
+                <Icon className="size-4" />
             </span>
             <div className="min-w-0">
-                <h4 className="text-[13px] font-semibold m-0 text-[var(--text-primary)]">
-                    {n != null && <span className="text-[var(--text-tertiary)]">{n}. </span>}
+                <h4 className={cx('font-semibold m-0 text-[var(--ui-text)]', TEXT_MD)}>
+                    {n != null && <span className="text-[var(--ui-text-subtle)]">{n}. </span>}
                     {title}
                 </h4>
-                <p className="text-xs leading-relaxed mt-0.5 mb-0 text-[var(--text-secondary)]">{body}</p>
+                <p className={cx('mt-0.5 mb-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{body}</p>
                 {onGoTo && (
-                    <button
-                        type="button"
-                        onClick={onGoTo}
-                        className="text-[11px] font-semibold inline-flex items-center gap-1 mt-1 underline-offset-2 hover:underline text-[var(--text-primary)]"
-                    >
+                    <Button variant="ghost" size="sm" onClick={onGoTo} className="mt-1 -ml-2">
                         {goToLabel}
-                        <ArrowRight className="w-3 h-3" aria-hidden="true" />
-                    </button>
+                        <ArrowRight className="size-3.5" aria-hidden="true" />
+                    </Button>
                 )}
             </div>
         </div>
@@ -93,9 +82,9 @@ function Stage({ n, Icon, title, body, onGoTo, goToLabel }: {
 
 function Note({ tone = 'info', Icon, children }: { tone?: NoteTone; Icon: LucideIcon; children: ReactNode }) {
     return (
-        <div className={`flex gap-2.5 items-start rounded-xl px-3.5 py-3 border ${NOTE_TONE[tone].box}`}>
-            <Icon className={`w-4 h-4 shrink-0 mt-px ${NOTE_TONE[tone].icon}`} aria-hidden="true" />
-            <p className="text-xs leading-relaxed m-0 text-[var(--text-secondary)]">{children}</p>
+        <div className={cx('flex gap-2.5 items-start rounded-[var(--ui-radius-md)] px-4 py-3 border', NOTE_TONE[tone].box)}>
+            <Icon className={cx('size-4 shrink-0 mt-0.5', NOTE_TONE[tone].icon)} aria-hidden="true" />
+            <p className={cx('m-0 text-[var(--ui-text)]', TEXT_MD)}>{children}</p>
         </div>
     );
 }
@@ -161,7 +150,7 @@ function PathStages({ go, t }: { go: (tab: string) => () => void; t: TranslateFn
 function WorthKnowing({ t }: { t: TranslateFn }) {
     return (
         <div className="flex flex-col gap-2.5">
-            <h4 className="text-[13px] font-semibold m-0 text-[var(--text-primary)]">
+            <h4 className={cx('font-semibold m-0 text-[var(--ui-text)]', TEXT_MD)}>
                 {t('admin.shield_hiw_also_title', 'Three more things worth knowing')}
             </h4>
             <Stage
@@ -216,7 +205,7 @@ function HowItWorksPanel({ open, onClose, guard, onGoTo, t }: {
                 <PathStages go={go} t={t} />
 
                 <Note tone="warning" Icon={UserCheck}>
-                    <strong className="text-[var(--text-primary)]">
+                    <strong className="font-semibold">
                         {t('shield_shell.hiw_two_checks_lead', 'Steps 3 and 4 are not alternatives.')}
                     </strong>{' '}
                     {t('shield_shell.hiw_two_checks',

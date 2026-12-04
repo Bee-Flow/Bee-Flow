@@ -1,10 +1,11 @@
 import { Bot, Clock, Cpu, MessageSquare, Repeat, User } from 'lucide-react';
 import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
 import { useTranslation } from '@/hooks/useTranslation';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { fmtDuration, shortModel } from '../format';
 import type { SnapshotMessage } from './qualityModel';
 
-const CHIP = 'inline-flex items-center gap-[3px] rounded px-1.5 py-px text-[10px] font-semibold';
+const CHIP = cx('inline-flex items-center gap-1 rounded-[var(--ui-radius-sm)] px-1.5 py-px font-medium', TEXT_XS);
 const MAX_CHARS = 800;
 
 interface MessageProps {
@@ -18,10 +19,10 @@ function ModelChip({ model, prevModel }: { model: string; prevModel: string | nu
     const switched = !!prevModel && model !== prevModel;
     return (
         <span
-            className={`${CHIP} ${switched ? 'bg-[color-mix(in_srgb,var(--warning)_14%,transparent)] text-[var(--warning)]' : 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)]'}`}
+            className={`${CHIP} ${switched ? 'bg-[var(--ui-warning-soft)] text-[var(--ui-text)]' : 'bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]'}`}
             title={switched ? `${t('org.feedback_model_switched', 'Model switched from previous turn')}: ${prevModel} → ${model}` : model}
         >
-            {switched ? <Repeat className="h-[9px] w-[9px]" aria-hidden="true" /> : <Cpu className="h-[9px] w-[9px]" aria-hidden="true" />}
+            {switched ? <Repeat className="size-3" aria-hidden="true" /> : <Cpu className="size-3" aria-hidden="true" />}
             {shortModel(model)}
         </span>
     );
@@ -37,18 +38,18 @@ function Message({ msg, prevModel }: MessageProps) {
     const model = isUser ? null : (msg.model || null);
     return (
         <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
-            <div className={`max-w-[85%] rounded-xl border px-3 py-2 ${isUser ? 'border-[var(--border-subtle)] bg-[var(--bg-secondary)]' : 'border-[var(--border-default)] bg-[var(--bg-primary)]'}`}>
-                <div className="mb-1 flex flex-wrap items-center gap-[5px] text-[10px] font-semibold text-[var(--text-muted)]">
-                    {isUser ? <User className="h-2.5 w-2.5" aria-hidden="true" /> : <Bot className="h-2.5 w-2.5" aria-hidden="true" />}
+            <div className={`max-w-[85%] rounded-[var(--ui-radius-lg)] px-3 py-2 ${isUser ? 'bg-[var(--ui-bg-selected)]' : 'border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]'}`}>
+                <div className={cx('mb-1 flex flex-wrap items-center gap-1.5 font-medium text-[var(--ui-text-muted)]', TEXT_XS)}>
+                    {isUser ? <User className="size-3" aria-hidden="true" /> : <Bot className="size-3" aria-hidden="true" />}
                     <span>{isUser ? t('org.feedback_role_user', 'User') : t('org.feedback_role_ai', 'AI')}</span>
                     {model && <ModelChip model={model} prevModel={prevModel} />}
                     {duration && (
-                        <span className={`${CHIP} bg-[var(--bg-tertiary)] text-[var(--text-secondary)]`} title={t('org.feedback_response_time', 'Response time')}>
-                            <Clock className="h-[9px] w-[9px]" aria-hidden="true" />{duration}
+                        <span className={`${CHIP} bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]`} title={t('org.feedback_response_time', 'Response time')}>
+                            <Clock className="size-3" aria-hidden="true" />{duration}
                         </span>
                     )}
                 </div>
-                <div className="prose prose-sm dark:prose-invert max-w-none break-words text-[13px] leading-[1.6] text-[var(--text-primary)]">
+                <div className={cx('prose prose-sm dark:prose-invert max-w-none break-words text-[var(--ui-text)]', TEXT_MD)}>
                     {isUser ? <span className="whitespace-pre-wrap">{text}</span> : <MarkdownRenderer content={text} />}
                 </div>
             </div>
@@ -78,10 +79,10 @@ export function ConversationViewer({ snapshot }: ConversationViewerProps) {
     const messages = snapshot.map((msg, i) => <Message key={i} msg={msg} prevModel={prev[i]} />);
     return (
         <div>
-            <div className="mb-2 flex items-center gap-[5px] text-[11px] font-bold uppercase tracking-[.04em] text-[var(--text-secondary)]">
-                <MessageSquare className="h-[11px] w-[11px]" aria-hidden="true" />{t('org.feedback_conversation', 'Conversation')} ({snapshot.length})
+            <div className={cx('mb-2 flex items-center gap-1.5 font-medium text-[var(--ui-text-subtle)]', TEXT_SM)}>
+                <MessageSquare className="size-4" strokeWidth={1.75} aria-hidden="true" />{t('org.feedback_conversation', 'Conversation')} ({snapshot.length})
             </div>
-            <div className="flex max-h-[360px] flex-col gap-1.5 overflow-y-auto">{messages}</div>
+            <div className="flex max-h-[360px] flex-col gap-2 overflow-y-auto">{messages}</div>
         </div>
     );
 }

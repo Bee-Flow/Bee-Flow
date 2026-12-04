@@ -2,6 +2,8 @@
 // into input and output, the monthly budget, and the cost per day.
 
 import { useTranslation } from '@/hooks/useTranslation';
+import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { LABEL } from '../kitClasses';
 import { DeltaPill, Swatch } from '../shell';
 import { fInt, fMoney } from '../adoption/format';
 import { fNum } from '../format';
@@ -41,7 +43,7 @@ function BudgetLine({ subscription, currency }: { subscription: Record<string, u
     const pct = hasCap ? Math.min(100, (used / cap) * 100) : 0;
     return (
         <div className="mt-2 flex flex-col gap-1.5">
-            <div className="flex justify-between text-xs text-[var(--text-muted)]">
+            <div className={cx('flex justify-between text-[var(--ui-text-muted)]', TEXT_XS)}>
                 <span>{t('usage.spend_budget', 'Monthly budget')}</span>
                 <span>{hasCap
                     ? t('usage.spend_budget_of', '{used} of {cap}', { used: fMoney(used, currency), cap: fMoney(cap, currency) })
@@ -49,7 +51,7 @@ function BudgetLine({ subscription, currency }: { subscription: Record<string, u
             </div>
             <ShareBar parts={hasCap ? [{ pct, color: budgetTone(pct) }] : []} />
             {!hasCap && (
-                <a href={MEMBERS_SETTINGS_ROUTE} className="inline-flex min-h-8 items-center gap-1 text-[13px] font-medium text-[var(--accent-primary)] hover:underline">
+                <a href={MEMBERS_SETTINGS_ROUTE} className={cx('inline-flex min-h-8 w-fit items-center gap-1 rounded-[var(--ui-radius-sm)] font-medium text-[var(--ui-text)] underline decoration-[var(--ui-border-strong)] underline-offset-2 hover:decoration-[var(--ui-text)]', TEXT_SM, FOCUS_RING)}>
                     {t('usage.spend_budget_link', 'Set a budget per member or group')} <span aria-hidden="true">→</span>
                 </a>
             )}
@@ -71,20 +73,20 @@ export function SpendHero({ data, subscription, showTokens, currency, rangeLabel
     return (
         <section aria-label={t('usage.spend_summary', 'Spend summary')} className={`${CARD} flex flex-wrap gap-x-10 gap-y-6 p-6`}>
             <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-3">
-                <p className="m-0 text-[11px] font-semibold uppercase tracking-[.06em] text-[var(--text-muted)]">
+                <p className={LABEL}>
                     {rangeLabel ? t('usage.spend_hero_label_range', 'Estimated AI cost · {range}', { range: rangeLabel }) : t('usage.spend_hero_label', 'Estimated AI cost')}
                 </p>
                 <div className="flex flex-wrap items-baseline gap-3.5">
-                    <span className="text-5xl font-semibold leading-none tracking-tight text-[var(--text-primary)]">{fMoney(cost, currency)}</span>
+                    <span className="text-[40px] font-semibold leading-none tabular-nums text-[var(--ui-text)]">{fMoney(cost, currency)}</span>
                     <DeltaPill delta={deltaPct} unit="pct" goodWhenDown compare={showDelta} />
-                    {showDelta && deltaPct != null && <span className="text-xs text-[var(--text-muted)]">{t('usage.spend_vs_previous', 'vs previous period')}</span>}
+                    {showDelta && deltaPct != null && <span className={cx('text-[var(--ui-text-muted)]', TEXT_XS)}>{t('usage.spend_vs_previous', 'vs previous period')}</span>}
                 </div>
-                <div className="flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-[var(--text-secondary)]">
+                <div className="flex flex-wrap gap-x-5 gap-y-2 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">
                     <span className="inline-flex items-center gap-1.5"><Swatch color={IN_COLOR} />{t('usage.spend_input_cost', 'Input {cost}', { cost: fMoney(data.summary?.total_input_cost, currency) })}</span>
                     <span className="inline-flex items-center gap-1.5"><Swatch color={OUT_COLOR} />{t('usage.spend_output_cost', 'Output {cost}', { cost: fMoney(data.summary?.total_output_cost, currency) })}</span>
                     {azure > 0 && <span className="inline-flex items-center gap-1.5"><Swatch color="var(--accent-primary)" />{t('usage.spend_azure_cost', 'Azure services {cost}', { cost: fMoney(azure, currency) })}</span>}
                 </div>
-                <p className="m-0 text-[13px] text-[var(--text-muted)]">{facts}</p>
+                <p className="m-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{facts}</p>
                 <BudgetLine subscription={subscription} currency={currency} />
             </div>
             <div className="min-w-0 flex-[2_1_360px]">

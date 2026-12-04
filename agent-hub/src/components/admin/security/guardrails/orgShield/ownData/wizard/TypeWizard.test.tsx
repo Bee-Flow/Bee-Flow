@@ -115,7 +115,8 @@ async function describeStep(user: User) {
 
 /** Step 2a: the card shows exactly what the assistant would get, and never a real example. */
 async function assistantStep(user: User) {
-    const card = (await screen.findByText('KL-83920, KL-10473')).closest('div.rounded-xl') as HTMLElement;
+    // The card is the box around the list of what the assistant sees (not a class name: the look changes).
+    const card = (await screen.findByText('KL-83920, KL-10473')).closest('dl')?.parentElement as HTMLElement;
     expect(card).toHaveTextContent('Customer numbers');
     expect(card.textContent).not.toContain('KL-12345');
     expect(card.textContent).not.toContain('KL-54321');

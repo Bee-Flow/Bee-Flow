@@ -3,7 +3,9 @@ import {
 } from 'lucide-react';
 import React, { useId, useRef, useState } from 'react';
 
-import Button from '@/components/shared/Button';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { IconButton } from '@/ui/IconButton';
 import { buildRuns } from '@/components/chat/dlpReview/dlpFindingsState';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { selectionOffsetsIn } from '@/utils/textSelection';
@@ -62,7 +64,7 @@ export function MarkedText({
 }) {
     const runs = buildRuns(text, toRunSpans(marks)) as ({ type: 'text'; value: string } | (RunSpan & { type: 'span'; value: string }))[];
     return (
-        <p ref={textRef} onMouseUp={onMouseUp} className="m-0 text-sm leading-relaxed whitespace-pre-wrap break-words select-text text-[var(--text-primary)]">
+        <p ref={textRef} onMouseUp={onMouseUp} className={cx('m-0 whitespace-pre-wrap break-words select-text text-[var(--ui-text)]', TEXT_MD)}>
             {runs.map((r, i) => {
                 if (r.type === 'text') return <span key={`t${i}`}>{r.value}</span>;
                 const interactive = !!onMark;
@@ -74,7 +76,7 @@ export function MarkedText({
                         aria-label={markLabel(r.kind, r.value, t)}
                         onClick={interactive ? () => onMark(r) : undefined}
                         onKeyDown={interactive ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onMark(r); } } : undefined}
-                        className={`rounded px-0.5 ${interactive ? 'cursor-pointer' : ''} ${MARK_CLASS[r.kind]}`}
+                        className={cx('rounded-[4px] px-0.5', interactive && cx('cursor-pointer', FOCUS_RING), MARK_CLASS[r.kind])}
                     >
                         {r.value}
                     </mark>
@@ -114,7 +116,7 @@ export function DegradedNote({ t }: { t: TranslateFn }) {
 /** Before anything is marked there is nothing to be right or wrong about; say so instead of "Correct". */
 function UnmarkedChip({ t }: { t: TranslateFn }) {
     return (
-        <span className="text-[10px] px-1.5 py-px rounded-full whitespace-nowrap border border-[var(--border-default)] text-[var(--text-tertiary)]">
+        <span className={cx('shrink-0 px-1.5 py-0.5 rounded-[var(--ui-radius-sm)] whitespace-nowrap border border-[var(--ui-border)] text-[var(--ui-text-muted)]', TEXT_XS)}>
             {t('shield_data.chip_unmarked', 'Not marked')}
         </span>
     );
@@ -128,8 +130,8 @@ function VerdictChip({ marks, t }: { marks: Mark[]; t: TranslateFn }) {
             missed ? t('shield_data.chip_missed', 'Missed {n}', { n: missed }) : '',
             falseAlarms ? falseAlarmsLine(falseAlarms, t) : '',
         ].filter(Boolean).join(' · ');
-    const tone = verdict === 'correct' ? 'text-[var(--success-ink)] border-[var(--success)]' : 'text-[var(--warning-ink)] border-[var(--warning)]';
-    return <span className={`text-[10px] px-1.5 py-px rounded-full whitespace-nowrap border ${tone}`}>{text}</span>;
+    const tone = verdict === 'correct' ? 'text-[var(--success-ink)] bg-[var(--ui-success-soft)]' : 'text-[var(--warning-ink)] bg-[var(--ui-warning-soft)]';
+    return <span className={cx('shrink-0 px-1.5 py-0.5 rounded-[var(--ui-radius-sm)] whitespace-nowrap font-medium', TEXT_XS, tone)}>{text}</span>;
 }
 
 function ActionBar({
@@ -153,7 +155,7 @@ function ActionBar({
     }
     return (
         <div role="group" aria-label={t('shield_data.act_group', 'About “{text}”', { text: quoted })} className="flex items-center gap-2 flex-wrap mt-2">
-            <span className="text-[11px] text-[var(--text-secondary)]">“{quoted}”</span>
+            <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>“{quoted}”</span>
             {buttons.map(b => <Button key={b.label} size="sm" variant="secondary" onClick={() => onApply(b.choice)}>{b.label}</Button>)}
             <Button size="sm" variant="ghost" onClick={onClose}>{t('common.cancel', 'Cancel')}</Button>
         </div>
@@ -172,20 +174,20 @@ function TypeToMark({ sentence, onDone, onClose, t }: { sentence: Sentence; onDo
     };
     return (
         <div className="mt-2 flex flex-col gap-1.5 max-w-md">
-            <label htmlFor={id} className="text-[11px] font-semibold text-[var(--text-primary)]">{t('shield_data.type_label', 'Type the exact text that should be hidden')}</label>
-            <span className="flex gap-2">
+            <label htmlFor={id} className={cx('font-medium text-[var(--ui-text)]', TEXT_SM)}>{t('shield_data.type_label', 'Type the exact text that should be hidden')}</label>
+            <span className="flex items-center gap-2">
                 <input
                     id={id}
                     type="text"
                     value={value}
                     onChange={e => { setValue(e.target.value); setError(null); }}
                     onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
-                    className={`${inputClass} text-xs py-1.5`}
+                    className={inputClass}
                 />
-                <Button size="sm" onClick={submit} disabled={!value.trim()}>{t('shield_data.type_mark', 'Mark it')}</Button>
+                <Button size="sm" variant="secondary" onClick={submit} disabled={!value.trim()}>{t('shield_data.type_mark', 'Mark it')}</Button>
                 <Button size="sm" variant="ghost" onClick={onClose}>{t('common.cancel', 'Cancel')}</Button>
             </span>
-            {error && <p role="alert" className="m-0 text-[11px] text-[var(--error-ink)]">{error}</p>}
+            {error && <p role="alert" className={cx('m-0 text-[var(--error-ink)]', TEXT_SM)}>{error}</p>}
         </div>
     );
 }
@@ -209,15 +211,7 @@ function RowMenu({
                     <Button size="sm" variant="ghost" onClick={onRemove}>{t('shield_data.menu_remove', 'Remove this sentence')}</Button>
                 </>
             )}
-            <button
-                type="button"
-                aria-expanded={open}
-                aria-label={t('shield_data.menu_label', 'More for this sentence')}
-                onClick={onToggle}
-                className="p-1 rounded hover:bg-[var(--bg-tertiary)] text-[var(--text-tertiary)]"
-            >
-                <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
-            </button>
+            <IconButton icon={MoreHorizontal} size="sm" label={t('shield_data.menu_label', 'More for this sentence')} aria-expanded={open} onClick={onToggle} />
         </span>
     );
 }
@@ -247,7 +241,7 @@ function TestSentence({
     };
 
     return (
-        <li className="px-3 py-2.5 border-t border-[var(--border-subtle)] first:border-t-0">
+        <li className="px-3 py-2.5 border-t border-[var(--ui-border)] first:border-t-0">
             <div className="flex items-start gap-2">
                 <OriginIcon origin={sentence.origin} t={t} />
                 <div className="min-w-0 flex-1">
@@ -264,7 +258,7 @@ function TestSentence({
                 />
             </div>
             {pending && <ActionBar pending={pending} text={sentence.text} onApply={apply} onClose={() => setPending(null)} t={t} />}
-            {error && <p role="alert" className="m-0 mt-1 text-[11px] text-[var(--error-ink)]">{error}</p>}
+            {error && <p role="alert" className={cx('m-0 mt-1 text-[var(--error-ink)]', TEXT_SM)}>{error}</p>}
             {typing && <TypeToMark sentence={sentence} onDone={s => { onChange(s); setTyping(false); }} onClose={() => setTyping(false)} t={t} />}
         </li>
     );

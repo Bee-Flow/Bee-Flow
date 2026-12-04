@@ -17,7 +17,7 @@ import { Globe, MessageSquareText, ScanSearch, Users } from 'lucide-react';
 import React, { useState } from 'react';
 
 import type { TranslateFn } from '@/hooks/useTranslation';
-import Tabs from '@/components/shared/Tabs';
+import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
 import type { ActivityView } from '../activityView';
 import EgressMapCard from '../egressMap/EgressMapCard';
 import type { EgressMapFilters } from '../egressMap/egressMapContract';
@@ -35,6 +35,9 @@ import { WorthALook } from './WorthALook';
 /** The parts of the pane, in tab order. */
 const ACTIVITY_PARTS = ['map', 'figures', 'lists', 'log'] as const;
 export type ActivityPart = typeof ACTIVITY_PARTS[number];
+
+/** The id prefix of the parts' tabs and panels. */
+const PARTS_ID = 'shield-activity-part';
 
 export interface BodyProps {
     view: ActivityView;
@@ -62,7 +65,7 @@ function MapAndFindings(props: BodyProps) {
     const { view, filters, set, onGoTo, fmt, t } = props;
     const hasFindings = view.findings.length > 0;
     return (
-        <div className={`grid items-start gap-3.5 ${hasFindings ? '@min-[1100px]/pane:grid-cols-[minmax(0,1fr)_380px] @min-[1400px]/pane:grid-cols-[minmax(0,1fr)_440px]' : ''}`}>
+        <div className={`grid items-start gap-4 ${hasFindings ? '@min-[1100px]/pane:grid-cols-[minmax(0,1fr)_380px] @min-[1400px]/pane:grid-cols-[minmax(0,1fr)_440px]' : ''}`}>
             <WhereItWent {...props} />
             {hasFindings && (
                 <Panel className="overflow-hidden" label={t('shield_activity.worth_a_look', 'Worth a look')}>
@@ -128,7 +131,7 @@ function Ranks({ view, filters, set, fmt, t }: BodyProps) {
         ? t('shield_activity.rank_sampled', 'Counted over the latest {n} messages & calls', { n: fmt(view.stream.length) })
         : undefined;
     return (
-        <div className="grid min-w-0 items-start gap-3.5 @min-[700px]/pane:grid-cols-3">
+        <div className="grid min-w-0 items-start gap-4 @min-[700px]/pane:grid-cols-3">
             <RankCard
                 icon={ScanSearch}
                 title={t('shield_activity.kinds_title', 'Kinds of data found')}
@@ -220,7 +223,7 @@ const PART_BODY: Record<ActivityPart, (props: BodyProps) => React.ReactElement> 
 };
 
 export function ActivityBody(props: BodyProps) {
-    const { view, chips, remove, clearAll, limit, fmt, t } = props;
+    const { view, chips, remove, clearAll, limit, t } = props;
     // Which part is open. Local to the pane: a reload lands on the map again.
     const [part, setPart] = useState<ActivityPart>('map');
     const items = [
@@ -228,7 +231,7 @@ export function ActivityBody(props: BodyProps) {
         { id: 'figures' as const, label: t('shield_activity.part_figures', 'Figures') },
         { id: 'lists' as const, label: t('shield_activity.part_lists', 'Kinds & people') },
         // The count the filters leave, so the log's size is known before opening it.
-        { id: 'log' as const, label: t('shield_activity.log_title', 'Log'), badge: fmt(view.filtered.length) },
+        { id: 'log' as const, label: t('shield_activity.log_title', 'Log'), count: view.filtered.length },
     ];
     const Body = PART_BODY[part];
     return (
@@ -237,12 +240,14 @@ export function ActivityBody(props: BodyProps) {
                 value={part}
                 onChange={setPart}
                 items={items}
-                size="sm"
-                ariaLabel={t('shield_activity.parts_label', 'Parts of What happened')}
+                idPrefix={PARTS_ID}
+                label={t('shield_activity.parts_label', 'Parts of What happened')}
             />
             <FilterBar chips={chips} onRemove={remove} onClear={clearAll} shown={view.filtered.length} total={view.stream.length} capped={view.coverage.capped} t={t} />
             {view.sampled && view.coverage.capped && <SampleNotice limit={limit} t={t} />}
-            <Body {...props} />
+            <div role="tabpanel" id={tabPanelId(PARTS_ID, part)} aria-labelledby={tabId(PARTS_ID, part)} className="flex min-w-0 flex-col gap-4">
+                <Body {...props} />
+            </div>
         </>
     );
 }

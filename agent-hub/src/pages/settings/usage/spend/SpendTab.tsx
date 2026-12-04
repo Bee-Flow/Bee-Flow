@@ -136,7 +136,7 @@ function SpendBody(props: SpendTabProps & { deltaPct: number | null }) {
                 description={extra?.description ?? descriptions[sub as SpendSubTab]}
             />
             <SpendView sub={sub} extra={extra} view={view} filters={props.viewFilters ?? NO_FILTERS} />
-            <p className="m-0 text-xs text-[var(--text-muted)]">
+            <p className="m-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">
                 {t('usage.spend_footnote', 'Costs are estimates at list price. Self-hosted models are priced at zero; a model without a name on the call cannot be priced and is listed as "unknown".')}
             </p>
         </div>

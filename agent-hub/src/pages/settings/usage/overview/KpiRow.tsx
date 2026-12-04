@@ -113,7 +113,7 @@ function DormantTile({ adoption, onOpenTab }: KpiRowProps) {
             secondary={secondary}
             more={{ label: t('usage.ov_see_who', 'See who'), onClick: () => onOpenTab('adoption', 'people') }}
         >
-            <div className="flex h-7 items-center" aria-hidden="true"><div className="h-px flex-1 bg-[var(--border-subtle)]" /></div>
+            <div className="flex h-7 items-center" aria-hidden="true"><div className="h-px flex-1 bg-[var(--ui-border)]" /></div>
         </KpiTile>
     );
 }

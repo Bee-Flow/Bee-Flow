@@ -1,20 +1,24 @@
-import { Check, Lock } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import React from 'react';
+
+import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { Checkbox } from '@/ui/fields';
 
 /**
  * Small building blocks shared by the list, the locked view and the wizard.
  * Tailwind on the theme variables only, so every colour follows the theme.
  */
 
+/** A card: a border, or (in a tone) a soft tint and no border; never a shadow. */
 export function Card({ children, className = '', tone }: { children: React.ReactNode; className?: string; tone?: 'warn' | 'info' | 'error' }) {
     const toneClass = tone === 'warn'
-        ? 'bg-[color-mix(in_srgb,var(--warning)_9%,transparent)] border-[color-mix(in_srgb,var(--warning)_50%,transparent)]'
+        ? 'bg-[var(--ui-warning-soft)] border-transparent'
         : tone === 'error'
-            ? 'bg-[color-mix(in_srgb,var(--error)_8%,transparent)] border-[var(--error)]'
+            ? 'bg-[var(--ui-danger-soft)] border-transparent'
             : tone === 'info'
-                ? 'bg-[color-mix(in_srgb,var(--info)_8%,transparent)] border-[color-mix(in_srgb,var(--info)_30%,transparent)]'
-                : 'bg-[var(--bg-card)] border-[var(--border-default)] shadow-[var(--shadow-sm)]';
-    return <div className={`rounded-xl border ${toneClass} ${className}`}>{children}</div>;
+                ? 'bg-[var(--ui-info-soft)] border-transparent'
+                : 'bg-[var(--ui-bg-surface)] border-[var(--ui-border)]';
+    return <div className={cx('rounded-[var(--ui-radius-lg)] border', toneClass, className)}>{children}</div>;
 }
 
 /** A one-line note with an icon, in a tone. */
@@ -28,10 +32,10 @@ export function Note({
 }) {
     const ink = tone === 'warn'
         ? 'text-[var(--warning-ink)]'
-        : tone === 'error' ? 'text-[var(--error-ink)]' : tone === 'muted' ? 'text-[var(--text-tertiary)]' : 'text-[var(--info-ink)]';
+        : tone === 'error' ? 'text-[var(--error-ink)]' : tone === 'muted' ? 'text-[var(--ui-text-subtle)]' : 'text-[var(--info-ink)]';
     return (
-        <p role={role} className="flex items-start gap-1.5 text-[11px] leading-relaxed m-0 text-[var(--text-secondary)]">
-            <Icon className={`w-3.5 h-3.5 shrink-0 mt-px ${ink}`} aria-hidden="true" />
+        <p role={role} className={cx('flex items-start gap-1.5 m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
+            <Icon className={cx('size-3.5 shrink-0 mt-0.5', ink)} aria-hidden="true" />
             <span className="min-w-0">{children}</span>
         </p>
     );
@@ -47,60 +51,27 @@ export function CheckCell({
     if (locked) {
         return (
             <span
-                className="inline-grid place-items-center w-4 h-4 rounded border border-[var(--border-default)] bg-[var(--bg-tertiary)] opacity-50"
+                className="inline-grid place-items-center size-4 rounded-[4px] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-subtle)] opacity-50"
                 title={name}
             >
-                <Lock className="w-[9px] h-[9px] text-[var(--text-tertiary)]" aria-hidden="true" />
+                <Lock className="size-2.5 text-[var(--ui-text-subtle)]" aria-hidden="true" />
             </span>
         );
     }
     return (
-        <label className={`relative inline-grid place-items-center ${disabled ? 'cursor-default' : 'cursor-pointer'}`}>
-            <input
-                type="checkbox"
-                className="sr-only peer"
-                checked={checked}
-                disabled={disabled}
-                onChange={e => onChange(e.target.checked)}
-                aria-label={name}
-            />
-            <span
-                aria-hidden="true"
-                className={'w-4 h-4 rounded grid place-items-center transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-offset-1 border '
-                    + (checked
-                        ? 'bg-[var(--text-primary)] border-[var(--text-primary)] text-[rgb(from_var(--bg-card)_r_g_b_/_1)]'
-                        : 'bg-[var(--bg-card)] border-[var(--border-default)]')
-                    + (disabled ? ' opacity-50' : '')}
-            >
-                {checked && <Check className="w-[11px] h-[11px]" aria-hidden="true" />}
-            </span>
-        </label>
+        <Checkbox
+            checked={checked}
+            disabled={disabled}
+            onChange={e => onChange(e.target.checked)}
+            aria-label={name}
+        />
     );
 }
 
 /**
- * The tab's main action: a dark button on the text colour, so it reads as
- * the one thing to do in every theme. Height and type size come from
- * `className`, because the landing and the list header differ.
+ * A quiet text-style button, for an action inside a sentence ("Change",
+ * "Use this"). Row actions use the kit's ghost Button instead.
  */
-export function DarkButton({
-    Icon, children, className = '', type = 'button', ...rest
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { Icon?: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' }> }) {
-    return (
-        <button
-            type={type}
-            className={'inline-flex items-center justify-center gap-1.5 shrink-0 font-semibold whitespace-nowrap cursor-pointer '
-                + 'bg-[var(--text-primary)] text-[rgb(from_var(--bg-card)_r_g_b_/_1)] hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed '
-                + 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-[var(--info)] ' + className}
-            {...rest}
-        >
-            {Icon && <Icon className="w-3.5 h-3.5" aria-hidden="true" />}
-            {children}
-        </button>
-    );
-}
-
-/** A quiet text-style button, for row actions and inline links. */
 export function LinkButton({
     children, onClick, disabled, danger, ariaLabel, className = '',
 }: {
@@ -112,8 +83,11 @@ export function LinkButton({
             onClick={onClick}
             disabled={disabled}
             aria-label={ariaLabel}
-            className={'text-[11px] font-semibold whitespace-nowrap hover:underline disabled:opacity-40 disabled:no-underline '
-                + (danger ? 'text-[var(--error-ink)] ' : 'text-[var(--info-ink)] ') + className}
+            className={cx(
+                'rounded-[var(--ui-radius-sm)] font-medium whitespace-nowrap underline-offset-2 hover:underline disabled:opacity-50 disabled:no-underline',
+                danger ? 'text-[var(--error-ink)]' : 'text-[var(--ui-accent-ink)]',
+                TEXT_SM, FOCUS_RING, className,
+            )}
         >
             {children}
         </button>
@@ -123,7 +97,7 @@ export function LinkButton({
 /** The placeholder a type turns into, as the AI will read it. */
 export function PlaceholderChip({ tokenKey }: { tokenKey: string }) {
     return (
-        <code className="text-[10px] px-1.5 py-px rounded bg-[var(--bg-tertiary)] text-[var(--text-secondary)] font-mono whitespace-nowrap">
+        <code className={cx('px-1.5 py-px rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)] font-mono whitespace-nowrap', TEXT_XS)}>
             [{tokenKey || 'your_type'}_1]
         </code>
     );
@@ -132,10 +106,13 @@ export function PlaceholderChip({ tokenKey }: { tokenKey: string }) {
 export function Tag({ children, tone = 'muted' }: { children: React.ReactNode; tone?: 'muted' | 'warn' }) {
     return (
         <span
-            className={'text-[10px] px-1.5 py-px rounded-full whitespace-nowrap border '
-                + (tone === 'warn'
-                    ? 'text-[var(--warning-ink)] border-[var(--warning)]'
-                    : 'text-[var(--text-tertiary)] border-[var(--border-default)]')}
+            className={cx(
+                'px-1.5 py-0.5 rounded-[var(--ui-radius-sm)] whitespace-nowrap font-medium',
+                tone === 'warn'
+                    ? 'bg-[var(--ui-warning-soft)] text-[var(--warning-ink)]'
+                    : 'border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]',
+                TEXT_XS,
+            )}
         >
             {children}
         </span>

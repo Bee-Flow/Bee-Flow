@@ -1,6 +1,6 @@
-import { AlertTriangle } from 'lucide-react';
-
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { Banner } from '@/ui/Banner';
+import { Button } from '@/ui/Button';
 import { TABS } from '../orgShieldTabs';
 import { SHIELD_ROW } from '../shieldLayout';
 
@@ -18,27 +18,26 @@ function ShieldClampBanner({
 }: { text: string; tabs?: string[]; onGoTo: (id: string) => void; t: TranslateFn }) {
     return (
         <div className={`px-6 pt-3 shrink-0 ${SHIELD_ROW}`}>
-            <div
-                role="status"
-                className="rounded-xl px-3.5 py-2.5 flex items-center gap-2.5 flex-wrap border border-[color-mix(in_srgb,var(--warning)_55%,transparent)] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)]"
-            >
-                <AlertTriangle className="w-4 h-4 shrink-0 text-[var(--warning-ink)]" aria-hidden="true" />
-                <p className="text-xs leading-relaxed m-0 min-w-0 flex-1 text-[var(--text-primary)]">{text}</p>
-                {tabs.map(id => {
-                    const stage = TABS.find(x => x.id === id);
-                    if (!stage) return null;
-                    return (
-                        <button
-                            key={id}
-                            type="button"
-                            onClick={() => onGoTo(id)}
-                            className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-lg whitespace-nowrap shrink-0 hover:opacity-85 border border-[var(--warning-ink)] text-[var(--warning-ink)]"
-                        >
-                            <stage.Icon className="w-[11px] h-[11px]" aria-hidden="true" />
-                            {t(stage.labelKey, stage.fallback)}
-                        </button>
-                    );
-                })}
+            {/* The kit's warning Banner (role="status", as before), rounded to
+                sit in the pane's row; the step buttons are its action. */}
+            <div className="overflow-hidden rounded-[var(--ui-radius-md)]">
+                <Banner
+                    tone="warning"
+                    message={text}
+                    action={tabs.length > 0 ? (
+                        <span className="flex flex-wrap gap-1.5">
+                            {tabs.map(id => {
+                                const stage = TABS.find(x => x.id === id);
+                                if (!stage) return null;
+                                return (
+                                    <Button key={id} size="sm" icon={stage.Icon} onClick={() => onGoTo(id)}>
+                                        {t(stage.labelKey, stage.fallback)}
+                                    </Button>
+                                );
+                            })}
+                        </span>
+                    ) : undefined}
+                />
             </div>
         </div>
     );

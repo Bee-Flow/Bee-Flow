@@ -56,7 +56,7 @@ export function MapTooltip({ id, anchor, box, dest, kinds, catLabel, originLabel
             ref={ref}
             id={id}
             role="tooltip"
-            className="pointer-events-none absolute left-0 top-0 z-20 w-[260px] max-w-[calc(100%-12px)] rounded-[9px] bg-[var(--text-primary)] px-2.5 py-2 text-[11px] leading-4 text-[rgb(from_var(--bg-card)_r_g_b_/_1)] shadow-[var(--shadow-lg)]"
+            className="pointer-events-none absolute left-0 top-0 z-20 w-[260px] max-w-[calc(100%-12px)] rounded-[var(--ui-radius-md)] bg-[var(--ui-text)] px-3 py-2 text-[length:var(--ui-text-xs)] leading-[var(--ui-leading-xs)] text-[rgb(from_var(--ui-bg-surface)_r_g_b_/_1)] shadow-[var(--ui-shadow-float)]"
         >
             {dest ? <DestinationBody dest={dest} kinds={kinds || null} catLabel={catLabel} locale={locale} t={t} /> : (
                 <>
@@ -99,7 +99,7 @@ function DestinationBody({ dest, kinds, catLabel, locale, t }: {
     const when = relativeAgo(dest.lastContact, locale);
     return (
         <>
-            <p className="m-0 font-semibold text-[12px] break-all font-mono">{dest.host}</p>
+            <p className="m-0 font-semibold break-all font-mono">{dest.host}</p>
             {(place || who) && <p className={`m-0 ${MUTED}`}>{[place, who].filter(Boolean).join(' · ')}</p>}
             <p className="m-0 mt-1 tabular-nums">
                 {dest.piiEvents > 0

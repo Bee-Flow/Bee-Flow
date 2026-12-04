@@ -3,6 +3,7 @@ import { useUsageSubscription, useUsageTiers } from '@/api/queries/settingsUsage
 import type { StarterModel } from '@/api/runtimeTypes';
 import { buildModelTierMap, deriveRangeParams, tierForModel } from '@/utils/usageHelpers';
 import { currencySym } from './format';
+import { SKELETON } from './kitClasses';
 import OverviewTab from './OverviewTab';
 import AdoptionTab from './adoption/AdoptionTab';
 import QualityTab from './quality/QualityTab';
@@ -91,11 +92,11 @@ export default function UsageReports({ report, range, subTab, nonce = 0, onOpenT
         <div className="flex flex-col gap-4">
             {isUsageTab && <UsageFilterBar filters={filters} data={data} isCustomerView={isCustomerView} />}
             {loading && isUsageTab ? (
-                <div className="[display:flex] [flex-direction:column] [gap:12px]">
-                    <div className="[display:grid] [grid-template-columns:repeat(4,1fr)] [gap:10px]">
-                        {[1, 2, 3, 4].map(i => <div key={i} className="h-[80px] [border-radius:12px] [background:var(--bg-tertiary)] [animation:pulse_1.5s_ease-in-out_infinite]" />)}
+                <div className="flex flex-col gap-3" aria-hidden="true">
+                    <div className="grid grid-cols-4 gap-3">
+                        {[1, 2, 3, 4].map(i => <div key={i} className={`h-[80px] ${SKELETON}`} />)}
                     </div>
-                    <div className="h-[90px] [border-radius:12px] [background:var(--bg-tertiary)] [animation:pulse_1.5s_ease-in-out_infinite]" />
+                    <div className={`h-[90px] ${SKELETON}`} />
                 </div>
             ) : (
                 <ReportBody report={report} usageProps={usageProps} range={range} subTab={subTab} nonce={nonce} orgId={orgId} allOrganisations={allOrganisations} spendExtraViews={spendExtraViews} viewFilters={filters} currency={currencySym(billing?.plan_currency || 'EUR')} totalCalls={filters.active ? undefined : data.summary?.total_calls} showTokens={showTokens} />

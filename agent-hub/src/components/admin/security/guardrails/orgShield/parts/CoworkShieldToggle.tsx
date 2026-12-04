@@ -28,7 +28,7 @@ export default function CoworkShieldToggle({ orgId, readOnly = false, t }: { org
     });
     if (!orgId || flag.isError || !flag.data) return null;
     return (
-        <div className="rounded-[10px] border [border-color:var(--border-subtle)]" data-testid="cowork-shield-toggle">
+        <div className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]" data-testid="cowork-shield-toggle">
             <ToggleCard
                 title={t('cowork_shield.title', 'Also protect Cowork prompt runs')}
                 description={t('cowork_shield.desc', 'Cowork work without an agent calls the AI directly, on a schedule, with nobody watching. With this on, it is checked the same way as chat. Saved at once.')}

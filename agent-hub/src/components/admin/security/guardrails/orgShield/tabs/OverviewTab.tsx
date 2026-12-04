@@ -1,6 +1,7 @@
 import { Layers, ShieldOff } from 'lucide-react';
 
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, TEXT_SM } from '@/ui/cx';
 import type { ShieldEvidence } from '../activity/useShieldEvidence';
 import { reviewItems } from '../orgShieldPosture';
 import ComplianceLink from '../overview/ComplianceLink';
@@ -43,9 +44,9 @@ export interface OverviewTabProps {
 
 function ShieldOffNote({ t }: { t: TranslateFn }) {
     return (
-        <div className="flex items-start gap-3 p-4 rounded-xl bg-[var(--bg-tertiary)] border border-[var(--border-subtle)]">
-            <ShieldOff className="w-4 h-4 shrink-0 mt-0.5 text-[var(--text-tertiary)]" aria-hidden="true" />
-            <p className="m-0 text-xs leading-relaxed text-[var(--text-secondary)]">
+        <div className="flex items-start gap-3 p-4 rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)]">
+            <ShieldOff className="size-4 shrink-0 mt-0.5 text-[var(--ui-text-muted)]" aria-hidden="true" />
+            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t('admin.shield_disabled_note_steps',
                     'Protection is off for this organisation. Messages go to the AI unchanged, and the other steps stay inactive until you turn it on.')}
             </p>
@@ -56,10 +57,10 @@ function ShieldOffNote({ t }: { t: TranslateFn }) {
 /** Where these rules sit relative to an agent's own: first, and stricter wins. */
 function RulesOrderNote({ t }: { t: TranslateFn }) {
     return (
-        <div className="flex gap-2.5 items-start px-4 py-3 rounded-xl border border-[var(--border-default)] bg-[var(--bg-secondary)] text-xs leading-[18px] text-[var(--text-secondary)]">
-            <Layers className="w-[15px] h-[15px] shrink-0 mt-px text-[var(--text-secondary)]" aria-hidden="true" />
+        <div className={cx('flex gap-3 items-start px-4 py-3 rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]', TEXT_SM)}>
+            <Layers className="size-4 shrink-0 mt-px text-[var(--ui-text-muted)]" aria-hidden="true" />
             <p className="m-0">
-                <strong className="font-semibold text-[var(--text-primary)]">
+                <strong className="font-semibold text-[var(--ui-text)]">
                     {t('shield_overview.rules_lead', 'Agents can be stricter, never looser.')}
                 </strong>{' '}
                 {t('shield_overview.rules_body',
@@ -100,13 +101,13 @@ export function OverviewTab(props: OverviewTabProps) {
         // Asymmetric on a wide screen: the posture earns the room, the
         // consequences column is a fixed 380px. One column below that.
         <div className="grid gap-4 items-start grid-cols-1 @min-[960px]/pane:grid-cols-[minmax(0,1fr)_340px] @min-[1280px]/pane:grid-cols-[minmax(0,1fr)_380px]">
-            <div className="flex flex-col gap-3.5 min-w-0">
+            <div className="flex flex-col gap-4 min-w-0">
                 <MasterSwitch enabled={!!f.enabled} onChange={f.setEnabled} readOnly={readOnly} t={t} />
                 {posture.off
                     ? <ShieldOffNote t={t} />
                     : <PostureColumn {...props} ctx={ctx} items={reviewItems(posture) as PostureRow[]} />}
             </div>
-            <div className="flex flex-col gap-3.5 min-w-0">
+            <div className="flex flex-col gap-4 min-w-0">
                 {showActivity && evidence && <LastThirtyDays evidence={evidence} t={t} onGoTo={onGoTo} />}
                 <WhatPeopleSee f={f} guard={guard} t={t} />
                 <ComplianceLink f={f} updatedAt={meta?.updatedAt} updatedBy={meta?.updatedBy} onOpen={onOpenCompliance} t={t} />

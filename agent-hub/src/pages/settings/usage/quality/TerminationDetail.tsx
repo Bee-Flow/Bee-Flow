@@ -1,5 +1,6 @@
 import { FileWarning } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
+import { cx, TEXT_SM } from '@/ui/cx';
 import { isLargeInput } from '@/utils/terminationsModel';
 import type { TerminationRow } from '@/pages/settings/OrgTerminationsPanel.types';
 import { fNum, fmtBytes } from '../format';
@@ -7,8 +8,8 @@ import { fNum, fmtBytes } from '../format';
 function DetailRow({ label, value, mono }: { label: string; value: string | null | undefined; mono?: boolean }) {
     return (
         <div className="flex items-baseline gap-3">
-            <span className="min-w-[110px] text-[11px] uppercase tracking-[.04em] text-[var(--text-muted)]">{label}</span>
-            <span className={`flex-1 break-all ${mono ? 'font-mono' : ''} ${value ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}>{value || '—'}</span>
+            <span className="min-w-[120px] font-medium text-[var(--ui-text-subtle)]">{label}</span>
+            <span className={`flex-1 break-all ${mono ? 'font-mono' : ''} ${value ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]'}`}>{value || '—'}</span>
         </div>
     );
 }
@@ -22,7 +23,7 @@ function tokenSplit(r: TerminationRow): string {
 export function TerminationDetail({ row: r, showTokens }: { row: TerminationRow; showTokens: boolean }) {
     const { t } = useTranslation();
     return (
-        <div className="flex flex-col gap-1.5 text-xs text-[var(--text-muted)]">
+        <div className={cx('flex flex-col gap-1.5 text-[var(--ui-text-muted)]', TEXT_SM)}>
             <DetailRow label={t('org.terminations_detail_source', 'Source')} value={r.source} />
             <DetailRow label={t('org.terminations_detail_conversation', 'Conversation')} value={r.conversation_id} mono />
             <DetailRow label={t('org.terminations_detail_user', 'User')} value={r.person?.name ?? t('org.feedback_anonymous', 'Anonymous')} />
@@ -32,8 +33,8 @@ export function TerminationDetail({ row: r, showTokens }: { row: TerminationRow;
             {showTokens && <DetailRow label={t('org.terminations_detail_tokens', 'Tokens')} value={tokenSplit(r)} />}
             <DetailRow label={t('org.terminations_detail_attachments', 'Attachments')} value={r.attachment_count > 0 ? `${r.attachment_count} · ${fmtBytes(r.attachment_bytes || 0)}` : null} />
             {isLargeInput(r, showTokens) && (
-                <div className="mt-1.5 flex items-start gap-1.5 rounded-lg border border-[color-mix(in_srgb,var(--warning)_30%,transparent)] bg-[color-mix(in_srgb,var(--warning)_12%,transparent)] px-2.5 py-2 text-[11px] text-[var(--warning)]">
-                    <FileWarning className="mt-px h-3 w-3 shrink-0" aria-hidden="true" />
+                <div className="mt-1.5 flex items-start gap-2 rounded-[var(--ui-radius-md)] bg-[var(--ui-warning-soft)] px-3 py-2 text-[var(--ui-text)]">
+                    <FileWarning className="mt-0.5 size-4 shrink-0 text-[var(--ui-warning)]" strokeWidth={1.75} aria-hidden="true" />
                     <span><strong>{t('org.terminations_large_input_strong', 'Likely caused by large input.')}</strong> {t('org.terminations_large_input_explain', 'Suggest a smaller context or split the upload.')}</span>
                 </div>
             )}

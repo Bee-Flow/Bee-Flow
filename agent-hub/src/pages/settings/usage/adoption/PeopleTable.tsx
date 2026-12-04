@@ -1,7 +1,12 @@
-import { Eye, EyeOff, Search, ShieldAlert, User } from 'lucide-react';
+import { Eye, EyeOff, ShieldAlert, User } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
+import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { FilterChip } from '@/ui/FilterChip';
+import { SearchField, Select } from '@/ui/fields';
 import { Card, EmptyInline, SectionTitle, ShowMore } from '../kit';
+import { BADGE, CELL_SUB, TABLE, TD, TD_R, TH } from '../kitClasses';
+import { Swatch } from '../shell';
 import { Avatar } from '../widgets';
 import type { AdoptionPeopleView, AdoptionPerson, PersonStatus } from './adoption.types';
 import { areaMeta } from './areaMeta';
@@ -75,30 +80,30 @@ function builtLine(p: AdoptionPerson, t: T): string {
 function PersonRow({ p, revealed, currency, showCalls }: { p: AdoptionPerson; revealed: boolean; currency: string; showCalls: boolean }) {
     const { t } = useTranslation();
     const stale = (daysSince(p.lastSeenAt) ?? 0) > 30 || p.status === 'never' || p.status === 'dormant';
-    const cell = 'px-3 py-2 text-right tabular-nums text-[12px] text-[var(--text-primary)]';
+    const muted = `${TD} text-[var(--ui-text-muted)]`;
     return (
-        <tr className="border-b border-[var(--border-subtle)] last:border-b-0">
-            <th scope="row" className="px-3 py-2 text-left font-normal">
+        <tr>
+            <th scope="row" className={cx(TD, 'text-left font-normal')}>
                 <span className="flex items-center gap-2">
                     {revealed
                         ? <Avatar user={{ display_name: p.name, avatarType: p.avatarType, avatar: p.avatar }} color="var(--chart-1)" size={24} />
-                        : <span className="grid h-6 w-6 place-items-center rounded-full bg-[var(--bg-tertiary)] text-[var(--text-muted)]" aria-hidden="true"><User className="h-3 w-3" /></span>}
-                    <span className="text-[12px] font-semibold text-[var(--text-primary)]">{p.name}</span>
+                        : <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]" aria-hidden="true"><User className="size-3.5" strokeWidth={1.75} /></span>}
+                    <span className="font-medium">{p.name}</span>
                 </span>
             </th>
-            <td className="px-3 py-2 text-[11px] text-[var(--text-secondary)]">{roleLabel(p.role, t)}</td>
-            <td className="px-3 py-2 text-[11px] text-[var(--text-secondary)]">{(p.groups || []).join(', ') || '—'}</td>
-            <td className="px-3 py-2 text-[11px]">
-                <span className={stale ? 'text-[var(--warning-ink)]' : 'text-[var(--text-secondary)]'}>{fAgo(p.lastSeenAt, t)}</span>
-                <span className="block text-[10px] text-[var(--text-muted)]">{statusLabel(p.status, t)}</span>
+            <td className={muted}>{roleLabel(p.role, t)}</td>
+            <td className={muted}>{(p.groups || []).join(', ') || '—'}</td>
+            <td className={TD}>
+                <span className={stale ? 'text-[var(--ui-warning)]' : 'text-[var(--ui-text-muted)]'}>{fAgo(p.lastSeenAt, t)}</span>
+                <span className={CELL_SUB}>{statusLabel(p.status, t)}</span>
             </td>
-            {showCalls && <td className={cell}>{fInt(p.calls)}</td>}
-            <td className={cell}>{fMoney(p.cost, currency)}</td>
-            <td className="px-3 py-2"><span className="flex flex-wrap gap-1">{(p.areas || []).map(a => {
+            {showCalls && <td className={TD_R}>{fInt(p.calls)}</td>}
+            <td className={TD_R}>{fMoney(p.cost, currency)}</td>
+            <td className={TD}><span className="flex flex-wrap gap-1">{(p.areas || []).map(a => {
                 const m = areaMeta(a, t);
-                return <span key={a} className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-tertiary)] px-1.5 py-0.5 text-[10px] text-[var(--text-secondary)]"><span className="h-1.5 w-1.5 rounded-full" style={{ background: m.color }} aria-hidden="true" />{m.label}</span>;
+                return <span key={a} className={BADGE}><Swatch color={m.color} className="size-1.5 rounded-full" />{m.label}</span>;
             })}</span></td>
-            <td className="px-3 py-2 text-[11px] text-[var(--text-secondary)]">{builtLine(p, t)}</td>
+            <td className={muted}>{builtLine(p, t)}</td>
         </tr>
     );
 }
@@ -113,26 +118,18 @@ interface ControlsProps {
 function PeopleControls({ query, setQuery, sort, setSort, inactiveOnly, setInactiveOnly, inactiveCount }: ControlsProps) {
     const { t } = useTranslation();
     return (
-        <div className="mb-2 flex flex-wrap items-center gap-2">
-            <label className="relative">
-                <span className="sr-only">{t('adoption.people_search', 'Search people')}</span>
-                <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" aria-hidden="true" />
-                <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('adoption.people_search', 'Search people')}
-                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)] py-1.5 pl-7 pr-2 text-[12px] text-[var(--text-primary)]" />
-            </label>
-            <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+            <SearchField value={query} onChange={setQuery} label={t('adoption.people_search', 'Search people')} wrapperClassName="w-[240px]" />
+            <label className={cx('flex items-center gap-2 font-medium text-[var(--ui-text-subtle)]', TEXT_SM)}>
                 {t('adoption.people_sort', 'Sort')}
-                <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-2 py-1.5 text-[12px] text-[var(--text-primary)]">
+                <Select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} wrapperClassName="w-[220px]">
                     <option value="cost">{t('adoption.people_sort_cost', 'AI cost, high to low')}</option>
                     <option value="seen">{t('adoption.people_sort_seen', 'Last seen, oldest first')}</option>
                     <option value="built">{t('adoption.people_sort_built', 'Things built')}</option>
                     <option value="name">{t('adoption.people_sort_name', 'Name')}</option>
-                </select>
+                </Select>
             </label>
-            <button type="button" aria-pressed={inactiveOnly} onClick={() => setInactiveOnly(!inactiveOnly)}
-                className={`rounded-lg border px-2.5 py-1.5 text-[12px] ${inactiveOnly ? 'border-[var(--accent-primary)] bg-[var(--bg-tertiary)] text-[var(--text-primary)]' : 'border-[var(--border-subtle)] text-[var(--text-secondary)]'}`}>
-                {t('adoption.people_inactive', 'Not yet active · {n}', { n: fInt(inactiveCount) })}
-            </button>
+            <FilterChip selected={inactiveOnly} onChange={setInactiveOnly} label={t('adoption.people_inactive', 'Not yet active · {n}', { n: fInt(inactiveCount) })} />
         </div>
     );
 }
@@ -150,9 +147,9 @@ function PeopleRows({ rows, props }: { rows: AdoptionPerson[]; props: PeopleTabl
     const cols = headers(props.showCalls, t);
     return (
         <div className="overflow-x-auto">
-            <table className="w-full border-collapse bg-[var(--bg-primary)]">
-                <thead><tr className="border-b border-[var(--border-subtle)]">{cols.map(c => (
-                    <th key={c} scope="col" className="px-3 py-2 text-left text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">{c}</th>
+            <table className={TABLE}>
+                <thead><tr>{cols.map(c => (
+                    <th key={c} scope="col" className={TH}>{c}</th>
                 ))}</tr></thead>
                 <tbody>{rows.map(p => <PersonRow key={p.id} p={p} revealed={props.revealed && !!props.view?.reveal} currency={props.currency} showCalls={props.showCalls} />)}</tbody>
             </table>
@@ -204,7 +201,7 @@ export default function PeopleTable(given: PeopleTableProps) {
         <div>
             <SectionTitle icon={props.revealed ? Eye : EyeOff}>
                 {t('adoption.people_title', 'People')}
-                <span className="ml-2 text-[11px] font-normal text-[var(--text-muted)]">{fInt(props.view?.total ?? all.length)}</span>
+                <span className={cx('ml-2 font-normal tabular-nums text-[var(--ui-text-muted)]', TEXT_XS)}>{fInt(props.view?.total ?? all.length)}</span>
             </SectionTitle>
             <PeopleBanner {...props} />
             {!props.auditFailed && <PeopleControls query={query} setQuery={setQuery} sort={sort} setSort={setSort} inactiveOnly={inactiveOnly} setInactiveOnly={setInactiveOnly} inactiveCount={inactive.length} />}

@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
+import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { CARD, LABEL } from '../kitClasses';
 import { DeltaPill, MoreLink, SegmentBar, Swatch, type Segment } from '../shell';
 import type { AdoptionSummary } from './adoption.types';
 import { fInt, fMoney, sharePct } from './format';
@@ -27,11 +29,11 @@ function statusSegments(m: AdoptionSummary['members'], t: T): Segment[] {
 
 function Legend({ segments, t }: { segments: Segment[]; t: T }) {
     return (
-        <ul aria-label={t('adoption.hero_split_label', 'Members by activity')} className="m-0 flex list-none flex-wrap gap-x-[18px] gap-y-2 p-0 text-xs text-[var(--text-secondary)]">
+        <ul aria-label={t('adoption.hero_split_label', 'Members by activity')} className={cx('m-0 flex list-none flex-wrap gap-x-5 gap-y-2 p-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
             {segments.map(s => (
                 <li key={s.label} className="inline-flex items-center gap-1.5">
-                    <Swatch color={s.color} className="h-2.5 w-2.5 rounded-[3px] border border-[var(--border-subtle)]" />
-                    {s.label} <span className="font-semibold tabular-nums text-[var(--text-primary)]">{fInt(s.value)}</span>
+                    <Swatch color={s.color} className="size-2.5 rounded-[3px] border border-[var(--ui-border)]" />
+                    {s.label} <span className="font-semibold tabular-nums text-[var(--ui-text)]">{fInt(s.value)}</span>
                 </li>
             ))}
         </ul>
@@ -40,10 +42,10 @@ function Legend({ segments, t }: { segments: Segment[]; t: T }) {
 
 function Fact({ label, value, sub, children }: { label: string; value: string; sub: string; children?: ReactNode }) {
     return (
-        <div className="flex min-w-0 flex-col gap-1.5 border-l border-[var(--border-subtle)] pl-4">
-            <p className="m-0 text-[11px] font-semibold uppercase tracking-[.06em] text-[var(--text-muted)]">{label}</p>
-            <span className="text-2xl font-semibold leading-none tracking-[-.02em] text-[var(--text-primary)]">{value}</span>
-            <span className="text-xs text-[var(--text-muted)]">{sub}</span>
+        <div className="flex min-w-0 flex-col gap-1.5 border-l border-[var(--ui-border)] pl-4">
+            <p className={LABEL}>{label}</p>
+            <span className="text-[24px] font-semibold leading-none tabular-nums text-[var(--ui-text)]">{value}</span>
+            <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{sub}</span>
             {children}
         </div>
     );
@@ -65,7 +67,7 @@ function Facts({ summary: s, currency, showCalls, compare, onOpenAreas }: Adopti
         <div className="grid content-start gap-4 [grid-template-columns:repeat(3,minmax(0,1fr))]">
             <Fact label={t('adoption.hero_members', 'Members')} value={fInt(s.members.total)} sub={seatLine}>
                 {/* People and Access count other things (pending invitations, every account): say what this one counts. */}
-                <span className="text-[11px] text-[var(--text-tertiary)]" data-testid="adoption-members-rule">
+                <span className={cx('text-[var(--ui-text-subtle)]', TEXT_XS)} data-testid="adoption-members-rule">
                     {t('admin_polish.adoption_members_rule', 'People with an account in this organisation or one of its groups. Pending invitations, guests and the server\'s platform administrator are not counted.')}
                 </span>
             </Fact>
@@ -94,20 +96,20 @@ export default function AdoptionHero(props: AdoptionHeroProps) {
         ? t('adoption.hero_eyebrow_days', 'AI-active members · last {n} days', { n: s.range.days })
         : t('adoption.hero_eyebrow', 'AI-active members · this period');
     return (
-        <section aria-label={t('adoption.hero_label', 'Adoption summary')} className="grid gap-x-10 gap-y-6 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 [grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr))]">
+        <section aria-label={t('adoption.hero_label', 'Adoption summary')} className={cx(CARD, 'grid gap-x-10 gap-y-6 p-6 [grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr))]')}>
             <div className="flex min-w-0 flex-col gap-3">
-                <p className="m-0 text-[11px] font-semibold uppercase tracking-[.06em] text-[var(--text-muted)]">{eyebrow}</p>
+                <p className={LABEL}>{eyebrow}</p>
                 <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
-                    <span className="text-5xl font-semibold leading-none tracking-[-.03em] text-[var(--text-primary)]">{`${Math.round(s.adoptionRate)}%`}</span>
+                    <span className="text-[40px] font-semibold leading-none tabular-nums text-[var(--ui-text)]">{`${Math.round(s.adoptionRate)}%`}</span>
                     <DeltaPill delta={delta} unit="pts" compare={compare} />
                 </div>
-                <p className="m-0 text-[13px] text-[var(--text-secondary)]">
+                <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t('adoption.hero_subline', '{active} of {total} members used AI', { active: fInt(s.members.aiActive), total: fInt(s.members.total) })}
                 </p>
                 <SegmentBar segments={segments} height={12} />
                 <Legend segments={segments} t={t} />
                 {s.members.seenOnly == null && (
-                    <p className="m-0 text-xs text-[var(--text-muted)]">{t('adoption.hero_dormant_absolute', 'Needs a relative period (7, 30 or 90 days)')}</p>
+                    <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_XS)}>{t('adoption.hero_dormant_absolute', 'Needs a relative period (7, 30 or 90 days)')}</p>
                 )}
             </div>
             <Facts {...props} compare={compare} />
