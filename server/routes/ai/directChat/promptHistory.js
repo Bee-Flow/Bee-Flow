@@ -77,6 +77,27 @@ function withSelectionStub(msg) {
 }
 
 /**
+ * One stored or sent message as the model reads it back. An answer that lost its ending
+ * (usecases/ai/directChat/interruptedTurn.js) reads back as its note for the model, not as the calm line the person
+ * sees.
+ * @param {HistoryMessage} msg
+ * @returns {HistoryMessage}
+ */
+function historyEntry(msg) {
+    const note = require('../../../core/conversation/historyMerge').modelNoteOf(msg);
+    /** @type {HistoryMessage} */
+    const entry = { role: msg.role, content: note ?? withSelectionStub(msg) };
+    if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {
+        entry.attachments = msg.attachments;
+    }
+    // Generated images: the hydrator turns them into reference lines the AI can reuse.
+    if (msg.role === 'assistant' && Array.isArray(msg.images) && msg.images.length > 0) {
+        entry.images = msg.images;
+    }
+    return entry;
+}
+
+/**
  * Append the history to `messages`, preserving the `attachments` sidecar so
  * the hydrator can rebuild multimodal content (images stay visible across
  * turns). Stripping sidecar fields here would make the AI "lose"
@@ -91,18 +112,7 @@ function withSelectionStub(msg) {
 async function appendHistory(messages, resolvedHistory, userId, { filesOnDemand = false } = {}) {
     if (!(resolvedHistory && resolvedHistory.length > 0)) return;
     for (const msg of resolvedHistory) {
-        if (msg.role === 'user' || msg.role === 'assistant') {
-            /** @type {HistoryMessage} */
-            const entry = { role: msg.role, content: withSelectionStub(msg) };
-            if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {
-                entry.attachments = msg.attachments;
-            }
-            // Generated images: the hydrator turns them into reference lines the AI can reuse.
-            if (msg.role === 'assistant' && Array.isArray(msg.images) && msg.images.length > 0) {
-                entry.images = msg.images;
-            }
-            messages.push(entry);
-        }
+        if (msg.role === 'user' || msg.role === 'assistant') messages.push(historyEntry(msg));
     }
     try {
         const { hydrateHistoryAttachments } = require('../../../core/agentRuntime/historyHydrator');

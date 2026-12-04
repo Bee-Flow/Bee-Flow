@@ -81,6 +81,17 @@ const WorkspaceBody = z.object({
 
 // ─── Conversation CRUD ───────────────────────────────────────────
 
+/**
+ * The messages of a conversation as the person is shown them (usecases/ai/directChat/interruptedTurn.js shownMessages).
+ * @param {import('express').Request} req @param {string} userId @param {unknown} messages
+ */
+async function shownConversationMessages(req, userId, messages) {
+    const { shownMessages } = require('../../../usecases/ai/directChat/interruptedTurn');
+    const { personLocale } = require('../../../i18n/personLocale.mts');
+    const { translate } = require('../../../i18n/translate');
+    return shownMessages(messages, { locale: await personLocale(req, userId), translate });
+}
+
 router.get('/direct/conversations', requireAuth, async (req, res) => {
     const userId = req.session.user.id;
     const conversations = await agentStore.listDirectConversations(userId);
@@ -119,6 +130,8 @@ router.get('/direct/conversations/:id', requireAuth, async (req, res) => {
         delete payload.knowledge_base_ids;
     }
     payload.knowledgeBaseIds = await usableKbIdsForRequest(req, conv.knowledgeBaseIds);
+    // An answer that lost its ending shows its calm line, never the note kept for the model.
+    payload.messages = await shownConversationMessages(req, userId, payload.messages);
     res.json(payload);
 });
 

@@ -65,3 +65,21 @@ test('an edit or retry keeps the documents the conversation made, read from the 
         assert.deepStrictEqual(createDocumentScope({ history: theirs.resolvedHistory || [] }).made(), []);
     } finally { owner = null; }
 });
+
+test('an answer that lost its ending reads back to the model as its note, also when the browser sent its copy', async () => {
+    const { appendHistory } = require('./promptHistory');
+    const note = '[The response was interrupted by an error, but these actions had ALREADY completed and MUST NOT be repeated:\n - office_edit({}) → done\nError: Connection error.]';
+    const line = 'De wijziging staat klaar als versie 6; daarna viel de verbinding weg.';
+    storedMessages = [
+        { role: 'user', content: 'maak de titel groter' },
+        { role: 'assistant', content: line, modelNote: note, interrupted: true },
+    ];
+    const fromStore = await resolveHistory({ req, userId: 'u1', conversationId: 'c1', history: [] });
+    const fromBrowser = await resolveHistory({ req, userId: 'u1', conversationId: 'c1', history: [{ role: 'user', content: 'maak de titel groter' }, { role: 'assistant', content: line }] });
+    for (const { resolvedHistory } of [fromStore, fromBrowser]) {
+        /** @type {any[]} */
+        const messages = [];
+        await appendHistory(messages, resolvedHistory, 'u1');
+        assert.strictEqual(messages[1].content, note);
+    }
+});

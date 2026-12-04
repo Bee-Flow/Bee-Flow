@@ -138,7 +138,7 @@ async function executeToolRound(turn, loop, toolCalls, { streamed }) {
  * Returns false when a provider error ended the stream.
  * @param {Turn} turn
  * @param {ToolLoop} loop
- * @param {() => ((reason: string) => Promise<unknown>) | null | undefined} persistInterruptedTurn
+ * @param {() => ((reason: string, error?: unknown) => Promise<string | null>) | null | undefined} persistInterruptedTurn
  */
 async function runPrecheckLoop(turn, loop, persistInterruptedTurn) {
     const { req, send } = turn;
@@ -166,8 +166,11 @@ async function runPrecheckLoop(turn, loop, persistInterruptedTurn) {
                 meta: { modelId: turn.modelId, provider: /** @type {{ providerName?: string }} */ (turn.config)?.providerName || turn.config?.providerType || null, error: err },
             });
             const persist = persistInterruptedTurn();
-            if (persist) await persist(`API error: ${/** @type {Error} */ (err).message}`);
-            send('error', { error: `API error: ${/** @type {Error} */ (err).message}` });
+            const line = persist ? await persist(`API error: ${/** @type {Error} */ (err).message}`, err) : null;
+            // The work landed and only the answer was lost: one calm line, not an error.
+            if (!(line && require('../../../usecases/ai/directChat/interruptedTurn').endWithCalmLine(turn, line))) {
+                send('error', { error: `API error: ${/** @type {Error} */ (err).message}` });
+            }
             turn.res.end();
             return false;
         }
@@ -376,7 +379,7 @@ async function runStreamedToolRounds(turn, loop, followStreamCallback) {
  * stream on a provider error.
  * @param {Turn} turn
  * @param {ToolLoop} loop
- * @param {() => ((reason: string) => Promise<unknown>) | null | undefined} persistInterruptedTurn
+ * @param {() => ((reason: string, error?: unknown) => Promise<string | null>) | null | undefined} persistInterruptedTurn
  */
 async function runToolLoop(turn, loop, persistInterruptedTurn) {
     if (!(await runPrecheckLoop(turn, loop, persistInterruptedTurn))) return false;

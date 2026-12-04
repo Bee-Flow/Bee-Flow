@@ -261,3 +261,18 @@ test('mergeAttachmentSidecars: a user message keeps the stored selection of the 
     const forged = mergeAttachmentSidecars([{ role: 'user', content: 'other', fileSelection: { stub: 'forged' } }], [{ role: 'user', content: 'x' }]);
     assert.strictEqual(forged[0].fileSelection, undefined, 'a client copy without a stored one is dropped');
 });
+
+test('an edited turn keeps the stored note for the model of an answer that lost its ending, also one stored before the split', () => {
+    const { mergeAttachmentSidecars } = require('./historyMerge');
+    const legacyNote = '[The response was interrupted by an error, but these actions had ALREADY completed and MUST NOT be repeated:\n - office_edit({}) → done\nError: Connection error.]';
+    const db = [
+        { role: 'user', content: 'a' },
+        { role: 'assistant', content: 'calm', modelNote: 'NOTE', interrupted: true },
+        { role: 'user', content: 'b' },
+        { role: 'assistant', content: legacyNote, interrupted: true },
+    ];
+    const client = [{ role: 'user', content: 'a' }, { role: 'assistant', content: 'calm' }, { role: 'user', content: 'b' }, { role: 'assistant', content: 'shown line', modelNote: 'from the browser' }];
+    const merged = mergeAttachmentSidecars(client, db);
+    assert.strictEqual(merged[1].modelNote, 'NOTE');
+    assert.strictEqual(merged[3].modelNote, legacyNote);
+});

@@ -237,3 +237,23 @@ test('a blank timezone means UTC, not a refusal — no zone was claimed', async 
     });
     assert.strictEqual(res.statusCode, 200);
 });
+
+// ═══ GET /direct/conversations/:id ══════════════════════════════════
+
+test('an answer that lost its ending is shown as its calm line, never as the note kept for the model', async () => {
+    const note = '[The response was interrupted by an error, but these actions had ALREADY completed and MUST NOT be repeated:\n - office_edit({}) → {"url":"/api/studio-documents/x/file/download?version=6"}\nError: Connection error.]';
+    const before = CONV.messages;
+    CONV.messages = [
+        { role: 'user', content: 'maak de titel groter' },
+        { role: 'assistant', content: note, interrupted: true },
+        { role: 'assistant', content: 'Klaar.', modelNote: 'kept apart', interrupted: true },
+    ];
+    try {
+        const res = await dispatch({ method: 'GET', url: '/direct/conversations/c1' });
+        assert.strictEqual(res.statusCode, 200);
+        const shown = JSON.stringify(res.body.messages);
+        assert.ok(!shown.includes('MUST NOT') && !shown.includes('/api/') && !shown.includes('kept apart'), shown);
+        assert.match(res.body.messages[1].content, /connection dropped|verbinding/);
+        assert.strictEqual(res.body.messages[2].content, 'Klaar.');
+    } finally { CONV.messages = before; }
+});

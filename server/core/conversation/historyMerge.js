@@ -129,8 +129,36 @@ function alignClientToDb(clientHistory = [], dbMessages = []) {
 function mergeAttachmentSidecars(clientHistory = [], dbMessages = []) {
     return alignClientToDb(clientHistory, dbMessages).map(({ client, dbMatch }) => {
         if (!client || !dbMatch) return client;
-        return withStoredFileSelection(withStoredOfficeCards(withStoredToolHistory(withStoredImageRefs(mergeOneSidecar(client, dbMatch), dbMatch), dbMatch), dbMatch), dbMatch);
+        return withStoredModelNote(withStoredFileSelection(withStoredOfficeCards(withStoredToolHistory(withStoredImageRefs(mergeOneSidecar(client, dbMatch), dbMatch), dbMatch), dbMatch), dbMatch), dbMatch);
     });
+}
+
+/**
+ * The note for the model of an answer that lost its ending (usecases/ai/directChat/interruptedTurn.js): the browser's
+ * copy holds only the calm line the person reads, and the note is what stops the model doing the work twice. Only the
+ * stored note is taken, never the client's.
+ * @param {HistoryMessage} merged @param {HistoryMessage} dbMatch
+ * @returns {HistoryMessage}
+ */
+function withStoredModelNote(merged, dbMatch) {
+    const { modelNote: _client, ...rest } = merged;
+    const note = merged.role === 'assistant' ? modelNoteOf(dbMatch) : null;
+    return note === null ? rest : { ...rest, modelNote: note };
+}
+
+/** How an answer that lost its ending began, when the note for the model was still stored as its text. */
+const INTERRUPTED_NOTE_PREFIX = '[The response was interrupted by an error, but these actions had ALREADY completed';
+
+/**
+ * The note for the model of a stored answer that lost its ending: its `modelNote`, or, for a row stored before the
+ * note was kept apart, its text. Null for every other row.
+ * @param {HistoryMessage | null | undefined} row
+ * @returns {string | null}
+ */
+function modelNoteOf(row) {
+    if (!row || row.role !== 'assistant') return null;
+    if (typeof row.modelNote === 'string' && row.modelNote) return row.modelNote;
+    return row.interrupted === true && typeof row.content === 'string' && row.content.startsWith(INTERRUPTED_NOTE_PREFIX) ? row.content : null;
 }
 
 /**
@@ -292,4 +320,5 @@ function turnSaver(messages, storedHistory) {
     });
 }
 
-module.exports = { alignClientToDb, mergeAttachmentSidecars, markPersistedSidecars, isPersistedSidecar, shouldDisableResponsesChaining, historyAnchorId, placeTurnRows, markOf, turnSaver };
+module.exports = {
+    modelNoteOf, alignClientToDb, mergeAttachmentSidecars, markPersistedSidecars, isPersistedSidecar, shouldDisableResponsesChaining, historyAnchorId, placeTurnRows, markOf, turnSaver };
