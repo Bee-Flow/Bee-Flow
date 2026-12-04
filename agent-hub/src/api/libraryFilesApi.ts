@@ -116,6 +116,14 @@ export async function downloadLibraryFile(id: string, version: number | null, fa
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** A library file's newest bytes, as a file of this name (to attach it to a message). */
+export async function libraryFileBytes(id: string, name: string): Promise<File> {
+    const res = await apiFetch('GET /api/studio-documents/{id}/file/download', { params: { id } });
+    if (!res.ok) throw new Error(`Download failed (${res.status})`);
+    const blob = await res.blob();
+    return new File([blob], name, { type: blob.type || 'application/octet-stream' });
+}
+
 /** That version again, as the newest: the number it got. */
 export async function restoreLibraryFile(id: string, version: number): Promise<number> {
     const body = await apiJson<'POST /api/studio-documents/{id}/file/restore', { version?: number }>('POST /api/studio-documents/{id}/file/restore', { params: { id }, body: { version } });

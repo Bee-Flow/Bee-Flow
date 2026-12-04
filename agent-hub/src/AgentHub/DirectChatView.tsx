@@ -43,6 +43,8 @@ import { PhoneSearchButton } from '../components/shell/phone/PhoneTopBar';
 import type { FeedbackAgent } from '../components/chat/MessageItem/useMessageActions';
 import type { ComposerHandle } from '../components/chat/InputArea/index.types';
 import { directChatAddRows } from './directChatAddRows';
+import { pickLibraryFile } from './libraryPick';
+import { toast } from '../components/shared/Toast';
 import type { SideFileState } from './useSideFileState';
 import keepComposerFocus from './keepComposerFocus';
 
@@ -121,6 +123,8 @@ interface DirectChatViewProps {
     onLeaveIncognito?: () => void;
     /** Rename and move the open chat from its title (the hub's handlers and my projects). Without it the title offers neither. */
     chatHome?: ChatHomeActions;
+    /** A row the server put in this chat (a file from Documents): shown at the end of the chat. */
+    addChatMessage?: (message: Record<string, unknown>) => void;
 }
 
 const DirectChatView = ({
@@ -142,7 +146,7 @@ const DirectChatView = ({
     // below get it, so the empty state and the conversation say the same.
     chatSignals = null,
     incognito = false, onIncognitoChange, onLeaveIncognito,
-    chatHome,
+    chatHome, addChatMessage,
 }: DirectChatViewProps) => {
     const { t } = useTranslation();
     useLeaveOnUnmount(onLeaveIncognito);
@@ -181,7 +185,8 @@ const DirectChatView = ({
             node: (
                 <div className="relative">
                     <DocumentPickerPopover anchorRef={pickerAnchorRef} open={documentPickerOpen} onClose={() => setDocumentPickerOpen(false)}
-                        onSelect={openDocumentInSidePanel} placement="above" />
+                        onSelect={openDocumentInSidePanel} placement="above"
+                        onPickFile={(row) => { void pickLibraryFile(row, { conversationId: openChatId, addMessage: (m) => addChatMessage?.(m), failed: (name) => toast.error(t('chat.documents_picker_file_failed', '{name} could not be added to the chat.', { name })) }); }} />
                 </div>
             ),
         },

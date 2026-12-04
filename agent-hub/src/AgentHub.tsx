@@ -642,6 +642,7 @@ const AgentHub = ({
                         onCloseSettings, onCloseAgentDesigner, setShowMarketplace, incognito, setIncognito, leaveIncognito,
                         onStartDirectChat: handleDirectChat,
                         chatHome: { projects, onRename: handleRenameConversation, onMove: handleMoveToProject },
+                        addChatMessage: (m: Record<string, unknown>) => setMessages((prev) => [...prev, m as (typeof prev)[number]]),
                     }}
                 />
                 </Suspense>
