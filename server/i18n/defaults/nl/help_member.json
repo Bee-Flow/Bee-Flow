@@ -1,6 +1,5 @@
 {
   "translations": {
-    "help_member.heading": "Help",
     "help_member.intro": "Waar elk onderdeel van Bee Flow voor dient en waar je het vindt.",
     "help_member.chat": "Chat: vraag Bee van alles, of laat Bee met je bestanden werken. Begin met Nieuwe chat in het menu links.",
     "help_member.search": "Zoeken: vind chats, vergaderingen, documenten, projecten en taken op hun titel of de woorden erin. Druk overal op Ctrl K.",
@@ -13,5 +12,7 @@
     "help_member.approvals": "Goedkeuringen: wat op jouw besluit wacht en wat je eerder hebt besloten. Open Meer in het menu en kies Goedkeuringen.",
     "help_member.docs_link": "Lees de volledige documentatie"
   },
-  "sameAsEnglish": []
+  "sameAsEnglish": [
+    "help_member.heading"
+  ]
 }

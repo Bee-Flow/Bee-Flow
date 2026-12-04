@@ -79,7 +79,7 @@ describeIfWeb('the web pages a phone is shown', () => {
     it('hides exactly the Settings sections the web keeps for a computer', () => {
         const source = fs.readFileSync(SETTINGS_NAV, 'utf8');
         const list = /export const SETTINGS_DESKTOP_ONLY_TABS = \[([^\]]*)\]/.exec(source)?.[1] ?? '';
-        const tabs = [...list.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
+        const tabs = [...list.matchAll(/'([a-z_]+)'/g)].flatMap((m) => (m[1] ? [m[1]] : []));
         expect(tabs.length).toBeGreaterThan(0);
         // The Learning Center moved to /app/learn; its old address under Settings still redirects there.
         const at = (tab: string) => (tab === 'learning' ? ['/app/learn', '/app/settings/learning'] : [`/app/settings/${tab}`]);
