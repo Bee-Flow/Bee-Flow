@@ -53,7 +53,15 @@ async function loadTile(source: { fileKey: string | null; libraryId: string | nu
 
 const COLUMNS = Array.from({ length: TILE_COLUMNS }, (_, c) => columnName(c));
 
-function Shown({ data, name }: { data: TileData | undefined; name: string }) {
+/** What the miniature shows: a sheet's first rows, a deck's first slide as the landscape slide it is, a page on a sheet. */
+export function TileShown({ data, name, kind }: { data: TileData | undefined; name: string; kind: FileKind }) {
+    if (data?.kind === 'page' && kind === 'presentation') {
+        return (
+            <span className="absolute inset-x-[8%] top-1/2 -translate-y-1/2 overflow-hidden rounded-[4px] bg-white shadow-[0_1px_3px_rgba(27,26,23,.16)]" data-testid="file-tile-slide">
+                <img src={data.src} alt="" className="block w-full" />
+            </span>
+        );
+    }
     if (data?.kind === 'sheet') {
         return <span data-testid="file-tile-sheet"><Drawn thumb={{ kind: 'sheet', columns: COLUMNS, rows: data.rows }} title={name} /></span>;
     }
@@ -95,7 +103,7 @@ export default function FileTile({ name, kind, fileKey = null, libraryId = null,
     return (
         <span ref={ref} aria-hidden="true" className="relative block aspect-[4/3] w-full overflow-hidden bg-[var(--ui-bg-subtle)]">
             {pictureSrc && near && <img src={pictureSrc} alt="" className="absolute inset-0 h-full w-full object-contain p-3" data-testid="file-tile-picture" />}
-            <Shown data={tile.data} name={name} />
+            <TileShown data={tile.data} name={name} kind={kind} />
             {!drawn && (
                 <span className={`absolute inset-0 flex items-center justify-center ${tile.isFetching ? 'animate-pulse' : ''}`} data-testid="file-tile-glyph">
                     <FileKindMark kind={kind} inked />
