@@ -51,7 +51,7 @@ function streamRound(turn, options, callback) {
             busyInfo: require('../../../core/llm/providerLimiter').rateLimitInfo,
             streamed: () => turn.fullContent.length > before.text || turn.thinkingContent.length > before.thinking || turn.streamToolCalls.length > 0,
             gone: () => !!turn.clientGone,
-            onRetry: (attempt, waitMs) => log.warn(`[DirectChat] Provider busy, trying this round again in ${waitMs} ms (attempt ${attempt})`),
+            onRetry: (attempt, waitMs) => log.warn(`[DirectChat] Provider busy or connection dropped, trying this round again in ${waitMs} ms (attempt ${attempt})`),
         },
     );
 }
