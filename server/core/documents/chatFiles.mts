@@ -29,6 +29,7 @@ import { bodyOf, countPageMarks } from './pageMarks.mts';
 import { versionFacts, type OfficeOfLike } from './chatFileVersionFacts.mts';
 import type { PdfQuality } from './pdfQuality.mts';
 import { isFileKeyOf, isLibraryFileKey } from './libraryFileSource.mts';
+import { officeOfCard, type CardLike } from './chatFileCards.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { isPersistedSidecar } = nodeRequire('../conversation/historyMerge') as { isPersistedSidecar: (att: unknown) => boolean };
@@ -235,10 +236,10 @@ export function collectChatFiles(messages: unknown, userId: string | null | unde
 
 /** The versions the cards of one message stored, added to `files`. */
 function addCardVersions(msg: MessageLike | null | undefined, files: ChatFile[], userId: string | null | undefined): void {
-    const cards = msg && Array.isArray(msg.files) ? msg.files as Array<{ officeOf?: OfficeOfLike | null; source?: unknown }> : [];
+    const cards = msg && Array.isArray(msg.files) ? msg.files as CardLike[] : [];
     for (const card of cards) {
         // A card that only showed a file beside the chat (show_file) is not a new version of it.
-        const version = card && typeof card === 'object' && card.source !== 'show_file' ? versionFileOf(card.officeOf, files, userId) : null;
+        const version = card && typeof card === 'object' && card.source !== 'show_file' ? versionFileOf(officeOfCard(card), files, userId) : null;
         if (version) files.push(version);
     }
 }

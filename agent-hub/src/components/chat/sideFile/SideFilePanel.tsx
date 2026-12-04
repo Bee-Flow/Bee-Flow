@@ -174,16 +174,39 @@ function gridOf(a: GridArgs): ReactNode {
     );
 }
 
+type HitMapData = NonNullable<ReturnType<typeof useFileHitMap>['data']>;
+interface Held { name: string; blob: Blob; map: HitMapData | null }
+
+/**
+ * The last picture of this file that was ready, with its hit map. While a newer version of the same file is being
+ * prepared, that picture stays on screen (`updating`) and its pages are drawn over in place once the new one is
+ * there, instead of the whole file going to "Preparing the preview…" and loading again.
+ */
+function useHeldPicture(name: string, view: PreviewView, map: HitMapData | null): Held | null {
+    const [held, setHeld] = useState<Held | null>(null);
+    if (view.status === 'ready' && (held?.name !== name || held.blob !== view.blob || held.map !== map)) {
+        setHeld({ name, blob: view.blob, map });
+    }
+    return held?.name === name ? held : null;
+}
+
 /** What the file shows as: its picture or grid, its hit map, and whether that is ready. */
-function useShownFile(mode: PanelMode | null, fileKey: string | null, shown: FileVersion | null, sheet: string) {
+function useShownFile(name: string, mode: PanelMode | null, fileKey: string | null, shown: FileVersion | null, sheet: string) {
     const preview = useFilePreview(mode === 'grid' ? null : fileKey);
     const map = useFileHitMap(fileKey, mode === 'objects');
     const gridHead = useFileGridWindows(mode === 'grid' ? fileKey : null, sheet, [0])[0];
-    const view = mode === 'grid' ? gridPreviewOf(gridHead) : previewOf(preview, shown);
-    const ready = view.status === 'ready';
+    const fresh = mode === 'grid' ? gridPreviewOf(gridHead) : previewOf(preview, shown);
+    const held = useHeldPicture(name, fresh, map.data ?? null);
+    const ready = fresh.status === 'ready';
     // The changed objects are outlined once they can be seen: a presentation's with its map, the rest with the file.
     const visible = mode === 'objects' ? (ready ? map.data : undefined) : (ready || undefined);
-    return { view, map: map.data ?? null, visible };
+    return { ...heldOrFresh(fresh, mode, held, map.data ?? null), visible };
+}
+
+/** The picture to show: the fresh one, or while a newer version of the file is prepared the one held before. */
+function heldOrFresh(fresh: PreviewView, mode: PanelMode | null, held: Held | null, map: HitMapData | null) {
+    if (fresh.status === 'loading' && mode !== 'grid' && held) return { view: { status: 'ready', blob: held.blob } as PreviewView, map: held.map, updating: true };
+    return { view: fresh, map, updating: false };
 }
 
 /** The library file the panel's versions are: the chat's line of it, else Documents' own panel's file. */
@@ -232,7 +255,7 @@ function SentFilePanel({ state, messages: chatMessages, conversationId, onRestor
     const mode = panelModeOf(name);
     const fileKey = shown ? shown.key : null;
     const [sheet, setSheet] = useSheet(name);
-    const file = useShownFile(mode, fileKey, shown, sheet);
+    const file = useShownFile(name, mode, fileKey, shown, sheet);
     const flash = useChangeFlash(shown, state.file, file.visible);
     const flashParagraphs = useFlashParagraphs(mode, isLatest ? fileKey : null, flash);
     const queryClient = useQueryClient();
@@ -255,7 +278,8 @@ function SentFilePanel({ state, messages: chatMessages, conversationId, onRestor
         if (fileKey) void queryClient.resetQueries({ queryKey: mode === 'grid' ? ['file-preview', 'grid', fileKey] : filePreviewKeys.pdf(fileKey) });
     };
     const downloadUrl = downloadUrlOf(fileKey, shown, library);
-    const selectable = canSelect(readOnly, isLatest, mode, file.map);
+    // While a new version is prepared, the old picture shows: nothing on it can be pointed at until the new one is there.
+    const selectable = canSelect(readOnly, isLatest, mode, file.map) && !file.updating;
     const shownFlash = isLatest ? flash : NO_REFS;
     const grid = gridOf({
         mode, fileKey, sheet, onSheet: setSheet, selected, flash: shownFlash, selectable, select, ask: () => ask(), fullScreen,
@@ -266,7 +290,7 @@ function SentFilePanel({ state, messages: chatMessages, conversationId, onRestor
         <SideFileView
             name={name} mode={mode ?? 'objects'} grid={grid} scroll={scroll} onPageCount={setPageCount}
             versions={versions.map((v) => v.version)} steps={versions} shown={shown ? shown.version : null} isLatest={isLatest} shownKey={fileKey}
-            preview={file.view} map={file.map} selectable={selectable} selected={selected} flash={shownFlash} flashParagraphs={flashParagraphs} onSelect={select}
+            preview={file.view} updating={file.updating} map={file.map} selectable={selectable} selected={selected} flash={shownFlash} flashParagraphs={flashParagraphs} onSelect={select}
             onStep={(v) => state.showVersion(latest && v === latest.version ? null : v)}
             onRestore={() => { void restore.restore(); }} restoring={restore.restoring} restoreFailed={restore.failed} restored={restore.count}
             onRetry={retry} onClose={focus.close} onBack={focus.back} headingRef={focus.headingRef} onAsk={ask} downloadUrl={downloadUrl} fullScreen={fullScreen} openPdf={openPdf}

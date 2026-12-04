@@ -96,3 +96,12 @@ test('what the model reads about a library file names no place in English (it co
     assert.match(stayedVersionNote(4), /Version 4 stays/);
     for (const text of [manifest, COPIED_NOTE, stayedVersionNote(4), NOT_SHARED]) assert.doesNotMatch(text, /Documents/, text);
 });
+
+test('a deck built before cards named their version (a card with only name and url) is version 1 of the conversation, own prefix only', () => {
+    const plain = (/** @type {string} */ owner, /** @type {string} */ name) => ({ kind: 'presentation', name, url: `/api/storage/file/users/${owner}/documents/1764_${encodeURIComponent(name)}?v=1` });
+    const stored = [{ role: 'assistant', files: [plain('me', 'Nova Kwartaal.pptx'), plain('someone-else', 'Theirs.pptx'), { name: 'notes.txt', url: '/api/storage/file/users/me/documents/notes.txt' }] }];
+    const office = officeFilesOf(collectChatFiles(stored, 'me'), 'me');
+    assert.deepEqual(office.map((f) => [f.name, f.version, f.storageKey]), [['Nova Kwartaal.pptx', 1, 'users/me/documents/1764_Nova Kwartaal.pptx']]);
+    const later = [...stored, { role: 'assistant', files: [{ ...plain('me', 'Nova Kwartaal.pptx'), officeOf: { name: 'Nova Kwartaal.pptx', version: 2, storageKey: 'users/me/documents/v2_Nova.pptx', format: 'pptx' } }] }];
+    assert.deepEqual(officeFilesOf(collectChatFiles(later, 'me'), 'me').map((f) => f.version), [1, 2], 'a card with officeOf is still read as its own version');
+});

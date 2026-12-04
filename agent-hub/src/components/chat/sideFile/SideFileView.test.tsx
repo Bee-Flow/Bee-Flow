@@ -62,6 +62,28 @@ describe('SideFileView', () => {
         }
     });
 
+    it('a new version on its way: the pages of the previous one stay, with "Updating…", until the new one is open', async () => {
+        const page = { width: 960, height: 540, render: () => ({ promise: Promise.resolve(), cancel: () => {} }) };
+        let release: (doc: PdfDocHandle) => void = () => {};
+        const opens = [
+            async (): Promise<PdfDocHandle> => ({ numPages: 2, getPage: async () => page, destroy: () => {} }),
+            () => new Promise<PdfDocHandle>((resolve) => { release = resolve; }),
+        ];
+        const openPdf = vi.fn(() => (opens.shift() as () => Promise<PdfDocHandle>)());
+        const first = props({ openPdf });
+        const { rerender } = render(<SideFileView {...first} />);
+        await waitFor(() => expect(document.querySelectorAll('[data-page-slot]')).toHaveLength(2));
+        rerender(<SideFileView {...first} updating />);
+        expect(screen.getByTestId('file-updating')).toHaveTextContent('Updating…');
+        expect(screen.queryByText('Preparing the preview…')).toBeNull();
+        rerender(<SideFileView {...first} preview={{ status: 'ready', blob: new Blob(['%PDF v3']) }} versions={[1, 2, 3]} shown={3} />);
+        await waitFor(() => expect(openPdf).toHaveBeenCalledTimes(2));
+        expect(document.querySelectorAll('[data-page-slot]')).toHaveLength(2);
+        act(() => release({ numPages: 3, getPage: async () => page, destroy: () => {} }));
+        await waitFor(() => expect(document.querySelectorAll('[data-page-slot]')).toHaveLength(3));
+        expect(screen.queryByTestId('file-updating')).toBeNull();
+    });
+
     it('without a renderer: says so and offers the download; a failure offers Try again', async () => {
         const { unmount } = render(<SideFileView {...props({ preview: { status: 'unavailable' } })} />);
         expect(screen.getByText('No preview for this file here. You can still ask the AI to change it.')).toBeInTheDocument();
