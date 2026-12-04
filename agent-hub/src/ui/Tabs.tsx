@@ -1,3 +1,4 @@
+import { CountBadge } from './CountBadge';
 import { cx, FOCUS_RING, TEXT_MD } from './cx';
 import { onRovingKeyDown } from './rovingFocus';
 
@@ -63,10 +64,7 @@ export function Tabs<T extends string>({ items, value, onChange, label, idPrefix
                         )}
                     >
                         {item.label}
-                        {typeof item.count === 'number' && item.count > 0 && (
-                            // A real space before it, so the tab is named "Tasks 3", not "Tasks3".
-                            <>{' '}<span className="ml-0.5 text-[length:var(--ui-text-xs)] font-normal tabular-nums text-[var(--ui-text-subtle)]" data-testid={`tab-count-${item.id}`}>{item.count}</span></>
-                        )}
+                        <CountBadge count={item.count} testId={`tab-count-${item.id}`} />
                         {item.dot && (
                             <>
                                 <span aria-hidden="true" className="ml-1.5 inline-block size-1.5 -translate-y-0.5 rounded-full bg-[var(--ui-accent)]" data-testid={`tab-dot-${item.id}`} />

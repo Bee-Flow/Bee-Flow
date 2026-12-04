@@ -71,12 +71,12 @@ beforeEach(() => {
 });
 
 describe('TasksTab: board and list', () => {
-    it('opens on the board, with a Board / List / Planning switch and the board columns as a button beside it', async () => {
+    it('opens on the board, with a List / Board / Planning switch and the board columns as a button beside it', async () => {
         const user = userEvent.setup();
         renderTab();
         expect(await screen.findByTestId('board-task-1')).toBeInTheDocument();
         expect(screen.getByRole('radio', { name: 'Board' })).toHaveAttribute('aria-checked', 'true');
-        expect(screen.getAllByRole('radio').map(option => option.textContent)).toEqual(['Board', 'List', 'Planning']);
+        expect(screen.getAllByRole('radio').map(option => option.textContent)).toEqual(['List', 'Board', 'Planning']);
         expect(screen.getByRole('button', { name: 'Board columns…' })).toBeInTheDocument();
         // Without advanced planning there is nothing for a View menu.
         expect(screen.queryByRole('button', { name: 'View' })).not.toBeInTheDocument();

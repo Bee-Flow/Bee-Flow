@@ -236,7 +236,7 @@ describe('Bee on the Cowork home', () => {
         expect(screen.queryByText(/An assignment is a job you give Bee once/)).toBeNull();
         expect(screen.getByRole('heading', { level: 1, name: 'Cowork' })).toHaveAttribute('title', expect.stringContaining('An assignment is a job you give Bee once'));
         // Nothing under the orb or the input: the header's button says what there is.
-        expect(await screen.findByRole('button', { name: 'Assignments (1)' })).toBeVisible();
+        expect(await screen.findByRole('button', { name: 'Assignments 1' })).toBeVisible();
         expect(screen.queryByTestId('cowork-status')).toBeNull();
         expect(screen.queryByTestId('cowork-quiet-links')).toBeNull();
         expect(screen.queryByRole('button', { name: 'Options' })).toBeNull();
@@ -604,13 +604,13 @@ describe('the Cowork library', () => {
         expect(panel.getByRole('heading', { name: 'Needs you (1)' })).toBeVisible();
         expect(panel.getAllByTestId('assignment-row').map((r) => within(r).getAllByRole('button')[0].textContent)).toEqual(['Invoice check', 'One translation']);
         const filters = within(panel.getByRole('group', { name: 'Show' }));
-        expect(filters.getAllByRole('button').map((b) => b.textContent)).toEqual(['All (3)', 'On (1)', 'Paused (1)', 'Finished (1)', 'Shared with me (0)']);
-        for (const [filter, title] of [['Paused (1)', 'Invoice check'], ['On (1)', 'Weekly digest'], ['Finished (1)', 'One translation']] as const) {
+        expect(filters.getAllByRole('button').map((b) => b.textContent)).toEqual(['All 3', 'On 1', 'Paused 1', 'Finished 1', 'Shared with me']);
+        for (const [filter, title] of [['Paused 1', 'Invoice check'], ['On 1', 'Weekly digest'], ['Finished 1', 'One translation']] as const) {
             await user.click(filters.getByRole('button', { name: filter }));
             expect(panel.queryByRole('heading', { name: /^Needs you/ })).toBeNull();
             expect(panel.getAllByTestId('assignment-row').map((r) => within(r).getAllByRole('button')[0].textContent)).toEqual([title]);
         }
-        await user.click(filters.getByRole('button', { name: 'Shared with me (0)' }));
+        await user.click(filters.getByRole('button', { name: 'Shared with me' }));
         expect(panel.queryByRole('heading', { name: /^Needs you/ })).toBeNull();
         expect(panel.getByRole('heading', { name: 'Shared with me' })).toBeVisible();
     });
@@ -645,7 +645,7 @@ describe('the Cowork library', () => {
     it('shows the pending count on Approvals in the More menu', async () => {
         serve({ approvals: 2 });
         const { user } = renderPage();
-        await screen.findByRole('button', { name: /^Assignments \(/ });
+        await screen.findByRole('button', { name: /^Assignments \d/ });
         await user.click(screen.getByRole('button', { name: 'More' }));
         expect(await screen.findByRole('menuitem', { name: 'Approvals (2)' })).toBeVisible();
     });
@@ -653,7 +653,7 @@ describe('the Cowork library', () => {
     it('with every approval decided, Approvals stays reachable from the More menu', async () => {
         serve({ decided: 3 });
         const { user } = renderPage();
-        await screen.findByRole('button', { name: /^Assignments \(/ });
+        await screen.findByRole('button', { name: /^Assignments \d/ });
         await user.click(screen.getByRole('button', { name: 'More' }));
         await user.click(await screen.findByRole('menuitem', { name: 'Approvals' }));
         expect(window.location.pathname).toBe('/app/studio/approvals');
@@ -703,7 +703,7 @@ describe('New assignment', () => {
     it('an example in the Assignments panel fills Bee’s input: nothing opens, nothing is created', async () => {
         serve();
         const { user, onNavigate } = renderPage();
-        await screen.findByRole('button', { name: 'Assignments (1)' });
+        await screen.findByRole('button', { name: 'Assignments 1' });
         const input = beeInput();
         input.blur();
         const panel = await openAssignments(user);
@@ -873,7 +873,7 @@ describe('the Cowork page is crisp', () => {
     it('nothing that holds text carries a transform, a filter or a backdrop filter at rest: the home, and a page', async () => {
         serve();
         const { user } = renderPage(ADMIN);
-        await screen.findByRole('button', { name: /^Assignments \(/ });
+        await screen.findByRole('button', { name: /^Assignments \d/ });
         expect(softClasses(screen.getByTestId('cowork-page'))).toEqual([]);
         for (const [opener, shows] of [['Cowork preferences', 'cowork-settings-panel'], ['Admin rules', 'cowork-org-panel'], ['Start from a template', 'cowork-templates-panel'], ['Teamwork', 'cowork-teamwork-panel']] as const) {
             await user.click(screen.getByRole('button', { name: 'More' }));

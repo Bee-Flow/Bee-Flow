@@ -164,12 +164,12 @@ export default function AssignmentsPanel({ filter, onFilter, onOpenTask, onOpenS
     const list = useFiltered(work);
     const shared = useSharedWithMe().data?.length;
     const chip = (id: LibraryFilter, count: number | undefined) => (
-        <FilterChip key={id} label={count === undefined ? filterName(id, t) : `${filterName(id, t)} (${count})`} selected={filter === id} onChange={() => onFilter(id)} />
+        <FilterChip key={id} label={filterName(id, t)} count={count} selected={filter === id} onChange={() => onFilter(id)} />
     );
     const some = work.items.length > 0;
     return (
         <div className="flex flex-col" data-testid="cowork-assignments-panel">
-            <div role="group" aria-label={t('cowork_home_flow.filter.label', 'Show')} className="mb-4 flex flex-wrap items-center gap-1">
+            <div role="group" aria-label={t('cowork_home_flow.filter.label', 'Show')} className="mb-4 flex flex-wrap items-center gap-2">
                 {OWN_FILTERS.map((id) => chip(id, list.counts[id]))}
                 {chip('shared', shared)}
             </div>

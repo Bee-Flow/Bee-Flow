@@ -7,7 +7,8 @@ import { ArrowRight } from 'lucide-react';
 import type { Project } from '@/api/queries/projects';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
-import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { TaskCheckbox } from '@/ui/TaskCheckbox';
 import { projectChipStyle, projectIcon, projectTileStyle } from '../workspace/projectVisuals';
 import { LabelChip, PriorityIcon, TaskListTitle } from '../workspace/tasks/TaskFields';
 import { visibleLabels } from '../workspace/tasks/taskPlanning';
@@ -41,10 +42,8 @@ function Row({ item, showProject, selected, onOpen, t, locale }: {
         <tr data-testid={`my-task-${task.id}`} aria-selected={selected || undefined}
             className={cx('border-t border-[var(--ui-border)] first:border-t-0 hover:bg-[var(--ui-bg-subtle)]', selected && 'bg-[var(--ui-bg-subtle)]')}>
             <td className="px-3 py-2 align-top">
-                <input type="checkbox" checked={done} disabled={readOnlyIn(project) || busy}
-                    onChange={tick}
-                    aria-label={t('project_frame.tasks.complete', 'Mark "{title}" as done', { title })}
-                    className={cx('mt-0.5 size-4 accent-[var(--ui-primary)]', FOCUS_RING)} />
+                <TaskCheckbox checked={done} disabled={readOnlyIn(project) || busy} onChange={tick}
+                    label={t('project_frame.tasks.complete', 'Mark "{title}" as done', { title })} />
             </td>
             <td className="px-3 py-2">
                 <TaskListTitle title={title} done={done} onOpen={onOpen}>
