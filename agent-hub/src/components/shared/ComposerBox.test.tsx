@@ -27,11 +27,22 @@ describe('ComposerShell', () => {
 describe('ComposerBox', () => {
     it('the chat composer wears the shared frame', () => {
         render(
-            <ComposerBox attachments={[]} activeSkillIds={[]} agentAttachedSkillIds={[]} fileInputRef={null} handleFileSelect={noop}
+            <ComposerBox attachments={[]} fileInputRef={null} handleFileSelect={noop}
                 textareaRef={null} input="" setInput={noop} handleKeyDown={noop} handlePaste={noop} tools={null} actions={null} />,
         );
         const form = screen.getByTestId('chat-input-form');
         for (const c of COMPOSER_FRAME.split(' ')) expect(form).toHaveClass(c);
+    });
+
+    it('has a square top only when attached files sit on top of it (switched-on skills sit inside, not on top)', () => {
+        const box = (attachments: unknown[]) => (
+            <ComposerBox attachments={attachments} fileInputRef={null} handleFileSelect={noop}
+                textareaRef={null} input="" setInput={noop} handleKeyDown={noop} handlePaste={noop} tools={null} actions={null} />
+        );
+        const { rerender } = render(box([]));
+        expect(screen.getByTestId('chat-input-form').className).not.toContain('rounded-t-none');
+        rerender(box([{ name: 'a.pdf' }]));
+        expect(screen.getByTestId('chat-input-form').className).toContain('rounded-t-none');
     });
 });
 
