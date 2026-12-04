@@ -1,8 +1,8 @@
 // @typecheck strict
 /**
  * Bold in a presentation's points: `**…**` in an outline bullet is kept as bold runs (deckBase boldRuns),
- * painted bold by the slide HTML and the .pptx builder, and written back by deckToMarkdown. Before,
- * the markers were stripped, so a point the outline marked bold never showed bold anywhere.
+ * painted bold by the slide HTML and the .pptx builder, and written back by deckToMarkdown, so a
+ * point the outline marks bold shows bold everywhere the deck is drawn.
  *
  * Run: node --test core/documents/deckBold.test.js
  */

@@ -4,7 +4,7 @@ const { SLIDE_LAYOUTS, MAX_CARDS, DeckError, clampText, inferLayout } = require(
 
 /**
  * A bullet's bold runs after a clamp: kept while the text is whole, one bold run when the shortened
- * bullet was bold throughout, else dropped (the runs would no longer add up to the text).
+ * bullet was bold throughout, else dropped (the runs must add up to the text).
  * @param {{ text: string, runs?: Array<{ text: string, bold?: true }> }} b
  * @param {string} text
  */
