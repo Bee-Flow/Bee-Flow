@@ -6,10 +6,20 @@ import { formatRelativeTime } from '../../utils/dateFormatters';
 import { Clock, RotateCcw, ChevronDown, ChevronRight, Trash2, Eye } from 'lucide-react';
 import { toast } from '../shared/Toast';
 import useConfirm from '../shared/useConfirm';
-import type { VersionHistoryProps, SnapshotPhaseAgent, SnapshotPhase, AgentSnapshot, VersionPreview } from './VersionHistory.types';
+import type { VersionHistoryProps, SnapshotPhaseAgent, SnapshotPhase, VersionPreview } from './VersionHistory.types';
 import { apiRequest } from '@/api/typedRequest';
+import { CHIP, CHIP_SUCCESS, CHIP_WARNING } from '@/components/shared/adminUi';
+import { IconButton } from '@/ui/IconButton';
+import { Tag } from '@/ui/Tag';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { ROW_ACTIONS, ROW_TARGET } from './rowTarget';
 
 const NO_VERSIONS: AgentVersionRow[] = [];
+
+/** A field name in the preview of a version. */
+const LABEL = 'font-medium text-[var(--ui-text-subtle)]';
+/** A prompt in the preview: monospaced, scrolls inside its own box. */
+const CODE = cx('overflow-y-auto whitespace-pre-wrap rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-surface)] font-mono text-[var(--ui-text-muted)]', TEXT_XS);
 
 export default function VersionHistory({ agentId, onRestore }: VersionHistoryProps) {
     const [expanded, setExpanded] = useState(false);
@@ -124,12 +134,12 @@ export default function VersionHistory({ agentId, onRestore }: VersionHistoryPro
         const configKeys = Object.keys(config);
 
         return (
-            <div className="mt-2 p-3 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border-default)] text-xs space-y-3 animate-in fade-in slide-in-from-top-1 duration-200 max-h-[500px] overflow-y-auto">
+            <div className={cx('mx-2 mb-2 mt-1 max-h-[500px] space-y-3 overflow-y-auto rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] p-3 text-[var(--ui-text-muted)] animate-in fade-in slide-in-from-top-1 duration-200', TEXT_SM)}>
                 {/* Basic fields */}
                 {textFields.map(f => (
                     <div key={f.label}>
-                        <span className="text-[var(--text-tertiary)] font-medium">{f.label}:</span>
-                        <span className="ml-2 text-[var(--text-secondary)]">{f.value}</span>
+                        <span className={LABEL}>{f.label}:</span>
+                        <span className="ml-2 text-[var(--ui-text)]">{f.value}</span>
                     </div>
                 ))}
 
@@ -137,20 +147,18 @@ export default function VersionHistory({ agentId, onRestore }: VersionHistoryPro
                 {boolFields.length > 0 && (
                     <div className="flex flex-wrap gap-2">
                         {boolFields.map(f => (
-                            <span key={f.label} className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${f.value ? 'bg-[color-mix(in_srgb,var(--success)_14%,transparent)] text-[var(--success-ink)]' : 'bg-[var(--bg-tertiary)] text-[var(--text-tertiary)]'}`}>
+                            <span key={f.label} className={f.value ? CHIP_SUCCESS : CHIP}>
                                 {f.label}: {f.value ? 'On' : 'Off'}
                             </span>
                         ))}
                     </div>
                 )}
 
-
-
                 {/* System Prompt */}
                 {sysPrompt && (
                     <div>
-                        <span className="text-[var(--text-tertiary)] font-medium block mb-1">{t('agent.version_history_system_prompt', 'System Prompt:')}</span>
-                        <pre className="text-[10px] text-[var(--text-secondary)] bg-[var(--bg-tertiary)] rounded p-2 whitespace-pre-wrap max-h-32 overflow-y-auto font-mono leading-relaxed">
+                        <span className={cx(LABEL, 'mb-1 block')}>{t('agent.version_history_system_prompt', 'System Prompt:')}</span>
+                        <pre className={cx(CODE, 'max-h-32 p-2')}>
                             {sysPrompt.length > 500 ? sysPrompt.substring(0, 500) + '...' : sysPrompt}
                         </pre>
                     </div>
@@ -159,11 +167,9 @@ export default function VersionHistory({ agentId, onRestore }: VersionHistoryPro
                 {/* Tools */}
                 {tools.length > 0 && (
                     <div>
-                        <span className="text-[var(--text-tertiary)] font-medium">{t('agent.version_history_tools_count', 'Tools ({count}):', { count: tools.length })}</span>
-                        <div className="flex flex-wrap gap-1 mt-1">
-                            {tools.map((t: string) => (
-                                <span key={t} className="px-1.5 py-0.5 rounded bg-[var(--bg-tertiary)] text-[var(--text-secondary)] text-[10px]">{t}</span>
-                            ))}
+                        <span className={LABEL}>{t('agent.version_history_tools_count', 'Tools ({count}):', { count: tools.length })}</span>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                            {tools.map((t: string) => <Tag key={t} label={t} />)}
                         </div>
                     </div>
                 )}
@@ -171,10 +177,10 @@ export default function VersionHistory({ agentId, onRestore }: VersionHistoryPro
                 {/* Starter Prompts */}
                 {starters.length > 0 && (
                     <div>
-                        <span className="text-[var(--text-tertiary)] font-medium">{t('agent.version_history_starter_prompts_count', 'Starter Prompts ({count}):', { count: starters.length })}</span>
+                        <span className={LABEL}>{t('agent.version_history_starter_prompts_count', 'Starter Prompts ({count}):', { count: starters.length })}</span>
                         <div className="mt-1 space-y-0.5">
                             {starters.map((p: string, i: number) => (
-                                <div key={i} className="text-[10px] text-[var(--text-secondary)] pl-2 border-l border-[var(--border-subtle)]">{p}</div>
+                                <div key={i} className="border-l border-[var(--ui-border)] pl-2 text-[var(--ui-text)]">{p}</div>
                             ))}
                         </div>
                     </div>
@@ -183,12 +189,12 @@ export default function VersionHistory({ agentId, onRestore }: VersionHistoryPro
                 {/* Config */}
                 {configKeys.length > 0 && (
                     <div>
-                        <span className="text-[var(--text-tertiary)] font-medium">Config:</span>
-                        <div className="mt-1 grid grid-cols-2 gap-x-4 gap-y-0.5">
+                        <span className={LABEL}>Config:</span>
+                        <div className={cx('mt-1 grid grid-cols-2 gap-x-4 gap-y-0.5', TEXT_XS)}>
                             {configKeys.map(k => (
-                                <div key={k} className="text-[10px]">
-                                    <span className="text-[var(--text-tertiary)]">{k}:</span>
-                                    <span className="ml-1 text-[var(--text-secondary)]">{typeof config[k] === 'object' ? JSON.stringify(config[k]) : String(config[k])}</span>
+                                <div key={k} className="min-w-0 truncate">
+                                    <span>{k}:</span>
+                                    <span className="ml-1 text-[var(--ui-text)]">{typeof config[k] === 'object' ? JSON.stringify(config[k]) : String(config[k])}</span>
                                 </div>
                             ))}
                         </div>
@@ -198,51 +204,42 @@ export default function VersionHistory({ agentId, onRestore }: VersionHistoryPro
                 {/* Phases (legacy snapshots) */}
                 {phases.length > 0 && (
                     <div>
-                        <span className="text-[var(--text-tertiary)] font-medium">{t('agent.version_history_phases_count', 'Phases ({count}):', { count: phases.length })}</span>
+                        <span className={LABEL}>{t('agent.version_history_phases_count', 'Phases ({count}):', { count: phases.length })}</span>
                         <div className="mt-1 space-y-2">
                             {phases.map((phase: SnapshotPhase, pi: number) => (
-                                <div key={phase.id || pi} className="rounded-lg bg-[var(--bg-tertiary)] p-2">
-                                    <div className="flex items-center gap-2 mb-1">
+                                <div key={phase.id || pi} className="rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-2">
+                                    <div className="mb-1 flex items-center gap-2">
                                         {phase.icon && <span>{phase.icon}</span>}
-                                        <span className="font-medium text-[var(--text-primary)]">{phase.name || `Phase ${pi + 1}`}</span>
-                                        {phase.parallel && <span className="px-1 py-0.5 rounded bg-[color-mix(in_srgb,var(--warning)_14%,transparent)] text-[var(--warning-ink)] text-[9px]">{t('agent.version_history_parallel', 'parallel')}</span>}
+                                        <span className="font-medium text-[var(--ui-text)]">{phase.name || `Phase ${pi + 1}`}</span>
+                                        {phase.parallel && <span className={CHIP_WARNING}>{t('agent.version_history_parallel', 'parallel')}</span>}
                                     </div>
                                     {phase.description && (
-                                        <div className="text-[10px] text-[var(--text-tertiary)] mb-1">{phase.description}</div>
+                                        <div className={cx('mb-1', TEXT_XS)}>{phase.description}</div>
                                     )}
                                     {phase.agents && phase.agents.length > 0 && (
-                                        <div className="space-y-2 mt-1">
+                                        <div className={cx('mt-1 space-y-2', TEXT_XS)}>
                                             {phase.agents.map((agent: SnapshotPhaseAgent, ai: number) => (
                                                 <div key={ai} className="pl-2 border-l-2 space-y-1" style={{ borderColor: phase.color || 'var(--border-subtle)' }}>
-                                                    <div className="flex items-center gap-2 text-[10px]">
-                                                        <span className="text-[var(--text-primary)] font-medium">{agent.name || agent.role}</span>
-                                                        {agent.role && agent.name && <span className="text-[var(--text-tertiary)]">({agent.role})</span>}
-                                                        {agent.model && <span className="text-[var(--text-tertiary)] text-[9px]">{agent.model}</span>}
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="font-medium text-[var(--ui-text)]">{agent.name || agent.role}</span>
+                                                        {agent.role && agent.name && <span>({agent.role})</span>}
+                                                        {agent.model && <span>{agent.model}</span>}
                                                     </div>
-                                                    <div className="flex flex-wrap gap-1.5 text-[9px]">
-                                                        {agent.temperature !== undefined && (
-                                                            <span className="px-1 py-0.5 rounded bg-[var(--bg-tertiary)] text-[var(--text-tertiary)]">temp: {agent.temperature}</span>
-                                                        )}
-                                                        {agent.maxTokens !== undefined && (
-                                                            <span className="px-1 py-0.5 rounded bg-[var(--bg-tertiary)] text-[var(--text-tertiary)]">tokens: {agent.maxTokens}</span>
-                                                        )}
-                                                        {agent.hiveMindAccess && (
-                                                            <span className="px-1 py-0.5 rounded bg-[color-mix(in_srgb,var(--warning)_14%,transparent)] text-[var(--warning-ink)]">hive: {agent.hiveMindAccess}</span>
-                                                        )}
-
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {agent.temperature !== undefined && <span className={CHIP}>temp: {agent.temperature}</span>}
+                                                        {agent.maxTokens !== undefined && <span className={CHIP}>tokens: {agent.maxTokens}</span>}
+                                                        {agent.hiveMindAccess && <span className={CHIP_WARNING}>hive: {agent.hiveMindAccess}</span>}
                                                     </div>
                                                     {agent.tools && agent.tools.length > 0 && (
-                                                        <div className="flex flex-wrap gap-1 text-[9px]">
-                                                            {agent.tools.map((t: string) => (
-                                                                <span key={t} className="px-1 py-0.5 rounded bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">🔧 {t}</span>
-                                                            ))}
+                                                        <div className="flex flex-wrap gap-1">
+                                                            {agent.tools.map((t: string) => <Tag key={t} label={`🔧 ${t}`} />)}
                                                         </div>
                                                     )}
                                                     {(agent.system_prompt || agent.systemPrompt) && (() => {
                                                         const prompt = agent.system_prompt || agent.systemPrompt;
                                                         if (!prompt) return null;
                                                         return (
-                                                            <pre className="text-[9px] text-[var(--text-tertiary)] bg-[var(--bg-secondary)] rounded p-1.5 whitespace-pre-wrap max-h-20 overflow-y-auto font-mono leading-relaxed">{prompt.length > 300 ? prompt.substring(0, 300) + '...' : prompt}</pre>
+                                                            <pre className={cx(CODE, 'max-h-20 p-1.5')}>{prompt.length > 300 ? prompt.substring(0, 300) + '...' : prompt}</pre>
                                                         );
                                                     })()}
                                                 </div>
@@ -261,66 +258,45 @@ export default function VersionHistory({ agentId, onRestore }: VersionHistoryPro
     if (!agentId) return null;
 
     return (
-        <div className="mt-4">
+        <section className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)]">
             <VersionHistorySection setExpanded={setExpanded} expanded={expanded} t={t} versions={versions} />
 
             {expanded && (
-                <div className="mt-3 space-y-1 max-h-[400px] overflow-y-auto">
+                <div className="max-h-[400px] space-y-0.5 overflow-y-auto border-t border-[var(--ui-border)] p-2">
                     {loading && (
-                        <div className="text-xs text-[var(--text-tertiary)] py-4 text-center">{t('agent.version_history_loading_versions', 'Loading versions...')}</div>
+                        <p className={cx('m-0 py-4 text-center text-[var(--ui-text-muted)]', TEXT_SM)}>{t('agent.version_history_loading_versions', 'Loading versions...')}</p>
                     )}
                     {!loading && versions.length === 0 && (
-                        <div className="text-xs text-[var(--text-tertiary)] py-4 text-center">
+                        <p className={cx('m-0 py-4 text-center text-[var(--ui-text-muted)]', TEXT_SM)}>
                             {t('agent.version_history_no_versions_yet_versions_are_created', 'No versions yet. Versions are created automatically when you save changes.')}
-                        </div>
+                        </p>
                     )}
                     {versions.map((v) => (
-                        <div key={v.id} className="group">
-                            <div
-                                className="flex items-center gap-2 p-2 rounded-lg hover:bg-[var(--bg-tertiary)] transition-colors cursor-pointer"
-                                onClick={() => handlePreview(v.id)}
-                            >
-                                {/* Version bullet */}
-                                <div className="w-2 h-2 rounded-full bg-[var(--text-tertiary)] flex-shrink-0" />
-
-                                {/* Version info */}
-                                <div className="flex-1 min-w-0">
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-xs font-medium text-[var(--text-primary)]">v{v.version_number}</span>
-                                        <span className="text-[10px] text-[var(--text-tertiary)]">{formatDate(v.created_at)}</span>
+                        <div key={v.id}>
+                            {/* The ui/ListRow recipe: the version number is the real button (preview) and stretches over the row. */}
+                            <div className={cx('group relative flex items-center gap-3 rounded-[var(--ui-radius-md)] px-3 transition-colors', previewVersion?.id === v.id ? 'bg-[var(--ui-bg-selected)]' : 'hover:bg-[var(--ui-bg-subtle)]')}>
+                                <Clock aria-hidden="true" className="size-4 shrink-0 text-[var(--ui-text-subtle)]" />
+                                <div className="flex min-w-0 flex-1 flex-col py-2">
+                                    <div className="flex min-w-0 items-baseline gap-2">
+                                        <button type="button" onClick={() => handlePreview(v.id)} aria-expanded={previewVersion?.id === v.id} className={ROW_TARGET}>v{v.version_number}</button>
+                                        <span className={cx('shrink-0 text-[var(--ui-text-subtle)]', TEXT_XS)}>{formatDate(v.created_at)}</span>
                                     </div>
                                     {v.change_summary && (
-                                        <div className="text-[10px] text-[var(--text-tertiary)] truncate">{v.change_summary}</div>
+                                        <span className={cx('truncate text-[var(--ui-text-muted)]', TEXT_SM)}>{v.change_summary}</span>
                                     )}
                                 </div>
 
                                 {/* Actions */}
-                                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                    <button
-                                        onClick={(e) => { e.stopPropagation(); handlePreview(v.id); }}
-                                        className="p-1 rounded hover:bg-[var(--bg-secondary)] text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
-                                        title={t('agent.version_history_preview', 'Preview')}
-                                        aria-label={t('agent.version_history_preview', 'Preview')}
-                                    >
-                                        <Eye className="w-3 h-3" />
-                                    </button>
-                                    <button
-                                        onClick={(e) => { e.stopPropagation(); handleRestore(v.id, v.version_number); }}
+                                <div className={ROW_ACTIONS}>
+                                    <IconButton icon={Eye} size="sm" onClick={() => handlePreview(v.id)} label={t('agent.version_history_preview', 'Preview')} />
+                                    <IconButton
+                                        icon={RotateCcw}
+                                        size="sm"
+                                        onClick={() => handleRestore(v.id, v.version_number)}
                                         disabled={restoring === v.id}
-                                        className="p-1 rounded hover:bg-[var(--bg-secondary)] text-[var(--text-tertiary)] hover:text-[var(--success-ink)] disabled:opacity-50"
-                                        title={t('agent.version_history_restore_this_version', 'Restore this version')}
-                                        aria-label={t('agent.version_history_restore_this_version', 'Restore this version')}
-                                    >
-                                        <RotateCcw className={`w-3 h-3 ${restoring === v.id ? 'animate-spin' : ''}`} />
-                                    </button>
-                                    <button
-                                        onClick={(e) => handleDelete(v.id, e)}
-                                        className="p-1 rounded hover:bg-[var(--bg-secondary)] text-[var(--text-tertiary)] hover:text-[var(--error-ink)]"
-                                        title={t('agent.version_history_delete_version', 'Delete version')}
-                                        aria-label={t('agent.version_history_delete_version', 'Delete version')}
-                                    >
-                                        <Trash2 className="w-3 h-3" />
-                                    </button>
+                                        label={t('agent.version_history_restore_this_version', 'Restore this version')}
+                                    />
+                                    <IconButton icon={Trash2} size="sm" onClick={(e) => handleDelete(v.id, e)} label={t('agent.version_history_delete_version', 'Delete version')} />
                                 </div>
                             </div>
                             {previewVersion?.id === v.id && renderSnapshotPreview(previewVersion, v.id)}
@@ -329,20 +305,22 @@ export default function VersionHistory({ agentId, onRestore }: VersionHistoryPro
                 </div>
             )}
             {confirmDialog}
-        </div>
+        </section>
     );
 }
 
 function VersionHistorySection({ setExpanded, expanded, t, versions }: { setExpanded: Dispatch<SetStateAction<boolean>>; expanded: boolean; t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; versions: { id: string; version_number: number; created_at: string; change_summary: string; }[]; }) {
     return <button
+        type="button"
         onClick={() => setExpanded(!expanded)}
-        className="flex items-center gap-2 text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors w-full"
+        aria-expanded={expanded}
+        className={cx('flex w-full items-center gap-2 rounded-[var(--ui-radius-lg)] px-4 py-3 text-left font-medium text-[var(--ui-text)] transition-colors hover:bg-[var(--ui-bg-subtle)]', TEXT_MD, FOCUS_RING)}
     >
-        {expanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-        <Clock className="w-4 h-4" />
+        {expanded ? <ChevronDown aria-hidden="true" className="size-4 text-[var(--ui-text-subtle)]" /> : <ChevronRight aria-hidden="true" className="size-4 text-[var(--ui-text-subtle)]" />}
+        <Clock aria-hidden="true" className="size-4 text-[var(--ui-text-muted)]" />
         <span>{t('agent.version_history_version_history', 'Version History')}</span>
         {versions.length > 0 && (
-            <span className="ml-auto text-xs bg-[var(--bg-tertiary)] px-2 py-0.5 rounded-full text-[var(--text-tertiary)]">
+            <span className={cx('ml-auto rounded-full bg-[var(--ui-bg-subtle)] px-2 py-0.5 text-[var(--ui-text-muted)]', TEXT_XS)}>
                 {versions.length}
             </span>
         )}

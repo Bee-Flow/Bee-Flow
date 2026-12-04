@@ -96,7 +96,7 @@ describe('VersionHistory delete', () => {
         render(<VersionHistory agentId="a1" />);
         await user.click(screen.getByRole('button', { name: /Version History/ }));
         await screen.findByText('v1');
-        await user.click(screen.getAllByTitle('Delete version')[1]);
+        await user.click(screen.getAllByRole('button', { name: 'Delete version' })[1]);
         const dialog = await screen.findByRole('dialog', { name: 'Delete this version?' });
         await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
     }

@@ -4,9 +4,13 @@ import { filterAvailableIntegrations, needsPersonalConnection } from '../integra
 import { USER_ACCESS, type DesignerIntegrationAccess } from '../useDesignerIntegrationAccess';
 import ConnectionPolicyPicker from '@/components/shared/ConnectionPolicyPicker';
 import SectionHeader from '@/components/shared/SectionHeader';
+import { useId } from 'react';
 import { SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
-import Toggle from '@/components/shared/Toggle';
 import { ALERT_INFO, CHIP } from '@/components/shared/adminUi';
+import { EmptyState } from '@/ui/EmptyState';
+import { Switch } from '@/ui/fields';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { SwitchSetting } from './SwitchSetting';
 import { useTranslation } from '@/hooks/useTranslation';
 import { availabilityUnknownText } from '@/utils/integrationAvailability';
 import type { DesignerSectionProps } from './sectionProps';
@@ -18,35 +22,39 @@ export type ToolsSectionProps = DesignerSectionProps & {
   access?: DesignerIntegrationAccess;
 };
 
-const TILE = 'flex items-center gap-3 rounded-lg border border-[var(--border-default)] px-3 py-2.5 transition-colors';
-const TILE_ON = `${TILE} cursor-pointer bg-[var(--bg-card)] hover:bg-[var(--item-hover-bg)]`;
-const TILE_OFF = `${TILE} cursor-pointer border-dashed hover:bg-[var(--item-hover-bg)]`;
-const TILE_LOCKED = `${TILE} border-dashed opacity-50`;
+const TILE = 'flex items-center gap-3 rounded-[var(--ui-radius-lg)] border px-3 py-2.5 transition-colors';
+const TILE_ON = `${TILE} cursor-pointer border-[var(--ui-border)] bg-[var(--ui-bg-surface)] hover:bg-[var(--ui-bg-subtle)]`;
+const TILE_OFF = `${TILE} cursor-pointer border-dashed border-[var(--ui-border-strong)] hover:bg-[var(--ui-bg-subtle)]`;
+const TILE_LOCKED = `${TILE} cursor-not-allowed border-dashed border-[var(--ui-border-strong)] opacity-50`;
 
-/** One integration: the whole tile toggles it, as does the switch. `locked`: the master switch is off. */
+/**
+ * One integration: the whole tile is the switch's <label>, so a click anywhere on it
+ * toggles it once, as does the switch. `locked`: the master switch is off.
+ */
 function IntegrationTile({ item, selected, locked, ownAccount, onToggle }: {
   item: CatalogItem; selected: boolean; locked: boolean; ownAccount: boolean; onToggle: () => void;
 }) {
   const { t } = useTranslation();
+  const switchId = `agent-integration-${useId()}`;
   const toggle = () => { if (!locked) onToggle(); };
+  // The kit's Switch passes extra attributes through to its button; the id ties the tile's <label> to it.
+  const switchAttrs = { id: switchId };
   return (
-    <div className={locked ? TILE_LOCKED : selected ? TILE_ON : TILE_OFF} onClick={toggle} aria-disabled={locked || undefined}>
-      <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[var(--bg-secondary)] ${selected ? '' : 'opacity-50'}`}>
+    <label htmlFor={switchId} className={locked ? TILE_LOCKED : selected ? TILE_ON : TILE_OFF}>
+      <span aria-hidden="true" className={`flex size-8 shrink-0 items-center justify-center rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] ${selected ? '' : 'opacity-50'}`}>
         {item.iconSvg}
-      </div>
-      <div className={`min-w-0 flex-1 ${selected ? '' : 'opacity-60'}`}>
-        <p className="m-0 truncate text-[13px] font-medium text-[var(--text-primary)]">{item.label}</p>
-        <p className="m-0 truncate text-[11px] text-[var(--text-tertiary)]">{item.description}</p>
+      </span>
+      <span className={`min-w-0 flex-1 ${selected ? '' : 'opacity-60'}`}>
+        <span className={cx('block truncate font-medium text-[var(--ui-text)]', TEXT_MD)}>{item.label}</span>
+        <span className={cx('block truncate text-[var(--ui-text-muted)]', TEXT_SM)}>{item.description}</span>
         {ownAccount && (
           <span className={`${CHIP} mt-1`} title={t('agent_designer.tools_own_account_hint', 'Each person who uses this agent connects their own account or key.')}>
             {t('agent_designer.tools_own_account', 'Own account per person')}
           </span>
         )}
-      </div>
-      <span className="shrink-0" onClick={e => e.stopPropagation()}>
-        <Toggle size="sm" checked={selected} onChange={toggle} ariaLabel={item.label} disabled={locked} />
       </span>
-    </div>
+      <Switch {...switchAttrs} checked={selected} onChange={toggle} label={item.label} disabled={locked} />
+    </label>
   );
 }
 
@@ -54,14 +62,14 @@ function IntegrationTile({ item, selected, locked, ownAccount, onToggle }: {
 function NoIntegrations({ adminMode }: { adminMode: boolean }) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed border-[var(--border-default)] px-6 py-8 text-center">
-      <Link2 className="mb-1 h-6 w-6 text-[var(--text-tertiary)]" aria-hidden="true" />
-      <p className="m-0 text-[13px] font-medium text-[var(--text-secondary)]">{t('agent_studio.tools_no_integrations_available', 'No integrations available')}</p>
-      <p className="m-0 text-xs text-[var(--text-tertiary)]">
-        {adminMode
+    <div className="rounded-[var(--ui-radius-lg)] border border-dashed border-[var(--ui-border-strong)]">
+      <EmptyState
+        icon={Link2}
+        title={t('agent_studio.tools_no_integrations_available', 'No integrations available')}
+        message={adminMode
           ? t('agent_designer.tools_none_admin', 'This organisation has no integrations available. Integration status shows what is set up, Access what the organisation may use.')
           : t('agent_designer.tools_none_user', 'Connect an account or add an API key in your Settings to use integrations here.')}
-      </p>
+      />
     </div>
   );
 }
@@ -71,13 +79,12 @@ function MasterSwitch({ on, onChange, readOnly }: { on: boolean; onChange: (on: 
   const { t } = useTranslation();
   return (
     <SettingsList>
-      <Toggle
-        flat
+      <SwitchSetting
         checked={on}
         onChange={onChange}
         disabled={readOnly}
         label={t('agent_designer.tools_master', 'Integrations and web search')}
-        description={on
+        hint={on
           ? t('agent_designer.tools_master_on', 'The agent may use the integrations switched on below.')
           : t('agent_designer.tools_master_off', 'Off: the agent uses no integration and no web search, whatever is switched on below.')}
       />
@@ -125,7 +132,7 @@ export const ToolsSection = (props: ToolsSectionProps) => {
       )}
 
       {access.pending ? (
-        <p className="m-0 text-xs text-[var(--text-tertiary)]">{t('agent_designer.tools_checking', 'Checking which integrations this organisation has…')}</p>
+        <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('agent_designer.tools_checking', 'Checking which integrations this organisation has…')}</p>
       ) : available.length > 0 ? (
         <SettingsGroup title={t('agent_studio.tools_agent_integrations_selected_count', 'Agent Integrations ({selected_count}/{count})', { selected_count: selectedCount, count: available.length })}>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
