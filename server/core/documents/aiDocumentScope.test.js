@@ -200,3 +200,9 @@ test('incognito: the turn that built the file may change it; a later turn, whose
     assert.ok(!next.has(A));
     assert.deepStrictEqual(next.made(), []);
 });
+
+test('normaliseSidePanelDocument keeps a spreadsheet\'s tab and selection only when they are well formed', () => {
+    assert.deepStrictEqual(normaliseSidePanelDocument({ id: 's1', tab: 't1', selection: ' b2:c9 ', selectionKind: 'range' }), { id: 's1', tab: 't1', selection: 'B2:C9', selectionKind: 'range' });
+    assert.deepStrictEqual(normaliseSidePanelDocument({ id: 's1', tab: 7, selection: 'A1:ZZ9', selectionKind: 'odd' }), { id: 's1' });
+    assert.deepStrictEqual(normaliseSidePanelDocument({ id: 's1', tab: 'x'.repeat(200) }), { id: 's1' });
+});

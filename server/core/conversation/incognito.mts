@@ -80,6 +80,7 @@ export const INCOGNITO_WITHHELD_TOOLS: ReadonlySet<string> = new Set([
     'notebook_read', 'notebook_write', 'notebook_replace', 'notebook_insert',
     'office_edit', 'undo_file_change', 'extract_file_images',
     'create_document', 'document_write', 'document_edit', 'document_add_to_project',
+    'sheet_replace', 'sheet_fill_formula', 'sheet_create_pivot',
     'template_fill_start', 'template_fill_set_values', 'template_fill_finish', 'template_fill_review',
     'create_webpage', 'webpage_create', 'webpage_file_write', 'webpage_file_replace', 'webpage_file_patch',
     'webpage_set_metadata', 'webpage_db_exec',

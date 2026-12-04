@@ -46,28 +46,55 @@ const NOT_SHARED = 'This document has not been shared with this chat. Ask the us
  */
 const norm = (id) => String(id).toLowerCase();
 
+const SELECTION_KINDS = new Set(['cell', 'range', 'rows', 'columns']);
+
+/**
+ * @typedef {{ id: string, name?: string, kind?: 'notebook', tab?: string, selection?: string,
+ *   selectionKind?: 'cell' | 'range' | 'rows' | 'columns' }} SidePanelDocument
+ */
+
 /**
  * The request's `sidePanelDocument`, or null when it is not a usable
  * `{ id: string <= 100 chars, name?: string, kind?: 'notebook' }`. The name is
  * a display hint: single line, capped. `kind: 'notebook'` marks a notebook open
  * in the panel (its id is a notebook's, not a document's); any other kind is
- * dropped.
+ * dropped. A spreadsheet's panel also says which tab is on screen (`tab`, an
+ * id) and which cells are selected (`selection`, a range of the sheet, with
+ * `selectionKind`); a value that is not one is dropped.
  * @param {unknown} raw
- * @returns {{ id: string, name?: string, kind?: 'notebook' } | null}
+ * @returns {SidePanelDocument | null}
  */
 function normaliseSidePanelDocument(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-    const id = /** @type {{ id?: unknown }} */ (raw).id;
+    const sent = /** @type {{ id?: unknown, kind?: unknown, name?: unknown, tab?: unknown, selection?: unknown, selectionKind?: unknown }} */ (raw);
+    const id = sent.id;
     if (typeof id !== 'string') return null;
     const trimmed = id.trim();
     if (!trimmed || trimmed.length > MAX_ID) return null;
-    /** @type {{ id: string, name?: string, kind?: 'notebook' }} */
+    /** @type {SidePanelDocument} */
     const out = { id: trimmed };
-    if (/** @type {{ kind?: unknown }} */ (raw).kind === 'notebook') out.kind = 'notebook';
-    if (typeof /** @type {{ name?: unknown }} */ (raw).name === 'string') {
-        const name = /** @type {{ name: string }} */ (raw).name.replace(/[\r\n\t]+/g, ' ').trim().slice(0, MAX_NAME);
+    if (sent.kind === 'notebook') out.kind = 'notebook';
+    if (typeof sent.name === 'string') {
+        const name = sent.name.replace(/[\r\n\t]+/g, ' ').trim().slice(0, MAX_NAME);
         if (name) out.name = name;
     }
+    return { ...out, ...sheetPlace(sent) };
+}
+
+/**
+ * A spreadsheet panel's tab on screen and selection, each only when well formed.
+ * @param {{ tab?: unknown, selection?: unknown, selectionKind?: unknown }} sent
+ * @returns {Pick<SidePanelDocument, 'tab' | 'selection' | 'selectionKind'>}
+ */
+function sheetPlace(sent) {
+    /** @type {Pick<SidePanelDocument, 'tab' | 'selection' | 'selectionKind'>} */
+    const out = {};
+    const tab = typeof sent.tab === 'string' ? sent.tab.trim() : '';
+    if (tab && tab.length <= MAX_ID) out.tab = tab;
+    const { parseRange } = require('./sheetAssist/sheetRefs');
+    if (typeof sent.selection !== 'string' || sent.selection.length > 20 || !parseRange(sent.selection)) return out;
+    out.selection = sent.selection.trim().toUpperCase();
+    if (typeof sent.selectionKind === 'string' && SELECTION_KINDS.has(sent.selectionKind)) out.selectionKind = /** @type {SidePanelDocument['selectionKind']} */ (sent.selectionKind);
     return out;
 }
 

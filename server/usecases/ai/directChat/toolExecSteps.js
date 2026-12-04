@@ -39,7 +39,7 @@ const { fallback, bestEffort } = require('../../../utils/bestEffort');
  */
 
 // Document tools that only read: the open editor is not told to reload.
-const READ_ONLY_DOCUMENT_TOOLS = new Set(['document_read', 'template_fill_status']);
+const READ_ONLY_DOCUMENT_TOOLS = new Set(['document_read', 'template_fill_status', 'sheet_find', 'sheet_query', 'sheet_evaluate']);
 
 /** Restore the values that the tool policy will check before dispatch.
  * @param {ToolArgs} toolArgs
@@ -192,14 +192,30 @@ async function runDocumentTool(toolName, toolArgs, ctx) {
     if (toolResult && toolResult.suggested > 0 && toolResult.batchId && !toolResult.error) {
         ctx.send('document_suggestions', { documentId: toolResult.documentId, batchId: toolResult.batchId, count: toolResult.suggested });
     }
-    if (!READ_ONLY_DOCUMENT_TOOLS.has(toolName) && toolResult && toolResult.documentId && !toolResult.error && !toolResult.batchId) {
-        ctx.send('document_update', {
-            documentId: toolResult.documentId,
-            name: toolResult.name,
-            url: toolResult.url,
-        });
-    }
+    announceDocumentUpdate(toolName, toolResult, ctx);
     return toolResult;
+}
+
+/**
+ * Tell the open editor that a document tool wrote. A spreadsheet write's
+ * changed cells (before and after) go along, as one undo step in the open
+ * sheet; the tool card and the model have no use for them, so they leave the result.
+ * @param {string} toolName
+ * @param {ToolAnswer} toolResult
+ * @param {ToolCtx} ctx
+ */
+function announceDocumentUpdate(toolName, toolResult, ctx) {
+    if (!toolResult || typeof toolResult !== 'object') return;
+    const sheetEdit = toolResult._sheetEdit;
+    delete toolResult._sheetEdit;
+    const wrote = !READ_ONLY_DOCUMENT_TOOLS.has(toolName) && toolResult.documentId && !toolResult.error && !toolResult.batchId && !toolResult.dryRun;
+    if (!wrote) return;
+    ctx.send('document_update', {
+        documentId: toolResult.documentId,
+        name: toolResult.name,
+        url: toolResult.url,
+        ...(sheetEdit ? { sheet: sheetEdit } : {}),
+    });
 }
 
 /**

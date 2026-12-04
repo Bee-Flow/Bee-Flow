@@ -194,6 +194,8 @@ function makeSheetImport(deps = {}) {
         const summary = [];
         /** @type {{ tab: string, droppedRows: number, droppedCols: number }[]} */
         const truncated = [];
+        /** What did not fit, per table, kept with the document (integrations/sheetDocumentTools.js importCutNote). @type {Record<string, { droppedRows: number, droppedCols: number }>} */
+        const importCut = {};
         const unsupported = new Set();
         let budget = MAX_TOTAL_CELLS;
         let created = false;
@@ -229,7 +231,10 @@ function makeSheetImport(deps = {}) {
                 }
                 tabs.push({ id: newTabId(), name: tabName, datatableId: table.id });
                 summary.push({ name: tabName, rows, cols });
-                if (droppedRows || sheet.droppedCols) truncated.push({ tab: tabName, droppedRows, droppedCols: sheet.droppedCols });
+                if (droppedRows || sheet.droppedCols) {
+                    truncated.push({ tab: tabName, droppedRows, droppedCols: sheet.droppedCols });
+                    importCut[table.id] = { droppedRows, droppedCols: sheet.droppedCols };
+                }
             }
             const doc = await documents().createDocument({
                 userId, name, docType: 'spreadsheet', kind: 'document', visibility: 'private', folderId: null,
@@ -238,12 +243,13 @@ function makeSheetImport(deps = {}) {
             created = true;
             let finalSummary = summary;
             const skipped = [...skippedSheets];
-            if (tabs.length > 1 || tabs[0].name !== 'Sheet1') {
+            if (tabs.length > 1 || tabs[0].name !== 'Sheet1' || truncated.length) {
                 // The document starts with the first table as one tab; the
-                // rest (and the real tab names) go in with a settings save.
+                // rest (and the real tab names, and what was cut) go in with a settings save.
                 try {
+                    const settings = settingsWithTabs(doc.settings || {}, tabs);
                     await documents().updateDocument(doc.id, { userId }, {
-                        settings: settingsWithTabs(doc.settings || {}, tabs),
+                        settings: truncated.length ? { ...settings, sheet: { ...settings.sheet, importCut } } : settings,
                         ...(doc.versionId ? { expectedVersionId: doc.versionId } : {}),
                     }, { tabsChangedByServer: true });  // every tab's table was made by this import
                 } catch (e) {
