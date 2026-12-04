@@ -4,7 +4,7 @@
 // card names the document) has the library's own versions, read from Documents, so the chat and Documents say the
 // same numbers (version 1 included); a version the chat does not hold opens as its download.
 import { useMemo } from 'react';
-import { libraryTimeline, useLibraryFile } from '@/components/files/libraryVersions';
+import { useLibraryTimeline } from '@/components/files/libraryVersions';
 import useTranslation from '@/hooks/useTranslation';
 import VersionPopover from '@/components/files/VersionPopover';
 import type { TimelineVersion } from '@/components/files/VersionTimeline';
@@ -31,9 +31,8 @@ function openLibraryVersion(name: string, line: TimelineVersion): void {
 
 /** The versions of a file in Documents, as Documents numbers them. */
 function LibraryVersionsBadge({ documentId, name, version }: { documentId: string; name: string; version: number | null }) {
-    const { t, locale } = useTranslation();
-    const view = useLibraryFile(documentId).data;
-    const versions = useMemo(() => (view ? libraryTimeline({ id: documentId, name, view, me: view.document.userId ?? null }, t, locale) : []), [view, documentId, name, t, locale]);
+    const { t } = useTranslation();
+    const versions = useLibraryTimeline(documentId, name);
     if (versions.length < 2) return null;
     return (
         <VersionPopover name={name} versions={versions} shown={version} testId="file-versions-badge"

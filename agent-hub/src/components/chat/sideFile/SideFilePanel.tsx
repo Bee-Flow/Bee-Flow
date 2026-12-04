@@ -1,6 +1,6 @@
 // The file panel beside the chat: a person's PDF or Office file in its real layout, one version at
 // a time, where they select something and ask the AI to change it. Versions come from the chat's
-// own messages (fileVersions.ts); the picture, the hit map and a workbook's grid from
+// own messages (fileVersions.ts), and for a file of Documents from the library as well (libraryLine.ts); the picture, the hit map and a workbook's grid from
 // /api/file-previews (api/queries/filePreviews.ts). How a file is shown depends on its kind
 // (panelModeOf): a presentation's objects, a Word file's or a PDF's text (and a PDF's areas), a
 // workbook's cells. A new version of the file arrives with the refs it changed, which are outlined
@@ -26,6 +26,7 @@ import usePanelFocus from './usePanelFocus';
 import useAskInChat from './useAskInChat';
 import useChangeFlash, { NO_REFS } from './useChangeFlash';
 import type { SelectedItem } from './fileSelection';
+import { LibraryLineContext, useLibraryLine } from './libraryLine';
 
 
 interface SideFilePanelProps {
@@ -192,8 +193,9 @@ function canSelect(readOnly: boolean | undefined, isLatest: boolean, mode: Panel
 
 interface HitMapLike { selectable?: boolean }
 
-function SentFilePanel({ state, messages, conversationId, onRestored, fullScreen = false, openPdf, readOnly, toolbar, library }: SideFilePanelProps) {
-    const { name, versions, latest, shown, isLatest } = useShownVersion(state.file, messages);
+function SentFilePanel({ state, messages: chatMessages, conversationId, onRestored, fullScreen = false, openPdf, readOnly, toolbar, library }: SideFilePanelProps) {
+    const line = useLibraryLine(chatMessages, state.file?.name ?? '');
+    const { name, versions, latest, shown, isLatest } = useShownVersion(state.file, line.messages);
     const focus = usePanelFocus(state);
     const mode = panelModeOf(name);
     const fileKey = shown ? shown.key : null;
@@ -231,6 +233,7 @@ function SentFilePanel({ state, messages, conversationId, onRestored, fullScreen
         states: { loading: <Preparing shownKey={fileKey} />, unavailable: <NoPreview downloadUrl={downloadUrl} name={name} />, failed: <Failed onRetry={retry} /> },
     });
     return (
+        <LibraryLineContext.Provider value={line.documentId}>
         <SideFileView
             name={name} mode={mode ?? 'objects'} grid={grid} scroll={scroll} onPageCount={setPageCount}
             versions={versions.map((v) => v.version)} steps={versions} shown={shown ? shown.version : null} isLatest={isLatest} shownKey={fileKey}
@@ -240,5 +243,6 @@ function SentFilePanel({ state, messages, conversationId, onRestored, fullScreen
             onRetry={retry} onClose={focus.close} onBack={focus.back} headingRef={focus.headingRef} onAsk={ask} downloadUrl={downloadUrl} fullScreen={fullScreen} openPdf={openPdf}
             hintSeen={hintSeen} onHintSeen={() => setHintSeen(true)} readOnly={readOnly} toolbar={toolbar} canRestore={!!library?.restore}
         />
+        </LibraryLineContext.Provider>
     );
 }
