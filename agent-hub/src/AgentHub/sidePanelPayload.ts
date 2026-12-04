@@ -2,6 +2,7 @@
 // document the user has open, so the server can tell the AI what is on screen.
 
 import { notebookIdOf } from '../pages/documents/notebookRef';
+import { sheetPlaceOf, type SheetPlace } from '../pages/documents/spreadsheet/sheetPlace';
 
 export interface SidePanelPayloadState {
     notebooksEnabled: boolean;
@@ -33,8 +34,12 @@ export function buildSidePanelPayload(s: SidePanelPayloadState): Record<string, 
     };
 }
 
-/** A notebook open in the panel (`notebook/<id>`, notebookRef) goes as its own id, marked as one. */
-function panelDocument(ref: string): { id: string; kind?: 'notebook' } {
+/**
+ * A notebook open in the panel (`notebook/<id>`, notebookRef) goes as its own id, marked as one. A
+ * spreadsheet takes its tab and selection along, so the chat knows which cells "these" are.
+ */
+function panelDocument(ref: string): { id: string; kind?: 'notebook' } & Partial<SheetPlace> {
     const notebookId = notebookIdOf(ref);
-    return notebookId ? { id: notebookId, kind: 'notebook' } : { id: ref };
+    if (notebookId) return { id: notebookId, kind: 'notebook' };
+    return { id: ref, ...sheetPlaceOf(ref) };
 }

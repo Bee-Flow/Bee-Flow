@@ -167,6 +167,34 @@ describe('useSheet', () => {
             await waitFor(() => expect(api.getSheet).toHaveBeenCalledTimes(2));
             await waitFor(() => expect(result.current.cells.A1).toBe('9'));
         });
+
+        const fireEdit = (tab: string, changes: Record<string, { before: string; after: string }>) => act(() => {
+            window.dispatchEvent(new CustomEvent('beeflow:document-updated', { detail: { documentId: 'doc-1', sheet: { tab, changes } } }));
+        });
+
+        it('takes a chat write on the tab on screen as one undo step, and flashes the cells', async () => {
+            api.getSheet.mockResolvedValue({ ...sheet({ A1: 'Sem', A2: 'Sem' }), tabs: [{ id: 't1', name: 'One' }], activeTab: 't1' });
+            const { result } = renderHook(() => useSheet('doc-1'), { wrapper: queryWrapper() });
+            await waitFor(() => expect(result.current.loading).toBe(false));
+            fireEdit('t1', { A1: { before: 'Sem', after: 'Gerard' }, A2: { before: 'Sem', after: 'Gerard' } });
+            expect(result.current.cells.A1).toBe('Gerard');
+            expect(result.current.flashed).toEqual(new Set(['A1', 'A2']));
+            expect(api.getSheet).toHaveBeenCalledTimes(1);
+            expect(result.current.canUndo).toBe(true);
+            act(() => { result.current.undo(); });
+            expect([result.current.cells.A1, result.current.cells.A2]).toEqual(['Sem', 'Sem']);
+            await act(async () => { await result.current.flush(); });
+            expect(api.patchSheet).toHaveBeenCalledWith('doc-1', { A1: 'Sem', A2: 'Sem' }, 't1');
+        });
+
+        it('a chat write on another tab reads the sheet again instead', async () => {
+            api.getSheet.mockResolvedValue({ ...sheet({ A1: '1' }), tabs: [{ id: 't1', name: 'One' }, { id: 't2', name: 'Two' }], activeTab: 't1' });
+            const { result } = renderHook(() => useSheet('doc-1'), { wrapper: queryWrapper() });
+            await waitFor(() => expect(result.current.loading).toBe(false));
+            fireEdit('t2', { A1: { before: '', after: 'x' } });
+            await waitFor(() => expect(api.getSheet).toHaveBeenCalledTimes(2));
+            expect(result.current.canUndo).toBe(false);
+        });
     });
 });
 
