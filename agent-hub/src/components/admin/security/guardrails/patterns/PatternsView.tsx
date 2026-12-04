@@ -6,7 +6,7 @@ import RulesPanel from './RulesPanel';
 import { applyStarterSet } from './starterSets';
 import { useTranslation } from '@/hooks/useTranslation';
 import SectionHeader from '@/components/shared/SectionHeader';
-import { PRIMARY_BTN } from '@/components/mcpLibrary/ui';
+import { Button } from '@/ui/Button';
 import { toast } from '@/components/shared/Toast';
 import { saveRegexGuardrails } from '../api/guardrailsApi';
 import { messageOf } from '@/utils/caughtError';
@@ -55,14 +55,14 @@ const PatternsView = ({ rules, setRules, collections, setCollections, onSaved }:
     };
 
     return (
-        <div className="space-y-4">
+        <div className="space-y-6">
             <SectionHeader
                 title={t('admin.guard_regex_title')}
                 description={t('admin.guard_regex_desc')}
                 status={(
-                    <button type="button" onClick={handleSave} disabled={saving} className={PRIMARY_BTN}>
+                    <Button variant="primary" onClick={handleSave} disabled={saving}>
                         {saving ? t('admin.guard_saving') : t('admin.guard_save_all')}
-                    </button>
+                    </Button>
                 )}
             />
 

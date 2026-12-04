@@ -1,5 +1,5 @@
 import { SetStateAction, Dispatch, useEffect, useEffectEvent, useMemo, useState } from 'react';
-import { AlertTriangle, FileUp, Loader2, Plug, Search } from 'lucide-react';
+import { AlertTriangle, FileUp, Loader2, Plug, Store } from 'lucide-react';
 import { TranslateParams, useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { useEntitlements } from '../../licensing/EntitlementsContext';
 import { useConnectHub, useDisconnectHub, useMarketplace, useModulesHealth } from '@/api/queries/modules';
@@ -11,6 +11,10 @@ import { useModuleActions, type ModuleApiError } from './moduleActions';
 import { parsePurchaseReturn, stripPurchaseReturnParams } from './purchaseReturn';
 import { parseModuleDeepLink, searchWithModule, searchWithoutModule } from './moduleDeepLink';
 import { ALERT_WARNING } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_SM } from '@/ui/cx';
+import { EmptyState } from '@/ui/EmptyState';
+import { SearchField } from '@/ui/fields';
 
 // Marketplace (module hub) tab. Owns the connect/browse/buy/install lifecycle;
 // all wire calls go through the modules.ts hooks and the shared useModuleActions
@@ -222,7 +226,7 @@ export default function MarketplaceTab({ flash, reloadEntitlements }: Marketplac
     if (marketplace.isLoading) {
         return (
             <div className="flex items-center justify-center py-20" data-testid="marketplace-loading">
-                <Loader2 className="w-6 h-6 animate-spin text-[var(--text-muted)]" />
+                <Loader2 className="size-6 animate-spin text-[var(--ui-text-muted)]" aria-hidden="true" />
             </div>
         );
     }
@@ -254,26 +258,17 @@ export default function MarketplaceTab({ flash, reloadEntitlements }: Marketplac
 
             {stale && (
                 <div className={`${ALERT_WARNING} items-center`} data-testid="marketplace-stale">
-                    <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" /> {t('modules.marketplace_stale')}
+                    <AlertTriangle className="size-4 shrink-0" aria-hidden="true" /> {t('modules.marketplace_stale')}
                 </div>
             )}
 
             {/* Search */}
-            <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" />
-                <input
-                    value={q}
-                    onChange={(e) => setQ(e.target.value)}
-                    placeholder={t('modules.marketplace_search')}
-                    aria-label={t('modules.marketplace_search')}
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm border outline-none transition-all bg-[var(--bg-secondary)] border-[var(--border-default)] text-[var(--text-primary)] focus:border-[var(--accent-primary)]"
-                />
-            </div>
+            <SearchField value={q} onChange={setQ} label={t('modules.marketplace_search')} />
 
             {/* Grid */}
             {modules.length === 0 ? (
-                <div className="text-center py-12" data-testid="marketplace-empty">
-                    <p className="text-sm text-[var(--text-muted)]">{t('modules.empty')}</p>
+                <div data-testid="marketplace-empty">
+                    <EmptyState icon={Store} message={t('modules.empty')} />
                 </div>
             ) : (
                 <ModuleGrid modules={modules} healthById={healthById} awaitingIds={awaitingIds} installing={installing} progress={progress} actions={actions} onOpenDetails={openDetails} />
@@ -286,25 +281,18 @@ export default function MarketplaceTab({ flash, reloadEntitlements }: Marketplac
 }
 
 function MarketplaceTabSection({ t, hubUrl, setSideloadOpen, setDialogError, setDialog }: { t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; hubUrl: string | undefined; setSideloadOpen: Dispatch<SetStateAction<boolean>>; setDialogError: Dispatch<SetStateAction<string | null>>; setDialog: Dispatch<SetStateAction<"connect" | "disconnect" | null>>; }) {
-    return <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
-            <Plug className="w-3.5 h-3.5 text-[var(--success-ink)]" />
+    return <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className={cx('flex items-center gap-1.5 text-[var(--ui-text-muted)]', TEXT_SM)}>
+            <Plug className="size-4 text-[var(--ui-success)]" aria-hidden="true" />
             {t('modules.connected_to', { hub: hubUrl || '' })}
         </div>
-        <div className="flex items-center gap-3">
-            <button
-                onClick={() => setSideloadOpen(true)}
-                className="text-xs font-medium hover:opacity-80 flex items-center gap-1 text-[var(--text-secondary)]"
-                data-testid="sideload-open"
-            >
-                <FileUp className="w-3.5 h-3.5" /> {t('modules.sideload')}
-            </button>
-            <button
-                onClick={() => { setDialogError(null); setDialog('disconnect'); } }
-                className="text-xs font-medium hover:opacity-80 text-[var(--text-secondary)]"
-            >
+        <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" icon={FileUp} onClick={() => setSideloadOpen(true)} data-testid="sideload-open">
+                {t('modules.sideload')}
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => { setDialogError(null); setDialog('disconnect'); }}>
                 {t('modules.disconnect')}
-            </button>
+            </Button>
         </div>
     </div>;
 }

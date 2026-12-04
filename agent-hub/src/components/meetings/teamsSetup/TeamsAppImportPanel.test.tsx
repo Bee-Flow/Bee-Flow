@@ -228,7 +228,7 @@ describe('TeamsAppImportPanel', () => {
         await screen.findByText('Choose members');
         await user.click(screen.getByRole('switch', { name: 'Import Teams meetings for the whole organisation' }));
         const auto = await screen.findByRole('switch', { name: 'Import recorded meetings automatically' }) as HTMLInputElement;
-        expect(auto.checked).toBe(true);
+        expect(auto).toHaveAttribute('aria-checked', 'true');
         await user.click(screen.getByRole('button', { name: 'Save' }));
         const dialog = await screen.findByRole('dialog');
         expect(within(dialog).getByText(/also be imported automatically/)).toBeTruthy();

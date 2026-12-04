@@ -46,7 +46,7 @@ export default function TeamsSetupCards({ homeOrg, orgId = null }: TeamsSetupCar
             <TeamsSetupGuide consent={<TeamsConsentLinkCard embedded />} appImport={<TeamsAppImportPanel embedded orgId={orgId} />} />
             <TeamsTranscriptSetupCard />
             <section className="flex flex-col gap-2" aria-labelledby="teams-test-title">
-                <h4 id="teams-test-title" className="text-[13px] font-semibold text-[var(--text-primary)]">{t('teams_setup.ui.test_title')}</h4>
+                <h4 id="teams-test-title" className="text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-semibold text-[var(--ui-text)]">{t('teams_setup.ui.test_title')}</h4>
                 <TeamsConnectionTest />
             </section>
             <TeamsMembersOverview />

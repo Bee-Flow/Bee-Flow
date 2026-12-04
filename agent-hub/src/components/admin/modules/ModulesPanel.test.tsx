@@ -140,14 +140,14 @@ describe('ModulesPanel', () => {
         });
         renderPanel();
 
-        await user.click(await screen.findByTitle('modules.remove'));
+        await user.click(await screen.findByRole('button', { name: 'modules.remove' }));
         expect(screen.getByText('modules.remove_confirm_title')).toBeInTheDocument();
 
-        await user.click(screen.getByText('modules.cancel'));
+        await user.click(screen.getByText('modules.cancel', { selector: 'button' }));
         expect(screen.queryByText('modules.remove_confirm_title')).toBeNull();
         expect(postCalls()).toHaveLength(0);
 
-        await user.click(screen.getByTitle('modules.remove'));
+        await user.click(screen.getByRole('button', { name: 'modules.remove' }));
         await user.click(screen.getByText('modules.remove_confirm_cta'));
 
         await waitFor(() => expect(reloadSpy).toHaveBeenCalled());

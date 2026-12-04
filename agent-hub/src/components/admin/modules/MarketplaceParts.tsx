@@ -1,4 +1,4 @@
-import { AlertTriangle, Loader2 } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import type { ComponentProps, Dispatch, SetStateAction } from 'react';
 import type { MarketplaceModuleDetail } from '@/api/queries/modules.types';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -8,7 +8,8 @@ import ModuleLogsDialog from './ModuleLogsDialog';
 import PermissionConsentDialog from './PermissionConsentDialog';
 import SideloadDialog from './SideloadDialog';
 import type { useModuleActions } from './moduleActions';
-import { ALERT_ERROR, SECONDARY_BTN } from '@/components/shared/adminUi';
+import { ALERT_ERROR } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
 
 // The marketplace tab's grid, its overlays, the hub-down notice and Load more.
 
@@ -65,15 +66,12 @@ export function HubUnavailable({ t, hubDetail, onRetry }: { t: TranslateFn; hubD
     return (
         <div className="space-y-3">
             <div className={`${ALERT_ERROR} items-center`} data-testid="marketplace-hub-unavailable">
-                <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+                <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
                 <span>{t('modules.hub_unavailable')}{hubDetail ? ` (${hubDetail})` : ''}</span>
             </div>
-            <button
-                onClick={onRetry}
-                className="text-xs font-medium flex items-center gap-1 hover:opacity-80 text-[var(--accent-primary)]"
-            >
+            <Button variant="secondary" size="sm" onClick={onRetry}>
                 {t('modules.retry')}
-            </button>
+            </Button>
         </div>
     );
 }
@@ -91,7 +89,7 @@ interface ModuleGridProps {
 /** The module cards. */
 export function ModuleGrid({ modules, healthById, awaitingIds, installing, progress, actions, onOpenDetails }: ModuleGridProps) {
     return (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {modules.map((module) => (
                 <MarketplaceModuleCard
                     key={module.id}
@@ -118,14 +116,9 @@ export function ModuleGrid({ modules, healthById, awaitingIds, installing, progr
 export function LoadMore({ t, busy, onMore }: { t: TranslateFn; busy: boolean; onMore: () => void }) {
     return (
         <div className="flex justify-center">
-            <button
-                onClick={onMore}
-                disabled={busy}
-                className={SECONDARY_BTN}
-            >
-                {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            <Button variant="secondary" busy={busy} onClick={onMore}>
                 {t('modules.load_more')}
-            </button>
+            </Button>
         </div>
     );
 }

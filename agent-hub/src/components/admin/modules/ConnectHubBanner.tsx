@@ -1,6 +1,7 @@
-import { Loader2, Plug } from 'lucide-react';
+import { Plug } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { PRIMARY_BTN } from '@/components/mcpLibrary/ui';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_SM } from '@/ui/cx';
 
 interface ConnectHubBannerProps {
     licensed?: boolean;
@@ -14,27 +15,21 @@ export default function ConnectHubBanner({ licensed = true, busy, onConnect }: C
     const { t } = useTranslation();
     return (
         <div
-            className="rounded-lg border p-4 flex flex-col sm:flex-row sm:items-center gap-4 bg-[var(--bg-primary)] border-[var(--border-default)]"
+            className="flex flex-col gap-4 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4 sm:flex-row sm:items-center"
             data-testid="connect-hub-banner"
         >
-            <div className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">
-                <Plug className="w-5 h-5" aria-hidden="true" />
+            <div className="grid size-10 shrink-0 place-items-center rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]">
+                <Plug className="size-5" strokeWidth={1.75} aria-hidden="true" />
             </div>
             <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-semibold text-[var(--text-primary)]">{t('modules.connect_title')}</h3>
-                <p className="text-xs mt-1 leading-relaxed text-[var(--text-secondary)]">
+                <h2 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('modules.connect_title')}</h2>
+                <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {licensed ? t('modules.connect_body') : t('modules.connect_body_unlicensed')}
                 </p>
             </div>
-            <button
-                type="button"
-                onClick={onConnect}
-                disabled={busy}
-                className={`${PRIMARY_BTN} flex-shrink-0`}
-            >
-                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plug className="w-4 h-4" />}
+            <Button variant="primary" icon={Plug} busy={busy} onClick={onConnect}>
                 {t('modules.connect_cta')}
-            </button>
+            </Button>
         </div>
     );
 }

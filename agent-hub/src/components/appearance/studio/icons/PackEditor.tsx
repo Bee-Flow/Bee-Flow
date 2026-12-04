@@ -1,18 +1,22 @@
-import { Check, Pencil, Search, Download, AlertCircle, Loader2 } from 'lucide-react';
+import { Check, Pencil, Download, AlertCircle, Sparkles } from 'lucide-react';
 import React, { useState, useCallback, useId, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { iconPackKeys, useIconPackListQuery, type IconPackList } from '@/api/queries/iconPacks';
 import { TranslateParams, useTranslation } from '@/hooks/useTranslation';
 import { useComposerOrgSettings } from '@/api/queries/composerSettings';
 import IconPickerModal from '@/components/icons/IconPickerModal';
-import Modal from '@/components/shared/Modal';
 import useConfirm from '@/components/shared/useConfirm';
 import type { CustomIcon } from '@/hooks/useIconPack';
 import type { BulkGenerateModalProps, BulkOptions, BulkResult, IconCategory, IconCellProps, IconEntry, IconPack, PackEditorProps } from './IconsEditor.types';
 import { errorMessage } from '@/utils/caughtError';
 import { ApiError } from '@/api/mutate';
 import { apiFetch, apiRequest } from '@/api/typedRequest';
-import { ALERT_ERROR, ALERT_SUCCESS, CHIP_SUCCESS, DANGER_BTN, INPUT, PRIMARY_BTN, SECONDARY_BTN } from '@/components/mcpLibrary/ui';
+import { ALERT_ERROR, ALERT_SUCCESS } from '@/components/mcpLibrary/ui';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { Dialog } from '@/ui/Dialog';
+import { Checkbox, FIELD, SearchField, Select } from '@/ui/fields';
+import { Tag } from '@/ui/Tag';
 
 export const PackEditor = ({ packId, categories, isActive, onExport, onPackChanged }: PackEditorProps) => {
     const { t } = useTranslation();
@@ -113,43 +117,41 @@ export const PackEditor = ({ packId, categories, isActive, onExport, onPackChang
     };
 
     if (!pack) {
-        return <div className="flex-1 flex items-center justify-center text-[var(--text-tertiary)]">{t('appearance.icons_editor_loading_pack', 'Loading pack...')}</div>;
+        return <div className={cx('flex flex-1 items-center justify-center text-[var(--ui-text-muted)]', TEXT_MD)}>{t('appearance.icons_editor_loading_pack', 'Loading pack...')}</div>;
     }
 
     return (
-        <div className="h-full flex flex-col overflow-hidden">
+        <div className="flex h-full flex-col overflow-hidden">
             <PackEditorSection t={t} pack={pack} isActive={isActive} canGenerate={hasImageGen} setBulkOpen={setBulkOpen} onExport={onExport} handleResetAll={handleResetAll} />
 
-            <div className="px-4 py-3 flex items-center gap-3 shrink-0 flex-wrap">
-                <div className="flex-1 min-w-48 h-2 rounded-full overflow-hidden bg-[var(--bg-tertiary)]">
-                    <div className="h-full rounded-full transition-all" style={{ width: `${stats.progress}%`, background: stats.progress >= 100 ? 'var(--success)' : 'var(--accent-primary)' }} />
+            <div className="flex shrink-0 flex-wrap items-center gap-3 py-3">
+                <div className="h-2 min-w-48 flex-1 overflow-hidden rounded-full bg-[var(--ui-bg-subtle)]">
+                    {/* The width is the share of the catalogue this pack covers (data). */}
+                    <div className={cx('h-full rounded-full transition-all', stats.progress >= 100 ? 'bg-[var(--ui-success)]' : 'bg-[var(--ui-primary)]')} style={{ width: `${stats.progress}%` }} />
                 </div>
-                <span className="text-xs font-medium shrink-0 text-[var(--text-secondary)]">
+                <span className={cx('shrink-0 font-medium tabular-nums text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {stats.customized} / {stats.total} ({stats.progress}%)
                 </span>
-                <div className="relative">
-                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]" />
-                    <input
-                        value={search}
-                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
-                        placeholder={t('appearance.icons_editor_search_icons', 'Search icons...')}
-                        className="w-[180px] rounded-lg border bg-[var(--bg-primary)] py-1.5 pl-7 pr-3 text-xs border-[var(--border-default)] text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
-                    />
-                </div>
-                <select
+                <SearchField
+                    value={search}
+                    onChange={setSearch}
+                    label={t('appearance.icons_editor_search_icons', 'Search icons...')}
+                    wrapperClassName="w-48"
+                />
+                <Select
                     value={showOnly}
                     onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setShowOnly(e.target.value)}
-                    className="rounded-lg border bg-[var(--bg-primary)] px-2 py-1.5 text-xs border-[var(--border-default)] text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+                    wrapperClassName="w-auto"
                 >
                     <option value="all">{t('appearance.icons_editor_all_total', 'All ({total})', { total: stats.total })}</option>
                     <option value="customized">{t('appearance.icons_editor_customized_customized', 'Customized ({customized})', { customized: stats.customized })}</option>
                     <option value="missing">{t('appearance.icons_editor_default', 'Default (')}{stats.total - stats.customized})</option>
-                </select>
+                </Select>
             </div>
 
             {bulkResult && (
-                <div className={`mx-4 mb-2 ${bulkResult.ok ? ALERT_SUCCESS : ALERT_ERROR}`}>
-                    {bulkResult.ok ? <Check className="w-3.5 h-3.5 shrink-0" /> : <AlertCircle className="w-3.5 h-3.5 shrink-0" />}
+                <div className={cx('mb-2', bulkResult.ok ? ALERT_SUCCESS : ALERT_ERROR)}>
+                    {bulkResult.ok ? <Check className="size-4 shrink-0" aria-hidden="true" /> : <AlertCircle className="size-4 shrink-0" aria-hidden="true" />}
                     {bulkResult.message}
                 </div>
             )}
@@ -173,8 +175,9 @@ export const PackEditor = ({ packId, categories, isActive, onExport, onPackChang
                 />
             )}
 
-            {bulkOpen && hasImageGen && (
+            {hasImageGen && (
                 <BulkGenerateModal
+                    open={bulkOpen}
                     pack={pack}
                     imageModels={imageModels}
                     running={bulkRunning}
@@ -191,35 +194,33 @@ const IconCell = React.memo(({ entry, custom, onClick }: IconCellProps) => {
     const { t } = useTranslation();
     const display = custom
         ? (custom.type === 'image'
-            ? <img src={custom.value} alt={entry.label} className="w-6 h-6 object-contain" />
+            ? <img src={custom.value} alt={entry.label} className="size-6 object-contain" />
             : <span className="text-xl leading-none">{custom.value}</span>)
-        : <span className="text-xl leading-none [opacity:0.85]">{entry.defaultEmoji}</span>;
+        : <span className="text-xl leading-none opacity-85">{entry.defaultEmoji}</span>;
 
+    // A customised icon is tinted, a default one outlined: a tint or a border, never both.
     return (
         <button
+            type="button"
             onClick={onClick}
             title={entry.label}
-            className="relative flex flex-col items-center justify-center p-2 border rounded-lg cursor-pointer transition-colors group"
-            style={{
-                background: custom ? 'color-mix(in srgb, var(--info) 6%, transparent)' : 'var(--bg-secondary)',
-                borderColor: custom ? 'color-mix(in srgb, var(--info) 40%, transparent)' : 'var(--border-subtle)',
-            }}
+            className={cx(
+                'group relative flex cursor-pointer flex-col items-center justify-center rounded-[var(--ui-radius-md)] border p-2 transition-colors',
+                custom ? 'border-transparent bg-[var(--ui-accent-soft)] hover:bg-[var(--ui-bg-selected)]' : 'border-[var(--ui-border)] hover:bg-[var(--ui-bg-hover)]',
+                FOCUS_RING,
+            )}
         >
-            <div className="h-8 flex items-center justify-center mb-1">{display}</div>
-            <span className="text-[10px] text-center w-full truncate px-1" style={{ color: custom ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+            <div className="mb-1 flex h-8 items-center justify-center">{display}</div>
+            <span className={cx('w-full truncate px-1 text-center', TEXT_XS, custom ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]')}>
                 {entry.label}
             </span>
-            {custom && <div className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)]" title={t('appearance.icons_editor_customized', 'Customized')} />}
-            <div className="absolute inset-0 bg-black/5 opacity-0 group-hover:opacity-100 flex items-center justify-center rounded-lg transition-opacity">
-                <div className="p-1 rounded-full shadow-sm bg-[var(--bg-card)]">
-                    <Pencil className="w-3 h-3 text-[var(--accent-primary)]" />
-                </div>
-            </div>
+            {custom && <div className="absolute right-1 top-1 size-1.5 rounded-full bg-[var(--ui-primary)]" title={t('appearance.icons_editor_customized', 'Customized')} />}
+            <Pencil className="absolute left-1 top-1 size-3 text-[var(--ui-text-muted)] opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
         </button>
     );
 });
 
-const BulkGenerateModal = ({ pack, imageModels, running, onRun, onClose }: BulkGenerateModalProps) => {
+const BulkGenerateModal = ({ open, pack, imageModels, running, onRun, onClose }: BulkGenerateModalProps & { open: boolean }) => {
     const { t } = useTranslation();
     const [style, setStyle] = useState('flat 2D vector icon, single subject centred, solid background, no text, app-icon style');
     const models = imageModels ?? [];
@@ -227,64 +228,47 @@ const BulkGenerateModal = ({ pack, imageModels, running, onRun, onClose }: BulkG
     const [model, setModel] = useState<string | undefined>(models[0]?.id);
     const [overwrite, setOverwrite] = useState(false);
     const customCount = Object.keys(pack.icons || {}).length;
-    const titleId = useId();
+    const styleId = useId();
     const modelId = useId();
+    const label = cx('mb-1 block font-medium text-[var(--ui-text)]', TEXT_SM);
     return (
-        <Modal open onClose={onClose} variant="bare" size="md" labelledBy={titleId}>
-            <div className="w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5 shadow-2xl" data-surface="opaque">
-                <div className="flex items-center gap-2 mb-3">
-                    <h3 id={titleId} className="text-lg font-semibold text-[var(--text-primary)]">{t('icon_gen.bulk_title', 'Generate all icons with AI')}</h3>
+        <Dialog
+            open={open}
+            onClose={onClose}
+            title={t('icon_gen.bulk_title', 'Generate all icons with AI')}
+            description={t('icon_gen.bulk_description', 'Generates an icon for every entry in the catalogue with the chosen image model. Your own icons are kept unless you tick overwrite.')}
+            cancelLabel={t('appearance.icons_editor_cancel', 'Cancel')}
+            primary={{
+                label: running ? t('icon_gen.generating', 'Generating…') : t('icon_gen.generate', 'Generate'),
+                onClick: () => onRun({ style, model, overwrite }),
+                busy: running,
+                disabled: running,
+            }}
+        >
+            <div className="space-y-3">
+                <div>
+                    <label htmlFor={styleId} className={label}>{t('appearance.icons_editor_style_prompt', 'Style prompt')}</label>
+                    <textarea id={styleId} value={style} onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setStyle(e.target.value)} rows={3} className={cx(FIELD, 'h-auto py-2')} />
                 </div>
-                <p className="text-xs mb-4 text-[var(--text-tertiary)]">
-                    {t('icon_gen.bulk_description', 'Generates an icon for every entry in the catalogue with the chosen image model. Your own icons are kept unless you tick overwrite.')}
-                </p>
-
-                <label className="block text-xs font-medium mb-1 text-[var(--text-secondary)]">{t('appearance.icons_editor_style_prompt', 'Style prompt')}</label>
-                <textarea
-                    value={style}
-                    onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setStyle(e.target.value)}
-                    rows={3}
-                    className={`${INPUT} mb-3`}
-                />
-
                 {models.length > 0 && (
-                    <>
-                        <label htmlFor={modelId} className="block text-xs font-medium mb-1 text-[var(--text-secondary)]">{t('icon_gen.image_model', 'Image model')}</label>
-                        <select
-                            id={modelId}
-                            value={model}
-                            onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setModel(e.target.value)}
-                            className={`${INPUT} mb-3`}
-                        >
+                    <div>
+                        <label htmlFor={modelId} className={label}>{t('icon_gen.image_model', 'Image model')}</label>
+                        <Select id={modelId} value={model} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setModel(e.target.value)}>
                             {models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-                        </select>
-                    </>
+                        </Select>
+                    </div>
                 )}
-
-                <label className="flex items-center gap-2 text-xs mb-4 text-[var(--text-secondary)]">
-                    <input type="checkbox" checked={overwrite} onChange={e => setOverwrite(e.target.checked)} />
+                <label className={cx('flex items-center gap-2 text-[var(--ui-text)]', TEXT_MD)}>
+                    <Checkbox checked={overwrite} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setOverwrite(e.target.checked)} />
                     {t('appearance.icons_editor_overwrite_existing_customised_icons', 'Overwrite existing customised icons ({custom_count} currently set)', { custom_count: customCount })}
                 </label>
-                <div className="flex gap-2">
-                    <button onClick={onClose} className="flex-1 py-2 rounded-lg text-sm font-medium border hover:bg-[var(--bg-tertiary)] border-[var(--border-default)] text-[var(--text-secondary)]">
-                        {t('appearance.icons_editor_cancel', 'Cancel')}
-                    </button>
-                    <button
-                        onClick={() => onRun({ style, model, overwrite })}
-                        disabled={running}
-                        className={`${PRIMARY_BTN} flex-1 py-2`}
-                    >
-                        {running && <Loader2 className="w-4 h-4 animate-spin" />}
-                        {running ? t('icon_gen.generating', 'Generating…') : t('icon_gen.generate', 'Generate')}
-                    </button>
-                </div>
             </div>
-        </Modal>
+        </Dialog>
     );
 };
 
 function PackEditorSection2({ categories, search, pack, showOnly, setEditingIconKey }: { categories: IconCategory[]; search: string; pack: IconPack; showOnly: string; setEditingIconKey: React.Dispatch<React.SetStateAction<string | null>>; }) {
-    return <div className="flex-1 overflow-y-auto px-4 pb-4 space-y-6">
+    return <div className="flex-1 space-y-6 overflow-y-auto pb-4">
         {categories.map((category: IconCategory) => {
             const entries = category.entries || [];
             const filtered = entries.filter((entry: IconEntry) => {
@@ -298,10 +282,10 @@ function PackEditorSection2({ categories, search, pack, showOnly, setEditingIcon
             if (filtered.length === 0) return null;
             return (
                 <div key={category.name}>
-                    <h4 className="text-xs font-semibold uppercase tracking-wider mb-2 text-[var(--text-tertiary)]">
+                    <h3 className={cx('m-0 mb-2 font-medium text-[var(--ui-text-muted)]', TEXT_SM)}>
                         {category.name}
-                    </h4>
-                    <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 gap-2">
+                    </h3>
+                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10">
                         {filtered.map((entry: IconEntry) => (
                             <IconCell
                                 key={entry.id}
@@ -317,41 +301,29 @@ function PackEditorSection2({ categories, search, pack, showOnly, setEditingIcon
 }
 
 function PackEditorSection({ t, pack, isActive, canGenerate, setBulkOpen, onExport, handleResetAll }: { t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; pack: IconPack; isActive: boolean; canGenerate: boolean; setBulkOpen: React.Dispatch<React.SetStateAction<boolean>>; onExport: () => void; handleResetAll: () => Promise<void>; }) {
-    return <div className="px-4 py-3 border-b flex items-center justify-between flex-wrap gap-3 shrink-0 border-[var(--border-default)]">
+    return <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--ui-border)] pb-3">
         <div className="min-w-0">
-            <h3 className="font-semibold text-base truncate text-[var(--text-primary)]">
+            <h2 className="m-0 truncate text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">
                 {t('appearance.icons_editor_editing_name', 'Editing "{name}"', { name: pack.name })}
-            </h3>
-            <p className="text-xs mt-0.5 flex items-center gap-2 text-[var(--text-tertiary)]">
+            </h2>
+            <p className={cx('m-0 mt-0.5 flex items-center gap-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 <span>{t('appearance.icons_editor_click_any_icon_to_customise_it', 'Click any icon to customise it.')}</span>
-                {isActive && (
-                    <span
-                        className={CHIP_SUCCESS}
-                    >
-                        {t('appearance.icons_editor_active_preview', 'Active Preview')}
-                    </span>
-                )}
+                {isActive && <Tag label={t('appearance.icons_editor_active_preview', 'Active Preview')} />}
             </p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex flex-wrap items-center gap-2">
             {canGenerate && (
-                <button
-                    onClick={() => setBulkOpen(true)}
-                    className={SECONDARY_BTN}
-                >
+                <Button size="sm" icon={Sparkles} onClick={() => setBulkOpen(true)}>
                     {t('icon_gen.generate_with_ai', 'Generate with AI')}
-                </button>
+                </Button>
             )}
-            <button onClick={onExport} className="px-3 py-1.5 rounded-lg text-xs font-medium border flex items-center gap-1.5 hover:bg-[var(--bg-tertiary)] border-[var(--border-default)] text-[var(--text-secondary)]">
-                <Download className="w-3.5 h-3.5" /> {t('appearance.icons_editor_export', 'Export')}
-            </button>
-            <button
-                onClick={handleResetAll}
-                className={DANGER_BTN}
-            >
+            <Button size="sm" icon={Download} onClick={onExport}>
+                {t('appearance.icons_editor_export', 'Export')}
+            </Button>
+            <Button size="sm" variant="danger" onClick={handleResetAll}>
                 {t('appearance.icons_editor_reset_all', 'Reset All')}
-            </button>
+            </Button>
         </div>
     </div>;
 }

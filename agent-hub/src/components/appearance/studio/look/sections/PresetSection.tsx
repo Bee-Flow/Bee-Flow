@@ -1,10 +1,10 @@
 import { Sun, Moon, Sparkles, Eye, Palette, FileText, Gem, BookOpen } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import React from 'react';
 import { THEME_PRESETS } from '@/components/appearance/ThemeContext';
 import type { ThemeOption } from '@/components/appearance/ThemeContext.types';
 
 import PresetCard from '../../shared/PresetCard';
+import LookSectionHeader from './LookSectionHeader';
 import { SECTION_IDS } from '../useLookForm';
 import type { LookForm, LookSectionProps } from '../useLookForm';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -40,10 +40,11 @@ export default function PresetSection({ form, setForm, saving }: LookSectionProp
             id={SECTION_IDS.preset}
             aria-labelledby={`${SECTION_IDS.preset}-heading`}
         >
-            <SectionHeading id={`${SECTION_IDS.preset}-heading`}>{t('appearance.preset_preset', 'Preset')}</SectionHeading>
-            <p className="text-xs mb-4 text-[var(--text-muted)]">
-                {t('appearance.preset_pick_the_base_look_everything_below', 'Pick the base look. Everything below adjusts within it.')}
-            </p>
+            <LookSectionHeader
+                id={`${SECTION_IDS.preset}-heading`}
+                title={t('appearance.preset_preset', 'Preset')}
+                description={t('appearance.preset_pick_the_base_look_everything_below', 'Pick the base look. Everything below adjusts within it.')}
+            />
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {THEME_PRESETS.map((p: ThemeOption) => (
                     <PresetCard
@@ -59,16 +60,5 @@ export default function PresetSection({ form, setForm, saving }: LookSectionProp
                 ))}
             </div>
         </section>
-    );
-}
-
-function SectionHeading({ id, children }: { id: string; children: React.ReactNode }) {
-    return (
-        <h3
-            id={id}
-            className="text-base font-semibold mb-1 text-[var(--text-primary)]"
-        >
-            {children}
-        </h3>
     );
 }
