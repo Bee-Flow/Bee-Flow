@@ -1,11 +1,15 @@
 import { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { RangeParams } from '@/utils/usageHelpers';
 import { AlertBanner, EmptyInline } from './usage/kit';
 import { FeedbackRow } from './usage/quality/FeedbackRow';
 import { feedbackCounts, filterFeedback, approvalPct, type FeedbackFilter } from './usage/quality/qualityModel';
 import { useFeedbackReport } from './usage/quality/qualityData';
+import { FilterChip } from '@/ui/FilterChip';
+import { IconButton } from '@/ui/IconButton';
+import { SearchField } from '@/ui/fields';
+import { TEXT_XS, cx } from '@/ui/cx';
 
 // Trigger the action-required banner when approval drops below this threshold on a meaningful sample.
 const FEEDBACK_POSITIVE_ALERT_PCT = 60;
@@ -13,7 +17,7 @@ const FEEDBACK_MIN_SAMPLE = 5;
 const PAGE_SIZE = 10;
 const NO_FEEDBACK_SUMMARY = { total: 0, thumbs_up: 0, thumbs_down: 0, with_comments: 0 };
 
-const TH = 'px-3 pb-2.5 text-left text-[11px] font-semibold uppercase tracking-[.06em] whitespace-nowrap text-[var(--text-muted)]';
+const TH = cx('whitespace-nowrap px-3 pb-2.5 text-left font-medium text-[var(--ui-text-subtle)]', TEXT_XS);
 
 interface OrgFeedbackPanelProps {
     rangeParams: RangeParams;
@@ -63,34 +67,20 @@ export default function OrgFeedbackPanel({ rangeParams, reveal = false }: OrgFee
                     onCta={() => choose('negative')}
                 />
             )}
-            <section aria-label={t('org.feedback_title', 'User Feedback')} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 pb-1 pt-2">
+            <section aria-label={t('org.feedback_title', 'User Feedback')} className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-3 pb-1 pt-2">
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 pb-3.5 pt-2.5">
                     <div role="group" aria-label={t('org.feedback_filters', 'Feedback filters')} className="flex flex-wrap items-center gap-1">
                         {chips.map(c => (
-                            <button
-                                key={c.id}
-                                type="button"
-                                aria-pressed={filter === c.id}
-                                onClick={() => choose(c.id)}
-                                className={`h-[30px] cursor-pointer rounded-md border px-2.5 text-xs font-medium ${filter === c.id
-                                    ? 'border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--text-primary)]'
-                                    : 'border-transparent bg-transparent text-[var(--text-secondary)]'}`}
-                            >
-                                {c.label} · {counts[c.id]}
-                            </button>
+                            <FilterChip key={c.id} label={`${c.label} · ${counts[c.id]}`} selected={filter === c.id} onChange={() => choose(c.id)} />
                         ))}
                     </div>
-                    <label className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-2.5 py-1.5">
-                        <Search className="h-3 w-3 text-[var(--text-muted)]" aria-hidden="true" />
-                        <input
-                            type="search"
-                            value={search}
-                            onChange={e => { setSearch(e.target.value); setPageNum(0); }}
-                            aria-label={t('org.feedback_search_label', 'Search feedback')}
-                            placeholder={t('org.feedback_search_placeholder', 'Search comments')}
-                            className="w-[180px] border-0 bg-transparent text-[13px] text-[var(--text-primary)] outline-none"
-                        />
-                    </label>
+                    <SearchField
+                        value={search}
+                        onChange={(value) => { setSearch(value); setPageNum(0); }}
+                        label={t('org.feedback_search_label', 'Search feedback')}
+                        placeholder={t('org.feedback_search_placeholder', 'Search comments')}
+                        wrapperClassName="w-60"
+                    />
                 </div>
                 {paged.length === 0 ? (
                     <EmptyInline boxed text={loading ? t('org.feedback_loading', 'Loading feedback...') : t('org.feedback_empty', 'No feedback entries')} />
@@ -118,14 +108,12 @@ export default function OrgFeedbackPanel({ rangeParams, reveal = false }: OrgFee
                 )}
                 {totalPages > 1 && (
                     <div className="flex items-center justify-center gap-1.5 py-3">
-                        <button type="button" aria-label={t('org.feedback_prev', 'Previous page')} onClick={() => setPageNum(Math.max(0, currentPage - 1))} disabled={currentPage === 0} className={PAGER}>←</button>
-                        <span className="px-2 text-xs text-[var(--text-muted)]">{currentPage + 1} / {totalPages}</span>
-                        <button type="button" aria-label={t('org.feedback_next', 'Next page')} onClick={() => setPageNum(Math.min(totalPages - 1, currentPage + 1))} disabled={currentPage >= totalPages - 1} className={PAGER}>→</button>
+                        <IconButton icon={ChevronLeft} size="sm" label={t('org.feedback_prev', 'Previous page')} onClick={() => setPageNum(Math.max(0, currentPage - 1))} disabled={currentPage === 0} />
+                        <span className={cx('px-2 tabular-nums text-[var(--ui-text-muted)]', TEXT_XS)}>{currentPage + 1} / {totalPages}</span>
+                        <IconButton icon={ChevronRight} size="sm" label={t('org.feedback_next', 'Next page')} onClick={() => setPageNum(Math.min(totalPages - 1, currentPage + 1))} disabled={currentPage >= totalPages - 1} />
                     </div>
                 )}
             </section>
         </div>
     );
 }
-
-const PAGER = 'cursor-pointer rounded-md border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] disabled:cursor-not-allowed disabled:opacity-40';
