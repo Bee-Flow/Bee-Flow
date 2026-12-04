@@ -9,7 +9,8 @@ import { ArrowRight, RefreshCw } from 'lucide-react';
 import NavLink from '@/components/shell/NavLink';
 import Disclosure from '@/components/shared/Disclosure';
 import { SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
-import { ALERT_INFO, ALERT_WARNING, CHIP, CHIP_INFO, CHIP_SUCCESS, CHIP_WARNING, QUIET_BTN, SECONDARY_BTN } from '@/components/shared/adminUi';
+import { ALERT_INFO, ALERT_WARNING, CHIP, CHIP_INFO, CHIP_SUCCESS, CHIP_WARNING, QUIET_BTN } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { availabilityReasonText, availabilityUnknownText, type AvailabilityRead } from '@/utils/integrationAvailability';
 import {
@@ -144,7 +145,7 @@ function LoadingRows() {
     const { t } = useTranslation();
     return (
         <div role="status" className="flex flex-col gap-2">
-            {[0, 1, 2].map(i => <div key={i} className="h-12 animate-pulse rounded-lg bg-[var(--bg-tertiary)]" />)}
+            {[0, 1, 2].map(i => <div key={i} className="h-12 animate-pulse rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)]" />)}
             <span className="sr-only">{t('admin_connections.loading', 'Checking which integrations this organisation has…')}</span>
         </div>
     );
@@ -157,10 +158,9 @@ function UnknownNotice({ read }: { read: OverviewRead }) {
         <div className={ALERT_WARNING} role="alert">
             <span className="flex-1">{availabilityUnknownText(t)}</span>
             {read.refetch && (
-                <button type="button" className={SECONDARY_BTN} onClick={() => read.refetch?.()} disabled={read.isFetching}>
-                    <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                <Button variant="secondary" size="sm" icon={RefreshCw} onClick={() => read.refetch?.()} disabled={read.isFetching}>
                     {t('admin_connections.retry', 'Try again')}
-                </button>
+                </Button>
             )}
         </div>
     );

@@ -78,8 +78,8 @@ describe('GitHubSyncPanel: states', () => {
         expect(screen.getByText(/Pushing to GitHub uses your own GitHub account/)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Push All to GitHub' })).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Push 2 Pending' })).toBeDisabled();
-        expect(screen.getByTitle('Edit configuration')).toBeDisabled();
-        await user.click(screen.getByTitle('Disconnect'));
+        expect(screen.getByRole('button', { name: 'Edit configuration' })).toBeDisabled();
+        await user.click(screen.getByRole('button', { name: 'Disconnect' }));
         await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Disconnect' }));
         expect(await screen.findByText('GitHub sync disconnected')).toBeInTheDocument();
         expect(calls()).toContain(`DELETE ${BASE}/configure`);
@@ -142,7 +142,7 @@ describe('GitHubSyncPanel: configuration', () => {
     it('fills the form from the saved config when editing, and Cancel returns to the dashboard', async () => {
         const user = userEvent.setup();
         await ready();
-        await user.click(screen.getByTitle('Edit configuration'));
+        await user.click(screen.getByRole('button', { name: 'Edit configuration' }));
         expect(screen.getByPlaceholderText('your-username')).toHaveValue('acme');
         expect(screen.getByPlaceholderText('beeflow-agents')).toHaveValue('agents');
         expect(screen.getByPlaceholderText('main')).toHaveValue('dev');
@@ -308,7 +308,7 @@ describe('GitHubSyncPanel: details and disconnect', () => {
     it('disconnects after a confirmation and resets to the set-up card', async () => {
         const user = userEvent.setup();
         await ready();
-        await user.click(screen.getByTitle('Disconnect'));
+        await user.click(screen.getByRole('button', { name: 'Disconnect' }));
         const dialog = await screen.findByRole('dialog', { name: 'Disconnect GitHub sync?' });
         expect(dialog).toHaveTextContent('This will stop syncing agent configurations.');
         await user.click(within(dialog).getByRole('button', { name: 'Disconnect' }));
@@ -323,11 +323,11 @@ describe('GitHubSyncPanel: details and disconnect', () => {
     it('does nothing when the confirmation is cancelled, and reports a failed disconnect request', async () => {
         const user = userEvent.setup();
         await ready();
-        await user.click(screen.getByTitle('Disconnect'));
+        await user.click(screen.getByRole('button', { name: 'Disconnect' }));
         await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Cancel/ }));
         expect(calls()).not.toContain(`DELETE ${BASE}/configure`);
         route.set(`DELETE ${BASE}/configure`, () => Promise.reject(new Error('x')));
-        await user.click(screen.getByTitle('Disconnect'));
+        await user.click(screen.getByRole('button', { name: 'Disconnect' }));
         await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Disconnect' }));
         expect(await screen.findByText('Failed to disconnect')).toBeInTheDocument();
         expect(screen.getByText('Connected')).toBeInTheDocument();
@@ -337,7 +337,7 @@ describe('GitHubSyncPanel: details and disconnect', () => {
         route.set(`DELETE ${BASE}/configure`, () => fail(403));
         const user = userEvent.setup();
         await ready();
-        await user.click(screen.getByTitle('Disconnect'));
+        await user.click(screen.getByRole('button', { name: 'Disconnect' }));
         await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Disconnect' }));
         await waitFor(() => expect(calls()).toContain(`DELETE ${BASE}/configure`));
         expect(screen.queryByText('GitHub sync disconnected')).toBeNull();
