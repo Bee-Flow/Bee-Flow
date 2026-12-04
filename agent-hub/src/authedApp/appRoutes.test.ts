@@ -62,7 +62,7 @@ describe('PAGE_ROUTES is frozen', () => {
             cowork: '/app/cowork',
             apps: '/app/apps/list',
             forms: '/app/forms',
-            toolbox: '/app/apps',
+            toolbox: '/app/more',
             documents: '/app/documents',
             reports: '/app/reports',
             meetings: '/app/meetings',
@@ -222,7 +222,7 @@ describe('FROZEN_LEGACY: paths the server has minted into mailboxes and tickets'
             ['/app/studio/meeting-notes/m1', 'meetings'], // Meetings' life as a Studio section
             ['/app/webpages/w1', 'webpages'], // forwards to Apps (/app/apps/webpages/w1)
             ['/app/studio/webpages', 'studio'], // Studio's Webpages section (making and changing a page)
-            ['/app/toolbox', 'toolbox'], // Apps was the Toolbox: forwards to /app/apps
+            ['/app/toolbox', 'toolbox'], // Apps was the Toolbox: forwards to /app/more
             ['/app/toolbox/webpages/w1', 'webpages'],
             ['/admin', 'admin'], // bare pre-/app forms
             ['/admin/users', 'admin'],
@@ -233,7 +233,8 @@ describe('FROZEN_LEGACY: paths the server has minted into mailboxes and tickets'
             ['/app/a/sh0rt', 'agents'],
             ['/app/agent/full-id', 'agents'],
             ['/app/d/c0nv', 'agents'],
-            ['/app/apps', 'toolbox'], // Apps' Start page, which lists the apps too; the list itself is /app/apps/list
+            ['/app/more', 'toolbox'], // More's Start page; the list of apps itself is /app/apps/list
+            ['/app/apps', 'toolbox'], // the old address of the Start page: forwards to /app/more
             ['/app/apps/app-1', 'appRun'],
             ['/app/forms', 'forms'],
             ['/app/forms/tok3n', 'formView'],
@@ -420,8 +421,9 @@ describe('the route table', () => {
         expect(matchAppRoute('/app/toolbox/webpages').redirect).toBe('/app/apps/webpages');
         expect(matchAppRoute('/app/toolbox/apps').redirect).toBe('/app/apps/list');
         expect(matchAppRoute('/app/toolbox/forms').redirect).toBe('/app/forms');
-        expect(matchAppRoute('/app/toolbox')).toMatchObject({ page: 'toolbox', redirect: '/app/apps' });
-        expect(matchAppRoute('/app/apps')).toMatchObject({ page: 'toolbox', redirect: null });
+        expect(matchAppRoute('/app/toolbox')).toMatchObject({ page: 'toolbox', redirect: '/app/more' });
+        expect(matchAppRoute('/app/apps')).toMatchObject({ page: 'toolbox', redirect: '/app/more' });
+        expect(matchAppRoute('/app/more')).toMatchObject({ page: 'toolbox', redirect: null });
         expect(matchAppRoute('/app/apps/list')).toMatchObject({ page: 'apps', redirect: null });
         expect(matchAppRoute('/app/apps/0b9e3c5a-1d2f-4c3b-9a8e-7f6d5c4b3a21')).toMatchObject({ page: 'appRun' });
         expect(matchAppRoute('/app/notebooks').redirect).toBe('/app/studio/documents');
@@ -433,11 +435,13 @@ describe('the route table', () => {
         expect(matchAppRoute('/app/tasks/t1')).toMatchObject({ page: 'cowork', redirect: '/app/cowork/t1' });
     });
 
-    it('forwards /app/approvals to the address the notifications carry, on a phone too', () => {
-        expect(matchAppRoute('/app/approvals')).toMatchObject({ page: 'approvals', redirect: '/app/studio/approvals' });
-        expect(matchAppRoute('/app/approvals/apr_1')).toMatchObject({ page: 'approvals', redirect: '/app/studio/approvals/apr_1' });
-        expect(MOBILE_ALLOWED_PAGES.has(matchAppRoute('/app/approvals').page)).toBe(true);
-        expect(isApprovalsStudioPath(matchAppRoute('/app/approvals/apr_1').redirect)).toBe(true);
+    it('serves Approvals at /app/approvals and forwards the old Studio address there, on a phone too', () => {
+        expect(matchAppRoute('/app/approvals')).toMatchObject({ page: 'studio', redirect: null });
+        expect(matchAppRoute('/app/approvals/apr_1')).toMatchObject({ page: 'studio', params: { approvalId: 'apr_1' }, redirect: null });
+        expect(matchAppRoute('/app/studio/approvals')).toMatchObject({ page: 'studio', redirect: '/app/approvals' });
+        expect(matchAppRoute('/app/studio/approvals/apr_1')).toMatchObject({ page: 'studio', redirect: '/app/approvals/apr_1' });
+        expect(isApprovalsStudioPath('/app/approvals/apr_1')).toBe(true);
+        expect(mobilePageKey('approvals')).toBe('approvals');
     });
 
     it('reads the legacy ?page= only from the query it is given', () => {

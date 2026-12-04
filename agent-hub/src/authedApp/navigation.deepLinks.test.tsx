@@ -86,8 +86,8 @@ describe('the edges', () => {
     });
 
     it('an approval at its address shows the Chat menu around it, never the Studio rail', async () => {
-        await bootAt('/app/studio/approvals/apr1', { text: 'All approvals' });
-        await expectAt('/app/studio/approvals/apr1');
+        await bootAt('/app/approvals/apr1', { text: 'All approvals' });
+        await expectAt('/app/approvals/apr1');
         expect(screen.queryByTestId('studio-rail')).toBeNull();
         expect(screen.getByTestId('workspace-switch-chats')).toHaveAttribute('aria-current', 'page');
         expect(screen.getByTestId('workspace-switch-studio')).not.toHaveAttribute('aria-current');
@@ -122,8 +122,8 @@ describe('the edges', () => {
         });
         it('the approvals slice of Studio stays open', async () => {
             onAPhone();
-            await bootAt('/app/studio/approvals/apr1', { text: 'All approvals' });
-            await expectAt('/app/studio/approvals/apr1');
+            await bootAt('/app/approvals/apr1', { text: 'All approvals' });
+            await expectAt('/app/approvals/apr1');
         });
     });
 });

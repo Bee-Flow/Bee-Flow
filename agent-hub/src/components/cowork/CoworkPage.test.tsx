@@ -639,7 +639,7 @@ describe('the Cowork library', () => {
         const { user } = renderPage();
         const panel = await openAssignments(user);
         await user.click(await panel.findByRole('button', { name: 'Review: 2 approvals wait for you' }));
-        expect(window.location.pathname).toBe('/app/studio/approvals');
+        expect(window.location.pathname).toBe('/app/approvals');
     });
 
     it('shows the pending count on Approvals in the More menu', async () => {
@@ -656,7 +656,7 @@ describe('the Cowork library', () => {
         await screen.findByRole('button', { name: /^Assignments \(/ });
         await user.click(screen.getByRole('button', { name: 'More' }));
         await user.click(await screen.findByRole('menuitem', { name: 'Approvals' }));
-        expect(window.location.pathname).toBe('/app/studio/approvals');
+        expect(window.location.pathname).toBe('/app/approvals');
     });
 
     it('a running assignment says its step, and can be stopped on its row', async () => {

@@ -95,6 +95,9 @@ export function parseStudioUrl(pathname: string) {
     // Legacy top-level /app/automations, /app/routines and /app/ai-tasks
     // [/<id>]: the old standalone page. Automations live in Studio, so these
     // open that section, on the automation the path names.
+    // /app/approvals[/<id>]: Approvals is a place of its own, rendered by Studio's section of that name.
+    const ap = pathname.match(/^\/app\/approvals(?:\/([^/]+))?/);
+    if (ap) return { section: 'approvals', id: ap[1] || null, sub: null, subId: null, automationKind: null };
     const au = pathname.match(/^\/app\/(?:automations|routines|ai-tasks)(?:\/([^/]+))?/);
     if (au) return { section: 'aiTasks', id: au[1] || null, sub: null, subId: null, automationKind: null };
     const m = pathname.match(/^\/app\/studio(?:\/([^/]+))?(?:\/([^/]+))?(?:\/([^/]+))?(?:\/([^/]+))?(?:\/([^/]+))?/);
