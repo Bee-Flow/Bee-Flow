@@ -130,6 +130,21 @@ describe('SideFileView', () => {
         expect(p.onAsk).toHaveBeenCalledWith('b');
     });
 
+    it('beside the chat, typing with nothing selected goes to the composer too (about the whole file); in Documents it does not', async () => {
+        const user = userEvent.setup();
+        const p = props({ selected: [] });
+        const { unmount } = render(<SideFileView {...p} />);
+        screen.getByTestId('side-file-panel').focus();
+        await user.keyboard('z');
+        expect(p.onAsk).toHaveBeenCalledWith('z');
+        unmount();
+        const reader = props({ selected: [], readOnly: true });
+        render(<SideFileView {...reader} />);
+        screen.getByTestId('side-file-panel').focus();
+        await user.keyboard('z');
+        expect(reader.onAsk).not.toHaveBeenCalled();
+    });
+
     it('an older version: a banner with Restore, and clicks select nothing', async () => {
         const user = userEvent.setup();
         const p = props({ shown: 1, isLatest: false, selectable: false });

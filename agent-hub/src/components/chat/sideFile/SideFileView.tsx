@@ -180,12 +180,20 @@ function useFocusAfterRestore(section: RefObject<HTMLElement | null>, restored =
 /** A key that types something (not a shortcut, not a navigation key). */
 const typedKey = (e: KeyboardEvent) => e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey;
 
-/** Escape clears the selection; typing while something is selected goes to the composer. */
-function useSelectionKeys(selected: readonly SelectedItem[], onSelect: (items: SelectedItem[]) => void, onAsk: (typed?: string) => void) {
+/** A field of its own takes what is typed in it. */
+const typesItself = (target: EventTarget | null): boolean => target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+
+/**
+ * Escape clears the selection; typing while something is selected goes to the composer, about that. Beside the chat
+ * (`whole`) typing with nothing selected goes there too, about the whole file, instead of being lost in the panel.
+ */
+function useSelectionKeys(selected: readonly SelectedItem[], onSelect: (items: SelectedItem[]) => void, onAsk: (typed?: string) => void, place: { readOnly?: boolean; fullScreen?: boolean }) {
     const ref = useRef<HTMLElement>(null);
+    const whole = !place.readOnly && !place.fullScreen;
     const onKey = useEffectEvent((e: KeyboardEvent) => {
         if (e.key === 'Escape' && selected.length) { e.preventDefault(); onSelect([]); return; }
-        if (selected.length && typedKey(e)) { e.preventDefault(); onAsk(e.key); }
+        if (!typedKey(e) || typesItself(e.target)) return;
+        if (selected.length || (whole && e.key !== ' ')) { e.preventDefault(); onAsk(e.key); }
     });
     useEffect(() => {
         const el = ref.current;
@@ -219,7 +227,7 @@ function PanelPages(p: SideFileViewProps) {
 export default function SideFileView(p: SideFileViewProps) {
     const { t } = useTranslation();
     const { preview, selected, selectable, fullScreen = false } = p;
-    const keysRef = useSelectionKeys(selected, p.onSelect, p.onAsk);
+    const keysRef = useSelectionKeys(selected, p.onSelect, p.onAsk, p);
     const ownHeading = useRef<HTMLHeadingElement>(null);
     const headingRef = p.headingRef ?? ownHeading;
     useFocusKept(keysRef, headingRef);
