@@ -29,7 +29,7 @@ export default function useActionItemTasks(projectId: string | null, meetingId: 
 export interface FollowedTask { taskId: string; done: boolean }
 
 /** A title as people retype it: case, spacing and a closing full stop do not make it another task. */
-export function sameTaskText(text: string | undefined): string {
+function sameTaskText(text: string | undefined): string {
     return (text || '').toLowerCase().replace(/\s+/g, ' ').trim().replace(/[.!]+$/, '');
 }
 

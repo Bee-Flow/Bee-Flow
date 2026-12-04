@@ -12,7 +12,7 @@ export interface CalendarDay {
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
-export const dateKey = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`;
+const dateKey = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`;
 
 /** Year and month (0-based) of a date key, or of today when there is none. */
 export function monthOf(key: string | null | undefined, now = new Date()): { year: number; month: number } {
