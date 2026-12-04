@@ -57,6 +57,7 @@ test('tidy up through office_edit: a compact answer, the changed refs on the car
     assert.ok(out.after.some((l) => l.startsWith('style Normal: Calibri 11')), out.after.join('\n'));
     assert.ok(out.after.some((l) => l.startsWith('direct formatting now: 0%')), out.after.join('\n'));
     assert.match(out.seen, /read the file for this change/, 'the answer can come from what the edit read: no looking again, no account of the steps');
+    assert.match(out.seen, /quoting dates and amounts as the file writes them/, 'a summary said "vóór 1 maart" where the file says "uiterlijk 1 maart"');
     assert.ok(out.file.officeOf.changed.includes('t1') && out.file.officeOf.changed.includes('p:1A2B0002'), JSON.stringify(out.file.officeOf.changed));
     assert.match(out.file.officeOf.lastChange, /^set_style; clear_direct_formatting p:1A2B\w+…p:1A2B\w+ \(\d+\); set_table_style t1; insert_picture$/);
     const v2 = kit.bytesOf(out.file);

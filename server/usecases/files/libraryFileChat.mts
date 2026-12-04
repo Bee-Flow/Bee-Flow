@@ -89,10 +89,13 @@ function libraryCard(view: FileView): Record<string, unknown> {
 /** A new, empty file ("New" → Word): its first change names it (stores/document/libraryFileWrites.mts firstName). */
 function newFileNote(view: FileView): string {
     const fresh = view.canEdit && view.versions.length === 1 && view.versions[0]?.by === 'blank';
-    return fresh ? ' It is new and empty: in your first office_edit give it a short name that says what it holds, in the person\'s language and with spaces as a person writes it ("Memo nieuwe vakantieregel"), with saveAs. Documents and this chat then call it that.' : '';
+    return fresh ? ' It is new and empty: in your first office_edit give it a short name that says what it holds, in the person\'s language and with spaces as a person writes it ("Memo nieuwe vakantieregel"), with saveAs. It then has that name everywhere.' : '';
 }
 
-/** Put the file's card into a conversation; a new regular chat when none is named. */
+/**
+ * Put the file's card into a conversation; a new regular chat when none is named. The row's text names no place of
+ * the app: the model copied "in Documents" from it into answers in another language.
+ */
 export async function askAboutLibraryFile(
     input: { documentId: string; userId: string; conversationId?: string | null },
     deps: LibraryChatDeps,
@@ -116,12 +119,12 @@ export async function askAboutLibraryFile(
     conversationId ??= await deps.createConversation(input.userId, view.document.projectId ?? null, String(card.name));
     const officeOf = card.officeOf as { name: string; version: number };
     const how = PICTURES.has(format) ? 'It is a picture: look at it with view_image.'
-        : view.canEdit ? 'Change it with office_edit: each change becomes its next version in Documents, for everyone who can open it.'
-            : 'The person may only read it in Documents: a change is kept as a copy in this chat.';
+        : view.canEdit ? 'Change it with office_edit: each change becomes its next version, for everyone who can open it.'
+            : 'The person may only read it: a change is kept as a copy in this chat, and their file stays as it was.';
     const message: StoredRow = {
         id: randomUUID(), role: 'assistant', files: [card], timestamp: new Date().toISOString(),
         // What the model reads back on a later turn; the chat shows its own words for it (fileOpen).
-        content: `The file "${officeOf.name}" (version ${officeOf.version}) from Documents is part of this conversation. ${how}${newFileNote(view)}`,
+        content: `The person's own file "${officeOf.name}" (version ${officeOf.version}) is part of this conversation. ${how}${newFileNote(view)}`,
         fileOpen: { documentId: view.document.id, name: officeOf.name, version: officeOf.version, canEdit: view.canEdit },
     };
     await deps.appendRow(conversationId, input.userId, message, { anchorId: anchorOf(messages), messages });

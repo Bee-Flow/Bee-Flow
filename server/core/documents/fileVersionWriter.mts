@@ -45,8 +45,16 @@ export interface WrittenVersion {
     copied?: boolean;
 }
 
-/** The sentence the model gets when a reader's change was kept as a copy. */
-export const COPIED_NOTE = 'The person may only read this file in Documents, so the change is kept as a copy in this chat; the file in Documents is unchanged. Say so in one line.';
+/**
+ * The sentences the model gets about a library file. They name no place of the app: the model copies a name it reads
+ * here into its answer, and the person reads that place under its name in their own language.
+ */
+/** A reader's change was kept as a copy. */
+export const COPIED_NOTE = 'The person may only read this file, so the change is kept as a copy in this chat; their file itself is unchanged. Say so in one line.';
+
+/** undo_file_change could not take this turn's library version out again. */
+export const stayedVersionNote = (version: number): string =>
+    `Version ${version} stays: somebody changed the file since, or it could not be taken out. Say so in one line.`;
 
 export async function writeFileVersion(input: FileVersionInput, storage: OfficeStorage): Promise<WrittenVersion> {
     const source = isLibraryFileKey(input.sourceKey) ? parseLibraryFileKey(input.sourceKey) : null;

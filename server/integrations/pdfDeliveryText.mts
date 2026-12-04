@@ -31,7 +31,7 @@ function nextLine({ problems, left, canLook }: DeliveredFacts): string {
 export function deliveredMessage(facts: DeliveredFacts): string {
     const left = Number.isFinite(facts.left) ? String(Math.max(0, facts.left)) : 'no limit';
     return [
-        `card: ${quoted(facts.name)} (${plural(facts.pages, 'page')}) is in the chat with Open and Download; no link, not Documents`,
+        `card: ${quoted(facts.name)} (${plural(facts.pages, 'page')}) is in the chat with Open and Download; no link, nowhere else`,
         `checks: ${facts.problems ? `${plural(facts.problems, 'problem')} (check, layoutWarnings)` : 'nothing to put right'}`,
         `renders_left: ${left} for this document in this turn`,
         nextLine(facts),

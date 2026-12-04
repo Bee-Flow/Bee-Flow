@@ -64,7 +64,7 @@ function manifestLine(f: ChatFile, vision: boolean): string {
 function officeNote(f: ChatFile): string {
     if (!f.storageKey) return '';
     if (isLibraryFileKey(f.storageKey) && f.kind !== 'pdf') {
-        return ` A file from Documents, version ${f.version ?? 1} (the current one): ${READ_FILE_TOOL_NAME} gives its text, ${OFFICE_INSPECT_TOOL_NAME} looks into it, ${OFFICE_EDIT_TOOL_NAME} changes it.`;
+        return ` The person's own saved file, version ${f.version ?? 1} (the current one): ${READ_FILE_TOOL_NAME} gives its text, ${OFFICE_INSPECT_TOOL_NAME} looks into it, ${OFFICE_EDIT_TOOL_NAME} changes it.`;
     }
     if (f.kind === 'pdf') {
         const made = f.version && f.version > 1 ? ` Latest version: ${f.version}.` : '';

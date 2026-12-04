@@ -139,6 +139,8 @@ async function intakeAttachments({ req, res, send, userId, convId, conversationI
         throw attErr;
     }
     announceReadStates(send, persistedAttachments);
+    // A file the person already keeps in Documents names that file, so the overview folds this copy under it.
+    await require('../../../usecases/files/attachmentLibraryTwin.mts').markLibraryTwins({ userId, incoming: attachments, persisted: persistedAttachments });
     // Audit + UI surfacing for tokenised attachments.
     await auditScanSummaries(summaries, auditCtx);
     if (summaries.length > 0) surfaceScanSummaries(summaries, { send, shield, contentParts, modelId, convId });

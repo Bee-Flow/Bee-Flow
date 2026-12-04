@@ -81,7 +81,7 @@ test('the PDF card: pages, the check against the original, the layout warnings a
     assert.strictEqual(out.check.ok, true);
     assert.match(out.check.summary, /^check: (\d+) of \1 facts match Offerte\.pdf$/);
     assert.strictEqual(facts, out.check.summary, 'the card keeps the facts for later turns');
-    assert.match(out.message, /^card: "Offerte \(nieuwe opmaak\)\.pdf" \(2 pages\) is in the chat with Open and Download; no link, not Documents/);
+    assert.match(out.message, /^card: "Offerte \(nieuwe opmaak\)\.pdf" \(2 pages\) is in the chat with Open and Download; no link, nowhere else/);
     assert.match(out.message, /\nanswer_in: nl;/);
     assert.strictEqual(typeof w.inspectPage, 'function', 'the page is measured before the PDF is made');
     // The model reads the result without the card (it carries the person's values in full).

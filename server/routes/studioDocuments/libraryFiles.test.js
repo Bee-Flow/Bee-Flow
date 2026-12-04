@@ -215,7 +215,7 @@ test('Ask Bee puts the file\'s card into a new chat, for a reader too, a picture
     assert.equal(officeOf.name, 'Plan.docx', 'the chat names it with its extension');
     assert.deepEqual(officeOf.library, { documentId: id }, 'the chat reads its versions from Documents');
     assert.match(officeOf.storageKey, new RegExp(`^users/ann/library/${id}/v1-`));
-    assert.match(appended.at(-1).row.content, /next version in Documents/);
+    assert.match(appended.at(-1).row.content, /each change becomes its next version/);
     assert.equal(createdChats.at(-1).title, 'Plan.docx', 'the new chat is called after its file until it is named');
     const png = await upload(Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), 'image/png', 'logo.png');
     const picture = await call('POST', `/${png.body.document.id}/file/chat`, { body: {} });
@@ -355,4 +355,18 @@ test('a file saved from a chat names the line it came from, and every file actio
     assert.equal((await call('POST', `/${id}/file/restore`, { user: 'cas', body: { version: 1 } })).status, 200, 'restored');
     const again = await call('POST', '/files/from-chat', { user: 'cas', body: { conversationId: 'c-act', name: 'Notes.docx' } });
     assert.deepEqual([again.status, again.body.document.id], [200, id], 'saving again is the same file, after a rename too');
+});
+
+test('a picture takes a new version like any file; the same picture again says it is the newest already', async () => {
+    const { logoPng } = require('../../testUtils/pictureFixtures');
+    const first = await logoPng(120, 60);
+    // Another person than the tests above: the add limit counts per person.
+    const made = await upload(first, 'image/png', 'logo.png', 'logo.png', 'ben');
+    const id = made.body.document.id;
+    const second = await logoPng(120, 60, '#c81e1e');
+    const added = await uploadVersion(id, second, 'image/png', 'logo.png', 'ben');
+    assert.deepEqual([added.status, added.body.file.version, added.body.file.added], [201, 2, true], JSON.stringify(added.body));
+    assert.equal(kit.sha((await call('GET', `/${id}/file/download?version=2`, { user: 'ben' })).body), kit.sha(second));
+    const same = await uploadVersion(id, second, 'image/png', 'logo.png', 'ben');
+    assert.deepEqual([same.status, same.body.file.version, same.body.file.added], [200, 2, false]);
 });

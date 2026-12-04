@@ -123,3 +123,17 @@ test('the rows go with their document: deleted for good, the owner erased, the o
     await kit.pg.query('DELETE FROM studio_documents WHERE organization_id = $1 AND id = $2', ['org1', orgs.id]);
     assert.equal((await kit.rows(orgs.id)).versions.length, 0);
 });
+
+test('a chat file with the same bytes as one of the person\'s own library files names that file, sealed or in clear; another person\'s never', async () => {
+    for (const tier of ['none', 'managed']) {
+        kit.setTier(tier);
+        const logo = Buffer.from(`PNG the ${tier} logo`);
+        const other = Buffer.from(`PNG the ${tier} lago`);
+        const file = await kit.addFile({ title: 'logo.png', versions: [kit.version(Buffer.from(`PNG an older ${tier} logo`), 'png'), kit.version(logo, 'png')] });
+        assert.equal(await kit.files.sameFileOf('ann', logo, 'png'), file.id, `${tier}: the file whose version has these bytes`);
+        assert.equal(await kit.files.sameFileOf('ann', Buffer.from(`PNG an older ${tier} logo`), 'png'), file.id, `${tier}: an older version counts too`);
+        assert.equal(await kit.files.sameFileOf('ann', other, 'png'), null, `${tier}: same size, other bytes`);
+        assert.equal(await kit.files.sameFileOf('ann', logo, 'jpeg'), null, `${tier}: another format`);
+        assert.equal(await kit.files.sameFileOf('ben', logo, 'png'), null, `${tier}: only the person's own files`);
+    }
+});

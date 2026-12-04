@@ -39,7 +39,7 @@ const CREATE_TOOLS = new Set(Object.keys(CREATE_TOOL_KINDS));
 const CREATED_RE = /"documentId"\s*:\s*"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/i;
 const UUID_ONLY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const NOT_SHARED = 'This document has not been shared with this chat. Ask the user to open it with the Documents button above the chat, or to paste its link.';
+const NOT_SHARED = 'This document has not been shared with this chat. Ask the user to open it beside this chat (the button above the chat), or to paste its link.';
 
 /**
  * @param {string} id
