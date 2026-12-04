@@ -1,4 +1,4 @@
-import { Download, Filter } from 'lucide-react';
+import { Download, Filter, ScrollText } from 'lucide-react';
 import type { useAccessAudit } from '../data/registers';
 import { useMemo, useState } from 'react';
 import { actionLabel, actorName, detailOf, metaFor, subjectOf, when, type AccessAuditRow, type OrgUser } from './accessAuditLabels';
@@ -6,10 +6,12 @@ import { Field, DateInput, UserSelect, ActionButton, Intro, ReadFailed, Register
 import type { AccessAuditFilter } from '../data/registers.types';
 import { useTranslation, type TranslateFn, type TranslateParams } from '@/hooks/useTranslation';
 import DataTable, { TableRow, TableCell, TABLE_FOLDED_ONLY } from '@/components/shared/DataTable';
-import EmptyState from '@/components/shared/EmptyState';
+import { EmptyState } from '@/ui/EmptyState';
 import FilterPills from '@/components/shared/FilterPills';
 import Pager from '@/components/shared/Pager';
 import { TONES } from '@/components/shared/statusTone';
+import { BUTTON_VARIANT_CLASSES } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 /**
  * AccessAuditPage — the access & authentication trail (ISO/IEC 27001 A.8.15 and
@@ -50,7 +52,7 @@ function Subject({ row, t, navigate, orgUsers = null, className = '' }: SubjectP
     if (row.target_type === 'dsr_request' && row.target_id && typeof navigate === 'function') {
         return (
             <button type="button" onClick={() => navigate('dsr', row.target_id)} data-testid={`access-audit-subject-${row.id}`}
-                className={`p-0 border-0 bg-transparent text-left underline decoration-[var(--border-default)] underline-offset-2 hover:decoration-current cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${className}`.trim()}>
+                className={cx('p-0 border-0 bg-transparent text-left underline decoration-[var(--ui-border-strong)] underline-offset-2 hover:decoration-current cursor-pointer rounded-[var(--ui-radius-sm)]', FOCUS_RING, className)}>
                 {text}
             </button>
         );
@@ -78,7 +80,7 @@ interface AccessAuditFiltersProps {
 
 function AccessAuditFilters({ filter, actorOptions, set, onClear, t }: AccessAuditFiltersProps) {
     return (
-        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] p-3 flex flex-wrap items-end gap-3" data-testid="access-audit-filters">
+        <div className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4 flex flex-wrap items-end gap-3" data-testid="access-audit-filters">
             <Field label={t('compliance.aa_filter_since', 'From')} className="w-[160px]">
                 <DateInput value={filter.since || ''} onChange={(v) => set({ since: v || undefined })} data-testid="access-audit-since" />
             </Field>
@@ -166,12 +168,12 @@ export default function AccessAuditPage({ data = {}, isMobile = false, exportsEn
 
     if (failed) {
         return (
-            <div className="p-3.5" data-testid="access-audit-page">
+            <div className="p-4" data-testid="access-audit-page">
                 <ReadFailed testId="access-audit-failed">
                     <span className="font-semibold text-[var(--error-ink)] block">
                         {t('compliance.aa_error_title', 'The access log could not be read')}
                     </span>
-                    <span className="text-[var(--text-secondary)]">{log?.error}</span>
+                    <span className="text-[var(--ui-text-muted)]">{log?.error}</span>
                 </ReadFailed>
             </div>
         );
@@ -187,17 +189,17 @@ export default function AccessAuditPage({ data = {}, isMobile = false, exportsEn
                         {t('compliance.aa_intro',
                             'Every sign-in, every refused sign-in, and every change to who can reach something — as recorded, newest first. A refused sign-in never stores what was typed: an account name that matched nothing is shown as such.')}
                     </Intro>
-                    <ActionButton icon={Filter} onClick={() => setShowFilters(v => !v)} aria-pressed={showFilters} data-testid="access-audit-filters-toggle">
+                    <ActionButton icon={Filter} onClick={() => setShowFilters(v => !v)} aria-pressed={showFilters} className="aria-pressed:bg-[var(--ui-bg-selected)]" data-testid="access-audit-filters-toggle">
                         {t('compliance.aa_filters', 'Filters')}
                     </ActionButton>
                     {exportUrl && (
                         <a
                             href={exportUrl}
                             download
-                            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] text-[12px] font-medium text-[var(--text-primary)] no-underline"
+                            className={cx('inline-flex shrink-0 items-center gap-2 h-[var(--ui-height-control)] px-4 rounded-[var(--ui-radius-md)] font-medium whitespace-nowrap no-underline transition-colors', BUTTON_VARIANT_CLASSES.secondary, TEXT_MD, FOCUS_RING)}
                             data-testid="access-audit-export"
                         >
-                            <Download size={13} aria-hidden="true" /> {t('compliance.aa_export', 'Export (JSON)')}
+                            <Download aria-hidden="true" className="size-4" /> {t('compliance.aa_export', 'Export (JSON)')}
                         </a>
                     )}
                 </>
@@ -228,8 +230,9 @@ export default function AccessAuditPage({ data = {}, isMobile = false, exportsEn
                 testId="access-audit-table"
                 empty={(
                     <EmptyState
+                        icon={ScrollText}
                         title={t('compliance.aa_empty_title', 'No events in this range')}
-                        description={t('compliance.aa_empty_sub', 'Sign-ins are recorded automatically. An empty list on a workspace people are using means the range is too narrow, or the events are not reaching the database.')}
+                        message={t('compliance.aa_empty_sub', 'Sign-ins are recorded automatically. An empty list on a workspace people are using means the range is too narrow, or the events are not reaching the database.')}
                     />
                 )}
                 footer={(
@@ -250,26 +253,26 @@ export default function AccessAuditPage({ data = {}, isMobile = false, exportsEn
                     return (
                         <TableRow columns={ctx.columns} testId={`access-audit-row-${r.id}`}>
                             <TableCell column={ctx.columns[0]}>
-                                <span className="whitespace-nowrap text-[var(--text-secondary)] tabular-nums">{when(r.created_at, resolvedLocale)}</span>
+                                <span className="whitespace-nowrap text-[var(--ui-text-muted)] tabular-nums">{when(r.created_at, resolvedLocale)}</span>
                             </TableCell>
                             <TableCell column={ctx.columns[1]}>
                                 <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: TONES[tone]?.ink || 'var(--text-primary)' }}>
-                                    <Icon size={13} aria-hidden="true" />
+                                    <Icon size={16} aria-hidden="true" className="shrink-0" />
                                     {actionLabel(r.action, t)}
                                 </span>
                             </TableCell>
                             <TableCell column={ctx.columns[2]}>
-                                <Subject row={r} t={t} navigate={navigate} orgUsers={orgUsers} className="text-[var(--text-primary)] [overflow-wrap:anywhere]" />
+                                <Subject row={r} t={t} navigate={navigate} orgUsers={orgUsers} className="text-[var(--ui-text)] [overflow-wrap:anywhere]" />
                                 {/* The actor while the By column is folded. */}
-                                {by && <div className="text-[11px] text-[var(--text-tertiary)] truncate"><span className={TABLE_FOLDED_ONLY[900]} title={r.changed_by ?? undefined}>{by}</span></div>}
+                                {by && <div className={cx('text-[var(--ui-text-muted)] truncate', TEXT_SM)}><span className={TABLE_FOLDED_ONLY[900]} title={r.changed_by ?? undefined}>{by}</span></div>}
                                 {/* The detail (method, reason, address, same-name tag) while its own column is folded. */}
-                                {detail !== '—' && <div className="text-[11px] text-[var(--text-tertiary)] [overflow-wrap:anywhere]"><span className={TABLE_FOLDED_ONLY[1180]} data-testid={`access-audit-folded-detail-${r.id}`}>{detail}</span></div>}
+                                {detail !== '—' && <div className={cx('text-[var(--ui-text-muted)] [overflow-wrap:anywhere]', TEXT_SM)}><span className={TABLE_FOLDED_ONLY[1180]} data-testid={`access-audit-folded-detail-${r.id}`}>{detail}</span></div>}
                             </TableCell>
                             <TableCell column={ctx.columns[3]}>
-                                <span className="truncate text-[var(--text-secondary)]" title={r.changed_by || undefined} data-testid={`access-audit-actor-${r.id}`}>{actorName(r, orgUsers, t) || '—'}</span>
+                                <span className="truncate text-[var(--ui-text-muted)]" title={r.changed_by || undefined} data-testid={`access-audit-actor-${r.id}`}>{actorName(r, orgUsers, t) || '—'}</span>
                             </TableCell>
                             <TableCell column={ctx.columns[4]}>
-                                <span className="text-[var(--text-secondary)] [overflow-wrap:anywhere]">{detail}</span>
+                                <span className={cx('text-[var(--ui-text-muted)] [overflow-wrap:anywhere]', TEXT_SM)}>{detail}</span>
                             </TableCell>
                         </TableRow>
                     );
@@ -279,12 +282,12 @@ export default function AccessAuditPage({ data = {}, isMobile = false, exportsEn
                     const detail = detailOf(r, t);
                     return (
                         <div className="flex flex-col gap-0.5 min-w-0" data-testid={`access-audit-card-${r.id}`}>
-                            <span className="text-[11px] text-[var(--text-tertiary)] tabular-nums">{when(r.created_at, resolvedLocale)}</span>
-                            <span className="text-xs font-semibold text-[var(--text-primary)]">{actionLabel(r.action, t)}</span>
-                            <Subject row={r} t={t} navigate={navigate} orgUsers={orgUsers} className="text-[11px] text-[var(--text-secondary)] [overflow-wrap:anywhere]" />
-                            {by && <span className="text-[11px] text-[var(--text-secondary)]" title={r.changed_by ?? undefined}>{by}</span>}
+                            <span className={cx('text-[var(--ui-text-subtle)] tabular-nums', TEXT_XS)}>{when(r.created_at, resolvedLocale)}</span>
+                            <span className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>{actionLabel(r.action, t)}</span>
+                            <Subject row={r} t={t} navigate={navigate} orgUsers={orgUsers} className={cx('text-[var(--ui-text-muted)] [overflow-wrap:anywhere]', TEXT_SM)} />
+                            {by && <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)} title={r.changed_by ?? undefined}>{by}</span>}
                             {/* As in the table: a row without a detail adds no empty line. */}
-                            {detail !== '—' && <span className="text-[11px] text-[var(--text-tertiary)]" data-testid={`access-audit-card-detail-${r.id}`}>{detail}</span>}
+                            {detail !== '—' && <span className={cx('text-[var(--ui-text-subtle)]', TEXT_SM)} data-testid={`access-audit-card-detail-${r.id}`}>{detail}</span>}
                         </div>
                     );
                 }}
