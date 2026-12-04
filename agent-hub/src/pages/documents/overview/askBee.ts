@@ -10,6 +10,7 @@ import { rememberDocumentsReturn } from '@/components/chat/documentsReturn';
 import { navigate } from '@/router/history';
 import { apiRequest } from '@/api/typedRequest';
 import scopedStorage from '@/utils/scopedStorage';
+import { usedRecently } from '@/components/chat/editChatReuse';
 
 export interface ChatRef { id: string; kind: 'direct' | 'agent'; agentId?: string }
 
@@ -37,9 +38,6 @@ const EDIT_CHATS = 'documents.editChats';
 const MAX_EDIT_CHATS = 50;
 
 interface EditChat { conversationId: string; version: number | null; name: string }
-
-/** How long a chat Edit opened stays the one Edit opens again for its file, counted from its newest message. */
-export const EDIT_CHAT_REUSE_MS = 8 * 60 * 60 * 1000;
 
 interface ChatRow { role?: unknown; timestamp?: unknown; files?: unknown; fileOpen?: { documentId?: unknown; version?: unknown } | null }
 interface CardRow { name?: unknown; officeOf?: { name?: unknown; line?: unknown; version?: unknown; library?: { documentId?: unknown } | null } | null }
@@ -70,12 +68,11 @@ function libraryVersionIn(rows: readonly ChatRow[], documentId: string): number 
 }
 
 /**
- * Whether the chat is still at work on this file: used within EDIT_CHAT_REUSE_MS, and the newest file brought into it
+ * Whether the chat is still at work on this file: used within EDIT_CHAT_REUSE_MS (editChatReuse.ts), and the newest file brought into it
  * is still this one (the person did not move on to another file there).
  */
 function stillOnThisFile(rows: readonly ChatRow[], documentId: string, name: string, now: number): boolean {
-    const newestAt = Math.max(0, ...rows.map((r) => (typeof r.timestamp === 'string' ? Date.parse(r.timestamp) : 0)).filter(Number.isFinite));
-    if (!newestAt || now - newestAt > EDIT_CHAT_REUSE_MS) return false;
+    if (!usedRecently(rows, now)) return false;
     for (let i = rows.length - 1; i >= 0; i -= 1) {
         const file = fileOfRow(rows[i] as ChatRow, documentId, name);
         if (file) return file === 'this';
