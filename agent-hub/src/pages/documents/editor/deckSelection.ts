@@ -8,7 +8,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { firstWords } from '@/components/chat/sideFile/selectionChips';
 import { parseOutline } from './deckOutline';
 
-export type DeckField = 'cover' | 'title' | 'point' | 'outline';
+type DeckField = 'cover' | 'title' | 'point' | 'outline';
 
 export interface DeckSelection {
     /** 0: the presentation's title; 1…: the slides, numbered as the form numbers them. */
