@@ -63,8 +63,6 @@ interface ComposerBoxProps {
     isMobile?: boolean;
     activeThreadParent?: unknown;
     attachments: unknown[];
-    activeSkillIds: unknown[];
-    agentAttachedSkillIds: unknown[];
     isDragOver?: boolean;
     fileInputRef: React.Ref<HTMLInputElement>;
     handleFileSelect: React.ChangeEventHandler<HTMLInputElement>;
@@ -93,8 +91,6 @@ const ComposerBox = ({
     isMobile,
     activeThreadParent,
     attachments,
-    activeSkillIds,
-    agentAttachedSkillIds,
     isDragOver,
     fileInputRef,
     handleFileSelect,
@@ -117,7 +113,7 @@ const ComposerBox = ({
     return (
         <ComposerShell
             compact={compact}
-            squareTop={!!(activeThreadParent || attachments.length > 0 || activeSkillIds.length > 0 || agentAttachedSkillIds.length > 0)}
+            squareTop={!!(activeThreadParent || attachments.length > 0)}
             isDragOver={isDragOver}
             label={label || t('chat.composer.form_label', 'Chat message input')}
             testId="chat-input-form" data-cowork-mode="chat" data-tour="chat-composer">
