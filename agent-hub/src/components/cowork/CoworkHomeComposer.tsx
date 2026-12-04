@@ -226,7 +226,7 @@ function homeDetails(editor: EditorProps, activity: Activity, setup: TaskSetup |
     return props.guided ? null : <TaskReviewEditor {...editor} />;
 }
 
-const NO_ACTIONS: NonNullable<CoworkHomeComposerProps['setupActions']> = { stop: () => {}, again: () => {}, open: () => {}, aside: () => {}, remove: () => {}, removeError: null };
+const NO_ACTIONS: NonNullable<CoworkHomeComposerProps['setupActions']> = { stop: () => {}, stopError: null, again: () => {}, open: () => {}, aside: () => {}, remove: () => {}, removeError: null };
 
 function SetupScene({ setup, props, toBox }: { setup: TaskSetup; props: CoworkHomeComposerProps; toBox: (sentence?: string) => void }) {
     const { remove, ...actions } = props.setupActions ?? NO_ACTIONS;
