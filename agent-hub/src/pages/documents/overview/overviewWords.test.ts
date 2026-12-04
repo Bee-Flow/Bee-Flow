@@ -35,9 +35,10 @@ describe('where a library row came from', () => {
         expect(result.current(row({ file: { format: 'docx', family: 'word', version: 1, size: 1, origin: { kind: 'upload' } } }))).toBe('Added by you');
     });
 
-    it('a file started empty from New was made by the person, not added', () => {
+    it('a file started empty from New says so until it is changed, then it was made by the person, not added', () => {
         const { result } = renderHook(() => useOriginLabel('me', {}));
-        expect(result.current(row({ file: { format: 'docx', family: 'word', version: 1, size: 1, origin: { kind: 'blank' } } }))).toBe('Made by you');
+        expect(result.current(row({ file: { format: 'docx', family: 'word', version: 1, size: 1, origin: { kind: 'blank' } } }))).toBe('Started empty');
+        expect(result.current(row({ file: { format: 'docx', family: 'word', version: 2, size: 1, origin: { kind: 'blank' } } }))).toBe('Made by you');
     });
 });
 
@@ -55,5 +56,11 @@ describe('the origin a row\'s quiet line names', () => {
         const { result } = renderHook(() => useNotedOrigin('me', { anna: { name: 'Anna' } }));
         expect(result.current(row({ file: { format: 'docx', family: 'word', version: 2, size: 1, origin: { kind: 'conversation', conversationTitle: 'Groet-regel' } } }))).toBe('From chat ‘Groet-regel’');
         expect(result.current(row({ userId: 'anna', docType: 'page' }))).toBe('Shared by Anna');
+    });
+
+    it('says a new file is still empty (it is listed at once, before Bee wrote in it)', () => {
+        const { result } = renderHook(() => useNotedOrigin('me', {}));
+        expect(result.current(row({ file: { format: 'xlsx', family: 'excel', version: 1, size: 1, origin: { kind: 'blank' } } }))).toBe('Started empty');
+        expect(result.current(row({ file: { format: 'xlsx', family: 'excel', version: 2, size: 1, origin: { kind: 'blank' } } }))).toBeNull();
     });
 });

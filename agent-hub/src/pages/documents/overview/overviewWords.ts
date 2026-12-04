@@ -94,7 +94,8 @@ export function useOriginLabel(me: string | null, people: People) {
         if (!me || row.userId === me) {
             const origin = row.file?.origin;
             if (origin?.kind === 'conversation') return t('documents_overview.origin.from_chat', 'From chat ‘{title}’', { title: origin.conversationTitle || t('documents_overview.origin.untitled_chat', 'Untitled chat') });
-            if (origin?.kind === 'blank') return t('documents_overview.origin.made_by_you', 'Made by you');
+            // A new file nobody has changed yet says so; once changed it is the person's own.
+            if (origin?.kind === 'blank') return (row.file?.version ?? 1) <= 1 ? t('documents_overview.version.blank', 'Started empty') : t('documents_overview.origin.made_by_you', 'Made by you');
             return row.docType === 'file' ? t('chat_sources.added_by_you', 'Added by you') : t('documents_overview.origin.made_by_you', 'Made by you');
         }
         const name = people[row.userId]?.name;
@@ -110,7 +111,8 @@ export function useNotedOrigin(me: string | null, people: People) {
     const origin = useOriginLabel(me, people);
     return (row: Pick<LibraryRow, 'userId' | 'docType' | 'file'>): string | null => {
         const mine = !me || row.userId === me;
-        return mine && row.file?.origin?.kind !== 'conversation' ? null : origin(row);
+        const said = row.file?.origin?.kind === 'conversation' || (row.file?.origin?.kind === 'blank' && (row.file?.version ?? 1) <= 1);
+        return mine && !said ? null : origin(row);
     };
 }
 
