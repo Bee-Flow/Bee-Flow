@@ -20,18 +20,6 @@ describe('clampPanelWidth', () => {
 describe('<ResizableSidePanel>', () => {
     beforeEach(() => { window.localStorage.clear(); });
 
-    it('a panel on the left edge has its line on the right, and ArrowRight makes it wider', async () => {
-        const user = userEvent.setup();
-        render(<div><ResizableSidePanel className="x" side="left"><p>panel</p></ResizableSidePanel></div>);
-        const handle = screen.getByTestId('side-panel-resize');
-        expect(handle.className).toContain('-right-1.5');
-        expect(handle.className).not.toContain('-left-1.5');
-        handle.focus();
-        await user.keyboard('{ArrowRight}');
-        // Narrower than the minimum is held at the minimum; the other arrow widens, as the panel is on the other side.
-        expect(window.localStorage.getItem('beeflow.chat.sidePanelWidth')).toBe('360');
-    });
-
     it('remembers a width set with the keyboard, and Home goes back to the default', async () => {
         const user = userEvent.setup();
         render(<div><ResizableSidePanel className="x"><p>panel</p></ResizableSidePanel></div>);

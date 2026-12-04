@@ -90,8 +90,6 @@ interface ResizableSidePanelProps {
     storageKey?: string;
     /** Lie over the chat when beside it would leave the chat narrower than MIN_CHAT_BESIDE. */
     layer?: boolean;
-    /** Which edge of the row the panel sits at; the line to drag is on its inner edge. Default: the right. */
-    side?: 'left' | 'right';
 }
 
 const LAYERED = { layer: true };
@@ -99,8 +97,7 @@ const COVERING = { layer: true, coversComposer: true };
 const BESIDE = { layer: false };
 const LAYER_CLASS = 'absolute inset-x-0 top-0 z-30 flex min-w-0 flex-col border-b border-[var(--border-subtle)] bg-[var(--bg-primary)] shadow-[var(--ui-shadow-float)]';
 
-export default function ResizableSidePanel({ className, children, storageKey, layer: mayLayer = false, side = 'right' }: ResizableSidePanelProps) {
-    const onLeft = side === 'left';
+export default function ResizableSidePanel({ className, children, storageKey, layer: mayLayer = false }: ResizableSidePanelProps) {
     const { t } = useTranslation();
     const boxRef = useRef<HTMLDivElement>(null);
     const wish = useRef<number | null>(stored(storageKey));
@@ -139,10 +136,9 @@ export default function ResizableSidePanel({ className, children, storageKey, la
 
     const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
         e.preventDefault();
-        const edge = boxRef.current?.parentElement?.getBoundingClientRect();
-        const [right, left] = [edge?.right ?? 0, edge?.left ?? 0];
+        const right = boxRef.current?.parentElement?.getBoundingClientRect().right ?? 0;
         // On the window: the pointer leaves the thin line at once, and over an iframe (a webpage) the line would lose it.
-        const move = (ev: globalThis.PointerEvent) => { wish.current = onLeft ? ev.clientX - left : right - ev.clientX; fit(); };
+        const move = (ev: globalThis.PointerEvent) => { wish.current = right - ev.clientX; fit(); };
         const up = () => {
             window.removeEventListener('pointermove', move);
             window.removeEventListener('pointerup', up);
@@ -156,9 +152,8 @@ export default function ResizableSidePanel({ className, children, storageKey, la
 
     const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
         const now = clampPanelWidth(wish.current, room(), minChat);
-        const [wider, narrower] = onLeft ? ['ArrowRight', 'ArrowLeft'] : ['ArrowLeft', 'ArrowRight'];
-        if (e.key === wider) { e.preventDefault(); setWish(now + STEP); }
-        if (e.key === narrower) { e.preventDefault(); setWish(now - STEP); }
+        if (e.key === 'ArrowLeft') { e.preventDefault(); setWish(now + STEP); }
+        if (e.key === 'ArrowRight') { e.preventDefault(); setWish(now - STEP); }
         if (e.key === 'Home') { e.preventDefault(); setWish(null); }
     };
 
@@ -173,7 +168,7 @@ export default function ResizableSidePanel({ className, children, storageKey, la
                 onPointerDown={onPointerDown}
                 onKeyDown={onKeyDown}
                 onDoubleClick={() => setWish(null)}
-                className={`absolute inset-y-0 ${onLeft ? '-right-1.5' : '-left-1.5'} z-20 w-3 cursor-col-resize outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent hover:after:bg-[var(--ui-focus)] focus-visible:after:bg-[var(--ui-focus)]`}
+                className="absolute inset-y-0 -left-1.5 z-20 w-3 cursor-col-resize outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent hover:after:bg-[var(--ui-focus)] focus-visible:after:bg-[var(--ui-focus)]"
             />}
             <PanelLayoutContext.Provider value={layer ? (covers ? COVERING : LAYERED) : BESIDE}>{children}</PanelLayoutContext.Provider>
         </div>
