@@ -11,8 +11,6 @@ import GuiStringEditor from './GuiStringEditor';
 import { GUI_PAGE_SIZE } from './guiStrings';
 import { renderWithClient } from '@/test/render';
 
-vi.mock('@/hooks/useTranslation', () => import('@/test/useTranslationParamsMock'));
-
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 const TOTAL = 250;
