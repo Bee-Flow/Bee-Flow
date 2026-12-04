@@ -14,6 +14,11 @@ export function rememberDocumentsReturn(chatPath: string): void {
     waiting = { to: here(), chatPath };
 }
 
+/** The panel hands its file over to another page (Studio, a project): that is not a Close, nothing to go back to. */
+export function forgetDocumentsReturn(): void {
+    waiting = null;
+}
+
 /**
  * The panel was closed: when the chat made for it is still on screen and nothing was said in it, go back to the page
  * Edit was started from. True when it went back.

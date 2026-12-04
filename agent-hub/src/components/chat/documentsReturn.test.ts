@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { leaveToDocuments, rememberDocumentsReturn } from './documentsReturn';
+import { forgetDocumentsReturn, leaveToDocuments, rememberDocumentsReturn } from './documentsReturn';
 
 describe('closing a file opened by Edit in Documents', () => {
     beforeEach(() => { window.history.replaceState(null, '', '/app/documents?tab=files'); });
@@ -24,5 +24,13 @@ describe('closing a file opened by Edit in Documents', () => {
         expect(leaveToDocuments([])).toBe(false);
         expect(leaveToDocuments([])).toBe(false);
         expect(window.location.pathname).toBe('/app/d/other');
+    });
+
+    it('does not go back when the panel hands the file to Studio or a project', () => {
+        rememberDocumentsReturn('/app/d/c4');
+        window.history.pushState(null, '', '/app/d/c4');
+        forgetDocumentsReturn();
+        expect(leaveToDocuments([])).toBe(false);
+        expect(window.location.pathname).toBe('/app/d/c4');
     });
 });
