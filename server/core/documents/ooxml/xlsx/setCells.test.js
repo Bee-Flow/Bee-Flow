@@ -95,7 +95,8 @@ test('refusals change nothing and say why', async () => {
         [plain, set('Data', { A1: 'Call [person_1] today' }), 'privacy placeholder'],
         [rich, set('Sales', { C1: 7 }), 'a table header must be text'],
         [rich, set('Sales', { B1: 'qty' }), 'already has a column called "Qty"'],
-        [plain, { op: 'insert_rows', sheet: 'Data' }, 'not supported yet'],
+        [plain, { op: 'delete_rows', sheet: 'Data' }, 'not supported yet'],
+        [plain, { op: 'insert_rows', sheet: 'Data' }, 'needs either "before"'],
         [plain, { op: 'frobnicate' }, 'not an operation for Excel files'],
     ];
     for (const [buffer, op, words] of cases) {
