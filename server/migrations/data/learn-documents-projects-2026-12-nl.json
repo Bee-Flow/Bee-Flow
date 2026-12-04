@@ -1,0 +1,901 @@
+{
+  "seededBefore": {
+    "learn.research-notebooks.export.body": "**Exporteren** biedt **Downloaden als pdf** en **Downloaden als Word**. Twee andere opties verschijnen alleen zodra ze voor je werkruimte zijn ingesteld: **Versturen om te ondertekenen** (een e-handtekeningdienst) en **Opslaan in Nextcloud**.\n\nHet pictogram **Geschiedenis** opent de versiegeschiedenis van het document. Er worden automatisch momentopnamen gemaakt terwijl je bewerkt, vertraagd tot ongeveer één per vijf minuten, en de nieuwste **200** worden bewaard, dus een herschrijving van een uur geleden die verkeerd ging is te herstellen: open de lijst, kies de versie, herstel. Je kunt er ook een weggooien (**“Deze versie verwijderen?”**). Een mislukt herstel is expliciet over wat het niet kapotmaakte: **“Herstellen mislukt. Je inhoud is ongewijzigd. Probeer het opnieuw.”**\n\nHet notitieboek verwijderen is iets anders: dat heeft geen geschiedenis. De bevestiging is **“Notitieboek verwijderen?”** en ze spelt de doorwerking uit: het notitieboek *“wordt definitief verwijderd, samen met {sources}, de versiegeschiedenis en de chat in dit notitieboek. Dit kan niet ongedaan worden gemaakt.”* Het noemt het aantal bronnen met een reden. Exporteer het document eerst als het nog telt.",
+    "learn.research-notebooks.templates.body": "Twee dingen schrijven delen van het document *voor* je.\n\n**AI-invulling** zit in het notitieboek. Schrijf je concept met plaatshouders (`{{leverancier}}`, `{{levertijd}}`, `{{betaaltermijn}}`) en voer dan **AI-invulling** uit, en elke `{{parameter}}` in het document wordt gevuld vanuit de bronnen van het notitieboek. Het is botweg over de twee manieren waarop het leeg kan blijven: **“Geen {{parameters}} gevonden in het document om in te vullen.”** (je schreef geen plaatshouders) en **“AI-invulling gaf geen inhoud terug. Probeer het opnieuw.”**\n\n**Sjablonen** is de andere helft, op een eigen pagina: *“Upload .docx-sjablonen met {{parameters}} die de AI invult”*. Upload de offerte- of contractbrief in huisstijl één keer en gebruik per sjabloon **Invullen met AI** en **Document genereren**. Dat is documentopbouw (het sjabloon brengt de opmaak, jouw materiaal de feiten), geen webonderzoek.\n\nBart typt dus het skelet van zijn briefing met `{{afwijkingen}}` en `{{risico}}` erin, en laat de bronnen het invullen.",
+    "learn.templates-document-assembly.desc": "Upload een .docx met {{parameters}} naar Sjablonen, geef er vergadernotities en kennis bij en laat Bee Flow het afgewerkte document genereren.",
+    "learn.templates-document-assembly.done.body": "- **Maak van een afgewerkt document een sjabloon.** Upload de .docx, laat de detectie de `{{parameters}}` schrijven, of vink \"AI-detectie overslaan\" aan en markeer de lege plekken zelf in Word. Alleen .docx, tot 20 MB.\n- **Stel het eenmalig in, gebruik het wekelijks.** Aangepaste instructies voor de vaste regels, een kennisbank voor de vaste tekst, Context vergadernotities voor wat is afgesproken. Vraag dan, en laat \"Document genereren\" het ingevulde bestand schrijven.\n- **Lees de fouten.** \"Geen parameters gedetecteerd in dit sjabloon\" is een leeg sjabloon; \"Geen {{parameters}} gevonden in het document om in te vullen.\" is een notitieboekdocument zonder lege plekken.\n\nDaarmee sluit de cursus af: je kunt de feiten vinden, ze verankeren in je eigen documenten, ze uitschrijven en ze nu overdragen in de vorm die je klant verwacht.",
+    "learn.templates-document-assembly.q-skip.choice.a.label": "Bee Flow leest de tekst, bepaalt welke delen variabel zijn en schrijft {{parameters}} in het bestand voor hem — de banner meldt \"AI verwerkt je sjabloon...\" en dat kan tot een minuut duren.",
+    "learn.templates-document-assembly.q-skip.choice.b.label": "Het uploaden wordt geweigerd, want een sjabloon zonder {{parameters}} is geen sjabloon.",
+    "learn.templates-document-assembly.upload.body": "Klik op **\"Sjabloon uploaden\"**, of sleep het bestand rechtstreeks op de lijst. Twee limieten, beide hard:\n\n- **Alleen .docx.** Kies je een PDF of een oud .doc-bestand, dan krijg je **\"Selecteer een .docx-bestand\"** nog voordat het je browser verlaat; alles wat toch doorkomt wordt geweigerd met *\"Alleen .docx-bestanden worden ondersteund\"*.\n- **20 MB** per bestand.\n\nNaast de knop staat een klein vinkvakje: **\"AI-detectie overslaan\"**. Laat het voorlopig met rust — de volgende kaart gaat over wat het uitschakelt.\n\nAl iets geüpload? De lijst toont van elk sjabloon de naam, de bestandsnaam, wanneer het binnenkwam en een rij parameterchips (de eerste acht, daarna **\"+N meer\"**). **\"Sjablonen zoeken\"** filtert op naam of bestandsnaam.",
+    "learn.templates-document-assembly.which-one.body": "Beide vullen `{{parameters}}` in. Ze zijn voor verschillende documenten.\n\n**AI-invulling in een notitieboek** — het document dat je nu schrijft, in de notitieboekeditor, ingevuld vanuit de bronnen van dat notitieboek. Gebruik het voor iets eenmaligs: een briefing waarvan je het skelet typt met `{{afwijkingen}}` en `{{risico}}` erin en de bronnen de rest laat doen. Het verlaat het notitieboek via **Exporteren**, als Word of PDF.\n\n**Sjablonen** — een document dat je honderd keer verstuurt en waarvan de opmaak onaangetast moet blijven. Upload de .docx één keer; bij elke invulling komen de feiten uit de chat, de vergadernotities die je aanvinkt en de kennisbanken die je koppelde. Het komt eruit als een ingevulde .docx.\n\nVuistregel: als de opmaak ertoe doet voor iemand buiten het bedrijf, hoort het in Sjablonen.",
+    "learn.templates-document-assembly.why.body": "Van Dijk Groep verstuurt elke week dezelfde offertebrief. Het briefhoofd, de betalingsclausule en de nummering veranderen nooit. De klant, de leverdatum en de prijs veranderen elke keer — en elke week kopieert iemand de brief van vorige week en past die aan, zo komt de klantnaam van vorige week in de offerte van deze week terecht.\n\n**Sjablonen** in de linkerzijbalk is precies voor dat document gemaakt. De pagina heet **\"Word-sjablonen\"** en zegt wat ze wil: *\"Upload .docx-sjablonen met {{parameters}} die AI kan invullen\"*.\n\nDit is documentassemblage, geen onderzoek. De hoofdstukken hiervoor vonden en controleerden de feiten. Dit hoofdstuk krijgt ze in het document dat je klant echt ontvangt."
+  },
+  "reworded": {
+    "learn.projects-shared-workspace.desc": {
+      "nl": "Projecten als plek: drie rollen en wie mag uitnodigen, teamchats versus privéchats, instructies en geheugen voor Bee, en archiveren versus verwijderen.",
+      "was": [
+        "De groep Projecten in de zijbalk en de balk erachter: drie rollen, teamchats versus gedeelde AI-chats, projectgeheugen, en wat het verwijderen van een project meeneemt.",
+        "Projecten als plek: drie rollen, teamchats versus gedeelde privéchats, projectgeheugen, en wat het verwijderen van een project meeneemt."
+      ]
+    },
+    "learn.projects-shared-workspace.why.body": {
+      "nl": "Marieke is projectleider bij **Van Dijk Groep**, het installatiebedrijf met zestig medewerkers in de buurt van Zwolle. Samen met drie collega's bereidt ze een aanbesteding voor een woningrenovatie voor, en op dit moment leeft de klus in vier afzonderlijke hoofden: Bas heeft de leveranciersprijzen in zijn chatgeschiedenis, Karin heeft de tekeningen in een notitieboek dat alleen zij kan openen, en Marieke plakt steeds dezelfde huisstijl in elke prompt.\n\nEr is niets kapot. Een gesprek in Bee Flow is standaard gewoon van één persoon, en bijna al het andere ook.\n\nEen **project** is de uitzondering. Het is een werkruimte met een naam die meerdere collega's op gelijke voet openen: teamchats, taken, vergaderingen, de documenten die je samen schrijft, de naslagbestanden waarin Bee dingen opzoekt, en instructies die elke chat met Bee erin volgt. Projecten maken deel uit van de Enterprise-editie, dus de plek verschijnt alleen in je zijbalk als jouw organisatie die heeft.",
+      "was": [
+        "Marieke is projectleider bij **Van Dijk Groep**, het installatiebedrijf met zestig medewerkers in de buurt van Zwolle. Samen met drie collega's bereidt ze een aanbesteding voor een woningrenovatie voor, en op dit moment leeft de klus in vier afzonderlijke hoofden: Bas heeft de leveranciersprijzen in zijn chatgeschiedenis, Karin heeft de tekeningen in een notitieboek dat alleen zij kan openen, en Marieke plakt steeds dezelfde huisstijl in elke prompt.\n\nEr is niets kapot. Een gesprek in Bee Flow is standaard gewoon van één persoon, en bijna al het andere ook.\n\nEen **project** is de uitzondering. Het is een werkruimte met een naam die meerdere collega's op gelijke voet openen: teamchats, taken, documenten, notitieboeken en vergadernotities, de bestanden en kennisbanken waaruit de antwoorden moeten putten, en een set instructies die elke AI-chat erin volgt. Projecten maken deel uit van de Enterprise-editie, dus de rij verschijnt alleen als jouw organisatie die heeft.",
+        "Marieke is projectleider bij **Van Dijk Groep**, het installatiebedrijf met zestig medewerkers in de buurt van Zwolle. Samen met drie collega's bereidt ze een aanbesteding voor een woningrenovatie voor, en op dit moment leeft de klus in vier afzonderlijke hoofden: Bas heeft de leveranciersprijzen in zijn chatgeschiedenis, Karin heeft de tekeningen in een notitieboek dat alleen zij kan openen, en Marieke plakt steeds dezelfde huisstijl in elke prompt.\n\nEr is niets kapot. Een gesprek in Bee Flow is standaard gewoon van één persoon, en bijna al het andere ook.\n\nEen **project** is de uitzondering. Het is een werkruimte met een naam die meerdere collega's op gelijke voet openen: teamchats, taken, documenten, notitieboeken en vergadernotities, de bestanden en kennisbanken waaruit de antwoorden moeten putten, en een set instructies die elke AI-chat erin volgt. Projecten maken deel uit van de Enterprise-editie, dus de plek verschijnt alleen in je zijbalk als jouw organisatie die heeft."
+      ]
+    },
+    "learn.projects-shared-workspace.sidebar.body": {
+      "nl": "**Projecten** in de zijbalk opent elk project waarin je zit, als kaarten, met **Mijn taken** als tweede tabblad. Boven de kaarten staan **Nieuw project**, een veld **Projecten filteren…**, de chips **Van mij**, **Gedeeld met mij** en **Gearchiveerd** (elk pas zodra er iets in zit), en een sortering, **Recent** of **Alfabetisch**. Een kaart zegt wat er voor jou op wacht, zoals *2 open taken voor jou*.",
+      "was": [
+        "Dit is de bovenkant van de zijbalk. Zodra je een project hebt, staat lager een groep met de kop Projecten: een plus met de titel Nieuw project, een rij per project (gemarkeerd als gedeeld als een collega de eigenaar is; beweeg erover voor een plus waarmee je daar een chat start) en Alle projecten. Tot die tijd is het één rij Nieuw project. Geen van beide verschijnt in de Eenvoudige modus. De lijstpagina voegt zoeken, sorteren en de filters Alle, Van mij en Gedeeld met mij toe.",
+        "**Projecten** in de zijbalk opent elk project waarin je zit, als kaarten. Erboven staan **Nieuw project**, een veld **Projecten filteren…**, de chips **Van mij** en **Gedeeld met mij** (en **Gearchiveerd** zodra er een is), en een sortering, **Recent** of **Alfabetisch**. Een kaart zegt wat er voor jou op wacht, zoals *2 open taken voor jou*."
+      ]
+    },
+    "learn.projects-shared-workspace.tabs.title": {
+      "nl": "Vijf tabbladen, Delen, en drie dingen achter ⋯",
+      "was": [
+        "Eén balk, tien onderdelen",
+        "Zes tabbladen, en drie dingen achter ⋯"
+      ]
+    },
+    "learn.projects-shared-workspace.tabs.body": {
+      "nl": "Open een project en er lopen vijf tabbladen langs de bovenkant, onder de naam:\n\n- **Overzicht**: een invoerveld om een update te plaatsen of Bee iets te vragen, wat er is veranderd sinds je laatste bezoek, je open taken, het menu **Toevoegen**, en de kaart **Bee in dit project**.\n- **Chats** (teamchats, en je privéchats met Bee die in het project staan), **Taken**, en **Vergaderingen** voor opgenomen of geüploade vergaderingen met hun notities.\n- **Bibliotheek**: de **documenten** waar je samen aan werkt, notitieboeken inbegrepen, en de **Naslag voor Bee**: bestanden en kennisbanken waarin Bee dingen opzoekt.\n\nWie er in het project zit, zie je als avatars naast **Delen**, waar je mensen toevoegt en hun rol wijzigt. Het **⋯**-menu bevat **Projectinstellingen** (naam, beschrijving, pictogram, kleur, en voor de eigenaar wie mag uitnodigen, eigenaarschap en archiveren), **Activiteit** en het dempen van de meldingen van het project.\n\n**Instructies voor Bee**, op de Overzicht-kaart *Bee in dit project*, zijn het stille werkpaard: *“Bee volgt deze in elke chat van dit project.”* De huisstijl schrijf je één keer op in plaats van vier keer per dag te plakken.",
+      "was": [
+        "Open een project en er loopt een balk langs de linkerkant, onder de naam van het project en jouw rol:\n\n- **Samenwerken**: eerst het **Overzicht**: begin een gesprek, zie wat er is veranderd sinds je laatste bezoek, voeg werk toe, en een samenvatting van de instructies, leden en kennis. Dan **Chats** (teamchats en AI-chats in het project), **Taken**, en **Vergaderingen** voor opgenomen of geüploade vergaderingen met hun notities.\n- **Inhoud**: **Documenten** om samen te schrijven, **Notitieboeken**, en **Kennis**: de bestanden, kennisbanken en het projectgeheugen waaruit elke chat kan putten.\n- **Beheren**: **Leden**, **Activiteit** en **Instellingen**: naam, beschrijving, pictogram en kleur, de instructies voor de AI, en onderaan verwijderen (eigenaar) of verlaten (iedereen anders).\n\nNotitieboeken ontbreekt in de balk voor wie in zijn plan of rol geen notitieboeken heeft.\n\n**Instructies voor de AI**, onder Instellingen, zijn het stille werkpaard: *“Toegevoegd aan elke AI-chat in dit project: toon, context, waar je rekening mee moet houden.”* De huisstijl schrijf je één keer op in plaats van vier keer per dag te plakken.",
+        "Open een project en er lopen zes tabbladen langs de bovenkant, onder de naam:\n\n- **Overzicht**: begin een gesprek, zie wat er is veranderd sinds je laatste bezoek, voeg werk toe, en een samenvatting van de instructies, leden en kennis.\n- **Chats** (teamchats, en privéchats die in het project zijn ingedeeld), **Taken**, en **Vergaderingen** voor opgenomen of geüploade vergaderingen met hun notities.\n- **Documenten** om samen te schrijven, notitieboeken inbegrepen, en **Kennis**: de bestanden, kennisbanken en het projectgeheugen waaruit elke chat kan putten.\n\nWie er in het project zit, zie je als avatars naast **Delen**, waar je mensen uitnodigt en hun rol wijzigt. Het **⋯**-menu bevat **Projectinstellingen** — naam, beschrijving, pictogram en kleur, de instructies voor Bee, en onderaan verwijderen (eigenaar) of verlaten (iedereen anders) — daarna **Activiteit** en het dempen van de meldingen van het project.\n\n**Instructies voor Bee**, in Projectinstellingen, zijn het stille werkpaard: *“Wordt meegegeven aan elke AI-chat in dit project: toon, context en waar Bee op moet letten.”* De huisstijl schrijf je één keer op in plaats van vier keer per dag te plakken."
+      ]
+    },
+    "learn.projects-shared-workspace.which-tab.instruction": {
+      "nl": "Zes dingen die het aanbestedingsteam nodig heeft. Koppel elk aan het tabblad of de knop die erover gaat.",
+      "was": [
+        "Zes dingen die het aanbestedingsteam nodig heeft. Koppel elk aan het onderdeel van de projectbalk dat erover gaat.",
+        "Zes dingen die het aanbestedingsteam nodig heeft. Koppel elk aan het tabblad, of de plek achter ⋯, dat erover gaat."
+      ]
+    },
+    "learn.projects-shared-workspace.which-tab.pair.p1.note": {
+      "nl": "Chats toont elk gesprek van het project: teamchats die elk lid kan lezen, en je eigen privéchats met Bee die hier staan. Met Teamchat maken in het ⋯-menu van een privéchat haal je het team erbij.",
+      "was": [
+        "Chats toont elk gesprek van het project: teamchats, AI-chats die leden hebben gedeeld, en je eigen privéchats die hier zijn ingedeeld. Het filter biedt Alle, Ongelezen, Gedeeld en Privé.",
+        "Chats toont elk gesprek van het project: teamchats, chats die leden met het project hebben gedeeld, en je eigen privéchats die hier zijn ingedeeld."
+      ]
+    },
+    "learn.projects-shared-workspace.which-tab.pair.p2.right": {
+      "nl": "Bibliotheek",
+      "was": [
+        "Kennis"
+      ]
+    },
+    "learn.projects-shared-workspace.which-tab.pair.p2.note": {
+      "nl": "De Bibliotheek bevat de documenten van het project en, onder Naslag voor Bee, de naslagbestanden (maximaal 20 MB per stuk) en gekoppelde kennisbanken. Chats in dit project antwoorden daaruit.",
+      "was": [
+        "Kennis bevat de bestanden die in het project zijn geüpload (maximaal 20 MB per stuk) en de gekoppelde kennisbanken. Chats in dit project antwoorden uit allebei."
+      ]
+    },
+    "learn.projects-shared-workspace.which-tab.pair.p3.left": {
+      "nl": "“Karin moet kunnen meelezen, maar niets kunnen wijzigen.”",
+      "was": [
+        "“Marieke en Bas moeten samen de aanbestedingsbrief schrijven.”"
+      ]
+    },
+    "learn.projects-shared-workspace.which-tab.pair.p3.right": {
+      "nl": "Delen",
+      "was": [
+        "Documenten"
+      ]
+    },
+    "learn.projects-shared-workspace.which-tab.pair.p3.note": {
+      "nl": "Delen, naast de avatars, voegt mensen en groepen toe met een rol. Kies Lezer voor Karin: een Lezer leest alles in het project en wijzigt niets.",
+      "was": [
+        "Documenten is om samen te schrijven: iedereen in het project kan een document lezen en bewerkers kunnen erin schrijven. Met Nieuw document start je er een, met Bestaande bestanden toevoegen een van je eigen."
+      ]
+    },
+    "learn.projects-shared-workspace.which-tab.pair.p4.note": {
+      "nl": "Activiteit, in het ⋯-menu van het project, is het logboek van het project: wie wie met welke rol heeft toegevoegd, wie van wie de rol heeft gewijzigd, wie is vertrokken, welke chats teamchat of weer privé zijn geworden. Je kunt filteren op Chats, Inhoud, Mensen of Project.",
+      "was": [
+        "Activiteit is het logboek van het project: wie wie met welke rol heeft uitgenodigd, wie van wie de rol heeft gewijzigd, wie is vertrokken, wie de instructies voor de AI heeft bijgewerkt, welke AI-chats zijn gedeeld of weer privé zijn gemaakt. Je kunt filteren op Chats, Inhoud, Mensen of Project.",
+        "Activiteit, in het ⋯-menu van het project, is het logboek van het project: wie wie met welke rol heeft uitgenodigd, wie van wie de rol heeft gewijzigd, wie is vertrokken, wie de instructies voor Bee heeft bijgewerkt, welke chats zijn gedeeld of weer privé zijn gemaakt. Je kunt filteren op Chats, Inhoud, Mensen of Project."
+      ]
+    },
+    "learn.projects-shared-workspace.which-tab.pair.p5.right": {
+      "nl": "Overzicht",
+      "was": [
+        "Instellingen",
+        "Projectinstellingen"
+      ]
+    },
+    "learn.projects-shared-workspace.which-tab.pair.p5.note": {
+      "nl": "Een vaste regel voor Bee hoort bij Instructies, op de Overzicht-kaart Bee in dit project. Bee volgt die in elke chat van het project. Een feit dat het team steeds herhaalt past beter in het projectgeheugen, achter Beheren op dezelfde kaart.",
+      "was": [
+        "Een vaste regel voor de AI hoort bij Instructies voor de AI onder Instellingen, die aan elke AI-chat in het project wordt toegevoegd. Een feit dat het team steeds herhaalt past beter in het projectgeheugen onder Kennis.",
+        "Een vaste regel voor Bee hoort bij Instructies voor Bee in Projectinstellingen (achter ⋯), die aan elke AI-chat in het project wordt meegegeven. Een feit dat het team steeds herhaalt past beter in het projectgeheugen onder Kennis."
+      ]
+    },
+    "learn.projects-shared-workspace.which-tab.pair.p6.note": {
+      "nl": "Vergaderingen neemt een opname of upload aan (Nieuwe vergadering) en bewaart het transcript, de samenvatting en de actiepunten in het project. Elk lid kan ze lezen; alleen de persoon die een vergadering heeft opgenomen kan hem wijzigen.",
+      "was": [
+        "Vergaderingen neemt een opname of upload aan (Opnemen of uploaden) en bewaart het transcript, de samenvatting en de actiepunten in het project. Elk lid kan ze lezen; alleen de persoon die een vergadering heeft opgenomen kan hem wijzigen."
+      ]
+    },
+    "learn.projects-shared-workspace.roles.body": {
+      "nl": "**Delen** opent een venster met een veld **Mensen of groepen toevoegen…** en een rol ernaast: **Bewerker**, die vooraf is gekozen, of **Lezer**. Het venster legt de rollen uit:\n\n- **Eigenaar**: *“Alles, plus leden beheren en verwijderen.”*\n- **Bewerker**: *“Kan het wijzigen en aanvullen.”*\n- **Lezer**: *“Leest alles, wijzigt niets.”*\n\n**Eigenaar** kun je niet kiezen. Dat is wie het project heeft gemaakt, totdat die **Eigenaarschap overdragen…** in Projectinstellingen gebruikt. Standaard mogen bewerkers ook mensen toevoegen, als Bewerker of Lezer; de eigenaar kan **Editors mogen mensen uitnodigen** uitzetten onder *Samenwerking* in Projectinstellingen. Iemands rol wijzigen en mensen verwijderen blijven altijd bij de eigenaar. Ieder ander kan vertrekken met **Dit project verlaten** onderaan Projectinstellingen.\n\nEen Lezer wijzigt echt niets: in een teamchat leest hij *“Je kunt deze chat lezen. Alleen bewerkers kunnen er berichten in plaatsen.”* De knoppen zijn verborgen in plaats van getoond en geweigerd, want de server zou ze toch weigeren.",
+      "was": [
+        "Op **Leden** krijgt de eigenaar een formulier **Mensen uitnodigen**: kies **Persoon** of **Groep**, kies wie, en dan een rol. In de rolkeuze staan precies twee opties, **Bewerker** en **Lezer**, met Lezer vooraf geselecteerd. Onder de lijst legt *Wat elke rol kan doen* ze uit:\n\n- **Eigenaar**: *“Alles wat een bewerker kan, plus leden beheren en het project verwijderen.”*\n- **Bewerker**: *“Start chats, beheert taken en inhoud, en wijzigt project- en AI-instellingen.”*\n- **Lezer**: *“Leest alles in het project, wijzigt niets.”*\n\n**Eigenaar** staat niet in de uitnodigingslijst. Dat is wie het project heeft gemaakt, en alleen de eigenaar ziet de rolkeuze en de verwijderknop naast elk lid. Alle anderen zien een rollabel, en op hun eigen rij een knop **Verlaten**, die Activiteit vastlegt als vertrekken in plaats van verwijderd worden.\n\nEen Lezer wijzigt echt niets: in een teamchat leest hij *“Je kunt deze chat lezen. Alleen bewerkers kunnen erin posten.”* De knoppen zijn verborgen in plaats van getoond en geweigerd, want de server zou ze toch weigeren."
+      ]
+    },
+    "learn.projects-shared-workspace.q-roles.q": {
+      "nl": "Marieke wil dat Bas een kennisbank kan koppelen en de instructies voor Bee van het project kan aanpassen, maar ze wil niet dat hij de rest van kantoor uitnodigt. Wat doet ze?",
+      "was": [
+        "Marieke wil dat Bas een kennisbank kan koppelen en de instructies voor de AI van het project kan aanpassen, maar ze wil niet dat hij de rest van kantoor uitnodigt. Welke rol kiest ze als ze hem uitnodigt?",
+        "Marieke wil dat Bas een kennisbank kan koppelen en de instructies voor Bee van het project kan aanpassen, maar ze wil niet dat hij de rest van kantoor uitnodigt. Welke rol kiest ze als ze hem uitnodigt?"
+      ]
+    },
+    "learn.projects-shared-workspace.q-roles.explanation": {
+      "nl": "Bewerker is de werkrol: chats starten, taken en inhoud beheren, de instructies en naslag voor Bee wijzigen, projectgeheugen schrijven, en standaard mensen uitnodigen. Alleen de eigenaar wijzigt rollen, verwijdert mensen, archiveert of verwijdert het project, en beslist of bewerkers mogen uitnodigen.",
+      "was": [
+        "Bewerker is de werkrol: chats starten, taken en inhoud beheren, project- en AI-instellingen wijzigen, projectgeheugen schrijven. Mensen uitnodigen, rollen wijzigen, leden verwijderen en het project verwijderen blijven bij de eigenaar."
+      ]
+    },
+    "learn.projects-shared-workspace.q-roles.choice.a.label": {
+      "nl": "Het project met hem delen als Bewerker, en Editors mogen mensen uitnodigen uitzetten in Projectinstellingen",
+      "was": [
+        "Bewerker"
+      ]
+    },
+    "learn.projects-shared-workspace.q-roles.choice.b.label": {
+      "nl": "Het met hem delen als Lezer",
+      "was": [
+        "Lezer"
+      ]
+    },
+    "learn.projects-shared-workspace.q-roles.choice.b.feedback": {
+      "nl": "Een Lezer leest alles in het project en wijzigt niets: geen kennisbank koppelen, geen instructies opslaan, zelfs geen bericht in een teamchat.",
+      "was": [
+        "Een Lezer leest alles in het project en wijzigt niets: niet koppelen onder Kennis, niet opslaan onder Instellingen, zelfs geen bericht in een teamchat."
+      ]
+    },
+    "learn.projects-shared-workspace.q-roles.choice.c.label": {
+      "nl": "Hem Eigenaar maken",
+      "was": [
+        "Eigenaar"
+      ]
+    },
+    "learn.projects-shared-workspace.q-roles.choice.c.feedback": {
+      "nl": "Eigenaar kun je niet kiezen bij het delen: de rolkeuze bevat alleen Bewerker en Lezer. En het eigenaarschap overdragen zou hem precies geven wat zij wil houden: leden beheren en het project verwijderen.",
+      "was": [
+        "Eigenaar is er niet bij het uitnodigen: de rolkeuze bevat alleen Bewerker en Lezer. De eigenaar is wie het project heeft gemaakt, en precies die rol beheert leden en kan het project verwijderen."
+      ]
+    },
+    "learn.projects-shared-workspace.q-roles.choice.d.label": {
+      "nl": "Het met hem delen als Bewerker; bewerkers kunnen nooit iemand uitnodigen",
+      "was": [
+        "Bewerker, en ze zet ook Nuttige feiten uit chats onthouden aan zodat hij naar het projectgeheugen kan schrijven"
+      ]
+    },
+    "learn.projects-shared-workspace.q-roles.choice.d.feedback": {
+      "nl": "Niet standaard. Bewerkers mogen mensen toevoegen als Bewerker of Lezer, totdat de eigenaar Editors mogen mensen uitnodigen uitzet onder Samenwerking in Projectinstellingen.",
+      "was": [
+        "Twee losse dingen. Met die schakelaar kan de AI zelf feiten uit chats opslaan. Items in het projectgeheugen met de hand toevoegen, wijzigen en verwijderen is al het recht van een bewerker, ook zonder."
+      ]
+    },
+    "learn.projects-shared-workspace.sharing.body": {
+      "nl": "Een project bevat twee soorten chat, en ze beginnen verschillend.\n\n**Nieuwe chat → Met het team** onder Chats opent een **teamchat**: *“Iedereen in dit project kan meelezen. Vermeld @Bee als je hulp wilt.”* Bee antwoordt als het genoemd wordt; **Bee antwoordt…** in het ⋯-menu van de chat kan dat veranderen in *als het kan helpen*, *na elk bericht* of *nooit*.\n\n**Nieuwe chat → Alleen ik en Bee** opent een **privéchat** die de instructies en naslag van het project gebruikt, en onder Chats staat als *“Alleen jij ziet deze chat. Hij gebruikt wat het project weet.”* Om het team erbij te halen open je zijn **⋯**-menu en klik je op **Teamchat maken**. De bevestiging is het lezen waard: *“Elk lid van het project kan dan de hele chat lezen, vanaf het eerste bericht, en bewerkers kunnen erin verder gaan.”*\n\nOnder de motorkap krijgt de chat een nieuwe sleutel: de berichten worden ter plekke versleuteld met de projectsleutel in plaats van je eigen sleutel, en **Privé maken** zet ze weer op jouw sleutel. Alleen de eigenaar van een chat kan een van beide doen. Bij het zero-knowledge-niveau bestaat de sleutel voor de privéversie alleen zolang de eigenaar is ingelogd.",
+      "was": [
+        "Een project bevat twee soorten chat, en ze beginnen verschillend.\n\n**Nieuwe chat** onder Chats, of *Een gesprek starten* op het Overzicht, opent een **teamchat**: *“Iedereen in dit project kan meelezen. Noem @AI als je zijn hulp wilt.”* Hij begint op **Bij vermelding**, en **Wanneer de AI antwoordt** bovenaan de chat kan dat veranderen.\n\nEen **AI-chat** die je start met de plus naast het project in de zijbalk gebruikt de instructies en kennis van het project, maar staat onder Chats als *Privé: alleen jij kunt hem zien*. Om het team erbij te halen klik je op **Delen met leden** op zijn rij (het ⋯-menu van de zijbalk noemt het **Delen met project**). De bevestiging is het lezen waard: *“Elk lid kan hem dan lezen, en bewerkers kunnen hem voortzetten. Hij is versleuteld met de projectsleutel in plaats van je eigen sleutel; je andere chats blijven privé.”*\n\nDat is letterlijk: delen versleutelt de berichten ter plekke opnieuw, en **Delen stoppen** zet ze weer op jouw sleutel. Alleen de eigenaar van een chat kan een van beide doen. Bij het zero-knowledge-niveau bestaat de sleutel voor de privéversie alleen zolang de eigenaar is ingelogd.",
+        "Een project bevat twee soorten chat, en ze beginnen verschillend.\n\n**Nieuwe chat** onder Chats, of *Een gesprek starten* op het Overzicht, opent een **teamchat**: *“Iedereen in dit project kan meelezen. Noem @Bee als je zijn hulp wilt.”* Hij begint op **Bij vermelding**, en **Wanneer Bee antwoordt** bovenaan de chat kan dat veranderen.\n\nEen **AI-chat** die je start met de plus naast het project in de zijbalk gebruikt de instructies en kennis van het project, maar staat onder Chats als *Privé: alleen jij kunt hem zien*. Om het team erbij te halen klik je op **Delen met leden** op zijn rij (het ⋯-menu van de zijbalk noemt het **Delen met project**). De bevestiging is het lezen waard: *“Elk lid kan hem dan lezen, en bewerkers kunnen hem voortzetten. Hij is versleuteld met de projectsleutel in plaats van je eigen sleutel; je andere chats blijven privé.”*\n\nDat is letterlijk: delen versleutelt de berichten ter plekke opnieuw, en **Delen stoppen** zet ze weer op jouw sleutel. Alleen de eigenaar van een chat kan een van beide doen. Bij het zero-knowledge-niveau bestaat de sleutel voor de privéversie alleen zolang de eigenaar is ingelogd.",
+        "Een project bevat twee soorten chat, en ze beginnen verschillend.\n\n**Nieuwe chat** onder Chats, of *Een gesprek starten* op het Overzicht, opent een **teamchat**: *“Iedereen in dit project kan meelezen. Noem @Bee als je zijn hulp wilt.”* Hij begint op **Bij vermelding**, en **Wanneer Bee antwoordt** bovenaan de chat kan dat veranderen.\n\nEen **privéchat met Bee** die je in het project indeelt, gebruikt de instructies en kennis van het project, maar staat onder Chats als *Privé: alleen jij kunt hem zien*. Om het team erbij te halen open je zijn **⋯**-menu in de zijbalk en klik je op **Delen met project**. De bevestiging is het lezen waard: *“Elk lid kan hem dan lezen, en bewerkers kunnen hem voortzetten. Hij is versleuteld met de projectsleutel in plaats van je eigen sleutel; je andere chats blijven privé.”*\n\nDat is letterlijk: delen versleutelt de berichten ter plekke opnieuw, en **Delen stoppen** zet ze weer op jouw sleutel. Alleen de eigenaar van een chat kan een van beide doen. Bij het zero-knowledge-niveau bestaat de sleutel voor de privéversie alleen zolang de eigenaar is ingelogd."
+      ]
+    },
+    "learn.projects-shared-workspace.q-crypto.q": {
+      "nl": "Marieke maakt van haar privéchat met Bee over de leverancier een teamchat in het aanbestedingsproject. Wat gebeurt er precies met dat gesprek?",
+      "was": [
+        "Marieke deelt haar privé-AI-chat met de leverancier met het aanbestedingsproject. Wat gebeurt er precies met dat gesprek?"
+      ]
+    },
+    "learn.projects-shared-workspace.q-crypto.explanation": {
+      "nl": "Een chat teamchat maken is een nieuwe sleutel, geen link. Het is het enige moment waarop een privéchat niet langer alleen voor jou verzegeld is. Beslis dus voordat je het doet, en bedenk dat alleen de eigenaar het kan doen of terugdraaien. Chats die je Met het team start hoeven dat niet: ze horen vanaf het eerste bericht bij het project.",
+      "was": [
+        "Delen is een nieuwe sleutel, geen link. Het is het enige moment waarop een privé-AI-chat niet langer alleen voor jou verzegeld is. Beslis dus voordat je deelt, en bedenk dat alleen de eigenaar hem kan delen of terugnemen. Teamchats hoeven niet gedeeld te worden: ze horen vanaf het eerste bericht bij het project."
+      ]
+    },
+    "learn.projects-shared-workspace.q-crypto.choice.a.label": {
+      "nl": "Haar berichten worden op dat moment opnieuw versleuteld met de projectsleutel in plaats van de hare, zodat elk lid ze kan lezen en bewerkers erin verder kunnen gaan. Met Privé maken krijgt ze ze weer op haar eigen sleutel.",
+      "was": [
+        "Haar berichten worden op dat moment opnieuw versleuteld met de projectsleutel in plaats van de hare, zodat elk lid ze kan lezen en bewerkers ze kunnen voortzetten. Met Delen stoppen krijgt ze ze weer op haar eigen sleutel."
+      ]
+    },
+    "learn.projects-shared-workspace.q-crypto.choice.b.feedback": {
+      "nl": "Het kan niet blijven zoals het was. Een privéchat is verzegeld met de sleutel van de eigenaar, die geen collega heeft. Er een teamchat van maken vraagt dus een nieuwe sleutel, anders kon geen lid hem openen.",
+      "was": [
+        "Het kan niet blijven zoals het was. Een privéchat is verzegeld met de sleutel van de eigenaar, die geen collega heeft. Delen moet er dus een nieuwe sleutel voor maken, anders kon geen lid hem openen."
+      ]
+    },
+    "learn.projects-shared-workspace.q-crypto.choice.c.feedback": {
+      "nl": "Er is geen kopie. Het is hetzelfde gesprek, nu leesbaar voor het project, vanaf het eerste bericht. Daarom maakt Privé maken het weer privé in plaats van een duplicaat te verwijderen.",
+      "was": [
+        "Er is geen kopie. Het is hetzelfde gesprek, nu leesbaar voor het project. Daarom maakt Delen stoppen het weer privé in plaats van een duplicaat te verwijderen."
+      ]
+    },
+    "learn.projects-shared-workspace.q-crypto.choice.d.feedback": {
+      "nl": "Er is geen uitdeling van sleutels per lid. Elk lid kan een teamchat lezen; de rol Bewerker bepaalt wie erin verder mag gaan, niet wie hem mag lezen.",
+      "was": [
+        "Er is geen uitdeling van sleutels per lid. Elk lid kan een gedeelde chat lezen; de rol Bewerker bepaalt wie hem mag voortzetten, niet wie hem mag lezen."
+      ]
+    },
+    "learn.projects-shared-workspace.memory-pool.body": {
+      "nl": "Je hebt al een persoonlijk geheugen. Een project houdt een apart geheugen bij, op de Overzicht-kaart **Bee in dit project**: de regel **Feiten onthouden** heeft een schakelaar en een knop **Beheren**, die **Herinneringen beheren** opent met het gedeelde geheugen van het project. Bij elk item staat *door* wie het heeft toegevoegd.\n\nTwee dingen om recht te zetten voordat het team erop leunt:\n\n- Het is **gedeeld, niet privé**. Elk lid leest het; alleen bewerkers krijgen **Herinnering toevoegen**, en een Lezer ziet de schakelaar maar kan hem niet omzetten.\n- Het is **stil totdat je het aanzet**. **Feiten onthouden** staat standaard uit, en tot dan staat in het lege geheugen *“Automatisch onthouden staat uit. Editors kunnen hier gedeelde projectfeiten toevoegen.”* Staat het aan, dan bewaart Bee daar nuttige feiten uit de chats van het project, zodat latere chats ze kunnen gebruiken.\n\nDezelfde kaart laat zien wat Bee kan lezen: hoeveel documenten en vergaderingen, en de naslagbestanden, met **Bibliotheek openen** om alles te zien.",
+      "was": [
+        "Je hebt al een persoonlijk geheugen. Een project houdt een apart geheugen bij, onderaan **Kennis** onder **Projectgeheugen**: *“Wat de assistent voor dit project onthoudt, gedeeld door elk lid. Bewerkers kunnen items toevoegen, wijzigen en verwijderen.”* Bij elk item staat *door* wie het heeft toegevoegd, en een met de hand toegevoegd item is een **Instructie, Project, Feit** of **Context**.\n\nTwee dingen om recht te zetten voordat het team erop leunt:\n\n- Het is **gedeeld, niet privé**. Elk lid leest het; een Lezer krijgt geen knop **Geheugen toevoegen**.\n- Het is **stil totdat je het aanzet**. **Nuttige feiten uit chats onthouden**, onder *AI in dit project* bij Instellingen, staat standaard uit: *“De AI slaat feiten uit chats in dit project op als projectgeheugen, zodat latere chats ze kunnen gebruiken. Bekijk ze onder Kennis.”* Tot dan staat in het lege geheugen: *“Automatisch geheugen staat uit. Bewerkers kunnen hier gedeelde projectfeiten toevoegen.”*\n\n*Over dit project* op het Overzicht laat in één oogopslag zien of projectgeheugen Aan of Uit staat."
+      ]
+    },
+    "learn.projects-shared-workspace.ex-instructions.instruction": {
+      "nl": "Schrijf de Instructies voor Bee voor Mariekes aanbestedingsproject: de tekst achter Instructies op de Overzicht-kaart Bee in dit project, die Bee in elke chat van het project volgt. Drie tot vijf zinnen. Maak er vaste regels van die Bee elke keer moet volgen (taal, toon, eenheden, wat er altijd in moet, wat nooit), geen taak voor vandaag. Houd klantnamen, adressen en rekeningnummers erbuiten: elk lid van het project kan deze tekst lezen.",
+      "was": [
+        "Schrijf de Instructies voor de AI voor Mariekes aanbestedingsproject: de tekst die onder AI in dit project bij Instellingen komt en aan elke AI-chat in het project wordt toegevoegd. Drie tot vijf zinnen. Maak er vaste regels van die de assistent elke keer moet volgen (taal, toon, eenheden, wat er altijd in moet, wat nooit), geen taak voor vandaag. Houd klantnamen, adressen en rekeningnummers erbuiten: elk lid van het project kan deze tekst lezen.",
+        "Schrijf de Instructies voor Bee voor Mariekes aanbestedingsproject: de tekst die onder AI in dit project in Projectinstellingen komt en aan elke AI-chat in het project wordt toegevoegd. Drie tot vijf zinnen. Maak er vaste regels van die de assistent elke keer moet volgen (taal, toon, eenheden, wat er altijd in moet, wat nooit), geen taak voor vandaag. Houd klantnamen, adressen en rekeningnummers erbuiten: elk lid van het project kan deze tekst lezen."
+      ]
+    },
+    "learn.projects-shared-workspace.ex-instructions.placeholder": {
+      "nl": "bijv. Antwoord in het Nederlands, tenzij de vraag in het Engels is. Alle prijzen zijn exclusief btw in euro's en elke offerte moet een levertijd noemen. Beloof nooit een installatiedatum zonder bron in de naslag van het project…",
+      "was": [
+        "bijv. Antwoord in het Nederlands, tenzij de vraag in het Engels is. Alle prijzen zijn exclusief btw in euro's en elke offerte moet een levertijd noemen. Beloof nooit een installatiedatum zonder bron in de kennisbanken van het project…"
+      ]
+    },
+    "learn.projects-shared-workspace.content-and-remove.title": {
+      "nl": "Uit project halen, privé maken, archiveren, verwijderen: vier verschillende uitgangen",
+      "was": [
+        "Verwijderen, delen stoppen, wissen: drie verschillende uitgangen"
+      ]
+    },
+    "learn.projects-shared-workspace.content-and-remove.body": {
+      "nl": "Hier struikelen mensen, omdat meerdere knoppen als ongedaan maken klinken.\n\n- In de **Bibliotheek** (notitieboeken inbegrepen) en bij **Vergaderingen** haalt **Uit project halen** in het ⋯-menu van een rij een item eruit zonder het te verwijderen: het blijft bij zijn eigenaar, en leden zien het niet meer. Een Lezer ziet het nooit. Onder **Naslag voor Bee** zorgt **Ontkoppelen** ervoor dat chats een kennisbank niet meer doorzoeken, zonder de kennisbank zelf te wijzigen.\n- Onder **Chats** maakt **Privé maken** van een teamchat van jou weer je privéchat; **Uit het project halen** haalt een chat uit het project; alleen **Chat verwijderen** verwijdert hem, voor iedereen als het een teamchat was.\n- **Archiveren** door de eigenaar houdt alles leesbaar voor iedereen, maar er kan niets worden toegevoegd of gewijzigd totdat het project wordt teruggehaald.\n- **Dit project verwijderen**, onderaan de Projectinstellingen van de eigenaar, vraagt om de naam van het project en waarschuwt: *“Dit verdwijnt voor iedereen: de teamchats, de taken met hun opmerkingen, de naslagbestanden en wat Bee over dit project onthoudt.”* Documenten, notitieboeken, vergaderingen en privéchats blijven bij de mensen die ze hebben gemaakt.",
+      "was": [
+        "Hier struikelen mensen, omdat meerdere knoppen als ongedaan maken klinken.\n\n- Bij **Documenten**, **Notitieboeken** en **Vergaderingen** haalt **Uit project verwijderen** een item eruit zonder het te wissen: *“blijft bij zijn eigenaar. Leden van dit project zien het niet meer.”* De knop verschijnt voor de eigenaar van het item en voor de projecteigenaar; een Lezer ziet hem nooit. Bij **Kennis** zorgt **Ontkoppelen** ervoor dat chats een kennisbank niet meer doorzoeken, zonder de kennisbank zelf te wijzigen.\n- Bij een AI-chat maakt **Delen stoppen** hem weer privé maar laat hem in het project staan; **Uit project verwijderen** in het ⋯-menu van de zijbalk haalt hem eruit; alleen **Verwijderen** wist hem. Een teamchat verwijderen haalt zijn berichten weg voor iedereen.\n- Onderaan **Instellingen** vraagt **Dit project verwijderen** van de eigenaar om de naam van het project en waarschuwt: *“Teamchats worden samen met het project verwijderd. Documenten, notitieboeken, vergaderingen en privéchats blijven bij de mensen die ze hebben gemaakt. Chats die met het project zijn gedeeld, moeten eerst privé worden gemaakt.”* Alle anderen zien daar in plaats daarvan **Dit project verlaten?**.",
+        "Hier struikelen mensen, omdat meerdere knoppen als ongedaan maken klinken.\n\n- Bij **Documenten** (notitieboeken inbegrepen) en **Vergaderingen** haalt **Uit project halen** in het ⋯-menu van een rij een item eruit zonder het te wissen: het blijft bij zijn eigenaar, en leden van dit project zien het niet meer. Het wordt aangeboden aan de eigenaar van het item en aan de projecteigenaar; een Lezer ziet het nooit. Bij **Kennis** zorgt **Ontkoppelen** ervoor dat chats een kennisbank niet meer doorzoeken, zonder de kennisbank zelf te wijzigen.\n- Bij een privéchat die met het project is gedeeld, maakt **Delen stoppen** hem weer privé maar laat hem in het project staan; **Uit project verwijderen** in het ⋯-menu van de chat haalt hem eruit; alleen **Verwijderen** wist hem. Een teamchat verwijderen haalt zijn berichten weg voor iedereen.\n- Onderaan **Projectinstellingen** vraagt **Dit project verwijderen** van de eigenaar om de naam van het project en waarschuwt: *“Teamchats worden samen met het project verwijderd. Documenten, notitieboeken, vergaderingen en privéchats blijven bij de mensen die ze hebben gemaakt. Chats die met het project zijn gedeeld, moeten eerst privé worden gemaakt.”* Alle anderen zien daar in plaats daarvan **Dit project verlaten?**."
+      ]
+    },
+    "learn.projects-shared-workspace.q-delete.q": {
+      "nl": "De aanbesteding is verloren en Marieke wil hem nooit meer zien. Ze opent Projectinstellingen en klikt op Dit project verwijderen. Welke uitkomst moet ze verwachten?",
+      "was": [
+        "De aanbesteding is verloren. Marieke opent Instellingen en klikt op Dit project verwijderen. Welke uitkomst moet ze verwachten?"
+      ]
+    },
+    "learn.projects-shared-workspace.q-delete.explanation": {
+      "nl": "Een project verwijderen haalt de samenwerking uit elkaar, niet het eigen werk van mensen. Wat verdwijnt is wat alleen bestond doordat het project bestond: de teamchats, taken, naslagbestanden en het projectgeheugen. Een chat die nog met het project gedeeld is, moet eerst privé worden gemaakt.",
+      "was": [
+        "Een project verwijderen haalt de samenwerking uit elkaar, niet het eigen werk van mensen. Wat verdwijnt is wat alleen bestond doordat het project bestond: de teamchats, het ledenbestand, de activiteitsgeschiedenis en het projectgeheugen."
+      ]
+    },
+    "learn.projects-shared-workspace.q-delete.choice.a.label": {
+      "nl": "De teamchats, de taken met hun opmerkingen, de naslagbestanden en het projectgeheugen worden verwijderd; documenten, notitieboeken, vergaderingen en privéchats blijven bij de mensen die ze hebben gemaakt.",
+      "was": [
+        "Teamchats, de ledenlijst, de activiteitsgeschiedenis en het projectgeheugen worden verwijderd; documenten, notitieboeken, vergaderingen en privéchats blijven bij de mensen die ze hebben gemaakt."
+      ]
+    },
+    "learn.projects-shared-workspace.q-delete.choice.b.feedback": {
+      "nl": "Het venster zegt voordat je bevestigt het tegenovergestelde: documenten, notitieboeken, vergaderingen en privéchats blijven als losse items bij de mensen die ze hebben gemaakt.",
+      "was": [
+        "De waarschuwing zegt voordat je bevestigt het tegenovergestelde: documenten, notitieboeken, vergaderingen en privéchats blijven als losse items bij de mensen die ze hebben gemaakt."
+      ]
+    },
+    "learn.projects-shared-workspace.q-delete.choice.c.label": {
+      "nl": "Iedereen houdt leestoegang en er kan niets veranderen totdat ze het terughaalt.",
+      "was": [
+        "Er gebeurt niets totdat eerst alle leden het project hebben verlaten."
+      ]
+    },
+    "learn.projects-shared-workspace.q-delete.choice.c.feedback": {
+      "nl": "Dat is Archiveren, de zachtere uitgang in dezelfde instellingen. Dit project verwijderen haalt de teamchats, taken, naslagbestanden en het geheugen voor iedereen weg, en terughalen kan niet.",
+      "was": [
+        "Leden hoeven niet te vertrekken. Wat het verwijderen wel blokkeert is een AI-chat die nog met het project is gedeeld: de eigenaar moet hem eerst privé maken, want een gedeelde chat kan zijn project niet overleven."
+      ]
+    },
+    "learn.projects-shared-workspace.do.instruction": {
+      "nl": "Open Projecten in de zijbalk, klik op Nieuw project, geef het project een naam (Marieke zou de naam van de klus gebruiken) en klik op Project maken. Klik op het Overzicht, onder Bee in dit project, op Toevoegen naast Instructies, plak de instructies die je zojuist schreef en klik op Opslaan. Klik daarna op Delen en voeg één collega toe als Bewerker of Lezer.",
+      "was": [
+        "Klik in de zijbalk op de plus naast de kop Projecten (of op de rij Nieuw project als je er nog geen hebt), geef het project een naam (Marieke zou de naam van de klus gebruiken) en klik op Project maken. Open Instellingen in de balk van het project, plak de instructies die je zojuist schreef in Instructies voor de AI en klik op Opslaan. Open daarna Leden en nodig één collega uit als Lezer of Bewerker.",
+        "Open Projecten in de zijbalk, klik op Nieuw project, geef het project een naam (Marieke zou de naam van de klus gebruiken) en klik op Project maken. Open ⋯ → Projectinstellingen, plak de instructies die je zojuist schreef in Instructies voor Bee en klik op Opslaan. Klik daarna op Delen en nodig één collega uit als Lezer of Bewerker."
+      ]
+    },
+    "learn.projects-shared-workspace.recap.body": {
+      "nl": "- **Een klus als project inrichten.** Nieuw project op de pagina Projecten, daarna Instructies op de Overzicht-kaart Bee in dit project. Die bereiken elke chat in het project zonder dat iemand ze plakt.\n- **Mensen op de juiste sport zetten.** De eigenaar wijzigt rollen, verwijdert mensen, archiveert en verwijdert; een Bewerker start chats, beheert taken en inhoud en nodigt uit, tenzij de eigenaar dat uitzet; een Lezer leest alles en wijzigt niets.\n- **Een chat met open ogen erbij halen.** Een chat die je Met het team start, hoort vanaf het begin bij het project. Een privéchat sluit zich pas aan als de eigenaar op Teamchat maken klikt, wat hem opnieuw versleutelt met de projectsleutel; Privé maken zet hem weer op jouw sleutel.\n\nÉén gewoonte om mee te nemen: projectgeheugen is een prikbord voor het team, geen privénotitieboek. Zet er afspraken in, houd klantgegevens eruit, en zet Feiten onthouden alleen aan als je wilt dat het project zelf gaat leren.",
+      "was": [
+        "- **Een klus als project inrichten.** Nieuw project in de zijbalk, daarna Instellingen voor de naam, de kleur en de Instructies voor de AI. Die bereiken elke AI-chat in het project zonder dat iemand ze plakt.\n- **Mensen op de juiste sport zetten.** De eigenaar nodigt uit, wijzigt rollen en verwijdert; een Bewerker start chats en beheert taken, inhoud en instellingen; een Lezer leest alles en wijzigt niets.\n- **Delen met open ogen.** Een teamchat hoort vanaf het begin bij het project. Een privé-AI-chat sluit zich pas aan als de eigenaar op Delen met leden klikt, wat hem opnieuw versleutelt met de projectsleutel; Delen stoppen zet hem weer op jouw sleutel.\n\nÉén gewoonte om mee te nemen: projectgeheugen onder Kennis is een prikbord voor het team, geen privénotitieboek. Zet er afspraken in, houd klantgegevens eruit, en zet Nuttige feiten uit chats onthouden alleen aan als je wilt dat het project zelf gaat leren.",
+        "- **Een klus als project inrichten.** Nieuw project op de pagina Projecten, daarna Projectinstellingen voor de naam, de kleur en de Instructies voor Bee. Die bereiken elke AI-chat in het project zonder dat iemand ze plakt.\n- **Mensen op de juiste sport zetten.** De eigenaar nodigt uit, wijzigt rollen en verwijdert; een Bewerker start chats en beheert taken, inhoud en instellingen; een Lezer leest alles en wijzigt niets.\n- **Delen met open ogen.** Een teamchat hoort vanaf het begin bij het project. Een privéchat sluit zich pas aan als de eigenaar op Delen met project klikt, wat hem opnieuw versleutelt met de projectsleutel; Delen stoppen zet hem weer op jouw sleutel.\n\nÉén gewoonte om mee te nemen: projectgeheugen onder Kennis is een prikbord voor het team, geen privénotitieboek. Zet er afspraken in, houd klantgegevens eruit, en zet Nuttige feiten uit chats onthouden alleen aan als je wilt dat het project zelf gaat leren."
+      ]
+    },
+    "learn.research-notebooks.why.body": {
+      "nl": "Bart doet de inkoop bij **Van Dijk Groep**. Op zijn bureau: een offerte van een nieuwe staalleverancier (pdf), de algemene voorwaarden van de leverancier (een webpagina) en de notitie van het werkbezoek van vorige week. Zijn manager wil één pagina: *waar wijkt deze offerte af van onze standaardvoorwaarden?*\n\nEen **notitieboek** is een soort document: open **Documenten**, klik op **Nieuw** en kies onder **Leeg beginnen** voor **Notitieboek**. Het geeft hem alle drie de onderdelen van die klus op één scherm:\n\n- **Bronnen** (links): het materiaal, verwerkt en geïndexeerd\n- het **document** (midden): wat hij uiteindelijk overhandigt\n- **Vraag Bee** (rechts): vragen die uit die bronnen worden beantwoord, met bronvermeldingen\n\nMet de knoppen **Bronnen** en **Vraag Bee** klap je de zijpanelen weg en weer terug. In het **⋯**-menu van het notitieboek opent **Alle opdrachten** een lijst met opdrachten, met de plaatshouder **“Typ een opdracht…”**, zodat je een opdracht kunt typen in plaats van naar de knop te zoeken; hij antwoordt **“Geen overeenkomende opdrachten”** als niets past.",
+      "was": [
+        "Bart doet de inkoop bij **Van Dijk Groep**. Op zijn bureau: een offerte van een nieuwe staalleverancier (pdf), de algemene voorwaarden van de leverancier (een webpagina) en de notitie van het werkbezoek van vorige week. Zijn manager wil één pagina: *waar wijkt deze offerte af van onze standaardvoorwaarden?*\n\nOpen **Notitieboeken** in de zijbalk (*“Upload bronnen, chat met je documenten en genereer inhoud”*) en een notitieboek geeft hem alle drie de onderdelen van die klus op één scherm:\n\n- **Bronnen** (links): het materiaal, verwerkt en geïndexeerd\n- het **document** (midden): wat hij uiteindelijk overhandigt\n- **AI-chat** (rechts): vragen die uit die bronnen worden beantwoord, met bronvermeldingen\n\nDe twee zijpanelen klap je weg met **Bronnen tonen/verbergen** en **AI-chat tonen/verbergen**. Ernaast staat het **Opdrachtpalet (⌘K)**, met de plaatshouder **“Typ een opdracht…”**, zodat je een opdracht kunt typen in plaats van naar de knop te zoeken; het antwoordt **“Geen overeenkomende opdrachten”** als niets past.",
+        "Bart doet de inkoop bij **Van Dijk Groep**. Op zijn bureau: een offerte van een nieuwe staalleverancier (pdf), de algemene voorwaarden van de leverancier (een webpagina) en de notitie van het werkbezoek van vorige week. Zijn manager wil één pagina: *waar wijkt deze offerte af van onze standaardvoorwaarden?*\n\nEen **notitieboek** is een soort document: open **Documenten**, klik op **Nieuw document** en kies **Notitieboek** (*“Voeg bestanden, websites en notities toe als bronnen; Bee antwoordt op basis daarvan en helpt je schrijven.”*), en een notitieboek geeft hem alle drie de onderdelen van die klus op één scherm:\n\n- **Bronnen** (links): het materiaal, verwerkt en geïndexeerd\n- het **document** (midden): wat hij uiteindelijk overhandigt\n- **AI-chat** (rechts): vragen die uit die bronnen worden beantwoord, met bronvermeldingen\n\nDe twee zijpanelen klap je weg met **Bronnen tonen/verbergen** en **AI-chat tonen/verbergen**. Ernaast staat het **Opdrachtpalet (⌘K)**, met de plaatshouder **“Typ een opdracht…”**, zodat je een opdracht kunt typen in plaats van naar de knop te zoeken; het antwoordt **“Geen overeenkomende opdrachten”** als niets past."
+      ]
+    },
+    "learn.research-notebooks.add-sources.body": {
+      "nl": "Het paneel **Bronnen** begint met *“Voeg je eerste bron toe”* (*“Bronnen voeden de AI-chat en bronvermeldingen”*), en de vier typeknoppen staan er direct onder:\n\n- **Bestand**: “PDF, Word, Excel, CSV…” (tot 50 MB per stuk)\n- **URL**: “Een webpagina ophalen”: plak `https://…` en klik op **Toevoegen**\n- **Tekst**: “Plak willekeurige tekst”, dan **Tekst toevoegen** (tot 500.000 tekens)\n- **Notities**: “Uit een vergadernotitie”, opgenomen als **Volledig transcript** of **Alleen samenvatting**\n\nEr is ook een snelkoppeling: de lijst met bronnen is ook een plek om bestanden neer te zetten, dus je kunt een bestand er rechtstreeks op slepen.\n\nBart voegt de offerte toe als **Bestand** en de voorwaardenpagina als **URL**.",
+      "was": [
+        "Het paneel **Bronnen** begint met *“Voeg je eerste bron toe”* (*“Bronnen voeden de AI-chat en bronvermeldingen”*), en de vier typeknoppen staan er direct onder:\n\n- **Bestand**: “PDF, Word, Excel, CSV…” (tot 50 MB per stuk)\n- **URL**: “Een webpagina ophalen”: plak `https://…` en klik op **Toevoegen**\n- **Tekst**: “Plak willekeurige tekst”, dan **Tekst toevoegen** (tot 500.000 tekens)\n- **Notities**: “Uit een vergadernotitie”, opgenomen als **Volledig transcript** of **Alleen samenvatting**\n\nEr is ook een snelkoppeling: sleep een bestand naar de pagina Notitieboeken en er staat **“Zet een bestand neer om een notitieboek te maken”**; het notitieboek wordt van dat bestand gemaakt. Sleep je het op een bestaande kaart, dan staat er **“Zet neer om aan dit notitieboek toe te voegen”**.\n\nBart voegt de offerte toe als **Bestand** en de voorwaardenpagina als **URL**."
+      ]
+    },
+    "learn.research-notebooks.statuses.body": {
+      "nl": "Een bron is niet bruikbaar op het moment dat hij binnenkomt. Elke rij doorloopt zijn fasen, en de woorden staan op het scherm:\n\n**In de wachtrij…** → **Lezen…** (een URL zegt **Ophalen…**) → **Indexeren…** → klaar.\n\nDe voettekst onder de lijst telt ze: **“1 / 2 klaar”**, en uiteindelijk **“Alle 2 bronnen klaar”** (met één bron **“De bron is klaar”**). Die regel is je groene licht.\n\nAls er iets misgaat, wordt de rij rood met **Mislukt**. **Details tonen** laat de reden zien, en **Opnieuw proberen** voert de verwerking opnieuw uit zonder dat je iets opnieuw uploadt. Een bron die tien minuten in verwerking blijft staan, wordt voor je als mislukt gemarkeerd, met *“Verwerking verlopen. Probeer opnieuw of upload opnieuw.”*, zodat een rij nooit eeuwig draait.",
+      "was": [
+        "Een bron is niet bruikbaar op het moment dat hij binnenkomt. Elke rij doorloopt zijn fasen, en de woorden staan op het scherm:\n\n**In de wachtrij…** → **Lezen…** (een URL zegt **Ophalen…**) → **Indexeren…** → klaar.\n\nDe voettekst onder de lijst telt ze: **“1 van 2 klaar”**, en uiteindelijk **“Alle 2 bronnen klaar”**. Die regel is je groene licht.\n\nAls er iets misgaat, wordt de rij rood met **Mislukt**. **Details tonen** laat de reden zien, en **Opnieuw proberen** voert de verwerking opnieuw uit zonder dat je iets opnieuw uploadt. Een bron die tien minuten in verwerking blijft staan, wordt voor je als mislukt gemarkeerd, met *“Verwerking verlopen. Probeer opnieuw of upload opnieuw.”*, zodat een rij nooit eeuwig draait."
+      ]
+    },
+    "learn.research-notebooks.q-indexing.q": {
+      "nl": "De offerte-pdf is klaar, maar de voorwaardenpagina zegt nog Indexeren… Bart vraagt in Vraag Bee: “Waar wijkt deze offerte af van onze standaardvoorwaarden?” Wat gebeurt er?",
+      "was": [
+        "De offerte-pdf is klaar, maar de voorwaardenpagina zegt nog Indexeren… Bart vraagt in de AI-chat: “Waar wijkt deze offerte af van onze standaardvoorwaarden?” Wat gebeurt er?"
+      ]
+    },
+    "learn.research-notebooks.q-indexing.explanation": {
+      "nl": "Het label boven “Vraag iets over je bronnen” telt alleen bronnen die klaar zijn: als het minder zegt dan je toevoegde, kunnen de ontbrekende nog niet antwoorden. Wacht tot de voettekst “Alle {n} bronnen klaar” zegt en vraag dan.",
+      "was": [
+        "Het label boven “Stel een vraag over je bronnen...” telt alleen bronnen die klaar zijn: als het minder zegt dan je toevoegde, kunnen de ontbrekende nog niet antwoorden. Wacht tot de voettekst “Alle {n} bronnen klaar” zegt en vraag dan."
+      ]
+    },
+    "learn.research-notebooks.order.item.create.label": {
+      "nl": "Documenten → Nieuw → Notitieboek, en geef het een naam",
+      "was": [
+        "Nieuw notitieboek → typ een naam → Notitieboek maken"
+      ]
+    },
+    "learn.research-notebooks.order.item.ask.label": {
+      "nl": "Vraag in Vraag Bee: “Waar wijkt deze offerte af van onze standaardvoorwaarden?”",
+      "was": [
+        "Vraag in de AI-chat: “Waar wijkt deze offerte af van onze standaardvoorwaarden?”"
+      ]
+    },
+    "learn.research-notebooks.insert.body": {
+      "nl": "Elk antwoord dat Bee in het notitieboek geeft heeft een knop **Invoegen** (“Invoegen in document”). Hij zet dat antwoord in het document dat je schrijft, en opslaan gaat automatisch.\n\nOnder het antwoord staan de bronchips: de passages waarop het antwoord is gebouwd. Een chip noemt de bron waar de passage vandaan kwam, en erop klikken opent die passage zodat je haar kunt controleren.\n\nDie chips leven in de chat, niet in het document. Laat de zin die je bewaart dus zijn bron noemen, *“clausule 7.2 van de offerte van Staal BV”*, anders stelt de afgeronde pagina een feit dat niemand kan nagaan.\n\nSelecteer tekst in het document en je krijgt **Herschrijven**, **Inkorten**, **Uitbreiden** en **Vraag Bee** om het aan te scherpen; het menu **AI** in de werkbalk heeft hetzelfde onder *Op selectie*. De kop houdt je eerlijk over het opslaan: **Opslaan…**, **Opgeslagen**, **Niet-opgeslagen wijzigingen**, **Opslaan mislukt — opnieuw proberen**.",
+      "was": [
+        "Elk antwoord van de assistent in het notitieboek heeft een knop **Invoegen** (“In document invoegen”). Hij zet dat antwoord in het document dat je schrijft, en opslaan gaat automatisch.\n\nOnder het antwoord staan de bronchips: de passages waarop het antwoord is gebouwd. Een chip noemt de bron waar de passage vandaan kwam, en erop klikken opent die passage zodat je haar kunt controleren.\n\nDie chips leven in de chat, niet in het document. Laat de zin die je bewaart dus zijn bron noemen, *“clausule 7.2 van de offerte van Staal BV”*, anders stelt de afgeronde pagina een feit dat niemand kan nagaan.\n\nSelecteer willekeurige tekst in het document en je krijgt **Vraag de AI**, **Herschrijven**, **Inkorten** en **Uitbreiden** om het aan te scherpen. De kop houdt je eerlijk over het opslaan: **Opslaan…**, **Opgeslagen**, **Niet-opgeslagen wijzigingen**, **Opslaan mislukt — opnieuw proberen**."
+      ]
+    },
+    "learn.research-notebooks.templates.title": {
+      "nl": "Laat de bronnen de lege plekken vullen: AI invullen en Word-sjablonen",
+      "was": [
+        "Laat de bronnen de lege plekken vullen: AI-invulling en Sjablonen"
+      ]
+    },
+    "learn.research-notebooks.templates.body": {
+      "nl": "Twee dingen schrijven delen van een document *voor* je.\n\n**AI invullen** zit in het notitieboek, bovenaan het menu **AI** in de werkbalk. Schrijf je concept met plaatshouders (`{{leverancier}}`, `{{levertijd}}`, `{{betaaltermijn}}`) en voer dan **AI invullen** uit, en elke `{{parameter}}` in het document wordt gevuld vanuit de bronnen van het notitieboek. Het is botweg over de twee manieren waarop het leeg kan blijven: **“Geen {{parameters}} gevonden in het document om in te vullen.”** (je schreef geen plaatshouders) en **“AI-invulling gaf geen inhoud terug. Probeer het opnieuw.”**\n\n**Word-sjablonen** zijn de andere helft, op het tabblad **Sjablonen** van Documenten. Upload de offerte- of contractbrief in huisstijl één keer met **Nieuw sjabloon → Een Word-bestand**, en gebruik per brief **Document maken**, of **Sjabloon invullen** in een chat. Dat is documentopbouw (het sjabloon brengt de opmaak, jouw materiaal de feiten), geen webonderzoek.\n\nBart typt dus het skelet van zijn briefing met `{{afwijkingen}}` en `{{risico}}` erin, en laat de bronnen het invullen.",
+      "was": [
+        "Twee dingen schrijven delen van het document *voor* je.\n\n**AI-invulling** zit in het notitieboek. Schrijf je concept met plaatshouders (`{{leverancier}}`, `{{levertijd}}`, `{{betaaltermijn}}`) en voer dan **AI-invulling** uit, en elke `{{parameter}}` in het document wordt gevuld vanuit de bronnen van het notitieboek. Het is botweg over de twee manieren waarop het leeg kan blijven: **“Geen {{parameters}} gevonden in het document om in te vullen.”** (je schreef geen plaatshouders) en **“AI-invulling gaf geen inhoud terug. Probeer het opnieuw.”**\n\n**Sjablonen** is de andere helft, op een eigen pagina: *“Upload .docx-sjablonen met {{parameters}} die de AI invult”*. Upload de offerte- of contractbrief in huisstijl één keer en gebruik per sjabloon **Invullen met AI** en **Document genereren**. Dat is documentopbouw (het sjabloon brengt de opmaak, jouw materiaal de feiten), geen webonderzoek.\n\nBart typt dus het skelet van zijn briefing met `{{afwijkingen}}` en `{{risico}}` erin, en laat de bronnen het invullen."
+      ]
+    },
+    "learn.research-notebooks.controls.pair.fill.right": {
+      "nl": "AI invullen, in het menu AI",
+      "was": [
+        "AI-invulling"
+      ]
+    },
+    "learn.research-notebooks.controls.pair.palette.right": {
+      "nl": "Alle opdrachten, in het ⋯-menu",
+      "was": [
+        "Opdrachtenpalet (⌘K)"
+      ]
+    },
+    "learn.research-notebooks.controls.pair.history.right": {
+      "nl": "Geschiedenis, in het ⋯-menu",
+      "was": [
+        "Versiegeschiedenis"
+      ]
+    },
+    "learn.research-notebooks.controls.pair.templates.right": {
+      "nl": "Documenten → Sjablonen → Document maken",
+      "was": [
+        "Sjablonen → Invullen met AI"
+      ]
+    },
+    "learn.research-notebooks.controls.pair.templates.note": {
+      "nl": "Net als de {{parameters}} van AI invullen staan de velden van een Word-sjabloon in het bestand zelf, met de opmaak eromheen; Document maken vult ze in en geeft een .docx terug.",
+      "was": [
+        "Het sjabloon draagt de opmaak en de {{parameters}}; Document genereren maakt het bestand."
+      ]
+    },
+    "learn.research-notebooks.controls.pair.members.left": {
+      "nl": "Een collega dit notitieboek laten lezen zonder dat die het kan wijzigen",
+      "was": [
+        "Een collega een eigen toegang tot dit materiaal geven"
+      ]
+    },
+    "learn.research-notebooks.controls.pair.members.right": {
+      "nl": "Delen → Specifieke gebruikers en groepen",
+      "was": [
+        "Onderbrengen in een Project, dan uitnodigen onder Leden"
+      ]
+    },
+    "learn.research-notebooks.controls.pair.members.note": {
+      "nl": "Ontvangers van een gedeeld notitieboek kunnen het lezen, maar niet wijzigen. Wil je dat iemand er ook in schrijft, verplaats het dan naar een project waarin die persoon bewerker is.",
+      "was": [
+        "Een notitieboek heeft geen eigen leden. De projecteigenaar nodigt een persoon of groep uit als Lezer of Bewerker; Activiteit legt het vast, en het project verwijderen laat je notitieboek bij jou."
+      ]
+    },
+    "learn.research-notebooks.private.body": {
+      "nl": "Een nieuw notitieboek is **Privé**: alleen jij kunt het openen, en iedereen anders met de link krijgt **“Notitieboek niet gevonden”**, geen toestemmingsvraag.\n\nEr zijn twee manieren om die deur te verbreden, en ze verschillen in wat anderen mogen:\n\n- **Delen**: de chip bovenaan, *“Wie dit notitieboek kan openen”*, of **Delen** in het menu op de pagina Documenten. **Wie heeft toegang** is **Privé**, **Hele organisatie** of **Specifieke gebruikers en groepen**. *“Ontvangers kunnen dit notitieboek lezen, maar niet wijzigen. Alleen jij kunt het delen of de map wijzigen, of het archiveren.”*\n- **Naar een project verplaatsen**: in de **Bibliotheek** van het project kiest **Nieuw → Notitieboek hierheen verplaatsen** *“uit je eigen notitieboeken. Het wordt naar dit project verplaatst, niet gekopieerd: leden kunnen het lezen en bewerkers kunnen erin schrijven.”* Niemand kan jouw notitieboek in zijn project trekken. **Uit project halen** haalt het er weer uit: het blijft bij jou.\n\nBart houdt de offerte van Staal BV dus voor zichzelf totdat hij haar bewust deelt of naar het project **Inkoop Van Dijk Groep** verplaatst.",
+      "was": [
+        "Op zichzelf is een notitieboek een kamer met één deur, en jij hebt de sleutel. De pagina Notitieboeken toont **alleen je eigen notitieboeken**, en elke notitieboekroute controleert de eigenaar: geef een collega de link en die krijgt **“Notitieboek niet gevonden”**, geen toestemmingsvraag. Er is niets aan te vragen, want een notitieboek heeft geen eigen tabblad **Leden**.\n\nEr is precies één manier om die deur te verbreden: **het notitieboek onderbrengen in een Project**. De sectie **Notitieboeken** van een project heeft **Bestaande toevoegen**, dat kiest *uit je eigen notitieboeken*: niemand kan jouw notitieboek in zijn project trekken, en je moet daar bewerker zijn om het erin te zetten. **Uit project verwijderen** neemt het weer terug (jij of de projecteigenaar kan dat): het blijft bij jou, en leden zien het niet meer.\n\nBart houdt de offerte van Staal BV dus voor zichzelf totdat hij haar bewust onderbrengt in het project **Inkoop Van Dijk Groep**."
+      ]
+    },
+    "learn.research-notebooks.project-tabs.body": {
+      "nl": "Zodra het notitieboek in een project staat, bepaalt het project wie het leest. Een project heeft vijf tabbladen — Overzicht, Chats, Taken, Vergaderingen, en de **Bibliotheek**, waar het notitieboek nu staat — en drie dingen die bepalen wie het leest:\n\n- **Delen**: een persoon of een groep toevoegen als **Bewerker** of **Lezer**. De eigenaar doet dat, en bewerkers ook, tenzij de eigenaar dat heeft uitgezet. Voor het notitieboek is de regel kort: leden kunnen het lezen, bewerkers kunnen erin schrijven.\n- **Activiteit**, in het ⋯-menu van het project: het logboek: *“Bart heeft Nadia uitgenodigd als bewerker”*, *“Bart heeft de rol van Joost gewijzigd in bewerker”*, *“Joost heeft het project verlaten”*.\n- **Projectinstellingen**, achter dezelfde ⋯: onderaan **Dit project verwijderen** van de eigenaar, die zegt: *“Documenten, notitieboeken, vergaderingen en privéchats blijven bij de mensen die ze hebben gemaakt.”* Je notitieboek komt bij jou terug, niet verwijderd.",
+      "was": [
+        "Zodra het notitieboek is ondergebracht, bepaalt het project wie het leest. Een project heeft links een balk: Overzicht, Chats, Taken, Vergaderingen, Documenten, Notitieboeken, Kennis, Leden, Activiteit, Instellingen. De sectie maakt deel uit van het adres, dus “kijk bij Leden” is een link, geen instructie.\n\n- **Leden**: alleen de projecteigenaar (**Eigenaar**) ziet **Mensen uitnodigen**: kies **Persoon** of **Groep**, dan **Bewerker** of **Lezer**. Voor het ondergebrachte notitieboek is de regel kort: *“Iedereen in het project kan het lezen; bewerkers kunnen erin schrijven.”*\n- **Activiteit**: het grootboek: *“Bart nodigde Nadia uit als bewerker”*, *“Bart wijzigde de rol van Joost naar bewerker”*, *“Joost verliet het project”*.\n- **Instellingen**: onderaan **Dit project verwijderen** van de eigenaar, dat waarschuwt: *“Documenten, notitieboeken, vergaderingen en privéchats blijven bij de mensen die ze hebben gemaakt.”* Je ondergebrachte notitieboek komt bij je terug, niet verwijderd.",
+        "Zodra het notitieboek is ingedeeld, bepaalt het project wie het leest. Een project heeft zes tabbladen — Overzicht, Chats, Taken, Vergaderingen, Documenten (waar het notitieboek nu staat), Kennis — en drie dingen die bepalen wie het leest:\n\n- **Delen** — alleen de **Eigenaar** van het project nodigt uit: een persoon of een groep, als **Bewerker** of **Lezer**. Voor het ingedeelde notitieboek is de regel kort: *“Iedereen in het project kan het lezen; bewerkers kunnen erin schrijven.”*\n- **Activiteit**, in het ⋯-menu van het project — het logboek: *“Bart heeft Nadia uitgenodigd als bewerker”*, *“Bart heeft de rol van Joost gewijzigd in bewerker”*, *“Joost heeft het project verlaten”*.\n- **Projectinstellingen**, achter dezelfde ⋯ — onderaan **Dit project verwijderen** van de eigenaar, met de waarschuwing: *“Documenten, notitieboeken, vergaderingen en privéchats blijven bij de mensen die ze hebben gemaakt.”* Je ingedeelde notitieboek komt bij jou terug, niet verwijderd."
+      ]
+    },
+    "learn.research-notebooks.who-reads.pair.viewer.right": {
+      "nl": "Delen → toevoegen als Lezer",
+      "was": [
+        "Leden → Mensen uitnodigen → Lezer",
+        "Delen → uitnodigen als Lezer"
+      ]
+    },
+    "learn.research-notebooks.who-reads.pair.viewer.note": {
+      "nl": "Een Lezer “leest alles, wijzigt niets.” Een Bewerker kan ook in het notitieboek schrijven; een Lezer niet.",
+      "was": [
+        "Een Lezer “leest alles in het project, wijzigt niets.” Een Bewerker kan ook in het notitieboek schrijven; een Lezer niet."
+      ]
+    },
+    "learn.research-notebooks.who-reads.pair.audit.note": {
+      "nl": "Elke ledenwijziging wordt daar vastgelegd: toegevoegd, verwijderd, en wie de rol van Joost van lezer naar bewerker heeft gewijzigd.",
+      "was": [
+        "Elke ledenwijziging wordt daar vastgelegd: uitgenodigd, verwijderd, en “wijzigde de rol van Joost van lezer naar bewerker”."
+      ]
+    },
+    "learn.research-notebooks.who-reads.pair.winddown.note": {
+      "nl": "Alleen voor de eigenaar. De teamchats, taken, naslagbestanden en het projectgeheugen verdwijnen; documenten en notitieboeken zoals dat van Bart blijven bij de mensen die ze hebben gemaakt.",
+      "was": [
+        "Alleen voor de eigenaar. Gesprekken worden losgekoppeld, leden en activiteitsgeschiedenis worden verwijderd, en ondergebrachte items zoals je notitieboek worden losgekoppeld teruggegeven."
+      ]
+    },
+    "learn.research-notebooks.who-reads.pair.destroy.right": {
+      "nl": "Archiveren, dan Definitief verwijderen",
+      "was": [
+        "“Notitieboek verwijderen?” in het notitieboek zelf"
+      ]
+    },
+    "learn.research-notebooks.who-reads.pair.destroy.note": {
+      "nl": "Een notitieboek gaat eerst naar het Archief, waar je het nog kunt terughalen. Definitief verwijderen daar wist de tekst, bronnen, chat en versies, en dat kan niet ongedaan worden gemaakt.",
+      "was": [
+        "Dat werkt door: de bronnen, de versiegeschiedenis en de chat gaan mee, en het kan niet ongedaan worden gemaakt."
+      ]
+    },
+    "learn.research-notebooks.q-private.q": {
+      "nl": "Bart is op vakantie. Zijn notitieboek is nog Privé: hij heeft het nooit gedeeld of naar een project verplaatst. Nadia heeft de link en heeft de leveranciersbriefing nodig. Wat ziet ze?",
+      "was": [
+        "Bart is op vakantie. Zijn notitieboek staat los: hij heeft het nooit in een project ondergebracht. Nadia heeft de link en heeft de leveranciersbriefing nodig. Wat ziet ze?"
+      ]
+    },
+    "learn.research-notebooks.q-private.explanation": {
+      "nl": "Een notitieboek begint Privé, met één eigenaar. De eigenaar maakt het breder met Delen (de organisatie of gekozen mensen en groepen, die het kunnen lezen maar niet wijzigen) of door het naar een Project te verplaatsen, waar leden het lezen en bewerkers erin schrijven. Dat project verwijderen, wat alleen de eigenaar kan, laat het notitieboek bij Bart.",
+      "was": [
+        "Een los notitieboek heeft één eigenaar en geen eigen leden. Toegang geef je door het onder te brengen in een Project: de Eigenaar van het project nodigt onder Leden een persoon of groep uit als Lezer of Bewerker, Activiteit legt die wijziging vast, en het project verwijderen, wat alleen de eigenaar kan, laat het notitieboek bij jou."
+      ]
+    },
+    "learn.research-notebooks.q-private.choice.a.label": {
+      "nl": "“Notitieboek niet gevonden”: een privé notitieboek is alleen voor de eigenaar, dus ze heeft het gedownloade document nodig, of Bart moet het notitieboek met haar delen of naar een project verplaatsen waar zij in zit.",
+      "was": [
+        "“Notitieboek niet gevonden”: een los notitieboek is alleen voor de eigenaar, dus ze heeft het geëxporteerde document nodig, het materiaal in een kennisbank, of het notitieboek ondergebracht in een project waartoe ze behoort."
+      ]
+    },
+    "learn.research-notebooks.q-private.choice.b.feedback": {
+      "nl": "Alleen als Bart Wie heeft toegang op Hele organisatie had gezet. Een nieuw notitieboek begint Privé, en blijft dat totdat de eigenaar het verandert.",
+      "was": [
+        "Er is geen lezersrol op een notitieboek. Eigenaar / Bewerker / Lezer zijn projectrollen; de lijstopvraag van notitieboeken geeft alleen notitieboeken terug die van jou zijn."
+      ]
+    },
+    "learn.research-notebooks.q-private.choice.c.feedback": {
+      "nl": "Er is niets aan te vragen. Alleen Bart kan de deur openen: met Delen op het notitieboek, of door het naar een project te verplaatsen waar zij in zit.",
+      "was": [
+        "Er is niets om goed te keuren: een notitieboek heeft geen eigen leden, dus er is geen rol om te geven. Toegang geven betekent het onderbrengen in een project en haar daar uitnodigen."
+      ]
+    },
+    "learn.research-notebooks.q-private.choice.d.feedback": {
+      "nl": "Toegang is niet gedeeltelijk. Ze kan het notitieboek openen of ze krijgt “Notitieboek niet gevonden”; de bronnen zijn ook niet los te delen.",
+      "was": [
+        "Toegang is niet gedeeltelijk. Het is jouw notitieboek of het is “Notitieboek niet gevonden”; de bronnen zijn ook niet los te delen."
+      ]
+    },
+    "learn.research-notebooks.export.body": {
+      "nl": "Het menu **Downloaden** biedt **Word downloaden** en **PDF downloaden**. Twee andere opties verschijnen alleen zodra ze voor je werkruimte zijn ingesteld: **Versturen om te ondertekenen** (een e-handtekeningdienst) en **Opslaan in Nextcloud**.\n\n**Geschiedenis**, in het ⋯-menu van het notitieboek, opent de versiegeschiedenis. Er worden automatisch momentopnamen gemaakt terwijl je bewerkt, vertraagd tot ongeveer één per vijf minuten, en de nieuwste **200** worden bewaard, dus een herschrijving van een uur geleden die verkeerd ging is te herstellen: open de lijst, kies de versie, herstel. Een mislukt herstel is expliciet over wat het niet kapotmaakte: **“Terugzetten mislukt. Je inhoud is niet gewijzigd — probeer het opnieuw.”**\n\nHet notitieboek weggooien gaat in twee stappen. **Archiveren** zet het in het Archief, waar je het nog kunt lezen en terughalen. Pas daar verwijdert **Definitief verwijderen** het, en de bevestiging spelt de doorwerking uit: *“De tekst, bronnen, chat en versies worden verwijderd. Dit kun je niet ongedaan maken.”* Download het document eerst als het nog telt.",
+      "was": [
+        "**Exporteren** biedt **Downloaden als pdf** en **Downloaden als Word**. Twee andere opties verschijnen alleen zodra ze voor je werkruimte zijn ingesteld: **Versturen om te ondertekenen** (een e-handtekeningdienst) en **Opslaan in Nextcloud**.\n\nHet pictogram **Geschiedenis** opent de versiegeschiedenis van het document. Er worden automatisch momentopnamen gemaakt terwijl je bewerkt, vertraagd tot ongeveer één per vijf minuten, en de nieuwste **200** worden bewaard, dus een herschrijving van een uur geleden die verkeerd ging is te herstellen: open de lijst, kies de versie, herstel. Je kunt er ook een weggooien (**“Deze versie verwijderen?”**). Een mislukt herstel is expliciet over wat het niet kapotmaakte: **“Herstellen mislukt. Je inhoud is ongewijzigd. Probeer het opnieuw.”**\n\nHet notitieboek verwijderen is iets anders: dat heeft geen geschiedenis. De bevestiging is **“Notitieboek verwijderen?”** en ze spelt de doorwerking uit: het notitieboek *“wordt definitief verwijderd, samen met {sources}, de versiegeschiedenis en de chat in dit notitieboek. Dit kan niet ongedaan worden gemaakt.”* Het noemt het aantal bronnen met een reden. Exporteer het document eerst als het nog telt."
+      ]
+    },
+    "learn.research-notebooks.q-kb.explanation": {
+      "nl": "Een notitieboek is een werkruimte om uit een vaste set bronnen één resultaat te maken. Een kennisbank is duurzame, deelbare basis waarin chats en agents zoeken. Er een bouwen is werk voor een beheerder of bewerker: een gewone rol als **Lid** kan notitieboeken gebruiken maar kan geen kennisbanken maken of delen, dus Fatima vraagt een beheerder het handboek in een kennisbank te zetten die haar team kan bereiken.",
+      "was": [
+        "Een notitieboek is een privéwerkruimte om uit een vaste set bronnen één resultaat te maken. Een kennisbank is duurzame, deelbare basis waarin chats en agents zoeken. Er een bouwen is werk voor een beheerder of bewerker: een gewone rol als **Lid** kan notitieboeken gebruiken maar kan geen kennisbanken maken of delen, dus Fatima vraagt een beheerder het handboek in een kennisbank te zetten die haar team kan bereiken."
+      ]
+    },
+    "learn.research-notebooks.q-kb.choice.b.feedback": {
+      "nl": "Dat is één kopie per collega om bij te houden, elk opnieuw geïndexeerd, en geen gedeeld antwoord als het handboek verandert.",
+      "was": [
+        "Een notitieboek is van jou: de lijst geeft alleen de notitieboeken terug die van jou zijn. Dat is één kopie per collega om bij te houden, en geen gedeeld antwoord."
+      ]
+    },
+    "learn.research-notebooks.q-kb.choice.c.feedback": {
+      "nl": "Prima voor een eenmalige briefing, maar je zou hetzelfde document steeds opnieuw indexeren, en geen chat buiten dat notitieboek kon erin zoeken.",
+      "was": [
+        "Prima voor een eenmalige briefing, maar je zou hetzelfde document steeds opnieuw indexeren, en niemand anders kon erin zoeken."
+      ]
+    },
+    "learn.research-notebooks.question.instruction": {
+      "nl": "Kies een briefing die je echt aan iemand verschuldigd bent. Schrijf de ene vraag die je in “Vraag iets over je bronnen” zou typen, die waarvan het antwoord de briefing is. Een sterk antwoord noemt de beslissing erachter, zegt uit welke bronnen in het notitieboek het beantwoord moet worden en zegt wat een bruikbaar antwoord bevat (een vergelijking, een lijst met clausules, een getal met zijn bron). Houd het bij één of twee zinnen.",
+      "was": [
+        "Kies een briefing die je echt aan iemand verschuldigd bent. Schrijf de ene vraag die je in “Stel een vraag over je bronnen...” zou typen, die waarvan het antwoord de briefing is. Een sterk antwoord noemt de beslissing erachter, zegt uit welke bronnen in het notitieboek het beantwoord moet worden en zegt wat een bruikbaar antwoord bevat (een vergelijking, een lijst met clausules, een getal met zijn bron). Houd het bij één of twee zinnen."
+      ]
+    },
+    "learn.research-notebooks.build.instruction": {
+      "nl": "Open Documenten, klik op Nieuw en kies Notitieboek onder Leeg beginnen (noem het iets als “Leverancierscheck Staal BV”). Voeg twee bronnen toe: één Bestand en één URL of Tekst. Wacht tot de voettekst van Bronnen zegt dat ze allemaal klaar zijn, stel dan je vraag in Vraag Bee en voeg het antwoord in dat je vertrouwt.",
+      "was": [
+        "Open Notitieboeken in de zijbalk en klik op Nieuw notitieboek (noem het iets als “Leverancierscheck Staal BV”). Voeg twee bronnen toe: één Bestand en één URL of Tekst. Wacht tot de voettekst van Bronnen zegt dat ze allemaal klaar zijn, stel dan je vraag in de AI-chat en voeg het antwoord in dat je vertrouwt.",
+        "Open Documenten, klik op Nieuw document en kies Notitieboek (noem het iets als “Leverancierscheck Staal BV”). Voeg twee bronnen toe: één Bestand en één URL of Tekst. Wacht tot de voettekst van Bronnen zegt dat ze allemaal klaar zijn, stel dan je vraag in de AI-chat en voeg het antwoord in dat je vertrouwt."
+      ]
+    },
+    "learn.research-notebooks.done.body": {
+      "nl": "- **Bouw een notitieboek van gemengd materiaal**: Bestand, URL, Tekst en vergadernotities naast elkaar, en lees de rijstatussen in plaats van te gokken wanneer ze bruikbaar zijn.\n- **Stel vragen over al je bronnen en bewaar het bewijs**: wacht op “Alle {n} bronnen klaar”, stel één scherpe vraag in Vraag Bee, controleer de bronchips en kies dan **Invoegen** om het antwoord op te nemen, en noem de bron in de zin die je bewaart.\n- **Laat de bronnen het typewerk doen**: `{{parameters}}` plus **AI invullen** in het notitieboek, of een Word-sjabloon op het tabblad **Sjablonen** wanneer de opmaak elke keer hetzelfde moet blijven. En **Alle opdrachten** wanneer je de knop niet kunt vinden.\n- **Bepaal wie het mag lezen**: een nieuw notitieboek is Privé (“Notitieboek niet gevonden” voor iedereen anders). Met **Delen** laat je de organisatie of gekozen mensen het lezen; verplaats je het naar een **Project**, dan lezen leden het en schrijven bewerkers erin, **Activiteit** logt elke wijziging, en **Dit project verwijderen** door de eigenaar geeft je notitieboek aan jou terug.\n- **Geef het veilig door**: **Word downloaden** of **PDF downloaden**, herstel uit de nieuwste 200 versies als een herschrijving misgaat, en bedenk dat **Definitief verwijderen** ook de bronnen, de geschiedenis en de chat meeneemt.\n\nVolgend hoofdstuk: wat je doet als één assistent niet genoeg is.",
+      "was": [
+        "- **Bouw een notitieboek van gemengd materiaal** — Bestand, URL, Tekst en vergadernotities naast elkaar, en lees de rijstatussen in plaats van te gokken wanneer ze bruikbaar zijn.\n- **Stel vragen over al je bronnen en bewaar het bewijs** — wacht op \"Alle {n} bronnen gereed\", stel één scherpe vraag, controleer de bronverwijzingen en kies dan **Invoegen** om het antwoord op te nemen en noem de bron in de zin die je bewaart.\n- **Laat de bronnen het typewerk doen** — `{{parameters}}` plus **AI invullen** in het notitieboek, of een .docx-**Sjabloon** met **Invullen met AI** wanneer de opmaak elke keer hetzelfde moet blijven. En het **Opdrachtpalet (⌘K)** wanneer je de knop niet kunt vinden.\n- **Bepaal wie het mag lezen** — een los notitieboek is alleen van jou (\"Notitieboek niet gevonden\" voor iedereen anders). Zet het in een **Project** en via het onderdeel **Leden** geef je een persoon of een groep de rol **Lezer** (lezen) of **Bewerker** (lezen en schrijven), **Activiteit** logt elke wijziging, en met **Dit project verwijderen** onder **Instellingen** krijgt de eigenaar jouw notitieboek terug.\n- **Geef het veilig door** — **Downloaden als PDF** of **Word**, herstel uit de nieuwste 200 versies als een herschrijving misgaat, en bedenk dat het verwijderen van een notitieboek ook de bronnen, de geschiedenis en de chat verwijdert.\n\nVolgend hoofdstuk: wat je doet als één assistent niet genoeg is."
+      ]
+    },
+    "learn.templates-document-assembly.title": {
+      "nl": "Documenten en Word-sjablonen: je bestanden, ingevuld door Bee",
+      "was": [
+        "Je Word-document in huisstijl, ingevuld door AI"
+      ]
+    },
+    "learn.templates-document-assembly.desc": {
+      "nl": "Vind en wijzig je bestanden op de pagina Documenten, houd versies en gekoppelde mappen uit elkaar, en maak van een .docx in huisstijl met {{fields}} een Word-sjabloon dat Bee invult.",
+      "was": [
+        "Upload een .docx met {{parameters}} naar Sjablonen, geef er vergadernotities en kennis bij en laat Bee Flow het afgewerkte document genereren."
+      ]
+    },
+    "learn.templates-document-assembly.why.body": {
+      "nl": "Van Dijk Groep stuurt elke week dezelfde offertebrief. Het briefhoofd, de betalingsclausule en de nummering veranderen nooit. De klant, de leverdatum en de prijs veranderen elke keer, en elke week kopieert iemand de brief van vorige week en past hem aan. Zo komt de klantnaam van vorige week in de offerte van deze week terecht.\n\n**Documenten** in de linkerzijbalk is waar die bestanden staan, en het tweede tabblad, **Sjablonen**, is precies voor die brief gemaakt: upload de .docx één keer met benoemde lege plekken erin, en elke offerte daarna wordt ingevuld in plaats van gekopieerd.\n\nDit is documentopbouw, geen onderzoek. De hoofdstukken hiervoor vonden en controleerden de feiten. Dit hoofdstuk zet ze in de bestanden die je klant echt ontvangt, en begint bij hoe Documenten met een bestand omgaat.",
+      "was": [
+        "Van Dijk Groep verstuurt elke week dezelfde offertebrief. Het briefhoofd, de betalingsclausule en de nummering veranderen nooit. De klant, de leverdatum en de prijs veranderen elke keer — en elke week kopieert iemand de brief van vorige week en past die aan, zo komt de klantnaam van vorige week in de offerte van deze week terecht.\n\n**Sjablonen** in de linkerzijbalk is precies voor dat document gemaakt. De pagina heet **\"Word-sjablonen\"** en zegt wat ze wil: *\"Upload .docx-sjablonen met {{parameters}} die AI kan invullen\"*.\n\nDit is documentassemblage, geen onderzoek. De hoofdstukken hiervoor vonden en controleerden de feiten. Dit hoofdstuk krijgt ze in het document dat je klant echt ontvangt."
+      ]
+    },
+    "learn.templates-document-assembly.anatomy.title": {
+      "nl": "Twee helften: jouw opmaak, en de velden",
+      "was": [
+        "Twee helften: je opmaak en de lege plekken"
+      ]
+    },
+    "learn.templates-document-assembly.anatomy.body": {
+      "nl": "Een Word-sjabloon is één gewoon .docx-bestand, plus benoemde velden die erin zijn getypt.\n\n- **De .docx brengt de opmaak**: briefhoofd, lettertypen, tabellen, de kleine lettertjes die je jurist schreef. Bee Flow vult de velden in *“en laat de rest van het bestand zoals het is”*.\n- **Een veld** is twee accolades om een naam: `{{klantnaam}}`. Na een dubbele punt kun je zeggen wat erin hoort, `{{klantnaam: naam zoals die op de offerte moet staan}}`, en het formulier toont dat deel als uitleg.\n- **Herhalende regels** staan tussen `{{#regels}}` en `{{/regels}}`, met de velden van één regel ertussen; in een tabel zet je beide tags in dezelfde rij.\n- **Tekst alleen als het van toepassing is** staat tussen `{{#korting}}` en `{{/korting}}`; met `^` in plaats van `#` verschijnt hij juist als het niet van toepassing is.\n\nEén tip uit de hulp zelf: typ elke tag in één keer en verander halverwege de opmaak niet, anders knipt Word hem in stukken en wordt hij niet gevonden.",
+      "was": [
+        "Een sjabloon is één gewoon Word-bestand plus benoemde lege plekken.\n\n- **De .docx levert de opmaak** — briefhoofd, lettertypen, tabellen, het kleingedrukte dat je jurist schreef. Bee Flow ontwerpt dat nooit opnieuw.\n- **De lege plekken leveren de feiten.** Een lege plek schrijf je als `{{klantnaam}}`, of met een hint voor de assistent: `{{klantnaam: naam zoals die op de offerte moet staan}}`. De eerste dubbele punt scheidt de naam van de beschrijving, en de beschrijving verschijnt op de parameterchip.\n\nGebruik je dezelfde naam twee keer in de brief, dan is het nog steeds één parameter — hij staat één keer in de lijst en je beantwoordt hem één keer.\n\nDe namen kies je zelf. Kort, duidelijk, in de taal waarin je denkt: `klantnaam`, `leverdatum`, `bedrag_excl_btw`."
+      ]
+    },
+    "learn.templates-document-assembly.upload.body": {
+      "nl": "Klik op het tabblad **Sjablonen** op **Nieuw sjabloon**. Het vraagt *“Wat moet het sjabloon maken?”*: **Een PDF**, **Een Word-bestand** of **Een PowerPoint**. Kies **Een Word-bestand** (*“Upload een .docx waarin je velden hebt getypt, zoals {{client}}. Je eigen opmaak blijft precies zoals hij is.”*) en **Kies een .docx**. **Hoe schrijf ik velden?** opent de hulp van de vorige kaart.\n\nTwee grenzen, allebei hard: **alleen .docx** (al het andere geeft *“Kies een Word-bestand (.docx).”*), en **20 MB** per bestand.\n\nOnder de knop staat een vinkje dat standaard aan staat: **Laat Bee ook zelf velden zoeken in de tekst**. Laat het voorlopig zo; de volgende kaart gaat over wat het doet.\n\nDe lijst toont het sjabloon daarna als *Word-bestand · 7 in te vullen*. Word-sjablonen zijn een nieuwer onderdeel van Sjablonen: ontbreekt **Word** bij de chips boven de lijst, dan heeft je organisatie ze nog niet aangezet.",
+      "was": [
+        "Klik op **\"Sjabloon uploaden\"**, of sleep het bestand rechtstreeks op de lijst. Twee limieten, beide hard:\n\n- **Alleen .docx.** Kies je een PDF of een oud .doc-bestand, dan krijg je **\"Selecteer een .docx-bestand\"** nog voordat het je browser verlaat; alles wat toch doorkomt wordt geweigerd met *\"Alleen .docx-bestanden worden ondersteund\"*.\n- **20 MB** per bestand.\n\nNaast de knop staat een klein vinkvakje: **\"AI-detectie overslaan\"**. Laat het voorlopig met rust — de volgende kaart gaat over wat het uitschakelt.\n\nAl iets geüpload? De lijst toont van elk sjabloon de naam, de bestandsnaam, wanneer het binnenkwam en een rij parameterchips (de eerste acht, daarna **\"+N meer\"**). **\"Sjablonen zoeken\"** filtert op naam of bestandsnaam."
+      ]
+    },
+    "learn.templates-document-assembly.q-skip.q": {
+      "nl": "Bart uploadt de standaardofferte van Van Dijk Groep. Het is een afgeronde brief voor een echte klant, zonder {{...}} erin. Hij laat “Laat Bee ook zelf velden zoeken in de tekst” aangevinkt. Wat gebeurt er?",
+      "was": [
+        "Bart uploadt de standaard offertebrief van Van Dijk Groep. Het is een afgewerkte brief voor een echte klant, zonder {{...}} erin. Hij laat \"AI-detectie overslaan\" uitgevinkt. Wat gebeurt er?"
+      ]
+    },
+    "learn.templates-document-assembly.q-skip.explanation": {
+      "nl": "Uploaden start achtergrondwerk op de tekst van het document: een beschrijving en eigen instructies, een kennisbank gebouwd uit het document zelf, en (tenzij je “Laat Bee ook zelf velden zoeken in de tekst” uitvinkt) de velden die in het bestand worden geschreven. Lees ze onder Sjabloon zelf bewerken voor de eerste keer invullen.",
+      "was": [
+        "Uploaden start achtergrondwerk op de tekst van het document: een beschrijving en aangepaste instructies, een kennisbank gebouwd uit het document zelf en — tenzij je \"AI-detectie overslaan\" aanvinkte — de parametrisering die de {{...}} in het bestand schrijft. De banner noemt alle drie terwijl het loopt."
+      ]
+    },
+    "learn.templates-document-assembly.q-skip.choice.a.label": {
+      "nl": "Bee leest de tekst, bepaalt welke delen variëren (de klant, datums, bedragen) en schrijft {{fields}} voor hem in het sjabloon.",
+      "was": [
+        "Bee Flow leest de tekst, bepaalt welke delen variabel zijn en schrijft {{parameters}} in het bestand voor hem — de banner meldt \"AI verwerkt je sjabloon...\" en dat kan tot een minuut duren."
+      ]
+    },
+    "learn.templates-document-assembly.q-skip.choice.b.label": {
+      "nl": "De upload wordt geweigerd, omdat een sjabloon zonder {{fields}} geen sjabloon is.",
+      "was": [
+        "Het uploaden wordt geweigerd, want een sjabloon zonder {{parameters}} is geen sjabloon."
+      ]
+    },
+    "learn.templates-document-assembly.q-skip.choice.b.feedback": {
+      "nl": "Niets weigert een bestand omdat er geen velden in staan; een afgeronde brief is precies waar dat vinkje voor bestaat. Een sjabloon dat echt geen velden heeft, zegt “Nog geen velden gevonden” als je Bewerken opent.",
+      "was": [
+        "Niets weigert een bestand omdat het geen lege plekken heeft — een afgewerkt document is precies het geval waarvoor automatische detectie bestaat. \"Geen parameters gedetecteerd in dit sjabloon\" verschijnt pas nadat de detectie heeft gedraaid en leeg is teruggekomen."
+      ]
+    },
+    "learn.templates-document-assembly.q-skip.choice.c.label": {
+      "nl": "Het bestand wordt bewaard zoals het is, en er valt niets in te vullen totdat Bart de velden zelf in Word typt.",
+      "was": [
+        "Het bestand wordt ongewijzigd opgeslagen en het paneel Parameters blijft leeg totdat Bart de .docx zelf in Word bewerkt."
+      ]
+    },
+    "learn.templates-document-assembly.q-skip.choice.c.feedback": {
+      "nl": "Dat krijg je als je het vinkje uitzet: de .docx blijft precies zoals hij is en alleen de {{...}} die er al in staan tellen. Met het vinkje aan schrijft Bee de velden voor hem.",
+      "was": [
+        "Dat krijg je als je \"AI-detectie overslaan\" aanvinkt: je .docx blijft precies zoals het is en alleen de {{...}} die er al in staan worden geteld. Bee Flow schrijft nog steeds een beschrijving en bouwt een kennisbank uit de tekst — het vinkvakje schakelt alleen het herschrijven uit."
+      ]
+    },
+    "learn.templates-document-assembly.q-skip.choice.d.label": {
+      "nl": "Bee haalt de naam van de klant eruit en laat de rest van de brief ongemoeid.",
+      "was": [
+        "Bee Flow haalt de naam van de klant weg en laat de rest van de brief ongemoeid."
+      ]
+    },
+    "learn.templates-document-assembly.q-skip.choice.d.feedback": {
+      "nl": "Te smal. Bee maakt van de variabele delen benoemde velden (datums, bedragen, referenties, niet alleen namen) en schrijft daarnaast een beschrijving en eerste instructies voor het sjabloon.",
+      "was": [
+        "Te beperkt. Detectie maakt van de variabele delen benoemde parameters — data, bedragen, referenties, niet alleen namen — en daarnaast schrijft Bee Flow een beschrijving en startinstructies voor het sjabloon."
+      ]
+    },
+    "learn.templates-document-assembly.fill-view.title": {
+      "nl": "Een sjabloon opent rechts, net als elk bestand",
+      "was": [
+        "\"Invullen met AI\" opent een kleine werkbank"
+      ]
+    },
+    "learn.templates-document-assembly.fill-view.body": {
+      "nl": "Klik op een Word-sjabloon in de lijst en het opent **rechts**, met zijn eigen pagina's, en met de knop waar dit tabblad om draait: **Document maken**.\n\nHet **⋯**-menu bevat er nog drie:\n\n- **Sjabloon zelf bewerken**: de naam, de **Velden in dit bestand**, de **Eigen instructies** en de kennisbanken voor dit sjabloon.\n- **Word-bestand downloaden**: de originele .docx, om de opmaak in Word te wijzigen.\n- **Verwijderen**: *“Het sjabloon en zijn Word-bestand worden verwijderd. Bestanden die je ermee hebt ingevuld, blijven waar ze zijn.”*\n\nDe chips boven de lijst (**Alles**, **PDF**, **Word**, **PowerPoint**, **Tekstblokken**) maken hem kleiner zodra je er meer dan een handvol hebt.",
+      "was": [
+        "Beweeg over een sjabloon in de lijst en de knoppen verschijnen: **\"Invullen met AI\"**, downloaden, hernoemen, verwijderen. Open de eerste.\n\nDe regel onder de sjabloonnaam is de status: **\"Parameters detecteren...\"** zolang de AI nog leest, anders iets als **\"7 parameters · Offerte-sjabloon.docx\"**.\n\nLinks staat alles wat het invullen kent: **Parameters** (één chip per lege plek), **Context vergadernotities** en de **Beschrijving** die Bee Flow schreef bij het uploaden.\n\nRechtsboven staan twee tabbladen — **Chat** en **Instellingen & kennis** — en de knop waar deze hele pagina voor bestaat: **\"Document genereren\"**."
+      ]
+    },
+    "learn.templates-document-assembly.match-context.instruction": {
+      "nl": "Barts offertebrief heeft vier dingen nodig. Koppel elk aan de plek die het moet dragen.",
+      "was": [
+        "Barts offertebrief heeft vier dingen nodig. Koppel elk aan de plek in de invulweergave die het moet dragen."
+      ]
+    },
+    "learn.templates-document-assembly.match-context.pair.p1.left": {
+      "nl": "De klant, datum en prijs, die Bart voor zich heeft en zelf wil intypen",
+      "was": [
+        "De leverdatum en prijs die de klant afsprak in het gesprek van afgelopen dinsdag"
+      ]
+    },
+    "learn.templates-document-assembly.match-context.pair.p1.right": {
+      "nl": "Het formulier achter Document maken",
+      "was": [
+        "Context vergadernotities"
+      ]
+    },
+    "learn.templates-document-assembly.match-context.pair.p1.note": {
+      "nl": "Document maken opent “… invullen”: één invoerveld per veld, Regel toevoegen voor herhalende regels, dan Maak het Word-bestand.",
+      "was": [
+        "Vink de notitie aan in de linkerkolom; wat je aanvinkt gaat mee met de berichten die je daarna verstuurt."
+      ]
+    },
+    "learn.templates-document-assembly.match-context.pair.p2.right": {
+      "nl": "Een kennisbank in Sjabloon zelf bewerken",
+      "was": [
+        "Een kennisbank bij Instellingen & kennis"
+      ]
+    },
+    "learn.templates-document-assembly.match-context.pair.p2.note": {
+      "nl": "Koppel de kennisbank één keer en hij blijft aan dit sjabloon gekoppeld voor elke keer dat Bee het in een chat invult.",
+      "was": [
+        "Koppel de kennisbank één keer en hij blijft gekoppeld aan dit sjabloon voor elke volgende invulling."
+      ]
+    },
+    "learn.templates-document-assembly.match-context.pair.p3.note": {
+      "nl": "Een vaste regel over hoe Bee dit sjabloon invult, geen feit over één offerte.",
+      "was": [
+        "Een vaste regel over hoe dit sjabloon wordt ingevuld, geen feit over één offerte."
+      ]
+    },
+    "learn.templates-document-assembly.match-context.pair.p4.left": {
+      "nl": "Bart wil dat Bee hem vraagt wat ontbreekt en de rest uit het gesprek haalt",
+      "was": [
+        "Het referentienummer van deze ene offerte, dat nog nergens bestaat"
+      ]
+    },
+    "learn.templates-document-assembly.match-context.pair.p4.right": {
+      "nl": "Sjabloon invullen, in een chat",
+      "was": [
+        "Een bericht op het tabblad Chat"
+      ]
+    },
+    "learn.templates-document-assembly.match-context.pair.p4.note": {
+      "nl": "In een chat start + → Sjabloon invullen een gesprek waarin Bee de waarden verzamelt en de .docx invult.",
+      "was": [
+        "Eenmalige feiten horen in het gesprek — ze gelden alleen voor dit document."
+      ]
+    },
+    "learn.templates-document-assembly.context.body": {
+      "nl": "**Sjabloon zelf bewerken** is waar een sjabloon ophoudt een bestand te zijn en van jou wordt.\n\n- **Velden in dit bestand** toont waar het formulier om zal vragen. Mist er een? *“Nog geen velden gevonden. Zet ze erin in Word en upload het bestand opnieuw als nieuw sjabloon.”*\n- **Eigen instructies**: *“Voeg extra context of regels toe voor Bee bij het invullen van dit sjabloon.”* Formeel Nederlands, het bedrijfsadres, metrische eenheden.\n- Daaronder staat hetzelfde kennispaneel dat een agent heeft: koppel de kennisbanken waaruit dit document moet putten. De upload heeft al één kennisbank gebouwd uit de eigen tekst van het sjabloon, dus de vaste formuleringen van de brief zijn doorzoekbaar voordat je iets toevoegt.\n\nKlik op **Opslaan**. De instructies en kennisbanken gebruikt Bee als het het sjabloon **in een chat** invult; het formulier vult precies in wat jij typt.",
+      "was": [
+        "Op het tabblad **Instellingen & kennis** houdt een sjabloon op een bestand te zijn en wordt het van jou.\n\n**Aangepaste instructies** — *\"Voeg extra context of regels toe voor de AI bij het invullen van dit sjabloon.\"* Het vak suggereert zelfs de vorm: *\"Gebruik altijd formeel Nederlands\"*, *\"Bedrijfsadres is ...\"*, *\"Gebruik metrische eenheden\"*. Het wordt opgeslagen zodra je uit het vak klikt; je ziet er even **\"Opslaan...\"** onder knipperen.\n\nDaaronder staat hetzelfde kennispaneel als bij een agent: koppel de kennisbanken waaruit dit document moet putten. Let op: bij het uploaden is al één kennisbank gebouwd uit de eigen tekst van het sjabloon, dus de vaste tekst van de brief is doorzoekbaar voordat je iets toevoegt.\n\nTerug links doorzoekt **Context vergadernotities** je notities (**\"Vergadernotities zoeken…\"**) en telt wat je koos: **\"2 geselecteerd\"**."
+      ]
+    },
+    "learn.templates-document-assembly.generate.title": {
+      "nl": "Twee wegen naar een ingevulde .docx",
+      "was": [
+        "Van gesprek naar .docx"
+      ]
+    },
+    "learn.templates-document-assembly.generate.body": {
+      "nl": "**Het formulier.** **Document maken** opent *“Offerte-sjabloon” invullen* (*“Wordt een Word-bestand. De opmaak blijft precies zoals hij is.”*), met een invoerveld per veld en **Regel toevoegen** voor herhalende regels. **Maak het Word-bestand** geeft *“Je Word-bestand is klaar”*, bewaard onder de naam van het sjabloon met **`_filled`** erachter, en drie knoppen: **Downloaden**, **Vraag Bee** (een gewone chat met dit bestand, waarin Bee het verder kan aanpassen) en **Nog een invullen**.\n\n**De chat.** Kies in een chat **+** → **Sjabloon invullen** en kies het sjabloon. Dat stuurt *“Vul het sjabloon “Offerte-sjabloon” samen met mij in.”* Bee vraagt naar wat het niet kan vinden, volgt de Eigen instructies en kennisbanken van het sjabloon, en zet de ingevulde .docx als bestand in de chat: versie 1, die je ter plekke kunt laten aanpassen door het gewoon te vragen.\n\nHet formulier als je de waarden hebt; de chat als Bee ze moet verzamelen.",
+      "was": [
+        "Het tabblad **Chat** opent met **\"Dit sjabloon met AI invullen\"** en drie kant-en-klare openingszinnen: **\"Alle parameters invullen vanuit context\"**, **\"Welke parameters moeten worden ingevuld?\"**, **\"Help me dit sjabloon in te vullen\"**.\n\nBeantwoord de vragen van de assistent, of wijs hem op de vergadernotitie die je aanvinkte. Zodra hij terugkomt met een blok parameterwaarden wacht Bee Flow niet tot het gevraagd wordt — het bouwt het document, downloadt het en laat een regel **\"Document gegenereerd!\"** met een downloadlink in de chat achter.\n\n**\"Document genereren\"** is de handmatige versie van hetzelfde. Het neemt de nieuwste set waarden in het gesprek en schrijft die in je .docx, opgeslagen als je bestandsnaam met **`_filled`** erachter. Als er nog geen set waarden is, vraagt het de assistent om er een in plaats van een bestand te maken."
+      ]
+    },
+    "learn.templates-document-assembly.q-generate.q": {
+      "nl": "Bart vult de offerte in via het formulier en krijgt “Je Word-bestand is klaar”. Voor deze ene klant wil hij de slotalinea wat hartelijker. Wat is de snelste goede zet?",
+      "was": [
+        "Bart opent \"Invullen met AI\", vinkt twee vergadernotities aan in de linkerkolom en klikt meteen op \"Document genereren\". De knop doet niets. Waarom?"
+      ]
+    },
+    "learn.templates-document-assembly.q-generate.explanation": {
+      "nl": "Het sjabloon is de vorm die elke offerte deelt; het ingevulde bestand is deze offerte. Eenmalige wijzigingen gaan naar het bestand: Vraag Bee bij het resultaat, of vraag het gewoon in de chat waarin Bee het invulde. Wijzigingen voor elke toekomstige offerte gaan naar de .docx die je uploadt.",
+      "was": [
+        "Het invullen is een gesprek, geen formulier. Context die je aanvinkt of koppelt is alleen het materiaal; de waarden komen uit een uitwisseling met de assistent, en de knop heeft die uitwisseling nodig."
+      ]
+    },
+    "learn.templates-document-assembly.q-generate.choice.a.label": {
+      "nl": "Op Vraag Bee bij het resultaat klikken: dat opent een gewone chat met dit bestand, waarin Bee de alinea kan aanpassen.",
+      "was": [
+        "De knop blijft uitgeschakeld totdat het gesprek minstens één bericht bevat — notities aanvinken is niet vragen, dus er is niets om een document van te bouwen."
+      ]
+    },
+    "learn.templates-document-assembly.q-generate.choice.b.label": {
+      "nl": "De slotalinea in het sjabloon wijzigen met Sjabloon zelf bewerken.",
+      "was": [
+        "Vergadernotities kunnen niet als context voor een sjabloon dienen; ze werken alleen in een notitieboek."
+      ]
+    },
+    "learn.templates-document-assembly.q-generate.choice.b.feedback": {
+      "nl": "Dat bewerkt het sjabloon, niet deze offerte, en Bewerken verandert de Word-tekst helemaal niet. Een wijziging voor één klant hoort in het bestand dat hij net heeft gemaakt.",
+      "was": [
+        "Dat kan wel — Context vergadernotities is een paneel van de invulweergave zelf, en wat je aanvinkt wordt met je berichten meegestuurd. Het probleem is dat Bart nooit een bericht verstuurde."
+      ]
+    },
+    "learn.templates-document-assembly.q-generate.choice.c.label": {
+      "nl": "Op Nog een invullen klikken en de hartelijkere tekst in een van de velden typen.",
+      "was": [
+        "Het sjabloon heeft geen parameters, dus er valt niets in te vullen."
+      ]
+    },
+    "learn.templates-document-assembly.q-generate.choice.c.feedback": {
+      "nl": "De slotalinea is vaste tekst, geen veld, dus in het formulier kun je hem nergens typen. Nog een invullen begint een nieuwe offerte.",
+      "was": [
+        "Dan zou de linkerkolom \"Geen parameters gedetecteerd in dit sjabloon\" zeggen en zou de kop 0 parameters tonen. Dat is een echte fout, maar hij ziet er anders uit dan deze."
+      ]
+    },
+    "learn.templates-document-assembly.q-generate.choice.d.label": {
+      "nl": "Het bestand downloaden, de alinea in Word herschrijven en het uploaden als nieuw sjabloon.",
+      "was": [
+        "Het document is gegenereerd, maar de browser blokkeerde de download."
+      ]
+    },
+    "learn.templates-document-assembly.q-generate.choice.d.feedback": {
+      "nl": "Dan wordt een eenmalige offerte een tweede sjabloon. Vraag Bee wijzigt het bestand zelf, zonder het sjabloon aan te raken.",
+      "was": [
+        "Er is niets gegenereerd. De knop meldt zijn eigen werk — terwijl hij draait staat er \"Genereren...\", en een afgerond document laat een downloadlink in de chat achter waar je opnieuw op kunt klikken."
+      ]
+    },
+    "learn.templates-document-assembly.order-fill.instruction": {
+      "nl": "Zet Barts vijf stappen in de volgorde die een juiste offerte uit een chat oplevert.",
+      "was": [
+        "Zet Barts vijf stappen in de volgorde die aan het eind een correcte offerte oplevert."
+      ]
+    },
+    "learn.templates-document-assembly.order-fill.item.up.label": {
+      "nl": "Sjablonen → Nieuw sjabloon → Een Word-bestand, en kies Offerte-sjabloon.docx",
+      "was": [
+        "Upload Offerte-sjabloon.docx vanaf de pagina Sjablonen"
+      ]
+    },
+    "learn.templates-document-assembly.order-fill.item.wait.label": {
+      "nl": "Sjabloon zelf bewerken openen en Velden in dit bestand lezen",
+      "was": [
+        "Wacht tot \"Parameters detecteren...\" klaar is en lees dan de Parameters-chips"
+      ]
+    },
+    "learn.templates-document-assembly.order-fill.item.ctx.label": {
+      "nl": "In hetzelfde venster de Eigen instructies en de kennisbank met de garantietekst toevoegen, en Opslaan",
+      "was": [
+        "Vink de vergadernotitie van afgelopen dinsdag aan onder Context vergadernotities"
+      ]
+    },
+    "learn.templates-document-assembly.order-fill.item.ask.label": {
+      "nl": "In een chat: + → Sjabloon invullen, het sjabloon kiezen, en de vragen van Bee beantwoorden",
+      "was": [
+        "Vraag in het tabblad Chat: \"Alle parameters invullen vanuit context\""
+      ]
+    },
+    "learn.templates-document-assembly.order-fill.item.gen.label": {
+      "nl": "De ingevulde .docx in de chat openen en controleren voordat hij de deur uitgaat",
+      "was": [
+        "Klik op Document genereren en open het _filled-bestand"
+      ]
+    },
+    "learn.templates-document-assembly.order-fill.feedback": {
+      "nl": "Eerst inrichten, dan vragen. Instructies en kennis die je toevoegt nadat Bee het bestand heeft ingevuld, lagen niet voor Bee toen het dat deed; dan moet je opnieuw vragen. En de velden lezen voordat je begint, vertelt je dat er een ontbreekt terwijl dat in Word nog makkelijk te herstellen is.",
+      "was": [
+        "Eerst context, dan vragen. Een notitie die je aanvinkt nadat de assistent zijn waarden al heeft gemaakt, lag niet voor hem toen hij antwoordde — je zou opnieuw moeten vragen. En de chips lezen voordat je begint vertelt je dat er een lege plek ontbreekt, terwijl het nog goedkoop is om op te lossen."
+      ]
+    },
+    "learn.templates-document-assembly.failures.body": {
+      "nl": "- **Geen velden gevonden**: Bewerken zegt *“Nog geen velden gevonden”*, en het formulier *“Dit sjabloon heeft nog geen velden, dus het bestand komt eruit zoals het is.”* Meestal is het bestand een scan, een bijna lege pagina, of was het vinkje uit bij een document zonder `{{...}}` erin. Herstel het in Word: typ de velden zelf en upload het opnieuw als nieuw sjabloon.\n- **Een veld dat je typte wordt niet gevonden**: Word heeft de tag in stukken geknipt omdat de opmaak halverwege veranderde. Typ de hele tag opnieuw in één keer.\n- **Verkeerd bestandstype**: *“Kies een Word-bestand (.docx).”*\n- **Verwijderen** vraagt één keer, *““Offerte-sjabloon” verwijderen?”*, en meent het; de bestanden die je ermee invulde blijven.\n\nJe Word-sjablonen zijn alleen van jou: de lijst toont alleen wat jij hebt geüpload, en het sjabloon van iemand anders bestaat voor jou gewoon niet. Een collega die dezelfde brief nodig heeft, uploadt hem ook.",
+      "was": [
+        "- **\"Geen parameters gedetecteerd in dit sjabloon\"** — de detectie draaide en vond niets dat varieert. Meestal is het bestand een scan, een bijna lege pagina, of je vinkte \"AI-detectie overslaan\" aan bij een document zonder `{{...}}`. Los het op in Word: typ de lege plekken zelf en upload opnieuw.\n- **De status stopt met \"Parameters detecteren...\"** na ongeveer een minuut, of er nu iets gevonden is of niet. De pagina stopt met kijken, het werk wordt niet geannuleerd — ga terug naar de lijst en open het sjabloon opnieuw om te zien waar het is uitgekomen.\n- **Verkeerd bestandstype** — **\"Selecteer een .docx-bestand\"**.\n- **Verwijderen** vraagt één keer, **\"Dit sjabloon verwijderen?\"**, en meent het.\n\nJe sjablonen zijn alleen van jou: de lijst geeft alleen terug wat jij uploadde, en de sjabloon-id van iemand anders leest gewoon als *Sjabloon niet gevonden*. Een collega die dezelfde brief nodig heeft, uploadt hem ook."
+      ]
+    },
+    "learn.templates-document-assembly.q-diagnose.choice.c.label": {
+      "nl": "Een notitieboekdocument kan niet worden ingevuld; ze moet de memo eerst als Word-sjabloon uploaden.",
+      "was": [
+        "Een notitieboekdocument kan niet worden ingevuld — ze moet het memo eerst uploaden op de pagina Sjablonen."
+      ]
+    },
+    "learn.templates-document-assembly.which-one.title": {
+      "nl": "AI invullen in een notitieboek, of een Word-sjabloon?",
+      "was": [
+        "AI-invulling in een notitieboek, of de pagina Sjablonen?"
+      ]
+    },
+    "learn.templates-document-assembly.which-one.body": {
+      "nl": "Beide vullen `{{...}}`-plekken. Ze zijn voor verschillende documenten.\n\n**AI invullen, in een notitieboek**: het document dat je nu schrijft, in de notitieboekeditor, gevuld vanuit de bronnen van dat notitieboek. Gebruik het voor iets eenmaligs: een briefing waarin je het skelet typt met `{{afwijkingen}}` en `{{risico}}` erin en de bronnen de rest laat doen. Het gaat de deur uit via het menu **Downloaden**, als Word of pdf.\n\n**Een Word-sjabloon**: een document dat je honderd keer verstuurt en waarvan de opmaak onaangeroerd moet blijven. Upload de .docx één keer; elke invulling haalt zijn waarden uit het formulier, of uit een chat met Bee die de instructies en kennisbanken van het sjabloon volgt. Het gaat de deur uit als ingevulde .docx.\n\nVuistregel: als de opmaak ertoe doet voor iemand buiten het bedrijf, hoort het in een Word-sjabloon.",
+      "was": [
+        "Beide vullen `{{parameters}}` in. Ze zijn voor verschillende documenten.\n\n**AI-invulling in een notitieboek** — het document dat je nu schrijft, in de notitieboekeditor, ingevuld vanuit de bronnen van dat notitieboek. Gebruik het voor iets eenmaligs: een briefing waarvan je het skelet typt met `{{afwijkingen}}` en `{{risico}}` erin en de bronnen de rest laat doen. Het verlaat het notitieboek via **Exporteren**, als Word of PDF.\n\n**Sjablonen** — een document dat je honderd keer verstuurt en waarvan de opmaak onaangetast moet blijven. Upload de .docx één keer; bij elke invulling komen de feiten uit de chat, de vergadernotities die je aanvinkt en de kennisbanken die je koppelde. Het komt eruit als een ingevulde .docx.\n\nVuistregel: als de opmaak ertoe doet voor iemand buiten het bedrijf, hoort het in Sjablonen."
+      ]
+    },
+    "learn.templates-document-assembly.ex-params.title": {
+      "nl": "Jouw beurt: geef de velden een naam",
+      "was": [
+        "Jouw beurt: benoem de lege plekken"
+      ]
+    },
+    "learn.templates-document-assembly.ex-params.instruction": {
+      "nl": "Neem één document dat je team steeds opnieuw verstuurt: een offerte, een opdrachtbevestiging, een werkbonrapport. Noem er vijf tot zeven velden voor in {{...}}-vorm, schrijf er minstens één in de stijl {{name: explanation}} zodat wie het invult (een collega of Bee) weet wat je bedoelt, en zeg na elk veld waar de waarde vandaan komt: ingetypt in het formulier, een kennisbank, de Eigen instructies van het sjabloon, of de chat met Bee.",
+      "was": [
+        "Neem één document dat je team herhaaldelijk verstuurt — een offerte, een opdrachtbevestiging, een bouwverslag. Maak een lijst van vijf tot zeven parameters ervoor in {{...}}-vorm, schrijf er minstens één in de stijl {{name: description}} zodat de assistent snapt wat je bedoelt, en zeg bij elke parameter waar de waarde vandaan komt: een vergadernotitie, een kennisbank, een aangepaste instructie of de chat."
+      ]
+    },
+    "learn.templates-document-assembly.ex-params.placeholder": {
+      "nl": "bijv. {{klantnaam: naam zoals die op de offerte moet staan}} — ingetypt in het formulier; {{leverdatum}} — uit de chat met Bee; {{garantietermijn}} — uit de kennisbank Voorwaarden…",
+      "was": [
+        "bijv. {{klantnaam: naam zoals die op de offerte moet staan}} — uit de vergadernotitie van 12 maart; {{leverdatum}} — uit dezelfde notitie; {{garantietermijn}} — uit de kennisbank Voorwaarden…"
+      ]
+    },
+    "learn.templates-document-assembly.do.instruction": {
+      "nl": "Open Documenten, ga naar het tabblad Sjablonen en klik op Nieuw sjabloon → Een Word-bestand. Kies een eigen .docx kleiner dan 20 MB: een offerte, een bevestiging, een brief die je steeds opnieuw stuurt. Open hem daarna, kies Sjabloon zelf bewerken in het ⋯-menu en lees Velden in dit bestand. We zoeken naar één eigen Word-sjabloon; de velden die je leest zijn je eigen bewijs.",
+      "was": [
+        "Open Sjablonen in de linkerzijbalk en klik op \"Sjabloon uploaden\". Kies een eigen .docx van minder dan 20 MB — een offerte, een bevestiging, een brief die je vaker verstuurt. Laat \"Parameters detecteren...\" afronden, open het dan met \"Invullen met AI\" en lees de Parameters-chips. Wij zoeken in de lijst naar één sjabloon van jezelf; de chips die je leest zijn je eigen bewijs."
+      ]
+    },
+    "learn.templates-document-assembly.do.launch": {
+      "nl": "Documenten openen",
+      "was": [
+        "Werkruimte openen"
+      ]
+    },
+    "learn.templates-document-assembly.done.body": {
+      "nl": "- **Aan een bestand werken zonder het oude kwijt te raken.** Open het rechts, klik op Bewerken, vraag Bee om de wijziging: die wordt de volgende versie, en Deze versie herstellen brengt je terug. Een gekoppelde map met lezen en schrijven zet het terug in de schijf.\n- **Van een afgerond document een Word-sjabloon maken.** Nieuw sjabloon → Een Word-bestand; laat Bee velden zoeken, of typ zelf `{{fields}}` in Word. Alleen .docx, tot 20 MB.\n- **Eén keer inrichten, elke week gebruiken.** Eigen instructies voor de vaste regels, een kennisbank voor de vaste formuleringen; vul het dan in via het formulier, of in een chat met + → Sjabloon invullen.\n- **De fouten lezen.** “Nog geen velden gevonden” is een leeg sjabloon; “Geen {{parameters}} gevonden in het document om in te vullen.” is een notitieboekdocument zonder lege plekken erin.\n\nDaarmee is de cursus rond: je kunt de feiten vinden, ze verankeren in je eigen documenten, ze uitschrijven, en ze nu overdragen in de vorm die je klant verwacht.",
+      "was": [
+        "- **Maak van een afgewerkt document een sjabloon.** Upload de .docx, laat de detectie de `{{parameters}}` schrijven, of vink \"AI-detectie overslaan\" aan en markeer de lege plekken zelf in Word. Alleen .docx, tot 20 MB.\n- **Stel het eenmalig in, gebruik het wekelijks.** Aangepaste instructies voor de vaste regels, een kennisbank voor de vaste tekst, Context vergadernotities voor wat is afgesproken. Vraag dan, en laat \"Document genereren\" het ingevulde bestand schrijven.\n- **Lees de fouten.** \"Geen parameters gedetecteerd in dit sjabloon\" is een leeg sjabloon; \"Geen {{parameters}} gevonden in het document om in te vullen.\" is een notitieboekdocument zonder lege plekken.\n\nDaarmee sluit de cursus af: je kunt de feiten vinden, ze verankeren in je eigen documenten, ze uitschrijven en ze nu overdragen in de vorm die je klant verwacht."
+      ]
+    },
+    "learn.check.project-created.owned.hint": {
+      "nl": "Open Projecten in de zijbalk, klik op Nieuw project, geef het een naam en klik op Project maken — het project dat je maakt is van jou. De instructies die je typt worden in het project opgeslagen, waar deze controle niet kan kijken.",
+      "was": [
+        "Klik op Nieuw project in de zijbalk, geef het een naam en klik op Project aanmaken — het project dat je aanmaakt is van jou. De instructies die je op Instellingen typt worden in het project opgeslagen, waar deze controle niet kan kijken.",
+        "Open Projecten in de zijbalk, klik op Nieuw project, geef het een naam en klik op Project maken — het project dat je maakt is van jou. De instructies die je in Projectinstellingen typt worden in het project opgeslagen, waar deze controle niet kan kijken."
+      ]
+    },
+    "learn.check.notebook-with-source.exists.hint": {
+      "nl": "Klik op de pagina Documenten op Nieuw, kies Notitieboek onder Leeg beginnen en geef het een naam.",
+      "was": [
+        "Klik op Nieuw notitieboek op de pagina Notitieboeken en geef het een naam."
+      ]
+    },
+    "learn.check.template-uploaded.exists.hint": {
+      "nl": "Upload een .docx via Documenten → Sjablonen → Nieuw sjabloon → Een Word-bestand; de lijst toont alleen sjablonen die je zelf hebt geüpload. De velden worden in het bestand gevonden, en daar kan deze controle niet in kijken.",
+      "was": [
+        "Upload een .docx vanaf de pagina Sjablonen — de lijst toont alleen sjablonen die je zelf hebt geüpload. De parameterlabels worden in het bestand gedetecteerd, wat deze controle niet kan lezen."
+      ]
+    }
+  }
+}

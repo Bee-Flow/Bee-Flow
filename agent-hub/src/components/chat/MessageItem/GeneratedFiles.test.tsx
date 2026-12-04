@@ -28,6 +28,18 @@ describe('GeneratedFiles', () => {
         expect(screen.queryAllByText('Open in Nextcloud Office')).toHaveLength(1);
     });
 
+    it('a new version of a PDF whose pages were replaced shows the check of those pages under its card', () => {
+        render(<GeneratedFiles msg={partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: [
+            {
+                kind: 'file', name: 'Plan.pdf', url: '/api/storage/file/users/u1/documents/x_Plan.pdf', source: 'office_edit',
+                officeOf: { name: 'Plan.pdf', version: 2, derivedFrom: { name: 'Plan.pdf', version: 1 } },
+                check: { ok: false, source: 'Plan.pdf (version 1)', changed: [{ text: '1.250,00', now: '1.320,00' }], counts: { changed: 1 } },
+            },
+        ] })} />);
+        expect(screen.getByTitle('Plan.pdf')).toBeTruthy();
+        expect(screen.getByText('Checked against Plan.pdf (version 1): 1 changed')).toBeTruthy();
+    });
+
     it('a Word document from create_word_document gets its own icon and a Download link', () => {
         const { container } = render(<GeneratedFiles msg={partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: [
             { kind: 'word', name: 'Offerte-Acme.docx', size: 12288, url: '/api/storage/file/users/u1/documents/x_Offerte-Acme.docx', source: 'create_word_document' },

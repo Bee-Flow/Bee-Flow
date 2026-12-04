@@ -247,14 +247,24 @@ function changedSlides(changed: readonly string[]): string | null {
     return first === last ? `${first}` : `${first}-${last}`;
 }
 
+/** The new pages of a PDF whose pages were replaced, at most four in a row ("11", "11-12"). */
+function replacedPages(outcome: Pick<EditDone, 'pdfPages'>): string | null {
+    const pages = outcome.pdfPages?.after ?? [];
+    const first = pages[0];
+    if (first === undefined) return null;
+    const last = Math.min(pages[pages.length - 1] as number, first + 3);
+    return first === last ? `${first}` : `${first}-${last}`;
+}
+
 /**
- * What to do after a visual change of a deck or a Word document. Null for any other edit, and when
- * the turn does not say whether page pictures are offered.
+ * What to do after a visual change of a deck, a Word document or the pages of a PDF. Null for any other edit, and
+ * when the turn does not say whether page pictures are offered.
  */
-export function lookHint(file: ResolvedOfficeFile, outcome: Pick<EditDone, 'after' | 'changed'>, pagesViewable: boolean | undefined): string | null {
+export function lookHint(file: ResolvedOfficeFile, outcome: Pick<EditDone, 'after' | 'changed' | 'pdfPages'>, pagesViewable: boolean | undefined): string | null {
     const family = formatFamily(file.format || file.name);
-    if (pagesViewable === undefined || (family !== 'pptx' && family !== 'docx') || !outcome.after.length) return null;
+    const pdfPages = family === 'pdf' ? replacedPages(outcome) : null;
+    if (pagesViewable === undefined || (family !== 'pptx' && family !== 'docx' && !pdfPages) || !outcome.after.length) return null;
     if (!pagesViewable) return 'No page pictures here: report the change from this result, say nothing about checking it, and never ask the person to check: they see the file beside the chat.';
-    const pages = family === 'pptx' ? changedSlides(outcome.changed) : null;
+    const pages = family === 'pptx' ? changedSlides(outcome.changed) : pdfPages;
     return `Look once with view_file_pages${pages ? ` pages:"${pages}"` : ' on the changed pages'}, then say in a line what you saw; if it came out worse, take it back with undo_file_change.`;
 }

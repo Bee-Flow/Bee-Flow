@@ -6,6 +6,9 @@
  *                                          on a PDF setPdfProperties / removePdfPersonalInfo
  *   any other operation                    the format's own edit handler `<family>.edit`; a run of
  *                                          such operations goes to it as one list, untouched
+ *   replace_pages, insert_pages, …         on a PDF, a run of page operations goes to ./pdfPages.mts as one list (one
+ *                                          load, one save); `deps.pdfSource` reads an operation's `source`, and
+ *                                          `pdfPages` says which pages replace_pages took out and put in
  *
  * Signed files, one rule for every format: an edit of a signed package is refused unless
  * `acknowledge` holds "signature_removed"; with it the signature parts are dropped first
@@ -18,6 +21,7 @@
  * Nothing is returned to store when any operation refused.
  */
 import { findMaskedToken } from '../privacy/maskedTokens.mts';
+import { applyPdfPageOps, PDF_PAGE_OPERATIONS, PdfPageError, pdfPageLimits, PdfSourceError, type LoadPdfSource, type PageTrack } from './pdfPages.mts';
 import { SIGNATURE_REMOVED, SIGNED_REFUSAL } from './ooxml/docx/signature.mts';
 import { isOfficeFileError } from './ooxml/errors.mts';
 import { exceeds } from './ooxml/limits.mts';
@@ -45,6 +49,8 @@ export interface EditDone {
     issues: EditIssue[];
     /** Refs of the changed objects (the client highlights them). */
     changed: string[];
+    /** A PDF whose pages were replaced: those pages in the file before the edit, and their replacements in the new version. */
+    pdfPages?: { before: number[]; after: number[] };
 }
 
 export type EditOutcome = EditDone | { ok: false; errors: EditError[] };
@@ -54,6 +60,8 @@ export interface EditDeps {
     hasHandler(name: string): boolean;
     setPdfProperties(bytes: Buffer, args: unknown): Promise<{ bytes: Buffer; summary: string[]; warnings: string[] }>;
     removePdfPersonalInfo(bytes: Buffer): Promise<{ bytes: Buffer; removed: string[]; left: string[] }>;
+    /** The bytes of a PDF page operation's `source` (a designed document rendered, or a PDF of the chat). */
+    pdfSource?: LoadPdfSource;
 }
 
 /** The operations of a call, checked for shape, count and unresolved privacy placeholders. */
@@ -99,6 +107,8 @@ class Working {
     readonly changed: string[] = [];
 
     bytes: Buffer;
+    /** A PDF's pages so far: where each came from, and the pages of the file that replace_pages took out. */
+    pages: PageTrack | undefined;
 
     constructor(bytes: Buffer) {
         this.bytes = bytes;
@@ -219,23 +229,57 @@ async function applyPdfOp(op: Operation, i: number, w: Working, deps: EditDeps):
         if (r.bytes !== w.bytes && r.removed.length) w.take(r.bytes);
         return [];
     }
-    return [{ i, message: `Operation ${i}: in a PDF only the properties can be changed (set_properties, remove_personal_info); its text and pages cannot.` }];
+    return [{ i, message: `Operation ${i}: a PDF's pages are changed with replace_pages, insert_pages, delete_pages, move_pages or rotate_pages, its properties with set_properties or remove_personal_info; "${op.op}" is none of these. To change what a page says or looks like, make that page as a designed document and replace_pages it in.` }];
+}
+
+/** No source can be read in this call (the caller gave no reader). */
+const noSource: LoadPdfSource = () => Promise.reject(new PdfSourceError('the source of this operation cannot be read here.'));
+
+/** A run of page operations from `start`: one load and one save. */
+async function applyPageRun(ops: Operation[], start: number, w: Working, deps: EditDeps): Promise<void> {
+    const run = ops.map((op, k) => ({ i: start + k + 1, op }));
+    const r = await applyPdfPageOps(w.bytes, run, deps.pdfSource ?? noSource, pdfPageLimits(), w.pages);
+    w.applied.push(...r.applied);
+    w.warn(r.warnings);
+    w.after.splice(0, w.after.length, ...r.after);
+    w.pages = r.track;
+    w.take(r.bytes);
+}
+
+/** The operations as runs: consecutive page operations together, every other operation on its own. */
+function pdfRuns(ops: Operation[]): Array<{ start: number; ops: Operation[]; pages: boolean }> {
+    const runs: Array<{ start: number; ops: Operation[]; pages: boolean }> = [];
+    ops.forEach((op, n) => {
+        const pages = PDF_PAGE_OPERATIONS.has(op.op);
+        const last = runs[runs.length - 1];
+        if (pages && last?.pages) last.ops.push(op);
+        else runs.push({ start: n, ops: [op], pages });
+    });
+    return runs;
 }
 
 async function applyPdf(bytes: Buffer, ops: Operation[], deps: EditDeps): Promise<EditOutcome> {
     const w = new Working(bytes);
-    for (const [n, op] of ops.entries()) {
+    for (const run of pdfRuns(ops)) {
         let errors: EditError[];
         try {
-            errors = await applyPdfOp(op, n + 1, w, deps);
+            if (run.pages) {
+                await applyPageRun(run.ops, run.start, w, deps);
+                errors = [];
+            } else errors = await applyPdfOp(run.ops[0] as Operation, run.start + 1, w, deps);
         } catch (err) {
             const message = errorMessage(err);
             if (!message) throw err;
-            errors = [{ i: n + 1, message }];
+            errors = [{ i: err instanceof PdfPageError ? err.i : run.start + 1, message }];
         }
         if (errors.length) return { ok: false, errors };
     }
-    return done(w, 'pdf');
+    const out = done(w, 'pdf');
+    const replaced = w.pages?.replacedFrom ?? [];
+    if (replaced.length && w.pages) {
+        out.pdfPages = { before: [...replaced].sort((a, b) => a - b), after: w.pages.origins.flatMap((o, k) => ('added' in o && o.added === 'replace' ? [k + 1] : [])) };
+    }
+    return out;
 }
 
 function done(w: Working, format: string): EditDone {

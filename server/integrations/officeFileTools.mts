@@ -22,6 +22,10 @@
  * OFFICE_EDIT_MAX_VERSIONS, OFFICE_EDIT_MAX_FILE_BYTES) are enforced here. The source of every
  * edit passes the upload guard's malware check (UPLOAD_AV_HOOK) before a version is stored.
  *
+ * A PDF's pages change with replace_pages / insert_pages / delete_pages / move_pages / rotate_pages
+ * (core/documents/pdfPages.mts); an operation's `source` is read with the caller's access (./officePdfSources.mts), and a
+ * version whose pages were replaced is checked against the version before on those pages (./officePdfPageCheck.mts).
+ *
  * Every argument that names a place takes the ref form the selection block and the views print ("p:<id>", "s2/7",
  * "Data!B2"); ../core/documents/ooxml/opRefs.mts rewrites it into the engine's form first.
  *
@@ -56,6 +60,8 @@ import { localCellLines, personLanguage } from './officeNotation.mts';
 import { executeShowFile, SHOW_FILE_TOOL_NAME } from './showFileTool.mts';
 import { executeUndoFileChangeAsync, UNDO_FILE_CHANGE_TOOL_NAME } from './undoFileChangeTool.mts';
 import { steered } from '../core/tools/toolOutcome.mts';
+import { pdfSourceLoader, type PdfSourceDeps } from './officePdfSources.mts';
+import { pdfPageCheck, type PageText } from './officePdfPageCheck.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -74,6 +80,9 @@ export interface OfficeToolContext {
     conversationId?: string | null;
     /** The chat request (the person's languages). */
     req?: unknown;
+    /** The documents the chat may use this turn (core/documents/aiDocumentScope.js): a PDF page operation's source. */
+    documentScope?: { has(id: string): boolean } | null;
+    userOrgId?: string | null;
 }
 
 export interface OfficeToolDeps extends InspectDeps, EditDeps {
@@ -88,6 +97,10 @@ export interface OfficeToolDeps extends InspectDeps, EditDeps {
     language?(ctx: OfficeToolContext): Promise<string>;
     /** The pages of a changed Word document (./officePageFacts.mts); the real converter's by default. */
     pageFacts?(input: PageFactsInput): Promise<string | null>;
+    /** The documents and library files a PDF page operation copies pages from; the real ones by default. */
+    pdfSources?: PdfSourceDeps;
+    /** The text of some pages of a PDF, for the check of replaced pages; pdf.js by default. */
+    pdfPageText?: PageText;
 }
 
 type Result = Record<string, unknown>;
@@ -192,6 +205,12 @@ function selectionOf(ops: Operation[], file: ResolvedOfficeFile, ctx: OfficeTool
     return { selection, refused: checkPictureOps(ops, file, selection, turn?.message?.()) };
 }
 
+/** The deps of a PDF edit: its page operations read their `source` with this caller's access (./officePdfSources.mts). */
+function withPdfSource(ctx: OfficeToolContext & { userId: string }, deps: OfficeToolDeps): EditDeps {
+    const input = { userId: ctx.userId, files: filesFor(ctx, ctx.userId), scope: ctx.documentScope ?? null, orgId: ctx.userOrgId ?? null, storage: deps.storage, maxFileBytes: deps.limits.maxFileBytes };
+    return { ...deps, pdfSource: pdfSourceLoader(input, deps.pdfSources) };
+}
+
 /** The engine's work on the bytes, then the selection rules; the outcome, or a result to answer with. */
 async function changed(job: { file: ResolvedOfficeFile; bytes: Buffer; ops: Operation[]; args: Result }, ctx: OfficeToolContext & { userId: string }, deps: OfficeToolDeps): Promise<Changed> {
     const { file, bytes, args } = job;
@@ -202,7 +221,7 @@ async function changed(job: { file: ResolvedOfficeFile; bytes: Buffer; ops: Oper
     if (refused) return { result: steered({ ...refused, stored: false }, 'picture') };
     const prepared = await withResolvedImages(withSelectionSheet(ops, file, selection), caller, deps.images ?? defaultOfficeImageDeps());
     if ('error' in prepared) return { result: { error: prepared.error, stored: false } };
-    const outcome = await applyEdit(file, bytes, prepared.ops, ackOf(args.acknowledge), deps);
+    const outcome = await applyEdit(file, bytes, prepared.ops, ackOf(args.acknowledge), family === 'pdf' ? withPdfSource(ctx, deps) : deps);
     if (outcome.ok === false) return { result: { error: outcome.errors.map((e) => e.message).join(' '), errors: outcome.errors.map((e) => ({ i: e.i })), stored: false } };
     const scope = checkSelection({ file, ops: prepared.ops, outcome, outsideSelection: args.outsideSelection === true, message: ctx.officeFiles?.message?.() }, selection);
     if (scope.ok === false) return { result: steered({ error: scope.error, stored: false }, 'selection') };
@@ -230,7 +249,10 @@ async function editOne(file: ResolvedOfficeFile, args: Result, ctx: OfficeToolCo
     if ('result' in done) return done.result;
     const { outcome, answer, note } = done;
     if (!outcome.bytes) return { ...answer.model, stored: false, note: 'Nothing in the file needed changing, so no new version was stored.' };
-    return storeEdit({ file, target, outcome: { ...outcome, bytes: outcome.bytes }, answer, note }, ctx, deps);
+    const check = outcome.pdfPages
+        ? await pdfPageCheck({ name: file.name, version: file.version, before: bytes, after: outcome.bytes, pages: outcome.pdfPages }, deps.pdfPageText)
+        : null;
+    return storeEdit({ file, target, outcome: { ...outcome, bytes: outcome.bytes }, answer, note, check }, ctx, deps);
 }
 
 /**
@@ -242,7 +264,11 @@ async function editOne(file: ResolvedOfficeFile, args: Result, ctx: OfficeToolCo
 const SEEN = 'office_edit read the file for this change, and "after" is how the changed part now reads: answer from it, quoting dates and amounts as the file writes them. No need to look again; never tell the order of your steps.';
 const seenOf = (after: unknown): string | undefined => (Array.isArray(after) && after.length ? SEEN : undefined);
 
-type StoreJob = { file: ResolvedOfficeFile; target: { name: string; latest: number; line: string }; outcome: EditDone & { bytes: Buffer }; answer: ReturnType<typeof editAnswer>; note: string | undefined };
+type StoreJob = {
+    file: ResolvedOfficeFile; target: { name: string; latest: number; line: string }; outcome: EditDone & { bytes: Buffer }; answer: ReturnType<typeof editAnswer>; note: string | undefined;
+    /** A PDF whose pages were replaced: those pages checked against the version before (./officePdfPageCheck.mts). */
+    check?: Awaited<ReturnType<typeof pdfPageCheck>>;
+};
 
 /**
  * Write the changed file: a library file the person may edit gets its next version in Documents itself
@@ -258,6 +284,13 @@ async function writeEdit(job: StoreJob, replaceVersion: number | null, ctx: Offi
     return { stored, name: stored.library && stored.name ? stored.name : target.name };
 }
 
+/** The check of replaced PDF pages on the card; what the model reads of it. */
+function checkOn(card: Record<string, unknown>, check: StoreJob['check']): unknown {
+    if (!check) return undefined;
+    card.check = check.card;
+    return check.model;
+}
+
 /** Store the changed file as this turn's version of its line, and answer with its card. */
 async function storeEdit(job: StoreJob, ctx: OfficeToolContext & { userId: string }, deps: OfficeToolDeps): Promise<Result> {
     const { file, target, outcome, answer, note } = job;
@@ -269,6 +302,7 @@ async function storeEdit(job: StoreJob, ctx: OfficeToolContext & { userId: strin
     const card = versionCard({ name, version: turn.version, derivedFrom: turn.derivedFrom, key: stored.key, url: stored.url, format: outcome.format, bytes: outcome.bytes, changed: turn.changed, summary: turnSummary(turn), line, library: stored.library });
     // This turn's earlier card of the line, under another name (saveAs), makes way for this one: one version, one card.
     if (earlier && earlier.name !== name) card.drops = earlier.url;
+    const check = checkOn(card, job.check);
     replaceTurnFile(ctx.officeFiles, card, line, filesOfTurn(ctx.chatFiles, ctx.officeFiles, ctx.userId), ctx.userId);
     const look = lookHint(file, outcome, ctx.officeFiles?.pagesViewable?.());
     const problems = problemsLine(answer.model.warnings, turn.version);
@@ -276,7 +310,7 @@ async function storeEdit(job: StoreJob, ctx: OfficeToolContext & { userId: strin
     const head = present({ note, copied: stored.copied ? COPIED_NOTE : undefined, drive: stored.drive && stored.drive !== 'saved' ? DRIVE_NOTES[stored.drive] : undefined });
     const seen = seenOf(answer.model.after);
     const pages = await pagesOf({ storageKey: stored.key, userId: ctx.userId, bytes: outcome.bytes, format: outcome.format }, deps);
-    return { ...head, file: card, version: turn.version, madeFrom: `${turn.derivedFrom.name} v${turn.derivedFrom.version}`, ...present({ sameVersion: same }), ...answer.model, ...present({ seen, pages, problems, look }) };
+    return { ...head, file: card, version: turn.version, madeFrom: `${turn.derivedFrom.name} v${turn.derivedFrom.version}`, ...present({ sameVersion: same }), ...answer.model, ...present({ check, seen, pages, problems, look }) };
 }
 
 /** The page facts of a changed Word document; nothing when they cannot be read now (never fails the edit). */

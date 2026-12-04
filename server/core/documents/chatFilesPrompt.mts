@@ -69,7 +69,7 @@ function officeNote(f: ChatFile): string {
     if (f.kind === 'pdf') {
         const made = f.version && f.version > 1 ? ` Latest version: ${f.version}.` : '';
         const facts = f.facts ? ` Facts (v${f.version ?? 1}): ${f.facts}.` : '';
-        return ` Its properties can be read and changed with ${OFFICE_INSPECT_TOOL_NAME} and ${OFFICE_EDIT_TOOL_NAME}. ${pdfChangePath(f.name, f.built?.documentId)}${made}${facts}`;
+        return ` ${OFFICE_INSPECT_TOOL_NAME} looks into it; ${OFFICE_EDIT_TOOL_NAME} changes its pages and properties as its next version. ${pdfChangePath(f.name, f.built?.documentId)}${made}${facts}`;
     }
     if (f.version && f.version > 1) {
         const last = f.lastChange ? ` Last change (v${f.version}): ${f.lastChange}.` : '';

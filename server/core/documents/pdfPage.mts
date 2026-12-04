@@ -7,7 +7,7 @@
  * reads them off the layout and stays careful: what does not look like running
  * text (columns, a table) keeps its lines.
  *
- *   readPdf(buffer)     the lines of every page, with their place and size
+ *   readPdf(buffer, only?)   the lines of every page (or only of the pages named, 1-based), with their place and size
  *   pdfHtml(pages)      those as HTML
  */
 
@@ -84,14 +84,15 @@ export function linesOf(items: TextItem[]): PdfLine[] {
 /** A line as text with its columns apart (a tab between them), so a fact check can tell the cells of a table. */
 export const cellText = (line: Pick<PdfLine, 'text' | 'cells'>): string => (line.cells && line.cells.length > 1 ? line.cells.join('\t') : line.text);
 
-/** The lines of every page. A file pdf.js cannot open throws. */
-export async function readPdf(buffer: Uint8Array): Promise<PdfPage[]> {
+/** The lines of every page, or of the pages in `only` (1-based, in that order; one that does not exist is left out). A file pdf.js cannot open throws. */
+export async function readPdf(buffer: Uint8Array, only?: readonly number[]): Promise<PdfPage[]> {
     const pdfjs = await import(PDFJS) as Pdfjs;
     const task = pdfjs.getDocument({ data: new Uint8Array(buffer), isEvalSupported: false, useSystemFonts: true, verbosity: 0 });
     try {
         const doc = await task.promise;
         const pages: PdfPage[] = [];
-        for (let n = 1; n <= doc.numPages; n += 1) {
+        const wanted = only ? only.filter((n) => Number.isInteger(n) && n >= 1 && n <= doc.numPages) : Array.from({ length: doc.numPages }, (_, k) => k + 1);
+        for (const n of wanted) {
             const page = await doc.getPage(n);
             const { items } = await page.getTextContent();
             pages.push({ height: page.view[3] - page.view[1], lines: linesOf(items) });

@@ -15,27 +15,27 @@
       "id": "why",
       "icon": "🧭",
       "title": "A notebook is three things at once",
-      "bodyMd": "Bart does purchasing at **Van Dijk Groep**. On his desk: a quote from a new steel supplier (PDF), the supplier's terms and conditions (a web page), and the note from last week's site visit. His manager wants one page: *where does this quote differ from our standard terms?*\n\nA **notebook** is a kind of document: open **Documents**, click **New document** and choose **Notebook** — *\"Add files, websites and notes as sources; Bee answers from them and helps you write.\"* — and a notebook gives him all three parts of that job in one screen:\n\n- **Sources** (left) — the material, parsed and indexed\n- the **document** (middle) — what he will actually hand over\n- **AI Chat** (right) — questions answered from those sources, with citations\n\nThe two side panels fold away with **Toggle Sources** and **Toggle AI Chat**. Beside them sits **Command palette (⌘K)** — placeholder **\"Type a command…\"** — so you can type for a command instead of hunting for its button; it answers **\"No matching commands\"** when nothing fits."
+      "bodyMd": "Bart does purchasing at **Van Dijk Groep**. On his desk: a quote from a new steel supplier (PDF), the supplier's terms and conditions (a web page), and the note from last week's site visit. His manager wants one page: *where does this quote differ from our standard terms?*\n\nA **notebook** is a kind of document: open **Documents**, click **New**, and under **Start empty** choose **Notebook**. It gives him all three parts of that job in one screen:\n\n- **Sources** (left) — the material, parsed and indexed\n- the **document** (middle) — what he will actually hand over\n- **Ask Bee** (right) — questions answered from those sources, with citations\n\nThe **Sources** and **Ask Bee** buttons fold the side panels away and back. In the notebook's **⋯** menu, **All commands** opens a command list — placeholder **\"Type a command…\"** — so you can type for a command instead of hunting for its button; it answers **\"No matching commands\"** when nothing fits."
     },
     {
       "type": "slide",
       "id": "add-sources",
       "icon": "📥",
       "title": "Four ways to get material in",
-      "bodyMd": "The **Sources** panel starts on *\"Add your first source\"* — *\"Sources power the AI chat & citations\"* — and the four type buttons sit right under it:\n\n- **File** — \"PDF, Word, Excel, CSV…\" (up to 50 MB each)\n- **URL** — \"Fetch a web page\": paste `https://…` and click **Add**\n- **Text** — \"Paste any text\", then **Add Text** (up to 500,000 characters)\n- **Notes** — \"From a meeting note\", included as **Full transcript** or **Summary only**\n\nThere is a shortcut too: drag a file onto the Notebooks page and it says **\"Drop a file to create a notebook\"** — the notebook is created from that file. Drag onto an existing card and it says **\"Drop to add to this notebook\"**.\n\nBart adds the quote as a **File** and the terms page as a **URL**."
+      "bodyMd": "The **Sources** panel starts on *\"Add your first source\"* — *\"Sources power the AI chat & citations\"* — and the four type buttons sit right under it:\n\n- **File** — \"PDF, Word, Excel, CSV…\" (up to 50 MB each)\n- **URL** — \"Fetch a web page\": paste `https://…` and click **Add**\n- **Text** — \"Paste any text\", then **Add Text** (up to 500,000 characters)\n- **Notes** — \"From a meeting note\", included as **Full transcript** or **Summary only**\n\nThere is a shortcut too: the Sources list doubles as a drop zone, so you can drag a file straight onto it.\n\nBart adds the quote as a **File** and the terms page as a **URL**."
     },
     {
       "type": "slide",
       "id": "statuses",
       "icon": "🚦",
       "title": "Queued, Reading, Indexing, ready",
-      "bodyMd": "A source is not usable the second it lands. Each row walks through its stages, and the words are on screen:\n\n**Queued…** → **Reading…** (a URL says **Fetching…**) → **Indexing…** → ready.\n\nThe footer under the list counts them: **\"1 of 2 ready\"**, and finally **\"All 2 sources ready\"**. That line is your green light.\n\nWhen something goes wrong the row turns red with **Failed**. **Show details** reveals the reason, and **Retry** runs the ingestion again without you re-uploading anything. A source that sits in processing for ten minutes is failed for you, with *\"Ingestion timed out — retry or re-upload.\"* — so a row never spins forever."
+      "bodyMd": "A source is not usable the second it lands. Each row walks through its stages, and the words are on screen:\n\n**Queued…** → **Reading…** (a URL says **Fetching…**) → **Indexing…** → ready.\n\nThe footer under the list counts them: **\"1 / 2 ready\"**, and finally **\"All 2 sources ready\"** (with one source, **\"The source is ready\"**). That line is your green light.\n\nWhen something goes wrong the row turns red with **Failed**. **Show details** reveals the reason, and **Retry** runs the ingestion again without you re-uploading anything. A source that sits in processing for ten minutes is failed for you, with *\"Ingestion timed out — retry or re-upload.\"* — so a row never spins forever."
     },
     {
       "type": "quiz",
       "id": "q-indexing",
       "icon": "❓",
-      "question": "The quote PDF is ready, but the terms page still says Indexing… Bart asks in AI Chat: \"Where does this quote differ from our standard terms?\" What happens?",
+      "question": "The quote PDF is ready, but the terms page still says Indexing… Bart asks in Ask Bee: \"Where does this quote differ from our standard terms?\" What happens?",
       "multi": false,
       "choices": [
         {
@@ -62,7 +62,7 @@
           "feedback": "Indexing is not an optimisation. A source is parsed, chunked and indexed before it can be searched at all; until it reaches ready there is nothing to retrieve."
         }
       ],
-      "explanation": "The pill above \"Ask about your sources...\" counts ready sources only — if it says fewer than you added, the missing ones cannot answer yet. Wait for the footer to say \"All {n} sources ready\", then ask."
+      "explanation": "The pill above \"Ask about your sources\" counts ready sources only — if it says fewer than you added, the missing ones cannot answer yet. Wait for the footer to say \"All {n} sources ready\", then ask."
     },
     {
       "type": "sim",
@@ -75,7 +75,7 @@
         "items": [
           {
             "id": "create",
-            "label": "New notebook → type a name → Create notebook"
+            "label": "Documents → New → Notebook, and give it a name"
           },
           {
             "id": "add",
@@ -87,7 +87,7 @@
           },
           {
             "id": "ask",
-            "label": "Ask in AI Chat: \"Where does this quote differ from our standard terms?\""
+            "label": "Ask in Ask Bee: \"Where does this quote differ from our standard terms?\""
           },
           {
             "id": "insert",
@@ -109,14 +109,14 @@
       "id": "insert",
       "icon": "📌",
       "title": "Insert the answer, keep the evidence",
-      "bodyMd": "Every assistant answer in the notebook has an **Insert** button (\"Insert into document\"). It drops that answer into the document you are writing, and saving is automatic.\n\nUnder the answer sit the citation chips — the passages the answer was built from. A chip names the source the passage came from, and clicking it opens that passage so you can check it.\n\nThose chips live in the chat, not in the document. So when you insert, make the kept sentence name its source — *\"clause 7.2 of the Staal BV quote\"* — otherwise the finished page states a fact nobody can trace.\n\nSelect any text in the document and you get **Ask AI**, **Rewrite**, **Shorten** and **Expand** for tightening it up. The header keeps you honest about saving: **Saving…**, **Saved**, **Unsaved changes**, **Save failed — retry**."
+      "bodyMd": "Every answer Bee gives in the notebook has an **Insert** button (\"Insert into document\"). It drops that answer into the document you are writing, and saving is automatic.\n\nUnder the answer sit the citation chips — the passages the answer was built from. A chip names the source the passage came from, and clicking it opens that passage so you can check it.\n\nThose chips live in the chat, not in the document. So when you insert, make the kept sentence name its source — *\"clause 7.2 of the Staal BV quote\"* — otherwise the finished page states a fact nobody can trace.\n\nSelect any text in the document and you get **Rewrite**, **Shorten**, **Expand** and **Ask Bee** for tightening it up; the toolbar's **AI** menu has the same under *On selection*. The header keeps you honest about saving: **Saving…**, **Saved**, **Unsaved changes**, **Save failed — retry**."
     },
     {
       "type": "slide",
       "id": "templates",
       "icon": "✍️",
-      "title": "Let the sources fill the blanks: AI fill and Templates",
-      "bodyMd": "Two things write parts of the document *for* you.\n\n**AI fill** is inside the notebook. Write your draft with placeholders — `{{leverancier}}`, `{{levertijd}}`, `{{betaaltermijn}}` — then run **AI fill**, and every `{{parameter}}` in the document is filled from the notebook's sources. It is blunt about the two ways it can come up empty: **\"No {{parameters}} found in the document to fill.\"** (you wrote no placeholders) and **\"AI Fill returned no content. Please try again.\"**\n\n**Templates** is the other half, on its own page: *\"Upload .docx templates with {{parameters}} for AI to fill\"*. Upload the house-style offer letter or contract once, then per template use **Fill with AI** and **Generate Document**. That is document assembly — the template brings the layout, your material brings the facts — not web research.\n\nSo Bart types the skeleton of his briefing with `{{afwijkingen}}` and `{{risico}}` in it, and lets the sources do the filling."
+      "title": "Let the sources fill the blanks: AI fill and Word templates",
+      "bodyMd": "Two things write parts of a document *for* you.\n\n**AI fill** is inside the notebook, at the top of the toolbar's **AI** menu. Write your draft with placeholders — `{{leverancier}}`, `{{levertijd}}`, `{{betaaltermijn}}` — then run **AI fill**, and every `{{parameter}}` in the document is filled from the notebook's sources. It is blunt about the two ways it can come up empty: **\"No {{parameters}} found in the document to fill.\"** (you wrote no placeholders) and **\"AI Fill returned no content. Please try again.\"**\n\n**Word templates** are the other half, on the **Templates** tab of Documents. Upload the house-style offer letter or contract once with **New template → A Word file**, then per letter use **Make a document**, or **Fill in a template** in a chat. That is document assembly — the template brings the layout, your material brings the facts — not web research.\n\nSo Bart types the skeleton of his briefing with `{{afwijkingen}}` and `{{risico}}` in it, and lets the sources do the filling."
     },
     {
       "type": "sim",
@@ -130,32 +130,32 @@
           {
             "id": "fill",
             "left": "Fill the {{parameter}} placeholders in his draft from the notebook's sources",
-            "right": "AI fill",
+            "right": "AI fill, in the AI menu",
             "note": "Inside the notebook. No placeholders in the document and it says \"No {{parameters}} found in the document to fill.\""
           },
           {
             "id": "palette",
             "left": "Reach a command without hunting along the header for its button",
-            "right": "Command palette (⌘K)",
+            "right": "All commands, in the ⋯ menu",
             "note": "Placeholder \"Type a command…\"; \"No matching commands\" when nothing fits."
           },
           {
             "id": "history",
             "left": "Undo a rewrite from an hour ago that made the briefing worse",
-            "right": "Version history",
+            "right": "History, in the ⋯ menu",
             "note": "The newest 200 versions are kept, snapshotted automatically while you edit."
           },
           {
             "id": "templates",
             "left": "Reuse the house-style .docx offer letter for every new supplier",
-            "right": "Templates → Fill with AI",
-            "note": "The template carries the layout and the {{parameters}}; Generate Document produces the file."
+            "right": "Documents → Templates → Make a document",
+            "note": "Like AI fill's {{parameters}}, a Word template's fields live in the file itself, with the layout around them; Make a document fills them and gives back a .docx."
           },
           {
             "id": "members",
-            "left": "Give a colleague their own way in to this material",
-            "right": "File it into a Project, then invite on Members",
-            "note": "A notebook has no members of its own. The project owner invites a person or a group as Viewer or Editor; Activity logs it, and deleting the project leaves your notebook with you."
+            "left": "Let a colleague read this notebook without being able to change it",
+            "right": "Share → Specific users and groups",
+            "note": "Recipients of a shared notebook can read it but not change it. To let someone write in it too, move it into a project where they are an editor."
           }
         ]
       }
@@ -165,14 +165,14 @@
       "id": "private",
       "icon": "🔒",
       "title": "Who else can read this notebook?",
-      "bodyMd": "On its own, a notebook is a room with one door and you hold the key. The Notebooks page lists **your own notebooks only**, and every notebook route checks the owner — hand a colleague the link and they get **\"Notebook not found\"**, not a permission prompt. There is nothing to request, because a notebook has no **Members** tab of its own.\n\nThere is exactly one way to widen that door: **file the notebook into a Project**. A project's **Notebooks** section has **Add existing**, which picks *from your own notebooks* — nobody can pull your notebook into their project, and you need to be an editor there to file it in. **Remove from project** takes it back out (you or the project owner can): it stays with you, and members no longer see it.\n\nSo Bart keeps the Staal BV quote to himself until he deliberately files it into the **Inkoop Van Dijk Groep** project."
+      "bodyMd": "A new notebook is **Private**: only you can open it, and anyone else with the link gets **\"Notebook not found\"**, not a permission prompt.\n\nThere are two ways to widen that door, and they differ in what others may do:\n\n- **Share** — the chip at the top, *\"Who can open this notebook\"*, or **Share** in its menu on the Documents page. **Who has access** is **Private**, **Entire organisation** or **Specific users and groups**. *\"Recipients can read this notebook but not change it. Only you can change its sharing or folder, or archive it.\"*\n- **Move it into a project** — in the project's **Library**, **New → Move a notebook here** picks *\"from your own notebooks. It moves into this project, it is not copied: members can read it and editors can write in it.\"* Nobody can pull your notebook into their project. **Move out of project** takes it back out: it stays with you.\n\nSo Bart keeps the Staal BV quote to himself until he deliberately shares it or moves it into the **Inkoop Van Dijk Groep** project."
     },
     {
       "type": "slide",
       "id": "project-tabs",
       "icon": "👥",
       "title": "Share, Activity, Project settings — the three places that decide the rest",
-      "bodyMd": "Once the notebook is filed, the project governs who reads it. A project has six tabs — Overview, Chats, Tasks, Meetings, Documents (where the notebook now sits), Knowledge — and three things that decide who reads it:\n\n- **Share** — only the project **Owner** invites: a person or a group, as **Editor** or **Viewer**. For the filed notebook the rule is short: *\"Everyone in the project can read it; editors can write in it.\"*\n- **Activity**, under the project's ⋯ menu — the ledger: *\"Bart invited Nadia as editor\"*, *\"Bart changed the role of Joost to editor\"*, *\"Joost left the project\"*.\n- **Project settings**, under the same ⋯ — at the bottom, the owner's **Delete this project**, which warns: *\"Documents, notebooks, meetings and private chats stay with the people who made them.\"* Your filed notebook comes back to you, not deleted."
+      "bodyMd": "Once the notebook is in a project, the project governs who reads it. A project has five tabs — Overview, Chats, Tasks, Meetings, and the **Library**, where the notebook now sits — and three things that decide who reads it:\n\n- **Share** — add a person or a group as **Editor** or **Viewer**. The owner does it, and so do editors unless the owner switched that off. For the notebook the rule is short: members can read it, editors can write in it.\n- **Activity**, under the project's ⋯ menu — the ledger: *\"Bart invited Nadia as editor\"*, *\"Bart changed the role of Joost to editor\"*, *\"Joost left the project\"*.\n- **Project settings**, under the same ⋯ — at the bottom, the owner's **Delete this project**, which says: *\"Documents, notebooks, meetings and private chats stay with the people who made them.\"* Your notebook comes back to you, not deleted."
     },
     {
       "type": "sim",
@@ -186,26 +186,26 @@
           {
             "id": "viewer",
             "left": "Nadia must be able to read the briefing while Bart is away, but change nothing",
-            "right": "Share → invite as Viewer",
-            "note": "A Viewer \"reads everything in the project, changes nothing.\" An Editor could also write in the notebook; a Viewer cannot."
+            "right": "Share → add as Viewer",
+            "note": "A Viewer \"reads everything, changes nothing.\" An Editor could also write in the notebook; a Viewer cannot."
           },
           {
             "id": "audit",
             "left": "Find out who gave Joost editor rights last month, and when",
             "right": "Activity, in the project's ⋯ menu",
-            "note": "Every membership change is logged there — invited, removed, and \"changed Joost's role from viewer to editor\"."
+            "note": "Every membership change is logged there — added, removed, and who changed Joost's role from viewer to editor."
           },
           {
             "id": "winddown",
             "left": "Wind the project up now that the supplier is chosen, but keep the notebook",
             "right": "Project settings → Delete this project",
-            "note": "Owner-only. Conversations are unassigned, members and activity history are removed, and filed items like your notebook are handed back detached."
+            "note": "Owner-only. The team chats, tasks, reference files and project memory go; documents and notebooks like Bart's stay with the people who made them."
           },
           {
             "id": "destroy",
             "left": "Get rid of the material altogether — sources, chat and all",
-            "right": "\"Delete notebook?\" in the notebook itself",
-            "note": "That one cascades: the sources, the version history and the chat go with it, and it cannot be undone."
+            "right": "Archive, then Delete for good",
+            "note": "A notebook goes to the Archive first, where it can still be restored. Delete for good there deletes its text, sources, chat and versions, and cannot be undone."
           }
         ]
       }
@@ -214,41 +214,41 @@
       "type": "quiz",
       "id": "q-private",
       "icon": "🚪",
-      "question": "Bart is on holiday. His notebook is standalone — he never filed it into a project. Nadia has the link and needs the supplier briefing. What does she see?",
+      "question": "Bart is on holiday. His notebook is still Private — he never shared it or moved it into a project. Nadia has the link and needs the supplier briefing. What does she see?",
       "multi": false,
       "choices": [
         {
           "id": "a",
-          "label": "\"Notebook not found\" — a standalone notebook is owner-only, so she needs the exported document, the material in a knowledge base, or the notebook filed into a project she belongs to.",
+          "label": "\"Notebook not found\" — a private notebook is owner-only, so she needs the downloaded document, or Bart has to share the notebook with her or move it into a project she belongs to.",
           "correct": true
         },
         {
           "id": "b",
           "label": "A read-only view, because everyone in the workspace may read a notebook but not edit it.",
           "correct": false,
-          "feedback": "There is no viewer role on a notebook. Owner / Editor / Viewer are Project roles; the notebook list query returns only notebooks you own."
+          "feedback": "Only if Bart had set Who has access to Entire organisation. A new notebook starts Private, and stays that way until its owner changes it."
         },
         {
           "id": "c",
           "label": "A request-access prompt she can send to Bart.",
           "correct": false,
-          "feedback": "There is nothing to approve: a notebook has no members of its own, so there is no role to grant. Granting access means filing it into a project and inviting her there."
+          "feedback": "There is nothing to request. Only Bart can open the door: Share on the notebook, or moving it into a project she is in."
         },
         {
           "id": "d",
           "label": "The notebook with the document visible but the Sources panel hidden, since sources are private.",
           "correct": false,
-          "feedback": "Access is not partial. It is your notebook or it is \"Notebook not found\" — the sources are not separately shareable either."
+          "feedback": "Access is not partial. She can open the notebook or she gets \"Notebook not found\" — the sources are not separately shareable either."
         }
       ],
-      "explanation": "A standalone notebook has one owner and no members of its own. Access is granted by filing it into a Project: the project's Owner invites a person or a group as Viewer or Editor on Members, Activity records that change, and deleting the project, which only its owner can do, leaves the notebook with you."
+      "explanation": "A notebook starts Private, with one owner. Its owner widens it with Share (the organisation or chosen people and groups, who can read but not change it) or by moving it into a Project, where members read it and editors write in it. Deleting that project, which only its owner can do, leaves the notebook with Bart."
     },
     {
       "type": "slide",
       "id": "export",
       "icon": "📤",
       "title": "Handing it over, and what deleting takes with it",
-      "bodyMd": "**Export** offers **Download as PDF** and **Download as Word**. Two more entries appear only once they are configured for your workspace: **Send for signing** (an e-signature service) and **Save to Nextcloud**.\n\nThe **History** icon opens the document's version history. Snapshots are taken automatically as you edit — debounced to roughly one per five minutes — and the newest **200** are kept, so an hour-old rewrite that went wrong is recoverable: open the list, pick the version, restore it. You can also drop one (**\"Delete this version?\"**). A failed restore is explicit about what it did not break: **\"Restore failed. Your content is unchanged — try again.\"**\n\nDeleting the notebook is another matter — that one has no history. The confirm is **\"Delete notebook?\"** and it spells out the cascade: the notebook *\"will be permanently deleted, along with {sources}, its version history and the chat in this notebook. This can't be undone.\"* It names the source count for a reason. Export the document first if it still matters."
+      "bodyMd": "The **Download** menu offers **Download Word** and **Download PDF**. Two more entries appear only once they are configured for your workspace: **Send for signing** (an e-signature service) and **Save to Nextcloud**.\n\n**History**, in the notebook's ⋯ menu, opens the version history. Snapshots are taken automatically as you edit — debounced to roughly one per five minutes — and the newest **200** are kept, so an hour-old rewrite that went wrong is recoverable: open the list, pick the version, restore it. A failed restore is explicit about what it did not break: **\"Restore failed. Your content is unchanged — try again.\"**\n\nGetting rid of the notebook happens in two steps. **Archive** moves it to the Archive, where you can still read and restore it. Only there does **Delete for good** remove it, and its confirm spells out the cascade: *\"Its text, sources, chat and versions are deleted. This cannot be undone.\"* Download the document first if it still matters."
     },
     {
       "type": "quiz",
@@ -266,13 +266,13 @@
           "id": "b",
           "label": "One notebook per colleague, each with the handbook added as a File source.",
           "correct": false,
-          "feedback": "A notebook is yours — the list returns only the notebooks you own. That is one copy to maintain per colleague, and no shared answer."
+          "feedback": "That is one copy to maintain per colleague, each indexed again, and no shared answer when the handbook changes."
         },
         {
           "id": "c",
           "label": "A notebook, pasting the handbook in as a Text source whenever someone needs it.",
           "correct": false,
-          "feedback": "Fine for a one-off briefing, but you would re-index the same document again and again, and nobody else could search it."
+          "feedback": "Fine for a one-off briefing, but you would re-index the same document again and again, and no chat outside that notebook could search it."
         },
         {
           "id": "d",
@@ -281,7 +281,7 @@
           "feedback": "That is a snapshot of an answer, not something the assistant can search next week when the question is different."
         }
       ],
-      "explanation": "A notebook is a private workspace for producing one deliverable from a fixed set of sources. A knowledge base is durable, shareable grounding that chats and agents search. Building one is an admin or editor job — a plain **Member** role can use notebooks but cannot create or share knowledge bases, so Fatima asks an administrator to put the handbook in a base her team can reach."
+      "explanation": "A notebook is a workspace for producing one deliverable from a fixed set of sources. A knowledge base is durable, shareable grounding that chats and agents search. Building one is an admin or editor job — a plain **Member** role can use notebooks but cannot create or share knowledge bases, so Fatima asks an administrator to put the handbook in a base her team can reach."
     },
     {
       "type": "exercise",
@@ -289,7 +289,7 @@
       "icon": "🎯",
       "exerciseId": "ex-research-notebooks-question",
       "title": "Your turn: write the question the briefing must answer",
-      "instruction": "Pick a briefing you actually owe someone. Write the single question you would type into \"Ask about your sources...\" — the one whose answer is the briefing. A strong answer names the decision behind it, says which sources in the notebook it should be answered from, and says what a useful answer contains (a comparison, a list of clauses, a number with its source). Keep it to one or two sentences.",
+      "instruction": "Pick a briefing you actually owe someone. Write the single question you would type into \"Ask about your sources\" — the one whose answer is the briefing. A strong answer names the decision behind it, says which sources in the notebook it should be answered from, and says what a useful answer contains (a comparison, a list of clauses, a number with its source). Keep it to one or two sentences.",
       "placeholder": "e.g. Compare the payment and delivery terms in the Staal BV quote with our standard terms, and list every clause that is worse for us, naming the clause number in each document.",
       "passScore": 70,
       "maxAttempts": 4
@@ -300,7 +300,7 @@
       "icon": "🏗️",
       "checkId": "notebook-with-source",
       "title": "Build a two-source notebook — we'll verify it",
-      "instruction": "Open Documents, click New document and choose Notebook (name it something like \"Leverancierscheck Staal BV\"). Add two sources: one File, and one URL or Text. Wait until the Sources footer says all of them are ready, then ask your question in AI Chat and Insert the answer you trust.",
+      "instruction": "Open Documents, click New and choose Notebook under Start empty (name it something like \"Leverancierscheck Staal BV\"). Add two sources: one File, and one URL or Text. Wait until the Sources footer says all of them are ready, then ask your question in Ask Bee and Insert the answer you trust.",
       "launch": {
         "navigateTo": "documents",
         "label": "Open Documents"
@@ -311,13 +311,13 @@
       "id": "done",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Build a notebook from mixed material** — File, URL, Text and meeting Notes side by side, and read the row stages instead of guessing when they are usable.\n- **Ask across your sources and keep the evidence** — wait for \"All {n} sources ready\", ask one sharp question, check the citation chips, then **Insert** the answer and name its source in the sentence you keep.\n- **Let the sources do the typing** — `{{parameters}}` plus **AI fill** in the notebook, or a .docx **Template** with **Fill with AI** when the layout must stay the same every time. And **Command palette (⌘K)** when you cannot find the button.\n- **Decide who can read it** — a standalone notebook is yours alone (\"Notebook not found\" for anyone else). File it into a **Project** and its **Members** section grants a person or a group **Viewer** (read) or **Editor** (read and write), **Activity** logs every change, and the owner's **Delete this project** under **Settings** hands your notebook back.\n- **Hand it over safely** — **Download as PDF** or **Word**, restore from the newest 200 versions when a rewrite goes wrong, and remember that deleting a notebook takes its sources, its history and its chat with it.\n\nNext chapter: what to do when one assistant is not enough."
+      "bodyMd": "- **Build a notebook from mixed material** — File, URL, Text and meeting Notes side by side, and read the row stages instead of guessing when they are usable.\n- **Ask across your sources and keep the evidence** — wait for \"All {n} sources ready\", ask one sharp question in Ask Bee, check the citation chips, then **Insert** the answer and name its source in the sentence you keep.\n- **Let the sources do the typing** — `{{parameters}}` plus **AI fill** in the notebook, or a Word template on the **Templates** tab when the layout must stay the same every time. And **All commands** when you cannot find the button.\n- **Decide who can read it** — a new notebook is Private (\"Notebook not found\" for anyone else). **Share** lets the organisation or chosen people read it; moving it into a **Project** lets members read it and editors write in it, **Activity** logs every change, and the owner's **Delete this project** hands your notebook back.\n- **Hand it over safely** — **Download Word** or **PDF**, restore from the newest 200 versions when a rewrite goes wrong, and remember that **Delete for good** takes its sources, its history and its chat with it.\n\nNext chapter: what to do when one assistant is not enough."
     }
   ],
   "rubrics": {
     "ex-research-notebooks-question": {
       "title": "The question behind the briefing",
-      "task": "Write the single question, as typed into the notebook's AI Chat, whose answer is the briefing the learner owes someone — naming the decision, the sources it should be answered from, and what a useful answer contains.",
+      "task": "Write the single question, as typed into the notebook's Ask Bee panel, whose answer is the briefing the learner owes someone — naming the decision, the sources it should be answered from, and what a useful answer contains.",
       "criteria": [
         "It is one decidable question, not a topic or a heading ('supplier terms' is a topic; 'which clauses are worse for us than our standard terms' is a question).",
         "It is bounded to material that would be in the notebook as sources, rather than assuming the open web or general knowledge.",
@@ -330,16 +330,16 @@
   },
   "practiceTopic": {
     "title": "Notebooks: sources, statuses and the document",
-    "summary": "How a notebook turns files, links, pasted text and meeting notes into one cited document — filled, versioned, exported, and read by nobody but you until you file it into a project.",
+    "summary": "How a notebook turns files, links, pasted text and meeting notes into one cited document — filled, versioned, downloaded, and read by nobody but you until you share it or move it into a project.",
     "facts": [
-      "The Notebooks page — subtitle \"Upload sources, chat with your documents, and generate content\" — creates one via New notebook → Create notebook; a notebook has three columns (Sources, document, AI Chat) plus Toggle Sources, Toggle AI Chat and Command palette (⌘K).",
+      "A notebook is made on the Documents page with New → Start empty → Notebook; it has three columns (Sources, document, Ask Bee), the Sources and Ask Bee buttons fold the side panels, and All commands in the ⋯ menu opens the command list.",
       "The source types are File (\"PDF, Word, Excel, CSV…\"), URL (\"Fetch a web page\"), Text (\"Paste any text\") and — when meeting notes are enabled for that account — Notes (\"From a meeting note\", as Full transcript or Summary only).",
-      "A source moves through Queued…, Reading… (Fetching… for a URL) and Indexing… before it is ready; the footer shows \"{ready} of {total} ready\", then \"All {n} sources ready\". A failed row offers Show details and Retry; a source stuck for ten minutes fails with \"Ingestion timed out\".",
-      "Each assistant answer in AI Chat has an Insert button (\"Insert into document\"); the citation chips stay in the chat panel and open the cited passage when clicked. Selecting text offers Ask AI, Rewrite, Shorten and Expand.",
-      "AI fill fills every {{parameter}} in the document from the notebook's sources, answering \"No {{parameters}} found in the document to fill.\" or \"AI Fill returned no content. Please try again.\"; Templates hold .docx layouts with {{parameters}}, filled via Fill with AI and Generate Document.",
-      "Export offers Download as PDF and Download as Word, plus Send for signing and Save to Nextcloud once configured; version history keeps the newest 200 auto-snapshots; deleting a notebook also deletes its sources, its version history and its chat.",
-      "A standalone notebook is owner-only — the list returns only your own and a stranger's link answers \"Notebook not found\". Filing it into a Project widens it: Notebooks → Add existing, which picks only from your own notebooks.",
-      "A project's tabs run Overview, Chats, Tasks, Meetings, Documents (with the notebooks), Knowledge, Members, Activity and Settings. Only the Owner invites people (a person or a group, as Editor or Viewer) and deletes the project; deleting it leaves filed notebooks with their owners."
+      "A source moves through Queued…, Reading… (Fetching… for a URL) and Indexing… before it is ready; the footer shows \"{ready} / {total} ready\", then \"All {n} sources ready\". A failed row offers Show details and Retry; a source stuck for ten minutes fails with \"Ingestion timed out\".",
+      "Each answer in Ask Bee has an Insert button (\"Insert into document\"); the citation chips stay in the chat panel and open the cited passage when clicked. Selecting text offers Rewrite, Shorten, Expand and Ask Bee.",
+      "AI fill, in the toolbar's AI menu, fills every {{parameter}} in the document from the notebook's sources, or says \"No {{parameters}} found in the document to fill.\" or \"AI Fill returned no content. Please try again.\"; Word templates live on the Templates tab of Documents.",
+      "The Download menu offers Download Word and Download PDF, plus Send for signing and Save to Nextcloud once configured; History keeps the newest 200 auto-snapshots; a notebook is archived first, and Delete for good in the Archive deletes its text, sources, chat and versions.",
+      "A new notebook is Private and a stranger's link answers \"Notebook not found\". Share sets Who has access to Private, Entire organisation or Specific users and groups; recipients can read but not change it.",
+      "Moving a notebook into a project (Library → New → Move a notebook here, from your own notebooks only) lets members read it and editors write in it; deleting the project leaves the notebook with its owner."
     ]
   },
   "actionChecks": [
@@ -347,7 +347,7 @@
       "checkId": "notebook-with-source",
       "existing": false,
       "label": "Build a notebook with a ready source",
-      "hint": "Notebooks → New notebook, then add a File or URL source and wait until the Sources footer says it is ready.",
+      "hint": "Documents → New → Notebook, then add a File or URL source and wait until the Sources footer says it is ready.",
       "endpoints": [
         {
           "method": "GET",
@@ -359,7 +359,7 @@
         {
           "id": "exists",
           "label": "A notebook of your own exists",
-          "hint": "Click New notebook on the Notebooks page and give it a name.",
+          "hint": "On the Documents page click New, choose Notebook under Start empty and give it a name.",
           "rule": "notebooks array length > 0",
           "endpoint": "/api/notebooks",
           "expect": {
