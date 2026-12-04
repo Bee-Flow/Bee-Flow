@@ -845,7 +845,7 @@
   "src/components/admin/compliance/shared/miniBarsMath.test.js": 9,
   "src/components/admin/compliance/shared/toneClasses.test.ts": 3,
   "src/components/admin/compliance/shared/useDrawerMode.test.ts": 32,
-  "src/components/admin/dashboard/AdminScopeBar.test.tsx": 567,
+  "src/components/admin/dashboard/AdminScope.test.tsx": 567,
   "src/components/admin/dashboard/AdminTabContent.test.tsx": 716,
   "src/components/admin/dashboard/adminPathAliases.test.tsx": 664,
   "src/components/admin/dashboard/adminRailRows.test.ts": 28,
