@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { describeSchedule } from '../components/cowork/coworkSchedule';
 import useCoworkComposer from '../components/cowork/useCoworkComposer';
 import { toast } from '../components/shared/Toast';
+import useTranslation from '../hooks/useTranslation';
 
 interface CreatedCowork {
     title?: string;
@@ -16,6 +17,7 @@ interface CreatedCowork {
  * welcome composer and in the docked one is the same flip.
  */
 export default function useComposerMode() {
+    const { t } = useTranslation();
     const [coworkMode, setCoworkMode] = useState<string>('chat');
     // In Cowork the composer produces a scheduled run, not a conversation, so
     // the chat-side panels have nothing to attach to: a Notebook and a Webpage
@@ -34,8 +36,9 @@ export default function useComposerMode() {
                 presetId: 'custom',
                 runAt: created?.nextRunAt,
                 repeatInterval: created?.repeatInterval,
-            });
-            toast.success(`"${created?.title || 'Untitled cowork'}" scheduled — ${schedule}. Change it under Cowork in the sidebar.`);
+            }, { t });
+            const title = created?.title || t('cowork.detail.untitled', 'Untitled cowork');
+            toast.success(t('cowork.created_toast', '"{title}" scheduled — {schedule}. Change it under Cowork in the sidebar.', { title, schedule }));
         },
     // The untyped JS hook's inferred options name only `enabled`; the cast
     // restores `onCreated`, which it does read.

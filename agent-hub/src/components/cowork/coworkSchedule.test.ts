@@ -6,6 +6,8 @@ import {
 } from './coworkSchedule';
 
 import { malformed } from '@/test/mocks';
+import type { TranslateFn } from '../../hooks/useTranslation';
+
 // Fixed reference point: Wednesday 12 Aug 2026, 14:30 local.
 const NOW = new Date(2026, 7, 12, 14, 30, 0);
 
@@ -96,6 +98,23 @@ describe('describeMoment / describeSchedule', () => {
     it('asks for a moment when a custom schedule is unresolved', () => {
         expect(describeSchedule({ presetId: 'custom', runAt: null, repeatInterval: '' }, { now: NOW }))
             .toBe('Pick a moment');
+    });
+    it('speaks the reader\'s language when it is given t', () => {
+        const nl: Record<string, string> = {
+            'cowork.when.moment_today': 'Vandaag om {time}', 'cowork.when.moment_tomorrow': 'Morgen om {time}',
+            'cowork.when.summary_now_then': 'Nu, daarna {repeat}', 'cowork.when.summary_repeat': '{moment}, {repeat}',
+            'cowork.when.chip_now': 'Nu', 'cowork.repeat.weekly': 'Elke week', 'cowork.repeat.daily': 'Elke dag',
+        };
+        const t = ((key: string, fallback?: unknown, params?: Record<string, string> | null) => {
+            let out = nl[key] ?? String(fallback ?? key);
+            for (const [k, v] of Object.entries(params ?? {})) out = out.replace(`{${k}}`, v);
+            return out;
+        }) as TranslateFn;
+        expect(describeMoment(new Date(2026, 7, 12, 18, 0), { now: NOW, t })).toMatch(/^Vandaag om 18:00$/);
+        expect(describeSchedule({ presetId: 'now', repeatInterval: '' }, { now: NOW, t })).toBe('Nu');
+        expect(describeSchedule({ presetId: 'now', repeatInterval: 'weekly' }, { now: NOW, t })).toBe('Nu, daarna elke week');
+        expect(describeSchedule({ presetId: 'custom', runAt: new Date(2026, 7, 13, 9, 0), repeatInterval: 'daily' }, { now: NOW, t }))
+            .toBe('Morgen om 09:00, elke dag');
     });
 });
 
