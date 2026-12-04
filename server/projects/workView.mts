@@ -120,6 +120,44 @@ function names(d: Required<WorkDeps>) {
 
 export type TaskQuery = { userId: string, project?: string, projectId?: string, mineOnly?: boolean, includeDone?: boolean };
 
+/** Which projects the question is about: one by id, the ones with the word in their name, or all (undefined). */
+function projectFilter(q: TaskQuery, wanted: string): ((p: WorkProject) => boolean) | undefined {
+    if (q.projectId) return (p) => p.id === q.projectId;
+    if (wanted) return (p) => p.id === q.project || String(p.name || '').toLowerCase().includes(wanted);
+    return undefined;
+}
+
+type RowContext = { mineOnly: boolean, nameOf: (id: string) => Promise<string>, now: string };
+
+function titleOf(box: Box, task: TaskRow): string {
+    try { return clip(box.openTitle(task.id, task.title)); } catch { return ''; }
+}
+
+/** One task as the model reads it, by the allow-list. */
+async function taskRowOf(task: TaskRow, project: WorkProject, box: Box, how: RowContext): Promise<Record<string, unknown>> {
+    const due = dayOf(task.dueDate);
+    const assignees = (await Promise.all((task.assigneeIds || []).map(how.nameOf))).filter(Boolean);
+    return {
+        title: titleOf(box, task) || '(unreadable title)',
+        project: clip(project.name, 120),
+        status: STATUS_WORD[task.status] || task.status,
+        due,
+        ...(due && due < how.now && task.status !== 'done' ? { overdue: true } : {}),
+        assignees,
+    };
+}
+
+/** The tasks of one project that the question asks for. */
+async function projectRows(d: Required<WorkDeps>, project: WorkProject, q: TaskQuery, how: RowContext): Promise<Array<Record<string, unknown>>> {
+    const { tasks } = await d.listBoard(project.id);
+    const shown = (tasks || []).filter((t) => (q.includeDone || t.status !== 'done') && (!how.mineOnly || isMine(t, q.userId)));
+    if (!shown.length) return [];
+    const box = await d.boxFor(project);
+    const rows: Array<Record<string, unknown>> = [];
+    for (const task of shown) rows.push(await taskRowOf(task, project, box, how));
+    return rows;
+}
+
 /**
  * Open tasks across the member's projects, or in one project (`projectId`
  * exactly, or `project` as a part of its name). `mineOnly` defaults to true
@@ -128,40 +166,18 @@ export type TaskQuery = { userId: string, project?: string, projectId?: string, 
 export async function listTasks(deps: WorkDeps, q: TaskQuery) {
     const d = resolve(deps);
     const wanted = clip(q.project, QUERY_MAX).toLowerCase();
-    const only = q.projectId ? (p: WorkProject) => p.id === q.projectId
-        : wanted ? (p: WorkProject) => p.id === q.project || String(p.name || '').toLowerCase().includes(wanted) : undefined;
-    const projects = await readableProjects(d, q.userId, only);
-    if ((q.projectId || wanted) && !projects.length) {
+    const narrowed = Boolean(q.projectId || wanted);
+    const projects = await readableProjects(d, q.userId, projectFilter(q, wanted));
+    if (narrowed && !projects.length) {
         return { ok: false, error: 'No project of the member matches that name, or they cannot open it.' };
     }
-    const mineOnly = q.mineOnly ?? !(q.projectId || wanted);
-    const nameOf = names(d);
-    const now = today();
+    const how: RowContext = { mineOnly: q.mineOnly ?? !narrowed, nameOf: names(d), now: today() };
     const rows: Array<Record<string, unknown>> = [];
-    for (const project of projects) {
-        const { tasks } = await d.listBoard(project.id);
-        const shown = (tasks || []).filter((t) => (q.includeDone || t.status !== 'done') && (!mineOnly || isMine(t, q.userId)));
-        if (!shown.length) continue;
-        const box = await d.boxFor(project);
-        for (const task of shown) {
-            let title = '';
-            try { title = clip(box.openTitle(task.id, task.title)); } catch { title = ''; }
-            const due = dayOf(task.dueDate);
-            const assignees = (await Promise.all((task.assigneeIds || []).map(nameOf))).filter(Boolean);
-            rows.push({
-                title: title || '(unreadable title)',
-                project: clip(project.name, 120),
-                status: STATUS_WORD[task.status] || task.status,
-                due,
-                ...(due && due < now && task.status !== 'done' ? { overdue: true } : {}),
-                assignees,
-            });
-        }
-    }
+    for (const project of projects) rows.push(...await projectRows(d, project, q, how));
     rows.sort((a, b) => String(a.due || '9999').localeCompare(String(b.due || '9999')));
     return {
         ok: true,
-        scope: mineOnly ? 'given to the member, or made by them and given to nobody' : 'every task of the project',
+        scope: how.mineOnly ? 'given to the member, or made by them and given to nobody' : 'every task of the project',
         tasks: rows.slice(0, TASKS_MAX),
         ...(rows.length > TASKS_MAX ? { more: rows.length - TASKS_MAX } : {}),
         ...(rows.length ? {} : { message: 'No open tasks.' }),
@@ -200,6 +216,55 @@ async function followTasks(d: Required<WorkDeps>, note: NoteRow, projects: Map<s
 
 export type MeetingQuery = { userId: string, req?: unknown, query?: string, projectId?: string, limit?: number };
 
+type MeetingScope = { q: MeetingQuery, access: Access, projects: Map<string, WorkProject> };
+
+/** The notes that may be shown: the member's own list and the ones filed in their projects, or only those of the project asked for. */
+async function candidateCards(d: Required<WorkDeps>, { q, access, projects }: MeetingScope): Promise<NoteCard[]> {
+    const cards = new Map<string, NoteCard>();
+    if (!q.projectId) for (const card of await d.listNotes(q.userId, access)) cards.set(card.id, card);
+    for (const project of q.projectId ? [projects.get(q.projectId) as WorkProject] : projects.values()) {
+        for (const card of await d.listProjectMeetings(project.id)) if (!cards.has(card.id)) cards.set(card.id, card);
+    }
+    return [...cards.values()];
+}
+
+/** One action item as the model reads it; the task it became decides whether it is done. */
+function actionItemView(item: ReturnType<typeof actionItemsOf>[number], taskStatus: string | undefined): Record<string, unknown> {
+    const done = taskStatus ? taskStatus === 'done' : item.done;
+    return {
+        text: item.text,
+        ...(item.assignee ? { assignee: item.assignee } : {}),
+        due: item.due,
+        done,
+        ...(taskStatus ? { task: STATUS_WORD[taskStatus] || taskStatus } : {}),
+        ...(!done && item.due && item.due < today() ? { overdue: true } : {}),
+    };
+}
+
+/** One meeting note as the model reads it, by the allow-list. */
+function meetingView(note: NoteRow, card: NoteCard, project: WorkProject | undefined, followed: Map<string, string>): Record<string, unknown> {
+    return {
+        title: clip(note.title, 200) || '(untitled meeting)',
+        date: dayOf(note.createdAt ?? card.createdAt),
+        ...(project ? { project: clip(project.name, 120) } : {}),
+        actionItems: actionItemsOf(note).map((item) => actionItemView(item, followed.get(item.id))),
+    };
+}
+
+/** The first `limit` of the picked notes this member may read, each read through the store's own rule. */
+async function readPicked(d: Required<WorkDeps>, picked: NoteCard[], limit: number, { q, access, projects }: MeetingScope): Promise<Array<Record<string, unknown>>> {
+    const meetings: Array<Record<string, unknown>> = [];
+    for (const card of picked) {
+        if (meetings.length >= limit) break;
+        // The store's read rule decides, again, for this member: a card is only a candidate.
+        const note = await d.readNote(card.id, q.userId, access);
+        if (!note || (q.projectId && note.projectId !== q.projectId)) continue;
+        const followed = await followTasks(d, note, projects);
+        meetings.push(meetingView(note, card, note.projectId ? projects.get(note.projectId) : undefined, followed));
+    }
+    return meetings;
+}
+
 /**
  * The member's most recent meeting notes (newest first), each with its action
  * items; `projectId` keeps the ones filed in that project, `query` the ones
@@ -210,42 +275,13 @@ export async function listMeetings(deps: WorkDeps, q: MeetingQuery) {
     const access: Access = { orgIds: await d.orgIdsOf(q.req), userGroupIds: await d.userGroups(q.userId) };
     const projects = new Map((await readableProjects(d, q.userId)).map((p) => [p.id, p]));
     if (q.projectId && !projects.has(q.projectId)) return { ok: false, error: 'The member cannot open this project.' };
-    const cards = new Map<string, NoteCard>();
-    if (!q.projectId) for (const card of await d.listNotes(q.userId, access)) cards.set(card.id, card);
-    for (const project of q.projectId ? [projects.get(q.projectId) as WorkProject] : projects.values()) {
-        for (const card of await d.listProjectMeetings(project.id)) if (!cards.has(card.id)) cards.set(card.id, card);
-    }
+    const scope: MeetingScope = { q, access, projects };
     const wanted = clip(q.query, QUERY_MAX).toLowerCase();
     const limit = Math.min(Math.max(Number(q.limit) || 5, 1), MEETINGS_MAX);
-    const picked = [...cards.values()]
+    const picked = (await candidateCards(d, scope))
         .filter((c) => (c.status ?? 'completed') === 'completed' && (!wanted || String(c.title || '').toLowerCase().includes(wanted)))
         .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-    const meetings: Array<Record<string, unknown>> = [];
-    for (const card of picked) {
-        if (meetings.length >= limit) break;
-        // The store's read rule decides, again, for this member: a card is only a candidate.
-        const note = await d.readNote(card.id, q.userId, access);
-        if (!note || (q.projectId && note.projectId !== q.projectId)) continue;
-        const followed = await followTasks(d, note, projects);
-        const project = note.projectId ? projects.get(note.projectId) : undefined;
-        meetings.push({
-            title: clip(note.title, 200) || '(untitled meeting)',
-            date: dayOf(note.createdAt ?? card.createdAt),
-            ...(project ? { project: clip(project.name, 120) } : {}),
-            actionItems: actionItemsOf(note).map((item) => {
-                const taskStatus = followed.get(item.id);
-                const done = taskStatus ? taskStatus === 'done' : item.done;
-                return {
-                    text: item.text,
-                    ...(item.assignee ? { assignee: item.assignee } : {}),
-                    due: item.due,
-                    done,
-                    ...(taskStatus ? { task: STATUS_WORD[taskStatus] || taskStatus } : {}),
-                    ...(!done && item.due && item.due < today() ? { overdue: true } : {}),
-                };
-            }),
-        });
-    }
+    const meetings = await readPicked(d, picked, limit, scope);
     return {
         ok: true,
         meetings,

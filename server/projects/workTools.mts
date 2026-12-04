@@ -7,7 +7,7 @@
  */
 
 import { createRequire } from 'node:module';
-import { listMeetings, listTasks, type WorkDeps } from './workView.mts';
+import { listMeetings, listTasks, type MeetingQuery, type TaskQuery, type WorkDeps } from './workView.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const log = nodeRequire('../telemetry/log') as { warn: (msg: string) => void };
@@ -89,21 +89,29 @@ export async function offeredWorkTools(who: { userId: string, orgId?: string | n
 
 type Ctx = { userId?: string | null, req?: unknown };
 
+/** What list_my_tasks was asked, with every argument type-checked (the model can send anything). */
+function taskQueryOf(userId: string, a: Record<string, unknown>): TaskQuery {
+    return {
+        userId,
+        project: typeof a.project === 'string' ? a.project : undefined,
+        mineOnly: typeof a.mine_only === 'boolean' ? a.mine_only : undefined,
+        includeDone: a.include_done === true,
+    };
+}
+
+/** What list_my_meetings was asked, type-checked the same way. */
+function meetingQueryOf(userId: string, req: unknown, a: Record<string, unknown>): MeetingQuery {
+    return { userId, req, query: typeof a.query === 'string' ? a.query : undefined, limit: Number(a.limit) || undefined };
+}
+
 /** One call, as the person who chats; a failure is a sentence for the model, never an internal error. */
 export async function executeWorkTool(name: string, args: unknown, ctx: Ctx, deps: WorkDeps = {}): Promise<Record<string, unknown>> {
     const userId = typeof ctx?.userId === 'string' ? ctx.userId : '';
     if (!userId || !isWorkTool(name)) return { ok: false, error: 'That tool is not available here.' };
     const a = args && typeof args === 'object' ? args as Record<string, unknown> : {};
     try {
-        if (name === 'list_my_tasks') {
-            return await listTasks(deps, {
-                userId,
-                project: typeof a.project === 'string' ? a.project : undefined,
-                mineOnly: typeof a.mine_only === 'boolean' ? a.mine_only : undefined,
-                includeDone: a.include_done === true,
-            });
-        }
-        return await listMeetings(deps, { userId, req: ctx.req, query: typeof a.query === 'string' ? a.query : undefined, limit: Number(a.limit) || undefined });
+        if (name === 'list_my_tasks') return await listTasks(deps, taskQueryOf(userId, a));
+        return await listMeetings(deps, meetingQueryOf(userId, ctx.req, a));
     } catch (err) {
         log.warn(`[WorkTools] ${name} failed: ${(err as { code?: string })?.code || (err as Error)?.message}`);
         return { ok: false, error: 'Your work could not be read just now.' };
