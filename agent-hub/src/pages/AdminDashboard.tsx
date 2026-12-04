@@ -5,7 +5,6 @@ import AdminAccessDenied from '../components/admin/dashboard/AdminAccessDenied';
 import AdminTabContent from '../components/admin/dashboard/AdminTabContent';
 import { ADMIN_TABS, fixedOrgViewOf, shownAdminScope } from '../components/admin/dashboard/adminTabs';
 import type { AdminScope as AdminScopeKind, AdminTab } from '../components/admin/dashboard/adminTabs';
-import AdminInterimChrome from '@/components/admin/dashboard/AdminInterimChrome';
 import AdminMenu from '@/components/admin/dashboard/AdminMenu';
 import AdminOverview from '@/components/admin/dashboard/AdminOverview';
 import AdminScope from '@/components/admin/dashboard/AdminScope';
@@ -18,6 +17,8 @@ import Spinner from '@/components/shared/Spinner';
 import type { AdminCurrentUser } from '../components/admin/org/userManagement/types';
 import { useAdminTabAccess } from '@/components/admin/dashboard/useAdminTabAccess';
 import { homeOrgIdOf } from '@/utils/adminAccess';
+import { AdminMenuPortal } from '@/components/shell/sidebar/AdminMenuSlot';
+import { useAdminPageTitle } from '@/authedApp/pageTitle';
 
 
 interface AdminDashboardProps {
@@ -28,13 +29,17 @@ interface AdminDashboardProps {
 }
 
 /**
- * The global admin dashboard: the admin menu (AdminMenu: the pages of the
- * organisation and, for a platform admin, of the server) beside the page on
- * screen, drawn by the page frame (AdminPage: header, tabs, the current tab's
- * description, the content), or the overview on the bare address. The menu's
- * column and the narrow drawer are AdminInterimChrome until the shell's sidebar
- * holds the menu. The tab registry and its gating live in adminTabs.ts; the
- * pages and their tabs in adminPages.ts.
+ * The global admin dashboard, a workspace of the one shell: it renders in the
+ * hub's main column (AgentHub/HubMainContent), the page on screen drawn by the
+ * page frame (AdminPage: header, tabs, the current tab's description, the
+ * content), or the overview on the bare address. Its menu (AdminMenu: the pages
+ * of the organisation and, for a platform admin, of the server) goes into the
+ * sidebar's admin panel through a portal (shell/sidebar/AdminMenuSlot), so the
+ * menu's view model, the gates and the organisation choice stay here, in the
+ * dashboard's own lazy chunk. The product website builder is the exception: a
+ * full-screen route outside the hub (AuthedApp decides by its address). The tab
+ * registry and its gating live in adminTabs.ts; the pages and their tabs in
+ * adminPages.ts.
  */
 const AdminDashboard = ({ user, onBack, adminPath = {}, onNavigate }: AdminDashboardProps) => {
     const [scopeOverride, setScopeOverride] = useState<AdminScopeKind | null>(null);
@@ -55,62 +60,69 @@ const AdminDashboard = ({ user, onBack, adminPath = {}, onNavigate }: AdminDashb
     const { activeTab, agentSection, path, firstAllowedTab, isTabAllowed } = menu.resolved;
 
     const go = (rowPath: string) => onNavigate(rowPath ? `admin/${rowPath}` : 'admin');
+    // The browser tab names the page on screen (the hub leaves the admin pages to the dashboard).
+    const { t } = useTranslation();
+    useAdminPageTitle(menu.overview ? null : menu.heading.title, t);
 
     // The subscription gate sends everyone of a cloud organisation without a plan
     // to its licence page; someone who cannot open it is told whom to ask.
     const onOrgLicensePage = adminPath.seg1 === 'organisation' && adminPath.seg2 === 'license';
-    // Check if user has ANY admin permission at all
+    // Check if user has ANY admin permission at all. The sidebar asks the same
+    // question (useAdminTabAccess), so this refusal stands beside the Chat menu.
     if (!canOpenDashboard) return <AdminAccessDenied scope={onOrgLicensePage ? 'no-plan' : 'whole'} onBack={onBack} />;
 
-    // Product website — full-screen builder. It escapes the admin chrome
-    // entirely (no menu; its menu row carries the full-screen mark,
-    // AdminTab.escapesChrome): the builder owns its own TopBar and
-    // navigates back / cross-links via onExit / onNavigate. Gating is
-    // identical to the tab (checkTabAccess ran above); a forbidden request
-    // falls through to the normal chrome + the access-denied state below.
-    if (!menu.overview && activeTab === 'product-website' && isTabAllowed) {
+    // Product website — full-screen builder, outside the hub (AuthedApp routes
+    // its address there). It escapes the admin chrome entirely (no menu; its
+    // menu row carries the full-screen mark, AdminTab.escapesChrome): the
+    // builder owns its own TopBar and navigates back / cross-links via onExit /
+    // onNavigate. Gating is identical to the tab (checkTabAccess ran above); a
+    // forbidden request is refused full screen too, with the way back.
+    if (!menu.overview && activeTab === 'product-website') {
         return (
-            <div className="h-full bg-[var(--bg-primary)]">
-                <ProductWebsitePanel
-                    onExit={() => go(firstAllowedTab?.id || 'agents')}
-                    onNavigate={onNavigate}
-                />
+            <div className="relative h-full bg-[var(--bg-primary)]">
+                {isTabAllowed
+                    ? <ProductWebsitePanel onExit={() => go(firstAllowedTab?.id || 'agents')} onNavigate={onNavigate} />
+                    : <RefusedTab pending={gatesPending} noPlan={false} onBack={onBack} />}
             </div>
         );
     }
 
     const activeDef = ADMIN_TABS.find(tab => tab.id === activeTab);
     const barView = isTabAllowed ? barViewFor(activeDef, scopeOverride, user, orgChoice, [path.seg2, path.seg3]) : null;
-    const renderMenu = (afterSelect: () => void) => (
-        <AdminMenu
-            sides={menu.sides}
-            activePageId={menu.page?.id ?? null}
-            overviewActive={menu.overview}
-            currentSide={menu.side}
-            isPlatformAdmin={isSuperAdmin}
-            orgName={orgChoice.homeOrganization?.name ?? null}
-            onSelect={(rowPath) => { afterSelect(); go(rowPath); }}
-        />
-    );
 
     return (
-        <AdminInterimChrome renderMenu={renderMenu} currentLabel={menu.heading.title} onBack={onBack}>
-            {menu.overview
-                ? <div className="absolute inset-0"><AdminOverview sides={menu.sides} isPlatformAdmin={isSuperAdmin} onSelect={go} /></div>
-                : (
-                    <AdminPageChromeProvider value={{ tabs: menu.tabs, activeTab: menu.activeRow, onSelectTab: go, home: barView ? <AdminScope view={barView} choice={orgChoice} /> : undefined }}>
-                        {isTabAllowed
-                            ? (
-                                <AdminOrgGate choice={orgChoice}>
-                                    <AdminScopeOverrideProvider value={setScopeOverride}>
-                                        <AdminTabContent activeTab={activeTab} hasPermission={hasPermission} agentSection={agentSection} adminPath={path} title={menu.heading.title} description={menu.heading.description} />
-                                    </AdminScopeOverrideProvider>
-                                </AdminOrgGate>
-                            )
-                            : <RefusedTab pending={gatesPending} noPlan={onOrgLicensePage} />}
-                    </AdminPageChromeProvider>
+        <>
+            <AdminMenuPortal>
+                {(afterSelect) => (
+                    <AdminMenu
+                        sides={menu.sides}
+                        activePageId={menu.page?.id ?? null}
+                        overviewActive={menu.overview}
+                        currentSide={menu.side}
+                        isPlatformAdmin={isSuperAdmin}
+                        orgName={orgChoice.homeOrganization?.name ?? null}
+                        onSelect={(rowPath) => { afterSelect(); go(rowPath); }}
+                    />
                 )}
-        </AdminInterimChrome>
+            </AdminMenuPortal>
+            <div className="relative h-full min-h-0 bg-[var(--ui-bg-surface)]" data-testid="admin-dashboard">
+                {menu.overview
+                    ? <div className="absolute inset-0"><AdminOverview sides={menu.sides} isPlatformAdmin={isSuperAdmin} onSelect={go} /></div>
+                    : (
+                        <AdminPageChromeProvider value={{ tabs: menu.tabs, activeTab: menu.activeRow, onSelectTab: go, home: barView ? <AdminScope view={barView} choice={orgChoice} /> : undefined }}>
+                            {isTabAllowed
+                                ? (
+                                    <AdminOrgGate choice={orgChoice}>
+                                        <AdminScopeOverrideProvider value={setScopeOverride}>
+                                            <AdminTabContent activeTab={activeTab} hasPermission={hasPermission} agentSection={agentSection} adminPath={path} title={menu.heading.title} description={menu.heading.description} />
+                                        </AdminScopeOverrideProvider>
+                                    </AdminOrgGate>
+                                )
+                                : <RefusedTab pending={gatesPending} noPlan={onOrgLicensePage} />}
+                        </AdminPageChromeProvider>
+                    )}
+            </div>
+        </>
     );
 };
 
@@ -138,9 +150,9 @@ function barViewFor(tab: AdminTab | undefined, override: AdminScopeKind | null, 
  * licence status that may still open it is being read (a deep link on a fresh
  * load would otherwise flash "access denied").
  */
-function RefusedTab({ pending, noPlan }: { pending: boolean; noPlan: boolean }) {
+function RefusedTab({ pending, noPlan, onBack }: { pending: boolean; noPlan: boolean; onBack?: React.MouseEventHandler<HTMLButtonElement> }) {
     if (pending) return <PaneSpinner testId="admin-gates-pending" />;
-    return <AdminAccessDenied scope={noPlan ? 'no-plan' : 'section'} inSection />;
+    return <AdminAccessDenied scope={noPlan ? 'no-plan' : 'section'} inSection onBack={onBack} />;
 }
 
 /** The pane's spinner while what decides it is still being read. */

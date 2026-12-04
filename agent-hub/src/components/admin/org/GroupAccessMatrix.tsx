@@ -10,8 +10,9 @@ import { AllMembersHint, InheritedNote, LockedNote } from './access/GrantNotes';
 import { EVERYONE, useGroupAccess } from './access/useGroupAccess';
 import SectionHeader from '@/components/shared/SectionHeader';
 import Spinner from '@/components/shared/Spinner';
-import Toggle from '@/components/shared/Toggle';
 import { ALERT_INFO } from '@/components/shared/adminUi';
+import { cx, TEXT_SM } from '@/ui/cx';
+import { Switch } from '@/ui/fields';
 import { availabilityUnknownText } from '@/utils/integrationAvailability';
 
 /**
@@ -108,7 +109,7 @@ export default function GroupAccessMatrix({ orgId: orgIdProp = null, kinds = nul
         const checked = isEveryoneScope ? (ro ? true : everyone.has(cap.id)) : (inherited || (groupGrants[scope] || new Set()).has(cap.id));
         // Granted to all → a group inherits it and cannot un-inherit it here.
         const readOnly = (isEveryoneScope ? !!ro : inherited) || closedByPolicy(cap);
-        const icon = cap.kind === 'integration' ? getIntegrationIcon(cap.id) : <Sparkles className="h-4 w-4" />;
+        const icon = cap.kind === 'integration' ? getIntegrationIcon(cap.id) : <Sparkles className="size-4" strokeWidth={1.75} />;
         return (
             <CapabilityRow
                 key={cap.id}
@@ -119,8 +120,8 @@ export default function GroupAccessMatrix({ orgId: orgIdProp = null, kinds = nul
                 onActivate={locked || readOnly ? undefined : () => toggle(cap)}
                 note={noteFor(cap, locked, inherited)}
                 trailing={locked
-                    ? <Lock className="h-4 w-4 text-[var(--text-tertiary)]" aria-hidden="true" />
-                    : <Toggle size="sm" checked={checked} disabled={readOnly} ariaLabel={cap.name} onChange={() => toggle(cap)} />}
+                    ? <Lock className="size-4 text-[var(--ui-text-subtle)]" aria-hidden="true" />
+                    : <Switch checked={checked} disabled={readOnly} label={cap.name} onChange={() => toggle(cap)} />}
             />
         );
     };
@@ -139,7 +140,7 @@ export default function GroupAccessMatrix({ orgId: orgIdProp = null, kinds = nul
         <section className="flex flex-col gap-5">
             {hideHeading ? (
                 <div className="flex items-start justify-between gap-3">
-                    <p className="m-0 max-w-[760px] text-xs text-[var(--text-secondary)]">{intro}</p>
+                    <p className={cx('m-0 max-w-[760px] text-[var(--ui-text-muted)]', TEXT_SM)}>{intro}</p>
                     {status}
                 </div>
             ) : (
@@ -160,9 +161,9 @@ export default function GroupAccessMatrix({ orgId: orgIdProp = null, kinds = nul
 
                 <div className="flex min-w-0 flex-1 flex-col gap-5">
                     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                        <h3 className="m-0 text-sm font-semibold text-[var(--text-primary)]">{isEveryoneScope ? t('admin_org.access_matrix_all_members', 'All members') : activeGroup?.name}</h3>
-                        {!isEveryoneScope ? <span className="text-xs text-[var(--text-tertiary)]">{t('admin_org.access_matrix_stack', 'grants stack on top of All members')}</span> : null}
-                        {data.betaGoverned ? <span className="ml-auto text-xs text-[var(--text-tertiary)]">{t('admin_org.access_matrix_beta_follow', 'Beta features follow your subscription')}</span> : null}
+                        <h3 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{isEveryoneScope ? t('admin_org.access_matrix_all_members', 'All members') : activeGroup?.name}</h3>
+                        {!isEveryoneScope ? <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{t('admin_org.access_matrix_stack', 'grants stack on top of All members')}</span> : null}
+                        {data.betaGoverned ? <span className={cx('ml-auto text-[var(--ui-text-muted)]', TEXT_SM)}>{t('admin_org.access_matrix_beta_follow', 'Beta features follow your subscription')}</span> : null}
                     </div>
                     {isEveryoneScope && <AllMembersHint />}
                     {sections.length === 0 ? (

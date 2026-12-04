@@ -3,6 +3,7 @@ import type { AdminGroup, AdminOrganization, AdminUser } from './types';
 import { AddButton, EntityList, EntityRow, EntitySectionHeader, OrgIcon, RowAction } from './EntityRows';
 import { CHIP } from '@/components/mcpLibrary/ui';
 import { useTranslation } from '@/hooks/useTranslation';
+import { cx, TEXT_SM } from '@/ui/cx';
 
 export interface GroupsSectionProps {
     groups: AdminGroup[];
@@ -39,8 +40,8 @@ function GroupList({ groups, users, builtInsProtected, onEditGroup, onDeleteGrou
                         chips={group.permissions}
                         actions={<>
                             <span className={CHIP}>{count === 1 ? t('admin_org.groups_section_member_one', '1 member') : t('admin_org.groups_section_members', '{count} members', { count })}</span>
-                            <RowAction label={`${t('common.edit', 'Edit')} ${group.name}`} onClick={() => onEditGroup(group)}><Edit2 /></RowAction>
-                            {deletable && <RowAction danger label={`${t('common.delete', 'Delete')} ${group.name}`} onClick={() => onDeleteGroup(group.id)}><Trash2 /></RowAction>}
+                            <RowAction label={`${t('common.edit', 'Edit')} ${group.name}`} onClick={() => onEditGroup(group)} icon={Edit2} />
+                            {deletable && <RowAction label={`${t('common.delete', 'Delete')} ${group.name}`} onClick={() => onDeleteGroup(group.id)} icon={Trash2} />}
                         </>}
                     />
                 );
@@ -49,7 +50,8 @@ function GroupList({ groups, users, builtInsProtected, onEditGroup, onDeleteGrou
     );
 }
 
-const GROUP_HEADING = 'm-0 mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--text-tertiary)]';
+/** A quiet group label over each list: sentence case, 13 px, medium, subtle. */
+const GROUP_HEADING = cx('m-0 mb-2 flex items-center gap-1.5 font-medium text-[var(--ui-text-subtle)]', TEXT_SM);
 
 export default function GroupsSection({ groups, organizations, users, canManageUsers, onAddGroup, onEditGroup, onDeleteGroup }: GroupsSectionProps) {
     const { t } = useTranslation();
@@ -59,7 +61,7 @@ export default function GroupsSection({ groups, organizations, users, canManageU
             <EntitySectionHeader
                 title={t('admin_org.groups_section_title', 'Groups')}
                 description={t('admin_org.groups_section_subtitle', 'Organize users and assign permissions')}
-                action={canManageUsers ? <AddButton onClick={onAddGroup} icon={<Shield className="h-3.5 w-3.5" aria-hidden="true" />}>{t('admin_org.groups_section_add', 'Add Group')}</AddButton> : undefined}
+                action={canManageUsers ? <AddButton onClick={onAddGroup} icon={Shield}>{t('admin_org.groups_section_add', 'Add Group')}</AddButton> : undefined}
             />
             <div className="flex flex-col gap-6">
                 {globalGroups.length > 0 && (

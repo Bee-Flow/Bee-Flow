@@ -9,6 +9,7 @@ import AdminDashboard from './AdminDashboard';
 import LicenseContext from '@/components/licensing/LicenseContext';
 import { withQueryClient } from '@/test/queryWrapper';
 import { withShell } from '@/test/shellProviders';
+import { withAdminMenuSlot } from '@/test/adminMenuSlotKit';
 
 type LicenseValue = React.ComponentProps<typeof LicenseContext.Provider>['value'];
 
@@ -40,7 +41,7 @@ function renderDashboard({ user = platformAdmin as object, seg1 = 'security', se
     const onNavigate = vi.fn();
     render(withQueryClient(
         <LicenseContext.Provider value={value}>
-            {withShell(<AdminDashboard user={user as never} onBack={vi.fn()} onNavigate={onNavigate} adminPath={{ seg1, seg2, seg3 }} />, { user, onNavigate })}
+            {withShell(withAdminMenuSlot(<AdminDashboard user={user as never} onBack={vi.fn()} onNavigate={onNavigate} adminPath={{ seg1, seg2, seg3 }} />), { user, onNavigate })}
         </LicenseContext.Provider>,
     ));
     return { onNavigate };
@@ -176,23 +177,22 @@ describe('the menu', () => {
         expect(menu().queryByRole('link', { name: 'Modules' })).not.toBeInTheDocument();
     });
 
-    it('keeps the switch in the phone drawer', async () => {
-        const user = userEvent.setup();
+    // Changed on purpose (shell integration): the menu lives in the sidebar's panel; the dashboard has no drawer of its own.
+    it('heads the menu in the sidebar with the switch', () => {
         renderDashboard({ seg1: 'modules', seg2: '' });
-        await user.click(screen.getByRole('button', { name: 'Admin sections: Modules' }));
-        const drawer = within(await screen.findByRole('dialog', { name: 'Admin sections' }));
-        expect(drawer.getByRole('radio', { name: 'Server' })).toHaveAttribute('aria-checked', 'true');
-        expect(drawer.getByRole('radio', { name: 'Organisation' })).toBeInTheDocument();
+        const nav = screen.getByTestId('admin-menu');
+        expect(within(screen.getByTestId('admin-rail')).getByTestId('admin-menu')).toBe(nav);
+        expect(nav.firstElementChild).toHaveAttribute('role', 'radiogroup');
+        expect(menu().getByRole('radiogroup', { name: 'Admin pages for' })).toBeInTheDocument();
+        expect(menu().getByRole('radio', { name: 'Server' })).toHaveAttribute('aria-checked', 'true');
+        expect(menu().getByRole('radio', { name: 'Organisation' })).toBeInTheDocument();
     });
 
-    it('keeps the Organisation pages in the phone drawer, each going to its own address', async () => {
+    it('keeps the Organisation pages in the sidebar\'s menu, each going to its own address', async () => {
         const user = userEvent.setup();
         const { onNavigate } = renderDashboard({ seg1: 'organisation', seg2: 'encryption' });
-        await user.click(screen.getByRole('button', { name: 'Admin sections: Security' }));
-        const drawer = within(await screen.findByRole('dialog', { name: 'Admin sections' }));
-        expect(drawer.getByRole('link', { name: 'Security' })).toHaveAttribute('aria-current', 'page');
-        await user.click(drawer.getByRole('link', { name: 'MCP' }));
+        expect(menu().getByRole('link', { name: 'Security' })).toHaveAttribute('aria-current', 'page');
+        await user.click(menu().getByRole('link', { name: 'MCP' }));
         expect(onNavigate).toHaveBeenCalledWith('admin/organisation/mcp');
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 });

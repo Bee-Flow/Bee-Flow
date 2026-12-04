@@ -1,8 +1,10 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import Modal from '@/components/shared/Modal';
-import { Button } from '@/components/shared/Button';
-import { INPUT } from '@/components/shared/adminUi';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD } from '@/ui/cx';
+import { Checkbox, Select, TextField } from '@/ui/fields';
+import { FIELD_HINT, FIELD_LABEL, LabelledField } from './UserModalParts';
 import GroupAllowedTiers from '../orgUsers/GroupAllowedTiers';
 import ImageLimitsField from '../imageLimits/ImageLimitsField';
 import { GroupRoleSelect } from '../orgUsers/GroupSettings';
@@ -33,6 +35,7 @@ export interface GroupModalProps {
     t: TranslateFn;
 }
 
+/** A large form (permissions, roles, limits, tiers): stays the shared Modal (the kit's Dialog is for one short decision). */
 export default function GroupModal({
     open, onClose, showEditGroup, groupData, setGroupData, organizations, permissions, roles, isFullAdmin, currentUser, isSelfHosted = false, customTiersMeta = [], onSubmitAdd, onSubmitUpdate, t,
 }: GroupModalProps) {
@@ -54,52 +57,52 @@ export default function GroupModal({
             }
         >
             <div className="space-y-4">
-                {!showEditGroup && <div><label className="block text-sm font-medium mb-1 text-[var(--text-primary)]">{t('admin_org.group_modal_name', 'Group Name')}</label><input type="text" value={groupData.name} onChange={e => setGroupData(p => ({ ...p, name: e.target.value }))} className={INPUT} placeholder={t('admin_org.group_modal_name_ph', 'Editors')} /></div>}
+                {!showEditGroup && <LabelledField label={t('admin_org.group_modal_name', 'Group Name')}>{id => <TextField id={id} type="text" value={groupData.name} onChange={e => setGroupData(p => ({ ...p, name: e.target.value }))} className="w-full" placeholder={t('admin_org.group_modal_name_ph', 'Editors')} />}</LabelledField>}
 
-                <div>
-                    <label className="block text-sm font-medium mb-1 text-[var(--text-primary)]">{t('admin_org.group_modal_organization', 'Organisation')}</label>
-                    <select
+                <LabelledField label={t('admin_org.group_modal_organization', 'Organisation')}>{id => (
+                    <Select
+                        id={id}
                         value={groupData.organizationId || ''}
                         onChange={e => setGroupData(p => ({ ...p, organizationId: e.target.value || '' }))}
-                        className={INPUT}
+                        wrapperClassName="w-full"
                     >
-                        <option value="" className="bg-[var(--bg-secondary)] text-[var(--text-secondary)]">{t('admin_org.group_modal_none_global', 'None (Global Group)')}</option>
+                        <option value="">{t('admin_org.group_modal_none_global', 'None (Global Group)')}</option>
                         {organizations.map(org => (
-                            <option key={org.id} value={org.id} className="bg-[var(--bg-secondary)] text-[var(--text-primary)]">{org.name}</option>
+                            <option key={org.id} value={org.id}>{org.name}</option>
                         ))}
-                    </select>
-                </div>
+                    </Select>
+                )}</LabelledField>
 
-                <div><label className="block text-sm font-medium mb-1 text-[var(--text-primary)]">{t('admin_org.group_modal_description', 'Description')}</label><input type="text" value={groupData.description} onChange={e => setGroupData(p => ({ ...p, description: e.target.value }))} className={INPUT} placeholder={t('admin_org.group_modal_desc_ph', 'Can edit agents')} /></div>
+                <LabelledField label={t('admin_org.group_modal_description', 'Description')}>{id => <TextField id={id} type="text" value={groupData.description} onChange={e => setGroupData(p => ({ ...p, description: e.target.value }))} className="w-full" placeholder={t('admin_org.group_modal_desc_ph', 'Can edit agents')} />}</LabelledField>
                 {showEditGroup && <GroupInheritanceFields groupData={groupData} setGroupData={setGroupData} customTiersMeta={customTiersMeta} />}
                 <GroupLimitFields groupData={groupData} setGroupData={setGroupData} isSelfHosted={isSelfHosted} t={t} />
-                <div><label className="block text-sm font-medium mb-2 text-[var(--text-primary)]">{t('admin_org.group_modal_permissions', 'Permissions')}</label>
-                    <div className="grid grid-cols-2 gap-2 max-h-40 overflow-auto p-2 rounded border border-[var(--border-subtle)]">
+                <div><span className={cx(FIELD_LABEL, 'mb-2')}>{t('admin_org.group_modal_permissions', 'Permissions')}</span>
+                    <div className="grid max-h-40 grid-cols-2 gap-2 overflow-auto rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] p-2">
                         {permissions.filter(p => isFullAdmin || (currentUser?.permissions || []).includes(p.id)).map(p => (
-                            <label key={p.id} className="flex items-center gap-2 cursor-pointer p-1 hover:bg-[var(--item-hover-bg)] rounded">
-                                <input type="checkbox" checked={groupData.permissions.includes(p.id)} onChange={e => setGroupData(prev => ({ ...prev, permissions: e.target.checked ? [...prev.permissions, p.id] : prev.permissions.filter(x => x !== p.id) }))} className="accent-[var(--accent-primary)]" />
-                                <span className="text-sm text-[var(--text-primary)]">{p.name}</span>
+                            <label key={p.id} className="flex cursor-pointer items-center gap-2 rounded-[var(--ui-radius-sm)] p-1 hover:bg-[var(--ui-bg-hover)]">
+                                <Checkbox checked={groupData.permissions.includes(p.id)} onChange={e => setGroupData(prev => ({ ...prev, permissions: e.target.checked ? [...prev.permissions, p.id] : prev.permissions.filter(x => x !== p.id) }))} />
+                                <span className={cx('text-[var(--ui-text)]', TEXT_MD)}>{p.name}</span>
                             </label>
                         ))}
                     </div>
                 </div>
-                <div><label className="block text-sm font-medium mb-2 text-[var(--text-primary)]">{t('admin_org.group_modal_roles', 'Assigned Roles')}</label>
-                    <div className="grid grid-cols-2 gap-2 max-h-40 overflow-auto p-2 rounded border border-[var(--border-subtle)]">
+                <div><span className={cx(FIELD_LABEL, 'mb-2')}>{t('admin_org.group_modal_roles', 'Assigned Roles')}</span>
+                    <div className="grid max-h-40 grid-cols-2 gap-2 overflow-auto rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] p-2">
                         {roles.filter(r => isFullAdmin || (r.permissions || []).every(rp => (currentUser?.permissions || []).includes(rp))).map(r => (
-                            <label key={r.id} className="flex items-center gap-2 cursor-pointer p-1 hover:bg-[var(--item-hover-bg)] rounded">
-                                <input type="checkbox" checked={groupData.roles?.includes(r.id)} onChange={e => setGroupData(prev => ({ ...prev, roles: e.target.checked ? [...(prev.roles || []), r.id] : (prev.roles || []).filter(x => x !== r.id) }))} className="accent-[var(--accent-primary)]" />
-                                <span className="text-sm text-[var(--text-primary)]">{r.name}</span>
+                            <label key={r.id} className="flex cursor-pointer items-center gap-2 rounded-[var(--ui-radius-sm)] p-1 hover:bg-[var(--ui-bg-hover)]">
+                                <Checkbox checked={groupData.roles?.includes(r.id)} onChange={e => setGroupData(prev => ({ ...prev, roles: e.target.checked ? [...(prev.roles || []), r.id] : (prev.roles || []).filter(x => x !== r.id) }))} />
+                                <span className={cx('text-[var(--ui-text)]', TEXT_MD)}>{r.name}</span>
                             </label>
                         ))}
                     </div>
                 </div>
-                <div><label className="block text-sm font-medium mb-2 text-[var(--text-primary)]">{t('admin_org.group_modal_agent_types', 'Allowed Agent Types')}</label>
-                    <p className="text-xs mb-2 text-[var(--text-muted)]">{t('admin_org.group_modal_agent_types_hint', 'Leave all unchecked to allow all types')}</p>
-                    <div className="grid grid-cols-2 gap-2 max-h-40 overflow-auto p-2 rounded border border-[var(--border-subtle)]">
+                <div><span className={cx(FIELD_LABEL, 'mb-1')}>{t('admin_org.group_modal_agent_types', 'Allowed Agent Types')}</span>
+                    <p className={cx(FIELD_HINT, 'mb-2 mt-0')}>{t('admin_org.group_modal_agent_types_hint', 'Leave all unchecked to allow all types')}</p>
+                    <div className="grid max-h-40 grid-cols-2 gap-2 overflow-auto rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] p-2">
                         {ALLOWED_AGENT_TYPES.map(type => (
-                            <label key={type.id} className="flex items-center gap-2 cursor-pointer p-1 hover:bg-[var(--item-hover-bg)] rounded">
-                                <input type="checkbox" checked={(groupData.allowedAgentTypes || []).includes(type.id)} onChange={e => setGroupData(prev => ({ ...prev, allowedAgentTypes: e.target.checked ? [...(prev.allowedAgentTypes || []), type.id] : (prev.allowedAgentTypes || []).filter(x => x !== type.id) }))} className="accent-[var(--accent-primary)]" />
-                                <span className="text-sm text-[var(--text-primary)]">{type.name}</span>
+                            <label key={type.id} className="flex cursor-pointer items-center gap-2 rounded-[var(--ui-radius-sm)] p-1 hover:bg-[var(--ui-bg-hover)]">
+                                <Checkbox checked={(groupData.allowedAgentTypes || []).includes(type.id)} onChange={e => setGroupData(prev => ({ ...prev, allowedAgentTypes: e.target.checked ? [...(prev.allowedAgentTypes || []), type.id] : (prev.allowedAgentTypes || []).filter(x => x !== type.id) }))} />
+                                <span className={cx('text-[var(--ui-text)]', TEXT_MD)}>{type.name}</span>
                             </label>
                         ))}
                     </div>
@@ -133,8 +136,8 @@ function GroupLimitFields({ groupData, setGroupData, isSelfHosted, t }: {
 function GroupCostLimitField({ value, onChange, t }: { value: string; onChange: (value: string) => void; t: TranslateFn }) {
     return (
         <div>
-            <label htmlFor="group-per-user-cost-limit" className="block text-sm font-medium mb-1 text-[var(--text-primary)]">{t('admin_org.group_modal_cost_limit', 'AI budget per member per month (€)')}</label>
-            <input
+            <label htmlFor="group-per-user-cost-limit" className={FIELD_LABEL}>{t('admin_org.group_modal_cost_limit', 'AI budget per member per month (€)')}</label>
+            <TextField
                 id="group-per-user-cost-limit"
                 type="number"
                 min="0"
@@ -142,10 +145,10 @@ function GroupCostLimitField({ value, onChange, t }: { value: string; onChange: 
                 inputMode="decimal"
                 value={value}
                 onChange={e => onChange(e.target.value)}
-                className={INPUT}
+                className="w-full"
                 placeholder={t('admin_org.cost_limit_placeholder', 'No limit')}
             />
-            <p className="text-xs mt-1 text-[var(--text-muted)]">{t('admin_org.group_modal_cost_limit_hint', "Every member of this group gets this amount for themselves; it is not shared between them. A member's own budget takes precedence. Leave empty for no limit.")}</p>
+            <p className={FIELD_HINT}>{t('admin_org.group_modal_cost_limit_hint', "Every member of this group gets this amount for themselves; it is not shared between them. A member's own budget takes precedence. Leave empty for no limit.")}</p>
         </div>
     );
 }

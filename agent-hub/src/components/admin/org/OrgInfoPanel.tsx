@@ -21,6 +21,7 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 import { navigate } from '@/router/history';
 import { isPlatformAdmin as isPlatformAdminUser } from '@/utils/adminAccess';
 import { familyAvailable } from '@/utils/integrationAvailability';
+import { EmptyState } from '@/ui/EmptyState';
 import { useLicenseContext } from '../../licensing/LicenseContext';
 import OrgEncryptionEditor from '../security/encryption/OrgEncryptionEditor';
 import OrgShieldEditor from '../security/guardrails/orgShield/OrgShieldEditor';
@@ -52,15 +53,7 @@ function goToUsersPanel() {
 
 function NoOrganisation() {
     const { t } = useTranslation();
-    return (
-        <div className="flex items-center justify-center h-64">
-            <div className="text-center text-[var(--text-muted)]">
-                <Building2 className="w-12 h-12 mx-auto mb-3 opacity-30" aria-hidden="true" />
-                <p className="text-sm font-medium">{t('org.no_org')}</p>
-                <p className="text-xs mt-1">{t('org.no_org_desc')}</p>
-            </div>
-        </div>
-    );
+    return <EmptyState icon={Building2} title={t('org.no_org')} message={t('org.no_org_desc')} />;
 }
 
 /** What every part of the panel may read: the CHOSEN organisation's form and facts. */

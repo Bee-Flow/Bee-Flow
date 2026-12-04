@@ -193,7 +193,7 @@ describe('ComplianceHub navigation contract', () => {
         const replace = vi.spyOn(window.history, 'replaceState');
         renderWithClient(<ComplianceHub activeSection="gdpr" onNavigate={vi.fn()} />);
         await waitFor(() => expect(screen.getByTestId('checks-page')).toBeInTheDocument());
-        const tab = screen.queryByRole('radio', { name: /compliance\.tab_gdpr_timeline/ });
+        const tab = screen.queryByRole('tab', { name: /compliance\.tab_gdpr_timeline/ });
         if (tab) {
             await user.click(tab);
             expect(replace).toHaveBeenCalled();

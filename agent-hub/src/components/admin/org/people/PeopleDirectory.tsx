@@ -2,8 +2,10 @@ import { Building2, Search, UserPlus, Users as UsersIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { ORG_NONE, useUserFilters } from '@/hooks/useUserFilters';
-import EmptyState from '@/components/shared/EmptyState';
-import SegmentedControl from '@/components/shared/SegmentedControl';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_SM } from '@/ui/cx';
+import { EmptyState } from '@/ui/EmptyState';
+import { SegmentedControl } from '@/ui/SegmentedControl';
 import UserListSkeleton from '@/components/shared/UserListSkeleton';
 import UserFilterBar from '../../shared/UserFilterBar';
 import type { AdminGroup, AdminOrganization } from '../userManagement/types';
@@ -57,7 +59,7 @@ function PeopleHeader({ people, orgs, groups, singleOrg, canManageUsers, onAddUs
         <EntitySectionIntro
             description={<span data-testid="people-summary">{parts.join(' · ')}</span>}
             action={canManageUsers ? (
-                <AddButton onClick={onAddUser} icon={<UserPlus className="h-3.5 w-3.5" aria-hidden="true" />}>
+                <AddButton onClick={onAddUser} icon={UserPlus}>
                     {t('admin.sec_people_add', 'Add user')}
                 </AddButton>
             ) : undefined}
@@ -76,9 +78,9 @@ function useGroupBy(scopeOrgId: string | null | undefined, orgCount: number) {
     const singleOrg = !!scopeOrgId || orgCount <= 1;
     const groupBy = singleOrg && choice === GROUP_BY.ORG ? GROUP_BY.GROUP : choice;
     const groupByOptions = [
-        ...(singleOrg ? [] : [{ value: GROUP_BY.ORG, label: t('admin.sec_people_by_org', 'By organisation') }]),
-        { value: GROUP_BY.GROUP, label: t('admin.sec_people_by_group', 'By group') },
-        { value: GROUP_BY.FLAT, label: t('admin.sec_people_flat', 'Flat') },
+        ...(singleOrg ? [] : [{ id: GROUP_BY.ORG, label: t('admin.sec_people_by_org', 'By organisation') }]),
+        { id: GROUP_BY.GROUP, label: t('admin.sec_people_by_group', 'By group') },
+        { id: GROUP_BY.FLAT, label: t('admin.sec_people_flat', 'Flat') },
     ];
     return { singleOrg, groupBy, setGroupBy, groupByOptions };
 }
@@ -179,20 +181,21 @@ export default function PeopleDirectory({
                 onAddUser={onAddUser}
             />
 
-            <div className="overflow-hidden rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)]">
+            <div className="overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]">
                 {loading ? (
                     <UserListSkeleton />
                 ) : people.length === 0 ? (
                     <EmptyState
-                        icon={<UsersIcon className="w-10 h-10 opacity-30" />}
+                        icon={UsersIcon}
                         title={t('admin.sec_people_none_title', 'No people yet')}
-                        description={t(
+                        message={t(
                             'admin.sec_people_none_desc',
                             'People appear here once they are added to an organisation or a group.',
                         )}
                         action={
                             canManageUsers
-                                ? { label: t('admin.sec_people_add', 'Add user'), onClick: onAddUser, icon: <UserPlus className="w-4 h-4" /> }
+                                // The header's Add user is the view's one primary action.
+                                ? <Button variant="secondary" icon={UserPlus} onClick={onAddUser}>{t('admin.sec_people_add', 'Add user')}</Button>
                                 : undefined
                         }
                     />
@@ -213,22 +216,21 @@ export default function PeopleDirectory({
                             }
                         />
 
-                        <div className="px-5 py-2 border-b border-[var(--border-default)] flex items-center gap-3">
+                        <div className="flex items-center gap-3 border-b border-[var(--ui-border)] px-5 py-2">
                             <SegmentedControl
                                 value={groupBy}
                                 onChange={setGroupBy}
                                 options={groupByOptions}
-                                size="sm"
-                                ariaLabel={t('admin.sec_people_group_by', 'Group people by')}
+                                label={t('admin.sec_people_group_by', 'Group people by')}
                             />
                         </div>
 
                         {directory.sections.length === 0 ? (
                             <EmptyState
-                                icon={<Search className="w-8 h-8 opacity-30" />}
+                                icon={Search}
                                 title={t('admin.sec_people_nomatch_title', 'No people match the current filters')}
-                                description={t('admin.sec_people_nomatch_desc', 'Try widening or clearing the filters.')}
-                                action={{ label: t('admin.org_clear_filters', 'Clear'), onClick: clear, variant: 'secondary' }}
+                                message={t('admin.sec_people_nomatch_desc', 'Try widening or clearing the filters.')}
+                                action={<Button variant="secondary" onClick={clear}>{t('admin.org_clear_filters', 'Clear')}</Button>}
                             />
                         ) : (
                             <div>
@@ -244,9 +246,9 @@ export default function PeopleDirectory({
                         )}
 
                         {directory.multiOrgCount > 0 && (
-                            <div className="px-5 py-2.5 border-t border-[var(--border-default)] flex items-start gap-2 text-xs text-[var(--text-muted)]">
-                                <Building2 className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" aria-hidden="true" />
-                                <p>
+                            <div className={cx('flex items-start gap-2 border-t border-[var(--ui-border)] px-5 py-3 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                                <Building2 className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                <p className="m-0">
                                     {nOf(
                                         t,
                                         'admin_people.multiorg_note',

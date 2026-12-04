@@ -5,8 +5,8 @@ import { InheritHint, InheritSelect, InheritSwitch, OrgSettingsLoadError, orgFor
 import { useTranslation } from '../../hooks/useTranslation';
 import { panelOrgId } from '@/utils/adminAccess';
 import { useOrgNotesSave } from './useOrgNotesSave';
-import Toggle from '@/components/shared/Toggle';
-import { FIELD_INPUT, SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
+import { SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
+import { Switch, TextField } from '@/ui/fields';
 import SaveFooter from '@/components/shared/SaveFooter';
 import LoadingState from '@/components/shared/LoadingState';
 import { ALERT_ERROR } from '@/components/shared/adminUi';
@@ -85,17 +85,17 @@ export default function MeetingNotesAdminPanel({ user, orgId: orgIdProp }: Meeti
                         <InheritSwitch ariaLabel={t('meetings.admin_talk.post_summary', 'Post summary back into Talk')} value={cfg.postSummaryBack} onChange={(v) => setCfg((c) => ({ ...c, postSummaryBack: v }))} disabled={saving} />
                     </SettingRow>
                     <SettingRow label={t('meetings.admin_talk.folder', 'Recordings folder')} hint={t('meetings.admin_talk.folder_desc', 'Nextcloud Files folder where Talk saves recordings — normally /Talk/Recording, with one subfolder per conversation.')}>
-                        <input
+                        <TextField
                             aria-label={t('meetings.admin_talk.folder', 'Recordings folder')}
                             type="text" value={cfg.recordingFolder ?? ''}
                             // Empty is "each member decides": the member's own folder, else /Talk/Recording.
                             onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCfg((c) => ({ ...c, recordingFolder: e.target.value === '' ? null : e.target.value }))}
                             disabled={saving} placeholder={t('meetings.admin_org.member_decides', 'Each member decides')}
-                            className={`${FIELD_INPUT} sm:w-48`}
+                            className="w-full sm:w-48"
                         />
                     </SettingRow>
                     <SettingRow label={t('meetings.admin_talk.insights', 'Per-person meeting insights')} hint={t('meetings.admin_talk.insights_desc', 'Show per-person statistics (talk time, longest monologue) on the meeting Insights panel. Off = members see only meeting-level metrics.')}>
-                        <Toggle ariaLabel={t('meetings.admin_talk.insights', 'Per-person meeting insights')} checked={cfg.insightsPerPersonStats !== false} onChange={() => setCfg((c) => ({ ...c, insightsPerPersonStats: c.insightsPerPersonStats === false }))} disabled={saving} />
+                        <Switch label={t('meetings.admin_talk.insights', 'Per-person meeting insights')} checked={cfg.insightsPerPersonStats !== false} onChange={() => setCfg((c) => ({ ...c, insightsPerPersonStats: c.insightsPerPersonStats === false }))} disabled={saving} />
                     </SettingRow>
                     <SettingRow label={t('meetings.admin_talk.language', 'Default language')} hint={t('meetings.admin_talk.language_desc', 'Language used when auto-transcribing Talk recordings.')}>
                         <InheritSelect

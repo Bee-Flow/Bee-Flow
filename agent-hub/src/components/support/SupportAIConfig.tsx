@@ -17,8 +17,10 @@ import { useConfigTiersForUser } from '../../api/queries/configModels';
 import { errorBody, RefusedError } from '../../api/mutate';
 import StudioShell from '@/components/shared/StudioShell';
 import SectionNav from '@/components/shared/SectionNav';
-import { FIELD_INPUT } from '@/components/shared/SettingsList';
-import { ALERT_ERROR, CARD, CHIP, CHIP_WARNING, EYEBROW, PRIMARY_BTN } from '@/components/mcpLibrary/ui';
+import { ALERT_ERROR, CARD, CHIP, CHIP_WARNING } from '@/components/mcpLibrary/ui';
+import { Button } from '@/ui/Button';
+import { FIELD } from '@/ui/fields';
+import { TEXT_MD, TEXT_SM, TEXT_XS, cx } from '@/ui/cx';
 import { apiRequest } from '@/api/typedRequest';
 import type { SupportSettingsSection } from './supportPath';
 
@@ -227,10 +229,10 @@ export default function SupportAIConfig({ section, onSection }: SupportAIConfigP
                 {tab === 'connections' && <div className="min-h-0 flex-1"><SupportConnectionsConfig /></div>}
 
                 {tab === 'agent' && loading && (
-                    <div className="p-6 text-sm text-[var(--text-tertiary)]">{t('support.support_aiconfig_loading_bee_flow_support_agent', 'Loading the support agent…')}</div>
+                    <div className={cx('p-6 text-[var(--ui-text-muted)]', TEXT_MD)}>{t('support.support_aiconfig_loading_bee_flow_support_agent', 'Loading the support agent…')}</div>
                 )}
                 {tab === 'agent' && !loading && !data && (
-                    <div className="p-6 text-sm text-[var(--text-tertiary)]">
+                    <div className={cx('p-6 text-[var(--ui-text-muted)]', TEXT_MD)}>
                         {saveError || t('support.ai_config_not_seeded', 'The support agent is not set up yet. Restart the server.')}
                     </div>
                 )}
@@ -264,23 +266,23 @@ export default function SupportAIConfig({ section, onSection }: SupportAIConfigP
 function AgentSaveBar({ saveError, dirty, saving, onSave }: { saveError: string | null; dirty: boolean; saving: boolean; onSave: () => void }) {
     const { t } = useTranslation();
     return (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-default)] px-4 py-2">
-            <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
-                <Sparkles className="h-3.5 w-3.5 text-[var(--text-tertiary)]" aria-hidden="true" />
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ui-border)] px-4 py-2">
+            <div className={cx('flex items-center gap-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                <Sparkles className="size-4 text-[var(--ui-text-subtle)]" aria-hidden="true" />
                 <span>{t('support.support_aiconfig_singleton_agent_same_editor_as_agent', 'Singleton agent · same editor as Agent Studio')}</span>
             </div>
             <div className="flex items-center gap-2">
                 {saveError && (
-                    <span className="flex items-center gap-1 text-xs text-[var(--error-ink)]">
-                        <AlertTriangle className="h-3 w-3" aria-hidden="true" /> {saveError}
+                    <span className={cx('flex items-center gap-1 text-[var(--ui-danger)]', TEXT_SM)}>
+                        <AlertTriangle className="size-4" aria-hidden="true" /> {saveError}
                     </span>
                 )}
                 {dirty && !saveError && (
-                    <span className="text-xs text-[var(--text-tertiary)]">{t('support.support_aiconfig_unsaved_changes', 'Unsaved changes')}</span>
+                    <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{t('support.support_aiconfig_unsaved_changes', 'Unsaved changes')}</span>
                 )}
-                <button type="button" onClick={onSave} disabled={!dirty || saving} className={PRIMARY_BTN}>
-                    <Save className="h-3.5 w-3.5" aria-hidden="true" /> {saving ? t('support.ai_config_saving', 'Saving…') : t('support.ai_config_save', 'Save')}
-                </button>
+                <Button variant="primary" size="sm" icon={Save} onClick={onSave} disabled={!dirty || saving}>
+                    {saving ? t('support.ai_config_saving', 'Saving…') : t('support.ai_config_save', 'Save')}
+                </Button>
             </div>
         </div>
     );
@@ -300,8 +302,8 @@ function TierCheck({ model, tiers }: { model?: string; tiers: ModelTierMap }) {
     const tier = tiers[tierKey];
     if (tier && tier.modelId) {
         return (
-            <div className="max-w-4xl px-4 pt-3 text-xs text-[var(--text-tertiary)]">
-                {t('support.support_aiconfig_current_tier', 'Current tier')} <strong className="text-[var(--text-secondary)]">{tierKey}</strong> {t('support.support_aiconfig_resolves_to_model', 'resolves to model')} <code>{tier.modelId}</code>.
+            <div className={cx('max-w-4xl px-4 pt-3 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                {t('support.support_aiconfig_current_tier', 'Current tier')} <strong className="font-medium text-[var(--ui-text)]">{tierKey}</strong> {t('support.support_aiconfig_resolves_to_model', 'resolves to model')} <code>{tier.modelId}</code>.
             </div>
         );
     }
@@ -338,8 +340,8 @@ function PreviewPane({ input, setInput, previewing, onRun, error, reply, agentNa
     return (
         <div className="mb-6 max-w-4xl p-4 pt-2">
             <div className={CARD}>
-                <div className={EYEBROW}>{t('support.support_aiconfig_preview', 'Preview')}</div>
-                <p className="m-0 text-xs text-[var(--text-tertiary)]">
+                <h2 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('support.support_aiconfig_preview', 'Preview')}</h2>
+                <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t('support.support_aiconfig_test_the_support_ai_without_creating_a', 'Test the support AI without creating a real thread. No emails, no notifications, no DB writes.')}
                 </p>
                 <textarea
@@ -347,12 +349,12 @@ function PreviewPane({ input, setInput, previewing, onRun, error, reply, agentNa
                     onChange={e => setInput(e.target.value)}
                     rows={3}
                     placeholder={t('support.support_aiconfig_type_a_question_as_if_you_were_a', 'Type a question as if you were a customer…')}
-                    className={`${FIELD_INPUT} resize-y`}
+                    className={cx(FIELD, 'h-auto w-full resize-y py-2')}
                 />
                 <div className="flex justify-end">
-                    <button type="button" onClick={onRun} disabled={previewing || !input.trim()} className={PRIMARY_BTN}>
-                        <Send className="h-3.5 w-3.5" aria-hidden="true" /> {previewing ? t('support.ai_config_asking', 'Asking…') : t('support.ai_config_test_reply', 'Test reply')}
-                    </button>
+                    <Button variant="secondary" icon={Send} onClick={onRun} disabled={previewing || !input.trim()}>
+                        {previewing ? t('support.ai_config_asking', 'Asking…') : t('support.ai_config_test_reply', 'Test reply')}
+                    </Button>
                 </div>
                 {error && <div className={ALERT_ERROR}>{error}</div>}
                 {reply && <PreviewReplyCard reply={reply} agentName={agentName} />}
@@ -364,9 +366,9 @@ function PreviewPane({ input, setInput, previewing, onRun, error, reply, agentNa
 function PreviewReplyCard({ reply, agentName }: { reply: PreviewReply; agentName: string }) {
     const { t } = useTranslation();
     return (
-        <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-secondary)] p-3 text-sm text-[var(--text-primary)]">
-            <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-[var(--text-tertiary)]">
-                <span className="font-medium text-[var(--text-secondary)]">{t('support.support_aiconfig_bee_flow_support_ai', '{name} (AI)', { name: agentName })}</span>
+        <div className={cx('rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] p-4 text-[var(--ui-text)]', TEXT_MD)}>
+            <div className={cx('mb-2 flex flex-wrap items-center gap-2 text-[var(--ui-text-subtle)]', TEXT_XS)}>
+                <span className="font-medium text-[var(--ui-text-muted)]">{t('support.support_aiconfig_bee_flow_support_ai', '{name} (AI)', { name: agentName })}</span>
                 {reply.modelTier && (
                     <span className={CHIP}>{tierLabel(reply.modelTier.replace(/^tier:/, '')) || reply.modelTier}</span>
                 )}
@@ -379,7 +381,7 @@ function PreviewReplyCard({ reply, agentName }: { reply: PreviewReply; agentName
             {/* Reuse the same Markdown renderer the chat surface uses */}
             <MarkdownRenderer content={reply.content || ''} />
             {Array.isArray(reply.citations) && reply.citations.length > 0 && (
-                <div className="mt-2 border-t border-[var(--border-default)] pt-2 text-xs text-[var(--text-tertiary)]">
+                <div className={cx('mt-2 border-t border-[var(--ui-border)] pt-2 text-[var(--ui-text-muted)]', TEXT_XS)}>
                     {t('support.ai_config_cited', 'Cited: {sources}', { sources: reply.citations.map(c => c.title).filter(Boolean).join(' · ') })}
                 </div>
             )}

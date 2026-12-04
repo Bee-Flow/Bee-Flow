@@ -1,8 +1,10 @@
 import { ArrowUpRight, CalendarClock, PenLine, ScanSearch } from 'lucide-react';
 import React, { useId } from 'react';
 import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
-import { TONES, toneOfScore, headlineKeyOfScore, HEADLINE_FALLBACK } from '@/components/shared/statusTone';
+import { toneOfScore, headlineKeyOfScore, HEADLINE_FALLBACK } from '@/components/shared/statusTone';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { formatCalDate } from '../../shared/calendarMath';
+import { toneInkClass } from '../../shared/toneClasses';
 import MiniBars from '../../shared/MiniBars';
 import ScoreRing from '../../shared/ScoreRing';
 
@@ -14,7 +16,7 @@ import ScoreRing from '../../shared/ScoreRing';
  * Props
  *   frameworkId   'gdpr' | 'aia' | 'iso27001' — selects the MiniBars series
  *   name          display name (already translated)
- *   icon          lucide component (14px)
+ *   icon          lucide component (16px)
  *   score         { score, total, pass, warn, fail, na } | null  (null → placeholder ring)
  *   verification  { automated:{total,pass}, attestation:{total,pass}, hybrid:{total,pass} } | null
  *   soa           { approved, total } | null  — ISO shows this instead of the attested chip
@@ -36,7 +38,7 @@ type NextMilestone = { date?: string | null; label?: string | null };
 interface FrameworkScoreCardProps {
     frameworkId: string;
     name: string;
-    icon?: React.ComponentType<{ size?: number; style?: React.CSSProperties; 'aria-hidden'?: boolean }> | null;
+    icon?: React.ComponentType<{ size?: number; className?: string; strokeWidth?: number; 'aria-hidden'?: boolean }> | null;
     nextMilestone?: NextMilestone | null;
     score?: { score: number; total: number; pass: number; warn: number; fail?: number; na?: number } | null;
     verification?: { automated: { total: number; pass: number }; attestation: { total: number; pass: number }; hybrid: { total: number; pass: number } } | null;
@@ -103,27 +105,30 @@ export default function FrameworkScoreCard({
             data-framework={frameworkId}
             data-tone={tone}
             data-placeholder={placeholder ? 'true' : undefined}
-            className={`group relative flex flex-col gap-3 rounded-xl bg-[var(--bg-card)] px-4 py-3.5 text-left ${placeholder ? 'border-2 border-dashed border-[var(--border-default)]' : 'border border-[var(--border-default)] cursor-pointer hover:bg-[var(--bg-secondary)]'} ${className}`}
-            style={placeholder ? undefined : { boxShadow: 'var(--shadow-sm)' }}
+            className={cx(
+                'group relative flex flex-col gap-3 rounded-[var(--ui-radius-lg)] border bg-[var(--ui-bg-surface)] p-4 text-left',
+                placeholder ? 'border-dashed border-[var(--ui-border-strong)]' : cx('cursor-pointer border-[var(--ui-border)] transition-colors hover:bg-[var(--ui-bg-hover)]', FOCUS_RING),
+                className,
+            )}
         >
             {/* head */}
             <div className="flex items-start gap-3">
                 <ScoreRing score={value} size={52} placeholder={placeholder} label={name} testId={`${testId}-ring`} />
                 <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--text-primary)]">
-                        {Icon ? <Icon size={14} style={{ color: 'var(--kind-compliance)' }} aria-hidden /> : null}
+                    <div className={cx('flex items-center gap-1.5 font-semibold text-[var(--ui-text)]', TEXT_MD)}>
+                        {Icon ? <Icon className="size-4 shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden /> : null}
                         <span className="truncate">{name}</span>
                     </div>
                     {placeholder ? (
-                        <div className="mt-0.5 text-xs text-[var(--text-tertiary)]" data-testid={`${testId}-note`}>{placeholderNote}</div>
+                        <div className={cx('mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-note`}>{placeholderNote}</div>
                     ) : (
                         <>
-                            <div className="mt-0.5 text-xs font-medium" style={{ color: TONES[tone].ink }} data-testid={`${testId}-headline`}>
+                            <div className={cx('mt-0.5 font-medium', TEXT_SM, toneInkClass(tone))} data-testid={`${testId}-headline`}>
                                 {t(headlineKey, HEADLINE_FALLBACK[headlineKey])}
                             </div>
                             {breakdown ? (
                                 <div
-                                    className="mt-0.5 text-[11px] text-[var(--text-tertiary)] tabular-nums"
+                                    className={cx('mt-0.5 tabular-nums text-[var(--ui-text-muted)]', TEXT_XS)}
                                     data-testid={`${testId}-breakdown`}
                                     title={breakdownFull as string}
                                 >
@@ -135,7 +140,7 @@ export default function FrameworkScoreCard({
                     )}
                 </div>
                 {!placeholder && (
-                    <ArrowUpRight size={14} className="shrink-0 text-[var(--text-tertiary)] group-hover:text-[var(--text-primary)]" aria-hidden />
+                    <ArrowUpRight className="size-4 shrink-0 text-[var(--ui-text-subtle)] group-hover:text-[var(--ui-text)]" aria-hidden />
                 )}
             </div>
 
@@ -149,8 +154,8 @@ export default function FrameworkScoreCard({
 
             {/* footer: only what you can act on */}
             {!placeholder && nextDate ? (
-                <div className="flex min-w-0 items-center gap-1.5 border-t border-[var(--border-default)] pt-2.5 text-[11px] font-medium" style={{ color: TONES.warning.ink }} data-testid={`${testId}-next`} title={(nextMilestone as NextMilestone).label || undefined}>
-                    <CalendarClock size={11} aria-hidden className="shrink-0" />
+                <div className={cx('flex min-w-0 items-center gap-1.5 border-t border-[var(--ui-border)] pt-3 font-medium', TEXT_XS, toneInkClass('warning'))} data-testid={`${testId}-next`} title={(nextMilestone as NextMilestone).label || undefined}>
+                    <CalendarClock aria-hidden className="size-3.5 shrink-0" />
                     <span className="truncate">{t('compliance.ovw_next_milestone', 'next: {date} · {title}', { date: nextDate, title: (nextMilestone as NextMilestone).label || '' })}</span>
                 </div>
             ) : null}
@@ -208,12 +213,12 @@ function VerificationLine({ auto, attested, soa, t, testId }: VerificationLinePr
     }
     if (!parts.length) return null;
     return (
-        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[var(--text-tertiary)] tabular-nums" data-testid={`${testId}-verification`}>
+        <div className={cx('flex flex-wrap items-center gap-x-1.5 gap-y-0.5 tabular-nums text-[var(--ui-text-muted)]', TEXT_XS)} data-testid={`${testId}-verification`}>
             {parts.map((part, i) => (
                 <React.Fragment key={part.id}>
                     {i > 0 ? <span aria-hidden="true">·</span> : null}
                     <span className="inline-flex items-center gap-1 whitespace-nowrap" title={part.full} data-testid={`${testId}-verif-${part.id}`} data-verification={part.id === 'auto' ? 'automated' : 'attestation'}>
-                        <part.Glyph size={11} aria-hidden="true" />
+                        <part.Glyph className="size-3.5" aria-hidden="true" />
                         <span aria-hidden="true">{part.text}</span>
                         <span className="sr-only">{part.full}</span>
                     </span>

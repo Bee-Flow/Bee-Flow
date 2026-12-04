@@ -13,8 +13,9 @@ import { useTranslation } from '@/hooks/useTranslation';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import SaveStatus from '@/components/shared/SaveStatus';
 import { SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
-import Toggle from '@/components/shared/Toggle';
+import { cx, TEXT_SM } from '@/ui/cx';
 import OrgEditorLoad from './OrgEditorLoad';
+import OrgSwitchRow from './OrgSwitchRow';
 import { errorStatus } from '@/utils/caughtError';
 
 type Outcome = 'failed' | 'forbidden' | null;
@@ -42,21 +43,21 @@ function Switch({ orgId, server }: { orgId: string; server: OrgCollabSettings })
     return (
         <div className="space-y-3">
             <SettingsList>
-                <Toggle flat checked={server.collabEnabled && !server.serverDisabled} disabled={busy || server.serverDisabled} onChange={onChange}
+                <OrgSwitchRow inList checked={server.collabEnabled && !server.serverDisabled} disabled={busy || server.serverDisabled} onChange={onChange}
                     label={t('editor.org_collab_toggle', 'Let members edit project notebooks and pages together')}
                     description={t('editor.org_collab_toggle_desc', 'Everyone in the project sees changes as they are typed, with each person\'s cursor. When this is off, one person saves at a time and a save that crosses another one asks which version to keep.')} />
             </SettingsList>
             {server.serverDisabled && (
-                <p className="m-0 text-xs text-[var(--text-muted)]" data-testid="org-collab-server-off">
+                <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="org-collab-server-off">
                     {t('editor.org_collab_server_off', 'Switched off for this server by the operator. Nobody can edit together until the operator switches it on again.')}
                 </p>
             )}
             {/* The switch saves on its own: say so, and show that it did (a locked one applies nothing). */}
-            <div className="flex min-h-[1.25rem] flex-wrap items-center gap-3 text-xs">
-                {!server.serverDisabled && <span className="text-[var(--text-muted)]">{t('admin_org_ai.applies_immediately', 'Applies immediately')}</span>}
+            <div className={cx('flex min-h-5 flex-wrap items-center gap-3', TEXT_SM)}>
+                {!server.serverDisabled && <span className="text-[var(--ui-text-muted)]">{t('admin_org_ai.applies_immediately', 'Applies immediately')}</span>}
                 <SaveStatus saveState={busy ? 'saving' : 'idle'} lastSavedAt={savedAt} showWhenIdle size={12} />
-                {outcome === 'failed' && <span role="alert" className="text-[var(--error-ink)]">{t('editor.org_collab_save_failed', 'Could not save this setting. Try again.')}</span>}
-                {outcome === 'forbidden' && <span role="alert" className="text-[var(--error-ink)]">{t('editor.org_collab_forbidden', 'Only an admin of this organisation can change this.')}</span>}
+                {outcome === 'failed' && <span role="alert" className="text-[var(--ui-danger)]">{t('editor.org_collab_save_failed', 'Could not save this setting. Try again.')}</span>}
+                {outcome === 'forbidden' && <span role="alert" className="text-[var(--ui-danger)]">{t('editor.org_collab_forbidden', 'Only an admin of this organisation can change this.')}</span>}
             </div>
             <ConfirmDialog
                 open={confirmOff}

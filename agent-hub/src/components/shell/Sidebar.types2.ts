@@ -11,6 +11,7 @@ import { useMorePins } from './sidebar/useMorePins';
 import { useTheme } from '../appearance/ThemeContext';
 import { useWorkCounts } from '../cowork/workCounts';
 import { usePinnedPlaces } from './sidebar/usePinnedPlaces';
+import { useAdminTabAccess } from '../admin/dashboard/useAdminTabAccess';
 import type { ResolvedSidebarProps } from './Sidebar.types';
 
 /**
@@ -42,6 +43,8 @@ export function useSidebarState(p: ResolvedSidebarProps) {
     // so the two always show the same number.
     const workCounts = useWorkCounts();
     const simpleMode = !!p.user?.simpleMode;
+    // The admin dashboard opens for this person: the gates the dashboard and the profile menu's row apply.
+    const { canOpenDashboard } = useAdminTabAccess(p.user);
     // Projects as a place: the projects licence, the person's feature flag not
     // off, and not the person's own Simple Mode (removed in a later round;
     // until then it keeps meaning what it meant).
@@ -69,6 +72,7 @@ export function useSidebarState(p: ResolvedSidebarProps) {
         // (and Meetings, under More). A phone is not Simple Mode: its drawer has exactly
         // the desktop places (proposal 4.8).
         simpleMode,
+        canOpenDashboard,
     };
     return { s, profileRef, scrollRef };
 }

@@ -3,8 +3,12 @@
 // name and description, chips under it, quiet actions on the right).
 
 import type { ReactNode } from 'react';
-import { CHIP, PRIMARY_BTN } from '@/components/mcpLibrary/ui';
+import type { LucideIcon } from 'lucide-react';
+import { CHIP } from '@/components/mcpLibrary/ui';
 import SectionHeader from '@/components/shared/SectionHeader';
+import { Button } from '@/ui/Button';
+import { IconButton } from '@/ui/IconButton';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
 /** Title, description and the add action of a section. */
 export function EntitySectionHeader({ title, description, action }: { title: ReactNode; description?: ReactNode; action?: ReactNode }) {
@@ -20,19 +24,19 @@ export function EntitySectionIntro({ description, action }: { description?: Reac
     if (!description && !action) return null;
     return (
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-            {description ? <p className="m-0 min-w-[12rem] flex-1 text-xs text-[var(--text-secondary)]">{description}</p> : <span />}
+            {description ? <p className={cx('m-0 min-w-[12rem] flex-1 text-[var(--ui-text-muted)]', TEXT_SM)}>{description}</p> : <span />}
             {action ? <div className="max-w-full">{action}</div> : null}
         </div>
     );
 }
 
-/** The section's add button. */
-export function AddButton({ onClick, icon, children }: { onClick: () => void; icon: ReactNode; children: ReactNode }) {
-    return <button type="button" onClick={onClick} className={PRIMARY_BTN}>{icon}{children}</button>;
+/** The section's add button: the one primary action of the view. */
+export function AddButton({ onClick, icon, children }: { onClick: () => void; icon: LucideIcon; children: ReactNode }) {
+    return <Button variant="primary" onClick={onClick} icon={icon}>{children}</Button>;
 }
 
 export function EntityList({ children }: { children: ReactNode }) {
-    return <ul className="m-0 list-none divide-y divide-[var(--border-default)] rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] p-0">{children}</ul>;
+    return <ul className="m-0 list-none divide-y divide-[var(--ui-border)] rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-0">{children}</ul>;
 }
 
 interface EntityRowProps {
@@ -50,10 +54,10 @@ interface EntityRowProps {
 export function EntityRow({ icon, title, description, details, chips, actions }: EntityRowProps) {
     return (
         <li className="flex items-start gap-3 px-4 py-3">
-            <div aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-md bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">{icon}</div>
+            <div aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]">{icon}</div>
             <div className="min-w-0 flex-1">
-                <h4 className="m-0 text-[13px] font-medium text-[var(--text-primary)]">{title}</h4>
-                {description ? <p className="m-0 mt-0.5 text-xs text-[var(--text-tertiary)]">{description}</p> : null}
+                <h4 className={cx('m-0 font-medium text-[var(--ui-text)]', TEXT_MD)}>{title}</h4>
+                {description ? <p className={cx('m-0 mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>{description}</p> : null}
                 {details}
                 {chips && chips.length > 0 ? (
                     <div className="mt-2 flex flex-wrap gap-1.5">
@@ -66,10 +70,6 @@ export function EntityRow({ icon, title, description, details, chips, actions }:
     );
 }
 
-const ACTION = 'inline-flex items-center justify-center rounded-md p-1.5 text-[var(--text-tertiary)] transition-colors [&>svg]:h-4 [&>svg]:w-4';
-const ACTION_IDLE = 'hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)]';
-const ACTION_DANGER = 'hover:bg-[color-mix(in_srgb,var(--error)_10%,transparent)] hover:text-[var(--error-ink)]';
-
 /** The building glyph used for organisations. */
 export function OrgIcon({ className = 'h-4 w-4' }: { className?: string }) {
     return (
@@ -79,11 +79,10 @@ export function OrgIcon({ className = 'h-4 w-4' }: { className?: string }) {
     );
 }
 
-/** An icon-only row action, named for screen readers and as a tooltip. */
-export function RowAction({ label, onClick, danger = false, children }: { label: string; onClick: () => void; danger?: boolean; children: ReactNode }) {
-    return (
-        <button type="button" onClick={onClick} aria-label={label} title={label} className={`${ACTION} ${danger ? ACTION_DANGER : ACTION_IDLE}`}>
-            {children}
-        </button>
-    );
+/**
+ * An icon-only row action, named for screen readers and as a tooltip. A delete here is quiet like the
+ * others: its confirmation holds the danger button.
+ */
+export function RowAction({ label, onClick, icon }: { label: string; onClick: () => void; icon: LucideIcon }) {
+    return <IconButton size="sm" icon={icon} label={label} onClick={onClick} />;
 }

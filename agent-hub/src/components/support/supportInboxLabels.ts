@@ -27,14 +27,14 @@ export function statusLabels(t: TranslateFn): Record<string, string> {
     };
 }
 
-/** The status dot of a thread row, as a theme-token class. */
+/** The status dot of a thread (the StatusPill tones: info, running, paused, waiting, done). */
 export const STATUS_DOT: Record<string, string> = {
-    open: 'bg-[var(--info)]',
-    ai_responding: 'bg-[var(--info)]',
-    awaiting_user: 'bg-[var(--text-tertiary)]',
-    awaiting_agent: 'bg-[var(--warning)]',
-    resolved: 'bg-[var(--success)]',
-    closed: 'bg-[var(--text-tertiary)]',
+    open: 'bg-[var(--ui-info)]',
+    ai_responding: 'bg-[var(--ui-accent)] motion-safe:animate-pulse',
+    awaiting_user: 'bg-[var(--ui-text-subtle)]',
+    awaiting_agent: 'bg-[var(--ui-warning)]',
+    resolved: 'bg-[var(--ui-success)]',
+    closed: 'border border-[var(--ui-text-subtle)] bg-transparent',
 };
 
 /** Priority names and the chip each one is drawn as (the CHIP recipes of mcpLibrary/ui). */

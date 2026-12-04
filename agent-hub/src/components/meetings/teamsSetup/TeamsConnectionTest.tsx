@@ -1,4 +1,5 @@
-import { Loader2, Stethoscope } from 'lucide-react';
+import { Stethoscope } from 'lucide-react';
+import { Button } from '@/ui/Button';
 import { useTranslation } from '@/hooks/useTranslation';
 import { isDiagnosticsRateLimited, useRunMyTeamsDiagnostics } from '@/api/queries/teamsSetup';
 import DiagnosticsChecklist from './DiagnosticsChecklist';
@@ -18,18 +19,12 @@ export default function TeamsConnectionTest() {
 
     return (
         <div className="flex flex-col gap-3" data-testid="teams-connection-test">
-            <p className="text-[12px] text-[var(--text-muted)]">{t('teams_setup.ui.test_intro')}</p>
+            <p className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]">{t('teams_setup.ui.test_intro')}</p>
             <div className="flex items-center gap-3">
-                <button
-                    type="button" onClick={() => run.mutate()} disabled={busy}
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-[13px] font-medium border disabled:opacity-40 border-[var(--border-default)] bg-[var(--bg-primary)] text-[var(--text-primary)]"
-                >
-                    {busy
-                        ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                        : <Stethoscope className="w-3.5 h-3.5" aria-hidden="true" />}
+                <Button variant="secondary" icon={Stethoscope} busy={busy} onClick={() => run.mutate()}>
                     {busy ? t('teams_setup.ui.testing') : report ? t('teams_setup.ui.test_again') : t('teams_setup.ui.test_my_connection')}
-                </button>
-                {error && <span role="alert" className="text-[12px] font-medium text-[var(--error-ink)]">{error}</span>}
+                </Button>
+                {error && <span role="alert" className="text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] font-medium text-[var(--ui-danger)]">{error}</span>}
             </div>
             {report && <DiagnosticsChecklist checks={report.checks} overall={report.overall} ranAt={report.ranAt} />}
         </div>

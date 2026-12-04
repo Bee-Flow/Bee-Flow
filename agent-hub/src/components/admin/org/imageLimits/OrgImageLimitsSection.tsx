@@ -5,6 +5,7 @@ import { ALERT_ERROR, ALERT_INFO } from '@/components/shared/adminUi';
 import SaveFooter from '@/components/shared/SaveFooter';
 import { useTranslation } from '@/hooks/useTranslation';
 import { availabilityUnknownText, familyAvailable } from '@/utils/integrationAvailability';
+import { cx, TEXT_SM } from '@/ui/cx';
 import useOrgInfoForm, { type OrgInfoSaveState } from '../orgInfo/useOrgInfoForm';
 import OrgImageLimitsCard from './OrgImageLimitsCard';
 import OrgImageModelsCard from './OrgImageModelsCard';
@@ -55,10 +56,10 @@ export default function OrgImageLimitsSection({ orgId }: OrgImageLimitsSectionPr
     const verdict = familyAvailable(read, 'imageGen', { platformAdmin });
     if (!verdict.available) return null;
     return (
-        <section className="space-y-4" aria-labelledby="org-image-generation-title">
+        <section className="space-y-6" aria-labelledby="org-image-generation-title">
             <div>
-                <h2 id="org-image-generation-title" className="text-base font-semibold text-[var(--text-primary)]">{t('image_gen.admin_title', 'Image generation')}</h2>
-                <p className="text-[12px] text-[var(--text-muted)] mt-0.5">{t('image_gen.admin_desc', 'Members ask for an image in the chat. Bee picks one of the models you allow here, and the limit below applies to everyone; a group or a person can have their own.')}</p>
+                <h2 id="org-image-generation-title" className="m-0 font-semibold text-[var(--ui-text)] text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)]">{t('image_gen.admin_title', 'Image generation')}</h2>
+                <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('image_gen.admin_desc', 'Members ask for an image in the chat. Bee picks one of the models you allow here, and the limit below applies to everyone; a group or a person can have their own.')}</p>
             </div>
             {verdict.unknown && <p className={ALERT_INFO}>{availabilityUnknownText(t)}</p>}
             <OrgImageModelsCard key={`models-${orgId}`} orgId={orgId} />

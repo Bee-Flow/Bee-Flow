@@ -1,5 +1,5 @@
 // The refusals of the admin dashboard, on the shared EmptyState:
-//   whole   no admin tab at all for this user (the page has no rail then);
+//   whole   no admin tab at all for this user (beside the Chat menu: no admin menu then);
 //   section the tab in the URL is not one this user may open;
 //   no-plan the organisation's licence page, where the subscription gate sends
 //           everyone of a cloud organisation without a plan, for someone who
@@ -14,8 +14,9 @@ import { useTranslation } from '@/hooks/useTranslation';
 interface AdminAccessDeniedProps {
     /** 'whole': the dashboard; 'section': one tab of it; 'no-plan': the licence page of an organisation without a plan. */
     scope: 'whole' | 'section' | 'no-plan';
+    /** The way back; given to a whole refusal, and to the refused full-screen builder (no menu beside it). */
     onBack?: React.MouseEventHandler<HTMLButtonElement>;
-    /** 'no-plan' inside the dashboard's chrome (the rail drawn beside it). */
+    /** 'no-plan' inside the dashboard's page column (the admin menu beside it). */
     inSection?: boolean;
 }
 
@@ -52,7 +53,7 @@ export default function AdminAccessDenied({ scope, onBack, inSection = false }: 
                 )}
                 title={<h2 className="m-0 text-lg font-semibold">{whole ? t('admin.access_denied_title') : t('admin.forbidden_title')}</h2>}
                 description={whole ? t('admin.access_denied_desc') : t('admin.forbidden_desc')}
-                action={whole && onBack ? <button type="button" onClick={onBack} className={PRIMARY_BTN}>{t('admin.go_back')}</button> : undefined}
+                action={onBack ? <button type="button" onClick={onBack} className={PRIMARY_BTN}>{t('admin.go_back')}</button> : undefined}
             />
         </div>
     );

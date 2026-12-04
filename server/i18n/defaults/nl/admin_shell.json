@@ -20,8 +20,11 @@
     "admin_shell.scope_personal": "Alleen voor jou",
     "admin_shell.search_where": "Beheer",
     "admin_shell.search_where_page": "Beheer · {page}",
-    "admin_shell.side_label": "Pagina's van",
-    "admin_shell.side_org": "Organisatie"
+    "admin_shell.side_label": "Beheerpagina's voor",
+    "admin_shell.side_org": "Organisatie",
+    "admin_shell.workspace_admin": "Beheer",
+    "admin_shell.workspace_sides_admin": "Chat en Beheer",
+    "admin_shell.workspace_sides_all": "Chat, Studio en Beheer"
   },
   "sameAsEnglish": [
     "admin_shell.page_mcp",

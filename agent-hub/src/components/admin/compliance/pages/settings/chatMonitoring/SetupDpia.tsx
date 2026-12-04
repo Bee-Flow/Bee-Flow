@@ -26,7 +26,7 @@ function DpiaStatus({ form, config, now }: SetupSectionProps) {
         text = t('chat_monitoring.dpia_expired', 'Expired on {date}', { date: formatDay(view.expiresAt) });
     }
     return (
-        <p className="m-0 text-xs text-[var(--text-primary)]" data-testid="cm-dpia-status" data-current={view.current ? 'true' : 'false'}>
+        <p className="m-0 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] text-[var(--ui-text)]" data-testid="cm-dpia-status" data-current={view.current ? 'true' : 'false'}>
             {text}
             {view.riskLevel && <span className="text-[var(--text-tertiary)]">{` · ${t('chat_monitoring.dpia_risk', 'Risk level in the DPIA')}: ${riskLabel(t, view.riskLevel)}`}</span>}
         </p>
@@ -65,7 +65,7 @@ function ConsultationDates(props: SetupSectionProps) {
                 label={t('chat_monitoring.prior_consultation_at', 'Prior consultation with the supervisory authority (date)')}
                 hint={t('chat_monitoring.prior_consultation_hint', 'Required when the DPIA finds a high risk (Art. 36(1)).')}
                 testId="cm-prior-consultation-field"
-                className={high ? 'rounded-[10px] ring-1 ring-[var(--warning)] p-1.5' : ''}
+                className={high ? 'rounded-[var(--ui-radius-md)] p-1.5 ring-1 ring-[var(--ui-warning)]' : ''}
             >
                 <DateInput value={form.prior_consultation_at} onChange={(v: string) => patch({ prior_consultation_at: v })} data-testid="cm-prior-consultation" />
             </Field>

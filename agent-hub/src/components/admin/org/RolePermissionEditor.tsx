@@ -1,4 +1,4 @@
-import { AlertCircle, Check, Loader2, Lock } from 'lucide-react';
+import { AlertCircle, Check, Lock } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { editablePermissionsForRole, permissionsForRole } from '@/config/orgRoles';
 import { translatePermission } from '@/config/permissionCopy';
@@ -8,6 +8,16 @@ import type { OrgRolePermissions } from './useOrgDirectory';
 import { errorBody, RefusedError } from '@/api/mutate';
 import { useAdminOrgScope } from '@/api/adminOrgScope';
 import { apiRequest } from '@/api/typedRequest';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { Checkbox } from '@/ui/fields';
+
+/** A bordered list of the editor (what the role may use, what it fixes). */
+const LIST_BOX = 'overflow-hidden rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]';
+/** The tinted head of such a list. */
+const LIST_HEAD = 'flex items-center gap-2 bg-[var(--ui-bg-subtle)] px-3 py-2';
+/** The quiet label in that head: sentence case, medium, subtle. */
+const LIST_LABEL = cx('font-medium text-[var(--ui-text-subtle)]', TEXT_XS);
 
 interface RolePermissionEditorProps {
     role: { id: string; color: string };
@@ -100,67 +110,63 @@ const RolePermissionEditor = ({ role, mapping, editablePermissions, canEdit, onS
     };
 
     return (
-        <div className="px-5 pb-4 pt-0 ml-14 space-y-3">
+        <div className="ml-14 space-y-3 px-5 pb-4 pt-0">
             {editorRows && (
-                <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)] overflow-hidden">
-                    <div className="px-3 py-2 bg-[var(--bg-tertiary)] flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                <div className={LIST_BOX}>
+                    <div className={cx(LIST_HEAD, 'min-h-10 justify-between')}>
+                        <span className={LIST_LABEL}>
                             {t('admin.org_roles_editable', 'What this role may use')}
                         </span>
                         {dirty && (
                             <div className="flex items-center gap-1.5">
-                                <button
-                                    type="button"
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
                                     onClick={() => { setDraft(null); setError(''); }}
                                     disabled={saving}
-                                    className="text-[11px] px-2 py-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-50"
                                 >
                                     {t('admin.sec_cancel', 'Cancel')}
-                                </button>
-                                <button
-                                    type="button"
+                                </Button>
+                                <Button
+                                    variant="primary"
+                                    size="sm"
                                     onClick={save}
-                                    disabled={saving}
+                                    busy={saving}
                                     data-testid={`role-save-${role.id}`}
-                                    className="text-[11px] font-medium px-2.5 py-1 rounded-md text-white disabled:opacity-50 inline-flex items-center gap-1"
-                                    style={{ background: role.color }}
                                 >
-                                    {saving && <Loader2 className="w-3 h-3 animate-spin" />}
                                     {t('admin.org_roles_save', 'Save')}
-                                </button>
+                                </Button>
                             </div>
                         )}
                     </div>
-                    <div className="divide-y divide-[var(--border-subtle)]">
+                    <div className="divide-y divide-[var(--ui-border)]">
                         {rows.map((p) => {
                             const on = granted.has(p.id);
                             return (
                                 <label
                                     key={p.id}
-                                    className="px-3 py-2.5 flex items-start gap-3 cursor-pointer hover:bg-[var(--bg-secondary)] transition-colors"
+                                    className="flex cursor-pointer items-start gap-3 px-3 py-2.5 transition-colors hover:bg-[var(--ui-bg-hover)]"
                                 >
-                                    <input
-                                        type="checkbox"
+                                    <Checkbox
                                         checked={on}
                                         onChange={() => toggle(p.id)}
                                         disabled={saving}
                                         data-testid={`role-perm-${role.id}-${p.id}`}
-                                        className="mt-0.5 shrink-0 w-3.5 h-3.5 accent-[var(--accent-primary)] cursor-pointer"
-                                        style={{ accentColor: role.color }}
+                                        className="mt-0.5"
                                     />
                                     <div>
-                                        <div className={`text-xs ${on ? 'font-medium text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'}`}>
+                                        <div className={cx(on ? 'font-medium text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]', TEXT_MD)}>
                                             {p.label}
                                         </div>
-                                        {p.desc && <div className="text-[11px] text-[var(--text-muted)] mt-0.5">{p.desc}</div>}
+                                        {p.desc && <div className={cx('mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>{p.desc}</div>}
                                     </div>
                                 </label>
                             );
                         })}
                     </div>
                     {error && (
-                        <div className="px-3 py-2 flex items-start gap-2 text-[11px] border-t border-[var(--border-subtle)] text-[var(--error)]">
-                            <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                        <div className={cx('flex items-start gap-2 border-t border-[var(--ui-border)] px-3 py-2 text-[var(--ui-danger)]', TEXT_SM)}>
+                            <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                             <span>{error}</span>
                         </div>
                     )}
@@ -168,27 +174,27 @@ const RolePermissionEditor = ({ role, mapping, editablePermissions, canEdit, onS
             )}
 
             {(fixed.length > 0 || !editorRows) && (
-                <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)] overflow-hidden">
-                    <div className="px-3 py-2 bg-[var(--bg-tertiary)] flex items-center gap-1.5">
-                        <Lock className="w-2.5 h-2.5 text-[var(--text-muted)]" />
-                        <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                <div className={LIST_BOX}>
+                    <div className={LIST_HEAD}>
+                        <Lock className="size-3 text-[var(--ui-text-subtle)]" aria-hidden="true" />
+                        <span className={LIST_LABEL}>
                             {editorRows
                                 ? t('admin.org_roles_fixed', 'Fixed by this role')
                                 : t('admin.org_roles_permissions', 'Permissions')}
                         </span>
                     </div>
-                    <div className="divide-y divide-[var(--border-subtle)]">
+                    <div className="divide-y divide-[var(--ui-border)]">
                         {fixed.length === 0 && (
-                            <div className="px-3 py-2.5 text-[11px] text-[var(--text-muted)]">
+                            <div className={cx('px-3 py-2.5 text-[var(--ui-text-muted)]', TEXT_SM)}>
                                 {t('admin.org_roles_none', 'No permissions could be read for this role.')}
                             </div>
                         )}
                         {fixed.map((p) => (
-                            <div key={p.id} className="px-3 py-2.5 flex items-start gap-2">
-                                <Check className="w-3.5 h-3.5 mt-0.5 shrink-0" style={{ color: role.color }} />
+                            <div key={p.id} className="flex items-start gap-2 px-3 py-2.5">
+                                <Check className="mt-0.5 size-4 shrink-0 text-[var(--ui-success)]" aria-hidden="true" />
                                 <div>
-                                    <div className="text-xs font-medium text-[var(--text-primary)]">{p.label}</div>
-                                    {p.desc && <div className="text-[11px] text-[var(--text-muted)] mt-0.5">{p.desc}</div>}
+                                    <div className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>{p.label}</div>
+                                    {p.desc && <div className={cx('mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>{p.desc}</div>}
                                 </div>
                             </div>
                         ))}

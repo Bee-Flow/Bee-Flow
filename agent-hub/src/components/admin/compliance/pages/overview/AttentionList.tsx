@@ -1,7 +1,10 @@
 import React, { useId, useState } from 'react';
-import { ArrowUpRight, ChevronDown, CircleAlert, Loader2 } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, CircleAlert } from 'lucide-react';
 import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
-import { TONES, toneOfCheckStatus, glyphOfCheckStatus } from '@/components/shared/statusTone';
+import { toneOfCheckStatus, glyphOfCheckStatus } from '@/components/shared/statusTone';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { toneInkClass } from '../../shared/toneClasses';
 import StatusPill from '../../shared/StatusPill';
 import ArticleRef from '../../shared/ArticleRef';
 import SeverityTag from '../../shared/SeverityTag';
@@ -106,15 +109,15 @@ export default function AttentionList({
 
     return (
         <section
-            className={`flex flex-col rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-4 py-3.5 ${className} [box-shadow:var(--shadow-sm)]`}
+            className={cx('flex flex-col rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4', className)}
             data-testid={testId}
             aria-label={t('compliance.ovw_attention_title', 'Needs attention')}
         >
             <header className="flex flex-wrap items-center gap-2">
-                <CircleAlert size={14} style={{ color: TONES.warning.ink }} aria-hidden />
-                <h3 className="m-0 text-[13px] font-semibold text-[var(--text-primary)]">{t('compliance.ovw_attention_title', 'Needs attention')}</h3>
+                <CircleAlert className={cx('size-4 shrink-0', toneInkClass('warning'))} aria-hidden />
+                <h3 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('compliance.ovw_attention_title', 'Needs attention')}</h3>
                 {total != null && total > 0 ? <StatusPill tone="warning" testId={`${testId}-count`}>{total}</StatusPill> : null}
-                <span className="text-[11px] text-[var(--text-tertiary)]">{t('compliance.ovw_attention_order', 'failing first, then by severity')}</span>
+                <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{t('compliance.ovw_attention_order', 'failing first, then by severity')}</span>
             </header>
 
             {list === null ? (
@@ -122,17 +125,17 @@ export default function AttentionList({
                 // saying "could not read" there tells the DPO the card is broken
                 // on every first paint. Its two siblings in this column already
                 // split the two states; this one now does too.
-                <p className="mt-3 text-xs text-[var(--text-tertiary)]" data-testid={`${testId}-unavailable`}>
+                <p className={cx('m-0 mt-3 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-unavailable`}>
                     {failed
                         ? t('compliance.ovw_unavailable', 'Could not read the attention list right now.')
                         : t('compliance.ovw_attention_loading', 'Reading what needs attention…')}
                 </p>
             ) : list.length === 0 ? (
-                <p className="mt-3 text-xs text-[var(--text-tertiary)]" data-testid={`${testId}-empty`}>
+                <p className={cx('m-0 mt-3 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-empty`}>
                     {t('compliance.ovw_attention_empty', 'Nothing needs attention — every check passes or is not applicable.')}
                 </p>
             ) : (
-                <ul id={listId} className="m-0 mt-1 list-none p-0" data-testid={`${testId}-rows`}>
+                <ul id={listId} className="m-0 mt-2 list-none p-0" data-testid={`${testId}-rows`}>
                     {list.map(item => (
                         <AttentionRow
                             key={item.id}
@@ -152,26 +155,27 @@ export default function AttentionList({
             )}
 
             {list && list.length > 0 && (canExpand || elsewhere > 0) ? (
-                <footer className="mt-1 flex flex-col items-start gap-1 border-t border-[var(--border-default)] pt-2 text-[11px] text-[var(--text-tertiary)]">
+                <footer className={cx('mt-1 flex flex-col items-start gap-1 border-t border-[var(--ui-border)] pt-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {elsewhere > 0 && (expanded || !canExpand) ? (
                         <p className="m-0" data-testid={`${testId}-elsewhere`}>
                             {t('compliance.ovw_more_elsewhere', '{n} more on the framework pages', { n: elsewhere })}
                         </p>
                     ) : null}
                     {canExpand ? (
-                        <button
-                            type="button"
+                        <Button
+                            variant="ghost"
+                            size="sm"
                             onClick={() => setExpanded(v => !v)}
                             aria-expanded={expanded}
                             aria-controls={listId}
-                            className="-mx-1 inline-flex items-center gap-1 rounded px-1 py-0.5 font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                            className="-mx-3"
                             data-testid={`${testId}-toggle`}
                         >
                             {expanded
                                 ? t('compliance.ovw_show_fewer', 'Show fewer')
                                 : t('compliance.ovw_show_all', 'Show all {n}', { n: all.length })}
-                            <ChevronDown size={12} aria-hidden className={`transition-transform ${expanded ? 'rotate-180' : ''}`} />
-                        </button>
+                            <ChevronDown aria-hidden className={cx('size-4 transition-transform', expanded && 'rotate-180')} />
+                        </Button>
                     ) : null}
                 </footer>
             ) : null}
@@ -227,23 +231,23 @@ function AttentionRow({ item, confirming, busy, onAction, onOpenSubject, onCance
     ].filter(Boolean) as React.JSX.Element[];
 
     return (
-        <li className="grid grid-cols-[18px_1fr_auto] items-start gap-2.5 border-t border-[var(--border-default)] py-2 first:border-t-0" data-testid={testId} data-status={item.status} data-id={item.id}>
-            {React.createElement(Glyph, { size: 14, className: "mt-0.5", style: { color: TONES[tone].ink }, "aria-hidden": true })}
+        <li className="grid grid-cols-[18px_1fr_auto] items-start gap-2.5 border-t border-[var(--ui-border)] py-2.5 first:border-t-0" data-testid={testId} data-status={item.status} data-id={item.id}>
+            {React.createElement(Glyph, { className: cx('mt-0.5 size-4', toneInkClass(tone)), 'aria-hidden': true })}
             <div className="min-w-0">
-                <div className="text-xs font-medium text-[var(--text-primary)]">{item.titleKey ? t(item.titleKey, item.title) : item.title}</div>
+                <div className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>{item.titleKey ? t(item.titleKey, item.title) : item.title}</div>
                 {parts.length ? (
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[var(--text-secondary)]" data-testid={`${testId}-meta`}>
+                    <div className={cx('mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[var(--ui-text-muted)]', TEXT_XS)} data-testid={`${testId}-meta`}>
                         {parts.map((part, i) => (
                             <React.Fragment key={part.key}>{i > 0 ? <Dot /> : null}{part}</React.Fragment>
                         ))}
                     </div>
                 ) : null}
                 {detail || onOpenSubject ? (
-                    <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-[11px] text-[var(--text-tertiary)]" data-testid={`${testId}-detail`}>
+                    <div className={cx('mt-0.5 flex flex-wrap items-baseline gap-x-2 text-[var(--ui-text-muted)]', TEXT_XS)} data-testid={`${testId}-detail`}>
                         {detail ? <span className="min-w-0">{detail}</span> : null}
                         {onOpenSubject ? (
-                            <button type="button" onClick={onOpenSubject} className="inline-flex items-center gap-0.5 font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline" data-testid={`${testId}-open-subject`}>
-                                {t('compliance.attention_open_subject', 'Open')} <ArrowUpRight size={10} aria-hidden />
+                            <button type="button" onClick={onOpenSubject} className={cx('inline-flex items-center gap-0.5 rounded-[var(--ui-radius-sm)] font-medium text-[var(--ui-text)] hover:underline', FOCUS_RING)} data-testid={`${testId}-open-subject`}>
+                                {t('compliance.attention_open_subject', 'Open')} <ArrowUpRight className="size-3" aria-hidden />
                             </button>
                         ) : null}
                     </div>
@@ -251,27 +255,27 @@ function AttentionRow({ item, confirming, busy, onAction, onOpenSubject, onCance
             </div>
             {label ? (
                 confirming ? (
-                    <div className="flex items-center gap-1" data-testid={`${testId}-confirm`}>
-                        <span className="text-[11px] text-[var(--text-secondary)]">{t('compliance.ovw_autofix_confirm', 'Apply the fix?')}</span>
-                        <button type="button" onClick={onAction} className="rounded-md border px-2 py-1 text-[11px] font-semibold" style={{ borderColor: TONES.success.raw, color: TONES.success.ink }} data-testid={`${testId}-confirm-yes`}>
+                    <div className="flex items-center gap-1.5 self-center" data-testid={`${testId}-confirm`}>
+                        <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{t('compliance.ovw_autofix_confirm', 'Apply the fix?')}</span>
+                        <Button variant="primary" size="sm" onClick={onAction} data-testid={`${testId}-confirm-yes`}>
                             {t('common.confirm', 'Confirm')}
-                        </button>
-                        <button type="button" onClick={onCancel} className="rounded-md border border-[var(--border-default)] px-2 py-1 text-[11px] text-[var(--text-secondary)]" data-testid={`${testId}-confirm-no`}>
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={onCancel} data-testid={`${testId}-confirm-no`}>
                             {t('common.cancel', 'Cancel')}
-                        </button>
+                        </Button>
                     </div>
                 ) : (
-                    <button
-                        type="button"
+                    <Button
+                        variant="secondary"
+                        size="sm"
                         onClick={onAction}
-                        disabled={busy}
-                        className="inline-flex items-center gap-1 self-center whitespace-nowrap rounded-md border border-[var(--border-default)] bg-transparent px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] disabled:opacity-60"
+                        busy={busy}
+                        className="self-center"
                         data-testid={`${testId}-action`}
                         data-action={item.action?.type}
                     >
-                        {busy ? <Loader2 size={11} className="animate-spin" aria-hidden /> : null}
                         {label}
-                    </button>
+                    </Button>
                 )
             ) : <span />}
         </li>
@@ -279,5 +283,5 @@ function AttentionRow({ item, confirming, busy, onAction, onOpenSubject, onCance
 }
 
 function Dot() {
-    return <span aria-hidden className="text-[var(--text-tertiary)]">·</span>;
+    return <span aria-hidden className="text-[var(--ui-text-subtle)]">·</span>;
 }

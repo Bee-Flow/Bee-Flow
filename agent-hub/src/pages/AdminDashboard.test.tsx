@@ -7,6 +7,7 @@ import EntitlementsContext, { type EntitlementsValue } from '@/components/licens
 import LicenseContext from '@/components/licensing/LicenseContext';
 import { withQueryClient } from '@/test/queryWrapper';
 import { availabilityAnswer, availabilityOrgOf } from '@/test/organisationHubKit';
+import { withAdminMenuSlot } from '@/test/adminMenuSlotKit';
 import { setCurrentUser } from '@/utils/scopedStorage';
 
 type LicenseValue = React.ComponentProps<typeof LicenseContext.Provider>['value'];
@@ -38,19 +39,21 @@ beforeEach(() => {
 function renderDashboard({ user = superAdmin, seg1, seg2, license = {}, capabilities = [] }: { user?: object; seg1?: string; seg2?: string; license?: Partial<LicenseValue>; capabilities?: string[] } = {}) {
     const onNavigate = vi.fn();
     const onBack = vi.fn();
+    const afterSelect = vi.fn();
     const value = { tier: 'community', deploymentMode: 'self-hosted', serverOverride: false, hasTier: () => false, hasFeature: () => false, ...license } as LicenseValue;
     const entitlements = { loading: false, degraded: false, error: null, can: (id: string) => capabilities.includes(id), inCeiling: (id: string) => capabilities.includes(id) } as EntitlementsValue;
     render(withQueryClient(
         <EntitlementsContext.Provider value={entitlements}>
             <LicenseContext.Provider value={value}>
-                <AdminDashboard user={user as never} onBack={onBack} onNavigate={onNavigate} adminPath={{ seg1, seg2 }} />
+                {withAdminMenuSlot(<AdminDashboard user={user as never} onBack={onBack} onNavigate={onNavigate} adminPath={{ seg1, seg2 }} />, afterSelect)}
             </LicenseContext.Provider>
         </EntitlementsContext.Provider>,
     ));
-    return { onNavigate, onBack };
+    return { onNavigate, onBack, afterSelect };
 }
 
-const menu = () => screen.getByRole('navigation', { name: 'Admin Dashboard' });
+/** The menu, in the sidebar's admin panel (the dashboard puts it there). */
+const menu = () => within(screen.getByTestId('admin-rail')).getByRole('navigation', { name: 'Admin Dashboard' });
 /** The pages the menu lists on the side it shows, by name (the overview row left out). */
 const pageNames = () => within(menu()).getAllByRole('link').map(a => a.textContent?.trim()).filter(name => name !== 'Overview');
 const header = () => screen.getByTestId('admin-page-header');
@@ -130,21 +133,16 @@ describe('AdminDashboard: the menu', () => {
         expect(onNavigate).toHaveBeenCalledWith('admin/modules');
     });
 
-    it('goes back from the menu\'s column', async () => {
+    // Changed on purpose (shell integration): the menu is in the sidebar's panel, not in a column and a drawer of the
+    // dashboard's own; the way back is the Chat half of the sidebar's switch (Sidebar.admin.test.tsx).
+    it('puts its menu in the sidebar\'s slot, not in the page, and closes the sidebar\'s drawer after a choice', async () => {
         const user = userEvent.setup();
-        const { onBack } = renderDashboard({ seg1: 'licenses' });
-        await user.click(within(screen.getByTestId('admin-rail')).getByRole('button', { name: 'Back to chat' }));
-        expect(onBack).toHaveBeenCalled();
-    });
-
-    it('opens the menu as a drawer from the narrow top bar and closes it on a choice', async () => {
-        const user = userEvent.setup();
-        const { onNavigate } = renderDashboard({ seg1: 'licenses' });
-        await user.click(screen.getByRole('button', { name: 'Admin sections: Licence & features' }));
-        const drawer = await screen.findByRole('dialog', { name: 'Admin sections' });
-        await user.click(within(drawer).getByRole('link', { name: 'Languages' }));
+        const { onNavigate, afterSelect } = renderDashboard({ seg1: 'licenses' });
+        expect(within(screen.getByTestId('admin-dashboard')).queryByRole('navigation', { name: 'Admin Dashboard' })).not.toBeInTheDocument();
+        expect(within(screen.getByTestId('admin-rail')).queryByRole('status')).not.toBeInTheDocument();
+        await user.click(within(menu()).getByRole('link', { name: 'Languages' }));
         expect(onNavigate).toHaveBeenCalledWith('admin/languages');
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(afterSelect).toHaveBeenCalled();
     });
 
     it('refuses the whole dashboard to a user without any admin permission', async () => {
@@ -152,6 +150,7 @@ describe('AdminDashboard: the menu', () => {
         const { onBack } = renderDashboard({ user: nobody });
         expect(screen.getByRole('heading', { name: 'Access Denied' })).toBeInTheDocument();
         expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('admin-menu')).not.toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Go Back' }));
         expect(onBack).toHaveBeenCalled();
     });

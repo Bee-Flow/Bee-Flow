@@ -2,6 +2,7 @@ import { Key } from 'lucide-react';
 import type { AdminPermission } from './types';
 import { EntityList, EntityRow, EntitySectionIntro } from './EntityRows';
 import { useTranslation } from '@/hooks/useTranslation';
+import { cx, TEXT_XS } from '@/ui/cx';
 
 export interface PermissionsSectionProps {
     permissions: AdminPermission[];
@@ -22,7 +23,7 @@ export default function PermissionsSection({ permissions }: PermissionsSectionPr
                         icon={<Key className="h-4 w-4" />}
                         title={perm.name}
                         description={perm.description}
-                        actions={<code className="rounded bg-[var(--bg-tertiary)] px-2 py-1 text-xs text-[var(--text-tertiary)]">{perm.id}</code>}
+                        actions={<code className={cx('rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)] px-2 py-1 text-[var(--ui-text-muted)]', TEXT_XS)}>{perm.id}</code>}
                     />
                 ))}
             </EntityList>

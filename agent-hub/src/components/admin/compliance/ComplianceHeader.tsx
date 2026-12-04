@@ -1,8 +1,10 @@
 /**
- * ComplianceHeader — the 48 px section header of every Compliance page
- * (artboards 1a–1e, redesign Sep 2026), composed on the shared
- * StudioSectionHeader: kind tile · title · status pill · centred tabs ·
- * info chip + secondary · primary.
+ * ComplianceHeader — the section header of every Compliance page, in the
+ * member GUI's dialect: one 56 px row (the section's icon, its name as a 16 px
+ * h2 under the dashboard frame's h1, the status pill, then the info chip, the
+ * secondary and the ONE primary at the header size), and under it the
+ * section's tabs (ui/Tabs) when it has any. The row is the same on every
+ * section, so the title and the primary never move between them.
  *
  * What differs per section is a SPEC, not a component: `HEADER_SPECS[id]`
  * (or the framework default) answers `(ctx, t, base) → { pill, infoChip,
@@ -12,20 +14,19 @@
  * the framework default and the layout.
  *
  * Fit. The header sits beside the 300px rail, so it is narrower than the
- * window: it asks StudioSectionHeader for the compact tab fold (the strip
- * holds until the header itself is 900px wide) and a title that never
- * collapses. Below 1180px info chips and secondary labels fold to icons
- * (headerParts). On the phone (`layout="phone"`) the actions move to a
- * second, wrapping row under the title bar, so the primary is always on
- * screen.
+ * window: the row is a `@container/objhead` (the name the shared
+ * StudioSectionHeader uses, whose fold literals headerParts reads), and below
+ * 1180px info chips and secondary labels fold to icons; the tabs scroll
+ * sideways when they do not fit. The phone (`layout="phone"`) keeps the
+ * shared StudioSectionHeader title bar with its tab menu, and the actions move
+ * to a second, wrapping row under it, so the primary is always on screen.
  *
- * Rules the primary obeys (StudioSectionHeader docblock): it is a
- * PRIMARY_ACTION_STYLE button — never an ink-filled block. Pills use
- * StatusPill (border = raw tone, text = ink). Counts on tabs go through
- * `countFor` and render nothing while unknown. A download renders only when
- * `dl` returned a link: with exports off there is no dead button.
+ * Pills use StatusPill (the soft tone as fill, its ink as text). Counts on
+ * tabs go through `countFor` and render nothing while unknown. A download
+ * renders only when `dl` returned a link: with exports off there is no dead
+ * button.
  */
-import { CircleCheck, FileDown, Play, Plus, RefreshCw, ListTodo, TriangleAlert, Timer, CalendarCheck, Calendar } from 'lucide-react';
+import { ArrowLeft, CircleCheck, FileDown, Play, Plus, RefreshCw, ListTodo, TriangleAlert, Timer, CalendarCheck, Calendar } from 'lucide-react';
 import React from 'react';
 import { countFor } from './data/useComplianceCounts';
 import type { useCalendar, useFrameworks } from './data/aggregates';
@@ -39,6 +40,12 @@ import StatusPill from './shared/StatusPill';
 import { useTranslation } from '@/hooks/useTranslation';
 import { toneOfScore, headlineKeyOfScore, HEADLINE_FALLBACK } from '../../shared/statusTone';
 import StudioSectionHeader from '../../shared/StudioSectionHeader';
+import { ControlSizeContext } from '@/ui/controlSize';
+import { IconButton } from '@/ui/IconButton';
+import { Tabs } from '@/ui/Tabs';
+
+/** The id prefix of the section tabs; ComplianceDesktop links the page to the chosen tab with it. */
+export const SECTION_TABS_PREFIX = 'compliance-section';
 
 type CoreHook = ReturnType<typeof useComplianceCore>;
 type FrameworksHook = ReturnType<typeof useFrameworks>;
@@ -209,8 +216,8 @@ export default function ComplianceHeader({ section, tab, onTab, onBack, backLabe
         kind: 'compliance',
         icon: section.icon,
         title: t(section.labelKey, section.labelFallback),
-        // The admin dashboard frame draws the page heading (h2); a section is a level below it.
-        titleAs: 'h3' as const,
+        // The admin dashboard frame draws the page heading (h1); a section is a level below it.
+        titleAs: 'h2' as const,
         tabs: tabs.length ? [...tabs, ...(extraTabs || [])] : false,
         activeTab: tab,
         onTab,
@@ -233,13 +240,46 @@ export default function ComplianceHeader({ section, tab, onTab, onBack, backLabe
         );
     }
     return (
-        <StudioSectionHeader
-            {...bar}
-            titleMin
-            statusChip={spec.pill || undefined}
-            capsule={(spec.infoChip || spec.secondary) ? <>{spec.infoChip}{spec.secondary}</> : undefined}
-            primary={spec.primary || undefined}
-            testId={testId}
-        />
+        <DesktopHeader title={bar.title} icon={section.icon} spec={spec} tabs={[...tabs, ...(extraTabs || [])]} tab={tab} onTab={onTab}
+            onBack={onBack} backLabel={backLabel} tabsLabel={t('studio.header.tabs', 'Sections')} testId={testId} />
+    );
+}
+
+interface DesktopHeaderProps {
+    title: string;
+    icon?: Section['icon'];
+    spec: HeaderSpec;
+    tabs: Array<{ id: string; label: string; count?: number }>;
+    tab: string | null;
+    onTab?: (next: string) => void;
+    onBack?: ComplianceHeaderProps['onBack'];
+    backLabel?: string;
+    tabsLabel: string;
+    testId: string;
+}
+
+/** The desktop header: one 56 px row, then the section's tabs when it has any. */
+function DesktopHeader({ title, icon: Icon, spec, tabs, tab, onTab, onBack, backLabel, tabsLabel, testId }: DesktopHeaderProps) {
+    return (
+        <div className="@container/chead shrink-0 border-b border-[var(--ui-border)]" data-testid={testId}>
+            <div className="@container/objhead flex h-14 min-w-0 flex-nowrap items-center gap-3 px-4 @[1100px]/chead:px-6" data-testid={`${testId}-row`}>
+                {onBack && <IconButton icon={ArrowLeft} label={backLabel || title} size="sm" onClick={() => (onBack as () => void)()} data-testid={`${testId}-back`} />}
+                {Icon && <Icon className="size-[18px] shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />}
+                <h2 className="m-0 max-w-[16rem] shrink-0 truncate text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]"
+                    title={title} data-testid={`${testId}-title`}>{title}</h2>
+                {spec.pill && <span className="flex min-w-0 shrink overflow-hidden" data-testid={`${testId}-status`}>{spec.pill}</span>}
+                <div className="min-w-0 flex-1" aria-hidden="true" />
+                <ControlSizeContext.Provider value="sm">
+                    <div className="flex shrink-0 items-center gap-2" data-testid={`${testId}-actions`}>
+                        {spec.infoChip}{spec.secondary}{spec.primary}
+                    </div>
+                </ControlSizeContext.Provider>
+            </div>
+            {tabs.length > 0 && (
+                <div className="-mt-1 px-4 pb-2 @[1100px]/chead:px-6" data-testid={`${testId}-tabs`}>
+                    <Tabs items={tabs} value={tab || tabs[0].id} onChange={(next: string) => onTab?.(next)} label={tabsLabel} idPrefix={SECTION_TABS_PREFIX} />
+                </div>
+            )}
+        </div>
     );
 }

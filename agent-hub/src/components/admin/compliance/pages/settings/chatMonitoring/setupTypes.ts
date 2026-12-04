@@ -10,6 +10,6 @@ export interface SetupSectionProps {
     now: Date;
 }
 
-export const SECTION_CLASS = 'flex flex-col gap-2 border-t border-[var(--border-default)] pt-3';
-export const SECTION_TITLE_CLASS = 'm-0 text-xs font-bold text-[var(--text-primary)]';
-export const HINT_CLASS = 'm-0 text-[11px] leading-snug text-[var(--text-tertiary)]';
+export const SECTION_CLASS = 'flex flex-col gap-3 border-t border-[var(--ui-border)] pt-4';
+export const SECTION_TITLE_CLASS = 'm-0 text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] font-semibold text-[var(--ui-text)]';
+export const HINT_CLASS = 'm-0 text-[length:var(--ui-text-sm)] leading-[var(--ui-leading-sm)] text-[var(--ui-text-muted)]';

@@ -171,7 +171,7 @@ describe('OrgUsersPanel — how a role is displayed (rights-sensitive)', () => {
 
 describe('OrgUsersPanel — changing a role', () => {
     const openRoleEditor = (name: string) => {
-        fireEvent.click(within(row(name)).getByTitle('Change role'));
+        fireEvent.click(within(row(name)).getByRole('button', { name: 'Change role' }));
         return within(row(name)).getByRole<HTMLSelectElement>('combobox');
     };
 
@@ -271,7 +271,8 @@ describe('OrgUsersPanel — changing a role', () => {
     it('the X next to the role dropdown closes it without sending anything', async () => {
         await renderPanel();
         const select = openRoleEditor('Jan de Vries');
-        const closeBtn = within(select.parentElement as HTMLElement).getByRole('button');
+        // The kit's Select wraps the select in a span with its chevron: the X sits beside that.
+        const closeBtn = within(select.closest('div') as HTMLElement).getByRole('button');
         await userEvent.click(closeBtn);
         expect(within(row('Jan de Vries')).queryByRole('combobox')).not.toBeInTheDocument();
         expect(writes()).toHaveLength(0);
@@ -337,7 +338,7 @@ describe('OrgUsersPanel — who may see the controls', () => {
             users: [...USERS, { id: 'u_p', displayName: 'Piet Jansen', groups: [], status: 'pending' }],
         }, NOBODY);
         expect(screen.getByText('Invite User')).toBeInTheDocument();
-        expect(within(row('Jan de Vries')).getByTitle('Change role')).toBeInTheDocument();
+        expect(within(row('Jan de Vries')).getByRole('button', { name: 'Change role' })).toBeInTheDocument();
         expect(within(row('Jan de Vries')).getByTitle('Assign groups')).toBeInTheDocument();
         expect(within(row('Piet Jansen')).getByText('Approve')).toBeInTheDocument();
         expect(within(row('Piet Jansen')).getByText('Reject')).toBeInTheDocument();
@@ -345,7 +346,7 @@ describe('OrgUsersPanel — who may see the controls', () => {
 
     it('lets that same roleless viewer actually fire the role change (no client-side gate)', async () => {
         await renderPanel({}, NOBODY);
-        await userEvent.click(within(row('Eva Bakker')).getByTitle('Change role'));
+        await userEvent.click(within(row('Eva Bakker')).getByRole('button', { name: 'Change role' }));
         fireEvent.change(within(row('Eva Bakker')).getByRole('combobox'), { target: { value: 'org_admin' } });
         await waitFor(() => expect(writes()).toContainEqual({
             url: '/auth/users/u_member', method: 'PUT', body: { orgRole: 'org_admin' },
@@ -456,7 +457,7 @@ describe('OrgUsersPanel — invitations', () => {
 
     it('revokes an invitation without asking for confirmation', async () => {
         await renderPanel({ invitations: [{ id: 'i1', email: 'a@acme.nl', status: 'pending', expires_at: '2026-10-01T00:00:00Z' }] });
-        await userEvent.click(screen.getByTitle('Revoke invitation'));
+        await userEvent.click(screen.getByRole('button', { name: 'Revoke invitation' }));
         await waitFor(() => expect(writes()).toContainEqual({
             url: '/auth/invitations/i1', method: 'DELETE', body: undefined,
         }));

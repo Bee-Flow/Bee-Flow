@@ -10,7 +10,7 @@ import { conversationActions, sidebarConversations } from './sidebar/sidebarConv
 import { withDefaults } from './sidebar/sidebarDefaults';
 import type { SidebarProps } from './Sidebar.types';
 import { useSidebarState, type SidebarPanelProps, type SidebarListsProps } from './Sidebar.types2';
-import { accountFooter, currentWorkspace, headerSwitch, menuRows, orgBrandOf, studioPanel, workspaceSides } from './Sidebar.helpers';
+import { accountFooter, currentWorkspace, headerSwitch, menuRows, orgBrandOf, workspacePanel, workspaceSides } from './Sidebar.helpers';
 
 /** True from the moment the menu opens from its collapsed state, false again once it is shut. */
 /**
@@ -29,7 +29,7 @@ function useJustOpened(open: boolean): { just: boolean; played: () => void } {
  * and the product's name (for someone who builds the switch Chat | Studio in its place); New chat, Search, the
  * places, what the person keeps of More, More itself; Pinned while something is pinned, the chats in all the height
  * that is left and the running line; and at the foot the account and the bell. In Studio the column is Studio's own,
- * under the same header. Shut, it is the narrow icon rail with the same places. On a phone it is the drawer the top
+ * under the same header, and on an admin page the admin menu's (the dashboard fills it, sidebar/AdminMenuSlot). Shut, it is the narrow icon rail with the same places. On a phone it is the drawer the top
  * bar's menu button opens.
  */
 const Sidebar = (props: SidebarProps) => {
@@ -42,12 +42,11 @@ const Sidebar = (props: SidebarProps) => {
     const side = currentWorkspace(p, s);
     const sides = workspaceSides(p, s);
     const collapse = p.isMobile ? p.onClose : p.toggleSidebar;
-    const studio = studioPanel(p, s, p.isOpen ? {
-        footer: accountFooter(p, s, profileRef, true, <NotificationCenter variant="icon" />),
-    } : {});
+    const slots = p.isOpen ? { footer: accountFooter(p, s, profileRef, true, <NotificationCenter variant="icon" />) } : {};
+    const own = workspacePanel(p, s, slots);
     // An open automation takes the whole screen: no menu at all.
-    if (studio === null) return null;
-    const panel = studio ?? <SidebarPanel p={p} s={s} profileRef={profileRef} scrollRef={scrollRef} slideIn={opened.just && !p.isMobile} onSlidIn={opened.played} />;
+    if (own === null) return null;
+    const panel = own ?? <SidebarPanel p={p} s={s} profileRef={profileRef} scrollRef={scrollRef} slideIn={opened.just && !p.isMobile} onSlidIn={opened.played} />;
     const content = (
         <div className="flex h-full flex-shrink-0" data-testid="sidebar-shell">
             {p.isOpen ? panel : (

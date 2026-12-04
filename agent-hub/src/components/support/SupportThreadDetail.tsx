@@ -1,6 +1,6 @@
 import { Inbox } from 'lucide-react';
 import { useTranslation } from '../../hooks/useTranslation';
-import EmptyState from '../shared/EmptyState';
+import { EmptyState } from '@/ui/EmptyState';
 import LinkedIssuesPanel from './LinkedIssuesPanel';
 import SupportMessageList from './SupportMessageList';
 import SupportReplyComposer from './SupportReplyComposer';
@@ -25,8 +25,8 @@ export default function SupportThreadDetail({ selected, edits, composer, selecte
         <div className="flex h-full min-h-0 flex-col">
             {!thread ? (
                 <EmptyState
-                    icon={<Inbox className="h-8 w-8" />}
-                    title={t('support.support_inbox_select_a_thread_to_view_the', 'Select a thread to view the conversation')}
+                    icon={Inbox}
+                    message={t('support.support_inbox_select_a_thread_to_view_the', 'Select a thread to view the conversation')}
                 />
             ) : (
                 <>

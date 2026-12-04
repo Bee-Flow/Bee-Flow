@@ -7,7 +7,7 @@
 
 export default {
     "admin_shell.overview": "Overview",
-    "admin_shell.side_label": "Pages of",
+    "admin_shell.side_label": "Admin pages for",
     "admin_shell.side_org": "Organisation",
     "admin_shell.side_server": "Server",
     "admin_shell.page_tabs": "Sections of {page}",
@@ -30,4 +30,7 @@ export default {
     "admin_shell.page_licence_desc": "The licence of this server, and the features switched on for everyone.",
     "admin_shell.page_appearance_desc": "How this server looks, and the icon sets people can choose from.",
     "admin_shell.page_product_website_desc": "Build and edit the product website.",
+    "admin_shell.workspace_admin": "Admin",
+    "admin_shell.workspace_sides_all": "Chat, Studio and Admin",
+    "admin_shell.workspace_sides_admin": "Chat and Admin",
 };
