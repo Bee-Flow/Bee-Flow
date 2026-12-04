@@ -225,12 +225,34 @@ export function startCapital(title: string): string {
     return c.toUpperCase() + title.slice(1);
 }
 
-/** The file a step was about, lower case, or null: what a later step on the same file is matched by (stepRecovery). */
-export function stepFileOf(entry: ToolEntry | null | undefined): string | null {
+/**
+ * The file a step was about, lower case, or null: what a later step on the same file is matched by (stepRecovery).
+ * Named in its arguments, else in what it answered: a step that names no file (office_inspect on the file the panel
+ * shows) still worked on one, and says which (`file.name` in its result, or its stored preview).
+ */
+export function stepFileOf(entry: ToolEntry | null | undefined, result?: unknown): string | null {
     const a = isPlainObject(entry?.args) ? entry.args : {};
     const named = isPlainObject(a.file) ? str(a.file.name) : str(a.file);
-    const file = named || str(a.name) || str(a.saveAs) || str(entry?.filename);
+    const file = named || str(a.name) || str(a.saveAs) || str(entry?.filename) || answeredFile(result, entry?.resultPreview);
     return file ? file.toLowerCase() : null;
+}
+
+const FILE_NAME_MARK = '"file":{';
+const NAME_MARK = '"name":"';
+
+/** The file a result says it worked on: `file.name` of the result, else read from its (possibly cut) JSON preview. */
+function answeredFile(result: unknown, preview: unknown): string {
+    if (isPlainObject(result) && isPlainObject(result.file)) return str(result.file.name);
+    const text = typeof preview === 'string' ? preview : '';
+    const at = text.indexOf(FILE_NAME_MARK);
+    if (at < 0) return '';
+    const close = text.indexOf('}', at);
+    const inFile = text.slice(at, close < 0 ? undefined : close);
+    const from = inFile.indexOf(NAME_MARK);
+    if (from < 0) return '';
+    const start = from + NAME_MARK.length;
+    const end = inFile.indexOf('"', start);
+    return end > start ? inFile.slice(start, end) : '';
 }
 
 /**

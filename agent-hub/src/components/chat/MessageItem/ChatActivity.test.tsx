@@ -175,6 +175,31 @@ describe('ChatActivity', () => {
         expect(rows[0].textContent).toContain('after a second try');
     });
 
+    it('a reload: a read that failed, then a look at the file the panel shows (no file named) that worked, is not counted', () => {
+        // The stored turn of a Word table edit: read_file could not read the file back, office_inspect on the open file did.
+        render(asMember(<ChatActivity msg={{
+            toolHistory: [
+                done('read_file', { name: 'Brief-rommelig-y8eo.docx' }, { resultPreview: '{"error":"The text of \\"Brief-rommelig-y8eo.docx\\" could not be read back."}', failed: true }),
+                done('office_inspect', { view: 'outline' }, { resultPreview: '{"file":{"name":"Brief-rommelig-y8eo.docx","version":3},"outline":[{"id":"p1"' }),
+                done('office_edit', { operations: [{ op: 'set_table_cell', table: 't1', row: 5, column: 2, text: '8' }] }, { resultPreview: '{"file":{"kind":"word","name":"Brief-rommelig-y8eo.docx","url":"/api/storage/file/x' }),
+                done('office_inspect', { view: 'outline' }, { resultPreview: '{"file":{"name":"Brief-rommelig-y8eo.docx","version":4}' }),
+            ],
+        }} />));
+        expect(screen.queryByText(/failed|mislukt/i)).toBeNull();
+        expect(screen.queryByTestId('chat-activity-failed-reason')).toBeNull();
+    });
+
+    it('a failure that stayed: folded, its header says why in plain words beside the count', () => {
+        render(asMember(<ChatActivity msg={{
+            toolHistory: [done('agent_search', { query: 'a' }), done('gmail_send', { to: 'x@y.z' })],
+            toolResults: [{ name: 'agent_search', result: '# a' }, { name: 'gmail_send', result: { error: 'Gmail is not connected for this user.' } }],
+        }} />));
+        expect(screen.getByText('1 failed')).toBeTruthy();
+        const reason = screen.getByTestId('chat-activity-failed-reason');
+        expect(reason.textContent?.length).toBeGreaterThan(0);
+        expect(reason.textContent).not.toContain('{');
+    });
+
     it('a refusal nothing made good stays a failure with a plain line, never the engine text', async () => {
         const engine = 'Operation 1 (add_conditional_format): Say which sheet to change.';
         render(asMember(<ChatActivity msg={{
