@@ -43,6 +43,8 @@
     "chat_file_steps.edit_table_doing": "Een tabel in {name} aanpassen",
     "chat_file_steps.edit_layouts_done": "De diasjablonen van {name} aangepast",
     "chat_file_steps.edit_layouts_doing": "De diasjablonen van {name} aanpassen",
+    "chat_file_steps.edit_pages_done": "De pagina's van {name} aangepast",
+    "chat_file_steps.edit_pages_doing": "De pagina's van {name} aanpassen",
     "chat_file_steps.doc_edit_body_done": "De tekst van het document aangepast",
     "chat_file_steps.doc_edit_css_done": "De opmaak van het document aangepast",
     "chat_file_steps.doc_write_css_done": "De opmaak van het document vernieuwd",

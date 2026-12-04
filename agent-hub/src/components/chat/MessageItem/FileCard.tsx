@@ -33,6 +33,7 @@ export interface GeneratedFile {
      */
     pages?: number | readonly unknown[];
     basedOn?: { name?: string };
+    /** The check against the file it was made from; on a new version of a PDF whose pages were replaced, of those pages against the version before. */
     check?: PdfCheck;
     /** A changed copy of a file the person gave the chat: its version and what it was made from. */
     officeOf?: { name?: string; version?: number; derivedFrom?: { name?: string; version?: number }; storageKey?: string; changed?: unknown; library?: { documentId?: string } };

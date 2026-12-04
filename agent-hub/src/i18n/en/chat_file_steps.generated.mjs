@@ -49,6 +49,8 @@ export default {
     "chat_file_steps.edit_table_doing": "Changing a table in {name}",
     "chat_file_steps.edit_layouts_done": "Changed the slide layouts of {name}",
     "chat_file_steps.edit_layouts_doing": "Changing the slide layouts of {name}",
+    "chat_file_steps.edit_pages_done": "Changed the pages of {name}",
+    "chat_file_steps.edit_pages_doing": "Changing the pages of {name}",
     "chat_file_steps.doc_edit_body_done": "Changed the text of the document",
     "chat_file_steps.doc_edit_css_done": "Changed the layout of the document",
     "chat_file_steps.doc_write_css_done": "Restyled the document",
