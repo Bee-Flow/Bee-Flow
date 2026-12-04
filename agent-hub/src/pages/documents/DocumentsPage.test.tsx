@@ -752,7 +752,7 @@ describe('the Documents overview', () => {
             const head = await screen.findByTestId('library-row-new');
             expect(screen.queryByTestId('library-row-old')).not.toBeInTheDocument();
             const fold = within(head).getByRole('button', { name: '1 more with the name Offerte 2027' });
-            expect(fold).toHaveTextContent('+1 with the same name');
+            expect(fold).toHaveTextContent(/^\+1$/);
             expect(fold).toHaveAttribute('aria-expanded', 'false');
             await u.click(fold);
             const same = within(head).getByTestId('same-name-rows');

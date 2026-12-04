@@ -194,7 +194,8 @@ function LibraryRowView({ item, same, ctx }: { item: LibraryItem; same: Overview
     const { versions, onVersionsOpen } = useFileVersions(item, ctx.me);
     const files = item.row.docType === 'file' ? ctx.files : undefined;
     const fold = same.length ? {
-        label: t('documents_overview.row.same_name', '+{count} with the same name', { count: same.length }),
+        // Quiet, as in the narrow list: the count; the names unfold under it, the words are its name and tooltip.
+        label: `+${same.length}`,
         ariaLabel: t('documents_overview.row.same_name_of', '{count} more with the name {name}', { count: same.length, name: item.name }),
         content: <SameNameList items={same} ctx={ctx} />,
     } : null;

@@ -85,7 +85,7 @@ const CALM_BADGE = cx('relative inline-flex shrink-0 items-center gap-0.5 rounde
 
 function Badge({ open, onToggle, label, children, testId, calm }: { open: boolean; onToggle: () => void; label: string; children: ReactNode; testId: string; calm?: boolean }) {
     return (
-        <button type="button" aria-expanded={open} onClick={onToggle} data-testid={testId} aria-label={label}
+        <button type="button" aria-expanded={open} onClick={onToggle} data-testid={testId} aria-label={label} title={label}
             className={cx('relative z-10', calm ? CALM_BADGE : cx('bg-[var(--ui-bg-surface)]', VERSION_BADGE))}>
             {children}
             <ChevronDown aria-hidden="true" className={cx('size-3.5 transition-transform motion-reduce:transition-none', open && 'rotate-180')} />
