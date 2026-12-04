@@ -1,7 +1,8 @@
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 
-import Button from '@/components/shared/Button';
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
 import { describeProblemLine } from '../ownDataCopy';
 import type { Step, WizardCommit, WizardInit } from '../useTypeWizard';
 import { commitOf, describeProblems, useTypeWizard } from '../useTypeWizard';
@@ -41,14 +42,15 @@ function Steps({ current, onGo, t }: { current: Step; onGo: (step: Step) => void
             {STEPS.map(({ step, key, fallback }) => {
                 const active = step === current;
                 const done = step < current;
-                const className = 'inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border '
-                    + (active
-                        ? 'bg-[var(--text-primary)] text-[rgb(from_var(--bg-card)_r_g_b_/_1)] border-[var(--text-primary)] font-semibold'
-                        : 'border-[var(--border-default)] text-[var(--text-secondary)]')
-                    + (done ? ' cursor-pointer hover:border-[var(--text-secondary)]' : '');
+                const className = cx(
+                    'inline-flex h-7 items-center gap-1.5 px-2.5 rounded-full transition-colors',
+                    active ? 'bg-[var(--ui-bg-selected)] font-medium text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]',
+                    done && cx('cursor-pointer hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)]', FOCUS_RING),
+                    TEXT_SM,
+                );
                 const content = (
                     <>
-                        <span aria-hidden="true">{done ? <Check className="w-3 h-3" /> : step + 1}</span>
+                        <span aria-hidden="true" className="tabular-nums">{done ? <Check className="size-3.5" /> : step + 1}</span>
                         {t(key, fallback)}
                     </>
                 );
@@ -72,18 +74,19 @@ function Footer({
     onCancel: () => void; onBack: () => void; onNext: () => void; onCommit: () => void; t: TranslateFn;
 }) {
     return (
-        <div className="flex items-center gap-2 flex-wrap px-4 py-3 border-t border-[var(--border-subtle)]">
-            <Button variant="ghost" size="sm" onClick={onCancel}>{t('common.cancel', 'Cancel')}</Button>
-            {problem && <p role="status" className="m-0 text-[11px] text-[var(--text-tertiary)]">{problem}</p>}
+        <div className="flex items-center gap-2 flex-wrap px-5 py-3 border-t border-[var(--ui-border)]">
+            <Button variant="ghost" onClick={onCancel}>{t('common.cancel', 'Cancel')}</Button>
+            {problem && <p role="status" className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{problem}</p>}
             <span className="ml-auto flex gap-2">
-                {step > 0 && <Button variant="secondary" size="sm" icon={ArrowLeft} onClick={onBack}>{t('common.back', 'Back')}</Button>}
+                {step > 0 && <Button variant="secondary" icon={ArrowLeft} onClick={onBack}>{t('common.back', 'Back')}</Button>}
                 {step < 2 && (
-                    <Button size="sm" onClick={onNext} disabled={!!problem} iconRight={<ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />}>
+                    <Button variant="primary" onClick={onNext} disabled={!!problem}>
                         {t('common.next', 'Next')}
+                        <ArrowRight className="size-4" aria-hidden="true" />
                     </Button>
                 )}
                 {step === 2 && (
-                    <Button size="sm" variant="success" icon={Check} onClick={onCommit}>
+                    <Button variant="primary" icon={Check} onClick={onCommit}>
                         {isNew ? t('shield_data.commit_add', 'Add to the list') : t('shield_data.commit_update', 'Update')}
                     </Button>
                 )}
@@ -116,11 +119,11 @@ function TypeWizard({ init, ctx, confirm, onCommit, onCancel, t }: TypeWizardPro
 
     return (
         <Card className="flex flex-col min-h-0">
-            <div className="flex items-center gap-3 flex-wrap px-4 pt-3.5 pb-3 border-b border-[var(--border-subtle)]">
-                <h3 className="text-[13px] font-semibold m-0 text-[var(--text-primary)]">{title}</h3>
+            <div className="flex items-center gap-3 flex-wrap px-5 pt-4 pb-3 border-b border-[var(--ui-border)]">
+                <h3 className="m-0 text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)]">{title}</h3>
                 <Steps current={state.step} onGo={step => dispatch({ type: 'go', step })} t={t} />
             </div>
-            <div className="px-4 py-4">
+            <div className="px-5 py-5">
                 {state.step === 0 && <StepDescribe state={state} dispatch={dispatch} ctx={ctx} t={t} />}
                 {state.step === 1 && <StepTest state={state} dispatch={dispatch} ctx={ctx} t={t} />}
                 {state.step === 2 && <StepApply state={state} dispatch={dispatch} ctx={ctx} t={t} />}

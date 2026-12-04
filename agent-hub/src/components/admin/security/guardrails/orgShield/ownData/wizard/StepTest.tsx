@@ -1,7 +1,8 @@
 import { FlaskConical, TriangleAlert, Wand2 } from 'lucide-react';
 
-import Button from '@/components/shared/Button';
 import type { TestResult } from '@/api/queries/customData';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_SM } from '@/ui/cx';
 import { customDataErrorCode, useTestMutation, useTuneMutation } from '@/api/queries/customData';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { errorLine } from '../ownDataCopy';
@@ -55,13 +56,13 @@ function TunePanel({
                 <Button size="sm" variant="secondary" icon={Wand2} onClick={onTune} disabled={!enough || disabled} busy={busy}>
                     {t('shield_data.tune_button', 'Tune automatically')}
                 </Button>
-                <span className="text-[11px] text-[var(--text-tertiary)]">
+                <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {enough
                         ? t('shield_data.tune_helper', 'We try different settings on these sentences and keep the best one.')
                         : t('shield_data.tune_needs_gold', 'Mark what should be hidden in at least 5 sentences first.')}
                 </span>
             </span>
-            {error && <p role="alert" className="m-0 text-[11px] text-[var(--error-ink)]">{error}</p>}
+            {error && <p role="alert" className={cx('m-0 text-[var(--error-ink)]', TEXT_SM)}>{error}</p>}
             {info && <TuneResult info={info} canUndo={canUndo} onUndo={onUndo} t={t} />}
         </div>
     );
@@ -114,10 +115,11 @@ function StepTest(props: StepProps) {
                 </Note>
             )}
             <span className="flex items-center gap-3 flex-wrap">
-                <Button size="sm" icon={FlaskConical} onClick={() => runTest()} disabled={sentences.length === 0 || aiBlocked} busy={test.isPending}>
+                {/* Secondary: the wizard's own Next is the one primary button of this view. */}
+                <Button size="sm" variant="secondary" icon={FlaskConical} onClick={() => runTest()} disabled={sentences.length === 0 || aiBlocked} busy={test.isPending}>
                     {t('shield_data.test_button', 'Test')}
                 </Button>
-                {test.error && <span role="alert" className="text-[11px] text-[var(--error-ink)]">{errorLine(customDataErrorCode(test.error), t)}</span>}
+                {test.error && <span role="alert" className={cx('text-[var(--error-ink)]', TEXT_SM)}>{errorLine(customDataErrorCode(test.error), t)}</span>}
             </span>
             {state.run?.degraded && <DegradedNote t={t} />}
             {state.run && <QualityReadout summary={summary} stale={isRunStale(state)} t={t} />}

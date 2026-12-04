@@ -1,4 +1,5 @@
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, TEXT_SM } from '@/ui/cx';
 import { falseAlarmsLine, findsLine, verdictLine } from '../ownDataCopy';
 import type { Summary } from '../ownDataModel';
 import { verdictFor } from '../ownDataModel';
@@ -14,11 +15,11 @@ function QualityReadout({ summary, stale, t }: { summary: Summary; stale: boolea
     return (
         <div role="status" className="flex flex-col gap-0.5">
             <p className="m-0 flex items-baseline gap-2 flex-wrap">
-                <span className="text-lg font-semibold text-[var(--text-primary)]">{findsLine(summary.found, summary.total, t)}</span>
-                <span className="text-xs text-[var(--text-secondary)]">{falseAlarmsLine(summary.falseAlarms, t)}</span>
+                <span className="text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)]">{findsLine(summary.found, summary.total, t)}</span>
+                <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{falseAlarmsLine(summary.falseAlarms, t)}</span>
             </p>
-            <p className={`m-0 text-xs ${good ? 'text-[var(--success-ink)]' : 'text-[var(--warning-ink)]'}`}>{verdictLine(verdict, t)}</p>
-            <p className="m-0 text-[11px] text-[var(--text-tertiary)]">
+            <p className={cx('m-0', TEXT_SM, good ? 'text-[var(--success-ink)]' : 'text-[var(--warning-ink)]')}>{verdictLine(verdict, t)}</p>
+            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t('shield_data.measured_on', 'Measured on your {n} test sentences.', { n: summary.sentences })}
                 {stale && ` ${t('shield_data.result_stale', 'You changed the settings after this test. Press Test again.')}`}
             </p>

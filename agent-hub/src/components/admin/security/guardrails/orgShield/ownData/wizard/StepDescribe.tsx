@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 
 import ChoiceCards from '@/components/shared/ChoiceCards';
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, TEXT_SM } from '@/ui/cx';
 import { describeProblemLine, placeholderOf, tokenProblemLine } from '../ownDataCopy';
 import type { Method } from '../ownDataModel';
 import {
@@ -41,9 +42,9 @@ function TokenKeyField({ state, dispatch, ctx, t }: StepProps) {
                         maxLength={32}
                         aria-invalid={problem ? 'true' : undefined}
                         onChange={e => dispatch({ type: 'patch', patch: { tokenKey: e.target.value.toLowerCase() } })}
-                        className={`${inputClass} font-mono text-xs`}
+                        className={cx(inputClass, 'font-mono')}
                     />
-                    {problem && <p role="alert" className="text-[11px] mt-1 mb-0 text-[var(--error-ink)]">{tokenProblemLine(problem, t)}</p>}
+                    {problem && <p role="alert" className={cx('mt-1 mb-0 text-[var(--error-ink)]', TEXT_SM)}>{tokenProblemLine(problem, t)}</p>}
                 </div>
             )}
         </div>
@@ -91,7 +92,7 @@ function DescriptionField({ state, dispatch, t }: StepProps) {
                 maxLength={LIMITS.description}
                 aria-describedby={helpId}
                 onChange={e => dispatch({ type: 'patch', patch: { description: e.target.value } })}
-                className={`${inputClass} resize-y`}
+                className={cx(inputClass, 'resize-y')}
             />
             <p id={helpId} className={helpClass}>
                 {t('shield_data.desc_helper', 'Say what it is and what it looks like. Do not put real names or numbers here: the assistant reads this sentence.')}

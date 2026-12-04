@@ -1,6 +1,7 @@
 import React from 'react';
 
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { cx, TEXT_SM } from '@/ui/cx';
 
 /**
  * The heading every state of "Your own data" opens with (the starters, the
@@ -27,19 +28,19 @@ function OwnDataIntro({
     return (
         <div className="flex items-start gap-4 flex-wrap">
             <div className="min-w-0 flex-1 flex flex-col gap-1">
-                <h3 className="m-0 text-base font-semibold text-[var(--text-primary)]">
+                <h3 className="m-0 text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)]">
                     {t('shield_data.landing_title', 'Hide things only your organisation uses')}
                 </h3>
-                {children ?? <p className="m-0 max-w-[640px] text-xs leading-[18px] text-[var(--text-secondary)]">{desc}</p>}
+                {children ?? <p className={cx('m-0 max-w-[640px] text-[var(--ui-text-muted)]', TEXT_SM)}>{desc}</p>}
             </div>
             {action}
         </div>
     );
 }
 
-/** A small uppercase label over a group, as in the rest of the shield. */
+/** A quiet sentence-case label over a group, as in the rest of the shield. */
 export function SectionLabel({ children, htmlFor, id }: { children: React.ReactNode; htmlFor?: string; id?: string }) {
-    const cls = 'block text-[11px] font-bold uppercase tracking-[0.05em] text-[var(--text-tertiary)]';
+    const cls = cx('block font-medium text-[var(--ui-text-muted)]', TEXT_SM);
     return htmlFor
         ? <label htmlFor={htmlFor} id={id} className={cls}>{children}</label>
         : <span id={id} className={cls}>{children}</span>;
