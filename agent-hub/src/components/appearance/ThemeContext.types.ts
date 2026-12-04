@@ -45,7 +45,6 @@ interface ThemeActions {
     setUserOverride: (patch: UserThemePatch) => Promise<unknown>;
     clearUserOverride: () => Promise<unknown>;
     setAdminDefault: (patch: Partial<ThemeSettings>) => Promise<unknown>;
-    uploadWallpaper: (file: File | Blob) => Promise<unknown>;
     deleteWallpaper: () => Promise<void>;
     reload: () => Promise<void>;
     /** A screen draws the document in another preset while it is mounted (null: back to the theme's own). */
@@ -53,11 +52,6 @@ interface ThemeActions {
 }
 
 export type ThemeContextValue = ThemeState & ThemeActions;
-
-export interface PreviewMode {
-    inPreview: boolean;
-    initial: Partial<ThemeSettings> | null;
-}
 
 export interface ThemeOption {
     id: string;

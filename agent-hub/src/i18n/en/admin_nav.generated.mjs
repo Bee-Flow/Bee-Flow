@@ -109,7 +109,7 @@ export default {
     "admin_nav.ps_transcription_desc": "Which service turns meeting recordings into text, with who said what.",
     "admin_nav.ps_connected_apps_desc": "The keys of outside services that people can then connect to.",
     "admin_nav.server_licence_desc": "The licence key of this server and what it includes.",
-    "admin_nav.look_desc": "Colours, fonts, logo and name of this server.",
+    "admin_nav.look_desc": "The default theme of this server, and whether people may choose their own.",
     "admin_nav.icon_packs_desc": "The icon sets people can choose from.",
     "admin_nav.access_desc": "Which features and integrations members and groups get, within what the organisation's plan allows.",
     "admin_nav.compliance_desc": "The organisation's privacy and security checks, records and reports.",

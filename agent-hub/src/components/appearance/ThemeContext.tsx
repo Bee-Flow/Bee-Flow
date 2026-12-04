@@ -4,12 +4,11 @@ import WallpaperLayer from './WallpaperLayer';
 import { applyThemeToDocument, prefersDarkScheme } from '../theme/applyTheme';
 import type { ThemeProviderProps, ThemeSettings, ThemeState, UserThemePatch } from './ThemeContext.types';
 import { messageOf } from '../../utils/caughtError';
-import { logger } from '../../utils/logger';
 import { errorBody, RefusedError } from '../../api/mutate';
 import { DEFAULTS, ThemeContext } from './ThemeContext.constants';
-import { readBootstrap, writeBootstrap, detectPreviewMode } from './ThemeContext.helpers';
+import { readBootstrap, writeBootstrap } from './ThemeContext.helpers';
 import { apiRequest, apiUrl } from '@/api/typedRequest';
-export { THEME_PRESETS, FONT_OPTIONS } from './ThemeContext.constants';
+export { THEME_PRESETS } from './ThemeContext.constants';
 
 /**
  * ThemeContext — single source of truth for the active theme + branding.
@@ -24,22 +23,9 @@ export { THEME_PRESETS, FONT_OPTIONS } from './ThemeContext.constants';
  *
  * Resolution at boot: pre-React script → initial state from same localStorage
  * → /api/branding/effective on mount reconciles with server truth.
- *
- * Preview mode: when the URL contains ?themePreview=1 (used by the admin
- * Theme Studio inside same-origin iframes), the provider short-circuits the
- * server fetch and reads its theme from the `t=` query param (base64-JSON).
- * It then listens for postMessage updates from window.parent so slider drags
- * propagate live without re-encoding the URL. Bootstrap localStorage writes
- * are suppressed in preview mode to keep the admin's saved baseline clean.
  */
 
 export function ThemeProvider({ children, initialOverride = null }: ThemeProviderProps) {
-    // Preview mode is decided once per provider mount from the URL. The Theme
-    // Studio re-creates the iframe (and therefore the provider) whenever the
-    // admin switches surfaces, so this value never needs to react to URL changes.
-    const previewRef = useRef(detectPreviewMode());
-    const { inPreview } = previewRef.current;
-
     // `initialOverride` is for sub-routes that need a fixed theme without
     // touching the global bootstrap cache or hitting the server — e.g. the
     // public chat embed at /chat/<id>?theme=dark. When present, we skip both
@@ -48,14 +34,6 @@ export function ThemeProvider({ children, initialOverride = null }: ThemeProvide
     const overrideRef = useRef<Partial<ThemeSettings> | null>(initialOverride);
 
     const [state, setState] = useState<ThemeState>(() => {
-        if (inPreview) {
-            return {
-                ...DEFAULTS,
-                ...(previewRef.current.initial || {}),
-                loading: false,
-                error: null,
-            };
-        }
         if (overrideRef.current) {
             return {
                 ...DEFAULTS,
@@ -103,10 +81,9 @@ export function ThemeProvider({ children, initialOverride = null }: ThemeProvide
     }, []);
     const applyStateToDocument = useEffectEvent(() => {
         applyThemeToDocument(screenPreset ? { ...state, preset: screenPreset.of(state.preset) } : state);
-        // In preview mode AND when running under an initialOverride (e.g. the
-        // public embed) we MUST NOT touch the admin's bootstrap cache so the
-        // saved baseline stays clean.
-        if (!inPreview && !overrideRef.current) writeBootstrap(state);
+        // Under an initialOverride (e.g. the public embed) we MUST NOT touch the
+        // admin's bootstrap cache so the saved baseline stays clean.
+        if (!overrideRef.current) writeBootstrap(state);
     });
     useLayoutEffect(() => { applyStateToDocument(); }, [
         state.preset, state.palette, state.accent, state.radiusScale, state.font,
@@ -115,7 +92,7 @@ export function ThemeProvider({ children, initialOverride = null }: ThemeProvide
         state.glassAnimation, state.glassGrain, state.glassBorder,
         state.glassTierSubtle, state.glassTierDefault, state.glassTierOpaque,
         state.highContrast, systemDark,
-        inPreview, screenPreset,
+        screenPreset,
     ]);
 
     const reload = useCallback(async () => {
@@ -178,46 +155,13 @@ export function ThemeProvider({ children, initialOverride = null }: ThemeProvide
         }
     }, []);
 
-    // In preview mode we skip the server fetch entirely — the theme is
-    // delivered via the URL payload + postMessage from the parent window.
-    // With `initialOverride` we also skip — the embedder is the source of
-    // truth and we don't want to leak the org admin's saved theme to a
-    // public chat embed.
+    // With `initialOverride` we skip the server fetch — the embedder is the
+    // source of truth and we don't want to leak the org admin's saved theme
+    // to a public chat embed.
     useEffect(() => {
-        if (inPreview || overrideRef.current) return;
+        if (overrideRef.current) return;
         reload();
-    }, [reload, inPreview]);
-
-    // Preview bridge: tag the iframe document, handshake with the parent,
-    // and apply incoming theme patches. Only mounted when inPreview=true.
-    useEffect(() => {
-        if (!inPreview) return undefined;
-        const root = document.documentElement;
-        root.setAttribute('data-preview', '1');
-        try {
-            window.parent.postMessage(
-                { type: 'beeflow:theme:ready', version: 0 },
-                window.location.origin,
-            );
-        } catch (err) { logger.debug('parent might not exist; harmless', err); }
-
-        let lastVersion = -1;
-        const onMessage = (event: MessageEvent) => {
-            if (event.origin !== window.location.origin) return;
-            const data = event.data;
-            if (!data || data.type !== 'beeflow:theme:apply') return;
-            const v = typeof data.version === 'number' ? data.version : -1;
-            if (v <= lastVersion) return;
-            lastVersion = v;
-            if (!data.theme || typeof data.theme !== 'object') return;
-            setState((s: ThemeState) => ({ ...s, ...data.theme, loading: false, error: null }));
-        };
-        window.addEventListener('message', onMessage);
-        return () => {
-            window.removeEventListener('message', onMessage);
-            root.removeAttribute('data-preview');
-        };
-    }, [inPreview]);
+    }, [reload]);
 
     const setUserOverride = useCallback(async (patch: UserThemePatch) => {
         let r: Response;
@@ -270,21 +214,6 @@ export function ThemeProvider({ children, initialOverride = null }: ThemeProvide
         return result;
     }, [reload]);
 
-    const uploadWallpaper = useCallback(async (file: File | Blob) => {
-        const fd = new FormData();
-        fd.append('wallpaper', file);
-        let r: Response;
-        try {
-            r = await apiRequest('POST /api/branding/wallpaper', { init: { body: fd } });
-        } catch (err) {
-            if (!(err instanceof RefusedError)) throw err;
-            const data = errorBody(err) ?? {};
-            throw new Error(data.error || `HTTP ${err.status}`);
-        }
-        await reload();
-        return r.json();
-    }, [reload]);
-
     const deleteWallpaper = useCallback(async () => {
         try {
             await apiRequest('DELETE /api/branding/wallpaper');
@@ -303,11 +232,10 @@ export function ThemeProvider({ children, initialOverride = null }: ThemeProvide
         setUserOverride,
         clearUserOverride,
         setAdminDefault,
-        uploadWallpaper,
         deleteWallpaper,
         reload,
         setScreenPreset: pinScreenPreset,
-    }), [state, setUserOverride, clearUserOverride, setAdminDefault, uploadWallpaper, deleteWallpaper, reload, pinScreenPreset]);
+    }), [state, setUserOverride, clearUserOverride, setAdminDefault, deleteWallpaper, reload, pinScreenPreset]);
 
     return (
         <ThemeContext.Provider value={value}>

@@ -1,4 +1,5 @@
-// The colour theme over Light or Dark (bring the themes back, modern, with real contrast).
+// The colour theme over Light or Dark (bring the themes back, modern, with real contrast): a member's own
+// (Settings > Appearance) and the server's default (Admin > Appearance > Look) are chosen with this one control.
 // Each card is a small picture of the app drawn in that theme: the preview carries the same
 // data-theme and data-palette attributes as <html>, so src/ui/palettes.css paints it with the theme's
 // real tokens, in the mode the person uses now. Standard is the plain, calm look.
@@ -55,14 +56,20 @@ export interface PaletteChoiceProps {
     unavailable: string | null;
     disabled: boolean;
     onChange: (palette: Palette) => void;
+    /** The heading: a section of Settings (h3, the default) or of a page whose sections are h2 (the admin's Look). */
+    headingLevel?: 'h2' | 'h3';
 }
 
-export default function PaletteChoice({ value, mode, unavailable, disabled, onChange }: PaletteChoiceProps) {
+export default function PaletteChoice({ value, mode, unavailable, disabled, onChange, headingLevel = 'h3' }: PaletteChoiceProps) {
     const { t } = useTranslation();
     const current = ((PALETTES as readonly string[]).includes(value) ? value : 'standard') as Palette;
+    const Heading = headingLevel;
     return (
         <section className="space-y-3">
-            <h3 className="text-sm font-semibold text-[var(--text-primary)]" id="palette-choice-label">{t('ui_kit.palette.title', 'Colour theme')}</h3>
+            <Heading id="palette-choice-label"
+                className={headingLevel === 'h2' ? 'm-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]' : 'text-sm font-semibold text-[var(--text-primary)]'}>
+                {t('ui_kit.palette.title', 'Colour theme')}
+            </Heading>
             <div role="radiogroup" aria-labelledby="palette-choice-label" aria-disabled={disabled || undefined}
                 className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" data-testid="palette-choice">
                 {PALETTES.map((id) => {
