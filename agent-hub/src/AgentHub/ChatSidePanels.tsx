@@ -11,6 +11,7 @@ const GammaPreviewPanel = lazy(() => import('../components/chat/GammaPreviewPane
 const SideWebpagePanel = lazy(() => import('../components/webpages/SideWebpagePanel'));
 const SideDocumentPanel = lazy(() => import('../components/documents/SideDocumentPanel'));
 const SideFilePanel = lazy(() => import('../components/chat/sideFile/SideFilePanel'));
+import { leaveToDocuments } from '../components/chat/documentsReturn';
 import ResizableSidePanel from './ResizableSidePanel';
 import type { SideFileState } from './useSideFileState';
 import type { ChatMessage } from '../hooks/useChatEngine/types';
@@ -82,6 +83,9 @@ const ChatSidePanels = ({
         const conversationId = mode === 'agent'
             ? currentConversation?.id
             : currentDirectConversation?.id;
+        // A file opened by "Edit" in Documents: closing it, with nothing said in the chat yet, goes back to Documents.
+        const closeDocument = () => { closeDocumentPanel(); leaveToDocuments(messages); };
+        const fileState = sideFile && { ...sideFile, close: () => { sideFile.close(); leaveToDocuments(messages); } };
         return (
             <>
                 {/* Notebook Pane — sibling split column at all viewport sizes
@@ -123,7 +127,7 @@ const ChatSidePanels = ({
                     <ResizableSidePanel className={documentWrapperClass}>
                         <SideDocumentPanel
                             documentId={sidePanelDocumentId}
-                            onClose={closeDocumentPanel}
+                            onClose={closeDocument}
                             onNavigate={onNavigate}
                             user={user}
                         />
@@ -150,13 +154,13 @@ const ChatSidePanels = ({
                         />
                     </ResizableSidePanel>
                 )}
-                {mode === 'direct' && sideFile?.file && !showNotebook && !showGammaPreview && !sidePanelWebpageId && !sidePanelDocumentId && (
+                {mode === 'direct' && fileState?.file && !showNotebook && !showGammaPreview && !sidePanelWebpageId && !sidePanelDocumentId && (
                     isMobile ? (
-                        <SideFilePanel state={sideFile} messages={messages} conversationId={conversationId ?? null} fullScreen
+                        <SideFilePanel state={fileState} messages={messages} conversationId={conversationId ?? null} fullScreen
                             onRestored={(m) => setMessages?.((prev) => [...prev, m as ChatMessage])} />
                     ) : (
                         <ResizableSidePanel className={documentWrapperClass} storageKey="fileViewerWidth" layer>
-                            <SideFilePanel state={sideFile} messages={messages} conversationId={conversationId ?? null}
+                            <SideFilePanel state={fileState} messages={messages} conversationId={conversationId ?? null}
                                 onRestored={(m) => setMessages?.((prev) => [...prev, m as ChatMessage])} />
                         </ResizableSidePanel>
                     )
