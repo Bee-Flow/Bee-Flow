@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { ClipboardPaste, Upload } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { PRIMARY_ACTION_STYLE } from '@/components/shared/StudioSectionHeader';
-import { TONES } from '@/components/shared/statusTone';
 import { messageOf } from '@/utils/caughtError';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { FIELD } from '@/ui/fields';
 
 /**
  * QuestionnaireImport — paste a customer's NIS2 questionnaire or a sector code
@@ -130,8 +131,6 @@ const ERROR_COPY: Readonly<Record<string, { key: string; fallback: string }>> = 
     no_rows: { key: 'compliance.custom_import_err_empty', fallback: 'No usable rows: every item needs a reference and a title.' },
 });
 
-const SECONDARY_BUTTON = 'inline-flex items-center gap-1 px-[9px] py-1 rounded-lg border border-[var(--border-default)] text-[12px] font-medium text-[var(--text-primary)] bg-[var(--bg-card)] disabled:opacity-60';
-
 interface QuestionnaireImportProps {
     onImport?: (rows: QuestionnaireRow[]) => unknown;
     busy?: boolean;
@@ -160,22 +159,21 @@ export default function QuestionnaireImport({ onImport, busy = false, className 
 
     if (!open) {
         return (
-            <button type="button" className={`${SECONDARY_BUTTON} ${className}`} onClick={() => setOpen(true)} data-testid={`${testId}-open`}>
-                <ClipboardPaste size={12} aria-hidden="true" />
+            <Button variant="secondary" size="sm" icon={ClipboardPaste} className={className} onClick={() => setOpen(true)} data-testid={`${testId}-open`}>
                 {t('compliance.custom_import_open', 'Paste questionnaire')}
-            </button>
+            </Button>
         );
     }
 
     return (
         <section
-            className={`rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-3.5 py-3 flex flex-col gap-2 text-xs ${className} [box-shadow:var(--shadow-sm)]`}
+            className={cx('rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4 flex flex-col gap-3', TEXT_MD, className)}
             data-testid={testId}
         >
-            <div className="flex items-center gap-2">
-                <ClipboardPaste size={13} className="text-[var(--text-secondary)]" aria-hidden="true" />
-                <span className="font-semibold">{t('compliance.custom_import_title', 'Paste questionnaire')}</span>
-                <span className="text-[11px] text-[var(--text-tertiary)]">
+            <div className="flex items-center gap-2 flex-wrap">
+                <ClipboardPaste size={16} className="text-[var(--ui-text-muted)] shrink-0" aria-hidden="true" />
+                <span className="font-semibold text-[var(--ui-text)]">{t('compliance.custom_import_title', 'Paste questionnaire')}</span>
+                <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
                     {t('compliance.custom_import_hint', 'one item per line: reference, title, description, severity, evidence required — or JSON')}
                 </span>
             </div>
@@ -183,41 +181,40 @@ export default function QuestionnaireImport({ onImport, busy = false, className 
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 rows={6}
-                className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-2.5 py-1.5 font-mono text-[11px] leading-4 text-[var(--text-primary)]"
+                className={cx(FIELD, 'h-auto w-full py-2 font-mono resize-y', TEXT_XS)}
                 placeholder={'A.5.1;Information security policy;;high;1\nA.5.2;Roles and responsibilities;;medium;0'}
                 data-testid={`${testId}-text`}
             />
             <div className="flex items-center gap-2 flex-wrap">
                 {parsed.error && (
-                    <span className="text-[11px] font-medium" style={{ color: TONES.error.ink }} data-testid={`${testId}-error`}>
+                    <span className={cx('font-medium text-[var(--error-ink)]', TEXT_SM)} data-testid={`${testId}-error`}>
                         {t(ERROR_COPY[parsed.error].key, ERROR_COPY[parsed.error].fallback)}
                     </span>
                 )}
                 {!parsed.error && parsed.rows.length > 0 && (
-                    <span className="text-[11px] text-[var(--text-secondary)]" data-testid={`${testId}-preview`}>
+                    <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)} data-testid={`${testId}-preview`}>
                         {t('compliance.custom_import_preview', '{n} items recognised', { n: parsed.rows.length })}
                         {parsed.skipped > 0 && ` · ${t('compliance.custom_import_skipped', '{n} lines skipped', { n: parsed.skipped })}`}
                     </span>
                 )}
                 {failure && (
-                    <span className="text-[11px] font-medium" style={{ color: TONES.error.ink }} data-testid={`${testId}-failed`}>
+                    <span className={cx('font-medium text-[var(--error-ink)]', TEXT_SM)} data-testid={`${testId}-failed`}>
                         {t('compliance.custom_import_failed', 'The items could not be saved.')}
                     </span>
                 )}
-                <button type="button" className={`ml-auto ${SECONDARY_BUTTON}`} onClick={() => { setOpen(false); setText(''); setFailure(null); }}>
+                <Button variant="ghost" size="sm" className="ml-auto" onClick={() => { setOpen(false); setText(''); setFailure(null); }}>
                     {t('common.cancel', 'Cancel')}
-                </button>
-                <button
-                    type="button"
-                    className="inline-flex items-center gap-1 px-[9px] py-1 rounded-lg text-[12px] font-semibold disabled:opacity-60"
-                    style={PRIMARY_ACTION_STYLE}
+                </Button>
+                <Button
+                    variant="primary"
+                    size="sm"
+                    icon={Upload}
                     disabled={!parsed.rows.length || busy}
                     onClick={submit}
                     data-testid={`${testId}-submit`}
                 >
-                    <Upload size={12} aria-hidden="true" />
                     {t('compliance.custom_import_submit', 'Add items')}
-                </button>
+                </Button>
             </div>
         </section>
     );

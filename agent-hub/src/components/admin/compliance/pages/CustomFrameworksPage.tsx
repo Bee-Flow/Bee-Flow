@@ -7,7 +7,11 @@ import useResource from '../data/useResource';
 import AttestDrawer from './custom/AttestDrawer';
 import CustomChecksTable, { indexResults, type BuiltinCheck, type CustomResult, type JoinedCheck } from './custom/CustomChecksTable';
 import FrameworkEditorDrawer from './custom/FrameworkEditorDrawer';
-import { FrameworkCard, FrameworkDetailHeader, SECONDARY_BUTTON } from './custom/FrameworkParts';
+import { FrameworkCard, FrameworkDetailHeader } from './custom/FrameworkParts';
+import { PAGE_FRAME } from './audits/auditForms';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD } from '@/ui/cx';
+import { EmptyState } from '@/ui/EmptyState';
 import type { EditorFramework, toBody } from './custom/FrameworkEditorDrawer';
 import type { AttestBody } from './custom/AttestDrawer';
 import type { QuestionnaireRow } from './custom/QuestionnaireImport';
@@ -243,12 +247,12 @@ export default function CustomFrameworksPage(props: CustomFrameworksPageProps) {
     if (selected) {
         const exportUrl = dl?.(`${API}/custom/frameworks/${encodeURIComponent(selected.id)}/export.json`);
         return (
-            <div className="relative h-full min-h-0 overflow-y-auto p-3.5 @[1100px]/cpage:px-7 @[1100px]/cpage:py-[18px] flex flex-col gap-3.5 text-xs" data-testid="custom-detail">
+            <div className={`relative h-full min-h-0 overflow-y-auto ${PAGE_FRAME}`} data-testid="custom-detail">
                 <FrameworkDetailHeader t={t} selected={selected} exportUrl={exportUrl} exportsEnabled={exportsEnabled} importBusy={busyId === openId}
                     onImport={importChecks} onBack={() => setOpenId(null)} onEdit={() => setEditing(selected)} />
 
                 {detailFailed ? (
-                    <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-3.5 py-3 text-[var(--text-tertiary)]" data-testid="custom-detail-failed">
+                    <div className="rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] px-4 py-3 text-[var(--ui-text-muted)]" data-testid="custom-detail-failed">
                         {t('compliance.custom_detail_failed', 'The items of this framework could not be read.')}
                     </div>
                 ) : (
@@ -296,29 +300,29 @@ export default function CustomFrameworksPage(props: CustomFrameworksPageProps) {
 
     // ── List ───────────────────────────────────────────────────────────────
     return (
-        <div className="relative h-full min-h-0 overflow-y-auto p-3.5 @[1100px]/cpage:px-7 @[1100px]/cpage:py-[18px] flex flex-col gap-3.5 text-xs" data-testid="custom-page">
-            <div className="flex items-start gap-2.5">
-                <FolderKanban size={15} className="text-[var(--text-secondary)] shrink-0 mt-px" aria-hidden="true" />
+        <div className={`relative h-full min-h-0 overflow-y-auto ${PAGE_FRAME}`} data-testid="custom-page">
+            <div className="flex items-start gap-2">
+                <FolderKanban size={16} className="text-[var(--ui-text-muted)] shrink-0 mt-0.5" aria-hidden="true" />
                 {/* "New framework" is the header's primary action (setHeaderActions → onAddFramework). */}
-                <p className="text-[var(--text-secondary)] leading-4 max-w-[70ch]">
+                <p className={cx('m-0 text-[var(--ui-text-muted)] max-w-[70ch]', TEXT_MD)}>
                     {t('compliance.custom_intro', 'A customer questionnaire, a sector code or an internal standard: attest the items yourself — with evidence, an expiry date and the same clocks as a built-in check. An item that a built-in check already answers can point at it instead.')}
                 </p>
             </div>
 
             {listFailed ? (
-                <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] px-3.5 py-3 text-[var(--text-tertiary)]" data-testid="custom-list-failed">
+                <div className="rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] px-4 py-3 text-[var(--ui-text-muted)]" data-testid="custom-list-failed">
                     {t('compliance.custom_list_failed', 'Your own frameworks could not be read.')}
                 </div>
             ) : list === null ? (
-                <div className="grid gap-2.5 grid-cols-1 @[860px]/cpage:grid-cols-2" data-testid="custom-loading" aria-busy="true">
-                    {[0, 1].map(i => <div key={i} className="h-[92px] rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] animate-pulse" />)}
+                <div className="grid gap-3 grid-cols-1 @[860px]/cpage:grid-cols-2" data-testid="custom-loading" aria-busy="true">
+                    {[0, 1].map(i => <div key={i} className="h-[100px] rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)] animate-pulse" />)}
                 </div>
             ) : list.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[var(--border-default)] px-3.5 py-6 text-center text-[var(--text-secondary)] leading-4" data-testid="custom-empty">
-                    {t('compliance.custom_empty', 'No own frameworks yet. Start with the questionnaire a customer last sent you.')}
+                <div data-testid="custom-empty">
+                    <EmptyState icon={FolderKanban} message={t('compliance.custom_empty', 'No own frameworks yet. Start with the questionnaire a customer last sent you.')} />
                 </div>
             ) : (
-                <div className="grid gap-2.5 grid-cols-1 @[860px]/cpage:grid-cols-2" data-testid="custom-grid">
+                <div className="grid gap-3 grid-cols-1 @[860px]/cpage:grid-cols-2" data-testid="custom-grid">
                     {list.map(f => <FrameworkCard key={f.id} t={t} f={f} expiring={expiringCount(core.checks, f.code, now)} onOpen={() => setOpenId(f.id)} />)}
                 </div>
             )}
@@ -331,9 +335,9 @@ export default function CustomFrameworksPage(props: CustomFrameworksPageProps) {
                 onArchive={archiveFramework}
             />
             {navigate && (
-                <button type="button" className={`${SECONDARY_BUTTON} w-fit`} onClick={() => navigate('frameworks')} data-testid="custom-to-frameworks">
-                    <ArrowLeft size={12} aria-hidden="true" />{t('compliance.custom_to_frameworks', 'Back to frameworks')}
-                </button>
+                <Button variant="secondary" size="sm" icon={ArrowLeft} className="w-fit" onClick={() => navigate('frameworks')} data-testid="custom-to-frameworks">
+                    {t('compliance.custom_to_frameworks', 'Back to frameworks')}
+                </Button>
             )}
         </div>
     );

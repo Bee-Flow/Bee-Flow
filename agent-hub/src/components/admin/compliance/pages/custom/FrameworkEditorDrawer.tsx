@@ -3,8 +3,9 @@ import { useEffect, useState } from 'react';
 import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
 import SideDrawer, { DrawerSection } from '@/components/shared/SideDrawer';
 import type { SideDrawerMode } from '@/components/shared/SideDrawer';
-import { TONES } from '@/components/shared/statusTone';
-import { PRIMARY_ACTION_STYLE } from '@/components/shared/StudioSectionHeader';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { Checkbox, FIELD as KIT_FIELD, Select, TextField } from '@/ui/fields';
 
 /**
  * FrameworkEditorDrawer — create or edit one org-defined framework
@@ -91,8 +92,6 @@ export function editorErrorText(err: string | { code?: string; error?: string; m
     return t('compliance.custom_err_save', 'The framework could not be saved.');
 }
 
-const FIELD = 'w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)]';
-const SECONDARY_BUTTON = 'inline-flex items-center gap-1 px-[9px] py-1 rounded-lg border border-[var(--border-default)] text-[12px] font-medium text-[var(--text-primary)] bg-[var(--bg-card)] disabled:opacity-60';
 
 const blank = { name: '', code: '', reference: '', description: '', months: '12', evergreen: false, status: 'draft' };
 
@@ -172,36 +171,29 @@ export default function FrameworkEditorDrawer({
             testId={testId}
             ariaLabel={isNew ? t('compliance.custom_new_title', 'New framework') : t('compliance.custom_edit_title', 'Edit framework')}
             header={(
-                <span className="font-semibold text-[13px]" data-testid={`${testId}-title`}>
+                <span className={cx('font-semibold text-[var(--ui-text)]', TEXT_MD)} data-testid={`${testId}-title`}>
                     {isNew ? t('compliance.custom_new_title', 'New framework') : t('compliance.custom_edit_title', 'Edit framework')}
                 </span>
             )}
             footer={(
                 <div className="flex items-center gap-2 flex-wrap">
-                    {error && <span className="text-[11px] font-medium w-full" style={{ color: TONES.error.ink }} data-testid={`${testId}-error`}>{error}</span>}
+                    {error && <span className={cx('font-medium w-full text-[var(--error-ink)]', TEXT_SM)} data-testid={`${testId}-error`}>{error}</span>}
                     {!isNew && onArchive && (
-                        <button type="button" className={SECONDARY_BUTTON} onClick={() => onArchive(framework)} disabled={working} data-testid={`${testId}-archive`}>
-                            <Archive size={12} aria-hidden="true" />{t('compliance.custom_archive', 'Archive')}
-                        </button>
+                        <Button variant="secondary" icon={Archive} onClick={() => onArchive(framework)} disabled={working} data-testid={`${testId}-archive`}>
+                            {t('compliance.custom_archive', 'Archive')}
+                        </Button>
                     )}
-                    <button type="button" className={`ml-auto ${SECONDARY_BUTTON}`} onClick={onClose} disabled={saving}>
+                    <Button variant="ghost" className="ml-auto" onClick={onClose} disabled={saving}>
                         {t('common.cancel', 'Cancel')}
-                    </button>
-                    <button
-                        type="button"
-                        className="inline-flex items-center gap-1 px-[9px] py-1 rounded-lg text-[12px] font-semibold disabled:opacity-60"
-                        style={PRIMARY_ACTION_STYLE}
-                        onClick={submit}
-                        disabled={working}
-                        data-testid={`${testId}-save`}
-                    >
-                        <Save size={12} aria-hidden="true" />{t('common.save', 'Save')}
-                    </button>
+                    </Button>
+                    <Button variant="primary" icon={Save} onClick={submit} disabled={working} data-testid={`${testId}-save`}>
+                        {t('common.save', 'Save')}
+                    </Button>
                 </div>
             )}
         >
             <DrawerSection label={t('compliance.custom_field_name', 'Name')}>
-                <input className={FIELD} value={form.name} onChange={set('name')} data-testid={`${testId}-name`}
+                <TextField className="w-full" value={form.name} onChange={set('name')} data-testid={`${testId}-name`}
                     placeholder={t('compliance.custom_field_name_ph', "Customer NIS2 questionnaire 2026")} />
             </DrawerSection>
 
@@ -209,8 +201,8 @@ export default function FrameworkEditorDrawer({
                 label={t('compliance.custom_field_code', 'Code')}
                 hint={isNew ? t('compliance.custom_field_code_hint', 'capitals, digits and _ — fixed once saved') : t('compliance.custom_field_code_locked', 'part of every result id, cannot change')}
             >
-                <input
-                    className={`${FIELD} font-mono uppercase disabled:opacity-60`}
+                <TextField
+                    className="w-full font-mono uppercase"
                     value={form.code}
                     onChange={set('code')}
                     disabled={!isNew}
@@ -221,17 +213,17 @@ export default function FrameworkEditorDrawer({
             </DrawerSection>
 
             <DrawerSection label={t('compliance.custom_field_reference', 'Reference')} hint={t('compliance.custom_field_reference_hint', 'the standard or contract this comes from')}>
-                <input className={FIELD} value={form.reference} onChange={set('reference')} data-testid={`${testId}-reference`} />
+                <TextField className="w-full" value={form.reference} onChange={set('reference')} data-testid={`${testId}-reference`} />
             </DrawerSection>
 
             <DrawerSection label={t('compliance.custom_field_description', 'Description')}>
-                <textarea className={FIELD} rows={3} value={form.description} onChange={set('description')} data-testid={`${testId}-description`} />
+                <textarea className={cx(KIT_FIELD, 'h-auto w-full py-2 resize-y')} rows={3} value={form.description} onChange={set('description')} data-testid={`${testId}-description`} />
             </DrawerSection>
 
             <DrawerSection label={t('compliance.custom_field_months', 'Attestation valid for')} hint={t('compliance.custom_field_months_hint', 'after this, an item asks to be attested again')}>
                 <div className="flex items-center gap-2 flex-wrap">
-                    <input
-                        className={`${FIELD} w-24 disabled:opacity-60`}
+                    <TextField
+                        className="w-24"
                         type="number"
                         min="1"
                         max="120"
@@ -240,21 +232,21 @@ export default function FrameworkEditorDrawer({
                         disabled={form.evergreen}
                         data-testid={`${testId}-months`}
                     />
-                    <span className="text-[11px] text-[var(--text-secondary)]">{t('compliance.custom_field_months_unit', 'months')}</span>
-                    <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] ml-auto">
-                        <input type="checkbox" checked={form.evergreen} onChange={set('evergreen')} data-testid={`${testId}-evergreen`} />
+                    <span className={cx('text-[var(--ui-text-muted)]', TEXT_MD)}>{t('compliance.custom_field_months_unit', 'months')}</span>
+                    <label className={cx('flex items-center gap-2 text-[var(--ui-text)] ml-auto', TEXT_MD)}>
+                        <Checkbox checked={form.evergreen} onChange={set('evergreen')} data-testid={`${testId}-evergreen`} />
                         {t('compliance.custom_field_evergreen', 'does not expire')}
                     </label>
                 </div>
             </DrawerSection>
 
             <DrawerSection label={t('compliance.custom_field_status', 'Status')} hint={t('compliance.custom_field_status_hint', 'only an active framework is scored')}>
-                <select className={FIELD} value={form.status} onChange={set('status')} data-testid={`${testId}-status`}
+                <Select wrapperClassName="w-full" className="w-full" value={form.status} onChange={set('status')} data-testid={`${testId}-status`}
                     aria-label={t('compliance.custom_field_status', 'Status')}>
                     {STATUSES.map(s => (
                         <option key={s} value={s}>{t(`compliance.custom_status_fw_${s}`, s === 'active' ? 'Active' : 'Draft')}</option>
                     ))}
-                </select>
+                </Select>
             </DrawerSection>
         </SideDrawer>
     );
