@@ -112,3 +112,46 @@ test('an en sheet leaves 1,5 as text', async () => {
     const s1 = await (await JSZip.loadAsync(buffer)).file('xl/worksheets/sheet1.xml').async('string');
     assert.match(s1, /<c r="B2" t="inlineStr">/);
 });
+
+test('number formats go to Excel: percent, euros with red negatives, dates as real dates', async () => {
+    const formats = [
+        { range: 'B2:B3', format: { type: 'currency', currency: 'EUR', decimals: 2, negativeRed: true } },
+        { range: 'C2:C3', format: { type: 'percent', decimals: 2 } },
+        { range: 'D2', format: { type: 'date' } },
+        { range: 'Z9', format: { type: 'nonsense' } },
+    ];
+    const fmtDoc = { ...doc, settings: { sheet: { tabs: [doc.settings.sheet.tabs[0]], formats: { t1: formats } } } };
+    const fmtCells = { async readSheet() { return { cells: { A1: 'Item', B2: '1450', B3: '-12.5', C2: '=B2/8761', C3: '0.2', D2: '2026-01-31' } }; } };
+    const { buffer } = await buildSheetWorkbook(fmtDoc, { cells: fmtCells });
+    const zip = await JSZip.loadAsync(buffer);
+    const styles = await zip.file('xl/styles.xml').async('string');
+    assert.match(styles, /formatCode="&quot;€ &quot;#,##0\.00;\[Red\]-&quot;€ &quot;#,##0\.00"/);
+    const s1 = await zip.file('xl/worksheets/sheet1.xml').async('string');
+    assert.match(s1, /<c r="D2" s="\d+"><v>46053<\/v><\/c>/, 'an ISO date in a date range is a date serial');
+    // And back: the import reads the same formats again.
+    const { makeSheetImport } = require('./sheetImport');
+    const updates = [];
+    let n = 0;
+    await makeSheetImport({
+        cells: { async createSheetTable() { n += 1; return { id: `t${n}` }; }, async writeCells(o, id, c) { return { cells: c }; }, async dropSheetTable() {} },
+        documents: { async createDocument(input) { return { id: 'd', versionId: 'v', settings: {}, ...input }; }, async updateDocument(id, ctx, upd) { updates.push(upd); return { id }; } },
+        readerLocale: async () => 'en',
+    }).importWorkbook({ userId: 'u', buffer, fileName: 'back.xlsx' });
+    const sheet = updates[0].settings.sheet;
+    assert.deepStrictEqual(sheet.formats[sheet.tabs[0].id], formats.slice(0, 3));
+});
+
+test('a sheet without number formats is written as before: no styles part', async () => {
+    const { buffer } = await buildSheetWorkbook(doc, { cells });
+    assert.strictEqual((await JSZip.loadAsync(buffer)).file('xl/styles.xml'), null);
+});
+
+test('a range cleared inside a formatted one stays plain in Excel', async () => {
+    const formats = [{ range: 'B2:B4', format: { type: 'percent', decimals: 2 } }, { range: 'B3', format: null }];
+    const fmtDoc = { ...doc, settings: { sheet: { tabs: [doc.settings.sheet.tabs[0]], formats: { t1: formats } } } };
+    const fmtCells = { async readSheet() { return { cells: { A1: 'x', B2: '0.1', B3: '0.2', B4: '0.3' } }; } };
+    const s1 = await (await JSZip.loadAsync((await buildSheetWorkbook(fmtDoc, { cells: fmtCells })).buffer)).file('xl/worksheets/sheet1.xml').async('string');
+    assert.match(s1, /<c r="B2" s="[1-9]\d*">/);
+    assert.match(s1, /<c r="B3"><v>/);
+    assert.match(s1, /<c r="B4" s="[1-9]\d*">/);
+});

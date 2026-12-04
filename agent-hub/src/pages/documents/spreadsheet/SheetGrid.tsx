@@ -10,6 +10,7 @@ import SheetChartOverlay from './SheetChartOverlay';
 import SheetRows, { headClass } from './SheetRows';
 import { columnName, type Computed } from './sheetEngine';
 import type { SheetChartConfig } from './sheetCharts';
+import type { SheetFormat } from '@/utils/sheetFormat';
 import { referencedNames } from './sheetModel';
 import useGridPointer from './useGridPointer';
 import type { GridState } from './useGridState';
@@ -28,6 +29,10 @@ export interface SheetGridProps {
     /** Charts overlaid on the grid. */
     charts?: SheetChartConfig[];
     onRemoveChart?: (id: string) => void;
+    /** The number format of a cell, when the tab has formats. */
+    formatOf?: (name: string) => SheetFormat | null;
+    /** The sheet's locale, which formatted numbers are written in. */
+    locale?: 'nl' | 'en';
 }
 
 /** 0 plain, 1 the selection touches this column, 2 it is selected as a whole column. */
@@ -36,7 +41,7 @@ function headLevel(grid: GridState, c: number): 0 | 1 | 2 {
     return grid.kind === 'columns' ? 2 : 1;
 }
 
-export default function SheetGrid({ grid, cells, computed, readOnly, flashed, onToggleFormulaBar, containerRef, charts, onRemoveChart }: SheetGridProps) {
+export default function SheetGrid({ grid, cells, computed, readOnly, flashed, onToggleFormulaBar, containerRef, charts, onRemoveChart, formatOf, locale }: SheetGridProps) {
     const { t } = useTranslation();
     const idPrefix = useId();
     const own = useRef<HTMLElement | null>(null);
@@ -79,7 +84,7 @@ export default function SheetGrid({ grid, cells, computed, readOnly, flashed, on
                             ))}
                         </tr>
                     </thead>
-                    <SheetRows grid={grid} cells={cells} computed={computed} letters={letters} idPrefix={idPrefix} referenced={referenced} flashed={flashed} />
+                    <SheetRows grid={grid} cells={cells} computed={computed} letters={letters} idPrefix={idPrefix} referenced={referenced} flashed={flashed} formatOf={formatOf} locale={locale} />
                 </table>
                 {charts && charts.length > 0 && (
                     <SheetChartOverlay contentRef={content} charts={charts} computed={computed} readOnly={readOnly} onRemove={onRemoveChart} />
