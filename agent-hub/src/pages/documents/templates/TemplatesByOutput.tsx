@@ -17,6 +17,7 @@ import type { LibraryRow } from '../documentQueries';
 import { useLibraryLayout, type LibraryLayout } from '../library/LibraryControls';
 import type { LibraryListProps } from '../library/LibraryList';
 import { OverviewToolbar } from '../overview/OverviewToolbar';
+import type { OverviewLayout } from '../overview/useOverviewFilters';
 import NewTemplateDialog from './NewTemplateDialog';
 import TemplateChips, { type TemplateChip } from './TemplateChips';
 import TemplateGrid from './TemplateGrid';
@@ -31,6 +32,9 @@ import { useTemplateWords } from './templateWords';
 import WordFieldsHelp from './WordFieldsHelp';
 import WordFillDialog from './WordFillDialog';
 import WordTemplateEditDialog from './WordTemplateEditDialog';
+
+/** Templates show as a list or a grid. */
+const TEMPLATE_LAYOUTS: readonly OverviewLayout[] = ['list', 'grid'];
 
 const NEW_TEMPLATE_EVENT = 'beeflow:new-template';
 
@@ -184,7 +188,7 @@ export default function TemplatesByOutput(props: TemplatesByOutputProps) {
     const panel = panelOf(viewer, ctx, acts, wide);
     // With a template open beside the list on a wide screen, the toolbar and the chips make room, as on Documents.
     const bare = !!panel && wide && chips.templates;
-    const f = { query, setQuery: props.onQuery, sort, setSort: (s: string) => props.onSort(s === 'name' ? 'name' : 'updated'), layout, setLayout };
+    const f = { query, setQuery: props.onQuery, sort, setSort: (s: string) => props.onSort(s === 'name' ? 'name' : 'updated'), layout, setLayout: (next: OverviewLayout) => setLayout(next === 'list' ? 'list' : 'grid'), layouts: TEMPLATE_LAYOUTS };
     return (
         <div className="flex min-w-0 flex-col gap-3" data-testid="templates-by-output">
             {!bare && <OverviewToolbar f={f} sorts={SORTS} />}

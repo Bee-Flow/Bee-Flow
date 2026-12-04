@@ -133,6 +133,7 @@ module.exports = {
     "documents_overview.version.from_chat": "From a chat",
     "documents_overview.view": "Show as",
     "documents_overview.view_grid": "Grid",
+    "documents_overview.view_tiles": "Small grid",
     "documents_overview.view_list": "List",
     "documents_overview.where.colleagues": "Shared with colleagues",
     "documents_overview.shared_with_office": "Shared with the whole office. Click to change.",

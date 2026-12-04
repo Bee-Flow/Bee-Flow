@@ -144,7 +144,8 @@
     "documents_overview.shared_with_read": "Gedeeld met {names}, om te lezen. Klik om dit te wijzigen.",
     "documents_overview.shared_with_edit": "Gedeeld met {names}, om te bewerken. Klik om dit te wijzigen.",
     "documents_overview.where.shared_with_one": "Gedeeld met {name}",
-    "documents_overview.where.shared_with_count": "Gedeeld met {count} collega's"
+    "documents_overview.where.shared_with_count": "Gedeeld met {count} collega's",
+    "documents_overview.view_tiles": "Klein raster"
   },
   "sameAsEnglish": [
     "documents_overview.family.excel",

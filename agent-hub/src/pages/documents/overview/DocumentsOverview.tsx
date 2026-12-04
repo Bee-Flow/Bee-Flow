@@ -162,7 +162,7 @@ function Body({ props, sections, library, nothing, chat, files, viewer, textCopi
     // With a file open beside it, the list is a narrow column of names (always rows).
     // While searching the rows are in the groups the search found them in: the headings do not order them.
     const sort = f.search ? undefined : { value: f.sort, set: f.setSort };
-    return f.layout === 'grid' && !viewer.viewed ? <OverviewGrid sections={sections} ctx={ctx} /> : <OverviewList sections={sections} ctx={ctx} busy={library.refreshing} sort={sort} />;
+    return f.layout !== 'list' && !viewer.viewed ? <OverviewGrid sections={sections} ctx={ctx} small={f.layout === 'tiles'} /> : <OverviewList sections={sections} ctx={ctx} busy={library.refreshing} sort={sort} />;
 }
 
 /** When a library row was made, for placing the chat files among them; null when the row does not say. */
