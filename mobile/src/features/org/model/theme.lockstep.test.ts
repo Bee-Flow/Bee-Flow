@@ -1,10 +1,13 @@
 /**
- * The organisation theme's choices are the web Theme Studio's: its presets and
- * fonts (appearance/ThemeContext.jsx), in its order, and its accent swatches
- * (studio/look/sections/AccentSection.jsx).
+ * The organisation theme's choices on the phone follow the web and the server: the presets the web runtime
+ * still applies and names (appearance/ThemeContext.constants.ts THEME_PRESETS), in its order, and the fonts
+ * the server stores (server/stores/brandingStore.js FONTS). The web's Look editor, whose accent swatches and
+ * font list this used to read, left the admin dashboard (2026-12): the swatches now only have to be colours
+ * the server accepts, starting with its default accent.
  */
 
 
+import fs from 'node:fs';
 import path from 'node:path';
 
 import { webSourceText } from '@/shared/testing/webModule';
@@ -12,6 +15,7 @@ import { webSourceText } from '@/shared/testing/webModule';
 import { ACCENT_PRESETS, FONT_IDS, THEME_PRESET_IDS } from './theme';
 
 const WEB = path.resolve(__dirname, '../../../../../agent-hub/src/components/appearance');
+const STORE = path.resolve(__dirname, '../../../../../server/stores/brandingStore.js');
 const read = (rel: string) => webSourceText(path.join(WEB, rel));
 
 function idsOf(src: string, marker: string): string[] {
@@ -20,15 +24,19 @@ function idsOf(src: string, marker: string): string[] {
 }
 
 describe('the theme choices', () => {
-    it('lists the web presets and fonts in the same order', () => {
-        const src = read('ThemeContext.tsx');
-        expect([...THEME_PRESET_IDS]).toEqual(idsOf(src, 'export const THEME_PRESETS'));
-        expect([...FONT_IDS]).toEqual(idsOf(src, 'export const FONT_OPTIONS'));
+    it('lists the web presets in the same order', () => {
+        expect([...THEME_PRESET_IDS]).toEqual(idsOf(read('ThemeContext.constants.ts'), 'export const THEME_PRESETS'));
     });
 
-    it('offers the web accent swatches', () => {
-        const src = read('studio/look/sections/AccentSection.tsx');
-        const body = src.slice(src.indexOf('ACCENT_PRESETS'), src.indexOf('];'));
-        expect([...ACCENT_PRESETS]).toEqual([...body.matchAll(/'(#[0-9a-f]{6})'/g)].map((m) => m[1]));
+    it('lists the fonts the server stores, in its order', () => {
+        const src = fs.readFileSync(STORE, 'utf8');
+        const set = src.slice(src.indexOf('const FONTS = new Set(['), src.indexOf(']);', src.indexOf('const FONTS = new Set([')));
+        expect([...FONT_IDS]).toEqual([...set.matchAll(/'([a-z]+)'/g)].map((m) => m[1]));
+    });
+
+    it('offers accent swatches the server accepts, the default accent first', () => {
+        const defaultAccent = /accent: '(#[0-9a-f]{6})'/.exec(read('ThemeContext.constants.ts'))?.[1];
+        expect(ACCENT_PRESETS[0]).toBe(defaultAccent);
+        for (const colour of ACCENT_PRESETS) expect(colour).toMatch(/^#[0-9a-f]{6}$/);
     });
 });
