@@ -75,6 +75,19 @@ describe('Documents: connected folders under Places', () => {
         expect(locations.compareDocumentPosition(screen.getByTestId('overview-place-archive')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
+    it('a connected folder is one line like the other places: its name, the facts as its tooltip, rename and disconnect in its menu', async () => {
+        stubDriveApi({ [OVERVIEW]: overview({ connections: [OFFERS] }) });
+        await renderPage();
+        const locations = await within(places()).findByTestId('overview-locations');
+        const open = within(locations).getByRole('button', { name: 'Open Offertes 2026' });
+        expect(open).toHaveTextContent(/^Offertes 2026$/);
+        expect(open).toHaveAttribute('title', expect.stringMatching(/Read only/));
+        expect(within(locations).queryByRole('button', { name: /^Rename|^Disconnect/ })).not.toBeInTheDocument();
+        await userEvent.click(within(locations).getByRole('button', { name: 'More actions for Offertes 2026' }));
+        expect(screen.getByRole('menuitem', { name: 'Rename in Bee Flow' })).toBeInTheDocument();
+        expect(screen.getByRole('menuitem', { name: 'Disconnect' })).toBeInTheDocument();
+    });
+
     it('a person who may connect a folder but has none sees Locations with the way to connect one', async () => {
         stubDriveApi({ [OVERVIEW]: overview() });
         await renderPage();

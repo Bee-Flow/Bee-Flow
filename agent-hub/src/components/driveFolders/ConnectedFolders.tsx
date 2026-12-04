@@ -12,6 +12,7 @@ import { IconButton } from '@/ui/IconButton';
 import { useConnectFolder, useDriveOverview, useReauthNeeded, type DriveConnection, type DriveOverview, type VisibleLocation } from '@/api/queries/driveFolders';
 import ConnectFolderDialog from './ConnectFolderDialog';
 import ConnectionRow from './ConnectionRow';
+import PlacesConnectionRow from './PlacesConnectionRow';
 import { DisconnectDialog, RenameDialog } from './ConnectionDialogs';
 import DriveProblemNote from './DriveProblemNote';
 import LiveFolderView from './LiveFolderView';
@@ -66,9 +67,9 @@ function AvailableLocations({ overview }: { overview: DriveOverview }) {
     );
 }
 
-interface ListProps { overview: DriveOverview; onOpen: (c: DriveConnection) => void; setDialog: (d: Dialog) => void }
+interface ListProps { overview: DriveOverview; onOpen: (c: DriveConnection) => void; setDialog: (d: Dialog) => void; compact?: boolean }
 
-function ConnectionList({ overview, onOpen, setDialog }: ListProps) {
+function ConnectionList({ overview, onOpen, setDialog, compact = false }: ListProps) {
     const { t } = useTranslation();
     const reauth = useReauthNeeded();
     if (!overview.connections.length) {
@@ -81,10 +82,11 @@ function ConnectionList({ overview, onOpen, setDialog }: ListProps) {
     }
     return (
         <ul className="m-0 p-0 list-none" aria-label={t('documents_drives.mine.title')}>
-            {overview.connections.map((c) => (
-                <ConnectionRow key={c.id} connection={c} overview={overview} reauth={!!reauth[c.id]} onOpen={() => onOpen(c)}
-                    onRename={() => setDialog({ kind: 'rename', connection: c })} onDisconnect={() => setDialog({ kind: 'disconnect', connection: c })} />
-            ))}
+            {overview.connections.map((c) => {
+                const Row = compact ? PlacesConnectionRow : ConnectionRow;
+                return <Row key={c.id} connection={c} overview={overview} reauth={!!reauth[c.id]} onOpen={() => onOpen(c)}
+                    onRename={() => setDialog({ kind: 'rename', connection: c })} onDisconnect={() => setDialog({ kind: 'disconnect', connection: c })} />;
+            })}
         </ul>
     );
 }
@@ -115,7 +117,7 @@ function PlacesSection({ overview, canConnect, onOpen, setDialog }: PlacesProps)
                 {canConnect && <IconButton icon={FolderPlus} label={t('documents_drives.mine.connect')} onClick={() => setDialog({ kind: 'connect' })} />}
             </div>
             {overview.connections.length
-                ? <ConnectionList overview={overview} onOpen={onOpen} setDialog={setDialog} />
+                ? <ConnectionList overview={overview} onOpen={onOpen} setDialog={setDialog} compact />
                 : <p className={cx('m-0 pl-2.5 text-[var(--ui-text-muted)]', TEXT_XS)}>{t('documents_drives.mine.empty')}</p>}
             <AvailableLocations overview={overview} />
         </section>
