@@ -98,7 +98,7 @@ const MessageAttachments = ({ msg, isUser, setLightboxImage }: { msg: ChatMessag
             return (
                 <div key={i} className={`rounded-lg overflow-hidden text-xs border flex items-center gap-1.5 ${isUser ? 'bg-white/10 border-white/20' : 'bg-[var(--bg-primary)] border-[var(--border-subtle)]'}`}>
                     {previewSrc ? (
-                        <img src={previewSrc} alt={att.name} className="w-12 h-12 object-cover flex-shrink-0 cursor-pointer" onClick={() => setLightboxImage(previewSrc)} />
+                        <img src={previewSrc} alt={att.name} className="w-12 h-12 object-contain bg-[var(--bg-secondary)] flex-shrink-0 cursor-pointer" onClick={() => setLightboxImage(previewSrc)} />
                     ) : (
                         <span className="flex pl-1.5"><FileKindMark kind={fileKindOf(att.name)} small /></span>
                     )}

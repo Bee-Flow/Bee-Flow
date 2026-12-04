@@ -78,7 +78,7 @@ const AttachmentTray = ({ attachments, onRemove, hasThreadBanner }: AttachmentTr
                         <img
                             src={att.content}
                             alt={att.name}
-                            className="w-16 h-16 object-cover rounded-xl border border-[var(--border-subtle)] shadow-sm"
+                            className="w-16 h-16 object-contain bg-[var(--bg-secondary)] rounded-xl border border-[var(--border-subtle)] shadow-sm"
                         />
                         {/* Filename overlay at bottom */}
                         <div className="absolute bottom-0 left-0 right-0 bg-black/50 rounded-b-xl px-1 py-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
