@@ -33,12 +33,15 @@ function settleStreamedContent({ fullContent, streamContentFlush, displaySegment
     // the stream gets replaced via the live content channel.
     try { streamContentFlush(); } catch (err) { bestEffort('usecases/ai/directChat/finalizeContent:settleStreamedContent', err); /* best-effort */ }
 
-    // Make persistence match the live view: join the earlier rounds'
-    // preamble text with the final round. Everything downstream (empty-check,
-    // raw-payload capture, PII restore/content_replace, regex guard, save)
-    // reads the joined content. The MODEL-facing history is untouched.
+    // The answer the person keeps: the final round's text, without the narration
+    // lines of earlier rounds (displaySegments.answer); the live view is told
+    // when it left some out, so it shows what is stored. Everything downstream
+    // (empty-check, raw-payload capture, PII restore/content_replace, regex
+    // guard, save) reads this content. A PII restore later replaces it again.
     if (displaySegments.hasSegments()) {
-        fullContent = displaySegments.joinFinal(fullContent);
+        const settled = displaySegments.answer(fullContent);
+        fullContent = settled.content;
+        if (settled.dropped > 0) send('content_replace', { text: fullContent });
     }
 
     // If LLM returned an empty response after tool calls, send a minimal confirmation
