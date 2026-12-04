@@ -38,6 +38,7 @@ import { useEditorChrome } from './EditorChromeContext';
 import { useAppEditor } from '../state/AppEditorContext';
 import { BLANK_APP, KITCHEN_SINK } from '../state/sampleDefinitions';
 import { studioAppsApi } from '../studioAppsApi';
+import toast from '@/components/shared/Toast';
 
 const app = {
     id: 'app-1',
@@ -353,6 +354,39 @@ describe('AppEditorShell', () => {
         const overwriteArgs = studioAppsApi.saveDefinition.mock.calls[1];
         expect(countNodes(overwriteArgs[1])).toBeGreaterThan(countNodes(KITCHEN_SINK));
         expect(overwriteArgs[2]).toBe(9); // saved against the server's current version
+    });
+
+    it('conflict "Overwrite with mine" tells the user when the overwrite is refused', async () => {
+        const user = userEvent.setup();
+        const toastError = vi.spyOn(toast, 'error').mockReturnValue(0);
+        studioAppsApi.saveDefinition
+            .mockResolvedValueOnce({ ok: false, conflict: true, currentVersion: 9, definition: JSON.parse(JSON.stringify(KITCHEN_SINK)) })
+            .mockResolvedValue({ ok: false, managed: { message: 'Managed by a stage' }, error: 'This app is managed by a Solution stage.' });
+        render(<AppEditorShell app={app} onClose={vi.fn()} />);
+        await user.click(screen.getByRole('button', { name: 'Heading' }));
+        await user.click(await screen.findByRole('button', { name: /Overwrite/i }, { timeout: 2500 }));
+        await waitFor(() => expect(toastError).toHaveBeenCalledWith('This app is managed by a Solution stage.'));
+        toastError.mockRestore();
+    });
+
+    it('conflict "Overwrite with mine": an edit during the round trip saves on the new base, with no second conflict', async () => {
+        const user = userEvent.setup();
+        let releaseOverwrite;
+        studioAppsApi.saveDefinition
+            .mockResolvedValueOnce({ ok: false, conflict: true, currentVersion: 9, definition: JSON.parse(JSON.stringify(KITCHEN_SINK)) })
+            .mockImplementationOnce(() => new Promise((r) => { releaseOverwrite = () => r({ ok: true, version: 11, warnings: [], repairs: [] }); }))
+            .mockResolvedValue({ ok: true, version: 12, warnings: [], repairs: [] });
+        render(<AppEditorShell app={app} onClose={vi.fn()} />);
+        await user.click(screen.getByRole('button', { name: 'Heading' }));
+        await user.click(await screen.findByRole('button', { name: /Overwrite/i }, { timeout: 2500 }));
+        await waitFor(() => expect(studioAppsApi.saveDefinition).toHaveBeenCalledTimes(2));
+
+        // Another edit while the overwrite is on the wire.
+        await user.click(screen.getByRole('button', { name: 'Heading' }));
+        releaseOverwrite();
+        await waitFor(() => expect(studioAppsApi.saveDefinition).toHaveBeenCalledTimes(3), { timeout: 4000 });
+        expect(studioAppsApi.saveDefinition.mock.calls[2][2]).toBe(11);
+        expect(screen.queryByRole('button', { name: /Overwrite/i })).toBeNull();
     });
 
     // The whole point of these: the server writes plain-English feedback on

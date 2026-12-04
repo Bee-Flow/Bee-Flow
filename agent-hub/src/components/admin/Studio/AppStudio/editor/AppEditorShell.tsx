@@ -116,7 +116,7 @@ function EditorChrome({ app, onClose, onAppUpdated, chatSlot }: AppEditorShellPr
     // pause lifts, so the save that follows is of the committed result.
     const save = useEditorSave({
         appId: app?.id, definition, version, enabled: !!app?.id && !streamLock && !activeDrag,
-        dispatch, definitionRef, resetHistory: history.reset, t,
+        dispatch, resetHistory: history.reset, t,
     });
 
     // ---- command palette (⌘K) ----------------------------------------------

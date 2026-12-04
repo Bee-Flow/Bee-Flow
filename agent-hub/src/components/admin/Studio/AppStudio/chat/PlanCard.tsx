@@ -1,5 +1,5 @@
 import { Database, HelpCircle, Layers, Plus, Shield, Trash2, Users } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { ROW_ID } from './PlanCard.rowId';
 import PlanCardDesign from './PlanCardDesign';
@@ -42,6 +42,9 @@ const renameRow = (row: PlanRow, value: string, key: string): PlanRow => {
     if (typeof row === 'string' || !row || typeof row !== 'object') return value;
     return { ...row, [key]: value };
 };
+
+/** What a field's box shows: its raw key while being edited (even when empty), else the name. */
+const fieldText = (row: PlanRow): string => (row && typeof row === 'object' && typeof row.key === 'string' ? row.key : labelOf(row, 'key', 'name'));
 
 /**
  * WHICH FIELD IS THE ROW'S IDENTITY.
@@ -144,9 +147,27 @@ export default function PlanCard({ pendingPlan, onBuild, onDiscuss, disabled = f
         return typeof t === 'string' ? { name: t, fields } : { ...t, fields };
     }));
 
+    // A field name is edited as raw text (slugging per keystroke made `due_`
+    // snap back to `due` and an emptied box refill with `item_7`) and becomes a
+    // key on blur. The ids of boxes still holding raw text are kept here so an
+    // approval that arrives before their blur does not send an unslugged key.
+    const rawFieldKeys = useRef(new Set<string>());
+    const slugged = (row: PlanRow) => renameRow(row, slugKey(labelOf(row, IDENTITY.fields)), IDENTITY.fields);
+    const slugFieldAt = (ti: number, fi: number) => {
+        const fields = tableFields(draft.tables[ti]);
+        rawFieldKeys.current.delete(String(rowKey(fields[fi], fi)));
+        setTableFields(ti, fields.map((row, j) => (j === fi ? slugged(row) : row)));
+    };
+    const withSluggedFieldKeys = (d: PlanDraft): PlanDraft => ({
+        ...d,
+        tables: d.tables.map((tbl) => (tbl && typeof tbl === 'object' && Array.isArray(tbl.fields)
+            ? { ...tbl, fields: (tbl.fields as PlanRow[]).map((row, fi) => (rawFieldKeys.current.has(String(rowKey(row, fi))) ? slugged(row) : row)) }
+            : tbl)),
+    });
+
     const build = () => {
         if (disabled) return;
-        onBuild?.(draft);
+        onBuild?.(withSluggedFieldKeys(draft));
     };
 
     return (
@@ -226,13 +247,17 @@ export default function PlanCard({ pendingPlan, onBuild, onDiscuss, disabled = f
                             {tableFields(tbl).map((f, fi) => (
                                 <Row
                                     key={rowKey(f, fi)}
-                                    value={labelOf(f, 'key', 'name')}
+                                    value={fieldText(f)}
                                     placeholder={t('studio_apps_edit.plan_card.field', 'Field')}
                                     ariaLabel={t('studio_apps_edit.plan_card.field_name', 'Field name')}
                                     subtitle={labelOf(f, 'type')}
                                     small
                                     disabled={disabled}
-                                    onChange={(v) => setTableFields(ti, tableFields(tbl).map((row, j) => (j === fi ? renameRow(row, slugKey(v), IDENTITY.fields) : row)))}
+                                    onChange={(v) => {
+                                        rawFieldKeys.current.add(String(rowKey(f, fi)));
+                                        setTableFields(ti, tableFields(tbl).map((row, j) => (j === fi ? renameRow(row, v, IDENTITY.fields) : row)));
+                                    }}
+                                    onCommit={() => slugFieldAt(ti, fi)}
                                     onRemove={() => setTableFields(ti, tableFields(tbl).filter((_, j) => j !== fi))}
                                 />
                             ))}
@@ -329,7 +354,7 @@ function Section({ icon: Icon, title, children }: SectionProps) {
     );
 }
 
-function Row({ value, placeholder, ariaLabel, subtitle, small = false, disabled, onChange, onRemove }: RowProps) {
+function Row({ value, placeholder, ariaLabel, subtitle, small = false, disabled, onChange, onCommit, onRemove }: RowProps) {
     const { t } = useTranslation();
     return (
         <div className="flex items-center gap-1.5">
@@ -340,6 +365,7 @@ function Row({ value, placeholder, ariaLabel, subtitle, small = false, disabled,
                 placeholder={placeholder}
                 aria-label={ariaLabel}
                 onChange={(e) => onChange?.(e.target.value)}
+                onBlur={onCommit}
                 className={`min-w-0 flex-1 rounded border bg-transparent px-1.5 outline-none disabled:opacity-60 ${small ? 'py-0.5 text-[11px]' : 'py-1'}`}
                 style={{ borderColor: 'var(--border-default)', color: 'var(--text-primary)' }}
             />

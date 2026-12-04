@@ -12,16 +12,19 @@ import './editor.css';
 import type { DataState } from '../runtime/DataContext';
 import type { CanvasBodyProps, CanvasProps } from './Canvas.types';
 import { CanvasBody } from './CanvasBody';
+import { editCanvasVars } from './editCanvasVars';
 import BackgroundRunTray from '../runtime/BackgroundRunTray';
 
 /**
- * App Studio editor — the canvas: a scrollable neutral surface around the
- * shared runtime renderer.
+ * App Studio editor — the canvas: the shared runtime renderer inside the
+ * app's own shell, in both modes, so the screen being built looks like the
+ * app it becomes.
  *
- *   edit mode    — AppRenderer with NodeWrapper=EditorNodeWrapper inside ONE
- *                  SortableContext per screen (see dnd.js for the design
- *                  note). Actions are stubbed: navigate really switches the
- *                  canvas screen; run_automation explains itself in a toast.
+ *   edit mode    — AppShell (navigation switches the canvas screen) around a
+ *                  scrolling surface with AppRenderer, NodeWrapper=EditorNodeWrapper,
+ *                  inside ONE SortableContext per screen (see dnd.js for the
+ *                  design note). Actions are stubbed: navigate really switches
+ *                  the canvas screen; run_automation explains itself in a toast.
  *                  Empty sections get a droppable "drag here" placeholder,
  *                  PORTALED into the renderer's own <section> element so it
  *                  sits exactly where dropped components will land — the
@@ -30,8 +33,8 @@ import BackgroundRunTray from '../runtime/BackgroundRunTray';
  *                  useActionRunner against the DRAFT definition, so preview
  *                  actions actually execute.
  *
- * While streamLock is on, a translucent overlay (opacity transition only)
- * blocks all canvas interaction and shows an "AI is editing…" chip.
+ * While streamLock is on, a transparent shield blocks all canvas interaction
+ * (the build banner says what is happening).
  */
 
 const EMPTY_ACTION_STATE = {};
@@ -103,21 +106,30 @@ export default function Canvas({ app, onCommit, editActionState = EMPTY_ACTION_S
         beforeServerStep: chrome?.flush || null,
     });
 
+    // EDIT mode's variables: the declared defaults with the derived ones worked
+    // out (editCanvasVars), never the preview session's state, so a formula reads
+    // the value the app opens with instead of nothing.
+    const variables = definition?.variables;
+    const editVars = useMemo(
+        () => editCanvasVars(variables, previewUser, screenId),
+        [variables, previewUser, screenId],
+    );
+
     // The live scope dynamic binding filters resolve against (buildScope's
     // shape, never a fork; no dataState — the fetch layer must not depend on
-    // its own results). In EDIT mode the renderer's scope carries no
-    // vars/forms/params (preview-only state), so the fetch scope matches it:
+    // its own results). In EDIT mode the renderer's scope carries editVars and
+    // no forms/params (preview-only state), so the fetch scope matches it:
     // formula filters resolve identically on both sides and sampled data
     // ignores stale preview state.
     const scope = useMemo(() => (mode === 'edit'
-        ? buildScope({ currentUser: previewUser, screen: { id: screenId, params: {} } })
+        ? buildScope({ currentUser: previewUser, vars: editVars, screen: { id: screenId, params: {} } })
         : buildScope({
             currentUser: previewUser,
             vars,
             forms,
             screen: { id: screenId, params: screenParams },
         })
-    ), [mode, previewUser, vars, forms, screenId, screenParams]);
+    ), [mode, previewUser, editVars, vars, forms, screenId, screenParams]);
 
     return (
         <BrowserRunProvider value={browseStore}>
@@ -145,6 +157,7 @@ export default function Canvas({ app, onCommit, editActionState = EMPTY_ACTION_S
                     actionState={actionState}
                     runAction={runAction}
                     vars={vars}
+                    editVars={editVars}
                     setVar={setVar}
                     forms={forms}
                     screenParams={screenParams}

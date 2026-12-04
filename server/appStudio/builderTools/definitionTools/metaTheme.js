@@ -14,7 +14,7 @@ const { THEME_SPEC, DESIGN_SPEC } = require('../../componentSpecs');
 const { ALL_APP_DESIGN_PRESETS: APP_DESIGN_PRESETS, getAppDesignPreset } = require('../../appDesignPresets');
 const ops = require('../../definitionOps');
 const { adoptCanonical } = require('../shared');
-const { applyCssEdits } = require('../customCssEdits.mts');
+const { applyCssEdits, oversizeCssRefusal } = require('../customCssEdits.mts');
 
 function applySetMeta(draftWrap, args) {
     /** @type {Record<string, string>} */
@@ -74,6 +74,10 @@ function applySetTheme(draftWrap, args) {
     const previousCss = draftWrap.def?.design?.customCss;
     const edited = stylesheetEdits(previousCss, args);
     if (edited?.error) return edited;
+    // Over the limit the sanitiser keeps nothing, so storing it would drop the WHOLE look, the
+    // stylesheet already there included. Refuse the call instead: nothing changes.
+    const tooLong = oversizeCssRefusal(edited ? edited.css : args?.customCss, typeof previousCss === 'string' && previousCss !== '');
+    if (tooLong) return tooLong;
     if (edited) {
         designPatch.customCss = edited.css;
         if (!preset) designPatch.preset = 'custom';

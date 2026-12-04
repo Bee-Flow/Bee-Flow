@@ -177,9 +177,16 @@
                 "surface",
                 "tint",
                 "panel",
-                "gradient"
+                "gradient",
+                "primary",
+                "contrast"
             ],
-            "default": "none"
+            "default": "none",
+            "valuesSince": {
+                "primary": 3,
+                "contrast": 3
+            },
+            "description": "The fill of a section or a container box. surface = the card surface; tint = a soft primary wash; panel = an elevated card band; gradient = a faint primary gradient; primary = a solid band in the app primary colour; contrast = an inverted band (near-black in a light theme, near-white in a dark one). On primary and contrast the text, borders, cards and buttons inside switch to colours that read on the band in every theme, so put a heading, a stat row or a call to action straight in; give the section padding 6 or more for room."
         },
         "border": {
             "type": "enum",

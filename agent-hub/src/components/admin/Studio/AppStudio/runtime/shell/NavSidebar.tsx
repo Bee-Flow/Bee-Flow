@@ -50,14 +50,28 @@ interface NavSidebarProps {
     railed?: boolean;
     /** The app's own links (nav.items, schema 3), under the screens. */
     items?: ShellItem[];
+    /**
+     * A host that knows better than the viewer's kept choice (the editor canvas, whose column
+     * is narrow next to the chat and the inspector): start in this state, follow it when it
+     * changes, and neither read nor write the kept preference. Undefined keeps the viewer's.
+     */
+    collapsedDefault?: boolean;
 }
 
 const NO_ITEMS: ShellItem[] = [];
 
-export default function NavSidebar({ definition, model, screenId, onNavigate, viewer, appId = null, onExit = null, railed = false, items = NO_ITEMS }: NavSidebarProps) {
+export default function NavSidebar({ definition, model, screenId, onNavigate, viewer, appId = null, onExit = null, railed = false, items = NO_ITEMS, collapsedDefault }: NavSidebarProps) {
     const { t } = useTranslation();
-    const storageKey = (appId && !railed) ? `appStudio.nav.collapsed.${appId}` : null;
-    const [userCollapsed, setCollapsed] = useState(() => readCollapsed(storageKey));
+    const hostDecides = typeof collapsedDefault === 'boolean';
+    const storageKey = (appId && !railed && !hostDecides) ? `appStudio.nav.collapsed.${appId}` : null;
+    const [userCollapsed, setCollapsed] = useState(() => (hostDecides ? collapsedDefault : readCollapsed(storageKey)));
+    // The host's default moved (the canvas column crossed its width): it wins over a toggle made
+    // before, the same way a fresh mount would. Adjusted during render, so no frame shows the old state.
+    const [followedDefault, setFollowedDefault] = useState(collapsedDefault);
+    if (hostDecides && collapsedDefault !== followedDefault) {
+        setFollowedDefault(collapsedDefault);
+        setCollapsed(collapsedDefault);
+    }
     const collapsed = railed || userCollapsed;
     const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 

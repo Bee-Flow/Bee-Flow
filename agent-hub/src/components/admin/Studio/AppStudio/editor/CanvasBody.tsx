@@ -3,7 +3,6 @@ import { SortableContext, rectSortingStrategy } from '@dnd-kit/sortable';
 import { MousePointerClick } from 'lucide-react';
 import { RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import BreakpointSwitch from './BreakpointSwitch';
 import BuildBanner from './BuildBanner';
 import { useBuildCue } from './BuildCueContext';
 import { buildNode, sectionDroppableId } from './dnd';
@@ -13,10 +12,10 @@ import useBuildFollow from './useBuildFollow';
 import EditorNodeWrapper from './EditorNodeWrapper';
 import DeviceFrame from './DeviceFrame';
 import Marquee from './Marquee';
+import EditCanvasFrame from './EditCanvasFrame';
 import SectionChips from './SectionChips';
 import AddSectionButton from './AddSectionButton';
 import toast from '@/components/shared/Toast';
-import AppCustomCss from '../runtime/AppCustomCss';
 import AppRenderer from '../runtime/AppRenderer';
 import AppShell from '../runtime/AppShell';
 import AppFontLoader from '../runtime/AppFontLoader';
@@ -108,7 +107,12 @@ function EmptySectionDropZones({ sections, sectionEls, ghostContainer, onAddStar
     );
 }
 
-function useSectionElements(definition: EditorState['definition'], screenId: EditorState['screenId'], mode: EditorState['mode']) {
+/**
+ * Everything that decides WHICH sections mount is a dependency: the definition, the screen, the
+ * mode, and the role being previewed (a section that role cannot see renders nothing, and a
+ * newly visible one needs its chip and drop zone).
+ */
+function useSectionElements(definition: EditorState['definition'], screenId: EditorState['screenId'], mode: EditorState['mode'], previewRole: EditorState['previewRole']) {
     const surfaceRef = useRef<HTMLDivElement>(null);
     const [sectionEls, setSectionEls] = useState(() => new Map<string | null | undefined, Element>());
     useLayoutEffect(() => {
@@ -126,7 +130,7 @@ function useSectionElements(definition: EditorState['definition'], screenId: Edi
             if (prev.size === next.size && [...next].every(([k, v]) => prev.get(k) === v)) return prev;
             return next;
         });
-    }, [definition, screenId, mode]);
+    }, [definition, screenId, mode, previewRole]);
     return { surfaceRef, sectionEls };
 }
 
@@ -182,7 +186,7 @@ function CanvasPreview({
 
 export function CanvasBody({
     appId, onCommit, editActionState, dataState, refresh, onDataState, refreshRef,
-    actionState, runAction, vars, setVar, forms, screenParams, registerFormValue,
+    actionState, runAction, vars, editVars, setVar, forms, screenParams, registerFormValue,
     onNavigate, confirmDialog,
 }: CanvasBodyProps) {
     const {
@@ -241,7 +245,7 @@ export function CanvasBody({
         return ids;
     }, [screen]);
 
-    const { surfaceRef, sectionEls } = useSectionElements(definition, screenId, mode);
+    const { surfaceRef, sectionEls } = useSectionElements(definition, screenId, mode, previewRole);
 
     const emptySections = mode === 'edit'
         ? (screen?.sections || []).filter((s: AppSection) => !(s.children || []).length)
@@ -287,16 +291,20 @@ export function CanvasBody({
         // While the app's own stylesheet is applied (AppCustomCss marks its root), the canvas is the box it is cut off at, as the app shell is in the run view.
         <div className="relative flex-1 min-h-0 has-[[data-app-css-root]]:overflow-clip">
             {mode === 'edit' ? (
-                <div
-                    ref={surfaceRef}
-                    className="h-full overflow-y-auto px-6 py-6 bg-[var(--bg-secondary)]"
+                <EditCanvasFrame
+                    surfaceRef={surfaceRef}
+                    definition={definition}
+                    screenId={screenId}
+                    appId={appId}
+                    previewRole={previewRole}
+                    previewUser={previewUser}
                     // Node cells no longer stop pointer propagation (that also
                     // stopped document-level menu-closing handlers), so filter
                     // out anything that started on a cell — same
                     // `closest('[data-node-id]')` guard the Marquee uses. The
                     // Marquee overlay owns drag-to-select on this same surface;
                     // a plain click that starts and ends here clears everything.
-                    onPointerDown={(selectedNodeId || (selectedNodeIds && selectedNodeIds.size))
+                    onSurfacePointerDown={(selectedNodeId || (selectedNodeIds && selectedNodeIds.size))
                         ? (e) => {
                             if ((e.target as Element | null)?.closest?.('[data-node-id]')) return;
                             dispatch({ type: 'clear_selection' });
@@ -304,7 +312,6 @@ export function CanvasBody({
                         : undefined}
                 >
                     <Marquee surfaceRef={surfaceRef} />
-                    <AppCustomCss definition={definition} appId={appId} />
                     <SortableContext items={sortableIds} strategy={rectSortingStrategy}>
                         <AppRenderer
                             definition={definition}
@@ -320,6 +327,9 @@ export function CanvasBody({
                             runAction={editRunAction}
                             previewRole={previewRole}
                             currentUser={previewUser}
+                            // The same values the fetch scope was built from (Canvas): a
+                            // formula reads the variable's starting value, never "undefined".
+                            vars={editVars}
                             // The inspector — and therefore "Test with what is on
                             // screen" — exists ONLY in edit mode (AppEditorShell: mode === 'edit' && editorView
                             // === 'edit'). Without this prop AppForm publishes nothing here, the ScreenValues store
@@ -344,7 +354,7 @@ export function CanvasBody({
                         onSelect={onSelectNode}
                     />
                     <AddSectionButton screen={screen} definitionRef={definitionRef} onCommit={onCommit} disabled={streamLock} />
-                </div>
+                </EditCanvasFrame>
             ) : (
                 <CanvasPreview
                     definition={definition} screenId={screenId} previewRole={previewRole} previewUser={previewUser} previewDevice={previewDevice}
@@ -353,13 +363,6 @@ export function CanvasBody({
                     confirmDialog={confirmDialog}
                 />
             )}
-
-            {/* Which screen size the width grip arranges (span, spanMd, spanSm). Edit mode only. */}
-            {mode === 'edit' ? (
-                <div className="pointer-events-none absolute right-4 top-2 z-20 flex justify-end">
-                    <BreakpointSwitch disabled={streamLock} />
-                </div>
-            ) : null}
 
             {/* streamLock shield — always mounted. It blocks pointer events on the
                 canvas while the AI edits, and NOTHING more: it used to dim the
@@ -381,11 +384,36 @@ export function CanvasBody({
     );
 }
 
+/**
+ * The width of the surface's vertical scrollbar, written onto the shield as
+ * `--ase-scrollbar-gutter` while the lock is on: the shield leaves that strip
+ * uncovered, so the scrollbar can still be dragged during a build (a drag on it
+ * lands on the surface, which yields the camera just like a wheel does).
+ */
+function useScrollbarGutter(surfaceRef: RefObject<HTMLDivElement | null>, shieldRef: RefObject<HTMLDivElement | null>, active: boolean) {
+    useLayoutEffect(() => {
+        const surface = surfaceRef.current;
+        const shield = shieldRef.current;
+        if (!active || !surface || !shield) return undefined;
+        const measure = () => {
+            shield.style.setProperty('--ase-scrollbar-gutter', `${Math.max(0, surface.offsetWidth - surface.clientWidth)}px`);
+        };
+        measure();
+        if (typeof ResizeObserver === 'undefined') return undefined;
+        const observer = new ResizeObserver(measure);
+        observer.observe(surface);
+        return () => observer.disconnect();
+    }, [surfaceRef, shieldRef, active]);
+}
+
 function CanvasBodySection({ streamLock, surfaceRef }: { streamLock: boolean; surfaceRef: RefObject<HTMLDivElement | null>; }) {
+    const shieldRef = useRef<HTMLDivElement>(null);
+    useScrollbarGutter(surfaceRef, shieldRef, streamLock);
     return <div
+        ref={shieldRef}
         aria-hidden={!streamLock}
         data-stream-lock={streamLock || undefined}
-        className={`absolute inset-0 z-30 ${streamLock ? '' : 'pointer-events-none'}`}
+        className={`absolute inset-y-0 left-0 right-[var(--ase-scrollbar-gutter,0px)] z-30 ${streamLock ? '' : 'pointer-events-none'}`}
         onWheel={streamLock ? (e) => {
             const el = surfaceRef.current;
             if (!el) return;

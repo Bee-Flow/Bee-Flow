@@ -159,7 +159,8 @@ const LAYOUT_SPECS = {
             // itself — four registers instead of one is what makes two
             // generated apps stop opening identically.
             look: {
-                type: 'enum', values: ['plain', 'banner', 'hero', 'split'], default: 'plain',
+                type: 'enum', values: ['plain', 'banner', 'hero', 'split', 'spotlight'], default: 'plain',
+                valuesSince: { spotlight: 3 },
                 description: 'plain = the current title row; banner = a full-width soft primary band; hero = a tall centered primary-gradient opening; split = title left, subtitle right-aligned and muted, a hairline below.',
             },
         },

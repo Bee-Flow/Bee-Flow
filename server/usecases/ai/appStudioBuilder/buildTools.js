@@ -351,6 +351,14 @@ function repeatedStopMessage(repeatedStop) {
 }
 
 /**
+ * What the model is asked to do with a screenshot it can see: first the defects, then a design
+ * review, inside the per-turn budget (MAX_SCREENSHOTS_PER_TURN, builderTools/inspectionTools.js).
+ */
+const SCREENSHOT_REVIEW_NOTE = '[SCREENSHOT — machine-generated] Above is the screenshot you just captured with app_screenshot. First the defects — wrapped or overflowing rows, empty regions, charts without data, clipped text, cramped spacing — fix them before finalizing. '
+    + 'Then judge it as a designer: is there one clear focal point, a visible type scale, rhythm between sections, depth where it matters, and does it look like THIS app rather than a template? '
+    + 'If it reads generic, make one bolder move (a larger headline figure, a colour band, a picture, a stylesheet touch) and shoot it again. Screenshots are budgeted per turn: stop when the screen holds up.';
+
+/**
  * Hand this round's screenshots to the (vision-capable) model as a user
  * message so it can actually SEE the screen and iterate. The array-content
  * message never reaches the persisted history: sanitizeHistory keeps string
@@ -364,7 +372,7 @@ function flushVisionImages(messages, ls) {
         role: 'user',
         content: [
             ...ls.pendingVisionImages.map((url) => ({ type: 'image_url', image_url: { url } })),
-            { type: 'text', text: '[SCREENSHOT — machine-generated] Above is the screenshot you just captured with app_screenshot. Inspect it — wrapped or overflowing rows, empty regions, charts without data, clipped text, cramped spacing — and fix what is wrong before finalizing.' },
+            { type: 'text', text: SCREENSHOT_REVIEW_NOTE },
         ],
     });
     ls.pendingVisionImages.length = 0;
@@ -395,4 +403,4 @@ function validateAfterMutation(turn, ctx, ls) {
     }
 }
 
-module.exports = { TOOL_REFUSAL_STREAK_MAX, runRoundTools, repeatedStopMessage, flushVisionImages, validateAfterMutation };
+module.exports = { TOOL_REFUSAL_STREAK_MAX, SCREENSHOT_REVIEW_NOTE, runRoundTools, repeatedStopMessage, flushVisionImages, validateAfterMutation };

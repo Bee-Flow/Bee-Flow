@@ -63,7 +63,19 @@ const STYLE_KNOBS = {
     // byte-identically, and the runtime background resolver returns null for
     // values it does not know yet, so an older client paints nothing rather
     // than something wrong.
-    background: { type: 'enum', values: ['none', 'surface', 'tint', 'panel', 'gradient'], default: 'none' },
+    //
+    // 'primary'/'contrast' (schema 3) are the bold bands: a solid fill of the
+    // app's primary, and an inverted band (dark in a light app, light in a dark
+    // one). Unlike the washes above they repaint the text, border and surface
+    // variables for everything inside them (runtime/css/bands.css), so headings,
+    // stats, buttons and cards placed in the band stay legible on it.
+    background: {
+        type: 'enum', values: ['none', 'surface', 'tint', 'panel', 'gradient', 'primary', 'contrast'], default: 'none',
+        valuesSince: { primary: 3, contrast: 3 },
+        description: 'The fill of a section or a container box. surface = the card surface; tint = a soft primary wash; panel = an elevated card band; gradient = a faint primary gradient; '
+            + 'primary = a solid band in the app primary colour; contrast = an inverted band (near-black in a light theme, near-white in a dark one). '
+            + 'On primary and contrast the text, borders, cards and buttons inside switch to colours that read on the band in every theme, so put a heading, a stat row or a call to action straight in; give the section padding 6 or more for room.',
+    },
     // A card draws no outline of its own. In the high-contrast theme --bg-card
     // and --bg-primary are BOTH #000000, so a card there is not subtle — it is
     // invisible, and every grouping the layout depends on disappears with it.

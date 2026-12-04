@@ -54,6 +54,8 @@ export interface RowProps {
     small?: boolean;
     disabled: boolean;
     onChange?: (value: string) => void;
+    /** The box lost focus: the place to turn raw text into its final form. */
+    onCommit?: () => void;
     onRemove: () => void;
 }
 

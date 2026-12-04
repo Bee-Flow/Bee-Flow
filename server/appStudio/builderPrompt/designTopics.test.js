@@ -22,7 +22,9 @@ const { buildSystemPrompt } = require('../builderPrompt');
 const { askTopic } = require('./catalogDiet.mts');
 const {
     LAYOUT_ARCHETYPES, DESIGN_EXAMPLE_CALLS, TABLE_PLACEHOLDER, renderLayoutsTopic, renderDesignExampleTopic, renderArchetype, renderSkeletonNode,
+    DESIGN_CSS_EXAMPLE, renderDesignCssTopic,
 } = require('./designTopics.mts');
+const { sanitizeAppCss } = require('../appCss.mts');
 
 const freshWrap = () => ({ userId: 'u1', orgId: null, appId: null, version: null, builderSessionId: 'bs_test', def: emptyDefinition('Design topics') });
 
@@ -124,4 +126,43 @@ test('the worked design example runs as written and is served on request only', 
     const full = buildSystemPrompt({ ownerContext: 'note' });
     assert.ok(full.includes(askTopic('design_example')));
     assert.ok(!full.includes('maintenance crew'), 'the example is not in the cached prompt');
+});
+
+test('the worked stylesheet survives the real sanitiser whole, places no cell, and lands through the tools', async () => {
+    // Every declaration is kept: nothing removed, the text unchanged (comments would not be).
+    assert.deepEqual(sanitizeAppCss(DESIGN_CSS_EXAMPLE), { css: DESIGN_CSS_EXAMPLE, removed: [] });
+    for (const piece of ['background-clip: text', 'backdrop-filter: blur(', '::after', ':hover', '@media (prefers-reduced-motion: reduce)', ':scope[data-app-dark="true"]']) {
+        assert.ok(DESIGN_CSS_EXAMPLE.includes(piece), piece);
+    }
+    // The way the topic says to do it: a class on a container, then the stylesheet in one call.
+    const wrap = freshWrap();
+    const sectionId = wrap.def.screens[0].sections[0].id;
+    const { added } = await landed('app_add_components', { parentId: sectionId, components: [
+        { type: 'container', props: { look: 'plain' }, style: { span: 12, padding: 5 }, children: [{ type: 'heading', props: { text: 'Repairs today', level: 1 } }] },
+    ] }, wrap);
+    await landed('app_update_component', { id: added[0].id, cssClass: 'band' }, wrap);
+    await landed('app_set_theme', { customCss: DESIGN_CSS_EXAMPLE }, wrap);
+    assert.strictEqual(wrap.def.design.customCss, DESIGN_CSS_EXAMPLE);
+    const { errors, warnings } = validateAppDefinition(wrap.def, { layoutHygiene: true });
+    assert.deepEqual(errors, []);
+    assert.deepEqual(warnings.filter((w) => w.code === 'layout.css_overrides_grid'), []);
+});
+
+test('the design_css topic is served on request, and the full prompt points at it', async () => {
+    const served = (await applyToolCall('app_inspect_catalog', { components: ['topic:design_css'] }, freshWrap())).topics.design_css;
+    assert.strictEqual(served, renderDesignCssTopic());
+    assert.ok(served.endsWith(DESIGN_CSS_EXAMPLE));
+    assert.match(served, /app_update_component \{id, cssClass:"band"\}/);
+    assert.match(served, /:scope\[data-app-dark="true"\]/);
+    assert.ok(served.length < 5000, `one readable answer (${served.length})`);
+    const full = buildSystemPrompt({ ownerContext: 'note' });
+    assert.ok(full.includes(askTopic('design_css')));
+    assert.ok(!full.includes(DESIGN_CSS_EXAMPLE.slice(0, 60)), 'the stylesheet is served, not cached');
+    assert.ok(!buildSystemPrompt({ toolset: 'core', catalogMode: 'filtered' }).includes('design_css'));
+});
+
+test('the worked example spends no words on restraint for its own sake', () => {
+    const text = renderDesignExampleTopic();
+    assert.ok(!text.includes('nothing decorative'));
+    assert.match(text, /THE FINISH/);
 });

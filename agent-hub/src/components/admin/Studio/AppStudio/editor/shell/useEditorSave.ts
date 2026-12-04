@@ -4,13 +4,12 @@
  * overwrite — never auto-retried).
  */
 import { useCallback, useRef, useState } from 'react';
-import type { Dispatch, RefObject } from 'react';
+import type { Dispatch } from 'react';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import toast from '@/components/shared/Toast';
 import type { AppDefinition } from '../../inspector/appDefinition';
 import type { AppEditorAction } from '../../state/appEditorState';
 import useAppAutosaveJs from '../../state/useAppAutosave';
-import { studioAppsApi } from '../../studioAppsApi';
 import { messageOf } from '@/utils/caughtError';
 
 /** The server's newer definition, when a save lost the race. */
@@ -34,7 +33,7 @@ const useAppAutosave = useAppAutosaveJs as unknown as (options: {
     onSaved: (version: number | string, notices: SaveNotices) => void;
     onConflict: (payload: SaveConflict) => void;
     onInvalid: (payload: SaveNotices) => void;
-}) => { flush: FlushFn; status: string; error: string | null; markSaved: MarkSavedFn };
+}) => { flush: FlushFn; status: string; error: string | null; markSaved: MarkSavedFn; rebase: (version: unknown) => void };
 
 interface EditorSaveInputs {
     appId: string | undefined;
@@ -43,19 +42,19 @@ interface EditorSaveInputs {
     /** Paused during an AI turn and during a drag (see the shell). */
     enabled: boolean;
     dispatch: Dispatch<AppEditorAction>;
-    definitionRef: RefObject<AppDefinition | null>;
     resetHistory: () => void;
     t: TranslateFn;
 }
 
-export function useEditorSave({ appId, definition, version, enabled, dispatch, definitionRef, resetHistory, t }: EditorSaveInputs) {
+export function useEditorSave({ appId, definition, version, enabled, dispatch, resetHistory, t }: EditorSaveInputs) {
     const [conflict, setConflict] = useState<SaveConflict | null>(null);
     // What the server said about the LAST save: { warnings, repairs } on a
     // clean save, { errors, warnings } on a 422. The header renders it on the
     // save pill — the server writes these in plain English and dropping them
     // left the user with a bare status and no idea what was touched.
     const [saveNotices, setSaveNotices] = useState<SaveNotices>(null);
-    const { flush, status: saveStatus, error: saveError, markSaved } = useAppAutosave({
+    const conflictRaisedRef = useRef(false);
+    const { flush, status: saveStatus, error: saveError, markSaved, rebase } = useAppAutosave({
         appId,
         definition,
         version,
@@ -64,7 +63,7 @@ export function useEditorSave({ appId, definition, version, enabled, dispatch, d
             dispatch({ type: 'set_version', version: v });
             setSaveNotices(notices || null);
         }, [dispatch]),
-        onConflict: useCallback((payload: SaveConflict) => setConflict(payload), []),
+        onConflict: useCallback((payload: SaveConflict) => { conflictRaisedRef.current = true; setConflict(payload); }, []),
         onInvalid: useCallback((payload: SaveNotices) => setSaveNotices(payload), []),
     });
 
@@ -93,33 +92,29 @@ export function useEditorSave({ appId, definition, version, enabled, dispatch, d
     }, [conflict, dispatch, markSaved]);
 
     const overwriteInFlightRef = useRef(false);
+    // The overwrite goes through the autosave loop itself: one writer, one base
+    // version. A direct API call left the loop on the stale base, so an edit made
+    // during the round-trip fired a second save that conflicted and reopened the
+    // dialog.
     const onConflictOverwrite = useCallback(async () => {
         if (!conflict || overwriteInFlightRef.current) return; // ignore double-clicks
         overwriteInFlightRef.current = true;
-        // Snapshot the definition NOW: an edit made during the round-trip must
-        // not be marked saved-but-never-saved, so the SAME reference feeds both
-        // the save request and markSaved.
-        const def = definitionRef.current;
-        const baseVersion = conflict.currentVersion;
+        conflictRaisedRef.current = false;
         setConflict(null);
         try {
-            const res = await studioAppsApi.saveDefinition(appId, def, baseVersion);
-            if (res.ok) {
-                dispatch({ type: 'set_version', version: res.version });
-                markSaved(def, res.version);
-            } else if (res.conflict) {
-                setConflict({ currentVersion: res.currentVersion, definition: res.definition });
-            } else if (res.invalid) {
-                const first = Array.isArray(res.errors) && res.errors.length ? res.errors[0] : null;
-                toast.error((typeof first === 'string' ? first : first?.message)
-                    || t('app_studio.shell.definition_invalid', 'The app definition is invalid.'));
+            rebase(conflict.currentVersion);
+            const res = await flush();
+            // A new conflict reopens the dialog by itself; every other refusal
+            // (invalid, managed by a Solution stage, a failed request) needs a word.
+            if (res && res.ok === false && !conflictRaisedRef.current) {
+                toast.error(res.error || t('app_studio.shell.save_failed', 'Saving failed.'));
             }
         } catch (err) {
             toast.error(messageOf(err, t('app_studio.shell.save_failed', 'Saving failed.')));
         } finally {
             overwriteInFlightRef.current = false;
         }
-    }, [conflict, appId, dispatch, markSaved, t, definitionRef]);
+    }, [conflict, flush, rebase, t]);
 
     return {
         flush, saveStatus, saveError, markSaved, saveNotices, conflict, setConflict,
