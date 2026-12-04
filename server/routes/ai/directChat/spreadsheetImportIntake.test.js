@@ -88,6 +88,12 @@ test('a sheet without cells (a chart sheet) is named, so the model can say why t
     assert.match(importNote({ ...result, emptySheets: ['Chart1'] }), /Not imported \(no cells: a chart sheet.*\): Chart1\./);
 });
 
+test('a chart sheet whose chart moved onto its data tab says where; one that did not says why', () => {
+    const note = importNote({ ...result, convertedCharts: [{ sheet: 'Chart1', tab: 'Data' }], chartsNotConverted: [{ sheet: 'Chart2', reason: 'it is a scatter chart; only simple bar, line and pie charts are moved' }], emptySheets: ['Chart2'] });
+    assert.match(note, /\[The chart of chart sheet "Chart1" is now a chart on tab "Data", beside its data\.\]/);
+    assert.match(note, /\[The chart of "Chart2" stays in the original file: it is a scatter chart; only simple bar, line and pie charts are moved\.\]/);
+});
+
 test('a refusal by a storage limit reaches the model as a note, with what to do', async () => {
     const events = [];
     const refusal = Object.assign(new Error('You already have 2000 spreadsheet tabs, the most allowed is 2000. Remove tabs you no longer need from your spreadsheets, or ask your administrator to raise the limit.'), { code: 'quota_exceeded', status: 409 });
