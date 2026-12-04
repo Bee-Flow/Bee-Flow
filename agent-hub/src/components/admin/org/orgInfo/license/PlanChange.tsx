@@ -1,12 +1,14 @@
-import { ArrowRight, ExternalLink, Loader2, Zap } from 'lucide-react';
+import { ArrowRight, ExternalLink, Zap } from 'lucide-react';
 import type { Ref } from 'react';
 import { intervalLabel, planCurrencySymbol, useLicenseText } from './licenseShared';
 import type { BillingPlan, OrgSubscription, PlanLimits } from './licenseShared';
-import { PlanCaps } from './PlanOffers';
+import { PLAN_CARD, PLAN_DESC, PLAN_INTERVAL, PLAN_NAME, PLAN_PRICE, PlanCaps } from './PlanOffers';
+import { SECTION_HEADING } from '../orgInfoShared';
 import type { OrgSubscriptionState } from './useOrgSubscription';
 import { hasPaidBillingRelationship } from '@/utils/billing';
 import { CHIP, CHIP_ERROR, CHIP_SUCCESS } from '@/components/shared/adminUi';
-import { buttonClass } from '@/components/shared/buttonClasses';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
 
 /** The chip of a subscription status: active is good news, a suspension or an open payment action bad. */
 function statusChip(status: string | undefined): string {
@@ -22,35 +24,32 @@ function ChangePlanCard({ plan, handleSelectChange, previewLoading, changeTarget
     const sym = planCurrencySymbol(plan.currency);
     const isDown = plan.direction === 'downgrade';
     return (
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 hover:border-[var(--accent-primary)] transition-colors">
+        <div className={PLAN_CARD}>
             <div className="flex items-center justify-between">
                 <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
-                        <h4 className="text-sm font-bold text-[var(--text-primary)]">{plan.name}</h4>
+                        <h4 className={PLAN_NAME}>{plan.name}</h4>
                         <span className={CHIP}>
                             {isDown ? t('org.downgrade', 'Downgrade') : t('org.upgrade', 'Upgrade')}
                         </span>
                     </div>
-                    {plan.description && <p className="text-[11px] text-[var(--text-muted)] mb-2">{plan.description}</p>}
+                    {plan.description && <p className={PLAN_DESC}>{plan.description}</p>}
                     <PlanCaps plan={plan} />
                 </div>
                 <div className="flex items-center gap-3 ml-4">
                     <div className="text-right">
-                        <div className="text-lg font-bold text-[var(--text-primary)]">{sym}{Number(plan.price).toFixed(2)}</div>
-                        <div className="text-[9px] text-[var(--text-muted)] uppercase tracking-wider">/ {intervalLabel(t, plan.billing_interval)}</div>
+                        <div className={PLAN_PRICE}>{sym}{Number(plan.price).toFixed(2)}</div>
+                        <div className={PLAN_INTERVAL}>/ {intervalLabel(t, plan.billing_interval)}</div>
                     </div>
-                    <button
+                    <Button
+                        variant="secondary"
+                        icon={ArrowRight}
                         onClick={() => handleSelectChange(plan)}
+                        busy={previewLoading && changeTarget?.id === plan.id}
                         disabled={previewLoading || !plan.has_stripe_price}
-                        className={buttonClass(isDown ? 'secondary' : 'primary', 'md')}
                     >
-                        {(previewLoading && changeTarget?.id === plan.id) ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                            <ArrowRight className="w-3.5 h-3.5" />
-                        )}
                         {isDown ? t('org.downgrade', 'Downgrade') : t('org.upgrade_button', 'Upgrade')}
-                    </button>
+                    </Button>
                 </div>
             </div>
         </div>
@@ -66,12 +65,12 @@ function ChangePlanCard({ plan, handleSelectChange, previewLoading, changeTarget
 export function ChangePlanPicker({ plans, pickerRef, ...state }: PickerState & { plans: BillingPlan[]; pickerRef: Ref<HTMLDivElement> }) {
     const { t } = useLicenseText();
     return (
-        <div ref={pickerRef} className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 space-y-3">
-            <div className="flex items-center gap-2 mb-1">
-                <Zap className="w-4 h-4 text-[var(--accent-primary)]" aria-hidden="true" />
-                <h3 className="text-sm font-semibold text-[var(--text-primary)]">{t('org.change_plan', 'Change plan')}</h3>
+        <div ref={pickerRef} className="space-y-3">
+            <div className="flex items-center gap-2">
+                <Zap className="size-4 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+                <h3 className={SECTION_HEADING}>{t('org.change_plan', 'Change plan')}</h3>
             </div>
-            <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+            <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 {t('org.change_plan_hint', 'Upgrades take effect immediately (prorated). Downgrades take effect at the end of your current billing period.')}
             </p>
             <div className="grid gap-3">
@@ -88,27 +87,25 @@ interface PlanSummaryCardProps {
     billing: Pick<OrgSubscriptionState, 'showChangePlan' | 'setShowChangePlan' | 'handleManageBilling' | 'portalLoading'>;
 }
 
-const OUTLINE_BUTTON = buttonClass('secondary', 'sm');
-
 /** The plan the org is on: name, status, cycle start, the plan actions and the cost cap. */
 export function PlanSummaryCard({ sub, limits, canChangePlan, billing }: PlanSummaryCardProps) {
     const { t, fmtDate } = useLicenseText();
     const { showChangePlan, setShowChangePlan, handleManageBilling, portalLoading } = billing;
     return (
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] overflow-hidden">
-            <div className="p-5 flex flex-wrap items-center justify-between gap-3 bg-[var(--bg-secondary)]">
+        <div className="rounded-[var(--ui-radius-lg)] bg-[var(--ui-bg-subtle)]">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-5">
                 <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-xl flex items-center justify-center bg-[var(--bg-tertiary)]">
-                        <Zap className="w-6 h-6 text-[var(--text-primary)]" aria-hidden="true" />
+                    <div className="flex size-12 items-center justify-center rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-surface)]">
+                        <Zap className="size-6 text-[var(--ui-text)]" strokeWidth={1.75} aria-hidden="true" />
                     </div>
                     <div>
                         <div className="flex items-center gap-2">
-                            <h3 className="text-base font-semibold text-[var(--text-primary)]">{sub.plan_name || t('org.custom_plan', 'Custom')}</h3>
+                            <h3 className={SECTION_HEADING}>{sub.plan_name || t('org.custom_plan', 'Custom')}</h3>
                             <span className={statusChip(sub.status)}>
                                 {sub.status === 'manual_action_required' ? t('org.sub_status_manual_action_required', 'Payment action required') : sub.status}
                             </span>
                         </div>
-                        <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                        <p className={cx('m-0 mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>
                             {t('org.billing_started', 'Billing cycle started {date}', { date: sub.billing_cycle_start ? fmtDate(sub.billing_cycle_start) : '—' })}
                         </p>
                     </div>
@@ -117,17 +114,17 @@ export function PlanSummaryCard({ sub, limits, canChangePlan, billing }: PlanSum
                     sub is Stripe-managed, the server offers a changeable plan (up or
                     down), and we're not mid-cancellation. */}
                 {canChangePlan && (
-                    <button
-                        type="button"
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        icon={Zap}
                         aria-expanded={showChangePlan}
                         onClick={() => setShowChangePlan(v => !v)}
-                        className={OUTLINE_BUTTON}
                     >
-                        <Zap className="w-3 h-3" />
                         {showChangePlan
                             ? t('org.change_plan_close', 'Close')
                             : t('org.change_plan', 'Change plan')}
-                    </button>
+                    </Button>
                 )}
                 {/* BFSF-241: only show the Stripe Customer Portal link for a real
                     paying relationship. Free/trial/no-invoice customers got an
@@ -135,19 +132,14 @@ export function PlanSummaryCard({ sub, limits, canChangePlan, billing }: PlanSum
                     methods (Pix/Kakao/Amazon) that don't match our checkout.
                     Shared predicate (utils/billing.js) mirrors the server gate. */}
                 {hasPaidBillingRelationship(sub) && (
-                    <button
-                        onClick={handleManageBilling}
-                        disabled={portalLoading}
-                        className={OUTLINE_BUTTON}
-                    >
-                        {portalLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <ExternalLink className="w-3 h-3" />}
+                    <Button variant="secondary" size="sm" icon={ExternalLink} onClick={handleManageBilling} busy={portalLoading}>
                         {t('org.manage_billing', 'Manage Billing')}
-                    </button>
+                    </Button>
                 )}
                 {limits.max_cost_per_month != null && limits.max_cost_per_month !== -1 && (
                     <div className="text-right">
-                        <div className="text-xl font-bold text-[var(--text-primary)]">€{Number(limits.max_cost_per_month).toFixed(2)}</div>
-                        <div className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider">{t('org.cost_cap_month')}</div>
+                        <div className="font-semibold text-[var(--ui-text)] text-[length:var(--ui-text-xl)] leading-[var(--ui-leading-xl)]">€{Number(limits.max_cost_per_month).toFixed(2)}</div>
+                        <div className={cx('text-[var(--ui-text-muted)]', TEXT_XS)}>{t('org.cost_cap_month')}</div>
                     </div>
                 )}
             </div>
