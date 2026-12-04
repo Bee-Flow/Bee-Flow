@@ -84,7 +84,7 @@ function PdfActions({ file, t }: { file: GeneratedFile; t: TranslateFn }) {
             {isShown
                 ? <span className="text-xs text-[var(--text-secondary)]" data-testid="pdf-card-shown">{t('chat_file_steps.shown_right', 'Open on the right')}</span>
                 : (
-                    <button type="button" onClick={open} aria-label={t('chat_pdf_card.open_label', 'Open {name} beside the chat', { name: beside.name })}
+                    <button type="button" onClick={open} aria-label={t('chat_file_viewer.open_named', 'Open: {name}', { name: beside.name })}
                         className={CARD_ACTION} data-testid="pdf-card-open">
                         {t('chat_pdf_card.open', 'Open')}
                     </button>

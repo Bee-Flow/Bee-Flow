@@ -170,7 +170,7 @@ describe('GeneratedFiles', () => {
 
         it('the Open and Download of a card are real buttons and links with names in the person\'s language', () => {
             render(<GeneratedFiles msg={partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: files(2) })} />);
-            expect(screen.getByRole('button', { name: 'Open Brief-netjes.docx beside the chat' })).toBeTruthy();
+            expect(screen.getByRole('button', { name: 'Open: Brief-netjes.docx' })).toBeTruthy();
             expect(screen.getByRole('link', { name: 'Download' })).toBeTruthy();
         });
 

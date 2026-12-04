@@ -862,7 +862,7 @@ describe('files from chats', () => {
         const panel = await screen.findByTestId('side-file-panel');
         expect(panel).toHaveTextContent(/Offerte\.docx v2 read-only.*From chat ‘Jaarrekening netjes maken’ · Private/);
         expect(within(panel).getAllByRole('button').filter((b) => /^(edit|ask bee)$/i.test(b.textContent || ''))).toHaveLength(1);
-        await u.click(within(panel).getByRole('button', { name: 'Edit Offerte.docx' }));
+        await u.click(within(panel).getByRole('button', { name: 'Edit: Offerte.docx' }));
         await waitFor(() => expect(window.location.pathname).toBe('/app/d/c-new'));
         expect(calls.filter((c) => c.method === 'POST').map((c) => c.url.replace(/^.*\/api\/studio-documents/, ''))).toEqual(['/files/from-chat', '/k1/file/chat']);
         expect(takeFileOpen('c-new')).toMatchObject({ conversationId: 'c-new', name: 'Offerte.docx' });

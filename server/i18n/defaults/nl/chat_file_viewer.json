@@ -51,7 +51,8 @@
     "chat_file_viewer.grid_label": "Blad {sheet}. Pijltjestoetsen verplaatsen, Shift breidt uit, met Enter vraag je erover.",
     "chat_file_viewer.sheet_tabs": "Bladen",
     "chat_file_viewer.column_header": "Kolom {column}",
-    "chat_file_viewer.row_header": "Rij {row}"
+    "chat_file_viewer.row_header": "Rij {row}",
+    "chat_file_viewer.open_named": "Openen: {name}"
   },
   "sameAsEnglish": ["chat_file_viewer.chip_cells", "chat_file_viewer.chip_quote", "chat_file_viewer.page_of", "chat_file_viewer.role_media"]
 }

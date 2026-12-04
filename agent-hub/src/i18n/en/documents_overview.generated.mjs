@@ -145,4 +145,8 @@ export default {
     "documents_overview.where.private": "Private",
     "documents_overview.where.project": "In a project",
     "documents_overview.where.shared_with_me": "Shared with me",
+    "documents_overview.edit_named": "Edit: {name}",
+    "documents_overview.edit_hint_ask": "Let Bee change something or ask a question about it.",
+    "documents_overview.edit_hint_read": "Let Bee change something or ask a question about it. You may only read this file: a change becomes your own copy.",
+    "documents_overview.read_only": "Read only",
 };

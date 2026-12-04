@@ -360,6 +360,17 @@ describe('real files in Documents', () => {
         expect(within(lines[1] as HTMLElement).getByRole('link', { name: /Download version 2/ })).toHaveAttribute('href', expect.stringContaining('/api/studio-documents/f1/file/download?version=2'));
     });
 
+    it('a reader sees "Read only" in the line, and Edit says a change becomes their own copy', async () => {
+        api.list.mockReturnValue({ documents: [fileRow('f1', 'Jaarrekening.docx')], total: 1, people: {} });
+        api.file.mockReturnValue(fileView(false));
+        renderPage();
+        const u = userEvent.setup();
+        await u.click(within(await screen.findByTestId('library-row-f1')).getByRole('button', { name: /^Jaarrekening.docx/ }));
+        const panel = await screen.findByTestId('side-file-panel');
+        await waitFor(() => expect(within(panel).getByTestId('file-viewer-toolbar')).toHaveTextContent('Read only'));
+        expect(within(panel).getByRole('button', { name: 'Edit: Jaarrekening.docx' })).toHaveAttribute('title', expect.stringContaining('a change becomes your own copy'));
+    });
+
     it('opens a version on the right in the chat\'s file panel, where an editor restores it', async () => {
         api.list.mockReturnValue({ documents: [fileRow('f1', 'Jaarrekening.docx')], total: 1, people: {} });
         api.file.mockReturnValue(fileView());
@@ -372,7 +383,7 @@ describe('real files in Documents', () => {
         const panel = await screen.findByTestId('side-file-panel');
         expect(within(panel).getByTestId('file-viewer-toolbar')).toHaveTextContent('Private');
         expect(within(panel).getByTestId('file-viewer-toolbar')).not.toHaveTextContent('Added by you');
-        expect(within(panel).getAllByRole('button', { name: /^Edit / })).toHaveLength(1);
+        expect(within(panel).getAllByRole('button', { name: /^Edit: / })).toHaveLength(1);
         await u.click(await within(panel).findByRole('button', { name: 'Restore this version' }));
         await waitFor(() => expect(api.fileAct).toHaveBeenCalledWith('restore', 'f1', { version: 2 }));
         expect(await screen.findByText('Version 2 restored as version 4.')).toBeInTheDocument();
@@ -422,7 +433,7 @@ describe('real files in Documents', () => {
         expect(await within(panel).findByTestId('document-preview-frame')).toHaveAttribute('srcdoc', expect.stringContaining('Hello'));
         expect(within(panel).getByRole('button', { name: 'Download' })).toBeInTheDocument();
         expect(opened).not.toHaveBeenCalled();
-        await u.click(within(panel).getByRole('button', { name: 'Edit Notulen' }));
+        await u.click(within(panel).getByRole('button', { name: 'Edit: Notulen' }));
         await waitFor(() => expect(window.location.pathname).toBe('/app'));
         expect(takeDocumentHandoff()).toBe('t1');
         expect(opened).not.toHaveBeenCalled();
@@ -441,11 +452,11 @@ describe('real files in Documents', () => {
         expect(within(panel).getByRole('heading', { name: 'Logo.png' })).toBeInTheDocument();
         expect(within(panel).getByRole('img', { name: 'Logo.png' })).toHaveAttribute('src', expect.stringContaining('/api/studio-documents/p1/file/download'));
         expect(within(panel).getByRole('button', { name: 'Zoom in' })).toBeInTheDocument();
-        expect(within(panel).getByRole('button', { name: 'Edit Logo.png' })).toBeInTheDocument();
+        expect(within(panel).getByRole('button', { name: 'Edit: Logo.png' })).toBeInTheDocument();
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         api.addFile.mockClear();
         api.fileAct.mockImplementation(() => json({ conversationId: 'c8', card: { name: 'Logo.png', officeOf: { name: 'Logo.png' } } }));
-        await u.click(within(panel).getByRole('button', { name: 'Edit Logo.png' }));
+        await u.click(within(panel).getByRole('button', { name: 'Edit: Logo.png' }));
         await waitFor(() => expect(window.location.pathname).toBe('/app/d/c8'));
         expect(api.fileAct).toHaveBeenCalledWith('chat', 'p1', expect.anything());
     });

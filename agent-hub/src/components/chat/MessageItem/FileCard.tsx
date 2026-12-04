@@ -142,13 +142,13 @@ export function FileActions({ file, newest = null }: { file: GeneratedFile; newe
                 the chat, also when a copy of it is in Documents. */}
             {opener?.beside && (
                 <button type="button" onClick={opener.open}
-                    aria-label={t('chat_file_viewer.open_label', 'Open {name} beside the chat', { name: opener.beside })}
+                    aria-label={t('chat_file_viewer.open_named', 'Open: {name}', { name: opener.beside })}
                     className={CARD_ACTION} data-testid="generated-file-open-beside">
                     {t('chat_file_viewer.open', 'Open')}
                 </button>
             )}
             {opener && !opener.beside && (
-                <button type="button" onClick={opener.open} aria-label={t('chat_file_steps.open_named', 'Open {name}', { name: file.name || t('chat.files.file', 'File') })}
+                <button type="button" onClick={opener.open} aria-label={t('chat_file_viewer.open_named', 'Open: {name}', { name: file.name || t('chat.files.file', 'File') })}
                     className={CARD_ACTION} data-testid="generated-file-open">
                     {t('chat.files.open', 'Open')}
                 </button>

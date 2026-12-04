@@ -60,7 +60,7 @@ export default function FileRowDialog({ row, folders, suggestions, busy, onClose
                 </div>
                 <label className="flex flex-col gap-1 text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)]">
                     {t('doc_library.file.categories', 'Categories, separated by commas')}
-                    <input className={FIELD} list="file-row-categories" value={categories} onChange={(e) => setCategories(e.target.value)} data-testid="file-row-categories" />
+                    <input className={FIELD} list="file-row-categories" aria-label={t('documents.library.categories', 'Categories')} value={categories} onChange={(e) => setCategories(e.target.value)} data-testid="file-row-categories" />
                     <datalist id="file-row-categories">{suggestions.map((c) => <option key={c} value={c} />)}</datalist>
                 </label>
             </form>

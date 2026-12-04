@@ -62,4 +62,5 @@ export default {
     "chat_file_viewer.sheet_tabs": "Sheets",
     "chat_file_viewer.column_header": "Column {column}",
     "chat_file_viewer.row_header": "Row {row}",
+    "chat_file_viewer.open_named": "Open: {name}",
 };

@@ -134,7 +134,11 @@
     "documents_overview.where.project": "In een project",
     "documents_overview.where.shared_with_me": "Gedeeld met mij",
     "documents_overview.shared_with_office": "Gedeeld met het hele kantoor. Klik om dit te wijzigen.",
-    "documents_overview.shared_with_names": "Gedeeld met {names}. Klik om dit te wijzigen."
+    "documents_overview.shared_with_names": "Gedeeld met {names}. Klik om dit te wijzigen.",
+    "documents_overview.edit_named": "Bewerken: {name}",
+    "documents_overview.edit_hint_ask": "Laat Bee iets aanpassen of stel er een vraag over.",
+    "documents_overview.edit_hint_read": "Laat Bee iets aanpassen of stel er een vraag over. Je mag dit bestand alleen lezen: een wijziging wordt je eigen kopie.",
+    "documents_overview.read_only": "Alleen lezen"
   },
   "sameAsEnglish": [
     "documents_overview.family.excel",

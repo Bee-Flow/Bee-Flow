@@ -14,7 +14,7 @@ import { editBeeFlowDocument } from './editDocument';
 import { exportOf } from './rowMenu';
 import { storageFileUrl } from '@/components/chat/sideFile/fileVersions';
 import { resolveUrl } from '@/components/chat/MessageItem/messageItemHelpers';
-import useTranslation from '@/hooks/useTranslation';
+import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
 import { cx, TEXT_SM } from '@/ui/cx';
 import { docKeys } from '../documentQueries';
@@ -38,6 +38,13 @@ export interface FileViewerProps {
     fullScreen: boolean;
 }
 
+/** What Edit does, on hover: Bee changes the file or answers about it; for a reader a change is their own copy. */
+function editHint(t: TranslateFn, readOnly: boolean): string {
+    return readOnly
+        ? t('documents_overview.edit_hint_read', 'Let Bee change something or ask a question about it. You may only read this file: a change becomes your own copy.')
+        : t('documents_overview.edit_hint_ask', 'Let Bee change something or ask a question about it.');
+}
+
 /** Where it came from, and the one "Edit": the regular chat with this file beside it, where Bee makes the changes. */
 function Toolbar({ line, name, title, onEdit, shared = null }: {
     line: string; name: string; title: string; onEdit: () => void;
@@ -50,7 +57,7 @@ function Toolbar({ line, name, title, onEdit, shared = null }: {
             {shared
                 ? <span className={cx('flex min-w-0 flex-1 text-[var(--ui-text-muted)]', TEXT_SM)}><SharedWith row={shared.item.row} label={line} onShare={shared.open} side="bottom" /></span>
                 : <span className={cx('min-w-0 flex-1 truncate text-[var(--ui-text-muted)]', TEXT_SM)} title={line}>{line}</span>}
-            <Button size="sm" variant="secondary" icon={Pencil} onClick={onEdit} title={title} aria-label={t('documents_overview.edit_name', 'Edit {name}', { name })} data-testid="file-edit">
+            <Button size="sm" variant="secondary" icon={Pencil} onClick={onEdit} title={title} aria-label={t('documents_overview.edit_named', 'Edit: {name}', { name })} data-testid="file-edit">
                 {t('documents_overview.edit', 'Edit')}
             </Button>
         </div>
@@ -90,7 +97,7 @@ function DocumentPanel({ props, item }: { props: FileViewerProps; item: LibraryI
     const { t } = useTranslation();
     const exported = exportOf(item.row, t);
     const failed = () => toast.error(t('documents_overview.menu.download_failed', 'The file could not be made. Try again.'));
-    const toolbar = <Toolbar line={props.libraryLine(item)} name={item.name} title={t('documents_overview.edit_hint', 'Opens a chat with this beside it: say what should change.')}
+    const toolbar = <Toolbar line={props.libraryLine(item)} name={item.name} title={editHint(t, false)}
         onEdit={() => editBeeFlowDocument(item.row.id, () => props.onEdit(item), item.row.projectId ?? null)} shared={sharedOf(props, item)} />;
     return (
         <PanelFrame state={props.viewer.side} name={item.name} kind={kindOfFamily(item.family)} versions={[]} shown={null} toolbar={toolbar} fullScreen={props.fullScreen}
@@ -111,7 +118,10 @@ function LibraryPanel({ props, item }: { props: FileViewerProps; item: LibraryIt
         downloadUrl: (version) => libraryFileDownloadUrl(id, version),
         ...(view?.canEdit ? { restore: async (version: number) => { const made = await restoreLibraryFile(id, version); await qc.invalidateQueries({ queryKey: docKeys.all }); return made; } } : {}),
     };
-    const toolbar = <Toolbar line={props.libraryLine(item)} name={item.name} title={t('documents_overview.edit_hint', 'Opens a chat with this beside it: say what should change.')}
+    // A reader may look and ask; a change becomes their own copy, and the line says so.
+    const readOnly = view?.canEdit === false;
+    const line = readOnly ? `${props.libraryLine(item)} · ${t('documents_overview.read_only', 'Read only')}` : props.libraryLine(item);
+    const toolbar = <Toolbar line={line} name={item.name} title={editHint(t, readOnly)}
         onEdit={() => props.onAskBee(props.viewed, props.viewer.side.file?.version ?? null)} shared={sharedOf(props, item)} />;
     if (picture) return <LibraryPicture props={props} item={item} toolbar={toolbar} />;
     return <SideFilePanel state={props.viewer.side} messages={view ? libraryMessages(view, item.name) : []} conversationId={null} readOnly library={hooks} toolbar={toolbar} fullScreen={props.fullScreen} />;
@@ -126,7 +136,7 @@ export default function FileViewer(props: FileViewerProps) {
     const title = conversation.title || t('documents_overview.origin.untitled_chat', 'Untitled chat');
     const where = conversation.projectId ? t('documents_overview.where.project', 'In a project') : t('documents_overview.where.private', 'Private');
     const toolbar = <Toolbar line={`${t('documents_overview.origin.from_chat', 'From chat ‘{title}’', { title })} · ${where}`} name={viewed.item.name}
-        title={t('documents_overview.edit_in_chat', 'Opens the chat ‘{title}’ with this beside it', { title })} onEdit={() => props.onAskBee(viewed, viewer.side.file?.version ?? null)} />;
+        title={editHint(t, false)} onEdit={() => props.onAskBee(viewed, viewer.side.file?.version ?? null)} />;
     if (viewed.kind === 'picture') return <ChatPicture props={props} item={viewed.item} toolbar={toolbar} />;
     return <SideFilePanel state={viewer.side} messages={conversation.messages} conversationId={null} readOnly toolbar={toolbar} fullScreen={props.fullScreen} />;
 }
