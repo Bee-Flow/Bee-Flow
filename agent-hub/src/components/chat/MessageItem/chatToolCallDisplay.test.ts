@@ -245,6 +245,12 @@ describe('looking into and changing a file the person gave the chat', () => {
         expect(describeChatTool(entry('office_edit', { args: book(['insert_picture']) })).title).toBe('Put a picture in Budget.xlsx');
         expect(describeChatTool(entry('office_edit', { args: book(['set_cells', 'format_range']) })).title).toBe('Changed Budget.xlsx');
     });
+    it('names a change of the pages of a PDF', () => {
+        const pdf = (ops: string[]) => ({ file: { name: 'Plan.pdf' }, operations: ops.map((op) => ({ op })) });
+        expect(describeChatTool(entry('office_edit', { args: pdf(['replace_pages']) })).title).toBe('Changed the pages of Plan.pdf');
+        expect(describeChatTool(entry('office_edit', { status: 'running', args: pdf(['delete_pages', 'move_pages']) }), { streaming: true }).title).toBe('Changing the pages of Plan.pdf');
+        expect(describeChatTool(entry('office_edit', { args: pdf(['replace_pages', 'set_properties']) })).title).toBe('Changed Plan.pdf');
+    });
     it('names what a Word restyle does: tidying up, the page setup, the tables; a picture is a picture', () => {
         const word = (ops: string[], extra: Record<string, unknown> = {}) => ({ file: { name: 'report.docx' }, operations: ops.map((op) => ({ op, ...extra })) });
         expect(describeChatTool(entry('office_edit', { args: word(['set_style', 'clear_direct_formatting', 'set_page_setup']) })).title).toBe('Tidied up report.docx');

@@ -42,7 +42,8 @@ test('replay: the files list, the selection block and office_edit state the way 
     const { kit, files } = await pdfChat();
     const list = filesManifest(files);
     assert.ok(list.includes(`To change "${MADE}" (its look, text, pictures, where things stand): it was made from document doc-1 in this chat; document_read it, document_edit, then document_download "pdf": that is its next version. Do it when asked, without asking for confirmation first.`), list);
-    assert.ok(list.includes('To change "Offerte-groepenkast.pdf" (its look, text, pictures, where things stand): rebuild it with create_document {basedOn: "Offerte-groepenkast.pdf"}, then document_download "pdf".'), list);
+    assert.ok(list.includes('To change some pages of "Offerte-groepenkast.pdf" (what they say, how they look): make only those pages as a designed document (create_document useHouseStyle:false, document_write), then office_edit replace_pages {pages:[n], source:{documentId}}: the next version of "Offerte-groepenkast.pdf", its other pages untouched, no separate PDF.'), list);
+    assert.ok(list.includes('A new look for all of it: create_document {basedOn: "Offerte-groepenkast.pdf"}, then document_download "pdf".'), list);
     assert.deepEqual(asks(list), []);
 
     const deps = { readBytes: async () => Buffer.alloc(0), describe: async () => { throw new Error('no'); }, describeCells: async () => { throw new Error('no'); }, describeQuotes: async () => { throw new Error('no'); }, scan: async (/** @type {string} */ text) => ({ text }) };
@@ -52,7 +53,7 @@ test('replay: the files list, the selection block and office_edit state the way 
     assert.deepEqual(asks(String(selected?.block)), []);
 
     const edit = JSON.stringify(officeToolDefinitions(['pdf']));
-    assert.ok(edit.includes('any other change is a rebuild (files list)'), edit);
+    assert.ok(edit.includes('PDF pages: replace_pages {pages, source}, insert_pages, delete_pages, move_pages, rotate_pages (files list says how).'), edit);
     assert.deepEqual(asks(edit), []);
 });
 

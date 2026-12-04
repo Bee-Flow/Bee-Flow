@@ -24,6 +24,8 @@ const PICTURE_OPS = new Set(['replace_picture', 'add_picture', ...EXCEL_PICTURE_
 const TEXT_OPS = new Set(['replace_text', 'set_paragraph_text', 'insert_paragraph_after', 'set_shape_text']);
 const TABLE_OPS = new Set(['set_table_cell', 'add_table_row']);
 const MASTER_OPS = new Set(['edit_master', 'edit_layout', 'set_layout_placeholder', 'set_master_placeholder', 'format_master', 'format_layout']);
+/** The page operations of a PDF (server core/documents/pdfPages.mts). */
+const PAGE_OPS = new Set(['replace_pages', 'insert_pages', 'delete_pages', 'move_pages', 'rotate_pages']);
 
 const OFFICE_EDIT_KINDS = {
     format: ['office_files.step_format_done', 'Restyled {name}', 'office_files.step_format_doing', 'Restyling {name}'],
@@ -33,6 +35,7 @@ const OFFICE_EDIT_KINDS = {
     remove: ['chat_file_steps.edit_remove_done', 'Removed text from {name}', 'chat_file_steps.edit_remove_doing', 'Removing text from {name}'],
     table: ['chat_file_steps.edit_table_done', 'Changed a table in {name}', 'chat_file_steps.edit_table_doing', 'Changing a table in {name}'],
     layouts: ['chat_file_steps.edit_layouts_done', 'Changed the slide layouts of {name}', 'chat_file_steps.edit_layouts_doing', 'Changing the slide layouts of {name}'],
+    pages: ['chat_file_steps.edit_pages_done', 'Changed the pages of {name}', 'chat_file_steps.edit_pages_doing', 'Changing the pages of {name}'],
     ...EXCEL_EDIT_KINDS,
     ...WORD_EDIT_KINDS,
 } as const;
@@ -44,6 +47,7 @@ function wordsKind(names: readonly string[]): keyof typeof OFFICE_EDIT_KINDS | n
     if (names.every((n) => n === 'delete_paragraph')) return 'remove';
     if (names.every((n) => TABLE_OPS.has(n))) return 'table';
     if (names.every((n) => MASTER_OPS.has(n))) return 'layouts';
+    if (names.every((n) => PAGE_OPS.has(n))) return 'pages';
     return null;
 }
 

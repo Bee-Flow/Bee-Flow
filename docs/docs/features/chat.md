@@ -131,6 +131,17 @@ Ask for "a presentation", "slides" or "a deck" and the assistant calls `create_p
 - **AI-content marking**: when the organisation has EU AI Act Art. 50(2) marking switched on, the deck carries the marking line in every slide's footer and the same machine-readable keywords in its file properties that PDFs and Word files get.
 - **Caps**: 60 slides, 10 bullets per slide (overflow becomes a continuation slide), 4 MB per image.
 
+## Changing a PDF you gave the chat
+
+A PDF in the chat (an upload, or a file from **Documents** opened beside the chat) is changed as **itself**: every change is the next version of the same file, shown as a card under the reply, and the earlier versions stay. A Documents file the person may edit gets the version in Documents itself.
+
+- **One page, or a few** ("give the information on page 11 more room"): the assistant makes just that page again as a designed document and puts it into the PDF with `office_edit` `replace_pages {pages: [11], source: {documentId}}`. The page is rendered at the size of the page it replaces and goes in by reference: no separate PDF of that page is made, nothing extra lands in the library, and the other pages are copied unchanged. A page that needs more room may become two pages; the pages after it move on.
+- **Other page operations**, all in one call on one working copy, all or nothing: `insert_pages {after, source}` (`after: 0` = at the front), `delete_pages {pages}`, `move_pages {pages, after}`, `rotate_pages {pages, degrees}`. `pages` is `[11]`, `["3-5"]` or `"3-5,7"`; numbers count after the earlier operations of the call. A `source` is a designed document (`{documentId}`, only one the chat may use) or another PDF of the chat (`{name, version?}`), with `pages` for some of its pages; `fit: "source"` keeps the source's own page size instead of fitting it to the page it replaces.
+- **What stays**: the file's properties, its bookmarks (one to a replaced page opens the new page) and every page that was not named. What a replaced or deleted page had that the new version has not — links, form fields, accessibility tags — is said in the answer. The old page is removed from the file, not just hidden.
+- **The check**: the new version's card compares the replaced pages with the pages they replaced in the version before ("Checked against plan.pdf (version 1): 1 changed"); the rest of the file is not compared, because it did not change.
+- **Refused**: a digitally signed PDF (a change would break the signature) and a password-protected one. A new look for the **whole** PDF is still a rebuild: a designed document based on the PDF, downloaded as a PDF.
+- **Caps**: `PDF_EDIT_MAX_PAGES` (pages of the PDF being changed) and `PDF_EDIT_MAX_COPIED_PAGES` (pages one edit copies in), next to `OFFICE_EDIT_MAX_FILE_BYTES`; see [environment variables](../self-hosting/env.md).
+
 ## Filling in a template
 
 **+ → Fill in a template** in the direct chat lists your document templates (your own and those shared with you; **Studio → Documents**, kind *Template*) with a search box. Picking one sends "Fill in the template “…” with me." and the assistant takes it from there. In a project's team chat the **Template** button does the same for the whole team.

@@ -67,7 +67,7 @@ test('PDF: the overview has no author, the metadata view has; its properties cha
     assert.ok(!kit.bytesOf(out.file).includes(Buffer.from('Ada Example')), 'the author is gone from the bytes');
     assert.deepEqual(kit.files.get(upload.storageKey), original);
     const text = /** @type {any} */ (await kit.edit(turn, { file: { name: 'plan.pdf' }, operations: [{ op: 'replace_text', find: 'Hello', replace: 'Hi' }] }));
-    assert.match(text.error, /in a PDF only the properties can be changed/);
+    assert.match(text.error, /a PDF.s pages are changed with replace_pages/);
 });
 
 test('a picture: metadata in the metadata view only, and no edit', async () => {

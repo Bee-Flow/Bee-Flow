@@ -5,17 +5,23 @@
 import DeckSlidesCard from './DeckSlidesCard';
 import { FileCardRow, fileKind, type GeneratedFile } from './FileCard';
 import { groupFileCards, newestVersionOf, type FileCardGroup } from './fileCardGroups';
+import PdfCheckLine from './PdfCheckLine';
 import PdfPagesCard from './PdfPagesCard';
 import type { LoadDeckHtml } from './deckSlides';
 import type { ChatMessage } from './messageTypes';
 
-/** One card: a deck with its slides, a PDF with its pages (both need their Documents copy), else the plain card. */
+/**
+ * One card: a deck with its slides, a PDF with its pages (both need their Documents copy), else the plain card; a new
+ * version of a PDF whose pages were replaced carries the check of those pages against the version before under it.
+ */
 function FileCardFor({ group, newest, loadDeckHtml }: { group: FileCardGroup; newest: number | null; loadDeckHtml?: LoadDeckHtml }) {
     const { file } = group;
     const kind = fileKind(file);
     if (kind === 'presentation' && file.documentId) return <DeckSlidesCard file={file} loadHtml={loadDeckHtml} newest={newest} />;
     if (kind === 'pdf' && file.documentId) return <PdfPagesCard file={file} />;
-    return <FileCardRow file={file} changes={group.versions} newest={newest} />;
+    const row = <FileCardRow file={file} changes={group.versions} newest={newest} />;
+    if (!file.check) return row;
+    return <div className="flex max-w-md flex-col gap-1.5">{row}<PdfCheckLine check={file.check} /></div>;
 }
 
 /**
