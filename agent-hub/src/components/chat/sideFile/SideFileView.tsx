@@ -72,6 +72,8 @@ export interface SideFileViewProps {
     /** Outside the chat (Documents): an older version is only looked at (no restore), and `toolbar` sits under the bar. */
     readOnly?: boolean;
     toolbar?: ReactNode;
+    /** A file just made and still empty (New → Word): a line says what to do, since there is nothing to type in. */
+    emptyNote?: boolean;
     /** Read-only, but this file's versions may be restored (a library file its editor looks at in Documents). */
     canRestore?: boolean;
 }
@@ -139,6 +141,17 @@ function OlderBanner({ version, steps, onRestore, restoring, failed, readOnly = 
                 className={`rounded-md border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--ui-text)] hover:bg-[var(--ui-bg-subtle)] aria-disabled:opacity-60 ${FOCUS_RING}`}>
                 {restoring ? t('chat_file_viewer.restoring', 'Restoring…') : t('chat_file_viewer.restore', 'Restore this version')}
             </button>}
+        </div>
+    );
+}
+
+/** For a file just made and still empty: what to do, since there is nothing to type in. */
+function EmptyNote({ show }: { show?: boolean }) {
+    const { t } = useTranslation();
+    if (!show) return null;
+    return (
+        <div className="shrink-0 text-balance border-b border-[var(--border-subtle)] px-4 py-2 text-center text-xs text-[var(--text-secondary)]" data-testid="file-panel-empty-note">
+            {t('chat_file_panel.empty_note', 'This file is still empty. Say in the chat what Bee should put in it: you do not type in the file itself.')}
         </div>
     );
 }
@@ -259,6 +272,7 @@ export default function SideFileView(p: SideFileViewProps) {
                     ? <OlderBanner version={p.shown} steps={p.steps} onRestore={p.onRestore} restoring={p.restoring} failed={p.restoreFailed} readOnly={p.readOnly} canRestore={p.canRestore} />
                     : null} />
             {p.toolbar}
+            <EmptyNote show={p.emptyNote} />
             {p.grid ?? <PanelPages {...p} />}
             {fullScreen && selected.length > 0 && (
                 <div className="shrink-0 border-t border-[var(--border-subtle)] p-3">

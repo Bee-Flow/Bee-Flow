@@ -226,3 +226,13 @@ describe('SideFileView', () => {
         expect(p.onAsk).toHaveBeenCalled();
     });
 });
+
+describe('a file just made and still empty', () => {
+    it('says what to do, since there is nothing to type in; a file with content says nothing', () => {
+        const { unmount } = render(<SideFileView {...props({ emptyNote: true, versions: [1], shown: 1 })} />);
+        expect(screen.getByTestId('file-panel-empty-note')).toHaveTextContent('Say in the chat what Bee should put in it');
+        unmount();
+        render(<SideFileView {...props()} />);
+        expect(screen.queryByTestId('file-panel-empty-note')).toBeNull();
+    });
+});
