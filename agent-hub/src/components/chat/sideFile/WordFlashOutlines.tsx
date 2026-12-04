@@ -1,9 +1,11 @@
-// The changed paragraphs of a Word file, outlined on one page of the file panel for a moment after a
-// new version arrives: the page's text layer is read once it is drawn (and again when it changes),
-// each paragraph found by its text (./wordFlash.ts) and outlined like a changed object of a slide.
+// Paragraphs of a Word file outlined on one page of the file panel, found by their text in the page's
+// text layer (./wordFlash.ts), read once it is drawn and again when it changes:
+//   - kind "flash": the paragraphs a new version changed, for a moment, like a changed object of a slide;
+//   - kind "quote": the paragraphs a selected quote lies in (the server's lookup), every line of them,
+//     where the text layer only gave the line the person pointed at (`fallback`, shown until they are found).
 import { useEffect, useRef, useState } from 'react';
 import type { Box, WordParagraph } from '@/api/queries/filePreviews';
-import { Outline } from './overlayParts';
+import { Outline, type OutlineKind } from './overlayParts';
 import { paragraphBoxes, type TextRun } from './wordFlash';
 
 /** The runs of a page's text layer, with their boxes as fractions of the page element. */
@@ -20,7 +22,14 @@ function textRunsOf(pageEl: Element): TextRun[] {
     });
 }
 
-export default function WordFlashOutlines({ paragraphs }: { paragraphs: readonly WordParagraph[] }) {
+export default function WordFlashOutlines({ paragraphs, kind = 'flash', refName, fallback }: {
+    paragraphs: readonly WordParagraph[];
+    kind?: Extract<OutlineKind, 'flash' | 'quote'>;
+    /** The data-ref of every outline (a selected quote's ref); each paragraph's own ref without it. */
+    refName?: string;
+    /** Shown while none of the paragraphs is found on the page. */
+    fallback?: Box;
+}) {
     const ref = useRef<HTMLDivElement | null>(null);
     const [found, setFound] = useState<Array<{ ref: string; box: Box }>>([]);
 
@@ -42,7 +51,8 @@ export default function WordFlashOutlines({ paragraphs }: { paragraphs: readonly
 
     return (
         <div ref={ref} className="pointer-events-none absolute inset-0" data-word-flash>
-            {paragraphs.length ? found.map((f) => <Outline key={f.ref} box={f.box} kind="flash" refName={f.ref} />) : null}
+            {paragraphs.length ? found.map((f) => <Outline key={f.ref} box={f.box} kind={kind} refName={refName ?? f.ref} />) : null}
+            {fallback && !(paragraphs.length && found.length) ? <Outline box={fallback} kind={kind} refName={refName} /> : null}
         </div>
     );
 }

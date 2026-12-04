@@ -183,20 +183,20 @@ describe('"Edit" on a document in Documents', () => {
 
     it('keeps the document beside the new chat when another chat was open behind Documents', () => {
         const { result } = hub('chat-A');
-        act(() => editDocumentInChat('doc-2'));
+        act(() => { void editDocumentInChat('doc-2'); });
         expect(result.current).toMatchObject({ chatId: null, documentId: 'doc-2' });
     });
 
     it('opens the document beside the new chat when no chat was open', () => {
         const { result } = hub(null);
-        act(() => editDocumentInChat('doc-3'));
+        act(() => { void editDocumentInChat('doc-3'); });
         expect(result.current).toMatchObject({ chatId: null, documentId: 'doc-3' });
     });
 
     it('replaces the document the open chat had beside it with the handed one', () => {
         const { result } = hub('chat-A');
         act(() => result.current.open('doc-1'));
-        act(() => editDocumentInChat('doc-4'));
+        act(() => { void editDocumentInChat('doc-4'); });
         expect(result.current.documentId).toBe('doc-4');
     });
 });

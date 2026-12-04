@@ -21,33 +21,26 @@
  * what-if table cut by them, a formula that cannot be read, a 3D reference over the sheet,
  * rows pushed past the end of the sheet.
  */
-import { cellName, MAX_ROW, parseCell, type CellRange } from './cellRef.mts';
+import { cellName, MAX_ROW, type CellRange } from './cellRef.mts';
 import { readCell } from './cellRead.mts';
 import { writeCellXml } from './cellWrite.mts';
 import { XlsxArgError, XlsxRefusal, type OpOutcome, type XlsxEditContext } from './editContext.mts';
 import { readEnvOf } from './appendTarget.mts';
-import { rewriteFormulaSites } from './formulaSites.mts';
 import { shiftFormula } from './formulaRewrite.mts';
-import { sheetPivots } from './linkedParts.mts';
 import { insertRowsInFormula, type RowInsert } from './rowShift.mts';
 import { shiftDrawings, shiftTables, worksheetShiftSplices } from './rowShiftSheet.mts';
 import { unshareWhereNeeded } from './rowShiftShared.mts';
-import { isSheetProtected, prefixOf } from './sheetFacts.mts';
+import { prefixOf } from './sheetFacts.mts';
+import { assertRowsEditable, rowFormulaPass, rowNumber, sheetContexts } from './rowEditGuards.mts';
 import { sheetRef } from './sheetRef.mts';
 import type { RowInfo, SheetScan } from './sheetScan.mts';
 import { planRows, type RowPlan } from './sheetWriter.mts';
 import { sheetTables, type TableInfo } from './tables.mts';
-import { relTypeIs, type SheetEntry, type WorkbookInfo } from './workbook.mts';
-import { attributeValue, descendants, firstChild } from '../xmlSpans.mts';
+import type { SheetEntry } from './workbook.mts';
 
 const COPIED_ROW_ATTRIBUTES = ['s', 'customFormat', 'ht', 'customHeight', 'outlineLevel'];
 
 type Sheet = SheetEntry & { part: string };
-
-function rowNumber(raw: unknown): number | null {
-    const n = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : raw;
-    return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= MAX_ROW ? n : null;
-}
 
 function readPlace(args: Record<string, unknown>): { at: number; by: number } {
     const before = args.before === undefined ? undefined : rowNumber(args.before);
@@ -59,54 +52,6 @@ function readPlace(args: Record<string, unknown>): { at: number; by: number } {
     const at = before ?? (after as number) + 1;
     if (at > MAX_ROW) throw new XlsxRefusal('There is no room below the last row a sheet can have.');
     return { at, by };
-}
-
-function relatedParts(ctx: XlsxEditContext, part: string, suffixes: readonly string[]): string[] {
-    return ctx.draft.relationships(part)
-        .filter((r) => !r.external && r.partName && suffixes.some((s) => relTypeIs(r.type, s)) && ctx.draft.hasPart(r.partName))
-        .map((r) => r.partName as string);
-}
-
-/** Notes and threaded comments are tied to a cell by its number: those at or below the new rows cannot move with them yet. */
-function assertNoCommentsBelow(ctx: XlsxEditContext, sheet: Sheet, at: number): void {
-    for (const part of relatedParts(ctx, sheet.part, ['comments', 'threadedComment'])) {
-        for (const el of descendants(ctx.draft.xml(part).root)) {
-            const ref = el.local === 'comment' || el.local === 'threadedComment' ? attributeValue(el, 'ref') : undefined;
-            const row = ref ? (parseCell(ref)?.row ?? 0) : 0;
-            if (row >= at) throw new XlsxRefusal(`"${sheet.name}" has a note or comment at ${ref}, at or below the new rows; inserting rows above notes is not supported yet.`);
-        }
-    }
-}
-
-function pivotReading(ctx: XlsxEditContext, wb: WorkbookInfo, sheet: string): boolean {
-    return wb.pivotCacheParts.some((part) => {
-        if (!ctx.draft.hasPart(part)) return false;
-        const source = firstChild(firstChild(ctx.draft.xml(part).root, 'cacheSource') ?? ctx.draft.xml(part).root, 'worksheetSource');
-        const name = source ? attributeValue(source, 'sheet') : undefined;
-        return name !== undefined && name.toLowerCase() === sheet.toLowerCase();
-    });
-}
-
-function assertInsertable(ctx: XlsxEditContext, sheet: Sheet, at: number, scan: SheetScan): void {
-    const protection = firstChild(scan.root, 'sheetProtection');
-    const allowed = protection !== undefined && attributeValue(protection, 'insertRows') === '0';
-    if (isSheetProtected(scan) && !allowed && !ctx.acknowledged.has('protected_sheet')) {
-        throw new XlsxRefusal(`"${sheet.name}" is protected against inserting rows. Ask the person to confirm the change to the protected sheet first.`);
-    }
-    if (sheetPivots(ctx.draft, sheet.part).length) throw new XlsxRefusal(`"${sheet.name}" holds a pivot table; inserting rows on a sheet with a pivot table is not supported.`);
-    if (pivotReading(ctx, ctx.workbook(), sheet.name)) throw new XlsxRefusal(`A pivot table reads its data from "${sheet.name}"; inserting rows there is not supported, because the pivot table's source would not follow.`);
-    assertNoCommentsBelow(ctx, sheet, at);
-}
-
-/** Per part that holds formulas, the sheet an unprefixed reference in it means. */
-function sheetContexts(ctx: XlsxEditContext, wb: WorkbookInfo): Map<string, string> {
-    const out = new Map<string, string>();
-    for (const s of wb.sheets) {
-        if (!s.part || !ctx.draft.hasPart(s.part)) continue;
-        out.set(s.part, s.name);
-        for (const t of sheetTables(ctx.draft, s.part)) out.set(t.part, s.name);
-    }
-    return out;
 }
 
 /** The row the new rows copy their look from: the one above, or the one below when the one above is a table header. */
@@ -172,32 +117,15 @@ function warningsFor(ins: RowInsert, formulas: number): string[] {
 }
 
 function shiftEverything(ctx: XlsxEditContext, sheet: Sheet, ins: RowInsert): number {
-    const wb = ctx.workbook();
-    const contexts = sheetContexts(ctx, wb);
+    const contexts = sheetContexts(ctx, ctx.workbook());
     const tables = sheetTables(ctx.draft, sheet.part);
     unshareWhereNeeded(ctx, ins, sheet.part, contexts);
     ctx.draft.splice(sheet.part, worksheetShiftSplices(ctx.draft.text(sheet.part), ins, sheet.part));
     shiftTables(ctx.draft, tables, ins);
     shiftDrawings(ctx.draft, sheet.part, ins);
-    let refusal: XlsxRefusal | null = null;
-    const report = rewriteFormulaSites(ctx.draft, wb, {
-        formula: (text, part) => {
-            if (refusal) return null;
-            try {
-                return insertRowsInFormula(text, ins, contexts.get(part) ?? null);
-            } catch (err) {
-                if (!(err instanceof XlsxRefusal)) throw err;
-                refusal = err;
-                return null;
-            }
-        },
-    });
-    if (refusal) throw refusal;
-    if (report.unreadable) {
-        throw new XlsxRefusal(`${report.unreadable} formula${report.unreadable === 1 ? '' : 's'} in the workbook could not be read, so the references in ${report.unreadable === 1 ? 'it' : 'them'} could not be moved with the rows; nothing was changed.`);
-    }
+    const moved = rowFormulaPass(ctx, (text, s) => insertRowsInFormula(text, ins, s));
     ctx.workbookChanged();
-    return report.formulas;
+    return moved;
 }
 
 export function insertRows(ctx: XlsxEditContext, args: Record<string, unknown>): OpOutcome {
@@ -205,7 +133,7 @@ export function insertRows(ctx: XlsxEditContext, args: Record<string, unknown>):
     const { at, by } = readPlace(args);
     const wb = ctx.workbook();
     const ins: RowInsert = { sheet: sheet.name, at, by, extend: args.extendRanges === true, order: wb.sheets.map((s) => s.name), report: { endingAbove: [] } };
-    assertInsertable(ctx, sheet, at, ctx.scan(sheet.part, { shallow: true }));
+    assertRowsEditable(ctx, sheet, at, ctx.scan(sheet.part, { shallow: true }), 'insert');
     const moved = shiftEverything(ctx, sheet, ins);
     const scan = ctx.scan(sheet.part, { wantRow: (r) => r === at - 1 || r === at + by });
     const { plan, formulas, right } = planNewRows(ctx, scan, ins, sheetTables(ctx.draft, sheet.part));

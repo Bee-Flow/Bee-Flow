@@ -41,6 +41,10 @@ export const SIGNATURES: Readonly<Record<string, { sig: string; example: string 
         sig: 'insert_rows {sheet, before: row | after: row, count? (default 1), extendRanges? (true: ranges ending on the row above, such as a totals SUM, grow over the new rows)}',
         example: '{"op":"insert_rows","sheet":"Staff","before":11,"extendRanges":true}',
     },
+    delete_rows: {
+        sig: 'delete_rows {sheet, from: row, count? (default 1)}',
+        example: '{"op":"delete_rows","sheet":"Staff","from":4,"count":2}',
+    },
     append_column: {
         sig: 'append_column {sheet, header, values?: [v, …] | formula?: "=C2*0.2" (first data row, filled down), numberFormat?, table?}',
         example: '{"op":"append_column","sheet":"Data","header":"VAT","formula":"=D2*0.21","numberFormat":"0.00"}',
@@ -60,6 +64,7 @@ export const ALIASES: Readonly<Record<string, string>> = Object.freeze({
     conditional_format: 'add_conditional_format', add_data_bar: 'add_conditional_format', add_color_scale: 'add_conditional_format', highlight_cells: 'add_conditional_format',
     add_picture: 'insert_picture', insert_image: 'insert_picture', add_image: 'insert_picture',
     add_rows: 'append_rows', insert_row: 'insert_rows', add_row: 'append_rows', insert_rows_above: 'insert_rows', insert_row_above: 'insert_rows', add_column: 'append_column', create_sheet: 'add_sheet',
+    delete_row: 'delete_rows', remove_rows: 'delete_rows', remove_row: 'delete_rows',
     column_width: 'set_column_width', set_width: 'set_column_width', row_height: 'set_row_height',
 });
 

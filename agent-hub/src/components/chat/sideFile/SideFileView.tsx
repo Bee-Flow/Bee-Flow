@@ -47,6 +47,8 @@ export interface SideFileViewProps {
     flash: readonly string[];
     /** The text of a Word file's changed paragraphs, so they can be found and outlined on the pages. */
     flashParagraphs?: readonly WordParagraph[];
+    /** A Word file: the paragraphs each selected quote lies in, by the quote's ref, so every line of them is marked. */
+    quoteParagraphs?: Readonly<Record<string, readonly WordParagraph[]>>;
     onSelect: (items: SelectedItem[]) => void;
     onStep: (version: number) => void;
     onRestore: () => void;
@@ -227,7 +229,7 @@ function PanelPages(p: SideFileViewProps) {
             </div>
         )}
         <FilePages key={p.name} blob={preview.blob} openPdf={p.openPdf} mode={mode} map={p.map} selectable={p.selectable} selected={p.selected} flash={p.flash}
-            flashParagraphs={p.flashParagraphs} onSelect={p.onSelect} onAsk={() => p.onAsk()} floatingAsk={!fullScreen} failedView={<Failed onRetry={p.onRetry} />}
+            flashParagraphs={p.flashParagraphs} quoteParagraphs={p.quoteParagraphs} onSelect={p.onSelect} onAsk={() => p.onAsk()} floatingAsk={!fullScreen} failedView={<Failed onRetry={p.onRetry} />}
             scroll={p.scroll} onPageCount={p.onPageCount} label={label} />
         </div>
     );
