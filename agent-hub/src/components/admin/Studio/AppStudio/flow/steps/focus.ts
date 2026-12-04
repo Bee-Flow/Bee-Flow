@@ -16,6 +16,7 @@ const entry: StepKindModule = {
         blurbKey: 'studio_apps_ui_steps.catalog.focus_blurb',
     },
     newStep: () => ({ kind: 'focus', nodeId: '' }),
+    phrase: { texts: { focus: 'moves the cursor to a field' } },
 };
 
 export default entry;

@@ -3,20 +3,22 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import InspectorPanel from './InspectorPanel';
 import { nodeLabel } from './nodeLabel';
+import { setAdvancedMode } from '../editor/advancedMode';
 import { getComponentEntry } from '../runtime/componentRegistry';
 import { AppEditorProvider, useAppEditor } from '../state/AppEditorContext';
 import { findNode, collectIds } from '../state/definitionOps';
 import { KITCHEN_SINK } from '../state/sampleDefinitions';
 
 // ActionsSection / AutomationPicker resolve automation titles through the house
-// automations API — stub the network away.
-vi.mock('@/hooks/useAutomationApi', () => ({
-    default: () => ({ listAutomations: vi.fn(async () => ({ automations: [] })) }),
-    safeText: vi.fn(async () => ''),
-}));
+// automations API — stub the network away. One object for every call, as the real
+// hook memoises what it returns: an effect that depends on it must not see a new one per render.
+vi.mock('@/hooks/useAutomationApi', () => {
+    const api = { listAutomations: vi.fn(async () => ({ automations: [] })) };
+    return { default: () => api, safeText: vi.fn(async () => '') };
+});
 
 // The catalog-driven SpecPanel (the fallback Content panel — divider reaches
 // it since `orientation`) reads the catalog through react-query, so the panel
@@ -58,8 +60,13 @@ async function renderPanel({ nodeId = null, lock = false } = {}) {
  * options" disclosure. Everything these tests pin still exists; reaching some
  * of it is now one click deeper, so the click is part of the test.
  */
-function showBehaviour() {
+// The Actions and Logic accordions belong to Advanced mode; the plain tab is a summary.
+afterEach(() => setAdvancedMode(false));
+// The editors are a module of their own that loads when Advanced mode shows them, so wait for it.
+async function showBehaviour() {
+    setAdvancedMode(true);
     fireEvent.click(screen.getByRole('radio', { name: 'Behaviour' }));
+    await screen.findByText('Logic');
 }
 function openDisclosures() {
     for (const button of screen.queryAllByRole('button', { expanded: false })) {
@@ -95,7 +102,7 @@ describe('InspectorPanel — selection modes', () => {
         expect(document.querySelector('input[type="range"]')).toBeTruthy();
         // Behaviour tab: Actions — the button's onClick is wired to act_fetch1
         // — and Logic.
-        showBehaviour();
+        await showBehaviour();
         expect(screen.getByText('Actions')).toBeInTheDocument();
         expect(screen.getByRole('combobox', { name: 'Action for onClick' })).toHaveValue('act_fetch1');
         expect(screen.getByText('Logic')).toBeInTheDocument();
@@ -103,19 +110,30 @@ describe('InspectorPanel — selection modes', () => {
         expect(screen.queryByText('Content')).toBeNull();
     });
 
+    it('without Advanced mode the Behaviour tab is a summary, with no Actions or Logic accordions', async () => {
+        await renderPanel({ nodeId: 'cmp_refre1' });
+        fireEvent.click(screen.getByRole('radio', { name: 'Behaviour' }));
+        expect(screen.getByTestId('behaviour-summary')).toBeInTheDocument();
+        expect(screen.queryByText('Actions')).toBeNull();
+        expect(screen.queryByText('Logic')).toBeNull();
+    });
+
     it('selecting a section (sec_*) shows the section style knobs', async () => {
         await renderPanel({ nodeId: 'sec_dash01' });
         expect(screen.getByRole('heading', { name: 'Section' })).toBeInTheDocument();
-        // padding + gap sliders; background enum (a select since the look
-        // pass); no Content/Actions sections.
-        expect(document.querySelectorAll('input[type="range"]')).toHaveLength(2);
+        // The sliders a section takes: padding and gap, and since the band look
+        // its own spacing and border width; background enum (a select since the
+        // look pass); no Content/Actions sections.
+        const sliders = Array.from(document.querySelectorAll('input[type="range"]'))
+            .map((el) => el.parentElement.parentElement.textContent.replace(/\d+$/, ''));
+        expect(sliders).toEqual(['Padding', 'Gap', 'Space above', 'Space below', 'Border width']);
         expect(screen.getByRole('combobox', { name: 'Background' })).toBeInTheDocument();
         expect(screen.queryByText('Actions')).toBeNull();
     });
 
     it('non-event types get no Actions section, and say why', async () => {
         await renderPanel({ nodeId: 'cmp_headg1' });
-        showBehaviour();
+        await showBehaviour();
         expect(screen.queryByText('Actions')).toBeNull();
         // An empty Behaviour tab reads as a loading failure. A type with no
         // events has none to have, and the panel says so.
@@ -211,7 +229,7 @@ describe('InspectorPanel — streamLock', () => {
         expect(screen.getByRole('combobox', { name: 'Button variant' })).toBeDisabled();
         // The lock has to reach the Behaviour tab too — a panel that disables
         // only what happens to be on screen is a lock with a hole in it.
-        showBehaviour();
+        await showBehaviour();
         expect(screen.getByRole('combobox', { name: 'Action for onClick' })).toBeDisabled();
         openDisclosures();
         expect(screen.getByRole('combobox', { name: 'Action kind' })).toBeDisabled();
@@ -256,5 +274,58 @@ describe('InspectorPanel — header ops', () => {
         const next = onCommit.mock.calls.at(-1)[0];
         expect(findNode(next, 'cmp_form01')).toBeNull();
         expect(findNode(next, 'cmp_insub1')).toBeNull(); // children go with it
+    });
+});
+
+describe('InspectorPanel — drafts stay with the node they were typed for', () => {
+    const timeline = (id, rowLimit) => ({
+        id, type: 'timeline', visible: true,
+        props: { source: { kind: 'static', value: [] }, titleKey: 'title', dateKey: 'due', descriptionKey: 'owner', icon: null, rowLimit, emptyText: 'Nothing yet.' },
+        style: { span: 6, size: 'md' },
+    });
+
+    it('commits an emptied number box to its own node and does not leak it into the next one of the same type', async () => {
+        const user = userEvent.setup();
+        const definition = structuredClone(KITCHEN_SINK);
+        definition.screens[0].sections[0].children.push(timeline('cmp_tla', 10), timeline('cmp_tlb', 20));
+        const onCommit = vi.fn();
+        const store = { dispatch: null };
+        const Grab = () => {
+            const { dispatch } = useAppEditor();
+            useEffect(() => { store.dispatch = dispatch; });
+            return null;
+        };
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        client.setQueryData(['studio-apps', 'catalog'], CATALOG);
+        const { container } = render(
+            <QueryClientProvider client={client}>
+                <AppEditorProvider app={{ definition, version: 1 }}>
+                    <Grab />
+                    <InspectorPanel onCommit={onCommit} />
+                </AppEditorProvider>
+            </QueryClientProvider>,
+        );
+        await act(async () => {});
+        act(() => store.dispatch({ type: 'select_node', nodeId: 'cmp_tla' }));
+        await act(async () => {});
+        const box = () => container.querySelector('input[type="number"]');
+        await user.clear(box());
+        expect(box().value).toBe('');
+
+        // The canvas moves the selection on pointerdown, before any blur.
+        act(() => store.dispatch({ type: 'select_node', nodeId: 'cmp_tlb' }));
+        await act(async () => {});
+
+        // B shows its own value, not A's empty draft…
+        expect(box().value).toBe('20');
+        // …A's pending edit was committed to A…
+        expect(onCommit).toHaveBeenCalledTimes(1);
+        const committed = onCommit.mock.calls[0][0];
+        expect(findNode(committed, 'cmp_tla').node.props.rowLimit).not.toBe(10);
+        expect(findNode(committed, 'cmp_tlb').node.props.rowLimit).toBe(20);
+        // …and leaving B's box untouched commits nothing more.
+        await user.click(box());
+        await user.tab();
+        expect(onCommit).toHaveBeenCalledTimes(1);
     });
 });

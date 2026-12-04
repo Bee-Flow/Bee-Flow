@@ -94,17 +94,17 @@
           <div class="app-node app-span-4 min-w-0" data-app-type="container" data-node-id="cmp_bislot4" style="grid-column: span 4 / span 4">
             <div class="app-grid" data-app-container="true" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr))">
               <div class="app-node app-span-12 min-w-0" data-app-type="text" data-node-id="cmp_bishint4" style="font-size: 0.875em; font-weight: 400; grid-column: span 12 / span 12; text-align: left">
-                <p class="break-words leading-relaxed text-sm" style="color: var(--text-secondary)">
+                <p class="break-words leading-relaxed" style="color: var(--text-secondary)">
                   "Slot 4 is empty. Save a report with dashboard slot 4, or press “Show saved reports”."
           <div class="app-node app-span-4 min-w-0" data-app-type="container" data-node-id="cmp_bislot5" style="grid-column: span 4 / span 4">
             <div class="app-grid" data-app-container="true" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr))">
               <div class="app-node app-span-12 min-w-0" data-app-type="text" data-node-id="cmp_bishint5" style="font-size: 0.875em; font-weight: 400; grid-column: span 12 / span 12; text-align: left">
-                <p class="break-words leading-relaxed text-sm" style="color: var(--text-secondary)">
+                <p class="break-words leading-relaxed" style="color: var(--text-secondary)">
                   "Slot 5 is empty. Save a report with dashboard slot 5, or press “Show saved reports”."
           <div class="app-node app-span-4 min-w-0" data-app-type="container" data-node-id="cmp_bislot6" style="grid-column: span 4 / span 4">
             <div class="app-grid" data-app-container="true" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr))">
               <div class="app-node app-span-12 min-w-0" data-app-type="text" data-node-id="cmp_bishint6" style="font-size: 0.875em; font-weight: 400; grid-column: span 12 / span 12; text-align: left">
-                <p class="break-words leading-relaxed text-sm" style="color: var(--text-secondary)">
+                <p class="break-words leading-relaxed" style="color: var(--text-secondary)">
                   "Slot 6 is empty. Save a report with dashboard slot 6, or press “Show saved reports”."
         <section class="app-grid" data-section-id="sec_bidlib" style="background: var(--bg-card); border-radius: var(--app-radius); gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr)); padding: calc(16px * var(--app-space, 1))">
           <div class="app-node app-span-12 min-w-0" data-app-type="list" data-node-id="cmp_bidlib" style="grid-column: span 12 / span 12">
@@ -244,7 +244,7 @@
           <div class="app-node app-span-5 min-w-0" data-app-type="container" data-node-id="cmp_bigprev" style="grid-column: span 5 / span 5">
             <div class="app-grid" data-app-container="true" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr))">
               <div class="app-node app-span-12 min-w-0" data-app-type="text" data-node-id="cmp_bighint" style="font-size: 0.875em; font-weight: 400; grid-column: span 12 / span 12; text-align: left">
-                <p class="break-words leading-relaxed text-sm" style="color: var(--text-secondary)">
+                <p class="break-words leading-relaxed" style="color: var(--text-secondary)">
                   "Pick a group-by on the left and the preview answers immediately."
         <section class="app-grid app-section-fill" data-section-id="sec_biglib" style="flex: 1 1 0px; gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); min-height: 0px; padding: calc(16px * var(--app-space, 1))">
           <div class="app-node app-span-12 min-w-0" data-app-type="data_grid" data-node-id="cmp_biggrid" style="flex: 1 1 0px; grid-column: span 12 / span 12; min-height: 0px; min-width: 0px">
@@ -451,7 +451,7 @@
           <div class="app-node app-span-12 min-w-0" data-app-type="tabs" data-node-id="cmp_biwtabs" style="grid-column: span 12 / span 12">
             <div class="min-w-0 w-full" data-app-tabs="true">
               <div class="app-scroll-x border-b flex gap-1 items-center overflow-x-auto" aria-label="Tabs" role="tablist" style="border-color: var(--border-default)">
-                <button class="-mb-px font-medium gap-1.5 inline-flex items-center px-3 py-2 shrink-0 text-sm whitespace-nowrap" aria-selected="true" role="tab" type="button" style="border-bottom: 2px solid var(--app-primary); color: var(--app-primary)">
+                <button class="-mb-px font-medium gap-1.5 inline-flex items-center px-3 py-2 shrink-0 text-sm whitespace-nowrap" aria-selected="true" role="tab" type="button" style="border-bottom: 2px solid var(--app-primary); color: var(--app-primary-text, var(--app-primary))">
                   <svg class="h-3.5 lucide lucide-database w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
                   <span>
                     "Fact records"

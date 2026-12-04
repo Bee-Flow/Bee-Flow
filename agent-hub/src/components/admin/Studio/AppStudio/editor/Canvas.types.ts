@@ -31,6 +31,8 @@ export interface CanvasBodyProps {
     actionState: ActionState;
     runAction: (actionId: string, opts?: RunOpts) => Promise<void>;
     vars: Vars;
+    /** The edit canvas's variables: declared defaults, derived ones worked out (editCanvasVars). */
+    editVars: Vars;
     setVar: (name: string, value: unknown) => void;
     forms: {};
     screenParams: {};

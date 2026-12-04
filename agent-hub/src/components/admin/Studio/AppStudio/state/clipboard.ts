@@ -20,6 +20,7 @@
 
 import type { AppDefinition, AppNode } from '../inspector/appDefinition';
 import { collectIds, deepClone, findNode, insertNode, reIdSubtree, subtreeIds } from './definitionOps';
+import { withoutUnknownActions } from './nodeActionRefs';
 
 export const CLIPBOARD_KIND = 'appstudio/nodes';
 
@@ -119,7 +120,8 @@ export function pasteNodes<D extends AppDefinition | null | undefined>(def: D, p
     // Re-id ALL subtrees up front against one growing id set so two pasted
     // subtrees can't collide with each other (or with the definition).
     const taken = collectIds(def);
-    const clones = nodes.map((node) => reIdSubtree(node, taken));
+    // Actions belong to one app: references the target does not have go.
+    const clones = nodes.map((node) => withoutUnknownActions(reIdSubtree(node, taken), def?.actions));
 
     let out: D = def;
     let at = Number.isInteger(index) ? index : undefined;

@@ -30,6 +30,29 @@ function mount(initial: Record<string, unknown>) {
     return { ...hook, dispatch, root, base };
 }
 
+describe('useBuildFollow — moves across plans', () => {
+    it('a new reveal keeps the earlier plan\'s pending moves: the camera still visits its last cards, in order', () => {
+        vi.useFakeTimers();
+        try {
+            const visited: string[] = [];
+            const root = surface();
+            root.querySelector = vi.fn((sel: string) => ({ scrollIntoView: () => { visited.push(/"(.+)"/.exec(sel)![1]); } })) as never;
+            const base: Parameters<typeof useBuildFollow>[0] = { surfaceRef: { current: root }, reveal: null, definition: DEF, screenId: 'scr_a', dispatch: vi.fn(), enabled: true, reducedMotion: false };
+            const now = Date.now();
+            const delays1 = new Map([['a', 0], ['b', 1200], ['c', 2400]]);
+            const delays2 = new Map([['d', 3600], ['e', 4800]]);
+            const { rerender } = renderHook((props) => useBuildFollow(props), { initialProps: { ...base, reveal: { plan: { ids: ['a', 'b', 'c'], screens: [], delays: delays1 }, at: now } } });
+            act(() => { vi.advanceTimersByTime(1500); });
+            // The second draft lands while the first is still being dealt.
+            rerender({ ...base, reveal: { plan: { ids: ['d', 'e'], screens: [], delays: delays2 }, at: now + 1500 } });
+            act(() => { vi.advanceTimersByTime(10_000); });
+            expect(visited).toEqual(['a', 'b', 'c', 'd', 'e']);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});
+
 describe('useBuildFollow — the screen being built', () => {
     it('switches to the screen whose section the typed batch names — once, not again on the next render', () => {
         const { result, rerender, dispatch, base } = mount({ toolDraft: partial<ToolDraft>({ name: 'app_add_components', parentId: 'sec_b1', items: [] }) });

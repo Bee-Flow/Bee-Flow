@@ -18,6 +18,7 @@ const entry: StepKindModule = {
         container: true,
     },
     newStep: () => ({ kind: 'parallel', branches: [{ steps: [] }, { steps: [] }] }),
+    phrase: { texts: { parallel: 'does several things at the same time' } },
 };
 
 export default entry;

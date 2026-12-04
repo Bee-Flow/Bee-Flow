@@ -33,11 +33,13 @@ export interface CommandActionInputs {
     /** Read through refs: both close over values that are not stable. */
     focusAiRef: RefObject<(() => void) | null>;
     openPublishRef: RefObject<(() => void) | null>;
+    advanced: boolean;
+    setAdvanced: (on: boolean) => void;
 }
 
 /** The command palette's action list, memoised on what changes the LIST. */
 export function useCommandActions({
-    t, mode, definition, roles, isManaged, dispatch, selectView, setPreviewRole, openVersions, focusAiRef, openPublishRef,
+    t, mode, definition, roles, isManaged, dispatch, selectView, setPreviewRole, openVersions, focusAiRef, openPublishRef, advanced, setAdvanced,
 }: CommandActionInputs): CommandAction[] {
     return useMemo(() => {
         const acts: CommandAction[] = [];
@@ -59,7 +61,17 @@ export function useCommandActions({
         acts.push({ id: 'cmd-data', group: t('app_studio.cmd.group_data', 'Data'), label: t('app_studio.cmd.open_tables', 'Open Tables'), run: () => selectView('data', { tab: 'tables' }) });
         if (!isManaged) acts.push({ id: 'cmd-ai', group: t('app_studio.cmd.group_ai', 'AI'), label: t('app_studio.cmd.ask_ai', 'Ask the AI builder'), hint: t('app_studio.cmd.hint_chat', 'chat'), run: () => focusAiRef.current?.() });
         acts.push({ id: 'cmd-variables', group: app, label: t('app_studio.cmd.open_variables', 'Open Variables'), run: () => selectView('data', { tab: 'variables' }) });
-        acts.push({ id: 'cmd-logic', group: app, label: t('app_studio.cmd.open_logic', 'Open Logic'), run: () => selectView('logic') });
+        acts.push({
+            id: 'cmd-advanced',
+            group: app,
+            label: advanced
+                ? t('studio_apps_effects.cmd_advanced_off', 'Turn Advanced mode off')
+                : t('studio_apps_effects.cmd_advanced_on', 'Turn Advanced mode on'),
+            run: () => setAdvanced(!advanced),
+        });
+        // The Logic view is an Advanced mode view: opening it from here turns the mode on first.
+        acts.push({ id: 'cmd-logic', group: app, label: t('app_studio.cmd.open_logic', 'Open Logic'), run: () => { setAdvanced(true); selectView('logic'); } });
+        acts.push({ id: 'cmd-runs', group: app, label: t('studio_apps_effects.run_history', 'Run history'), run: () => selectView('logic', { tab: 'runs' }) });
         acts.push({ id: 'cmd-roles', group: app, label: t('app_studio.cmd.open_roles', 'Open Roles & access'), run: () => selectView('roles') });
         acts.push({ id: 'cmd-versions', group: app, label: t('app_studio.header.version_history', 'Version history'), run: openVersions });
         acts.push({ id: 'cmd-publish', group: app, label: t('app_studio.cmd.publish', 'Publish app'), run: () => { openPublishRef.current?.(); } });
@@ -71,5 +83,5 @@ export function useCommandActions({
         return acts;
     // Publishing goes through a ref because it closes over `onFlush`, which
     // is not stable; the deps cover everything that changes the LIST of actions.
-    }, [mode, definition, roles, dispatch, selectView, setPreviewRole, isManaged, t, openVersions, focusAiRef, openPublishRef]);
+    }, [mode, definition, roles, dispatch, selectView, setPreviewRole, isManaged, t, openVersions, focusAiRef, openPublishRef, advanced, setAdvanced]);
 }

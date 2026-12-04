@@ -386,7 +386,7 @@ function renderMainValue({ value, format, col, row, now, t, fmt = LEGACY_CELL }:
                     href={String(value)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="underline underline-offset-2 [color:var(--app-primary)]"
+                    className="underline underline-offset-2 [color:var(--app-primary-text,var(--app-primary))]"
                 >
                     {displayValue(value)}
                 </a>

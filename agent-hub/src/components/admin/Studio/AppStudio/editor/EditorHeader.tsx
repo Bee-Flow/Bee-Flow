@@ -1,6 +1,8 @@
 import { ArrowLeft } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ComponentType, ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { lazy } from '@/utils/lazyWithReload';
+import { useAdvancedMode } from './advancedMode';
 import { useEditorChrome } from './EditorChromeContext';
 import AppIdentity from './header/AppIdentity';
 import ConflictDialog from './header/ConflictDialog';
@@ -17,8 +19,6 @@ import type { FlushResult } from './header/useFlushGuards';
 import { useHeaderView } from './header/useHeaderView';
 import VersionHistoryModal from './header/VersionHistoryModal';
 import CommandPalette from './CommandPalette';
-import LogicaTabJs from './LogicaTab';
-import LogicView from './LogicView';
 import { countWiredLogic } from './logicRows';
 import PublishModal from './PublishModal';
 import { toSaveNotices } from './saveNotices';
@@ -37,16 +37,8 @@ export { PANEL_VIEWS };
 
 // SaveStatusPill is TypeScript now; the alias keeps the compiled text.
 const SaveStatusChip = SaveStatusChipJs;
-// Typed views of .jsx siblings, whose `= null` / `= []` defaults would
-// otherwise type those props as null-only (or never[]).
-const LogicaTab = LogicaTabJs as unknown as ComponentType<{
-    app: unknown;
-    definition: unknown;
-    onCommit?: unknown;
-    onReveal: (target: { screenId?: string | null; nodeId?: string | null }) => void;
-    saveNotices?: unknown;
-    disabled?: boolean;
-}>;
+// The Logic view (the logic table and the run log) loads when it opens, not with the canvas.
+const LogicPane = lazy(() => import('./LogicPane'));
 
 /**
  * App Studio editor — the top bar (Studio artboard 1b, row 1), and the rows
@@ -166,7 +158,16 @@ export default function EditorHeader({
     // rowActions gave 0 — the segment dropped the number (the signal "nothing
     // to see here") above a table with four rows.
     const logicCount = useMemo(() => countWiredLogic(definition), [definition]);
-    const { view, dataOpen, pendingView, setPendingView, setRolesDirty, applyView, selectView, leaveRolesAnyway } = useHeaderView(mode, dispatch, onViewChange);
+    const { view, dataOpen, logicRunsOnly, pendingView, setPendingView, setRolesDirty, applyView, selectView, leaveRolesAnyway } = useHeaderView(mode, dispatch, onViewChange);
+
+    // Advanced mode: the Logic segment exists only while it is on, so turning it off
+    // while Logic is open goes back to the canvas. The run log alone (Run history) stays.
+    const [advanced, setAdvanced] = useAdvancedMode();
+    useEffect(() => {
+        if (!advanced && view === 'logic' && !logicRunsOnly) applyView('edit');
+    }, [advanced, view, logicRunsOnly, applyView]);
+    const openRuns = useCallback(() => selectView('logic', { tab: 'runs' }), [selectView]);
+    const openLogicFromRuns = useCallback(() => { setAdvanced(true); applyView('logic'); }, [setAdvanced, applyView]);
 
     // ---- what the last save reported ---------------------------------------
     // Each entry keeps the node it points at so "Show me" can jump there; a
@@ -192,7 +193,7 @@ export default function EditorHeader({
     const [versionsOpen, setVersionsOpen] = useState(false);
     const openVersions = useCallback(() => setVersionsOpen(true), []);
 
-    const commandActions = useCommandActions({ t, mode, definition, roles, isManaged, dispatch, selectView, setPreviewRole, openVersions, focusAiRef, openPublishRef });
+    const commandActions = useCommandActions({ t, mode, definition, roles, isManaged, dispatch, selectView, setPreviewRole, openVersions, focusAiRef, openPublishRef, advanced, setAdvanced });
     const closeCommand = useCallback(() => onCommandOpenChange?.(false), [onCommandOpenChange]);
 
     const previewRoleName = previewRole ? (roles.find((r) => r.id === previewRole)?.name || previewRole) : null;
@@ -217,17 +218,17 @@ export default function EditorHeader({
 
             <SaveStatusChip status={saveStatus} version={version} />
 
-            <ViewSegments view={view} onSelect={selectView} isManaged={isManaged} streamLock={streamLock} editing={mode === 'edit'} logicCount={logicCount} />
+            <ViewSegments view={view} onSelect={selectView} isManaged={isManaged} streamLock={streamLock} editing={mode === 'edit'} logicCount={logicCount} advanced={advanced} />
 
             {view === 'preview' ? <DeviceSwitch /> : null}
 
             <SaveNoticesControl status={saveStatus} error={saveError} onRetry={onFlush} notices={notices} onShow={showNotice} />
 
-            <ViewAsMenu roles={roles} previewRole={previewRole} previewRoleName={previewRoleName} setPreviewRole={setPreviewRole} />
+            <ViewAsMenu roles={roles} previewRole={previewRole} previewRoleName={previewRoleName} setPreviewRole={setPreviewRole} previewing={view === 'preview'} />
 
             <PublishPill publishState={publishState} pillStatus={pillStatus} isManaged={isManaged} disabled={streamLock || preparingPublish} onPublish={openPublish} />
 
-            <MoreMenu streamLock={streamLock} onOpenCommand={() => onCommandOpenChange?.(true)} onOpenVersions={openVersions} />
+            <MoreMenu streamLock={streamLock} onOpenCommand={() => onCommandOpenChange?.(true)} onOpenVersions={openVersions} advanced={advanced} onAdvancedChange={setAdvanced} onOpenRuns={openRuns} />
 
             {/* ---- Publish modal ---- */}
             {/* Mounted only while open: PublishModal runs react-query
@@ -278,11 +279,9 @@ export default function EditorHeader({
             view={view} app={app} definition={definition} screenId={screenId} streamLock={streamLock} dispatch={dispatch}
             dataOpen={dataOpen}
             renderLogic={() => logicView ?? (
-                <LogicView
-                    appId={app.id}
-                    actionIds={Object.keys(definition?.actions ?? {})}
-                    logic={<LogicaTab app={app} definition={definition} onCommit={onCommit} saveNotices={saveNotices} disabled={streamLock} onReveal={reveal} />}
-                />
+                <Suspense fallback={null}>
+                    <LogicPane app={app} definition={definition} onCommit={onCommit} saveNotices={saveNotices} disabled={streamLock} onReveal={reveal} runsOnly={logicRunsOnly} onOpenLogic={openLogicFromRuns} />
+                </Suspense>
             )}
             onCommit={onCommit} canUndo={canUndo} canRedo={canRedo} onUndo={onUndo} onRedo={onRedo}
             onLeaveData={() => applyView('edit')}

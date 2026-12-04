@@ -60,7 +60,7 @@ export function Chips({ items, labelKey, testId, fileKey, onOpen }: ChipsProps) 
                 <button
                     type="button"
                     onClick={() => setExpanded(!expanded)}
-                    className="inline-flex items-center px-1.5 py-0.5 text-[11px] rounded font-medium [background:var(--bg-secondary)] [color:var(--app-primary)]!"
+                    className="inline-flex items-center px-1.5 py-0.5 text-[11px] rounded font-medium [background:var(--bg-secondary)] [color:var(--app-primary-text,var(--app-primary))]!"
                     data-app-thread-chips-toggle={expanded ? 'less' : 'more'}
                 >
                     {expanded ? t('studio_apps_runtime.thread.show_less', 'Show less') : t('studio_apps_runtime.thread.more', '+{n} more', { n: hidden })}

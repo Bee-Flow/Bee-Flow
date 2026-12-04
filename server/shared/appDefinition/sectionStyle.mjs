@@ -9,5 +9,16 @@
 // `height` is deliberately NOT in SECTION_STYLE_DEFAULTS: cleanStyle spreads the
 // defaults into every section, so adding it there would rewrite every stored
 // definition on the next save. Absent means 'auto', exactly as before.
-export const SECTION_STYLE_KNOBS = ['padding', 'gap', 'background', 'height'];
+//
+// The knobs after `height` came later (schema 3, each marked in
+// server/appStudio/componentSpecs/keys/sectionStyle/): the parts of the "box" and
+// "backdrop" knob groups that make sense on a band of the screen. Left out on
+// purpose: `opacity` (a faded section reads as disabled, and hiding one is what
+// visibleWhen is for). None of them has a default here, so a stored section keeps
+// its exact bytes.
+export const SECTION_STYLE_KNOBS = [
+    'padding', 'gap', 'background', 'height',
+    'marginTop', 'marginBottom', 'shadow', 'borderWidth', 'borderSides', 'borderColor', 'backgroundColor',
+    'backgroundImage', 'backgroundFit', 'backgroundOverlay',
+];
 export const SECTION_STYLE_DEFAULTS = { padding: 4, gap: 3, background: 'none' };

@@ -1,4 +1,5 @@
 import { AlertTriangle } from 'lucide-react';
+import { plainText, withText } from '../phraseArgs';
 import type { StepKindModule } from '../stepKinds';
 
 /**
@@ -16,6 +17,10 @@ const entry: StepKindModule = {
         blurbKey: 'studio_apps_flow_control.catalog.raise_error_blurb',
     },
     newStep: () => ({ kind: 'raise_error', message: { kind: 'static', value: '' } }),
+    phrase: {
+        texts: { raise_error: 'stops with an error', raise_error_text: 'stops with the error “{text}”' },
+        pick: (step) => withText('raise_error', 'raise_error_text', 'text', plainText(step.message)),
+    },
 };
 
 export default entry;

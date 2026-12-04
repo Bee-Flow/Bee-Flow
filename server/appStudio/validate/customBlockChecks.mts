@@ -122,3 +122,48 @@ export function checkFramedBlock(type: unknown, props: Record<string, unknown>, 
     if (type === 'custom_block') checkCustomBlock(props, path, ctx);
     else if (type === 'react_block') checkReactBlock(props, path, ctx);
 }
+
+/** The types that draw their children once per row or card: a react_block there is one frame per row. */
+const REPEATING_HOSTS: readonly string[] = Object.freeze(['repeater', 'list', 'kanban']);
+/** More react_blocks than this on one screen is a page of frames, each a separate document to load. */
+export const MAX_REACT_BLOCKS_PER_SCREEN = 4;
+
+type Bag = Record<string, unknown>;
+
+/**
+ * Where the react_blocks of one screen sit: a warning for each inside a repeating template
+ * (`react_block.in_repeat`), and one for a screen holding more than MAX_REACT_BLOCKS_PER_SCREEN
+ * (`react_block.crowded`). Both are warnings: the app runs, but slowly.
+ * @param screen the screen, as the walk reads it (untrusted)
+ * @param path   its path in the definition
+ */
+export function checkReactBlockPlacement(screen: unknown, path: string, ctx: Pick<Ctx, 'pushW'>): void {
+    if (!isObject(screen) || !Array.isArray(screen.sections)) return;
+    const found: string[] = [];
+    const visit = (node: unknown, at: string, repeatHost: string | null): void => {
+        if (!isObject(node)) return;
+        if (node.type === 'react_block') {
+            found.push(at);
+            if (repeatHost) {
+                ctx.pushW({
+                    code: 'react_block.in_repeat', severity: 'warning', path: at,
+                    message: `This React block sits inside the per-row template of a ${repeatHost}, so every row loads a frame of its own.`,
+                    hint: 'Draw the whole list in ONE react_block instead: pass the rows as a records input and map over them in the component.',
+                });
+            }
+        }
+        const host = typeof node.type === 'string' && REPEATING_HOSTS.includes(node.type) ? node.type : repeatHost;
+        if (Array.isArray(node.children)) node.children.forEach((child, i) => visit(child, `${at}.children[${i}]`, host));
+    };
+    screen.sections.forEach((section: unknown, si: number) => {
+        const children = isObject(section) && Array.isArray((section as Bag).children) ? (section as Bag).children as unknown[] : [];
+        children.forEach((child, i) => visit(child, `${path}.sections[${si}].children[${i}]`, null));
+    });
+    if (found.length > MAX_REACT_BLOCKS_PER_SCREEN) {
+        ctx.pushW({
+            code: 'react_block.crowded', severity: 'warning', path,
+            message: `This screen holds ${found.length} React blocks; more than ${MAX_REACT_BLOCKS_PER_SCREEN} makes it slow, since each is a separate frame.`,
+            hint: 'Merge neighbouring blocks into one (one block can draw a whole band or the whole screen), or use catalog components for the plain parts.',
+        });
+    }
+}

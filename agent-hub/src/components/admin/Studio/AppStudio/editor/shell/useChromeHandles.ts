@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import scopedStorage from '@/utils/scopedStorage';
-import type { EditorChrome } from '../../chat/builderPaneModel';
+import type { DraftContext, EditorChrome } from '../../chat/builderPaneModel';
 import type { BuildCueValue } from '../BuildCueContext';
 import { CHAT } from './ShellPanes';
 import type { SidePane } from './ShellPanes';
@@ -47,10 +47,17 @@ export function useChromeHandles({ chatPane, commitTurn, markSaved, flush, appId
         });
     }, [setChatOpen]);
 
+    // "Change with AI": a draft for the composer. It never sends; the composer applies it when `n` changes.
+    const [aiDraft, setAiDraft] = useState<{ text: string; n: number; context?: DraftContext } | null>(null);
+    const askAi = useCallback((text: string, context?: DraftContext) => {
+        setAiDraft((prev) => ({ text, n: (prev?.n ?? 0) + 1, context }));
+        focusAiChat();
+    }, [focusAiChat]);
+
     const [buildCue, setBuildCue] = useState<BuildCue | null>(null);
     const chrome = useMemo(
-        () => ({ commitTurn, markSaved, flush, appId, undoTurn: undo, focusAiChat, publishBuildCue: setBuildCue }),
-        [commitTurn, markSaved, flush, appId, undo, focusAiChat],
+        () => ({ commitTurn, markSaved, flush, appId, undoTurn: undo, focusAiChat, askAi, aiDraft, publishBuildCue: setBuildCue }),
+        [commitTurn, markSaved, flush, appId, undo, focusAiChat, askAi, aiDraft],
     );
     return { chrome, buildCue };
 }

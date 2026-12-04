@@ -4,7 +4,7 @@
  * menu itself (⌘K, version history, "View as role…"). Both are AnchoredMenu
  * — portalled, so the center column's overflow clip can never cut them off.
  */
-import { ChevronDown, Command, Eye, History, MoreHorizontal } from 'lucide-react';
+import { Check, ChevronDown, Command, Eye, History, ListChecks, MoreHorizontal, SlidersHorizontal } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { DefinitionRole } from './useCommandActions';
@@ -64,10 +64,12 @@ interface ViewAsMenuProps {
     previewRole: string | null;
     previewRoleName: string | null;
     setPreviewRole: (roleKey: string | null) => void;
+    /** The Preview adds the device switch to the row, so the capsule folds away a stage earlier. */
+    previewing?: boolean;
 }
 
 /** View as role — a capsule that opens a menu. */
-export function ViewAsMenu({ roles, previewRole, previewRoleName, setPreviewRole }: ViewAsMenuProps) {
+export function ViewAsMenu({ roles, previewRole, previewRoleName, setPreviewRole, previewing = false }: ViewAsMenuProps) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const anchorRef = useRef<HTMLButtonElement>(null);
@@ -83,7 +85,7 @@ export function ViewAsMenu({ roles, previewRole, previewRoleName, setPreviewRole
                 aria-expanded={open}
                 title={t('app_studio.header.view_as_title', 'Preview which screens and components a role sees')}
                 data-testid="view-as-capsule"
-                className="inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-[10px] border px-3 text-xs hover:bg-[var(--bg-tertiary)] @max-4xl/edhead:hidden"
+                className={`inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-[10px] border px-3 text-xs hover:bg-[var(--bg-tertiary)] ${previewing ? '@max-[1040px]/edhead:hidden' : '@max-4xl/edhead:hidden'}`}
                 style={{
                     borderColor: previewRole ? 'var(--accent-primary)' : 'var(--border-default)',
                     background: 'var(--bg-card)',
@@ -126,10 +128,35 @@ interface MoreMenuProps {
     streamLock: boolean;
     onOpenCommand: () => void;
     onOpenVersions: () => void;
+    advanced: boolean;
+    onAdvancedChange: (on: boolean) => void;
+    /** What the app did, without the Logic tab: only offered while Advanced mode is off (it is a tab of Logic otherwise). */
+    onOpenRuns: () => void;
+}
+
+/** The Advanced mode switch of the ⋯ menu: one checkbox row with the line that says what it shows. */
+function AdvancedModeItem({ advanced, onToggle }: { advanced: boolean; onToggle: () => void }) {
+    const { t } = useTranslation();
+    return (
+        <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={advanced}
+            onClick={onToggle}
+            className="flex w-full items-start gap-2 px-3 py-1.5 text-left text-sm hover:bg-[var(--bg-tertiary)] text-[var(--text-primary)]"
+        >
+            <SlidersHorizontal className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
+            <span className="flex-1">
+                <span className="block">{t('studio_apps_effects.advanced_mode', 'Advanced mode')}</span>
+                <span className="block text-[11px] text-[var(--text-tertiary)]">{t('studio_apps_effects.advanced_mode_hint', 'Show the step-by-step logic editors')}</span>
+            </span>
+            {advanced ? <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" /> : null}
+        </button>
+    );
 }
 
 /** ⋯ — ⌘K, version history, view-as at narrow widths. */
-export function MoreMenu({ streamLock, onOpenCommand, onOpenVersions }: MoreMenuProps) {
+export function MoreMenu({ streamLock, onOpenCommand, onOpenVersions, advanced, onAdvancedChange, onOpenRuns }: MoreMenuProps) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const anchorRef = useRef<HTMLButtonElement>(null);
@@ -169,6 +196,15 @@ export function MoreMenu({ streamLock, onOpenCommand, onOpenVersions }: MoreMenu
                     disabled={streamLock}
                     onClick={() => { setOpen(false); onOpenVersions(); }}
                 />
+                <AdvancedModeItem advanced={advanced} onToggle={() => { setOpen(false); onAdvancedChange(!advanced); }} />
+                {advanced ? null : (
+                    <MoreMenuItem
+                        icon={ListChecks}
+                        label={t('studio_apps_effects.run_history', 'Run history')}
+                        disabled={streamLock}
+                        onClick={() => { setOpen(false); onOpenRuns(); }}
+                    />
+                )}
                 {/* Not an embedded <select>: role="menu" allows only menu items,
                     and the command palette already lists a "Preview as" action
                     for the owner view and every role. */}

@@ -1,6 +1,7 @@
-import { createContext, useContext, useMemo, useReducer } from 'react';
+import { createContext, useContext, useEffect, useMemo, useReducer } from 'react';
 import type { ReactNode } from 'react';
 import type { AppEditorAction, AppEditorValue, PreviewDevice } from './appEditorState';
+import { setClipboard } from './clipboard';
 import { collectIds, findScreen } from './definitionOps';
 import type { HeaderApp } from '../editor/header/headerModel';
 import type { AppDefinition } from '../inspector/appDefinition';
@@ -268,6 +269,9 @@ function reducer(state: AppEditorState, action: AppEditorAction): AppEditorState
 export function AppEditorProvider({ app, children }: { app?: AppEditorSeed; children: ReactNode }) {
     const [state, dispatch] = useReducer(reducer, app, initialState);
     const value = useMemo(() => ({ ...state, dispatch }), [state]);
+    // The copy buffer is module-level and its nodes carry action ids of THIS
+    // app; it must not outlive the editor the nodes were copied from.
+    useEffect(() => () => setClipboard(null), []);
     return <AppEditorContext.Provider value={value}>{children}</AppEditorContext.Provider>;
 }
 

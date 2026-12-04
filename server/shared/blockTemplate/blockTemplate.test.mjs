@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
     BLOCK_LIMITS, FRAME_CSP, FRAME_SANDBOX, HTML_ELEMENTS, SVG_ELEMENTS, buildFrameDocument, canonicalTemplate, domToTree,
     inspectTemplate, isSafeInlineStyle, isSafeSvgValue, parseEach, parseTemplate, renderBlock, sanitizeTree,
-    serializeFrameBody, splitInterpolations, themeVariables,
+    serializeFrameBody, splitInterpolations, themeVariables, FRAME_THEME_KEYS,
 } from './index.mjs';
 
 const canon = (text, limits) => canonicalTemplate(text, limits);
@@ -167,11 +167,20 @@ test('the browser\'s tree is held to the same lists (a tree with other namespace
 });
 
 test('the frame document: the theme says colours and lengths only, the stylesheet cannot end its element', () => {
-    assert.equal(themeVariables({ primary: '#2563eb', 'text-muted': 'rgb(1, 2, 3)', font: '"Inter", sans-serif', bad: 'red;}</style><p>', 'x;y': 'red', url: 'url(http://x/)' }), '--bf-primary:#2563eb;--bf-text-muted:rgb(1, 2, 3);--bf-font:Inter, sans-serif;--bf-bad:redstylep;');
+    assert.equal(themeVariables({ primary: '#2563eb', 'text-muted': 'rgb(1, 2, 3)', font: '"Inter", sans-serif', accent: 'red;}</style><p>', 'x;y': 'red', bad: 'red', shadow: 'url(http://x/)' }), '--bf-primary:#2563eb;--bf-text-muted:rgb(1, 2, 3);--bf-font:Inter, sans-serif;--bf-accent:redstylep;');
     const doc = buildFrameDocument({ body: '<p>a</p>', css: 'p{color:red}</style><script>x</script>', theme: { primary: 'red' }, lang: 'nl"><script>', dark: true });
     assert.ok(doc.startsWith('<!doctype html><html lang="nlscript" data-appearance="dark"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy"'));
     assert.ok(!doc.includes('<script'));
     assert.ok(doc.includes('<style></style></head><body><p>a</p></body></html>'));
+});
+
+test('the frame theme: only the listed keys, and a shadow, a soft tint and a heading stack pass as plain values', () => {
+    assert.deepEqual([...FRAME_THEME_KEYS].sort(), ['accent', 'background', 'border', 'danger', 'font', 'font-heading', 'primary', 'primary-contrast', 'primary-soft', 'radius', 'shadow', 'shadow-lg', 'space', 'success', 'surface', 'text', 'text-muted', 'warning']);
+    assert.equal(
+        themeVariables({ shadow: 'rgba(15, 20, 30, 0.06) 0px 1px 2px 0px', 'primary-soft': 'rgba(180, 83, 9, 0.1)', 'font-heading': "'Fraunces', Georgia, \"Times New Roman\", serif", space: '4px', success: '#059669' }),
+        '--bf-shadow:rgba(15, 20, 30, 0.06) 0px 1px 2px 0px;--bf-primary-soft:rgba(180, 83, 9, 0.1);--bf-font-heading:Fraunces, Georgia, Times New Roman, serif;--bf-space:4px;--bf-success:#059669;',
+    );
+    assert.equal(themeVariables({ '__proto__': 'red', constructor: 'red', 'font-face': 'x', 'shadow-lg': 'none;} body{x:url(y)' }), '');
 });
 
 test('the strict reader: entities, quotes, tags that never close', () => {

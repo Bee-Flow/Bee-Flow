@@ -7,14 +7,16 @@
 /*
  * design.dark: the --app-dark-* variables replace the theme colours while the app is dark, which
  * is appearance "dark" (--on) or "auto" on a dark host theme (--auto). The high-contrast host is
- * exempt, as in app-tokens.css. !important because the theme colours are inline on the same root.
+ * exempt, as in app-tokens.css (`data-theme="high-contrast"` or `data-contrast="high"`). !important because the theme colours are inline on the same root.
  */
-html:not([data-theme="high-contrast"]) .app-dark-palette--on,
-html:not([data-theme]) .app-dark-palette--auto,
-html[data-theme="dark"] .app-dark-palette--auto,
-html[data-theme="obsidian"] .app-dark-palette--auto,
-html[data-theme="glass-dark"] .app-dark-palette--auto {
+html:not([data-theme="high-contrast"]):not([data-contrast="high"]) .app-dark-palette--on,
+html:not([data-theme]):not([data-contrast="high"]) .app-dark-palette--auto,
+html[data-theme="dark"]:not([data-contrast="high"]) .app-dark-palette--auto,
+html[data-theme="obsidian"]:not([data-contrast="high"]) .app-dark-palette--auto,
+html[data-theme="glass-dark"]:not([data-contrast="high"]) .app-dark-palette--auto {
     --app-primary: var(--app-dark-primary) !important;
+    /* The author's dark colours are chosen for this ground: no lift on top of them. */
+    --app-primary-lift: 0% !important;
     --app-primary-soft: var(--app-dark-primary-soft) !important;
     --app-primary-contrast: var(--app-dark-primary-contrast) !important;
     --app-accent: var(--app-dark-accent) !important;
@@ -22,11 +24,11 @@ html[data-theme="glass-dark"] .app-dark-palette--auto {
     --app-accent-contrast: var(--app-dark-accent-contrast) !important;
 }
 
-html:not([data-theme="high-contrast"]) .app-dark-palette--on.app-dark-palette--canvas,
-html:not([data-theme]) .app-dark-palette--auto.app-dark-palette--canvas,
-html[data-theme="dark"] .app-dark-palette--auto.app-dark-palette--canvas,
-html[data-theme="obsidian"] .app-dark-palette--auto.app-dark-palette--canvas,
-html[data-theme="glass-dark"] .app-dark-palette--auto.app-dark-palette--canvas {
+html:not([data-theme="high-contrast"]):not([data-contrast="high"]) .app-dark-palette--on.app-dark-palette--canvas,
+html:not([data-theme]):not([data-contrast="high"]) .app-dark-palette--auto.app-dark-palette--canvas,
+html[data-theme="dark"]:not([data-contrast="high"]) .app-dark-palette--auto.app-dark-palette--canvas,
+html[data-theme="obsidian"]:not([data-contrast="high"]) .app-dark-palette--auto.app-dark-palette--canvas,
+html[data-theme="glass-dark"]:not([data-contrast="high"]) .app-dark-palette--auto.app-dark-palette--canvas {
     --app-canvas: var(--app-dark-canvas) !important;
 }
 

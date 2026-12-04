@@ -9,7 +9,7 @@ import { resolveBinding } from '../resolveBinding';
 import type { BindingInput } from '../resolveBinding.types';
 import { useRuntime } from '../RuntimeContext';
 import { roleTextColor, spaceSteps } from '../styleResolver';
-import { ROLE_COLORS } from '../styleResolver.constants';
+import { PRIMARY_TEXT, ROLE_COLORS } from '../styleResolver.constants';
 import { ErrorText, Skeleton, useStickyBinding } from '../uiBits';
 import { useFormatContext, type FormatContext } from '../appFormat';
 import { statDeltaText, statValueText } from './statFormat';
@@ -85,7 +85,7 @@ function DeltaChip({ delta, deltaFormat, positiveIsGood, fmt }: DeltaChipProps) 
     const numeric = Number.isFinite(n);
     const dir = numeric ? Math.sign(n) : 0;
     const good = (dir > 0 && positiveIsGood) || (dir < 0 && !positiveIsGood);
-    const color = dir === 0 ? 'var(--text-muted)' : (good ? ROLE_COLORS.success : ROLE_COLORS.danger);
+    const color = dir === 0 ? 'var(--text-muted)' : (good ? roleTextColor('success') : roleTextColor('danger'));
     const Icon = dir > 0 ? ArrowUpRight : dir < 0 ? ArrowDownRight : Minus;
     const magnitude = numeric ? statDeltaText(Math.abs(n), fmt) : statValueText(delta, null);
     const text = deltaFormat === 'percent' && numeric ? `${magnitude}%` : magnitude;
@@ -164,7 +164,7 @@ export default function AppStat({ node }: NodeProps<StatProps>) {
                                 {...hoverable(statValueText(value, fmt))}
                                 // gradient: the value carries the primary — over a
                                 // soft (≤16%) wash it stays readable in both themes.
-                                style={look === 'gradient' ? { color: 'var(--app-primary)' } : undefined}
+                                style={look === 'gradient' ? { color: PRIMARY_TEXT } : undefined}
                             >{statValueText(value, fmt)}</div>
                             {hasDelta ? (
                                 <DeltaChip delta={deltaVal} deltaFormat={deltaFormat} positiveIsGood={positiveIsGood} fmt={fmt} />

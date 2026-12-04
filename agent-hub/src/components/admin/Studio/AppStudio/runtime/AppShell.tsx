@@ -64,6 +64,8 @@ interface AppShellProps {
      * link to a screen this role may not open is left out. Null/'owner' shows everything.
      */
     previewRole?: string | null;
+    /** The editor canvas's say over a sidebar's collapse (NavSidebar collapsedDefault); the run view passes none. */
+    sidebarCollapsed?: boolean;
     children?: React.ReactNode;
 }
 
@@ -75,6 +77,7 @@ export default function AppShell({
     appId = null,
     onExit = null,
     previewRole = null,
+    sidebarCollapsed,
     children,
 }: AppShellProps) {
     const screens = definition?.screens || [];
@@ -135,6 +138,7 @@ export default function AppShell({
                     onExit={onExit}
                     railed={navStyle === 'rail'}
                     items={opts.items}
+                    collapsedDefault={sidebarCollapsed}
                 />
                 <div className={`flex flex-col flex-1 min-w-0 min-h-0${opts.headerHidden ? ' relative' : ''}`}>
                     {opts.headerHidden ? <div className="sm:hidden">{corner(true)}</div> : (

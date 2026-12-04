@@ -104,6 +104,8 @@ const VALUE_KEYS: Record<string, [string, string]> = {
     tint: ['studio_apps_insp.values.tint', 'Tint'],
     panel: ['studio_apps_insp.values.panel', 'Panel'],
     gradient: ['studio_apps_insp.values.gradient', 'Gradient'],
+    primary: ['studio_apps_bands.values.primary', 'Primary band'],
+    contrast: ['studio_apps_bands.values.contrast', 'Contrast band'],
     span: ['studio_apps_insp.values.span', 'Columns'],
     preset: ['studio_apps_insp.values.preset', 'Preset'],
     px: ['studio_apps_insp.values.px', 'px'],

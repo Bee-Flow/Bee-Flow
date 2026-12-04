@@ -10,6 +10,11 @@
  * has not read, two or more that the change is ambiguous. Either refuses the whole call.
  */
 
+import { createRequire } from 'node:module';
+
+const nodeRequire = createRequire(import.meta.url);
+const { LIMITS } = nodeRequire('../componentSpecs/limits.js') as { LIMITS: { MAX_CUSTOM_CSS_LEN: number } };
+
 export const MAX_CSS_EDITS = 20;
 
 export interface CssEditOutcome { css?: string; error?: string; _fixHint?: string }
@@ -57,4 +62,18 @@ export function applyCssEdits(current: unknown, edits: unknown): CssEditOutcome 
         text = `${text.slice(0, at)}${replace}${text.slice(at + find.length)}`;
     }
     return { css: text };
+}
+
+/**
+ * The refusal for a stylesheet over LIMITS.MAX_CUSTOM_CSS_LEN, or null when `css` fits (or is not
+ * text). The sanitiser (appCss.mts) stores nothing for such a text, which would silently drop the
+ * app's whole look; the builder tool refuses it instead and keeps what is stored. `hasStored`
+ * says whether there is a stylesheet that stays.
+ */
+export function oversizeCssRefusal(css: unknown, hasStored: boolean): { error: string; _fixHint: string } | null {
+    if (typeof css !== 'string' || css.length <= LIMITS.MAX_CUSTOM_CSS_LEN) return null;
+    return {
+        error: `The stylesheet is ${css.length} characters; the limit is ${LIMITS.MAX_CUSTOM_CSS_LEN}. Nothing was changed${hasStored ? ': the stored stylesheet stays as it was' : ''}.`,
+        _fixHint: 'Shorten it: move what a knob can do to the style knobs and theme (shadow, textSize, backgroundColor, borders, tokens), share one .u-<class> rule between components instead of repeating it per id, and drop repeated declarations. Then send it again, or change part of the stored one with customCssEdits.',
+    };
 }

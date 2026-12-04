@@ -49,7 +49,10 @@ test('every type with span earns the group, except the ones that frame their own
         const has = spec.styleKnobs.includes('span');
         for (const k of BOX_KNOBS) assert.equal(knobs.includes(k), has, `${type} ${has ? 'gets' : 'does not get'} ${k}`);
     }
-    for (const k of BOX_KNOBS) assert.ok(!expandStyleKnobs(SECTION_STYLE_KNOBS).includes(k), `a section does not get ${k}`);
+    // A section lists the box knobs that make sense on a band itself (sectionStyle.mjs, marked in
+    // keys/sectionStyle/); the group's rule grants it none, and opacity stays out.
+    for (const k of BOX_KNOBS) assert.equal(expandStyleKnobs(SECTION_STYLE_KNOBS).includes(k), k !== 'opacity', `a section ${k === 'opacity' ? 'does not get' : 'lists'} ${k}`);
+    for (const k of BOX_KNOBS) if (k !== 'opacity') assert.ok(SECTION_STYLE_KNOBS.includes(k), `${k} is listed, not granted`);
     // No knob of the group is part of a defaultStyle, so nothing is ever filled in.
     for (const spec of Object.values(COMPONENT_SPECS)) {
         for (const k of BOX_KNOBS) assert.ok(!Object.hasOwn(spec.defaultStyle || {}, k));

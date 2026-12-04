@@ -17,6 +17,8 @@ const require_ = createRequire(import.meta.url);
 const { boundPlanArtifact } = require_('../../../../../../../server/appStudio/builderTools.js');
 const approved = (plan: Parameters<typeof boundPlanArtifact>[0]) => boundPlanArtifact(plan).plan;
 
+const fieldKeys = (plan: Parameters<typeof boundPlanArtifact>[0]): unknown[] => approved(plan).tables[0].fields.map((row: { key: unknown }) => row['key']);
+
 const PLAN = {
     planId: 'pl-1',
     plan: {
@@ -94,6 +96,37 @@ describe('PlanCard', () => {
         expect(approved(edited).tables[0].fields.map((f: { key: unknown }) => f.key)).toEqual(['state', 'due']);
         // Untouched slices ride along unchanged.
         expect(edited.phases).toEqual(PLAN.plan.phases);
+    });
+
+    it('lets a field name hold an underscore and be emptied while typing, and makes the key on blur', async () => {
+        const user = userEvent.setup();
+        const onBuild = vi.fn();
+        render(<PlanCard pendingPlan={PLAN} onBuild={onBuild} onDiscuss={vi.fn()} />);
+
+        const field = screen.getByDisplayValue('due');
+        await user.type(field, '_');
+        expect(field).toHaveValue('due_');
+        await user.type(field, 'date');
+        await user.tab();
+        expect(field).toHaveValue('due_date');
+
+        await user.clear(field);
+        expect(field).toHaveValue('');
+        await user.type(field, 'Due Date');
+        expect(field).toHaveValue('Due Date');
+        await user.tab();
+        expect(field).toHaveValue('due_date');
+
+        await user.click(screen.getByText('Build it'));
+        expect(fieldKeys(onBuild.mock.calls[0][0])).toEqual(['status', 'due_date']);
+    });
+
+    it('slugs a field name that is still being typed when Build it is used', () => {
+        const onBuild = vi.fn();
+        render(<PlanCard pendingPlan={PLAN} onBuild={onBuild} onDiscuss={vi.fn()} />);
+        fireEvent.change(screen.getByDisplayValue('due'), { target: { value: 'Due Date' } });
+        fireEvent.click(screen.getByText('Build it'));
+        expect(fieldKeys(onBuild.mock.calls[0][0])).toEqual(['status', 'due_date']);
     });
 
     it('adds and removes rows before approving', async () => {

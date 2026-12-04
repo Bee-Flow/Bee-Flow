@@ -266,7 +266,7 @@
                     "Case file"
                 <div class="flex flex-wrap items-center justify-end ml-auto" data-app-pageheader-actions="true" style="gap: calc(8px * var(--app-space, 1))">
                   <div class="app-node app-span-2 min-w-0" data-app-type="button" data-node-id="cmp_csback" style="grid-column: span 2 / span 2">
-                    <button class="disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm transition-opacity" type="button" style="background: transparent; border-radius: var(--app-radius); color: var(--app-primary)">
+                    <button class="disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm transition-opacity" type="button" style="background: transparent; border-radius: var(--app-radius); color: var(--app-primary-text, var(--app-primary))">
                       <svg class="h-3.5 lucide lucide-arrow-left w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
                       <span>
                         "Register"
@@ -342,7 +342,7 @@
           <div class="app-node app-span-12 min-w-0" data-app-type="tabs" data-node-id="cmp_cstabs" style="grid-column: span 12 / span 12">
             <div class="min-w-0 w-full" data-app-tabs="true" data-app-tabs-look="boxed">
               <div class="app-scroll-x flex gap-1 items-end overflow-x-auto" aria-label="Tabs" role="tablist" style="border-bottom: 1px solid var(--border-default)">
-                <button class="-mb-px border font-medium gap-1.5 inline-flex items-center px-3 py-2 shrink-0 text-sm whitespace-nowrap" aria-selected="true" role="tab" type="button" style="background: var(--bg-card); border-color: var(--border-default) var(--border-default) transparent; border-top-left-radius: var(--app-radius); border-top-right-radius: var(--app-radius); color: var(--app-primary); transition: background-color var(--app-motion-fast, 0ms) var(--app-ease, ease-out), color var(--app-motion-fast, 0ms) var(--app-ease, ease-out)">
+                <button class="-mb-px border font-medium gap-1.5 inline-flex items-center px-3 py-2 shrink-0 text-sm whitespace-nowrap" aria-selected="true" role="tab" type="button" style="background: var(--bg-card); border-color: var(--border-default) var(--border-default) transparent; border-top-left-radius: var(--app-radius); border-top-right-radius: var(--app-radius); color: var(--app-primary-text, var(--app-primary)); transition: background-color var(--app-motion-fast, 0ms) var(--app-ease, ease-out), color var(--app-motion-fast, 0ms) var(--app-ease, ease-out)">
                   <svg class="h-3.5 lucide lucide-shield-check w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
                   <span>
                     "Identity"
@@ -802,7 +802,7 @@
           <div class="app-node app-span-12 min-w-0" data-app-type="tabs" data-node-id="cmp_sutabs" style="grid-column: span 12 / span 12">
             <div class="min-w-0 w-full" data-app-tabs="true">
               <div class="app-scroll-x border-b flex gap-1 items-center overflow-x-auto" aria-label="Tabs" role="tablist" style="border-color: var(--border-default)">
-                <button class="-mb-px font-medium gap-1.5 inline-flex items-center px-3 py-2 shrink-0 text-sm whitespace-nowrap" aria-selected="true" role="tab" type="button" style="border-bottom: 2px solid var(--app-primary); color: var(--app-primary)">
+                <button class="-mb-px font-medium gap-1.5 inline-flex items-center px-3 py-2 shrink-0 text-sm whitespace-nowrap" aria-selected="true" role="tab" type="button" style="border-bottom: 2px solid var(--app-primary); color: var(--app-primary-text, var(--app-primary))">
                   <svg class="h-3.5 lucide lucide-tags w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
                   <span>
                     "Request types"

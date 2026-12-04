@@ -79,11 +79,14 @@ function lastCompound(selector: string): string {
     return selector.slice(cut);
 }
 
-/** Does one selector of the list style a component cell or a section (not a part inside one)? */
+/**
+ * Does one selector of the list style a component cell or a section (not a part inside one, and
+ * not a ::before / ::after of it: a decorative shape placed inside its cell moves no cell)?
+ */
 function targetsCell(selectorList: string): boolean {
     return selectorList.split(',').some((one) => {
         const last = lastCompound(one.trim());
-        return !last.includes('.bfa-') && CELL_SELECTORS.some((piece) => last.includes(piece));
+        return !last.includes('.bfa-') && !last.includes('::') && CELL_SELECTORS.some((piece) => last.includes(piece));
     });
 }
 

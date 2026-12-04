@@ -10,7 +10,8 @@ fonts, the app shell, your own stylesheet, uploaded files and richer text. Every
 optional. An app that uses none of it looks exactly as it did before.
 
 The AI builder can set all of this. Describe the look you want, or ask for a change ("make the
-hero band dark", "use a serif for headings"). You can also set it by hand in the **Theme** panel
+hero band dark", "use a serif for headings"). It can also write the app's stylesheet and class names
+for a custom look, and it reviews its own screenshot of the result as a design review. You can also set it by hand in the **Theme** panel
 and in the **Style** tab of the inspector.
 
 ## Layout: sections, columns and spans
@@ -51,6 +52,16 @@ A section can carry more than its components:
 - **Roles** (`visibleToRoles`): show the section only to people who hold one of these app roles.
   This decides what a role is shown. What a role may read still comes from the table rules.
 - **Theme**: see below.
+- **Background** (`background`): besides `none`, `surface`, `tint`, `panel` and `gradient`, a section
+  can be a bold band: **Primary band** (`primary`, a solid band in the app's primary colour) or
+  **Contrast band** (`contrast`, near-black in a light theme and near-white in a dark one). Text,
+  borders, cards and buttons inside a band switch to colours that read on it. Give a band `padding` of 6
+  or more. A container box takes the same values.
+- **Page header look** (`look` of a page header): besides `plain`, `banner`, `hero` and `split`, `spotlight` is a primary band with depth, for a confident opening of a screen.
+- **Spacing, border, shadow and picture**: a section also takes **Space above** and **Space below**
+  (`marginTop`, `marginBottom`), **Shadow**, **Border width**, **Border sides**, **Border colour**,
+  **Fill colour** (`backgroundColor`, which wins over `background`) and a background picture with
+  `backgroundFit` and a veil (`backgroundOverlay`). These work as described under Style settings.
 
 ## Style settings
 
@@ -211,8 +222,33 @@ The AI builder lists the uploaded files with `app_list_assets`. It cannot upload
 - **Variants.** A card can be `plain`, `outlined` or `elevated`; a callout `soft`, `outline` or `solid`;
   a button also has `outline`, `soft` and `link`.
 
+## Free-form surfaces with the React block
+
+Where the components would look generic, the AI builder can draw a hero band, a bespoke header or
+a whole screen as a **React block** (`react_block`), or a **custom block** (`custom_block`). The
+block runs in a sealed frame, so the safety rules do not change: it has no network access, it gets
+data only through its declared inputs, and it changes things only through its declared events.
+`emit(name, value)` returns a promise of `{ ok }` that never rejects: `ok` is true when the wired
+action has finished and false when it failed, was refused, is not wired, or runs in the editor.
+
+Inside a React block's frame:
+
+- The app's theme is available as CSS variables that follow light and dark: `--bf-primary`,
+  `--bf-primary-contrast`, `--bf-primary-soft`, `--bf-accent`, `--bf-background`, `--bf-surface`,
+  `--bf-text`, `--bf-text-muted`, `--bf-border`, `--bf-success`, `--bf-warning`, `--bf-danger`,
+  `--bf-shadow`, `--bf-shadow-lg`, `--bf-radius`, `--bf-space` (the spacing step), `--bf-font` and
+  `--bf-font-heading`.
+- Ready-made helper classes cover the plain parts: `bf-btn`, `bf-btn--primary`, `bf-btn--ghost`,
+  `bf-input`, `bf-card`, `bf-pill`, `bf-muted` and `bf-sr` (text for screen readers only). The block's own
+  stylesheet overrides them.
+- The app's body and heading fonts are loaded.
+
+A custom block gets the variables, but no script, no helper classes and no loaded fonts. In the
+inspector, both kinds show a summary (what it shows, which events it fires, whether it is ready); the
+source and stylesheet are under **Advanced**. The phone app does not draw a React block.
+
 ## What stays the same
 
-An app is still data, not code or markup. There is no way to put your own HTML, a script, or
-a component of your own on a screen. The look you can change is a closed list of settings, plus a
+An app is still data, not code or markup. There is no way to put your own HTML or a script on a
+screen, apart from a sealed React block (see above). The look you can change is a closed list of settings, plus a
 stylesheet that is scoped to the app and stripped of anything that could load or run something.

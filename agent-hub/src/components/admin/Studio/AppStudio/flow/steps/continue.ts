@@ -16,6 +16,7 @@ const entry: StepKindModule = {
         blurbKey: 'studio_apps_flow_control.catalog.continue_blurb',
     },
     newStep: () => ({ kind: 'continue' }),
+    phrase: { texts: { continue: 'skips to the next round' } },
 };
 
 export default entry;

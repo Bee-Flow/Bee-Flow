@@ -20,7 +20,11 @@ import type { BlockProps } from './blockProps';
  * sandbox is scripts only, the document carries a policy that loads and connects
  * nothing, the props (the app's data) go in by postMessage only, once the frame
  * has loaded and on every change, and a `bf-react-event` from this frame is
- * handed to onFrameEvent, which decides whether it does anything. The element
+ * handed to onFrameEvent, which decides whether it does anything. When the event
+ * carries an id (the frame's emit() waits for it), what onFrameEvent resolves to
+ * goes back as `{ type: 'bf-react-result', id, ok }`: one boolean, true only for
+ * a literal true, and only to the document that asked (a rebuilt frame starts its
+ * ids again, so an answer meant for the old one is dropped). The element
  * here is the OUTER frame (frameDoc.ts buildSealedOuterDoc, ./sealedRelay.ts):
  * the component runs in a frame inside it and talks through its relay.
  */
@@ -44,8 +48,11 @@ export interface ReactFrameProps {
     lang?: string;
     /** 'site' (default) or 'sealed'; see above. */
     policy?: FramePolicy;
-    /** Sealed only: the data of a `bf-react-event` message from this frame (untrusted). */
-    onFrameEvent?: (data: Record<string, unknown>) => void;
+    /**
+     * Sealed only: the data of a `bf-react-event` message from this frame (untrusted). What it
+     * returns (or resolves to) is the event's answer: true when the wired action ran to the end.
+     */
+    onFrameEvent?: (data: Record<string, unknown>) => boolean | void | Promise<boolean | void>;
     /** Fill the parent's height instead of following the content (a fixed box). */
     fill?: boolean;
 }
@@ -55,6 +62,26 @@ type FrameMessage = { type?: unknown; height?: unknown } & Record<string, unknow
 function postProps(frame: HTMLIFrameElement | null, props: BlockProps): void {
     // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration -- sandboxed srcDoc frame has an opaque origin, so '*' is the only target that reaches it; the props are the block's public content, or a sealed app block's inputs the viewer may already read, sent to this element's own frame
     frame?.contentWindow?.postMessage({ type: 'bf-react-props', props }, '*');
+}
+
+/** The id an event asks its answer under: a safe non-negative integer, else null (nobody waits). */
+function eventId(data: FrameMessage): number | null {
+    const id = data.id;
+    return typeof id === 'number' && Number.isSafeInteger(id) && id >= 0 ? id : null;
+}
+
+/** Hand the event to the host, and its answer, rebuilt, to the frame that asked while that document still stands. */
+async function answerEvent(frame: HTMLIFrameElement, data: FrameMessage, handler: ReactFrameProps['onFrameEvent'], stillCurrent: () => boolean): Promise<void> {
+    const id = eventId(data);
+    let ok = false;
+    try {
+        ok = (await handler?.(data)) === true;
+    } catch {
+        ok = false;
+    }
+    if (id === null || !stillCurrent()) return;
+    // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration -- the sealed frame has an opaque origin; the answer is one boolean for an id the frame chose
+    frame.contentWindow?.postMessage({ type: 'bf-react-result', id, ok }, '*');
 }
 
 /** The frame's height from a resize message, or null when the message carries none. */
@@ -91,6 +118,9 @@ export default function ReactFrame({ runtime, compiled, css, theme, props, mode,
     );
     const onEvent = useRef(onFrameEvent);
     useEffect(() => { onEvent.current = onFrameEvent; }, [onFrameEvent]);
+    // Which document the frame holds: an answer goes only to the document whose event it answers.
+    const docGeneration = useRef(0);
+    useEffect(() => { docGeneration.current += 1; }, [srcDoc]);
 
     useEffect(() => {
         if (srcDoc === undefined || currentProps === docProps) return;
@@ -103,7 +133,9 @@ export default function ReactFrame({ runtime, compiled, css, theme, props, mode,
             if (!frame || e.source !== frame.contentWindow) return;
             const data = (e.data && typeof e.data === 'object' ? e.data : {}) as FrameMessage;
             if (data.type === 'bf-react-event') {
-                if (sealed) onEvent.current?.(data);
+                if (!sealed) return;
+                const asked = docGeneration.current;
+                void answerEvent(frame, data, onEvent.current, () => docGeneration.current === asked && frameRef.current === frame);
                 return;
             }
             if (data.type !== 'bf-react-resize') return;

@@ -83,7 +83,7 @@ uses one of them, it reads the full description of that item. It can change one 
 action without sending the whole action again, move and remove sections, reorder screens, remove
 a dataset, list the files uploaded to the app, and set the shell, the variables and the
 triggers. It cannot write the signing secret of a webhook, the list of hosts a link may open,
-the setting for server steps, the watchers of the Logic tab, or the credentials of a connector:
+the setting for server steps, the watchers (in the Logic view, see Advanced mode below), or the credentials of a connector:
 you set those yourself.
 
 Every AI turn is one undo step, and the builder writes **checkpoints** you can revert
@@ -99,17 +99,45 @@ Anything the AI builds, you can refine by hand:
   row tall — long categories scroll sideways — and can be collapsed to just its tabs
   when you want the canvas. Both side panels (the AI builder chat and the inspector)
   collapse and resize the same way, so the editor fits comfortably on a laptop screen.
-- **Inspector** (right panel) — **Content**, **Style**, **Logic** and **Actions** for
-  the selected component. Logic covers visibility (`Only show when …`), enablement,
-  field validation rules, and computed values — all written as safe formulas with a
-  live preview and a variable picker (`currentUser`, form fields, `screen.params`,
-  datasets, …).
+- **Inspector** (right panel) — **Content**, **Style**, **Behaviour** and, in Advanced mode,
+  **Logic** and **Actions** for the selected component. Logic covers visibility
+  (`Only show when …`), enablement, field validation rules, and computed values — all
+  written as safe formulas with a live preview and a variable picker (`currentUser`, form
+  fields, `screen.params`, datasets, …). See [Advanced mode](#advanced-mode).
 - **Data bindings** — point a component at a table (with filters + sort), a saved
   dataset/query, a formula, an automation result, or an external connector. Filters can
   use formulas (e.g. show rows where `assignee == currentUser.id`).
 - **Preview / view-as-role** — switch to Preview to use the app live, and view it as
   any role to check what that role sees. (Row security is always enforced by the
   server, not just the preview.)
+
+### Edit looks like Preview
+
+The Edit canvas draws a screen inside the real app shell: the navigation, the fonts and the
+appearance of the app, the same as Preview. A formula that reads a variable shows the variable's
+declared default, so a screen is not blank while you build it. The Desktop, Tablet and Phone
+switch sits in the tool row above the canvas. A section's chip and the marks for logic appear when
+you hover or select it.
+
+### Advanced mode
+
+By default the editor describes an app's behaviour in plain words and lets the AI builder change
+it. Open the **⋯** menu in the header and turn on **Advanced mode** ("Show the step-by-step logic
+editors") to get the step editors. The choice is remembered per user and is off until you turn it on.
+
+With Advanced mode off:
+
+- The header has no **Logic** view.
+- The **Behaviour** tab of the inspector shows one sentence per event of the selected component, for
+  example "adds a row to Requests when it is clicked". **Change with AI** (or **Set up with AI**,
+  when nothing is wired yet) writes a message in the builder chat for you to finish. It never sends it.
+- With nothing selected, the inspector lists **Automatic behaviour**: what runs by itself, such as
+  when a screen opens, timers, watchers and table triggers.
+- **Run history** in the **⋯** menu opens the list of runs only (see [Runs](#runs-what-happened-when-an-action-ran)).
+
+With Advanced mode on, the Logic view, the **Actions** and **Logic** sections of the inspector and the
+triggers of a screen show as before. A React block or custom block shows a short summary in the
+inspector; its source and stylesheet are under **Advanced**.
 
 ### When a step fails
 
@@ -195,7 +223,7 @@ days.
 
 ### Runs: what happened when an action ran
 
-**Logic → Runs** lists every run of the app's actions, newest first: when, which action,
+**Logic → Runs** (with Advanced mode off: **Run history** in the **⋯** menu) lists every run of the app's actions, newest first: when, which action,
 who (by name; a public page's visitor and the mailbox hook as such), how it ended, how long
 it took, how many steps ran and the estimated AI cost. Filter by action, status and person;
 **Include tests and MCP runs** adds the runs of saved tests and of an AI agent's test runs.

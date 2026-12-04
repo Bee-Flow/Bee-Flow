@@ -39,13 +39,19 @@ const DARK_HOST_THEMES: readonly string[] = ['dark', 'obsidian', 'glass-dark'];
 function subscribeHostTheme(onChange: () => void): () => void {
     if (typeof MutationObserver === 'undefined' || typeof document === 'undefined') return () => {};
     const observer = new MutationObserver(onChange);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-contrast'] });
     return () => observer.disconnect();
 }
 
-const hostThemeNow = (): string => (typeof document === 'undefined' ? '' : document.documentElement.getAttribute('data-theme') || '');
+const hostThemeNow = (): string => {
+    if (typeof document === 'undefined') return '';
+    const root = document.documentElement;
+    // High contrast is `data-contrast="high"` over a light or dark theme (components/theme/applyTheme.ts);
+    // the legacy spelling is `data-theme="high-contrast"`. Both read as the one host theme here.
+    return root.getAttribute('data-contrast') === 'high' ? HIGH_CONTRAST : root.getAttribute('data-theme') || '';
+};
 
-/** The host theme (`<html data-theme>`), followed live. */
+/** The host theme (`<html data-theme>`, high contrast included), followed live. */
 function useHostTheme(): string {
     return useSyncExternalStore(subscribeHostTheme, hostThemeNow, () => '');
 }

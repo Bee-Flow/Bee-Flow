@@ -39,6 +39,9 @@ const { DESIGN_SPEC, NAV_STYLES } = nodeRequire('../../../appStudio/componentSpe
     DESIGN_SPEC: Record<string, { values?: readonly string[] }>;
     NAV_STYLES: readonly string[];
 };
+const { FONT_ROLE_FAMILIES } = nodeRequire('../../../appStudio/appFontRoles.js') as { FONT_ROLE_FAMILIES: Record<string, { kind: string }> };
+/** The families design.fonts.heading can name that suit a heading (the monospace ones do not). */
+const HEADING_FONTS = Object.keys(FONT_ROLE_FAMILIES).filter((id) => FONT_ROLE_FAMILIES[id].kind !== 'mono');
 const { isFreshDraft } = nodeRequire('../../../appStudio/builderTools/templateTools.js') as { isFreshDraft: (draft: unknown) => boolean };
 const { trackUsageTotals } = nodeRequire('../../../core/providers/usageNormalizer.js') as { trackUsageTotals: (totals: object, usage: unknown) => unknown };
 const log = nodeRequire('../../../telemetry/log.js') as { info: (m: string) => void; warn: (m: string) => void };
@@ -65,12 +68,12 @@ const HOME_OPENERS = [
 ];
 const ROW_SHAPES = ['6 + 3 + 3', '8 + 4', '4 + 8', '7 + 5', '5 + 7', 'three equal columns of 4'];
 const ACCENTS = [
-    'spend look "gradient" on exactly one thing',
-    'mark the group that matters most with card look "accent"',
-    'give one section background "panel" and keep the rest bare',
-    'use stat look "tinted" and keep the cards flat',
-    'one card with look "solid" for the main call to action',
-    'heading accent "bar" on every section title, nothing louder',
+    'spend look "gradient" on the one thing that matters and set its figure large',
+    'mark the group that matters most with card look "accent" and a real shadow',
+    'give one section background "panel" as the screen\'s band, the rest calm around it',
+    'use stat look "tinted" with big figures and keep the cards flat',
+    'one card with look "solid" for the main call to action, the boldest colour on the screen',
+    'heading accent "bar" on every section title and one oversized page title above them',
 ];
 const LIST_LOOKS = ['browsing lists as cards', 'dense tables striped', 'tables minimal with generous spacing', 'lists as tiles where items are short'];
 
@@ -188,9 +191,10 @@ ${presets}
 FONTS: ${(DESIGN_SPEC.font.values || []).join(', ')}
 NAVIGATION: ${NAV_STYLES.join(', ')}
 SURFACES: ${(DESIGN_SPEC.surface.values || []).join(', ')}
-Screens are sections of a 12-column grid holding components (page headers plain/banner/hero/split, stat tiles, cards, lists, tables, charts, kanban boards, forms). There is no free CSS: a move must be something those parts can do.
+HEADING FONTS (a typeface for headings only, beside FONT): ${HEADING_FONTS.join(', ')}
+Screens are sections of a 12-column grid holding components (page headers plain/banner/hero/split, stat tiles, cards, lists, tables, charts, kanban boards, forms). Beyond the preset and each component's look, a move can use: shadows (sm, md, lg), text sizes up to 4xl, borders and one-sided accent bars, a background picture with a dim or light overlay, a hover reaction on clickable blocks, named colour tokens, and a small app stylesheet for finishing touches (gradient text, a two-colour band, a glass card, a decorative shape), never for layout. A move must be something these can do.
 
-Read the ask for who uses the app, where, and for what, and let that decide the look. Do not fall back on the safest choice. Never purple, violet or indigo.
+Read the ask for who uses the app, where, and for what, and let that decide the look. Do not fall back on the safest choice: a business app may be bold where it helps the reader (one big figure, one strong colour moment, a clear type scale), never with decoration that hurts legibility. Never purple, violet or indigo.
 
 Answer in exactly this form and nothing else:
 DIRECTION: one sentence a person would recognise the app by

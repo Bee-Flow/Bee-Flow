@@ -1,8 +1,14 @@
-import { act } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadReactRuntime } from '@/marketing/reactBlock/loadRuntime';
 import { SEALED_FRAME_CSP, SEALED_OUTER_CSP } from '@/marketing/reactBlock/frameDoc';
-import { renderScreen } from '@/test/appScreenRender';
+import { renderScreen, screenApp } from '@/test/appScreenRender';
+import { withQueryClient } from '@/test/queryWrapper';
+import type { AppDefinition } from '@/components/admin/Studio/AppStudio/inspector/appDefinition';
+import type { RunOpts } from '../../actionRunner/core';
+import AppRenderer from '../../AppRenderer';
+import { DataProvider } from '../../DataContext';
+import { resetFrameFontCache } from './frameFonts';
 
 // The frame's runtime text is its own chunk; loaded first, the block draws on the first render.
 beforeAll(async () => { await loadReactRuntime(); }, 60_000);
@@ -16,6 +22,11 @@ const BLOCK = {
 };
 const node = (block: unknown = BLOCK) => ({ id: 'cmp_rb0000001', type: 'react_block', visible: true, style: { span: 12 }, props: { block } });
 const ACTIONS = { [ACTION]: { kind: 'toast', message: 'picked' } };
+
+/** The test app with an uploaded font as its body role (design.fonts, schema 3), typed as the stored JSON. */
+function withUploadedBodyFont(): AppDefinition {
+    return JSON.parse(JSON.stringify({ ...screenApp([node()], ACTIONS), design: { fonts: { body: 'asset:font_1' } } }));
+}
 
 const frameOf = (container: HTMLElement) => container.querySelector('iframe') as HTMLIFrameElement;
 
@@ -84,5 +95,84 @@ describe('AppReactBlock', () => {
         const { container } = renderScreen([node({ source: 'x' })], {}, ACTIONS);
         expect(container.querySelector('iframe')).toBeNull();
         expect(container.querySelector('[data-app-react-block]')).toBeNull();
+    });
+
+    it('answers an event with an id: true only when the wired action ran to the end, one boolean and nothing else', async () => {
+        const verdicts = [true, false];
+        const runAction = vi.fn(async (_id: string, opts?: RunOpts) => { opts?.onSettled?.(verdicts.shift() as boolean); });
+        const { container } = renderScreen([node()], { runAction }, ACTIONS);
+        const frame = frameOf(container);
+        const post = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+        const answers = () => post.mock.calls.filter(([m]) => (m as { type?: string }).type === 'bf-react-result');
+
+        await fromFrame(frame, { type: 'bf-react-event', event: 'pick', value: { id: 7 }, id: 1 });
+        await fromFrame(frame, { type: 'bf-react-event', event: 'pick', value: { id: 8 }, id: 2 });
+        await fromFrame(frame, { type: 'bf-react-event', event: 'delete', value: 1, id: 3 });
+        await fromFrame(frame, { type: 'bf-react-event', event: 'pick', value: 'x'.repeat(20_000), id: 4 });
+        expect(runAction).toHaveBeenCalledTimes(2);
+        expect(answers()).toEqual([
+            [{ type: 'bf-react-result', id: 1, ok: true }, '*'],
+            [{ type: 'bf-react-result', id: 2, ok: false }, '*'],
+            [{ type: 'bf-react-result', id: 3, ok: false }, '*'],
+            [{ type: 'bf-react-result', id: 4, ok: false }, '*'],
+        ]);
+    });
+
+    it('answers false in the editor, and past the rate cap, without running anything more', async () => {
+        const runAction = vi.fn(async (_id: string, opts?: RunOpts) => { opts?.onSettled?.(true); });
+        const edit = renderScreen([node()], { runAction, mode: 'edit' }, ACTIONS);
+        const editFrame = frameOf(edit.container);
+        const editPost = vi.spyOn(editFrame.contentWindow as Window, 'postMessage');
+        await fromFrame(editFrame, { type: 'bf-react-event', event: 'pick', value: 1, id: 1 });
+        expect(runAction).not.toHaveBeenCalled();
+        expect(editPost).toHaveBeenCalledWith({ type: 'bf-react-result', id: 1, ok: false }, '*');
+        edit.unmount();
+
+        const { container } = renderScreen([node()], { runAction }, ACTIONS);
+        const frame = frameOf(container);
+        const post = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+        for (let id = 1; id <= 11; id += 1) await fromFrame(frame, { type: 'bf-react-event', event: 'pick', value: id, id });
+        expect(runAction).toHaveBeenCalledTimes(10);
+        expect(post).toHaveBeenCalledWith({ type: 'bf-react-result', id: 11, ok: false }, '*');
+    });
+
+    it('hands the frame the app\'s soft primary, status colours, elevation, spacing and heading font as --bf-*', () => {
+        const { container } = renderScreen([node()], {}, ACTIONS);
+        const innerDoc = new DOMParser().parseFromString(frameOf(container).getAttribute('srcdoc') || '', 'text/html').getElementById('bf-inner')?.getAttribute('srcdoc') || '';
+        for (const name of ['--bf-primary-soft:', '--bf-success:', '--bf-warning:', '--bf-danger:', '--bf-shadow:', '--bf-shadow-lg:', '--bf-space:', '--bf-font-heading:']) expect(innerDoc).toContain(name);
+        expect(innerDoc).toContain(':where(.bf-btn)');
+    });
+
+    it('keeps the fallback font where there is no query provider (the headless screenshot mount): nothing is fetched', async () => {
+        resetFrameFontCache();
+        const fetchSpy = vi.spyOn(window, 'fetch');
+        try {
+            const definition = withUploadedBodyFont();
+            const { container } = render(<DataProvider appId="app_1"><AppRenderer definition={definition} screenId="scr_case" mode="run" /></DataProvider>);
+            await act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
+            expect(fetchSpy).not.toHaveBeenCalled();
+            expect(frameOf(container).getAttribute('srcdoc')).not.toContain('@font-face');
+        } finally {
+            fetchSpy.mockRestore();
+        }
+    });
+
+    it('embeds an uploaded font of the design as a data: rule the host read; the frame itself fetches nothing', async () => {
+        resetFrameFontCache();
+        const bytes = new Uint8Array(32);
+        bytes.set([0x77, 0x4f, 0x46, 0x32]);
+        const fetchSpy = vi.spyOn(window, 'fetch').mockImplementation(async () => new Response(bytes.buffer, { status: 200 }));
+        try {
+            const definition = withUploadedBodyFont();
+            const { container } = render(withQueryClient(<DataProvider appId="app_1"><AppRenderer definition={definition} screenId="scr_case" mode="run" /></DataProvider>));
+            const frame = frameOf(container);
+            await vi.waitFor(() => expect(frame.getAttribute('srcdoc')).toContain('data:font/woff2;base64,d09GMg'));
+            expect(String(fetchSpy.mock.calls[0][0])).toContain('/api/studio-apps/app_1/assets/font_1');
+            const inner = new DOMParser().parseFromString(frame.getAttribute('srcdoc') || '', 'text/html').getElementById('bf-inner')?.getAttribute('srcdoc') || '';
+            expect(inner).toContain('@font-face{font-family:"app-font-font_1";src:url(data:font/woff2;base64,');
+            expect(inner.startsWith(`<!DOCTYPE html><html lang="en"><head><meta http-equiv="Content-Security-Policy" content="${SEALED_FRAME_CSP}">`)).toBe(true);
+        } finally {
+            fetchSpy.mockRestore();
+        }
     });
 });

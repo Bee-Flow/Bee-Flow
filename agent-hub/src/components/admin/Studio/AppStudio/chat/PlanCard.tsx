@@ -1,7 +1,7 @@
 import { Database, HelpCircle, Layers, Plus, Shield, Trash2, Users } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
-import { ROW_ID } from './PlanCard.rowId';
+import { IDENTITY, fieldText, labelOf, normalizePlan, renameRow, rowKey, slugKey, tagRow } from './PlanCard.model';
 import PlanCardDesign from './PlanCardDesign';
 import type { PlanObjectRow, PlanRow, PlanList, PlanDraft, PlanCardProps, SectionProps, RowProps, AddRowProps } from './PlanCard.types';
 
@@ -28,80 +28,6 @@ import type { PlanObjectRow, PlanRow, PlanList, PlanDraft, PlanCardProps, Sectio
  * bare strings or objects, so every accessor/setter tolerates both and
  * preserves an object's other keys on rename.
  */
-
-// ---- shape-tolerant accessors -------------------------------------------------
-const labelOf = (row: PlanRow | null | undefined, ...keys: string[]) => {
-    if (typeof row === 'string') return row;
-    if (row && typeof row === 'object') {
-        for (const k of keys) if (typeof row[k] === 'string' && row[k]) return row[k];
-    }
-    return '';
-};
-/** Rename a row, preserving its object shape (or staying a bare string). */
-const renameRow = (row: PlanRow, value: string, key: string): PlanRow => {
-    if (typeof row === 'string' || !row || typeof row !== 'object') return value;
-    return { ...row, [key]: value };
-};
-
-/**
- * WHICH FIELD IS THE ROW'S IDENTITY.
- *
- * The approved artifact is bounded server-side (builderTools.boundPlanArtifact)
- * before the model ever sees it, and that bounder keeps a fixed set of keys per
- * list and DROPS any row missing its identity one:
- *
- *   tables   → key (+ name)          fields → key (+ type, options, relationTo)
- *   roles    → key (+ label)         screens/datasets → name
- *
- * This card was editing `name` on all of them. On screens and datasets that is
- * the right field; on tables, fields and roles it is a field the bounder does
- * not read — so renaming a role did nothing, and every row ADDED here vanished
- * on approval for having no key. Both silently: the card still showed the edit,
- * and the app was built from the plan as the model had written it.
- */
-const IDENTITY = { tables: 'name', fields: 'key', roles: 'label', screens: 'name', datasets: 'name' };
-
-/** A key the bounder will keep, in the shape the model emits them. */
-function slugKey(value: string) {
-    const slug = String(value || '')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '_')
-        .replace(/^_+|_+$/g, '')
-        .slice(0, 40);
-    return slug || `item_${(rowSeq += 1)}`;
-}
-
-// Stable React keys. Rows are edited in place, so an index key hands a deleted
-// row's live state — a half-typed "Add field" — to whatever row slides up into
-// its slot. Each object row carries a client-only id under a SYMBOL: object
-// spread (renameRow, setTableFields) preserves it, while JSON.stringify drops
-// it, so the artifact that reaches the server stays exactly as the model wrote
-// it. Bare-string rows have nowhere to hold an id and keep the index.
-let rowSeq = 0;
-const tagRow = (row: PlanRow): PlanRow => (row && typeof row === 'object' && !row[ROW_ID]
-    ? { ...row, [ROW_ID]: `row${(rowSeq += 1)}` }
-    : row);
-const tagRows = (list: unknown): PlanRow[] => (Array.isArray(list) ? list.map(tagRow) : []);
-const rowKey = (row: PlanRow, i: number) => (row && typeof row === 'object' && row[ROW_ID]) || `i${i}`;
-
-function normalizePlan(plan: unknown): PlanDraft {
-    const p = (plan && typeof plan === 'object' ? plan : {}) as Record<string, unknown>;
-    return {
-        // Anything else the model emitted (actions, phases, baseTemplateId…)
-        // rides along untouched so the approved artifact stays complete — the
-        // normalized fields below override its editable slices.
-        ...p,
-        title: typeof p.title === 'string' ? p.title : '',
-        summary: typeof p.summary === 'string' ? p.summary : '',
-        tables: tagRows(p.tables).map((t) => (t && typeof t === 'object' && Array.isArray(t.fields)
-            ? { ...t, fields: tagRows(t.fields) }
-            : t)),
-        roles: tagRows(p.roles),
-        datasets: tagRows(p.datasets),
-        screens: tagRows(p.screens),
-        openQuestions: Array.isArray(p.openQuestions) ? p.openQuestions : [],
-    };
-}
 
 export default function PlanCard({ pendingPlan, onBuild, onDiscuss, disabled = false }: PlanCardProps) {
     const { t } = useTranslation();
@@ -144,9 +70,27 @@ export default function PlanCard({ pendingPlan, onBuild, onDiscuss, disabled = f
         return typeof t === 'string' ? { name: t, fields } : { ...t, fields };
     }));
 
+    // A field name is edited as raw text (slugging per keystroke made `due_`
+    // snap back to `due` and an emptied box refill with `item_7`) and becomes a
+    // key on blur. The ids of boxes still holding raw text are kept here so an
+    // approval that arrives before their blur does not send an unslugged key.
+    const rawFieldKeys = useRef(new Set<string>());
+    const slugged = (row: PlanRow) => renameRow(row, slugKey(labelOf(row, IDENTITY.fields)), IDENTITY.fields);
+    const slugFieldAt = (ti: number, fi: number) => {
+        const fields = tableFields(draft.tables[ti]);
+        rawFieldKeys.current.delete(String(rowKey(fields[fi], fi)));
+        setTableFields(ti, fields.map((row, j) => (j === fi ? slugged(row) : row)));
+    };
+    const withSluggedFieldKeys = (d: PlanDraft): PlanDraft => ({
+        ...d,
+        tables: d.tables.map((tbl) => (tbl && typeof tbl === 'object' && Array.isArray(tbl.fields)
+            ? { ...tbl, fields: (tbl.fields as PlanRow[]).map((row, fi) => (rawFieldKeys.current.has(String(rowKey(row, fi))) ? slugged(row) : row)) }
+            : tbl)),
+    });
+
     const build = () => {
         if (disabled) return;
-        onBuild?.(draft);
+        onBuild?.(withSluggedFieldKeys(draft));
     };
 
     return (
@@ -226,13 +170,17 @@ export default function PlanCard({ pendingPlan, onBuild, onDiscuss, disabled = f
                             {tableFields(tbl).map((f, fi) => (
                                 <Row
                                     key={rowKey(f, fi)}
-                                    value={labelOf(f, 'key', 'name')}
+                                    value={fieldText(f)}
                                     placeholder={t('studio_apps_edit.plan_card.field', 'Field')}
                                     ariaLabel={t('studio_apps_edit.plan_card.field_name', 'Field name')}
                                     subtitle={labelOf(f, 'type')}
                                     small
                                     disabled={disabled}
-                                    onChange={(v) => setTableFields(ti, tableFields(tbl).map((row, j) => (j === fi ? renameRow(row, slugKey(v), IDENTITY.fields) : row)))}
+                                    onChange={(v) => {
+                                        rawFieldKeys.current.add(String(rowKey(f, fi)));
+                                        setTableFields(ti, tableFields(tbl).map((row, j) => (j === fi ? renameRow(row, v, IDENTITY.fields) : row)));
+                                    }}
+                                    onCommit={() => slugFieldAt(ti, fi)}
                                     onRemove={() => setTableFields(ti, tableFields(tbl).filter((_, j) => j !== fi))}
                                 />
                             ))}
@@ -329,7 +277,7 @@ function Section({ icon: Icon, title, children }: SectionProps) {
     );
 }
 
-function Row({ value, placeholder, ariaLabel, subtitle, small = false, disabled, onChange, onRemove }: RowProps) {
+function Row({ value, placeholder, ariaLabel, subtitle, small = false, disabled, onChange, onCommit, onRemove }: RowProps) {
     const { t } = useTranslation();
     return (
         <div className="flex items-center gap-1.5">
@@ -340,6 +288,7 @@ function Row({ value, placeholder, ariaLabel, subtitle, small = false, disabled,
                 placeholder={placeholder}
                 aria-label={ariaLabel}
                 onChange={(e) => onChange?.(e.target.value)}
+                onBlur={onCommit}
                 className={`min-w-0 flex-1 rounded border bg-transparent px-1.5 outline-none disabled:opacity-60 ${small ? 'py-0.5 text-[11px]' : 'py-1'}`}
                 style={{ borderColor: 'var(--border-default)', color: 'var(--text-primary)' }}
             />

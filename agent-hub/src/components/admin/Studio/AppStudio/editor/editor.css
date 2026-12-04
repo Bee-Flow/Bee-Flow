@@ -53,6 +53,41 @@
     --editor-accent-contrast: #000000;
 }
 
+/*
+ * The edit surface: the scroller inside the app shell's <main> (EditCanvasFrame). A flex
+ * column of <main>'s height, so <main> never overflows and this stays the canvas's only
+ * scroller, and a full-height screen fills it next to the "Add section" row instead of
+ * pushing that row below the fold. No ground of its own: the shell paints the app's.
+ * The padding is only what the editor's affordances need: the resize grips stand 5px
+ * outside a cell, and the toolbar of a selected top cell sits above it.
+ */
+.ase-surface {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px 6px 8px;
+}
+
+/*
+ * The box-less wrapper between a cell and its component (EditorNodeWrapper): it carries
+ * `inert` and no layout, so the component is the cell's direct layout child, as in the run view.
+ */
+.ase-node-body {
+    display: contents;
+}
+
+/*
+ * The run view's vertical-divider stretch (runtime/css/layout.css) selects the divider as the
+ * cell's CHILD; in the editor it is one element further down, behind the box-less wrapper.
+ */
+.app-node[data-app-type='divider']:has(> .ase-node-body > [data-app-divider='vertical']) {
+    align-self: stretch;
+    display: flex;
+    width: auto;
+}
+
 /* Node cell: hover/selection is outline-only (outlines never affect layout). */
 .ase-cell {
     position: relative;
@@ -304,12 +339,13 @@
  * which field refuses a bad value and which card is conditionally hidden were
  * answerable only by selecting each node in turn. These say it at a glance.
  *
- * Always visible in edit mode rather than on hover: the job is sweeping a whole
- * screen without touching it. Absolutely positioned INSIDE the cell — an
- * unselected cell is `contain: layout paint`, so anything overflowing would be
- * clipped — and painted with the editor accent so it reads as tool chrome
- * rather than as part of the app being built. Shape carries the meaning; the
- * colour is only there to separate the strip from the app's own surface.
+ * Shown on the cell's hover, its selection, keyboard focus and during a drag
+ * (the surface's data-ase-dragging), never at rest: always visible, the strip
+ * covered the top-right corner of the component, so the canvas no longer
+ * looked like the app. A screen reader gets the same through the sr-only
+ * sentence beside it (LogicMarks), whatever the pointer does. Absolutely
+ * positioned inside the cell and painted with the editor accent so it reads
+ * as tool chrome rather than as part of the app being built.
  */
 .ase-logic-marks {
     position: absolute;
@@ -327,17 +363,24 @@
        component underneath it — so the container is inert and only the glyphs
        take pointer events. */
     pointer-events: none;
-    opacity: 0.85;
+    opacity: 0;
     transition: opacity 120ms ease;
 }
-.ase-cell:hover > .ase-logic-marks,
-.ase-cell[data-selected] > .ase-logic-marks {
+.ase-cell:hover:not(:has(.ase-cell:hover)) > .ase-logic-marks,
+.ase-cell:focus-visible > .ase-logic-marks,
+.ase-cell[data-selected] > .ase-logic-marks,
+[data-ase-dragging] .ase-logic-marks {
     opacity: 1;
 }
 .ase-logic-mark {
     display: inline-flex;
-    pointer-events: auto;
     color: var(--editor-accent-contrast);
+}
+/* The glyphs carry tooltips, so they take the pointer, but only while they are shown: an
+   invisible mark must not swallow a click meant for the component under it. */
+.ase-cell:hover:not(:has(.ase-cell:hover)) > .ase-logic-marks .ase-logic-mark,
+.ase-cell[data-selected] > .ase-logic-marks .ase-logic-mark {
+    pointer-events: auto;
 }
 
 /*

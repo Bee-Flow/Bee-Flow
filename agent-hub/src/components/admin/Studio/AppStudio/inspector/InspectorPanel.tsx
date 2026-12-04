@@ -1,14 +1,12 @@
 import { Copy, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
-import ActionsSection from './ActionsSection';
-import LogicSection from './logic/LogicSection';
+import BehaviourTab from './BehaviourTab';
 import StudioScopeProvider from './logic/StudioScopeProvider';
 import MultiInspector from './MultiInspector';
 import { nodeLabel, nodeTypeLabel } from './nodeLabel';
 import { getInspectorForType, getPanelCoverage } from './registry';
 import MoreOptions from './panels/MoreOptions';
-import { TYPE_EVENT_LISTS } from './styleKnobMeta';
 import StyleSection, { findSectionById } from './StyleSection';
 import CssClassField from './CssClassField';
 import StyleWhenRules from './StyleWhenRules';
@@ -220,56 +218,35 @@ export default function InspectorPanel({ onCommit, onTestActionResult }: EditorI
                         <AccordionSection stepType={`appstudio.${node.type}`} sectionKey="content" title={t('app_studio.inspector.content', 'Content')} defaultOpen>
                             {/* Binding/formula fields inside a content panel need the
                                 Studio variable scope, or their picker has nothing in it. */}
+                            {/* Keyed by node: local drafts must not carry over to the next node of the same type. */}
                             <StudioScopeProvider definition={definition} node={node}>
-                                <ContentPanel node={node} definition={definition} onCommit={onCommit} disabled={disabled} />
-                                {coverage ? <MoreOptions key={node.id} node={node} definition={definition} onCommit={onCommit} coverage={coverage} disabled={disabled} /> : null}
+                                <Fragment key={node.id}>
+                                    <ContentPanel node={node} definition={definition} onCommit={onCommit} disabled={disabled} />
+                                    {coverage ? <MoreOptions node={node} definition={definition} onCommit={onCommit} coverage={coverage} disabled={disabled} /> : null}
+                                </Fragment>
                             </StudioScopeProvider>
                         </AccordionSection>
                     ) : null}
 
                     <AccordionSection stepType={`appstudio.${node.type}`} sectionKey="style" title={t('app_studio.inspector.style', 'Style')} defaultOpen>
-                        <StyleSection definition={definition} node={node} onCommit={onCommit} disabled={disabled} />
-                        <CssClassField definition={definition} node={node} onCommit={onCommit} disabled={disabled} />
-                        <StyleWhenRules definition={definition} node={node} onCommit={onCommit} disabled={disabled} />
-                        <ItemTemplateField definition={definition} node={node} onCommit={onCommit} disabled={disabled} />
-                        <TooltipField definition={definition} node={node} onCommit={onCommit} disabled={disabled} />
+                        <Fragment key={node.id}>
+                            <StyleSection definition={definition} node={node} onCommit={onCommit} disabled={disabled} />
+                            <CssClassField definition={definition} node={node} onCommit={onCommit} disabled={disabled} />
+                            <StyleWhenRules definition={definition} node={node} onCommit={onCommit} disabled={disabled} />
+                            <ItemTemplateField definition={definition} node={node} onCommit={onCommit} disabled={disabled} />
+                            <TooltipField definition={definition} node={node} onCommit={onCommit} disabled={disabled} />
+                        </Fragment>
                     </AccordionSection>
                 </>
             ) : (
-                <>
-                    {TYPE_EVENT_LISTS[node.type]?.length ? (
-                        <AccordionSection stepType={`appstudio.${node.type}`} sectionKey="actions" title={t('app_studio.inspector.actions', 'Actions')} defaultOpen>
-                            {/* Actions hold formulas too — navigate params, an AI step's
-                                source — and this section had no scope around it, so
-                                every picker inside it came up empty. */}
-                            <StudioScopeProvider definition={definition} node={node}>
-                                <ActionsSection
-                                    node={node}
-                                    definition={definition}
-                                    onCommit={onCommit}
-                                    onTestActionResult={onTestActionResult}
-                                    disabled={disabled}
-                                    // Needed to NAME this app in an automation made
-                                    // from here (trigger.appRef) and in the link
-                                    // that opens one. Absent = no back-pointer,
-                                    // never a guessed one.
-                                    appId={appId}
-                                />
-                            </StudioScopeProvider>
-                        </AccordionSection>
-                    ) : (
-                        /* A type with no events is not "missing" its actions —
-                           it has none to have. Saying so beats an empty tab
-                           that reads as a loading failure. */
-                        <p className="text-[11px] text-[var(--text-secondary)]">
-                            {t('app_studio.inspector.no_events', 'This component has nothing to react to — it shows information rather than taking input.')}
-                        </p>
-                    )}
-
-                    <AccordionSection stepType={`appstudio.${node.type}`} sectionKey="logic" title={t('app_studio.inspector.logic', 'Logic')}>
-                        <LogicSection node={node} definition={definition} onCommit={onCommit} disabled={disabled} />
-                    </AccordionSection>
-                </>
+                <BehaviourTab
+                    node={node}
+                    definition={definition}
+                    onCommit={onCommit}
+                    onTestActionResult={onTestActionResult}
+                    disabled={disabled}
+                    appId={appId}
+                />
             )}
 
             {/* Same question, same object, same confirm button as the canvas

@@ -1,4 +1,5 @@
 import { Cable } from 'lucide-react';
+import { plainText, withText } from '../phraseArgs';
 import type { StepKindModule } from '../stepKinds';
 
 /**
@@ -18,6 +19,10 @@ const httpRequest: StepKindModule = {
         server: true,
     },
     newStep: () => ({ kind: 'http_request', connectorId: '', method: 'GET', path: '/' }),
+    phrase: {
+        texts: { http_request: 'calls a web service', http_request_path: 'calls the web service at {path}' },
+        pick: (step) => withText('http_request', 'http_request_path', 'path', plainText(step.path, 40)),
+    },
     fields: {
         connectorId: {
             options: 'restConnector',

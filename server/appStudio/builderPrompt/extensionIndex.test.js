@@ -19,7 +19,7 @@ const { renderExtensionIndex, renderIndexOf, gloss, GLOSS_MAX_CHARS } = require(
 const { INSPECT_MAX_EXTENSIONS, INSPECT_MAX_FAMILY_ENTRIES } = require('../builderTools/schemaTiers.mts');
 const { applyToolCall } = require('../builderTools');
 const { applyInspectCatalog } = require('../builderTools/inspectionTools');
-const { emptyDefinition } = require('../componentSpecs');
+const { emptyDefinition, STYLE_KNOBS } = require('../componentSpecs');
 const { extensionItems, _catalogueChanged } = require('../catalogTiers.mts');
 const { installExtensionFixtures, withExtensionFixtures, isFixtureName, FIXTURE_NAMES, KEY_FIXTURE_NAMES, ALL_FIXTURE_NAMES } = require('../../testUtils/appCatalogExtensions.testkit');
 
@@ -226,7 +226,7 @@ test('app_inspect_catalog serves the full entry of every extension item by name'
             'heading.zz_kicker': 'heading.zz_kicker: string ≤60 — A small line above the heading text.',
             'button.variant=zz_ghost': 'button.variant: "primary"|"secondary"|"ghost"|"danger"|"outline"|"soft"|"link"|"zz_ghost" (default "primary") — outline = transparent with a primary border and primary text; soft = filled with the soft primary tint, primary text.',
             zz_glow: 'style.zz_glow(none|soft|strong) — A coloured halo around the box.',
-            'style.background=zz_mesh': 'style.background(none|surface|tint|panel|gradient|zz_mesh)',
+            'style.background=zz_mesh': `style.background(none|surface|tint|panel|gradient|primary|contrast|zz_mesh) — ${STYLE_KNOBS.background.description}`,
             zz_wait: 'zz_wait [client]: { ms: int 0..5000 REQUIRED } — Pause the sequence for a moment.',
             'toast.zz_duration': 'toast step field zz_duration: int 1..30 — Seconds the toast stays up.',
             zz_lookup: '{ "kind": "zz_lookup", "tableId": "<tbl_…>", "match": "<field key>" } — ONE value from another table, matched on a field.',

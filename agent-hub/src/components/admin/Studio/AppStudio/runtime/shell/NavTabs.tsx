@@ -5,6 +5,7 @@ import { usePortalDocument } from '@/components/shared/portalRoot';
 import AppIcon from '@/components/icons/AppIcon';
 import type { NavScreen } from './navModel';
 import type { NavigateFn } from '../actionRunner/runnerContext';
+import { PRIMARY_TEXT } from '../styleResolver.constants';
 
 /**
  * NavTabs — the top-bar tab row (nav.style 'tabs', the default). Groups are
@@ -22,7 +23,7 @@ const TAB_CLS = 'inline-flex items-center gap-1.5 px-3 text-sm font-medium self-
 
 function tabStyle(isActive: boolean) {
     return isActive
-        ? { color: 'var(--app-primary)', boxShadow: 'inset 0 -2px 0 var(--app-primary)' }
+        ? { color: PRIMARY_TEXT, boxShadow: 'inset 0 -2px 0 var(--app-primary)' }
         : { color: 'var(--text-secondary)' };
 }
 
@@ -173,7 +174,7 @@ export default function NavTabs({ screens, screenId, onNavigate }: NavTabsProps)
                                         onClick={() => { setMenuOpen(false); onNavigate && onNavigate(s.id); }}
                                         aria-current={isActive ? 'page' : undefined}
                                         className="flex w-full items-center gap-2 px-3 py-1.5 text-sm text-left app-nav-hover"
-                                        style={{ color: isActive ? 'var(--app-primary)' : 'var(--text-primary)' }}
+                                        style={{ color: isActive ? PRIMARY_TEXT : 'var(--text-primary)' }}
                                     >
                                         {s.icon ? <AppIcon name={s.icon} className="w-3.5 h-3.5 shrink-0" /> : null}
                                         <span className="truncate">{s.name}</span>

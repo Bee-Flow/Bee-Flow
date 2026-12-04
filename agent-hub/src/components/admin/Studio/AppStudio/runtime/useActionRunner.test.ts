@@ -184,4 +184,17 @@ describe('useActionRunner', () => {
         expect(result.current.actionState.act_run.result).toEqual({ count: 3 });
         expect(toast.success).toHaveBeenCalledWith('Done');
     });
+
+    it('tells onSettled whether the run went to the end, and never sends it with the run', async () => {
+        asMock(authFetch).mockResolvedValue(resp(200, { result: { count: 3 } }));
+        const { result } = renderHook(() => useActionRunner('app1', actionDef(), {}));
+        const settled: boolean[] = [];
+        await act(async () => { await result.current.runAction('act_run', { value: 1, onSettled: (ok) => { settled.push(ok); } }); });
+        expect(String(asMock(authFetch).mock.calls[0][1]?.body ?? '')).not.toContain('onSettled');
+
+        asMock(authFetch).mockResolvedValue(resp(500, { error: 'boom' }));
+        await act(async () => { await result.current.runAction('act_run', { onSettled: (ok) => { settled.push(ok); } }); });
+        await act(async () => { await result.current.runAction('act_missing', { onSettled: (ok) => { settled.push(ok); } }); });
+        expect(settled).toEqual([true, false, false]);
+    });
 });
