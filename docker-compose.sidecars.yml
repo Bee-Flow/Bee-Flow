@@ -47,6 +47,7 @@ services:
       - GUARD_PII_ONNX_FILE=${GUARD_PII_ONNX_FILE:-model.onnx}
       - GUARD_PII_REGEX_TIER=${GUARD_PII_REGEX_TIER:-on}
       - GUARD_PII_REGIONS=${GUARD_PII_REGIONS:-*}
+      - GUARD_PII_GATE=${GUARD_PII_GATE:-strict}
       - GUARD_PII_SCAN_BUDGET_CHARS=${GUARD_PII_SCAN_BUDGET_CHARS:-0}
       # Several stacks queue on one guard: admit more than the single-stack
       # default. Raise GUARD_CPUS with it.

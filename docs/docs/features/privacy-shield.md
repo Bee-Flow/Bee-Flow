@@ -68,6 +68,18 @@ pattern tier too, which also makes scans faster. A checksum can raise or lower
 the confidence of something the model found, but never removes it: a card
 number with a typo is still personal data.
 
+The model reads each passage once per group of related categories, and that is
+where the scan time goes. A pass that cannot find anything is left out: the
+group that asks for phone numbers does not run on a passage with fewer than
+seven digits, because a phone number has at least seven. This changes nothing
+in what is found. `GUARD_PII_GATE=wide` on the guard goes one step further and
+also leaves out the groups that ask only for identifier numbers (national ID,
+passport, driving licence) on a passage without a single digit, which makes
+running prose noticeably faster to scan. That step is a trade: such a number
+written out in words is found by default and not under `wide`. Dates of birth
+and licence plates are always looked for, also in a passage without digits.
+`GUARD_PII_GATE=off` runs every pass.
+
 A configurable **confidence threshold** (default 0.7) tunes how eagerly the
 model fires. Each category has its own minimum score and the slider shifts all
 of them together: lower means broader detection and more false positives,

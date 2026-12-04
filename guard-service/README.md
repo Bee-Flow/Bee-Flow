@@ -74,6 +74,7 @@ The most commonly set ones:
 | `GUARD_PII_MAX_CONCURRENCY` | `2` | Concurrent `/pii` requests admitted |
 | `GUARD_PII_REGIONS` | `*` | Active country patterns for the regex tier |
 | `GUARD_PII_REGEX_TIER` | `on` | Regex tier on/off |
+| `GUARD_PII_GATE` | `strict` | Leaves out forward passes that cannot contribute. `strict`: same entities as `off`. `wide`: also skips the identifier-number groups on text without a digit (measured 38% fewer passes on running prose, `strict` 12%); a number written out in words is then not found. `off`: every pass runs |
 | `SERVICES_API_KEY` | (required) | API key; with none the service refuses to start unless `SERVICES_ALLOW_OPEN=1` |
 | `GUARD_DISCLOSURE_MODEL_DIR` | `/opt/disclosure-encoder` | Where the optional disclosure encoder is baked |
 | `GUARD_DISCLOSURE_ENABLED` | `true` | Whether `/disclosure` may answer at all |
