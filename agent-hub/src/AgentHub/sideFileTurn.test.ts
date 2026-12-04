@@ -140,6 +140,21 @@ describe('a file another page asked to show beside its chat', () => {
         expect(takeFileOpen('c2')).toBeNull();
     });
 
+    it('opens a file of the chat that is already open behind the other page', () => {
+        window.sessionStorage.clear();
+        const { result, rerender } = renderHook(({ onScreen }) => {
+            const sideFile = useSideFileState(() => undefined);
+            useSideFileInChat({ directChatMode: true, chat: { id: 'cA' }, messages: [card('Offerte.docx', 1), card('Offerte.docx', 2)], sideFile, others: [], onScreen });
+            return sideFile;
+        }, { wrapper: queryWrapper(), initialProps: { onScreen: true } });
+        act(() => result.current.close());
+        rerender({ onScreen: false });
+        act(() => parkFileOpen({ conversationId: 'cA', name: 'Offerte.docx', version: 1 }));
+        rerender({ onScreen: true });
+        expect(result.current.file).toMatchObject({ name: 'Offerte.docx', version: 1 });
+        expect(takeFileOpen('cA')).toBeNull();
+    });
+
     it('a new, empty file opens without taking the focus from the composer; left without a word, it goes', async () => {
         const fetched = vi.fn(async () => new Response(JSON.stringify({ removed: true }), { headers: { 'Content-Type': 'application/json' } }));
         vi.stubGlobal('fetch', fetched);
@@ -183,6 +198,8 @@ describe('a file another page asked to show beside its chat', () => {
             await vi.waitFor(() => expect(fetched).toHaveBeenCalledTimes(1));
             // The chat list no longer shows the chat that went with it.
             await vi.waitFor(() => expect(gone).toHaveBeenCalledTimes(1));
+            // The hub hears which chat went, so a chat that went while it was current is current no more.
+            expect(gone).toHaveBeenCalledWith('c6');
             expect(JSON.parse(String((fetched.mock.calls[0] as unknown as [string, RequestInit])[1].body))).toEqual({ documentId: 'd6' });
         } finally {
             vi.unstubAllGlobals();

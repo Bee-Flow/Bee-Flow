@@ -8,6 +8,8 @@
  *   - A file kept in clear is found by the list's own name search (its title is in the name column). A sealed one has
  *     no name there: `sealedTitleMatches` opens the names of the reader's newest DOCUMENTS_FILE_SEARCH_WINDOW files
  *     and answers the ids whose name holds the phrase (case-insensitive).
+ *   - Sorted by name, a sealed file sorts by its own name: `sealedNamePage` opens the names of the list's newest
+ *     DOCUMENTS_FILE_SEARCH_WINDOW sealed files and pages over them merged with the names kept in clear.
  *   - `familyClause` is the SQL of one chip: files of that family and the Bee Flow kinds that download as it.
  */
 import { createRequire } from 'node:module';
@@ -48,6 +50,85 @@ export function familyClause(family: FileFamily, bind: (value: unknown) => strin
     const types = DOC_TYPES_OF_FAMILY[family];
     const files = `(d.doc_type = 'file' AND d.id IN (SELECT document_id FROM studio_document_files WHERE format = ANY(${bind(formatsOfFamily(family))}::text[])))`;
     return types.length ? `(d.doc_type = ANY(${bind([...types])}::text[]) OR ${files})` : files;
+}
+
+/** A row of the name sort: its id and its name in lower case. */
+interface Named { id: string; lower: string }
+/** The query of a list: its SQL with the reader as $2 and $1 free, and its parameters from $2 on. */
+interface ListQuery { from: string; params: readonly unknown[] }
+type NamePageQuery = ListQuery & { limit: number; offset: number };
+type Raw = (sql: string, first: unknown) => Promise<Row[]>;
+
+const SEALED_ROW = `(COALESCE(u.doc_type, '') = 'file' AND COALESCE(u.name, '') = '')`;
+const newestSealed = (from: string): string => `SELECT u.id FROM (${from}) u WHERE ${SEALED_ROW} ORDER BY u.updated_at DESC, u.id`;
+const sortsBefore = (a: Named, b: Named): boolean => (a.lower.localeCompare(b.lower) || (a.id < b.id ? -1 : 1)) < 0;
+
+/** The opened names of these sealed files, sorted; the ids whose name would not open, in the order given. */
+async function openNames(deps: LibraryFileDeps, ids: readonly string[]): Promise<{ named: Named[]; unnamed: string[] }> {
+    const files = await deps.rawGetAll('SELECT f.id, f.document_id, f.title FROM studio_document_files f WHERE f.document_id = ANY($1::text[])', [ids]);
+    const titles = new Map<string, string | null>();
+    for (const file of files) titles.set(String(file.document_id), await openTitle(file));
+    const named: Named[] = [];
+    const unnamed: string[] = [];
+    for (const id of ids) {
+        const title = titles.get(id);
+        if (title) named.push({ id, lower: title.toLowerCase() }); else unnamed.push(id);
+    }
+    return { named: named.sort((a, b) => (sortsBefore(a, b) ? -1 : 1)), unnamed };
+}
+
+/** The clear rows in their SQL order, each named sealed row put in before the first clear row it sorts before. */
+function mergeNames(clear: readonly Named[], named: readonly Named[]): string[] {
+    const merged: string[] = [];
+    let c = 0;
+    for (const row of named) {
+        for (; c < clear.length && !sortsBefore(row, clear[c] as Named); c += 1) merged.push((clear[c] as Named).id);
+        merged.push(row.id);
+    }
+    return merged.concat(clear.slice(c).map((r) => r.id));
+}
+
+/**
+ * The part of a page after every named row, [from, to) of: the opened names that would not open, then the sealed
+ * files past the window (newest first).
+ */
+async function unnamedPart(raw: Raw, from: string, tail: { from: number; to: number; unnamed: string[]; window: number; cut: boolean }): Promise<string[]> {
+    const ids = tail.to > 0 ? tail.unnamed.slice(tail.from, tail.to) : [];
+    const pastFrom = Math.max(tail.from, tail.unnamed.length);
+    if (!tail.cut || tail.to <= pastFrom) return ids;
+    const skip = tail.window + pastFrom - tail.unnamed.length;
+    const past = await raw(`${newestSealed(from)} LIMIT $1::int OFFSET ${skip}`, tail.to - pastFrom);
+    return ids.concat(past.map((r) => String(r.id)));
+}
+
+/**
+ * One page of the list sorted by name when sealed files are in it, or null when none is (the list sorts in SQL).
+ * A sealed file has no name in the database, so its name is opened here and never stored in any form: the newest
+ * DOCUMENTS_FILE_SEARCH_WINDOW sealed files of the list are opened and merged by name with the rows kept in clear
+ * (read in SQL order, as far as this page reaches); every sealed file whose name was not opened (past the window, or
+ * not openable now) follows after all named rows, newest first. `cut`: the window left names unopened.
+ */
+async function sealedNamePage(deps: LibraryFileDeps, list: NamePageQuery): Promise<{ rows: Row[]; total: number; cut: boolean } | null> {
+    const { from, params, limit, offset } = list;
+    const raw: Raw = (sql, first) => deps.rawGetAll(sql, [first, ...params]);
+    const [count] = await raw(`SELECT COUNT(*)::int AS n, (COUNT(*) FILTER (WHERE ${SEALED_ROW}))::int AS sealed FROM (${from}) u WHERE $1::int IS NULL`, null);
+    const total = Number(count?.n) || 0;
+    const sealedTotal = Number(count?.sealed) || 0;
+    if (!sealedTotal) return null;
+    const window = Math.max(0, Math.floor(libraryFileLimits().searchWindow));
+    // One more than the window: when it comes back, older names were left unopened.
+    const newest = (await raw(`${newestSealed(from)} LIMIT $1::int`, window > 0 ? window + 1 : null)).map((r) => String(r.id));
+    const cut = window > 0 && newest.length > window;
+    const { named, unnamed } = await openNames(deps, cut ? newest.slice(0, window) : newest);
+    const end = offset + limit;
+    const clear = await raw(`SELECT u.id, u.name FROM (${from}) u WHERE NOT ${SEALED_ROW} ORDER BY LOWER(u.name) ASC, u.id LIMIT $1::int`, end);
+    const namedTotal = total - sealedTotal + named.length;
+    const ids = mergeNames(clear.map((r) => ({ id: String(r.id), lower: String(r.name ?? '').toLowerCase() })), named).slice(offset, Math.min(end, namedTotal))
+        .concat(await unnamedPart(raw, from, { from: Math.max(0, offset - namedTotal), to: end - namedTotal, unnamed, window, cut }));
+    if (!ids.length) return { rows: [], total, cut };
+    const rows = await deps.getAll(`SELECT u.* FROM (${from}) u WHERE u.id = ANY($1::text[])`, [ids, ...params]);
+    const byId = new Map(rows.map((r) => [String(r.id), r]));
+    return { rows: ids.map((id) => byId.get(id)).filter((r): r is Row => !!r), total, cut };
 }
 
 export function makeFileList(deps: LibraryFileDeps) {
@@ -145,5 +226,8 @@ export function makeFileList(deps: LibraryFileDeps) {
         return done.length > 0;
     }
 
-    return { decorateList, sealedTitleMatches, markCopy, holdBlank, keepBlank, untouchedBlanks, archiveBlank };
+    return {
+        decorateList, sealedTitleMatches, sealedNamePage: (list: NamePageQuery) => sealedNamePage(deps, list),
+        markCopy, holdBlank, keepBlank, untouchedBlanks, archiveBlank,
+    };
 }

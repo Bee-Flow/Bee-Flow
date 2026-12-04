@@ -1,7 +1,9 @@
 import { renderHook, act } from '@testing-library/react';
+import { useEffect, useState } from 'react';
 import { describe, it, expect, beforeEach } from 'vitest';
 
 import useSidePanelState, { useCloseDocumentOnChatSwitch } from './useSidePanelState';
+import { editDocumentInChat } from '@/components/chat/documentHandoff';
 
 // jsdom ships no matchMedia. The hook reads it to decide whether there is room
 // for a panel at all, so the tests own it and default to desktop.
@@ -161,5 +163,40 @@ describe('the document beside the chat belongs to its chat', () => {
         const fresh = run(null);
         fresh.rerender('chat-new');
         expect(fresh.closed()).toBe(0);
+    });
+});
+
+describe('"Edit" on a document in Documents', () => {
+    // The hub as far as this matters: the chat on screen, which the new-chat address (a popstate) clears, and the
+    // rule that closes a document when the chat changes.
+    const hub = (first: string | null) => renderHook(() => {
+        const [chatId, setChatId] = useState<string | null>(first);
+        useEffect(() => {
+            const onPop = () => setChatId(null);
+            window.addEventListener('popstate', onPop);
+            return () => window.removeEventListener('popstate', onPop);
+        }, []);
+        const panel = useSidePanelState();
+        useCloseDocumentOnChatSwitch(chatId, !!panel.sidePanelDocumentId, panel.closeDocumentPanel);
+        return { chatId, documentId: panel.sidePanelDocumentId, open: panel.openDocumentInSidePanel };
+    });
+
+    it('keeps the document beside the new chat when another chat was open behind Documents', () => {
+        const { result } = hub('chat-A');
+        act(() => editDocumentInChat('doc-2'));
+        expect(result.current).toMatchObject({ chatId: null, documentId: 'doc-2' });
+    });
+
+    it('opens the document beside the new chat when no chat was open', () => {
+        const { result } = hub(null);
+        act(() => editDocumentInChat('doc-3'));
+        expect(result.current).toMatchObject({ chatId: null, documentId: 'doc-3' });
+    });
+
+    it('replaces the document the open chat had beside it with the handed one', () => {
+        const { result } = hub('chat-A');
+        act(() => result.current.open('doc-1'));
+        act(() => editDocumentInChat('doc-4'));
+        expect(result.current.documentId).toBe('doc-4');
     });
 });

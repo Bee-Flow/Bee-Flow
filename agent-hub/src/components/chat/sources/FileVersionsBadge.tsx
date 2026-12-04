@@ -4,7 +4,7 @@
 // card names the document) has the library's own versions, read from Documents, so the chat and Documents say the
 // same numbers (version 1 included); a version the chat does not hold opens as its download.
 import { useMemo } from 'react';
-import { useLibraryTimeline } from '@/components/files/libraryVersions';
+import { useLibraryFile, useLibraryTimeline } from '@/components/files/libraryVersions';
 import useTranslation from '@/hooks/useTranslation';
 import VersionPopover from '@/components/files/VersionPopover';
 import type { TimelineVersion } from '@/components/files/VersionTimeline';
@@ -23,9 +23,13 @@ function openTimelineVersion(row: ChatFileRow, line: TimelineVersion): void {
 /** Open another file of the chat by name, beside the chat. */
 const openNamed = (name: string) => { openFileBeside({ name }); };
 
-/** A version of a file in Documents opens beside the chat when the chat holds it, else as its download. */
-function openLibraryVersion(name: string, line: TimelineVersion): void {
-    const shown = line.newest ? openFileBeside({ name }) : openFileBeside({ name, version: line.version });
+/**
+ * A version of a file in Documents opens beside the chat when the chat holds it, else as its download. The panel holds
+ * the library's versions only for somebody who may change the file (sideFile/libraryLine.ts): for a reader an older
+ * version opens as its download.
+ */
+function openLibraryVersion(name: string, line: TimelineVersion, canEdit: boolean): void {
+    const shown = line.newest ? openFileBeside({ name }) : canEdit && openFileBeside({ name, version: line.version });
     if (!shown && line.download) window.open(line.download.href, '_blank', 'noopener');
 }
 
@@ -33,11 +37,12 @@ function openLibraryVersion(name: string, line: TimelineVersion): void {
 function LibraryVersionsBadge({ documentId, name, version }: { documentId: string; name: string; version: number | null }) {
     const { t } = useTranslation();
     const versions = useLibraryTimeline(documentId, name);
+    const canEdit = !!useLibraryFile(documentId).data?.canEdit;
     if (versions.length < 2) return null;
     return (
         <VersionPopover name={name} versions={versions} shown={version} testId="file-versions-badge"
             label={t('chat_sources.versions_of', '{count} versions of {name}', { count: versions.length, name })}
-            onOpen={(line) => openLibraryVersion(name, line)}>
+            onOpen={(line) => openLibraryVersion(name, line, canEdit)}>
             {t('chat_sources.versions', '{count} versions', { count: versions.length })}
         </VersionPopover>
     );

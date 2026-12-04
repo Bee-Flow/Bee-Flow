@@ -798,3 +798,71 @@ describe('a file added where one of its name is', () => {
         expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent).filter((x) => x === 'Today')).toHaveLength(1);
     });
 });
+
+describe('the order of the list', () => {
+    const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+    const rowIds = () => screen.getAllByTestId(/^library-row-/).map((r) => r.getAttribute('data-row-id'));
+    const todayHeadings = () => screen.queryAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+
+    it('"Load more" clicked with the pointer over the list puts the next page after the rows already there', async () => {
+        api.list.mockImplementation((q: Record<string, string>) => (q.offset && q.offset !== '0'
+            ? { documents: [row('c', { updatedAt: daysAgo(40) })], total: 3, people: {} }
+            : { documents: [row('a'), row('b')], total: 3, people: {} }));
+        renderPage();
+        const u = userEvent.setup();
+        await u.hover(await screen.findByTestId('library-row-a'));
+        await u.click(screen.getByTestId('overview-load-more'));
+        await screen.findByTestId('library-row-c');
+        expect(rowIds()).toEqual(['a', 'b', 'c']);
+    });
+
+    it('sorted by when it was made, the rows keep the server\'s order in one list, each heading at most once', async () => {
+        api.list.mockImplementation((q: Record<string, string>) => (q.sort === 'created'
+            ? { documents: [row('a'), row('b', { updatedAt: daysAgo(40) }), row('c')], total: 3, people: {} }
+            : { documents: [row('a')], total: 1, people: {} }));
+        renderPage();
+        const u = userEvent.setup();
+        await screen.findByTestId('library-row-a');
+        await u.click(screen.getByRole('radio', { name: 'Grid' }));
+        await u.click(screen.getByRole('button', { name: 'Last changed' }));
+        await u.click(screen.getByRole('menuitemradio', { name: 'Created' }));
+        await waitFor(() => expect(lastFilter()).toMatchObject({ sort: 'created' }));
+        await u.click(screen.getByRole('radio', { name: 'List' }));
+        await screen.findByTestId('library-row-c');
+        expect(rowIds()).toEqual(['a', 'b', 'c']);
+        const headings = todayHeadings();
+        expect(new Set(headings).size).toBe(headings.length);
+    });
+
+    it('a period is asked of the server, so a later page\'s matches show instead of "nothing here"', async () => {
+        api.list.mockImplementation((q: Record<string, string>) => (q.updatedAfter
+            ? { documents: [row('new')], total: 1, people: {} }
+            : { documents: [row('old', { updatedAt: daysAgo(40) })], total: 2, people: {} }));
+        renderPage();
+        const u = userEvent.setup();
+        await screen.findByTestId('library-row-old');
+        await u.click(screen.getByRole('button', { name: 'Name' }));
+        await u.click(screen.getByRole('button', { name: 'Any time' }));
+        await u.click(screen.getByRole('menuitemradio', { name: 'Today' }));
+        const midnight = new Date();
+        midnight.setHours(0, 0, 0, 0);
+        await waitFor(() => expect(lastFilter()).toMatchObject({ sort: 'name', updatedAfter: midnight.toISOString() }));
+        expect(await screen.findByTestId('library-row-new')).toBeInTheDocument();
+        expect(screen.queryByText('Nothing here with these filters.')).not.toBeInTheDocument();
+    });
+});
+
+describe('Back to a file the list does not show', () => {
+    it('closes the file that is open, and the address keeps naming the one asked for', async () => {
+        window.history.replaceState(null, '', '/app/documents?open=old');
+        renderPage();
+        const u = userEvent.setup();
+        await u.click(within(await screen.findByTestId('library-row-b')).getByRole('button', { name: /^Doc b/ }));
+        await screen.findByTestId('file-viewer-frame');
+        expect(new URLSearchParams(window.location.search).get('open')).toBe('b');
+        window.history.back();
+        await waitFor(() => expect(new URLSearchParams(window.location.search).get('open')).toBe('old'));
+        await waitFor(() => expect(screen.queryByTestId('file-viewer-frame')).not.toBeInTheDocument());
+        expect(new URLSearchParams(window.location.search).get('open')).toBe('old');
+    });
+});

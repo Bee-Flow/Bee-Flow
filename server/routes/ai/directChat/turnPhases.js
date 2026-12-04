@@ -178,7 +178,8 @@ async function runSetupPhases(turn, body) {
         sidePanelDocument, history: turn.resolvedHistory, message,
     });
     noteMadeDocuments(turn);
-    turn.libraryCurrent = await require('../../../core/documents/libraryChatFiles.mts').currentLibraryVersions(turn.resolvedHistory, userId);
+    // An edit or retry starts from the Documents versions its kept history goes on from, not from one a left-out answer made.
+    turn.libraryCurrent = await require('../../../core/documents/libraryChatFiles.mts').currentLibraryVersions(turn.resolvedHistory, userId, { conversationId: turn.convId, rows: turn.leftOutRows });
     offerChatFiles(turn, userId);
     announceChatSources(turn, userId);
 

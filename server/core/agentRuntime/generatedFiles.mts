@@ -31,10 +31,18 @@ const archiveInLibrary: ArchiveDocument = (documentId, userId) => (nodeRequire('
 
 const laterFileRecords = () => (nodeRequire('../../stores/agent/conversationFiles.mts') as typeof import('../../stores/agent/conversationFiles.mts')).laterFileRecords;
 
+/** The Documents file a card shows a version of (`officeOf.library`), or null for a card of a copy a tool built. */
+function libraryDocumentOf(card: GeneratedFile): string | null {
+    const officeOf = card.officeOf as { library?: { documentId?: unknown } } | null | undefined;
+    const id = officeOf?.library?.documentId;
+    return typeof id === 'string' && id ? id : null;
+}
+
 /**
  * Record a built file and tell the client: the `file` event carries `replaces` (the earlier card's address) when this
  * file takes an earlier one's place. The library copy of the replaced file is archived, never the one the new file
- * itself lives in, and the replaced file's object is queued for the sweeper after a grace.
+ * itself lives in, and never a Documents file the card only shows a version of (show_file, an office_edit version
+ * of a library file, an undo); the replaced file's object is queued for the sweeper after a grace.
  */
 export function recordGeneratedFile(
     files: GeneratedFile[], file: GeneratedFile, send: (event: string, data: Record<string, unknown>) => void,
@@ -48,6 +56,6 @@ export function recordGeneratedFile(
     if (replaced.url && replaced.url !== file.url) {
         Promise.resolve().then(() => laterFileRecords().queueReplaced(replaced.url, userId)).catch((e: unknown) => bestEffort('agentRuntime/generatedFiles:queueReplaced', e));
     }
-    if (!replaced.documentId || replaced.documentId === file.documentId) return;
+    if (!replaced.documentId || replaced.documentId === file.documentId || libraryDocumentOf(replaced)) return;
     Promise.resolve().then(() => archive(replaced.documentId as string, userId)).catch((e: unknown) => bestEffort('agentRuntime/generatedFiles:archive', e));
 }

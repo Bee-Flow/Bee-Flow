@@ -31,15 +31,20 @@ async function resolveHistory({ req, userId, conversationId, history }) {
     // guard: a provider-side chain would replay the pre-edit conversation and
     // ignore the client's truncation.
     const clientHistoryProvided = !!(resolvedHistory && resolvedHistory.length > 0);
+    // The stored rows a shorter client history leaves out (an edit or retry): the save of the turn drops them, and
+    // the Documents versions they made are not where the turn starts from (core/documents/libraryChatFiles.mts).
+    /** @type {HistoryMessage[]} */
+    let leftOutRows = [];
     if (clientHistoryProvided && resolvedHistory && conversationId) {
         // Client copies strip attachment sidecars to {name, type}. Graft the
         // persisted sidecars (extractedText / extractionKey / storageKey) back
         // onto the client history so the hydrator can re-inject real file
         // content instead of a bare "[File previously attached]" placeholder.
         try {
-            const { mergeAttachmentSidecars } = require('../../../core/conversation/historyMerge');
+            const { mergeAttachmentSidecars, rowsLeftOut } = require('../../../core/conversation/historyMerge');
             const persisted = await agentStore.getDirectConversation(conversationId, userId, { restore: false, ...encryptionOpts(req) });
             if (persisted && Array.isArray(persisted.messages) && persisted.messages.length > 0) {
+                leftOutRows = rowsLeftOut(resolvedHistory, persisted.messages);
                 resolvedHistory = mergeAttachmentSidecars(resolvedHistory, persisted.messages);
             }
         } catch (mergeErr) {
@@ -63,7 +68,7 @@ async function resolveHistory({ req, userId, conversationId, history }) {
             log.warn('[DirectChat] Failed to load persisted history:', /** @type {Error} */ (loadErr).message);
         }
     }
-    return { resolvedHistory, clientHistoryProvided };
+    return { resolvedHistory, clientHistoryProvided, leftOutRows };
 }
 
 /**

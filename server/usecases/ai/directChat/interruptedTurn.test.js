@@ -164,3 +164,15 @@ test('what the person is shown of a stored conversation: never a note for the mo
     assert.ok(shown.every((m) => !('modelNote' in m)));
     assert.ok(!JSON.stringify(shown).includes('MUST NOT'));
 });
+
+test('every answer stored before the split gets its own calm line: its own files and its own error', async () => {
+    const { shownMessages } = require('./interruptedTurn');
+    const translate = async (/** @type {string} */ _l, /** @type {string} */ key, /** @type {Record<string, unknown> | undefined} */ vars) => key + (vars?.version ? ` v${vars.version}` : '');
+    const note = (/** @type {string} */ error) => `[The response was interrupted by an error, but these actions had ALREADY completed and MUST NOT be repeated:\n - office_edit({}) → done\nError: ${error}]`;
+    const first = { role: 'assistant', interrupted: true, files: [{ officeOf: { name: 'A.docx', version: 6 } }], content: note('Connection error.') };
+    const asked = { role: 'user', content: 'en nu?' };
+    const second = { role: 'assistant', interrupted: true, content: note('API error: overloaded') };
+    const shown = /** @type {{ content: string }[]} */ (await shownMessages([first, asked, second], { locale: 'nl', translate }));
+    assert.strictEqual(shown[0].content, 'chat_interrupted.version_ready_connection v6');
+    assert.strictEqual(shown[2].content, 'chat_interrupted.steps_done');
+});

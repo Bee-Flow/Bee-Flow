@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { familyOfDocType, familyOfFileName, familyOfRow, listFilterOf } from './families';
-import { byTimeGroup, foldSameName, inPeriod, type Dated } from './rowGroups';
+import { amongNewest, byTimeGroup, foldSameName, inPeriod, type Dated } from './rowGroups';
 
 const NOW = new Date('2026-12-03T15:00:00');
 const at = (iso: string) => new Date(iso).toISOString();
@@ -66,5 +66,15 @@ describe('time groups and the period', () => {
         expect(inPeriod(row('a', 'A', '2026-12-01T00:00'), 'month', NOW)).toBe(true);
         expect(inPeriod(row('a', 'A', '2025-12-31T23:00'), 'year', NOW)).toBe(false);
         expect(inPeriod(row('a', 'A', '2001-01-01T00:00'), 'any', NOW)).toBe(true);
+    });
+});
+
+describe('rows in an order of their own, others among them', () => {
+    it('keeps the given order and puts each other row before the first one made earlier; without times, after them all', () => {
+        const made: Record<string, number> = { a: Date.parse('2026-12-03T10:00'), b: Date.parse('2026-10-01T10:00'), c: Date.parse('2026-12-02T10:00') };
+        const ordered = [row('a', 'A', '2026-11-01T00:00'), row('c', 'C', '2026-12-03T12:00'), row('b', 'B', '2026-12-03T13:00')];
+        const chat = [row('x', 'X', '2026-11-15T10:00'), row('y', 'Y', '2026-12-03T11:00')];
+        expect(amongNewest(ordered, chat, (r) => made[r.id] ?? null).map((r) => r.id)).toEqual(['y', 'a', 'c', 'x', 'b']);
+        expect(amongNewest(ordered, chat, () => null).map((r) => r.id)).toEqual(['a', 'c', 'b', 'y', 'x']);
     });
 });

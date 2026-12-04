@@ -24,9 +24,9 @@ import { randomUUID } from 'node:crypto';
 import {
     contextOf, contentKeyOf, encryptBytes, FILE_TYPE, newFileKey, originKeysOf, sealFileFields, VERSION_TYPE, type Client, type CryptoContext, type OriginRef,
 } from './libraryFileCrypto.mts';
-import { fileTitle, LIBRARY_FILE_FORMATS } from './libraryFileFormats.mts';
+import { fileTitle } from './libraryFileFormats.mts';
 import { libraryFileKey } from './libraryFileKeys.mts';
-import { libraryFileLimits } from './libraryFileLimits.mts';
+import { checkLibraryVersion, libraryFileLimits } from './libraryFileLimits.mts';
 import { putObject, removeObjects } from './libraryFileObjects.mts';
 import { makeFileReads } from './libraryFileReads.mts';
 import { makeFileWrites } from './libraryFileWrites.mts';
@@ -131,14 +131,8 @@ export interface AddFileInput {
 type Written = NewVersion & { version: number; objectKey: string; contentKey: string; id: string };
 
 function checkVersions(deps: LibraryFileDeps, versions: readonly NewVersion[]): void {
-    const { failure } = deps;
-    if (!versions.length) throw failure('A file needs its bytes.', 422, 'file_empty');
-    const { maxBytes } = libraryFileLimits();
-    for (const v of versions) {
-        if (!LIBRARY_FILE_FORMATS.includes(v.format)) throw failure('Documents keeps Word, Excel, PowerPoint and PDF files and pictures.', 415, 'file_type_unsupported');
-        if (!v.bytes.length) throw failure('This file is empty.', 422, 'file_empty');
-        if (maxBytes > 0 && v.bytes.length > maxBytes) throw failure('This file is larger than Documents keeps.', 413, 'file_too_large');
-    }
+    if (!versions.length) throw deps.failure('A file needs its bytes.', 422, 'file_empty');
+    for (const v of versions) checkLibraryVersion(deps.failure, v);
 }
 
 async function checkCount(deps: LibraryFileDeps, userId: string): Promise<void> {

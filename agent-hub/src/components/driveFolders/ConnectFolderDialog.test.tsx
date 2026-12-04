@@ -74,6 +74,19 @@ describe('connecting a folder', () => {
         expect(within(d).getByText('Already connected')).toBeInTheDocument();
     });
 
+    it('does not offer to connect a folder that is already connected after opening it', async () => {
+        stubDriveApi({
+            'GET /api/drive-connections/browse': (call: DriveCall) => jsonResponse(call.query.get('parent') === 'plans'
+                ? LISTING([folder('2026')], { folder: { ref: 'plans', driveId: 'd1' } })
+                : LISTING([folder('Plans')])),
+        });
+        renderDrive(<ConnectFolderDialog overview={{ ...OD_ONLY, connections: [connection({ providerId: 'plans' })] }} onClose={() => {}} />);
+        const d = await dialog();
+        await userEvent.click(await within(d).findByRole('button', { name: 'Open Plans' }));
+        expect(await within(d).findByRole('button', { name: '2026' })).toBeInTheDocument();
+        expect(within(d).getByRole('button', { name: /^Connect/ })).toBeDisabled();
+    });
+
     it('is honest when the filter only searched the folders loaded so far', async () => {
         stubDriveApi({ 'GET /api/drive-connections/browse': LISTING([folder('Plans')], { nextPage: 'tok2' }) });
         open();

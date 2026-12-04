@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '@/test/queryWrapper';
 import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
+import { libraryFileDownloadUrl } from '@/api/libraryFilesApi';
+import { OPEN_FILE_SIDE_EVENT } from '../sideFile/sideFileEvents';
 import FileVersionsBadge from './FileVersionsBadge';
 
 const version = (n: number, by: string, extra: Record<string, unknown> = {}) => ({
@@ -27,5 +29,25 @@ describe('the versions of a Documents file on its chat card', () => {
         expect(within(lines[0] as HTMLElement).getByText(/Restored from version 1/)).toBeInTheDocument();
         expect(within(lines[1] as HTMLElement).getByText(/Made by Bee/)).toBeInTheDocument();
         expect(within(lines[2] as HTMLElement).getByText(/Added by you/)).toBeInTheDocument();
+    });
+
+    it('for a reader an older version opens as its download: the panel beside the chat holds only the chat\'s versions', async () => {
+        stubRecordingFetch(() => jsonResponse({
+            document: { id: 'doc-2', name: 'Brief.docx', userId: 'someone' },
+            versions: [version(1, 'upload'), version(2, 'upload'), version(3, 'upload')], canEdit: false,
+        }));
+        const opened = vi.fn();
+        vi.stubGlobal('open', opened);
+        const claim = (e: Event) => e.preventDefault();
+        window.addEventListener(OPEN_FILE_SIDE_EVENT, claim);
+        try {
+            render(withQueryClient(<FileVersionsBadge name="Brief.docx" version={3} documentId="doc-2" />));
+            const user = userEvent.setup();
+            await user.click(await screen.findByTestId('file-versions-badge'));
+            await user.click(await screen.findByRole('button', { name: /Open version 1 of Brief\.docx/ }));
+            expect(opened).toHaveBeenCalledWith(libraryFileDownloadUrl('doc-2', 1), '_blank', 'noopener');
+        } finally {
+            window.removeEventListener(OPEN_FILE_SIDE_EVENT, claim);
+        }
     });
 });

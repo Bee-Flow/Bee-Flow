@@ -108,3 +108,26 @@ test('an incognito chat stores nothing: no version of a library file, no copy of
     assert.equal(kit.storage.objects.size, before, 'no object was written');
     assert.equal((await kit.files.getFile(id, 'ann')).versions.length, 1);
 });
+
+test('a version Documents refuses (over DOCUMENTS_FILE_MAX_MB) is a plain sentence for office_edit and a 413 for the chat\'s restore', async () => {
+    const before = process.env.DOCUMENTS_FILE_MAX_MB;
+    const { id, fileKey } = await sharedFile(null);
+    const big = Buffer.alloc(1024 * 1024 + 1, 1);
+    const { key: bigKey } = await write('ann', fileKey, { conversationId: 'c3', bytes: big });
+    await write('ann', bigKey, { conversationId: 'c4', bytes: Buffer.from('PK small again') });
+    process.env.DOCUMENTS_FILE_MAX_MB = '1';
+    try {
+        const tooLarge = 'This file is larger than Documents keeps.';
+        await assert.rejects(write('ann', fileKey, { bytes: Buffer.concat([big, Buffer.from('x')]) }), (e) => e instanceof OfficeFileUnavailable && e.message === tooLarge,
+            'office_edit answers the model with the sentence of an OfficeFileUnavailable');
+        const name = 'Jaarrekening 2025 klant.docx';
+        const cardOf = (storageKey, version) => versionCard({ name, version, derivedFrom: { name, version: 1 }, key: storageKey, url: '', format: 'docx', bytes: V1 });
+        const messages = [{ id: 'm1', role: 'assistant', files: [cardOf(fileKey, 1), cardOf(bigKey, 2)] }];
+        await assert.rejects(restoreFileVersion({ key: bigKey, conversationId: 'c3', userId: 'ann' }, {
+            readMessages: async () => messages, appendRow: async () => undefined, storage: kit.storage, limits: { maxFileBytes: 0, maxVersions: 20 },
+        }), (e) => e.status === 413 && e.code === 'file_too_large' && e.expose === true && e.message === tooLarge);
+        assert.equal((await kit.files.getFile(id, 'ann')).versions.length, 3, 'nothing over the cap was stored');
+    } finally {
+        if (before === undefined) delete process.env.DOCUMENTS_FILE_MAX_MB; else process.env.DOCUMENTS_FILE_MAX_MB = before;
+    }
+});

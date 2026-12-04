@@ -92,6 +92,14 @@ describe('the templates of the tab', () => {
         expect(showGaps('<h1>[title]</h1><p>[customer.name] [Klaar]</p>', labels)).toBe('<h1>[Title]</h1><p>[Customer name] [Klaar]</p>');
     });
 
+    it('leaves a page\'s scripts and styles as they are: a deck\'s viewer script keeps working', () => {
+        const script = '<script>var f=[];f[k];f[d.index];var t="{{x}}"</script>';
+        const style = '<style>a[href]{color:red}</style>';
+        const html = showGaps(`<p>{{customer.name}}</p>${script}${style}<p>[title]</p><SCRIPT type="module">g[k]</SCRIPT>`, new Map());
+        expect(html).toBe(`<p>[Customer name]</p>${script}${style}<p>[Title]</p><SCRIPT type="module">g[k]</SCRIPT>`);
+        expect(showGaps('<p>{{a}}</p><script>f[k]', new Map())).toBe('<p>[A]</p><script>f[k]');
+    });
+
     it('counts the fields a built-in or Word template asks for', () => {
         const items = templateItems(SOURCES);
         expect(fieldCountOf(items.find((i) => i.id === 'builtin:invoice')!)).toBe(2);
