@@ -73,7 +73,7 @@ const houseStyle = require('../core/documents/documentHouseStyle');
 const { prepareDocument, getContract } = require('../core/documents/documentContract');
 const { extractSection, insertSection } = require('../core/documents/documentSections');
 const { houseStyleCssFor: houseStyleCssForDocument } = require('../core/documents/renderFilledDocument');
-const { isDeckDocument, renderDeckDocument, emptyDeckHtml } = require('../core/documents/deckDocument');
+const { isDeckDocument, renderDeckDocument, emptyDeckHtml, deckSlideCountWords } = require('../core/documents/deckDocument');
 const { validate } = require('../core/http/validate');
 const { HttpError } = require('../core/http/errors');
 const { z, worded, bodyOf, queryOf, choice, wholeNumber, typeError } = require('../core/http/schemaParts');
@@ -204,6 +204,7 @@ async function previewHtmlFor(/** @type {import('express').Request} */ req, doc,
         const out = await renderDeckDocument({
             document: doc, values, sectionOverrides, draft, format: 'html', orgId: orgIdOf(req),
             resolveImage: imageResolverFor(req, doc), assertFilled: false, marking: await markingFor(req),
+            countWords: await deckSlideCountWords(req.session.user.id),
         });
         return out.html;
     }

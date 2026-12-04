@@ -189,13 +189,21 @@ async function keepNewerVersions(documentId: string, line: readonly ResolvedOffi
 
 /**
  * A line that is a Documents file (put into the chat with "Ask Bee", changed there): saving it is that file, as the
- * reader opens it. A reader's own copy of a Documents file is not saved as a second one (409).
+ * reader opens it. A reader's own copy of a Documents file is not saved as a second one: it answers that Documents
+ * file. Only a line whose Documents file the reader can no longer open is refused (409).
  */
 async function libraryFileOfLine(line: readonly ResolvedOfficeFile[], newest: ResolvedOfficeFile, userId: string, deps: LibraryChatDeps): Promise<SavedChatFile | null> {
-    const current = parseLibraryFileKey(newest.storageKey);
-    const kept = current ? await deps.files.getFile(current.documentId, userId) : null;
-    if (kept) return { document: kept.document, alreadyInDocuments: true };
-    if (current || line.some((f) => isLibraryFileKey(f.storageKey))) throw new HttpError(409, 'already_in_documents', 'This file is already in Documents.');
+    // Newest first: a line whose later versions are the reader's own copy (the Documents file was not theirs to
+    // change) still IS that Documents file; every file action, Edit too, opens it there.
+    const tried = new Set<string>();
+    for (const file of [newest, ...[...line].reverse()]) {
+        const documentId = parseLibraryFileKey(file.storageKey)?.documentId;
+        if (!documentId || tried.has(documentId)) continue;
+        tried.add(documentId);
+        const kept = await deps.files.getFile(documentId, userId);
+        if (kept) return { document: kept.document, alreadyInDocuments: true };
+    }
+    if (tried.size || line.some((f) => isLibraryFileKey(f.storageKey))) throw new HttpError(409, 'already_in_documents', 'This file is already in Documents.');
     return null;
 }
 

@@ -11,7 +11,7 @@ import { intlLocale } from '@/hooks/useLocaleFormat';
 import useTranslation from '@/hooks/useTranslation';
 import { cx, TEXT_SM } from '@/ui/cx';
 import { fetchPreviewHtml } from '../documentsApi';
-import { paperHtml, thumbKindOf } from '../library/thumbnailData';
+import { paperHtml, thumbKindOf, withStyle } from '../library/thumbnailData';
 import { evaluateSheet, formatValue, parseCellRef, type CellResult } from '../spreadsheet/sheetEngine';
 import type { LibraryItem } from './overviewItems';
 
@@ -75,6 +75,17 @@ function SheetPreview({ id }: { id: string }) {
     return <SheetGrid meta={meta} cells={cells} selected={[]} flash={[]} selectable={false} onSelect={noop} onAsk={noop} onRows={noop} onSheet={noop} />;
 }
 
+/**
+ * The page narrows with the pane on screen: the composed page is an A4 sheet 210 mm wide, wider than the pane beside
+ * the list, and the frame cuts off what does not fit. Its lines wrap to the pane instead; the PDF keeps the A4 page.
+ */
+const FIT_PANE_CSS = '@media screen{body{width:auto!important;max-width:210mm;min-height:0!important}}';
+
+/** A text's or a designed document's page as the pane on the right shows it; a deck draws itself. */
+export function pageForPane(html: string, deck: boolean): string {
+    return deck ? html : withStyle(html, FIT_PANE_CSS);
+}
+
 function PagesPreview({ item, deck, page }: { item: LibraryItem; deck: boolean; page?: (html: string) => string }) {
     const { row } = item;
     const html = useQuery({
@@ -86,7 +97,7 @@ function PagesPreview({ item, deck, page }: { item: LibraryItem; deck: boolean; 
     if (html.isError) return <Said what="failed" />;
     if (html.data === undefined) return <Said what="loading" />;
     return (
-        <iframe title={item.name} srcDoc={page ? page(html.data) : html.data} sandbox={deck ? 'allow-scripts' : ''} data-testid="document-preview-frame"
+        <iframe title={item.name} srcDoc={pageForPane(page ? page(html.data) : html.data, deck)} sandbox={deck ? 'allow-scripts' : ''} data-testid="document-preview-frame"
             className="min-h-0 w-full flex-1 border-0 bg-[var(--bg-secondary)]" />
     );
 }

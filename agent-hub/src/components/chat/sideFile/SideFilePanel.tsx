@@ -8,7 +8,7 @@
 // shown from its own bytes (LocalFilePanel) until the message is sent.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { putLibraryFileInChat, restoreLibraryFile } from '@/api/libraryFilesApi';
+import { libraryFileDownloadUrl, putLibraryFileInChat, restoreLibraryFile } from '@/api/libraryFilesApi';
 import { filePreviewKeys, restoreFileVersion, useFileGridWindows, useFileHitMap, useFilePreview, useWordParagraphs } from '@/api/queries/filePreviews';
 import { useStoredSwitch } from '@/hooks/useStoredSwitch';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
@@ -16,7 +16,7 @@ import { toast } from '@/components/shared/Toast';
 import type { OpenPdf } from '@/components/shared/pdf/usePdfDocument';
 import type { SideFileState, SideFileTarget } from '@/AgentHub/useSideFileState';
 import { resolveUrl } from '../MessageItem/messageItemHelpers';
-import { fileVersionsOf, panelModeOf, storageFileUrl, type FileVersion, type PanelMode } from './fileVersions';
+import { fileVersionsOf, isPictureName, libraryVersionOfKey, panelModeOf, storageFileUrl, type FileVersion, type PanelMode } from './fileVersions';
 import { setShownFile } from './sideFileEvents';
 import SideFileView, { Failed, NoPreview, Preparing, type PreviewView } from './SideFileView';
 import type { PagesPlace, PagesScroll } from './FilePages';
@@ -231,13 +231,25 @@ export default function SideFilePanel(props: SideFilePanelProps) {
     if (picture) return <PicturePanel state={props.state} name={props.state.file?.name ?? ''} versions={[1]} shown={null} src={picture} toolbar={props.toolbar} fullScreen={props.fullScreen} />;
     const local = props.state.file?.local;
     if (local) return <LocalFilePanel state={props.state} blob={local} fullScreen={props.fullScreen} openPdf={props.openPdf} />;
+    if (isPictureName(props.state.file?.name)) return <SentPicturePanel {...props} />;
     return <SentFilePanel {...props} />;
 }
 
-/** Where the shown version downloads from: a library file's own route, else the stored file. */
+/** A picture of the chat's files (a Documents picture put in with Edit, a version made of it): shown itself, at its version; there are no pages to make of it. */
+function SentPicturePanel({ state, messages, toolbar, fullScreen = false, library }: SideFilePanelProps) {
+    const line = useLibraryLine(messages, state.file?.name ?? '');
+    const { name, versions, shown, isLatest } = useShownVersion(state.file, line.messages);
+    const src = downloadUrlOf(shown ? shown.key : null, shown, library);
+    if (!state.file || !shown || !src) return null;
+    return <PicturePanel state={state} name={name} versions={versions.map((v) => v.version)} shown={isLatest ? null : shown.version} src={src} toolbar={toolbar} fullScreen={fullScreen} />;
+}
+
+/** Where the shown version downloads from: a library file's own route (Documents' panel, or a version of a Documents file in the chat), else the stored file. */
 function downloadUrlOf(fileKey: string | null, shown: FileVersion | null, library?: LibraryFileHooks): string | null {
     if (!fileKey || !shown) return null;
-    return library ? library.downloadUrl(shown.version) : resolveUrl(storageFileUrl(fileKey)) || null;
+    if (library) return library.downloadUrl(shown.version);
+    const kept = libraryVersionOfKey(fileKey);
+    return kept ? libraryFileDownloadUrl(kept.documentId, kept.version) : resolveUrl(storageFileUrl(fileKey)) || null;
 }
 
 /** Whether the shown version takes a selection: the newest, in the chat, where the file's kind allows it. */

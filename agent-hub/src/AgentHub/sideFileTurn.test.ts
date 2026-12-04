@@ -323,4 +323,39 @@ describe('coming back to a chat', () => {
         rerender({ chatId: 'a', doc: null });
         expect(opened).toEqual(['doc-1']);
     });
+
+    /** An answer that changed a Bee Flow document beside the chat: its tool steps name the document. */
+    const docTurn = (documentId: string, name = 'document_edit') => ({ role: 'assistant', content: 'Gedaan.', toolHistory: [{ name, args: { documentId, slot: 'body' }, status: 'done' }] });
+    const reopenedIn = (messages: unknown[]) => {
+        const opened: string[] = [];
+        renderHook(() => {
+            const sideFile = useSideFileState(() => undefined);
+            useSideFileInChat({ directChatMode: true, chat: { id: 'd' }, messages, sideFile, others: [], document: { id: null, open: (id) => opened.push(id) } });
+            return sideFile;
+        }, { wrapper: queryWrapper() });
+        return opened;
+    };
+
+    it('a chat this tab never showed, that worked on a Bee Flow document, opens with that document beside it', () => {
+        window.sessionStorage.clear();
+        expect(reopenedIn([{ role: 'user', content: 'zet de datum op 4 december' }, docTurn('doc-7')])).toEqual(['doc-7']);
+    });
+
+    it('the newest of a file card and a document turn is what opens', () => {
+        window.sessionStorage.clear();
+        expect(reopenedIn([card('Offerte.docx', 2), docTurn('doc-7')])).toEqual(['doc-7']);
+        window.sessionStorage.clear();
+        expect(reopenedIn([docTurn('doc-7'), card('Offerte.docx', 2)])).toEqual([]);
+    });
+
+    it('a document the answer only made, or a step that failed, does not open beside the chat by itself', () => {
+        window.sessionStorage.clear();
+        expect(reopenedIn([docTurn('doc-8', 'create_document')])).toEqual([]);
+        window.sessionStorage.clear();
+        expect(reopenedIn([docTurn('doc-8', 'template_fill_start')])).toEqual([]);
+        window.sessionStorage.clear();
+        expect(reopenedIn([docTurn('doc-10', 'template_fill_set_values')])).toEqual(['doc-10']);
+        window.sessionStorage.clear();
+        expect(reopenedIn([{ role: 'assistant', content: '', toolHistory: [{ name: 'document_edit', args: { documentId: 'doc-9' }, status: 'error' }] }])).toEqual([]);
+    });
 });

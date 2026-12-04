@@ -42506,6 +42506,8 @@ const EN_DEFAULTS = {
     "doc_server.untitled_spreadsheet": "Untitled spreadsheet",
     "doc_server.sheet_tab_name": "Sheet{n}",
     "doc_server.copy_name": "{name} — copy",
+    "doc_server.deck_slide_count_one": "{count} slide",
+    "doc_server.deck_slide_count": "{count} slides",
     "doc_sheet.chart.failed": "The charts of this spreadsheet could not be saved or loaded. Try again.",
     "doc_sheet.chart.save_failed": "Could not save the chart. Try again.",
     "doc_sheet.error.busy": "Someone else is changing the same row right now. Try again in a moment.",

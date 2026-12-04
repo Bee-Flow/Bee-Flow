@@ -80,12 +80,12 @@ export function ensureI18nDefaults(): Promise<void> {
     return defaultsPromise;
 }
 
-const TranslationContext = createContext<TranslationValue | null>(null);
+export const TranslationContext = createContext<TranslationValue | null>(null);
 
 // The user's CHOICE of language. Deliberately deploy-spanning — never stamp
 // it with the build sha (see utils/storageMigrations.js for the full list of
 // keys that must survive deploys).
-const STORAGE_KEY = 'beeflow_locale';
+export const STORAGE_KEY = 'beeflow_locale';
 const LOCALES_CACHE_KEY = I18N_LOCALES_CACHE_KEY;
 const LOCALES_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 

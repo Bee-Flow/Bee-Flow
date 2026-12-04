@@ -217,3 +217,11 @@ test('a template with a logo in the corner: the title starts beside it and the b
     assert.match(html, new RegExp(`class="db-fill deck-panel" style="left:0\\.000%;top:${top}%;`), 'the panel starts where the .pptx starts its panel');
     assert.match(html, /band-title"[^>]*style="left:16\.500%;/, 'the title starts beside the corner logo, at the .pptx inset');
 });
+
+test('the viewer counts its slides in the reader\'s words, English without them', () => {
+    const { normalizeDeck } = require('../deckModel');
+    const deck = normalizeDeck({ title: 'Deck', slides: [{ title: 'Een', bullets: ['a'] }, { title: 'Twee', bullets: ['b'] }] });
+    const dutch = _test.deckToSlidesHtml(deck, { title: '', mode: 'screen', countWords: { one: '{count} dia', other: "{count} dia's" } });
+    assert.match(dutch, /class="deck-count">3 dia&#39;s<|class="deck-count">3 dia&#x27;s<|class="deck-count">3 dia's</);
+    assert.match(_test.deckToSlidesHtml(deck, { title: '', mode: 'screen' }), /class="deck-count">3 slides</);
+});
