@@ -8,6 +8,7 @@ import { rowAction, rowActions, showArchive } from './library/libraryTestKit';
 import { takeFileOpen } from '@/components/chat/sideFile/fileOpenHandoff';
 import { takeComposerHandoff } from '@/components/chat/composerHandoff';
 import { takeDocumentHandoff } from '@/components/chat/documentHandoff';
+import scopedStorage from '@/utils/scopedStorage';
 
 /**
  * What a document's menu does in the library: renaming, deleting for good from
@@ -513,9 +514,14 @@ describe('real files in Documents', () => {
     it('a card in the grid keeps a long name on one line with its end in sight, and says how many share its name under it', async () => {
         const long = 'Offerte-groepenkast-nieuwe-opmaak-definitief.pdf';
         api.list.mockReturnValue({ documents: [fileRow('f1', long), fileRow('f2', long)], total: 2, people: {} });
-        renderPage();
-        await screen.findByTestId('library-row-f1');
-        await userEvent.click(screen.getByRole('radio', { name: 'Grid' }));
+        // The page opens as a grid (the reader's remembered choice): one drawing of the page, no list drawn and redrawn first.
+        scopedStorage.setCurrentUser('me');
+        scopedStorage.setItem('documents.overviewLayout', 'grid');
+        try {
+            renderPage();
+        } finally {
+            scopedStorage.setCurrentUser(null);
+        }
         const [card] = await screen.findAllByTestId('overview-card');
         const name = within(card as HTMLElement).getByTitle(long);
         expect(name.className).not.toContain('line-clamp');
