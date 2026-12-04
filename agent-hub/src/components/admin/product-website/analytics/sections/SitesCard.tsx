@@ -6,6 +6,8 @@ import { rich } from '../rich';
 import { Card, ErrorNote } from '../AsyncCard';
 import type { RecorderResponse, SitesCardProps } from './SettingsSection.types';
 import { pillClass } from '../ui';
+import { HINT, META } from '../text';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 
 export function SitesCard({ sites, onChanged }: SitesCardProps) {
     const { t } = useTranslation();
@@ -35,20 +37,20 @@ export function SitesCard({ sites, onChanged }: SitesCardProps) {
 
     return (
         <Card title={t('cms_site.analytics.settings.sites', 'Sites')}>
-            {error && <div className="mb-2.5"><ErrorNote message={error} compact /></div>}
+            {error && <ErrorNote message={error} compact />}
             {tracked.length === 0 ? (
-                <p className="text-xs text-[var(--text-tertiary)] m-0">
+                <p className={HINT}>
                     {t('cms_site.analytics.settings.no_sites', 'No site is tracked yet. Publish a CMS site while tracking is enabled and it will appear here.')}
                 </p>
             ) : (
-                <div className="flex flex-col gap-2.5">
+                <div className="flex flex-col gap-2">
                     {tracked.map(site => (
-                        <div key={site.id} className="flex items-center justify-between gap-3 py-2.5 px-3 rounded-lg bg-[var(--bg-tertiary)]">
-                            <div className="min-w-[0]">
-                                <div className="text-[13px] font-semibold text-[var(--text-primary)]">
-                                    {site.name}{site.live ? <span className="font-semibold text-[var(--success-ink)]"> · {t('cms_site.analytics.settings.live', 'live')}</span> : null}
+                        <div key={site.id} className="flex items-center justify-between gap-3 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2.5">
+                            <div className="min-w-0">
+                                <div className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>
+                                    {site.name}{site.live ? <span className="font-medium text-[var(--ui-success)]"> · {t('cms_site.analytics.settings.live', 'live')}</span> : null}
                                 </div>
-                                <div className="text-[11px] text-[var(--text-tertiary)] font-mono">
+                                <div className={cx(META, 'font-mono')}>
                                     {site.websiteId || '—'}
                                 </div>
                             </div>
@@ -56,9 +58,9 @@ export function SitesCard({ sites, onChanged }: SitesCardProps) {
                                 onClick={() => toggleRecording(site, !site.recording)}
                                 disabled={busyId === site.id}
                                 aria-pressed={!!site.recording}
-                                type="button" className={pillClass(!!site.recording)}
+                                type="button" className={cx(pillClass(!!site.recording), 'h-8 shrink-0')}
                             >
-                                {busyId === site.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Video className="w-[13px] h-[13px]" />}
+                                {busyId === site.id ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Video className="size-4" aria-hidden="true" />}
                                 {site.recording ? t('cms_site.analytics.settings.recording_on', 'Recording on') : t('cms_site.analytics.settings.record_sessions', 'Record sessions')}
                             </button>
                         </div>
@@ -66,8 +68,8 @@ export function SitesCard({ sites, onChanged }: SitesCardProps) {
                 </div>
             )}
 
-            <div className="flex gap-2 mt-3 items-start text-[11px] text-[var(--text-tertiary)]">
-                <ShieldAlert className="w-[14px] h-[14px] mt-[1px] shrink-0 text-[var(--warning-ink)]" />
+            <div className={cx('flex items-start gap-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                <ShieldAlert className="mt-px size-4 shrink-0 text-[var(--ui-warning)]" aria-hidden="true" />
                 <span>
                     {rich(t('cms_site.analytics.settings.recording_note', 'Session recording powers heatmaps and replays. It loads a larger script that captures clicks, scrolling and page structure, so it only ever runs for visitors who accepted your cookie banner — {modes}. Form inputs are masked. If your cookie banner is disabled, recording can never start.'), {
                         modes: <strong>{t('cms_site.analytics.settings.recording_modes', 'in every consent mode, including cookieless')}</strong>,
