@@ -12,8 +12,7 @@
  *                        meeting note as its summary, decisions, open
  *                        questions, action items and then the transcript
  *   edit_notebook        insert into, or replace text in, one notebook
- *   list_project_tasks   the project's open tasks: title, status, deadline and
- *                        who has them (projects/workView.mts reads them)
+ *   list_project_tasks   the project's open tasks and who has them (workView.mts)
  *
  * Every call runs as the member who asked and is checked again when it runs:
  * owner or editor on the project, a container that holds the kind, the
@@ -366,8 +365,7 @@ async function listProjectTasks(run: Run, args: Args): Promise<string> {
     if (role !== 'owner' && role !== 'editor') return refuse('The person who asked can no longer use this project.');
     if (project.kind === 'solution') return refuse('This project holds no tasks.');
     run.state.reads += 1;
-    const out = await listTasks(run.work, { userId, projectId: project.id, mineOnly: args.mine_only === true, includeDone: args.include_done === true });
-    return JSON.stringify(out);
+    return JSON.stringify(await listTasks(run.work, { userId, projectId: project.id, mineOnly: args.mine_only === true, includeDone: args.include_done === true }));
 }
 
 const RUNNERS: Record<string, (run: Run, args: Args) => Promise<string>> = {

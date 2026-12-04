@@ -147,7 +147,6 @@ const NL_TRANSLATIONS = {
     'project_tasks.description_label': 'Omschrijving',
     'project_tasks.description_placeholder': 'Context, stappen, hoe je weet dat het klaar is…',
     'project_tasks.status_label': 'Status',
-    'project_tasks.status_of': 'Status: {title}',
     'project_tasks.status_todo': 'Te doen',
     'project_tasks.status_doing': 'Bezig',
     'project_tasks.status_done': 'Klaar',

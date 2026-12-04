@@ -130,6 +130,7 @@
     "project_work.chats.filter_team",
     "project_work.tasks.date_value",
     "project_work.tasks.start",
+    "project_work.tasks.status_of",
     "project_work.use_project.chip"
   ]
 }

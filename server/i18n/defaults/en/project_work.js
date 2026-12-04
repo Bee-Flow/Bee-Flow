@@ -87,6 +87,7 @@ module.exports = {
     "project_work.tasks.calendar_next": "Next month",
     "project_work.tasks.calendar_clear": "Clear",
     "project_work.tasks.calendar_today": "Today",
+    "project_work.tasks.status_of": "Status: {title}",
     "project_work.tasks.date_value": "{label} {date}",
     "project_work.tasks.due": "Due",
     "project_work.tasks.empty": "Write down what needs doing, who has it and when it is due.",

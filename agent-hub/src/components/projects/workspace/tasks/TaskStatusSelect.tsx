@@ -19,7 +19,7 @@ export default function TaskStatusSelect({ id, value, onChange, disabled, title,
     className?: string;
 }) {
     const { t } = useTranslation();
-    const label = title ? t('project_tasks.status_of', 'Status: {title}', { title }) : t('project_tasks.status_label', 'Status');
+    const label = title ? t('project_work.tasks.status_of', 'Status: {title}', { title }) : t('project_tasks.status_label', 'Status');
     return (
         <SelectField id={id} aria-label={label} bare wrapperClassName="relative inline-block max-w-full" className={`${TASK_SELECT_CLASS} ${className}`.trim()}
             value={value} disabled={disabled} onChange={event => onChange(event.target.value as TaskStatus)} data-testid="task-status-select">
