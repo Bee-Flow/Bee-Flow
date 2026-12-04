@@ -188,3 +188,102 @@ test('a new empty file the person moved, shared or opened in another chat is the
         assert.equal(await kit.files.archiveBlank(kept.id, 'ann'), false, kept.title);
     }
 });
+
+/** Every row of ann's list sorted by name, page by page. */
+async function namePages(size, extra = {}) {
+    const rows = [];
+    let total = 0;
+    let cut = false;
+    for (let offset = 0; offset === 0 || offset < total; offset += size) {
+        const page = await kit.store.listDocumentsPage('ann', { includeFiles: true, sort: 'name', kind: 'document', limit: size, offset, ...extra });
+        total = page.total;
+        cut = cut || page.sortCut === true;
+        rows.push(...page.documents);
+        if (!page.documents.length) break;
+    }
+    return { rows, total, cut };
+}
+
+test('sorted by name, a sealed file sorts by its own name among the others, on every page', async () => {
+    kit.setTier('managed');
+    const zeta = await kit.addFile({ title: 'Zeta offerte.docx' });
+    const alpha = await kit.addFile({ title: 'Alpha begroting.docx' });
+    const page = await kit.store.createDocument({ userId: 'ann', name: 'Middel notitie', docType: 'page', bodyHtml: '<p>x</p>' });
+    const mine = new Set([zeta.id, alpha.id, page.id]);
+    const first = await kit.store.listDocumentsPage('ann', { includeFiles: true, sort: 'name', kind: 'document', limit: 200 });
+    assert.deepEqual(first.documents.filter((d) => mine.has(d.id)).map((d) => d.name), ['Alpha begroting.docx', 'Middel notitie', 'Zeta offerte.docx']);
+    assert.equal(first.sortCut, false);
+    for (const size of [1, 2, 3]) {
+        const { rows, total } = await namePages(size);
+        assert.equal(rows.length, total, `pages of ${size} hold every row once`);
+        assert.equal(new Set(rows.map((d) => d.id)).size, total, `no row twice in pages of ${size}`);
+        assert.deepEqual(rows.filter((d) => mine.has(d.id)).map((d) => d.name), ['Alpha begroting.docx', 'Middel notitie', 'Zeta offerte.docx'], `pages of ${size}`);
+        assert.ok(rows.every((d) => d.name !== ''), 'every sealed name was opened');
+    }
+});
+
+test('sorted by name over more sealed files than the window opens: the list says so, and the rest follow at its end', async () => {
+    kit.setTier('managed');
+    const before = process.env.DOCUMENTS_FILE_SEARCH_WINDOW;
+    process.env.DOCUMENTS_FILE_SEARCH_WINDOW = '1';
+    try {
+        await kit.addFile({ title: 'Aaa oudste.docx' });
+        const newest = await kit.addFile({ title: 'Bbb nieuwste.docx' });
+        const { rows, total, cut } = await namePages(2);
+        assert.equal(cut, true, 'not every sealed name was opened for the sort');
+        assert.equal(rows.length, total);
+        assert.equal(new Set(rows.map((d) => d.id)).size, total);
+        const named = rows.findIndex((d) => d.id === newest.id);
+        assert.ok(named >= 0 && rows[named].name === 'Bbb nieuwste.docx');
+        const last = rows[rows.length - 1];
+        assert.equal(last.docType, 'file', 'a sealed file whose name was not opened comes after every named row');
+    } finally {
+        if (before === undefined) delete process.env.DOCUMENTS_FILE_SEARCH_WINDOW; else process.env.DOCUMENTS_FILE_SEARCH_WINDOW = before;
+    }
+});
+
+test('a new empty file filed into a project is the person\'s: leaving its chat no longer removes it', async () => {
+    await kit.pg.query('CREATE TABLE IF NOT EXISTS conversation_messages (id TEXT PRIMARY KEY, conversation_id TEXT, role TEXT)');
+    const blank = await kit.addFile({ title: 'Naamloos werkblad.docx' });
+    await kit.files.holdBlank(blank.id, 'ann', 'conv-blank-1');
+    assert.equal(await kit.store.setDocumentProject(blank.id, 'ann', 'p1'), true);
+    assert.ok(!(await kit.files.untouchedBlanks('ann')).some((b) => b.documentId === blank.id));
+    assert.equal(await kit.files.archiveBlank(blank.id, 'ann'), false);
+});
+
+const MACRO = { status: 415, errorClass: 'file_macro_unsupported', message: 'Files with macros (.docm, .xlsm, .pptm) cannot be added to Documents.' };
+const refusedAs = (want) => (e) => e.status === want.status && e.errorClass === want.errorClass && (!want.message || e.message === want.message);
+
+test('a file with macros is refused on every way in: added, a new version, saved from a chat', async () => {
+    for (const format of ['docm', 'xlsm', 'pptm']) {
+        await assert.rejects(kit.addFile({ title: `Macro.${format}`, versions: [kit.version(Buffer.from('PK macro'), format)] }), refusedAs(MACRO), format);
+    }
+    const doc = await kit.addFile();
+    await assert.rejects(kit.files.addVersion(doc.id, 'ann', edit(V2, 'c1', { format: 'docm' })), refusedAs(MACRO));
+    const { saveChatFileToLibrary } = require('../../usecases/files/libraryFileChat.mts');
+    const key = 'users/ann/uploads/upload_1_Macro.docm';
+    kit.storage.objects.set(key, Buffer.from('PK macro'));
+    await assert.rejects(saveChatFileToLibrary({ conversationId: 'c1', name: 'Macro.docm', userId: 'ann' }, {
+        readMessages: async () => [{ id: 'm1', role: 'user', attachments: [{ name: 'Macro.docm', type: 'application/vnd.ms-word.document.macroEnabled.12', storageKey: key, format: 'docm' }] }],
+        appendRow: async () => undefined, files: kit.files, createConversation: async () => 'x', conversationTitle: async () => null,
+        mayAddToProject: async () => true, storage: kit.storage, limits: { maxFileBytes: 0, maxVersions: 20 },
+    }), refusedAs(MACRO));
+});
+
+test('a new version is held to the same rules as a file added: not empty, not over DOCUMENTS_FILE_MAX_MB, a kept format', async () => {
+    const before = process.env.DOCUMENTS_FILE_MAX_MB;
+    process.env.DOCUMENTS_FILE_MAX_MB = '1';
+    try {
+        const doc = await kit.addFile();
+        const big = Buffer.alloc(1024 * 1024 + 1, 1);
+        await assert.rejects(kit.files.addVersion(doc.id, 'ann', edit(big)), refusedAs({ status: 413, errorClass: 'file_too_large' }));
+        await assert.rejects(kit.files.addVersion(doc.id, 'ann', edit(big, 'c1', { replace: { version: 1, conversationId: 'c1' } })), refusedAs({ status: 413, errorClass: 'file_too_large' }));
+        await assert.rejects(kit.files.addVersion(doc.id, 'ann', edit(Buffer.alloc(0))), refusedAs({ status: 422, errorClass: 'file_empty' }));
+        await assert.rejects(kit.files.addVersion(doc.id, 'ann', edit(V2, 'c1', { format: 'odt' })), refusedAs({ status: 415, errorClass: 'file_type_unsupported' }));
+        assert.equal((await kit.files.getFile(doc.id, 'ann')).versions.length, 1, 'nothing was stored');
+        process.env.DOCUMENTS_FILE_MAX_MB = '0';
+        assert.equal((await kit.files.addVersion(doc.id, 'ann', edit(big))).status, 'written', '0 is unlimited');
+    } finally {
+        if (before === undefined) delete process.env.DOCUMENTS_FILE_MAX_MB; else process.env.DOCUMENTS_FILE_MAX_MB = before;
+    }
+});

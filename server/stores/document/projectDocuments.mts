@@ -42,9 +42,10 @@ export function makeProjectDocuments<Card, C extends Client>(deps: ProjectDocume
         if (!documentId || !userId || !projectId) return false;
         // `callerOrgIds`: the organisations the owner belongs to (auth/orgScope), so a document of someone whose
         // organisation only comes from a group (none on the document) can be filed into that organisation's project.
+        // A new, empty file filed into a project is its person's from now on: the blank mark goes (libraryFileList holdBlank).
         return withTransaction(async (client) => {
             const { rows } = await client.query(
-                `UPDATE studio_documents d SET project_id = $1
+                `UPDATE studio_documents d SET project_id = $1, copy_of = CASE WHEN d.copy_of LIKE 'blank:%' THEN NULL ELSE d.copy_of END
                   WHERE d.id = $2 AND d.user_id = $3 AND d.kind = 'document' AND d.archived = false
                     AND EXISTS (SELECT 1 FROM projects p
                         WHERE p.id = $1 AND (COALESCE(p.organization_id, '') = COALESCE(d.organization_id, '')

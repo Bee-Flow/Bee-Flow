@@ -12,10 +12,18 @@ export interface ParkedFileOpen {
 }
 
 let parkedOpen: ParkedFileOpen | null = null;
+const PARKED_EVENT = 'beeflow:file-open-parked';
 
-/** Show this file (at this version) beside its chat once that chat opens. */
+/** Show this file (at this version) beside its chat once that chat opens; a chat already on screen is told at once. */
 export function parkFileOpen(open: ParkedFileOpen): void {
     parkedOpen = open;
+    window.dispatchEvent(new Event(PARKED_EVENT));
+}
+
+/** Call `parked` whenever a file is parked, until the returned stop is called. */
+export function onFileOpenParked(parked: () => void): () => void {
+    window.addEventListener(PARKED_EVENT, parked);
+    return () => window.removeEventListener(PARKED_EVENT, parked);
 }
 
 /** The file waiting for this chat, left parked; null when none was handed over for it. */

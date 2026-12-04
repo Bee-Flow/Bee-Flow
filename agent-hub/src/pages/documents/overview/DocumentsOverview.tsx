@@ -28,7 +28,7 @@ import { FirstVisit, LoadFailed, NoResults, NothingHere, SkeletonRows } from './
 import { OverviewToolbar, TypeChips } from './OverviewToolbar';
 import { periodLabel, placeLabel, useNotedOrigin, useWhereLabel } from './overviewWords';
 import PlacesNav, { placeMenuItems, type PlacesProps, type Where } from './PlacesNav';
-import { inPeriod, newestFirst, periodStart } from './rowGroups';
+import { amongNewest, inPeriod, newestFirst } from './rowGroups';
 import { useOverviewLibrary, useTextMatches } from './useOverviewData';
 import { useLocations, type Locations } from './useLocations';
 import { useSteadyOrder } from './useSteadyOrder';
@@ -85,22 +85,14 @@ function resultsHeading(sections: ListSection[], f: OverviewFilters, where: Wher
     return found > 0 ? searchHeading(found, f, where, folders, t) : null;
 }
 
-/** The sections on screen: by search group while searching, else by time (or one list, sorted by name). */
+/** The sections on screen: by search group while searching, else by when they changed (or one list, sorted by name or by when made). */
 function useSections(items: OverviewItem[], textItems: OverviewItem[], f: OverviewFilters, t: Translate): ListSection[] {
     return useMemo(() => {
-        if (!f.search) return sectionsOf(items, f.sort !== 'name', t);
+        if (!f.search) return sectionsOf(items, f.sort === 'updated' || f.sort === 'oldest', t);
         const named = sectionsOf(items, false, t).map((s) => ({ ...s, id: 'name', title: t('documents_overview.search.in_name', 'In the name') }));
         const inText = sectionsOf(textItems, false, t).map((s) => ({ ...s, id: 'text', title: t('documents_overview.search.in_text', 'In the text') }));
         return [...named, ...inText];
     }, [items, textItems, f.search, f.sort, t]);
-}
-
-/** Whether "Load more" can still bring rows of the chosen period (newest first, a row before it ends the period). */
-function moreInPeriod(rows: LibraryRow[], f: OverviewFilters): boolean {
-    const start = periodStart(f.period);
-    if (start === null || f.sort !== 'updated') return true;
-    const last = rows[rows.length - 1];
-    return !last?.updatedAt || Date.parse(last.updatedAt) >= start;
 }
 
 /** Nothing at all yet: no filter, place, folder, archive or search, and an empty library. */
@@ -173,9 +165,13 @@ function Body({ props, sections, library, nothing, chat, files, viewer, textCopi
     return f.layout === 'grid' && !viewer.viewed ? <OverviewGrid sections={sections} ctx={ctx} /> : <OverviewList sections={sections} ctx={ctx} busy={library.refreshing} sort={sort} />;
 }
 
-/** The library rows and the chat files in one order: by when they changed (either way round), by name, or (chat files by their last change) when made. */
+/** When a library row was made, for placing the chat files among them; null when the row does not say. */
+const madeAt = (item: OverviewItem): number | null => (item.source === 'library' && item.row.createdAt ? Date.parse(item.row.createdAt) || null : null);
+
+/** The library rows and the chat files in one order: by when they changed (either way round), by name, or when made (the library's own order, chat files among it by their last change). */
 function merged(library: OverviewItem[], chats: OverviewItem[], sort: OverviewFilters['sort']): OverviewItem[] {
     if (!chats.length) return library;
+    if (sort === 'created') return amongNewest(library, chats, madeAt);
     const all = [...library, ...chats];
     if (sort === 'name') return all.sort((a, b) => a.name.localeCompare(b.name));
     return sort === 'oldest' ? newestFirst(all).reverse() : newestFirst(all);
@@ -233,12 +229,12 @@ function ListColumn({ props, library, chat, heading, bare, children }: { props: 
     );
 }
 
-/** The end of the list: "Load more" while the library has more of the chosen period, then the older chats. */
-function ListEnd({ library, chat, f }: { library: ReturnType<typeof useOverviewLibrary>; chat: ChatOverview; f: OverviewFilters }) {
+/** The end of the list: "Load more" while the library has more (of the chosen period: the server narrows to it), then the older chats. */
+function ListEnd({ library, chat }: { library: ReturnType<typeof useOverviewLibrary>; chat: ChatOverview }) {
     const { t } = useTranslation();
     return (
         <>
-            {library.hasMore && moreInPeriod(library.rows, f) && (
+            {library.hasMore && (
                 <div className="flex justify-center pt-2">
                     <Button variant="secondary" size="sm" busy={library.loadingMore} onClick={library.loadMore} data-testid="overview-load-more">
                         {t('documents_overview.load_more', 'Load more')}
@@ -307,15 +303,17 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
     // Both the column and the panel need room: side by side from the desktop width, else the panel over all.
     const wide = useViewport().isDesktop;
     const scope = { place: where.place, folderId: where.folderId, archived: where.archived, category: f.category };
-    const library = useOverviewLibrary(scope, f.family, f.search, f.sort);
+    const library = useOverviewLibrary(scope, f.family, f.search, f.sort, f.period);
     // A document another tab handed over (one just made from a template) shows on the right at once.
     const viewer = useShowNext(useFileViewer());
     const chat = useChatOverview(where, f, library.rows, viewer, useKeptActs(props.rowActs));
     const files = useLibraryFileActs(viewer, props.onOpenDocument);
     const textCopies = useMemo(() => textCopiesOf(library.rows), [library.rows]);
     const [held, setHeld] = useState(false);
+    // The server narrows to the period; the filter here also keeps it while the rows of the last list stand in for the new one.
+    // "Load more" is an order the person asked for: the next page comes after the rows on screen, even under the pointer.
     const items = useSteadyOrder(useMemo(() => merged(library.rows.filter((r) => !chat.folded.has(r.id) && !isTextCopy(r, textCopies)).map(libraryItem).filter((item) => inPeriod(item, f.period)), chat.items, f.sort),
-        [library.rows, chat.folded, textCopies, chat.items, f.period, f.sort]), held, JSON.stringify([scope, f.family, f.search, f.sort, f.period, library.refreshing, props.changed ?? 0]));
+        [library.rows, chat.folded, textCopies, chat.items, f.period, f.sort]), held, JSON.stringify([scope, f.family, f.search, f.sort, f.period, library.refreshing, library.pages, props.changed ?? 0]));
     const libraryLine = useLibraryLine(props.me, library.people);
     const named = useMemo(() => new Set(library.rows.map((r) => r.id)), [library.rows]);
     const text = useTextMatches(f.search, !where.archived, named);
@@ -342,7 +340,7 @@ export default function DocumentsOverview(props: DocumentsOverviewProps) {
                         {/* While the pointer is over the rows, an answer that reorders them waits (useSteadyOrder). */}
                         <div className="min-w-0" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}>
                             <WithViewer viewer={viewer} wide={wide} libraryLine={libraryLine} shareOf={shareOfReader(props.me, props.rowActs.share)} onEdit={props.onOpen}
-                                openById={(id) => openOnScreen(id, sections, { files, preview: viewer.openDocument, onOpen: props.onOpen, chat: chat.acts })}>{list}<ListEnd library={library} chat={chat} f={f} /></WithViewer>
+                                openById={(id) => openOnScreen(id, sections, { files, preview: viewer.openDocument, onOpen: props.onOpen, chat: chat.acts })}>{list}<ListEnd library={library} chat={chat} /></WithViewer>
                         </div>
                     </ListColumn>
                 )}

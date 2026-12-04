@@ -8,6 +8,7 @@ import type { UseAgentHubActionsArgs } from './useAgentHubActions.types';
 import { ApiError, RefusedError } from '../api/mutate';
 import { apiFetch, apiRequest, apiUrl } from '@/api/typedRequest';
 import useHubHistory from './useHubHistory';
+import { spokenInOnServer } from './directChatSpokenIn';
 
 // Navigation-level handlers of the hub: selecting agents and conversations,
 // entering direct chat, new chat / delete, search-result routing, favourites,
@@ -144,22 +145,31 @@ const useAgentHubActions = ({
         } catch (e) { console.error('Failed to load direct conversation:', e); }
     };
 
+    // A direct chat that no longer exists (deleted here, or gone with its untouched new file): it leaves the chat
+    // lists, and when it is the chat on screen, the screen shows a new chat instead.
+    const handleDirectConversationGone = (convId: string) => {
+        setDirectConversations(prev => prev.filter(c => c.id !== convId));
+        setAllAgentConversations(prev => prev.filter(c => c.id !== convId));
+        if (currentDirectConversation?.id === convId) {
+            setCurrentDirectConversation(null);
+            setMessages([]);
+            setDirectSessionSkills([]);
+            setDirectActivatedSessionSkillIds([]);
+            setDirectChatKBIds([]);
+        }
+    };
+
     const handleDeleteDirectConversation = async (convId: string) => {
         try {
             const res = await apiFetch('DELETE /ai/direct/conversations/{id}', { params: { id: convId } });
             if (res && res.ok === false) return false;
-            setDirectConversations(prev => prev.filter(c => c.id !== convId));
-            setAllAgentConversations(prev => prev.filter(c => c.id !== convId));
-            if (currentDirectConversation?.id === convId) {
-                setCurrentDirectConversation(null);
-                setMessages([]);
-                setDirectSessionSkills([]);
-                setDirectActivatedSessionSkillIds([]);
-                setDirectChatKBIds([]);
-            }
+            handleDirectConversationGone(convId);
             return true;
         } catch (e) { console.error('Failed to delete direct conversation:', e); return false; }
     };
+
+    // A chat made for a file and left without a word (untouchedFileChats.ts): deleted unless spoken in from another tab.
+    const handleDropUntouchedDirectConversation = async (convId: string) => !(await spokenInOnServer(convId)) && handleDeleteDirectConversation(convId);
 
     const handleNewChat = () => {
         closeAllOverlays();
@@ -378,8 +388,8 @@ const useAgentHubActions = ({
 
     return {
         handleSelectAgent, handleDirectChat,
-        handleSelectDirectConversation, handleDeleteDirectConversation,
-        handleNewChat, handleDeleteConversation, handleSearchResultSelect,
+        handleSelectDirectConversation, handleDeleteDirectConversation, handleDirectConversationGone,
+        handleDropUntouchedDirectConversation, handleNewChat, handleDeleteConversation, handleSearchResultSelect,
         getGroupedConversations, handleToggleFavorite, handleUnpublishAgent,
         saveNotebook, handleOpenInNotebook,
     };

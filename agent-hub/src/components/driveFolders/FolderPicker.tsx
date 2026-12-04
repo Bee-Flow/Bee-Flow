@@ -126,7 +126,8 @@ export default function FolderPicker(props: FolderPickerProps) {
     const q = filter.trim().toLowerCase();
     const shown = useMemo(() => (q ? folders.filter((f) => f.name.toLowerCase().includes(q)) : folders), [folders, q]);
     const connected = (f: PickerFolder) => !!f.providerId && !!props.connectedIds?.has(f.providerId);
-    const asPicked = (f: PickerFolder): PickedFolder => ({ ref: f.ref, driveId: f.driveId ?? levelDrive, name: f.name, connectable: f.connectable && !f.encrypted, locationId: f.locationId });
+    // A folder already connected is not chosen again, also not as the folder you are in after opening it.
+    const asPicked = (f: PickerFolder): PickedFolder => ({ ref: f.ref, driveId: f.driveId ?? levelDrive, name: f.name, connectable: f.connectable && !f.encrypted && !connected(f), locationId: f.locationId });
 
     const go = (next: PickedFolder[]) => {
         setTrail(next);

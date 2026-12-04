@@ -52,6 +52,22 @@ export function newestFirst<T extends Dated>(rows: readonly T[]): T[] {
     return [...rows].sort((a, b) => timeOf(b) - timeOf(a));
 }
 
+/**
+ * Rows in an order of their own (each made at `madeAt`) with `others` placed among them by when they changed, newest
+ * first; after them all where an ordered row carries no time.
+ */
+export function amongNewest<T extends Dated>(ordered: readonly T[], others: readonly T[], madeAt: (row: T) => number | null): T[] {
+    const rest = newestFirst(others);
+    const out: T[] = [];
+    let next = 0;
+    for (const row of ordered) {
+        const at = madeAt(row);
+        while (at !== null && next < rest.length && timeOf(rest[next] as T) > at) out.push(rest[next++] as T);
+        out.push(row);
+    }
+    return [...out, ...rest.slice(next)];
+}
+
 /** Consecutive rows of the same time group, in the order given. */
 export function byTimeGroup<T extends Dated>(rows: readonly T[], now: Date = new Date()): Array<{ group: TimeGroup; rows: T[] }> {
     const out: Array<{ group: TimeGroup; rows: T[] }> = [];

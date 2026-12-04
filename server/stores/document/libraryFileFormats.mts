@@ -22,6 +22,12 @@ const FORMATS: Readonly<Record<string, { type: string; family: FileFamily }>> = 
 });
 
 export const LIBRARY_FILE_FORMATS: readonly string[] = Object.freeze(Object.keys(FORMATS));
+/**
+ * Office files with macros: one already in Documents is still read and served as it is, but none is added and no
+ * version of one is stored (its code would run wherever it is opened). A chat keeps taking them.
+ */
+export const MACRO_FORMATS: readonly string[] = Object.freeze(['docm', 'xlsm', 'pptm']);
+export const MACRO_REFUSAL = Object.freeze({ status: 415, code: 'file_macro_unsupported', message: 'Files with macros (.docm, .xlsm, .pptm) cannot be added to Documents.' });
 export const FILE_FAMILIES: readonly FileFamily[] = Object.freeze(['word', 'excel', 'powerpoint', 'pdf', 'picture']);
 
 /** The library's format of a file, from its extension or content type; null when the library does not keep it. */

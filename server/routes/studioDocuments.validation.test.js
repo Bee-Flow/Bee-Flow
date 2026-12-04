@@ -81,6 +81,16 @@ test('a valid list reaches the store and answers as before', async () => {
     assert.deepStrictEqual(again.body.documents.map((d) => d.id), ['tpl-1'], 'the store read the row');
 });
 
+test('a period is a moment the store narrows the list to; anything else is refused', async () => {
+    h.assertRefused(assert, await api.call('GET', '/api/studio-documents?updatedAfter=yesterday'), 'query.updatedAfter', /ISO time/);
+    const since = '2026-12-01T00:00:00.000Z';
+    db.calls.length = 0;
+    const res = await api.call('GET', `/api/studio-documents?sort=name&updatedAfter=${encodeURIComponent(since)}`);
+    assert.strictEqual(res.status, 200, res.text);
+    const list = db.calls.find((c) => c.sql.includes('total_count'));
+    assert.ok(list && list.sql.includes('p.updated_at >=') && list.params.includes(since), 'the list query narrows to the period');
+});
+
 test('restoring a document and saving a section take no fields: one sent is refused by name', async () => {
     h.assertRefused(assert, await api.call('POST', '/api/studio-documents/d1/unarchive', { body: { archived: false } }), 'body', /Restoring a document does not take "archived"/);
     h.assertRefused(assert, await api.call('POST', '/api/studio-documents/d1/sections/s1/save', { body: { html: '<p>x</p>' } }), 'body', /Saving a section does not take "html"/);

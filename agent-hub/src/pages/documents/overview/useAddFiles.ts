@@ -17,6 +17,8 @@ export interface AddFilesOptions {
     onAdded?: (doc: { id: string; name: string }) => Promise<unknown>;
     /** The file already in this place under this name, if any (its next version is offered). */
     sameName?: (name: string) => { id: string; name: string } | undefined;
+    /** Something went in (a file of its own or a new version of one): what lists it besides Documents reads it again. */
+    onChanged?: () => Promise<unknown>;
 }
 
 interface Asking { name: string; resolve: (answer: SameNameAnswer) => void }
@@ -24,7 +26,7 @@ interface Asking { name: string; resolve: (answer: SameNameAnswer) => void }
 /** What became of one file: a file of its own, a new version of another, or nothing (the person let it go). */
 type Outcome = 'file' | 'version' | 'none';
 
-export function useAddFiles({ folderId, onAdded, sameName }: AddFilesOptions = {}) {
+export function useAddFiles({ folderId, onAdded, sameName, onChanged }: AddFilesOptions = {}) {
     const { t } = useTranslation();
     const qc = useQueryClient();
     const [adding, setAdding] = useState(0);
@@ -63,7 +65,7 @@ export function useAddFiles({ folderId, onAdded, sameName }: AddFilesOptions = {
         const kept = outcomes.filter((o) => o !== 'none').length;
         const separate = outcomes.filter((o) => o === 'file').length;
         if (kept) {
-            await qc.invalidateQueries({ queryKey: docKeys.all });
+            await Promise.all([qc.invalidateQueries({ queryKey: docKeys.all }), onChanged?.()]);
             setDone((n) => n + 1);
         }
         if (separate) toast.success(separate === 1 ? t('documents_overview.added_one', 'The file is in Documents.') : t('documents_overview.added', '{count} files are in Documents.', { count: separate }));

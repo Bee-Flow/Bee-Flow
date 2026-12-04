@@ -431,16 +431,16 @@ async function listDocumentsPage(context, options = {}) {
     // notebook gates, and only where the filters leave room for one.
     const withNotebooks = options.includeNotebooks === true && !options.family && notebookLibrary.listsNotebooks({ ...options, archived });
     if (withNotebooks) await notebookLibrary.ready();
-    const from = `SELECT ${LIBRARY_COLUMNS} FROM studio_documents d WHERE ${where.join(' AND ')}`
-        + (withNotebooks ? ` UNION ALL ${notebookLibrary.notebookBranchSql(shared)}` : '');
+    const from = require('./document/libraryPeriod.mts').sinceSql(`SELECT ${LIBRARY_COLUMNS} FROM studio_documents d WHERE ${where.join(' AND ')}`
+        + (withNotebooks ? ` UNION ALL ${notebookLibrary.notebookBranchSql(shared)}` : ''), options.updatedAfter, bind);
     params[0] = Math.min(Math.max(Number(limit) || 50, 1), 200);
     const offsetAt = bind(Math.max(Number(offset) || 0, 0));
-    const order = LIBRARY_ORDERS[sort] || LIBRARY_ORDERS.updated;
-    const rows = await getAll(`SELECT u.*, COUNT(*) OVER() AS total_count FROM (${from}) u
-        ORDER BY ${order} LIMIT $1 OFFSET ${offsetAt}`, params);
+    const byName = sort === 'name' && options.includeFiles === true ? await libraryFiles.sealedNamePage({ from, params: params.slice(1, -1), limit: params[0], offset: params[params.length - 1] }) : null; // sealed names opened to sort
+    const rows = byName ? byName.rows : await getAll(`SELECT u.*, COUNT(*) OVER() AS total_count FROM (${from}) u
+        ORDER BY ${LIBRARY_ORDERS[sort] || LIBRARY_ORDERS.updated} LIMIT $1 OFFSET ${offsetAt}`, params);
     // An offset past the end answers no rows and so no window count; ask once.
-    let total = rows[0] ? Number(rows[0].total_count) || 0 : 0;
-    if (!rows.length && Number(params[params.length - 1]) > 0) {
+    let total = byName ? byName.total : rows[0] ? Number(rows[0].total_count) || 0 : 0;
+    if (!byName && !rows.length && Number(params[params.length - 1]) > 0) {
         // $1 (the page size) is not needed for a count; typed and passed as null so the filters keep their numbers.
         const count = await getOne(`SELECT COUNT(*)::int AS n FROM (${from}) u WHERE $1::int IS NULL`, [null, ...params.slice(1, -1)]);
         total = Number(count?.n) || 0;
@@ -448,7 +448,7 @@ async function listDocumentsPage(context, options = {}) {
     // `managed`: a template a Solution stage manages, whose archive the server refuses (document/libraryManaged.mts).
     /** @type {Array<NonNullable<ReturnType<typeof mapListRow>>>} */
     const listed = await libraryFiles.decorateList(rows.map(mapListRow));
-    return { documents: await require('./document/libraryManaged.mts').withManagedFlag(getAll, listed), total, searchCut: sealed.cut }; // searchCut: not every sealed name was opened
+    return { documents: await require('./document/libraryManaged.mts').withManagedFlag(getAll, listed), total, searchCut: sealed.cut, sortCut: byName?.cut === true }; // searchCut / sortCut: not every sealed name was opened
 }
 async function listDocuments(context, options = {}) {
     return (await listDocumentsPage(context, options)).documents;

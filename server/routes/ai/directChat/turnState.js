@@ -133,6 +133,8 @@ function createTurnState({
         // What each of those files is worth now (core/documents/chatSources.mts): sent as `chat_sources`, kept on the answer.
         chatSources: /** @type {import('../../../core/documents/chatSources.mts').ChatSource[]} */ ([]),
         clientHistoryProvided: /** @type {PromptAndHistory['clientHistoryProvided']} */ (UNSET),
+        // The stored rows an edit or retry leaves out (core/conversation/historyMerge.js rowsLeftOut).
+        leftOutRows: /** @type {PromptAndHistory['leftOutRows']} */ ([]),
         validProjectId: /** @type {PromptAndHistory['validProjectId']} */ (UNSET),
         extractMemoriesEnabled: /** @type {PromptAndHistory['extractMemoriesEnabled']} */ (UNSET),
         // The attached knowledge bases this turn was actually ALLOWED to

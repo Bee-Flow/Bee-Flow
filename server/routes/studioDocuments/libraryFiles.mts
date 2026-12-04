@@ -41,7 +41,7 @@ import type { Request, RequestHandler, Response, Router } from 'express';
 import { addUploadedFile, addUploadedVersion, convertToPage, type LibraryActDeps } from '../../usecases/files/libraryFileActs.mts';
 import { askAboutLibraryFile, saveChatFileToLibrary, type LibraryChatDeps } from '../../usecases/files/libraryFileChat.mts';
 import { libraryFileLimits } from '../../stores/document/libraryFileLimits.mts';
-import { LIBRARY_UPLOAD_TYPES, withFormatExtension } from '../../stores/document/libraryFileFormats.mts';
+import { LIBRARY_UPLOAD_TYPES, MACRO_REFUSAL, withFormatExtension } from '../../stores/document/libraryFileFormats.mts';
 import { LibraryFileUnavailable } from '../../stores/document/libraryFileObjects.mts';
 import { makeLibraryChatDeps, makeBlankFileDeps } from './libraryFileDeps.mts';
 import { abandonBlankFile, createBlankFile, type BlankFileDeps } from '../../usecases/files/libraryBlankFile.mts';
@@ -60,13 +60,14 @@ const { uploadGuard } = nodeRequire('../../middleware/uploadGuard.js') as {
 const MACRO_ENDINGS = ['.docm', '.xlsm', '.pptm'];
 /**
  * A file with macros is not added to Documents (its code would run wherever it is opened); a chat keeps taking one, as
- * it always did. Told apart by its name or its declared type, before the type check, so the person reads why.
+ * it always did. Told apart by its name or its declared type, before the type check, so the person reads why. The
+ * store refuses one on every other way in with the same code and sentence (libraryFileLimits checkLibraryVersion).
  */
 export function macroRefusal(file: { originalname: string; mimetype: string }): Refusal | null {
     const name = String(file.originalname || '').toLowerCase();
     const type = String(file.mimetype || '').toLowerCase();
     if (!MACRO_ENDINGS.some((e) => name.endsWith(e)) && !type.includes('macroenabled')) return null;
-    return { status: 415, code: 'file_macro_unsupported', error: 'Files with macros (.docm, .xlsm, .pptm) cannot be added to Documents.' };
+    return { status: MACRO_REFUSAL.status, code: MACRO_REFUSAL.code, error: MACRO_REFUSAL.message };
 }
 const { perUserRateLimit } = nodeRequire('../../utils/perUserRateLimit.js') as { perUserRateLimit: (opts: Record<string, unknown>) => RequestHandler };
 const { contentDisposition } = nodeRequire('../../core/http/contentDisposition.js') as { contentDisposition: (name: string) => string };

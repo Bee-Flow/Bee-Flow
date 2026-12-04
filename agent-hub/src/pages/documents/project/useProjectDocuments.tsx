@@ -56,9 +56,12 @@ function projectFileNamed(documents: readonly ProjectDocument[], name: string): 
  */
 export function useProjectFiles(projectId: string, documents: readonly ProjectDocument[] = []) {
     const { t } = useTranslation();
+    const qc = useQueryClient();
     const attach = useAttachResource(projectId);
     return useAddFiles({
         sameName: (name) => projectFileNamed(documents, name),
+        // A new version is no new resource of the project, but its row (version, when it changed) is read again.
+        onChanged: () => qc.invalidateQueries({ queryKey: projectKeys.resources(projectId) }),
         onAdded: (doc) => attach.mutateAsync({ kind: 'document', id: doc.id, attach: true }).catch(() => {
             const text = t('documents_overview.project.not_filed', '"{name}" was added, but could not be put in this project. It is in your own Documents.', { name: doc.name });
             throw new ProjectRequestError(text, { serverMessage: text });

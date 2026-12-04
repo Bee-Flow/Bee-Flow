@@ -5753,6 +5753,7 @@ export interface ApiOperations {
         place?: 'mine' | 'shared' | 'projects';
         query?: string;
         sort?: 'updated' | 'oldest' | 'created' | 'name';
+        updatedAfter?: string;
         visibility?: 'private' | 'team' | 'restricted' | 'organisation';
     }>;
     'POST /api/studio-documents': Op;

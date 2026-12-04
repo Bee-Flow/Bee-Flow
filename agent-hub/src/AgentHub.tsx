@@ -364,7 +364,7 @@ const AgentHub = ({
     });
     // The file beside the chat: follows new versions of the file, closes when another chat opens.
     useSideFileInChat({ directChatMode, chat: currentDirectConversation, messages, sideFile, others: [showNotebook, showGammaPreview, sidePanelWebpageId, sidePanelDocumentId],
-        document: { id: sidePanelDocumentId, open: openDocumentInSidePanel }, onScreen: currentPage === 'agents', onChatGone: () => { void loadDirectConversations(); } });
+        document: { id: sidePanelDocumentId, open: openDocumentInSidePanel }, onScreen: currentPage === 'agents', onChatGone: (chatId) => { handleDirectConversationGone(chatId); void loadDirectConversations(); } });
 
 
     useRememberLastChat(selectedAgent?.id ?? null, directChatMode); // for the next device (server)
@@ -440,7 +440,7 @@ const AgentHub = ({
     // just above (pinned by AgentHub.overlayOrder.test.js) and is passed in.
     const {
         handleSelectAgent, handleDirectChat,
-        handleSelectDirectConversation, handleDeleteDirectConversation,
+        handleSelectDirectConversation, handleDeleteDirectConversation, handleDirectConversationGone, handleDropUntouchedDirectConversation,
         handleNewChat, handleDeleteConversation, handleSearchResultSelect,
         getGroupedConversations, handleToggleFavorite, handleUnpublishAgent,
         saveNotebook, handleOpenInNotebook,
@@ -466,7 +466,7 @@ const AgentHub = ({
         clearActiveProject: () => setActiveProject(null),
     });
     // A chat Edit in Documents made for a file and left without a word goes.
-    useDropUntouchedFileChats({ chatId: directChatMode ? currentDirectConversation?.id ?? null : null, onScreen: currentPage === 'agents', messages, drop: handleDeleteDirectConversation });
+    useDropUntouchedFileChats({ chatId: directChatMode ? currentDirectConversation?.id ?? null : null, onScreen: currentPage === 'agents', messages, drop: handleDropUntouchedDirectConversation });
 
     // ── Project workspace → chat ─────────────────────────────────────────
     // A chat started from a project's composer: the project becomes the chat

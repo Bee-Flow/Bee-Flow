@@ -9,22 +9,61 @@
  *   currentLibraryVersions     the current version of every library file the conversation's cards name, for this
  *                              reader (a file they may no longer read, or whose key is not loaded, is left out)
  *   withCurrentLibraryVersions the conversation's files with those versions added as the latest of their name
+ *
+ * An edit or retry leaves stored answers out of the conversation. A version such an answer made (this person, in this
+ * conversation, named only by the rows left out) is passed over while it is the newest: the turn starts again from the
+ * version its kept history goes on from, so the change it makes again is in the file once. Passed over, not taken out:
+ * the version stays in Documents, and a version anybody made on top of it ends the passing over.
  */
 import { collectChatFiles, latestFiles, versionFileOf, type ChatFile } from './chatFiles.mts';
 import { librarySeams, parseLibraryFileKey } from './libraryFileSource.mts';
+import type { FileVersionView } from '../../stores/document/libraryFileReads.mts';
 
 export interface LibraryCurrent { version: number; storageKey: string; format: string }
+
+/** The stored rows an edit or retry leaves out of its conversation (core/conversation/historyMerge.js rowsLeftOut). */
+export interface LeftOutRows { conversationId: string | null | undefined; rows: unknown }
 
 /** The library file a chat file is a version of, or null. */
 const documentOf = (file: ChatFile): string | null => parseLibraryFileKey(file.storageKey)?.documentId ?? null;
 
-export async function currentLibraryVersions(messages: unknown, userId: string | null | undefined): Promise<Map<string, LibraryCurrent>> {
+/** The library versions the cards of `messages` name, per document. */
+function namedVersions(messages: unknown, userId: string): Map<string, Set<number>> {
+    const named = new Map<string, Set<number>>();
+    for (const file of collectChatFiles(messages, userId)) {
+        const key = parseLibraryFileKey(file.storageKey);
+        if (!key) continue;
+        const versions = named.get(key.documentId) ?? new Set<number>();
+        versions.add(key.version);
+        named.set(key.documentId, versions);
+    }
+    return named;
+}
+
+/** Per document, the versions only the left-out rows name: made by the answers the edit or retry takes back. */
+function leftOutVersions(messages: unknown, leftOut: LeftOutRows | null | undefined, userId: string): Map<string, Set<number>> {
+    if (!leftOut?.conversationId || !Array.isArray(leftOut.rows) || leftOut.rows.length === 0) return new Map();
+    const kept = namedVersions(messages, userId);
+    const out = namedVersions(leftOut.rows, userId);
+    for (const [documentId, versions] of out) for (const v of kept.get(documentId) ?? []) versions.delete(v);
+    return out;
+}
+
+/** The newest version, passing over the ones a left-out answer of this person in this conversation made. */
+function currentOf(versions: readonly FileVersionView[], passOver: ReadonlySet<number> | undefined, userId: string, conversationId: string | null | undefined): FileVersionView | undefined {
+    let at = versions.length - 1;
+    while (at > 0 && passOver?.has(versions[at].version) && versions[at].createdBy === userId && versions[at].conversationId === conversationId) at -= 1;
+    return versions[at];
+}
+
+export async function currentLibraryVersions(messages: unknown, userId: string | null | undefined, leftOut: LeftOutRows | null = null): Promise<Map<string, LibraryCurrent>> {
     const current = new Map<string, LibraryCurrent>();
     if (!userId) return current;
     const documents = new Set(collectChatFiles(messages, userId).map(documentOf).filter((id): id is string => !!id));
+    const passOver = leftOutVersions(messages, leftOut, userId);
     for (const documentId of documents) {
         const view = await librarySeams.files().getFile(documentId, userId).catch(() => null);
-        const newest = view?.versions[view.versions.length - 1];
+        const newest = view ? currentOf(view.versions, passOver.get(documentId), userId, leftOut?.conversationId) : undefined;
         if (newest) current.set(documentId, { version: newest.version, storageKey: newest.storageKey, format: newest.format });
     }
     return current;
