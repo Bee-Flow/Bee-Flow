@@ -1119,7 +1119,7 @@ const RUBRICS = {
     },
     "ex-projects-shared-workspace-instructions": {
         "title": "Instructions for Bee in a shared project",
-        "task": "Write three to five sentences of Instructions for Bee for a tender project at Van Dijk Groep — standing rules added to every AI chat in the project, with no personal or customer data in them.",
+        "task": "Write three to five sentences of Instructions for Bee for a tender project at Van Dijk Groep — standing rules Bee follows in every chat of the project, with no personal or customer data in them.",
         "criteria": [
             "Reads as standing rules that apply to every chat in the project (language, tone, units, format, what to always include or never do), not as a one-off task or a question.",
             "At least two concrete, checkable rules rather than vague ambition — for example a language, a currency or VAT convention, a required element in every quotation, or a source requirement.",
@@ -1203,7 +1203,7 @@ const RUBRICS = {
     },
     "ex-research-notebooks-question": {
         "title": "The question behind the briefing",
-        "task": "Write the single question, as typed into the notebook's AI Chat, whose answer is the briefing the learner owes someone — naming the decision, the sources it should be answered from, and what a useful answer contains.",
+        "task": "Write the single question, as typed into the notebook's Ask Bee panel, whose answer is the briefing the learner owes someone — naming the decision, the sources it should be answered from, and what a useful answer contains.",
         "criteria": [
             "It is one decidable question, not a topic or a heading ('supplier terms' is a topic; 'which clauses are worse for us than our standard terms' is a question).",
             "It is bounded to material that would be in the notebook as sources, rather than assuming the open web or general knowledge.",
@@ -1226,16 +1226,16 @@ const RUBRICS = {
         "guidance": "Do not pass a single factual question, a rewrite or formatting request, or a question answerable from one knowledge base — those are the documented wrong uses. Do not pass a vague 'research my market' with no angle and no reason. A short answer can pass if the question is concretely stated and the multi-angle reason is real; missing only the timeline-check point should still pass if everything else is solid."
     },
     "ex-templates-document-assembly-params": {
-        "title": "A parameter list for a real document",
-        "task": "The learner names five to seven {{parameters}} for a document their team sends repeatedly, uses the {{name: description}} form at least once, and states the source of each value: a meeting note, a knowledge base, a custom instruction, or the chat.",
+        "title": "A field list for a real document",
+        "task": "The learner names five to seven {{fields}} for a document their team sends repeatedly, uses the {{name: explanation}} form at least once, and states the source of each value: typed in the form, a knowledge base, the template's Custom Instructions, or the chat with Bee.",
         "criteria": [
-            "Five to seven parameters, each written in {{...}} form with a short, specific name rather than a whole sentence",
-            "At least one parameter uses the {{name: description}} form, and the description genuinely explains what should go there",
-            "Every parameter names where its value comes from, and the choices are sensible: standing rules as custom instructions, agreed facts from a meeting note, fixed wording from a knowledge base, one-off facts from the chat",
-            "The parameters are the parts that actually vary between sends, not fixed wording that belongs in the .docx layout"
+            "Five to seven fields, each written in {{...}} form with a short, specific name rather than a whole sentence",
+            "At least one field uses the {{name: explanation}} form, and the explanation genuinely says what should go there",
+            "Every field names where its value comes from, and the choices are sensible: standing rules as custom instructions, fixed wording from a knowledge base, values the sender has at hand typed in the form, facts to gather from the chat with Bee",
+            "The fields are the parts that actually vary between sends, not fixed wording that belongs in the .docx layout"
         ],
         "passScore": 70,
-        "guidance": "Do not pass a list of bare topics with no {{...}} syntax, a list where every value is said to come from the chat with no thought behind it, or one that parameterises the letterhead and other fixed text. A learner who names four strong parameters with correct sources is closer to a pass than one who lists seven vague ones."
+        "guidance": "Do not pass a list of bare topics with no {{...}} syntax, a list where every value is said to come from the chat with no thought behind it, or one that turns the letterhead and other fixed text into fields. A learner who names four strong fields with correct sources is closer to a pass than one who lists seven vague ones. Repeating rows ({{#name}}…{{/name}}) are a plus, never required."
     },
     "ex-meetings-speakers-and-summary-prompt": {
         "title": "A usable template prompt",
@@ -2335,16 +2335,16 @@ const PRACTICE_TOPICS = {
     },
     "projects-shared-workspace": {
         "title": "Projects: the shared workspace",
-        "summary": "How the six tabs of a project, three roles, team chats and shared private chats, project memory and delete fit together for a team working on one job.",
+        "summary": "How the five tabs of a project, three roles, team chats and private chats, instructions and memory for Bee, archive and delete fit together for a team working on one job.",
         "facts": [
-            "A project has six tabs (Overview, Chats, Tasks, Meetings, Documents with the notebooks, Knowledge); Share beside the avatars invites people, and the ⋯ menu holds Project settings, Activity and muting.",
-            "Project settings holds About this project (name, description, icon, colour) and AI in this project: Instructions for Bee, added to every AI chat in the project, and the toggle Remember useful facts from chats, which is off by default.",
-            "Inviting someone through Share offers two roles, Editor and Viewer, with Viewer preselected. Only the owner invites, changes roles or removes members; a Viewer reads everything in the project and changes nothing.",
-            "New chat on the Chats tab starts a team chat every member can read; Bee answers when someone mentions @Bee, and viewers can read but not post.",
-            "A private chat filed in a project stays private until its owner clicks Share with project in the chat's ⋯ menu in the sidebar: it is re-encrypted with the project key, every member can read it and editors can continue it; Stop sharing re-keys it back.",
-            "Project memory sits on the Knowledge tab next to Files and Knowledge bases; every member sees it, editors add, change and remove entries, and each entry names who added it.",
-            "Move out of project on Documents and Meetings takes an item out without deleting it: it stays with its owner. It is offered to the item's owner and the project owner.",
-            "Delete this project (owner only, at the bottom of Project settings) deletes team chats, members, activity and project memory, keeps documents, notebooks, meetings and private chats with their makers, and is refused while chats are still shared with the project."
+            "A project has five tabs (Overview, Chats, Tasks, Meetings, Library); Share beside the avatars adds people, and the ⋯ menu holds Project settings, Activity and muting.",
+            "Instructions for Bee are set on the Overview card Bee in this project (Instructions, then Add or Edit); Bee follows them in every chat of the project. Project settings holds name, description, icon and colour, and for the owner Collaboration, Ownership and Archive.",
+            "Sharing a project offers two roles, Editor (preselected) and Viewer. Editors may invite people unless the owner switches off Editors may invite people; only the owner changes roles or removes people; a Viewer reads everything and changes nothing.",
+            "New chat → With the team on the Chats tab starts a team chat every member can read; Bee answers when mentioned unless Bee answers… says otherwise, and viewers can read but not post.",
+            "A private chat in a project (New chat → Just me and Bee) stays private until its owner clicks Make team chat: it is re-encrypted with the project key, every member can read it and editors can continue it; Make private re-keys it back.",
+            "Project memory sits behind Manage on the Overview line Remember facts; its switch is off by default, every member reads the entries, editors add them, and each entry names who added it.",
+            "Move out of project in the Library and on Meetings takes an item out without deleting it: it stays with its owner. Archive keeps the project readable for everyone but frozen until it is restored.",
+            "Delete this project (owner only, bottom of Project settings) deletes the team chats, the tasks and their comments, the reference files and project memory, keeps documents, notebooks, meetings and private chats with their makers, and is refused while chats are still shared with the project."
         ]
     },
     "settings-account-security": {
@@ -2447,16 +2447,16 @@ const PRACTICE_TOPICS = {
     },
     "research-notebooks": {
         "title": "Notebooks: sources, statuses and the document",
-        "summary": "How a notebook turns files, links, pasted text and meeting notes into one cited document — filled, versioned, exported, and read by nobody but you until you file it into a project.",
+        "summary": "How a notebook turns files, links, pasted text and meeting notes into one cited document — filled, versioned, downloaded, and read by nobody but you until you share it or move it into a project.",
         "facts": [
-            "The Notebooks page — subtitle \"Upload sources, chat with your documents, and generate content\" — creates one via New notebook → Create notebook; a notebook has three columns (Sources, document, AI Chat) plus Toggle Sources, Toggle AI Chat and Command palette (⌘K).",
+            "A notebook is made on the Documents page with New → Start empty → Notebook; it has three columns (Sources, document, Ask Bee), the Sources and Ask Bee buttons fold the side panels, and All commands in the ⋯ menu opens the command list.",
             "The source types are File (\"PDF, Word, Excel, CSV…\"), URL (\"Fetch a web page\"), Text (\"Paste any text\") and — when meeting notes are enabled for that account — Notes (\"From a meeting note\", as Full transcript or Summary only).",
-            "A source moves through Queued…, Reading… (Fetching… for a URL) and Indexing… before it is ready; the footer shows \"{ready} of {total} ready\", then \"All {n} sources ready\". A failed row offers Show details and Retry; a source stuck for ten minutes fails with \"Ingestion timed out\".",
-            "Each assistant answer in AI Chat has an Insert button (\"Insert into document\"); the citation chips stay in the chat panel and open the cited passage when clicked. Selecting text offers Ask AI, Rewrite, Shorten and Expand.",
-            "AI fill fills every {{parameter}} in the document from the notebook's sources, answering \"No {{parameters}} found in the document to fill.\" or \"AI Fill returned no content. Please try again.\"; Templates hold .docx layouts with {{parameters}}, filled via Fill with AI and Generate Document.",
-            "Export offers Download as PDF and Download as Word, plus Send for signing and Save to Nextcloud once configured; version history keeps the newest 200 auto-snapshots; deleting a notebook also deletes its sources, its version history and its chat.",
-            "A standalone notebook is owner-only — the list returns only your own and a stranger's link answers \"Notebook not found\". Filing it into a Project widens it: Notebooks → Add existing, which picks only from your own notebooks.",
-            "A project's tabs run Overview, Chats, Tasks, Meetings, Documents (with the notebooks), Knowledge, Members, Activity and Settings. Only the Owner invites people (a person or a group, as Editor or Viewer) and deletes the project; deleting it leaves filed notebooks with their owners."
+            "A source moves through Queued…, Reading… (Fetching… for a URL) and Indexing… before it is ready; the footer shows \"{ready} / {total} ready\", then \"All {n} sources ready\". A failed row offers Show details and Retry; a source stuck for ten minutes fails with \"Ingestion timed out\".",
+            "Each answer in Ask Bee has an Insert button (\"Insert into document\"); the citation chips stay in the chat panel and open the cited passage when clicked. Selecting text offers Rewrite, Shorten, Expand and Ask Bee.",
+            "AI fill, in the toolbar's AI menu, fills every {{parameter}} in the document from the notebook's sources, or says \"No {{parameters}} found in the document to fill.\" or \"AI Fill returned no content. Please try again.\"; Word templates live on the Templates tab of Documents.",
+            "The Download menu offers Download Word and Download PDF, plus Send for signing and Save to Nextcloud once configured; History keeps the newest 200 auto-snapshots; a notebook is archived first, and Delete for good in the Archive deletes its text, sources, chat and versions.",
+            "A new notebook is Private and a stranger's link answers \"Notebook not found\". Share sets Who has access to Private, Entire organisation or Specific users and groups; recipients can read but not change it.",
+            "Moving a notebook into a project (Library → New → Move a notebook here, from your own notebooks only) lets members read it and editors write in it; deleting the project leaves the notebook with its owner."
         ]
     },
     "research-swarm": {
@@ -2474,17 +2474,17 @@ const PRACTICE_TOPICS = {
         ]
     },
     "templates-document-assembly": {
-        "title": "Templates: document assembly from .docx",
-        "summary": "Uploading .docx templates with {{parameters}}, giving the fill context, and generating the finished document.",
+        "title": "Documents and Word templates",
+        "summary": "Opening and changing files on the Documents page with versions and connected folders, uploading .docx templates with {{fields}}, setting them up, and filling them with the form or in a chat.",
         "facts": [
-            "The Templates page is headed \"Word Templates\" and hints \"Upload .docx templates with {{parameters}} for AI to fill\"; only .docx is accepted, up to 20 MB per file.",
-            "A blank is written {{name}} or {{name: description}} — the first colon splits the name from the description, and the same name used twice is still one parameter.",
-            "\"Skip AI detection\" beside the Upload Template button turns off automatic parameterisation, so only the {{...}} already in the file count.",
-            "Inside \"Fill with AI\" the tabs are Chat and Settings & Knowledge, and \"Generate Document\" stays disabled until the conversation has at least one message.",
-            "The left column of the fill view holds Parameters, Meeting Notes Context (search box \"Search meeting notes…\") and Description; the header reads \"Detecting parameters...\" while the AI is still reading.",
-            "A template with nothing to vary shows \"No parameters detected in this template\"; a notebook document with no blanks shows \"No {{parameters}} found in the document to fill.\"",
-            "Custom Instructions on the Settings & Knowledge tab saves when you click out of the box, and applies to every future fill of that template.",
-            "Templates are private to the person who uploaded them: the list returns only your own, and another person's template id reads as not found."
+            "On the Documents page a file opens on the right instead of downloading; Edit opens a regular chat with the file beside it, and a change Bee makes becomes the next version, with Restore this version for earlier ones. A read-only file becomes your own copy.",
+            "Uploading a file whose name already exists asks whether it is a new version or a separate file; a new version keeps the earlier ones.",
+            "Locations → Connect a folder links a OneDrive or Nextcloud folder as Read only (changes stay as versions in Bee Flow) or Read and write (Bee saves changes back to the file); Disconnect changes nothing in the drive.",
+            "Templates is the second tab of Documents. New template → A Word file → Choose a .docx; only .docx, up to 20 MB, and the tick box Let Bee look for fields in the text as well (on by default) lets Bee write fields into a finished letter.",
+            "A field is {{name}} or {{name: explanation}}; {{#rows}}…{{/rows}} repeats rows, {{#x}}…{{/x}} shows text only when ticked and {{^x}}…{{/x}} when not.",
+            "A Word template's ⋯ menu holds Edit the template itself (name, Fields in this file, Custom Instructions, knowledge bases), Download the Word file and Delete.",
+            "Make a document opens a form that fills the fields exactly as typed (Make the Word file → _filled.docx, with Download, Ask Bee and Fill in another); + → Fill in a template in a chat lets Bee gather the values using the template's instructions and knowledge bases.",
+            "Word templates are private to the person who uploaded them, and appear only where the organisation has switched them on; a notebook document with no blanks shows \"No {{parameters}} found in the document to fill.\" on AI fill."
         ]
     },
     "meetings-capture": {

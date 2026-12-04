@@ -3,18 +3,18 @@
   "icon": "🗂️",
   "estMinutes": 10,
   "title": "Run it as a project, not as four private chats",
-  "desc": "Projects as a place: three roles, team chats versus shared private chats, project memory, and what deleting a project takes with it.",
+  "desc": "Projects as a place: three roles and who may invite, team chats versus private chats, instructions and memory for Bee, and archiving versus deleting.",
   "gate": {
     "feature": "projects"
   },
-  "learningGoal": "After this lesson you can create a project, give it instructions for Bee, invite a colleague as Editor or Viewer, tell a team chat from a shared private chat and what sharing does to its encryption, and find the project's own memory.",
+  "learningGoal": "After this lesson you can create a project, give it instructions for Bee, share it with a colleague as Editor or Viewer, tell a team chat from a private chat and what making it a team chat does to its encryption, and find the project's memory.",
   "steps": [
     {
       "type": "slide",
       "id": "why",
       "icon": "🧭",
       "title": "Four people, four private chats, one job",
-      "bodyMd": "Marieke is projectleider at **Van Dijk Groep**, the sixty-person installation firm near Zwolle. She is preparing a tender for a housing renovation with three colleagues, and right now the job lives in four separate heads: Bas has the supplier prices in his chat history, Karin has the drawings in a notebook only she can open, and Marieke keeps re-pasting the same house style into every prompt.\n\nNothing there is broken. It is just that a conversation in Bee Flow belongs to one person by default, and so does almost everything else.\n\nA **project** is the exception. It is a named workspace that several colleagues open on the same footing: team chats, tasks, documents, notebooks and meeting notes, the files and knowledge bases the answers should draw on, and a set of instructions that every AI chat inside it follows. Projects are part of the Enterprise edition, so the place only appears in your sidebar if your organisation has it."
+      "bodyMd": "Marieke is projectleider at **Van Dijk Groep**, the sixty-person installation firm near Zwolle. She is preparing a tender for a housing renovation with three colleagues, and right now the job lives in four separate heads: Bas has the supplier prices in his chat history, Karin has the drawings in a notebook only she can open, and Marieke keeps re-pasting the same house style into every prompt.\n\nNothing there is broken. It is just that a conversation in Bee Flow belongs to one person by default, and so does almost everything else.\n\nA **project** is the exception. It is a named workspace that several colleagues open on the same footing: team chats, tasks, meetings, the documents you write together, the reference files Bee looks things up in, and instructions that every chat with Bee inside it follows. Projects are part of the Enterprise edition, so the place only appears in your sidebar if your organisation has it."
     },
     {
       "type": "tour",
@@ -25,21 +25,21 @@
       "optional": true,
       "timeoutMs": 7000,
       "title": "Projects is one of your places",
-      "body": "**Projects** in the sidebar opens every project you are in, as cards. Above them sit **New project**, a **Filter projects…** field, the chips **Owned by me** and **Shared with me** (and **Archived** once there is one), and a sort, **Recent** or **A–Z**. A card says what is waiting for you in it, such as *2 open tasks for you*."
+      "body": "**Projects** in the sidebar opens every project you are in, as cards, with **My tasks** as a second tab. Above the cards sit **New project**, a **Filter projects…** field, the chips **Owned by me**, **Shared with me** and **Archived** (each only once it has something in it), and a sort, **Recent** or **A–Z**. A card says what is waiting for you, such as *2 open tasks for you*."
     },
     {
       "type": "slide",
       "id": "tabs",
       "icon": "🗂️",
-      "title": "Six tabs, and three things behind ⋯",
-      "bodyMd": "Open a project and six tabs run along the top, under its name:\n\n- **Overview** — start a conversation, see what changed since your last visit, add work, and a summary of the instructions, members and knowledge.\n- **Chats** (team chats, and private chats filed in the project), **Tasks**, and **Meetings** for recorded or uploaded meetings with their notes.\n- **Documents** to write together, notebooks included, and **Knowledge**: the files, knowledge bases and project memory every chat can draw on.\n\nWho is in the project shows as avatars beside **Share**, which is where you invite people and change their role. The **⋯** menu holds **Project settings** — name, description, icon and colour, the instructions for Bee, and at the bottom delete (owner) or leave (everyone else) — then **Activity** and muting the project's notifications.\n\n**Instructions for Bee**, in Project settings, are the quiet workhorse: *\"Added to every AI chat in this project: tone, context, what to keep in mind.\"* The house style gets written once instead of pasted four times a day."
+      "title": "Five tabs, Share, and three things behind ⋯",
+      "bodyMd": "Open a project and five tabs run along the top, under its name:\n\n- **Overview** — a composer to post an update or ask Bee, what changed since your last visit, your open tasks, the **Add** menu, and the card **Bee in this project**.\n- **Chats** (team chats, and your private chats with Bee filed in the project), **Tasks**, and **Meetings** for recorded or uploaded meetings with their notes.\n- **Library** — the **Documents** you work on together, notebooks included, and the **Reference for Bee**: files and knowledge bases Bee looks things up in.\n\nWho is in the project shows as avatars beside **Share**, which is where you add people and change their role. The **⋯** menu holds **Project settings** (name, description, icon, colour, and for the owner who may invite, ownership and archiving), **Activity** and muting the project's notifications.\n\n**Instructions for Bee**, on the Overview card *Bee in this project*, are the quiet workhorse: *\"Bee follows these in every chat of this project.\"* The house style gets written once instead of pasted four times a day."
     },
     {
       "type": "sim",
       "id": "which-tab",
       "icon": "🧩",
       "title": "Send each request to its section",
-      "instruction": "Six things the tender team needs. Match each to the tab, or the place behind ⋯, that owns it.",
+      "instruction": "Six things the tender team needs. Match each to the tab or button that owns it.",
       "sim": {
         "kind": "match",
         "pairs": [
@@ -47,37 +47,37 @@
             "id": "p1",
             "left": "\"Bas should be able to open the two conversations we are working from.\"",
             "right": "Chats",
-            "note": "Chats lists every conversation of the project: team chats, chats members shared with the project, and your own private ones filed here."
+            "note": "Chats lists every conversation of the project: team chats every member can read, and your own private chats with Bee filed here. Make team chat in a private chat's ⋯ menu lets the team in."
           },
           {
             "id": "p2",
             "left": "\"Answers here should quote our own tender documents, not the open web.\"",
-            "right": "Knowledge",
-            "note": "Knowledge holds the files uploaded into the project (up to 20 MB each) and the linked knowledge bases. Chats in this project answer from both."
+            "right": "Library",
+            "note": "The Library holds the documents of the project and, under Reference for Bee, the reference files (up to 20 MB each) and linked knowledge bases. Chats in this project answer from them."
           },
           {
             "id": "p3",
-            "left": "\"Marieke and Bas need to write the tender letter together.\"",
-            "right": "Documents",
-            "note": "Documents is for writing together: everyone in the project can read a document and editors can write in it. New document starts one; Add existing files in one of your own."
+            "left": "\"Karin should be able to read along, but not change anything.\"",
+            "right": "Share",
+            "note": "Share, beside the avatars, adds people and groups with a role. Pick Viewer for Karin: a Viewer reads everything in the project and changes nothing."
           },
           {
             "id": "p4",
             "left": "\"Karin wants to know who changed her role last week.\"",
             "right": "Activity",
-            "note": "Activity, under the project's ⋯ menu, is the project's log: who invited whom as which role, who changed whose role, who left, who updated the instructions for Bee, which chats were shared or made private again. It can be filtered by Chats, Content, People or Project."
+            "note": "Activity, under the project's ⋯ menu, is the project's log: who added whom as which role, who changed whose role, who left, which chats became team chats or private again. It can be filtered by Chats, Content, People or Project."
           },
           {
             "id": "p5",
             "left": "\"Every answer in this project should be in Dutch, with prices ex VAT.\"",
-            "right": "Project settings",
-            "note": "A standing rule for Bee goes in Instructions for Bee in Project settings (under ⋯), which is added to every AI chat in the project. A fact the team keeps repeating fits project memory on Knowledge instead."
+            "right": "Overview",
+            "note": "A standing rule for Bee goes in Instructions, on the Overview card Bee in this project. Bee follows it in every chat of the project. A fact the team keeps repeating fits project memory instead, behind Manage on the same card."
           },
           {
             "id": "p6",
             "left": "\"Tuesday's site meeting with the supplier should be kept with the job, action items and all.\"",
             "right": "Meetings",
-            "note": "Meetings takes a recording or an upload (Record or upload) and keeps its transcript, summary and action items in the project. Every member can read them; only the person who recorded a meeting can change it."
+            "note": "Meetings takes a recording or an upload (New meeting) and keeps its transcript, summary and action items in the project. Every member can read them; only the person who recorded a meeting can change it."
           }
         ]
       }
@@ -87,85 +87,85 @@
       "id": "roles",
       "icon": "👥",
       "title": "Owner, Editor, Viewer — and who may hand out which",
-      "bodyMd": "On **Members** the owner gets an **Invite people** form: choose **Person** or **Group**, pick who, then a role. The role dropdown offers exactly two, **Editor** and **Viewer**, with Viewer preselected. Below the list, *What each role can do* spells them out:\n\n- **Owner** — *\"Everything an editor can, plus managing members and deleting the project.\"*\n- **Editor** — *\"Starts chats, manages tasks and content, and changes project and AI settings.\"*\n- **Viewer** — *\"Reads everything in the project, changes nothing.\"*\n\n**Owner** is not on the invite list. It is whoever created the project, and only the owner sees the role dropdown and the remove button beside each member. Everyone else sees a role label, and on their own row a **Leave** button, which Activity records as leaving rather than being removed.\n\nA Viewer really changes nothing: in a team chat they read *\"You can read this chat. Only editors can post in it.\"* The buttons are hidden rather than shown and refused, because the server would refuse them anyway."
+      "bodyMd": "**Share** opens a dialog with a field **Add people or groups…** and a role beside it: **Editor**, which is preselected, or **Viewer**. The dialog spells the roles out:\n\n- **Owner** — *\"Everything, plus members and deleting.\"*\n- **Editor** — *\"Can change it and add to it.\"*\n- **Viewer** — *\"Reads everything, changes nothing.\"*\n\n**Owner** is not on offer. It is whoever created the project, until they use **Transfer ownership…** in Project settings. By default editors may add people too, as Editor or Viewer; the owner can switch **Editors may invite people** off under *Collaboration* in Project settings. Changing someone's role and removing people always stay with the owner. Anyone else can leave with **Leave this project** at the bottom of Project settings.\n\nA Viewer really changes nothing: in a team chat they read *\"You can read this chat. Only editors can post in it.\"* The buttons are hidden rather than shown and refused, because the server would refuse them anyway."
     },
     {
       "type": "quiz",
       "id": "q-roles",
-      "question": "Marieke wants Bas to link a knowledge base and adjust the project's instructions for Bee, but she does not want him inviting the rest of the office. Which role does she pick when she invites him?",
+      "question": "Marieke wants Bas to link a knowledge base and adjust the project's instructions for Bee, but she does not want him inviting the rest of the office. What does she do?",
       "multi": false,
       "choices": [
         {
           "id": "a",
-          "label": "Editor",
+          "label": "Share the project with him as Editor, and switch off Editors may invite people in Project settings",
           "correct": true
         },
         {
           "id": "b",
-          "label": "Viewer",
+          "label": "Share it with him as Viewer",
           "correct": false,
-          "feedback": "A Viewer reads everything in the project and changes nothing: no linking on Knowledge, no saving on Settings, not even a post in a team chat."
+          "feedback": "A Viewer reads everything in the project and changes nothing: no linking a knowledge base, no saving instructions, not even a post in a team chat."
         },
         {
           "id": "c",
-          "label": "Owner",
+          "label": "Make him Owner",
           "correct": false,
-          "feedback": "Owner is not on offer when inviting: the role dropdown holds Editor and Viewer only. The owner is whoever created the project, and that role is exactly the one that manages members and can delete the project."
+          "feedback": "Owner is not on offer when sharing: the role list holds Editor and Viewer only. And handing over ownership would give him exactly what she wants to keep: managing members and deleting the project."
         },
         {
           "id": "d",
-          "label": "Editor, and she also turns on Remember useful facts from chats so he can write to project memory",
+          "label": "Share it with him as Editor; editors can never invite anyone",
           "correct": false,
-          "feedback": "Two unrelated things. That toggle lets the AI save facts from chats on its own; adding, changing and removing project memory entries by hand is already an editor's right without it."
+          "feedback": "Not by default. Editors may add people as Editor or Viewer until the owner switches off Editors may invite people under Collaboration in Project settings."
         }
       ],
-      "explanation": "Editor is the working role: start chats, manage tasks and content, change the project and AI settings, write project memory. Inviting people, changing roles, removing members and deleting the project stay with the owner."
+      "explanation": "Editor is the working role: start chats, manage tasks and content, change the instructions and reference for Bee, write project memory, and by default invite people. Only the owner changes roles, removes people, archives or deletes the project, and decides whether editors may invite."
     },
     {
       "type": "slide",
       "id": "sharing",
       "icon": "🔑",
       "title": "How a chat becomes the team's",
-      "bodyMd": "A project holds two kinds of chat, and they start out differently.\n\n**New chat** on Chats, or *Start a conversation* on Overview, opens a **team chat**: *\"Everyone in this project can read along. Mention @Bee when you want its help.\"* It starts on **On mention**, and **When Bee answers** at the top of the chat can change that.\n\nA **private chat with Bee** that you file in the project uses the project's instructions and knowledge, but it is listed on Chats as *Private: only you can see it*. To bring the team in, open its **⋯** menu in the sidebar and click **Share with project**. The confirmation is worth reading: *\"Every member can then read it, and editors can continue it. It is encrypted with the project key instead of your own; your other chats stay private.\"*\n\nThat is literal: sharing re-encrypts the messages on the spot, and **Stop sharing** re-keys them back to you. Only a chat's owner can do either — on the zero-knowledge tier the key for the private version exists only while its owner is signed in."
+      "bodyMd": "A project holds two kinds of chat, and they start out differently.\n\n**New chat → With the team** on Chats opens a **team chat**: *\"Everyone in this project can read along. Mention @Bee when you want its help.\"* Bee answers when mentioned; **Bee answers…** in the chat's ⋯ menu can change that to *when it can help*, *after every message* or *never*.\n\n**New chat → Just me and Bee** opens a **private chat** that uses the project's instructions and reference, listed on Chats as *\"Only you see this chat. It uses what the project knows.\"* To bring the team in, open its **⋯** menu and click **Make team chat**. The confirmation is worth reading: *\"Every member of the project can then read the whole chat, from its first message, and editors can continue it.\"*\n\nUnder the hood that is a re-key: the messages are encrypted with the project key instead of your own on the spot, and **Make private** re-keys them back to you. Only a chat's owner can do either — on the zero-knowledge tier the key for the private version exists only while its owner is signed in."
     },
     {
       "type": "quiz",
       "id": "q-crypto",
-      "question": "Marieke shares her private supplier AI chat with the tender project. What actually happens to that conversation?",
+      "question": "Marieke makes her private supplier chat with Bee a team chat in the tender project. What actually happens to that conversation?",
       "multi": false,
       "choices": [
         {
           "id": "a",
-          "label": "Its messages are re-encrypted at that moment with the project key instead of hers, so every member can read it and editors can continue it — and Stop sharing re-keys it back to her.",
+          "label": "Its messages are re-encrypted at that moment with the project key instead of hers, so every member can read it and editors can continue it — and Make private re-keys it back to her.",
           "correct": true
         },
         {
           "id": "b",
           "label": "Nothing changes about the encryption; the project simply links to the conversation.",
           "correct": false,
-          "feedback": "It cannot stay as it was. A private chat is sealed with its owner's key, which no colleague holds — sharing has to re-key it, or no member could open it."
+          "feedback": "It cannot stay as it was. A private chat is sealed with its owner's key, which no colleague holds — making it a team chat has to re-key it, or no member could open it."
         },
         {
           "id": "c",
           "label": "A copy is placed in the project and the original stays private.",
           "correct": false,
-          "feedback": "There is no copy. It is the same conversation, now readable by the project — which is why Stop sharing makes it private again rather than deleting a duplicate."
+          "feedback": "There is no copy. It is the same conversation, now readable by the project, from its first message — which is why Make private turns it back rather than deleting a duplicate."
         },
         {
           "id": "d",
           "label": "It becomes readable to Editors only, until Marieke grants each Viewer a key.",
           "correct": false,
-          "feedback": "There is no per-member key handout. Every member can read a shared chat; the Editor role decides who may continue it, not who may read it."
+          "feedback": "There is no per-member key handout. Every member can read a team chat; the Editor role decides who may continue it, not who may read it."
         }
       ],
-      "explanation": "Sharing is a re-key, not a link. It is the one moment a private AI chat stops being sealed to you alone — so decide before you share, and remember that only its owner can share it or take it back. Team chats need no sharing: they belong to the project from the first message."
+      "explanation": "Making a chat a team chat is a re-key, not a link. It is the one moment a private chat stops being sealed to you alone — so decide before you do it, and remember that only its owner can do it or take it back. Chats started With the team need no such step: they belong to the project from the first message."
     },
     {
       "type": "slide",
       "id": "memory-pool",
       "icon": "🧠",
       "title": "Project memory, with names on the entries",
-      "bodyMd": "You already have a personal memory. A project keeps a separate one, at the bottom of **Knowledge** under **Project memory**: *\"What the assistant remembers for this project, shared by every member. Editors can add, change and remove entries.\"* Each entry shows *by* whoever put it there, and an entry added by hand is an **Instruction, Project, Fact** or **Context**.\n\nTwo things to set straight before the team leans on it:\n\n- It is **shared, not private**. Every member reads it; a Viewer gets no **Add memory** button.\n- It is **quiet until you switch it on**. **Remember useful facts from chats**, under *AI in this project* on Settings, is off by default: *\"The AI saves facts from chats in this project as project memory, so later chats can use them. Review them under Knowledge.\"* Until then the empty pool reads *\"Automatic memory is off. Editors can add shared project facts here.\"*\n\nOverview's *About this project* shows at a glance whether project memory is On or Off."
+      "bodyMd": "You already have a personal memory. A project keeps a separate one, on the Overview card **Bee in this project**: the line **Remember facts** has a switch and a **Manage** button, which opens **Manage memories** with the project's shared memory. Each entry shows *by* whoever put it there.\n\nTwo things to set straight before the team leans on it:\n\n- It is **shared, not private**. Every member reads it; only editors get **Add memory**, and a Viewer sees the switch but cannot flip it.\n- It is **quiet until you switch it on**. **Remember facts** is off by default, and until then the empty pool reads *\"Automatic memory is off. Editors can add shared project facts here.\"* Switched on, Bee saves useful facts from the project's chats there, so later chats can use them.\n\nThe same card shows what Bee can read: how many documents and meetings, and the reference files, with **Open Library** to see them all."
     },
     {
       "type": "exercise",
@@ -173,8 +173,8 @@
       "icon": "🎯",
       "exerciseId": "ex-projects-shared-workspace-instructions",
       "title": "Your turn: write the project's instructions for Bee",
-      "instruction": "Write the Instructions for Bee for Marieke's tender project — the text that goes under AI in this project in Project settings and is added to every AI chat in the project. Three to five sentences. Make them standing rules the assistant should follow every time (language, tone, units, what to always include, what never to do), not a task for today. Keep customer names, addresses and account numbers out of it: every member of the project can read this text.",
-      "placeholder": "e.g. Answer in Dutch unless the question is in English. All prices are ex VAT in euros, and every quotation must name a delivery period. Never promise an installation date without a source in the project's knowledge bases…",
+      "instruction": "Write the Instructions for Bee for Marieke's tender project — the text behind Instructions on the Overview card Bee in this project, which Bee follows in every chat of the project. Three to five sentences. Make them standing rules Bee should follow every time (language, tone, units, what to always include, what never to do), not a task for today. Keep customer names, addresses and account numbers out of it: every member of the project can read this text.",
+      "placeholder": "e.g. Answer in Dutch unless the question is in English. All prices are ex VAT in euros, and every quotation must name a delivery period. Never promise an installation date without a source in the project's reference…",
       "passScore": 70,
       "maxAttempts": 4
     },
@@ -182,31 +182,31 @@
       "type": "slide",
       "id": "content-and-remove",
       "icon": "📦",
-      "title": "Remove, stop sharing, delete: three different exits",
-      "bodyMd": "This is where people trip, because several controls all sound like undo.\n\n- On **Documents** (notebooks included) and **Meetings**, **Move out of project** in a row's ⋯ menu takes an item out without deleting it: it stays with its owner, and members of this project no longer see it. It is offered to the item's owner and the project owner; a Viewer never sees it. On **Knowledge**, **Unlink** stops chats searching a knowledge base without changing the base itself.\n- For a private chat shared with the project, **Stop sharing** makes it private again but leaves it filed in the project; **Remove from project** in the chat's ⋯ menu un-files it; only **Delete** deletes it. Deleting a team chat removes its messages for everyone.\n- At the bottom of **Project settings**, the owner's **Delete this project** asks for the project's name and warns: *\"Team chats are deleted with it. Documents, notebooks, meetings and private chats stay with the people who made them. Chats shared with the project must be made private first.\"* Everyone else sees **Leave this project** there instead."
+      "title": "Move out, make private, archive, delete: four different exits",
+      "bodyMd": "This is where people trip, because several controls all sound like undo.\n\n- In the **Library** (notebooks included) and on **Meetings**, **Move out of project** in a row's ⋯ menu takes an item out without deleting it: it stays with its owner, and members no longer see it. A Viewer never sees it. Under **Reference for Bee**, **Unlink** stops chats searching a knowledge base without changing the base itself.\n- On **Chats**, **Make private** turns a team chat you own back into your private chat; **Move out of the project** un-files a chat; only **Delete chat** deletes it, for everyone if it was a team chat.\n- The owner's **Archive** keeps everything readable for everybody, but nothing can be added or changed until it is restored.\n- **Delete this project**, at the bottom of the owner's Project settings, asks for the project's name and warns: *\"Deleted with it, for everyone: the team chats, the tasks and their comments, the reference files, and what Bee remembers of this project.\"* Documents, notebooks, meetings and private chats stay with the people who made them."
     },
     {
       "type": "quiz",
       "id": "q-delete",
-      "question": "The tender is lost. Marieke opens Settings and clicks Delete this project. Which outcome should she expect?",
+      "question": "The tender is lost and Marieke never wants to see it again. She opens Project settings and clicks Delete this project. Which outcome should she expect?",
       "multi": false,
       "choices": [
         {
           "id": "a",
-          "label": "Team chats, the member list, the activity history and project memory are deleted; documents, notebooks, meetings and private chats stay with the people who made them.",
+          "label": "The team chats, the tasks and their comments, the reference files and the project memory are deleted; documents, notebooks, meetings and private chats stay with the people who made them.",
           "correct": true
         },
         {
           "id": "b",
           "label": "Everything the team put in the project is deleted with it, documents and meetings included.",
           "correct": false,
-          "feedback": "The warning says the opposite before you confirm: documents, notebooks, meetings and private chats stay with the people who made them, as standalone items."
+          "feedback": "The dialog says the opposite before you confirm: documents, notebooks, meetings and private chats stay with the people who made them, as standalone items."
         },
         {
           "id": "c",
-          "label": "Nothing happens until every member has left the project first.",
+          "label": "Everyone keeps read access and nothing can change until she restores it.",
           "correct": false,
-          "feedback": "Members do not need to leave. What does block the delete is an AI chat still shared with the project: its owner has to make it private first, because a shared chat cannot outlive its project."
+          "feedback": "That is Archive, the softer exit in the same settings. Delete this project removes the team chats, tasks, reference files and memory for everyone, and there is no restore."
         },
         {
           "id": "d",
@@ -215,7 +215,7 @@
           "feedback": "Bas never saw the button: Delete this project is only shown to the owner, and editors see Leave this project instead. There is no undo — which is why it asks for the project's name first."
         }
       ],
-      "explanation": "Deleting a project unpicks the collaboration, not people's own work. What disappears is what only existed because the project existed: its team chats, membership, activity history and project memory."
+      "explanation": "Deleting a project unpicks the collaboration, not people's own work. What disappears is what only existed because the project existed: its team chats, tasks, reference files and project memory. A chat still shared with the project has to be made private first."
     },
     {
       "type": "action",
@@ -223,7 +223,7 @@
       "icon": "🏗️",
       "checkId": "project-created",
       "title": "Build one — we'll verify it",
-      "instruction": "Open Projects in the sidebar, click New project, name the project — Marieke would use the job name — and click Create project. Open ⋯ → Project settings, paste the instructions you just wrote into Instructions for Bee and click Save. Then click Share and invite one colleague as Viewer or Editor.",
+      "instruction": "Open Projects in the sidebar, click New project, name the project — Marieke would use the job name — and click Create project. On Overview, under Bee in this project, click Add beside Instructions, paste the instructions you just wrote and click Save. Then click Share and add one colleague as Editor or Viewer.",
       "launch": {
         "navigateTo": "projects",
         "label": "Open Projects"
@@ -234,13 +234,13 @@
       "id": "recap",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Set a job up as a project.** New project on the Projects page, then Project settings for the name, the colour and the Instructions for Bee — which reach every AI chat in the project without anyone pasting them.\n- **Put people on the right rung.** The owner invites, changes roles and deletes; an Editor starts chats and manages tasks, content and settings; a Viewer reads everything and changes nothing.\n- **Share with your eyes open.** A team chat belongs to the project from the start. A private chat only joins when its owner clicks Share with project, which re-encrypts it with the project key; Stop sharing re-keys it back.\n\nOne habit to take with you: project memory on Knowledge is a team noticeboard, not a private notebook. Put conventions there, keep customer details out of it — and turn on Remember useful facts from chats only when you want the project to start learning on its own."
+      "bodyMd": "- **Set a job up as a project.** New project on the Projects page, then Instructions on the Overview card Bee in this project — which reach every chat in the project without anyone pasting them.\n- **Put people on the right rung.** The owner changes roles, removes people, archives and deletes; an Editor starts chats, manages tasks and content and, unless the owner switches it off, invites; a Viewer reads everything and changes nothing.\n- **Bring a chat in with your eyes open.** A chat started With the team belongs to the project from the start. A private chat only joins when its owner clicks Make team chat, which re-encrypts it with the project key; Make private re-keys it back.\n\nOne habit to take with you: project memory is a team noticeboard, not a private notebook. Put conventions there, keep customer details out of it — and turn on Remember facts only when you want the project to start learning on its own."
     }
   ],
   "rubrics": {
     "ex-projects-shared-workspace-instructions": {
       "title": "Instructions for Bee in a shared project",
-      "task": "Write three to five sentences of Instructions for Bee for a tender project at Van Dijk Groep — standing rules added to every AI chat in the project, with no personal or customer data in them.",
+      "task": "Write three to five sentences of Instructions for Bee for a tender project at Van Dijk Groep — standing rules Bee follows in every chat of the project, with no personal or customer data in them.",
       "criteria": [
         "Reads as standing rules that apply to every chat in the project (language, tone, units, format, what to always include or never do), not as a one-off task or a question.",
         "At least two concrete, checkable rules rather than vague ambition — for example a language, a currency or VAT convention, a required element in every quotation, or a source requirement.",
@@ -253,16 +253,16 @@
   },
   "practiceTopic": {
     "title": "Projects: the shared workspace",
-    "summary": "How the six tabs of a project, three roles, team chats and shared private chats, project memory and delete fit together for a team working on one job.",
+    "summary": "How the five tabs of a project, three roles, team chats and private chats, instructions and memory for Bee, archive and delete fit together for a team working on one job.",
     "facts": [
-      "A project has six tabs (Overview, Chats, Tasks, Meetings, Documents with the notebooks, Knowledge); Share beside the avatars invites people, and the ⋯ menu holds Project settings, Activity and muting.",
-      "Project settings holds About this project (name, description, icon, colour) and AI in this project: Instructions for Bee, added to every AI chat in the project, and the toggle Remember useful facts from chats, which is off by default.",
-      "Inviting someone through Share offers two roles, Editor and Viewer, with Viewer preselected. Only the owner invites, changes roles or removes members; a Viewer reads everything in the project and changes nothing.",
-      "New chat on the Chats tab starts a team chat every member can read; Bee answers when someone mentions @Bee, and viewers can read but not post.",
-      "A private chat filed in a project stays private until its owner clicks Share with project in the chat's ⋯ menu in the sidebar: it is re-encrypted with the project key, every member can read it and editors can continue it; Stop sharing re-keys it back.",
-      "Project memory sits on the Knowledge tab next to Files and Knowledge bases; every member sees it, editors add, change and remove entries, and each entry names who added it.",
-      "Move out of project on Documents and Meetings takes an item out without deleting it: it stays with its owner. It is offered to the item's owner and the project owner.",
-      "Delete this project (owner only, at the bottom of Project settings) deletes team chats, members, activity and project memory, keeps documents, notebooks, meetings and private chats with their makers, and is refused while chats are still shared with the project."
+      "A project has five tabs (Overview, Chats, Tasks, Meetings, Library); Share beside the avatars adds people, and the ⋯ menu holds Project settings, Activity and muting.",
+      "Instructions for Bee are set on the Overview card Bee in this project (Instructions, then Add or Edit); Bee follows them in every chat of the project. Project settings holds name, description, icon and colour, and for the owner Collaboration, Ownership and Archive.",
+      "Sharing a project offers two roles, Editor (preselected) and Viewer. Editors may invite people unless the owner switches off Editors may invite people; only the owner changes roles or removes people; a Viewer reads everything and changes nothing.",
+      "New chat → With the team on the Chats tab starts a team chat every member can read; Bee answers when mentioned unless Bee answers… says otherwise, and viewers can read but not post.",
+      "A private chat in a project (New chat → Just me and Bee) stays private until its owner clicks Make team chat: it is re-encrypted with the project key, every member can read it and editors can continue it; Make private re-keys it back.",
+      "Project memory sits behind Manage on the Overview line Remember facts; its switch is off by default, every member reads the entries, editors add them, and each entry names who added it.",
+      "Move out of project in the Library and on Meetings takes an item out without deleting it: it stays with its owner. Archive keeps the project readable for everyone but frozen until it is restored.",
+      "Delete this project (owner only, bottom of Project settings) deletes the team chats, the tasks and their comments, the reference files and project memory, keeps documents, notebooks, meetings and private chats with their makers, and is refused while chats are still shared with the project."
     ]
   },
   "actionChecks": [
@@ -270,7 +270,7 @@
       "checkId": "project-created",
       "existing": false,
       "label": "Create a project of your own",
-      "hint": "Projects → New project, name it and click Create project; then fill in Instructions for Bee in ⋯ → Project settings and save.",
+      "hint": "Projects → New project, name it and click Create project; then add Instructions for Bee on the Overview card Bee in this project and save.",
       "endpoints": [
         {
           "method": "GET",
@@ -282,7 +282,7 @@
         {
           "id": "owned",
           "label": "A project you own exists",
-          "hint": "Open Projects in the sidebar, click New project, give it a name and click Create project — the project you create is yours. The instructions you type in Project settings are stored inside the project, where this check cannot look.",
+          "hint": "Open Projects in the sidebar, click New project, give it a name and click Create project — the project you create is yours. The instructions you type are stored inside the project, where this check cannot look.",
           "rule": "GET /api/projects → at least one row whose ownerId is the learner (rows check; shared projects carry someone else’s ownerId)",
           "endpoint": "/api/projects",
           "expect": {
