@@ -208,7 +208,7 @@ async function createDocument(args, ctx, userId) {
 async function downloadDocument(args, ctx, userId) {
     const doc = await documentStore.getDocument(String(args.documentId || ''), userId);
     return doc ? require('./sheetDownloadTool').downloadDocumentFile(doc, args, {
-        userId, orgId: ctx.orgId || null, chatFiles: ctx.chatFiles, officeFiles: ctx.officeFiles, renders: ctx.documentRenders,
+        userId, orgId: ctx.orgId || null, conversationId: ctx.conversationId || null, chatFiles: ctx.chatFiles, officeFiles: ctx.officeFiles, renders: ctx.documentRenders,
         incognito: ctx.incognito === true, send: ctx.send,
     }) : { error: 'Document not found.' };
 }

@@ -16,7 +16,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { collectChatFiles } from '../../core/documents/chatFiles.mts';
+import { collectChatFiles, type ChatFile } from '../../core/documents/chatFiles.mts';
 import { isLibraryFileKey, parseLibraryFileKey } from '../../core/documents/libraryFileSource.mts';
 import { lineOf, officeFilesOf, type ResolvedOfficeFile } from '../../core/documents/officeFileRef.mts';
 import { OfficeFileUnavailable, readOwnFile, type OfficeStorage } from '../../core/documents/officeFileVersions.mts';
@@ -30,7 +30,7 @@ const { HttpError } = nodeRequire('../../core/http/errors.js') as typeof import(
 
 type Row = Record<string, unknown>;
 export interface FileView {
-    document: { id: string; name: string; projectId?: string | null; archived?: boolean; file?: { format: string; version: number; size: number } } & Row;
+    document: { id: string; name: string; projectId?: string | null; archived?: boolean; file?: { format: string; version: number; size: number; origin?: { kind?: string; conversationId?: string; line?: string } | null } } & Row;
     versions: Array<{ version: number; storageKey: string; url: string; format: string; size: number; by?: string | null; conversationId?: string | null; chatVersion?: number | null }>;
     canEdit: boolean;
 }
@@ -53,6 +53,8 @@ export interface LibraryChatDeps extends Pick<RestoreDeps, 'readMessages' | 'app
     conversationTitle(conversationId: string, userId: string): Promise<string | null>;
     /** Whether the person may add to this project (editor or owner). */
     mayAddToProject(userId: string, projectId: string): Promise<boolean>;
+    /** A designed document's content fingerprint (core/documents/chatFileVersion.mts) for a reader of it, or null. */
+    documentFingerprint?(documentId: string, userId: string): Promise<string | null>;
     storage: OfficeStorage;
     limits: { maxFileBytes: number; maxVersions: number };
 }
@@ -75,15 +77,42 @@ function anchorOf(messages: readonly StoredRow[]): string | null {
     return null;
 }
 
+type Built = NonNullable<ChatFile['built']>;
+
 /** The card of a library file's current version, as the chat stores cards (core/documents/chatFiles.mts reads `officeOf`). */
-function libraryCard(view: FileView): Record<string, unknown> {
+function libraryCard(view: FileView, built: Built | null): Record<string, unknown> {
     const current = view.versions[view.versions.length - 1] as FileView['versions'][number];
     const name = chatNameOf(view.document.name, current.format);
     return {
         kind: CARD_KIND[current.format] || 'file', name, url: current.url, size: current.size, mimeType: contentTypeOf(current.format), source: 'library_file',
         documentId: view.document.id,
-        officeOf: { name, version: current.version, storageKey: current.storageKey, format: current.format, library: { documentId: view.document.id } },
+        officeOf: { name, version: current.version, storageKey: current.storageKey, format: current.format, library: { documentId: view.document.id }, ...(built ? { built } : {}) },
     };
+}
+
+/**
+ * A PDF saved from a chat that made it from a designed document (document_download): that document, when the file is
+ * still the version the chat saved and the document still holds what the PDF shows (same fingerprint). The chat then
+ * changes the document and delivers it as the file's next version (core/documents/pdfChangePath.mts), instead of
+ * rewriting text a browser drew glyph by glyph or rebuilding its pages. Null for anything else, never throws.
+ */
+async function builtOf(view: FileView, userId: string, deps: LibraryChatDeps): Promise<Built | null> {
+    const current = view.versions[view.versions.length - 1];
+    const origin = view.document.file?.origin;
+    if (!current || current.format !== 'pdf' || current.by !== 'conversation' || !origin || origin.kind !== 'conversation' || !deps.documentFingerprint) return null;
+    const conversationId = current.conversationId || origin.conversationId;
+    if (!conversationId || typeof current.chatVersion !== 'number') return null;
+    try {
+        const messages = await deps.readMessages(conversationId, userId);
+        const line = (origin.line || '').toLowerCase();
+        const made = collectChatFiles(messages ?? [], userId, { trusted: true })
+            .filter((f) => f.built && f.version === current.chatVersion && (f.line || f.name).toLowerCase() === line).pop();
+        if (!made?.built) return null;
+        const now = await deps.documentFingerprint(made.built.documentId, userId);
+        return now && now === made.built.fingerprint ? made.built : null;
+    } catch {
+        return null;
+    }
 }
 
 /** A new, empty file ("New" → Word): its first change names it (stores/document/libraryFileWrites.mts firstName). */
@@ -114,11 +143,13 @@ export async function askAboutLibraryFile(
     // Opened in a chat again (Bewerken from Documents): a new, empty file is the person's from now on. Its own first
     // chat is opened before it is marked as new (libraryBlankFile.createBlankFile), so this never undoes that mark.
     await deps.files.keepBlank(view.document.id, input.userId);
-    const card = libraryCard(view);
+    const built = await builtOf(view, input.userId, deps);
+    const card = libraryCard(view, built);
     // A new chat is called after its file (not "New Chat") until its first answer names it (finalizeAftercare.scheduleTitle).
     conversationId ??= await deps.createConversation(input.userId, view.document.projectId ?? null, String(card.name));
     const officeOf = card.officeOf as { name: string; version: number };
     const how = PICTURES.has(format) ? 'It is a picture: look at it with view_image.'
+        : built && view.canEdit ? `It was made from document ${built.documentId}: change that document (document_read, document_edit) and document_download "pdf", which becomes this file's next version.`
         : view.canEdit ? 'Change it with office_edit: each change becomes its next version, for everyone who can open it.'
             : 'The person may only read it: a change is kept as a copy in this chat, and their file stays as it was.';
     const message: StoredRow = {
